@@ -52,7 +52,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 
-#include <smmintrin.h>
+#include <simde/x86/sse4.1.h>  // dpps where SSE4.1 is, else SSE2 (itc-compat)
 
 #include <algorithm>
 #include <array>
@@ -118,7 +118,7 @@ Matrix4 Multiply(const Matrix4& a, const Matrix4& b) {
   for (int i = 0; i < 4; i++) {
     __m128 row = _mm_loadu_ps(&a[4 * i]);
     for (int j = 0; j < 4; j++) {
-      out[4 * i + j] = _mm_cvtss_f32(_mm_dp_ps(row, columns[j], 0xFF));
+      out[4 * i + j] = _mm_cvtss_f32(simde_mm_dp_ps(row, columns[j], 0xFF));
     }
   }
   return out;

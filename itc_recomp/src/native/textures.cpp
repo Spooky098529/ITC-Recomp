@@ -349,6 +349,26 @@ void SwapEndian(uint8_t* data, size_t size, xenos::Endian endian) {
     __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + i));
     _mm_storeu_si128(reinterpret_cast<__m128i*>(data + i), _mm_shuffle_epi8(v, shuffle));
   }
+#elif defined(__SSE2__)
+  // SSE2 alone (Windows' build for CPUs without SSSE3, itc-compat): the
+  // bytes of each 16-bit half exchanged by shifts, the halves by shuffles.
+  if (endian != xenos::Endian::k8in16 && endian != xenos::Endian::k8in32 &&
+      endian != xenos::Endian::k16in32) {
+    return;
+  }
+  const bool swap_bytes = endian != xenos::Endian::k16in32;
+  const bool swap_halves = endian != xenos::Endian::k8in16;
+  for (; i + 16 <= size; i += 16) {
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + i));
+    if (swap_bytes) {
+      v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+    }
+    if (swap_halves) {
+      v = _mm_shufflehi_epi16(_mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1)),
+                              _MM_SHUFFLE(2, 3, 0, 1));
+    }
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(data + i), v);
+  }
 #endif
   switch (endian) {
     case xenos::Endian::k8in16:

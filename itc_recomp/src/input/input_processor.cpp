@@ -9,7 +9,7 @@
 
 #include "input_processor.h"
 
-#include <smmintrin.h>
+#include <simde/x86/sse4.1.h>  // dpps where SSE4.1 is, else SSE2 (itc-compat)
 
 #include <cmath>
 #include <cstring>
@@ -56,7 +56,7 @@ void InputProcessor_Update(InputProcessor& p, const float values[40]) {
     // The translated code keeps AltiVec element 0 in SSE's top lane, so
     // (x, y, 0, 0) is lanes 3 to 0 (mask 0xEF sums lanes 3, 2 and 1).
     __m128 v = _mm_setr_ps(kZero, kZero, y, x);
-    __m128 dot = _mm_dp_ps(v, v, 0xEF);
+    __m128 dot = simde_mm_dp_ps(v, v, 0xEF);
     __m128 estimate = _mm_div_ps(_mm_set1_ps(1.0f), _mm_sqrt_ps(dot));
     __m128 half_dot = _mm_mul_ps(dot, half);
     __m128 squared = _mm_mul_ps(estimate, estimate);

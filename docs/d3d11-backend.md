@@ -587,9 +587,10 @@ the Windows 7 paths, loading the shipped compiler. Not checked: Windows 7
 or Fermi themselves (no such machine; Wine can't stand in for Windows 7's
 D3D11, and a virtual machine's software renderer stops at 10.1). Also
 unknown: Fermi has no typed UAV loads of RGBA16F, so `--xbox_gamma` logs an
-error and skips its pass there (off by default). The CPU baseline is
-`x86-64-v2` (SSE4.2, POPCNT): Intel's Core i (2008 on) has it, AMD's
-Phenom II (SSE4a only) doesn't.
+error and skips its pass there (off by default). `itc.exe`'s CPU
+baseline is `x86-64-v2` (SSE4.2, POPCNT), which AMD's K10 (Athlon II,
+Phenom II) lacks: the zip carries `itc-compat.exe` for it, which `itc.exe`
+starts there (`docs/windows.md`, "Older CPUs").
 
 ## Open questions
 

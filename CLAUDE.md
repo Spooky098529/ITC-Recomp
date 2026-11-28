@@ -1134,7 +1134,9 @@ applied to the frame by a compute pass; `hdtv` looked pretty close to the
 Windows (merged from `windows`, 2026-10-16; released in v0.4.1, experimental):
 cross-compiled on Linux with xwin, ThinLTO (`ITC_WIN_LTO`), `itc.toml`
 for settings, the C runtime linked in (the Visual C++ DLLs in the zip
-until 2026-11-28), `d3dcompiler_47.dll` in the zip, and a
+until 2026-11-28), `d3dcompiler_47.dll` in the zip, `itc-compat.exe` beside
+`itc.exe` for CPUs without SSSE3/SSE4 (AMD's K10; `itc.exe` starts it there;
+Windows only, the user's call; "Older CPUs" in `docs/windows.md`), and a
 CI job beside Linux's. Tested only under Wine: ~26% slower than Linux
 there before ThinLTO, which then gave +3.1%. See `docs/windows.md`.
 

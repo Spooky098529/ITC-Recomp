@@ -136,6 +136,34 @@ Before the E steps (SDK era):
   `7z`). Checked under Wine: loaded from the zip's folder with
   `WINEDLLOVERRIDES=d3dcompiler_47=n`.
 
+## Older CPUs (itc-compat.exe, since 2026-11-28)
+
+`itc.exe` is built for x86-64-v2 (SSSE3, SSE4.1, SSE4.2, POPCNT). For CPUs
+without SSSE3 and SSE4, such as AMD's K10 (Athlon II, Phenom II: SSE3 and
+SSE4a only), the zip also carries `itc-compat.exe`: the same game built for
+x86-64 with SSE3, POPCNT, CX16 and LAHF/SAHF (the
+`win-amd64-cross-release-compat` preset, `ITC_COMPAT_CPU`; Windows only,
+the user's call). Newer CPUs run `itc.exe` as before, unchanged.
+
+- **The SIMD code takes SSE2 paths there, still vectorized:** the lifted
+  code's vector instructions already go through simde (`simde_mm_*`), which
+  is the native instruction where the build allows it and SSE2 sequences
+  where not; the few raw SSE4.1 calls in our own code (`dpps` in the cockpit
+  dials and the input processor, `blendvps` in the lights) now go through
+  simde too; the byte swaps that used `pshufb` (`guest.h`'s `SwapVector`,
+  the texture endian swap) have SSE2 versions (16-bit shifts and word
+  shuffles). The SDK-era `-msse4.1` is left out of the compat build.
+- **The start-up check** (`src/app/cpu_check_win.cpp`) runs before any
+  C++ initializer (from `.CRT$XCB`), compiled for plain x86-64. In
+  `itc.exe`, a CPU lacking only SSSE3/SSE4 starts `itc-compat.exe` from the
+  same folder with the same command line and exits with its exit code (or
+  says to run it, if it's missing); anything else missing is named in a
+  message box. `itc-compat.exe` checks its own baseline the same way.
+  `-DITC_CPU_CHECK_PRETEND_OLD=1` in a local build pretends a K10, to test
+  the start of `itc-compat.exe` on a newer CPU.
+- **Not checked on a K10 itself** (the user has one: an Athlon II with a
+  Fermi card, the target of `docs/d3d11-backend.md`'s part 2).
+
 ## Building (on Linux)
 
 Once, the Microsoft CRT and Windows SDK, with

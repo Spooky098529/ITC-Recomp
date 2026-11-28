@@ -18,7 +18,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 
-#include <smmintrin.h>
+#include <simde/x86/sse4.1.h>  // blendvps where SSE4.1 is, else SSE2 (itc-compat)
 
 #include <cstring>
 #include <iterator>
@@ -147,9 +147,9 @@ void ScanGroup(const Query& query, Search& search, uint32_t lights,
         _mm_sub_ps(_mm_mul_ps(_mm_mul_ps(distance, half), _mm_mul_ps(r, r)), half), sign);
     r = _mm_add_ps(_mm_mul_ps(r, step), r);
     __m128 at_point = _mm_cmpeq_ps(distance, zero);
-    __m128 nx = _mm_blendv_ps(_mm_mul_ps(dx, r), distance, at_point);
-    __m128 ny = _mm_blendv_ps(_mm_mul_ps(dy, r), distance, at_point);
-    __m128 nz = _mm_blendv_ps(_mm_mul_ps(dz, r), distance, at_point);
+    __m128 nx = simde_mm_blendv_ps(_mm_mul_ps(dx, r), distance, at_point);
+    __m128 ny = simde_mm_blendv_ps(_mm_mul_ps(dy, r), distance, at_point);
+    __m128 nz = simde_mm_blendv_ps(_mm_mul_ps(dz, r), distance, at_point);
     __m128 dot = _mm_add_ps(_mm_add_ps(zero, _mm_mul_ps(nz, query.dz)),
                             _mm_add_ps(_mm_mul_ps(ny, query.dy), _mm_mul_ps(nx, query.dx)));
     int passed = near & _mm_movemask_ps(_mm_cmpnlt_ps(dot, query.least_dot));

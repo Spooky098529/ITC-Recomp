@@ -75,6 +75,19 @@ jobs:
         working-directory: itc_recomp
         run: cmake --build out/build/win-amd64-cross-release --parallel
 
+      # itc-compat.exe, for CPUs without SSSE3 and SSE4 (AMD's K10): itc.exe
+      # starts it there (docs/windows.md, "Older CPUs").
+      - name: Configure (older CPUs)
+        working-directory: itc_recomp
+        run: >
+          cmake --preset win-amd64-cross-release-compat
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+      - name: Build (older CPUs)
+        working-directory: itc_recomp
+        run: cmake --build out/build/win-amd64-cross-release-compat --parallel
+
       - name: Package
         id: package
         shell: bash
@@ -88,12 +101,13 @@ jobs:
           B=itc_recomp/out/build/win-amd64-cross-release
           D="dist/${name}"
           mkdir -p "$D"
-          cp $B/itc.exe itc_recomp/itc.toml "$D/"
+          cp $B/itc.exe itc_recomp/out/build/win-amd64-cross-release-compat/itc-compat.exe \
+            itc_recomp/itc.toml "$D/"
 
           # The C and C++ runtimes are linked in (/MT, cmake/windows-cross.cmake):
           # fail if it imports a runtime DLL (or one of ours) anyway, as the
           # zip carries none and Windows 7 lacks the Universal CRT.
-          imports=$(llvm-readobj --coff-imports "$D/itc.exe" | sed -n 's/^ *Name: //p' | sort -fu)
+          imports=$(for f in "$D"/*.exe; do llvm-readobj --coff-imports "$f" | sed -n 's/^ *Name: //p'; done | sort -fu)
           unwanted=$(grep -iE '^(msvcp|vcruntime|concrt|vccorlib|ucrtbase|api-ms-win-crt|rexruntime|sdl3|av)' <<<"$imports" || true)
           if [[ -n "$unwanted" ]]; then
             echo "Imports DLLs the zip doesn't carry:" $unwanted; exit 1
