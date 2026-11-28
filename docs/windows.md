@@ -10,7 +10,9 @@ branch, merged into `main` 2026-10-16.
   `docs/d3d11-backend.md`).** It failed from the E steps on (Linux-only
   memory calls, by the user's call then) until the user asked for Windows
   code again. Now one `itc.exe` (SDL, FFmpeg and everything else linked in;
-  no SDK DLLs) plus the Visual C++ runtime DLLs. Under Wine 11.22
+  no SDK DLLs) plus the Visual C++ runtime DLLs (since 2026-11-28 the
+  runtimes are linked in and the zip carries `d3dcompiler_47.dll` instead,
+  for Windows 7: `docs/d3d11-backend.md`, "Part 2"). Under Wine 11.22
   (staging): boots, races at the 144 cap (~150 fps reported), audio (0
   silence fills after the start), the disk cache and logs next to
   `itc.exe`, fullscreen at 4K (drawn at scale 3, as on Linux) and windowed.
@@ -119,18 +121,20 @@ Before the E steps (SDK era):
   the SDK's log file finds its sink across the DLL boundary
   (`dynamic_pointer_cast`). Checked under Wine 2026-10-21: one log with
   ours and the SDK's lines, no duplicates.
-- **The Visual C++ runtime ships in the zip** (`MSVCP140.dll`,
-  `MSVCP140_ATOMIC_WAIT.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`:
-  what the three binaries import; Windows 10 and 11 have the Universal
-  CRT, `api-ms-win-crt-*`, but not these). xwin doesn't splat them, so
-  `itc_recomp/tools/fetch_vc_redist.py` takes them from the same Visual
-  Studio manifest xwin reads: the redist package of the MSVC version xwin
-  splatted (`Microsoft.VC.<version>.CRT.Redist.X64.base`, 14.44.35211 on
-  2026-10-16), SHA-256 checked. Microsoft's license allows shipping them.
-  Checked under Wine with them forced over Wine's own
-  (`WINEDLLOVERRIDES=...;msvcp140,msvcp140_atomic_wait,vcruntime140,vcruntime140_1=n`,
-  `WINEDEBUG=+loaddll` shows them loaded from the zip's folder): boots
-  and races.
+- **The C and C++ runtimes are linked in** (`/MT`: `CMAKE_MSVC_RUNTIME_LIBRARY`
+  in `cmake/windows-cross.cmake`, since 2026-11-28, for Windows 7): `itc.exe`
+  imports only Windows' own DLLs, and CI fails the package if it imports a
+  runtime DLL. Before, the zip carried `MSVCP140.dll` and the other Visual
+  C++ DLLs, which Windows 7 can't use without the Universal CRT update.
+  The static C++ runtime names `Advapi32` for the linker, which the SDK has
+  as `advapi32.lib`: `xwin_case_links.py` adds links for such library names
+  too.
+- **The D3D shader compiler ships in the zip** (`d3dcompiler_47.dll`, for the
+  D3D11 backend on Windows 7; Windows 10 has its own):
+  `itc_recomp/tools/fetch_d3dcompiler.py` takes the Windows SDK's 64-bit copy
+  from the Visual Studio manifest xwin reads, pinned by SHA-256 (it needs
+  `7z`). Checked under Wine: loaded from the zip's folder with
+  `WINEDLLOVERRIDES=d3dcompiler_47=n`.
 
 ## Building (on Linux)
 
@@ -214,13 +218,7 @@ Test zips, as for Linux:
 name=itc-<label>-win-amd64; D=itc_recomp/out/dist/$name; B=itc_recomp/out/build/win-amd64-cross-release
 rm -rf $D $D.zip; mkdir -p $D
 cp $B/itc.exe itc_recomp/itc.toml $D/
-# The runtime DLLs itc.exe imports, then what those import (msvcp140.dll
-# needs vcruntime140_1.dll).
-for pass in 1 2; do
-  runtime=$(for f in $D/*.exe $D/*.dll; do [ -f "$f" ] && llvm-readobj --coff-imports $f | sed -n 's/^ *Name: //p'; done \
-    | grep -iE '^(msvcp|vcruntime|concrt|vccorlib)' | sort -fu)
-  python3 -I itc_recomp/tools/fetch_vc_redist.py itc_recomp/out/xwin-sdk $D $runtime
-done
+python3 -I itc_recomp/tools/fetch_d3dcompiler.py $D
 (cd $D && python3 -I -m zipfile -c ../$name.zip *)
 ```
 
@@ -230,8 +228,9 @@ done
 `ubuntu-24.04`: clang 20 from apt.llvm.org (its `bin` directory on `PATH`,
 for the plain tool names the toolchain file uses), xwin's splat cached
 between runs (~630 MB; the key names xwin's version, bump its `-v1` for a
-newer CRT), then the zip with the runtime DLLs. Packaging fails if a
-binary imports one of our DLLs or a runtime DLL the zip lacks. It runs on
+newer CRT), then the zip with `d3dcompiler_47.dll`. Packaging fails if
+`itc.exe` imports one of our DLLs or a runtime DLL (the runtimes are linked
+in). It runs on
 pushes to `main`, pull requests, by hand, and on `v*` tags, like
 `build-linux.yml`; on a tag both zips go on the same release. A build
 takes ~15 minutes: sccache is set up but caches nothing, as it takes

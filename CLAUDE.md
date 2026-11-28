@@ -111,7 +111,11 @@ packets, and the SDK itself (`docs/pc-renderer.md`, steps 3 and 5).
 `gpu::Backend` (`src/gpu/`), every shader also as HLSL (SPIRV-Cross,
 `tools/build_spirv_cross.sh`), `--renderer=d3d11` (Windows only; `renderer`
 in `itc.toml`), tested under Wine with DXVK in the test prefix (wined3d
-draws some of the course black).
+draws some of the course black). Its part 2 (on `d3d11-part2`, 2026-11-28,
+"Part 2" there) is Windows 7 and Fermi: D3D11.0 paths where D3D11.1 and
+the flip model aren't there (`--d3d11_as_windows_7` forces them), the C
+runtime linked in, `d3dcompiler_47.dll` in the zip; players pick `d3d11`
+in `itc.toml` themselves (no fallback from Vulkan, the user's call).
 `docs/rexglue-removal.md` is the plan for a native port without the
 ReXGlue SDK: host-side pieces first (track A), then the game's functions
 made native from the SDK boundary inward (track B), the SDK's core
@@ -1129,7 +1133,8 @@ applied to the frame by a compute pass; `hdtv` looked pretty close to the
 
 Windows (merged from `windows`, 2026-10-16; released in v0.4.1, experimental):
 cross-compiled on Linux with xwin, ThinLTO (`ITC_WIN_LTO`), `itc.toml`
-for settings, the Visual C++ runtime DLLs in the zip, and a
+for settings, the C runtime linked in (the Visual C++ DLLs in the zip
+until 2026-11-28), `d3dcompiler_47.dll` in the zip, and a
 CI job beside Linux's. Tested only under Wine: ~26% slower than Linux
 there before ThinLTO, which then gave +3.1%. See `docs/windows.md`.
 

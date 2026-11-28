@@ -17,6 +17,11 @@ list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES XWIN_DIR)
 # xwin leaves out the debug CRT (msvcrtd.lib), which Debug test builds link.
 set(CMAKE_TRY_COMPILE_CONFIGURATION Release)
 
+# The C and C++ runtimes linked in (/MT): nothing for the zip to carry, and
+# no Universal CRT update needed on Windows 7 (KB2999226). MSVC 14.44's STL
+# still supports Windows 7.
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+
 set(ITC_WIN_TARGET x86_64-pc-windows-msvc)
 set(CMAKE_C_COMPILER clang)
 set(CMAKE_CXX_COMPILER clang++)

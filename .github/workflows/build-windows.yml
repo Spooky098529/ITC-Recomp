@@ -90,28 +90,16 @@ jobs:
           mkdir -p "$D"
           cp $B/itc.exe itc_recomp/itc.toml "$D/"
 
-          # The Visual C++ runtime DLLs the binaries import (Windows has the
-          # Universal CRT, api-ms-win-crt-*, but not these), from Microsoft's
-          # redist package of the CRT version we linked against. (SDL,
-          # FFmpeg and the rest are linked in.)
+          # The C and C++ runtimes are linked in (/MT, cmake/windows-cross.cmake):
+          # fail if it imports a runtime DLL (or one of ours) anyway, as the
+          # zip carries none and Windows 7 lacks the Universal CRT.
           imports=$(llvm-readobj --coff-imports "$D/itc.exe" | sed -n 's/^ *Name: //p' | sort -fu)
-          runtime=$(grep -iE '^(msvcp|vcruntime|concrt|vccorlib)' <<<"$imports")
-          python3 -I itc_recomp/tools/fetch_vc_redist.py itc_recomp/out/xwin-sdk "$D" $runtime
-          # And what those import in turn (msvcp140.dll needs vcruntime140_1.dll).
-          imports=$( (echo "$imports"; for f in "$D"/*.dll; do
-            llvm-readobj --coff-imports "$f" | sed -n 's/^ *Name: //p'; done) | sort -fu)
-          runtime=$(grep -iE '^(msvcp|vcruntime|concrt|vccorlib)' <<<"$imports")
-          python3 -I itc_recomp/tools/fetch_vc_redist.py itc_recomp/out/xwin-sdk "$D" $runtime
-
-          # Fail if it needs a DLL of ours or a runtime DLL the zip doesn't
-          # carry (the rest are Windows' own).
-          missing=""
-          for dll in $(grep -iE '^(msvcp|vcruntime|concrt|vccorlib|rexruntime|sdl3|av)' <<<"$imports"); do
-            ls "$D" | grep -qix "$dll" || missing="$missing $dll"
-          done
-          if [[ -n "$missing" ]]; then
-            echo "Missing DLLs:$missing"; exit 1
+          unwanted=$(grep -iE '^(msvcp|vcruntime|concrt|vccorlib|ucrtbase|api-ms-win-crt|rexruntime|sdl3|av)' <<<"$imports" || true)
+          if [[ -n "$unwanted" ]]; then
+            echo "Imports DLLs the zip doesn't carry:" $unwanted; exit 1
           fi
+          # The D3D shader compiler D3D11 loads (Windows 7 has none of its own).
+          python3 -I itc_recomp/tools/fetch_d3dcompiler.py "$D"
 
           (cd "$D" && zip -9 "../${name}.zip" *)
           echo "name=${name}" >> "$GITHUB_OUTPUT"
