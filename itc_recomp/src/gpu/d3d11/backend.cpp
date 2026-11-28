@@ -265,6 +265,11 @@ D3D11_TEXTURE_ADDRESS_MODE Address(AddressMode mode) {
   return D3D11_TEXTURE_ADDRESS_WRAP;
 }
 
+// Without ClearView (D3D11.0): a constant color drawn over part of a target.
+constexpr char kClearHlsl[] = R"hlsl(cbuffer Constants : register(b0) { float4 color; };
+float4 main() : SV_Target0 { return color; }
+)hlsl";
+
 // A clear value's bits as D3D's floats: an integer format's as numbers.
 void ClearFloats(Format format, const uint32_t bits[4], float out[4]) {
   for (int i = 0; i < 4; i++) {
@@ -317,35 +322,43 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
   if (options_.debug) {
     flags |= D3D11_CREATE_DEVICE_DEBUG;
   }
+  // Feature level 11_0 is enough (Fermi's). Without D3D11.1's runtime
+  // (Windows 7 without its Platform Update) a list naming 11_1 is refused
+  // (E_INVALIDARG): tried again without it.
   const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
   D3D_FEATURE_LEVEL level{};
-  HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
-                                 UINT(std::size(levels)), D3D11_SDK_VERSION, &device0_, &level,
-                                 &context0_);
+  auto create = [&] {
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
+                                   UINT(std::size(levels)), D3D11_SDK_VERSION, &device_, &level,
+                                   &context_);
+    if (hr == E_INVALIDARG) {
+      hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels + 1, 1,
+                             D3D11_SDK_VERSION, &device_, &level, &context_);
+    }
+    return hr;
+  };
+  HRESULT hr = create();
   if (FAILED(hr) && options_.debug) {
     ITC_LOG_WARN("D3D11: no debug layer; without it");
     flags &= ~D3D11_CREATE_DEVICE_DEBUG;
-    hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
-                           UINT(std::size(levels)), D3D11_SDK_VERSION, &device0_, &level,
-                           &context0_);
+    hr = create();
   }
   if (FAILED(hr)) {
     init_error_ = std::format("D3D11: D3D11CreateDevice: {:08X}", uint32_t(hr));
     return false;
   }
-  if (FAILED(device0_.As(&device_)) || FAILED(context0_.As(&context_))) {
-    init_error_ = "D3D11: Direct3D 11.1 isn't available";
-    return false;
-  }
+  // D3D11.1's constant buffer offsets where the driver has them (WDDM 1.2,
+  // Windows 8 on); else each block in a buffer of its own.
   D3D11_FEATURE_DATA_D3D11_OPTIONS features{};
-  device_->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &features, sizeof(features));
-  if (!features.ConstantBufferOffsetting || !features.MapNoOverwriteOnDynamicConstantBuffer) {
-    init_error_ = "D3D11: constant buffer offsets (Direct3D 11.1) aren't supported";
-    return false;
+  if (!options_.as_windows_7 && SUCCEEDED(context_.As(&context1_)) &&
+      SUCCEEDED(device_->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &features,
+                                             sizeof(features)))) {
+    constant_offsets_ = features.ConstantBufferOffsetting &&
+                        features.MapNoOverwriteOnDynamicConstantBuffer;
   }
   ComPtr<IDXGIDevice> dxgi_device;
   ComPtr<IDXGIAdapter> adapter;
-  ComPtr<IDXGIFactory2> factory;
+  ComPtr<IDXGIFactory> factory;
   if (FAILED(device_.As(&dxgi_device)) || FAILED(dxgi_device->GetAdapter(&adapter)) ||
       FAILED(adapter->GetParent(IID_PPV_ARGS(&factory)))) {
     init_error_ = "D3D11: no DXGI factory";
@@ -356,32 +369,73 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
   char name[128] = {};
   WideCharToMultiByte(CP_UTF8, 0, adapter_desc.Description, -1, name, sizeof(name) - 1, nullptr,
                       nullptr);
-  ITC_LOG_INFO("D3D11: {} (feature level {:X})", name, uint32_t(level));
   ComPtr<IDXGIFactory5> factory5;
   BOOL tearing = FALSE;
-  if (SUCCEEDED(factory.As(&factory5)) &&
+  if (!options_.as_windows_7 && SUCCEEDED(factory.As(&factory5)) &&
       SUCCEEDED(factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tearing,
                                               sizeof(tearing)))) {
     tearing_ = tearing;
   }
   int width = 0, height = 0;
   SDL_GetWindowSizeInPixels(window_, &width, &height);
-  DXGI_SWAP_CHAIN_DESC1 desc{};
-  desc.Width = UINT(std::max(width, 1));
-  desc.Height = UINT(std::max(height, 1));
-  desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-  desc.SampleDesc.Count = 1;
-  desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-  desc.BufferCount = 2;
-  desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-  desc.Flags = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
-  hr = factory->CreateSwapChainForHwnd(device_.Get(), hwnd, &desc, nullptr, nullptr, &swapchain_);
-  if (FAILED(hr)) {
-    init_error_ = std::format("D3D11: CreateSwapChainForHwnd: {:08X}", uint32_t(hr));
-    return false;
+  const UINT swap_width = UINT(std::max(width, 1)), swap_height = UINT(std::max(height, 1));
+  // The flip model: FLIP_DISCARD (Windows 10 on), else FLIP_SEQUENTIAL
+  // (Windows 8 on); both through IDXGIFactory2.
+  const char* model = nullptr;
+  ComPtr<IDXGIFactory2> factory2;
+  if (!options_.as_windows_7 && SUCCEEDED(factory.As(&factory2))) {
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Width = swap_width;
+    desc.Height = swap_height;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 2;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    desc.Flags = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+    ComPtr<IDXGISwapChain1> swapchain;
+    hr = factory2->CreateSwapChainForHwnd(device_.Get(), hwnd, &desc, nullptr, nullptr,
+                                          &swapchain);
+    model = "flip discard";
+    if (FAILED(hr)) {
+      tearing_ = false;
+      desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+      desc.Flags = 0;
+      hr = factory2->CreateSwapChainForHwnd(device_.Get(), hwnd, &desc, nullptr, nullptr,
+                                            &swapchain);
+      model = "flip sequential";
+    }
+    if (SUCCEEDED(hr)) {
+      swapchain_ = swapchain;
+    }
+  }
+  // Windows 7: the bitblt model, as D3D11 first had it.
+  if (!swapchain_) {
+    tearing_ = false;
+    DXGI_SWAP_CHAIN_DESC desc{};
+    desc.BufferDesc.Width = swap_width;
+    desc.BufferDesc.Height = swap_height;
+    desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 1;
+    desc.OutputWindow = hwnd;
+    desc.Windowed = TRUE;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+    hr = factory->CreateSwapChain(device_.Get(), &desc, &swapchain_);
+    model = "bitblt discard";
+    if (FAILED(hr)) {
+      init_error_ = std::format("D3D11: CreateSwapChain: {:08X}", uint32_t(hr));
+      return false;
+    }
   }
   factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);  // SDL handles fullscreen
-  output_size_ = {desc.Width, desc.Height};
+  ITC_LOG_INFO("D3D11: {} (feature level {:X}; D3D11.1 {}; constant buffer offsets {}; {} swap "
+               "chain{})",
+               name, uint32_t(level), context1_ ? "there" : "not there",
+               constant_offsets_ ? "used" : "not used", model,
+               tearing_ ? ", tearing" : "");
+  output_size_ = {swap_width, swap_height};
   return UpdateBackBuffer();
 }
 
@@ -492,7 +546,8 @@ bool Backend::CreateOwnResources() {
   if (!MakeOwnPass(resolve_, k_hlsl_resolve_frag, 20) ||
       !MakeOwnPass(resolve_ms_, k_hlsl_resolve_ms_frag, 20) ||
       !MakeOwnPass(movie_, k_hlsl_movie_frag, 16) || !MakeOwnPass(blit_, k_hlsl_blit_frag, 32) ||
-      !MakeOwnPass(swizzle_, k_hlsl_swizzle_frag, 24)) {
+      !MakeOwnPass(swizzle_, k_hlsl_swizzle_frag, 24) ||
+      (!context1_ && !MakeOwnPass(clear_, kClearHlsl, 16))) {
     ITC_LOG_ERROR("D3D11: the backend's own shaders couldn't be made");
     return false;
   }
@@ -1239,7 +1294,15 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   UINT first[4], number[4];
   D3D11_MAPPED_SUBRESOURCE mapped{};
   const D3D11_MAP map = c.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
-  if (SUCCEEDED(context_->Map(c.buffer.Get(), 0, map, 0, &mapped))) {
+  if (!constant_offsets_) {
+    if (BindBlocksWithoutOffsets(c, offsets, buffers)) {
+      context_->VSSetConstantBuffers(0, 4, buffers);
+      if (!p.id_pixel) {
+        context_->PSSetConstantBuffers(0, 4, buffers);
+        std::copy(buffers, buffers + 4, pixel_constants_);
+      }
+    }
+  } else if (SUCCEEDED(context_->Map(c.buffer.Get(), 0, map, 0, &mapped))) {
     c.mapped_once = true;
     const uint64_t total = (c.desc.size + 255) & ~uint64_t(255);
     for (int i = 0; i < 4; i++) {
@@ -1253,9 +1316,9 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
       number[i] &= ~15u;
     }
     context_->Unmap(c.buffer.Get(), 0);
-    context_->VSSetConstantBuffers1(0, 4, buffers, first, number);
+    context1_->VSSetConstantBuffers1(0, 4, buffers, first, number);
     if (!p.id_pixel) {
-      context_->PSSetConstantBuffers1(0, 4, buffers, first, number);
+      context1_->PSSetConstantBuffers1(0, 4, buffers, first, number);
       std::copy(buffers, buffers + 4, pixel_constants_);
       std::copy(first, first + 4, pixel_first_);
       std::copy(number, number + 4, pixel_number_);
@@ -1265,6 +1328,46 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   stage_sets_[1] = reinterpret_cast<TextureSetObject*>(pixel);
   ApplyStageResources(true);
   ApplyStageResources(false);
+}
+
+// Without D3D11.1's offsets (Windows 7): each block's range copied into a
+// dynamic buffer of its own, discarded and refilled every draw, as D3D11.0
+// does it. Sized as the offsets' ranges are (a multiple of 16 constants).
+bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
+                                       ID3D11Buffer* buffers[4]) {
+  for (int i = 0; i < 4; i++) {
+    buffers[i] = nullptr;
+    if (!c.ranges[i] || offsets[i] >= c.desc.size) {
+      continue;
+    }
+    const uint32_t size =
+        uint32_t(std::min<uint64_t>((c.ranges[i] + 15) & ~15u, c.desc.size - offsets[i]));
+    const uint32_t bound = std::min<uint32_t>((c.ranges[i] + 255) & ~255u, 65536);
+    if (block_sizes_[i] < bound) {
+      D3D11_BUFFER_DESC desc{};
+      desc.ByteWidth = bound;
+      desc.Usage = D3D11_USAGE_DYNAMIC;
+      desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+      desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+      block_buffers_[i].Reset();
+      block_sizes_[i] = 0;
+      HRESULT hr = device_->CreateBuffer(&desc, nullptr, &block_buffers_[i]);
+      if (FAILED(hr)) {
+        ITC_LOG_ERROR("D3D11: a constant block of {} bytes couldn't be made: {:08X}", bound,
+                      uint32_t(hr));
+        return false;
+      }
+      block_sizes_[i] = bound;
+    }
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context_->Map(block_buffers_[i].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+      return false;
+    }
+    std::memcpy(mapped.pData, c.memory.get() + offsets[i], std::min(size, block_sizes_[i]));
+    context_->Unmap(block_buffers_[i].Get(), 0);
+    buffers[i] = block_buffers_[i].Get();
+  }
+  return true;
 }
 
 void Backend::ApplyTargets() {
@@ -1283,7 +1386,11 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
   if (color_image_ && color.load == LoadOp::kClear && color_target_) {
     float value[4];
     ClearFloats(color_image_->desc.format, color.clear_color, value);
-    context_->ClearView(color_target_, value, &rect, 1);  // the pass's area alone, as Vulkan's
+    if (context1_) {
+      context1_->ClearView(color_target_, value, &rect, 1);  // the pass's area alone, as Vulkan's
+    } else {
+      ClearPart(*color_image_, color_target_, value, area);
+    }
   }
   if (depth_image_ && depth.load == LoadOp::kClear && depth_target_) {
     // D3D11 clears all of a depth view.
@@ -1296,6 +1403,27 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
   // textures again (the targets left out).
   ApplyStageResources(true);
   ApplyStageResources(false);
+}
+
+// A color pass's clear without ClearView (D3D11.0, Windows 7): all of the
+// view where the area covers it, else a draw of the color over the area (an
+// integer format's cleared whole: a float shader can't write it).
+void Backend::ClearPart(ImageObject& image, ID3D11RenderTargetView* target, const float value[4],
+                        const Rect& area) {
+  const bool whole = area.x <= 0 && area.y <= 0 &&
+                     int64_t(area.x) + area.width >= int64_t(image.desc.width) &&
+                     int64_t(area.y) + area.height >= int64_t(image.desc.height);
+  if (whole || IsInteger(image.desc.format) || !clear_.pixel) {
+    if (!whole && !warned_clear_) {
+      warned_clear_ = true;
+      ITC_LOG_WARN("D3D11: a clear of part of an integer target cleared all of it");
+    }
+    context_->ClearRenderTargetView(target, value);
+    return;
+  }
+  BeginOwnPass(target, area, clear_, value);
+  context_->Draw(3, 0);
+  EndOwnPass();
 }
 
 void Backend::EndPass() {
@@ -1818,7 +1946,11 @@ void Backend::EndOwnPass() {
   stage_view_counts_[1] = std::max<uint32_t>(stage_view_counts_[1], 3);
   ApplyStageResources(false);
   if (pixel_constants_[0]) {  // the pass's block 0 replaced the draw's
-    context_->PSSetConstantBuffers1(0, 4, pixel_constants_, pixel_first_, pixel_number_);
+    if (constant_offsets_) {
+      context1_->PSSetConstantBuffers1(0, 4, pixel_constants_, pixel_first_, pixel_number_);
+    } else {
+      context_->PSSetConstantBuffers(0, 4, pixel_constants_);
+    }
   }
 }
 

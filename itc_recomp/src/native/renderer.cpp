@@ -48,6 +48,10 @@ ITC_FLAG_BOOL(log_memory_use, false, "ITC",
               "renderer's GPU memory (docs/pc-renderer.md, step 0)");
 ITC_FLAG_BOOL(native_renderer_validation, false, "ITC",
               "Enable the Vulkan validation layer for the native renderer, if installed");
+ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
+              "D3D11: leave out what Windows 7 lacks even where it's there (Direct3D 11.1: "
+              "ClearView and constant buffer offsets; the flip model swap chain), to test "
+              "those paths");
 ITC_FLAG_INT32(native_renderer_show_resolve, -1, "ITC",
                "Show the frame's nth resolve destination in the native renderer's window "
                "instead of the main view (a debugging aid; -1 for the main view)");
@@ -340,6 +344,7 @@ bool Renderer::Init() {
     gpu::d3d11::Backend::Options options;
     options.frames_in_flight = kFramesInFlight;
     options.debug = ITC_FLAG(native_renderer_validation);
+    options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
     backend_ = std::make_unique<gpu::d3d11::Backend>(options);
   }
 #endif
