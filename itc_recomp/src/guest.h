@@ -117,6 +117,19 @@ inline uint8_t* StackBytes(uint32_t address, uint32_t width) {
   }
   return nullptr;
 }
+
+// The host bytes of `width` bytes at a handle's value in the calling
+// thread's stack or in a blob, both kept in the guest's order, or nullptr (a
+// typed host object's handle: RawHandleLoad and Store). Left to the
+// compiler, which calls it out of line from the loads and stores: forced
+// inline into every one, itc-compat.exe's main thread took ~5% more cycles
+// (2026-11-29, three profiles each; the code grew).
+inline uint8_t* HandleBytes(uint32_t address, uint32_t width) {
+  if (uint8_t* p = StackBytes(address, width)) [[likely]] {
+    return p;
+  }
+  return BlobBytes(address, width);
+}
 }  // namespace memory
 
 namespace guest {
@@ -202,7 +215,7 @@ inline uint8_t LoadU8(uint32_t address) {
     return v;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 1)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 1)) {
       uint8_t v;
       std::memcpy(&v, p, 1);
       return v;
@@ -219,7 +232,7 @@ inline void StoreU8(uint32_t address, uint8_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 1)) {
+    if (uint8_t* p = memory::HandleBytes(address, 1)) {
       const uint8_t v = value;
       std::memcpy(p, &v, 1);
       return;
@@ -237,7 +250,7 @@ inline uint16_t LoadU16(uint32_t address) {
     return __builtin_bswap16(v);
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 2)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 2)) {
       uint16_t v;
       std::memcpy(&v, p, 2);
       return __builtin_bswap16(v);
@@ -254,7 +267,7 @@ inline void StoreU16(uint32_t address, uint16_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 2)) {
+    if (uint8_t* p = memory::HandleBytes(address, 2)) {
       const uint16_t v = __builtin_bswap16(value);
       std::memcpy(p, &v, 2);
       return;
@@ -272,7 +285,7 @@ inline uint32_t LoadU32(uint32_t address) {
     return __builtin_bswap32(v);
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 4)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 4)) {
       uint32_t v;
       std::memcpy(&v, p, 4);
       return __builtin_bswap32(v);
@@ -289,7 +302,7 @@ inline void StoreU32(uint32_t address, uint32_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 4)) {
+    if (uint8_t* p = memory::HandleBytes(address, 4)) {
       const uint32_t v = __builtin_bswap32(value);
       std::memcpy(p, &v, 4);
       return;
@@ -307,7 +320,7 @@ inline uint64_t LoadU64(uint32_t address) {
     return __builtin_bswap64(v);
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 8)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 8)) {
       uint64_t v;
       std::memcpy(&v, p, 8);
       return __builtin_bswap64(v);
@@ -324,7 +337,7 @@ inline void StoreU64(uint32_t address, uint64_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 8)) {
+    if (uint8_t* p = memory::HandleBytes(address, 8)) {
       const uint64_t v = __builtin_bswap64(value);
       std::memcpy(p, &v, 8);
       return;

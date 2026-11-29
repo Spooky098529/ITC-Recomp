@@ -93,4 +93,32 @@ inline bool IsHandle(uint32_t value) {
   return value >= kHandlesStart && value < kHandlesEnd;
 }
 
+// Each granule's blob, beside the handles' table (one entry per granule,
+// empty where no blob is; written with the table, under its lock): guest.h's
+// loads and stores reach a blob's bytes inline through it. The game's code
+// reads and writes blobs (sprite lists, files' data, other threads' stacks)
+// millions of times a second, ~30 times its raw accesses to typed host
+// objects (2026-11-29, an attract race): each had gone out of line through
+// RawHandleLoad and BlobPointer.
+struct BlobSpan {
+  uint8_t* bytes = nullptr;  // the blob's first byte
+  uint32_t start = 0;        // its handle
+  uint32_t size = 0;
+};
+inline BlobSpan* g_blob_spans = nullptr;
+
+// The host bytes of `width` bytes at a handle's value inside one blob, or
+// nullptr. `value` must be a handle's (IsHandle).
+inline uint8_t* BlobBytes(uint32_t value, uint32_t width) {
+  if (!g_blob_spans) [[unlikely]] {
+    return nullptr;
+  }
+  const BlobSpan& b = g_blob_spans[(value - kHandlesStart) / kHandleGranule];
+  const uint32_t offset = value - b.start;
+  if (b.bytes && offset < b.size && b.size - offset >= width) [[likely]] {
+    return b.bytes + offset;
+  }
+  return nullptr;
+}
+
 }  // namespace memory

@@ -32,6 +32,7 @@ struct Entry {
 };
 
 Entry* g_entries = nullptr;            // kGranules, allocated once
+const Layout kBlobLayout = {nullptr, 0};
 std::mutex g_mutex;
 uint32_t g_next = 0;                   // the first granule never handed out
 // Freed spans below g_next, by first granule (first granule -> count),
@@ -101,6 +102,7 @@ void LogUseLocked(bool full) {
 
 bool SetUpHandles() {
   g_entries = new Entry[kGranules]();
+  g_blob_spans = new BlobSpan[kGranules]();
   ITC_LOG_INFO("handles: {:#x} to {:#x}", kHandlesStart, kHandlesEnd);
   return true;
 }
@@ -140,6 +142,8 @@ uint32_t MakeHandle(void* object, uint32_t size, const char* type, const Layout*
   const uint32_t handle = kHandlesStart + first * kHandleGranule;
   for (uint32_t i = 0; i < count; i++) {
     g_entries[first + i] = {object, handle, size, type, layout, element};
+    g_blob_spans[first + i] =
+        layout == &kBlobLayout ? BlobSpan{static_cast<uint8_t*>(object), handle, size} : BlobSpan{};
   }
   return handle;
 }
@@ -158,6 +162,7 @@ void ReleaseHandle(uint32_t handle) {
   const uint32_t count = std::max<uint32_t>(1, (e.size + kHandleGranule - 1) / kHandleGranule);
   for (uint32_t i = 0; i < count; i++) {
     g_entries[first + i] = {};
+    g_blob_spans[first + i] = {};
   }
   uint32_t start = first, size = count;
   // Merge with the free span before it and the one after it.
@@ -210,10 +215,6 @@ bool DescribeHandle(uint32_t value, HandleInfo* info) {
            e.element ? e.element : std::max<uint32_t>(e.size, 1)};
   return true;
 }
-
-namespace {
-const Layout kBlobLayout = {nullptr, 0};
-}  // namespace
 
 bool IsBlobLayout(const Layout* layout) { return layout == &kBlobLayout; }
 
