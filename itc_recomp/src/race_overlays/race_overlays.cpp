@@ -1732,44 +1732,48 @@ struct ResetStore {
   char kind;
 };
 
-void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
-  const uint32_t zero = guest::LoadU32(G::zero_address());
-  const uint32_t one = guest::LoadU32(G::one_address());
-  // In plain memory: the stores' span translated once, the same stores in
-  // the same order straight into it.
-  int32_t lo = INT32_MAX, hi = INT32_MIN;
+// The stores' span: the lowest offset and the end of the highest store.
+void StoreSpan(std::initializer_list<ResetStore> stores, int32_t* lo, int32_t* hi) {
+  *lo = INT32_MAX;
+  *hi = INT32_MIN;
   for (const ResetStore& s : stores) {
-    lo = std::min(lo, s.offset);
-    hi = std::max(hi, s.offset + (s.kind == 'v' ? 16 : 4));
+    *lo = std::min(*lo, s.offset);
+    *hi = std::max(*hi, s.offset + (s.kind == 'v' ? 16 : 4));
   }
-  if (lo < hi) {
-    if (uint8_t* base = guest::PlainRange(at + uint32_t(lo), uint32_t(hi - lo))) [[likely]] {
-      for (const ResetStore& s : stores) {
-        uint8_t* p = base + (s.offset - lo);
-        switch (s.kind) {
-          case 'z':
-            guest::StoreU32At(p, zero);
-            break;
-          case 'o':
-            guest::StoreU32At(p, one);
-            break;
-          case '0':
-            guest::StoreU32At(p, 0);
-            break;
-          case '1':
-            guest::StoreU32At(p, 1);
-            break;
-          case 'v':
-            guest::StoreU32At(p, zero);
-            guest::StoreU32At(p + 4, zero);
-            guest::StoreU32At(p + 8, zero);
-            guest::StoreU32At(p + 12, one);
-            break;
-        }
-      }
-      return;
+}
+
+// The stores at host bytes in the guest's order, `object` the offsets' 0.
+void WriteStores(uint8_t* object, std::initializer_list<ResetStore> stores, uint32_t zero,
+                 uint32_t one) {
+  for (const ResetStore& s : stores) {
+    uint8_t* p = object + s.offset;
+    switch (s.kind) {
+      case 'z':
+        guest::StoreU32At(p, zero);
+        break;
+      case 'o':
+        guest::StoreU32At(p, one);
+        break;
+      case '0':
+        guest::StoreU32At(p, 0);
+        break;
+      case '1':
+        guest::StoreU32At(p, 1);
+        break;
+      case 'v':
+        guest::StoreU32At(p, zero);
+        guest::StoreU32At(p + 4, zero);
+        guest::StoreU32At(p + 8, zero);
+        guest::StoreU32At(p + 12, one);
+        break;
     }
   }
+}
+
+// The same stores word by word through guest::StoreU32 (a host object's
+// handle, or a range in no plain block).
+void StoreEach(uint32_t at, std::initializer_list<ResetStore> stores, uint32_t zero,
+               uint32_t one) {
   for (const ResetStore& s : stores) {
     const uint32_t to = at + uint32_t(s.offset);
     switch (s.kind) {
@@ -1792,6 +1796,48 @@ void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
         guest::StoreU32(to + 12, one);
         break;
     }
+  }
+}
+
+void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
+  const uint32_t zero = guest::LoadU32(G::zero_address());
+  const uint32_t one = guest::LoadU32(G::one_address());
+  // In plain memory: the stores' span translated once, the same stores in
+  // the same order straight into it.
+  int32_t lo, hi;
+  StoreSpan(stores, &lo, &hi);
+  if (lo < hi) {
+    if (uint8_t* base = guest::PlainRange(at + uint32_t(lo), uint32_t(hi - lo))) [[likely]] {
+      WriteStores(base - lo, stores, zero, one);
+      return;
+    }
+  }
+  StoreEach(at, stores, zero, one);
+}
+
+// ApplyStores on `count` elements `stride` bytes apart from `first`, in
+// order: a pool's elements reset (a trail's ~500 points and the sparks every
+// tick), the whole pool translated once.
+void ApplyStoresRepeated(uint32_t first, uint32_t stride, uint32_t count,
+                         std::initializer_list<ResetStore> stores) {
+  if (count == 0) {
+    return;
+  }
+  const uint32_t zero = guest::LoadU32(G::zero_address());
+  const uint32_t one = guest::LoadU32(G::one_address());
+  int32_t lo, hi;
+  StoreSpan(stores, &lo, &hi);
+  const uint64_t span = uint64_t(stride) * (count - 1) + uint64_t(hi - lo);
+  if (lo < hi && span <= UINT32_MAX) {
+    if (uint8_t* base = guest::PlainRange(first + uint32_t(lo), uint32_t(span))) [[likely]] {
+      for (uint32_t i = 0; i < count; i++) {
+        WriteStores(base - lo + size_t(stride) * i, stores, zero, one);
+      }
+      return;
+    }
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    StoreEach(first + stride * i, stores, zero, one);
   }
 }
 
@@ -1856,12 +1902,12 @@ void TrailReset(uint32_t trail) {
   ITC_NATIVE_RUNNING("sub_82129498 Trail::Reset");
   const schema::Trail self(trail);
   ApplyStores(trail, {{64128, '0'}, {64132, '0'}, {64136, '0'}, {64144, 'v'}});
-  for (uint32_t i = 0; i < self.capacity(); i++) {
-    ApplyStores(self.points_address() + 128 * i,
-                {{0, 'v'}, {16, 'v'}, {64, 'v'}, {96, 'v'}, {80, 'v'}, {32, '0'}, {36, '0'},
-                 {40, '0'}, {44, '1'}, {52, 'z'}, {56, 'z'}, {112, '0'}, {124, 'z'}, {60, '0'},
-                 {116, '0'}, {48, '0'}, {120, '0'}});
-  }
+  // The points' stores don't reach the capacity (+104, before the points),
+  // read once.
+  ApplyStoresRepeated(self.points_address(), 128, self.capacity(),
+                      {{0, 'v'}, {16, 'v'}, {64, 'v'}, {96, 'v'}, {80, 'v'}, {32, '0'}, {36, '0'},
+                       {40, '0'}, {44, '1'}, {52, 'z'}, {56, 'z'}, {112, '0'}, {124, 'z'},
+                       {60, '0'}, {116, '0'}, {48, '0'}, {120, '0'}});
 }
 
 void SmokeEmitterReset(uint32_t emitter) {
@@ -1932,15 +1978,13 @@ void SparksReset(uint32_t sparks) {
   ApplyStores(sparks,
               {{28932, '0'}, {28936, '0'}, {28940, '0'}, {28928, '0'}, {28960, 'v'},
                {28992, 'v'}, {29008, 'v'}, {28976, '0'}});
-  for (uint32_t i = 0; i < 50; i++) {
-    ApplyStores(self.random_vectors_address() + 16 * i, {{0, 'v'}});
-  }
-  for (uint32_t i = 0; i < self.capacity(); i++) {
-    ApplyStores(self.sparks_address() + 144 * i,
-                {{48, 'v'}, {64, 'v'}, {32, 'v'}, {0, 'v'}, {16, 'v'}, {112, 'v'}, {80, '0'},
-                 {84, '0'}, {88, '0'}, {92, '1'}, {100, 'z'}, {104, 'z'}, {108, '0'}, {136, 'z'},
-                 {128, '0'}, {96, '0'}, {132, '0'}});
-  }
+  ApplyStoresRepeated(self.random_vectors_address(), 16, 50, {{0, 'v'}});
+  // The sparks' stores don't reach the capacity (+104, before the sparks),
+  // read once.
+  ApplyStoresRepeated(self.sparks_address(), 144, self.capacity(),
+                      {{48, 'v'}, {64, 'v'}, {32, 'v'}, {0, 'v'}, {16, 'v'}, {112, 'v'},
+                       {80, '0'}, {84, '0'}, {88, '0'}, {92, '1'}, {100, 'z'}, {104, 'z'},
+                       {108, '0'}, {136, 'z'}, {128, '0'}, {96, '0'}, {132, '0'}});
 }
 
 }  // namespace race_overlays
