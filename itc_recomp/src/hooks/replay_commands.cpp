@@ -21,11 +21,13 @@
 #include "hooks/guest_call.h"
 #include "lifted/sdk.h"
 #include "hooks/single_commands.h"
+#include "interpolation/blend_state.h"
 
 #include <set>
 #include <utility>
 
 ITC_FLAG_DECLARE(bool, native_single_commands);
+ITC_FLAG_DECLARE(bool, log_frame_times);
 ITC_FLAG_BOOL(native_replay_commands, true, "ITC",
               "Run the render command replay's command handlers (the table 0x8265EDE0, "
               "docs/functions/functions.md's Command::* rows: sub_8258FBD0 to sub_82591798 and "
@@ -199,6 +201,24 @@ REPLAY_COUNTED_HANDLER(82590AD0, 35, rc::RestoreSavedSurfaces(arg1))
 std::optional<uint64_t> hooks::DirectReplayCommand(uint32_t function, uint32_t sp,
                                                    uint32_t payload, uint32_t arg1,
                                                    uint32_t arg2) {
+  if (function == 0x8258FD48) {
+    // Command 7, Command::SetShaderConstants: its entry's steps
+    // (blend_state.cpp) without the frame times' variant: the hooks, then
+    // interpolation's replay around the upload; r3 the payload unless the
+    // upload runs (no guest calls: f1 as it was).
+    if (!ITC_FLAG(native_replay_commands) || ITC_FLAG(log_frame_times)) {
+      return std::nullopt;
+    }
+    debug::ReplayStats_OnCommand(7, payload, arg1, arg2);
+    native::Renderer_OnCommand(7, payload, arg1, arg2);
+    uint64_t r3 = payload;
+    static const rc::GuestCall kNoCalls;
+    interpolation::BlendState_ReplayConstants(payload, arg2, [&] {
+      lifted::ScalarFloatMode();
+      r3 = rc::SetShaderConstants(payload, arg1, arg2, sp, kNoCalls);
+    });
+    return r3;
+  }
   uint32_t id;
   switch (function) {
     case 0x8258FBD0: id = 1; break;
