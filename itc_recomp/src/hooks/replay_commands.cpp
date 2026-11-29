@@ -196,6 +196,50 @@ REPLAY_COUNTED_HANDLER(825909E8, 33, rc::EndTiling(payload, arg1, sp, call))
 REPLAY_COUNTED_HANDLER(82590A68, 34, rc::SaveSurfaces(arg1, sp, call))
 REPLAY_COUNTED_HANDLER(82590AD0, 35, rc::RestoreSavedSurfaces(arg1))
 
+std::optional<uint64_t> hooks::DirectReplayCommand(uint32_t function, uint32_t sp,
+                                                   uint32_t payload, uint32_t arg1,
+                                                   uint32_t arg2) {
+  uint32_t id;
+  switch (function) {
+    case 0x8258FBD0: id = 1; break;
+    case 0x8258FC30: id = 2; break;
+    case 0x8258FC90: id = 3; break;
+    case 0x8258FCE0: id = 4; break;
+    case 0x8258FFA0: id = 9; break;
+    case 0x8258FFF0: id = 10; break;
+    case 0x82590040: id = 11; break;
+    case 0x825900B8: id = 12; break;
+    case 0x825902E0: id = 18; break;
+    default: return std::nullopt;
+  }
+  if (!ITC_FLAG(native_replay_commands)) {
+    return std::nullopt;
+  }
+  // REPLAY_COUNTED_HANDLER's steps, in its order.
+  debug::ReplayStats_OnCommand(id, payload, arg1, arg2);
+  native::Renderer_OnCommand(id, payload, arg1, arg2);
+  const uint32_t outer_command = native::g_current_command;
+  native::g_current_command = id;
+  native::g_command_serial++;
+  lifted::ScalarFloatMode();
+  static const rc::GuestCall kNoCalls;  // these bodies make none
+  uint64_t r3 = 0;
+  switch (id) {
+    case 1: r3 = rc::SetRenderStates(payload, arg1, sp, kNoCalls); break;
+    case 2: r3 = rc::SetSamplerStates(payload, arg1, sp, kNoCalls); break;
+    case 3: r3 = rc::SetBlendControls(payload, arg1); break;
+    case 4: r3 = rc::SetTextures(payload, arg1, sp, kNoCalls); break;
+    case 9: r3 = rc::SetPixelShaders(payload, arg1, sp, kNoCalls); break;
+    case 10: r3 = rc::SetVertexDeclarations(payload, arg1, sp, kNoCalls); break;
+    case 11: r3 = rc::SetStreamSources(payload, arg1, sp, kNoCalls); break;
+    case 12: r3 = rc::SetIndices(payload, arg1, sp, kNoCalls); break;
+    case 18: r3 = rc::DrawIndexedVertices(payload, arg1, sp, kNoCalls); break;
+  }
+  native::g_current_command = outer_command;
+  (void)arg2;
+  return r3;
+}
+
 
 // The chain walker (sub_8258EE98) also has items of single commands, a
 // slot each ([id, arguments]), dispatched by sub_8258E630 through a second
