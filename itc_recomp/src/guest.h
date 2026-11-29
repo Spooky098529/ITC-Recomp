@@ -484,11 +484,22 @@ inline void StoreFloat(uint32_t address, float value) {
 }
 
 // `count` consecutive words from `address`, each as LoadU32 gives it (and
-// StoreWords: each stored as StoreU32 would), in order. A range in a host
-// object is looked up and swapped once instead of word by word (2026-11-29:
+// StoreWords: each stored as StoreU32 would), in order. A range in plain
+// memory is translated once, and one in a host object looked up and swapped
+// once, instead of word by word (2026-11-29:
 // vectors and matrices read float by float through their handles were most
 // of an Athlon II's raw accesses).
 inline void LoadWords(uint32_t address, uint32_t count, uint32_t* out) {
+  // Plain memory (the heap, the image, the physical memory, a blob or the
+  // stack): translated once, the words byte-swapped straight out of it.
+  if (const uint8_t* p = PlainRange(address, 4 * count)) [[likely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      out[i] = __builtin_bswap32(v);
+    }
+    return;
+  }
   if (memory::IsHandle(address) && !memory::StackBytes(address, 4 * count) &&
       memory::LoadHandleWords(address, count, out)) [[unlikely]] {
     return;
@@ -499,6 +510,12 @@ inline void LoadWords(uint32_t address, uint32_t count, uint32_t* out) {
 }
 
 inline void StoreWords(uint32_t address, uint32_t count, const uint32_t* words) {
+  if (uint8_t* p = PlainRange(address, 4 * count)) [[likely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      StoreU32At(p + 4 * i, words[i]);
+    }
+    return;
+  }
   if (memory::IsHandle(address) && !memory::StackBytes(address, 4 * count) &&
       memory::StoreHandleWords(address, count, words)) [[unlikely]] {
     return;
