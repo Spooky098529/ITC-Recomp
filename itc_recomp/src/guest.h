@@ -35,7 +35,26 @@ uint64_t RawHandleLoad(uint32_t address, uint32_t width);
 void RawHandleStore(uint32_t address, uint32_t width, uint64_t value);
 // The same without the log line (memory/host_copy.h).
 uint64_t OwnerLoad(uint32_t address, uint32_t width);
+// `count` words at a handle's value (a host object's or a blob's), each as
+// RawHandleLoad would give it, the handle looked up and the range put in the
+// guest's order once (guest::LoadWords); false, nothing done, when the range
+// isn't inside one object (or array element) or is too big to take at once.
+bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out);
+bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words);
+// --log_raw_accesses: whether it's on, and a helper taking an address (a
+// vector or matrix helper) handed a host object, counted by the helper's
+// caller (ITC_NOTE_HOST_HELPER): the code to make typed.
+bool RawAccessLogging();
+void NoteHelperCaller(uint32_t address, bool store, uintptr_t caller);
 }  // namespace memory
+
+#define ITC_NOTE_HOST_HELPER(address, store)                                         \
+  do {                                                                               \
+    if (memory::IsHandle(address) && memory::RawAccessLogging()) [[unlikely]] {      \
+      memory::NoteHelperCaller(address, store,                                       \
+                               reinterpret_cast<uintptr_t>(__builtin_return_address(0))); \
+    }                                                                                \
+  } while (0)
 
 namespace memory {
 // The calling thread's own stack (E5 step 6): a blob (memory/handles.h), so
@@ -414,6 +433,31 @@ inline float LoadFloat(uint32_t address) {
 
 inline void StoreFloat(uint32_t address, float value) {
   guest::StoreU32(address, std::bit_cast<uint32_t>(value));
+}
+
+// `count` consecutive words from `address`, each as LoadU32 gives it (and
+// StoreWords: each stored as StoreU32 would), in order. A range in a host
+// object is looked up and swapped once instead of word by word (2026-11-29:
+// vectors and matrices read float by float through their handles were most
+// of an Athlon II's raw accesses).
+inline void LoadWords(uint32_t address, uint32_t count, uint32_t* out) {
+  if (memory::IsHandle(address) && !memory::StackBytes(address, 4 * count) &&
+      memory::LoadHandleWords(address, count, out)) [[unlikely]] {
+    return;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    out[i] = guest::LoadU32(address + 4 * i);
+  }
+}
+
+inline void StoreWords(uint32_t address, uint32_t count, const uint32_t* words) {
+  if (memory::IsHandle(address) && !memory::StackBytes(address, 4 * count) &&
+      memory::StoreHandleWords(address, count, words)) [[unlikely]] {
+    return;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    guest::StoreU32(address + 4 * i, words[i]);
+  }
 }
 
 // An object's vtable word (its +0) for a virtual call (docs/loops/e5-loop.md,

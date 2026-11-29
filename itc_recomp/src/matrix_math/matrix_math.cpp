@@ -109,9 +109,7 @@ struct Words {
 
 Words LoadWords(uint32_t address) {
   Words m;
-  for (uint32_t i = 0; i < 16; i++) {
-    m.w[i] = guest::LoadU32(address + 4 * i);
-  }
+  guest::LoadWords(address, 16, m.w);
   return m;
 }
 
@@ -241,6 +239,9 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_8209BD50 Matrix::Multiply");
+  ITC_NOTE_HOST_HELPER(a, false);
+  ITC_NOTE_HOST_HELPER(b, false);
+  ITC_NOTE_HOST_HELPER(out, true);
   const Words bw = LoadWords(b);
   const Words aw = LoadWords(a);
   Words product;
@@ -256,6 +257,16 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b) {
 
 void Copy(uint32_t dst, uint32_t src) {
   ITC_NATIVE_RUNNING("sub_820A0AC0 Matrix::Copy");
+  ITC_NOTE_HOST_HELPER(src, false);
+  ITC_NOTE_HOST_HELPER(dst, true);
+  // Apart (or the same matrix), the five passes leave a plain copy: one
+  // read and one write of the range (guest::LoadWords: once in itc-compat).
+  if (dst == src || dst + 64 <= src || src + 64 <= dst) {
+    uint32_t w[16];
+    guest::LoadWords(src, 16, w);
+    guest::StoreWords(dst, 16, w);
+    return;
+  }
   // Twice a word at a time, once eight bytes at a time (both words read
   // before either is written), then twice a word at a time again.
   for (int pass = 0; pass < 2; pass++) {
@@ -468,6 +479,9 @@ void SetWsToOne(uint32_t m) {
 
 void MultiplyUnaligned(uint32_t out, uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_822B8F78 Matrix::MultiplyUnaligned");
+  ITC_NOTE_HOST_HELPER(a, false);
+  ITC_NOTE_HOST_HELPER(b, false);
+  ITC_NOTE_HOST_HELPER(out, true);
   const Words bw = LoadWords(b);
   const Words aw = LoadWords(a);
   Words product;

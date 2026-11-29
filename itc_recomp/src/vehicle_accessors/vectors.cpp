@@ -435,12 +435,27 @@ float Vec3DotOf(uint32_t a, uint32_t b) {
 }
 
 Vector LoadVector(uint32_t address) {
+  ITC_NOTE_HOST_HELPER(address, false);
+  // A vector in a host object read with one lookup (guest::LoadWords).
+  if (memory::IsHandle(address)) [[unlikely]] {
+    uint32_t w[4];
+    guest::LoadWords(address, 4, w);
+    return {std::bit_cast<float>(w[0]), std::bit_cast<float>(w[1]), std::bit_cast<float>(w[2]),
+            std::bit_cast<float>(w[3])};
+  }
   const V v(address);
   return {std::bit_cast<float>(v.x_bits()), std::bit_cast<float>(v.y_bits()),
           std::bit_cast<float>(v.z_bits()), std::bit_cast<float>(v.w_bits())};
 }
 
 void StoreVector(uint32_t address, const Vector& v) {
+  ITC_NOTE_HOST_HELPER(address, true);
+  if (memory::IsHandle(address)) [[unlikely]] {
+    const uint32_t w[4] = {std::bit_cast<uint32_t>(v.x), std::bit_cast<uint32_t>(v.y),
+                           std::bit_cast<uint32_t>(v.z), std::bit_cast<uint32_t>(v.w)};
+    guest::StoreWords(address, 4, w);
+    return;
+  }
   const V to(address);
   to.set_x_bits(std::bit_cast<uint32_t>(v.x));
   to.set_y_bits(std::bit_cast<uint32_t>(v.y));

@@ -202,6 +202,7 @@ bool OneHostRange(uint32_t address) {
 // Four words at a time (pshufb), rather than LoadFloat's volatile loads one
 // by one.
 Matrix4 LoadMatrix(uint32_t address) {
+  ITC_NOTE_HOST_HELPER(address, false);
   Matrix4 m;
   if (OneHostRange(address)) {
     const uint8_t* p = guest::Pointer(address);
@@ -211,8 +212,10 @@ Matrix4 LoadMatrix(uint32_t address) {
     }
     return m;
   }
+  uint32_t w[16];
+  guest::LoadWords(address, 16, w);
   for (int i = 0; i < 16; i++) {
-    m[i] = guest::LoadFloat(address + 4 * i);
+    m[i] = std::bit_cast<float>(w[i]);
   }
   return m;
 }
