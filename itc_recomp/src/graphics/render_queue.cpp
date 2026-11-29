@@ -266,12 +266,17 @@ uint32_t Element(uint32_t array, int32_t index) {
 void RunCommands(uint32_t command, uint32_t frame, uint32_t return_address,
                  const GuestCall& call) {
   uint32_t id = ChunkCommand(command).id();
+  const DirectReplay direct = t_direct_replay;
   while (int32_t(id) != int32_t(kEndCommand)) {
     const ChunkCommand c(command);
     const uint32_t r5 = c.arg1();
     const uint32_t r4 = c.arg0();
     const uint32_t handler = guest::LoadU32((id << 2) + kCommands);
-    const uint64_t r3 = call(handler, frame, return_address, 3, command + 16, r4, r5).r3;
+    uint64_t r3;
+    if (!direct.command || !direct.command(direct.context, handler, frame, return_address,
+                                           command + 16, r4, r5, &r3)) {
+      r3 = call(handler, frame, return_address, 3, command + 16, r4, r5).r3;
+    }
     command += uint32_t(r3 + 1) << 4;
     id = ChunkCommand(command).id();
   }

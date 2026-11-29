@@ -48,17 +48,6 @@ rq::GuestCall hooks::RenderQueueCall(lifted::Regs& ctx) {
     const uint64_t a3 = count > 0 ? r3 : ctx.r3.u64;
     const uint64_t a4 = count > 1 ? r4 : ctx.r4.u64;
     const uint64_t a5 = count > 2 ? r5 : ctx.r5.u64;
-    if (const std::optional<uint64_t> direct = hooks::DirectReplayCommand(
-            function, sp, uint32_t(a3), uint32_t(a4), uint32_t(a5))) {
-      // As the entry leaves them: r3 its result, f1 as it was.
-      ctx.r3.u64 = *direct;
-      ctx.r4.u64 = a4;
-      ctx.r5.u64 = a5;
-      ctx.lr = return_address;
-      ctx.ctr.u64 = function;
-      ctx.fpscr.disableFlushMode();
-      return rq::CallResult{ctx.r3.u64, ctx.f1.f64};
-    }
     lifted::Args args;
     args.r1 = sp;
     args.r13 = ctx.r13.u64;
@@ -134,9 +123,37 @@ ITC_NATIVE_ENTRY_ALWAYS(82591540) {
   lifted::original::c82591540(ctx);
 }
 
+namespace {
+// The direct path for the replay's commands (rq::DirectCommand): the
+// lambda's register writes around hooks::DirectReplayCommand.
+bool DirectCommand(void* context, uint32_t function, uint32_t sp, uint32_t return_address,
+                   uint64_t r3, uint64_t r4, uint64_t r5, uint64_t* result) {
+  const std::optional<uint64_t> r =
+      hooks::DirectReplayCommand(function, sp, uint32_t(r3), uint32_t(r4), uint32_t(r5));
+  if (!r) {
+    return false;
+  }
+  lifted::Regs& ctx = *static_cast<lifted::Regs*>(context);
+  ctx.r3.u64 = *r;
+  ctx.r4.u64 = r4;
+  ctx.r5.u64 = r5;
+  ctx.lr = return_address;
+  ctx.ctr.u64 = function;
+  // The scalar float mode the lambda puts back after a call: already so
+  // (DirectReplayCommand sets it before the body, and none of the direct
+  // bodies turns flushing on: only Matrix_Multiply's entry does, on the main
+  // thread), so MXCSR isn't read a second time.
+  *result = *r;
+  return true;
+}
+}  // namespace
+
 void hooks::NativeRenderQueueReplay(lifted::Regs& ctx) {
+  const rq::DirectReplay outer = rq::t_direct_replay;
+  rq::t_direct_replay = {&DirectCommand, &ctx};
   rq::Replay(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32, RenderQueueCall(ctx),
              SingleCommands(ctx));
+  rq::t_direct_replay = outer;
 }
 
 // Replay: r3 = the queue, r4 = the device, r5 = the video output. Its
