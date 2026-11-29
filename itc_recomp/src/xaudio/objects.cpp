@@ -1172,6 +1172,25 @@ using Vec = simde__m128i;
 
 // lvx and stvx (aligned down, the words byte-swapped and the lanes in the
 // translated code's order) and lvlx, as the translated code does them.
+#if defined(ITC_COMPAT_CPU)
+// Windows' build for older CPUs (itc-compat): VectorMaskL's rows done
+// directly with SSE2, inlined (as ppc_float.h's Lvx, Lvlx, Stvx), not through
+// the general shuffle: a fifth of XAudio's threads there (2026-11-29).
+[[gnu::always_inline]] inline Vec LoadAligned(uint32_t address) {
+  return vector_helpers::ReverseBytesSse2(
+      simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))));
+}
+[[gnu::always_inline]] inline Vec LoadLeft(uint32_t address) {
+  return vector_helpers::ShiftBytesUp(
+      vector_helpers::ReverseBytesSse2(
+          simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu)))),
+      address & 0xFu);
+}
+[[gnu::always_inline]] inline void StoreAligned(uint32_t address, Vec value) {
+  simde_mm_store_si128(reinterpret_cast<Vec*>(guest::Pointer(address & ~0xFu)),
+                       vector_helpers::ReverseBytesSse2(value));
+}
+#else
 Vec LoadAligned(uint32_t address) {
   return simde_mm_shuffle_epi8(
       simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))),
@@ -1189,6 +1208,7 @@ void StoreAligned(uint32_t address, Vec value) {
       simde_mm_shuffle_epi8(value,
                             simde_mm_load_si128(reinterpret_cast<const Vec*>(vector_helpers::VectorMaskL))));
 }
+#endif
 // vspltw of the first lane.
 Vec SplatFirst(Vec value) { return simde_mm_shuffle_epi32(value, 0xFF); }
 

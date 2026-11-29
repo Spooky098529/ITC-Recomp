@@ -671,6 +671,11 @@ uint32_t Backend::BeginFrame() {
   Frame& frame = frames_[frame_index_];
   WaitFrame(frame);
   FinishReadbacks(frame);
+  // The renderer's constant ring starts over each frame: offsets name new
+  // bytes now.
+  for (BlockSource& held : block_sources_) {
+    held = {};
+  }
   // The sets bound now may be this slot's old ones: unbound with them.
   stage_sets_[0] = stage_sets_[1] = nullptr;
   ApplyStageResources(true);
@@ -1383,21 +1388,23 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
         return false;
       }
       block_sizes_[i] = bound;
-      block_contents_[i].clear();
+      block_sources_[i] = {};
     }
-    // The same bytes as its last upload: kept (most draws repeat their
-    // blocks; each upload is a map of the driver's).
+    // The same block as its last upload (same buffer and offset this frame):
+    // kept. Most draws repeat their blocks, and each upload is a map of the
+    // driver's. (Compared by bytes at first: that memcmp cost more than the
+    // maps it saved under DXVK, 2026-11-29.)
     const uint8_t* source = c.memory.get() + offsets[i];
     const uint32_t copied = std::min(size, block_sizes_[i]);
-    std::vector<uint8_t>& held = block_contents_[i];
-    if (held.size() == copied && std::memcmp(held.data(), source, copied) == 0) {
+    BlockSource& held = block_sources_[i];
+    if (held.buffer == &c && held.offset == offsets[i] && held.size == copied) {
       buffers[i] = block_buffers_[i].Get();
       continue;
     }
-    held.assign(source, source + copied);
+    held = {&c, offsets[i], copied};
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context_->Map(block_buffers_[i].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-      held.clear();
+      held = {};
       return false;
     }
     std::memcpy(mapped.pData, source, copied);

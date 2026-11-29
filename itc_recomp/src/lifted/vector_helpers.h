@@ -211,6 +211,29 @@ inline simde__m128i ReverseBytesSse2(simde__m128i v) {
   return simde_mm_or_si128(simde_mm_slli_epi16(v, 8), simde_mm_srli_epi16(v, 8));
 }
 
+// The bytes moved up k places (k 0-15), zeros in: VectorMaskL's row k after
+// the reversal.
+inline simde__m128i ShiftBytesUp(simde__m128i r, uint32_t k) {
+  switch (k) {
+    case 0: return r;
+    case 1: return simde_mm_slli_si128(r, 1);
+    case 2: return simde_mm_slli_si128(r, 2);
+    case 3: return simde_mm_slli_si128(r, 3);
+    case 4: return simde_mm_slli_si128(r, 4);
+    case 5: return simde_mm_slli_si128(r, 5);
+    case 6: return simde_mm_slli_si128(r, 6);
+    case 7: return simde_mm_slli_si128(r, 7);
+    case 8: return simde_mm_slli_si128(r, 8);
+    case 9: return simde_mm_slli_si128(r, 9);
+    case 10: return simde_mm_slli_si128(r, 10);
+    case 11: return simde_mm_slli_si128(r, 11);
+    case 12: return simde_mm_slli_si128(r, 12);
+    case 13: return simde_mm_slli_si128(r, 13);
+    case 14: return simde_mm_slli_si128(r, 14);
+    default: return simde_mm_slli_si128(r, 15);
+  }
+}
+
 inline simde__m128i ShuffleBytesCompat(simde__m128i a, simde__m128i mask) {
   // k: the mask's leading 0xFF bytes (its row in VectorMaskL).
   const int ff = simde_mm_movemask_epi8(simde_mm_cmpeq_epi8(mask, simde_mm_set1_epi8(-1)));
@@ -219,25 +242,7 @@ inline simde__m128i ShuffleBytesCompat(simde__m128i a, simde__m128i mask) {
     const simde__m128i row =
         simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(&VectorMaskL[k * 16]));
     if (simde_mm_movemask_epi8(simde_mm_cmpeq_epi8(mask, row)) == 0xFFFF) {
-      const simde__m128i r = ReverseBytesSse2(a);
-      switch (k) {
-        case 0: return r;
-        case 1: return simde_mm_slli_si128(r, 1);
-        case 2: return simde_mm_slli_si128(r, 2);
-        case 3: return simde_mm_slli_si128(r, 3);
-        case 4: return simde_mm_slli_si128(r, 4);
-        case 5: return simde_mm_slli_si128(r, 5);
-        case 6: return simde_mm_slli_si128(r, 6);
-        case 7: return simde_mm_slli_si128(r, 7);
-        case 8: return simde_mm_slli_si128(r, 8);
-        case 9: return simde_mm_slli_si128(r, 9);
-        case 10: return simde_mm_slli_si128(r, 10);
-        case 11: return simde_mm_slli_si128(r, 11);
-        case 12: return simde_mm_slli_si128(r, 12);
-        case 13: return simde_mm_slli_si128(r, 13);
-        case 14: return simde_mm_slli_si128(r, 14);
-        default: return simde_mm_slli_si128(r, 15);
-      }
+      return ShiftBytesUp(ReverseBytesSse2(a), k);
     }
   }
   return (simde_mm_shuffle_epi8)(a, mask);  // parenthesized: simde's function, not the macro

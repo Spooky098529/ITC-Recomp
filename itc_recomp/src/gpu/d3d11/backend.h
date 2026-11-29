@@ -303,8 +303,14 @@ class Backend final : public gpu::Backend {
   // (discarded) every draw, made bigger when a block outgrows it.
   ComPtr<ID3D11Buffer> block_buffers_[4];
   uint32_t block_sizes_[4] = {};
-  // What each holds (its last upload): an unchanged block isn't sent again.
-  std::vector<uint8_t> block_contents_[4];
+  // What each holds: its last upload's buffer and offset (the renderer's
+  // ring only appends within a frame, and a reused block keeps its offset:
+  // the same pair is the same bytes). Cleared at each frame's start.
+  struct BlockSource {
+    const BufferObject* buffer = nullptr;
+    uint32_t offset = 0, size = 0;
+  };
+  BlockSource block_sources_[4];
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
                                 ID3D11Buffer* buffers[4]);
   int32_t vertex_info_[2] = {INT32_MIN, INT32_MIN};  // base vertex, first instance (b4)

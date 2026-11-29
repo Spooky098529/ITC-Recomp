@@ -59,7 +59,13 @@ void SleepUntil(FramePacer::Clock::time_point until) {
     }
   }
   while (FramePacer::Clock::now() < until) {
+#if defined(ITC_COMPAT_CPU)
+    // Windows' build for older CPUs (itc-compat): the rest given to any ready
+    // thread instead of spun (4% of an Athlon II's main thread, 2026-11-29).
+    SwitchToThread();
+#else
     YieldProcessor();
+#endif
   }
 }
 #else

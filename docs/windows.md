@@ -220,6 +220,45 @@ thread 60-90%, and XAudio's two mixing threads 54% and 68%. Three changes:
 - **The Windows 7 renderer path** keeps each constant block's last upload
   and skips the map when the bytes are the same (most draws repeat theirs).
 
+### Round two: itc-compat.exe only (2026-11-29)
+
+From profiles of `itc-compat.exe` under Wine (`perf record -e cycles:u -p`,
+its addresses named with `itc-compat.map`, the image base from the anonymous
+executable mapping in `perf script --show-mmap-events`). By the user's call,
+these are behind `ITC_COMPAT_CPU`: `itc.exe` and Linux build what they did.
+Each was checked with the tick replay on `itc-compat.exe`
+(`ITC_WINE=compat itc_recomp/tools/tick_replay.sh`): all ticks match.
+
+- **Single-precision fused multiply-adds** (`base/fmadds.h`): a x b + c in
+  doubles when a and b are floats (exactly std::fma's double), instead of
+  std::fma, which runs in software on CPUs without FMA. 1,191 lifted calls
+  (`lift.py`'s `own_spelling` writes `base::Fmadds`) and the ports' helpers.
+- **The reverb core's own regions** (its object, its frame) as plain host
+  memory, inlined (34% fewer cycles there); `--check_reverb_core` checks each
+  access against `guest::`'s (450 million, none differed).
+- **dpps** (`base/simd_compat.h`, force-included): simde's fallback summed
+  the products in order; the instruction sums pairs. A pre-existing
+  difference: `itc-compat.exe`'s state drifted from the tick replay's first
+  tick until this.
+- **XAudio's vector loads and stores** (`ppc_float.h`'s `Lvx`, `Lvlx`,
+  `Stvx`, `objects.cpp`'s `LoadAligned`, `LoadLeft`, `StoreAligned`):
+  `VectorMaskL`'s rows done directly with SSE2, inlined. With the above, the
+  busiest XAudio thread's work down ~23%.
+- **Host objects read or written a whole field at a time** (`host_copy.cpp`,
+  `ExactField`): a host load or store, the field found in a per-layout table,
+  instead of the overlay's copy and swaps. `--log_raw_accesses` (all builds,
+  off) counts raw accesses by site: ~1.7 million a second in a race, a
+  `SceneModel`'s matrix and the rigid bodies' vectors the busiest.
+- **The frame cap's last wait** yields (`SwitchToThread`) instead of spinning.
+
+Also (the Windows 7 renderer path, every build): unchanged constant blocks
+known by their buffer and offset in the frame (the ring only appends; cleared
+at each frame's start) instead of by a memcmp, which cost more than it saved.
+
+Left: the main thread's host-object traffic is still ~20% of it there (object
+copies, `CopyWithHandles`, as well as single fields); the render thread's own
+costs; the C runtime's software math (`_dunscale`, `_dxp_addh`).
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
