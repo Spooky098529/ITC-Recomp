@@ -11,8 +11,12 @@ namespace base {
 #ifdef _WIN32
 // Called once, after the log file is open.
 void InstallCrashLog(const std::filesystem::path& exe_dir);
+// At the start of each of our threads: Microsoft's runtime keeps the
+// terminate handler per thread.
+void InstallThreadCrashHooks();
 #else
 inline void InstallCrashLog(const std::filesystem::path&) {}
+inline void InstallThreadCrashHooks() {}
 #endif
 
 }  // namespace base

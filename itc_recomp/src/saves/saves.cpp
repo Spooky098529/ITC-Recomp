@@ -121,7 +121,18 @@ std::optional<std::string> WrittenAt(const std::string& name) {
     return std::nullopt;
   }
   using namespace std::chrono;
+#ifdef _WIN32
+  // The file time's ticks (100 ns since 1601) to the Unix epoch, directly:
+  // Microsoft's clock_cast goes through utc_clock, whose leap seconds come
+  // from the whole time zone database, loaded from ICU (Windows 10 1903 on).
+  // On Windows 7 that threw, uncaught, and ended the game listing the saves
+  // (an Athlon II, 2026-11-29). Leap seconds don't matter at minutes.
+  constexpr seconds kFrom1601To1970{11644473600};
+  const auto utc = time_point_cast<minutes>(
+      sys_seconds{duration_cast<seconds>(written.time_since_epoch()) - kFrom1601To1970});
+#else
   auto utc = time_point_cast<minutes>(clock_cast<system_clock>(written));
+#endif
   auto day = floor<days>(utc);
   year_month_day date(day);
   hh_mm_ss time(utc - day);

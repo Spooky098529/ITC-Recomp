@@ -8,7 +8,12 @@
 // - abort() (SIGABRT): our deliberate stops log their reason first; this
 //   adds the stack that called it;
 // - std::terminate (an uncaught C++ exception): the exception's what(), if
-//   it's a std::exception, and the stack.
+//   it's a std::exception, and the stack. Microsoft's runtime keeps the
+//   terminate handler per thread: InstallThreadCrashHooks sets it on each of
+//   our threads (threads::Run); it missed the game thread's at first (an
+//   uncaught exception on Windows 7, 2026-11-29);
+// - the C runtime's invalid parameter and pure call failures, which end the
+//   process by a fast fail no handler sees.
 //
 // Offsets are from the module's base, as Event Viewer gives them; the
 // Windows link writes a symbol map next to the executable (itc.map or
@@ -38,14 +43,16 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <exception>
+#include <thread>
 #include <intrin.h>
 #include <stdexcept>
 #include <string>
 
 ITC_FLAG_STRING(crash_test, "", "ITC",
-                "Windows: crash on purpose at start-up to test the crash log: access, abort "
-                "or terminate");
+                "Windows: crash on purpose at start-up to test the crash log: access, abort, "
+                "terminate, or thread (an uncaught exception on another thread)");
 
 namespace base {
 
@@ -202,6 +209,12 @@ void LogHere(const char* what, int skip) {
 
 void OnAbort(int) { LogHere("abort() called (the stop's reason, if ours, is logged above)", 1); }
 
+void OnInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, unsigned, uintptr_t) {
+  LogHere("the C runtime's invalid parameter handler", 1);
+}
+
+void OnPureCall() { LogHere("a pure virtual function called", 1); }
+
 void OnTerminate() {
   static char what[512];
   std::snprintf(what, sizeof(what), "std::terminate: an uncaught C++ exception");
@@ -260,6 +273,8 @@ void InstallCrashLog(const std::filesystem::path& exe_dir) {
   std::filesystem::create_directories(exe_dir / "logs", error);
   SetUnhandledExceptionFilter(OnUnhandled);
   std::signal(SIGABRT, OnAbort);
+  _set_invalid_parameter_handler(OnInvalidParameter);
+  _set_purecall_handler(OnPureCall);
   g_previous_terminate = std::set_terminate(OnTerminate);
   // Room on an overflowed stack for the filter's own frames.
   ULONG guarantee = 64 * 1024;
@@ -275,6 +290,27 @@ void InstallCrashLog(const std::filesystem::path& exe_dir) {
   } else if (test == "terminate") {
     ITC_LOG_INFO("crash test: an uncaught exception");
     throw std::runtime_error("the crash test's exception");
+  } else if (test == "thread") {
+    ITC_LOG_INFO("crash test: an uncaught exception on another thread");
+    std::thread([] {
+      InstallThreadCrashHooks();
+      throw std::runtime_error("the crash test's exception, on another thread");
+    }).join();
+  }
+}
+
+void InstallThreadCrashHooks() {
+  std::set_terminate(OnTerminate);
+  // The filter again, in case something (a driver) put its own over it: said
+  // once, with where its filter is.
+  const LPTOP_LEVEL_EXCEPTION_FILTER previous = SetUnhandledExceptionFilter(OnUnhandled);
+  static std::atomic<bool> said{false};
+  if (previous && previous != OnUnhandled && !said.exchange(true)) {
+    Text text;
+    Where(text, DWORD64(previous));
+    text.data[text.size] = 0;
+    ITC_LOG_WARN("crash log: the unhandled exception filter had been replaced by one at {}; "
+                 "ours put back", text.data);
   }
 }
 

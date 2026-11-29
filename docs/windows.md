@@ -185,6 +185,25 @@ that called it. With logging off (the shipped `itc.toml`) it goes to
   that the map names).
 - **The start-up's `system:` line** names Windows' version (by
   `RtlGetVersion`) and the CPU, for logs from other machines.
+- **Per thread:** Microsoft's runtime keeps the terminate handler per
+  thread, so each of our threads sets it as it starts (`threads::Run`); at
+  first only the main thread had it, and an uncaught exception on the game
+  thread (below) went unlogged. The C runtime's invalid parameter and pure
+  call handlers are set too (their fast fail bypasses every other handler),
+  and the unhandled exception filter is put back at each thread start, with
+  a warning naming whoever had replaced it. `--crash_test=thread` checks
+  the per-thread case.
+
+## Windows 7: no C++20 time zones (2026-11-29)
+
+Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
+(`icu.dll`, Windows 10 1903 on), and `utc_clock`'s leap seconds come from
+it, so any `clock_cast` through `utc_clock` (`file_clock` to
+`system_clock` included) throws on Windows 7. The save screen's
+`saves::WrittenAt` did that for the save's date and ended the game as it
+listed the saves (an Athlon II, after choosing the storage device). It now
+counts from the file time's 1601 epoch on Windows. Nothing else of ours
+uses `clock_cast`, `utc_clock`, `zoned_time` or `get_tzdb`: keep it so.
 
 ## Older Windows (since 2026-11-29)
 

@@ -21,6 +21,7 @@
 #include "threads/handles.h"
 #include "imports/native_imports.h"
 
+#include "base/crash_log.h"
 #include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
@@ -190,6 +191,7 @@ Made Make(uint32_t stack_size, uint32_t flags) {
 // the per-thread block.
 std::thread Run(const Made& made, std::function<void(lifted::Args)> body) {
   return std::thread([made, body = std::move(body)] {
+    base::InstallThreadCrashHooks();
     {
       Threads& threads = All();
       std::unique_lock lock(threads.mutex);
