@@ -394,8 +394,10 @@ bool RawAccessLogging() {
 }
 
 void NoteHelperCaller(uint32_t address, bool store, uintptr_t caller) {
+  // Blobs (stacks among them) are read in place, without the overlay: only
+  // typed host objects count.
   HandleInfo info;
-  if (DescribeHandle(address, &info)) {
+  if (!BlobPointer(address) && DescribeHandle(address, &info) && !IsBlobLayout(info.layout)) {
     CountRaw(info, 0, store, caller);
   }
 }

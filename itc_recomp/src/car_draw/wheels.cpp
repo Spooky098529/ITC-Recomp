@@ -96,17 +96,21 @@ void Translate(uint32_t block, uint32_t row, simde__m128 w, uint32_t side) {
 
 // The product chain factors[0] x factors[1] x ... into outs[0], outs[1], ...
 // (each with its 1.0 w's written first, noted returning to lrs[i]); the last
-// product's address.
+// product's address. The last factor is always the block's world (block +
+// 16): the block's matrices among the factors (its turns, spins and world)
+// are read typed from its scene model (BlockMatrices), the frame's by
+// address.
 uint32_t Chain(std::initializer_list<uint32_t> factors, const uint32_t* outs,
                const uint32_t* lrs, double one) {
   const uint32_t* f = factors.begin();
+  const BlockMatrices block(f[factors.size() - 1] - 16);
   uint32_t left = f[0];
   for (size_t i = 1; i < factors.size(); i++) {
     const uint32_t out = outs[i - 1];
     for (uint32_t at = 12; at < 64; at += 16) {
       Stfs(out + at, one);
     }
-    matrix_math::Multiply(out, left, f[i]);
+    MultiplyMatrices(block, out, left, f[i]);
     interpolation::BlendState_OnMultiply(out, left, f[i], lrs[i - 1]);
     left = out;
   }
@@ -115,6 +119,11 @@ uint32_t Chain(std::initializer_list<uint32_t> factors, const uint32_t* outs,
 
 void NotedCopy(uint32_t to, uint32_t from, uint32_t lr) {
   matrix_math::Copy(to, from);
+  interpolation::BlendState_OnCopy(to, from, lr);
+}
+// The same with `from` read through the block's matrices (its world).
+void NotedCopy(const BlockMatrices& block, uint32_t to, uint32_t from, uint32_t lr) {
+  CopyMatrixFrom(block, to, from);
   interpolation::BlendState_OnCopy(to, from, lr);
 }
 
@@ -457,7 +466,7 @@ void RimAIdentities(uint32_t frame, uint32_t scratch) {
 Left RimASides(const Calls& calls, uint32_t frame, uint32_t group,
                uint32_t camera, uint32_t block, uint64_t caller_r24, const RimALayout& l) {
   const uint32_t t = frame + 240, main = frame + 176, world = block + 16;
-  NotedCopy(main, world, l.world_copy_lr);
+  NotedCopy(BlockMatrices(block), main, world, l.world_copy_lr);
   Translate(block, t + 48, VectorOf(0, 0, 0, kOneBits), schema::SecondSetWheelPoints(group).rim_rows_address());
   const bool front = int32_t(schema::SecondSetWheelPoints(group).word_12()) != 0;
   {

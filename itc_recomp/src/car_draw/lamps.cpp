@@ -18,8 +18,11 @@
 #include "native/buffers.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
+#include "schema/scene_models.h"
 
 #include <cmath>
+#include <cstddef>
+#include <cstring>
 #include <initializer_list>
 
 namespace car_draw {
@@ -45,6 +48,76 @@ void CopyDoublewords(uint32_t to, uint32_t from, uint32_t bytes) {
     guest::StoreU32(to + i, hi);
     guest::StoreU32(to + i + 4, lo);
   }
+}
+
+// --- The draw block's matrices, typed ---
+
+namespace {
+
+// The block in its scene model (schema::SceneModelData): the model's own
+// fields at the block's +8 and +12 (host order) and +628 (a host float); the
+// world (+16, a bytes field) and the bytes after it up to +628 (no fields)
+// are in guest order. Pinned here: a schema change putting a field there
+// stops the build instead of reading it in the wrong order.
+constexpr uint32_t kBlockInModel = 4288;
+static_assert(offsetof(schema::SceneModelData, draw_enabled) == kBlockInModel + 8);
+static_assert(offsetof(schema::SceneModelData, matrix) == kBlockInModel + 16);
+static_assert(sizeof(schema::SceneModelData::matrix) == 64);
+static_assert(offsetof(schema::SceneModelData, pad_4368) == kBlockInModel + 80);
+static_assert(sizeof(schema::SceneModelData::pad_4368) == 548);
+static_assert(offsetof(schema::SceneModelData, windows_alpha) == kBlockInModel + 628);
+constexpr uint32_t kGuestOrderStart = 16;
+constexpr uint32_t kGuestOrderEnd = 628;
+
+}  // namespace
+
+BlockMatrices::BlockMatrices(uint32_t block_) : block(block_) {
+  if (memory::IsHandle(block_)) {
+    if (const auto* model = schema::SceneModel(block_ - kBlockInModel).direct()) {
+      bytes = reinterpret_cast<const uint8_t*>(model) + kBlockInModel;
+    }
+  }
+}
+
+void BlockMatrices::Load(uint32_t address, uint32_t out[16]) const {
+  const uint32_t offset = address - block;
+  if (bytes && offset >= kGuestOrderStart && offset <= kGuestOrderEnd - 64) {
+    for (uint32_t i = 0; i < 16; i++) {
+      uint32_t v;
+      std::memcpy(&v, bytes + offset + 4 * i, 4);
+      out[i] = __builtin_bswap32(v);
+    }
+    return;
+  }
+  guest::LoadWords(address, 16, out);
+}
+
+void MultiplyMatrices(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b) {
+  uint32_t bw[16], aw[16], product[16];
+  m.Load(b, bw);
+  m.Load(a, aw);
+  {
+    // matrix_math's product: each row's vmsum4fp128 with each column of b.
+    FlushToZero flush;
+    for (int i = 0; i < 4; i++) {
+      const simde__m128 row = VectorOf(aw[4 * i], aw[4 * i + 1], aw[4 * i + 2], aw[4 * i + 3]);
+      for (int j = 0; j < 4; j++) {
+        const simde__m128 column = VectorOf(bw[j], bw[4 + j], bw[8 + j], bw[12 + j]);
+        product[4 * i + j] = WordOf(simde_mm_dp_ps(row, column, 0xFF), 0);
+      }
+    }
+  }
+  guest::StoreWords(out & ~0xFu, 16, product);
+}
+
+void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from) {
+  if (to == from || to + 64 <= from || from + 64 <= to) {
+    uint32_t w[16];
+    m.Load(from, w);
+    guest::StoreWords(to, 16, w);
+    return;
+  }
+  matrix_math::Copy(to, from);
 }
 
 namespace {
@@ -123,6 +196,17 @@ Left Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
 }
 Left CopyMatrix(uint32_t to, uint32_t from, uint32_t lr) {
   matrix_math::Copy(to, from);
+  interpolation::BlendState_OnCopy(to, from, lr);
+  return Left{false, to};
+}
+// The same with the block's matrices (its world) read typed.
+Left Multiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
+  MultiplyMatrices(m, out, a, b);
+  interpolation::BlendState_OnMultiply(out, a, b, lr);
+  return Left{false, out};
+}
+Left CopyMatrix(const BlockMatrices& m, uint32_t to, uint32_t from, uint32_t lr) {
+  CopyMatrixFrom(m, to, from);
   interpolation::BlendState_OnCopy(to, from, lr);
   return Left{false, to};
 }
@@ -334,6 +418,7 @@ Left TailGlows(const Calls& calls, uint32_t frame, uint32_t group, uint32_t bloc
   const int32_t shapes = int32_t(scene.glow_model_shapes());
   const double two = Lfs(kTwo);
   const double half = Lfs(kHalf);
+  const BlockMatrices blk(block);  // the world read typed
   for (uint32_t node = 0; node < 4; node++) {
     const schema::CarPart record(group + 240 * node);
     if (record.model() == 0) {
@@ -350,7 +435,7 @@ Left TailGlows(const Calls& calls, uint32_t frame, uint32_t group, uint32_t bloc
     Stfs(frame + 780, one);
     Store(frame + 392, uint32_t(p1 >> 32));
     Store(frame + 396, uint32_t(p1));
-    Multiply(frame + 720, frame + 336, world, sites.multiply1);
+    Multiply(blk, frame + 720, frame + 336, world, sites.multiply1);
     CopyMatrix(frame + 336, frame + 720, sites.copy1);
     Ones(frame, {988, 1004, 1020, 1036});
     Copy(frame + 448, frame + 384, 16);
@@ -361,7 +446,7 @@ Left TailGlows(const Calls& calls, uint32_t frame, uint32_t group, uint32_t bloc
     FreshIdentity(frame + 848, frame + 528);
     FreshIdentity(frame + 1296, frame + 464);
     FreshIdentity(frame + 1168, frame + 592);
-    left = CopyMatrix(frame + 1168, world, sites.copy_world);
+    left = CopyMatrix(blk, frame + 1168, world, sites.copy_world);
     Stfs(frame + 176, zero);
     Stfs(frame + 180, zero);
     Stfs(frame + 184, zero);
@@ -532,6 +617,7 @@ Left PartsDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
   const int32_t shapes = int32_t(scene.glow_model_shapes());
   const double zero = Lfs(kZero);
   const uint32_t world = block + 16;
+  const BlockMatrices blk(block);  // the world read typed
   for (uint32_t node = 1; node < 7; node++) {
     const schema::CarPart record(group + 240 * node);
     if (record.model() == 0) {
@@ -550,7 +636,7 @@ Left PartsDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
     Stfs(frame + 780, one);
     Store(frame + 392, uint32_t(p1 >> 32));
     Store(frame + 396, uint32_t(p1));
-    Multiply(frame + 720, frame + 336, world, 0x820E19D8);
+    Multiply(blk, frame + 720, frame + 336, world, 0x820E19D8);
     CopyMatrix(frame + 336, frame + 720, 0x820E19E4);
     Ones(frame, {1052, 1068, 1084, 1100});
     Copy(frame + 448, frame + 384, 16);
@@ -561,7 +647,7 @@ Left PartsDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
     FreshIdentity(frame + 1168, frame + 464);
     FreshIdentity(frame + 1296, frame + 528);
     FreshIdentity(frame + 1104, frame + 592);
-    left = CopyMatrix(frame + 1104, world, 0x820E1B3C);
+    left = CopyMatrix(blk, frame + 1104, world, 0x820E1B3C);
     Stfs(frame + 256, zero);
     Stfs(frame + 260, zero);
     Stfs(frame + 264, zero);
@@ -649,6 +735,7 @@ Left TrafficDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
   left = GlowColor(calls, frame, model, 176, 0x820E63A8, 0x820E63CC);
   const int32_t shapes = int32_t(scene.glow_model_shapes());
   const double zero = Lfs(kZero);
+  const BlockMatrices blk(block);  // the world read typed
   for (uint32_t node = 0; node < 4; node++) {
     const schema::CarPart record(group + 240 * node);
     if (record.model() == 0) {
@@ -664,7 +751,7 @@ Left TrafficDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
     Stfs(frame + 780, one);
     Store(frame + 392, uint32_t(p1 >> 32));
     Store(frame + 396, uint32_t(p1));
-    Multiply(frame + 720, frame + 336, world, 0x820E6478);
+    Multiply(blk, frame + 720, frame + 336, world, 0x820E6478);
     CopyMatrix(frame + 336, frame + 720, 0x820E6484);
     Ones(frame, {1052, 1068, 1084, 1100});
     Copy(frame + 448, frame + 384, 16);
@@ -675,7 +762,7 @@ Left TrafficDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
     FreshIdentity(frame + 1168, frame + 528);
     FreshIdentity(frame + 1296, frame + 464);
     FreshIdentity(frame + 1104, frame + 592);
-    left = CopyMatrix(frame + 1104, world, 0x820E65DC);
+    left = CopyMatrix(blk, frame + 1104, world, 0x820E65DC);
     Stfs(frame + 176, zero);
     Stfs(frame + 180, zero);
     Stfs(frame + 184, zero);

@@ -46,6 +46,13 @@ double Fsqrts(double a) {
   return double(float(std::sqrt(a)));
 }
 
+// Whether two 16-byte vectors at `a` and `b` are the same or apart (no
+// word of one inside the other): reading one whole before writing the
+// other then gives what the original's interleaved loads and stores give.
+bool SameOrApart(uint32_t a, uint32_t b) {
+  return a == b || (a - b >= 16 && b - a >= 16);
+}
+
 // Vec3::Add's and Vec3::Sub's steps (the same loads and stores; `subtract`
 // picks fsubs); `b(i)` loads b's component i (x, y, z), at the original's
 // point.
@@ -207,6 +214,15 @@ void Vec4ScaleTo(uint32_t out, uint32_t v, double s) {
 
 void Vec4Copy(uint32_t out, uint32_t v) {
   ITC_NATIVE_RUNNING("sub_822940E0 Vec4::Copy");
+  // A vector in a host object read (or written) with one lookup
+  // (guest::LoadWords, StoreWords): the same bits, when the two vectors are
+  // the same or don't overlap (word by word otherwise, as the original).
+  if ((memory::IsHandle(v) || memory::IsHandle(out)) && SameOrApart(out, v)) [[unlikely]] {
+    uint32_t w[4];
+    guest::LoadWords(v, 4, w);
+    guest::StoreWords(out, 4, w);
+    return;
+  }
   const V vv(v);
   const V vo(out);
   vo.set_x_bits(vv.x_bits());
@@ -500,6 +516,22 @@ float Dot(const Vector& a, const Vector& b) {
 }
 
 void AddValue(uint32_t out, uint32_t a, const Vector& b, bool subtract) {
+  // a (or out) in a host object: a's x, y, z read and out's four words
+  // written with one lookup each (guest::LoadWords, StoreWords), the same
+  // arithmetic, when out and a are the same or don't overlap (a's words
+  // then read the same before or after out's stores).
+  if ((memory::IsHandle(a) || memory::IsHandle(out)) && SameOrApart(out, a)) [[unlikely]] {
+    auto op = [subtract](double x, double y) { return subtract ? Fsubs(x, y) : Fadds(x, y); };
+    uint32_t w[3];
+    guest::LoadWords(a, 3, w);
+    const double x = op(double(std::bit_cast<float>(w[0])), double(b.x));
+    const double y = op(double(std::bit_cast<float>(w[1])), double(b.y));
+    const double z = op(double(std::bit_cast<float>(w[2])), double(b.z));
+    const uint32_t words[4] = {std::bit_cast<uint32_t>(float(x)), std::bit_cast<uint32_t>(float(y)),
+                               std::bit_cast<uint32_t>(float(z)), G::one_bits()};
+    guest::StoreWords(out, 4, words);
+    return;
+  }
   const float parts[3] = {b.x, b.y, b.z};
   AddOrSubSteps(out, a, [&parts](uint32_t i) { return double(parts[i]); }, subtract);
 }

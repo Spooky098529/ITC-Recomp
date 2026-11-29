@@ -231,8 +231,9 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
   }
   left = TrafficPointsDraw(calls, frame, schema::SceneTraffic(traffic).points_address(), block, caller_r24);
   const Scene d = G::scene();  // the pass description at its +5072
-  // The world: the identity times the block's world, in place.
-  matrix_math::Multiply(frame + 144, frame + 144, block + 16);
+  // The world: the identity times the block's world (read typed from its
+  // scene model), in place.
+  MultiplyMatrices(BlockMatrices(block), frame + 144, frame + 144, block + 16);
   interpolation::BlendState_OnMultiply(frame + 144, frame + 144, block + 16, 0x820E6B28);
   left = Left{false, frame + 144};
   const uint32_t world = frame + 144;

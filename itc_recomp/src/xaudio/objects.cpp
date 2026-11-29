@@ -11,6 +11,7 @@
 #include "c_runtime/strings.h"
 #include "guest.h"
 #include "helpers/clock.h"
+#include "schema/car_sounds.h"
 #include "schema/xaudio_engine.h"
 #include "schema/xaudio_objects.h"
 #include "xaudio/engine.h"
@@ -1323,12 +1324,103 @@ uint64_t MatrixSetMatrix(uint32_t matrix, uint32_t levels, uint32_t thread,
   return 0;
 }
 
+namespace {
+
+// A matrix's levels kept in a car sound (CarSound's +320 the reverb's, +328
+// the output's: a count byte and a pointer to its +224 or +272 map of {channel
+// byte, level float} pairs, in guest order): the count and the map's bytes,
+// found with one lookup. table is null for anything else (guest memory, a
+// blob, another host type, a pointer elsewhere or a count past the map), which
+// takes the view path as before.
+struct CarSoundLevels {
+  uint32_t count = 0;
+  const uint8_t* table = nullptr;
+};
+// Whether a member of `layout` (sorted by offset, at most 8 bytes wide)
+// covers a byte of [lo, hi): if not, those bytes are kept in guest order.
+bool MembersOver(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
+  for (uint32_t i = 0; i < layout.count; i++) {
+    const memory::LayoutField& f = layout.fields[i];
+    if (f.offset >= hi) {
+      break;
+    }
+    if (f.offset + f.width > lo) {
+      return true;
+    }
+  }
+  return false;
+}
+
+CarSoundLevels CarSoundLevelsAt(uint32_t levels) {
+  memory::HandleInfo info;
+  if (!memory::IsHandle(levels) || !memory::DescribeHandle(levels, &info) || !info.layout) {
+    return {};
+  }
+  // A car sound on its own (CarSound) or one of the array's (CarSoundArray:
+  // the sounds from +16, a CarSound's size each).
+  constexpr uint32_t kSound = schema::CarSound::kSize;
+  const uint32_t inside = info.offset % info.element;
+  uint32_t field;
+  if (info.layout == &schema::kCarSoundLayout) {
+    field = inside % kSound;
+  } else if (info.layout == &schema::kCarSoundArrayLayout && inside >= 16) {
+    field = (inside - 16) % kSound;
+  } else {
+    return {};
+  }
+  if (field != 320 && field != 328) {
+    return {};
+  }
+  const uint8_t* element = static_cast<const uint8_t*>(info.object) + (info.offset - inside);
+  const memory::Layout& layout = *info.layout;
+  const uint32_t sound = inside - field;  // the sound's offset in the element
+  const uint32_t owner = levels - field;
+  const uint32_t count = uint32_t(memory::LoadOverlay(element, layout, inside, 1));
+  const uint32_t table = uint32_t(memory::LoadOverlay(element, layout, inside + 4, 4));
+  if (count > 6) {
+    return {};
+  }
+  for (const uint32_t map : {224u, 272u}) {
+    if (table == owner + map) {
+      if (MembersOver(layout, sound + map, sound + map + 48)) {
+        return {};
+      }
+      return {count, element + sound + map};
+    }
+  }
+  return {};
+}
+
+}  // namespace
+
 uint64_t MatrixSetLevels(uint32_t matrix, uint32_t levels, uint32_t now,
                          uint32_t thread, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_82466188 XAudioMatrix::SetLevels");
   const XAudioMatrix m(matrix);
   const MatrixLevels given(levels);
   SpinTake(thread, call);
+  if (const CarSoundLevels sound = CarSoundLevelsAt(levels); sound.table) {
+    // The car sound's own levels (the race's busiest caller): its count and
+    // map read from the host struct, the same values in the same order. Nothing
+    // here writes the sound, so the count and table are read once.
+    const uint32_t count = sound.count;
+    for (uint32_t i = 0; i < count; i = (i + 1) & 0xFF) {
+      const uint8_t* level = sound.table + MatrixLevel::kSize * i;
+      const uint32_t index = level[0];
+      if (index >= m.entries_set()) {
+        SpinRelease(thread, call);
+        return 0xFFFFFFFF80070057ull;  // E_INVALIDARG
+      }
+      const MatrixEntry entry(m.entries().address + MatrixEntry::kSize * index);
+      const uint32_t bits = schema::host::LoadU32(level + 4);  // guest order
+      guest::StoreU32(entry.target_level_address(), bits);
+      if ((now & 0xFF) != 0) {
+        guest::StoreU32(entry.level_address(), bits);
+      }
+    }
+    SpinRelease(thread, call);
+    return 0;
+  }
   if (given.count() != 0) {
     for (uint32_t i = 0; i < given.count(); i = (i + 1) & 0xFF) {
       const uint32_t index =

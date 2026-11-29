@@ -199,13 +199,27 @@ bool OneHostRange(uint32_t address) {
   return !memory::IsHandle(address) && (address >= 0xE0000000u || address + 60u < 0xE0000000u);
 }
 
+// A matrix's 64 bytes in the guest's order at a handle's value, when they're
+// all on the calling thread's stack or in one blob (E5 steps 5 and 6: the
+// multiplies' operands are mostly stack frames'), else nullptr: read and
+// written four words at a time there too, rather than word by word.
+uint8_t* GuestOrderMatrix(uint32_t address) {
+  if (uint8_t* p = memory::StackBytes(address, 64)) {
+    return p;
+  }
+  uint32_t left = 0;
+  uint8_t* p = memory::BlobPointer(address, &left);
+  return p && left >= 64 ? p : nullptr;
+}
+
 // Four words at a time (pshufb), rather than LoadFloat's volatile loads one
 // by one.
 Matrix4 LoadMatrix(uint32_t address) {
   ITC_NOTE_HOST_HELPER(address, false);
   Matrix4 m;
-  if (OneHostRange(address)) {
-    const uint8_t* p = guest::Pointer(address);
+  const uint8_t* own = memory::IsHandle(address) ? GuestOrderMatrix(address) : nullptr;
+  if (own || OneHostRange(address)) {
+    const uint8_t* p = own ? own : guest::Pointer(address);
     for (int i = 0; i < 4; i++) {
       __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16 * i));
       _mm_storeu_si128(reinterpret_cast<__m128i*>(&m[4 * i]), guest::SwapVector(v));
@@ -221,17 +235,21 @@ Matrix4 LoadMatrix(uint32_t address) {
 }
 
 void StoreMatrix(uint32_t address, const Matrix4& m) {
-  if (OneHostRange(address)) {
-    uint8_t* p = guest::Pointer(address);
+  uint8_t* own = memory::IsHandle(address) ? GuestOrderMatrix(address) : nullptr;
+  if (own || OneHostRange(address)) {
+    uint8_t* p = own ? own : guest::Pointer(address);
     for (int i = 0; i < 4; i++) {
       __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&m[4 * i]));
       _mm_storeu_si128(reinterpret_cast<__m128i*>(p + 16 * i), guest::SwapVector(v));
     }
     return;
   }
+  // A host object's range looked up once (guest::StoreWords).
+  uint32_t w[16];
   for (int i = 0; i < 16; i++) {
-    guest::StoreFloat(address + 4 * i, m[i]);
+    w[i] = std::bit_cast<uint32_t>(m[i]);
   }
+  guest::StoreWords(address, 16, w);
 }
 
 uint64_t HashMatrix(const Matrix4& m) {

@@ -70,9 +70,12 @@ simde__m128 VectorOf(uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3) {
   return simde_mm_castsi128_ps(
       simde_mm_set_epi32(int32_t(w0), int32_t(w1), int32_t(w2), int32_t(w3)));
 }
+// The four words read as one range (guest::LoadWords: a host object's looked
+// up once, not word by word).
 simde__m128 VectorAt(uint32_t address) {
-  return VectorOf(guest::LoadU32(address + 0), guest::LoadU32(address + 4),
-                  guest::LoadU32(address + 8), guest::LoadU32(address + 12));
+  uint32_t w[4];
+  guest::LoadWords(address, 4, w);
+  return VectorOf(w[0], w[1], w[2], w[3]);
 }
 // Word i (0 the top lane).
 uint32_t WordOf(simde__m128 v, int i) {
@@ -81,9 +84,11 @@ uint32_t WordOf(simde__m128 v, int i) {
   return lanes[3 - i];
 }
 void StoreVector(uint32_t address, simde__m128 v) {
+  uint32_t w[4];
   for (int i = 0; i < 4; i++) {
-    guest::StoreU32(address + 4 * i, WordOf(v, i));
+    w[i] = WordOf(v, i);
   }
+  guest::StoreWords(address, 4, w);
 }
 simde__m128i I(simde__m128 v) {
   return simde_mm_castps_si128(v);
@@ -249,10 +254,9 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b) {
     FlushToZero flush;
     product = Product(aw, bw);
   }
-  const uint32_t at = out & ~0xFu;
-  for (uint32_t i = 0; i < 16; i++) {
-    guest::StoreU32(at + 4 * i, product.w[i]);
-  }
+  // The 16 words stored as one range (guest::StoreWords: a host object's
+  // looked up once).
+  guest::StoreWords(out & ~0xFu, 16, product.w);
 }
 
 void Copy(uint32_t dst, uint32_t src) {
@@ -452,10 +456,7 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
       result[j] = DotColumn(vector, mw, j);
     }
   }
-  const uint32_t at = out & ~0xFu;
-  for (uint32_t j = 0; j < 4; j++) {
-    guest::StoreU32(at + 4 * j, result[j]);
-  }
+  guest::StoreWords(out & ~0xFu, 4, result);
 }
 
 void Vec3SwapXZ(uint32_t v) {
@@ -489,9 +490,7 @@ void MultiplyUnaligned(uint32_t out, uint32_t a, uint32_t b) {
     FlushToZero flush;
     product = Product(aw, bw);
   }
-  for (uint32_t i = 0; i < 16; i++) {
-    guest::StoreU32(out + 4 * i, product.w[i]);
-  }
+  guest::StoreWords(out, 16, product.w);
 }
 
 void MultiplyReversed(uint32_t out, uint32_t a, uint32_t b) {

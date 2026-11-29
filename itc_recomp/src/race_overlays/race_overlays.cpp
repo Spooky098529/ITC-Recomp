@@ -31,6 +31,7 @@
 #include <bit>
 #include <climits>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 
 namespace race_overlays {
@@ -2694,14 +2695,22 @@ uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   }
   // The original reads the matrix after those stores, into its stack, then
   // writes it out.
-  const uint32_t from = va::RigidBodyMatrix(Body(view));
+  // The body (dual: a host RigidBody, or guest memory) keeps its matrix as
+  // 64 bytes in the guest's order: on its own handle, read them from the
+  // host struct at once (each word as LoadU32 would give it); else the range
+  // as before, batched.
+  const uint32_t body = Body(view);
+  const uint32_t from = va::RigidBodyMatrix(body);
   uint32_t words[16];
-  for (uint32_t i = 0; i < 16; i++) {
-    words[i] = guest::LoadU32(from + 4 * i);
+  if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
+    std::memcpy(words, d->matrix, sizeof(words));
+    for (uint32_t i = 0; i < 16; i++) {
+      words[i] = __builtin_bswap32(words[i]);
+    }
+  } else {
+    guest::LoadWords(from, 16, words);
   }
-  for (uint32_t i = 0; i < 16; i++) {
-    guest::StoreU32(out + 4 * i, words[i]);
-  }
+  guest::StoreWords(out, 16, words);
   return out;
 }
 
