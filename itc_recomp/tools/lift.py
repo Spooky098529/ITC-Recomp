@@ -1332,7 +1332,10 @@ def own_spelling(text):
     # no FMA instruction). The parentheses keep their count: three opened, as
     # `double(float(std::fma(` did, closed by its own three.
     text = text.replace("double(float(std::fma(", "((base::Fmadds(")
-    return text.replace("double(float(-std::fma(", "((base::FmaddsNegated(")
+    text = text.replace("double(float(-std::fma(", "((base::FmaddsNegated(")
+    # The double-precision ones through base::Fma (base/fmadds.h: the same
+    # double, without the C runtime's software fma).
+    return text.replace("std::fma(", "base::Fma(")
 
 
 def emit_header(signatures):

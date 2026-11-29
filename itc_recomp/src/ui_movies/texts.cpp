@@ -5,6 +5,7 @@
 // (CMakeLists.txt).
 
 #include "ui_movies/game.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "debug/frame_state_diff.h"
@@ -55,7 +56,7 @@ double ScrollOffset(uint32_t movie, uint32_t params) {
   const double scale_less_one = scale - Lfd(kOne);
   const double origin = ToSingle(int32_t(p.origin_x()));
   const double x = ToSingle(int32_t(p.x()));
-  const double start = Single(-std::fma(scale_less_one, origin, -x));
+  const double start = Single(-base::Fma(scale_less_one, origin, -x));
   const uint32_t text = TextString(movie, id);
   const double width = strings_and_font::FontTextWidth(guest::LoadU32(schema::StringsAndFontGlobals::font_address()), params, text);
   const schema::UiMovieText record(schema::UiMovieWord(TextMapFindKey(schema::UiMovie(movie).texts_address(), p.text_id()))
@@ -68,7 +69,7 @@ double ScrollOffset(uint32_t movie, uint32_t params) {
   const double speed = Lfs(record.scroll_speed_address());
   const double end = Single(start - width);
   const double ticks = ToSingle(int32_t(uint32_t(counter) - uint32_t(delay)));
-  double f1 = Single(-std::fma(ticks, speed, -start));
+  double f1 = Single(-base::Fma(ticks, speed, -start));
   if (f1 < end) {
     const double step = Single(ToSingle(int32_t(p.gap())) + width);
     do {

@@ -1,4 +1,5 @@
 #include "vehicle_accessors/vehicle_accessors.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -69,7 +70,7 @@ namespace vl = vector_library;
 vl::Vector Rotate(uint32_t m, const vl::Vector& v) {
   const Matrix matrix(m);
   auto muls = [](double a, double b) { return double(float(a * b)); };
-  auto madds = [](double a, double b, double c) { return double(float(std::fma(a, b, c))); };
+  auto madds = [](double a, double b, double c) { return double(float(base::Fma(a, b, c))); };
   const double x0 = madds(double(matrix.m10()), v.y, muls(double(matrix.m20()), v.z));
   const double y0 = madds(double(matrix.m01()), v.x, muls(double(matrix.m11()), v.y));
   const double z0 = madds(double(matrix.m02()), v.x, muls(double(matrix.m12()), v.y));

@@ -41,6 +41,7 @@
 // and poses with the translated code's on logic passes.
 
 #include "frame_pacing/game_messages.h"
+#include "base/fmadds.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "hooks/native_entry.h"
@@ -174,7 +175,7 @@ std::array<float, 2> TachAngles(uint32_t table, bool alternate,
                                 const std::array<float, 6>& gauges) {
   auto at = [&](uint32_t offset) { return guest::LoadFloat(table + offset); };
   auto fused = [](float x, float y, float z) {  // fmadds
-    return float(std::fma(double(x), double(y), double(z)));
+    return float(base::Fma(double(x), double(y), double(z)));
   };
   float speed = gauges[kSpeed], revs = gauges[kRevs];
   float from = at(alternate ? 8 : 0), to = at(alternate ? 12 : 4);

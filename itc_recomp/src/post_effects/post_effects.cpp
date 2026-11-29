@@ -1,6 +1,7 @@
 // The post effects natively (post_effects.h, docs/functions/post-effects.md).
 
 #include "post_effects/post_effects.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -145,11 +146,11 @@ void GlowSetFromSpeed(uint32_t glow, double speed,
   }
   const schema::Glow g(glow);
   set(g.vtable().c33_x_second_setter(),
-      double(float(-std::fma(t, Constant(0x82002A64), -one))));
+      double(float(-base::Fma(t, Constant(0x82002A64), -one))));
   set(g.vtable().strength_setter(),
-      double(float(std::fma(t, Constant(0x82002574), Constant(0x82008830)))));
+      double(float(base::Fma(t, Constant(0x82002574), Constant(0x82008830)))));
   set(g.vtable().history_weight_setter(),
-      double(float(std::fma(t, Constant(0x82008840), Constant(0x82008834)))));
+      double(float(base::Fma(t, Constant(0x82008840), Constant(0x82008834)))));
 }
 
 void ColorFilterSetColor0(uint32_t filter, double r, double g, double b) {

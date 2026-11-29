@@ -8,6 +8,7 @@
 // flushes denormals to zero, and stick values never get that small.
 
 #include "input_processor.h"
+#include "base/fmadds.h"
 
 #include <simde/x86/sse4.1.h>  // dpps where SSE4.1 is, else SSE2 (itc-compat)
 
@@ -49,8 +50,8 @@ void InputProcessor_Update(InputProcessor& p, const float values[40]) {
     float y = p.adjusted[4 * stick + 1];
     // fmuls, then two fmadds (the first adds 0 * 0, from the zeroed z).
     float length = x * x;
-    length = float(std::fma(0.0, 0.0, double(length)));
-    length = float(std::fma(double(y), double(y), double(length)));
+    length = float(base::Fma(0.0, 0.0, double(length)));
+    length = float(base::Fma(double(y), double(y), double(length)));
     p.length[stick] = std::sqrt(length);
 
     // The translated code keeps AltiVec element 0 in SSE's top lane, so

@@ -147,6 +147,54 @@ inline uint8_t* Pointer(uint32_t address) {
   return memory::BlockPointer(address);
 }
 
+// The host bytes of [address, address + size) when the whole range lies in
+// one plain block of host memory in the guest's byte order (the heap, the
+// image, the physical memory, a blob or the calling thread's stack), else
+// nullptr (a typed host object's handle among them): host
+// code writing (or reading) a guest-shaped object there translates its
+// address once and reaches the bytes directly, in the guest's order (big
+// endian), rather than word by word through Load* and Store*.
+inline uint8_t* PlainRange(uint32_t address, uint32_t size) {
+  const uint32_t heap = address - memory::kHeapStart;
+  if (heap < memory::kHeapBytes && memory::kHeapBytes - heap >= size) [[likely]] {
+    return memory::g_heap + heap;
+  }
+  const uint32_t image = address - memory::kImageStart;
+  if (image < memory::kImageBytes && memory::kImageBytes - image >= size) {
+    return memory::g_image + image;
+  }
+  // A blob's bytes (sprite lists, files' data) or the calling thread's
+  // stack: the guest's order too, in one piece.
+  if (memory::IsHandle(address)) {
+    if (uint8_t* p = memory::StackBytes(address, size)) {
+      return p;
+    }
+    uint32_t left = 0;
+    uint8_t* p = memory::BlobPointer(address, &left);
+    return p && left >= size ? p : nullptr;
+  }
+  // The physical memory (data the GPU reads): its
+  // windows (0x7F000000, 0xA0000000, 0xC0000000, 0xE0000000) each map
+  // contiguously, so a range whose first and last bytes are in one window.
+  if (memory::IsPhysical(address) && size != 0) {
+    const uint32_t last = address + (size - 1);
+    auto window = [](uint32_t a) {
+      return a >= 0xE0000000u ? 3 : a >= 0xC0000000u ? 2 : a >= 0xA0000000u ? 1
+             : a - 0x7F000000u < 0x1000000u ? 0 : -1;
+    };
+    if (last >= address && window(last) == window(address)) {
+      return memory::PhysicalPointer(address);
+    }
+  }
+  return nullptr;
+}
+
+// A word stored at a host pointer in the guest's order.
+inline void StoreU32At(uint8_t* p, uint32_t value) {
+  const uint32_t v = __builtin_bswap32(value);
+  std::memcpy(p, &v, 4);
+}
+
 inline uint8_t LoadU8(uint32_t address) {
   if (memory::IsPhysical(address)) [[unlikely]] {
     uint8_t v;

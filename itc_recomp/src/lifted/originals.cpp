@@ -118600,7 +118600,7 @@ void f820DC958(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(schema::LightKitRecord(uint32_t(r11)).front_rate_address());
   f11 = double(temp.f32);
   // fmadd f11,f11,f0,f13
-  f11 = std::fma(f11, f0, f13);
+  f11 = base::Fma(f11, f0, f13);
   // fmul f11,f11,f12
   f11 = f11 * f12;
   // lfd f10,-16(r1)
@@ -118627,7 +118627,7 @@ loc_820DC9D8:
   temp.u32 = guest::LoadU32(schema::LightKitRecord(uint32_t(r11)).sides_rate_address());
   f11 = double(temp.f32);
   // fmadd f11,f11,f0,f13
-  f11 = std::fma(f11, f0, f13);
+  f11 = base::Fma(f11, f0, f13);
   // fmul f11,f11,f12
   f11 = f11 * f12;
   // lfd f10,-16(r1)
@@ -118654,7 +118654,7 @@ loc_820DCA08:
   temp.u32 = guest::LoadU32(schema::LightKitRecord(uint32_t(r11)).rear_rate_address());
   f11 = double(temp.f32);
   // fmadd f0,f11,f0,f13
-  f0 = std::fma(f11, f0, f13);
+  f0 = base::Fma(f11, f0, f13);
   // fmul f0,f0,f12
   f0 = f0 * f12;
   // lfd f13,-16(r1)
@@ -164959,7 +164959,7 @@ void f82108368(uint64_t r1, uint64_t r3, uint64_t r4) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fnmsub f13,f13,f11,f12
-  f13 = -std::fma(f13, f11, -f12);
+  f13 = -base::Fma(f13, f11, -f12);
   // fctiwz f13,f13
   f13 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f13) ? int64_t(0x80000000U) : (f13 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f13)))));
   // stfiwx f13,0,r10
@@ -165005,7 +165005,7 @@ void f82108368(uint64_t r1, uint64_t r3, uint64_t r4) {
   // frsp f12,f12
   f12 = double(float(f12));
   // fnmsub f0,f0,f12,f13
-  f0 = -std::fma(f0, f12, -f13);
+  f0 = -base::Fma(f0, f12, -f13);
   // fctiwz f0,f0
   f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f0) ? int64_t(0x80000000U) : (f0 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f0)))));
   // stfiwx f0,0,r10
@@ -188967,7 +188967,7 @@ lifted::Result f8211B800(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   // frsp f12,f12
   f12 = double(float(f12));
   // fnmsub f0,f0,f12,f13
-  f0 = -std::fma(f0, f12, -f13);
+  f0 = -base::Fma(f0, f12, -f13);
   // frsp f31,f0
   f31 = double(float(f0));
   // bl 0x8211b720
@@ -212456,7 +212456,7 @@ lifted::Result f82132778(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // lfd f30,8888(r11)
   f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 8888)));
   // fmadd f1,f1,f31,f30
-  f1 = std::fma(f1, f31, f30);
+  f1 = base::Fma(f1, f31, f30);
   // bl 0x825a8ca0
   // (left out: dead in C++)
   { const lifted::Result o = game::floor(LIFTED_ARGS(0x821327B4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -212466,7 +212466,7 @@ lifted::Result f82132778(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // fmadd f1,f29,f31,f30
-  f1 = std::fma(f29, f31, f30);
+  f1 = base::Fma(f29, f31, f30);
   // lfd f31,11160(r11)
   f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 11160)));
   // fmul f30,f0,f31
@@ -388246,9 +388246,9 @@ double f82481998(uint64_t r3) {
   temp.u32 = schema::X3DAudioVector(uint32_t(r3)).x_bits();
   f12 = double(temp.f32);
   // fmadd f0,f0,f0,f13
-  f0 = std::fma(f0, f0, f13);
+  f0 = base::Fma(f0, f0, f13);
   // fmadd f0,f12,f12,f0
-  f0 = std::fma(f12, f12, f0);
+  f0 = base::Fma(f12, f12, f0);
   // fsqrts f1,f0
   f1 = double(float(sqrt(f0)));
   // blr
@@ -431000,11 +431000,11 @@ loc_825A8B50:
   // lfd f0,0(r11)
   f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 0)));
   // fnmsub f0,f0,f1,f31
-  f0 = -std::fma(f0, f1, -f31);
+  f0 = -base::Fma(f0, f1, -f31);
   // lfd f13,8(r11)
   f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 8)));
   // fnmsub f1,f13,f1,f0
-  f1 = -std::fma(f13, f1, -f0);
+  f1 = -base::Fma(f13, f1, -f0);
   // stfd f1,88(r1)
   guest::StoreU64(uint32_t(r1) + 88, std::bit_cast<uint64_t>(f1));
   // fctidz f0,f12
@@ -431083,11 +431083,11 @@ loc_825A8BE8:
   // lis r11,-32249
   r11 = uint64_t(int64_t(-2113470464));
   // fnmsub f11,f0,f13,f11
-  f11 = -std::fma(f0, f13, -f11);
+  f11 = -base::Fma(f0, f13, -f11);
   // lfd f13,9248(r11)
   f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 9248)));
   // fmsub f12,f0,f12,f13
-  f12 = std::fma(f0, f12, -f13);
+  f12 = base::Fma(f0, f12, -f13);
   // lis r11,-32249
   r11 = uint64_t(int64_t(-2113470464));
   // lfd f13,9240(r11)
@@ -431095,23 +431095,23 @@ loc_825A8BE8:
   // lis r11,-32249
   r11 = uint64_t(int64_t(-2113470464));
   // fmsub f11,f11,f0,f13
-  f11 = std::fma(f11, f0, -f13);
+  f11 = base::Fma(f11, f0, -f13);
   // lfd f13,64(r31)
   f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r31) + 64)));
   // fmadd f10,f12,f0,f13
-  f10 = std::fma(f12, f0, f13);
+  f10 = base::Fma(f12, f0, f13);
   // lfd f13,48(r31)
   f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r31) + 48)));
   // lfd f12,9232(r11)
   f12 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 9232)));
   // fmadd f11,f11,f0,f13
-  f11 = std::fma(f11, f0, f13);
+  f11 = base::Fma(f11, f0, f13);
   // fmsub f10,f10,f0,f12
-  f10 = std::fma(f10, f0, -f12);
+  f10 = base::Fma(f10, f0, -f12);
   // fmul f12,f11,f1
   f12 = f11 * f1;
   // fmadd f0,f10,f0,f13
-  f0 = std::fma(f10, f0, f13);
+  f0 = base::Fma(f10, f0, f13);
 loc_825A8C3C:
   // lwz r11,80(r1)
   r11 = guest::LoadU32(uint32_t(r1) + 80);

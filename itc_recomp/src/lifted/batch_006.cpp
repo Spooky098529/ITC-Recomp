@@ -10373,7 +10373,7 @@ lifted::Result f82130330(uint64_t r1, uint64_t r13, uint64_t r3, double f1, doub
   // lfd f30,8888(r11)
   f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 8888)));
   // fmadd f1,f1,f31,f30
-  f1 = std::fma(f1, f31, f30);
+  f1 = base::Fma(f1, f31, f30);
   // bl 0x825a8ca0
   // (left out: dead in C++)
   { const lifted::Result o = game::floor(LIFTED_ARGS(0x8213036C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -10383,7 +10383,7 @@ lifted::Result f82130330(uint64_t r1, uint64_t r13, uint64_t r3, double f1, doub
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // fmadd f1,f29,f31,f30
-  f1 = std::fma(f29, f31, f30);
+  f1 = base::Fma(f29, f31, f30);
   // lfd f31,11160(r11)
   f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 11160)));
   // fmul f0,f0,f31
@@ -10587,7 +10587,7 @@ lifted::Result f82130490(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // lfd f30,8888(r11)
   f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 8888)));
   // fmadd f1,f1,f31,f30
-  f1 = std::fma(f1, f31, f30);
+  f1 = base::Fma(f1, f31, f30);
   // bl 0x825a8ca0
   // (left out: dead in C++)
   { const lifted::Result o = game::floor(LIFTED_ARGS(0x821304D0, r31)); r3 = o.r3; f1 = o.f1; }
@@ -10597,7 +10597,7 @@ lifted::Result f82130490(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // fmadd f1,f29,f31,f30
-  f1 = std::fma(f29, f31, f30);
+  f1 = base::Fma(f29, f31, f30);
   // lfd f31,11160(r11)
   f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 11160)));
   // fmul f0,f0,f31

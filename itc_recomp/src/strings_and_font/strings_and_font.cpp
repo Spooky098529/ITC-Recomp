@@ -1,6 +1,7 @@
 // The string table and the font as plain C++: see strings_and_font.h.
 
 #include "strings_and_font/strings_and_font.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/format.h"
@@ -53,7 +54,7 @@ constexpr uint32_t kPageBreak = 0xFFD1;
 float StartCoordinate(double scale_less_one, int32_t position, int32_t origin) {
   const double p = ToSingle(position);
   const double o = ToSingle(origin);
-  const double value = -std::fma(scale_less_one, o, -p);
+  const double value = -base::Fma(scale_less_one, o, -p);
   return float(ToSingle(Fctiwz(value)));
 }
 

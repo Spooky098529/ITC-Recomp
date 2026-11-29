@@ -4,6 +4,7 @@
 // order, so results match it bit for bit.
 
 #include "base/float_mode.h"
+#include "base/fmadds.h"
 #include "power_graph/power_graph.h"
 
 #include "base/log.h"
@@ -125,7 +126,7 @@ bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame
 
 int32_t SegmentCount(uint32_t car) {
   const double rev = double(schema::CarData(car).rev_limit());
-  return Fctiwz(double(float(std::fma(rev, Lfs(kCountScale), Lfs(kOne)))));
+  return Fctiwz(double(float(base::Fma(rev, Lfs(kCountScale), Lfs(kOne)))));
 }
 
 bool DrawReady(uint32_t car) {
@@ -406,7 +407,7 @@ uint32_t SetFromCar(uint32_t car, uint32_t tab, uint32_t sp,
   record.set_car_value(Fctiwz32(double(garage_car.racer_float())));
   const double sum = double(float(double(schema::CarDataAxle(d.front_axle_address()).wheel_mass()) +
                                   double(schema::CarDataAxle(d.rear_axle_address()).wheel_mass())));
-  record.set_rating(Fctiwz32(double(float(std::fma(sum, Lfs(kSumScale), double(d.mass()))))));
+  record.set_rating(Fctiwz32(double(float(base::Fma(sum, Lfs(kSumScale), double(d.mass()))))));
   record.set_spec_word_0(s.unknown_76());
   record.set_spec_word_1(s.unknown_84());
   record.set_spec_word_2(s.unknown_80());

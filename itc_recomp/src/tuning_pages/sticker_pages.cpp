@@ -6,6 +6,7 @@
 // order and their quirks kept.
 
 #include "tuning_pages/tuning_pages.h"
+#include "base/fmadds.h"
 
 #include "action_mappers/action_mappers.h"
 #include "base/log.h"
@@ -632,9 +633,9 @@ uint32_t PlaceStickerNode(uint32_t screen, uint32_t id, uint32_t j,
   const int64_t x = sticker.x();
   const int64_t y = sticker.y();
   fs::Stfs(node.x_address(),
-           fs::Single(std::fma(fs::ToSingle(x), scale, fs::ToSingle(ox))));
+           fs::Single(base::Fma(fs::ToSingle(x), scale, fs::ToSingle(ox))));
   fs::Stfs(node.y_address(),
-           fs::Single(std::fma(fs::ToSingle(y), scale, fs::ToSingle(oy))));
+           fs::Single(base::Fma(fs::ToSingle(y), scale, fs::ToSingle(oy))));
   // The conversions' doublewords as each path leaves them.
   if (second) {
     StoreDoubleword(frame + 80, oy);

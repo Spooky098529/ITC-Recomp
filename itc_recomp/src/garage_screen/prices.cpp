@@ -2,6 +2,7 @@
 // (docs/functions/garage-screen.md): see garage_screen.h.
 
 #include "garage_screen/garage_screen.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "garage_screen/internal.h"
@@ -59,7 +60,7 @@ double CarValue(uint32_t car, uint32_t sp) {
     }
     const uint32_t at = WeightAt(n);
     if (at != 0) {
-      f1 = double(float(std::fma(count, Lfs(at), f1)));
+      f1 = double(float(base::Fma(count, Lfs(at), f1)));
     }
   }
   return f1;

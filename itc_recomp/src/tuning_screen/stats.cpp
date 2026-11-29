@@ -8,6 +8,7 @@
 // and products are the translated code's, rounded to single where it rounds.
 
 #include "tuning_screen/tuning_screen.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "car_makers/car_makers.h"
@@ -96,7 +97,7 @@ uint64_t SetCarStats(const front_end_car_draw::Calls& calls, uint32_t screen,
   const double axles = double(float(rear + front));
   const double body = Lfs(TS(s).car_data_address());
   TS(s).set_stat_torque(float(shown));
-  const double weight = double(float(std::fma(axles, two, body)));
+  const double weight = double(float(base::Fma(axles, two, body)));
   TS(s).set_stat_weight(uint32_t(Fctiwz(weight)));
   TS(s).set_stat_peak_power(uint32_t(power));
 

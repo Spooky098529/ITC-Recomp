@@ -5,6 +5,7 @@
 // translated code does.
 
 #include "xaudio/objects.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -1691,7 +1692,7 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
           const uint32_t at = (sample & 0xFFFF) * 4 + samples;
           const double x = LoadSingle(at);
           const double magnitude = std::bit_cast<double>(std::bit_cast<uint64_t>(x) & ~(1ull << 63));
-          squares = double(float(std::fma(x, x, squares)));
+          squares = double(float(base::Fma(x, x, squares)));
           if (!(peak > magnitude)) {
             peak = magnitude;
           }
@@ -1720,8 +1721,8 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
     };
     for (uint32_t i = 0; i < 256; i++) {
       const double c = double(float(at(i + 512) * center));
-      double left = double(float(std::fma(at(i + 1024), side, at(i))));
-      double right = double(float(std::fma(at(i + 1280), side, at(i + 256))));
+      double left = double(float(base::Fma(at(i + 1024), side, at(i))));
+      double right = double(float(base::Fma(at(i + 1280), side, at(i + 256))));
       left = double(float(left + c));
       right = double(float(right + c));
       if (!(peak_left > magnitude(left))) {
@@ -1903,7 +1904,7 @@ void FilterCoefficient(uint32_t filter) {
   f0 = f0 - f8;
   f13 = f13 * f31;
   f11 = f9 * f11;
-  f13 = std::fma(f13, two, -f11);
+  f13 = base::Fma(f13, two, -f11);
   f13 = std::sqrt(f13);
   f0 = f0 - f13;
   f0 = f(f0);

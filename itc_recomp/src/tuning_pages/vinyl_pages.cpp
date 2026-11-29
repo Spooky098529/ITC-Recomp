@@ -3,6 +3,7 @@
 // (docs/functions/tuning-pages.md): see tuning_pages.h.
 
 #include "tuning_pages/tuning_pages.h"
+#include "base/fmadds.h"
 
 #include "action_mappers/action_mappers.h"
 #include "base/log.h"
@@ -580,7 +581,7 @@ std::optional<uint32_t> Place(uint32_t movie, uint32_t s, uint32_t frame) {
     const int64_t v = int32_t(Load(s + at));
     const int64_t o = int32_t(Load(s + origin));
     const double f13 = fs::ToSingle(v), f12 = fs::ToSingle(o);
-    const double sum = fs::Single(std::fma(f13, scale, f12));
+    const double sum = fs::Single(base::Fma(f13, scale, f12));
     StoreDoubleword(frame + 80, o);
     StoreDoubleword(frame + 88, v);
     return fs::Single(sum + fs::Lfs(offset));

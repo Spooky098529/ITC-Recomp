@@ -26328,7 +26328,7 @@ loc_8257F6E8:
   // lfdx f10,r30,r3
   f10 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r30) + uint32_t(r3))));
   // fmadd f0,f10,f11,f0
-  f0 = std::fma(f10, f11, f0);
+  f0 = base::Fma(f10, f11, f0);
   // bne 0x8257f6e8
   if (!cr0.eq) goto loc_8257F6E8;
   // addi r11,r1,-32

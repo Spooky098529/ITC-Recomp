@@ -15,6 +15,7 @@
 // prints its messages: left to it.
 
 #include "base/float_mode.h"
+#include "base/fmadds.h"
 #include "post_effects/post_effects.h"
 
 #include "guest.h"
@@ -505,7 +506,7 @@ double Fmuls(double a, double b) { return double(float(a * b)); }
 double Fadds(double a, double b) { return double(float(a + b)); }
 double Fsubs(double a, double b) { return double(float(a - b)); }
 double Fdivs(double a, double b) { return double(float(a / b)); }
-double Fmadds(double a, double b, double c) { return double(float(std::fma(a, b, c))); }
+double Fmadds(double a, double b, double c) { return double(float(base::Fma(a, b, c))); }
 double Frsp(double a) { return double(float(a)); }
 double Fabs(double a) {
   return std::bit_cast<double>(std::bit_cast<uint64_t>(a) & ~0x8000000000000000ull);

@@ -4,6 +4,7 @@
 // as the originals' lfs leaves it.
 
 #include "tuning_pages/tuning_pages.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -275,7 +276,7 @@ uint64_t LoadStickers(const tuning_screen::GuestCall& call, uint64_t screen,
         if (mirrored) {
           flag = first < zero ? 0 : 1;
           angle = double(float(double(schema::CarMakersCarDecal(g).angle()) * scale));
-          angle = double(float(std::fma(angle, minus, offset)));
+          angle = double(float(base::Fma(angle, minus, offset)));
         } else {
           flag = first < zero ? 1 : 0;
           angle = double(float(double(schema::CarMakersCarDecal(g).angle()) * scale));

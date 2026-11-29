@@ -2,6 +2,7 @@
 // see race_sounds.h.
 
 #include "race_sounds/race_sounds.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -104,7 +105,7 @@ uint64_t FadeMusic(uint32_t sp, const Calls& calls) {
   const double tenth = double(schema::AiDriversGlobals::tenth());
   const double volume = double(Globals::music_volume());
   // fnmsubs: -(kept * tenth - volume), fused, rounded to single.
-  const double faded = double(float(-std::fma(kept, tenth, -volume)));
+  const double faded = double(float(-base::Fma(kept, tenth, -volume)));
   Globals::set_music_volume(float(faded));
   if (faded > zero) {
     calls.Call(ManagerSlot(manager, kSetCategoryVolumeSlot), frame, 0x821759BC, 3,

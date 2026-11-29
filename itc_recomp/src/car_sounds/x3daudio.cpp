@@ -3,6 +3,7 @@
 // rounding below is the one written.
 
 #include "car_sounds/x3daudio.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -102,8 +103,8 @@ float VecLength(uint32_t v) {
   f13 = f13 * f13;
   double f0 = double(Vec(v).z());
   const double f12 = double(Vec(v).x());
-  f0 = std::fma(f0, f0, f13);
-  f0 = std::fma(f12, f12, f0);
+  f0 = base::Fma(f0, f0, f13);
+  f0 = base::Fma(f12, f12, f0);
   return float(std::sqrt(f0));
 }
 
@@ -116,8 +117,8 @@ float VecDot(uint32_t a, uint32_t b) {
   f13 = double(Vec(a).z());
   const double f11 = double(Vec(a).x());
   const double f10 = double(Vec(b).x());
-  f0 = Single(std::fma(f13, f12, f0));
-  return float(std::fma(f11, f10, f0));
+  f0 = Single(base::Fma(f13, f12, f0));
+  return float(base::Fma(f11, f10, f0));
 }
 
 void VecCross(uint32_t a, uint32_t b, uint32_t out) {
@@ -127,19 +128,19 @@ void VecCross(uint32_t a, uint32_t b, uint32_t out) {
   f0 = Single(f13 * f0);
   double f12 = double(Vec(b).z());
   f13 = double(Vec(a).y());
-  Vec(out).set_x(float(Single(std::fma(f13, f12, -f0))));
+  Vec(out).set_x(float(Single(base::Fma(f13, f12, -f0))));
   f13 = double(Vec(b).z());
   f0 = double(Vec(a).x());
   f0 = Single(f0 * f13);
   f12 = double(Vec(b).x());
   f13 = double(Vec(a).z());
-  Vec(out).set_y(float(Single(std::fma(f13, f12, -f0))));
+  Vec(out).set_y(float(Single(base::Fma(f13, f12, -f0))));
   f13 = double(Vec(b).x());
   f0 = double(Vec(a).y());
   f0 = Single(f0 * f13);
   f12 = double(Vec(a).x());
   f13 = double(Vec(b).y());
-  Vec(out).set_z(float(Single(std::fma(f13, f12, -f0))));
+  Vec(out).set_z(float(Single(base::Fma(f13, f12, -f0))));
 }
 
 float EvaluateCurve(uint32_t curve, double scaler, double distance) {
@@ -202,7 +203,7 @@ float EvaluateCurve(uint32_t curve, double scaler, double distance) {
     const double f11 = Lfs(p + 4);
     f12 = Single(f11 - f10);
     f13 = Single(f12 / f13);
-    return float(std::fma(f13, f0, f10));
+    return float(base::Fma(f13, f0, f10));
   }
   const uint32_t p = Curve(curve).points() + (count << 3);
   return guest::LoadFloat(p - 4);
@@ -513,9 +514,9 @@ uint64_t Matrix(uint64_t handle, uint32_t listener, uint64_t emitter64,
         f9 = Single(f9 * f0);
         f7 = Single(f7 * f0);
         f8 = Single(f8 * f0);
-        f1 = Single(std::fma(f1, f0, f31));
-        f2 = Single(std::fma(f2, f0, f31));
-        f3 = Single(std::fma(f3, f0, f31));
+        f1 = Single(base::Fma(f1, f0, f31));
+        f2 = Single(base::Fma(f2, f0, f31));
+        f3 = Single(base::Fma(f3, f0, f31));
         f0 = Single(f13 * f10);
         f13 = Single(f12 * f10);
         f12 = Single(f11 * f10);
@@ -528,12 +529,12 @@ uint64_t Matrix(uint64_t handle, uint32_t listener, uint64_t emitter64,
         f11 = Single(f11 * f29);
         f10 = Single(f10 * f28);
         f13 = Single(f13 * f29);
-        f11 = Single(std::fma(f3, f30, f11));
-        f10 = Single(std::fma(f2, f29, f10));
-        f13 = Single(std::fma(f1, f28, f13));
-        f11 = Single(std::fma(f7, f28, f11));
-        f0 = Single(std::fma(f0, f30, f10));
-        f13 = Single(std::fma(f12, f30, f13));
+        f11 = Single(base::Fma(f3, f30, f11));
+        f10 = Single(base::Fma(f2, f29, f10));
+        f13 = Single(base::Fma(f1, f28, f13));
+        f11 = Single(base::Fma(f7, f28, f11));
+        f0 = Single(base::Fma(f0, f30, f10));
+        f13 = Single(base::Fma(f12, f30, f13));
         Stfs(frame + 104, Single(f11 + f6));
         Stfs(frame + 108, Single(f0 + f5));
         Stfs(frame + 112, Single(f13 + f4));
@@ -579,10 +580,10 @@ uint64_t Matrix(uint64_t handle, uint32_t listener, uint64_t emitter64,
       const double f9 = Lfs(frame + 120);
       const double f8 = Lfs(frame + 96);
       f7 = Lfs(frame + 88);
-      f11 = Single(std::fma(f0, f11, f10));
-      f0 = Single(std::fma(f8, f0, f13));
-      const double y = Single(std::fma(f12, f9, f11));
-      const double x = Single(std::fma(f7, f12, f0));
+      f11 = Single(base::Fma(f0, f11, f10));
+      f0 = Single(base::Fma(f8, f0, f13));
+      const double y = Single(base::Fma(f12, f9, f11));
+      const double x = Single(base::Fma(f7, f12, f0));
       if (y > f26 || x > f26 || y < f24 || x < f24) {
         const double azimuth = Single(c_runtime::Atan2(y, x));
         const PanSaves saves{0x824816E0, emitter64, uint64_t(offset), uint64_t(channel), dsp64,
@@ -700,7 +701,7 @@ uint64_t Cone(uint64_t handle, uint32_t listener, uint32_t emitter,
         auto lerp = [&](uint32_t c2, uint32_t at) {
           const double a = Lfs(c2 + at);
           const double b = Lfs(c2 + at + 4);
-          return Single(std::fma(Single(b - a), t, a));
+          return Single(base::Fma(Single(b - a), t, a));
         };
         if (volume) {
           f11 = lerp(Emitter(emitter).cone().address, 8);

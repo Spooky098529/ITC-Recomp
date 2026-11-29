@@ -2,6 +2,7 @@
 // (docs/functions/career.md).
 
 #include "career/career.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "car_specs/car_specs.h"
@@ -145,7 +146,7 @@ void RunningMeanMergeInto(uint32_t mean, uint64_t packed) {
   const double f12 = double(float(double(int64_t(int32_t(old_count)))));
   const double f11 = double(float(double(int64_t(int32_t(sum)))));
   const double product = double(float(f13 * in_mean));
-  const double total = double(float(std::fma(f12, old_mean, product)));
+  const double total = double(float(base::Fma(f12, old_mean, product)));
   guest::StoreFloat(mean + 0, float(double(float(total / f11))));
 }
 

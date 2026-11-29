@@ -1,4 +1,5 @@
 #include "vehicle_accessors/vectors.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -37,10 +38,10 @@ double Fdivs(double a, double b) {
   return double(float(a / b));
 }
 double Fmadds(double a, double b, double c) {
-  return double(float(std::fma(a, b, c)));
+  return double(float(base::Fma(a, b, c)));
 }
 double Fmsubs(double a, double b, double c) {
-  return double(float(std::fma(a, b, -c)));
+  return double(float(base::Fma(a, b, -c)));
 }
 double Fsqrts(double a) {
   return double(float(std::sqrt(a)));

@@ -1,4 +1,5 @@
 #include "display/gamma.h"
+#include "base/fmadds.h"
 
 #include <algorithm>
 #include <climits>
@@ -34,7 +35,7 @@ constexpr float kInverse1023 = 0x1.00401p-10f;  // float(1 / 1023)
 // x * scale - offset rounded once, then to float (the PowerPC's fmsubs, as
 // the recompiler computes it).
 float MultiplySubtract(float x, float scale, float offset) {
-  return float(std::fma(double(x), double(scale), -double(offset)));
+  return float(base::Fma(double(x), double(scale), -double(offset)));
 }
 
 // The PowerPC's fctiwz: toward zero, NaN and too small to INT_MIN, too big
@@ -98,7 +99,7 @@ GammaCurve MakeGammaCurve(const Gamma& gamma, bool inverse) {
     if (inverse) {
       x = Srgb(x, false);
     }
-    int32_t value = TruncateToInt32(std::fma(double(x), 1023.0, 0.5));
+    int32_t value = TruncateToInt32(base::Fma(double(x), 1023.0, 0.5));
     curve[i] = uint16_t(std::clamp(value, 0, 1023));
   }
   return curve;

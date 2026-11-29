@@ -1,4 +1,5 @@
 #include "race_overlays/race_overlays.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -315,7 +316,7 @@ float RandomRange(double low, double high, uint32_t* drawn) {
   const double scale = double(G::rand_scale());
   const double value = double(float(double(int64_t(int32_t(r)))));
   const double scaled = double(float(range * value));
-  return float(std::fma(scaled, scale, low));
+  return float(base::Fma(scaled, scale, low));
 }
 
 }  // namespace race_overlays
@@ -357,8 +358,8 @@ uint32_t MarkerSet(uint32_t marker, uint32_t position, double distance,
     const double least = G::marker_least_size();
     // fnmsubs, then fmadds: one - distance x slope, times the most, plus
     // the least, each rounded to single.
-    double size = double(float(-std::fma(distance, slope, -one)));
-    size = double(float(std::fma(size, most, least)));
+    double size = double(float(-base::Fma(distance, slope, -one)));
+    size = double(float(base::Fma(size, most, least)));
     sprite.set_size(float(size));
     if (size < least) {
       sprite.set_size(zero);
@@ -790,7 +791,7 @@ bool TrailAddPoint(uint32_t trail, uint32_t position, double speed, double width
   point.set_state(state);
   // fmadds: speed times the scale plus the table's +8, capped.
   double size = double(float(
-      std::fma(speed, double(speed_scale), double(table.alpha()))));
+      base::Fma(speed, double(speed_scale), double(table.alpha()))));
   const double most = G::trail_most_width();
   if (size > most) {
     size = most;
@@ -1459,7 +1460,7 @@ bool SmokeEmit(uint32_t smoke, double size, double speed, uint32_t frame,
     const double drawn = RandomRange(zero, growth_high);
     const double frame_value = guest::LoadFloat(frame + 84);
     const double scale = G::frame_scale();
-    const float growth = float(std::fma(frame_value, scale, drawn));
+    const float growth = float(base::Fma(frame_value, scale, drawn));
     puff.set_size(growth);
     puff.set_start_size(growth);
   }
@@ -1468,7 +1469,7 @@ bool SmokeEmit(uint32_t smoke, double size, double speed, uint32_t frame,
   {
     const double drawn = RandomRange(one, G::smoke_rise_high());
     const double scale = G::speed_scale();
-    puff.set_growth(float(std::fma(speed, scale, drawn)));
+    puff.set_growth(float(base::Fma(speed, scale, drawn)));
   }
   const uint32_t velocity = puff.velocity_address();
   for (uint32_t i = 0; i < 16; i += 4) {
@@ -1734,6 +1735,41 @@ struct ResetStore {
 void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
   const uint32_t zero = guest::LoadU32(G::zero_address());
   const uint32_t one = guest::LoadU32(G::one_address());
+  // In plain memory: the stores' span translated once, the same stores in
+  // the same order straight into it.
+  int32_t lo = INT32_MAX, hi = INT32_MIN;
+  for (const ResetStore& s : stores) {
+    lo = std::min(lo, s.offset);
+    hi = std::max(hi, s.offset + (s.kind == 'v' ? 16 : 4));
+  }
+  if (lo < hi) {
+    if (uint8_t* base = guest::PlainRange(at + uint32_t(lo), uint32_t(hi - lo))) [[likely]] {
+      for (const ResetStore& s : stores) {
+        uint8_t* p = base + (s.offset - lo);
+        switch (s.kind) {
+          case 'z':
+            guest::StoreU32At(p, zero);
+            break;
+          case 'o':
+            guest::StoreU32At(p, one);
+            break;
+          case '0':
+            guest::StoreU32At(p, 0);
+            break;
+          case '1':
+            guest::StoreU32At(p, 1);
+            break;
+          case 'v':
+            guest::StoreU32At(p, zero);
+            guest::StoreU32At(p + 4, zero);
+            guest::StoreU32At(p + 8, zero);
+            guest::StoreU32At(p + 12, one);
+            break;
+        }
+      }
+      return;
+    }
+  }
   for (const ResetStore& s : stores) {
     const uint32_t to = at + uint32_t(s.offset);
     switch (s.kind) {
@@ -2462,7 +2498,7 @@ bool ParticlesBUpdate(uint32_t effect) {
       const simde__m128 moved = LoadVector(self.moved_address());
       const simde__m128 length = Flushing(csr, flushing, Length, moved);
       const double scale = table.size();
-      double speed = float(std::fma(scale, double(std::bit_cast<float>(WordOf(length, 0))),
+      double speed = float(base::Fma(scale, double(std::bit_cast<float>(WordOf(length, 0))),
                                     least_speed));
       if (speed > most_speed) {
         speed = most_speed;

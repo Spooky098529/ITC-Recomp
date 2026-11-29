@@ -947,7 +947,7 @@ double f820DC5C8(uint64_t r1, uint64_t r3, uint64_t r7, uint64_t r8, double f3) 
   // lfd f13,22216(r10)
   f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r10) + 22216)));
   // fmadd f0,f3,f0,f13
-  f0 = std::fma(f3, f0, f13);
+  f0 = base::Fma(f3, f0, f13);
   // fctiwz f0,f0
   f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f0) ? int64_t(0x80000000U) : (f0 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f0)))));
   // stfiwx f0,0,r6

@@ -1,4 +1,5 @@
 #include "cameras/cameras.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -75,7 +76,7 @@ double Fdivs(double a, double b) {
   return double(float(a / b));
 }
 double Fnmsubs(double a, double b, double c) {
-  return double(float(-std::fma(a, b, -c)));
+  return double(float(-base::Fma(a, b, -c)));
 }
 // fneg: the sign bit flipped.
 double Fneg(double a) {

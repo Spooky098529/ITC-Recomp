@@ -8,6 +8,7 @@
 // its callees' plain C++ run from that frame.
 
 #include "car_scene_draw/car_scene_draw.h"
+#include "base/fmadds.h"
 
 #include "car_scene_draw/ops.h"
 #include "guest.h"
@@ -53,7 +54,7 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller) {
   interpolation::BlendState_OnMultiply(out, a, b, caller);
 }
 
-double Fnmadds(double a, double b, double c) { return double(float(-std::fma(a, b, c))); }
+double Fnmadds(double a, double b, double c) { return double(float(-base::Fma(a, b, c))); }
 
 // The vector unit's float steps, each with flush-to-zero on.
 simde__m128 VMul(simde__m128 a, simde__m128 b) {

@@ -2,6 +2,7 @@
 // conversion (docs/functions/tuning-pages.md): see tuning_pages.h.
 
 #include "tuning_pages/tuning_pages.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -107,8 +108,8 @@ void HsvToRgb(uint32_t out, uint32_t in, uint32_t sp) {
   Store(sp - 16, uint32_t(steps::Fctiwz(i)));
   const uint32_t sector = Load(sp - 16);
   const double rest = double(float(one - f));
-  double q = double(float(-std::fma(sat, f, -one)));
-  double t = double(float(-std::fma(rest, sat, -one)));
+  double q = double(float(-base::Fma(sat, f, -one)));
+  double t = double(float(-base::Fma(rest, sat, -one)));
   q = double(float(q * v));
   t = double(float(t * v));
   switch (sector) {

@@ -4,6 +4,7 @@
 // as the translated code's doubles (rounded to single where it rounds).
 
 #include "car_draw/car_draw.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -70,7 +71,7 @@ double LightKitBlinkLevel(uint64_t counter, double a, double b, double rate,
   const int32_t race = int32_t(scene.model_set());
   double full = Lfs(0x82002A3C);
   const double offset = Lfs(0x82000D44);
-  const double frames = Single(std::fma(rate, scale, offset));
+  const double frames = Single(base::Fma(rate, scale, offset));
   guest::StoreU32(stack - 16, uint32_t(ToInt32(frames)));
   const int64_t period = int32_t(guest::LoadU32(stack - 16));
   const int64_t value = int64_t(counter);
@@ -105,8 +106,8 @@ double LightKitBlinkLevel(uint64_t counter, double a, double b, double rate,
   const double on = Single(one - a);
   const double before = Single(one - t);
   const double k = Single(one / Single(on * b));
-  const double out = Single(-std::fma(after, k, -one));
-  double in = Single(-std::fma(before, k, -one));
+  const double out = Single(-base::Fma(after, k, -one));
+  double in = Single(-base::Fma(before, k, -one));
   if (!(out < in)) {
     in = out;
   }
@@ -155,7 +156,7 @@ void BlinkTimersAdvance(uint32_t block, uint32_t stack) {
       continue;
     }
     StoreU64(stack - 16, g.value);
-    const double limit = std::fma(double((record.*g.rate)()), factor, offset) * scale;
+    const double limit = base::Fma(double((record.*g.rate)()), factor, offset) * scale;
     const double count = double(int64_t(LoadU64(stack - 16)));
     if (!(limit > count)) {
       (timers.*g.reset)(0);

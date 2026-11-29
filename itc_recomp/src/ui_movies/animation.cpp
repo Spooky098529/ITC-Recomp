@@ -5,6 +5,7 @@
 // (CMakeLists.txt), as keys.cpp.
 
 #include "ui_movies/ui_movies.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 
@@ -123,7 +124,7 @@ uint32_t ApplyAnimation(uint32_t node, uint32_t animation, double time,
       }
     }
     const double m0 = double(sub.map_start());
-    const double mapped = R(std::fma(R(double(sub.map_end()) - m0), f0, m0));
+    const double mapped = R(base::Fma(R(double(sub.map_end()) - m0), f0, m0));
     const uint32_t id = sub.node_id();
     if (id == 0) {
       ApplyAnimation(node, sub.animation().address, mapped, loop, frame - 224,

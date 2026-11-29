@@ -1,6 +1,7 @@
 // The action mappers as plain C++: see action_mappers.h.
 
 #include "action_mappers/action_mappers.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "debug/pause_menu_log.h"
@@ -55,10 +56,10 @@ inline double Fdivs(double a, double b) {
   return double(float(a / b));
 }
 inline double Fmadds(double a, double b, double c) {
-  return double(float(std::fma(a, b, c)));
+  return double(float(base::Fma(a, b, c)));
 }
 inline double Fnmsubs(double a, double b, double c) {
-  return double(float(-std::fma(a, b, -c)));
+  return double(float(-base::Fma(a, b, -c)));
 }
 inline double Fabs(double a) {
   return std::bit_cast<double>(std::bit_cast<uint64_t>(a) & ~0x8000000000000000ull);
