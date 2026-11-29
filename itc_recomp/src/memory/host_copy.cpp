@@ -140,13 +140,12 @@ void OverlayWindow(const Layout& layout, uint32_t offset, uint32_t width, uint32
   }
 }
 
-#if defined(ITC_COMPAT_CPU)
 // The field an access is exactly (its offset and width, no neighbor
-// overlapping it), or none. Its bytes in the guest's order are its value, so
-// reading or writing it is a host load or store of that width. Only Windows'
-// build for older CPUs takes this way (itc-compat, 2026-11-29: the overlay's
-// copy and swaps, twice for a store, were a fifth of an Athlon II's main
-// thread); other builds always build the overlay.
+// overlapping it), or none. Its bytes in the host's order are its value, so
+// reading or writing it is a host load or store of that width, without the
+// overlay's copy and swaps (twice for a store): a fifth of an Athlon II's
+// main thread (itc-compat, 2026-11-29), first only there, in every build
+// since.
 // Per layout, built once: each offset's exact field's width (0: none). A
 // binary search over a big type's layout on every access cost as much as the
 // overlay it saved (SceneModel's matrix, read float by float).
@@ -190,18 +189,15 @@ bool ExactField(const Layout& layout, uint32_t offset, uint32_t width) {
   }
   return offset < c.table->widths.size() && c.table->widths[offset] == width;
 }
-#endif
 
 }  // namespace
 
 uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width) {
-#if defined(ITC_COMPAT_CPU)
   if (layout.fields && width <= 8 && ExactField(layout, offset, width)) {
     uint64_t v = 0;
     std::memcpy(&v, object + offset, width);  // the host's order: little-endian
     return v;
   }
-#endif
   uint32_t lo, hi;
   OverlayWindow(layout, offset, width, &lo, &hi);
   uint8_t scratch[64];
@@ -219,12 +215,10 @@ uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offse
 
 void StoreOverlay(uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width,
                   uint64_t value) {
-#if defined(ITC_COMPAT_CPU)
   if (layout.fields && width <= 8 && ExactField(layout, offset, width)) {
     std::memcpy(object + offset, &value, width);
     return;
   }
-#endif
   uint32_t lo, hi;
   OverlayWindow(layout, offset, width, &lo, &hi);
   uint8_t scratch[64];

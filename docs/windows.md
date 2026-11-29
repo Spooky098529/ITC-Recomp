@@ -250,7 +250,8 @@ Each was checked with the tick replay on `itc-compat.exe`
   `ExactField`): a host load or store, the field found in a per-layout table,
   instead of the overlay's copy and swaps. `--log_raw_accesses` (all builds,
   off) counts raw accesses by site: ~1.7 million a second in a race, a
-  `SceneModel`'s matrix and the rigid bodies' vectors the busiest.
+  `SceneModel`'s matrix and the rigid bodies' vectors the busiest. In every
+  build since 2026-11-29 (Linux's main thread -7.5% cycles a frame).
 - **The frame cap's last wait** yields (`SwitchToThread`) instead of spinning.
 
 Also (the Windows 7 renderer path, every build): unchanged constant blocks
