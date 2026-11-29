@@ -146,3 +146,33 @@ std::string DescribeResident() {
 }
 
 }  // namespace memory
+
+namespace guest {
+
+// PlainRange's other blocks (guest.h): the image, a blob, the calling
+// thread's stack, and the physical memory's 0x7F000000 window.
+uint8_t* PlainRangeOther(uint32_t address, uint32_t size) {
+  const uint32_t image = address - memory::kImageStart;
+  if (image < memory::kImageBytes && memory::kImageBytes - image >= size) {
+    return memory::g_image + image;
+  }
+  // A blob's bytes (sprite lists, files' data) or the calling thread's
+  // stack: the guest's order too, in one piece.
+  if (memory::IsHandle(address)) {
+    if (uint8_t* p = memory::StackBytes(address, size)) {
+      return p;
+    }
+    uint32_t left = 0;
+    uint8_t* p = memory::BlobPointer(address, &left);
+    return p && left >= size ? p : nullptr;
+  }
+  // The physical memory's first 16 MB at 0x7F000000, contiguous.
+  const uint32_t low = address - 0x7F000000u;
+  if (low < 0x1000000u && size != 0 && 0x1000000u - low >= size) {
+    return memory::PhysicalPointer(address);
+  }
+  return nullptr;
+}
+
+}  // namespace guest
+
