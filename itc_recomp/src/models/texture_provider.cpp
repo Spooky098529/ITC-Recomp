@@ -148,9 +148,11 @@ std::optional<uint32_t> PointersAllocate(uint32_t count) {
   if (!CanAllocatePointers(count)) {
     return std::nullopt;
   }
-  // A blob in PC memory (E5 step 5): the words in the guest's byte order,
-  // read and moved by address as before; operator delete frees it.
-  return Slot::New(count << 2).address;
+  // The original's operator new: a block of our heap (in the guest's byte
+  // order, read and moved by address); operator delete frees it. A blob from
+  // E5 step 5 until 2026-11-29: the slots are read every frame, and guest.h
+  // reaches the heap inline but a blob through the handles' table.
+  return memory::crt::OperatorNew(count << 2);
 }
 
 uint32_t PointersUninitializedCopy(uint32_t first, uint32_t last,

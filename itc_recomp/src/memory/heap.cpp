@@ -475,6 +475,15 @@ void FreePhysical(uint32_t address) {
     std::lock_guard lock(mutex);
     const auto it = physical_sizes.find(address);
     if (it == physical_sizes.end()) {
+      // Pages of the heap's block given where the game asked for physical
+      // memory the GPU never reads (the scenery's and the object pools'
+      // blocks): freed as VirtualFree frees them.
+      if (const auto pages = blocks.find(address);
+          pages != blocks.end() && pages->second.pages) {
+        Give(address, pages->second.span);
+        blocks.erase(pages);
+        return;
+      }
       if (FirstTime(kUnknownFreePhysical, address)) {
         ITC_LOG_ERROR("native heap: XPhysicalFree of {:#x}, not a physical block the layer gave",
                       address);
@@ -561,6 +570,12 @@ uint32_t PhysicalSize(uint32_t address) {
   std::lock_guard lock(mutex);
   const auto it = physical_sizes.find(address);
   if (it == physical_sizes.end()) {
+    // Heap pages given for physical memory the GPU never reads (FreePhysical
+    // frees them too): their whole 4 KB pages, as a 4 KB-page physical
+    // block's size.
+    if (const auto pages = blocks.find(address); pages != blocks.end() && pages->second.pages) {
+      return pages->second.span;
+    }
     if (FirstTime(kUnknownPhysicalSize, 0)) {
       ITC_LOG_ERROR("native heap: XPhysicalSize of {:#x}, not a physical block the layer gave",
                     address);

@@ -63,7 +63,10 @@ bool InRange(uint32_t address);
 uint32_t AllocPhysical(uint32_t size, uint32_t low, uint32_t high, uint32_t alignment,
                        uint32_t protection);
 // XPhysicalFree (sub_822965C8): MmFreePhysicalMemory's release; logged once
-// for an address AllocPhysical didn't give.
+// for an address AllocPhysical didn't give. Pages AllocPages gave are freed
+// too (blocks the game asked as physical memory that the GPU never reads,
+// given as heap pages: the scenery's and the object pools'), without the
+// listener.
 void FreePhysical(uint32_t address);
 // Called after a physical block is freed (its address and size), from the
 // freeing thread: the renderer lets go of what it holds of it
@@ -72,8 +75,8 @@ void SetPhysicalFreeListener(void (*listener)(uint32_t address, uint32_t size));
 // XPhysicalSize (sub_822965C0, MmQueryAllocationSize's wrapper): the block's
 // allocated size, as the SDK's import answers it (the size AllocPhysical
 // asked for rounded up to its page size, one page for 0), recorded by
-// AllocPhysical; 0
-// (logged once) for an address it didn't give. The user's call, 2026-11-06.
+// AllocPhysical, or for pages AllocPages gave, their whole 4 KB pages; 0
+// (logged once) for an address neither gave. The user's call, 2026-11-06.
 uint32_t PhysicalSize(uint32_t address);
 
 // What the physical memory holds, by who asked (docs/pc-renderer.md, step
