@@ -146,7 +146,7 @@ loc_82588E74:
   r11 = uint64_t(int64_t(int64_t(r11) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // fnmsubs f0,f0,f0,f30
-  f0 = double(float(-std::fma(f0, f0, -f30)));
+  f0 = ((base::FmaddsNegated(f0, f0, -f30)));
   // addi r10,r10,4
   r10 = uint64_t(int64_t(int64_t(r10) + 4));
   // fmuls f1,f0,f1
@@ -167,7 +167,7 @@ loc_82588E74:
   // li r31,0
   r31 = uint64_t(int64_t(0));
   // fmadds f30,f0,f0,f30
-  f30 = double(float(std::fma(f0, f0, f30)));
+  f30 = ((base::Fmadds(f0, f0, f30)));
   // li r30,5
   r30 = uint64_t(int64_t(5));
   // lis r28,-32154
@@ -178,7 +178,7 @@ loc_82588E74:
   // lis r11,-32255
   r11 = uint64_t(int64_t(-2113863680));
   // fnmsubs f28,f1,f31,f28
-  f28 = double(float(-std::fma(f1, f31, -f28)));
+  f28 = ((base::FmaddsNegated(f1, f31, -f28)));
   // lfs f13,10416(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10416);
   f13 = double(temp.f32);
@@ -194,13 +194,13 @@ loc_82588EC0:
   // addi r31,r31,128
   r31 = uint64_t(int64_t(int64_t(r31) + 128));
   // fmadds f1,f0,f29,f30
-  f1 = double(float(std::fma(f0, f29, f30)));
+  f1 = ((base::Fmadds(f0, f29, f30)));
   // bl 0x82585398
   // (left out: dead in C++)
   f1 = f82585398(r1, f1);
   // fnmsubs f0,f1,f31,f28
   lifted::ScalarFloatMode();
-  f0 = double(float(-std::fma(f1, f31, -f28)));
+  f0 = ((base::FmaddsNegated(f1, f31, -f28)));
   // stfs f0,0(r29)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r29) + 0, temp.u32);
@@ -264,7 +264,7 @@ loc_82588F04:
   // fsubs f8,f8,f0
   f8 = double(float(f8 - f0));
   // fmadds f0,f8,f9,f0
-  f0 = double(float(std::fma(f8, f9, f0)));
+  f0 = ((base::Fmadds(f8, f9, f0)));
   // fsubs f0,f13,f0
   f0 = double(float(f13 - f0));
   // fmuls f0,f0,f31

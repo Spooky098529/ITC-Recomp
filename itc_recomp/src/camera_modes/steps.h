@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "base/fmadds.h"
+
 #include "guest.h"
 
 #include "base/float_mode.h"
@@ -35,13 +37,13 @@ inline double Fadds(double a, double b) { return double(float(a + b)); }
 inline double Fsubs(double a, double b) { return double(float(a - b)); }
 inline double Fdivs(double a, double b) { return double(float(a / b)); }
 // fmadds: a b + c; fmsubs: a b - c; fnmsubs: -(a b - c); fnmadds: -(a b + c).
-inline double Fmadds(double a, double b, double c) { return double(float(std::fma(a, b, c))); }
-inline double Fmsubs(double a, double b, double c) { return double(float(std::fma(a, b, -c))); }
+inline double Fmadds(double a, double b, double c) { return ::base::Fmadds(a, b, c); }
+inline double Fmsubs(double a, double b, double c) { return ::base::Fmadds(a, b, -c); }
 inline double Fnmsubs(double a, double b, double c) {
-  return double(float(-std::fma(a, b, -c)));
+  return ::base::FmaddsNegated(a, b, -c);
 }
 inline double Fnmadds(double a, double b, double c) {
-  return double(float(-std::fma(a, b, c)));
+  return ::base::FmaddsNegated(a, b, c);
 }
 // fneg: the sign bit flipped.
 inline double Fneg(double a) {

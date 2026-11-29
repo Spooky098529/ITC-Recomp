@@ -1,6 +1,7 @@
 // The car parameter tables as plain C++: see car_specs.h.
 
 #include "car_specs/car_specs.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
@@ -496,24 +497,24 @@ void InchUp(uint32_t tire, int32_t n) {
   double f7 = Constant(8680);
   const double f6 = Constant(11532);
   double f5 = Single(f13 * f6);
-  f11 = Single(std::fma(f11, f9, f5));
+  f11 = Single(base::Fma(f11, f9, f5));
   f5 = Constant(11468);
   double f2 = Single(f11 * f5);
   f11 = Constant(2608);
   double f12 = Single(double(int64_t(n)));
   f13 = Single(f12 + f13);
   t.set_rim(float(f13));
-  f12 = Single(std::fma(f12, f10, f11));
+  f12 = Single(base::Fma(f12, f10, f11));
   f10 = Single(f2 * f0);
   f12 = Single(f12 * f0);
   f0 = Single(std::sqrt(f10));
   f10 = Constant(7132);
   f2 = Single(f12 * f10);
-  f0 = Single(std::fma(f0, f8, f11));
+  f0 = Single(base::Fma(f0, f8, f11));
   f12 = Constant(11560);
   f12 = Single(f13 * f12);
   const int32_t width = Fctiwz(f2);
-  f4 = Single(std::fma(f4, f7, -f12));
+  f4 = Single(base::Fma(f4, f7, -f12));
   f12 = Constant(7140);
   f0 = Single(f0 * f12);
   double f1 = Single(f4 * f12);
@@ -531,10 +532,10 @@ void InchUp(uint32_t tire, int32_t n) {
   const bool below = f0 < Constant(11556);
   f3 = ConstantDouble(8888);
   f1 = Constant(11552);
-  f1 = Single(std::fma(f0, f10, -f1));
+  f1 = Single(base::Fma(f0, f10, -f1));
   f10 = Constant(8124);
   f1 = Single(f1 * f10);
-  f10 = std::fma(f1, f3, ConstantDouble(11544));
+  f10 = base::Fma(f1, f3, ConstantDouble(11544));
   if (!below) {
     f10 = f10 - f3;
   }
@@ -545,11 +546,11 @@ void InchUp(uint32_t tire, int32_t n) {
   f7 = t.aspect();
   f7 = Single(f0 * f7);
   const int32_t rim = Fctiwz(f10);
-  f13 = Single(std::fma(f7, f9, f13));
+  f13 = Single(base::Fma(f7, f9, f13));
   f13 = Single(f13 * f5);
   f0 = Single(f13 * f0);
   f0 = Single(std::sqrt(f0));
-  f0 = Single(std::fma(f0, f8, f11));
+  f0 = Single(base::Fma(f0, f8, f11));
   // The rim width rounded down to a half (× 5 / 10, mulli on the zero-
   // extended word, then divw).
   const int32_t rim5 = int32_t(uint32_t(uint64_t(uint32_t(rim)) * 5u)) / 10;

@@ -7,8 +7,11 @@
 
 #include "base/log.h"
 #include "guest.h"
+#include "schema/car_physics.h"
 #include "schema/collision.h"
 #include "vehicle_accessors/vectors.h"
+
+#include <cstddef>
 
 namespace collision {
 
@@ -17,7 +20,6 @@ namespace vl = vector_library;
 
 using G = schema::CollisionGlobals;
 using Box = schema::BoxShape;
-using Record = schema::CollisionShape;
 using Query = schema::CollisionQuery;
 using Contact = schema::QueryContact;
 
@@ -139,19 +141,75 @@ uint32_t WordAt8(uint32_t object) {
   return schema::WordAt8Object(object).word_8();
 }
 
+namespace {
+
+// The shape record's words: +0 the template, +4 the previous copy, +8 the
+// current one.
+constexpr uint32_t kRecordTemplate = 0, kRecordPrevious = 1, kRecordCurrent = 2;
+
+// The host bytes of the shape record at `record` when it's a collision
+// object's +32 in the collision world's host block (CollisionObjectBlock:
+// the objects' shape_record bytes, kept in the guest's byte order), so its
+// three words are read with one handle lookup; nullptr for any other record
+// (a guest one), read as before.
+const uint8_t* WorldRecordBytes(uint32_t record) {
+  if (!memory::IsHandle(record)) {
+    return nullptr;
+  }
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(record, &info) ||
+      info.layout != &schema::kCollisionObjectBlockLayout) {
+    return nullptr;
+  }
+  constexpr uint32_t kObjects = offsetof(schema::CollisionObjectBlockData, objects);
+  constexpr uint32_t kRecord = offsetof(schema::CollisionWorldObjectData, shape_record);
+  constexpr uint32_t kRecordBytes = sizeof(schema::CollisionWorldObjectData::shape_record);
+  const uint32_t in_block = info.offset % info.element;
+  if (in_block < kObjects) {
+    return nullptr;
+  }
+  const uint32_t in_object = (in_block - kObjects) % schema::CollisionWorldObject::kSize;
+  if (in_object < kRecord || in_object + 12 > kRecord + kRecordBytes) {
+    return nullptr;
+  }
+  return static_cast<const uint8_t*>(info.object) + info.offset;
+}
+
+// The record's word `i` (kRecordTemplate, kRecordPrevious, kRecordCurrent):
+// the same word schema::CollisionShape's accessor gives.
+uint32_t RecordWord(uint32_t record, uint32_t i) {
+  if (const uint8_t* p = WorldRecordBytes(record)) {
+    return schema::host::LoadU32(p + 4 * i);
+  }
+  return guest::LoadU32(record + 4 * i);
+}
+
+// The template's word and word `i`, the record looked up once.
+void RecordWords(uint32_t record, uint32_t i, uint32_t* shape, uint32_t* copy) {
+  if (const uint8_t* p = WorldRecordBytes(record)) {
+    *shape = schema::host::LoadU32(p);
+    *copy = schema::host::LoadU32(p + 4 * i);
+    return;
+  }
+  *shape = guest::LoadU32(record);
+  *copy = guest::LoadU32(record + 4 * i);
+}
+
+}  // namespace
+
 uint32_t CollisionShapeCurrentCenter(uint32_t record) {
   ITC_NATIVE_RUNNING("sub_820BAB20 CollisionShape::CurrentCenter");
-  return Record(record).current().center_x_address();
+  return Box(RecordWord(record, kRecordCurrent)).center_x_address();
 }
 uint32_t CollisionShapePreviousCenter(uint32_t record) {
   ITC_NATIVE_RUNNING("sub_820BAB30 CollisionShape::PreviousCenter");
-  return Record(record).previous().center_x_address();
+  return Box(RecordWord(record, kRecordPrevious)).center_x_address();
 }
 
 // The box's slot 4 (its type) is a leaf answering 2.
 bool CollisionShapeType(uint32_t record, uint32_t* type) {
   ITC_NATIVE_RUNNING("sub_820BACB8 CollisionShape::Type");
-  if (!IsBox(Record(record).template_shape().address)) {
+  if (!IsBox(RecordWord(record, kRecordTemplate))) {
     return false;
   }
   *type = 2;
@@ -159,20 +217,26 @@ bool CollisionShapeType(uint32_t record, uint32_t* type) {
 }
 bool CollisionShapePrevious(uint32_t record, uint32_t* copy) {
   ITC_NATIVE_RUNNING("sub_820BADF8 CollisionShape::Previous");
-  const Record r(record);
-  if (!IsBox(r.template_shape().address)) {
+  // The template's type asked for, then the copy (the record's words
+  // read before the template's vtable: plain loads, the same values).
+  uint32_t shape = 0, placed = 0;
+  RecordWords(record, kRecordPrevious, &shape, &placed);
+  if (!IsBox(shape)) {
     return false;
   }
-  *copy = r.previous().address;
+  *copy = placed;
   return true;
 }
 bool CollisionShapeCurrent(uint32_t record, uint32_t* copy) {
   ITC_NATIVE_RUNNING("sub_820BAE38 CollisionShape::Current");
-  const Record r(record);
-  if (!IsBox(r.template_shape().address)) {
+  // The template's type asked for, then the copy (the record's words
+  // read before the template's vtable: plain loads, the same values).
+  uint32_t shape = 0, placed = 0;
+  RecordWords(record, kRecordCurrent, &shape, &placed);
+  if (!IsBox(shape)) {
     return false;
   }
-  *copy = r.current().address;
+  *copy = placed;
   return true;
 }
 

@@ -116,6 +116,12 @@ struct Bindings {
 // Commands 8, 9, 10 and the drawer's shaders (13, 14) and declaration (15,
 // 16): the bound shaders and vertex declaration.
 void SetVertexShader(uint32_t shader);
+
+// Moves whenever a stage's texture descriptor or a stream's fetch words may
+// change (SetTexture, SetSamplerState, SetVertexBuffer, the stages' set-up):
+// the renderer copies them again only then (Passes' ReadState).
+inline uint64_t g_fetch_generation = 0;
+inline uint64_t FetchGeneration() { return g_fetch_generation; }
 void SetPixelShader(uint32_t shader);
 void SetVertexLayout(uint32_t declaration);
 // Command 11: a stream's vertex buffer (none keeps its fetch constant, as
@@ -181,6 +187,11 @@ struct Constants {
 // words), from the guest's `data`.
 void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data);
 const Constants& ShaderConstants();
+// Moves whenever the bool and loop constants may change (SetConstants' loops
+// and bools, a literal record's words): the renderer compares the block
+// with its last copy only then.
+inline uint64_t g_bool_loop_generation = 0;
+inline uint64_t BoolLoopGeneration() { return g_bool_loop_generation; }
 
 // The draws, made by the renderer (src/native/renderer.cpp) with the state
 // above. DrawIndexed: command 18's item (the primitive type, the base

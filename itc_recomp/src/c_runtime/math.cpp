@@ -3,6 +3,7 @@
 // the comments name the PowerPC steps where they matter.
 
 #include "c_runtime/math.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 
@@ -84,14 +85,14 @@ double SinK(uint32_t offset) {
 
 // sin and cos's odd polynomial in r (r2 = r²), the 1.0 at 0x82002250 last.
 double SinPolynomial(double r, double r2) {
-  double p = std::fma(SinK(112), r2, SinK(104));
-  p = std::fma(p, r2, SinK(96));
-  p = std::fma(p, r2, SinK(88));
-  p = std::fma(p, r2, SinK(80));
-  p = std::fma(p, r2, SinK(72));
-  p = std::fma(p, r2, SinK(64));
-  p = std::fma(p, r2, SinK(56));
-  p = std::fma(p, r2, 1.0);
+  double p = base::Fma(SinK(112), r2, SinK(104));
+  p = base::Fma(p, r2, SinK(96));
+  p = base::Fma(p, r2, SinK(88));
+  p = base::Fma(p, r2, SinK(80));
+  p = base::Fma(p, r2, SinK(72));
+  p = base::Fma(p, r2, SinK(64));
+  p = base::Fma(p, r2, SinK(56));
+  p = base::Fma(p, r2, 1.0);
   return p * r;
 }
 
@@ -119,16 +120,16 @@ double AtanReduced(double t, int range) {
   if (t > AtanK(24)) {
     range++;
     const double denominator = AtanK(40) + t;
-    t = std::fma(AtanK(40), t, -1.0) / denominator;  // fmsub
+    t = base::Fma(AtanK(40), t, -1.0) / denominator;  // fmsub
   }
   const double z = t * t;
   double q = AtanK(112) + z;
-  double p = std::fma(AtanK(80), z, AtanK(72));
-  q = std::fma(q, z, AtanK(104));
-  p = std::fma(p, z, AtanK(64));
-  q = std::fma(q, z, AtanK(96));
-  p = std::fma(p, z, AtanK(56));
-  q = std::fma(q, z, AtanK(88));
+  double p = base::Fma(AtanK(80), z, AtanK(72));
+  q = base::Fma(q, z, AtanK(104));
+  p = base::Fma(p, z, AtanK(64));
+  q = base::Fma(q, z, AtanK(96));
+  p = base::Fma(p, z, AtanK(56));
+  q = base::Fma(q, z, AtanK(88));
   double r = p * z;
   r = r * t;
   r = r / q;
@@ -157,14 +158,14 @@ double AsinK(uint32_t offset) {
 // scaled argument; p(z) × z × s / q(z) + s.
 double AsinPolynomial(double z, double s) {
   double q = AsinK(120) + z;
-  double p = std::fma(AsinK(80), z, AsinK(72));
-  q = std::fma(q, z, AsinK(112));
-  p = std::fma(p, z, AsinK(64));
-  q = std::fma(q, z, AsinK(104));
-  p = std::fma(p, z, AsinK(56));
-  q = std::fma(q, z, AsinK(96));
-  p = std::fma(p, z, AsinK(48));
-  q = std::fma(q, z, AsinK(88));
+  double p = base::Fma(AsinK(80), z, AsinK(72));
+  q = base::Fma(q, z, AsinK(112));
+  p = base::Fma(p, z, AsinK(64));
+  q = base::Fma(q, z, AsinK(104));
+  p = base::Fma(p, z, AsinK(56));
+  q = base::Fma(q, z, AsinK(96));
+  p = base::Fma(p, z, AsinK(48));
+  q = base::Fma(q, z, AsinK(88));
   double r = p * z;
   r = r * s;
   r = r / q;
@@ -231,9 +232,9 @@ double Sin(double x) {
   const double ax = Abs(x);
   const double sign = Select(x, 1.0, -1.0);
   const double k = double(Fctid(SinK(8) * ax));  // the nearest multiple of pi
-  double r = -std::fma(SinK(40), k, -ax);        // fnmsub: |x| - k pi, in two parts
+  double r = -base::Fma(SinK(40), k, -ax);        // fnmsub: |x| - k pi, in two parts
   const int64_t odd = Fctidz(k) & 1;
-  r = -std::fma(SinK(48), k, -r);
+  r = -base::Fma(SinK(48), k, -r);
   double p = SinPolynomial(r, r * r);
   if (odd != 0) {
     p = Neg(p);
@@ -251,8 +252,8 @@ double Cos(double x) {
   const double rounded = double(Fctid(SinK(8) * shifted));
   const double k = rounded - 0.5;
   const int64_t odd = Fctidz(rounded) & 1;
-  double r = -std::fma(SinK(40), k, -ax);
-  r = -std::fma(SinK(48), k, -r);
+  double r = -base::Fma(SinK(40), k, -ax);
+  r = -base::Fma(SinK(48), k, -r);
   double p = SinPolynomial(r, r * r);
   if (odd != 0) {
     p = Neg(p);
@@ -472,15 +473,15 @@ double Log(double x) {
   const double w = z * z;
   double f7 = w - LogK(0x820725F0);
   const double f6 = fe * LogK(0x820725E8);
-  double f9 = -std::fma(w, LogK(0x820725F8), -LogK(0x820725B0));  // fnmsub
-  f7 = std::fma(f7, w, LogK(0x820725C8));
-  f9 = std::fma(f9, w, -LogK(0x820725E0));  // fmsub
-  const double f11 = std::fma(f7, w, -LogK(0x820725D8));
+  double f9 = -base::Fma(w, LogK(0x820725F8), -LogK(0x820725B0));  // fnmsub
+  f7 = base::Fma(f7, w, LogK(0x820725C8));
+  f9 = base::Fma(f9, w, -LogK(0x820725E0));  // fmsub
+  const double f11 = base::Fma(f7, w, -LogK(0x820725D8));
   double r = f9 * w;
   r = r / f11;
   r = r + 1.0;
-  r = std::fma(r, z, -f6);
-  return std::fma(fe, ln2_high, r);
+  r = base::Fma(r, z, -f6);
+  return base::Fma(fe, ln2_high, r);
 }
 
 double Pow(double x, double y) {
@@ -594,12 +595,12 @@ double Pow(double x, double y) {
       f0 = f13 * 2.0;
       f13 = f0 * f0;
       const double f8 = f0 * f9b;
-      double p = std::fma(f13, f12_0, PowK(248));
-      p = std::fma(p, f13, PowK(240));
-      p = std::fma(p, f13, PowK(232));
+      double p = base::Fma(f13, f12_0, PowK(248));
+      p = base::Fma(p, f13, PowK(240));
+      p = base::Fma(p, f13, PowK(232));
       f13 = p * f13;
       f13 = f13 * f0;
-      f13 = std::fma(f13, f11_0, f8);
+      f13 = base::Fma(f13, f11_0, f8);
       f13 = f13 + f0;
     }
     // y × log2 x in sixteenths, split into whole and fraction with care.
@@ -609,11 +610,11 @@ double Pow(double x, double y) {
     double f13b = double(Fctid(f12));
     f13b = f13b * sixteenth;
     f12 = y - f13b;
-    f12 = std::fma(f12, f10, f11);
+    f12 = base::Fma(f12, f10, f11);
     f11 = f12 * sixteen;
     f11 = double(Fctid(f11));
     f11 = f11 * sixteenth;
-    f13b = std::fma(f13b, f10, f11);
+    f13b = base::Fma(f13b, f10, f11);
     const double f9 = f12 - f11;
     f12 = f13b * sixteen;
     f12 = double(Fctid(f12));
@@ -638,15 +639,15 @@ double Pow(double x, double y) {
       f13b = f13b - sixteenth;
     }
     // 2^(fraction) by a polynomial, times 2^(-j/16) from the table.
-    double p = std::fma(f13b, PowK(312), PowK(304));
+    double p = base::Fma(f13b, PowK(312), PowK(304));
     const int32_t r30 = (n >= 0 ? 1 : 0) + n / 16;
-    p = std::fma(p, f13b, PowK(296));
+    p = base::Fma(p, f13b, PowK(296));
     const uint32_t j = (uint32_t(r30) << 4) - uint32_t(n);
-    p = std::fma(p, f13b, PowK(288));
-    p = std::fma(p, f13b, PowK(280));
-    p = std::fma(p, f13b, PowK(272));
-    p = std::fma(p, f13b, PowK(264));
-    p = std::fma(p, f13b, 1.0);
+    p = base::Fma(p, f13b, PowK(288));
+    p = base::Fma(p, f13b, PowK(280));
+    p = base::Fma(p, f13b, PowK(272));
+    p = base::Fma(p, f13b, PowK(264));
+    p = base::Fma(p, f13b, 1.0);
     result = p * PowK(8 + 8 * j);
     exponent = GetExp(result) + r30;
   }
@@ -839,8 +840,8 @@ bool Tan(double x, double* result) {
   }
   const double k = Rint(x * TanK(0));
   const double ak = Abs(k);
-  const double f0 = -std::fma(kHalfPiHigh, k, -x);  // fnmsub
-  const double r = -std::fma(kHalfPiLow, k, -f0);
+  const double f0 = -base::Fma(kHalfPiHigh, k, -x);  // fnmsub
+  const double r = -base::Fma(kHalfPiLow, k, -f0);
   const int64_t odd = Fctidz(ak) & 1;  // stfiwx's low word
   const double ar = r < 0.0 ? Neg(r) : r;
   double p, q;
@@ -852,14 +853,14 @@ bool Tan(double x, double* result) {
     q = TanK(48);
   } else {
     const double z = r * r;
-    double f11 = -std::fma(z, TanK(112), -TanK(32));  // fnmsub
-    const double f12 = std::fma(z, TanK(80), -TanK(104));  // fmsub
-    f11 = std::fma(f11, z, -TanK(96));
-    double f10 = std::fma(f12, z, TanK(64));
-    f11 = std::fma(f11, z, TanK(48));
-    f10 = std::fma(f10, z, -TanK(88));
+    double f11 = -base::Fma(z, TanK(112), -TanK(32));  // fnmsub
+    const double f12 = base::Fma(z, TanK(80), -TanK(104));  // fmsub
+    f11 = base::Fma(f11, z, -TanK(96));
+    double f10 = base::Fma(f12, z, TanK(64));
+    f11 = base::Fma(f11, z, TanK(48));
+    f10 = base::Fma(f10, z, -TanK(88));
     p = f11 * r;
-    q = std::fma(f10, z, TanK(48));
+    q = base::Fma(f10, z, TanK(48));
   }
   *result = odd != 0 ? q / Neg(p) : p / q;
   return true;

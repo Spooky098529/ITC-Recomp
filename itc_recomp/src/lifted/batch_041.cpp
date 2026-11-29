@@ -5498,13 +5498,13 @@ lifted::Result f82481708(uint64_t r1, uint64_t r13, uint64_t r4, uint64_t r5, ui
   temp.u32 = guest::LoadU32(uint32_t(r1) + 80);
   f7 = double(temp.f32);
   // fmadds f11,f0,f11,f10
-  f11 = double(float(std::fma(f0, f11, f10)));
+  f11 = ((base::Fmadds(f0, f11, f10)));
   // fmadds f0,f8,f0,f13
-  f0 = double(float(std::fma(f8, f0, f13)));
+  f0 = ((base::Fmadds(f8, f0, f13)));
   // fmadds f31,f12,f9,f11
-  f31 = double(float(std::fma(f12, f9, f11)));
+  f31 = ((base::Fmadds(f12, f9, f11)));
   // fmadds f2,f7,f12,f0
-  f2 = double(float(std::fma(f7, f12, f0)));
+  f2 = ((base::Fmadds(f7, f12, f0)));
   // lfs f0,26896(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 26896);
   f0 = double(temp.f32);

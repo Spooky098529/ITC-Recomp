@@ -10518,7 +10518,7 @@ loc_8257CD48:
   // lfdx f0,r11,r31
   f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + uint32_t(r31))));
   // fmadd f0,f13,f0,f12
-  f0 = std::fma(f13, f0, f12);
+  f0 = base::Fma(f13, f0, f12);
   // stfdx f0,r11,r31
   guest::StoreU64(uint32_t(r11) + uint32_t(r31), std::bit_cast<uint64_t>(f0));
   // stw r26,304(r31)

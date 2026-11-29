@@ -1,4 +1,5 @@
 #include "race_overlays/race_overlays.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -7,12 +8,14 @@
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
 #include "debug/frame_state_diff.h"
+#include "hooks/lifted_call.h"
 #include "hooks/vehicle.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
 #include "schema/cameras.h"
 #include "schema/car_models.h"
 #include "schema/car_physics.h"
+#include "schema/collision.h"
 #include "schema/collision_world.h"
 #include "schema/load_poll.h"
 #include "schema/race_overlays.h"
@@ -31,6 +34,7 @@
 #include <bit>
 #include <climits>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 
 namespace race_overlays {
@@ -312,7 +316,7 @@ float RandomRange(double low, double high, uint32_t* drawn) {
   const double scale = double(G::rand_scale());
   const double value = double(float(double(int64_t(int32_t(r)))));
   const double scaled = double(float(range * value));
-  return float(std::fma(scaled, scale, low));
+  return float(base::Fma(scaled, scale, low));
 }
 
 }  // namespace race_overlays
@@ -354,8 +358,8 @@ uint32_t MarkerSet(uint32_t marker, uint32_t position, double distance,
     const double least = G::marker_least_size();
     // fnmsubs, then fmadds: one - distance x slope, times the most, plus
     // the least, each rounded to single.
-    double size = double(float(-std::fma(distance, slope, -one)));
-    size = double(float(std::fma(size, most, least)));
+    double size = double(float(-base::Fma(distance, slope, -one)));
+    size = double(float(base::Fma(size, most, least)));
     sprite.set_size(float(size));
     if (size < least) {
       sprite.set_size(zero);
@@ -787,7 +791,7 @@ bool TrailAddPoint(uint32_t trail, uint32_t position, double speed, double width
   point.set_state(state);
   // fmadds: speed times the scale plus the table's +8, capped.
   double size = double(float(
-      std::fma(speed, double(speed_scale), double(table.alpha()))));
+      base::Fma(speed, double(speed_scale), double(table.alpha()))));
   const double most = G::trail_most_width();
   if (size > most) {
     size = most;
@@ -1456,7 +1460,7 @@ bool SmokeEmit(uint32_t smoke, double size, double speed, uint32_t frame,
     const double drawn = RandomRange(zero, growth_high);
     const double frame_value = guest::LoadFloat(frame + 84);
     const double scale = G::frame_scale();
-    const float growth = float(std::fma(frame_value, scale, drawn));
+    const float growth = float(base::Fma(frame_value, scale, drawn));
     puff.set_size(growth);
     puff.set_start_size(growth);
   }
@@ -1465,7 +1469,7 @@ bool SmokeEmit(uint32_t smoke, double size, double speed, uint32_t frame,
   {
     const double drawn = RandomRange(one, G::smoke_rise_high());
     const double scale = G::speed_scale();
-    puff.set_growth(float(std::fma(speed, scale, drawn)));
+    puff.set_growth(float(base::Fma(speed, scale, drawn)));
   }
   const uint32_t velocity = puff.velocity_address();
   for (uint32_t i = 0; i < 16; i += 4) {
@@ -1728,9 +1732,48 @@ struct ResetStore {
   char kind;
 };
 
-void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
-  const uint32_t zero = guest::LoadU32(G::zero_address());
-  const uint32_t one = guest::LoadU32(G::one_address());
+// The stores' span: the lowest offset and the end of the highest store.
+void StoreSpan(std::initializer_list<ResetStore> stores, int32_t* lo, int32_t* hi) {
+  *lo = INT32_MAX;
+  *hi = INT32_MIN;
+  for (const ResetStore& s : stores) {
+    *lo = std::min(*lo, s.offset);
+    *hi = std::max(*hi, s.offset + (s.kind == 'v' ? 16 : 4));
+  }
+}
+
+// The stores at host bytes in the guest's order, `object` the offsets' 0.
+void WriteStores(uint8_t* object, std::initializer_list<ResetStore> stores, uint32_t zero,
+                 uint32_t one) {
+  for (const ResetStore& s : stores) {
+    uint8_t* p = object + s.offset;
+    switch (s.kind) {
+      case 'z':
+        guest::StoreU32At(p, zero);
+        break;
+      case 'o':
+        guest::StoreU32At(p, one);
+        break;
+      case '0':
+        guest::StoreU32At(p, 0);
+        break;
+      case '1':
+        guest::StoreU32At(p, 1);
+        break;
+      case 'v':
+        guest::StoreU32At(p, zero);
+        guest::StoreU32At(p + 4, zero);
+        guest::StoreU32At(p + 8, zero);
+        guest::StoreU32At(p + 12, one);
+        break;
+    }
+  }
+}
+
+// The same stores word by word through guest::StoreU32 (a host object's
+// handle, or a range in no plain block).
+void StoreEach(uint32_t at, std::initializer_list<ResetStore> stores, uint32_t zero,
+               uint32_t one) {
   for (const ResetStore& s : stores) {
     const uint32_t to = at + uint32_t(s.offset);
     switch (s.kind) {
@@ -1753,6 +1796,48 @@ void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
         guest::StoreU32(to + 12, one);
         break;
     }
+  }
+}
+
+void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
+  const uint32_t zero = guest::LoadU32(G::zero_address());
+  const uint32_t one = guest::LoadU32(G::one_address());
+  // In plain memory: the stores' span translated once, the same stores in
+  // the same order straight into it.
+  int32_t lo, hi;
+  StoreSpan(stores, &lo, &hi);
+  if (lo < hi) {
+    if (uint8_t* base = guest::PlainRange(at + uint32_t(lo), uint32_t(hi - lo))) [[likely]] {
+      WriteStores(base - lo, stores, zero, one);
+      return;
+    }
+  }
+  StoreEach(at, stores, zero, one);
+}
+
+// ApplyStores on `count` elements `stride` bytes apart from `first`, in
+// order: a pool's elements reset (a trail's ~500 points and the sparks every
+// tick), the whole pool translated once.
+void ApplyStoresRepeated(uint32_t first, uint32_t stride, uint32_t count,
+                         std::initializer_list<ResetStore> stores) {
+  if (count == 0) {
+    return;
+  }
+  const uint32_t zero = guest::LoadU32(G::zero_address());
+  const uint32_t one = guest::LoadU32(G::one_address());
+  int32_t lo, hi;
+  StoreSpan(stores, &lo, &hi);
+  const uint64_t span = uint64_t(stride) * (count - 1) + uint64_t(hi - lo);
+  if (lo < hi && span <= UINT32_MAX) {
+    if (uint8_t* base = guest::PlainRange(first + uint32_t(lo), uint32_t(span))) [[likely]] {
+      for (uint32_t i = 0; i < count; i++) {
+        WriteStores(base - lo + size_t(stride) * i, stores, zero, one);
+      }
+      return;
+    }
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    StoreEach(first + stride * i, stores, zero, one);
   }
 }
 
@@ -1817,12 +1902,12 @@ void TrailReset(uint32_t trail) {
   ITC_NATIVE_RUNNING("sub_82129498 Trail::Reset");
   const schema::Trail self(trail);
   ApplyStores(trail, {{64128, '0'}, {64132, '0'}, {64136, '0'}, {64144, 'v'}});
-  for (uint32_t i = 0; i < self.capacity(); i++) {
-    ApplyStores(self.points_address() + 128 * i,
-                {{0, 'v'}, {16, 'v'}, {64, 'v'}, {96, 'v'}, {80, 'v'}, {32, '0'}, {36, '0'},
-                 {40, '0'}, {44, '1'}, {52, 'z'}, {56, 'z'}, {112, '0'}, {124, 'z'}, {60, '0'},
-                 {116, '0'}, {48, '0'}, {120, '0'}});
-  }
+  // The points' stores don't reach the capacity (+104, before the points),
+  // read once.
+  ApplyStoresRepeated(self.points_address(), 128, self.capacity(),
+                      {{0, 'v'}, {16, 'v'}, {64, 'v'}, {96, 'v'}, {80, 'v'}, {32, '0'}, {36, '0'},
+                       {40, '0'}, {44, '1'}, {52, 'z'}, {56, 'z'}, {112, '0'}, {124, 'z'},
+                       {60, '0'}, {116, '0'}, {48, '0'}, {120, '0'}});
 }
 
 void SmokeEmitterReset(uint32_t emitter) {
@@ -1893,15 +1978,13 @@ void SparksReset(uint32_t sparks) {
   ApplyStores(sparks,
               {{28932, '0'}, {28936, '0'}, {28940, '0'}, {28928, '0'}, {28960, 'v'},
                {28992, 'v'}, {29008, 'v'}, {28976, '0'}});
-  for (uint32_t i = 0; i < 50; i++) {
-    ApplyStores(self.random_vectors_address() + 16 * i, {{0, 'v'}});
-  }
-  for (uint32_t i = 0; i < self.capacity(); i++) {
-    ApplyStores(self.sparks_address() + 144 * i,
-                {{48, 'v'}, {64, 'v'}, {32, 'v'}, {0, 'v'}, {16, 'v'}, {112, 'v'}, {80, '0'},
-                 {84, '0'}, {88, '0'}, {92, '1'}, {100, 'z'}, {104, 'z'}, {108, '0'}, {136, 'z'},
-                 {128, '0'}, {96, '0'}, {132, '0'}});
-  }
+  ApplyStoresRepeated(self.random_vectors_address(), 16, 50, {{0, 'v'}});
+  // The sparks' stores don't reach the capacity (+104, before the sparks),
+  // read once.
+  ApplyStoresRepeated(self.sparks_address(), 144, self.capacity(),
+                      {{48, 'v'}, {64, 'v'}, {32, 'v'}, {0, 'v'}, {16, 'v'}, {112, 'v'},
+                       {80, '0'}, {84, '0'}, {88, '0'}, {92, '1'}, {100, 'z'}, {104, 'z'},
+                       {108, '0'}, {136, 'z'}, {128, '0'}, {96, '0'}, {132, '0'}});
 }
 
 }  // namespace race_overlays
@@ -2459,7 +2542,7 @@ bool ParticlesBUpdate(uint32_t effect) {
       const simde__m128 moved = LoadVector(self.moved_address());
       const simde__m128 length = Flushing(csr, flushing, Length, moved);
       const double scale = table.size();
-      double speed = float(std::fma(scale, double(std::bit_cast<float>(WordOf(length, 0))),
+      double speed = float(base::Fma(scale, double(std::bit_cast<float>(WordOf(length, 0))),
                                     least_speed));
       if (speed > most_speed) {
         speed = most_speed;
@@ -2675,15 +2758,147 @@ float WheelSlip(uint32_t view, uint32_t wheel, double threshold) {
 
 uint32_t BodyPosition(uint32_t out, uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126F80 OverlayView::BodyPosition");
-  const uint32_t from = va::RigidBodyPosition(Body(view));
+  // The body (dual: a host RigidBody, or guest memory) keeps its origin as
+  // 16 bytes in the guest's order: on its own handle, read them from the
+  // host struct at once (each word as LoadU32 would give it); else the range
+  // as before, batched.
+  const uint32_t body = Body(view);
+  const uint32_t from = va::RigidBodyPosition(body);
   uint32_t words[4];
-  for (uint32_t i = 0; i < 4; i++) {
-    words[i] = guest::LoadU32(from + 4 * i);
+  if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
+    std::memcpy(words, d->origin, sizeof(words));
+    for (uint32_t i = 0; i < 4; i++) {
+      words[i] = __builtin_bswap32(words[i]);
+    }
+  } else {
+    guest::LoadWords(from, 4, words);
   }
-  for (uint32_t i = 0; i < 4; i++) {
-    guest::StoreU32(out + 4 * i, words[i]);
-  }
+  guest::StoreWords(out, 4, words);
   return out;
+}
+
+uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint64_t index,
+                    double* f1) {
+  ITC_NATIVE_RUNNING("sub_82126ED0 OverlayView::ModelPoint");
+  const uint32_t box = schema::Vehicle(schema::OverlayView(view).vehicle()).box();
+  uint32_t words[4];
+  if (box == 0) {
+    // lfs of the game's 0.0, then four stfs: the word's bits.
+    const uint32_t zero = guest::LoadU32(G::zero_address());
+    words[0] = words[1] = words[2] = words[3] = zero;
+    guest::StoreWords(out, 4, words);
+    return out;
+  }
+  // The corner's 16 bytes (the original copies them to its stack with two
+  // ld/std pairs and stores x, y and z from there).
+  uint32_t corner[4];
+  const schema::BoxShapeData* d = schema::BoxShape(box).direct();
+  if (d && d->vtable == schema::BoxShape::kVtable && index < 8) {
+    // A host box (the vehicle's +344 box is one): slot 12 is
+    // BoxShape::Corner, box + 176 + 16 x index. Corner 0 is named (host
+    // floats); corners 1 to 7 aren't, kept as the guest's bytes (pad_192).
+    if (index == 0) {
+      corner[0] = std::bit_cast<uint32_t>(d->corner_x);
+      corner[1] = std::bit_cast<uint32_t>(d->corner_y);
+      corner[2] = std::bit_cast<uint32_t>(d->corner_z);
+      corner[3] = std::bit_cast<uint32_t>(d->corner_w);
+    } else {
+      std::memcpy(corner, d->pad_192 + 16 * (uint32_t(index) - 1), sizeof(corner));
+      for (uint32_t i = 0; i < 4; i++) {
+        corner[i] = __builtin_bswap32(corner[i]);
+      }
+    }
+  } else {
+    // Anything else as the original: the object's slot 12 called with the
+    // index (r4, and r5 as the original leaves it), from the original's
+    // frame, then the 16 bytes at the address it returns.
+    const uint32_t frame = lifted_call::PushFrame(sp, 112);
+    const uint32_t slot = guest::LoadU32(guest::VtableWord(box) + 48);
+    const lifted::Result o = lifted_call::Call(slot, frame, r13, {box, index, index}, *f1);
+    *f1 = o.f1;
+    guest::LoadWords(uint32_t(o.r3), 4, corner);
+  }
+  // x, y, z as they are (lfs then stfs), w = the game's 1.0.
+  words[0] = corner[0];
+  words[1] = corner[1];
+  words[2] = corner[2];
+  words[3] = guest::LoadU32(G::one_address());
+  guest::StoreWords(out, 4, words);
+  return out;
+}
+
+uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* f1) {
+  ITC_NATIVE_RUNNING("sub_82123880 CarOverlays::Reset");
+  const uint32_t frame = lifted_call::PushFrame(sp, 112);
+  const schema::CarOverlays self(overlays);
+  // The car overlays are a host object: taken once; its child pointers are
+  // read at each call, as the original loads them (the arrays are bytes in
+  // the guest's order, the marker a named word: the layout's overlay).
+  schema::CarOverlaysData* d = self.direct();
+  auto child = [&](uint32_t offset) -> uint32_t {
+    if (d) {
+      return uint32_t(memory::LoadOverlay(reinterpret_cast<const uint8_t*>(d),
+                                          schema::kCarOverlaysLayout, offset, 4));
+    }
+    return uint32_t(self.load_at(offset, 4));
+  };
+  // Each child's slot 3 (+12, its reset), r3 the child; f1 passed on from
+  // call to call as the original's register (0.0 before the first).
+  uint64_t r3 = 0;
+  double f = 0.0;
+  auto reset = [&](uint32_t offset) {
+    const uint32_t object = child(offset);
+    const uint32_t slot = guest::LoadU32(guest::VtableWord(object) + 12);
+    const lifted::Result o = lifted_call::Call(slot, frame, r13, {object}, f);
+    r3 = o.r3;
+    f = o.f1;
+  };
+  for (uint32_t i = 0; i < 4; i++) {
+    reset(148 + 4 * i);  // the trails
+    reset(164 + 4 * i);  // the smokes
+  }
+  for (uint32_t i = 0; i < 4; i++) {
+    reset(200 + 4 * i);  // the light sprites
+    reset(360 + 4 * i);  // particle effects B
+  }
+  for (uint32_t i = 0; i < 8; i++) {
+    reset(328 + 4 * i);  // the sparks
+  }
+  for (uint32_t i = 0; i < 9; i++) {
+    reset(396 + 4 * i);  // the car-model sprites
+  }
+  reset(376);  // the marker
+  for (uint32_t i = 0; i < 4; i++) {
+    reset(380 + 4 * i);  // particle effects C
+  }
+  // The four 12-byte wheel counters (+432) and the 60 words at +480 cleared,
+  // +788 = 6, the color (+768) the game's 0.0, 0.0, 0.0 and 1.0 (lfs then
+  // stfs: the words' bits).
+  const uint32_t zero = guest::LoadU32(G::zero_address());
+  const uint32_t one = guest::LoadU32(G::one_address());
+  if (d) {
+    std::memset(d->wheels, 0, sizeof(d->wheels));
+    std::memset(reinterpret_cast<uint8_t*>(d) + 480, 0, 240);
+    d->unknown_788 = 6;
+    d->color_r = std::bit_cast<float>(zero);
+    d->color_g = std::bit_cast<float>(zero);
+    d->color_b = std::bit_cast<float>(zero);
+    d->color_a = std::bit_cast<float>(one);
+  } else {
+    for (uint32_t offset = 432; offset < 480; offset += 4) {
+      self.store_at(offset, 4, 0);
+    }
+    for (uint32_t offset = 480; offset < 720; offset += 4) {
+      self.store_at(offset, 4, 0);
+    }
+    self.store_at(788, 4, 6);
+    self.store_at(768, 4, zero);
+    self.store_at(772, 4, zero);
+    self.store_at(776, 4, zero);
+    self.store_at(780, 4, one);
+  }
+  *f1 = f;
+  return r3;
 }
 
 uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
@@ -2694,14 +2909,22 @@ uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   }
   // The original reads the matrix after those stores, into its stack, then
   // writes it out.
-  const uint32_t from = va::RigidBodyMatrix(Body(view));
+  // The body (dual: a host RigidBody, or guest memory) keeps its matrix as
+  // 64 bytes in the guest's order: on its own handle, read them from the
+  // host struct at once (each word as LoadU32 would give it); else the range
+  // as before, batched.
+  const uint32_t body = Body(view);
+  const uint32_t from = va::RigidBodyMatrix(body);
   uint32_t words[16];
-  for (uint32_t i = 0; i < 16; i++) {
-    words[i] = guest::LoadU32(from + 4 * i);
+  if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
+    std::memcpy(words, d->matrix, sizeof(words));
+    for (uint32_t i = 0; i < 16; i++) {
+      words[i] = __builtin_bswap32(words[i]);
+    }
+  } else {
+    guest::LoadWords(from, 16, words);
   }
-  for (uint32_t i = 0; i < 16; i++) {
-    guest::StoreU32(out + 4 * i, words[i]);
-  }
+  guest::StoreWords(out, 16, words);
   return out;
 }
 

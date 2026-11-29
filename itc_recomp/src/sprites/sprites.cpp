@@ -30,6 +30,33 @@ uint32_t OneThroughDouble() {
 
 void ResetSprites(uint32_t sprite, uint32_t corners) {
   const uint32_t w = OneThroughDouble();
+  // In plain memory (as sprites and their lists are): the range from the
+  // aligned identity to the last corner translated once, the same stores in
+  // the same order straight into it (a list has 2,000 corners).
+  const uint32_t start = sprite & ~0xFu;
+  const uint32_t end = sprite + 80 + 16 * corners;
+  if (uint8_t* base = guest::PlainRange(start, end - start)) [[likely]] {
+    auto at = [&](uint32_t address) { return base + (address - start); };
+    for (uint32_t row = 0; row < 4; row++) {
+      guest::StoreU32At(at(sprite + 16 * row + 12), w);
+    }
+    const schema::OverlaySprite s(sprite);
+    s.set_skip(0);
+    s.set_blend_mode(0);
+    s.set_address_mode(0);
+    constexpr uint32_t kOneBits = 0x3F800000;
+    for (uint32_t row = 0; row < 4; row++) {
+      uint8_t* p = at(start + 16 * row);
+      for (uint32_t column = 0; column < 4; column++) {
+        guest::StoreU32At(p + 4 * column, row == column ? kOneBits : 0);
+      }
+    }
+    uint8_t* corner = at(s.corners_address()) + 12;
+    for (uint32_t i = 0; i < corners; i++, corner += 16) {
+      guest::StoreU32At(corner, w);
+    }
+    return;
+  }
   for (uint32_t row = 0; row < 4; row++) {
     guest::StoreU32(sprite + 16 * row + 12, w);
   }

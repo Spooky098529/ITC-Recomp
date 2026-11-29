@@ -10,7 +10,9 @@ branch, merged into `main` 2026-10-16.
   `docs/d3d11-backend.md`).** It failed from the E steps on (Linux-only
   memory calls, by the user's call then) until the user asked for Windows
   code again. Now one `itc.exe` (SDL, FFmpeg and everything else linked in;
-  no SDK DLLs) plus the Visual C++ runtime DLLs. Under Wine 11.22
+  no SDK DLLs) plus the Visual C++ runtime DLLs (since 2026-11-28 the
+  runtimes are linked in and the zip carries `d3dcompiler_47.dll` instead,
+  for Windows 7: `docs/d3d11-backend.md`, "Part 2"). Under Wine 11.22
   (staging): boots, races at the 144 cap (~150 fps reported), audio (0
   silence fills after the start), the disk cache and logs next to
   `itc.exe`, fullscreen at 4K (drawn at scale 3, as on Linux) and windowed.
@@ -119,18 +121,177 @@ Before the E steps (SDK era):
   the SDK's log file finds its sink across the DLL boundary
   (`dynamic_pointer_cast`). Checked under Wine 2026-10-21: one log with
   ours and the SDK's lines, no duplicates.
-- **The Visual C++ runtime ships in the zip** (`MSVCP140.dll`,
-  `MSVCP140_ATOMIC_WAIT.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`:
-  what the three binaries import; Windows 10 and 11 have the Universal
-  CRT, `api-ms-win-crt-*`, but not these). xwin doesn't splat them, so
-  `itc_recomp/tools/fetch_vc_redist.py` takes them from the same Visual
-  Studio manifest xwin reads: the redist package of the MSVC version xwin
-  splatted (`Microsoft.VC.<version>.CRT.Redist.X64.base`, 14.44.35211 on
-  2026-10-16), SHA-256 checked. Microsoft's license allows shipping them.
-  Checked under Wine with them forced over Wine's own
-  (`WINEDLLOVERRIDES=...;msvcp140,msvcp140_atomic_wait,vcruntime140,vcruntime140_1=n`,
-  `WINEDEBUG=+loaddll` shows them loaded from the zip's folder): boots
-  and races.
+- **The C and C++ runtimes are linked in** (`/MT`: `CMAKE_MSVC_RUNTIME_LIBRARY`
+  in `cmake/windows-cross.cmake`, since 2026-11-28, for Windows 7): `itc.exe`
+  imports only Windows' own DLLs, and CI fails the package if it imports a
+  runtime DLL. Before, the zip carried `MSVCP140.dll` and the other Visual
+  C++ DLLs, which Windows 7 can't use without the Universal CRT update.
+  The static C++ runtime names `Advapi32` for the linker, which the SDK has
+  as `advapi32.lib`: `xwin_case_links.py` adds links for such library names
+  too.
+- **The D3D shader compiler ships in the zip** (`d3dcompiler_47.dll`, for the
+  D3D11 backend on Windows 7; Windows 10 has its own):
+  `itc_recomp/tools/fetch_d3dcompiler.py` takes the Windows SDK's 64-bit copy
+  from the Visual Studio manifest xwin reads, pinned by SHA-256 (it needs
+  `7z`). Checked under Wine: loaded from the zip's folder with
+  `WINEDLLOVERRIDES=d3dcompiler_47=n`.
+
+## Older CPUs (itc-compat.exe, since 2026-11-28)
+
+`itc.exe` is built for x86-64-v2 (SSSE3, SSE4.1, SSE4.2, POPCNT). For CPUs
+without SSSE3 and SSE4, such as AMD's K10 (Athlon II, Phenom II: SSE3 and
+SSE4a only), the zip also carries `itc-compat.exe`: the same game built for
+x86-64 with SSE3, POPCNT, CX16 and LAHF/SAHF (the
+`win-amd64-cross-release-compat` preset, `ITC_COMPAT_CPU`; Windows only,
+the user's call). Newer CPUs run `itc.exe` as before, unchanged.
+
+- **The SIMD code takes SSE2 paths there, still vectorized:** the lifted
+  code's vector instructions already go through simde (`simde_mm_*`), which
+  is the native instruction where the build allows it and SSE2 sequences
+  where not; the few raw SSE4.1 calls in our own code (`dpps` in the cockpit
+  dials and the input processor, `blendvps` in the lights) now go through
+  simde too; the byte swaps that used `pshufb` (`guest.h`'s `SwapVector`,
+  the texture endian swap) have SSE2 versions (16-bit shifts and word
+  shuffles). The SDK-era `-msse4.1` is left out of the compat build.
+- **The start-up check** (`src/app/cpu_check_win.cpp`) runs before any
+  C++ initializer (from `.CRT$XCB`), compiled for plain x86-64. In
+  `itc.exe`, a CPU lacking only SSSE3/SSE4 starts `itc-compat.exe` from the
+  same folder with the same command line and exits with its exit code (or
+  says to run it, if it's missing); anything else missing is named in a
+  message box. `itc-compat.exe` checks its own baseline the same way.
+  `-DITC_CPU_CHECK_PRETEND_OLD=1` in a local build pretends a K10, to test
+  the start of `itc-compat.exe` on a newer CPU.
+- **Not checked on a K10 itself** (the user has one: an Athlon II with a
+  Fermi card, the target of `docs/d3d11-backend.md`'s part 2).
+
+## Crash logs (since 2026-11-29)
+
+A crash used to end the log with nothing (a GTX 550 Ti's run on Windows 7).
+`src/base/crash_log_win.cpp` now writes one last block: for an unhandled
+exception (an access violation, an illegal instruction, a crash in a driver)
+its code, module and offset, an access violation's address and the thread's
+stack; for `abort()` (our deliberate stops log their reason first) and
+`std::terminate` (an uncaught C++ exception, with its `what()`) the stack
+that called it. With logging off (the shipped `itc.toml`) it goes to
+`logs\crash.log`. Windows still records the crash after it (Event Viewer).
+
+- **Naming the offsets:** the link writes a map beside the executable
+  (`itc.map`, `itc-compat.map`; not shipped). `itc_recomp/tools/crash_names.py
+  <map> <log>` names each `itc.exe+0x...` of a log's crash lines, or bare
+  offsets (Event Viewer's "Fault offset"). The map must be the same build's:
+  keep it with a zip handed out for testing.
+- **`--crash_test=access|abort|terminate`** crashes at start-up on purpose,
+  to check the logger (checked under Wine: all three logged with stacks
+  that the map names).
+- **The start-up's `system:` line** names Windows' version (by
+  `RtlGetVersion`) and the CPU, for logs from other machines.
+- **Per thread:** Microsoft's runtime keeps the terminate handler per
+  thread, so each of our threads sets it as it starts (`threads::Run`); at
+  first only the main thread had it, and an uncaught exception on the game
+  thread (below) went unlogged. The C runtime's invalid parameter and pure
+  call handlers are set too (their fast fail bypasses every other handler),
+  and the unhandled exception filter is put back at each thread start, with
+  a warning naming whoever had replaced it. `--crash_test=thread` checks
+  the per-thread case.
+
+## The Athlon II's race (2026-11-29)
+
+An Athlon II X4 640 with a GTX 550 Ti on Windows 7 (`itc-compat.exe`): in a
+race all four cores ~93% busy, the ticks down to 20-25 a second (the race
+slowed), and half the sound frames missing (~880 silence fills in 10 s,
+heard as crackle). The render thread ~90% (2,000 draws a frame), the main
+thread 60-90%, and XAudio's two mixing threads 54% and 68%. Three changes:
+
+- **XAudio's barrier** (`xaudio::Barrier`, where its master and worker
+  threads meet after each stage of a mix, 187.5 mixes a second) spun flat
+  out, as on the 360 where each had its own hardware thread. With the
+  cores taken, the first to arrive spun its core away while the other
+  waited for one. Now 64 spins with `pause`, then a yield between reads.
+  Under Wine pinned to 2 cores (`taskset -c 0,1`, `itc-compat.exe`, the
+  Windows 7 renderer path, two runs each): before, 726 and 871 silence
+  fills in 20 s and 114-117 fps; after, 8 and 7 and 145-146 fps (the 144
+  cap). Linux's attract race unchanged (0 silence fills).
+- **`itc-compat.exe`'s byte swaps:** a `pshufb` whose mask is one of
+  `VectorMaskL`'s rows (2,415 of the lifted code's 3,175 shuffles, and
+  XAudio's `lvx`, `lvlx`, `stvx`) is done with SSE2 (`lifted/vector_helpers.h`,
+  `ShuffleBytesCompat`) instead of simde's 16-byte scalar loop; checked
+  against simde's on 200,000 cases. XAudio's threads 25% -> 21% of a core
+  here (Ryzen, 30 fps), the process 91% -> 82%.
+- **The Windows 7 renderer path** keeps each constant block's last upload
+  and skips the map when the bytes are the same (most draws repeat theirs).
+
+### Round two: itc-compat.exe only (2026-11-29)
+
+From profiles of `itc-compat.exe` under Wine (`perf record -e cycles:u -p`,
+its addresses named with `itc-compat.map`, the image base from the anonymous
+executable mapping in `perf script --show-mmap-events`; all of it done by
+`itc_recomp/tools/profile_compat.sh`, which runs a 30 fps attract race on the
+Windows 7 path and lists each busy thread's hottest functions). By the user's call,
+these are behind `ITC_COMPAT_CPU`: `itc.exe` and Linux build what they did.
+Each was checked with the tick replay on `itc-compat.exe`
+(`ITC_WINE=compat itc_recomp/tools/tick_replay.sh`): all ticks match.
+
+- **Single-precision fused multiply-adds** (`base/fmadds.h`): a x b + c in
+  doubles when a and b are floats (exactly std::fma's double), instead of
+  std::fma, which runs in software on CPUs without FMA. 1,191 lifted calls
+  (`lift.py`'s `own_spelling` writes `base::Fmadds`) and the ports' helpers.
+- **The reverb core's own regions** (its object, its frame) as plain host
+  memory, inlined (34% fewer cycles there); `--check_reverb_core` checks each
+  access against `guest::`'s (450 million, none differed).
+- **dpps** (`base/simd_compat.h`, force-included): simde's fallback summed
+  the products in order; the instruction sums pairs. A pre-existing
+  difference: `itc-compat.exe`'s state drifted from the tick replay's first
+  tick until this.
+- **XAudio's vector loads and stores** (`ppc_float.h`'s `Lvx`, `Lvlx`,
+  `Stvx`, `objects.cpp`'s `LoadAligned`, `LoadLeft`, `StoreAligned`):
+  `VectorMaskL`'s rows done directly with SSE2, inlined. With the above, the
+  busiest XAudio thread's work down ~23%.
+- **Host objects read or written a whole field at a time** (`host_copy.cpp`,
+  `ExactField`): a host load or store, the field found in a per-layout table,
+  instead of the overlay's copy and swaps. `--log_raw_accesses` (all builds,
+  off) counts raw accesses by site: ~1.7 million a second in a race, a
+  `SceneModel`'s matrix and the rigid bodies' vectors the busiest. In every
+  build since 2026-11-29 (Linux's main thread -7.5% cycles a frame).
+- **The frame cap's last wait** yields (`SwitchToThread`) instead of spinning.
+
+Also (the Windows 7 renderer path, every build): unchanged constant blocks
+known by their buffer and offset in the frame (the ring only appends; cleared
+at each frame's start) instead of by a memcmp, which cost more than it saved.
+
+Left: the main thread's host-object traffic is still ~20% of it there (object
+copies, `CopyWithHandles`, as well as single fields); the render thread's own
+costs; the C runtime's software math (`_dunscale`, `_dxp_addh`).
+
+## Windows 7: no C++20 time zones (2026-11-29)
+
+Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
+(`icu.dll`, Windows 10 1903 on), and `utc_clock`'s leap seconds come from
+it, so any `clock_cast` through `utc_clock` (`file_clock` to
+`system_clock` included) throws on Windows 7. The save screen's
+`saves::WrittenAt` did that for the save's date and ended the game as it
+listed the saves (an Athlon II, after choosing the storage device). It now
+counts from the file time's 1601 epoch on Windows. Nothing else of ours
+uses `clock_cast`, `utc_clock`, `zoned_time` or `get_tzdb`: keep it so.
+
+## Older Windows (since 2026-11-29)
+
+From an Athlon II with a GTX 550 Ti on Windows 7 (slow frames, crackling
+sound):
+
+- **The frame cap's sleep:** its high-resolution waitable timer needs
+  Windows 10 1803; before it, every wait between frames was spun whole, a
+  core taken from the game's threads. Now a plain waitable timer with the
+  system timer at 1 ms (`timeBeginPeriod`), sleeping until 2 ms before
+  (logged once: "frame pacing: no high-resolution timer").
+- **The audio thread** (the game's whole mixer) runs at
+  `THREAD_PRIORITY_HIGHEST`, so the main and render threads don't hold it
+  past its queue (8 frames of 256 samples, ~42 ms, `audio_maxqframes`; a
+  silence fill is a crackle).
+- **`--log_thread_cpu`** works on Windows (`GetThreadTimes`, threads by
+  their log ID `t<n>`, or their description on Windows 10).
+- **The swap chain** uses the flip model only on Windows 8 and later (by
+  `RtlGetVersion`): Windows 7's Platform Update accepted `FLIP_SEQUENTIAL`,
+  but the flip model isn't Windows 7's; it gets the bitblt model.
 
 ## Building (on Linux)
 
@@ -213,14 +374,9 @@ Test zips, as for Linux:
 ```sh
 name=itc-<label>-win-amd64; D=itc_recomp/out/dist/$name; B=itc_recomp/out/build/win-amd64-cross-release
 rm -rf $D $D.zip; mkdir -p $D
-cp $B/itc.exe itc_recomp/itc.toml $D/
-# The runtime DLLs itc.exe imports, then what those import (msvcp140.dll
-# needs vcruntime140_1.dll).
-for pass in 1 2; do
-  runtime=$(for f in $D/*.exe $D/*.dll; do [ -f "$f" ] && llvm-readobj --coff-imports $f | sed -n 's/^ *Name: //p'; done \
-    | grep -iE '^(msvcp|vcruntime|concrt|vccorlib)' | sort -fu)
-  python3 -I itc_recomp/tools/fetch_vc_redist.py itc_recomp/out/xwin-sdk $D $runtime
-done
+cp $B/itc.exe itc_recomp/out/build/win-amd64-cross-release-compat/itc-compat.exe $D/
+sed 's/$/\r/' itc_recomp/itc.toml > $D/itc.toml  # CRLF: Windows 7's Notepad needs it
+python3 -I itc_recomp/tools/fetch_d3dcompiler.py $D
 (cd $D && python3 -I -m zipfile -c ../$name.zip *)
 ```
 
@@ -230,8 +386,9 @@ done
 `ubuntu-24.04`: clang 20 from apt.llvm.org (its `bin` directory on `PATH`,
 for the plain tool names the toolchain file uses), xwin's splat cached
 between runs (~630 MB; the key names xwin's version, bump its `-v1` for a
-newer CRT), then the zip with the runtime DLLs. Packaging fails if a
-binary imports one of our DLLs or a runtime DLL the zip lacks. It runs on
+newer CRT), then the zip with `d3dcompiler_47.dll`. Packaging fails if
+`itc.exe` imports one of our DLLs or a runtime DLL (the runtimes are linked
+in). It runs on
 pushes to `main`, pull requests, by hand, and on `v*` tags, like
 `build-linux.yml`; on a tag both zips go on the same release. A build
 takes ~15 minutes: sccache is set up but caches nothing, as it takes

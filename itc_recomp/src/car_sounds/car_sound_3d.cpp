@@ -4,6 +4,7 @@
 // unit's flush to zero stays around its four operations.
 
 #include "car_sounds/car_sounds.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -60,7 +61,7 @@ double Lfs(uint32_t address) { return double(guest::LoadFloat(address)); }
 uint32_t Word(uint32_t address) { return Load(address); }
 double Fmuls(double a, double b) { return double(float(a * b)); }
 double Fsubs(double a, double b) { return double(float(a - b)); }
-double Fmadds(double a, double b, double c) { return double(float(std::fma(a, b, c))); }
+double Fmadds(double a, double b, double c) { return double(float(base::Fma(a, b, c))); }
 uint64_t DoubleBits(double value) { return std::bit_cast<uint64_t>(value); }
 
 // The car sound's words (in host memory since E5 step 4): read and written

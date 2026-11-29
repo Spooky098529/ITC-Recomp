@@ -29,7 +29,8 @@ ITC_FLAG_BOOL(native_race_overlays, true, "ITC",
               "save flags and stages, sub_82126B50 to sub_82126CB0; CarOverlays::UpdateTrails, "
               "sub_82124EE0; CarOverlays::MarkerKind, sub_82122EA8; the effects' updates "
               "UpdateLightSprites, UpdateParticlesB and UpdateParticlesC, sub_821251C0, "
-              "sub_821252D0 and sub_82125798; CarOverlays::UpdateSmoke, sub_82125B60; OverlayView::ModelMatrix, sub_821270E8) natively "
+              "sub_821252D0 and sub_82125798; CarOverlays::UpdateSmoke, sub_82125B60; OverlayView::ModelMatrix, sub_821270E8; "
+              "OverlayView::ModelPoint, sub_82126ED0; CarOverlays::Reset, sub_82123880) natively "
               "instead of through the translated code (same results; checked by "
               "--run_harnesses=race_overlays)");
 
@@ -319,6 +320,29 @@ ITC_OVERLAY_WORD(8215E048, SlotOf(ctx.r3.u32))
 // r3 = out, r4 = the view; returns out.
 ITC_OVERLAY_WORD(82126F80, BodyPosition(ctx.r3.u32, ctx.r4.u32))
 ITC_OVERLAY_WORD(82126FF0, BodyMatrixCopy(ctx.r3.u32, ctx.r4.u32))
+
+// OverlayView::ModelPoint: r3 = out, r4 = the view, r5 = a point index;
+// returns out (f1 as the original leaves it). The original's float mode is
+// the scalar one when it returns, on both paths.
+ITC_NATIVE_ENTRY(82126ED0, ITC_FLAG(native_race_overlays)) {
+  double f1 = ctx.f1.f64;
+  const uint32_t out =
+      ModelPoint(ctx.r1.u32, ctx.r13.u64, ctx.r3.u32, ctx.r4.u32, ctx.r5.u64, &f1);
+  ctx.fpscr.disableFlushMode();
+  ctx.r3.u64 = out;
+  ctx.f1.f64 = f1;
+}
+
+// CarOverlays::Reset (slot 3): r3 = the car overlays; r3 and f1 as the
+// last child's reset leaves them. Its float mode is the scalar one when it
+// returns.
+ITC_NATIVE_ENTRY(82123880, ITC_FLAG(native_race_overlays)) {
+  double f1 = 0.0;
+  const uint64_t r3 = CarOverlaysReset(ctx.r1.u32, ctx.r13.u64, ctx.r3.u32, &f1);
+  ctx.fpscr.disableFlushMode();
+  ctx.r3.u64 = r3;
+  ctx.f1.f64 = f1;
+}
 
 // OverlayView::WheelSlip (sub_82126A70) has no adapter: its only callers in
 // play, CarOverlays::UpdateTrails and UpdateSmoke, are native.

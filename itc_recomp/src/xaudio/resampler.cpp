@@ -6,6 +6,7 @@
 // same flush-to-zero setting (Mode below).
 
 #include "xaudio/resampler.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -456,7 +457,7 @@ uint64_t Resample(uint32_t state, uint32_t sp) {
     double f11 = double(int64_t(slots.LoadU64(8)));
     f12 = double(float(f12));
     f11 = double(float(f11));
-    const double reach = double(float(std::fma(ratio, f12, f13)));
+    const double reach = double(float(base::Fma(ratio, f12, f13)));
     vector = f11 > reach && !(f13 < LoadSingle(0x82000A34));
   }
   if (vector) {
@@ -915,7 +916,7 @@ uint64_t CopyStereo(uint32_t state, uint32_t sp) {
   f13 = double(float(f13 / f12));
   double f11 = double(int64_t(slots.LoadU64(8)));
   f11 = double(float(f11));
-  f0 = double(float(std::fma(f11, f13, f0)));
+  f0 = double(float(base::Fma(f11, f13, f0)));
   s.set_volume(float(f0));
   f0 = LoadSingle(0x820021F8);
   v0 = slots.Lvlx(0);

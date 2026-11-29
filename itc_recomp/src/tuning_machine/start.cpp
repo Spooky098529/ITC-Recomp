@@ -10,6 +10,7 @@
 // where it rounds (as TuningScreen::SetCarStats').
 
 #include "tuning_machine/tuning_machine.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "camera_modes/steps.h"
@@ -89,7 +90,7 @@ uint64_t Start(const tuning_screen::StandCalls& stand, const Calls& calls,
   const double axles = steps::Single(rear + front);
   const double body = steps::Lfs(sc.car_body_weight_address());
   Store(sc.stat_torque_address(), std::bit_cast<uint32_t>(float(shown)));
-  const double weight = steps::Single(std::fma(axles, two, body));
+  const double weight = steps::Single(base::Fma(axles, two, body));
   sc.set_stat_weight(uint32_t(steps::Fctiwz(weight)));
   sc.set_stat_power(uint32_t(power));
   SavePlaceholders(sc.decal_images_address(), frame);

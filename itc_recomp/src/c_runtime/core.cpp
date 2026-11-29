@@ -2,6 +2,7 @@
 // step as the recompiled functions, the kernel imports guest calls.
 
 #include "c_runtime/core.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -878,7 +879,7 @@ double Exp(uint32_t sp, double x) {
                           : f0 > double(LLONG_MAX) ? LLONG_MAX
                                                    : _mm_cvtsd_si64(_mm_load_sd(&f0));
   f0 = double(rounded);
-  f13 = -std::fma(f0, f13, -x);
+  f13 = -base::Fma(f0, f13, -x);
   // fctiwz, stored as a word.
   const int32_t exponent = std::isnan(f0) ? int32_t(0x80000000U)
                            : f0 >= double(INT_MAX) ? INT_MAX
@@ -886,13 +887,13 @@ double Exp(uint32_t sp, double x) {
   Store(sp - 32, uint32_t(exponent));
   double f10 = LoadDouble(c + 56);
   f0 = f13 * f13;
-  f10 = std::fma(f0, f12, f10);
+  f10 = base::Fma(f0, f12, f10);
   f12 = LoadDouble(c + 80);
-  f11 = std::fma(f0, f11, f12);
+  f11 = base::Fma(f0, f11, f12);
   f12 = LoadDouble(c + 48);
-  f10 = std::fma(f10, f0, f12);
+  f10 = base::Fma(f10, f0, f12);
   f12 = LoadDouble(c + 72);
-  f11 = std::fma(f11, f0, f12);
+  f11 = base::Fma(f11, f0, f12);
   f0 = f10 * f13;
   f13 = f11 - f0;
   uint32_t r10 = Load(sp - 32) + 1;

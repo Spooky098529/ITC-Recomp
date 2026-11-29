@@ -5,12 +5,14 @@
 // translated code does.
 
 #include "xaudio/objects.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
 #include "guest.h"
 #include "helpers/clock.h"
+#include "schema/car_sounds.h"
 #include "schema/xaudio_engine.h"
 #include "schema/xaudio_objects.h"
 #include "xaudio/engine.h"
@@ -1172,6 +1174,25 @@ using Vec = simde__m128i;
 
 // lvx and stvx (aligned down, the words byte-swapped and the lanes in the
 // translated code's order) and lvlx, as the translated code does them.
+#if defined(ITC_COMPAT_CPU)
+// Windows' build for older CPUs (itc-compat): VectorMaskL's rows done
+// directly with SSE2, inlined (as ppc_float.h's Lvx, Lvlx, Stvx), not through
+// the general shuffle: a fifth of XAudio's threads there (2026-11-29).
+[[gnu::always_inline]] inline Vec LoadAligned(uint32_t address) {
+  return vector_helpers::ReverseBytesSse2(
+      simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))));
+}
+[[gnu::always_inline]] inline Vec LoadLeft(uint32_t address) {
+  return vector_helpers::ShiftBytesUp(
+      vector_helpers::ReverseBytesSse2(
+          simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu)))),
+      address & 0xFu);
+}
+[[gnu::always_inline]] inline void StoreAligned(uint32_t address, Vec value) {
+  simde_mm_store_si128(reinterpret_cast<Vec*>(guest::Pointer(address & ~0xFu)),
+                       vector_helpers::ReverseBytesSse2(value));
+}
+#else
 Vec LoadAligned(uint32_t address) {
   return simde_mm_shuffle_epi8(
       simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))),
@@ -1189,6 +1210,7 @@ void StoreAligned(uint32_t address, Vec value) {
       simde_mm_shuffle_epi8(value,
                             simde_mm_load_si128(reinterpret_cast<const Vec*>(vector_helpers::VectorMaskL))));
 }
+#endif
 // vspltw of the first lane.
 Vec SplatFirst(Vec value) { return simde_mm_shuffle_epi32(value, 0xFF); }
 
@@ -1303,12 +1325,103 @@ uint64_t MatrixSetMatrix(uint32_t matrix, uint32_t levels, uint32_t thread,
   return 0;
 }
 
+namespace {
+
+// A matrix's levels kept in a car sound (CarSound's +320 the reverb's, +328
+// the output's: a count byte and a pointer to its +224 or +272 map of {channel
+// byte, level float} pairs, in guest order): the count and the map's bytes,
+// found with one lookup. table is null for anything else (guest memory, a
+// blob, another host type, a pointer elsewhere or a count past the map), which
+// takes the view path as before.
+struct CarSoundLevels {
+  uint32_t count = 0;
+  const uint8_t* table = nullptr;
+};
+// Whether a member of `layout` (sorted by offset, at most 8 bytes wide)
+// covers a byte of [lo, hi): if not, those bytes are kept in guest order.
+bool MembersOver(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
+  for (uint32_t i = 0; i < layout.count; i++) {
+    const memory::LayoutField& f = layout.fields[i];
+    if (f.offset >= hi) {
+      break;
+    }
+    if (f.offset + f.width > lo) {
+      return true;
+    }
+  }
+  return false;
+}
+
+CarSoundLevels CarSoundLevelsAt(uint32_t levels) {
+  memory::HandleInfo info;
+  if (!memory::IsHandle(levels) || !memory::DescribeHandle(levels, &info) || !info.layout) {
+    return {};
+  }
+  // A car sound on its own (CarSound) or one of the array's (CarSoundArray:
+  // the sounds from +16, a CarSound's size each).
+  constexpr uint32_t kSound = schema::CarSound::kSize;
+  const uint32_t inside = info.offset % info.element;
+  uint32_t field;
+  if (info.layout == &schema::kCarSoundLayout) {
+    field = inside % kSound;
+  } else if (info.layout == &schema::kCarSoundArrayLayout && inside >= 16) {
+    field = (inside - 16) % kSound;
+  } else {
+    return {};
+  }
+  if (field != 320 && field != 328) {
+    return {};
+  }
+  const uint8_t* element = static_cast<const uint8_t*>(info.object) + (info.offset - inside);
+  const memory::Layout& layout = *info.layout;
+  const uint32_t sound = inside - field;  // the sound's offset in the element
+  const uint32_t owner = levels - field;
+  const uint32_t count = uint32_t(memory::LoadOverlay(element, layout, inside, 1));
+  const uint32_t table = uint32_t(memory::LoadOverlay(element, layout, inside + 4, 4));
+  if (count > 6) {
+    return {};
+  }
+  for (const uint32_t map : {224u, 272u}) {
+    if (table == owner + map) {
+      if (MembersOver(layout, sound + map, sound + map + 48)) {
+        return {};
+      }
+      return {count, element + sound + map};
+    }
+  }
+  return {};
+}
+
+}  // namespace
+
 uint64_t MatrixSetLevels(uint32_t matrix, uint32_t levels, uint32_t now,
                          uint32_t thread, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_82466188 XAudioMatrix::SetLevels");
   const XAudioMatrix m(matrix);
   const MatrixLevels given(levels);
   SpinTake(thread, call);
+  if (const CarSoundLevels sound = CarSoundLevelsAt(levels); sound.table) {
+    // The car sound's own levels (the race's busiest caller): its count and
+    // map read from the host struct, the same values in the same order. Nothing
+    // here writes the sound, so the count and table are read once.
+    const uint32_t count = sound.count;
+    for (uint32_t i = 0; i < count; i = (i + 1) & 0xFF) {
+      const uint8_t* level = sound.table + MatrixLevel::kSize * i;
+      const uint32_t index = level[0];
+      if (index >= m.entries_set()) {
+        SpinRelease(thread, call);
+        return 0xFFFFFFFF80070057ull;  // E_INVALIDARG
+      }
+      const MatrixEntry entry(m.entries().address + MatrixEntry::kSize * index);
+      const uint32_t bits = schema::host::LoadU32(level + 4);  // guest order
+      guest::StoreU32(entry.target_level_address(), bits);
+      if ((now & 0xFF) != 0) {
+        guest::StoreU32(entry.level_address(), bits);
+      }
+    }
+    SpinRelease(thread, call);
+    return 0;
+  }
   if (given.count() != 0) {
     for (uint32_t i = 0; i < given.count(); i = (i + 1) & 0xFF) {
       const uint32_t index =
@@ -1579,7 +1692,7 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
           const uint32_t at = (sample & 0xFFFF) * 4 + samples;
           const double x = LoadSingle(at);
           const double magnitude = std::bit_cast<double>(std::bit_cast<uint64_t>(x) & ~(1ull << 63));
-          squares = double(float(std::fma(x, x, squares)));
+          squares = double(float(base::Fma(x, x, squares)));
           if (!(peak > magnitude)) {
             peak = magnitude;
           }
@@ -1608,8 +1721,8 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
     };
     for (uint32_t i = 0; i < 256; i++) {
       const double c = double(float(at(i + 512) * center));
-      double left = double(float(std::fma(at(i + 1024), side, at(i))));
-      double right = double(float(std::fma(at(i + 1280), side, at(i + 256))));
+      double left = double(float(base::Fma(at(i + 1024), side, at(i))));
+      double right = double(float(base::Fma(at(i + 1280), side, at(i + 256))));
       left = double(float(left + c));
       right = double(float(right + c));
       if (!(peak_left > magnitude(left))) {
@@ -1791,7 +1904,7 @@ void FilterCoefficient(uint32_t filter) {
   f0 = f0 - f8;
   f13 = f13 * f31;
   f11 = f9 * f11;
-  f13 = std::fma(f13, two, -f11);
+  f13 = base::Fma(f13, two, -f11);
   f13 = std::sqrt(f13);
   f0 = f0 - f13;
   f0 = f(f0);

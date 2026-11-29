@@ -192,6 +192,67 @@ inline simde__m128i simde_mm_sllv_epi8(simde__m128i a, simde__m128i count) {
 
 }  // namespace vector_helpers
 
+#if !defined(__SSSE3__) && (defined(__SSE2__) || defined(_M_X64))
+// Windows' build for CPUs without SSSE3 (itc-compat, docs/windows.md, "Older
+// CPUs"): simde's pshufb there is a scalar loop over the 16 bytes, and the
+// translated code byte-swaps nearly every vector it loads or stores with
+// one (2,415 of the lifted code's 3,175 shuffles take VectorMaskL's first
+// row; lvlx takes its other rows). A mask that is one of VectorMaskL's rows
+// (the 16 bytes reversed, shifted up k bytes with zeros in) is done with
+// SSE2: one compare to know it, three shuffles and a shift-or to reverse,
+// a byte shift; any other mask goes to simde's. Checked against simde's for
+// every row and random masks (2026-11-29).
+namespace vector_helpers {
+
+inline simde__m128i ReverseBytesSse2(simde__m128i v) {
+  v = simde_mm_shuffle_epi32(v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
+  v = simde_mm_shufflelo_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
+  v = simde_mm_shufflehi_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
+  return simde_mm_or_si128(simde_mm_slli_epi16(v, 8), simde_mm_srli_epi16(v, 8));
+}
+
+// The bytes moved up k places (k 0-15), zeros in: VectorMaskL's row k after
+// the reversal.
+inline simde__m128i ShiftBytesUp(simde__m128i r, uint32_t k) {
+  switch (k) {
+    case 0: return r;
+    case 1: return simde_mm_slli_si128(r, 1);
+    case 2: return simde_mm_slli_si128(r, 2);
+    case 3: return simde_mm_slli_si128(r, 3);
+    case 4: return simde_mm_slli_si128(r, 4);
+    case 5: return simde_mm_slli_si128(r, 5);
+    case 6: return simde_mm_slli_si128(r, 6);
+    case 7: return simde_mm_slli_si128(r, 7);
+    case 8: return simde_mm_slli_si128(r, 8);
+    case 9: return simde_mm_slli_si128(r, 9);
+    case 10: return simde_mm_slli_si128(r, 10);
+    case 11: return simde_mm_slli_si128(r, 11);
+    case 12: return simde_mm_slli_si128(r, 12);
+    case 13: return simde_mm_slli_si128(r, 13);
+    case 14: return simde_mm_slli_si128(r, 14);
+    default: return simde_mm_slli_si128(r, 15);
+  }
+}
+
+inline simde__m128i ShuffleBytesCompat(simde__m128i a, simde__m128i mask) {
+  // k: the mask's leading 0xFF bytes (its row in VectorMaskL).
+  const int ff = simde_mm_movemask_epi8(simde_mm_cmpeq_epi8(mask, simde_mm_set1_epi8(-1)));
+  const int k = __builtin_ctz(~uint32_t(ff));  // ff < 0x10000, so ~ff has a bit at 16 at most
+  if (k < 16) {
+    const simde__m128i row =
+        simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(&VectorMaskL[k * 16]));
+    if (simde_mm_movemask_epi8(simde_mm_cmpeq_epi8(mask, row)) == 0xFFFF) {
+      return ShiftBytesUp(ReverseBytesSse2(a), k);
+    }
+  }
+  return (simde_mm_shuffle_epi8)(a, mask);  // parenthesized: simde's function, not the macro
+}
+
+}  // namespace vector_helpers
+
+#define simde_mm_shuffle_epi8(a, b) ::vector_helpers::ShuffleBytesCompat((a), (b))
+#endif
+
 // The mask tables at global scope, as the generated code named them.
 using vector_helpers::VectorMaskL;
 using vector_helpers::VectorMaskR;

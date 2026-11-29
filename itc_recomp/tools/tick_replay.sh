@@ -13,7 +13,8 @@
 # baseline when a change is meant to change the game. Run from the repo
 # root, after building; no virtual pad (unlike scripted_run.sh).
 # ITC_WINE=1: the Windows build (win-amd64-cross-release) under Wine, with
-# its own prefix (docs/windows.md), against the same baseline.
+# its own prefix (docs/windows.md), against the same baseline; ITC_WINE=compat
+# its build for older CPUs (itc-compat.exe, docs/windows.md "Older CPUs").
 set -u
 TICKS=${1:-itc_recomp/pad_recordings/race_test.ticks}; shift || true
 BASELINE=${1:-itc_recomp/pad_recordings/race_test.digest}; shift || true
@@ -22,10 +23,15 @@ RUN=("$B/itc")
 TICKS_ARG=$TICKS
 if [ -n "${ITC_WINE:-}" ]; then
   B=itc_recomp/out/build/win-amd64-cross-release
+  EXE=itc.exe
+  if [ "$ITC_WINE" = compat ]; then
+    B=itc_recomp/out/build/win-amd64-cross-release-compat
+    EXE=itc-compat.exe
+  fi
   export WINEPREFIX=$PWD/itc_recomp/out/wineprefix WINEDLLOVERRIDES="mscoree,mshtml="
   winpath() { echo "Z:$(realpath "$1" | tr / '\\')"; }
   G=$(winpath "$G"); TICKS_ARG=$(winpath "$TICKS")
-  RUN=(wine "$B/itc.exe")
+  RUN=(wine "$B/$EXE")
 fi
 
 newest_log() { ls -t $B/logs/itc_*.log 2>/dev/null | head -1; }

@@ -783,6 +783,17 @@ struct Passes::State {
   // Targets by surface (color or depth, EDRAM base, pitch, samples, the
   // format they're drawn in), and the ones being drawn into now.
   std::map<std::array<uint32_t, 7>, Target> targets;
+  // The last targets GetTarget found, by their keys (a draw asks for its
+  // color and depth targets, mostly the same few; ~3,500 calls a frame in a
+  // race): checked before the map, whose 7-word keys cost more to compare
+  // along its path. Its entries are never removed, so the pointers stay
+  // good.
+  struct RecentTarget {
+    std::array<uint32_t, 7> key{};
+    Target* target = nullptr;
+  };
+  std::array<RecentTarget, 4> recent_targets{};
+  uint32_t recent_target_next = 0;
   Target* bound_color = nullptr;
   Target* bound_depth = nullptr;
   gpu::Extent2D render_extent{};
@@ -926,11 +937,27 @@ struct Passes::State {
   } last_constants;
   bool reuse_constants = true;
   bool log_constant_changes = false;
+  // ReadState's last copy: the render state's fetch generation then, and
+  // whether a draw has written regs.fetch since (an inline draw's fetch
+  // constants): unchanged and untouched, the copy is skipped (~2,000 draws
+  // a frame, most with the same textures and streams as the one before).
+  uint64_t fetch_read_generation = UINT64_MAX;
+  bool fetch_patched = false;
+  // The bool and loop constants' generation when their block was last
+  // placed (its copy in last_constants then theirs): unchanged, the draw
+  // skips the block's compare (544 bytes, most draws).
+  uint64_t bool_loop_placed_generation = UINT64_MAX;
   void ReadState(uint32_t) {
     // The fetch constants from the renderer's own state (render/state.h):
     // the sampler stages' texture descriptors (constants 0-25, 6 words
     // each), and each stream's vertex fetch constant (95 - stream, 2
     // words, in the same space).
+    const uint64_t generation = render::FetchGeneration();
+    if (generation == fetch_read_generation && !fetch_patched) {
+      return;
+    }
+    fetch_read_generation = generation;
+    fetch_patched = false;
     std::memset(regs.fetch, 0, sizeof(regs.fetch));
     for (uint32_t stage = 0; stage < 26; stage++) {
       std::memcpy(&regs.fetch[6 * stage], render::TextureDescriptor(stage), 24);
@@ -1438,10 +1465,22 @@ Target* Passes::State::GetTarget(uint32_t object,
   // A target an image, by the surface object the game made it as, its size,
   // samples and format. Surfaces drawn while tiling get targets of their
   // own, as large as the tiles together.
-  std::array<uint32_t, 7> key{uint32_t(depth), object, surface.width, surface.height,
-                              surface.msaa, uint32_t(format), tiling ? 1u : 0u};
+  const uint32_t k0 = uint32_t(depth), k1 = object, k2 = surface.width, k3 = surface.height,
+                 k4 = surface.msaa, k5 = uint32_t(format), k6 = tiling ? 1u : 0u;
+  // Compared word by word with the values in registers (a key built in the
+  // stack and read back in vectors stalls: the loads wider than the stores).
+  for (const RecentTarget& r : recent_targets) {
+    const uint32_t* k = r.key.data();
+    if (r.target && ((k[0] ^ k0) | (k[1] ^ k1) | (k[2] ^ k2) | (k[3] ^ k3) | (k[4] ^ k4) |
+                     (k[5] ^ k5) | (k[6] ^ k6)) == 0) {
+      return r.target->image ? r.target : nullptr;
+    }
+  }
+  const std::array<uint32_t, 7> key{k0, k1, k2, k3, k4, k5, k6};
   auto [it, added] = targets.try_emplace(key);
   Target& t = it->second;
+  recent_targets[recent_target_next] = {key, &t};
+  recent_target_next = (recent_target_next + 1) % recent_targets.size();
   if (!added) {
     return t.image ? &t : nullptr;
   }
@@ -2413,12 +2452,17 @@ void Passes::State::Draw(uint32_t device,
       vertex_offsets[vertex_bindings++] = uint64_t(at) + 4 * f.stride_words * g;
     }
   }
+  const uint64_t bool_loop_generation = render::BoolLoopGeneration();
+  const bool bool_loop_same = s.bool_loop_placed_generation == bool_loop_generation;
   if (!s.PlaceConstants(3, &render::ShaderConstants().bool_loop,
-                        kBoolLoopConstantsRange, kBoolLoopConstantsRange, offsets[3])) {
+                        kBoolLoopConstantsRange, kBoolLoopConstantsRange, offsets[3],
+                        bool_loop_same, bool_loop_same)) {
+    s.bool_loop_placed_generation = UINT64_MAX;
     s.stats.failed++;
     s.stats.failed_by[4]++;
     return;
   }
+  s.bool_loop_placed_generation = bool_loop_generation;
   s.stats.constants_draws++;
 
   // Pipeline and textures.
@@ -2795,6 +2839,7 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   s.ReadState(device);
   // What BeginVertices wrote to the GPU instead of the shadow.
   uint32_t* fetch = s.regs.fetch;
+  s.fetch_patched = true;
   fetch[2 * (kInlineFetchConstant - 2)] = 1;
   fetch[2 * (kInlineFetchConstant - 2) + 1] = 0;
   fetch[2 * (kInlineFetchConstant - 1)] = 1;

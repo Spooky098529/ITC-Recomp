@@ -1,6 +1,7 @@
 // The font's layout as plain C++: see strings_and_font.h.
 
 #include "strings_and_font/strings_and_font.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
@@ -151,8 +152,8 @@ double FontLineX(uint32_t font, uint32_t text) {
       const double start = double(Font(font).start_x());
       const double half = Lfs(kHalf);
       const double scaled = Single(ToSingle(box) * scale);
-      const double center = Single(std::fma(scaled, half, start));
-      const double x = Single(-std::fma(ToSingle(w), half, -center));
+      const double center = Single(base::Fma(scaled, half, start));
+      const double x = Single(-base::Fma(ToSingle(w), half, -center));
       return ToSingle(Fctiwz(x));
     }
     case 2: {
@@ -160,7 +161,7 @@ double FontLineX(uint32_t font, uint32_t text) {
       const int32_t box = int32_t(FontDrawParams(params).box_width());
       const double scale = double(FontDrawParams(params).scale_x());
       const double start = double(Font(font).start_x());
-      const double right = Single(std::fma(ToSingle(box), scale, start));
+      const double right = Single(base::Fma(ToSingle(box), scale, start));
       return ToSingle(Fctiwz(Single(right - ToSingle(w))));
     }
     case 3: {
@@ -194,13 +195,13 @@ double FontLineY(uint32_t font, uint32_t lines, uint32_t line, double f1) {
   // The line height (16 bits) and the block's height, scaled.
   const uint32_t height = uint16_t(Fctidz(Single(ToSingle(cell) * glyph_scale)));
   double block = Single(ToSingle(height) + spacing);
-  block = Single(std::fma(block, ToSingle(lines), -spacing));
+  block = Single(base::Fma(block, ToSingle(lines), -spacing));
   block = Single(block * scale);
   switch (align) {
     case 0: {
       const double start = double(Font(font).start_y());
       const double step = Single(ToSingle(height) + spacing);
-      return Single(std::fma(Single(step * ToSingle(line)), scale, start));
+      return Single(base::Fma(Single(step * ToSingle(line)), scale, start));
     }
     case 1: {
       const int32_t box = int32_t(FontDrawParams(params).box_height());
@@ -209,9 +210,9 @@ double FontLineY(uint32_t font, uint32_t lines, uint32_t line, double f1) {
       const double line_spacing = double(Font(font).line_spacing());
       const double half = Lfs(kHalf);
       const double step = Single(ToSingle(height) + line_spacing);
-      const double middle = Single(std::fma(ToSingle(box / 2), s, start));
-      const double first = Single(-std::fma(block, half, -middle));
-      return Single(std::fma(Single(step * ToSingle(line)), s, first));
+      const double middle = Single(base::Fma(ToSingle(box / 2), s, start));
+      const double first = Single(-base::Fma(block, half, -middle));
+      return Single(base::Fma(Single(step * ToSingle(line)), s, first));
     }
     case 2: {
       const int32_t box = int32_t(FontDrawParams(params).box_height());
@@ -219,9 +220,9 @@ double FontLineY(uint32_t font, uint32_t lines, uint32_t line, double f1) {
       const double start = double(Font(font).start_y());
       const double line_spacing = double(Font(font).line_spacing());
       const double step = Single(ToSingle(height) + line_spacing);
-      const double bottom = Single(std::fma(ToSingle(box), s, start));
+      const double bottom = Single(base::Fma(ToSingle(box), s, start));
       const double first = Single(bottom - block);
-      return Single(std::fma(Single(step * ToSingle(line)), s, first));
+      return Single(base::Fma(Single(step * ToSingle(line)), s, first));
     }
     case 3: {
       if (lines <= 1) {
@@ -240,7 +241,7 @@ double FontLineY(uint32_t font, uint32_t lines, uint32_t line, double f1) {
       Font(font).set_line_spacing(float(line_spacing));
       const double step = Single(ToSingle(height) + line_spacing);
       const double s = double(FontDrawParams(params).scale_y());
-      return Single(std::fma(Single(step * ToSingle(line)), s, start));
+      return Single(base::Fma(Single(step * ToSingle(line)), s, start));
     }
     default:
       return f1;
@@ -529,16 +530,16 @@ bool FontBuildVertices(uint32_t font, uint32_t text) {
         uint32_t p = Params(font);
         const double sx = double(FontDrawParams(p).scale_x());
         const double ox = double(FontDrawParams(p).second_offset_x());
-        Stfs(pair - 4, Single(std::fma(ox, sx, x)));
+        Stfs(pair - 4, Single(base::Fma(ox, sx, x)));
         p = Params(font);
         const double oy = double(FontDrawParams(p).second_offset_y());
-        Stfs(pair, Single(std::fma(oy, double(FontDrawParams(p).scale_y()), y)));
+        Stfs(pair, Single(base::Fma(oy, double(FontDrawParams(p).scale_y()), y)));
       }
       params = Params(font);
     }
     // x moves on by (the letter spacing + the advance) x the scale.
     const double step = Single(double(Font(font).letter_spacing()) + ToSingle(advance));
-    x = Single(std::fma(step, double(FontDrawParams(params).scale_x()), x));
+    x = Single(base::Fma(step, double(FontDrawParams(params).scale_x()), x));
   }
   return true;
 }

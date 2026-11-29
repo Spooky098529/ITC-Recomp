@@ -2384,7 +2384,7 @@ loc_82216384:
   // fsubs f13,f13,f12
   f13 = double(float(f13 - f12));
   // fmadds f0,f13,f0,f11
-  f0 = double(float(std::fma(f13, f0, f11)));
+  f0 = ((base::Fmadds(f13, f0, f11)));
   // stfs f0,12(r23)
   temp.f32 = float(f0);
   schema::UiMovie(uint32_t(r23)).set_texture_set_bits(temp.u32);

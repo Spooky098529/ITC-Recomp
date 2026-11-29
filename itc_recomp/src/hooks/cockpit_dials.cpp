@@ -41,6 +41,7 @@
 // and poses with the translated code's on logic passes.
 
 #include "frame_pacing/game_messages.h"
+#include "base/fmadds.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "hooks/native_entry.h"
@@ -52,7 +53,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 
-#include <smmintrin.h>
+#include <simde/x86/sse4.1.h>  // dpps where SSE4.1 is, else SSE2 (itc-compat)
 
 #include <algorithm>
 #include <array>
@@ -118,7 +119,7 @@ Matrix4 Multiply(const Matrix4& a, const Matrix4& b) {
   for (int i = 0; i < 4; i++) {
     __m128 row = _mm_loadu_ps(&a[4 * i]);
     for (int j = 0; j < 4; j++) {
-      out[4 * i + j] = _mm_cvtss_f32(_mm_dp_ps(row, columns[j], 0xFF));
+      out[4 * i + j] = _mm_cvtss_f32(simde_mm_dp_ps(row, columns[j], 0xFF));
     }
   }
   return out;
@@ -174,7 +175,7 @@ std::array<float, 2> TachAngles(uint32_t table, bool alternate,
                                 const std::array<float, 6>& gauges) {
   auto at = [&](uint32_t offset) { return guest::LoadFloat(table + offset); };
   auto fused = [](float x, float y, float z) {  // fmadds
-    return float(std::fma(double(x), double(y), double(z)));
+    return float(base::Fma(double(x), double(y), double(z)));
   };
   float speed = gauges[kSpeed], revs = gauges[kRevs];
   float from = at(alternate ? 8 : 0), to = at(alternate ? 12 : 4);

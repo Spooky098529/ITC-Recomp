@@ -5,6 +5,7 @@
 // lane, flush-to-zero on), the scalar work as its doubles rounded to single.
 
 #include "car_draw/car_draw.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -194,10 +195,10 @@ void MatrixShadow(uint32_t out, uint32_t light, uint32_t point, uint32_t normal,
   double f9 = Single(lx * nx);
   const double nz = FloatOf(normalized[2]);
   const double f7 = Single(lz * nz);
-  f12 = Single(std::fma(pz, nz, f12));
-  double f10 = Single(std::fma(ly, ny, f7));
-  const double d = Single(Neg(std::fma(px, nx, f12)));
-  f10 = Single(std::fma(lw, d, f10));
+  f12 = Single(base::Fma(pz, nz, f12));
+  double f10 = Single(base::Fma(ly, ny, f7));
+  const double d = Single(Neg(base::Fma(px, nx, f12)));
+  f10 = Single(base::Fma(lw, d, f10));
   const double dot = Single(f10 + f9);
   f9 = Single(dot - f9);
   Stfs(out + 0, f9);
@@ -210,7 +211,7 @@ void MatrixShadow(uint32_t out, uint32_t light, uint32_t point, uint32_t normal,
         continue;
       }
       const double l = Lfs(light + 4 * j);
-      const double value = i == j ? Single(Neg(std::fma(l, row[i], Neg(dot))))
+      const double value = i == j ? Single(Neg(base::Fma(l, row[i], Neg(dot))))
                                   : Neg(Single(l * row[i]));
       Stfs(out + 16 * i + 4 * j, value);
     }

@@ -9,6 +9,7 @@
 // point (CMakeLists.txt), as the original's single-precision steps.
 
 #include "car_sounds/car_sounds.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -53,7 +54,7 @@ double LoadF(uint32_t address) { return double(guest::LoadFloat(address)); }
 // A single-precision step's result, as the register holds it.
 double Single(double value) { return double(float(value)); }
 // fmadds: the fused product and sum, rounded once to single.
-double Fmadds(double a, double b, double c) { return double(float(std::fma(a, b, c))); }
+double Fmadds(double a, double b, double c) { return double(float(base::Fma(a, b, c))); }
 
 // fctidz's low word, as the translation leaves it (stfiwx).
 uint32_t FctidzWord(double value) {
@@ -704,7 +705,7 @@ uint32_t EngineLayerUpdatePitched(uint32_t engine, double speed, double f2,
     const double x = Single(Single(f0 - threshold) * LoadF(0x82008030));
     const double y = LoadDouble(0x820056D8);
     const double curve = Single(c_runtime::Pow(x, y));
-    f0 = Single(-std::fma(curve, LoadF(k + 36), -LoadF(k + 28)));
+    f0 = Single(-base::Fma(curve, LoadF(k + 36), -LoadF(k + 28)));
     const double cap = LoadF(k + 0);
     if (f0 > cap) {
       f0 = cap;

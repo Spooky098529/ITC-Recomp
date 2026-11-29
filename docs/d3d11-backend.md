@@ -109,7 +109,8 @@ The run-time fit becomes defines: SPIRV-Cross turns each specialization
 constant into a `SPIRV_CROSS_CONSTANT_ID_n` macro, and the interpolators'
 places become their semantics. D3D11 compiles each fitted shader once
 (`D3DCompile`, `d3dcompiler_47.dll`, part of Windows 10 and later and of
-Wine), kept in the disk cache as the pipelines are.
+Wine; shipped in the zip since part 2, for Windows 7), kept in the disk
+cache as the pipelines are.
 
 ### Testing
 
@@ -535,6 +536,61 @@ plan's: a new career stops in the car dealer (`docs/known-issues.md`).
   (`docs/known-issues.md`: the new career's car dealer; a null pointer in the
   race-end camera). Left: one profile of each backend (no profiling until the
   end, as planned) and a test on Windows itself.
+
+## Part 2: Windows 7 and Fermi (on `d3d11-part2`, 2026-11-28)
+
+The target: NVIDIA's Fermi (GeForce 400 and 500, feature level 11_0, no
+Vulkan driver) on Windows 7. Its players set `renderer = "d3d11"` in
+`itc.toml` themselves; there's no automatic fallback from Vulkan (the
+user's call). Step 5's backend needed D3D11.1 and Windows 10, so the
+backend now does without what Windows 7 lacks, and keeps using it where
+it's there:
+
+- **The device:** feature levels 11_1 and 11_0 asked for, and 11_0 alone
+  when that's refused (`E_INVALIDARG` without D3D11.1's runtime, Windows 7
+  without its Platform Update). The device and context are D3D11.0's;
+  D3D11.1's context is taken where it's there.
+- **The constant blocks:** with D3D11.1's constant buffer offsets (a WDDM
+  1.2 driver, Windows 8 on) as before: the four blocks' ranges in one
+  buffer, each stage given its ranges. Without them, each block's range is
+  copied into a dynamic buffer of its own, discarded and refilled every
+  draw (`BindBlocksWithoutOffsets`), sized as the offsets' ranges are.
+- **Clears:** a pass's clear covers only its area (as Vulkan's). Without
+  `ClearView` (D3D11.1): `ClearRenderTargetView` where the area covers the
+  view, else a draw of the clear color over the area (`ClearPart`; an
+  integer target is cleared whole, logged once).
+- **The swap chain:** the flip model where it's there (`FLIP_DISCARD`,
+  Windows 10; `FLIP_SEQUENTIAL`, Windows 8), else the bitblt model D3D11
+  first had (`DISCARD`, one buffer, through `IDXGIFactory`). Tearing only
+  with `FLIP_DISCARD`.
+- **The start-up line** names the GPU, the feature level, whether D3D11.1
+  is there and constant buffer offsets are used, and the swap chain's
+  model, so a player's log shows which paths ran.
+- **`--d3d11_as_windows_7`** (off) leaves out D3D11.1 and the flip model
+  where they're there, to test those paths: DXVK has both.
+- **The package:** the C and C++ runtimes linked in (`/MT`,
+  `cmake/windows-cross.cmake`; MSVC 14.44's STL still supports Windows 7):
+  the zip no longer carries the Visual C++ DLLs, and Windows 7 needs no
+  Universal CRT update (KB2999226). The zip carries the Windows SDK's
+  `d3dcompiler_47.dll` (10.0.26100, x64; Windows 7 has it only with
+  KB4019990; its imports are all Windows 7's), fetched by
+  `itc_recomp/tools/fetch_d3dcompiler.py` from the Visual Studio manifest,
+  pinned by its SHA-256. Every function `itc.exe` imports exists on Windows 7
+  (checked by its import table); the frame cap's high-resolution timer
+  (Windows 10 1803 on) falls back to spinning.
+
+Checked under Wine with DXVK (2026-11-28): attract races on the normal
+paths (285 fps uncapped) and with `--d3d11_as_windows_7` (255 to 262 fps:
+the blocks refilled every draw), no errors, the race's and the loading
+screen's frames drawn right; the packaged zip on Vulkan and on D3D11 with
+the Windows 7 paths, loading the shipped compiler. Not checked: Windows 7
+or Fermi themselves (no such machine; Wine can't stand in for Windows 7's
+D3D11, and a virtual machine's software renderer stops at 10.1). Also
+unknown: Fermi has no typed UAV loads of RGBA16F, so `--xbox_gamma` logs an
+error and skips its pass there (off by default). `itc.exe`'s CPU
+baseline is `x86-64-v2` (SSE4.2, POPCNT), which AMD's K10 (Athlon II,
+Phenom II) lacks: the zip carries `itc-compat.exe` for it, which `itc.exe`
+starts there (`docs/windows.md`, "Older CPUs").
 
 ## Open questions
 

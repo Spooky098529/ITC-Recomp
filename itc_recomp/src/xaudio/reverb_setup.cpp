@@ -12,6 +12,7 @@
 // contraction (CMakeLists.txt).
 
 #include "xaudio/reverb_core.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -177,7 +178,7 @@ uint64_t ReverbCoreApply(uint32_t core, uint32_t params, uint32_t frame,
     w12 = L32(uint32_t(r30) + 4); f12 = ToDouble(w12);
     w11 = L32(uint32_t(r11) + 3396); f11 = ToDouble(w11);
     r11 = 0xFFFFFFFF82000000ull;
-    f12 = double(float(std::fma(f0, f12, f11)));
+    f12 = double(float(base::Fma(f0, f12, f11)));
     w0 = L32(uint32_t(r11) + 8748); f0 = ToDouble(w0);
     f0 = double(float(f12 * f0));
   }
@@ -662,7 +663,7 @@ uint64_t ReverbCoreApply(uint32_t core, uint32_t params, uint32_t frame,
   r11 = L32(uint32_t(r29) + 20);
   w19 = L32(uint32_t(r10) + uint32_t(r23)); f19 = ToDouble(w19);
   r10 = uint64_t(uint32_t(r26) << 2);
-  f12 = double(float(-std::fma(f11, f0, -f12)));
+  f12 = double(float(-base::Fma(f11, f0, -f12)));
   w20 = L32(uint32_t(r9) + uint32_t(r24)); f20 = ToDouble(w20);
   w18 = L32(uint32_t(r9) + uint32_t(r22)); f18 = ToDouble(w18);
   r9 = uint64_t(uint32_t(r25) << 2);

@@ -113,6 +113,12 @@
             }
         },
         {
+            "name": "win-amd64-cross-release-compat",
+            "displayName": "Windows AMD64 Release for CPUs without SSSE3/SSE4 (itc-compat), cross-compiled on Linux",
+            "inherits": "win-amd64-cross-release",
+            "cacheVariables": { "ITC_COMPAT_CPU": "ON" }
+        },
+        {
             "name": "linux-amd64-debug",
             "displayName": "Linux AMD64 Debug",
             "inherits": "linux-base",

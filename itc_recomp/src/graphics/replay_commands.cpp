@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 
 namespace graphics::replay_commands {
 
@@ -51,6 +52,34 @@ uint32_t PrimitiveCount(uint32_t type, uint32_t primitives) {
   return guest::LoadU32(entry) * primitives + guest::LoadU32(entry + 4);
 }
 
+// Each of `count` items `stride` bytes apart from `items`, its first `words`
+// words (as LoadU32 gives them) handed to `f`: the array translated once
+// where it's in plain memory (the command buffer is), else word by word.
+template <uint32_t kWords, typename F>
+void ForItems(uint32_t items, uint32_t count, uint32_t stride, F&& f) {
+  if (count == 0) {
+    return;
+  }
+  uint32_t w[kWords];
+  if (const uint8_t* p = guest::PlainRange(items, (count - 1) * stride + kWords * 4)) [[likely]] {
+    for (uint32_t i = 0; i < count; i++, p += stride) {
+      for (uint32_t k = 0; k < kWords; k++) {
+        uint32_t v;
+        std::memcpy(&v, p + 4 * k, 4);
+        w[k] = __builtin_bswap32(v);
+      }
+      f(w);
+    }
+    return;
+  }
+  for (uint32_t i = 0, item = items; i < count; i++, item += stride) {
+    for (uint32_t k = 0; k < kWords; k++) {
+      w[k] = guest::LoadU32(item + 4 * k);
+    }
+    f(w);
+  }
+}
+
 }  // namespace
 
 uint32_t SetRenderStates(uint32_t items, uint32_t count, uint32_t sp,
@@ -58,9 +87,7 @@ uint32_t SetRenderStates(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_8258FBD0 Command::SetRenderStates");
   // Our renderer's (the device's setters no longer called: nothing else
   // reads what they wrote).
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetRenderState(guest::LoadU32(item), guest::LoadU32(item + 4));
-  }
+  ForItems<2>(items, count, 16, [](const uint32_t* w) { render::SetRenderState(w[0], w[1]); });
   return count;
 }
 
@@ -68,18 +95,14 @@ uint32_t SetSamplerStates(uint32_t items, uint32_t count, uint32_t sp,
                           const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258FC30 Command::SetSamplerStates");
   // Our renderer's (the device's setters no longer called).
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetSamplerState(guest::LoadU32(item), guest::LoadU32(item + 4),
-                            guest::LoadU32(item + 8));
-  }
+  ForItems<3>(items, count, 16,
+              [](const uint32_t* w) { render::SetSamplerState(w[0], w[1], w[2]); });
   return count;
 }
 
 uint32_t SetBlendControls(uint32_t items, uint32_t count) {
   ITC_NATIVE_RUNNING("sub_8258FC90 Command::SetBlendControls");
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetBlendControl(guest::LoadU32(item), guest::LoadU32(item + 4));
-  }
+  ForItems<2>(items, count, 16, [](const uint32_t* w) { render::SetBlendControl(w[0], w[1]); });
   return count;
 }
 
@@ -88,9 +111,7 @@ uint32_t SetTextures(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_8258FCE0 Command::SetTextures");
   // Our renderer's (the device's SetTexture no longer called: nothing else
   // reads its slots, and its fences fed only the dropped GPU waits).
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetTexture(guest::LoadU32(item), guest::LoadU32(item + 4));
-  }
+  ForItems<2>(items, count, 16, [](const uint32_t* w) { render::SetTexture(w[0], w[1]); });
   return count;
 }
 
@@ -153,18 +174,14 @@ uint32_t SetPixelShaders(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_8258FFA0 Command::SetPixelShaders");
   // Our renderer's (the device's SetPixelShader, which takes no reference,
   // no longer called).
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetPixelShader(guest::LoadU32(item));
-  }
+  ForItems<1>(items, count, 16, [](const uint32_t* w) { render::SetPixelShader(w[0]); });
   return count;
 }
 
 uint32_t SetVertexDeclarations(uint32_t items, uint32_t count, uint32_t sp,
                                const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258FFF0 Command::SetVertexDeclarations");
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetVertexLayout(guest::LoadU32(item));
-  }
+  ForItems<1>(items, count, 16, [](const uint32_t* w) { render::SetVertexLayout(w[0]); });
   return count;
 }
 
@@ -172,10 +189,8 @@ uint32_t SetStreamSources(uint32_t items, uint32_t count, uint32_t sp,
                           const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_82590040 Command::SetStreamSources");
   // Our renderer's (the device's SetStreamSource no longer called).
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetVertexBuffer(guest::LoadU32(item), guest::LoadU32(item + 4),
-                            guest::LoadU32(item + 8), guest::LoadU32(item + 12));
-  }
+  ForItems<4>(items, count, 16,
+              [](const uint32_t* w) { render::SetVertexBuffer(w[0], w[1], w[2], w[3]); });
   return count;
 }
 
@@ -183,9 +198,7 @@ uint32_t SetIndices(uint32_t items, uint32_t count, uint32_t sp,
                     const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_825900B8 Command::SetIndices");
   // Our renderer's (the device's SetIndices no longer called).
-  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetIndexBuffer(guest::LoadU32(item));
-  }
+  ForItems<1>(items, count, 16, [](const uint32_t* w) { render::SetIndexBuffer(w[0]); });
   return count;
 }
 
@@ -292,10 +305,8 @@ uint32_t DrawIndexedVertices(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_825902E0 Command::DrawIndexedVertices");
   // Drawn by our renderer (the library's DrawIndexedVertices, sub_825BE708,
   // no longer called: its shader load and dirty masks fed only the GPU).
-  for (uint32_t i = 0, item = items; i < count; i++, item += 12) {
-    render::DrawIndexed(guest::LoadU32(item), guest::LoadU32(item + 4),
-                        guest::LoadU32(item + 8));
-  }
+  ForItems<3>(items, count, 12,
+              [](const uint32_t* w) { render::DrawIndexed(w[0], w[1], w[2]); });
   return count;
 }
 

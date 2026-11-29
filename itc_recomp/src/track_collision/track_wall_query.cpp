@@ -7,7 +7,9 @@
 #include "car_physics/float_ops.h"
 
 #include "base/log.h"
+#include "memory/host_copy.h"
 #include "collision/collision.h"
+#include "schema/collision.h"
 #include "schema/collision_world.h"
 #include "schema/race_states.h"
 #include "vehicle_accessors/vectors.h"
@@ -16,7 +18,9 @@
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
 
+#include <array>
 #include <bit>
+#include <cstring>
 
 namespace track_collision {
 
@@ -76,11 +80,15 @@ void CrossVector(uint32_t v, uint32_t up, uint32_t to) {
   guest::StoreU32(out + 12, lanes[0]);
 }
 
-// vmsum3fp128 of the 16 bytes at `a` and `b` (each rounded down to 16),
-// flush-to-zero on, stored to all four words at `to` (rounded down).
-// Returns it.
-double DotTo(uint32_t a, uint32_t b, uint32_t to) {
-  const float dot = vl::Dot(vl::LoadVector(a & ~0xFu), vl::LoadVector(b & ~0xFu));
+// The 16 bytes at `a` rounded down to 16, as the vector unit loads them.
+vl::Vector At(uint32_t a) {
+  return vl::LoadVector(a & ~0xFu);
+}
+
+// vmsum3fp128 of `a` and `b`, flush-to-zero on, stored to all four words at
+// `to` (rounded down). Returns it.
+double DotTo(const vl::Vector& a, const vl::Vector& b, uint32_t to) {
+  const float dot = vl::Dot(a, b);
   const uint32_t bits = std::bit_cast<uint32_t>(dot);
   const uint32_t out = to & ~0xFu;
   for (uint32_t i = 0; i < 16; i += 4) {
@@ -88,6 +96,96 @@ double DotTo(uint32_t a, uint32_t b, uint32_t to) {
   }
   return double(dot);
 }
+
+// The same of the 16 bytes at `a` and `b` (each rounded down to 16).
+double DotTo(uint32_t a, uint32_t b, uint32_t to) {
+  return DotTo(At(a), At(b), to);
+}
+
+// A host box's words: 1 where the box's layout names a word-wide field (kept
+// in host order), 0 where it names nothing (the guest's bytes, kept as they
+// are: corners 1 to 7, which the schema leaves unnamed), 2 where it names
+// narrower or wider fields (read through the layout's overlay).
+using BoxData = schema::BoxShapeData;
+constexpr uint32_t kBoxWords = uint32_t(sizeof(BoxData) / 4);
+const std::array<uint8_t, kBoxWords>& BoxWordKinds() {
+  static const std::array<uint8_t, kBoxWords> kinds = [] {
+    std::array<uint8_t, kBoxWords> k{};
+    const memory::Layout& layout = schema::kBoxShapeLayout;
+    for (uint32_t i = 0; i < layout.count; i++) {
+      const memory::LayoutField& field = layout.fields[i];
+      if (field.width == 4 && field.offset % 4 == 0) {
+        if (k[field.offset / 4] == 0) {
+          k[field.offset / 4] = 1;
+        }
+        continue;
+      }
+      for (uint32_t w = field.offset / 4; w * 4 < field.offset + field.width && w < kBoxWords;
+           w++) {
+        k[w] = 2;
+      }
+    }
+    return k;
+  }();
+  return kinds;
+}
+
+// A box shape's corners and faces: read through its host struct when the box
+// is a host object (looked up once), else at their addresses as before. The
+// words come out as guest::LoadU32 would give them.
+class BoxReader {
+ public:
+  explicit BoxReader(uint32_t box) : box_(box), host_(schema::BoxShape(box).direct()) {}
+
+  // The word at `address`.
+  uint32_t Word(uint32_t address) const {
+    if (host_ && Inside(address, 4)) {
+      return HostWord(address - box_);
+    }
+    return guest::LoadU32(address);
+  }
+  // lfs of the word at `address`.
+  double Single(uint32_t address) const {
+    return double(std::bit_cast<float>(Word(address)));
+  }
+  // The 16 bytes at `address` rounded down to 16 (as At).
+  vl::Vector Vector(uint32_t address) const {
+    const uint32_t at = address & ~0xFu;
+    if (host_ && Inside(at, 16)) {
+      const uint32_t offset = at - box_;
+      return {std::bit_cast<float>(HostWord(offset + 0)), std::bit_cast<float>(HostWord(offset + 4)),
+              std::bit_cast<float>(HostWord(offset + 8)),
+              std::bit_cast<float>(HostWord(offset + 12))};
+    }
+    return vl::LoadVector(at);
+  }
+
+ private:
+  bool Inside(uint32_t address, uint32_t size) const {
+    const uint32_t offset = address - box_;
+    return offset <= sizeof(BoxData) - size && offset % 4 == 0;
+  }
+  uint32_t HostWord(uint32_t offset) const {
+    const uint8_t* object = reinterpret_cast<const uint8_t*>(host_);
+    switch (BoxWordKinds()[offset / 4]) {
+      case 1: {
+        uint32_t v;
+        std::memcpy(&v, object + offset, 4);
+        return v;
+      }
+      case 0: {
+        uint32_t v;
+        std::memcpy(&v, object + offset, 4);
+        return __builtin_bswap32(v);
+      }
+      default:
+        return uint32_t(memory::LoadOverlay(object, schema::kBoxShapeLayout, offset, 4));
+    }
+  }
+
+  uint32_t box_;
+  const BoxData* host_;
+};
 
 // The two ld/std pairs copying 16 bytes.
 void Copy16(uint32_t from, uint32_t to) {
@@ -150,7 +248,7 @@ uint32_t EdgeFace(uint32_t edge) {
 // but 1 and 4): `a` and `b` cleared for an end outside one (distance below
 // normal . end). False when both are cleared, as soon as they are. The dot
 // products go to `frame` + `at_a` and + `at_b`.
-bool EndsInsideSides(uint32_t current, uint32_t query, uint32_t frame,
+bool EndsInsideSides(uint32_t current, const BoxReader& box, uint32_t query, uint32_t frame,
                      uint32_t at_a, uint32_t at_b, bool* a, bool* b) {
   for (uint32_t j = 0; j < co::BoxFaceCount(); j++) {
     if (j == 1 || j == 4) {
@@ -158,14 +256,16 @@ bool EndsInsideSides(uint32_t current, uint32_t query, uint32_t frame,
     }
     const uint32_t face = co::BoxFace(current, j);
     if (*a) {
-      const double distance = Lfs(face + 0);
-      if (distance < DotTo(face + 16, Query(query).wall_a_x_address(), frame + at_a)) {
+      const double distance = box.Single(face + 0);
+      if (distance <
+          DotTo(box.Vector(face + 16), At(Query(query).wall_a_x_address()), frame + at_a)) {
         *a = false;
       }
     }
     if (*b) {
-      const double distance = Lfs(face + 0);
-      if (distance < DotTo(face + 16, Query(query).wall_b_x_address(), frame + at_b)) {
+      const double distance = box.Single(face + 0);
+      if (distance <
+          DotTo(box.Vector(face + 16), At(Query(query).wall_b_x_address()), frame + at_b)) {
         *b = false;
       }
     }
@@ -295,6 +395,7 @@ bool WallQueryCornersThroughWall(uint32_t query, uint32_t frame, uint32_t* hit) 
   }
   const uint32_t f = frame;
   const uint32_t normal = wq.normal_x_address();
+  const BoxReader was(previous), now(current);
   const double one = Lfs(kOne);
   *hit = 0;
   Stfs(f + 92, one);
@@ -310,11 +411,11 @@ bool WallQueryCornersThroughWall(uint32_t query, uint32_t frame, uint32_t* hit) 
     const uint32_t index = i < 8 ? guest::LoadU8(G::corner_order_address() + i) : (i & 0xFF);
     const uint32_t from = co::BoxCorner(previous, index);
     const uint32_t to = co::BoxCorner(current, index);
-    const double cx = Lfs(to + 0), cy = Lfs(to + 4), cz = Lfs(to + 8);
-    const double dx = Fsubs(cx, Lfs(from + 0));
-    const double dy = Fsubs(cy, Lfs(from + 4));
+    const double cx = now.Single(to + 0), cy = now.Single(to + 4), cz = now.Single(to + 8);
+    const double dx = Fsubs(cx, was.Single(from + 0));
+    const double dy = Fsubs(cy, was.Single(from + 4));
     Stfs(f + 100, dy);
-    const double dz = Fsubs(cz, Lfs(from + 8));
+    const double dz = Fsubs(cz, was.Single(from + 8));
     Stfs(f + 96, dx);
     Stfs(f + 104, dz);
     // Not moving in x and z.
@@ -328,13 +429,13 @@ bool WallQueryCornersThroughWall(uint32_t query, uint32_t frame, uint32_t* hit) 
     }
     // Ending behind the wall.
     const double distance = double(wq.normal_distance());
-    const double depth = Fsubs(Fsubs(DotTo(normal, to, f + 144), distance), margin);
+    const double depth = Fsubs(Fsubs(DotTo(At(normal), now.Vector(to), f + 144), distance), margin);
     if (!(depth < zero)) {
       continue;
     }
     // Starting in front of it.
     const double before = Fmadds(into, reach, distance);
-    const double start = DotTo(normal, from, f + 160);
+    const double start = DotTo(At(normal), was.Vector(from), f + 160);
     if (before > start) {
       continue;
     }
@@ -382,6 +483,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
   const uint32_t q = query;
   const uint32_t end_a = wq.wall_a_x_address(), end_b = wq.wall_b_x_address();
   const uint32_t direction = wq.direction_x_address(), normal = wq.normal_x_address();
+  const BoxReader was(previous), now(current);
   const double one = Lfs(kOne);
   Stfs(f + 188, one);
   Stfs(f + 172, one);
@@ -407,11 +509,11 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
     const uint32_t from_s = co::BoxCorner(previous, s), from_t = co::BoxCorner(previous, t);
     const uint32_t to_s = co::BoxCorner(current, s), to_t = co::BoxCorner(current, t);
     // The four places against the wall's plane.
-    const double was_s = DotTo(normal, from_s, f + 368);
-    const double was_t = DotTo(normal, from_t, f + 336);
-    const double now_s = DotTo(normal, to_s, f + 496);
+    const double was_s = DotTo(At(normal), was.Vector(from_s), f + 368);
+    const double was_t = DotTo(At(normal), was.Vector(from_t), f + 336);
+    const double now_s = DotTo(At(normal), now.Vector(to_s), f + 496);
     const double distance = double(wq.normal_distance());
-    const double now_t = DotTo(normal, to_t, f + 304);
+    const double now_t = DotTo(At(normal), now.Vector(to_t), f + 304);
     if (distance < was_s && distance < was_t && distance < now_s) {
       continue;
     }
@@ -421,10 +523,10 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
       continue;
     }
     // The ends' moves in x and z.
-    const double move_sx = Fsubs(Lfs(to_s + 0), Lfs(from_s + 0));
-    const double move_sz = Fsubs(Lfs(to_s + 8), Lfs(from_s + 8));
-    const double move_tx = Fsubs(Lfs(to_t + 0), Lfs(from_t + 0));
-    const double move_tz = Fsubs(Lfs(to_t + 8), Lfs(from_t + 8));
+    const double move_sx = Fsubs(now.Single(to_s + 0), was.Single(from_s + 0));
+    const double move_sz = Fsubs(now.Single(to_s + 8), was.Single(from_s + 8));
+    const double move_tx = Fsubs(now.Single(to_t + 0), was.Single(from_t + 0));
+    const double move_tz = Fsubs(now.Single(to_t + 8), was.Single(from_t + 8));
     guest::StoreU32(f + 224, to_s);
     guest::StoreU32(f + 228, to_t);
     guest::StoreU32(f + 232, end_a);
@@ -448,8 +550,8 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
         low = wq.span_b_address();
         high = wq.span_a_address();
       }
-      DotTo(direction, to_s, f + 624);
-      DotTo(direction, to_t, f + 400);
+      DotTo(At(direction), now.Vector(to_s), f + 624);
+      DotTo(At(direction), now.Vector(to_t), f + 400);
       bool through_s = false, through_t = false;
       if (depth_s > zero && !(Fadds(distance2, move_s) > was_s)) {
         const double along = Lfs(f + 624);
@@ -471,20 +573,20 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
         // Neither: the wall's ends pushed out of the box's face for the
         // edge, along its normal.
         const uint32_t face_normal = co::BoxFace(current, EdgeFace(e)) + 16;
-        if (!(DotTo(normal, face_normal, f + 528) < zero)) {
+        if (!(DotTo(At(normal), now.Vector(face_normal), f + 528) < zero)) {
           continue;
         }
         bool use_a = true, use_b = true;
         if (co::BoxFaceCount() != 0 &&
-            !EndsInsideSides(current, q, f, 432, 592, &use_a, &use_b)) {
+            !EndsInsideSides(current, now, q, f, 432, 592, &use_a, &use_b)) {
           continue;
         }
         if (!use_a && !use_b) {
           continue;
         }
-        const double ox = Fmuls(Lfs(face_normal + 0), outward);
-        const double oy = Fmuls(Lfs(face_normal + 4), outward);
-        const double oz = Fmuls(Lfs(face_normal + 8), outward);
+        const double ox = Fmuls(now.Single(face_normal + 0), outward);
+        const double oy = Fmuls(now.Single(face_normal + 4), outward);
+        const double oz = Fmuls(now.Single(face_normal + 8), outward);
         if (use_a) {
           Stfs(f + 176, Fadds(Lfs(end_a + 0), ox));
           Stfs(f + 184, Fadds(Lfs(end_a + 8), oz));
@@ -521,7 +623,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
           if (!(length_a > zero)) {
             use_a = false;
           }
-          if (DotTo(f + 192, face_normal, f + 464) > zero &&
+          if (DotTo(At(f + 192), now.Vector(face_normal), f + 464) > zero &&
               DotTo(f + 192, normal, f + 560) < zero) {
             use_a = false;
           }
@@ -532,7 +634,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
           if (!(length_b > zero)) {
             use_b = false;
           }
-          if (DotTo(f + 208, face_normal, f + 320) > zero &&
+          if (DotTo(At(f + 208), now.Vector(face_normal), f + 320) > zero &&
               DotTo(f + 208, normal, f + 352) < zero) {
             use_b = false;
           }
@@ -572,7 +674,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
       // faces, pushed out along the edge's move.
       bool use_a = true, use_b = true;
       if (co::BoxFaceCount() != 0 &&
-          (!EndsInsideSides(current, q, f, 384, 416, &use_a, &use_b) || !use_a ||
+          (!EndsInsideSides(current, now, q, f, 384, 416, &use_a, &use_b) || !use_a ||
            !use_b)) {
         continue;
       }
@@ -580,7 +682,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
       Stfs(f + 124, one);
       Stfs(f + 108, one);
       const uint32_t face_normal = co::BoxFace(current, EdgeFace(e)) + 16;
-      if (!(DotTo(normal, face_normal, f + 448) < zero)) {
+      if (!(DotTo(At(normal), now.Vector(face_normal), f + 448) < zero)) {
         continue;
       }
       Stfs(f + 80, Fadds(move_tx, move_sx));
@@ -674,7 +776,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
     }
     // The hit: the point at the edge's mean height.
     Copy16(point, wq.hit_point_x_address());
-    wq.set_hit_point_y(float(Fmuls(Fadds(Lfs(to_t + 4), Lfs(to_s + 4)), half)));
+    wq.set_hit_point_y(float(Fmuls(Fadds(now.Single(to_t + 4), now.Single(to_s + 4)), half)));
     Copy16(normal, wq.hit_normal_x_address());
     Copy16(push, wq.hit_push_x_address());
     const uint32_t tested = wq.walls_tested();

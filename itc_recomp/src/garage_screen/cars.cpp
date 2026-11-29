@@ -4,6 +4,7 @@
 // garage_screen.h.
 
 #include "garage_screen/garage_screen.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "garage_screen/internal.h"
@@ -52,7 +53,7 @@ uint64_t MakeCar(uint32_t car, uint32_t from, uint32_t frame, const uint32_t lrs
 // +0) truncated.
 uint32_t Power(uint32_t data) {
   const double sum = double(float(Lfs(data + 672) + Lfs(data + 400)));
-  return Fctiwz(double(float(std::fma(sum, double(G::power_scale()), Lfs(data + 0)))));
+  return Fctiwz(double(float(base::Fma(sum, double(G::power_scale()), Lfs(data + 0)))));
 }
 
 }  // namespace

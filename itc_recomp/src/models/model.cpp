@@ -5,13 +5,16 @@
 
 #include "base/log.h"
 #include "guest.h"
+#include "memory/handles.h"
 #include "memory/heap.h"
+#include "memory/host_copy.h"
 #include "model_animation/model_animation.h"
 #include "models/memory_blocks.h"
 #include "models/texture_provider.h"
 #include "models/xpr.h"
 #include "schema/models.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace models {
@@ -99,6 +102,54 @@ uint32_t Release(uint32_t model) {
   const auto r3 = XprRelease(m.xpr_address());
   Require(r3.has_value(), "XPR::Release");
   return *r3;
+}
+
+// Whether `width` bytes at `offset` of a host type laid out as `layout`
+// cut one of its scalar members (sorted by offset, each at most 8 bytes
+// wide, as memory/host_copy.cpp's search takes them). Bytes no member
+// covers keep the guest's order in the host object.
+bool CutsMember(const memory::Layout* layout, uint32_t offset, uint32_t width) {
+  if (!layout || !layout->fields) {
+    return false;
+  }
+  const uint32_t from = offset >= 8 ? offset - 8 : 0;
+  const memory::LayoutField* f = std::lower_bound(
+      layout->fields, layout->fields + layout->count, from,
+      [](const memory::LayoutField& a, uint32_t o) { return a.offset < o; });
+  for (; f != layout->fields + layout->count && f->offset < offset + width; ++f) {
+    if (f->offset + f->width > offset) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A model's shapes (its +40), as guest::LoadU32 gives the word. The models
+// the material accessors are handed are mostly part models embedded in a
+// host owner (the car parts', cockpit's, interior's, wheels', traffic's and
+// pool 4's: `bytes` fields of their types, kept in the guest's order), where
+// the word read by address is a raw access through the owner's handle (the
+// lookup, the note and the overlay's copy and swaps) on every call. Here the
+// owner is looked up once and, when no member of its type covers the word,
+// the word read from its host bytes, big-endian, as the overlay would give
+// it; anything else (guest memory, a member of the owner's own) by address,
+// as before.
+uint32_t ShapesOf(uint32_t model) {
+  const uint32_t address = schema::Model(model).shapes_address();
+  memory::HandleInfo info;
+  if (memory::IsHandle(address) && memory::DescribeHandle(address, &info) &&
+      uint64_t(info.offset) + 4 <= info.size) {
+    const uint32_t inside = info.offset % info.element;
+    if (inside + 4 <= info.element && !CutsMember(info.layout, inside, 4)) {
+      return schema::host::LoadU32(static_cast<const uint8_t*>(info.object) + info.offset);
+    }
+  }
+  return schema::Model(model).shapes().address;
+}
+
+// The shape's material block (its +396), the shape at the model's +40.
+schema::MaterialBlock BlockOf(uint32_t model, uint32_t shape) {
+  return schema::ModelShape(shape * schema::ModelShape::kSize + ShapesOf(model)).materials();
 }
 
 }  // namespace
@@ -192,19 +243,13 @@ std::optional<uint32_t> ModelDestruct(uint32_t model) {
 
 uint32_t MaterialCount(uint32_t model, uint32_t shape, int32_t group) {
   ITC_NATIVE_RUNNING("sub_82594AD8 Model::MaterialCount");
-  const schema::MaterialBlock block =
-      schema::ModelShape(shape * schema::ModelShape::kSize +
-                                   schema::Model(model).shapes().address)
-          .materials();
+  const schema::MaterialBlock block = BlockOf(model, shape);
   return group == 0 ? block.group0_count() : block.group1_count();
 }
 
 uint32_t Material(uint32_t model, uint32_t shape, uint32_t index, int32_t group) {
   ITC_NATIVE_RUNNING("sub_82594B20 Model::Material");
-  const schema::MaterialBlock block =
-      schema::ModelShape(shape * schema::ModelShape::kSize +
-                                   schema::Model(model).shapes().address)
-          .materials();
+  const schema::MaterialBlock block = BlockOf(model, shape);
   if (group == 0) {
     return (index << 9) + block.records_address();
   }

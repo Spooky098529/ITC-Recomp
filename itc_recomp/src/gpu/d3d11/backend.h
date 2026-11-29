@@ -1,5 +1,7 @@
 // The Direct3D 11 backend (docs/d3d11-backend.md, step 5): gpu::Backend over
-// D3D11.1, Windows only (--renderer=d3d11). Each shader is its HLSL
+// D3D11, Windows only (--renderer=d3d11). It runs on Windows 7's D3D11.0
+// (feature level 11_0, no constant buffer offsets, a bitblt swap chain) and
+// uses D3D11.1's offsets and DXGI's flip model where they're there. Each shader is its HLSL
 // (generated_*_hlsl.h, step 4) compiled once with its fit's defines by
 // D3DCompile, kept on disk. What D3D11 lacks is done here: views' swizzles
 // (a swizzled copy drawn again when its image changes), triangle fans
@@ -107,6 +109,9 @@ class Backend final : public gpu::Backend {
   struct Options {
     uint32_t frames_in_flight = 2;
     bool debug = false;  // the D3D11 debug layer
+    // Without D3D11.1 and the flip model even where they're there, as on
+    // Windows 7 (to test those paths).
+    bool as_windows_7 = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -240,11 +245,14 @@ class Backend final : public gpu::Backend {
   Options options_;
   SDL_Window* window_ = nullptr;
   std::string init_error_;
-  ComPtr<ID3D11Device> device0_;
-  ComPtr<ID3D11Device1> device_;
-  ComPtr<ID3D11DeviceContext> context0_;
-  ComPtr<ID3D11DeviceContext1> context_;
-  ComPtr<IDXGISwapChain1> swapchain_;
+  ComPtr<ID3D11Device> device_;
+  ComPtr<ID3D11DeviceContext> context_;
+  // D3D11.1's context where the runtime has it (not on Windows 7 without its
+  // Platform Update): ClearView. Its constant buffer offsets need a WDDM 1.2
+  // driver too (Windows 8 on): constant_offsets_.
+  ComPtr<ID3D11DeviceContext1> context1_;
+  bool constant_offsets_ = false;
+  ComPtr<IDXGISwapChain> swapchain_;
   ComPtr<ID3D11RenderTargetView> back_buffer_;
   Extent2D output_size_;
   std::atomic<bool> window_resized_{false};
@@ -291,12 +299,27 @@ class Backend final : public gpu::Backend {
   // The draws' pixel constant blocks (put back after the backend's own passes).
   ID3D11Buffer* pixel_constants_[4] = {};
   UINT pixel_first_[4] = {}, pixel_number_[4] = {};
+  // Without offsets: each block in a dynamic buffer of its own, refilled
+  // (discarded) every draw, made bigger when a block outgrows it.
+  ComPtr<ID3D11Buffer> block_buffers_[4];
+  uint32_t block_sizes_[4] = {};
+  // What each holds: its last upload's buffer and offset (the renderer's
+  // ring only appends within a frame, and a reused block keeps its offset:
+  // the same pair is the same bytes). Cleared at each frame's start.
+  struct BlockSource {
+    const BufferObject* buffer = nullptr;
+    uint32_t offset = 0, size = 0;
+  };
+  BlockSource block_sources_[4];
+  bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
+                                ID3D11Buffer* buffers[4]);
   int32_t vertex_info_[2] = {INT32_MIN, INT32_MIN};  // base vertex, first instance (b4)
   ComPtr<ID3D11Buffer> vertex_info_buffer_;
 
   // The backend's own.
   ComPtr<ID3D11VertexShader> fullscreen_vertex_;
   OwnPass resolve_, resolve_ms_, movie_, blit_, swizzle_;
+  OwnPass clear_;  // without ClearView: part of a target cleared by a draw
   ComPtr<ID3D11PixelShader> id_pixel_;
   ComPtr<ID3D11Buffer> id_constants_;
   ComPtr<ID3D11ComputeShader> gamma_;
@@ -311,6 +334,9 @@ class Backend final : public gpu::Backend {
   uint32_t fan_index_at_ = 0;
   std::unique_ptr<ImageObject> resolve_temp_;
   std::unordered_set<uint32_t> log_swizzles_;
+  void ClearPart(ImageObject& image, ID3D11RenderTargetView* target, const float value[4],
+                 const Rect& area);
+  bool warned_clear_ = false;
   bool warned_indexed_fan_ = false, warned_swizzle_ = false, warned_copy_ = false;
 };
 

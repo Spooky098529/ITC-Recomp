@@ -1,6 +1,7 @@
 // Diagnostics (--log_thread_cpu): every 2 s, each busy thread's CPU use by
-// name (from /proc/self/task), to find which thread pegs a core on slower
-// machines. Linux only.
+// name (Linux: /proc/self/task; Windows: GetThreadTimes, named by ID where
+// Windows has no description), to find which thread pegs a core on slower
+// machines.
 
 #pragma once
 

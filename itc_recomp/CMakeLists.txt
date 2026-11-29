@@ -22,6 +22,11 @@ endif()
 # ThinLTO for the Windows build, kept apart from ITC_LTO: lld-link takes
 # its own options (/lldltocache, not --thinlto-cache-dir).
 option(ITC_WIN_LTO "Windows: build with ThinLTO (lld-link)" OFF)
+# Windows' build for CPUs without SSSE3 and SSE4 (AMD's K10): itc-compat.exe,
+# beside itc.exe in the zip (docs/windows.md, "Older CPUs"). Its CPU flags are
+# in cmake/windows-cross.cmake; the SIMD code takes SSE2 paths (simde, and
+# SSE2 byte swaps in guest.h and native/textures.cpp).
+option(ITC_COMPAT_CPU "Windows: build itc-compat for CPUs without SSSE3/SSE4" OFF)
 if(WIN32 AND ITC_WIN_LTO)
     add_compile_options(-flto=thin)
     add_link_options(-flto=thin "LINKER:/lldltocache:${CMAKE_BINARY_DIR}/thinlto-cache")
@@ -38,6 +43,7 @@ set(ITC_SOURCES
     src/base/flags.cpp
     src/base/log.cpp
     src/base/os_memory.cpp
+    src/base/fma.cpp
     src/audio/native_audio.cpp
     src/audio/render_driver.cpp
     src/audio/output_mix.cpp
@@ -1026,7 +1032,7 @@ function(itc_add_executable name)
         target_compile_options(${name} PRIVATE -mcmodel=large)
         target_link_options(${name} PRIVATE -Wl,--no-relax)
     endif()
-    if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    if(NOT MSVC AND NOT ITC_COMPAT_CPU AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         target_compile_options(${name} PRIVATE -msse4.1)
     endif()
 endfunction()
@@ -1039,6 +1045,24 @@ endif()
 itc_add_executable(itc ${ITC_SOURCES})
 if(WIN32)
     target_link_libraries(itc PRIVATE d3d11 dxgi)
+    # The CPU check before anything else runs (src/app/cpu_check_win.cpp),
+    # compiled for the plain x86-64 baseline so it runs on any CPU.
+    target_sources(itc PRIVATE src/app/cpu_check_win.cpp src/base/crash_log_win.cpp)
+    # A symbol map beside the executable (not shipped), to name the offsets
+    # the crash logger and Event Viewer give (docs/windows.md, "Crash logs").
+    target_link_options(itc PRIVATE
+        "LINKER:/MAP:$<TARGET_FILE_DIR:itc>/$<TARGET_FILE_BASE_NAME:itc>.map")
+    set_source_files_properties(src/app/cpu_check_win.cpp PROPERTIES
+        COMPILE_OPTIONS "-march=x86-64;-mno-sse3;-mno-ssse3;-mno-sse4.1;-mno-sse4.2;-mno-popcnt")
+    if(ITC_COMPAT_CPU)
+        set_target_properties(itc PROPERTIES OUTPUT_NAME itc-compat)
+        target_sources(itc PRIVATE src/base/roundeven_compat.cpp)
+        target_compile_definitions(itc PRIVATE ITC_COMPAT_CPU=1)
+        # SSE4.1 operations done the instruction's way where simde's fallback
+        # differs (dpps), in every C++ file.
+        target_compile_options(itc PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/src/base/simd_compat.h>")
+    endif()
 endif()
 
 # The coverage build (itc_coverage: which recompiled functions ran in play,

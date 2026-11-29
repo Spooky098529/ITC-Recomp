@@ -4,6 +4,7 @@
 #include "car_physics/car_physics.h"
 
 #include "car_physics/float_ops.h"
+#include "car_physics/host_body.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -58,10 +59,19 @@ void MatrixMultiplyTranslation(uint32_t out, uint32_t m, uint32_t vector,
                                uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B0D68 Matrix::MultiplyTranslation");
   const uint32_t f = frame;
-  // z, y, x and 1.0 at +80 (each an lfs then stfs: its bits).
-  CopyWord(schema::PhysicsVector(vector).z_address(), f + 80);
-  CopyWord(schema::PhysicsVector(vector).y_address(), f + 84);
-  CopyWord(schema::PhysicsVector(vector).x_address(), f + 88);
+  // z, y, x and 1.0 at +80 (each an lfs then stfs: its bits). A vector in
+  // a host object read as one range (it can't overlap this frame).
+  if (memory::IsHandle(vector) && !memory::StackBytes(vector, 12)) {
+    uint32_t xyz[3];
+    guest::LoadWords(vector, 3, xyz);
+    guest::StoreU32(f + 80, xyz[2]);
+    guest::StoreU32(f + 84, xyz[1]);
+    guest::StoreU32(f + 88, xyz[0]);
+  } else {
+    CopyWord(schema::PhysicsVector(vector).z_address(), f + 80);
+    CopyWord(schema::PhysicsVector(vector).y_address(), f + 84);
+    CopyWord(schema::PhysicsVector(vector).x_address(), f + 88);
+  }
   CopyWord(kOne, f + 92);
   // The rows: the identity's three, then (x, y, z, 1.0) (the vector unit's
   // shuffles: the words' bits).
@@ -539,11 +549,11 @@ bool VehicleUpdateSteering(uint32_t vehicle, uint32_t frame) {
   double left = Fneg(limit);
   // The yaw rate: the body's row 1 (w 0.0) . its angular velocity.
   const uint32_t body = schema::Vehicle(vehicle).body().address;
-  const uint32_t matrix = va::RigidBodyMatrix(body);
-  CopyWord(matrix + 16, frame + 80);
+  const BodyWords words(body);
+  guest::StoreU32(frame + 80, words.Load(kBodyMatrix + 16));
   CopyWord(kZero, frame + 92);
-  CopyWord(matrix + 24, frame + 88);
-  CopyWord(matrix + 20, frame + 84);
+  guest::StoreU32(frame + 88, words.Load(kBodyMatrix + 24));
+  guest::StoreU32(frame + 84, words.Load(kBodyMatrix + 20));
   const double yaw = double(vl::Vec3DotOf(frame + 80, va::RigidBodyAngularVelocity(body)));
   const double counter = Fmsubs(double(schema::Vehicle(vehicle).slip_term()), Lfs(0x82600D38),
                                 Fmuls(Lfs(0x82600D34), yaw));
@@ -950,11 +960,13 @@ uint32_t VehicleUpdateAtRest(uint32_t vehicle, uint32_t frame) {
       const uint32_t contact = va::CollisionObjectFirstContact(object, 0x03000000);
       r3 = contact;
       if (contact != 0 && double(va::ContactStrength(contact)) < Lfs(0x82002A20)) {
-        const uint32_t m = va::RigidBodyOrientation(schema::Vehicle(vehicle).body().address);
-        CopyWord(m + 48, f + 80);
+        // The orientation matrix's fourth row, a host body's read through
+        // its host struct (the same words).
+        const BodyWords words(schema::Vehicle(vehicle).body().address);
+        guest::StoreU32(f + 80, words.Load(kBodyOrientationMatrix + 48));
         Stfs(f + 92, zero);
-        CopyWord(m + 56, f + 88);
-        CopyWord(m + 52, f + 84);
+        guest::StoreU32(f + 88, words.Load(kBodyOrientationMatrix + 56));
+        guest::StoreU32(f + 84, words.Load(kBodyOrientationMatrix + 52));
         vl::Vec3Difference(f + 128, va::ContactPosition(contact), f + 80);
         Stfs(f + 132, zero);
         const double up = double(vl::Vec3DotOf(f + 128, schema::Vehicle(vehicle).ground_up_address()));

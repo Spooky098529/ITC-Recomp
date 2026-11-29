@@ -168,6 +168,18 @@ struct VertexArena::State {
     uint32_t offset, address, size, endian, block;
   };
   std::unordered_map<uint32_t, Held> held;
+  // HeldBuffer's answers by object, direct-mapped (the draws look up each
+  // stream's and index buffer's object, a few thousand a frame, mostly the
+  // same few hundred), good while held_generation hasn't moved (any change
+  // to `held`).
+  struct HeldCached {
+    uint32_t object = 0;
+    uint64_t generation = UINT64_MAX;
+    const Held* held = nullptr;  // null: the object holds nothing
+  };
+  static constexpr uint32_t kHeldCacheBits = 10;
+  mutable HeldCached held_cache[1u << kHeldCacheBits];
+  uint64_t held_generation = 0;
   struct HeldBlock {
     std::vector<uint32_t> objects;
     // Its places (offset, size): buffers of the same range share one.
@@ -374,6 +386,7 @@ void VertexArena::State::Retire(uint32_t block) {
     auto h = held.find(object);
     if (h != held.end() && h->second.block == block) {
       held.erase(h);
+      held_generation++;
     }
   }
   for (auto [offset, size] : it->second.places) {
@@ -421,8 +434,10 @@ void VertexArena::State::ProcessModels(const std::vector<ModelEvent>& events) {
         // An object of another block (its memory reused): that block's
         // places stay until it's freed.
         held.erase(old);
+        held_generation++;
       }
       held[b.object] = {offset, b.address, b.size, b.endian, e.block};
+      held_generation++;
       block.objects.push_back(b.object);
     }
     if (!all) {
@@ -451,11 +466,16 @@ void VertexArena::State::ProcessModels(const std::vector<ModelEvent>& events) {
 
 uint32_t VertexArena::HeldBuffer(uint32_t object, uint32_t address, uint32_t endian) const {
   const State& s = *state_;
-  auto it = s.held.find(object);
-  if (it == s.held.end()) {
+  State::HeldCached& c =
+      s.held_cache[(object * 0x9E3779B1u) >> (32 - State::kHeldCacheBits)];
+  if (c.object != object || c.generation != s.held_generation) {
+    auto it = s.held.find(object);
+    c = {object, s.held_generation, it == s.held.end() ? nullptr : &it->second};
+  }
+  if (!c.held) {
     return UINT32_MAX;
   }
-  const State::Held& h = it->second;
+  const State::Held& h = *c.held;
   if (address < h.address || address - h.address >= h.size || endian != h.endian) {
     return UINT32_MAX;
   }
@@ -556,28 +576,32 @@ void VertexArena::State::Copy(const void* data, uint32_t bytes, uint32_t arena_o
   if (!chunk) {
     return;
   }
-  std::memcpy(chunk->mapped + at, data, bytes);
+  // Swapped as it's copied: the staging memory is mapped for the GPU, where
+  // reading back (as a swap in place after the copy did) is uncached and
+  // slow (2026-11-29: ~6.6% of the render thread for ~60 KB a frame). A
+  // tail shorter than the unit is copied as it is, as before.
+  uint8_t* dst = chunk->mapped + at;
+  const uint8_t* src = static_cast<const uint8_t*>(data);
   if (endian == 1) {  // 8-in-16
-    uint8_t* p = chunk->mapped + at;
-    for (uint32_t i = 0; i + 1 < bytes; i += 2) {
-      std::swap(p[i], p[i + 1]);
+    uint32_t i = 0;
+    for (; i + 1 < bytes; i += 2) {
+      uint16_t v;
+      std::memcpy(&v, src + i, 2);
+      v = __builtin_bswap16(v);
+      std::memcpy(dst + i, &v, 2);
     }
-  } else if (endian == 2) {  // 8-in-32
-    uint8_t* p = chunk->mapped + at;
-    for (uint32_t i = 0; i + 3 < bytes; i += 4) {
+    std::memcpy(dst + i, src + i, bytes - i);
+  } else if (endian == 2 || endian == 3) {  // 8-in-32, 16-in-32
+    uint32_t i = 0;
+    for (; i + 3 < bytes; i += 4) {
       uint32_t v;
-      std::memcpy(&v, p + i, 4);
-      v = __builtin_bswap32(v);
-      std::memcpy(p + i, &v, 4);
+      std::memcpy(&v, src + i, 4);
+      v = endian == 2 ? __builtin_bswap32(v) : (v << 16 | v >> 16);
+      std::memcpy(dst + i, &v, 4);
     }
-  } else if (endian == 3) {  // 16-in-32
-    uint8_t* p = chunk->mapped + at;
-    for (uint32_t i = 0; i + 3 < bytes; i += 4) {
-      uint32_t v;
-      std::memcpy(&v, p + i, 4);
-      v = v << 16 | v >> 16;
-      std::memcpy(p + i, &v, 4);
-    }
+    std::memcpy(dst + i, src + i, bytes - i);
+  } else {
+    std::memcpy(dst, src, bytes);
   }
   BeginRecording();
   backend->UploadBuffer(chunk->object, object, {at, arena_offset, bytes});

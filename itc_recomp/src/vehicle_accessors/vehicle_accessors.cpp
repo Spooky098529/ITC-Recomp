@@ -1,4 +1,5 @@
 #include "vehicle_accessors/vehicle_accessors.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -13,6 +14,7 @@
 #include "schema/race_setup.h"
 #include "schema/race_states.h"
 #include "schema/scene_loaders.h"
+#include "schema/scene_models.h"
 #include "vehicle_accessors/vectors.h"
 
 #include <bit>
@@ -68,7 +70,7 @@ namespace vl = vector_library;
 vl::Vector Rotate(uint32_t m, const vl::Vector& v) {
   const Matrix matrix(m);
   auto muls = [](double a, double b) { return double(float(a * b)); };
-  auto madds = [](double a, double b, double c) { return double(float(std::fma(a, b, c))); };
+  auto madds = [](double a, double b, double c) { return double(float(base::Fma(a, b, c))); };
   const double x0 = madds(double(matrix.m10()), v.y, muls(double(matrix.m20()), v.z));
   const double y0 = madds(double(matrix.m01()), v.x, muls(double(matrix.m11()), v.y));
   const double z0 = madds(double(matrix.m02()), v.x, muls(double(matrix.m12()), v.y));
@@ -76,11 +78,48 @@ vl::Vector Rotate(uint32_t m, const vl::Vector& v) {
           float(madds(double(matrix.m22()), v.z, z0)), 0.0f};
 }
 
-// RigidBody::PointVelocity's value: +32 + +96 x (point - +16).
-vl::Vector PointVelocityCross(uint32_t body, uint32_t point) {
-  const Body b(body);
-  const vl::Vector d = vl::Sub(vl::LoadVector(point), vl::LoadVector(b.center_of_mass_address()));
-  return vl::Cross(vl::LoadVector(b.angular_velocity_address()), d);
+// A rigid body in host memory (RigidBody is dual): its struct, or nullptr
+// for one in guest memory. Its vector fields keep the guest's byte order.
+using BodyData = schema::RigidBodyData;
+
+// A vector field of a host body (16 bytes in the guest's order) as floats:
+// the bits LoadVector reads at its address.
+vl::Vector BytesVector(const uint8_t* p) {
+  return {std::bit_cast<float>(schema::host::LoadU32(p)),
+          std::bit_cast<float>(schema::host::LoadU32(p + 4)),
+          std::bit_cast<float>(schema::host::LoadU32(p + 8)),
+          std::bit_cast<float>(schema::host::LoadU32(p + 12))};
+}
+
+// The same stored, as StoreVector would at its address.
+void StoreBytesVector(uint8_t* p, const vl::Vector& v) {
+  schema::host::StoreU32(p, std::bit_cast<uint32_t>(v.x));
+  schema::host::StoreU32(p + 4, std::bit_cast<uint32_t>(v.y));
+  schema::host::StoreU32(p + 8, std::bit_cast<uint32_t>(v.z));
+  schema::host::StoreU32(p + 12, std::bit_cast<uint32_t>(v.w));
+}
+
+// Whether 16-byte vectors at `a` and `b` are the same or don't overlap.
+bool SameOrApart(uint32_t a, uint32_t b) {
+  return a == b || (a - b >= 16 && b - a >= 16);
+}
+
+// Vec3::Add's steps (out = a + b, w 1.0) on vectors held on the host.
+vl::Vector AddW1(const vl::Vector& a, const vl::Vector& b) {
+  vl::Vector sum = vl::Add(a, b);
+  sum.w = std::bit_cast<float>(G::one_bits());
+  return sum;
+}
+
+// RigidBody::PointVelocity's value: +32 + +96 x (point - +16); `d` the
+// body's host struct (b.direct()), or nullptr.
+vl::Vector PointVelocityCross(const Body& b, const BodyData* d, uint32_t point) {
+  if (d) {
+    const vl::Vector p = vl::LoadVector(point);
+    return vl::Cross(BytesVector(d->angular_velocity), vl::Sub(p, BytesVector(d->center_of_mass)));
+  }
+  const vl::Vector r = vl::Sub(vl::LoadVector(point), vl::LoadVector(b.center_of_mass_address()));
+  return vl::Cross(vl::LoadVector(b.angular_velocity_address()), r);
 }
 
 }  // namespace
@@ -268,10 +307,18 @@ float RigidBodyFloat48(uint32_t body) {
 
 void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point) {
   ITC_NATIVE_RUNNING("sub_820B68C0 RigidBody::PointVelocity");
-  const vl::Vector spin = PointVelocityCross(body, point);
-  // Vec3::Sum: out's w = 0.0, then Vec3::Add's steps.
+  const Body b(body);
+  const BodyData* d = b.direct();
+  const vl::Vector spin = PointVelocityCross(b, d, point);
+  // Vec3::Sum: out's w = 0.0, then Vec3::Add's steps. A host body's
+  // velocity read once, out written whole (its w ends 1.0 either way), when
+  // out is the velocity or apart from it.
+  if (d && SameOrApart(out, b.velocity_address())) {
+    vl::StoreVector(out, AddW1(BytesVector(d->velocity), spin));
+    return;
+  }
   schema::VectorLibVector(out).set_w_bits(G::zero_bits());
-  vl::AddValue(out, Body(body).velocity_address(), spin, false);
+  vl::AddValue(out, b.velocity_address(), spin, false);
 }
 
 void RigidBodySetFloat112(uint32_t body, double value) {
@@ -292,8 +339,15 @@ void RigidBodyAddTorque(uint32_t body, uint32_t vector) {
 namespace {
 
 // AddForceAt's and AddTorqueAt's torque: +128 += (point - +16) x force.
-void AddTorqueOf(uint32_t body, uint32_t force, uint32_t point) {
-  const Body b(body);
+// `data` the body's host struct (b.direct()), or nullptr.
+void AddTorqueOf(const Body& b, BodyData* data, uint32_t force, uint32_t point) {
+  if (data) {
+    const vl::Vector p = vl::LoadVector(point);
+    const vl::Vector r = vl::Sub(p, BytesVector(data->center_of_mass));
+    const vl::Vector torque = vl::Cross(r, vl::LoadVector(force));
+    StoreBytesVector(data->torque, AddW1(BytesVector(data->torque), torque));
+    return;
+  }
   const vl::Vector d = vl::Sub(vl::LoadVector(point), vl::LoadVector(b.center_of_mass_address()));
   const vl::Vector torque = vl::Cross(d, vl::LoadVector(force));
   vl::AddValue(b.torque_address(), b.torque_address(), torque, false);
@@ -303,13 +357,24 @@ void AddTorqueOf(uint32_t body, uint32_t force, uint32_t point) {
 
 void RigidBodyAddForceAt(uint32_t body, uint32_t force, uint32_t point) {
   ITC_NATIVE_RUNNING("sub_820B6968 RigidBody::AddForceAt");
-  AddTorqueOf(body, force, point);
-  vl::Vec3AddTo(Body(body).force_address(), force);
+  const Body b(body);
+  BodyData* d = b.direct();
+  AddTorqueOf(b, d, force, point);
+  // Vec3::AddTo on a host body's force: read once and written whole (its
+  // w ends 1.0 either way), the force read after the torque's store, when
+  // the force given is the body's or apart from it.
+  if (d && SameOrApart(force, b.force_address())) {
+    const vl::Vector f = vl::LoadVector(force);
+    StoreBytesVector(d->force, AddW1(BytesVector(d->force), f));
+    return;
+  }
+  vl::Vec3AddTo(b.force_address(), force);
 }
 
 void RigidBodyAddTorqueAt(uint32_t body, uint32_t force, uint32_t point) {
   ITC_NATIVE_RUNNING("sub_820B69D8 RigidBody::AddTorqueAt");
-  AddTorqueOf(body, force, point);
+  const Body b(body);
+  AddTorqueOf(b, b.direct(), force, point);
 }
 
 float VehicleWheelSlip(uint32_t vehicle, uint32_t wheel, double threshold) {
@@ -325,8 +390,11 @@ float VehicleWheelSlip(uint32_t vehicle, uint32_t wheel, double threshold) {
   const vl::Vector zero_rolled = {rolled, 0.0f, 0.0f, 0.0f};
   // The body's velocity at the wheel (RigidBody::PointVelocity).
   const Body body = v.body();
-  const vl::Vector velocity = vl::Add(vl::LoadVector(body.velocity_address()),
-                                      PointVelocityCross(body.address, record.mount_point_address()));
+  const BodyData* d = body.direct();
+  const vl::Vector body_velocity =
+      d ? BytesVector(d->velocity) : vl::LoadVector(body.velocity_address());
+  const vl::Vector velocity =
+      vl::Add(body_velocity, PointVelocityCross(body, d, record.mount_point_address()));
   const vl::Vector along = {vl::Dot(velocity, vl::LoadVector(record.forward_axis_address())), 0.0f,
                             vl::Dot(velocity, vl::LoadVector(record.side_axis_address())), 0.0f};
   const vl::Vector slip = vl::Sub(along, zero_rolled);
@@ -866,17 +934,51 @@ void ListInit(uint32_t list) {
   List(list).set_count(0);
 }
 
+namespace {
+
+// A list node that is a scene model (a host object, SceneModel): its
+// struct, read directly; nullptr for any other node (another type's, or
+// one in guest memory), read through ListNode as before. A scene model's
+// +8 (the list's next node) is its joined_vector_z member, +16 its state,
+// +32 its kind.
+schema::SceneModelData* SceneModelNode(uint32_t node) {
+  return static_cast<schema::SceneModelData*>(memory::HandleOwn(node, &schema::kSceneModelLayout));
+}
+
+uint32_t NodeNext(uint32_t node) {
+  if (const schema::SceneModelData* d = SceneModelNode(node)) {
+    return std::bit_cast<uint32_t>(d->joined_vector_z);
+  }
+  return ListNode(node).next().address;
+}
+
+uint32_t NodeState(uint32_t node) {
+  if (const schema::SceneModelData* d = SceneModelNode(node)) {
+    return d->state;
+  }
+  return ListNode(node).state();
+}
+
+uint32_t NodeKind(uint32_t node) {
+  if (const schema::SceneModelData* d = SceneModelNode(node)) {
+    return d->kind;
+  }
+  return ListNode(node).kind();
+}
+
+}  // namespace
+
 uint32_t ListAt(uint32_t list, uint32_t n) {
   ITC_NATIVE_RUNNING("sub_82593FC0 List::At");
-  const ListNode first = List(list).first();
+  const uint32_t first = List(list).first().address;
   uint32_t i = 0;
-  for (ListNode node = first; node; node = node.next()) {
+  for (uint32_t node = first; node != 0; node = NodeNext(node)) {
     if (int32_t(i) == int32_t(n)) {
-      return node.address;
+      return node;
     }
     i++;
   }
-  return first.address;
+  return first;
 }
 
 namespace {
@@ -885,9 +987,13 @@ namespace {
 int32_t Claim(uint32_t list) {
   const int32_t count = int32_t(List(list).count());
   for (int32_t i = 0; i < count; i++) {
-    const ListNode object(ListAt(list, uint32_t(i)));
-    if (object.state() == 0) {
-      object.set_state(3);
+    const uint32_t object = ListAt(list, uint32_t(i));
+    if (NodeState(object) == 0) {
+      if (schema::SceneModelData* d = SceneModelNode(object)) {
+        d->state = 3;
+      } else {
+        ListNode(object).set_state(3);
+      }
       return i;
     }
   }
@@ -895,7 +1001,7 @@ int32_t Claim(uint32_t list) {
 }
 
 uint32_t GetInUse(uint32_t list, uint32_t index) {
-  if (int32_t(ListNode(ListAt(list, index)).state()) != 3) {
+  if (int32_t(NodeState(ListAt(list, index))) != 3) {
     return 0;
   }
   return ListAt(list, index);
@@ -927,14 +1033,21 @@ uint32_t ScenePoolsFindModel(uint32_t scene, uint32_t kind, uint32_t n) {
   ITC_NATIVE_RUNNING("sub_820C5D70 ScenePools::FindModel");
   const schema::CarScene car_scene(scene);
   const int32_t count = int32_t(car_scene.scene_models_count());
+  // ListAt(list, i) for each i in one walk (nothing here writes the list):
+  // the i-th node, or the first once i is past the list's end.
+  const uint32_t first = List(car_scene.scene_models_first_address()).first().address;
+  uint32_t node = first;
   int32_t found = 0;
   for (int32_t i = 0; i < count; i++) {
-    const ListNode object(ListAt(car_scene.scene_models_first_address(), uint32_t(i)));
-    if (int32_t(object.state()) != 3 || object.kind() != kind) {
+    const uint32_t object = node != 0 ? node : first;
+    if (node != 0) {
+      node = NodeNext(node);
+    }
+    if (int32_t(NodeState(object)) != 3 || NodeKind(object) != kind) {
       continue;
     }
     if (found == int32_t(n)) {
-      return object.address;
+      return object;
     }
     found++;
   }

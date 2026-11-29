@@ -1,5 +1,6 @@
 #include "memory/host_copy.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
 #include "memory/handles.h"
@@ -7,9 +8,26 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 namespace memory {
 namespace {
@@ -122,9 +140,64 @@ void OverlayWindow(const Layout& layout, uint32_t offset, uint32_t width, uint32
   }
 }
 
+// The field an access is exactly (its offset and width, no neighbor
+// overlapping it), or none. Its bytes in the host's order are its value, so
+// reading or writing it is a host load or store of that width, without the
+// overlay's copy and swaps (twice for a store): a fifth of an Athlon II's
+// main thread (itc-compat, 2026-11-29), first only there, in every build
+// since.
+// Per layout, built once: each offset's exact field's width (0: none). A
+// binary search over a big type's layout on every access cost as much as the
+// overlay it saved (SceneModel's matrix, read float by float).
+struct ExactTable {
+  std::vector<uint8_t> widths;
+};
+const ExactTable& BuildExactTable(const Layout& layout) {
+  static std::mutex mutex;
+  static std::unordered_map<const Layout*, std::unique_ptr<ExactTable>> tables;
+  std::lock_guard lock(mutex);
+  std::unique_ptr<ExactTable>& table = tables[&layout];
+  if (!table) {
+    table = std::make_unique<ExactTable>();
+    uint32_t end = 0;
+    for (uint32_t i = 0; i < layout.count; i++) {
+      end = std::max(end, layout.fields[i].offset + layout.fields[i].width);
+    }
+    table->widths.assign(end, 0);
+    for (uint32_t i = 0; i < layout.count; i++) {
+      const LayoutField& f = layout.fields[i];
+      const bool overlapped =
+          (i > 0 && layout.fields[i - 1].offset + layout.fields[i - 1].width > f.offset) ||
+          (i + 1 < layout.count && layout.fields[i + 1].offset < f.offset + f.width);
+      if (!overlapped && f.width <= 8) {
+        table->widths[f.offset] = uint8_t(f.width);
+      }
+    }
+  }
+  return *table;
+}
+bool ExactField(const Layout& layout, uint32_t offset, uint32_t width) {
+  // A few layouts a thread, remembered without the lock.
+  struct Cached {
+    const Layout* layout = nullptr;
+    const ExactTable* table = nullptr;
+  };
+  thread_local Cached cache[16];
+  Cached& c = cache[(reinterpret_cast<uintptr_t>(&layout) >> 4) & 15];
+  if (c.layout != &layout) {
+    c = {&layout, &BuildExactTable(layout)};
+  }
+  return offset < c.table->widths.size() && c.table->widths[offset] == width;
+}
+
 }  // namespace
 
 uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width) {
+  if (layout.fields && width <= 8 && ExactField(layout, offset, width)) {
+    uint64_t v = 0;
+    std::memcpy(&v, object + offset, width);  // the host's order: little-endian
+    return v;
+  }
   uint32_t lo, hi;
   OverlayWindow(layout, offset, width, &lo, &hi);
   uint8_t scratch[64];
@@ -142,6 +215,10 @@ uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offse
 
 void StoreOverlay(uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width,
                   uint64_t value) {
+  if (layout.fields && width <= 8 && ExactField(layout, offset, width)) {
+    std::memcpy(object + offset, &value, width);
+    return;
+  }
   uint32_t lo, hi;
   OverlayWindow(layout, offset, width, &lo, &hi);
   uint8_t scratch[64];
@@ -193,15 +270,109 @@ void NoteRaw(const HandleInfo& info, uint32_t width) {
   }
 }
 
+// --log_raw_accesses: each raw site's accesses counted (type, offset, width,
+// and the calling code: the return address of RawHandleLoad or Store, inside
+// the function whose inlined guest:: load or store made the access), the
+// busiest logged every 10 s with the calling code as an offset from the
+// executable's base, for the link map (the main thread's raw accesses were a
+// fifth of an Athlon II's, 2026-11-29: which code makes them).
+ITC_FLAG_BOOL(log_raw_accesses, false, "ITC",
+              "Count raw accesses to host objects by type and offset, and log the busiest "
+              "every 10 s (a diagnostic)");
+
+uintptr_t ModuleBase() {
+#if defined(_WIN32)
+  return reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+#else
+  Dl_info dl{};
+  dladdr(reinterpret_cast<const void*>(&ModuleBase), &dl);
+  return reinterpret_cast<uintptr_t>(dl.dli_fbase);
+#endif
+}
+
+void CountRaw(const HandleInfo& info, uint32_t width, bool store, uintptr_t caller) {
+  struct Site {
+    const char* type;
+    uint32_t offset, width;
+    bool store;
+    uintptr_t caller;
+    bool operator==(const Site&) const = default;
+  };
+  struct SiteHash {
+    size_t operator()(const Site& s) const {
+      return std::hash<const void*>()(s.type) ^ (size_t(s.offset) << 8) ^ s.width ^ (s.store << 7) ^
+             std::hash<uintptr_t>()(s.caller);
+    }
+  };
+  static std::mutex mutex;
+  static std::unordered_map<Site, uint64_t, SiteHash> counts;
+  static auto last = std::chrono::steady_clock::now();
+  std::lock_guard lock(mutex);
+  counts[{info.type ? info.type : "?", info.offset, width, store, caller}]++;
+  const auto now = std::chrono::steady_clock::now();
+  if (now - last < std::chrono::seconds(10)) {
+    return;
+  }
+  last = now;
+  std::vector<std::pair<uint64_t, Site>> sorted;
+  uint64_t total = 0;
+  for (const auto& [site, n] : counts) {
+    sorted.push_back({n, site});
+    total += n;
+  }
+  std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  static const uintptr_t base = ModuleBase();
+  std::string line;
+  for (size_t i = 0; i < sorted.size() && i < 15; i++) {
+    const Site& s = sorted[i].second;
+    line += std::format(" | {} {} +{} ({} bytes) from +{:X}: {}", s.store ? "store" : "load",
+                        s.type, s.offset, s.width, s.caller - base, sorted[i].first);
+  }
+  ITC_LOG_INFO("raw accesses in 10 s: {} at {} sites (calling code from the base {:X}){}", total,
+               counts.size(), base, line);
+  // The same summed by calling code (one function's loop over many fields);
+  // a helper's callers (width 0, ITC_NOTE_HOST_HELPER) on their own.
+  std::unordered_map<uintptr_t, uint64_t> by_caller, by_helper_caller;
+  for (const auto& [site, n] : counts) {
+    (site.width ? by_caller : by_helper_caller)[site.caller] += n;
+  }
+  std::vector<std::pair<uint64_t, uintptr_t>> callers;
+  for (const auto& [caller, n] : by_caller) {
+    callers.push_back({n, caller});
+  }
+  std::sort(callers.begin(), callers.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  line.clear();
+  for (size_t i = 0; i < callers.size() && i < 40; i++) {
+    line += std::format(" | +{:X}: {}", callers[i].second - base, callers[i].first);
+  }
+  ITC_LOG_INFO("raw accesses in 10 s by calling code: {} callers{}", callers.size(), line);
+  callers.clear();
+  for (const auto& [caller, n] : by_helper_caller) {
+    callers.push_back({n, caller});
+  }
+  std::sort(callers.begin(), callers.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  line.clear();
+  for (size_t i = 0; i < callers.size() && i < 60; i++) {
+    line += std::format(" | +{:X}: {}", callers[i].second - base, callers[i].first);
+  }
+  ITC_LOG_INFO("helper calls on host objects in 10 s by calling code: {} callers{}", callers.size(),
+               line);
+  counts.clear();
+}
+
 // The element (an array's, or the object) holding the access, with
 // info->offset made the offset into it.
-uint8_t* RawObject(uint32_t address, uint32_t width, HandleInfo* info, bool note = true) {
+uint8_t* RawObject(uint32_t address, uint32_t width, HandleInfo* info, bool note = true,
+                   bool store = false, uintptr_t caller = 0) {
   if (!DescribeHandle(address, info) || uint64_t(info->offset) + width > info->size) {
     ITC_LOG_ERROR("handles: a raw {}-byte access at {:08X}, no live object there", width, address);
     std::abort();
   }
   if (note) {
     NoteRaw(*info, width);
+    if (ITC_FLAG(log_raw_accesses)) [[unlikely]] {
+      CountRaw(*info, width, store, caller);
+    }
   }
   const uint32_t inside = info->offset % info->element;
   uint8_t* element = static_cast<uint8_t*>(info->object) + (info->offset - inside);
@@ -211,6 +382,19 @@ uint8_t* RawObject(uint32_t address, uint32_t width, HandleInfo* info, bool note
 
 const Layout kNoLayout = {nullptr, 0};
 }  // namespace
+
+bool RawAccessLogging() {
+  return ITC_FLAG(log_raw_accesses);
+}
+
+void NoteHelperCaller(uint32_t address, bool store, uintptr_t caller) {
+  // Blobs (stacks among them) are read in place, without the overlay: only
+  // typed host objects count.
+  HandleInfo info;
+  if (!BlobPointer(address) && DescribeHandle(address, &info) && !IsBlobLayout(info.layout)) {
+    CountRaw(info, 0, store, caller);
+  }
+}
 
 uint64_t RawHandleLoad(uint32_t address, uint32_t width) {
   // A blob: its bytes in the guest's order, read as guest memory would be.
@@ -223,7 +407,8 @@ uint64_t RawHandleLoad(uint32_t address, uint32_t width) {
     return v;
   }
   HandleInfo info;
-  const uint8_t* object = RawObject(address, width, &info);
+  const uint8_t* object =
+      RawObject(address, width, &info, true, false, reinterpret_cast<uintptr_t>(__builtin_return_address(0)));
   return LoadOverlay(object, info.layout ? *info.layout : kNoLayout, info.offset, width);
 }
 
@@ -236,7 +421,8 @@ void RawHandleStore(uint32_t address, uint32_t width, uint64_t value) {
     return;
   }
   HandleInfo info;
-  uint8_t* object = RawObject(address, width, &info);
+  uint8_t* object =
+      RawObject(address, width, &info, true, true, reinterpret_cast<uintptr_t>(__builtin_return_address(0)));
   StoreOverlay(object, info.layout ? *info.layout : kNoLayout, info.offset, width, value);
 }
 
@@ -250,6 +436,103 @@ void OwnerStore(uint32_t address, uint32_t width, uint64_t value) {
   HandleInfo info;
   uint8_t* object = RawObject(address, width, &info, false);
   StoreOverlay(object, info.layout ? *info.layout : kNoLayout, info.offset, width, value);
+}
+
+namespace {
+// A word range's object (or array element) and the range's offset in it, or
+// nullptr when the range leaves it; the access noted and counted once.
+uint8_t* RangeObject(uint32_t address, uint32_t size, HandleInfo* info, bool store,
+                     uintptr_t caller) {
+  if (!DescribeHandle(address, info) || uint64_t(info->offset) + size > info->size) {
+    return nullptr;
+  }
+  const uint32_t inside = info->offset % info->element;
+  if (inside + size > info->element) {
+    return nullptr;  // across two array elements: word by word
+  }
+  NoteRaw(*info, 4);
+  if (ITC_FLAG(log_raw_accesses)) [[unlikely]] {
+    CountRaw(*info, size, store, caller);
+  }
+  uint8_t* element = static_cast<uint8_t*>(info->object) + (info->offset - inside);
+  info->offset = inside;
+  return element;
+}
+constexpr uint32_t kRangeScratch = 256;
+}  // namespace
+
+bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out) {
+  const uint32_t size = 4 * count;
+  uint32_t left = 0;
+  if (const uint8_t* p = BlobPointer(address, &left)) {
+    if (left < size) {
+      return false;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      out[i] = __builtin_bswap32(v);
+    }
+    return true;
+  }
+  HandleInfo info;
+  const uint8_t* object =
+      RangeObject(address, size, &info, false, reinterpret_cast<uintptr_t>(__builtin_return_address(0)));
+  if (!object) {
+    return false;
+  }
+  const Layout& layout = info.layout ? *info.layout : kNoLayout;
+  uint32_t lo, hi;
+  OverlayWindow(layout, info.offset, size, &lo, &hi);
+  uint8_t scratch[kRangeScratch];
+  if (hi - lo > sizeof(scratch)) {
+    return false;
+  }
+  std::memcpy(scratch, object + lo, hi - lo);
+  SwapFieldsOne(scratch, &layout, lo, hi - lo, "overlay");
+  for (uint32_t i = 0; i < count; i++) {
+    uint32_t v;
+    std::memcpy(&v, scratch + (info.offset - lo) + 4 * i, 4);
+    out[i] = __builtin_bswap32(v);
+  }
+  return true;
+}
+
+bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words) {
+  const uint32_t size = 4 * count;
+  uint32_t left = 0;
+  if (uint8_t* p = BlobPointer(address, &left)) {
+    if (left < size) {
+      return false;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+      const uint32_t v = __builtin_bswap32(words[i]);
+      std::memcpy(p + 4 * i, &v, 4);
+    }
+    return true;
+  }
+  HandleInfo info;
+  uint8_t* object =
+      RangeObject(address, size, &info, true, reinterpret_cast<uintptr_t>(__builtin_return_address(0)));
+  if (!object) {
+    return false;
+  }
+  const Layout& layout = info.layout ? *info.layout : kNoLayout;
+  uint32_t lo, hi;
+  OverlayWindow(layout, info.offset, size, &lo, &hi);
+  uint8_t scratch[kRangeScratch];
+  if (hi - lo > sizeof(scratch)) {
+    return false;
+  }
+  std::memcpy(scratch, object + lo, hi - lo);
+  SwapFieldsOne(scratch, &layout, lo, hi - lo, "overlay");
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t v = __builtin_bswap32(words[i]);
+    std::memcpy(scratch + (info.offset - lo) + 4 * i, &v, 4);
+  }
+  SwapFieldsOne(scratch, &layout, lo, hi - lo, "overlay");
+  std::memcpy(object + lo, scratch, hi - lo);
+  return true;
 }
 
 bool CopyWithHandles(uint32_t destination, uint32_t source, uint32_t size) {

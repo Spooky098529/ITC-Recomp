@@ -1,4 +1,5 @@
 #include "vehicle_accessors/vectors.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -37,13 +38,20 @@ double Fdivs(double a, double b) {
   return double(float(a / b));
 }
 double Fmadds(double a, double b, double c) {
-  return double(float(std::fma(a, b, c)));
+  return double(float(base::Fma(a, b, c)));
 }
 double Fmsubs(double a, double b, double c) {
-  return double(float(std::fma(a, b, -c)));
+  return double(float(base::Fma(a, b, -c)));
 }
 double Fsqrts(double a) {
   return double(float(std::sqrt(a)));
+}
+
+// Whether two 16-byte vectors at `a` and `b` are the same or apart (no
+// word of one inside the other): reading one whole before writing the
+// other then gives what the original's interleaved loads and stores give.
+bool SameOrApart(uint32_t a, uint32_t b) {
+  return a == b || (a - b >= 16 && b - a >= 16);
 }
 
 // Vec3::Add's and Vec3::Sub's steps (the same loads and stores; `subtract`
@@ -148,7 +156,15 @@ void Transform(uint32_t out, uint32_t m, uint32_t v, bool translate) {
 }
 
 // A guest vector as the translated code holds it (word 0 in the top lane).
+// A vector in a host object (the wheels' axes, the bodies' vectors) read
+// with one lookup (guest::LoadWords): the same four words.
 simde__m128 VectorAt(uint32_t address) {
+  if (memory::IsHandle(address)) [[unlikely]] {
+    uint32_t w[4];
+    guest::LoadWords(address, 4, w);
+    return simde_mm_castsi128_ps(simde_mm_set_epi32(int32_t(w[0]), int32_t(w[1]),
+                                                    int32_t(w[2]), int32_t(w[3])));
+  }
   const V v(address);
   return simde_mm_castsi128_ps(simde_mm_set_epi32(int32_t(v.x_bits()), int32_t(v.y_bits()),
                                                   int32_t(v.z_bits()), int32_t(v.w_bits())));
@@ -207,6 +223,15 @@ void Vec4ScaleTo(uint32_t out, uint32_t v, double s) {
 
 void Vec4Copy(uint32_t out, uint32_t v) {
   ITC_NATIVE_RUNNING("sub_822940E0 Vec4::Copy");
+  // A vector in a host object read (or written) with one lookup
+  // (guest::LoadWords, StoreWords): the same bits, when the two vectors are
+  // the same or don't overlap (word by word otherwise, as the original).
+  if ((memory::IsHandle(v) || memory::IsHandle(out)) && SameOrApart(out, v)) [[unlikely]] {
+    uint32_t w[4];
+    guest::LoadWords(v, 4, w);
+    guest::StoreWords(out, 4, w);
+    return;
+  }
   const V vv(v);
   const V vo(out);
   vo.set_x_bits(vv.x_bits());
@@ -248,7 +273,8 @@ void Vec3CrossW1(uint32_t out, uint32_t a, uint32_t b) {
 float Vec3Dot(uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_82294170 Vec3::Dot");
   simde__m128 va = VectorAt(a);
-  simde__m128 vb = VectorAt(b);
+  // Vec3::Length's Dot(v, v): the same vector read once.
+  simde__m128 vb = b == a ? va : VectorAt(b);
   const uint32_t csr = Fpscr::getcsr();
   Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
   // The barriers keep dpps between the two control word writes (the
@@ -435,12 +461,27 @@ float Vec3DotOf(uint32_t a, uint32_t b) {
 }
 
 Vector LoadVector(uint32_t address) {
+  ITC_NOTE_HOST_HELPER(address, false);
+  // A vector in a host object read with one lookup (guest::LoadWords).
+  if (memory::IsHandle(address)) [[unlikely]] {
+    uint32_t w[4];
+    guest::LoadWords(address, 4, w);
+    return {std::bit_cast<float>(w[0]), std::bit_cast<float>(w[1]), std::bit_cast<float>(w[2]),
+            std::bit_cast<float>(w[3])};
+  }
   const V v(address);
   return {std::bit_cast<float>(v.x_bits()), std::bit_cast<float>(v.y_bits()),
           std::bit_cast<float>(v.z_bits()), std::bit_cast<float>(v.w_bits())};
 }
 
 void StoreVector(uint32_t address, const Vector& v) {
+  ITC_NOTE_HOST_HELPER(address, true);
+  if (memory::IsHandle(address)) [[unlikely]] {
+    const uint32_t w[4] = {std::bit_cast<uint32_t>(v.x), std::bit_cast<uint32_t>(v.y),
+                           std::bit_cast<uint32_t>(v.z), std::bit_cast<uint32_t>(v.w)};
+    guest::StoreWords(address, 4, w);
+    return;
+  }
   const V to(address);
   to.set_x_bits(std::bit_cast<uint32_t>(v.x));
   to.set_y_bits(std::bit_cast<uint32_t>(v.y));
@@ -485,6 +526,22 @@ float Dot(const Vector& a, const Vector& b) {
 }
 
 void AddValue(uint32_t out, uint32_t a, const Vector& b, bool subtract) {
+  // a (or out) in a host object: a's x, y, z read and out's four words
+  // written with one lookup each (guest::LoadWords, StoreWords), the same
+  // arithmetic, when out and a are the same or don't overlap (a's words
+  // then read the same before or after out's stores).
+  if ((memory::IsHandle(a) || memory::IsHandle(out)) && SameOrApart(out, a)) [[unlikely]] {
+    auto op = [subtract](double x, double y) { return subtract ? Fsubs(x, y) : Fadds(x, y); };
+    uint32_t w[3];
+    guest::LoadWords(a, 3, w);
+    const double x = op(double(std::bit_cast<float>(w[0])), double(b.x));
+    const double y = op(double(std::bit_cast<float>(w[1])), double(b.y));
+    const double z = op(double(std::bit_cast<float>(w[2])), double(b.z));
+    const uint32_t words[4] = {std::bit_cast<uint32_t>(float(x)), std::bit_cast<uint32_t>(float(y)),
+                               std::bit_cast<uint32_t>(float(z)), G::one_bits()};
+    guest::StoreWords(out, 4, words);
+    return;
+  }
   const float parts[3] = {b.x, b.y, b.z};
   AddOrSubSteps(out, a, [&parts](uint32_t i) { return double(parts[i]); }, subtract);
 }

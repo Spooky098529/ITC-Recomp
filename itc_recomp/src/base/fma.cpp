@@ -1,0 +1,84 @@
+#include "base/fmadds.h"
+
+#include "base/fma_emulated.h"
+
+#include <cstdint>
+#include <immintrin.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#else
+#include <cpuid.h>
+#endif
+
+namespace base {
+namespace {
+
+// The FMA instruction is usable: the CPU has it (CPUID 1, ECX bit 12) and
+// the OS saves the AVX state it runs in (OSXSAVE, AVX, XCR0's SSE and AVX
+// bits).
+bool HasFma() {
+  uint32_t ecx;
+#if defined(_MSC_VER)
+  int info[4];
+  __cpuid(info, 1);
+  ecx = uint32_t(info[2]);
+#else
+  uint32_t eax, ebx, edx;
+  if (!__get_cpuid(1, &eax, &ebx, &ecx, &edx)) {
+    return false;
+  }
+#endif
+  constexpr uint32_t kFma = 1u << 12, kOsxsave = 1u << 27, kAvx = 1u << 28;
+  if ((ecx & (kFma | kOsxsave | kAvx)) != (kFma | kOsxsave | kAvx)) {
+    return false;
+  }
+  uint32_t lo, hi;
+  __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
+  return (lo & 6) == 6;
+}
+
+const bool g_has_fma = HasFma();
+
+__attribute__((target("fma"))) double Hardware(double a, double b, double c) {
+  return _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)));
+}
+
+}  // namespace
+
+double Fma(double a, double b, double c) {
+#pragma clang fp contract(off)
+  // Rounding to nearest (MXCSR bits 13-14 clear), and each operand zero or
+  // in the emulation's range: no denormal anywhere, so flushing changes
+  // nothing and both ways give std::fma's double.
+  if ((_mm_getcsr() & 0x6000) == 0) [[likely]] {
+    if (a == 0.0 || b == 0.0) {
+      return a * b + c;  // the product exact (a signed zero)
+    }
+    if (fma_detail::InRange(a) && fma_detail::InRange(b)) [[likely]] {
+      if (c == 0.0) {
+        return a * b;  // a nonzero product's rounding, ± 0 added
+      }
+      if (fma_detail::InRange(c)) [[likely]] {
+        return g_has_fma ? Hardware(a, b, c) : fma_detail::Emulated(a, b, c);
+      }
+    }
+  }
+  return std::fma(a, b, c);
+}
+
+float Fma(float a, float b, float c) {
+#pragma clang fp contract(off)
+  if ((_mm_getcsr() & 0x6000) == 0) [[likely]] {
+    if (std::isfinite(a) && std::isfinite(b) && std::isfinite(c)) [[likely]] {
+      const double s = fma_detail::FloatSumToOdd(a, b, c);
+      // A normal float's range (or zero): no denormal result to flush or
+      // round in a smaller precision, no overflow.
+      if (s == 0.0 || (std::fabs(s) >= 0x1p-126 && std::fabs(s) < 0x1p127)) [[likely]] {
+        return float(s);
+      }
+    }
+  }
+  return std::fma(a, b, c);
+}
+
+}  // namespace base

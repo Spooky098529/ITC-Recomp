@@ -17,6 +17,8 @@
 
 #if defined(__SSSE3__)
 #include <tmmintrin.h>
+#elif defined(__SSE2__)
+#include <emmintrin.h>
 #endif
 
 // Our register view (lifted/regs.h), declared here for the steps' and
@@ -33,7 +35,26 @@ uint64_t RawHandleLoad(uint32_t address, uint32_t width);
 void RawHandleStore(uint32_t address, uint32_t width, uint64_t value);
 // The same without the log line (memory/host_copy.h).
 uint64_t OwnerLoad(uint32_t address, uint32_t width);
+// `count` words at a handle's value (a host object's or a blob's), each as
+// RawHandleLoad would give it, the handle looked up and the range put in the
+// guest's order once (guest::LoadWords); false, nothing done, when the range
+// isn't inside one object (or array element) or is too big to take at once.
+bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out);
+bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words);
+// --log_raw_accesses: whether it's on, and a helper taking an address (a
+// vector or matrix helper) handed a host object, counted by the helper's
+// caller (ITC_NOTE_HOST_HELPER): the code to make typed.
+bool RawAccessLogging();
+void NoteHelperCaller(uint32_t address, bool store, uintptr_t caller);
 }  // namespace memory
+
+#define ITC_NOTE_HOST_HELPER(address, store)                                         \
+  do {                                                                               \
+    if (memory::IsHandle(address) && memory::RawAccessLogging()) [[unlikely]] {      \
+      memory::NoteHelperCaller(address, store,                                       \
+                               reinterpret_cast<uintptr_t>(__builtin_return_address(0))); \
+    }                                                                                \
+  } while (0)
 
 namespace memory {
 // The calling thread's own stack (E5 step 6): a blob (memory/handles.h), so
@@ -96,6 +117,18 @@ inline uint8_t* StackBytes(uint32_t address, uint32_t width) {
   }
   return nullptr;
 }
+
+// The host bytes of `width` bytes at a handle's value in a blob (every
+// thread's stack is one), kept in the guest's order, or nullptr (a typed host
+// object's handle: RawHandleLoad and Store). Through the blob table alone:
+// the calling thread's stack span (StackBytes) costs a thread-local read,
+// several dependent loads on Windows, before every access. Left to the
+// compiler, which calls it out of line from the loads and stores: forced
+// inline into every one, itc-compat.exe's main thread took ~5% more cycles
+// (2026-11-29, three profiles each; the code grew).
+inline uint8_t* HandleBytes(uint32_t address, uint32_t width) {
+  return BlobBytes(address, width);
+}
 }  // namespace memory
 
 namespace guest {
@@ -126,6 +159,43 @@ inline uint8_t* Pointer(uint32_t address) {
   return memory::BlockPointer(address);
 }
 
+// The host bytes of [address, address + size) when the whole range lies in
+// one plain block of host memory in the guest's byte order (the heap, the
+// image, the physical memory, a blob or the calling thread's stack), else
+// nullptr (a typed host object's handle among them): host
+// code writing (or reading) a guest-shaped object there translates its
+// address once and reaches the bytes directly, in the guest's order (big
+// endian), rather than word by word through Load* and Store*.
+// The heap and the physical memory checked inline (the commonest by far on
+// the main and render threads), the rest out of line (memory/mapping.cpp):
+// whole, the compiler kept it out of line everywhere (565 bytes), ~2% of
+// each busy thread (2026-11-29).
+uint8_t* PlainRangeOther(uint32_t address, uint32_t size);
+inline uint8_t* PlainRange(uint32_t address, uint32_t size) {
+  const uint32_t heap = address - memory::kHeapStart;
+  if (heap < memory::kHeapBytes && memory::kHeapBytes - heap >= size) [[likely]] {
+    return memory::g_heap + heap;
+  }
+  // The physical memory (data the GPU reads): its windows (0xA0000000,
+  // 0xC0000000, 0xE0000000; 0x7F000000 out of line) each map contiguously,
+  // so a range whose first and last bytes are in one window.
+  if (address >= 0xA0000000u && size != 0) {
+    const uint32_t last = address + (size - 1);
+    auto window = [](uint32_t a) { return (a >= 0xC0000000u) + (a >= 0xE0000000u); };
+    if (last >= address && window(last) == window(address)) {
+      return memory::PhysicalPointer(address);
+    }
+    return nullptr;
+  }
+  return PlainRangeOther(address, size);
+}
+
+// A word stored at a host pointer in the guest's order.
+inline void StoreU32At(uint8_t* p, uint32_t value) {
+  const uint32_t v = __builtin_bswap32(value);
+  std::memcpy(p, &v, 4);
+}
+
 inline uint8_t LoadU8(uint32_t address) {
   if (memory::IsPhysical(address)) [[unlikely]] {
     uint8_t v;
@@ -133,7 +203,7 @@ inline uint8_t LoadU8(uint32_t address) {
     return v;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 1)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 1)) {
       uint8_t v;
       std::memcpy(&v, p, 1);
       return v;
@@ -150,7 +220,7 @@ inline void StoreU8(uint32_t address, uint8_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 1)) {
+    if (uint8_t* p = memory::HandleBytes(address, 1)) {
       const uint8_t v = value;
       std::memcpy(p, &v, 1);
       return;
@@ -168,7 +238,7 @@ inline uint16_t LoadU16(uint32_t address) {
     return __builtin_bswap16(v);
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 2)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 2)) {
       uint16_t v;
       std::memcpy(&v, p, 2);
       return __builtin_bswap16(v);
@@ -185,7 +255,7 @@ inline void StoreU16(uint32_t address, uint16_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 2)) {
+    if (uint8_t* p = memory::HandleBytes(address, 2)) {
       const uint16_t v = __builtin_bswap16(value);
       std::memcpy(p, &v, 2);
       return;
@@ -203,7 +273,7 @@ inline uint32_t LoadU32(uint32_t address) {
     return __builtin_bswap32(v);
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 4)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 4)) {
       uint32_t v;
       std::memcpy(&v, p, 4);
       return __builtin_bswap32(v);
@@ -220,7 +290,7 @@ inline void StoreU32(uint32_t address, uint32_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 4)) {
+    if (uint8_t* p = memory::HandleBytes(address, 4)) {
       const uint32_t v = __builtin_bswap32(value);
       std::memcpy(p, &v, 4);
       return;
@@ -238,7 +308,7 @@ inline uint64_t LoadU64(uint32_t address) {
     return __builtin_bswap64(v);
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (const uint8_t* p = memory::StackBytes(address, 8)) {
+    if (const uint8_t* p = memory::HandleBytes(address, 8)) {
       uint64_t v;
       std::memcpy(&v, p, 8);
       return __builtin_bswap64(v);
@@ -255,7 +325,7 @@ inline void StoreU64(uint32_t address, uint64_t value) {
     return;
   }
   if (memory::IsHandle(address)) [[unlikely]] {
-    if (uint8_t* p = memory::StackBytes(address, 8)) {
+    if (uint8_t* p = memory::HandleBytes(address, 8)) {
       const uint64_t v = __builtin_bswap64(value);
       std::memcpy(p, &v, 8);
       return;
@@ -274,13 +344,21 @@ inline __m128i SwapVector(__m128i v) {
   const __m128i kReverse = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
   return _mm_shuffle_epi8(v, kReverse);
 }
+#elif defined(__SSE2__)
+// SSE2 alone (Windows' build for CPUs without SSSE3, itc-compat): each
+// 16-bit half's bytes exchanged, then each word's halves.
+inline __m128i SwapVector(__m128i v) {
+  v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+  v = _mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
+  return _mm_shufflehi_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
+}
 #endif
 
 // Byte-swaps count words from in (host memory, contiguous) into out (four
 // at a time, then the rest one by one): the words already swapped.
 inline uint32_t SwapWords(const uint8_t* in, uint8_t* out, uint32_t count) {
   uint32_t i = 0;
-#if defined(__SSSE3__)
+#if defined(__SSE2__)
   for (; i + 4 <= count; i += 4) {
     __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + 4 * size_t(i)));
     _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * size_t(i)), SwapVector(v));
@@ -294,7 +372,7 @@ inline uint32_t SwapWords(const uint8_t* in, uint8_t* out, uint32_t count) {
 inline bool SwapU32s(const uint8_t* in, uint32_t* out, uint32_t count) {
   uint32_t differ = 0;
   uint32_t i = 0;
-#if defined(__SSSE3__)
+#if defined(__SSE2__)
   __m128i differ_vector = _mm_setzero_si128();
   for (; i + 4 <= count; i += 4) {
     __m128i v = SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(in + 4 * size_t(i))));
@@ -404,6 +482,48 @@ inline float LoadFloat(uint32_t address) {
 
 inline void StoreFloat(uint32_t address, float value) {
   guest::StoreU32(address, std::bit_cast<uint32_t>(value));
+}
+
+// `count` consecutive words from `address`, each as LoadU32 gives it (and
+// StoreWords: each stored as StoreU32 would), in order. A range in plain
+// memory is translated once, and one in a host object looked up and swapped
+// once, instead of word by word (2026-11-29:
+// vectors and matrices read float by float through their handles were most
+// of an Athlon II's raw accesses).
+inline void LoadWords(uint32_t address, uint32_t count, uint32_t* out) {
+  // Plain memory (the heap, the image, the physical memory, a blob or the
+  // stack): translated once, the words byte-swapped straight out of it.
+  if (const uint8_t* p = PlainRange(address, 4 * count)) [[likely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      out[i] = __builtin_bswap32(v);
+    }
+    return;
+  }
+  if (memory::IsHandle(address) && !memory::StackBytes(address, 4 * count) &&
+      memory::LoadHandleWords(address, count, out)) [[unlikely]] {
+    return;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    out[i] = guest::LoadU32(address + 4 * i);
+  }
+}
+
+inline void StoreWords(uint32_t address, uint32_t count, const uint32_t* words) {
+  if (uint8_t* p = PlainRange(address, 4 * count)) [[likely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      StoreU32At(p + 4 * i, words[i]);
+    }
+    return;
+  }
+  if (memory::IsHandle(address) && !memory::StackBytes(address, 4 * count) &&
+      memory::StoreHandleWords(address, count, words)) [[unlikely]] {
+    return;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    guest::StoreU32(address + 4 * i, words[i]);
+  }
 }
 
 // An object's vtable word (its +0) for a virtual call (docs/loops/e5-loop.md,

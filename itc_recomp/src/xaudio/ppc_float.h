@@ -9,6 +9,7 @@
 #include "guest.h"
 
 #include "base/float_mode.h"
+#include "base/fmadds.h"
 #include "lifted/vector_helpers.h"
 #include <simde/x86/sse4.1.h>
 
@@ -48,9 +49,30 @@ class ScalarMode {
 
 // fmuls, fadds and fsubs: the double result rounded to a float.
 inline double Round(double value) { return double(float(value)); }
-// fmadds: a x b + c, rounded once to a float.
-inline double Fma(double a, double b, double c) { return double(float(std::fma(a, b, c))); }
+// fmadds: a x b + c, rounded to a double and then to a float (base/fmadds.h).
+inline double Fma(double a, double b, double c) { return ::base::Fmadds(a, b, c); }
 
+#if defined(ITC_COMPAT_CPU)
+// lvx, lvlx and stvx in Windows' build for older CPUs (itc-compat): the
+// same bytes as below, VectorMaskL's rows done directly with SSE2 (the
+// reversal; lvlx's then moved up by the address's low four bits), inlined.
+// Out of line through the general shuffle they were a third of XAudio's
+// threads' time there (2026-11-29).
+[[gnu::always_inline]] inline Vec Lvx(uint32_t address) {
+  return vector_helpers::ReverseBytesSse2(
+      simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))));
+}
+[[gnu::always_inline]] inline Vec Lvlx(uint32_t address) {
+  return vector_helpers::ShiftBytesUp(
+      vector_helpers::ReverseBytesSse2(
+          simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu)))),
+      address & 0xFu);
+}
+[[gnu::always_inline]] inline void Stvx(uint32_t address, Vec value) {
+  simde_mm_store_si128(reinterpret_cast<Vec*>(guest::Pointer(address & ~0xFu)),
+                       vector_helpers::ReverseBytesSse2(value));
+}
+#else
 // lvx, lvlx and stvx (aligned down, the words byte-swapped, the lanes in the
 // translated code's order).
 inline Vec Lvx(uint32_t address) {
@@ -70,6 +92,8 @@ inline void Stvx(uint32_t address, Vec value) {
       simde_mm_shuffle_epi8(value,
                             simde_mm_load_si128(reinterpret_cast<const Vec*>(vector_helpers::VectorMaskL))));
 }
+
+#endif
 
 // Each value passed through an empty asm so nothing moves across the
 // control word's changes.

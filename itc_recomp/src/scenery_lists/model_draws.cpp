@@ -79,11 +79,14 @@ class FlushToZero {
   uint32_t csr_;
 };
 
-// Vectors as the translated code holds them: word 0 in the top lane.
+// Vectors as the translated code holds them: word 0 in the top lane. The
+// four words read as one range (guest::LoadWords: a blob's or host object's
+// looked up once, not word by word).
 simde__m128 VectorAt(uint32_t address) {
-  return simde_mm_castsi128_ps(simde_mm_set_epi32(
-      int32_t(guest::LoadU32(address + 0)), int32_t(guest::LoadU32(address + 4)),
-      int32_t(guest::LoadU32(address + 8)), int32_t(guest::LoadU32(address + 12))));
+  uint32_t w[4];
+  guest::LoadWords(address, 4, w);
+  return simde_mm_castsi128_ps(simde_mm_set_epi32(int32_t(w[0]), int32_t(w[1]),
+                                                  int32_t(w[2]), int32_t(w[3])));
 }
 uint32_t WordOf(simde__m128 v, int i) {
   alignas(16) uint32_t lanes[4];
@@ -91,9 +94,8 @@ uint32_t WordOf(simde__m128 v, int i) {
   return lanes[3 - i];
 }
 void StoreVector(uint32_t address, simde__m128 v) {
-  for (int i = 0; i < 4; i++) {
-    guest::StoreU32(address + 4 * i, WordOf(v, i));
-  }
+  const uint32_t w[4] = {WordOf(v, 0), WordOf(v, 1), WordOf(v, 2), WordOf(v, 3)};
+  guest::StoreWords(address, 4, w);
 }
 simde__m128 Hi(simde__m128 a, simde__m128 b) {
   return simde_mm_castsi128_ps(
@@ -114,9 +116,15 @@ double Lfs(uint32_t address) {
 void CopyFloat(uint32_t to, uint32_t from) {
   guest::StoreFloat(to, float(Lfs(from)));
 }
+// Word for word; each run of up to 32 words read, then written, as one range
+// (guest::LoadWords and StoreWords). The callers' ranges never overlap.
 void CopyWords(uint32_t to, uint32_t from, uint32_t words) {
-  for (uint32_t i = 0; i < words; i++) {
-    guest::StoreU32(to + 4 * i, guest::LoadU32(from + 4 * i));
+  uint32_t w[32];
+  for (uint32_t done = 0; done < words;) {
+    const uint32_t n = std::min<uint32_t>(words - done, 32);
+    guest::LoadWords(from + 4 * done, n, w);
+    guest::StoreWords(to + 4 * done, n, w);
+    done += n;
   }
 }
 
@@ -167,10 +175,10 @@ void Normalize(uint32_t out, uint32_t from, uint32_t count) {
   }
 }
 
-}  // namespace
-
-uint32_t IsShapeVisible(uint32_t model, uint32_t view_projection, uint32_t world,
-                        uint32_t shape, uint32_t product) {
+// Model::IsShapeVisible's body from the model's +40 (`shapes`), which the
+// draws here read with the model's other words at once (ModelWords).
+uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
+                      uint32_t shape, uint32_t product) {
   ITC_NATIVE_RUNNING("sub_825951E0 Model::IsShapeVisible");
   const double one = Lfs(G::one_address());
   // The original's w stores before the multiply (overwritten by it).
@@ -199,7 +207,7 @@ uint32_t IsShapeVisible(uint32_t model, uint32_t view_projection, uint32_t world
   const simde__m128 c7 = Lo(v11, v12);
   int32_t near = 0, across = 0, up = 0;
   // The shape's +96 on: its eight corners (not a ModelShape field yet).
-  uint32_t corner = ModelView(model).shapes().address + shape * 544 + 96;
+  uint32_t corner = shapes + shape * 544 + 96;
   for (int i = 0; i < 8; i++, corner += 16) {
     simde__m128 point;
     {
@@ -240,6 +248,14 @@ uint32_t IsShapeVisible(uint32_t model, uint32_t view_projection, uint32_t world
   return 1;
 }
 
+}  // namespace
+
+uint32_t IsShapeVisible(uint32_t model, uint32_t view_projection, uint32_t world,
+                        uint32_t shape, uint32_t product) {
+  return ShapeVisible(ModelView(model).shapes().address, view_projection, world, shape,
+                      product);
+}
+
 std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   ITC_NATIVE_RUNNING("sub_825953D0 Recorder::RecordObject");
   const uint32_t list = G::record_list();
@@ -252,10 +268,13 @@ std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   schema::ChunkCommand(header).set_arg0(9);
   schema::ChunkCommand(header).set_arg1(0x00010009);
   const uint32_t constants = command_list::AllocateSlots(list, 9);
-  matrix_math::Multiply(constants, world, view_projection);
+  // The world matrix (often a host object's) read once: copied to its slot
+  // first, the product then taken from that copy (the same bits). The
+  // interpolation's notes keep the original's addresses and order.
+  matrix_math::Copy(constants + 64, world);
+  matrix_math::Multiply(constants, constants + 64, view_projection);
   interpolation::BlendState_OnMultiply(constants, world, view_projection,
                                        kObjectMultiplyReturn);
-  matrix_math::Copy(constants + 64, world);
   interpolation::BlendState_OnCopy(constants + 64, world, kObjectCopyReturn);
   CopyWords(constants + 128, G::camera_position_address(), 4);
   EndRecord(list);
@@ -317,8 +336,86 @@ namespace {
 
 
 // A shape (544 bytes from the model's +40).
+uint32_t ShapeIn(uint32_t shapes, uint32_t shape) {
+  return shape * 544 + shapes;
+}
 uint32_t ShapeAt(uint32_t model, uint32_t shape) {
-  return shape * 544 + ModelView(model).shapes().address;
+  return ShapeIn(ModelView(model).shapes().address, shape);
+}
+
+// The model's words a draw reads, each range read once a call
+// (guest::LoadWords): +24 to +48 at once, and the part model's +432 to
+// +460, the +320 table and the texture provider's vtable word the first
+// time they're needed (the original reads them only on some paths). The
+// model is mostly a part model kept in a host owner's bytes (the car
+// parts', interior's, cockpit's and wheels'), where each word read on its
+// own is a lookup through the owner's handle; nothing the draws call
+// writes these words.
+class ModelWords {
+ public:
+  explicit ModelWords(uint32_t model) : model_(model) {
+    guest::LoadWords(ModelView(model).shader_pairs_address(), 7, head_);
+  }
+  uint32_t shader_pairs() const { return head_[0]; }      // +24
+  uint32_t header() const { return head_[1]; }            // +28
+  uint32_t shapes() const { return head_[4]; }            // +40
+  uint32_t texture_provider() const { return head_[6]; }  // +48
+  uint32_t float4_values() {                              // +320
+    if (!has_float4_) {
+      float4_ = ModelView(model_).float4_values();
+      has_float4_ = true;
+    }
+    return float4_;
+  }
+  // The texture provider's (+48's) vtable.
+  schema::TextureProviderVtable provider_vtable() {
+    if (!has_vtable_) {
+      vtable_ = schema::TextureProvider(texture_provider()).vtable().address;
+      has_vtable_ = true;
+    }
+    return schema::TextureProviderVtable(vtable_);
+  }
+  uint32_t use_override_texture() { return Part(0); }    // +432
+  uint32_t replaced_texture_index() { return Part(1); }  // +436
+  uint32_t force_pair_1005() { return Part(2); }         // +440
+  uint32_t vinyl_sheet() { return Part(3); }             // +444
+  uint32_t category3_texture() { return Part(5); }       // +452
+  uint32_t override_texture() { return Part(6); }        // +456
+  uint32_t replacement_texture() { return Part(7); }     // +460
+
+ private:
+  uint32_t Part(int i) {
+    if (!has_part_) {
+      guest::LoadWords(ModelView(model_).use_override_texture_address(), 8, part_);
+      has_part_ = true;
+    }
+    return part_[i];
+  }
+
+  uint32_t model_;
+  uint32_t head_[7];
+  uint32_t part_[8];
+  uint32_t float4_ = 0;
+  uint32_t vtable_ = 0;
+  bool has_part_ = false;
+  bool has_float4_ = false;
+  bool has_vtable_ = false;
+};
+
+// Model::MaterialCount and Model::Material's first material (models/model.cpp)
+// from the shape ShapeAt gave: the same reads after the model's +40, which
+// the caller reads once (a part model inside a host owner, its +40 reached
+// through the owner's handle on every read).
+int32_t CountAt(uint32_t at, int32_t group) {
+  const schema::MaterialBlock block = Shape(at).materials();
+  return int32_t(group == 0 ? block.group0_count() : block.group1_count());
+}
+uint32_t FirstAt(uint32_t at, int32_t group) {
+  const schema::MaterialBlock block = Shape(at).materials();
+  if (group == 0) {
+    return block.records_address();
+  }
+  return (block.group0_count() << 9) + block.records_address();
 }
 
 // Whether RecordShapeDepth records material `record`: its +404 shares the
@@ -332,36 +429,30 @@ bool DepthRecords(uint32_t record, uint32_t mask, uint32_t with_flagged) {
          (with_flagged & 0xFF) != 0;
 }
 
-// The first material of the group (as the original works it out).
-uint32_t FirstMaterial(uint32_t model, uint32_t shape, int32_t group) {
-  const schema::MaterialBlock block =
-      schema::ModelShape(ShapeAt(model, shape)).materials();
-  if (group == 0) {
-    return block.records_address();
-  }
-  return (block.group0_count() << 9) + block.records_address();
-}
-
-// The slots RecordShapeDepth takes (0 when it records nothing).
-uint32_t RecordShapeDepthSlots(uint32_t model, uint32_t shape, int32_t group,
-                               uint32_t mask, uint32_t with_flagged) {
-  if (models::MaterialCount(model, shape, group) == 0) {
+// The slots RecordShapeDepth takes (0 when it records nothing), from the
+// shape's address.
+uint32_t RecordShapeDepthSlotsAt(uint32_t at, int32_t group, uint32_t mask,
+                                 uint32_t with_flagged) {
+  const int32_t count = CountAt(at, group);
+  if (count == 0) {
     return 0;
   }
-  const uint32_t at = ShapeAt(model, shape);
   uint32_t slots = 7;
   if (Shape(at).skinned() == 1 &&
       Shape(at).skin().object() != 0) {
     slots += 2;
   }
-  uint32_t record = FirstMaterial(model, shape, group);
-  for (int32_t i = 0; i < int32_t(models::MaterialCount(model, shape, group));
-       i++, record += 512) {
+  uint32_t record = FirstAt(at, group);
+  for (int32_t i = 0; i < count; i++, record += 512) {
     if (DepthRecords(record, mask, with_flagged)) {
       slots += 7;
     }
   }
   return slots;
+}
+uint32_t RecordShapeDepthSlots(uint32_t model, uint32_t shape, int32_t group,
+                               uint32_t mask, uint32_t with_flagged) {
+  return RecordShapeDepthSlotsAt(ShapeAt(model, shape), group, mask, with_flagged);
 }
 
 // One slot's three words (device-shaders' ChunkCommand: a command's id and
@@ -373,11 +464,10 @@ void Slot(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
   c.set_arg1(w2);
 }
 
-// RecordShapeDepth's recording, its room checked.
-uint32_t RecordShapeDepthChecked(uint32_t model, uint32_t shape, int32_t group,
-                                 uint32_t mask, uint32_t with_flagged) {
+// RecordShapeDepth's recording, its room checked, from the shape's address.
+uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
+                                   uint32_t with_flagged) {
   const uint32_t list = G::record_list();
-  const uint32_t at = ShapeAt(model, shape);
   const uint32_t stream =
       Shape(at).skinned() == 1 ? Shape(at).skinned_stream1() : Shape(at).vertex_buffer1_address();
   command_list::OpenChunk(list);
@@ -401,9 +491,9 @@ uint32_t RecordShapeDepthChecked(uint32_t model, uint32_t shape, int32_t group,
       schema::ChunkCommand(slot).set_arg0(schema::SkinBlock(indices).object());
     }
   }
-  uint32_t record = FirstMaterial(model, shape, group);
-  for (int32_t i = 0; i < int32_t(models::MaterialCount(model, shape, group));
-       i++, record += 512) {
+  const int32_t count = CountAt(at, group);
+  uint32_t record = FirstAt(at, group);
+  for (int32_t i = 0; i < count; i++, record += 512) {
     if (!DepthRecords(record, mask, with_flagged)) {
       continue;
     }
@@ -426,6 +516,10 @@ uint32_t RecordShapeDepthChecked(uint32_t model, uint32_t shape, int32_t group,
   }
   EndRecord(list);
   return header;
+}
+uint32_t RecordShapeDepthChecked(uint32_t model, uint32_t shape, int32_t group,
+                                 uint32_t mask, uint32_t with_flagged) {
+  return RecordShapeDepthCheckedAt(ShapeAt(model, shape), group, mask, with_flagged);
 }
 
 }  // namespace
@@ -450,17 +544,19 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   ITC_NATIVE_RUNNING("sub_82596D48 Model::DrawShapeDepth");
   const uint32_t list = G::record_list();
   const int32_t which = (group & 0xFF) != 0 ? 1 : 0;
+  // The model's +28 and +40 read once (the original reads +40 four times).
+  const ModelWords words(model);
+  const uint32_t at = ShapeIn(words.shapes(), shape);
   // Every slot it would take, checked before anything is done.
-  if (!CanRecord(list,
-                 11 + 2 + RecordShapeDepthSlots(model, shape, which, mask, with_flagged))) {
+  if (!CanRecord(list, 11 + 2 + RecordShapeDepthSlotsAt(at, which, mask, with_flagged))) {
     return std::nullopt;
   }
   DepthDraw draw;
-  if (ModelView(model).header().address == 0) {
+  if (words.header() == 0) {
     draw.r3 = model;
     return draw;
   }
-  if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
+  if ((ShapeVisible(words.shapes(), view_projection, world, shape, frame - 96) & 0xFF) == 0) {
     draw.r3 = 0;
     return draw;
   }
@@ -476,7 +572,7 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   command_list::OpenChunk(list);
   const uint32_t entry = command_list::AllocateSlots(list, 2);
   command_list::CloseChunk(list);
-  if (models::MaterialCount(model, shape, which) == 0) {
+  if (CountAt(at, which) == 0) {
     draw.r3 = list;
     return draw;
   }
@@ -484,7 +580,7 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   guest::StoreU16(entry + 2, 3);
   guest::StoreU16(entry + 18, 4);
   schema::ChunkItem(entry + 16).set_link(
-                  RecordShapeDepthChecked(model, shape, which, mask, with_flagged));
+                  RecordShapeDepthCheckedAt(at, which, mask, with_flagged));
   draw.submit = true;
   draw.entry = entry;
   draw.key = G::depth_key();
@@ -500,11 +596,11 @@ std::optional<uint32_t> SceneryRecordShapeSlots(uint32_t model, uint32_t shape,
                                                 int32_t group, uint32_t set_shaders,
                                                 uint32_t c76, uint32_t range) {
   const schema::SceneryModel m(model);
-  const int32_t count = int32_t(models::MaterialCount(model, shape, group));
+  const uint32_t at = ShapeAt(model, shape);
+  const int32_t count = CountAt(at, group);
   if (count == 0) {
     return 0;
   }
-  const uint32_t at = ShapeAt(model, shape);
   if (!models::VertexDeclaration(guest::LoadU32(Shape(at).stream0_address() + 4),
                                  int32_t(guest::LoadU32(Shape(at).stream1_address() + 4)),
                                  guest::LoadU32(Shape(at).stream2_address() + 4))) {
@@ -517,7 +613,7 @@ std::optional<uint32_t> SceneryRecordShapeSlots(uint32_t model, uint32_t shape,
       Shape(at).skin().object() != 0) {
     slots += 2;
   }
-  uint32_t material = models::Material(model, shape, 0, group);
+  uint32_t material = FirstAt(at, group);
   for (int32_t i = 0; i < count; i++, material += 512) {
     const int32_t textures = int32_t(Record(material).texture_count());
     if (textures > 4 || int32_t(Record(material).material_animation()) != -1) {
@@ -602,7 +698,8 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   for (uint32_t k = 0; k < 4; k++) {
     Slot(Take(list), k, 28, guest::LoadU32(Shape(at).sampler_state_28_address()));
   }
-  uint32_t material = models::Material(model, shape, 0, group);
+  uint32_t material = FirstAt(at, group);
+  const int32_t count = CountAt(at, group);
   Slot(Take(list), 2, 12, 0);
   for (uint32_t k = 0; k < 4; k++) {
     Slot(Take(list), k, 16, 4);
@@ -611,12 +708,11 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   }
   const double one = Lfs(G::one_address());
   const double zero = Lfs(G::zero_address());
-  if (int32_t(models::MaterialCount(model, shape, group)) > 0) {
+  if (count > 0) {
     guest::StoreFloat(frame + 116, float(one));
     guest::StoreFloat(frame + 120, float(zero));
     guest::StoreFloat(frame + 124, float(zero));
-    for (int32_t i = 0; i < int32_t(models::MaterialCount(model, shape, group));
-         i++, material += 512) {
+    for (int32_t i = 0; i < count; i++, material += 512) {
       for (uint32_t offset = 96; offset < 112; offset += 4) {
         guest::StoreFloat(frame + offset, float(one));
       }
@@ -1001,10 +1097,11 @@ namespace {
 std::optional<uint32_t> ModelRecordShapeSlots(uint32_t model, uint32_t shape,
                                               int32_t group, uint32_t set_shaders,
                                               uint32_t c76, uint32_t range) {
-  if (models::MaterialCount(model, shape, group) == 0) {
+  const uint32_t at = ShapeAt(model, shape);
+  const int32_t count = CountAt(at, group);
+  if (count == 0) {
     return 0;
   }
-  const uint32_t at = ShapeAt(model, shape);
   if (!models::VertexDeclaration(guest::LoadU32(Shape(at).stream0_address() + 4),
                                  int32_t(guest::LoadU32(Shape(at).stream1_address() + 4)),
                                  guest::LoadU32(Shape(at).stream2_address() + 4))) {
@@ -1019,9 +1116,8 @@ std::optional<uint32_t> ModelRecordShapeSlots(uint32_t model, uint32_t shape,
       Shape(at).skin().object() != 0) {
     slots += 2;
   }
-  const int32_t count = int32_t(models::MaterialCount(model, shape, group));
   const uint32_t provider = ModelView(model).texture_provider().address;
-  uint32_t material = FirstMaterial(model, shape, group);
+  uint32_t material = FirstAt(at, group);
   for (int32_t i = 0; i < count; i++, material += 512) {
     const int32_t textures = int32_t(Record(material).texture_count());
     if (textures > 4 || int32_t(Record(material).material_animation()) != -1) {
@@ -1101,14 +1197,14 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   for (uint32_t k = 0; k < 4; k++) {
     Slot(Take(list), k, 28, guest::LoadU32(Shape(at).sampler_state_28_address()));
   }
-  uint32_t material = FirstMaterial(model, shape, group);
+  uint32_t material = FirstAt(at, group);
+  const int32_t count = CountAt(at, group);
   const double one = Lfs(G::one_address());
   const double zero = Lfs(G::zero_address());
-  if (int32_t(models::MaterialCount(model, shape, group)) > 0) {
+  if (count > 0) {
     guest::StoreU32(frame + 88, G::pixel_c76_after_address());
     guest::StoreU32(frame + 84, G::range_after_address());
-    for (int32_t i = 0; i < int32_t(models::MaterialCount(model, shape, group));
-         i++, material += 512) {
+    for (int32_t i = 0; i < count; i++, material += 512) {
       for (uint32_t offset = 96; offset < 112; offset += 4) {
         guest::StoreFloat(frame + offset, float(one));
       }
@@ -1457,14 +1553,17 @@ enum class TextureSource {
   kProvider,        // the provider's slot 5 for every texture
 };
 
-TextureSource SourceOf(uint32_t model, uint32_t material) {
+// The model's words through ModelWords (read once a call: the part model's
+// +432 to +460 the first time past the first check, where the original
+// always reads +460).
+TextureSource SourceOf(ModelWords& part, uint32_t material) {
   const uint32_t pair = Record(material).shared_pair();
   const int32_t textures = int32_t(Record(material).texture_count());
-  if ((ModelView(model).texture_provider().address == 0 || textures == 0) && pair == 0) {
+  if ((part.texture_provider() == 0 || textures == 0) && pair == 0) {
     return TextureSource::kUntextured;
   }
-  const bool replaced = ModelView(model).replacement_texture() != 0 &&
-                        Record(material).texture_index() == ModelView(model).replaced_texture_index();
+  const bool replaced = part.replacement_texture() != 0 &&
+                        Record(material).texture_index() == part.replaced_texture_index();
   if (pair != 0) {
     switch (pair) {
       case 1000:
@@ -1482,13 +1581,12 @@ TextureSource SourceOf(uint32_t model, uint32_t material) {
   }
   switch (int32_t(Record(material).category())) {
     case 3:
-      return ModelView(model).category3_texture() != 0 && textures == 1 ? TextureSource::kModel452
-                                                                      : TextureSource::kProvider;
+      return part.category3_texture() != 0 && textures == 1 ? TextureSource::kModel452
+                                                            : TextureSource::kProvider;
     case 5:
       return textures == 1 ? TextureSource::kRenderTarget : TextureSource::kProvider;
     default:
-      if (int32_t(ModelView(model).use_override_texture()) != 0 &&
-          ModelView(model).override_texture() != 0) {
+      if (int32_t(part.use_override_texture()) != 0 && part.override_texture() != 0) {
         return TextureSource::kFill456;
       }
       return replaced ? TextureSource::kFill460 : TextureSource::kProvider;
@@ -1514,12 +1612,13 @@ bool SetsSampler6(uint32_t material) {
 }
 
 // ModelRecordMaterials' slots, or nullopt where it declines (see the header).
-std::optional<uint32_t> ModelRecordMaterialsSlots(uint32_t model, uint32_t shape,
+std::optional<uint32_t> ModelRecordMaterialsSlots(ModelWords& words, uint32_t shape,
                                                   int32_t group, uint32_t set_shaders) {
-  if (models::MaterialCount(model, shape, group) == 0) {
+  const uint32_t at = ShapeIn(words.shapes(), shape);
+  const int32_t count = CountAt(at, group);
+  if (count == 0) {
     return 0;
   }
-  const uint32_t at = ShapeAt(model, shape);
   if (!models::VertexDeclaration(guest::LoadU32(Shape(at).stream0_address() + 4),
                                  int32_t(guest::LoadU32(Shape(at).stream1_address() + 4)),
                                  guest::LoadU32(Shape(at).stream2_address() + 4))) {
@@ -1533,8 +1632,7 @@ std::optional<uint32_t> ModelRecordMaterialsSlots(uint32_t model, uint32_t shape
       Shape(at).skin().object() != 0) {
     slots += 2;
   }
-  const int32_t count = int32_t(models::MaterialCount(model, shape, group));
-  uint32_t material = models::Material(model, shape, 0, group);
+  uint32_t material = FirstAt(at, group);
   for (int32_t i = 0; i < count; i++, material += 512) {
     const int32_t textures = int32_t(Record(material).texture_count());
     if (textures > 4) {
@@ -1544,7 +1642,7 @@ std::optional<uint32_t> ModelRecordMaterialsSlots(uint32_t model, uint32_t shape
     // The shaders, render state 3, vertex c9-c13, pixel c63-c67, 96 for
     // group 0, 48/100/56 and the draw.
     slots += (set_shaders != 0 ? 4 : 0) + 2 + 6 + 6 + (group == 0 ? 2 : 0) + 4 + 4;
-    switch (SourceOf(model, material)) {
+    switch (SourceOf(words, material)) {
       case TextureSource::kNone:
         break;
       case TextureSource::kTwo1002:
@@ -1587,18 +1685,17 @@ void TextureSamplerStates(uint32_t list, uint32_t material, int32_t count) {
 }
 
 // The provider's slot 5 for texture `k` (its ids at +144 and +176).
-uint32_t ProviderTexture(const DrawCalls& calls, uint32_t frame, uint32_t model,
+uint32_t ProviderTexture(const DrawCalls& calls, uint32_t frame, ModelWords& words,
                          uint32_t material, uint32_t k, uint32_t lr) {
-  const uint32_t provider = ModelView(model).texture_provider().address;
+  const uint32_t provider = words.texture_provider();
   const uint32_t args[3] = {provider, guest::LoadU32(Record(material).xpr_index_address() + 4 * k),
                             guest::LoadU32(Record(material).texture_index_address() + 4 * k)};
-  return ProviderSlotCall(calls,
-                             schema::TextureProvider(provider).vtable().xpr_texture_5(), args, frame, lr);
+  return ProviderSlotCall(calls, words.provider_vtable().xpr_texture_5(), args, frame, lr);
 }
 
 void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
-                            uint32_t list, uint32_t model, uint32_t material) {
-  const TextureSource source = SourceOf(model, material);
+                            uint32_t list, ModelWords& words, uint32_t material) {
+  const TextureSource source = SourceOf(words, material);
   uint32_t slot;
   // One texture as sampler 0 (the header, the texture slot's +0 then +4),
   // then its two states.
@@ -1657,17 +1754,17 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
     case TextureSource::kNone:
       break;
     case TextureSource::kModel444:
-      single([&] { return ModelView(model).vinyl_sheet(); }, false);
+      single([&] { return words.vinyl_sheet(); }, false);
       break;
     case TextureSource::kModel452:
-      single([&] { return ModelView(model).category3_texture(); }, false);
+      single([&] { return words.category3_texture(); }, false);
       break;
     case TextureSource::kProvider1001:
-      single([&] { return ProviderTexture(calls, frame, model, material, 0, 0x820D0250); },
+      single([&] { return ProviderTexture(calls, frame, words, material, 0, 0x820D0250); },
              true);
       break;
     case TextureSource::kProvider1003:
-      single([&] { return ProviderTexture(calls, frame, model, material, 0, 0x820D0144); },
+      single([&] { return ProviderTexture(calls, frame, words, material, 0, 0x820D0144); },
              false);
       break;
     case TextureSource::kRenderTarget:
@@ -1680,14 +1777,14 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
       break;
     case TextureSource::kTwo1002: {
       const uint32_t texture =
-          ProviderTexture(calls, frame, model, material, 0, 0x820D017C);
+          ProviderTexture(calls, frame, words, material, 0, 0x820D017C);
       Slot(Take(list), 4, 2, 0);
       slot = Take(list);
       schema::ChunkCommand(slot).set_id(0);
       schema::ChunkCommand(slot).set_arg0(texture);
       slot = Take(list);
       schema::ChunkCommand(slot).set_id(1);
-      schema::ChunkCommand(slot).set_arg0(ModelView(model).vinyl_sheet());
+      schema::ChunkCommand(slot).set_arg0(words.vinyl_sheet());
       // Two textures' states, whatever the count.
       slot = Take(list);
       schema::ChunkCommand(slot).set_id(2);
@@ -1707,31 +1804,32 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
     }
     case TextureSource::kReplaced1003:
       each([&](uint32_t k) {
-        if (guest::LoadU32(Record(material).texture_index_address() + 4 * k) == ModelView(model).replaced_texture_index()) {
-          return ModelView(model).replacement_texture();
+        if (guest::LoadU32(Record(material).texture_index_address() + 4 * k) ==
+            words.replaced_texture_index()) {
+          return words.replacement_texture();
         }
-        return ProviderTexture(calls, frame, model, material, k, 0x820D0058);
+        return ProviderTexture(calls, frame, words, material, k, 0x820D0058);
       });
       break;
     case TextureSource::kFill456:
-      each([&](uint32_t) { return ModelView(model).override_texture(); });
+      each([&](uint32_t) { return words.override_texture(); });
       break;
     case TextureSource::kFill460:
-      each([&](uint32_t) { return ModelView(model).replacement_texture(); });
+      each([&](uint32_t) { return words.replacement_texture(); });
       break;
     case TextureSource::kProvider:
       each([&](uint32_t k) {
-        return ProviderTexture(calls, frame, model, material, k, provider_lr);
+        return ProviderTexture(calls, frame, words, material, k, provider_lr);
       });
       break;
   }
 }
 
 uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
-                                     uint32_t model, uint32_t shape, int32_t group,
+                                     ModelWords& words, uint32_t shape, int32_t group,
                                      uint32_t set_shaders) {
   const uint32_t list = G::record_list();
-  const uint32_t at = ShapeAt(model, shape);
+  const uint32_t at = ShapeIn(words.shapes(), shape);
   uint32_t stream = Shape(at).vertex_buffer1_address();
   uint32_t second = Shape(at).vertex_buffer2_address();
   if (Shape(at).skinned() == 1) {
@@ -1771,13 +1869,13 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
       schema::ChunkCommand(slot).set_arg0(schema::SkinBlock(indices).object());
     }
   }
-  uint32_t material = models::Material(model, shape, 0, group);
-  if (int32_t(models::MaterialCount(model, shape, group)) > 0) {
+  uint32_t material = FirstAt(at, group);
+  const int32_t count = CountAt(at, group);
+  if (count > 0) {
     const double zero = Lfs(G::zero_address());
     const double one = Lfs(G::one_address());
     guest::StoreU32(frame + 80, G::car_blend_states_address());
-    for (int32_t i = 0; i < int32_t(models::MaterialCount(model, shape, group));
-         i++, material += 512) {
+    for (int32_t i = 0; i < count; i++, material += 512) {
       for (uint32_t offset = 96; offset < 112; offset += 4) {
         guest::StoreFloat(frame + offset, float(one));
       }
@@ -1786,16 +1884,16 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
       // material when the model's +440 is set, 1000's for 1004).
       if (set_shaders != 0) {
         Slot(Take(list), 8, 1, 0);
-        if (pair == 0 && ModelView(model).force_pair_1005() == 0) {
+        if (pair == 0 && words.force_pair_1005() == 0) {
           guest::StoreU32(Take(list),
                           schema::ModelShaderPair((Record(material).shader_pair() << 4) +
-                                                   ModelView(model).shader_pairs().address).vertex_shader());
+                                                   words.shader_pairs()).vertex_shader());
           Slot(Take(list), 9, 1, 0);
           guest::StoreU32(Take(list),
                           schema::ModelShaderPair((Record(material).shader_pair() << 4) +
-                                                   ModelView(model).shader_pairs().address).pixel_shader());
+                                                   words.shader_pairs()).pixel_shader());
         } else {
-          const uint32_t shared = ModelView(model).force_pair_1005() != 0 ? 1005
+          const uint32_t shared = words.force_pair_1005() != 0 ? 1005
                                   : pair == 1004                         ? 1000
                                                                          : pair;
           guest::StoreU32(Take(list), models::SharedVertexShader(shared));
@@ -1830,9 +1928,9 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         double third;
         if (index != -1) {
           const uint32_t color = uint32_t(index) << 4;
-          CopyFloat(out + 0, color + ModelView(model).float4_values());
-          CopyFloat(out + 4, color + ModelView(model).float4_values() + 4);
-          third = Lfs(color + ModelView(model).float4_values() + 8);
+          CopyFloat(out + 0, color + words.float4_values());
+          CopyFloat(out + 4, color + words.float4_values() + 4);
+          third = Lfs(color + words.float4_values() + 8);
         } else {
           guest::StoreFloat(out + 0, float(zero));
           guest::StoreFloat(out + 4, float(zero));
@@ -1882,16 +1980,16 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         cull = cull == 2 ? 6 : 2;
       }
       schema::ChunkCommand(slot).set_arg0(cull);
-      RecordMaterialTextures(calls, frame, list, model, material);
+      RecordMaterialTextures(calls, frame, list, words, material);
       // Sampler 6 and its states 16, 20 and 36.
       if (SetsSampler6(material)) {
         uint32_t texture = G::sampler6_texture();
         if (texture == 0) {
-          const uint32_t provider = ModelView(model).texture_provider().address;
+          const uint32_t provider = words.texture_provider();
           const uint32_t args[3] = {provider, Record(material).environment_arg_1(),
                                     Record(material).environment_arg_0()};
-          texture = ProviderSlotCall(calls,
-                             schema::TextureProvider(provider).vtable().xpr_texture_6(), args, frame, 0x820CFE74);
+          texture = ProviderSlotCall(calls, words.provider_vtable().xpr_texture_6(), args,
+                                     frame, 0x820CFE74);
         }
         Slot(Take(list), 4, 1, 0);
         slot = Take(list);
@@ -1923,7 +2021,8 @@ std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
                                              uint32_t frame, uint32_t model, uint32_t shape,
                                              int32_t group, uint32_t set_shaders) {
   ITC_NATIVE_RUNNING("sub_820CECA0 Model::RecordMaterials");
-  const auto slots = ModelRecordMaterialsSlots(model, shape, group, set_shaders);
+  ModelWords words(model);
+  const auto slots = ModelRecordMaterialsSlots(words, shape, group, set_shaders);
   if (!slots) {
     return std::nullopt;
   }
@@ -1937,13 +2036,14 @@ std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
   if (*slots == 0) {
     return 0;
   }
-  return ModelRecordMaterialsChecked(calls, frame, model, shape, group, set_shaders);
+  return ModelRecordMaterialsChecked(calls, frame, words, shape, group, set_shaders);
 }
 
 std::optional<uint32_t> ModelRecordMaterialsSlotCount(uint32_t model,
                                                       uint32_t shape, int32_t group,
                                                       uint32_t set_shaders) {
-  return ModelRecordMaterialsSlots(model, shape, group, set_shaders);
+  ModelWords words(model);
+  return ModelRecordMaterialsSlots(words, shape, group, set_shaders);
 }
 
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,

@@ -6,6 +6,7 @@
 // do.
 
 #include "screen_objects/screen_objects.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -63,8 +64,8 @@ std::optional<uint32_t> AddRingPoint(uint32_t object, double x, double y,
   const double thousand = LoadDouble(G::thousand_address());
   const double half = LoadDouble(G::half_double_address());
   const double thousandth = LoadDouble(G::thousandth_address());
-  const double key_x = c_runtime::Floor(std::fma(x, thousand, half)) * thousandth;
-  const double key_y = c_runtime::Floor(std::fma(y, thousand, half)) * thousandth;
+  const double key_x = c_runtime::Floor(base::Fma(x, thousand, half)) * thousandth;
+  const double key_y = c_runtime::Floor(base::Fma(y, thousand, half)) * thousandth;
   const auto found = MapFind(map, key_x);
   if (!found) {
     return std::nullopt;
@@ -140,8 +141,8 @@ std::optional<uint32_t> BuildRings(uint32_t object, uint32_t stack) {
   const double step = LoadSingle(G::ring_step_address());
   // One point: its vertex appended, then AddRingPoint.
   const auto point = [&](double angle, double radius) {
-    const double u = Round(std::fma(Round(c_runtime::Cos(angle)), radius, half));
-    const double v = Round(std::fma(Round(c_runtime::Sin(angle)), radius, half));
+    const double u = Round(base::Fma(Round(c_runtime::Cos(angle)), radius, half));
+    const double v = Round(base::Fma(Round(c_runtime::Sin(angle)), radius, half));
     const double width = Round(double(int64_t(obj.width())));
     const double height = Round(double(int64_t(obj.height())));
     const double px = Round(width * u);

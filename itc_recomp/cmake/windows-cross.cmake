@@ -17,6 +17,11 @@ list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES XWIN_DIR)
 # xwin leaves out the debug CRT (msvcrtd.lib), which Debug test builds link.
 set(CMAKE_TRY_COMPILE_CONFIGURATION Release)
 
+# The C and C++ runtimes linked in (/MT): nothing for the zip to carry, and
+# no Universal CRT update needed on Windows 7 (KB2999226). MSVC 14.44's STL
+# still supports Windows 7.
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+
 set(ITC_WIN_TARGET x86_64-pc-windows-msvc)
 set(CMAKE_C_COMPILER clang)
 set(CMAKE_CXX_COMPILER clang++)
@@ -29,8 +34,17 @@ set(CMAKE_AR llvm-ar)
 set(CMAKE_RANLIB llvm-ranlib)
 set(CMAKE_LINKER lld-link)
 
+# The CPU baseline: x86-64-v2 (SSE4.2, POPCNT), or for CPUs without SSSE3 and
+# SSE4 (AMD's K10: Athlon II, Phenom II) x86-64 with SSE3, POPCNT, CX16 and
+# LAHF/SAHF (the itc-compat preset, ITC_COMPAT_CPU).
+if(ITC_COMPAT_CPU)
+    set(ITC_WIN_MARCH "-march=x86-64 -msse3 -mpopcnt -mcx16 -msahf")
+else()
+    set(ITC_WIN_MARCH "-march=x86-64-v2")
+endif()
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES ITC_COMPAT_CPU)
 # The preset leaves CMAKE_<LANG>_FLAGS unset so these reach the compiler.
-set(ITC_WIN_FLAGS "-march=x86-64-v2 -Xmicrosoft-windows-sys-root \"${XWIN_DIR}\"")
+set(ITC_WIN_FLAGS "${ITC_WIN_MARCH} -Xmicrosoft-windows-sys-root \"${XWIN_DIR}\"")
 set(CMAKE_C_FLAGS_INIT "${ITC_WIN_FLAGS}")
 set(CMAKE_CXX_FLAGS_INIT "${ITC_WIN_FLAGS}")
 

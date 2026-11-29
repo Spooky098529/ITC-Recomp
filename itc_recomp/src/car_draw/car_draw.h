@@ -31,6 +31,9 @@
 namespace load_poll {
 struct Calls;
 }
+namespace memory {
+struct Layout;  // memory/host_copy.h
+}
 namespace second_set {
 struct ReleaseCalls;
 }
@@ -136,6 +139,29 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
 std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t part,
                                 uint32_t view_projection, uint32_t world, uint32_t r6,
                                 uint32_t r7, uint32_t caller_r24, uint32_t caller_r28);
+
+// A guest-shaped record's words read through its host owner (car_draw.cpp):
+// a point record (schema::CarPart) kept in a host owner's bytes (SceneParts'
+// point block, SceneInterior's, SceneTraffic's) or a part model inside one.
+// The owner is looked up once (memory::DescribeHandle); each word is then
+// read from the owner's host bytes, byte-swapped where no scalar member of
+// the owner's layout covers it (those bytes are in guest order), else
+// through the layout (memory::LoadOverlay), as a raw load gives it. A record
+// in guest memory, in a blob or not inside one host object or array element
+// is read by address (guest::LoadU32), as before.
+class OwnedWords {
+ public:
+  explicit OwnedWords(uint32_t record);
+  // The word at `address` (inside the record), as guest::LoadU32 gives it.
+  uint32_t Load(uint32_t address) const;
+
+ private:
+  uint32_t record_ = 0;
+  const uint8_t* element_ = nullptr;  // the owner's (or its array element's) bytes
+  const memory::Layout* layout_ = nullptr;  // its layout
+  uint32_t inside_ = 0;               // the record's offset in the element
+  uint32_t size_ = 0;                 // the element's size
+};
 
 // --- The lighting (lighting.cpp) ---
 
@@ -730,6 +756,31 @@ constexpr uint32_t kSceneTrafficFrame = 1248;
 // originals' fresh matrices (lamps.cpp).
 void StoreIdentity(uint32_t at);
 void CopyDoublewords(uint32_t to, uint32_t from, uint32_t bytes);
+
+// The draw block's matrices read typed (lamps.cpp). The block is a scene
+// model's +4288 (schema::SceneModel, a host object since E5), whose block
+// bytes outside the scene model's own fields, the world at +16 and the
+// wheels' turns and spins at +80 to +592 among them, stay in guest order
+// there. `bytes` is the block's host bytes, taken once (one handle lookup),
+// or nullptr when the block isn't a host scene model's (then every matrix is
+// read by address, as before).
+struct BlockMatrices {
+  explicit BlockMatrices(uint32_t block);
+  uint32_t block = 0;
+  const uint8_t* bytes = nullptr;
+  // The 16 words of the matrix at `address`, as guest::LoadWords gives them:
+  // from the block's host bytes when the matrix lies in its guest-order
+  // bytes, else by address.
+  void Load(uint32_t address, uint32_t out[16]) const;
+};
+// matrix_math::Multiply(out, a, b) with a and b read through `m`: the same
+// reads (b first), the same product (its dot products with flush-to-zero
+// on) and the same aligned store. Not noted for frame interpolation (the
+// caller notes it, with the same addresses).
+void MultiplyMatrices(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b);
+// matrix_math::Copy(to, from) with `from` read through `m` (an overlapping
+// copy goes to matrix_math::Copy); not noted.
+void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from);
 
 // TrafficPoints::DrawBody (sub_820E55A0, 144): r3 = the body's records (the
 // point block + 16), r4 = the block, r5 = the camera pass: records 0 to 3

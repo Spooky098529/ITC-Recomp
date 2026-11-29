@@ -13,6 +13,10 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <atomic>
+#include <thread>
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>  // _mm_pause
+#endif
 
 namespace xaudio {
 
@@ -191,13 +195,25 @@ void Barrier(uint32_t engine, uint32_t barrier, uint32_t processor) {
     const uint64_t has = guest::LoadU32(object.processor_threads_address() + 4 * uint32_t(i)) != 0 ? 1 : 0;
     all |= has << (56 - 8 * i);
   }
-  // The original's spin (db16cyc in the loop, nothing in the translation):
-  // guest::LoadU64's volatile loads, as the recompiled processors read it.
+  // The original's spin (db16cyc in the loop): guest::LoadU64's volatile
+  // loads, as the recompiled processors read it. On the 360 each processor
+  // had its own hardware thread; here, with every core busy (an Athlon II,
+  // 2026-11-29: both XAudio threads at 54-68% of a core, half the sound
+  // frames missing), the first to arrive spun its core away while the other
+  // waited for one. So a short spin with pause, then the core given up
+  // between reads (the same wait, scheduled better).
   uint64_t word = guest::LoadU64(barrier);
   if (word == 0) {
     return;
   }
-  while (word != all) {
+  for (uint32_t spins = 0; word != all; spins++) {
+    if (spins < 64) {
+#if defined(__x86_64__) || defined(_M_X64)
+      _mm_pause();
+#endif
+    } else {
+      std::this_thread::yield();
+    }
     word = guest::LoadU64(barrier);
     if (word == 0) {
       return;

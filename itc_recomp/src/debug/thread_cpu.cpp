@@ -5,19 +5,200 @@
 #include "base/log.h"
 
 ITC_FLAG_BOOL(log_thread_cpu, false, "ITC",
-              "Log each busy thread's CPU use by name every 2 s (Linux only)");
+              "Log each busy thread's CPU use by name every 2 s");
 
 #ifdef _WIN32
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <tlhelp32.h>
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+// Windows (2026-11-29, for an Athlon II on Windows 7): each thread's CPU time
+// from GetThreadTimes, the threads by a snapshot of the process's; named by
+// their description where Windows has one (10 on), else by ID, the [t<ID>] of
+// the log's lines. No context switches or faults, as Linux's has.
+namespace {
+
+constexpr auto kInterval = std::chrono::seconds(2);
+constexpr double kListedShare = 0.05;
+
+struct ThreadSample {
+  std::string name;
+  uint64_t user = 0, system = 0;  // 100 ns units
+};
+
+uint64_t Units(const FILETIME& t) {
+  return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+}
+
+std::string NameOf(HANDLE thread) {
+  using GetDescription = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+  static const auto get = reinterpret_cast<GetDescription>(reinterpret_cast<void*>(
+      GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription")));
+  std::string name;
+  PWSTR description = nullptr;
+  if (get && SUCCEEDED(get(thread, &description)) && description) {
+    char utf8[128] = {};
+    WideCharToMultiByte(CP_UTF8, 0, description, -1, utf8, sizeof(utf8) - 1, nullptr, nullptr);
+    name = utf8;
+    LocalFree(description);
+  }
+  return name;
+}
+
+std::map<DWORD, ThreadSample> SampleThreads() {
+  std::map<DWORD, ThreadSample> samples;
+  const DWORD process = GetCurrentProcessId();
+  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) {
+    return samples;
+  }
+  THREADENTRY32 entry{};
+  entry.dwSize = sizeof(entry);
+  for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
+    if (entry.th32OwnerProcessID != process) {
+      continue;
+    }
+    HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID);
+    if (!thread) {
+      continue;
+    }
+    FILETIME created, exited, kernel, user;
+    if (GetThreadTimes(thread, &created, &exited, &kernel, &user)) {
+      ThreadSample& s = samples[entry.th32ThreadID];
+      s.user = Units(user);
+      s.system = Units(kernel);
+      s.name = NameOf(thread);
+    }
+    CloseHandle(thread);
+  }
+  CloseHandle(snapshot);
+  return samples;
+}
+
+bool SampleMachine(uint64_t& busy, uint64_t& total) {
+  FILETIME idle, kernel, user;
+  if (!GetSystemTimes(&idle, &kernel, &user)) {
+    return false;
+  }
+  total = Units(kernel) + Units(user);  // kernel time includes idle time
+  busy = total - Units(idle);
+  return true;
+}
+
+class Sampler {
+ public:
+  void Start() { thread_ = std::thread([this] { Run(); }); }
+  void Stop() {
+    {
+      std::lock_guard lock(mutex_);
+      stop_ = true;
+    }
+    wake_.notify_all();
+    if (thread_.joinable()) {
+      thread_.join();
+    }
+  }
+
+ private:
+  void Run() {
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    ITC_LOG_INFO("thread cpu: sampling every {} s, {} CPUs", kInterval.count(),
+                 info.dwNumberOfProcessors);
+    auto previous = SampleThreads();
+    uint64_t machine_busy = 0, machine_total = 0;
+    const bool have_machine = SampleMachine(machine_busy, machine_total);
+    auto last = std::chrono::steady_clock::now();
+    while (true) {
+      {
+        std::unique_lock lock(mutex_);
+        if (wake_.wait_for(lock, kInterval, [this] { return stop_; })) {
+          return;
+        }
+      }
+      const auto now = std::chrono::steady_clock::now();
+      const double seconds = std::chrono::duration<double>(now - last).count();
+      last = now;
+      auto current = SampleThreads();
+      struct Row {
+        DWORD tid;
+        const ThreadSample* s;
+        double user, system;  // share of a core
+      };
+      std::vector<Row> rows;
+      double process = 0;
+      for (const auto& [tid, s] : current) {
+        const auto it = previous.find(tid);
+        const ThreadSample* p = it != previous.end() ? &it->second : nullptr;
+        const Row r{tid, &s, (s.user - (p ? p->user : 0)) / 1e7 / seconds,
+                    (s.system - (p ? p->system : 0)) / 1e7 / seconds};
+        process += r.user + r.system;
+        if (r.user + r.system >= kListedShare) {
+          rows.push_back(r);
+        }
+      }
+      std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+        return a.user + a.system > b.user + b.system;
+      });
+      std::string machine;
+      uint64_t busy, total;
+      if (have_machine && SampleMachine(busy, total) && total > machine_total) {
+        machine = std::format(", machine {:.0f}% busy",
+                              100.0 * (busy - machine_busy) / (total - machine_total));
+        machine_busy = busy;
+        machine_total = total;
+      }
+      std::string line;
+      for (const Row& r : rows) {
+        line += std::format(" | {}t{} {:.0f}% (sys {:.0f}%)",
+                            r.s->name.empty() ? "" : r.s->name + " ", r.tid,
+                            100 * (r.user + r.system), 100 * r.system);
+      }
+      ITC_LOG_INFO("thread cpu: process {:.0f}% of a core, {} threads{}{}", 100 * process,
+                   current.size(), machine, line);
+      previous = std::move(current);
+    }
+  }
+
+  std::thread thread_;
+  std::mutex mutex_;
+  std::condition_variable wake_;
+  bool stop_ = false;
+};
+
+Sampler* g_sampler = nullptr;
+
+}  // namespace
 
 namespace debug {
 
 void ThreadCpu_Start() {
-  if (ITC_FLAG(log_thread_cpu)) {
-    ITC_LOG_WARN("thread cpu: --log_thread_cpu isn't supported on Windows");
+  if (ITC_FLAG(log_thread_cpu) && !g_sampler) {
+    g_sampler = new Sampler();
+    g_sampler->Start();
   }
 }
 
-void ThreadCpu_Stop() {}
+void ThreadCpu_Stop() {
+  if (g_sampler) {
+    g_sampler->Stop();
+  }
+}
 
 }  // namespace debug
 

@@ -11,6 +11,8 @@
 #include <cstring>
 #include <string_view>
 #include <mutex>
+#include <cstdio>
+#include <cstdlib>
 #include <unordered_map>
 
 namespace lifted {
@@ -21,6 +23,59 @@ struct Target {
   Entry entry;
   const bool* enabled;
 };
+
+// The addresses' entries for Call and Find, flat: open addressing in one
+// power-of-two array (multiply-shift hash, linear probing), 16 bytes a slot,
+// so a lookup is a multiply and usually one cache line. Through the
+// unordered_maps below, every call by address (virtual calls, function
+// pointers, the render queue's commands) paid a division and a pointer
+// chase to a node elsewhere on the heap (2026-11-29: ~14% of the render
+// thread). Written only at static initialization (Register,
+// RegisterFallbacks, RegisterEntry), before anything calls; a table entry
+// takes the slot over a fallback, whichever registers first. Zero-filled
+// before dynamic initialization (address 0 is no function's).
+struct Slot {
+  uint32_t address;
+  Entry entry;
+};
+constexpr uint32_t kSlotBits = 15;
+constexpr uint32_t kSlots = 1u << kSlotBits;
+Slot g_slots[kSlots];
+uint32_t g_slots_used = 0;
+
+uint32_t SlotOf(uint32_t address) {
+  return (address * 0x9E3779B1u) >> (32 - kSlotBits);
+}
+
+void PutSlot(uint32_t address, Entry entry, bool over_existing) {
+  uint32_t i = SlotOf(address);
+  while (g_slots[i].address != 0 && g_slots[i].address != address) {
+    i = (i + 1) & (kSlots - 1);
+  }
+  if (g_slots[i].address == 0) {
+    if (++g_slots_used > kSlots / 2) {
+      std::fprintf(stderr, "lifted: the dispatch table has room for %u entries\n", kSlots / 2);
+      std::abort();
+    }
+    g_slots[i] = {address, entry};
+  } else if (over_existing) {
+    g_slots[i].entry = entry;
+  }
+}
+
+Entry SlotEntry(uint32_t address) {
+  uint32_t i = SlotOf(address);
+  while (true) {
+    const Slot& slot = g_slots[i];
+    if (slot.address == address) [[likely]] {
+      return slot.entry;
+    }
+    if (slot.address == 0) {
+      return nullptr;
+    }
+    i = (i + 1) & (kSlots - 1);
+  }
+}
 
 std::unordered_map<uint32_t, Target>& Table() {
   static std::unordered_map<uint32_t, Target> table;
@@ -68,25 +123,19 @@ void Register(const Registration* entries, size_t count, const bool* enabled) {
   auto& table = Table();
   for (size_t i = 0; i < count; i++) {
     table[entries[i].address] = Target{entries[i].entry, enabled};
+    PutSlot(entries[i].address, entries[i].entry, true);
   }
 }
 
 Entry Find(uint32_t address) {
-  const auto& table = Table();
-  if (const auto it = table.find(address); it != table.end()) {
-    return it->second.entry;
-  }
-  const auto& fallbacks = Fallbacks();
-  if (const auto it = fallbacks.find(address); it != fallbacks.end()) {
-    return it->second;
-  }
-  return nullptr;
+  return SlotEntry(address);
 }
 
 void RegisterFallbacks(const Registration* entries, size_t count) {
   auto& fallbacks = Fallbacks();
   for (size_t i = 0; i < count; i++) {
     fallbacks[entries[i].address] = entries[i].entry;
+    PutSlot(entries[i].address, entries[i].entry, false);
   }
 }
 
@@ -107,13 +156,8 @@ void NoOriginal(uint32_t address) {
 }
 
 Result Call(uint32_t address, const Args& args) {
-  const auto& table = Table();
-  if (const auto it = table.find(address); it != table.end()) {
-    return it->second.entry(args);
-  }
-  const auto& fallbacks = Fallbacks();
-  if (const auto it = fallbacks.find(address); it != fallbacks.end()) {
-    return it->second(args);
+  if (const Entry entry = SlotEntry(address)) [[likely]] {
+    return entry(args);
   }
   Unknown(address);
 }
@@ -154,6 +198,7 @@ bool RegisterEntry(uint32_t address, Entry entry, const bool* enabled) {
     return false;
   }
   table[address] = Target{entry, enabled};
+  PutSlot(address, entry, true);
   return true;
 }
 

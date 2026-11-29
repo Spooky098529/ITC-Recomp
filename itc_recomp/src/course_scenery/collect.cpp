@@ -4,6 +4,7 @@
 // precision steps, each rounded as theirs.
 
 #include "course_scenery/course_scenery.h"
+#include "base/fmadds.h"
 
 #include "guest.h"
 
@@ -92,7 +93,7 @@ double CornerDistance(double x, double z, double eye_x, double eye_z) {
   const double dx = float(x - eye_x);
   const double dz = float(z - eye_z);
   double sum = float(dx * dx);
-  sum = float(std::fma(dz, dz, sum));
+  sum = float(base::Fma(dz, dz, sum));
   return float(std::sqrt(sum));
 }
 

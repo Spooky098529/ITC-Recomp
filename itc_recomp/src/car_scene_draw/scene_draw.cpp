@@ -902,7 +902,7 @@ void SceneDraw::PassLoop(bool second_path, uint64_t r24) {
   // original).
   auto show = [&](uint32_t n, uint32_t value) {
     if (list_at(n) != 0) {
-      Store(SceneModel(list_at(n)).draw_enabled_address(), value);
+      SceneModel(list_at(n)).set_draw_enabled(value);
     }
   };
 
@@ -942,7 +942,7 @@ void SceneDraw::PassLoop(bool second_path, uint64_t r24) {
           if ((LoadS(race.kind_address()) != 6 || LoadS(stage) == 1) &&
               (race.flags() & 0x80) == 0 && list_at(p) != 0) {
             const uint32_t value = cockpit_view(0) ? 0 : 1;
-            Store(SceneModel(list_at(p)).draw_enabled_address(), value);
+            SceneModel(list_at(p)).set_draw_enabled(value);
           }
         } else if (type == 1) {
           show(1, 1);
@@ -961,8 +961,9 @@ void SceneDraw::PassLoop(bool second_path, uint64_t r24) {
       const int32_t models = LoadS(f_ + 96);  // r28
       for (uint32_t i = 0; int32_t(i) < models; i++) {
         const uint32_t model = list_at(i);  // r18
-        if (LoadS(SceneModel(model).state_address()) != 3 ||
-            Load(SceneModel(model).car_model_address()) == 0) {
+        // Its members through the view (the host object's own fields).
+        const SceneModel m(model);
+        if (int32_t(m.state()) != 3 || m.car_model_bits() == 0) {
           continue;
         }
         if (second_path && LoadS(Scene().lighting_fixed_address()) == 0) {
@@ -1005,9 +1006,9 @@ uint64_t SceneDraw::OtherHeadlights(uint32_t i, uint32_t lights) {
       SceneModelBeam(beam, other);
       return uint64_t(beam);
     });
-    if (j == i || other == 0 || LoadS(SceneModel(other).state_address()) != 3 ||
-        Load(SceneModel(other).car_model_address()) == 0 ||
-        LoadS(SceneModel(other).kind_address()) == 3) {
+    const SceneModel o(other);
+    if (j == i || other == 0 || int32_t(o.state()) != 3 || o.car_model_bits() == 0 ||
+        int32_t(o.kind()) == 3) {
       continue;
     }
     const uint32_t at = slot << 4;

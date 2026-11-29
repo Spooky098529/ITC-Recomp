@@ -5,6 +5,7 @@
 #include "car_physics/car_physics.h"
 
 #include "car_physics/float_ops.h"
+#include "car_physics/host_body.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -40,33 +41,36 @@ uint32_t Body(uint32_t vehicle) {
   return schema::Vehicle(vehicle).body().address;
 }
 
-// The 16 bytes at `from` into `to` (two ld/std pairs, or the words' bits).
-void Copy16(uint32_t from, uint32_t to) {
-  for (uint32_t i = 0; i < 16; i += 4) {
-    CopyWord(from + i, to + i);
-  }
-}
-
 }  // namespace
 
 double VehicleSyncFromBody(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B13C8 Vehicle::SyncFromBody");
   const uint32_t v = vehicle, f = frame;
+  // The body's vectors and matrices read through its host struct when it
+  // has one (the same words).
+  const BodyWords words(Body(v));
   // The body matrix's rows 0-2 (w 0.0) through the frame's +144, +128 and
   // +112 into +0, +16 and +32.
   constexpr uint32_t kRowTemps[] = {144, 128, 112};
   for (uint32_t row = 0; row < 3; row++) {
-    const uint32_t m = va::RigidBodyMatrix(Body(v)) + 16 * row;
+    const uint32_t m = kBodyMatrix + 16 * row;
     const uint32_t t = f + kRowTemps[row];
-    CopyWord(m + 0, t + 0);
-    CopyWord(m + 4, t + 4);
-    CopyWord(m + 8, t + 8);
+    guest::StoreU32(t + 0, words.Load(m + 0));
+    guest::StoreU32(t + 4, words.Load(m + 4));
+    guest::StoreU32(t + 8, words.Load(m + 8));
     CopyWord(kZero, t + 12);
     vl::Vec4Copy(v + 16 * row, t);
   }
-  CopyWord(va::RigidBodyField160(Body(v)), schema::Vehicle(v).speed_address());
-  vl::Vec4Copy(schema::Vehicle(v).angular_velocity_address(), va::RigidBodyAngularVelocity(Body(v)));
-  MatrixCopyRows(schema::Vehicle(v).body_matrix_address(), va::RigidBodyMatrix(Body(v)));
+  guest::StoreU32(schema::Vehicle(v).speed_address(), schema::RigidBody(words.body).speed_bits());
+  words.CopyOut(schema::Vehicle(v).angular_velocity_address(), kBodyAngularVelocity);
+  if (words.host) {
+    // Matrix::CopyRows: the four rows' words.
+    for (uint32_t row = 0; row < 64; row += 16) {
+      words.CopyOut(schema::Vehicle(v).body_matrix_address() + row, kBodyMatrix + row);
+    }
+  } else {
+    MatrixCopyRows(schema::Vehicle(v).body_matrix_address(), va::RigidBodyMatrix(words.body));
+  }
   // The w of the mount points (+160) and of their transforms (+224).
   for (uint32_t i = 0; i < 4; i++) {
     CopyWord(kZero, f + 172 + 16 * i);
@@ -114,7 +118,10 @@ double VehicleSyncFromBody(uint32_t vehicle, uint32_t frame) {
   CopyWord(kZero, f + 84);
   CopyWord(kZero, f + 80);
   CopyWord(kOne, f + 92);
-  Copy16(va::RigidBodyPosition(Body(v)), f + 80);
+  // The position's 16 bytes (two ld/std pairs: the words' bits).
+  for (uint32_t i = 0; i < 16; i += 4) {
+    guest::StoreU32(f + 80 + i, words.Load(kBodyOrigin + i));
+  }
   // Each negated (an lfs, fneg and stfs in one block: the translated code's
   // float bits with the sign flipped, a signaling NaN kept).
   for (uint32_t i = 0; i < 16; i += 4) {
@@ -124,7 +131,7 @@ double VehicleSyncFromBody(uint32_t vehicle, uint32_t frame) {
   mm::Multiply(schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3248_address());
   interpolation::BlendState_OnMultiply(schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3248_address(), 0x820B16EC);
   MatrixMultiplyTranslation(schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3312_address(), f + 80, f - 192);
-  guest::StoreU32(Body(v) + 12, schema::Vehicle(v).matrix_3312_address());
+  schema::RigidBody(words.body).set_vehicle_matrix(schema::Vehicle(v).matrix_3312_address());
   // The axle records: the mounts' midpoints (+1888, +2016) and the tracks
   // (+1992, +2120).
   const double half = Lfs(0x82001BE4);

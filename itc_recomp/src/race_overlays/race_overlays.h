@@ -668,6 +668,25 @@ float WheelSlip(uint32_t view, uint32_t wheel, double threshold);
 // OverlayView::BodyPosition (sub_82126F80): out = the 16 bytes at
 // RigidBody::Position (bits as they are); returns out.
 uint32_t BodyPosition(uint32_t out, uint32_t view);
+// OverlayView::ModelPoint (sub_82126ED0): out = the view's vehicle's +344
+// box's corner `index` (its vtable slot 12, BoxShape::Corner, sub_820B9ED0:
+// box + 176 + 16 x index) x, y, z (bits as they are) with w = the game's
+// 1.0; all four the game's 0.0 without the box. `sp` and `r13` the call's,
+// for the slot called through the dispatch table when the box isn't a host
+// box (from the original's 112-byte frame); `f1` in and out as the
+// original's register (passed to that call and set from it; else
+// unchanged). Returns out. A hand port of the lifted original (2026-11-29).
+uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint64_t index,
+                    double* f1);
+// CarOverlays::Reset (sub_82123880, the overlays' slot 3): each child's slot 3
+// (its reset) through its vtable, from the original's 112-byte frame below
+// `sp`, in the original's order (trails and smokes, light sprites and
+// particle effects B, sparks, car-model sprites, the marker, particle
+// effects C); then the four 12-byte wheel counters at +432 and the 60 words
+// at +480 cleared, +788 = 6, +768 to +776 = the game's 0.0, +780 = its 1.0.
+// Returns the last call's r3, its f1 in `f1`. A hand port of the lifted
+// original (2026-11-29).
+uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* f1);
 // OverlayView::BodyMatrixCopy (sub_82126FF0): 1.0 stored in out's rows' w,
 // then out = the body's 64-byte matrix (which covers them again: the copy
 // is the matrix as it is, bits too); returns out.

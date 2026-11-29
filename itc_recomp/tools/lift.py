@@ -1326,7 +1326,16 @@ def own_spelling(text):
         if m.group(1):
             return f"guest::{m.group(1).capitalize()}U{m.group(2)}("
         return "guest::Pointer("
-    return OWN_SPELLING.sub(rep, text)
+    text = OWN_SPELLING.sub(rep, text)
+    # The single-precision fused multiply-adds through base::Fmadds (base/
+    # fmadds.h: the same values, without std::fma's software path on CPUs with
+    # no FMA instruction). The parentheses keep their count: three opened, as
+    # `double(float(std::fma(` did, closed by its own three.
+    text = text.replace("double(float(std::fma(", "((base::Fmadds(")
+    text = text.replace("double(float(-std::fma(", "((base::FmaddsNegated(")
+    # The double-precision ones through base::Fma (base/fmadds.h: the same
+    # double, without the C runtime's software fma).
+    return text.replace("std::fma(", "base::Fma(")
 
 
 def emit_header(signatures):

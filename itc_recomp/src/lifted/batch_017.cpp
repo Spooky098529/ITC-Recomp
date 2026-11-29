@@ -5990,7 +5990,7 @@ lifted::Result f8247DE28(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247dee8
@@ -6118,7 +6118,7 @@ lifted::Result f8247DF00(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247dfc0
@@ -6246,7 +6246,7 @@ lifted::Result f8247DFD8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e098
@@ -6374,7 +6374,7 @@ lifted::Result f8247E0B0(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e170
@@ -6502,7 +6502,7 @@ lifted::Result f8247E338(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e3f8
@@ -6630,7 +6630,7 @@ lifted::Result f8247E410(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e4d0
@@ -6756,7 +6756,7 @@ lifted::Result f8247E4E8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e5a8
@@ -6886,7 +6886,7 @@ lifted::Result f8247E5C8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e688
@@ -7016,7 +7016,7 @@ lifted::Result f8247E6A8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e768
@@ -7146,7 +7146,7 @@ lifted::Result f8247E788(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e848
@@ -7278,7 +7278,7 @@ lifted::Result f8247E868(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247e928
@@ -7406,7 +7406,7 @@ lifted::Result f8247E940(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247ea00
@@ -7534,7 +7534,7 @@ lifted::Result f8247EA18(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247ead8
@@ -7662,7 +7662,7 @@ lifted::Result f8247EAF0(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // frsp f11,f11
   f11 = double(float(f11));
   // fmadds f0,f0,f12,f13
-  f0 = double(float(std::fma(f0, f12, f13)));
+  f0 = ((base::Fmadds(f0, f12, f13)));
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // ble cr6,0x8247ebb0

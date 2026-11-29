@@ -526,7 +526,7 @@ loc_822B082C:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 17288);
   f13 = double(temp.f32);
   // fmsubs f1,f12,f0,f13
-  f1 = double(float(std::fma(f12, f0, -f13)));
+  f1 = ((base::Fmadds(f12, f0, -f13)));
 loc_822B0850:
   // addi r1,r1,96
   r1 = uint64_t(int64_t(int64_t(r1) + 96));
@@ -647,7 +647,7 @@ loc_822B08DC:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 17344);
   f13 = double(temp.f32);
   // fmsubs f1,f12,f0,f13
-  f1 = double(float(std::fma(f12, f0, -f13)));
+  f1 = ((base::Fmadds(f12, f0, -f13)));
 loc_822B0900:
   // addi r1,r1,96
   r1 = uint64_t(int64_t(int64_t(r1) + 96));

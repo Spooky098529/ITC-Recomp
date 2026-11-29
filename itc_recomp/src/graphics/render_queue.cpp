@@ -15,6 +15,7 @@
 
 #include <bit>
 #include <cstdint>
+#include <cstring>
 
 namespace graphics::render_queue {
 
@@ -265,15 +266,44 @@ uint32_t Element(uint32_t array, int32_t index) {
 // The commands from `command` through the table 0x8265EDE0, until id 36.
 void RunCommands(uint32_t command, uint32_t frame, uint32_t return_address,
                  const GuestCall& call) {
-  uint32_t id = ChunkCommand(command).id();
+  // A command's id and arguments, its first 12 bytes: translated once where
+  // the command is in plain memory (the command buffer is), else word by
+  // word. The handlers' table likewise (the image).
+  auto words = [](uint32_t at, uint32_t& id, uint32_t& arg0, uint32_t& arg1) {
+    if (const uint8_t* p = guest::PlainRange(at, 12)) [[likely]] {
+      uint32_t w[3];
+      std::memcpy(w, p, 12);
+      id = __builtin_bswap32(w[0]);
+      arg0 = __builtin_bswap32(w[1]);
+      arg1 = __builtin_bswap32(w[2]);
+    } else {
+      const ChunkCommand c(at);
+      id = c.id();
+      arg0 = c.arg0();
+      arg1 = c.arg1();
+    }
+  };
+  const uint8_t* handlers = guest::PlainRange(kCommands, (kEndCommand + 2) * 4);
+  auto handler_of = [handlers](uint32_t id) {
+    if (handlers && id < kEndCommand + 2) [[likely]] {
+      uint32_t v;
+      std::memcpy(&v, handlers + id * 4, 4);
+      return __builtin_bswap32(v);
+    }
+    return guest::LoadU32((id << 2) + kCommands);
+  };
+  uint32_t id, r4, r5;
+  words(command, id, r4, r5);
+  const DirectReplay direct = t_direct_replay;
   while (int32_t(id) != int32_t(kEndCommand)) {
-    const ChunkCommand c(command);
-    const uint32_t r5 = c.arg1();
-    const uint32_t r4 = c.arg0();
-    const uint32_t handler = guest::LoadU32((id << 2) + kCommands);
-    const uint64_t r3 = call(handler, frame, return_address, 3, command + 16, r4, r5).r3;
+    const uint32_t handler = handler_of(id);
+    uint64_t r3;
+    if (!direct.command || !direct.command(direct.context, handler, frame, return_address,
+                                           command + 16, r4, r5, &r3)) {
+      r3 = call(handler, frame, return_address, 3, command + 16, r4, r5).r3;
+    }
     command += uint32_t(r3 + 1) << 4;
-    id = ChunkCommand(command).id();
+    words(command, id, r4, r5);
   }
 }
 

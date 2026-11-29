@@ -8,6 +8,7 @@
 #include "guest.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
+#include "memory/host_copy.h"
 #include "models/memory_blocks.h"
 #include "models/xpr.h"
 #include "race_overlays/race_overlays.h"
@@ -22,7 +23,9 @@
 #include "schema/type2_mode.h"
 #include "schema/type5_mode.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 
 ITC_FLAG_DECLARE(bool, multiplayer_menu_items);
 
@@ -79,8 +82,111 @@ bool StateKeyEquals(uint32_t a, const StateKey& b) {
          int32_t(k.arg0()) == int32_t(b.words[2]) && int32_t(k.arg1()) == int32_t(b.words[3]);
 }
 
+namespace {
+
+// A machine's table and count as the guest's bytes give them, reached once
+// per call where the machine is in a host object or a blob (every machine is
+// embedded in its owner, whose type IndexOf doesn't know): the owner looked
+// up once, rather than each key word read through its handle.
+class MachineWords {
+ public:
+  // False for a machine in guest memory, or one whose table this can't take
+  // at once (the caller reads it word by word, as before).
+  bool Open(uint32_t machine) {
+    if (!memory::IsHandle(machine)) {
+      return false;
+    }
+    uint32_t left = 0;
+    if (const uint8_t* p = memory::BlobPointer(machine, &left)) {
+      // A blob: the guest's bytes.
+      if (left < schema::StateMachine::kSize) {
+        return false;
+      }
+      base_ = p;
+      inside_ = 0;
+      raw_ = true;
+      return true;
+    }
+    memory::HandleInfo info;
+    if (!memory::DescribeHandle(machine, &info) || info.element == 0 ||
+        uint64_t(info.offset) + schema::StateMachine::kSize > info.size) {
+      return false;
+    }
+    inside_ = info.offset % info.element;
+    if (inside_ + schema::StateMachine::kSize > info.element) {
+      return false;
+    }
+    base_ = static_cast<const uint8_t*>(info.object) + (info.offset - inside_);
+    layout_ = info.layout ? *info.layout : memory::Layout{nullptr, 0};
+    // Each word checks the owner's layout: the table kept as bytes (no
+    // scalar member over it) is the guest's bytes, read as they are, while
+    // the count after it may be a member in host order.
+    raw_ = false;
+    return true;
+  }
+
+  // The word at the machine's offset `at`, as guest::LoadU32 gives it.
+  uint32_t Word(uint32_t at) const {
+    if (raw_ || !Overlaps(inside_ + at, inside_ + at + 4)) {
+      uint32_t v;
+      std::memcpy(&v, base_ + inside_ + at, 4);
+      return __builtin_bswap32(v);
+    }
+    return uint32_t(memory::LoadOverlay(base_, layout_, inside_ + at, 4));
+  }
+
+ private:
+  // Whether a scalar member of the owner's layout (sorted by offset, at most
+  // 8 bytes wide) covers a byte of [lo, hi).
+  bool Overlaps(uint32_t lo, uint32_t hi) const {
+    const memory::LayoutField* end = layout_.fields + layout_.count;
+    const memory::LayoutField* f = std::lower_bound(
+        layout_.fields, end, lo >= 8 ? lo - 8 : 0,
+        [](const memory::LayoutField& field, uint32_t offset) { return field.offset < offset; });
+    for (; f != end && f->offset < hi; ++f) {
+      if (f->offset + f->width > lo) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const uint8_t* base_ = nullptr;  // the owner (or its array element), or the blob
+  uint32_t inside_ = 0;            // the machine's offset in it
+  memory::Layout layout_{nullptr, 0};
+  bool raw_ = false;               // a blob: all of it the guest's bytes
+};
+
+}  // namespace
+
 int32_t StateMachineIndexOf(uint32_t machine, const StateKey& key) {
   ITC_NATIVE_RUNNING("sub_821060A0 StateMachine::IndexOf");
+  MachineWords words;
+  if (words.Open(machine)) {
+    // The same walk and comparison as below (StateKey::Equals's order: a
+    // word read only while the earlier ones matched).
+    const uint32_t count = words.Word(9600);
+    for (uint32_t i = 0, at = 0; i < count; i++, at += schema::StateTransition::kSize) {
+      if (at + schema::StateTransition::kSize > 9600) {
+        // Past the table (a count over 200): word by word from here, as
+        // before.
+        for (uint32_t transition = machine + at; i < count;
+             i++, transition += schema::StateTransition::kSize) {
+          if (StateKeyEquals(transition, key)) {
+            return int32_t(i);
+          }
+        }
+        return -1;
+      }
+      if (int32_t(words.Word(at)) == int32_t(key.words[0]) &&
+          int32_t(words.Word(at + 4)) == int32_t(key.words[1]) &&
+          int32_t(words.Word(at + 8)) == int32_t(key.words[2]) &&
+          int32_t(words.Word(at + 12)) == int32_t(key.words[3])) {
+        return int32_t(i);
+      }
+    }
+    return -1;
+  }
   const uint32_t count = schema::StateMachine(machine).transition_count();
   uint32_t transition = machine;
   for (uint32_t i = 0; i < count; i++, transition += schema::StateTransition::kSize) {

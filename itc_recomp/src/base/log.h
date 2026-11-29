@@ -40,6 +40,12 @@ void WriteLogLine(LogLevel level, std::string_view category, std::string_view te
 // opened with the level off.
 void StartLogFile(const std::string& path, std::string_view level);
 
+// For the crash logger (src/base/crash_log_win.cpp): `text` (whole lines,
+// each ending in a newline) written to the log file now, whatever the level,
+// and flushed; false when there's no log file (logging off). It doesn't wait
+// long for the lock: a crash may come while another thread holds it.
+bool WriteCrashText(const char* text, size_t size);
+
 // The next log file in `dir`: `<name>_<n>.log`, n one more than the highest
 // there (at least three digits), the folder made if needed.
 std::filesystem::path NextLogPath(const std::filesystem::path& dir, std::string_view name);

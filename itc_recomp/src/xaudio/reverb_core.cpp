@@ -12,13 +12,31 @@
 
 #include "xaudio/reverb_core.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
 #include "schema/xaudio_objects.h"
 #include "xaudio/ppc_float.h"
 #include "xaudio/reverb_stages.h"
 
+#include <atomic>
 #include <bit>
+#include <cstring>
+
+ITC_FLAG_BOOL(check_reverb_core, false, "Audio",
+              "Check every load and store of the reverb core's fast path against guest::'s "
+              "for the same address, and log what differs (a diagnostic, slow)");
+
+// Its fast accessors are for Windows' build for older CPUs (itc-compat,
+// ITC_COMPAT_CPU) only; every other build reads through guest:: as before.
+#if defined(ITC_COMPAT_CPU)
+constexpr bool kFastDefault = true;
+#else
+constexpr bool kFastDefault = false;
+#endif
+ITC_FLAG_BOOL(reverb_core_fast, kFastDefault, "Audio",
+              "The reverb core's own regions read as plain host memory (on in itc-compat "
+              "only; false: through guest::, to compare)");
 
 namespace xaudio {
 
@@ -41,13 +59,87 @@ void SF(uint32_t address, double value) {
 
 }  // namespace
 
-uint64_t ReverbCoreProcess(uint64_t core64, uint32_t inputs, uint32_t outputs,
-                           uint32_t sp) {
-  ITC_NATIVE_RUNNING("sub_82463B90 ReverbCore::Process");
+namespace {
+
+// --check_reverb_core: a fast access against guest::'s for the same address.
+std::atomic<uint64_t> g_checked{0}, g_mismatched{0};
+void CheckAccess(const char* what, uint32_t address, uint32_t fast, uint32_t through_guest) {
+  const uint64_t n = ++g_checked;
+  if (fast != through_guest) {
+    if (g_mismatched++ < 10) {
+      ITC_LOG_ERROR("reverb core check: a {} at {:08X}: {:08X} fast, {:08X} through guest::", what,
+                    address, fast, through_guest);
+    }
+  }
+  if (n % 10000000 == 0) {
+    ITC_LOG_INFO("reverb core check: {} accesses checked, {} differed", n, g_mismatched.load());
+  }
+}
+
+uint64_t Process(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp, bool fast) {
   Mode mode;
   mode.Scalar();
   const uint32_t core = uint32_t(core64);
   const uint32_t r1 = sp - kFrameBytes;
+
+  // Its own two regions read and written as plain host memory (2026-11-29):
+  // the core (in the heap) and its frame (the calling thread's stack, up to
+  // the caller's words it writes at sp + 20). Through guest::'s accessors
+  // every one of the ~600 loads and stores a pass translated its address and
+  // was volatile, so nothing stayed in a register; this function was 40% of
+  // XAudio's threads (on an Athlon II they couldn't keep up with the sound).
+  // The same addresses, values and order: other addresses go through
+  // guest:: as before. These shadow the file's L32, S32 and SF.
+  struct Region {
+    uint32_t guest = 0, size = 0;
+    uint8_t* host = nullptr;
+  };
+  Region regions[2];
+  constexpr uint32_t kCoreBytes = 0x30000;  // past its last state, +0x27E58's
+  if (fast && core - memory::kHeapStart < memory::kHeapBytes - kCoreBytes) {
+    regions[0] = {core, kCoreBytes, memory::g_heap + (core - memory::kHeapStart)};
+  }
+  if (uint8_t* frame = fast ? memory::StackBytes(r1, kFrameBytes + 64) : nullptr) {
+    regions[1] = {r1, kFrameBytes + 64, frame};
+  }
+  // Inlined (~600 call sites; out of line they were most of this function's
+  // time).
+  auto host_of = [&](uint32_t address) __attribute__((always_inline)) -> uint8_t* {
+    if (address - regions[1].guest < regions[1].size) {
+      return regions[1].host + (address - regions[1].guest);
+    }
+    if (address - regions[0].guest < regions[0].size) {
+      return regions[0].host + (address - regions[0].guest);
+    }
+    return nullptr;
+  };
+  const bool check = ITC_FLAG(check_reverb_core);
+  auto L32 = [&](uint32_t address) __attribute__((always_inline)) -> uint32_t {
+    if (const uint8_t* p = host_of(address)) {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      v = __builtin_bswap32(v);
+      if (check) [[unlikely]] {
+        CheckAccess("load", address, v, guest::LoadU32(address));
+      }
+      return v;
+    }
+    return guest::LoadU32(address);
+  };
+  auto S32 = [&](uint32_t address, uint32_t value) __attribute__((always_inline)) {
+    if (uint8_t* p = host_of(address)) {
+      const uint32_t v = __builtin_bswap32(value);
+      std::memcpy(p, &v, 4);
+      if (check) [[unlikely]] {
+        CheckAccess("store", address, value, guest::LoadU32(address));
+      }
+      return;
+    }
+    guest::StoreU32(address, value);
+  };
+  auto SF = [&](uint32_t address, double value) __attribute__((always_inline)) {
+    S32(address, std::bit_cast<uint32_t>(float(value)));
+  };
   uint32_t r3 = 0, r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0;
   uint32_t r14 = 0, r15 = 0, r16 = 0, r17 = 0, r18 = 0, r19 = 0, r20 = 0, r21 = 0, r22 = 0;
   uint32_t r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
@@ -1459,6 +1551,13 @@ uint64_t ReverbCoreProcess(uint64_t core64, uint32_t inputs, uint32_t outputs,
     r8 += 32;
   }
   return r3_64;
+}
+
+}  // namespace
+
+uint64_t ReverbCoreProcess(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp) {
+  ITC_NATIVE_RUNNING("sub_82463B90 ReverbCore::Process");
+  return Process(core64, inputs, outputs, sp, ITC_FLAG(reverb_core_fast));
 }
 
 }  // namespace xaudio

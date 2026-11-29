@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "base/fmadds.h"
+
 #include "guest.h"
 
 #include "base/float_mode.h"
@@ -35,7 +37,7 @@ inline double Fmuls(double a, double b) { return double(float(a * b)); }
 inline double Fadds(double a, double b) { return double(float(a + b)); }
 inline double Fsubs(double a, double b) { return double(float(a - b)); }
 inline double Fdivs(double a, double b) { return double(float(a / b)); }
-inline double Fmadds(double a, double b, double c) { return double(float(std::fma(a, b, c))); }
+inline double Fmadds(double a, double b, double c) { return ::base::Fmadds(a, b, c); }
 inline double Fsqrts(double a) { return double(float(std::sqrt(a))); }
 inline double Frsp(double a) { return double(float(a)); }
 inline double Fneg(double a) {

@@ -22,6 +22,7 @@
 #include "schema/models.h"
 #include "schema/scenery_lists.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <initializer_list>
 
@@ -413,9 +414,12 @@ bool Init(const Calls& calls, uint32_t stack, uint32_t set, uint32_t count,
   }
   // The original's XPhysicalAlloc(size, -1, 64, 4); the GPU reads nothing
   // in it (the models' vertex data and the XPRs' textures are copied into
-  // their own physical blocks), so a blob since E5 step 7 (page-aligned, past
-  // the 64 the objects' cursor relies on), freed by Shutdown as before.
-  const uint32_t block = schema::ObjectPoolsBlock::New(size).address;
+  // their own physical blocks), so pages of our heap's block (zero-filled,
+  // page-aligned, past the 64 the objects' cursor relies on; a blob from E5
+  // step 7 until 2026-11-29), freed by Shutdown as before. Not a blob: the
+  // pools' objects take about two thirds of the game's accesses to blobs'
+  // bytes (an attract race), and guest.h reaches the heap inline.
+  const uint32_t block = memory::AllocPages(std::max<uint32_t>(size, 1), 4096);
   const uint32_t records = Record::NewArray(count).address;
   *r3 = records;
   const Pools ps(set);
@@ -487,7 +491,7 @@ bool Shutdown(const Calls& calls, uint32_t stack, uint32_t set, uint32_t* r3) {
       // pool 0's first object (the block's start).
       const uint32_t block = ps.count() != 0 ? Record(records).first_object().address : 0;
       if (block != 0) {
-        memory::FreePhysical(block);
+        memory::FreePages(block);  // Init's pages
       }
       Record(records).Delete();
     } else {
@@ -761,9 +765,11 @@ uint32_t AllocPhysical(uint32_t size) {
   // The original's XPhysicalAlloc(size, -1, 0, 4); the GPU reads none of
   // its blocks (the manager, the lists, the visible areas, pool 0's block,
   // the course set's first file, whose textures and vertex data are copied
-  // out), so a blob since E5 step 7. XPhysicalSize answers its whole 4 KB
-  // pages, as the physical block's.
-  const uint32_t block = schema::SceneryBlock::New(size).address;
+  // out), so pages of our heap's block (zero-filled; a blob from E5 step 7
+  // until 2026-11-29: the scenery's per-frame reads made it the blob read
+  // most, and guest.h reaches the heap inline). XPhysicalSize answers its
+  // whole 4 KB pages, as the physical block's, and XPhysicalFree frees them.
+  const uint32_t block = memory::AllocPages(std::max<uint32_t>(size, 1), 4096);
   const uint32_t held = memory::PhysicalSize(block);
   G::set_physical_held(held + G::physical_held());
   return block;

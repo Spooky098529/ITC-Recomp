@@ -22,6 +22,8 @@
 
 #include "base/float_mode.h"
 
+#include <bit>
+#include <cstddef>
 #include <cstring>
 
 namespace car_draw {
@@ -76,6 +78,20 @@ uint32_t EnabledPass(uint32_t index) {
   return pass;
 }
 
+// The draw block's boost (the block's +704), in its scene model
+// (schema::SceneModelData, a host object since E5): the block is the model's
+// +4288, and the boost's bytes at the model's +4992 lie in the bytes between
+// its fields (pad_4920), in guest order. Pinned here: a schema change
+// putting a field there stops the build instead of reading it in the wrong
+// order.
+constexpr uint32_t kBlockInModel = 4288;
+constexpr uint32_t kBoostInModel = kBlockInModel + 704;
+static_assert(offsetof(schema::SceneModelData, draw_enabled) == kBlockInModel + 8);
+static_assert(offsetof(schema::SceneModelData, pad_4920) <= kBoostInModel);
+static_assert(offsetof(schema::SceneModelData, pad_4920) +
+                  sizeof(schema::SceneModelData::pad_4920) >=
+              kBoostInModel + 4);
+
 // Flush-to-zero off, as the callees' plain C++ expects at entry (the
 // originals' adapters turn it off; the load poll's guest calls may leave it
 // on).
@@ -120,7 +136,17 @@ Left CarDrawUpdate(const Calls& calls, load_poll::Calls& poll,
   // The boost (the draw block's): 1.0 off.
   const double one = double(guest::LoadFloat(kOne));
   const schema::CarDrawBlock draw(m.draw_block_address());
-  draw.set_boost(float(double(draw.boost()) - one));
+  if (auto* d = m.direct()) {
+    // Typed: the scene model's host bytes, taken once.
+    uint8_t* at = reinterpret_cast<uint8_t*>(d) + kBoostInModel;
+    uint32_t word;
+    std::memcpy(&word, at, 4);
+    const float boost = std::bit_cast<float>(__builtin_bswap32(word));
+    word = __builtin_bswap32(std::bit_cast<uint32_t>(float(double(boost) - one)));
+    std::memcpy(at, &word, 4);
+  } else {
+    draw.set_boost(float(double(draw.boost()) - one));
+  }
   if (int32_t(m.draw_enabled()) == 0 || int32_t(m.release_pending()) != 0) {
     return left;
   }

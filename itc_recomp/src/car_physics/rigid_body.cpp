@@ -4,6 +4,7 @@
 #include "car_physics/car_physics.h"
 
 #include "car_physics/float_ops.h"
+#include "car_physics/host_body.h"
 
 #include "base/log.h"
 #include "matrix_math/matrix_math.h"
@@ -24,30 +25,32 @@ namespace va = vehicle_accessors;
 void RigidBodyUpdateOrigin(uint32_t body, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B6E70 RigidBody::UpdateOrigin");
   const uint32_t f = frame;
+  const BodyWords words(body);
   // +16 = the fourth row of +224, w 0.0.
   CopyWord(kZero, f + 92);
-  CopyWord(schema::RigidBody(body).orientation_matrix_address() + 48, f + 80);
-  CopyWord(schema::RigidBody(body).orientation_matrix_address() + 52, f + 84);
-  CopyWord(schema::RigidBody(body).orientation_matrix_address() + 56, f + 88);
-  vl::Vec4Copy(schema::RigidBody(body).center_of_mass_address(), f + 80);
+  guest::StoreU32(f + 80, words.Load(kBodyOrientationMatrix + 48));
+  guest::StoreU32(f + 84, words.Load(kBodyOrientationMatrix + 52));
+  guest::StoreU32(f + 88, words.Load(kBodyOrientationMatrix + 56));
+  words.CopyIn(kBodyCenterOfMass, f + 80);
   // +208 = +16 - +192 rotated by +224.
   vl::MatrixRotate(f + 112, schema::RigidBody(body).orientation_matrix_address(), schema::RigidBody(body).center_of_mass_offset_address());
   vl::Vec3Difference(f + 128, schema::RigidBody(body).center_of_mass_address(), f + 112);
-  vl::Vec4Copy(schema::RigidBody(body).origin_address(), f + 128);
+  words.CopyIn(kBodyOrigin, f + 128);
   // The body matrix's fourth row = +208, w 1.0.
   CopyWord(kOne, f + 108);
-  CopyWord(schema::RigidBody(body).origin_address(), f + 96);
-  CopyWord(schema::RigidBody(body).origin_address() + 4, f + 100);
-  CopyWord(schema::RigidBody(body).origin_address() + 8, f + 104);
-  vl::Vec4Copy(schema::RigidBody(body).matrix_address() + 48, f + 96);
+  guest::StoreU32(f + 96, words.Load(kBodyOrigin));
+  guest::StoreU32(f + 100, words.Load(kBodyOrigin + 4));
+  guest::StoreU32(f + 104, words.Load(kBodyOrigin + 8));
+  words.CopyIn(kBodyMatrix + 48, f + 96);
 }
 
 uint32_t RigidBodyUpdateVelocity(uint32_t body, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B70C8 RigidBody::UpdateVelocity");
   const uint32_t f = frame;
+  const BodyWords words(body);
   // +32 = the momentum x the inverse mass.
   vl::Vec4Scaled(f + 96, schema::RigidBody(body).momentum_address(), double(schema::RigidBody(body).inverse_mass()));
-  vl::Vec4Copy(schema::RigidBody(body).velocity_address(), f + 96);
+  words.CopyIn(kBodyVelocity, f + 96);
   const double speed = double(vl::Vec3Length(schema::RigidBody(body).velocity_address()));
   schema::RigidBody(body).set_speed(float(speed));
   // +144 = the direction, (1, 0, 0, 0) when still.
@@ -63,17 +66,17 @@ uint32_t RigidBodyUpdateVelocity(uint32_t body, uint32_t frame) {
     vl::Vec4Scaled(f + 96, schema::RigidBody(body).velocity_address(), Fdivs(one, speed));
     direction = f + 96;
   }
-  vl::Vec4Copy(schema::RigidBody(body).velocity_direction_address(), direction);
+  words.CopyIn(kBodyVelocityDirection, direction);
   // Above the speed cap: the velocity and momentum scaled down to it.
   const double cap = double(schema::RigidBody(body).speed_cap());
   if (!(double(schema::RigidBody(body).speed()) > cap)) {
     return schema::RigidBody(body).velocity_direction_address();
   }
   vl::Vec4ScaledFrom(f + 96, schema::RigidBody(body).velocity_direction_address(), cap);
-  vl::Vec4Copy(schema::RigidBody(body).velocity_address(), f + 96);
+  words.CopyIn(kBodyVelocity, f + 96);
   vl::Vec4Scaled(f + 96, schema::RigidBody(body).velocity_address(), double(schema::RigidBody(body).mass()));
-  vl::Vec4Copy(schema::RigidBody(body).momentum_address(), f + 96);
-  CopyWord(schema::RigidBody(body).speed_cap_address(), schema::RigidBody(body).speed_address());
+  words.CopyIn(kBodyMomentum, f + 96);
+  schema::RigidBody(body).set_speed_bits(schema::RigidBody(body).speed_cap_bits());
   return schema::RigidBody(body).momentum_address();
 }
 
@@ -97,27 +100,46 @@ double RigidBodyUpdateAngularVelocity(uint32_t body, uint32_t frame) {
 void RigidBodyUpdateOrientation(uint32_t body, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B6F38 RigidBody::UpdateOrientation");
   const uint32_t f = frame;
+  const BodyWords words(body);
   // Three matrices on the stack: R at f + 80, the inertia's diagonal at
   // f + 144, R^T at f + 208.
-  mm::SetIdentity(f + 80);
-  mm::SetIdentity(f + 208);
-  mm::SetIdentity(f + 144);
-  mm::FromQuaternion(schema::RigidBody(body).orientation_matrix_address(), schema::RigidBody(body).orientation_address());
-  vl::Vec4Copy(schema::RigidBody(body).matrix_address(), schema::RigidBody(body).orientation_matrix_address());
-  vl::Vec4Copy(schema::RigidBody(body).matrix_address() + 16, schema::RigidBody(body).orientation_matrix_address() + 16);
-  vl::Vec4Copy(schema::RigidBody(body).matrix_address() + 32, schema::RigidBody(body).orientation_matrix_address() + 32);
-  CopyWord(schema::RigidBody(body).inverse_inertia_address(), f + 144);
-  CopyWord(schema::RigidBody(body).inverse_inertia_address() + 4, f + 164);
-  const uint32_t m00 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address());
-  const uint32_t m01 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 4);
-  const uint32_t m02 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 8);
-  const uint32_t m11 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 20);
-  const uint32_t m12 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 24);
-  const uint32_t m21 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 36);
-  const uint32_t m22 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 40);
-  const uint32_t i2 = guest::LoadU32(schema::RigidBody(body).inverse_inertia_address() + 8);
-  const uint32_t m10 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 16);
-  const uint32_t m20 = guest::LoadU32(schema::RigidBody(body).orientation_matrix_address() + 32);
+  if (words.host) {
+    // A host body: Matrix::FromQuaternion run on this frame's stack (the
+    // quaternion's words copied to f + 208, the turn made at f + 80), its
+    // nine words then stored into the body's orientation matrix, before the
+    // identities overwrite both (they touch only the stack, FromQuaternion
+    // only the body: the same values either way round).
+    for (uint32_t i = 0; i < 16; i += 4) {
+      guest::StoreU32(f + 208 + i, words.Load(kBodyOrientation + i));
+    }
+    mm::FromQuaternion(f + 80, f + 208);
+    for (uint32_t at : {0u, 4u, 8u, 16u, 20u, 24u, 32u, 36u, 40u}) {
+      words.Store(kBodyOrientationMatrix + at, guest::LoadU32(f + 80 + at));
+    }
+    mm::SetIdentity(f + 80);
+    mm::SetIdentity(f + 208);
+    mm::SetIdentity(f + 144);
+  } else {
+    mm::SetIdentity(f + 80);
+    mm::SetIdentity(f + 208);
+    mm::SetIdentity(f + 144);
+    mm::FromQuaternion(schema::RigidBody(body).orientation_matrix_address(), schema::RigidBody(body).orientation_address());
+  }
+  words.CopyWithin(kBodyMatrix, kBodyOrientationMatrix);
+  words.CopyWithin(kBodyMatrix + 16, kBodyOrientationMatrix + 16);
+  words.CopyWithin(kBodyMatrix + 32, kBodyOrientationMatrix + 32);
+  guest::StoreU32(f + 144, words.Load(kBodyInverseInertia));
+  guest::StoreU32(f + 164, words.Load(kBodyInverseInertia + 4));
+  const uint32_t m00 = words.Load(kBodyOrientationMatrix);
+  const uint32_t m01 = words.Load(kBodyOrientationMatrix + 4);
+  const uint32_t m02 = words.Load(kBodyOrientationMatrix + 8);
+  const uint32_t m11 = words.Load(kBodyOrientationMatrix + 20);
+  const uint32_t m12 = words.Load(kBodyOrientationMatrix + 24);
+  const uint32_t m21 = words.Load(kBodyOrientationMatrix + 36);
+  const uint32_t m22 = words.Load(kBodyOrientationMatrix + 40);
+  const uint32_t i2 = words.Load(kBodyInverseInertia + 8);
+  const uint32_t m10 = words.Load(kBodyOrientationMatrix + 16);
+  const uint32_t m20 = words.Load(kBodyOrientationMatrix + 32);
   const uint32_t zero = guest::LoadU32(kZero);
   const uint32_t one = guest::LoadU32(kOne);
   for (uint32_t at : {92u, 108u, 124u, 128u, 132u, 136u}) {
@@ -157,6 +179,24 @@ void RigidBodyUpdateOrientation(uint32_t body, uint32_t frame) {
   guest::StoreU32(f + 244, m12);
   guest::StoreU32(f + 248, m22);
   // +416 = R^T (diag R).
+  if (words.host) {
+    // A host body: both products made in R's place on the stack (each
+    // reads its inputs before storing, and R is read only by the first),
+    // the same inputs as the original's (diag and R, then R^T and the first
+    // product), copied into +416; then R put back, the stack left as the
+    // original leaves it.
+    mm::MultiplyReversed(f + 80, f + 80, f + 144);
+    mm::MultiplyReversed(f + 80, f + 80, f + 208);
+    for (uint32_t i = 0; i < 64; i += 4) {
+      words.Store(kBodyWorldInverseInertia + i, guest::LoadU32(f + 80 + i));
+    }
+    const uint32_t r[16] = {m00, m01, m02, zero, m10, m11, m12, zero,
+                            m20, m21, m22, zero, zero, zero, zero, one};
+    for (uint32_t i = 0; i < 16; i++) {
+      guest::StoreU32(f + 80 + 4 * i, r[i]);
+    }
+    return;
+  }
   mm::MultiplyReversed(schema::RigidBody(body).world_inverse_inertia_address(), f + 80, f + 144);
   mm::MultiplyReversed(schema::RigidBody(body).world_inverse_inertia_address(), schema::RigidBody(body).world_inverse_inertia_address(), f + 208);
 }

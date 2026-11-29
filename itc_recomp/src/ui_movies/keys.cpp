@@ -6,6 +6,7 @@
 // with -ffp-model=strict and -ffp-contract=off (CMakeLists.txt).
 
 #include "ui_movies/ui_movies.h"
+#include "base/fmadds.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -102,15 +103,15 @@ uint32_t EaseInteger(uint32_t k0, uint32_t k1, double t) {
   f11 = R(f11 * c);
   f10 = R(f10 * f0);
   f11 = R(f11 * f0);
-  double f12 = R(std::fma(f10, c, t));
+  double f12 = R(base::Fma(f10, c, t));
   f0 = R(f11 * f0);
   f12 = R(f12 * t);
-  f0 = R(std::fma(f12, t, f0));
+  f0 = R(base::Fma(f12, t, f0));
   const double s_rest = R(one - f0);
   const double v1 = R(IntValue(k1));
   const double v0 = R(IntValue(k0));
   f0 = R(v1 * f0);
-  f0 = R(std::fma(v0, s_rest, f0));
+  f0 = R(base::Fma(v0, s_rest, f0));
   return Fctiwz(f0);
 }
 
@@ -135,7 +136,7 @@ std::optional<double> CubicFloat(uint32_t k0, uint32_t k1, double t) {
   double f12 = R(f26 * dt);
   double f11 = R(Value(k1) * t);
   double f10 = R(Value(k0) * u);
-  f12 = R(std::fma(f12, c1, v0));
+  f12 = R(base::Fma(f12, c1, v0));
   f11 = R(f11 * t);
   f10 = R(f10 * u);
   f12 = R(f12 * u);
@@ -144,13 +145,13 @@ std::optional<double> CubicFloat(uint32_t k0, uint32_t k1, double t) {
   f12 = R(*tan2);
   f9 = R(f9 * c2);
   f12 = R(f12 * dt);
-  double f0 = R(std::fma(f12, c1, v1));
+  double f0 = R(base::Fma(f12, c1, v1));
   f0 = R(f0 * u);
   f0 = R(f0 * t);
   f0 = R(f0 * t);
-  f0 = R(std::fma(f0, c2, f9));
-  f0 = R(std::fma(f11, t, f0));
-  return R(std::fma(f10, u, f0));
+  f0 = R(base::Fma(f0, c2, f9));
+  f0 = R(base::Fma(f11, t, f0));
+  return R(base::Fma(f10, u, f0));
 }
 
 std::optional<uint32_t> CubicInteger(uint32_t k0, uint32_t k1, double t) {
@@ -178,8 +179,8 @@ std::optional<uint32_t> CubicInteger(uint32_t k0, uint32_t k1, double t) {
   const double f9 = R(IntValue(k1));
   double f8 = IntValue(k1);
   double f7 = IntValue(k0);
-  f11 = R(std::fma(f11, c1, f10));
-  double f0 = R(std::fma(f12, c1, f9));
+  f11 = R(base::Fma(f11, c1, f10));
+  double f0 = R(base::Fma(f12, c1, f9));
   f8 = R(f8);
   f7 = R(f7);
   f11 = R(f11 * u);
@@ -193,9 +194,9 @@ std::optional<uint32_t> CubicInteger(uint32_t k0, uint32_t k1, double t) {
   f11 = R(f11 * t);
   f0 = R(f0 * t);
   f12 = R(f11 * c2);
-  f0 = R(std::fma(f0, c2, f12));
-  f0 = R(std::fma(g10, t, f0));
-  f0 = R(std::fma(f8, u, f0));
+  f0 = R(base::Fma(f0, c2, f12));
+  f0 = R(base::Fma(g10, t, f0));
+  f0 = R(base::Fma(f8, u, f0));
   return Fctiwz(f0);
 }
 
@@ -250,7 +251,7 @@ void ApplyTrack(uint32_t node, uint32_t track, double t, uint32_t k0,
       value = Value(StepToSecond(t) ? k1 : k0);
     } else if (kind == 1) {
       const double f13 = R(Value(k1) * t);
-      value = R(std::fma(R(one - t), Value(k0), f13));
+      value = R(base::Fma(R(one - t), Value(k0), f13));
     } else if (kind == 2) {
       if (const std::optional<double> cubic = CubicFloat(k0, k1, t)) {
         value = *cubic;
@@ -267,13 +268,13 @@ void ApplyTrack(uint32_t node, uint32_t track, double t, uint32_t k0,
       f11 = R(f11 * c);
       f10 = R(f10 * f0);
       f11 = R(f11 * f0);
-      double f12 = R(std::fma(f10, c, t));
+      double f12 = R(base::Fma(f10, c, t));
       f0 = R(f11 * f0);
       f12 = R(f12 * t);
-      f0 = R(std::fma(f12, t, f0));
+      f0 = R(base::Fma(f12, t, f0));
       const double f13 = R(one - f0);
       f0 = R(f9 * f0);
-      value = R(std::fma(f13, f8, f0));
+      value = R(base::Fma(f13, f8, f0));
     }
     const double start = sets ? zero : LoadFloat(target);
     guest::StoreU32(target, FloatBits(R(start + value)));
@@ -288,7 +289,7 @@ void ApplyTrack(uint32_t node, uint32_t track, double t, uint32_t k0,
     const double v1 = type == 1 ? double(int64_t(int32_t(w1))) : double(int64_t(w1));
     const double v0 = type == 1 ? double(int64_t(int32_t(w0))) : double(int64_t(w0));
     const double f13 = R(R(v1) * t);
-    const double f0 = R(std::fma(R(v0), R(one - t), f13));
+    const double f0 = R(base::Fma(R(v0), R(one - t), f13));
     value = type == 1 ? Fctiwz(f0) : FctidzLow(f0);
   } else if (kind == 2) {
     if (type == 1) {

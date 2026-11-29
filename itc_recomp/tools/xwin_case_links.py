@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Add symlinks to xwin's Windows SDK for headers included with another case.
+"""Add symlinks to xwin's Windows SDK for names used with another case.
 
 Windows' filesystem ignores case, so code includes e.g. <ObjBase.h> while the
 SDK ships objbase.h. xwin adds links for the spellings it knows; this adds
-the ones the SDK and our code use that it missed.
+the ones the SDK and our code use that it missed: headers our code includes,
+and libraries the CRT's and the SDK's own libraries name (the static C++
+runtime asks for "Advapi32", the SDK has advapi32.lib).
 
 Usage: xwin_case_links.py <xwin output dir> <source dir>...
 """
@@ -47,6 +49,37 @@ def wanted_includes(source_dirs):
     return {n for n in names if '/' not in n and n not in own}
 
 
+DEFAULTLIB = re.compile(rb'[/-]DEFAULTLIB:"?([A-Za-z0-9_.]+)', re.I)
+
+
+def library_links(xwin):
+    """Links for the libraries the .lib files name with another case."""
+    lib_dirs = []
+    for root, _, files in os.walk(xwin):
+        if any(f.lower().endswith('.lib') for f in files):
+            lib_dirs.append(root)
+    listings = {d: {n.lower(): n for n in os.listdir(d)} for d in lib_dirs}
+    wanted = set()
+    for d in lib_dirs:
+        for name in os.listdir(d):
+            path = os.path.join(d, name)
+            if not name.lower().endswith('.lib') or os.path.islink(path):
+                continue
+            with open(path, 'rb') as f:
+                for m in DEFAULTLIB.finditer(f.read()):
+                    lib = m.group(1).decode()
+                    wanted.add(lib if lib.lower().endswith('.lib') else lib + '.lib')
+    added = 0
+    for lib in sorted(wanted):
+        for d in lib_dirs:
+            real = listings[d].get(lib.lower())
+            if real and not os.path.lexists(os.path.join(d, lib)):
+                os.symlink(real, os.path.join(d, lib))
+                print(f'{d}/{lib} -> {real}')
+                added += 1
+    return added
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
@@ -66,6 +99,7 @@ def main():
                     print(f'{d}/{include} -> {real}')
                     added += 1
                     break
+    added += library_links(sys.argv[1])
     print(f'{added} links added')
 
 

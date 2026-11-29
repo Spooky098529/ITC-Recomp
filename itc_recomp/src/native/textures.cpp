@@ -349,6 +349,26 @@ void SwapEndian(uint8_t* data, size_t size, xenos::Endian endian) {
     __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + i));
     _mm_storeu_si128(reinterpret_cast<__m128i*>(data + i), _mm_shuffle_epi8(v, shuffle));
   }
+#elif defined(__SSE2__)
+  // SSE2 alone (Windows' build for CPUs without SSSE3, itc-compat): the
+  // bytes of each 16-bit half exchanged by shifts, the halves by shuffles.
+  if (endian != xenos::Endian::k8in16 && endian != xenos::Endian::k8in32 &&
+      endian != xenos::Endian::k16in32) {
+    return;
+  }
+  const bool swap_bytes = endian != xenos::Endian::k16in32;
+  const bool swap_halves = endian != xenos::Endian::k8in16;
+  for (; i + 16 <= size; i += 16) {
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + i));
+    if (swap_bytes) {
+      v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+    }
+    if (swap_halves) {
+      v = _mm_shufflehi_epi16(_mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1)),
+                              _MM_SHUFFLE(2, 3, 0, 1));
+    }
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(data + i), v);
+  }
 #endif
   switch (endian) {
     case xenos::Endian::k8in16:
@@ -618,6 +638,20 @@ struct TextureCache::State {
     return uint64_t(std::bit_cast<uint32_t>(scale)) << 32 | page;
   }
   std::unordered_map<uint64_t, gpu::Sampler*> samplers;
+  // GetSampler's last answer for each stage sampler's state, with the fetch
+  // words and base_level_only_ it came from: a
+  // texture set rebuilt (a draw changing shaders, ~40% of them) asks again
+  // for samplers mostly as before, and each answer had worked out the
+  // texture's layout and hashed a description. Samplers are never
+  // destroyed.
+  struct LastSampler {
+    const render::SamplerState* slot = nullptr;
+    render::SamplerState state;
+    uint32_t fetch[6] = {};
+    bool base_level_only = false;
+    gpu::Sampler* sampler = nullptr;
+  };
+  std::array<LastSampler, 32> last_samplers{};
   BindingTable view_answers;
   // Each fetch constant's last answer from them (a copy of the entry, so
   // with its generation: an answer not kept never matches).
@@ -656,6 +690,18 @@ struct TextureCache::State {
     std::vector<gpu::View*> views;
   };
   std::vector<Retired> retired;
+  // A handed image's views for sampling (a pass's image a resolve
+  // destination draws from, HandOver), kept with the image by their
+  // description and destroyed with it (DestroyRetired destroys every image
+  // the cache lets go of; Passes destroys none): the images go back and forth
+  // between the passes and the destinations, ~19 hand-overs a frame in a
+  // race, each of which had made new views and destroyed the old ones (and
+  // so every texture set kept, by the views' handles).
+  struct ImageView {
+    gpu::ViewDesc desc;
+    gpu::View* view;
+  };
+  std::unordered_map<gpu::Image*, std::vector<ImageView>> image_views;
   void Retire(const Texture& t);
   void RetireOverwritten(const Texture& t);
   void RetireResolveDestination(uint64_t key);
@@ -976,11 +1022,13 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
     races_seen_ = races;
     s.RetireLoaded();
     generation_++;  // answers and last texture sets hold their views
+    memory_generation_++;
   }
   uint64_t marked = s.stats.marked;
   s.MarkWritten();
   if (s.stats.marked != marked) {
     generation_++;
+    memory_generation_++;
     events_.marked_frames++;
   }
   ProcessXprs();
@@ -1036,6 +1084,7 @@ void TextureCache::ProcessXprs() {
     }
     s.ReleaseXpr(it);
     generation_++;
+    memory_generation_++;
   }
   // Each XPR not yet given back: its textures uploaded (as a draw would;
   // one that doesn't fit this frame's staging waits for the next), then its
@@ -1187,8 +1236,9 @@ void TextureCache::State::Retire(const Texture& t) {
             t.object,
             t.memory_size,
             {}};
+  // (A handed image's views are the image's: image_views.)
   for (const auto& [swizzle, view] : t.views) {
-    if (view) {
+    if (view && !t.handed) {
       r.views.push_back(view);
     }
   }
@@ -1294,6 +1344,13 @@ void TextureCache::State::DestroyRetired() {
     }
     gpu_memory::Created(gpu_memory::Object::kImageView, -int64_t(r.views.size()));
     if (r.object) {
+      if (auto kept = image_views.find(r.object); kept != image_views.end()) {
+        for (const ImageView& v : kept->second) {
+          backend->DestroyView(v.view);
+        }
+        gpu_memory::Created(gpu_memory::Object::kImageView, -int64_t(kept->second.size()));
+        image_views.erase(kept);
+      }
       backend->DestroyImage(r.object);
     }
     gpu_memory::Freed(r.kind, r.memory_size);
@@ -1374,19 +1431,31 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
   }
   State& s = *state_;
   BindingTable::Key key(fetch_words, uint32_t(view_type));
+  // An answer's stamp: a resolve destination's the generation with the top
+  // bit set, good until the next change of any texture; a texture from
+  // memory's the memory generation, which a resolve destination's next
+  // image doesn't move (several a frame, each of which had sent every
+  // answer back to LookUpView).
+  constexpr uint64_t kResolvedStamp = 1ull << 63;
+  auto good = [this](uint64_t stamp) {
+    return (stamp & kResolvedStamp) ? stamp == (generation_ | kResolvedStamp)
+                                    : stamp == memory_generation_;
+  };
   // The same as this fetch constant's last call (about 44% of calls in a
   // race): no need to hash.
   BindingTable::Entry& last = s.last_views[fetch_constant & 31];
-  if (last.generation == generation_ && last.key == key) {
+  if (good(last.generation) && last.key == key) {
     return FromBits<gpu::View*>(last.value);
   }
   BindingTable::Entry& e = s.view_answers.Find(key);
-  if (e.generation != generation_) {
+  if (!good(e.generation)) {
     gpu::View* view = LookUpView(fetch_words, view_type, cacheable);
     e.value = HandleBits(view);
     // Not kept: nothing (a placeholder, maybe only until staging has room),
     // or a texture still to be reloaded.
-    e.generation = cacheable && view ? generation_ : UINT64_MAX;
+    e.generation = !(cacheable && view)     ? UINT64_MAX
+                   : last_lookup_resolved_ ? (generation_ | kResolvedStamp)
+                                           : memory_generation_;
     unkept_answers_ += e.generation == UINT64_MAX;
   }
   last = e;
@@ -1397,6 +1466,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
                                     bool& cacheable) {
   State& s = *state_;
   cacheable = false;
+  last_lookup_resolved_ = false;
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
   if (fetch.type != xenos::FetchConstantType::kTexture) {
     s.stats.unsupported++;
@@ -1407,6 +1477,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
       r != s.current.end() && r->second->loaded) {
     State::Texture& t = *r->second;
     s.stats.resolved_hits++;
+    last_lookup_resolved_ = true;
     if (debug_hide_ == Hide::kResolved ||
         (debug_hide_ == Hide::kResolvedAddress && debug_hide_value_ == t.layout.base_address)) {
       return nullptr;
@@ -1489,6 +1560,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
     s.RetireOverwritten(t);
     if (s.textures.size() != held) {
       generation_++;  // answers and last texture sets may hold their views
+      memory_generation_++;
     }
     t.key = key;
     it = s.textures.emplace(key, std::move(t)).first;
@@ -1586,6 +1658,23 @@ gpu::View* TextureCache::State::GetSwizzledView(Texture& t, uint32_t swizzle,
       desc.swizzle[i] = component(i);
     }
     desc.depth_only = t.depth;
+    if (t.handed) {
+      std::vector<ImageView>& kept = image_views[t.object];
+      for (const ImageView& v : kept) {
+        if (v.desc.type == desc.type && v.desc.depth_only == desc.depth_only &&
+            std::equal(std::begin(v.desc.swizzle), std::end(v.desc.swizzle),
+                       std::begin(desc.swizzle))) {
+          view = v.view;
+          return view;
+        }
+      }
+      view = backend->CreateView(t.object, desc);
+      if (view) {
+        gpu_memory::Created(gpu_memory::Object::kImageView);
+        kept.push_back({desc, view});
+      }
+      return view;
+    }
     view = backend->CreateView(t.object, desc);
     if (view) {
       gpu_memory::Created(gpu_memory::Object::kImageView);
@@ -1644,6 +1733,7 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
     s.RetireMovedResolveDestinations(t);
     if (s.resolved.size() != held) {
       generation_++;  // answers and last texture sets may hold their views
+      memory_generation_++;
     }
     it = s.resolved.emplace(key, std::move(t)).first;
     events_.created++;
@@ -1653,6 +1743,7 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
   if (State::Texture*& current = s.current[page]; current != &t || !t.loaded) {
     current = &t;
     generation_++;
+    memory_generation_++;
     events_.resolve_changes++;
   }
   out = {t.object,      t.format.format, width,    height,   t.host_width,
@@ -1673,11 +1764,13 @@ TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], 
     return {};
   }
   State::Texture& t = it->second;
+  const bool was_loaded = t.loaded;
   // The views of the image it held go once no frame in flight can use them
   // (this frame's earlier draws may have sampled it).
+  // (A handed image's are the image's, kept with it: State::image_views.)
   State::Retired views{s.frame_number, gpu_memory::Kind::kResolved, nullptr, 0, {}};
   for (const auto& [swizzle, view] : t.views) {
-    if (view) {
+    if (view && !t.handed) {
       views.views.push_back(view);
     }
   }
@@ -1705,6 +1798,12 @@ TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], 
   t.swap_red_blue = swap_red_blue;
   t.reader_scale = reader_scale;
   t.loaded = true;
+  // A new page or a destination not yet drawn from changes what the page's
+  // address answers for textures from memory; the next image of the one
+  // already drawn from it changes only its own views.
+  if (State::Texture* before = s.current[page]; before != &t || !was_loaded) {
+    memory_generation_++;
+  }
   s.current[page] = &t;
   generation_++;  // answers and last texture sets hold the old views
   events_.resolve_changes++;
@@ -1736,6 +1835,7 @@ bool TextureCache::RestoreResolveDestination(const uint32_t fetch_words[6], floa
       return false;
     }
     generation_++;
+    memory_generation_++;
   }
   return GetResolveDestination(fetch_words, scale, out);
 }
@@ -1820,6 +1920,14 @@ gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uin
 gpu::Sampler* TextureCache::GetSampler(const render::SamplerState& state,
                                        const uint32_t fetch_words[6]) {
   State& s = *state_;
+  // By the fetch constant's words (the draw's copy of them, 24 bytes each in
+  // one array): distinct slots for the 32 constants.
+  State::LastSampler& last =
+      s.last_samplers[(reinterpret_cast<uintptr_t>(fetch_words) / 24) % s.last_samplers.size()];
+  if (last.sampler && last.slot == &state && last.base_level_only == base_level_only_ &&
+      !std::memcmp(last.fetch, fetch_words, sizeof(last.fetch)) && last.state == state) {
+    return last.sampler;
+  }
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
   Layout layout;
   uint32_t min_level = 0, max_level = 0;
@@ -1827,8 +1935,15 @@ gpu::Sampler* TextureCache::GetSampler(const render::SamplerState& state,
     min_level = layout.min_level;
     max_level = layout.max_level;
   }
-  return SamplerFor(DescFromState(state, fetch.dimension == xenos::DataDimension::kCube,
-                                  min_level, max_level, base_level_only_));
+  gpu::Sampler* sampler =
+      SamplerFor(DescFromState(state, fetch.dimension == xenos::DataDimension::kCube, min_level,
+                               max_level, base_level_only_));
+  last.slot = &state;
+  last.state = state;
+  std::memcpy(last.fetch, fetch_words, sizeof(last.fetch));
+  last.base_level_only = base_level_only_;
+  last.sampler = sampler;
+  return sampler;
 }
 
 gpu::Sampler* TextureCache::SamplerFor(const gpu::SamplerDesc& desc) {

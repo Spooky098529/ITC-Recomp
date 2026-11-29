@@ -8,6 +8,8 @@
 #include "debug/frame_state_diff.h"
 #include "guest.h"
 #include "interpolation/blend_state.h"
+#include "memory/handles.h"
+#include "memory/host_copy.h"
 #include "models/model.h"
 #include "native/buffers.h"
 #include "schema/car_draw.h"
@@ -18,9 +20,11 @@
 #include "track_zones/track_zones.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 namespace car_draw {
 
@@ -62,6 +66,45 @@ uint32_t Take(uint32_t list, uint32_t count) {
 
 }  // namespace
 
+// --- A record's words through its host owner ---
+
+OwnedWords::OwnedWords(uint32_t record) : record_(record) {
+  if (!memory::IsHandle(record) || memory::BlobPointer(record)) {
+    return;  // guest memory or a blob: by address
+  }
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(record, &info) || !info.layout ||
+      memory::IsBlobLayout(info.layout)) {
+    return;
+  }
+  inside_ = info.offset % info.element;
+  size_ = info.element;
+  element_ = static_cast<const uint8_t*>(info.object) + (info.offset - inside_);
+  layout_ = info.layout;
+}
+
+uint32_t OwnedWords::Load(uint32_t address) const {
+  const uint32_t at = inside_ + (address - record_);
+  if (!element_ || address < record_ || uint64_t(at) + 4 > size_) {
+    return guest::LoadU32(address);
+  }
+  // Whether a scalar member of the layout (sorted by offset, at most 8
+  // bytes wide) covers any of the word's bytes.
+  const memory::Layout& layout = *layout_;
+  const uint32_t from = at >= 8 ? at - 8 : 0;
+  const memory::LayoutField* f = std::lower_bound(
+      layout.fields, layout.fields + layout.count, from,
+      [](const memory::LayoutField& a, uint32_t o) { return a.offset < o; });
+  for (; f != layout.fields + layout.count && f->offset < at + 4; ++f) {
+    if (f->offset + f->width > at) {
+      return uint32_t(memory::LoadOverlay(element_, layout, at, 4));
+    }
+  }
+  uint32_t v;
+  std::memcpy(&v, element_ + at, 4);  // guest order
+  return __builtin_bswap32(v);
+}
+
 // --- Model::Draw ---
 
 std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model,
@@ -88,7 +131,9 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
   }
   const uint32_t frame = Frame(stack, kModelDrawFrame);
   Draw draw;
-  if (schema::Model(model).header().address == 0) {
+  // The model's header word (+28), read through its host owner (a part
+  // model inside a car's host object) once looked up.
+  if (OwnedWords(model).Load(schema::Model(model).header_address()) == 0) {
     draw.r3 = model;
     return draw;
   }
@@ -182,13 +227,16 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
                                 uint32_t r7, uint32_t caller_r24, uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820D06F0 CarPart::Draw");
   const schema::CarPart record(part);
-  const uint32_t model = record.model();
+  // The record's model and shape, read through its host owner (a scene
+  // object's point block) looked up once.
+  const OwnedWords words(part);
+  const uint32_t model = words.Load(record.model_address());
   if (model == 0) {
     Draw draw;
     draw.r3 = 0;
     return draw;
   }
-  const uint32_t shape = record.shape();
+  const uint32_t shape = words.Load(record.shape_address());
   if (int32_t(r7) == 0) {
     return ModelDraw(calls, stack, model, view_projection, world, shape, r6, caller_r24);
   }
