@@ -245,7 +245,8 @@ Test zips, as for Linux:
 ```sh
 name=itc-<label>-win-amd64; D=itc_recomp/out/dist/$name; B=itc_recomp/out/build/win-amd64-cross-release
 rm -rf $D $D.zip; mkdir -p $D
-cp $B/itc.exe itc_recomp/itc.toml $D/
+cp $B/itc.exe itc_recomp/out/build/win-amd64-cross-release-compat/itc-compat.exe $D/
+sed 's/$/\r/' itc_recomp/itc.toml > $D/itc.toml  # CRLF: Windows 7's Notepad needs it
 python3 -I itc_recomp/tools/fetch_d3dcompiler.py $D
 (cd $D && python3 -I -m zipfile -c ../$name.zip *)
 ```

@@ -101,8 +101,9 @@ jobs:
           B=itc_recomp/out/build/win-amd64-cross-release
           D="dist/${name}"
           mkdir -p "$D"
-          cp $B/itc.exe itc_recomp/out/build/win-amd64-cross-release-compat/itc-compat.exe \
-            itc_recomp/itc.toml "$D/"
+          cp $B/itc.exe itc_recomp/out/build/win-amd64-cross-release-compat/itc-compat.exe "$D/"
+          # Windows line endings: older Notepads show LF-only files as one line.
+          sed 's/$/\r/' itc_recomp/itc.toml > "$D/itc.toml"
 
           # The C and C++ runtimes are linked in (/MT, cmake/windows-cross.cmake):
           # fail if it imports a runtime DLL (or one of ours) anyway, as the
