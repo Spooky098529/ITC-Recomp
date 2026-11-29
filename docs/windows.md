@@ -164,6 +164,48 @@ the user's call). Newer CPUs run `itc.exe` as before, unchanged.
 - **Not checked on a K10 itself** (the user has one: an Athlon II with a
   Fermi card, the target of `docs/d3d11-backend.md`'s part 2).
 
+## Crash logs (since 2026-11-29)
+
+A crash used to end the log with nothing (a GTX 550 Ti's run on Windows 7).
+`src/base/crash_log_win.cpp` now writes one last block: for an unhandled
+exception (an access violation, an illegal instruction, a crash in a driver)
+its code, module and offset, an access violation's address and the thread's
+stack; for `abort()` (our deliberate stops log their reason first) and
+`std::terminate` (an uncaught C++ exception, with its `what()`) the stack
+that called it. With logging off (the shipped `itc.toml`) it goes to
+`logs\crash.log`. Windows still records the crash after it (Event Viewer).
+
+- **Naming the offsets:** the link writes a map beside the executable
+  (`itc.map`, `itc-compat.map`; not shipped). `itc_recomp/tools/crash_names.py
+  <map> <log>` names each `itc.exe+0x...` of a log's crash lines, or bare
+  offsets (Event Viewer's "Fault offset"). The map must be the same build's:
+  keep it with a zip handed out for testing.
+- **`--crash_test=access|abort|terminate`** crashes at start-up on purpose,
+  to check the logger (checked under Wine: all three logged with stacks
+  that the map names).
+- **The start-up's `system:` line** names Windows' version (by
+  `RtlGetVersion`) and the CPU, for logs from other machines.
+
+## Older Windows (since 2026-11-29)
+
+From an Athlon II with a GTX 550 Ti on Windows 7 (slow frames, crackling
+sound):
+
+- **The frame cap's sleep:** its high-resolution waitable timer needs
+  Windows 10 1803; before it, every wait between frames was spun whole, a
+  core taken from the game's threads. Now a plain waitable timer with the
+  system timer at 1 ms (`timeBeginPeriod`), sleeping until 2 ms before
+  (logged once: "frame pacing: no high-resolution timer").
+- **The audio thread** (the game's whole mixer) runs at
+  `THREAD_PRIORITY_HIGHEST`, so the main and render threads don't hold it
+  past its queue (8 frames of 256 samples, ~42 ms, `audio_maxqframes`; a
+  silence fill is a crackle).
+- **`--log_thread_cpu`** works on Windows (`GetThreadTimes`, threads by
+  their log ID `t<n>`, or their description on Windows 10).
+- **The swap chain** uses the flip model only on Windows 8 and later (by
+  `RtlGetVersion`): Windows 7's Platform Update accepted `FLIP_SEQUENTIAL`,
+  but the flip model isn't Windows 7's; it gets the bitblt model.
+
 ## Building (on Linux)
 
 Once, the Microsoft CRT and Windows SDK, with

@@ -1046,7 +1046,11 @@ if(WIN32)
     target_link_libraries(itc PRIVATE d3d11 dxgi)
     # The CPU check before anything else runs (src/app/cpu_check_win.cpp),
     # compiled for the plain x86-64 baseline so it runs on any CPU.
-    target_sources(itc PRIVATE src/app/cpu_check_win.cpp)
+    target_sources(itc PRIVATE src/app/cpu_check_win.cpp src/base/crash_log_win.cpp)
+    # A symbol map beside the executable (not shipped), to name the offsets
+    # the crash logger and Event Viewer give (docs/windows.md, "Crash logs").
+    target_link_options(itc PRIVATE
+        "LINKER:/MAP:$<TARGET_FILE_DIR:itc>/$<TARGET_FILE_BASE_NAME:itc>.map")
     set_source_files_properties(src/app/cpu_check_win.cpp PROPERTIES
         COMPILE_OPTIONS "-march=x86-64;-mno-sse3;-mno-ssse3;-mno-sse4.1;-mno-sse4.2;-mno-popcnt")
     if(ITC_COMPAT_CPU)

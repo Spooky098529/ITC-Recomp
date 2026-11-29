@@ -270,6 +270,23 @@ constexpr char kClearHlsl[] = R"hlsl(cbuffer Constants : register(b0) { float4 c
 float4 main() : SV_Target0 { return color; }
 )hlsl";
 
+// Whether this is Windows 8 or later, by RtlGetVersion (GetVersionEx's
+// answer depends on the executable's manifest).
+bool WindowsAtLeast8() {
+  using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+  static const bool at_least = [] {
+    OSVERSIONINFOW info{};
+    info.dwOSVersionInfoSize = sizeof(info);
+    const auto get = reinterpret_cast<RtlGetVersionFn>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")));
+    if (!get || get(&info) != 0) {
+      return true;
+    }
+    return info.dwMajorVersion > 6 || (info.dwMajorVersion == 6 && info.dwMinorVersion >= 2);
+  }();
+  return at_least;
+}
+
 // A clear value's bits as D3D's floats: an integer format's as numbers.
 void ClearFloats(Format format, const uint32_t bits[4], float out[4]) {
   for (int i = 0; i < 4; i++) {
@@ -380,10 +397,12 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
   SDL_GetWindowSizeInPixels(window_, &width, &height);
   const UINT swap_width = UINT(std::max(width, 1)), swap_height = UINT(std::max(height, 1));
   // The flip model: FLIP_DISCARD (Windows 10 on), else FLIP_SEQUENTIAL
-  // (Windows 8 on); both through IDXGIFactory2.
+  // (Windows 8 on); both through IDXGIFactory2. Not on Windows 7: its
+  // Platform Update has IDXGIFactory2 and accepted FLIP_SEQUENTIAL there
+  // (a GTX 550 Ti, 2026-11-29), but the flip model isn't Windows 7's.
   const char* model = nullptr;
   ComPtr<IDXGIFactory2> factory2;
-  if (!options_.as_windows_7 && SUCCEEDED(factory.As(&factory2))) {
+  if (!options_.as_windows_7 && WindowsAtLeast8() && SUCCEEDED(factory.As(&factory2))) {
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Width = swap_width;
     desc.Height = swap_height;

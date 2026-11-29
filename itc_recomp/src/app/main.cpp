@@ -22,6 +22,7 @@
 #include "memory/mapping.h"
 
 #include "audio/native_audio.h"
+#include "base/crash_log.h"
 #include "base/flags.h"
 #include "base/log.h"
 #include "debug/thread_cpu.h"
@@ -107,6 +108,7 @@ void SetUpLogging(const std::filesystem::path& exe_dir, const Paths& paths,
     base::StartLogFile(file.empty() ? base::NextLogPath(exe_dir / "logs", kName).string() : file,
                        level);
   }
+  base::InstallCrashLog(exe_dir);
   ITC_LOG_INFO("{} starting", kName);
   ITC_LOG_INFO("  Game directory: {}", paths.game_data.string());
   base::flags::WarnAboutProblems();

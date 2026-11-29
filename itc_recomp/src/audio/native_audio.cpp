@@ -49,6 +49,16 @@
 #include <vector>
 #include "lifted/sdk.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 ITC_FLAG_BOOL(native_audio, true, "ITC",
               "Our own audio output (always on since E2: the SDK's render driver and Audio "
               "Worker are gone; false is ignored, with a warning)");
@@ -235,6 +245,12 @@ class ItcAudioSystem {
   // Runs each client's mixer while it has credits. The mixer submits its
   // frame (Submit) before returning.
   void ThreadMain(const lifted::Args& thread) {
+#ifdef _WIN32
+    // Above the game's threads: it runs the game's whole mixer, and on a slow
+    // CPU (an Athlon II, 2026-11-29) normal priority let the main and render
+    // threads hold it past its queue (silence fills, heard as crackle).
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+#endif
     std::unique_lock<std::mutex> lock(mutex_);
     while (running_) {
       size_t index = kMaxClients;

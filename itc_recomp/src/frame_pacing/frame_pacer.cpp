@@ -10,6 +10,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <timeapi.h>
+#pragma comment(lib, "winmm")  // timeBeginPeriod
 #endif
 
 ITC_FLAG_INT32(max_fps, 0, "ITC", "Frame rate cap; 0 means unlimited");
@@ -22,11 +24,31 @@ namespace {
 #ifdef _WIN32
 // Windows rounds sleeps up to the system timer (often 15.6 ms), far too
 // coarse for a 144 fps cap. Sleep on a high-resolution waitable timer until
-// a millisecond before, then spin the rest.
+// a millisecond before, then spin the rest. Before Windows 10 1803 there's no
+// high-resolution timer: a plain one with the system timer at 1 ms
+// (timeBeginPeriod), sleeping until 2 ms before. Without it every wait was
+// spun whole, a core taken from the game's threads (Windows 7, 2026-11-29).
+HANDLE MakeTimer(bool& high_resolution) {
+  HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                        TIMER_ALL_ACCESS);
+  high_resolution = timer != nullptr;
+  if (!timer) {
+    static const bool period = [] {
+      timeBeginPeriod(1);
+      ITC_LOG_INFO("frame pacing: no high-resolution timer (before Windows 10 1803): the "
+                   "system timer at 1 ms");
+      return true;
+    }();
+    (void)period;
+    timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+  }
+  return timer;
+}
+
 void SleepUntil(FramePacer::Clock::time_point until) {
-  constexpr auto kSpin = std::chrono::milliseconds(1);
-  thread_local HANDLE timer = CreateWaitableTimerExW(
-      nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+  thread_local bool high_resolution = false;
+  thread_local HANDLE timer = MakeTimer(high_resolution);
+  const auto kSpin = std::chrono::milliseconds(high_resolution ? 1 : 2);
   auto sleep = until - FramePacer::Clock::now() - kSpin;
   if (timer && sleep > FramePacer::Clock::duration::zero()) {
     LARGE_INTEGER due;

@@ -108,6 +108,31 @@ void StartLogFile(const std::string& path, std::string_view level_name) {
   early.shrink_to_fit();
 }
 
+bool WriteCrashText(const char* text, size_t size) {
+  // A few tries at the lock, then on without it (a thread holding it may be
+  // the one that crashed, or stopped by it).
+  bool locked = false;
+  for (int i = 0; i < 50 && !locked; i++) {
+    locked = mutex.try_lock();
+    if (!locked) {
+#ifdef _WIN32
+      Sleep(2);
+#else
+      usleep(2000);
+#endif
+    }
+  }
+  const bool written = file != nullptr;
+  if (written) {
+    std::fwrite(text, 1, size, file);
+    std::fflush(file);
+  }
+  if (locked) {
+    mutex.unlock();
+  }
+  return written;
+}
+
 std::filesystem::path NextLogPath(const std::filesystem::path& dir, std::string_view name) {
   std::error_code error;
   std::filesystem::create_directories(dir, error);
