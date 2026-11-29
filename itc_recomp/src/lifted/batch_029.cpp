@@ -8906,7 +8906,7 @@ loc_82123BEC:
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123BFC, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r29,r3
   r29 = r3;
   // li r5,0
@@ -8917,7 +8917,7 @@ loc_82123BEC:
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123C10, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lfs f0,0(r29)
@@ -9194,7 +9194,7 @@ loc_82123DD0:
   r3 = uint64_t(int64_t(int64_t(r1) + 144));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123DE0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r29,r3
   r29 = r3;
   // li r5,6
@@ -9205,7 +9205,7 @@ loc_82123DD0:
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123DF4, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r29
   r4 = r29;
   // bl 0x82123300
@@ -9365,7 +9365,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123ED8, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // li r5,6
@@ -9376,7 +9376,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123EEC, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lfs f0,0(r30)
@@ -9412,7 +9412,7 @@ loc_82123EAC:
   f23 = double(float(f0 - f12));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F24, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // li r5,0
@@ -9423,7 +9423,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F38, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lfs f0,0(r30)
@@ -9459,7 +9459,7 @@ loc_82123EAC:
   f26 = double(float(f0 - f12));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F70, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // li r5,3
@@ -9470,7 +9470,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F84, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lfs f0,0(r30)
@@ -9513,7 +9513,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123FC8, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lis r10,-32256
@@ -9576,7 +9576,7 @@ loc_82123EAC:
   f23 = double(float(f23 * f29));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212402C, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // addi r5,r1,80
@@ -9626,7 +9626,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212407C, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // addi r5,r1,80
@@ -9672,7 +9672,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821240C4, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // addi r5,r1,80
@@ -9718,7 +9718,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212410C, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // addi r5,r1,80
@@ -9768,7 +9768,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212415C, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,0(r3)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r3) + 0);
@@ -9819,7 +9819,7 @@ loc_82123EAC:
   f29 = double(float(f20 * f29));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821241AC, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // addi r5,r1,80
@@ -9869,7 +9869,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821241FC, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // addi r5,r1,80
@@ -9923,7 +9923,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124254, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // addi r5,r1,80
@@ -10649,7 +10649,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   guest::StoreU32(uint32_t(r1) + 332, temp.u32);
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821247B0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -10676,7 +10676,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821247E0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -10703,7 +10703,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124810, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -10730,7 +10730,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124840, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -10757,7 +10757,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124870, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -10784,7 +10784,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821248A0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -10811,7 +10811,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821248D0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -10838,7 +10838,7 @@ lifted::Result f82124728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124900, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // mr r4,r31
@@ -11445,7 +11445,7 @@ loc_82124CC0:
   r3 = uint64_t(int64_t(int64_t(r1) + 432));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124CD0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r30,r3
   r30 = r3;
   // li r5,6
@@ -11456,7 +11456,7 @@ loc_82124CC0:
   r3 = uint64_t(int64_t(int64_t(r1) + 416));
   // bl 0x82126ed0
   // (left out: dead in C++)
-  { const lifted::Result o = game::OverlayView::ModelPoint(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124CE4, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f12,148(r1)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r1) + 148);
