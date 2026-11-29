@@ -7,12 +7,14 @@
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
 #include "debug/frame_state_diff.h"
+#include "hooks/lifted_call.h"
 #include "hooks/vehicle.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
 #include "schema/cameras.h"
 #include "schema/car_models.h"
 #include "schema/car_physics.h"
+#include "schema/collision.h"
 #include "schema/collision_world.h"
 #include "schema/load_poll.h"
 #include "schema/race_overlays.h"
@@ -2676,15 +2678,147 @@ float WheelSlip(uint32_t view, uint32_t wheel, double threshold) {
 
 uint32_t BodyPosition(uint32_t out, uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126F80 OverlayView::BodyPosition");
-  const uint32_t from = va::RigidBodyPosition(Body(view));
+  // The body (dual: a host RigidBody, or guest memory) keeps its origin as
+  // 16 bytes in the guest's order: on its own handle, read them from the
+  // host struct at once (each word as LoadU32 would give it); else the range
+  // as before, batched.
+  const uint32_t body = Body(view);
+  const uint32_t from = va::RigidBodyPosition(body);
   uint32_t words[4];
-  for (uint32_t i = 0; i < 4; i++) {
-    words[i] = guest::LoadU32(from + 4 * i);
+  if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
+    std::memcpy(words, d->origin, sizeof(words));
+    for (uint32_t i = 0; i < 4; i++) {
+      words[i] = __builtin_bswap32(words[i]);
+    }
+  } else {
+    guest::LoadWords(from, 4, words);
   }
-  for (uint32_t i = 0; i < 4; i++) {
-    guest::StoreU32(out + 4 * i, words[i]);
-  }
+  guest::StoreWords(out, 4, words);
   return out;
+}
+
+uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint64_t index,
+                    double* f1) {
+  ITC_NATIVE_RUNNING("sub_82126ED0 OverlayView::ModelPoint");
+  const uint32_t box = schema::Vehicle(schema::OverlayView(view).vehicle()).box();
+  uint32_t words[4];
+  if (box == 0) {
+    // lfs of the game's 0.0, then four stfs: the word's bits.
+    const uint32_t zero = guest::LoadU32(G::zero_address());
+    words[0] = words[1] = words[2] = words[3] = zero;
+    guest::StoreWords(out, 4, words);
+    return out;
+  }
+  // The corner's 16 bytes (the original copies them to its stack with two
+  // ld/std pairs and stores x, y and z from there).
+  uint32_t corner[4];
+  const schema::BoxShapeData* d = schema::BoxShape(box).direct();
+  if (d && d->vtable == schema::BoxShape::kVtable && index < 8) {
+    // A host box (the vehicle's +344 box is one): slot 12 is
+    // BoxShape::Corner, box + 176 + 16 x index. Corner 0 is named (host
+    // floats); corners 1 to 7 aren't, kept as the guest's bytes (pad_192).
+    if (index == 0) {
+      corner[0] = std::bit_cast<uint32_t>(d->corner_x);
+      corner[1] = std::bit_cast<uint32_t>(d->corner_y);
+      corner[2] = std::bit_cast<uint32_t>(d->corner_z);
+      corner[3] = std::bit_cast<uint32_t>(d->corner_w);
+    } else {
+      std::memcpy(corner, d->pad_192 + 16 * (uint32_t(index) - 1), sizeof(corner));
+      for (uint32_t i = 0; i < 4; i++) {
+        corner[i] = __builtin_bswap32(corner[i]);
+      }
+    }
+  } else {
+    // Anything else as the original: the object's slot 12 called with the
+    // index (r4, and r5 as the original leaves it), from the original's
+    // frame, then the 16 bytes at the address it returns.
+    const uint32_t frame = lifted_call::PushFrame(sp, 112);
+    const uint32_t slot = guest::LoadU32(guest::VtableWord(box) + 48);
+    const lifted::Result o = lifted_call::Call(slot, frame, r13, {box, index, index}, *f1);
+    *f1 = o.f1;
+    guest::LoadWords(uint32_t(o.r3), 4, corner);
+  }
+  // x, y, z as they are (lfs then stfs), w = the game's 1.0.
+  words[0] = corner[0];
+  words[1] = corner[1];
+  words[2] = corner[2];
+  words[3] = guest::LoadU32(G::one_address());
+  guest::StoreWords(out, 4, words);
+  return out;
+}
+
+uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* f1) {
+  ITC_NATIVE_RUNNING("sub_82123880 CarOverlays::Reset");
+  const uint32_t frame = lifted_call::PushFrame(sp, 112);
+  const schema::CarOverlays self(overlays);
+  // The car overlays are a host object: taken once; its child pointers are
+  // read at each call, as the original loads them (the arrays are bytes in
+  // the guest's order, the marker a named word: the layout's overlay).
+  schema::CarOverlaysData* d = self.direct();
+  auto child = [&](uint32_t offset) -> uint32_t {
+    if (d) {
+      return uint32_t(memory::LoadOverlay(reinterpret_cast<const uint8_t*>(d),
+                                          schema::kCarOverlaysLayout, offset, 4));
+    }
+    return uint32_t(self.load_at(offset, 4));
+  };
+  // Each child's slot 3 (+12, its reset), r3 the child; f1 passed on from
+  // call to call as the original's register (0.0 before the first).
+  uint64_t r3 = 0;
+  double f = 0.0;
+  auto reset = [&](uint32_t offset) {
+    const uint32_t object = child(offset);
+    const uint32_t slot = guest::LoadU32(guest::VtableWord(object) + 12);
+    const lifted::Result o = lifted_call::Call(slot, frame, r13, {object}, f);
+    r3 = o.r3;
+    f = o.f1;
+  };
+  for (uint32_t i = 0; i < 4; i++) {
+    reset(148 + 4 * i);  // the trails
+    reset(164 + 4 * i);  // the smokes
+  }
+  for (uint32_t i = 0; i < 4; i++) {
+    reset(200 + 4 * i);  // the light sprites
+    reset(360 + 4 * i);  // particle effects B
+  }
+  for (uint32_t i = 0; i < 8; i++) {
+    reset(328 + 4 * i);  // the sparks
+  }
+  for (uint32_t i = 0; i < 9; i++) {
+    reset(396 + 4 * i);  // the car-model sprites
+  }
+  reset(376);  // the marker
+  for (uint32_t i = 0; i < 4; i++) {
+    reset(380 + 4 * i);  // particle effects C
+  }
+  // The four 12-byte wheel counters (+432) and the 60 words at +480 cleared,
+  // +788 = 6, the color (+768) the game's 0.0, 0.0, 0.0 and 1.0 (lfs then
+  // stfs: the words' bits).
+  const uint32_t zero = guest::LoadU32(G::zero_address());
+  const uint32_t one = guest::LoadU32(G::one_address());
+  if (d) {
+    std::memset(d->wheels, 0, sizeof(d->wheels));
+    std::memset(reinterpret_cast<uint8_t*>(d) + 480, 0, 240);
+    d->unknown_788 = 6;
+    d->color_r = std::bit_cast<float>(zero);
+    d->color_g = std::bit_cast<float>(zero);
+    d->color_b = std::bit_cast<float>(zero);
+    d->color_a = std::bit_cast<float>(one);
+  } else {
+    for (uint32_t offset = 432; offset < 480; offset += 4) {
+      self.store_at(offset, 4, 0);
+    }
+    for (uint32_t offset = 480; offset < 720; offset += 4) {
+      self.store_at(offset, 4, 0);
+    }
+    self.store_at(788, 4, 6);
+    self.store_at(768, 4, zero);
+    self.store_at(772, 4, zero);
+    self.store_at(776, 4, zero);
+    self.store_at(780, 4, one);
+  }
+  *f1 = f;
+  return r3;
 }
 
 uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {

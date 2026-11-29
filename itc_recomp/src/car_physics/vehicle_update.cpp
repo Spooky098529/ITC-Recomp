@@ -960,11 +960,13 @@ uint32_t VehicleUpdateAtRest(uint32_t vehicle, uint32_t frame) {
       const uint32_t contact = va::CollisionObjectFirstContact(object, 0x03000000);
       r3 = contact;
       if (contact != 0 && double(va::ContactStrength(contact)) < Lfs(0x82002A20)) {
-        const uint32_t m = va::RigidBodyOrientation(schema::Vehicle(vehicle).body().address);
-        CopyWord(m + 48, f + 80);
+        // The orientation matrix's fourth row, a host body's read through
+        // its host struct (the same words).
+        const BodyWords words(schema::Vehicle(vehicle).body().address);
+        guest::StoreU32(f + 80, words.Load(kBodyOrientationMatrix + 48));
         Stfs(f + 92, zero);
-        CopyWord(m + 56, f + 88);
-        CopyWord(m + 52, f + 84);
+        guest::StoreU32(f + 88, words.Load(kBodyOrientationMatrix + 56));
+        guest::StoreU32(f + 84, words.Load(kBodyOrientationMatrix + 52));
         vl::Vec3Difference(f + 128, va::ContactPosition(contact), f + 80);
         Stfs(f + 132, zero);
         const double up = double(vl::Vec3DotOf(f + 128, schema::Vehicle(vehicle).ground_up_address()));

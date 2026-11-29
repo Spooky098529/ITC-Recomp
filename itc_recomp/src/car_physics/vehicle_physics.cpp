@@ -5,6 +5,7 @@
 #include "car_physics/car_physics.h"
 
 #include "car_physics/float_ops.h"
+#include "car_physics/host_body.h"
 
 #include "base/log.h"
 #include "c_runtime/arrays.h"
@@ -56,7 +57,7 @@ bool PlaceTwiceFits(uint32_t record, uint32_t place_frame) {
 
 void RigidBodySetFloat48(uint32_t body, uint32_t from) {
   ITC_NATIVE_RUNNING("sub_8259D5A8 RigidBody::SetFloat48");
-  CopyWord(from, schema::RigidBody(body).speed_cap_address());
+  schema::RigidBody(body).set_speed_cap_bits(guest::LoadU32(from));
 }
 
 bool CollisionWorldCallbackKnown() {
@@ -273,9 +274,10 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   CopyXyz(schema::Vehicle(v).ground_side_address(), f + 144, kOne);
   vl::Vec4Copy(schema::Vehicle(v).ground_matrix_address() + 32, f + 144);
   // The slip term: the velocity copied (ld, std: its bits), +92 = 0.0 first.
-  const uint32_t velocity = va::RigidBodyVelocity(schema::Vehicle(v).body().address);
+  // A host body's words read through its host struct (the same words).
+  const BodyWords body_words(schema::Vehicle(v).body().address);
   for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(f + 96 + i, guest::LoadU32(velocity + i));
+    guest::StoreU32(f + 96 + i, body_words.Load(kBodyVelocity + i));
   }
   const double zero = Lfs(kZero);
   schema::Vehicle(v).set_slip_term(float(zero));
@@ -300,8 +302,12 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   vl::Vec4Copy(schema::VehicleAxle(schema::Vehicle(v).front_axle_address()).velocity_address(), f + 80);
   va::RigidBodyPointVelocity(f + 80, schema::Vehicle(v).body().address, schema::Vehicle(v).rear_axle_address());
   vl::Vec4Copy(schema::VehicleAxle(schema::Vehicle(v).rear_axle_address()).velocity_address(), f + 80);
+  // The velocity rotated into the ground frame. A host body's is read from
+  // its copy at +96 (the same 16 bytes: nothing since writes the body or
+  // +96 to +108, and InverseRotate's out, +80 to +92, doesn't overlap it),
+  // so the helper isn't handed the host object.
   matrix_math::InverseRotate(f + 80, schema::Vehicle(v).ground_matrix_address(),
-                             va::RigidBodyVelocity(schema::Vehicle(v).body().address));
+                             body_words.host ? f + 96 : va::RigidBodyVelocity(body_words.body));
   vl::Vec4Copy(schema::Vehicle(v).ground_velocity_address(), f + 80);
   vl::Vec3Cross(f + 160, up, schema::Vehicle(v).body_row1_address());
   const double roll = double(vl::Vec3DotOf(f + 160, schema::Vehicle(v).ground_forward_address()));

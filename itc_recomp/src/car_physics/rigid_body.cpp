@@ -103,10 +103,28 @@ void RigidBodyUpdateOrientation(uint32_t body, uint32_t frame) {
   const BodyWords words(body);
   // Three matrices on the stack: R at f + 80, the inertia's diagonal at
   // f + 144, R^T at f + 208.
-  mm::SetIdentity(f + 80);
-  mm::SetIdentity(f + 208);
-  mm::SetIdentity(f + 144);
-  mm::FromQuaternion(schema::RigidBody(body).orientation_matrix_address(), schema::RigidBody(body).orientation_address());
+  if (words.host) {
+    // A host body: Matrix::FromQuaternion run on this frame's stack (the
+    // quaternion's words copied to f + 208, the turn made at f + 80), its
+    // nine words then stored into the body's orientation matrix, before the
+    // identities overwrite both (they touch only the stack, FromQuaternion
+    // only the body: the same values either way round).
+    for (uint32_t i = 0; i < 16; i += 4) {
+      guest::StoreU32(f + 208 + i, words.Load(kBodyOrientation + i));
+    }
+    mm::FromQuaternion(f + 80, f + 208);
+    for (uint32_t at : {0u, 4u, 8u, 16u, 20u, 24u, 32u, 36u, 40u}) {
+      words.Store(kBodyOrientationMatrix + at, guest::LoadU32(f + 80 + at));
+    }
+    mm::SetIdentity(f + 80);
+    mm::SetIdentity(f + 208);
+    mm::SetIdentity(f + 144);
+  } else {
+    mm::SetIdentity(f + 80);
+    mm::SetIdentity(f + 208);
+    mm::SetIdentity(f + 144);
+    mm::FromQuaternion(schema::RigidBody(body).orientation_matrix_address(), schema::RigidBody(body).orientation_address());
+  }
   words.CopyWithin(kBodyMatrix, kBodyOrientationMatrix);
   words.CopyWithin(kBodyMatrix + 16, kBodyOrientationMatrix + 16);
   words.CopyWithin(kBodyMatrix + 32, kBodyOrientationMatrix + 32);
@@ -161,6 +179,24 @@ void RigidBodyUpdateOrientation(uint32_t body, uint32_t frame) {
   guest::StoreU32(f + 244, m12);
   guest::StoreU32(f + 248, m22);
   // +416 = R^T (diag R).
+  if (words.host) {
+    // A host body: both products made in R's place on the stack (each
+    // reads its inputs before storing, and R is read only by the first),
+    // the same inputs as the original's (diag and R, then R^T and the first
+    // product), copied into +416; then R put back, the stack left as the
+    // original leaves it.
+    mm::MultiplyReversed(f + 80, f + 80, f + 144);
+    mm::MultiplyReversed(f + 80, f + 80, f + 208);
+    for (uint32_t i = 0; i < 64; i += 4) {
+      words.Store(kBodyWorldInverseInertia + i, guest::LoadU32(f + 80 + i));
+    }
+    const uint32_t r[16] = {m00, m01, m02, zero, m10, m11, m12, zero,
+                            m20, m21, m22, zero, zero, zero, zero, one};
+    for (uint32_t i = 0; i < 16; i++) {
+      guest::StoreU32(f + 80 + 4 * i, r[i]);
+    }
+    return;
+  }
   mm::MultiplyReversed(schema::RigidBody(body).world_inverse_inertia_address(), f + 80, f + 144);
   mm::MultiplyReversed(schema::RigidBody(body).world_inverse_inertia_address(), schema::RigidBody(body).world_inverse_inertia_address(), f + 208);
 }

@@ -35,14 +35,14 @@ void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
 
-// One element as ld, std, ld, std (the copy loops').
+// One element as ld, std, ld, std (the copy loops'): its four words read,
+// then stored, each range looked up once (guest::LoadWords and StoreWords;
+// the elements are 16-byte aligned, so `to` and `from` are the same element
+// or apart, and the order of the halves doesn't change what's stored).
 void CopyElement(uint32_t to, uint32_t from) {
-  for (uint32_t half = 0; half < 16; half += 8) {
-    const uint32_t hi = Load(from + half);
-    const uint32_t lo = Load(from + half + 4);
-    Store(to + half, hi);
-    Store(to + half + 4, lo);
-  }
+  uint32_t w[4];
+  guest::LoadWords(from, 4, w);
+  guest::StoreWords(to, 4, w);
 }
 
 // (last - first) / 16 as srawi, 0 with no storage: the size, and with
@@ -113,12 +113,8 @@ std::optional<uint32_t> Vector16InsertN(uint32_t vector, uint32_t where,
   // The value copied to the frame first (ld, ld, std, std).
   {
     uint32_t w[4];
-    for (int i = 0; i < 4; i++) {
-      w[i] = Load(value + 4 * i);
-    }
-    for (int i = 0; i < 4; i++) {
-      Store(f + 80 + 4 * i, w[i]);
-    }
+    guest::LoadWords(value, 4, w);
+    guest::StoreWords(f + 80, 4, w);
   }
   const uint32_t copy = f + 80;
   if (n == 0) {

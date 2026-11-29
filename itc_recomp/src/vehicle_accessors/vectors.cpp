@@ -155,7 +155,15 @@ void Transform(uint32_t out, uint32_t m, uint32_t v, bool translate) {
 }
 
 // A guest vector as the translated code holds it (word 0 in the top lane).
+// A vector in a host object (the wheels' axes, the bodies' vectors) read
+// with one lookup (guest::LoadWords): the same four words.
 simde__m128 VectorAt(uint32_t address) {
+  if (memory::IsHandle(address)) [[unlikely]] {
+    uint32_t w[4];
+    guest::LoadWords(address, 4, w);
+    return simde_mm_castsi128_ps(simde_mm_set_epi32(int32_t(w[0]), int32_t(w[1]),
+                                                    int32_t(w[2]), int32_t(w[3])));
+  }
   const V v(address);
   return simde_mm_castsi128_ps(simde_mm_set_epi32(int32_t(v.x_bits()), int32_t(v.y_bits()),
                                                   int32_t(v.z_bits()), int32_t(v.w_bits())));
@@ -264,7 +272,8 @@ void Vec3CrossW1(uint32_t out, uint32_t a, uint32_t b) {
 float Vec3Dot(uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_82294170 Vec3::Dot");
   simde__m128 va = VectorAt(a);
-  simde__m128 vb = VectorAt(b);
+  // Vec3::Length's Dot(v, v): the same vector read once.
+  simde__m128 vb = b == a ? va : VectorAt(b);
   const uint32_t csr = Fpscr::getcsr();
   Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
   // The barriers keep dpps between the two control word writes (the

@@ -24,6 +24,7 @@ namespace car_physics {
 // The bytes fields' offsets in the body.
 constexpr uint32_t kBodyCenterOfMass = offsetof(schema::RigidBodyData, center_of_mass);
 constexpr uint32_t kBodyVelocity = offsetof(schema::RigidBodyData, velocity);
+constexpr uint32_t kBodyOrientation = offsetof(schema::RigidBodyData, orientation);
 constexpr uint32_t kBodyAngularVelocity = offsetof(schema::RigidBodyData, angular_velocity);
 constexpr uint32_t kBodyVelocityDirection = offsetof(schema::RigidBodyData, velocity_direction);
 constexpr uint32_t kBodyMomentum = offsetof(schema::RigidBodyData, momentum);
@@ -31,6 +32,8 @@ constexpr uint32_t kBodyOrigin = offsetof(schema::RigidBodyData, origin);
 constexpr uint32_t kBodyOrientationMatrix = offsetof(schema::RigidBodyData, orientation_matrix);
 constexpr uint32_t kBodyMatrix = offsetof(schema::RigidBodyData, matrix);
 constexpr uint32_t kBodyInverseInertia = offsetof(schema::RigidBodyData, inverse_inertia);
+constexpr uint32_t kBodyWorldInverseInertia =
+    offsetof(schema::RigidBodyData, world_inverse_inertia);
 
 struct BodyWords {
   uint32_t body;

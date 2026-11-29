@@ -4,6 +4,7 @@
 #include "car_physics/car_physics.h"
 
 #include "car_physics/float_ops.h"
+#include "car_physics/host_body.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -194,10 +195,24 @@ uint32_t CollisionObjectAccumulateForce(uint32_t object, uint32_t point,
   vl::Vec3Cross(f + 112, f + 96, force);
   vl::Vec4Copy(f + 80, f + 112);
   vl::Vec3AddTo(schema::CollisionWorldObject(object).pair_torque_address(), f + 80);
-  // The largest push per axis (+160 to +168).
-  for (uint32_t i = 0; i < 12; i += 4) {
-    if (Fabs(Lfs(force + i)) > Fabs(Lfs(schema::CollisionWorldObject(object).push_address() + i))) {
-      CopyWord(force + i, schema::CollisionWorldObject(object).push_address() + i);
+  // The largest push per axis (+160 to +168). The push's three words read
+  // at once (one lookup for a host object; a store to one doesn't change the
+  // others), unless the force overlaps them.
+  const uint32_t push = schema::CollisionWorldObject(object).push_address();
+  if (force + 12 <= push || push + 12 <= force) {
+    uint32_t largest[3];
+    guest::LoadWords(push, 3, largest);
+    for (uint32_t i = 0; i < 3; i++) {
+      const uint32_t bits = guest::LoadU32(force + 4 * i);
+      if (Fabs(double(std::bit_cast<float>(bits))) > Fabs(double(std::bit_cast<float>(largest[i])))) {
+        guest::StoreU32(push + 4 * i, bits);
+      }
+    }
+  } else {
+    for (uint32_t i = 0; i < 12; i += 4) {
+      if (Fabs(Lfs(force + i)) > Fabs(Lfs(push + i))) {
+        CopyWord(force + i, push + i);
+      }
     }
   }
   schema::CollisionWorldObject(object).set_unmoved(uint32_t(0));
@@ -1004,8 +1019,18 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
       continue;
     }
     if ((bits & 0x01000000u) != 0) {
-      r = va::ContactPosition(schema::CollisionWorldObject(object).body().address);
-      CopyWord(r + 4, schema::CollisionHit(hit).point_address() + 4);
+      const uint32_t body = schema::CollisionWorldObject(object).body().address;
+      r = va::ContactPosition(body);
+      // The body's +20 (its center of mass's y: Contact::Position's + 4) into
+      // the hit point's y: a host body read and a host hit written through
+      // their host structs (an lfs then stfs: the word's bits).
+      const BodyWords body_words(body);
+      const uint32_t y = body_words.Load(kBodyCenterOfMass + 4);
+      if (auto* h = schema::CollisionHit(hit).direct()) {
+        schema::host::StoreU32(h->point + 4, y);
+      } else {
+        guest::StoreU32(schema::CollisionHit(hit).point_address() + 4, y);
+      }
     }
     const uint32_t point = hit, normal = schema::CollisionHit(hit).push_address();  // r27, r28
     const double v = RigidBodyContactImpulse(schema::CollisionWorldObject(object).body().address, point,
