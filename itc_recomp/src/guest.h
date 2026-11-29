@@ -118,16 +118,15 @@ inline uint8_t* StackBytes(uint32_t address, uint32_t width) {
   return nullptr;
 }
 
-// The host bytes of `width` bytes at a handle's value in the calling
-// thread's stack or in a blob, both kept in the guest's order, or nullptr (a
-// typed host object's handle: RawHandleLoad and Store). Left to the
+// The host bytes of `width` bytes at a handle's value in a blob (every
+// thread's stack is one), kept in the guest's order, or nullptr (a typed host
+// object's handle: RawHandleLoad and Store). Through the blob table alone:
+// the calling thread's stack span (StackBytes) costs a thread-local read,
+// several dependent loads on Windows, before every access. Left to the
 // compiler, which calls it out of line from the loads and stores: forced
 // inline into every one, itc-compat.exe's main thread took ~5% more cycles
 // (2026-11-29, three profiles each; the code grew).
 inline uint8_t* HandleBytes(uint32_t address, uint32_t width) {
-  if (uint8_t* p = StackBytes(address, width)) [[likely]] {
-    return p;
-  }
   return BlobBytes(address, width);
 }
 }  // namespace memory
