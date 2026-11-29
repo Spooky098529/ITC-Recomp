@@ -556,28 +556,32 @@ void VertexArena::State::Copy(const void* data, uint32_t bytes, uint32_t arena_o
   if (!chunk) {
     return;
   }
-  std::memcpy(chunk->mapped + at, data, bytes);
+  // Swapped as it's copied: the staging memory is mapped for the GPU, where
+  // reading back (as a swap in place after the copy did) is uncached and
+  // slow (2026-11-29: ~6.6% of the render thread for ~60 KB a frame). A
+  // tail shorter than the unit is copied as it is, as before.
+  uint8_t* dst = chunk->mapped + at;
+  const uint8_t* src = static_cast<const uint8_t*>(data);
   if (endian == 1) {  // 8-in-16
-    uint8_t* p = chunk->mapped + at;
-    for (uint32_t i = 0; i + 1 < bytes; i += 2) {
-      std::swap(p[i], p[i + 1]);
+    uint32_t i = 0;
+    for (; i + 1 < bytes; i += 2) {
+      uint16_t v;
+      std::memcpy(&v, src + i, 2);
+      v = __builtin_bswap16(v);
+      std::memcpy(dst + i, &v, 2);
     }
-  } else if (endian == 2) {  // 8-in-32
-    uint8_t* p = chunk->mapped + at;
-    for (uint32_t i = 0; i + 3 < bytes; i += 4) {
+    std::memcpy(dst + i, src + i, bytes - i);
+  } else if (endian == 2 || endian == 3) {  // 8-in-32, 16-in-32
+    uint32_t i = 0;
+    for (; i + 3 < bytes; i += 4) {
       uint32_t v;
-      std::memcpy(&v, p + i, 4);
-      v = __builtin_bswap32(v);
-      std::memcpy(p + i, &v, 4);
+      std::memcpy(&v, src + i, 4);
+      v = endian == 2 ? __builtin_bswap32(v) : (v << 16 | v >> 16);
+      std::memcpy(dst + i, &v, 4);
     }
-  } else if (endian == 3) {  // 16-in-32
-    uint8_t* p = chunk->mapped + at;
-    for (uint32_t i = 0; i + 3 < bytes; i += 4) {
-      uint32_t v;
-      std::memcpy(&v, p + i, 4);
-      v = v << 16 | v >> 16;
-      std::memcpy(p + i, &v, 4);
-    }
+    std::memcpy(dst + i, src + i, bytes - i);
+  } else {
+    std::memcpy(dst, src, bytes);
   }
   BeginRecording();
   backend->UploadBuffer(chunk->object, object, {at, arena_offset, bytes});
