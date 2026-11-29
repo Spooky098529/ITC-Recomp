@@ -220,9 +220,14 @@ class Backend final : public gpu::Backend {
     // Uploads, submitted before the frame's commands.
     VkCommandPool upload_pool = VK_NULL_HANDLE;
     VkCommandBuffer uploads = VK_NULL_HANDLE;
-    // Texture sets: pools, kept for later frames, and the one in use.
+    // Texture sets: pools, kept for later frames, and the one in use; the
+    // sets made in them by their contents (backend.cpp), kept for this
+    // frame's next use too while no view or image has been destroyed since
+    // (`sets_stale`: cleared, and the pools reset, at its next BeginFrame).
     std::vector<VkDescriptorPool> texture_pools;
     size_t texture_pool = 0;
+    std::unique_ptr<class FrameSetCache> texture_sets;
+    bool sets_stale = false;
     // The resolve and movie passes' sets.
     VkDescriptorPool pass_pool = VK_NULL_HANDLE;
   };
@@ -237,8 +242,9 @@ class Backend final : public gpu::Backend {
   // first frame, to the frame's end), and hold buffer uploads.
   bool uploading_ = false, uploaded_buffers_ = false;
   std::unordered_map<std::string, VkDescriptorSetLayout> texture_layouts_;
-  // This frame's texture sets by their contents (backend.cpp).
-  std::unique_ptr<class FrameSetCache> texture_sets_;
+  // A view or image destroyed: no frame's texture sets reused after (a new
+  // view may get the destroyed one's handle, the sets' key).
+  void ForgetTextureSets();
   std::vector<uint64_t> set_key_;
   std::vector<VkDescriptorImageInfo> set_infos_;
   std::vector<VkWriteDescriptorSet> set_writes_;

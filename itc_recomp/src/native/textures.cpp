@@ -690,6 +690,18 @@ struct TextureCache::State {
     std::vector<gpu::View*> views;
   };
   std::vector<Retired> retired;
+  // A handed image's views for sampling (a pass's image a resolve
+  // destination draws from, HandOver), kept with the image by their
+  // description and destroyed with it (DestroyRetired destroys every image
+  // the cache lets go of; Passes destroys none): the images go back and forth
+  // between the passes and the destinations, ~19 hand-overs a frame in a
+  // race, each of which had made new views and destroyed the old ones (and
+  // so every texture set kept, by the views' handles).
+  struct ImageView {
+    gpu::ViewDesc desc;
+    gpu::View* view;
+  };
+  std::unordered_map<gpu::Image*, std::vector<ImageView>> image_views;
   void Retire(const Texture& t);
   void RetireOverwritten(const Texture& t);
   void RetireResolveDestination(uint64_t key);
@@ -1224,8 +1236,9 @@ void TextureCache::State::Retire(const Texture& t) {
             t.object,
             t.memory_size,
             {}};
+  // (A handed image's views are the image's: image_views.)
   for (const auto& [swizzle, view] : t.views) {
-    if (view) {
+    if (view && !t.handed) {
       r.views.push_back(view);
     }
   }
@@ -1331,6 +1344,13 @@ void TextureCache::State::DestroyRetired() {
     }
     gpu_memory::Created(gpu_memory::Object::kImageView, -int64_t(r.views.size()));
     if (r.object) {
+      if (auto kept = image_views.find(r.object); kept != image_views.end()) {
+        for (const ImageView& v : kept->second) {
+          backend->DestroyView(v.view);
+        }
+        gpu_memory::Created(gpu_memory::Object::kImageView, -int64_t(kept->second.size()));
+        image_views.erase(kept);
+      }
       backend->DestroyImage(r.object);
     }
     gpu_memory::Freed(r.kind, r.memory_size);
@@ -1638,6 +1658,23 @@ gpu::View* TextureCache::State::GetSwizzledView(Texture& t, uint32_t swizzle,
       desc.swizzle[i] = component(i);
     }
     desc.depth_only = t.depth;
+    if (t.handed) {
+      std::vector<ImageView>& kept = image_views[t.object];
+      for (const ImageView& v : kept) {
+        if (v.desc.type == desc.type && v.desc.depth_only == desc.depth_only &&
+            std::equal(std::begin(v.desc.swizzle), std::end(v.desc.swizzle),
+                       std::begin(desc.swizzle))) {
+          view = v.view;
+          return view;
+        }
+      }
+      view = backend->CreateView(t.object, desc);
+      if (view) {
+        gpu_memory::Created(gpu_memory::Object::kImageView);
+        kept.push_back({desc, view});
+      }
+      return view;
+    }
     view = backend->CreateView(t.object, desc);
     if (view) {
       gpu_memory::Created(gpu_memory::Object::kImageView);
@@ -1730,9 +1767,10 @@ TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], 
   const bool was_loaded = t.loaded;
   // The views of the image it held go once no frame in flight can use them
   // (this frame's earlier draws may have sampled it).
+  // (A handed image's are the image's, kept with it: State::image_views.)
   State::Retired views{s.frame_number, gpu_memory::Kind::kResolved, nullptr, 0, {}};
   for (const auto& [swizzle, view] : t.views) {
-    if (view) {
+    if (view && !t.handed) {
       views.views.push_back(view);
     }
   }

@@ -79,6 +79,10 @@ bool IsCompressed(Format format) {
 // pools, and their descriptors; a frame that fills its pools gets another,
 // kept for later frames.
 constexpr uint32_t kTextureSetsPerPool = 8192;
+// A frame's texture sets kept for its next use until they fill this many
+// pools (then made again from the start).
+constexpr size_t kKeptTexturePools = 4;
+
 constexpr uint32_t kTextureDescriptorsPerPool = 32768;
 
 // This frame's texture descriptor sets by their contents: an open-addressed
@@ -142,7 +146,7 @@ class FrameSetCache {
 };
 
 Backend::Backend(const Options& options)
-    : options_(options), texture_sets_(std::make_unique<FrameSetCache>()) {
+    : options_(options) {
   frames_.resize(options.frames_in_flight);
 }
 
@@ -488,11 +492,20 @@ uint32_t Backend::BeginFrame() {
     // (Uploads asked for before the first frame stay for it.)
     vk::vkResetCommandPool(device_, frame.upload_pool, 0);
   }
-  texture_sets_->Clear();
-  for (size_t i = 0; i <= frame.texture_pool && i < frame.texture_pools.size(); i++) {
-    vk::vkResetDescriptorPool(device_, frame.texture_pools[i], 0);
+  // The frame's texture sets kept from its last use (the GPU is done with
+  // them; ~375 sets a frame in a race were made and written again), unless
+  // a view or image was destroyed since, or they've filled several pools.
+  if (!frame.texture_sets) {
+    frame.texture_sets = std::make_unique<FrameSetCache>();
   }
-  frame.texture_pool = 0;
+  if (frame.sets_stale || frame.texture_pool >= kKeptTexturePools) {
+    frame.texture_sets->Clear();
+    for (size_t i = 0; i <= frame.texture_pool && i < frame.texture_pools.size(); i++) {
+      vk::vkResetDescriptorPool(device_, frame.texture_pools[i], 0);
+    }
+    frame.texture_pool = 0;
+    frame.sets_stale = false;
+  }
   vk::vkResetDescriptorPool(device_, frame.pass_pool, 0);
   MaybeSaveDiskCache();
   vk::vkResetCommandBuffer(frame.commands, 0);
@@ -865,6 +878,7 @@ void Backend::DestroyImage(Image* image) {
     return;
   }
   ImageObject* o = &Object(image);
+  ForgetTextureSets();
   if (o->depth_view) {
     vk::vkDestroyImageView(device_, o->depth_view, nullptr);
   }
@@ -1247,6 +1261,10 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
   // One set per distinct contents a frame, keyed by the layout and each
   // binding's sampler, view and layout (the fields, not the structs' bytes,
   // which have padding).
+  if (!frames_[frame_index_].texture_sets) {
+    frames_[frame_index_].texture_sets = std::make_unique<FrameSetCache>();
+  }
+  FrameSetCache& frame_sets = *frames_[frame_index_].texture_sets;
   std::vector<uint64_t>& key = set_key_;
   key.clear();
   key.push_back(uint64_t(reinterpret_cast<uintptr_t>(layout)));
@@ -1255,7 +1273,7 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
     key.push_back(uint64_t(reinterpret_cast<uintptr_t>(info.imageView)));
     key.push_back(uint64_t(info.imageLayout));
   }
-  auto [set, added] = texture_sets_->FindOrAdd(key.data(), uint32_t(key.size()));
+  auto [set, added] = frame_sets.FindOrAdd(key.data(), uint32_t(key.size()));
   if (found) {
     *found = !added;
   }
@@ -1539,7 +1557,20 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
 }
 
 void Backend::DestroyView(View* view) {
+  ForgetTextureSets();
   vk::vkDestroyImageView(device_, Handle(view), nullptr);
+}
+
+void Backend::ForgetTextureSets() {
+  // The frame being recorded stops finding them at once; every frame's
+  // sets and pools are let go at its next BeginFrame (the GPU may still
+  // read the ones in flight).
+  if (frame_index_ < frames_.size() && frames_[frame_index_].texture_sets) {
+    frames_[frame_index_].texture_sets->Clear();
+  }
+  for (Frame& frame : frames_) {
+    frame.sets_stale = true;
+  }
 }
 
 void Backend::Use(Image* image, Usage usage) {
