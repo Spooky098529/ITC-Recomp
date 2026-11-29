@@ -1001,7 +1001,13 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
   }
   D3D11_BUFFER_DESC info{};
   info.ByteWidth = UINT(desc.size);
-  if (desc.host_visible && (desc.usage & kBufferUniform)) {
+  if (desc.host_visible && (desc.usage & kBufferUniform) && !constant_offsets_) {
+    // Without constant buffer offsets the blocks are copied from our memory
+    // into buffers of their own (BindBlocksWithoutOffsets): no D3D11 buffer
+    // here, which couldn't be one anyway: past 64 KB a constant buffer needs
+    // a driver with offsets (E_INVALIDARG on a GTX 550 Ti, 2026-11-29; DXVK
+    // allows it).
+  } else if (desc.host_visible && (desc.usage & kBufferUniform)) {
     info.ByteWidth = UINT((desc.size + 255) & ~uint64_t(255));
     info.Usage = D3D11_USAGE_DYNAMIC;
     info.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -1236,7 +1242,7 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
 
 bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
   BufferObject& o = Object(buffer);
-  if (!o.buffer || !o.memory) {
+  if (!o.memory || (constant_offsets_ && !o.buffer)) {
     return false;
   }
   std::copy(ranges, ranges + 4, o.ranges);
