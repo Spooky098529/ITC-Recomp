@@ -292,7 +292,11 @@ void ApplySamplerState(Stage& s, uint32_t state, uint32_t value) {
     case 76: Insert(s.words[1], value == 0 ? 1 : 0, 11, 0x800); break;  // PointBorderEnable
     default: break;
   }
-  MapSampler(s);
+  // The filters and anisotropy MapSampler derives change only with these
+  // (the anisotropy table it reads is the image's).
+  if (state == 16 || state == 20 || state == 36) {
+    MapSampler(s);
+  }
 }
 
 void ApplyTexture(Stage& s, uint32_t texture) {
@@ -381,13 +385,27 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
         }
       }
       break;
-    case 1:  // floats: a vec4 a register
+    case 1: {  // floats: a vec4 a register
+      // The run translated once and byte-swapped straight into the block
+      // (the same bits as LoadFloat's), where it's in plain memory.
+      const uint32_t n = first < 256 ? std::min(count, 256 - first) : 0;
+      if (const uint8_t* p = n ? guest::PlainRange(data, n * 16) : nullptr) [[likely]] {
+        uint8_t* to = reinterpret_cast<uint8_t*>(&g_constants.floats[vertex ? 0 : 1][first][0]);
+        for (uint32_t k = 0; k < n * 4; k++) {
+          uint32_t v;
+          std::memcpy(&v, p + 4 * k, 4);
+          v = __builtin_bswap32(v);
+          std::memcpy(to + 4 * k, &v, 4);
+        }
+        break;
+      }
       for (uint32_t i = 0; i < count && first + i < 256; i++, data += 16) {
         for (uint32_t c = 0; c < 4; c++) {
           g_constants.floats[vertex ? 0 : 1][first + i][c] = guest::LoadFloat(data + 4 * c);
         }
       }
       break;
+    }
     case 2:  // bools: a word each, its low bit
       for (uint32_t i = 0; i < count && first + i < 128; i++, data += 4) {
         uint32_t n = first + i;
