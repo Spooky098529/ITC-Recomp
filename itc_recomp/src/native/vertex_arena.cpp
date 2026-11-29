@@ -168,6 +168,18 @@ struct VertexArena::State {
     uint32_t offset, address, size, endian, block;
   };
   std::unordered_map<uint32_t, Held> held;
+  // HeldBuffer's answers by object, direct-mapped (the draws look up each
+  // stream's and index buffer's object, a few thousand a frame, mostly the
+  // same few hundred), good while held_generation hasn't moved (any change
+  // to `held`).
+  struct HeldCached {
+    uint32_t object = 0;
+    uint64_t generation = UINT64_MAX;
+    const Held* held = nullptr;  // null: the object holds nothing
+  };
+  static constexpr uint32_t kHeldCacheBits = 10;
+  mutable HeldCached held_cache[1u << kHeldCacheBits];
+  uint64_t held_generation = 0;
   struct HeldBlock {
     std::vector<uint32_t> objects;
     // Its places (offset, size): buffers of the same range share one.
@@ -374,6 +386,7 @@ void VertexArena::State::Retire(uint32_t block) {
     auto h = held.find(object);
     if (h != held.end() && h->second.block == block) {
       held.erase(h);
+      held_generation++;
     }
   }
   for (auto [offset, size] : it->second.places) {
@@ -421,8 +434,10 @@ void VertexArena::State::ProcessModels(const std::vector<ModelEvent>& events) {
         // An object of another block (its memory reused): that block's
         // places stay until it's freed.
         held.erase(old);
+        held_generation++;
       }
       held[b.object] = {offset, b.address, b.size, b.endian, e.block};
+      held_generation++;
       block.objects.push_back(b.object);
     }
     if (!all) {
@@ -451,11 +466,16 @@ void VertexArena::State::ProcessModels(const std::vector<ModelEvent>& events) {
 
 uint32_t VertexArena::HeldBuffer(uint32_t object, uint32_t address, uint32_t endian) const {
   const State& s = *state_;
-  auto it = s.held.find(object);
-  if (it == s.held.end()) {
+  State::HeldCached& c =
+      s.held_cache[(object * 0x9E3779B1u) >> (32 - State::kHeldCacheBits)];
+  if (c.object != object || c.generation != s.held_generation) {
+    auto it = s.held.find(object);
+    c = {object, s.held_generation, it == s.held.end() ? nullptr : &it->second};
+  }
+  if (!c.held) {
     return UINT32_MAX;
   }
-  const State::Held& h = it->second;
+  const State::Held& h = *c.held;
   if (address < h.address || address - h.address >= h.size || endian != h.endian) {
     return UINT32_MAX;
   }
