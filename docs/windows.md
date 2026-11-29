@@ -224,7 +224,9 @@ thread 60-90%, and XAudio's two mixing threads 54% and 68%. Three changes:
 
 From profiles of `itc-compat.exe` under Wine (`perf record -e cycles:u -p`,
 its addresses named with `itc-compat.map`, the image base from the anonymous
-executable mapping in `perf script --show-mmap-events`). By the user's call,
+executable mapping in `perf script --show-mmap-events`; all of it done by
+`itc_recomp/tools/profile_compat.sh`, which runs a 30 fps attract race on the
+Windows 7 path and lists each busy thread's hottest functions). By the user's call,
 these are behind `ITC_COMPAT_CPU`: `itc.exe` and Linux build what they did.
 Each was checked with the tick replay on `itc-compat.exe`
 (`ITC_WINE=compat itc_recomp/tools/tick_replay.sh`): all ticks match.
