@@ -1383,12 +1383,24 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
         return false;
       }
       block_sizes_[i] = bound;
+      block_contents_[i].clear();
     }
+    // The same bytes as its last upload: kept (most draws repeat their
+    // blocks; each upload is a map of the driver's).
+    const uint8_t* source = c.memory.get() + offsets[i];
+    const uint32_t copied = std::min(size, block_sizes_[i]);
+    std::vector<uint8_t>& held = block_contents_[i];
+    if (held.size() == copied && std::memcmp(held.data(), source, copied) == 0) {
+      buffers[i] = block_buffers_[i].Get();
+      continue;
+    }
+    held.assign(source, source + copied);
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context_->Map(block_buffers_[i].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+      held.clear();
       return false;
     }
-    std::memcpy(mapped.pData, c.memory.get() + offsets[i], std::min(size, block_sizes_[i]));
+    std::memcpy(mapped.pData, source, copied);
     context_->Unmap(block_buffers_[i].Get(), 0);
     buffers[i] = block_buffers_[i].Get();
   }

@@ -194,6 +194,32 @@ that called it. With logging off (the shipped `itc.toml`) it goes to
   a warning naming whoever had replaced it. `--crash_test=thread` checks
   the per-thread case.
 
+## The Athlon II's race (2026-11-29)
+
+An Athlon II X4 640 with a GTX 550 Ti on Windows 7 (`itc-compat.exe`): in a
+race all four cores ~93% busy, the ticks down to 20-25 a second (the race
+slowed), and half the sound frames missing (~880 silence fills in 10 s,
+heard as crackle). The render thread ~90% (2,000 draws a frame), the main
+thread 60-90%, and XAudio's two mixing threads 54% and 68%. Three changes:
+
+- **XAudio's barrier** (`xaudio::Barrier`, where its master and worker
+  threads meet after each stage of a mix, 187.5 mixes a second) spun flat
+  out, as on the 360 where each had its own hardware thread. With the
+  cores taken, the first to arrive spun its core away while the other
+  waited for one. Now 64 spins with `pause`, then a yield between reads.
+  Under Wine pinned to 2 cores (`taskset -c 0,1`, `itc-compat.exe`, the
+  Windows 7 renderer path, two runs each): before, 726 and 871 silence
+  fills in 20 s and 114-117 fps; after, 8 and 7 and 145-146 fps (the 144
+  cap). Linux's attract race unchanged (0 silence fills).
+- **`itc-compat.exe`'s byte swaps:** a `pshufb` whose mask is one of
+  `VectorMaskL`'s rows (2,415 of the lifted code's 3,175 shuffles, and
+  XAudio's `lvx`, `lvlx`, `stvx`) is done with SSE2 (`lifted/vector_helpers.h`,
+  `ShuffleBytesCompat`) instead of simde's 16-byte scalar loop; checked
+  against simde's on 200,000 cases. XAudio's threads 25% -> 21% of a core
+  here (Ryzen, 30 fps), the process 91% -> 82%.
+- **The Windows 7 renderer path** keeps each constant block's last upload
+  and skips the map when the bytes are the same (most draws repeat theirs).
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
