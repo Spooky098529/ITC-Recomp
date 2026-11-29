@@ -783,6 +783,17 @@ struct Passes::State {
   // Targets by surface (color or depth, EDRAM base, pitch, samples, the
   // format they're drawn in), and the ones being drawn into now.
   std::map<std::array<uint32_t, 7>, Target> targets;
+  // The last targets GetTarget found, by their keys (a draw asks for its
+  // color and depth targets, mostly the same few; ~3,500 calls a frame in a
+  // race): checked before the map, whose 7-word keys cost more to compare
+  // along its path. Its entries are never removed, so the pointers stay
+  // good.
+  struct RecentTarget {
+    std::array<uint32_t, 7> key{};
+    Target* target = nullptr;
+  };
+  std::array<RecentTarget, 4> recent_targets{};
+  uint32_t recent_target_next = 0;
   Target* bound_color = nullptr;
   Target* bound_depth = nullptr;
   gpu::Extent2D render_extent{};
@@ -1454,10 +1465,22 @@ Target* Passes::State::GetTarget(uint32_t object,
   // A target an image, by the surface object the game made it as, its size,
   // samples and format. Surfaces drawn while tiling get targets of their
   // own, as large as the tiles together.
-  std::array<uint32_t, 7> key{uint32_t(depth), object, surface.width, surface.height,
-                              surface.msaa, uint32_t(format), tiling ? 1u : 0u};
+  const uint32_t k0 = uint32_t(depth), k1 = object, k2 = surface.width, k3 = surface.height,
+                 k4 = surface.msaa, k5 = uint32_t(format), k6 = tiling ? 1u : 0u;
+  // Compared word by word with the values in registers (a key built in the
+  // stack and read back in vectors stalls: the loads wider than the stores).
+  for (const RecentTarget& r : recent_targets) {
+    const uint32_t* k = r.key.data();
+    if (r.target && ((k[0] ^ k0) | (k[1] ^ k1) | (k[2] ^ k2) | (k[3] ^ k3) | (k[4] ^ k4) |
+                     (k[5] ^ k5) | (k[6] ^ k6)) == 0) {
+      return r.target->image ? r.target : nullptr;
+    }
+  }
+  const std::array<uint32_t, 7> key{k0, k1, k2, k3, k4, k5, k6};
   auto [it, added] = targets.try_emplace(key);
   Target& t = it->second;
+  recent_targets[recent_target_next] = {key, &t};
+  recent_target_next = (recent_target_next + 1) % recent_targets.size();
   if (!added) {
     return t.image ? &t : nullptr;
   }
