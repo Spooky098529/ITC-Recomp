@@ -932,6 +932,10 @@ struct Passes::State {
   // a frame, most with the same textures and streams as the one before).
   uint64_t fetch_read_generation = UINT64_MAX;
   bool fetch_patched = false;
+  // The bool and loop constants' generation when their block was last
+  // placed (its copy in last_constants then theirs): unchanged, the draw
+  // skips the block's compare (544 bytes, most draws).
+  uint64_t bool_loop_placed_generation = UINT64_MAX;
   void ReadState(uint32_t) {
     // The fetch constants from the renderer's own state (render/state.h):
     // the sampler stages' texture descriptors (constants 0-25, 6 words
@@ -2425,12 +2429,17 @@ void Passes::State::Draw(uint32_t device,
       vertex_offsets[vertex_bindings++] = uint64_t(at) + 4 * f.stride_words * g;
     }
   }
+  const uint64_t bool_loop_generation = render::BoolLoopGeneration();
+  const bool bool_loop_same = s.bool_loop_placed_generation == bool_loop_generation;
   if (!s.PlaceConstants(3, &render::ShaderConstants().bool_loop,
-                        kBoolLoopConstantsRange, kBoolLoopConstantsRange, offsets[3])) {
+                        kBoolLoopConstantsRange, kBoolLoopConstantsRange, offsets[3],
+                        bool_loop_same, bool_loop_same)) {
+    s.bool_loop_placed_generation = UINT64_MAX;
     s.stats.failed++;
     s.stats.failed_by[4]++;
     return;
   }
+  s.bool_loop_placed_generation = bool_loop_generation;
   s.stats.constants_draws++;
 
   // Pipeline and textures.

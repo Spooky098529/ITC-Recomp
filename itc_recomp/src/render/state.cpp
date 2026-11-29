@@ -381,6 +381,7 @@ const uint32_t* TextureDescriptor(uint32_t stage) {
 void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data) {
   switch (type) {
     case 0:  // loops: an int4 each (count, start, step)
+      g_bool_loop_generation++;
       for (uint32_t i = 0; i < count && first + i < 16; i++, data += 16) {
         int32_t* loop = g_constants.bool_loop.loops[vertex ? 0 : 1][first + i];
         for (uint32_t c = 0; c < 3; c++) {
@@ -410,6 +411,7 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
       break;
     }
     case 2:  // bools: a word each, its low bit
+      g_bool_loop_generation++;
       for (uint32_t i = 0; i < count && first + i < 128; i++, data += 4) {
         uint32_t n = first + i;
         uint32_t& word = g_constants.bool_loop.bools[vertex ? 0 : 1][n >> 5];
@@ -428,6 +430,7 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
 namespace {
 
 void SetBoolLoopWord(uint32_t word, uint32_t value) {
+  g_bool_loop_generation++;
   if (word < 8) {
     g_constants.bool_loop.bools[word >> 2][word & 3] = value;
     return;
