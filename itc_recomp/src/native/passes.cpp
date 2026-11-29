@@ -926,11 +926,23 @@ struct Passes::State {
   } last_constants;
   bool reuse_constants = true;
   bool log_constant_changes = false;
+  // ReadState's last copy: the render state's fetch generation then, and
+  // whether a draw has written regs.fetch since (an inline draw's fetch
+  // constants): unchanged and untouched, the copy is skipped (~2,000 draws
+  // a frame, most with the same textures and streams as the one before).
+  uint64_t fetch_read_generation = UINT64_MAX;
+  bool fetch_patched = false;
   void ReadState(uint32_t) {
     // The fetch constants from the renderer's own state (render/state.h):
     // the sampler stages' texture descriptors (constants 0-25, 6 words
     // each), and each stream's vertex fetch constant (95 - stream, 2
     // words, in the same space).
+    const uint64_t generation = render::FetchGeneration();
+    if (generation == fetch_read_generation && !fetch_patched) {
+      return;
+    }
+    fetch_read_generation = generation;
+    fetch_patched = false;
     std::memset(regs.fetch, 0, sizeof(regs.fetch));
     for (uint32_t stage = 0; stage < 26; stage++) {
       std::memcpy(&regs.fetch[6 * stage], render::TextureDescriptor(stage), 24);
@@ -2795,6 +2807,7 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   s.ReadState(device);
   // What BeginVertices wrote to the GPU instead of the shadow.
   uint32_t* fetch = s.regs.fetch;
+  s.fetch_patched = true;
   fetch[2 * (kInlineFetchConstant - 2)] = 1;
   fetch[2 * (kInlineFetchConstant - 2) + 1] = 0;
   fetch[2 * (kInlineFetchConstant - 1)] = 1;

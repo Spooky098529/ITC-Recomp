@@ -334,6 +334,7 @@ void ApplyTexture(Stage& s, uint32_t texture) {
 
 void SetUpStages() {
   g_stages_set_up = true;
+  g_fetch_generation++;
   for (uint32_t stage = 0; stage < kStages; stage++) {
     for (uint32_t state = 0; state < 80; state += 4) {
       ApplySamplerState(g_stages[stage], state,
@@ -349,6 +350,7 @@ void SetTexture(uint32_t stage, uint32_t texture) {
   }
   if (stage < kStages) {
     ApplyTexture(g_stages[stage], texture);
+    g_fetch_generation++;
   }
 }
 
@@ -358,6 +360,7 @@ void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {
   }
   if (stage < kStages) {
     ApplySamplerState(g_stages[stage], state, value);
+    g_fetch_generation++;
   }
 }
 
@@ -534,6 +537,7 @@ void SetVertexBuffer(uint32_t stream, uint32_t buffer, uint32_t offset, uint32_t
   if (stream >= 16) {
     return;
   }
+  g_fetch_generation++;
   if (buffer) {
     const schema::DeviceVertexBuffer b(buffer);
     const uint32_t address = b.data() + offset;
