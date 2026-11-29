@@ -10183,7 +10183,7 @@ loc_8212F578:
   // frsp f0,f0
   f0 = double(float(f0));
   // fmsubs f0,f0,f30,f29
-  f0 = double(float(std::fma(f0, f30, -f29)));
+  f0 = ((base::Fmadds(f0, f30, -f29)));
   // fmuls f0,f0,f28
   f0 = double(float(f0 * f28));
 loc_8212F5AC:
@@ -10205,9 +10205,9 @@ loc_8212F5AC:
   temp.u32 = guest::LoadU32(uint32_t(r1) + 84);
   f12 = double(temp.f32);
   // fmadds f13,f13,f0,f13
-  f13 = double(float(std::fma(f13, f0, f13)));
+  f13 = ((base::Fmadds(f13, f0, f13)));
   // fmadds f12,f12,f0,f12
-  f12 = double(float(std::fma(f12, f0, f12)));
+  f12 = ((base::Fmadds(f12, f0, f12)));
   // fadds f13,f13,f31
   f13 = double(float(f13 + f31));
   // stfs f13,-4(r11)
@@ -10370,11 +10370,11 @@ loc_8212F684:
   // lwz r11,8(r11)
   r11 = guest::LoadU32(schema::ScreenObjectGlowEffectVtable(uint32_t(r11)).slot2_address());
   // fnmsubs f30,f10,f31,f0
-  f30 = double(float(-std::fma(f10, f31, -f0)));
+  f30 = ((base::FmaddsNegated(f10, f31, -f0)));
   // fnmsubs f29,f9,f31,f13
-  f29 = double(float(-std::fma(f9, f31, -f13)));
+  f29 = ((base::FmaddsNegated(f9, f31, -f13)));
   // fnmsubs f1,f8,f11,f12
-  f1 = double(float(-std::fma(f8, f11, -f12)));
+  f1 = ((base::FmaddsNegated(f8, f11, -f12)));
   // mtctr r11
   ctr = r11;
   // bctrl
@@ -10446,11 +10446,11 @@ loc_8212F684:
   // lwz r11,16(r11)
   r11 = guest::LoadU32(uint32_t(r11) + 16);
   // fmadds f3,f11,f31,f0
-  f3 = double(float(std::fma(f11, f31, f0)));
+  f3 = ((base::Fmadds(f11, f31, f0)));
   // fmadds f2,f10,f31,f13
-  f2 = double(float(std::fma(f10, f31, f13)));
+  f2 = ((base::Fmadds(f10, f31, f13)));
   // fmadds f1,f9,f31,f12
-  f1 = double(float(std::fma(f9, f31, f12)));
+  f1 = ((base::Fmadds(f9, f31, f12)));
   // mtctr r11
   ctr = r11;
   // bctrl
@@ -10551,11 +10551,11 @@ lifted::Result f8212F778(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // fsubs f9,f12,f9
   f9 = double(float(f12 - f9));
   // fnmsubs f1,f11,f8,f0
-  f1 = double(float(-std::fma(f11, f8, -f0)));
+  f1 = ((base::FmaddsNegated(f11, f8, -f0)));
   // fnmsubs f30,f10,f31,f13
-  f30 = double(float(-std::fma(f10, f31, -f13)));
+  f30 = ((base::FmaddsNegated(f10, f31, -f13)));
   // fnmsubs f29,f9,f31,f12
-  f29 = double(float(-std::fma(f9, f31, -f12)));
+  f29 = ((base::FmaddsNegated(f9, f31, -f12)));
   // b 0x8212f7fc
   goto loc_8212F7FC;
 loc_8212F7F0:
@@ -10651,11 +10651,11 @@ loc_8212F7FC:
   // fsubs f9,f9,f12
   f9 = double(float(f9 - f12));
   // fmadds f3,f11,f31,f0
-  f3 = double(float(std::fma(f11, f31, f0)));
+  f3 = ((base::Fmadds(f11, f31, f0)));
   // fmadds f2,f10,f31,f13
-  f2 = double(float(std::fma(f10, f31, f13)));
+  f2 = ((base::Fmadds(f10, f31, f13)));
   // fmadds f1,f9,f31,f12
-  f1 = double(float(std::fma(f9, f31, f12)));
+  f1 = ((base::Fmadds(f9, f31, f12)));
   // b 0x8212f8a0
   goto loc_8212F8A0;
 loc_8212F894:
@@ -11353,7 +11353,7 @@ loc_82130734:
   // frsp f0,f0
   f0 = double(float(f0));
   // fmadds f0,f0,f22,f30
-  f0 = double(float(std::fma(f0, f22, f30)));
+  f0 = ((base::Fmadds(f0, f22, f30)));
   // lfd f13,96(r1)
   f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 96)));
   // fcfid f13,f13
@@ -11378,7 +11378,7 @@ loc_82130734:
   // std r11,104(r1)
   guest::StoreU64(uint32_t(r1) + 104, r11);
   // fmadds f13,f13,f22,f30
-  f13 = double(float(std::fma(f13, f22, f30)));
+  f13 = ((base::Fmadds(f13, f22, f30)));
   // lfd f12,104(r1)
   f12 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 104)));
   // fcfid f12,f12
@@ -11510,9 +11510,9 @@ loc_82130840:
   // fmuls f0,f0,f25
   f0 = double(float(f0 * f25));
   // fmadds f4,f12,f13,f30
-  f4 = double(float(std::fma(f12, f13, f30)));
+  f4 = ((base::Fmadds(f12, f13, f30)));
   // fmadds f3,f0,f31,f30
-  f3 = double(float(std::fma(f0, f31, f30)));
+  f3 = ((base::Fmadds(f0, f31, f30)));
   // bl 0x82130330
   // (left out: dead in C++)
   { const lifted::Result o = f82130330(r1, r13, r3, f1, f2, f3, f4); r3 = o.r3; f1 = o.f1; }

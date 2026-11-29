@@ -1536,26 +1536,26 @@ double f82293CD8(uint64_t r3, uint64_t r4, uint64_t r5) {
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // fmsubs f7,f8,f8,f7
-  f7 = double(float(std::fma(f8, f8, -f7)));
+  f7 = ((base::Fmadds(f8, f8, -f7)));
   // lfs f6,8680(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8680);
   f6 = double(temp.f32);
   // fmadds f4,f11,f12,f4
-  f4 = double(float(std::fma(f11, f12, f4)));
+  f4 = ((base::Fmadds(f11, f12, f4)));
   // fmuls f8,f8,f6
   f8 = double(float(f8 * f6));
   // fmsubs f2,f9,f12,f2
-  f2 = double(float(std::fma(f9, f12, -f2)));
+  f2 = ((base::Fmadds(f9, f12, -f2)));
   // fmsubs f3,f11,f13,f3
-  f3 = double(float(std::fma(f11, f13, -f3)));
+  f3 = ((base::Fmadds(f11, f13, -f3)));
   // fmsubs f1,f10,f0,f1
-  f1 = double(float(std::fma(f10, f0, -f1)));
+  f1 = ((base::Fmadds(f10, f0, -f1)));
   // fnmsubs f7,f13,f13,f7
-  f7 = double(float(-std::fma(f13, f13, -f7)));
+  f7 = ((base::FmaddsNegated(f13, f13, -f7)));
   // fmadds f4,f9,f0,f4
-  f4 = double(float(std::fma(f9, f0, f4)));
+  f4 = ((base::Fmadds(f9, f0, f4)));
   // fnmsubs f7,f12,f12,f7
-  f7 = double(float(-std::fma(f12, f12, -f7)));
+  f7 = ((base::FmaddsNegated(f12, f12, -f7)));
   // fmuls f6,f4,f6
   f6 = double(float(f4 * f6));
   // fmuls f9,f9,f7
@@ -1565,23 +1565,23 @@ double f82293CD8(uint64_t r3, uint64_t r4, uint64_t r5) {
   // fmuls f11,f11,f7
   f11 = double(float(f11 * f7));
   // fmadds f9,f3,f8,f9
-  f9 = double(float(std::fma(f3, f8, f9)));
+  f9 = ((base::Fmadds(f3, f8, f9)));
   // fmadds f10,f2,f8,f10
-  f10 = double(float(std::fma(f2, f8, f10)));
+  f10 = ((base::Fmadds(f2, f8, f10)));
   // fmadds f11,f1,f8,f11
-  f11 = double(float(std::fma(f1, f8, f11)));
+  f11 = ((base::Fmadds(f1, f8, f11)));
   // fmadds f0,f0,f6,f9
-  f0 = double(float(std::fma(f0, f6, f9)));
+  f0 = ((base::Fmadds(f0, f6, f9)));
   // stfs f0,0(r3)
   temp.f32 = float(f0);
   guest::StoreU32(schema::VectorLibVector(uint32_t(r3)).x_address(), temp.u32);
   // fmadds f0,f13,f6,f10
-  f0 = double(float(std::fma(f13, f6, f10)));
+  f0 = ((base::Fmadds(f13, f6, f10)));
   // stfs f0,4(r3)
   temp.f32 = float(f0);
   guest::StoreU32(schema::VectorLibVector(uint32_t(r3)).y_address(), temp.u32);
   // fmadds f0,f12,f6,f11
-  f0 = double(float(std::fma(f12, f6, f11)));
+  f0 = ((base::Fmadds(f12, f6, f11)));
   // stfs f0,8(r3)
   temp.f32 = float(f0);
   guest::StoreU32(schema::VectorLibVector(uint32_t(r3)).z_address(), temp.u32);
@@ -1727,7 +1727,7 @@ double f822945F8(double f1, double f2, double f3) {
   lifted::ScalarFloatMode();
   f0 = double(float(f2 - f3));
   // fnmsubs f1,f0,f1,f2
-  f1 = double(float(-std::fma(f0, f1, -f2)));
+  f1 = ((base::FmaddsNegated(f0, f1, -f2)));
   // blr
   return f1;
 }

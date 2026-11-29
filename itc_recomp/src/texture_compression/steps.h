@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "base/fmadds.h"
+
 #include "guest.h"
 
 #include <simde/x86/sse2.h>
@@ -35,7 +37,7 @@ inline double Fdivs(double a, double b) {
   return double(float(a / b));
 }
 inline double Fmadds(double a, double b, double c) {
-  return double(float(std::fma(a, b, c)));
+  return ::base::Fmadds(a, b, c);
 }
 // fcfid of a sign-extended (or zero-extended) word, then frsp.
 inline double IntToSingle(int64_t value) {

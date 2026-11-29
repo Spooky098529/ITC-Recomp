@@ -1439,7 +1439,7 @@ loc_8212ADA0:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 116);
   f11 = double(temp.f32);
   // fmadds f13,f11,f13,f13
-  f13 = double(float(std::fma(f11, f13, f13)));
+  f13 = ((base::Fmadds(f11, f13, f13)));
   // lfs f12,100(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 100);
   f12 = double(temp.f32);

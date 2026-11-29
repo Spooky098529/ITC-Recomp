@@ -1057,6 +1057,10 @@ if(WIN32)
         set_target_properties(itc PROPERTIES OUTPUT_NAME itc-compat)
         target_sources(itc PRIVATE src/base/roundeven_compat.cpp)
         target_compile_definitions(itc PRIVATE ITC_COMPAT_CPU=1)
+        # SSE4.1 operations done the instruction's way where simde's fallback
+        # differs (dpps), in every C++ file.
+        target_compile_options(itc PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/src/base/simd_compat.h>")
     endif()
 endif()
 

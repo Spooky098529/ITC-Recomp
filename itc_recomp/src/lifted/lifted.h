@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "base/fmadds.h"
 #include "guest.h"
 
 // The SDK's helpers for vector instructions SSE has no single instruction

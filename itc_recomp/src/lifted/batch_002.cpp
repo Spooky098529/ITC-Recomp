@@ -6415,11 +6415,11 @@ loc_820A643C:
   // fmuls f12,f11,f5
   f12 = double(float(f11 * f5));
   // fmadds f13,f13,f7,f12
-  f13 = double(float(std::fma(f13, f7, f12)));
+  f13 = ((base::Fmadds(f13, f7, f12)));
   // fmuls f13,f13,f4
   f13 = double(float(f13 * f4));
   // fmadds f1,f13,f0,f1
-  f1 = double(float(std::fma(f13, f0, f1)));
+  f1 = ((base::Fmadds(f13, f0, f1)));
   // blr
   return f1;
 }

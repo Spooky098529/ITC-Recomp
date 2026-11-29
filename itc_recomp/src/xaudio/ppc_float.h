@@ -9,6 +9,7 @@
 #include "guest.h"
 
 #include "base/float_mode.h"
+#include "base/fmadds.h"
 #include "lifted/vector_helpers.h"
 #include <simde/x86/sse4.1.h>
 
@@ -48,8 +49,8 @@ class ScalarMode {
 
 // fmuls, fadds and fsubs: the double result rounded to a float.
 inline double Round(double value) { return double(float(value)); }
-// fmadds: a x b + c, rounded once to a float.
-inline double Fma(double a, double b, double c) { return double(float(std::fma(a, b, c))); }
+// fmadds: a x b + c, rounded to a double and then to a float (base/fmadds.h).
+inline double Fma(double a, double b, double c) { return ::base::Fmadds(a, b, c); }
 
 // lvx, lvlx and stvx (aligned down, the words byte-swapped, the lanes in the
 // translated code's order).

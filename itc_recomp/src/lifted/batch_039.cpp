@@ -7814,7 +7814,7 @@ loc_82271EC8:
   // addi r11,r31,4
   r11 = uint64_t(int64_t(int64_t(r31) + 4));
   // fmadds f0,f13,f0,f12
-  f0 = double(float(std::fma(f13, f0, f12)));
+  f0 = ((base::Fmadds(f13, f0, f12)));
   // fctiwz f0,f0
   f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f0) ? int64_t(0x80000000U) : (f0 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f0)))));
   // stfiwx f0,0,r11
@@ -10637,7 +10637,7 @@ loc_82273678:
   temp.u32 = guest::LoadU32(uint32_t(r1) + 1168);
   f13 = double(temp.f32);
   // fmadds f0,f12,f0,f13
-  f0 = double(float(std::fma(f12, f0, f13)));
+  f0 = ((base::Fmadds(f12, f0, f13)));
   // fctidz f0,f0
   f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f0) ? int64_t(0x8000000000000000ULL) : (f0 > double(LLONG_MAX)) ? LLONG_MAX : simde_mm_cvttsd_si64(simde_mm_load_sd(&f0)))));
   // stfiwx f0,0,r10

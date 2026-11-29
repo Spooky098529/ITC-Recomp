@@ -778,9 +778,9 @@ loc_8259A318:
   // fmuls f10,f13,f13
   f10 = double(float(f13 * f13));
   // fmadds f0,f12,f12,f10
-  f0 = double(float(std::fma(f12, f12, f10)));
+  f0 = ((base::Fmadds(f12, f12, f10)));
   // fmadds f0,f11,f11,f0
-  f0 = double(float(std::fma(f11, f11, f0)));
+  f0 = ((base::Fmadds(f11, f11, f0)));
   // fsqrts f0,f0
   f0 = double(float(sqrt(f0)));
   // fcmpu cr6,f0,f31
@@ -801,17 +801,17 @@ loc_8259A318:
   // fmuls f0,f0,f31
   f0 = double(float(f0 * f31));
   // fnmsubs f11,f11,f0,f10
-  f11 = double(float(-std::fma(f11, f0, -f10)));
+  f11 = ((base::FmaddsNegated(f11, f0, -f10)));
   // stfs f11,0(r30)
   temp.f32 = float(f11);
   guest::StoreU32(schema::AccessorySwingEntry(uint32_t(r30)).row0_x_address(), temp.u32);
   // fnmsubs f13,f13,f0,f9
-  f13 = double(float(-std::fma(f13, f0, -f9)));
+  f13 = ((base::FmaddsNegated(f13, f0, -f9)));
   // stfs f13,4(r30)
   temp.f32 = float(f13);
   guest::StoreU32(schema::AccessorySwingEntry(uint32_t(r30)).row0_y_address(), temp.u32);
   // fnmsubs f0,f12,f0,f8
-  f0 = double(float(-std::fma(f12, f0, -f8)));
+  f0 = ((base::FmaddsNegated(f12, f0, -f8)));
   // stfs f0,8(r30)
   temp.f32 = float(f0);
   guest::StoreU32(schema::AccessorySwingEntry(uint32_t(r30)).row0_z_address(), temp.u32);
@@ -1179,7 +1179,7 @@ loc_8259BD14:
   temp.u32 = guest::LoadU32(uint32_t(r29) + 52);
   f8 = double(temp.f32);
   // fmadds f11,f0,f31,f11
-  f11 = double(float(std::fma(f0, f31, f11)));
+  f11 = ((base::Fmadds(f0, f31, f11)));
   // fsubs f8,f8,f29
   f8 = double(float(f8 - f29));
   // lfs f13,-4(r31)
@@ -1192,12 +1192,12 @@ loc_8259BD14:
   temp.u32 = guest::LoadU32(schema::AccessorySwingEntry(uint32_t(r31) - 36).row2_z_address());
   f12 = double(temp.f32);
   // fmadds f10,f13,f31,f10
-  f10 = double(float(std::fma(f13, f31, f10)));
+  f10 = ((base::Fmadds(f13, f31, f10)));
   // lfs f9,-28(r31)
   temp.u32 = guest::LoadU32(schema::AccessorySwingEntry(uint32_t(r31) - 36).row0_z_address());
   f9 = double(temp.f32);
   // fmadds f9,f12,f31,f9
-  f9 = double(float(std::fma(f12, f31, f9)));
+  f9 = ((base::Fmadds(f12, f31, f9)));
   // lfs f7,48(r29)
   temp.u32 = guest::LoadU32(uint32_t(r29) + 48);
   f7 = double(temp.f32);
@@ -5786,7 +5786,7 @@ double f825A2CD8(uint64_t r1, uint64_t r3) {
   // fmuls f23,f29,f13
   f23 = double(float(f29 * f13));
   // fmsubs f3,f29,f0,f28
-  f3 = double(float(std::fma(f29, f0, -f28)));
+  f3 = ((base::Fmadds(f29, f0, -f28)));
   // lfs f28,84(r3)
   temp.u32 = guest::LoadU32(uint32_t(r3) + 84);
   f28 = double(temp.f32);
@@ -5795,7 +5795,7 @@ double f825A2CD8(uint64_t r1, uint64_t r3) {
   // fmuls f29,f4,f13
   f29 = double(float(f4 * f13));
   // fmadds f2,f26,f0,f23
-  f2 = double(float(std::fma(f26, f0, f23)));
+  f2 = ((base::Fmadds(f26, f0, f23)));
   // lfs f26,20(r3)
   temp.u32 = guest::LoadU32(uint32_t(r3) + 20);
   f26 = double(temp.f32);
@@ -5807,9 +5807,9 @@ double f825A2CD8(uint64_t r1, uint64_t r3) {
   temp.f32 = float(f26);
   guest::StoreU32(uint32_t(r1) + -188, temp.u32);
   // fmsubs f4,f12,f13,f1
-  f4 = double(float(std::fma(f12, f13, -f1)));
+  f4 = ((base::Fmadds(f12, f13, -f1)));
   // fmadds f1,f12,f0,f29
-  f1 = double(float(std::fma(f12, f0, f29)));
+  f1 = ((base::Fmadds(f12, f0, f29)));
   // lfs f29,16(r3)
   temp.u32 = guest::LoadU32(uint32_t(r3) + 16);
   f29 = double(temp.f32);
@@ -5975,19 +5975,19 @@ double f825A2CD8(uint64_t r1, uint64_t r3) {
   // fadds f6,f19,f6
   f6 = double(float(f19 + f6));
   // fmsubs f23,f23,f13,f16
-  f23 = double(float(std::fma(f23, f13, -f16)));
+  f23 = ((base::Fmadds(f23, f13, -f16)));
   // fmuls f16,f28,f13
   f16 = double(float(f28 * f13));
   // fmsubs f13,f28,f0,f21
-  f13 = double(float(std::fma(f28, f0, -f21)));
+  f13 = ((base::Fmadds(f28, f0, -f21)));
   // fmadds f22,f14,f0,f22
-  f22 = double(float(std::fma(f14, f0, f22)));
+  f22 = ((base::Fmadds(f14, f0, f22)));
   // fsubs f28,f10,f18
   f28 = double(float(f10 - f18));
   // fadds f10,f18,f10
   f10 = double(float(f18 + f10));
   // fmadds f0,f20,f0,f16
-  f0 = double(float(std::fma(f20, f0, f16)));
+  f0 = ((base::Fmadds(f20, f0, f16)));
   // fsubs f21,f4,f13
   f21 = double(float(f4 - f13));
   // fadds f13,f13,f4
@@ -6904,7 +6904,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fadds f1,f1,f8
   f1 = double(float(f1 + f8));
   // fmsubs f8,f10,f13,f20
-  f8 = double(float(std::fma(f10, f13, -f20)));
+  f8 = ((base::Fmadds(f10, f13, -f20)));
   // lfs f10,8736(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8736);
   f10 = double(temp.f32);
@@ -6915,7 +6915,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fsubs f3,f3,f2
   f3 = double(float(f3 - f2));
   // fmadds f2,f19,f13,f18
-  f2 = double(float(std::fma(f19, f13, f18)));
+  f2 = ((base::Fmadds(f19, f13, f18)));
   // fmr f20,f9
   f20 = f9;
   // fmuls f18,f9,f10
@@ -6927,9 +6927,9 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fsubs f7,f4,f5
   f7 = double(float(f4 - f5));
   // fmadds f5,f24,f12,f18
-  f5 = double(float(std::fma(f24, f12, f18)));
+  f5 = ((base::Fmadds(f24, f12, f18)));
   // fmsubs f6,f20,f12,f19
-  f6 = double(float(std::fma(f20, f12, -f19)));
+  f6 = ((base::Fmadds(f20, f12, -f19)));
   // fmr f20,f9
   f20 = f9;
   // fmuls f19,f7,f12
@@ -6959,7 +6959,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fsubs f2,f28,f29
   f2 = double(float(f28 - f29));
   // fmsubs f31,f20,f10,f19
-  f31 = double(float(std::fma(f20, f10, -f19)));
+  f31 = ((base::Fmadds(f20, f10, -f19)));
   // fmuls f15,f7,f13
   f15 = double(float(f7 * f13));
   // lfs f29,16(r3)
@@ -6971,7 +6971,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(uint32_t(r3) + 84);
   f28 = double(temp.f32);
   // fmadds f30,f18,f12,f17
-  f30 = double(float(std::fma(f18, f12, f17)));
+  f30 = ((base::Fmadds(f18, f12, f17)));
   // lfs f20,80(r3)
   temp.u32 = guest::LoadU32(uint32_t(r3) + 80);
   f20 = double(temp.f32);
@@ -6991,9 +6991,9 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(uint32_t(r3) + 116);
   f17 = double(temp.f32);
   // fmadds f15,f2,f11,f15
-  f15 = double(float(std::fma(f2, f11, f15)));
+  f15 = ((base::Fmadds(f2, f11, f15)));
   // fmsubs f2,f2,f13,f14
-  f2 = double(float(std::fma(f2, f13, -f14)));
+  f2 = ((base::Fmadds(f2, f13, -f14)));
   // fsubs f14,f31,f15
   f14 = double(float(f31 - f15));
   // stfs f14,-164(r1)
@@ -7032,7 +7032,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fmuls f14,f2,f8
   f14 = double(float(f2 * f8));
   // fmadds f2,f2,f9,f15
-  f2 = double(float(std::fma(f2, f9, f15)));
+  f2 = ((base::Fmadds(f2, f9, f15)));
   // stfs f2,-184(r1)
   temp.f32 = float(f2);
   guest::StoreU32(uint32_t(r1) + -184, temp.u32);
@@ -7042,7 +7042,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.f32 = float(f2);
   guest::StoreU32(uint32_t(r1) + -176, temp.u32);
   // fmsubs f30,f30,f9,f14
-  f30 = double(float(std::fma(f30, f9, -f14)));
+  f30 = ((base::Fmadds(f30, f9, -f14)));
   // fmuls f14,f31,f9
   f14 = double(float(f31 * f9));
   // fmuls f31,f31,f8
@@ -7057,7 +7057,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fsubs f31,f19,f20
   f31 = double(float(f19 - f20));
   // fmsubs f29,f15,f8,f14
-  f29 = double(float(std::fma(f15, f8, -f14)));
+  f29 = ((base::Fmadds(f15, f8, -f14)));
   // fmr f19,f2
   f19 = f2;
   // lfs f20,-184(r1)
@@ -7067,7 +7067,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(uint32_t(r1) + -180);
   f14 = double(temp.f32);
   // fmadds f28,f15,f9,f14
-  f28 = double(float(std::fma(f15, f9, f14)));
+  f28 = ((base::Fmadds(f15, f9, f14)));
   // fmr f14,f2
   f14 = f2;
   // fmuls f2,f31,f8
@@ -7092,12 +7092,12 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fmuls f17,f2,f8
   f17 = double(float(f2 * f8));
   // fmsubs f20,f19,f8,f15
-  f20 = double(float(std::fma(f19, f8, -f15)));
+  f20 = ((base::Fmadds(f19, f8, -f15)));
   // lfs f15,124(r3)
   temp.u32 = guest::LoadU32(uint32_t(r3) + 124);
   f15 = double(temp.f32);
   // fmsubs f8,f2,f9,f18
-  f8 = double(float(std::fma(f2, f9, -f18)));
+  f8 = ((base::Fmadds(f2, f9, -f18)));
   // lfs f2,24(r3)
   temp.u32 = guest::LoadU32(uint32_t(r3) + 24);
   f2 = double(temp.f32);
@@ -7108,9 +7108,9 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(uint32_t(r1) + -176);
   f19 = double(temp.f32);
   // fmadds f19,f14,f9,f19
-  f19 = double(float(std::fma(f14, f9, f19)));
+  f19 = ((base::Fmadds(f14, f9, f19)));
   // fmadds f9,f7,f9,f17
-  f9 = double(float(std::fma(f7, f9, f17)));
+  f9 = ((base::Fmadds(f7, f9, f17)));
   // lfs f17,28(r3)
   temp.u32 = guest::LoadU32(uint32_t(r3) + 28);
   f17 = double(temp.f32);
@@ -7179,7 +7179,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.f32 = float(f19);
   guest::StoreU32(uint32_t(r1) + -176, temp.u32);
   // fmsubs f19,f17,f10,f16
-  f19 = double(float(std::fma(f17, f10, -f16)));
+  f19 = ((base::Fmadds(f17, f10, -f16)));
   // lfs f16,-192(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + -192);
   f16 = double(temp.f32);
@@ -7193,7 +7193,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(uint32_t(r1) + -176);
   f17 = double(temp.f32);
   // fmadds f17,f14,f12,f17
-  f17 = double(float(std::fma(f14, f12, f17)));
+  f17 = ((base::Fmadds(f14, f12, f17)));
   // fmr f14,f9
   f14 = f9;
   // fmuls f9,f16,f13
@@ -7207,7 +7207,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fsubs f9,f2,f9
   f9 = double(float(f2 - f9));
   // fmsubs f2,f16,f11,f15
-  f2 = double(float(std::fma(f16, f11, -f15)));
+  f2 = ((base::Fmadds(f16, f11, -f15)));
   // stfs f2,-180(r1)
   temp.f32 = float(f2);
   guest::StoreU32(uint32_t(r1) + -180, temp.u32);
@@ -7217,7 +7217,7 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(uint32_t(r1) + -176);
   f15 = double(temp.f32);
   // fmadds f2,f14,f11,f15
-  f2 = double(float(std::fma(f14, f11, f15)));
+  f2 = ((base::Fmadds(f14, f11, f15)));
   // stfs f2,-176(r1)
   temp.f32 = float(f2);
   guest::StoreU32(uint32_t(r1) + -176, temp.u32);
@@ -7263,9 +7263,9 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   // fsubs f2,f19,f2
   f2 = double(float(f19 - f2));
   // fmadds f13,f16,f13,f18
-  f13 = double(float(std::fma(f16, f13, f18)));
+  f13 = ((base::Fmadds(f16, f13, f18)));
   // fmsubs f11,f15,f11,f14
-  f11 = double(float(std::fma(f15, f11, -f14)));
+  f11 = ((base::Fmadds(f15, f11, -f14)));
   // lfs f19,-176(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + -176);
   f19 = double(temp.f32);
@@ -7290,9 +7290,9 @@ double f825A3408(uint64_t r1, uint64_t r3) {
   temp.u32 = guest::LoadU32(uint32_t(r1) + -184);
   f15 = double(temp.f32);
   // fmsubs f10,f18,f12,f17
-  f10 = double(float(std::fma(f18, f12, -f17)));
+  f10 = ((base::Fmadds(f18, f12, -f17)));
   // fmadds f12,f9,f12,f16
-  f12 = double(float(std::fma(f9, f12, f16)));
+  f12 = ((base::Fmadds(f9, f12, f16)));
   // fadds f17,f15,f4
   f17 = double(float(f15 + f4));
   // fadds f18,f29,f23
@@ -7721,9 +7721,9 @@ double f825A3980(uint64_t r1, uint64_t r3) {
   // fmr f5,f11
   f5 = f11;
   // fmsubs f7,f27,f0,f7
-  f7 = double(float(std::fma(f27, f0, -f7)));
+  f7 = ((base::Fmadds(f27, f0, -f7)));
   // fmadds f6,f6,f0,f26
-  f6 = double(float(std::fma(f6, f0, f26)));
+  f6 = ((base::Fmadds(f6, f0, f26)));
   // fmuls f26,f10,f13
   f26 = double(float(f10 * f13));
   // fmuls f27,f10,f0
@@ -7735,9 +7735,9 @@ double f825A3980(uint64_t r1, uint64_t r3) {
   // fadds f10,f31,f1
   f10 = double(float(f31 + f1));
   // fmsubs f5,f5,f13,f27
-  f5 = double(float(std::fma(f5, f13, -f27)));
+  f5 = ((base::Fmadds(f5, f13, -f27)));
   // fmadds f4,f4,f0,f26
-  f4 = double(float(std::fma(f4, f0, f26)));
+  f4 = ((base::Fmadds(f4, f0, f26)));
   // fmr f27,f11
   f27 = f11;
   // fmr f26,f11
@@ -7753,9 +7753,9 @@ double f825A3980(uint64_t r1, uint64_t r3) {
   // fmuls f23,f11,f13
   f23 = double(float(f11 * f13));
   // fmsubs f3,f27,f13,f3
-  f3 = double(float(std::fma(f27, f13, -f3)));
+  f3 = ((base::Fmadds(f27, f13, -f3)));
   // fmadds f2,f26,f0,f2
-  f2 = double(float(std::fma(f26, f0, f2)));
+  f2 = ((base::Fmadds(f26, f0, f2)));
   // fmuls f27,f10,f13
   f27 = double(float(f10 * f13));
   // fmr f31,f11
@@ -7771,9 +7771,9 @@ double f825A3980(uint64_t r1, uint64_t r3) {
   // fadds f1,f2,f6
   f1 = double(float(f2 + f6));
   // fmsubs f31,f31,f0,f27
-  f31 = double(float(std::fma(f31, f0, -f27)));
+  f31 = ((base::Fmadds(f31, f0, -f27)));
   // fmadds f0,f26,f0,f23
-  f0 = double(float(std::fma(f26, f0, f23)));
+  f0 = ((base::Fmadds(f26, f0, f23)));
   // fadds f27,f10,f13
   f27 = double(float(f10 + f13));
   // stfs f27,0(r3)
@@ -7987,7 +7987,7 @@ double f825A3B80(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   // fmuls f27,f0,f12
   f27 = double(float(f0 * f12));
   // fnmsubs f26,f13,f12,f11
-  f26 = double(float(-std::fma(f13, f12, -f11)));
+  f26 = ((base::FmaddsNegated(f13, f12, -f11)));
   // fmuls f29,f27,f12
   f29 = double(float(f27 * f12));
 loc_825A3C18:
@@ -8050,7 +8050,7 @@ loc_825A3C5C:
   // addi r5,r10,-8
   r5 = uint64_t(int64_t(int64_t(r10) + -8));
   // fmadds f30,f29,f0,f30
-  f30 = double(float(std::fma(f29, f0, f30)));
+  f30 = ((base::Fmadds(f29, f0, f30)));
   // addi r9,r11,4
   r9 = uint64_t(int64_t(int64_t(r11) + 4));
   // addi r6,r10,-12
@@ -8060,7 +8060,7 @@ loc_825A3C5C:
   // cmplwi cr6,r7,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r7), 0, so);
   // fmadds f31,f11,f29,f31
-  f31 = double(float(std::fma(f11, f29, f31)));
+  f31 = ((base::Fmadds(f11, f29, f31)));
   // lfs f11,-4(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + -4);
   f11 = double(temp.f32);
@@ -8071,15 +8071,15 @@ loc_825A3C5C:
   // fsubs f6,f28,f30
   f6 = double(float(f28 - f30));
   // fmadds f13,f29,f31,f13
-  f13 = double(float(std::fma(f29, f31, f13)));
+  f13 = ((base::Fmadds(f29, f31, f13)));
   // fmuls f4,f9,f0
   f4 = double(float(f9 * f0));
   // fmsubs f9,f9,f8,f5
-  f9 = double(float(std::fma(f9, f8, -f5)));
+  f9 = ((base::Fmadds(f9, f8, -f5)));
   // fmadds f0,f6,f29,f0
-  f0 = double(float(std::fma(f6, f29, f0)));
+  f0 = ((base::Fmadds(f6, f29, f0)));
   // fmadds f10,f10,f7,f4
-  f10 = double(float(std::fma(f10, f7, f4)));
+  f10 = ((base::Fmadds(f10, f7, f4)));
   // fsubs f12,f12,f10
   f12 = double(float(f12 - f10));
   // stfs f12,0(r10)
@@ -8131,9 +8131,9 @@ loc_825A3C5C:
   // fmuls f7,f9,f30
   f7 = double(float(f9 * f30));
   // fmsubs f9,f10,f30,f8
-  f9 = double(float(std::fma(f10, f30, -f8)));
+  f9 = ((base::Fmadds(f10, f30, -f8)));
   // fmadds f10,f10,f31,f7
-  f10 = double(float(std::fma(f10, f31, f7)));
+  f10 = ((base::Fmadds(f10, f31, f7)));
   // fsubs f12,f12,f9
   f12 = double(float(f12 - f9));
   // stfs f12,0(r6)
@@ -8213,9 +8213,9 @@ loc_825A3D40:
   // fmuls f12,f27,f31
   f12 = double(float(f27 * f31));
   // fmsubs f12,f26,f0,f12
-  f12 = double(float(std::fma(f26, f0, -f12)));
+  f12 = ((base::Fmadds(f26, f0, -f12)));
   // fmadds f0,f26,f31,f13
-  f0 = double(float(std::fma(f26, f31, f13)));
+  f0 = ((base::Fmadds(f26, f31, f13)));
   // fsubs f13,f28,f12
   f13 = double(float(f28 - f12));
   // b 0x825a3c18
@@ -8251,9 +8251,9 @@ loc_825A3DA8:
   // fmuls f7,f10,f0
   f7 = double(float(f10 * f0));
   // fmsubs f0,f10,f13,f8
-  f0 = double(float(std::fma(f10, f13, -f8)));
+  f0 = ((base::Fmadds(f10, f13, -f8)));
   // fmadds f13,f9,f13,f7
-  f13 = double(float(std::fma(f9, f13, f7)));
+  f13 = ((base::Fmadds(f9, f13, f7)));
   // fsubs f12,f12,f0
   f12 = double(float(f12 - f0));
   // stfs f12,8(r31)
@@ -8496,9 +8496,9 @@ lifted::Result f825A3E18(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   // fmr f11,f12
   f11 = f12;
   // fnmsubs f12,f12,f24,f23
-  f12 = double(float(-std::fma(f12, f24, -f23)));
+  f12 = ((base::FmaddsNegated(f12, f24, -f23)));
   // fnmsubs f11,f11,f23,f24
-  f11 = double(float(-std::fma(f11, f23, -f24)));
+  f11 = ((base::FmaddsNegated(f11, f23, -f24)));
   // fmuls f26,f12,f26
   f26 = double(float(f12 * f26));
 loc_825A3F6C:
@@ -8601,12 +8601,12 @@ loc_825A4024:
   temp.u32 = guest::LoadU32(uint32_t(r10) + -8);
   f9 = double(temp.f32);
   // fmadds f30,f27,f0,f30
-  f30 = double(float(std::fma(f27, f0, f30)));
+  f30 = ((base::Fmadds(f27, f0, f30)));
   // lfs f10,-8(r8)
   temp.u32 = guest::LoadU32(uint32_t(r8) + -8);
   f10 = double(temp.f32);
   // fnmsubs f31,f27,f13,f31
-  f31 = double(float(-std::fma(f27, f13, -f31)));
+  f31 = ((base::FmaddsNegated(f27, f13, -f31)));
   // lfs f7,-4(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + -4);
   f7 = double(temp.f32);
@@ -8642,9 +8642,9 @@ loc_825A4024:
   // fsubs f4,f3,f4
   f4 = double(float(f3 - f4));
   // fnmsubs f29,f26,f12,f29
-  f29 = double(float(-std::fma(f26, f12, -f29)));
+  f29 = ((base::FmaddsNegated(f26, f12, -f29)));
   // fmadds f28,f26,f11,f28
-  f28 = double(float(std::fma(f26, f11, f28)));
+  f28 = ((base::Fmadds(f26, f11, f28)));
   // fadds f3,f7,f2
   f3 = double(float(f7 + f2));
   // stfs f3,-8(r8)
@@ -8680,12 +8680,12 @@ loc_825A4024:
   // fsubs f9,f8,f6
   f9 = double(float(f8 - f6));
   // fmsubs f8,f0,f5,f3
-  f8 = double(float(std::fma(f0, f5, -f3)));
+  f8 = ((base::Fmadds(f0, f5, -f3)));
   // stfs f8,-8(r10)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r10) + -8, temp.u32);
   // fmadds f8,f0,f7,f2
-  f8 = double(float(std::fma(f0, f7, f2)));
+  f8 = ((base::Fmadds(f0, f7, f2)));
   // stfs f8,-4(r10)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r10) + -4, temp.u32);
@@ -8697,12 +8697,12 @@ loc_825A4024:
   // fmuls f10,f12,f10
   f10 = double(float(f12 * f10));
   // fmadds f7,f12,f9,f7
-  f7 = double(float(std::fma(f12, f9, f7)));
+  f7 = ((base::Fmadds(f12, f9, f7)));
   // stfs f7,-8(r11)
   temp.f32 = float(f7);
   guest::StoreU32(uint32_t(r11) + -8, temp.u32);
   // fmsubs f10,f11,f9,f10
-  f10 = double(float(std::fma(f11, f9, -f10)));
+  f10 = ((base::Fmadds(f11, f9, -f10)));
   // stfs f10,-4(r11)
   temp.f32 = float(f10);
   guest::StoreU32(uint32_t(r11) + -4, temp.u32);
@@ -8778,12 +8778,12 @@ loc_825A4024:
   // fsubs f9,f7,f8
   f9 = double(float(f7 - f8));
   // fmsubs f8,f31,f4,f3
-  f8 = double(float(std::fma(f31, f4, -f3)));
+  f8 = ((base::Fmadds(f31, f4, -f3)));
   // stfs f8,0(r10)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r10) + 0, temp.u32);
   // fmadds f8,f31,f5,f2
-  f8 = double(float(std::fma(f31, f5, f2)));
+  f8 = ((base::Fmadds(f31, f5, f2)));
   // stfs f8,4(r10)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r10) + 4, temp.u32);
@@ -8794,14 +8794,14 @@ loc_825A4024:
   // addi r10,r10,16
   r10 = uint64_t(int64_t(int64_t(r10) + 16));
   // fmadds f8,f28,f9,f8
-  f8 = double(float(std::fma(f28, f9, f8)));
+  f8 = ((base::Fmadds(f28, f9, f8)));
   // stfs f8,0(r11)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r11) + 0, temp.u32);
   // addi r9,r9,16
   r9 = uint64_t(int64_t(int64_t(r9) + 16));
   // fmsubs f10,f29,f9,f10
-  f10 = double(float(std::fma(f29, f9, -f10)));
+  f10 = ((base::Fmadds(f29, f9, -f10)));
   // stfs f10,4(r11)
   temp.f32 = float(f10);
   guest::StoreU32(uint32_t(r11) + 4, temp.u32);
@@ -8882,14 +8882,14 @@ loc_825A4024:
   // fmuls f3,f0,f7
   f3 = double(float(f0 * f7));
   // fnmsubs f0,f27,f30,f0
-  f0 = double(float(-std::fma(f27, f30, -f0)));
+  f0 = ((base::FmaddsNegated(f27, f30, -f0)));
   // fmsubs f7,f13,f7,f4
-  f7 = double(float(std::fma(f13, f7, -f4)));
+  f7 = ((base::Fmadds(f13, f7, -f4)));
   // stfs f7,8(r6)
   temp.f32 = float(f7);
   guest::StoreU32(uint32_t(r6) + 8, temp.u32);
   // fmadds f8,f13,f5,f3
-  f8 = double(float(std::fma(f13, f5, f3)));
+  f8 = ((base::Fmadds(f13, f5, f3)));
   // stfs f8,12(r6)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r6) + 12, temp.u32);
@@ -8906,18 +8906,18 @@ loc_825A4024:
   temp.u32 = guest::LoadU32(uint32_t(r7) + 4);
   f10 = double(temp.f32);
   // fmadds f13,f27,f31,f13
-  f13 = double(float(std::fma(f27, f31, f13)));
+  f13 = ((base::Fmadds(f27, f31, f13)));
   // fnmsubs f11,f26,f28,f11
-  f11 = double(float(-std::fma(f26, f28, -f11)));
+  f11 = ((base::FmaddsNegated(f26, f28, -f11)));
   // fmadds f12,f26,f29,f12
-  f12 = double(float(std::fma(f26, f29, f12)));
+  f12 = ((base::Fmadds(f26, f29, f12)));
   // fmadds f7,f7,f9,f5
-  f7 = double(float(std::fma(f7, f9, f5)));
+  f7 = ((base::Fmadds(f7, f9, f5)));
   // stfs f7,8(r7)
   temp.f32 = float(f7);
   guest::StoreU32(uint32_t(r7) + 8, temp.u32);
   // fmsubs f9,f6,f9,f4
-  f9 = double(float(std::fma(f6, f9, -f4)));
+  f9 = ((base::Fmadds(f6, f9, -f4)));
   // stfs f9,12(r7)
   temp.f32 = float(f9);
   guest::StoreU32(uint32_t(r7) + 12, temp.u32);
@@ -8994,7 +8994,7 @@ loc_825A4024:
   // addi r5,r5,-16
   r5 = uint64_t(int64_t(int64_t(r5) + -16));
   // fmsubs f8,f30,f7,f4
-  f8 = double(float(std::fma(f30, f7, -f4)));
+  f8 = ((base::Fmadds(f30, f7, -f4)));
   // stfs f8,0(r6)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r6) + 0, temp.u32);
@@ -9003,7 +9003,7 @@ loc_825A4024:
   // cmplwi cr6,r3,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // fmadds f8,f30,f5,f3
-  f8 = double(float(std::fma(f30, f5, f3)));
+  f8 = ((base::Fmadds(f30, f5, f3)));
   // stfs f8,4(r6)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r6) + 4, temp.u32);
@@ -9014,12 +9014,12 @@ loc_825A4024:
   // fmuls f10,f29,f10
   f10 = double(float(f29 * f10));
   // fmadds f8,f29,f9,f8
-  f8 = double(float(std::fma(f29, f9, f8)));
+  f8 = ((base::Fmadds(f29, f9, f8)));
   // stfs f8,0(r7)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r7) + 0, temp.u32);
   // fmsubs f10,f28,f9,f10
-  f10 = double(float(std::fma(f28, f9, -f10)));
+  f10 = ((base::Fmadds(f28, f9, -f10)));
   // stfs f10,4(r7)
   temp.f32 = float(f10);
   guest::StoreU32(uint32_t(r7) + 4, temp.u32);
@@ -9070,25 +9070,25 @@ loc_825A4300:
   // fmuls f0,f23,f30
   f0 = double(float(f23 * f30));
   // fmadds f13,f24,f30,f13
-  f13 = double(float(std::fma(f24, f30, f13)));
+  f13 = ((base::Fmadds(f24, f30, f13)));
   // fmuls f12,f30,f31
   f12 = double(float(f30 * f31));
   // fmsubs f0,f24,f31,f0
-  f0 = double(float(std::fma(f24, f31, -f0)));
+  f0 = ((base::Fmadds(f24, f31, -f0)));
   // fmuls f12,f12,f21
   f12 = double(float(f12 * f21));
   // fmuls f11,f13,f0
   f11 = double(float(f13 * f0));
   // fnmsubs f29,f12,f30,f31
-  f29 = double(float(-std::fma(f12, f30, -f31)));
+  f29 = ((base::FmaddsNegated(f12, f30, -f31)));
   // fnmsubs f28,f12,f31,f30
-  f28 = double(float(-std::fma(f12, f31, -f30)));
+  f28 = ((base::FmaddsNegated(f12, f31, -f30)));
   // fmuls f10,f11,f21
   f10 = double(float(f11 * f21));
   // fnmsubs f11,f10,f13,f0
-  f11 = double(float(-std::fma(f10, f13, -f0)));
+  f11 = ((base::FmaddsNegated(f10, f13, -f0)));
   // fnmsubs f12,f10,f0,f13
-  f12 = double(float(-std::fma(f10, f0, -f13)));
+  f12 = ((base::FmaddsNegated(f10, f0, -f13)));
   // b 0x825a3f6c
   goto loc_825A3F6C;
 loc_825A4374:
@@ -9214,14 +9214,14 @@ loc_825A4374:
   // fmuls f4,f13,f6
   f4 = double(float(f13 * f6));
   // fmsubs f8,f0,f6,f3
-  f8 = double(float(std::fma(f0, f6, -f3)));
+  f8 = ((base::Fmadds(f0, f6, -f3)));
   // stfsx f8,r3,r31
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r3) + uint32_t(r31), temp.u32);
   // addi r3,r6,2
   r3 = uint64_t(int64_t(int64_t(r6) + 2));
   // fmadds f8,f0,f5,f4
-  f8 = double(float(std::fma(f0, f5, f4)));
+  f8 = ((base::Fmadds(f0, f5, f4)));
   // stfs f8,-4(r9)
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r9) + -4, temp.u32);
@@ -9241,12 +9241,12 @@ loc_825A4374:
   // rlwinm r5,r6,2,0,29
   r5 = __builtin_rotateleft64(uint32_t(r6) | (r6 << 32), 2) & 0xFFFFFFFC;
   // fmadds f8,f12,f9,f8
-  f8 = double(float(std::fma(f12, f9, f8)));
+  f8 = ((base::Fmadds(f12, f9, f8)));
   // stfsx f8,r4,r31
   temp.f32 = float(f8);
   guest::StoreU32(uint32_t(r4) + uint32_t(r31), temp.u32);
   // fmsubs f10,f11,f9,f10
-  f10 = double(float(std::fma(f11, f9, -f10)));
+  f10 = ((base::Fmadds(f11, f9, -f10)));
   // stfs f10,-4(r8)
   temp.f32 = float(f10);
   guest::StoreU32(uint32_t(r8) + -4, temp.u32);
@@ -9438,12 +9438,12 @@ loc_825A4374:
   // fsubs f10,f5,f8
   f10 = double(float(f5 - f8));
   // fmsubs f9,f13,f9,f4
-  f9 = double(float(std::fma(f13, f9, -f4)));
+  f9 = ((base::Fmadds(f13, f9, -f4)));
   // stfsx f9,r29,r31
   temp.f32 = float(f9);
   guest::StoreU32(uint32_t(r29) + uint32_t(r31), temp.u32);
   // fmadds f13,f13,f6,f3
-  f13 = double(float(std::fma(f13, f6, f3)));
+  f13 = ((base::Fmadds(f13, f6, f3)));
   // stfsx f13,r5,r31
   temp.f32 = float(f13);
   guest::StoreU32(uint32_t(r5) + uint32_t(r31), temp.u32);
@@ -9452,12 +9452,12 @@ loc_825A4374:
   // fmuls f0,f11,f0
   f0 = double(float(f11 * f0));
   // fmadds f13,f11,f10,f13
-  f13 = double(float(std::fma(f11, f10, f13)));
+  f13 = ((base::Fmadds(f11, f10, f13)));
   // stfsx f13,r30,r31
   temp.f32 = float(f13);
   guest::StoreU32(uint32_t(r30) + uint32_t(r31), temp.u32);
   // fmsubs f0,f12,f10,f0
-  f0 = double(float(std::fma(f12, f10, -f0)));
+  f0 = ((base::Fmadds(f12, f10, -f0)));
   // stfsx f0,r6,r31
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r6) + uint32_t(r31), temp.u32);
@@ -9819,9 +9819,9 @@ lifted::Result f825A4680(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   // fmuls f12,f12,f28
   f12 = double(float(f12 * f28));
   // fnmsubs f11,f12,f19,f20
-  f11 = double(float(-std::fma(f12, f19, -f20)));
+  f11 = ((base::FmaddsNegated(f12, f19, -f20)));
   // fnmsubs f12,f12,f20,f19
-  f12 = double(float(-std::fma(f12, f20, -f19)));
+  f12 = ((base::FmaddsNegated(f12, f20, -f19)));
   // fmuls f28,f12,f28
   f28 = double(float(f12 * f28));
 loc_825A4838:
@@ -9931,12 +9931,12 @@ loc_825A48FC:
   temp.u32 = guest::LoadU32(uint32_t(r10) + -8);
   f1 = double(temp.f32);
   // fmadds f30,f29,f0,f30
-  f30 = double(float(std::fma(f29, f0, f30)));
+  f30 = ((base::Fmadds(f29, f0, f30)));
   // lfs f5,-4(r8)
   temp.u32 = guest::LoadU32(uint32_t(r8) + -4);
   f5 = double(temp.f32);
   // fnmsubs f27,f28,f12,f27
-  f27 = double(float(-std::fma(f28, f12, -f27)));
+  f27 = ((base::FmaddsNegated(f28, f12, -f27)));
   // fadds f18,f5,f1
   f18 = double(float(f5 + f1));
   // lfs f2,-4(r10)
@@ -9972,13 +9972,13 @@ loc_825A48FC:
   // fadds f4,f21,f4
   f4 = double(float(f21 + f4));
   // fmadds f26,f28,f11,f26
-  f26 = double(float(std::fma(f28, f11, f26)));
+  f26 = ((base::Fmadds(f28, f11, f26)));
   // fnmsubs f31,f29,f13,f31
-  f31 = double(float(-std::fma(f29, f13, -f31)));
+  f31 = ((base::FmaddsNegated(f29, f13, -f31)));
   // fmuls f2,f13,f18
   f2 = double(float(f13 * f18));
   // fmadds f24,f29,f10,f24
-  f24 = double(float(std::fma(f29, f10, f24)));
+  f24 = ((base::Fmadds(f29, f10, f24)));
   // fmuls f1,f13,f19
   f1 = double(float(f13 * f19));
   // fmuls f14,f11,f6
@@ -9986,23 +9986,23 @@ loc_825A48FC:
   // fmuls f21,f9,f16
   f21 = double(float(f9 * f16));
   // fnmsubs f25,f29,f9,f25
-  f25 = double(float(-std::fma(f29, f9, -f25)));
+  f25 = ((base::FmaddsNegated(f29, f9, -f25)));
   // fmuls f20,f9,f17
   f20 = double(float(f9 * f17));
   // fnmsubs f23,f7,f28,f23
-  f23 = double(float(-std::fma(f7, f28, -f23)));
+  f23 = ((base::FmaddsNegated(f7, f28, -f23)));
   // fmadds f22,f8,f28,f22
-  f22 = double(float(std::fma(f8, f28, f22)));
+  f22 = ((base::Fmadds(f8, f28, f22)));
   // fmsubs f2,f0,f19,f2
-  f2 = double(float(std::fma(f0, f19, -f2)));
+  f2 = ((base::Fmadds(f0, f19, -f2)));
   // fmuls f19,f12,f6
   f19 = double(float(f12 * f6));
   // fmadds f6,f0,f18,f1
-  f6 = double(float(std::fma(f0, f18, f1)));
+  f6 = ((base::Fmadds(f0, f18, f1)));
   // fmsubs f1,f10,f17,f21
-  f1 = double(float(std::fma(f10, f17, -f21)));
+  f1 = ((base::Fmadds(f10, f17, -f21)));
   // fmadds f21,f10,f16,f20
-  f21 = double(float(std::fma(f10, f16, f20)));
+  f21 = ((base::Fmadds(f10, f16, f20)));
   // fadds f20,f1,f2
   f20 = double(float(f1 + f2));
   // stfs f20,-8(r8)
@@ -10028,13 +10028,13 @@ loc_825A48FC:
   temp.f32 = float(f6);
   guest::StoreU32(uint32_t(r9) + -4, temp.u32);
   // fmadds f6,f12,f5,f14
-  f6 = double(float(std::fma(f12, f5, f14)));
+  f6 = ((base::Fmadds(f12, f5, f14)));
   // fmsubs f5,f11,f5,f19
-  f5 = double(float(std::fma(f11, f5, -f19)));
+  f5 = ((base::Fmadds(f11, f5, -f19)));
   // fmadds f4,f7,f3,f2
-  f4 = double(float(std::fma(f7, f3, f2)));
+  f4 = ((base::Fmadds(f7, f3, f2)));
   // fmsubs f3,f8,f3,f1
-  f3 = double(float(std::fma(f8, f3, -f1)));
+  f3 = ((base::Fmadds(f8, f3, -f1)));
   // fadds f2,f4,f6
   f2 = double(float(f4 + f6));
   // stfs f2,-8(r10)
@@ -10111,13 +10111,13 @@ loc_825A48FC:
   // fmuls f16,f24,f2
   f16 = double(float(f24 * f2));
   // fmadds f4,f31,f4,f21
-  f4 = double(float(std::fma(f31, f4, f21)));
+  f4 = ((base::Fmadds(f31, f4, f21)));
   // fmsubs f5,f31,f19,f20
-  f5 = double(float(std::fma(f31, f19, -f20)));
+  f5 = ((base::Fmadds(f31, f19, -f20)));
   // fmsubs f2,f25,f2,f17
-  f2 = double(float(std::fma(f25, f2, -f17)));
+  f2 = ((base::Fmadds(f25, f2, -f17)));
   // fmadds f21,f25,f18,f16
-  f21 = double(float(std::fma(f25, f18, f16)));
+  f21 = ((base::Fmadds(f25, f18, f16)));
   // fmuls f20,f23,f1
   f20 = double(float(f23 * f1));
   // fmuls f1,f22,f1
@@ -10143,16 +10143,16 @@ loc_825A48FC:
   temp.f32 = float(f5);
   guest::StoreU32(uint32_t(r9) + 0, temp.u32);
   // fmadds f4,f22,f6,f20
-  f4 = double(float(std::fma(f22, f6, f20)));
+  f4 = ((base::Fmadds(f22, f6, f20)));
   // fmadds f5,f26,f3,f14
-  f5 = double(float(std::fma(f26, f3, f14)));
+  f5 = ((base::Fmadds(f26, f3, f14)));
   // lfs f20,80(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 80);
   f20 = double(temp.f32);
   // fmsubs f6,f23,f6,f1
-  f6 = double(float(std::fma(f23, f6, -f1)));
+  f6 = ((base::Fmadds(f23, f6, -f1)));
   // fmsubs f3,f27,f3,f20
-  f3 = double(float(std::fma(f27, f3, -f20)));
+  f3 = ((base::Fmadds(f27, f3, -f20)));
   // fadds f2,f4,f5
   f2 = double(float(f4 + f5));
   // stfs f2,0(r10)
@@ -10229,17 +10229,17 @@ loc_825A48FC:
   // fmuls f16,f0,f1
   f16 = double(float(f0 * f1));
   // fmadds f5,f9,f5,f20
-  f5 = double(float(std::fma(f9, f5, f20)));
+  f5 = ((base::Fmadds(f9, f5, f20)));
   // fmuls f20,f12,f2
   f20 = double(float(f12 * f2));
   // fmuls f2,f11,f2
   f2 = double(float(f11 * f2));
   // fmsubs f6,f9,f19,f18
-  f6 = double(float(std::fma(f9, f19, -f18)));
+  f6 = ((base::Fmadds(f9, f19, -f18)));
   // fmadds f1,f13,f1,f17
-  f1 = double(float(std::fma(f13, f1, f17)));
+  f1 = ((base::Fmadds(f13, f1, f17)));
   // fmsubs f3,f13,f3,f16
-  f3 = double(float(std::fma(f13, f3, -f16)));
+  f3 = ((base::Fmadds(f13, f3, -f16)));
   // fadds f19,f3,f6
   f19 = double(float(f3 + f6));
   // stfs f19,8(r4)
@@ -10261,16 +10261,16 @@ loc_825A48FC:
   temp.f32 = float(f6);
   guest::StoreU32(uint32_t(r5) + 12, temp.u32);
   // fmadds f6,f8,f4,f14
-  f6 = double(float(std::fma(f8, f4, f14)));
+  f6 = ((base::Fmadds(f8, f4, f14)));
   // fmsubs f3,f12,f21,f2
-  f3 = double(float(std::fma(f12, f21, -f2)));
+  f3 = ((base::Fmadds(f12, f21, -f2)));
   // lfs f18,80(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 80);
   f18 = double(temp.f32);
   // fmsubs f5,f7,f4,f18
-  f5 = double(float(std::fma(f7, f4, -f18)));
+  f5 = ((base::Fmadds(f7, f4, -f18)));
   // fmadds f4,f11,f21,f20
-  f4 = double(float(std::fma(f11, f21, f20)));
+  f4 = ((base::Fmadds(f11, f21, f20)));
   // fadds f2,f4,f6
   f2 = double(float(f4 + f6));
   // stfs f2,8(r6)
@@ -10330,29 +10330,29 @@ loc_825A48FC:
   temp.u32 = guest::LoadU32(uint32_t(r7) + 4);
   f4 = double(temp.f32);
   // fnmsubs f0,f29,f30,f0
-  f0 = double(float(-std::fma(f29, f30, -f0)));
+  f0 = ((base::FmaddsNegated(f29, f30, -f0)));
   // fmadds f13,f29,f31,f13
-  f13 = double(float(std::fma(f29, f31, f13)));
+  f13 = ((base::Fmadds(f29, f31, f13)));
   // addi r10,r10,16
   r10 = uint64_t(int64_t(int64_t(r10) + 16));
   // fnmsubs f11,f28,f26,f11
-  f11 = double(float(-std::fma(f28, f26, -f11)));
+  f11 = ((base::FmaddsNegated(f28, f26, -f11)));
   // addi r9,r9,16
   r9 = uint64_t(int64_t(int64_t(r9) + 16));
   // fmadds f12,f28,f27,f12
-  f12 = double(float(std::fma(f28, f27, f12)));
+  f12 = ((base::Fmadds(f28, f27, f12)));
   // addi r8,r8,16
   r8 = uint64_t(int64_t(int64_t(r8) + 16));
   // fnmsubs f10,f29,f24,f10
-  f10 = double(float(-std::fma(f29, f24, -f10)));
+  f10 = ((base::FmaddsNegated(f29, f24, -f10)));
   // cmplwi cr6,r3,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // fmadds f9,f29,f25,f9
-  f9 = double(float(std::fma(f29, f25, f9)));
+  f9 = ((base::Fmadds(f29, f25, f9)));
   // fmuls f18,f25,f20
   f18 = double(float(f25 * f20));
   // fmadds f20,f24,f20,f19
-  f20 = double(float(std::fma(f24, f20, f19)));
+  f20 = ((base::Fmadds(f24, f20, f19)));
   // fadds f19,f21,f3
   f19 = double(float(f21 + f3));
   // fmuls f17,f22,f6
@@ -10360,11 +10360,11 @@ loc_825A48FC:
   // fsubs f3,f3,f21
   f3 = double(float(f3 - f21));
   // fnmsubs f8,f28,f22,f8
-  f8 = double(float(-std::fma(f28, f22, -f8)));
+  f8 = ((base::FmaddsNegated(f28, f22, -f8)));
   // fmadds f7,f28,f23,f7
-  f7 = double(float(std::fma(f28, f23, f7)));
+  f7 = ((base::Fmadds(f28, f23, f7)));
   // fmsubs f2,f24,f2,f18
-  f2 = double(float(std::fma(f24, f2, -f18)));
+  f2 = ((base::Fmadds(f24, f2, -f18)));
   // fmuls f18,f23,f6
   f18 = double(float(f23 * f6));
   // fsubs f6,f1,f4
@@ -10378,11 +10378,11 @@ loc_825A48FC:
   // fmuls f14,f27,f4
   f14 = double(float(f27 * f4));
   // fmsubs f6,f30,f6,f1
-  f6 = double(float(std::fma(f30, f6, -f1)));
+  f6 = ((base::Fmadds(f30, f6, -f1)));
   // fmuls f16,f26,f4
   f16 = double(float(f26 * f4));
   // fmadds f4,f30,f19,f21
-  f4 = double(float(std::fma(f30, f19, f21)));
+  f4 = ((base::Fmadds(f30, f19, f21)));
   // fadds f1,f6,f2
   f1 = double(float(f6 + f2));
   // stfs f1,0(r4)
@@ -10404,17 +10404,17 @@ loc_825A48FC:
   temp.f32 = float(f4);
   guest::StoreU32(uint32_t(r5) + 4, temp.u32);
   // fmadds f6,f23,f5,f17
-  f6 = double(float(std::fma(f23, f5, f17)));
+  f6 = ((base::Fmadds(f23, f5, f17)));
   // fmadds f4,f27,f3,f16
-  f4 = double(float(std::fma(f27, f3, f16)));
+  f4 = ((base::Fmadds(f27, f3, f16)));
   // addi r5,r5,-16
   r5 = uint64_t(int64_t(int64_t(r5) + -16));
   // fmsubs f5,f22,f5,f18
-  f5 = double(float(std::fma(f22, f5, -f18)));
+  f5 = ((base::Fmadds(f22, f5, -f18)));
   // addi r4,r4,-16
   r4 = uint64_t(int64_t(int64_t(r4) + -16));
   // fmsubs f3,f26,f3,f14
-  f3 = double(float(std::fma(f26, f3, -f14)));
+  f3 = ((base::Fmadds(f26, f3, -f14)));
   // fadds f2,f4,f6
   f2 = double(float(f4 + f6));
   // stfs f2,0(r6)
@@ -10503,11 +10503,11 @@ loc_825A4C8C:
   // fsubs f11,f31,f30
   f11 = double(float(f31 - f30));
   // fmadds f13,f20,f30,f13
-  f13 = double(float(std::fma(f20, f30, f13)));
+  f13 = ((base::Fmadds(f20, f30, f13)));
   // fadds f10,f30,f31
   f10 = double(float(f30 + f31));
   // fmsubs f0,f20,f31,f0
-  f0 = double(float(std::fma(f20, f31, -f0)));
+  f0 = ((base::Fmadds(f20, f31, -f0)));
   // fmuls f12,f12,f17
   f12 = double(float(f12 * f17));
   // fmuls f25,f11,f15
@@ -10517,9 +10517,9 @@ loc_825A4C8C:
   // fmuls f11,f13,f0
   f11 = double(float(f13 * f0));
   // fnmsubs f27,f12,f30,f31
-  f27 = double(float(-std::fma(f12, f30, -f31)));
+  f27 = ((base::FmaddsNegated(f12, f30, -f31)));
   // fnmsubs f26,f12,f31,f30
-  f26 = double(float(-std::fma(f12, f31, -f30)));
+  f26 = ((base::FmaddsNegated(f12, f31, -f30)));
   // fsubs f10,f0,f13
   f10 = double(float(f0 - f13));
   // fadds f9,f13,f0
@@ -10535,9 +10535,9 @@ loc_825A4C8C:
   // fmuls f9,f9,f15
   f9 = double(float(f9 * f15));
   // fnmsubs f11,f8,f13,f0
-  f11 = double(float(-std::fma(f8, f13, -f0)));
+  f11 = ((base::FmaddsNegated(f8, f13, -f0)));
   // fnmsubs f12,f8,f0,f13
-  f12 = double(float(-std::fma(f8, f0, -f13)));
+  f12 = ((base::FmaddsNegated(f8, f0, -f13)));
   // fmuls f23,f7,f21
   f23 = double(float(f7 * f21));
   // fmuls f22,f6,f21
@@ -10637,21 +10637,21 @@ loc_825A4D30:
   // fmuls f31,f9,f28
   f31 = double(float(f9 * f28));
   // fmadds f2,f0,f30,f2
-  f2 = double(float(std::fma(f0, f30, f2)));
+  f2 = ((base::Fmadds(f0, f30, f2)));
   // fmuls f30,f9,f1
   f30 = double(float(f9 * f1));
   // fmsubs f6,f0,f29,f27
-  f6 = double(float(std::fma(f0, f29, -f27)));
+  f6 = ((base::Fmadds(f0, f29, -f27)));
   // fmuls f29,f8,f4
   f29 = double(float(f8 * f4));
   // fmuls f4,f7,f4
   f4 = double(float(f7 * f4));
   // fmsubs f1,f10,f1,f31
-  f1 = double(float(std::fma(f10, f1, -f31)));
+  f1 = ((base::Fmadds(f10, f1, -f31)));
   // fmadds f31,f10,f28,f30
-  f31 = double(float(std::fma(f10, f28, f30)));
+  f31 = ((base::Fmadds(f10, f28, f30)));
   // fmsubs f4,f8,f3,f4
-  f4 = double(float(std::fma(f8, f3, -f4)));
+  f4 = ((base::Fmadds(f8, f3, -f4)));
   // fadds f30,f1,f6
   f30 = double(float(f1 + f6));
   // stfsx f30,r28,r31
@@ -10673,11 +10673,11 @@ loc_825A4D30:
   temp.f32 = float(f6);
   guest::StoreU32(uint32_t(r10) + -4, temp.u32);
   // fmsubs f2,f11,f5,f25
-  f2 = double(float(std::fma(f11, f5, -f25)));
+  f2 = ((base::Fmadds(f11, f5, -f25)));
   // fmadds f6,f12,f5,f26
-  f6 = double(float(std::fma(f12, f5, f26)));
+  f6 = ((base::Fmadds(f12, f5, f26)));
   // fmadds f5,f7,f3,f29
-  f5 = double(float(std::fma(f7, f3, f29)));
+  f5 = ((base::Fmadds(f7, f3, f29)));
   // fadds f3,f4,f2
   f3 = double(float(f4 + f2));
   // stfs f3,-4(r9)
@@ -10769,21 +10769,21 @@ loc_825A4D30:
   // fmuls f24,f30,f5
   f24 = double(float(f30 * f5));
   // fmadds f3,f3,f6,f28
-  f3 = double(float(std::fma(f3, f6, f28)));
+  f3 = ((base::Fmadds(f3, f6, f28)));
   // fmuls f28,f29,f5
   f28 = double(float(f29 * f5));
   // fmsubs f2,f27,f6,f26
-  f2 = double(float(std::fma(f27, f6, -f26)));
+  f2 = ((base::Fmadds(f27, f6, -f26)));
   // fmuls f27,f31,f5
   f27 = double(float(f31 * f5));
   // fmsubs f30,f1,f5,f25
-  f30 = double(float(std::fma(f1, f5, -f25)));
+  f30 = ((base::Fmadds(f1, f5, -f25)));
   // fmadds f1,f1,f6,f24
-  f1 = double(float(std::fma(f1, f6, f24)));
+  f1 = ((base::Fmadds(f1, f6, f24)));
   // fmsubs f5,f4,f5,f23
-  f5 = double(float(std::fma(f4, f5, -f23)));
+  f5 = ((base::Fmadds(f4, f5, -f23)));
   // fmadds f4,f4,f6,f22
-  f4 = double(float(std::fma(f4, f6, f22)));
+  f4 = ((base::Fmadds(f4, f6, f22)));
   // fadds f26,f30,f2
   f26 = double(float(f30 + f2));
   // stfs f26,0(r11)
@@ -10800,11 +10800,11 @@ loc_825A4D30:
   temp.f32 = float(f3);
   guest::StoreU32(uint32_t(r10) + 4, temp.u32);
   // fmsubs f3,f31,f6,f28
-  f3 = double(float(std::fma(f31, f6, -f28)));
+  f3 = ((base::Fmadds(f31, f6, -f28)));
   // addi r11,r6,3
   r11 = uint64_t(int64_t(int64_t(r6) + 3));
   // fmadds f6,f29,f6,f27
-  f6 = double(float(std::fma(f29, f6, f27)));
+  f6 = ((base::Fmadds(f29, f6, f27)));
   // fsubs f2,f2,f30
   f2 = double(float(f2 - f30));
   // stfs f2,0(r10)
@@ -10903,15 +10903,15 @@ loc_825A4D30:
   // fmuls f27,f0,f3
   f27 = double(float(f0 * f3));
   // fmsubs f0,f9,f29,f10
-  f0 = double(float(std::fma(f9, f29, -f10)));
+  f0 = ((base::Fmadds(f9, f29, -f10)));
   // fmadds f10,f9,f5,f31
-  f10 = double(float(std::fma(f9, f5, f31)));
+  f10 = ((base::Fmadds(f9, f5, f31)));
   // fmsubs f9,f13,f3,f30
-  f9 = double(float(std::fma(f13, f3, -f30)));
+  f9 = ((base::Fmadds(f13, f3, -f30)));
   // fmuls f5,f12,f2
   f5 = double(float(f12 * f2));
   // fmadds f13,f13,f28,f27
-  f13 = double(float(std::fma(f13, f28, f27)));
+  f13 = ((base::Fmadds(f13, f28, f27)));
   // fmuls f3,f11,f2
   f3 = double(float(f11 * f2));
   // fadds f2,f9,f0
@@ -10932,16 +10932,16 @@ loc_825A4D30:
   // fsubs f13,f10,f13
   f13 = double(float(f10 - f13));
   // fmadds f0,f8,f4,f26
-  f0 = double(float(std::fma(f8, f4, f26)));
+  f0 = ((base::Fmadds(f8, f4, f26)));
   // stfsx f13,r9,r31
   temp.f32 = float(f13);
   guest::StoreU32(uint32_t(r9) + uint32_t(r31), temp.u32);
   // fmadds f11,f11,f1,f5
-  f11 = double(float(std::fma(f11, f1, f5)));
+  f11 = ((base::Fmadds(f11, f1, f5)));
   // fmsubs f13,f7,f4,f6
-  f13 = double(float(std::fma(f7, f4, -f6)));
+  f13 = ((base::Fmadds(f7, f4, -f6)));
   // fmsubs f12,f12,f1,f3
-  f12 = double(float(std::fma(f12, f1, -f3)));
+  f12 = ((base::Fmadds(f12, f1, -f3)));
   // fadds f10,f11,f0
   f10 = double(float(f11 + f0));
   // stfsx f10,r7,r31
@@ -11057,7 +11057,7 @@ loc_825A5074:
   // cmpwi cr6,r30,256
   cr6 = lifted::Compare<int32_t>(int32_t(r30), 256, so);
   // fnmsubs f0,f0,f30,f29
-  f0 = double(float(-std::fma(f0, f30, -f29)));
+  f0 = ((base::FmaddsNegated(f0, f30, -f29)));
   // stfs f0,0(r29)
   temp.f32 = float(f0);
   guest::StoreU32(schema::Effect6(uint32_t(r29) - 12).unknown_12_address(), temp.u32);
@@ -12212,12 +12212,12 @@ loc_825A5864:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 108);
   f9 = double(temp.f32);
   // fmadds f13,f10,f12,f13
-  f13 = double(float(std::fma(f10, f12, f13)));
+  f13 = ((base::Fmadds(f10, f12, f13)));
   // lfs f10,96(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 96);
   f10 = double(temp.f32);
   // fmadds f13,f1,f11,f13
-  f13 = double(float(std::fma(f1, f11, f13)));
+  f13 = ((base::Fmadds(f1, f11, f13)));
   // lfs f11,100(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 100);
   f11 = double(temp.f32);
@@ -12232,7 +12232,7 @@ loc_825A5864:
   // fsubs f12,f0,f13
   f12 = double(float(f0 - f13));
   // fmadds f0,f12,f30,f0
-  f0 = double(float(std::fma(f12, f30, f0)));
+  f0 = ((base::Fmadds(f12, f30, f0)));
   // stfs f0,52(r31)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r31) + 52, temp.u32);
@@ -12246,12 +12246,12 @@ loc_825A5864:
   // fadds f13,f24,f13
   f13 = double(float(f24 + f13));
   // fmadds f13,f6,f8,f13
-  f13 = double(float(std::fma(f6, f8, f13)));
+  f13 = ((base::Fmadds(f6, f8, f13)));
   // lfs f8,144(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 144);
   f8 = double(temp.f32);
   // fmadds f13,f29,f7,f13
-  f13 = double(float(std::fma(f29, f7, f13)));
+  f13 = ((base::Fmadds(f29, f7, f13)));
   // lfs f29,104(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 104);
   f29 = double(temp.f32);
@@ -12269,7 +12269,7 @@ loc_825A5864:
   // fsubs f12,f0,f13
   f12 = double(float(f0 - f13));
   // fmadds f0,f12,f27,f0
-  f0 = double(float(std::fma(f12, f27, f0)));
+  f0 = ((base::Fmadds(f12, f27, f0)));
   // stfs f0,80(r31)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r31) + 80, temp.u32);
@@ -12289,7 +12289,7 @@ loc_825A5864:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 76);
   f5 = double(temp.f32);
   // fmadds f13,f26,f3,f13
-  f13 = double(float(std::fma(f26, f3, f13)));
+  f13 = ((base::Fmadds(f26, f3, f13)));
   // lfs f26,132(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 132);
   f26 = double(temp.f32);
@@ -12297,7 +12297,7 @@ loc_825A5864:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 152);
   f3 = double(temp.f32);
   // fmadds f13,f2,f4,f13
-  f13 = double(float(std::fma(f2, f4, f13)));
+  f13 = ((base::Fmadds(f2, f4, f13)));
   // lfs f4,156(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 156);
   f4 = double(temp.f32);
@@ -12306,7 +12306,7 @@ loc_825A5864:
   // fsubs f6,f0,f13
   f6 = double(float(f0 - f13));
   // fmadds f0,f6,f5,f0
-  f0 = double(float(std::fma(f6, f5, f0)));
+  f0 = ((base::Fmadds(f6, f5, f0)));
   // lfs f6,124(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 124);
   f6 = double(temp.f32);
@@ -12374,7 +12374,7 @@ loc_825A5864:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 228);
   f8 = double(temp.f32);
   // fmadds f13,f10,f31,f13
-  f13 = double(float(std::fma(f10, f31, f13)));
+  f13 = ((base::Fmadds(f10, f31, f13)));
   // lfs f10,180(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 180);
   f10 = double(temp.f32);
@@ -12382,7 +12382,7 @@ loc_825A5864:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 248);
   f31 = double(temp.f32);
   // fmadds f13,f9,f11,f13
-  f13 = double(float(std::fma(f9, f11, f13)));
+  f13 = ((base::Fmadds(f9, f11, f13)));
   // lfs f9,192(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 192);
   f9 = double(temp.f32);
@@ -12394,7 +12394,7 @@ loc_825A5864:
   // fsubs f11,f0,f13
   f11 = double(float(f0 - f13));
   // fmadds f0,f11,f29,f0
-  f0 = double(float(std::fma(f11, f29, f0)));
+  f0 = ((base::Fmadds(f11, f29, f0)));
   // stfs f0,136(r31)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r31) + 136, temp.u32);
@@ -12411,7 +12411,7 @@ loc_825A5864:
   // fadds f13,f12,f13
   f13 = double(float(f12 + f13));
   // fmadds f13,f5,f7,f13
-  f13 = double(float(std::fma(f5, f7, f13)));
+  f13 = ((base::Fmadds(f5, f7, f13)));
   // lfs f5,160(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 160);
   f5 = double(temp.f32);
@@ -12419,7 +12419,7 @@ loc_825A5864:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 212);
   f7 = double(temp.f32);
   // fmadds f13,f6,f28,f13
-  f13 = double(float(std::fma(f6, f28, f13)));
+  f13 = ((base::Fmadds(f6, f28, f13)));
   // lfs f28,196(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 196);
   f28 = double(temp.f32);
@@ -12437,7 +12437,7 @@ loc_825A5864:
   // fsubs f12,f0,f13
   f12 = double(float(f0 - f13));
   // fmadds f0,f12,f26,f0
-  f0 = double(float(std::fma(f12, f26, f0)));
+  f0 = ((base::Fmadds(f12, f26, f0)));
   // lfs f12,200(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 200);
   f12 = double(temp.f32);
@@ -12465,7 +12465,7 @@ loc_825A5864:
   temp.u32 = guest::LoadU32(uint32_t(r31) + 260);
   f23 = double(temp.f32);
   // fmadds f13,f1,f4,f13
-  f13 = double(float(std::fma(f1, f4, f13)));
+  f13 = ((base::Fmadds(f1, f4, f13)));
   // lfs f4,240(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 240);
   f4 = double(temp.f32);
@@ -12475,7 +12475,7 @@ loc_825A5864:
   // fmuls f2,f4,f1
   f2 = double(float(f4 * f1));
   // fmadds f13,f25,f3,f13
-  f13 = double(float(std::fma(f25, f3, f13)));
+  f13 = ((base::Fmadds(f25, f3, f13)));
   // lfs f25,224(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 224);
   f25 = double(temp.f32);
@@ -12497,7 +12497,7 @@ loc_825A5864:
   // fmuls f12,f7,f8
   f12 = double(float(f7 * f8));
   // fmadds f0,f6,f5,f0
-  f0 = double(float(std::fma(f6, f5, f0)));
+  f0 = ((base::Fmadds(f6, f5, f0)));
   // lfs f5,220(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 220);
   f5 = double(temp.f32);
@@ -12533,12 +12533,12 @@ loc_825A5864:
   // cmpwi cr6,r11,1024
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 1024, so);
   // fmadds f13,f10,f29,f13
-  f13 = double(float(std::fma(f10, f29, f13)));
+  f13 = ((base::Fmadds(f10, f29, f13)));
   // lfs f10,264(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 264);
   f10 = double(temp.f32);
   // fmadds f13,f9,f11,f13
-  f13 = double(float(std::fma(f9, f11, f13)));
+  f13 = ((base::Fmadds(f9, f11, f13)));
   // lfs f9,276(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 276);
   f9 = double(temp.f32);
@@ -12550,7 +12550,7 @@ loc_825A5864:
   // fsubs f11,f0,f13
   f11 = double(float(f0 - f13));
   // fmadds f0,f11,f27,f0
-  f0 = double(float(std::fma(f11, f27, f0)));
+  f0 = ((base::Fmadds(f11, f27, f0)));
   // stfs f0,220(r31)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r31) + 220, temp.u32);
@@ -12564,7 +12564,7 @@ loc_825A5864:
   // fadds f13,f13,f12
   f13 = double(float(f13 + f12));
   // fmadds f13,f5,f7,f13
-  f13 = double(float(std::fma(f5, f7, f13)));
+  f13 = ((base::Fmadds(f5, f7, f13)));
   // lfs f7,244(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 244);
   f7 = double(temp.f32);
@@ -12575,7 +12575,7 @@ loc_825A5864:
   temp.f32 = float(f9);
   guest::StoreU32(uint32_t(r31) + 280, temp.u32);
   // fmadds f13,f6,f26,f13
-  f13 = double(float(std::fma(f6, f26, f13)));
+  f13 = ((base::Fmadds(f6, f26, f13)));
   // lfs f6,288(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 288);
   f6 = double(temp.f32);
@@ -12587,7 +12587,7 @@ loc_825A5864:
   // fsubs f12,f0,f13
   f12 = double(float(f0 - f13));
   // fmadds f0,f12,f24,f0
-  f0 = double(float(std::fma(f12, f24, f0)));
+  f0 = ((base::Fmadds(f12, f24, f0)));
   // stfs f0,248(r31)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r31) + 248, temp.u32);
@@ -12604,9 +12604,9 @@ loc_825A5864:
   // fadds f13,f13,f2
   f13 = double(float(f13 + f2));
   // fmadds f13,f3,f23,f13
-  f13 = double(float(std::fma(f3, f23, f13)));
+  f13 = ((base::Fmadds(f3, f23, f13)));
   // fmadds f13,f31,f4,f13
-  f13 = double(float(std::fma(f31, f4, f13)));
+  f13 = ((base::Fmadds(f31, f4, f13)));
   // lfs f4,272(r31)
   temp.u32 = guest::LoadU32(uint32_t(r31) + 272);
   f4 = double(temp.f32);
@@ -12620,7 +12620,7 @@ loc_825A5864:
   // fmuls f13,f11,f12
   f13 = double(float(f11 * f12));
   // fmadds f0,f8,f7,f0
-  f0 = double(float(std::fma(f8, f7, f0)));
+  f0 = ((base::Fmadds(f8, f7, f0)));
   // stfs f0,276(r31)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r31) + 276, temp.u32);
@@ -12633,9 +12633,9 @@ loc_825A5864:
   // fadds f13,f12,f13
   f13 = double(float(f12 + f13));
   // fmadds f13,f9,f11,f13
-  f13 = double(float(std::fma(f9, f11, f13)));
+  f13 = ((base::Fmadds(f9, f11, f13)));
   // fmadds f13,f10,f6,f13
-  f13 = double(float(std::fma(f10, f6, f13)));
+  f13 = ((base::Fmadds(f10, f6, f13)));
   // fadds f13,f13,f5
   f13 = double(float(f13 + f5));
   // stfs f13,284(r31)
@@ -12644,7 +12644,7 @@ loc_825A5864:
   // fsubs f12,f0,f13
   f12 = double(float(f0 - f13));
   // fmadds f0,f12,f4,f0
-  f0 = double(float(std::fma(f12, f4, f0)));
+  f0 = ((base::Fmadds(f12, f4, f0)));
   // stfs f0,0(r10)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r10) + 0, temp.u32);
@@ -15386,7 +15386,7 @@ loc_825BF750:
   // fdivs f13,f12,f13
   f13 = double(float(f12 / f13));
   // fmadds f1,f13,f0,f31
-  f1 = double(float(std::fma(f13, f0, f31)));
+  f1 = ((base::Fmadds(f13, f0, f31)));
 loc_825BF78C:
   // addi r1,r1,128
   r1 = uint64_t(int64_t(int64_t(r1) + 128));
