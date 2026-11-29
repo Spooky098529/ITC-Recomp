@@ -1076,10 +1076,18 @@ size_t Backend::DescHash::operator()(const PipelineDesc& desc) const {
 }
 
 Pipeline* Backend::GetPipeline(const PipelineDesc& key, bool* made) {
+  if (last_pipeline_ && key == last_pipeline_key_) {
+    return last_pipeline_;
+  }
   auto [it, added] = pipelines_.try_emplace(key);
   if (!added) {
     PipelineObject* o = it->second.get();
-    return o && o->pipeline ? reinterpret_cast<Pipeline*>(o) : nullptr;
+    Pipeline* found = o && o->pipeline ? reinterpret_cast<Pipeline*>(o) : nullptr;
+    if (found) {
+      last_pipeline_key_ = key;
+      last_pipeline_ = found;
+    }
+    return found;
   }
   if (made) {
     *made = true;

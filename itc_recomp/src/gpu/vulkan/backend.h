@@ -258,6 +258,11 @@ class Backend final : public gpu::Backend {
                      LayoutPairHash>
       pipeline_layouts_;
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> pipelines_;
+  // The last pipeline found (draws in a row mostly share one): compared
+  // before hashing the description. Pipelines are made at once and never
+  // removed, so an answer with a pipeline stays good.
+  PipelineDesc last_pipeline_key_{};
+  Pipeline* last_pipeline_ = nullptr;
   PipelineObject* bound_pipeline_ = nullptr;
 
   // The resolve and movie passes: pipelines by target format and
