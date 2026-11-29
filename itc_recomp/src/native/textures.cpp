@@ -638,6 +638,20 @@ struct TextureCache::State {
     return uint64_t(std::bit_cast<uint32_t>(scale)) << 32 | page;
   }
   std::unordered_map<uint64_t, gpu::Sampler*> samplers;
+  // GetSampler's last answer for each stage sampler's state, with the fetch
+  // words and base_level_only_ it came from: a
+  // texture set rebuilt (a draw changing shaders, ~40% of them) asks again
+  // for samplers mostly as before, and each answer had worked out the
+  // texture's layout and hashed a description. Samplers are never
+  // destroyed.
+  struct LastSampler {
+    const render::SamplerState* slot = nullptr;
+    render::SamplerState state;
+    uint32_t fetch[6] = {};
+    bool base_level_only = false;
+    gpu::Sampler* sampler = nullptr;
+  };
+  std::array<LastSampler, 32> last_samplers{};
   BindingTable view_answers;
   // Each fetch constant's last answer from them (a copy of the entry, so
   // with its generation: an answer not kept never matches).
@@ -1868,6 +1882,14 @@ gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uin
 gpu::Sampler* TextureCache::GetSampler(const render::SamplerState& state,
                                        const uint32_t fetch_words[6]) {
   State& s = *state_;
+  // By the fetch constant's words (the draw's copy of them, 24 bytes each in
+  // one array): distinct slots for the 32 constants.
+  State::LastSampler& last =
+      s.last_samplers[(reinterpret_cast<uintptr_t>(fetch_words) / 24) % s.last_samplers.size()];
+  if (last.sampler && last.slot == &state && last.base_level_only == base_level_only_ &&
+      !std::memcmp(last.fetch, fetch_words, sizeof(last.fetch)) && last.state == state) {
+    return last.sampler;
+  }
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
   Layout layout;
   uint32_t min_level = 0, max_level = 0;
@@ -1875,8 +1897,15 @@ gpu::Sampler* TextureCache::GetSampler(const render::SamplerState& state,
     min_level = layout.min_level;
     max_level = layout.max_level;
   }
-  return SamplerFor(DescFromState(state, fetch.dimension == xenos::DataDimension::kCube,
-                                  min_level, max_level, base_level_only_));
+  gpu::Sampler* sampler =
+      SamplerFor(DescFromState(state, fetch.dimension == xenos::DataDimension::kCube, min_level,
+                               max_level, base_level_only_));
+  last.slot = &state;
+  last.state = state;
+  std::memcpy(last.fetch, fetch_words, sizeof(last.fetch));
+  last.base_level_only = base_level_only_;
+  last.sampler = sampler;
+  return sampler;
 }
 
 gpu::Sampler* TextureCache::SamplerFor(const gpu::SamplerDesc& desc) {
