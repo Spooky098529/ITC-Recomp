@@ -163,8 +163,12 @@ struct Made {
 // bit and CPU mask applied.
 Made Make(uint32_t stack_size, uint32_t flags) {
   const uint32_t size = std::max(kMinimumStack, (stack_size + 0xFFF) & ~0xFFFu);
-  // In PC memory (E5 step 6): blobs, zero-filled, the guest's byte order.
-  const uint32_t stack_limit = memory::NewBlob(size, "ThreadStack");
+  // In PC memory (E5 step 6), zero-filled, the guest's byte order: the
+  // stack in our heap's block (memory::AllocPages), whose addresses guest.h
+  // reaches inline, the others blobs. As a blob, every stack access (lifted
+  // code's frames, the most common access there is) went through the
+  // handles' path (2026-11-29: ~14% of the main thread on Linux).
+  const uint32_t stack_limit = memory::AllocPages(size, 4096);
   const uint32_t object = memory::NewBlob(kThreadSize, "ThreadObject");
   const uint32_t pcr = memory::NewBlob(kPcrSize, "ThreadPcr");
   const uint32_t tls = memory::NewBlob(kTlsBytes, "ThreadTls");
@@ -200,7 +204,7 @@ std::thread Run(const Made& made, std::function<void(lifted::Args)> body) {
     t_pcr = made.thread->pcr;
     // The stack's bytes, for guest.h's fast path.
     const uint32_t stack_limit = made.stack_base - made.stack_size;
-    memory::t_stack = {stack_limit, made.stack_size, memory::BlobPointer(stack_limit)};
+    memory::t_stack = {stack_limit, made.stack_size, guest::Pointer(stack_limit)};
     lifted::Args call;
     call.r1 = made.stack_base;
     call.r13 = made.thread->pcr;
