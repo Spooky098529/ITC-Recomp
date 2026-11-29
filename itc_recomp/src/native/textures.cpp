@@ -996,11 +996,13 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
     races_seen_ = races;
     s.RetireLoaded();
     generation_++;  // answers and last texture sets hold their views
+    memory_generation_++;
   }
   uint64_t marked = s.stats.marked;
   s.MarkWritten();
   if (s.stats.marked != marked) {
     generation_++;
+    memory_generation_++;
     events_.marked_frames++;
   }
   ProcessXprs();
@@ -1056,6 +1058,7 @@ void TextureCache::ProcessXprs() {
     }
     s.ReleaseXpr(it);
     generation_++;
+    memory_generation_++;
   }
   // Each XPR not yet given back: its textures uploaded (as a draw would;
   // one that doesn't fit this frame's staging waits for the next), then its
@@ -1394,19 +1397,31 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
   }
   State& s = *state_;
   BindingTable::Key key(fetch_words, uint32_t(view_type));
+  // An answer's stamp: a resolve destination's the generation with the top
+  // bit set, good until the next change of any texture; a texture from
+  // memory's the memory generation, which a resolve destination's next
+  // image doesn't move (several a frame, each of which had sent every
+  // answer back to LookUpView).
+  constexpr uint64_t kResolvedStamp = 1ull << 63;
+  auto good = [this](uint64_t stamp) {
+    return (stamp & kResolvedStamp) ? stamp == (generation_ | kResolvedStamp)
+                                    : stamp == memory_generation_;
+  };
   // The same as this fetch constant's last call (about 44% of calls in a
   // race): no need to hash.
   BindingTable::Entry& last = s.last_views[fetch_constant & 31];
-  if (last.generation == generation_ && last.key == key) {
+  if (good(last.generation) && last.key == key) {
     return FromBits<gpu::View*>(last.value);
   }
   BindingTable::Entry& e = s.view_answers.Find(key);
-  if (e.generation != generation_) {
+  if (!good(e.generation)) {
     gpu::View* view = LookUpView(fetch_words, view_type, cacheable);
     e.value = HandleBits(view);
     // Not kept: nothing (a placeholder, maybe only until staging has room),
     // or a texture still to be reloaded.
-    e.generation = cacheable && view ? generation_ : UINT64_MAX;
+    e.generation = !(cacheable && view)     ? UINT64_MAX
+                   : last_lookup_resolved_ ? (generation_ | kResolvedStamp)
+                                           : memory_generation_;
     unkept_answers_ += e.generation == UINT64_MAX;
   }
   last = e;
@@ -1417,6 +1432,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
                                     bool& cacheable) {
   State& s = *state_;
   cacheable = false;
+  last_lookup_resolved_ = false;
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
   if (fetch.type != xenos::FetchConstantType::kTexture) {
     s.stats.unsupported++;
@@ -1427,6 +1443,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
       r != s.current.end() && r->second->loaded) {
     State::Texture& t = *r->second;
     s.stats.resolved_hits++;
+    last_lookup_resolved_ = true;
     if (debug_hide_ == Hide::kResolved ||
         (debug_hide_ == Hide::kResolvedAddress && debug_hide_value_ == t.layout.base_address)) {
       return nullptr;
@@ -1509,6 +1526,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
     s.RetireOverwritten(t);
     if (s.textures.size() != held) {
       generation_++;  // answers and last texture sets may hold their views
+      memory_generation_++;
     }
     t.key = key;
     it = s.textures.emplace(key, std::move(t)).first;
@@ -1664,6 +1682,7 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
     s.RetireMovedResolveDestinations(t);
     if (s.resolved.size() != held) {
       generation_++;  // answers and last texture sets may hold their views
+      memory_generation_++;
     }
     it = s.resolved.emplace(key, std::move(t)).first;
     events_.created++;
@@ -1673,6 +1692,7 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
   if (State::Texture*& current = s.current[page]; current != &t || !t.loaded) {
     current = &t;
     generation_++;
+    memory_generation_++;
     events_.resolve_changes++;
   }
   out = {t.object,      t.format.format, width,    height,   t.host_width,
@@ -1693,6 +1713,7 @@ TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], 
     return {};
   }
   State::Texture& t = it->second;
+  const bool was_loaded = t.loaded;
   // The views of the image it held go once no frame in flight can use them
   // (this frame's earlier draws may have sampled it).
   State::Retired views{s.frame_number, gpu_memory::Kind::kResolved, nullptr, 0, {}};
@@ -1725,6 +1746,12 @@ TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], 
   t.swap_red_blue = swap_red_blue;
   t.reader_scale = reader_scale;
   t.loaded = true;
+  // A new page or a destination not yet drawn from changes what the page's
+  // address answers for textures from memory; the next image of the one
+  // already drawn from it changes only its own views.
+  if (State::Texture* before = s.current[page]; before != &t || !was_loaded) {
+    memory_generation_++;
+  }
   s.current[page] = &t;
   generation_++;  // answers and last texture sets hold the old views
   events_.resolve_changes++;
@@ -1756,6 +1783,7 @@ bool TextureCache::RestoreResolveDestination(const uint32_t fetch_words[6], floa
       return false;
     }
     generation_++;
+    memory_generation_++;
   }
   return GetResolveDestination(fetch_words, scale, out);
 }

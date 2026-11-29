@@ -129,6 +129,7 @@ class TextureCache {
   void set_debug_hide(Hide hide, uint32_t value = 0) {
     if (hide != debug_hide_ || value != debug_hide_value_) {
       generation_++;
+      memory_generation_++;
     }
     debug_hide_ = hide;
     debug_hide_value_ = value;
@@ -198,6 +199,13 @@ class TextureCache {
   bool verify_every_frame_ = false;
   uint32_t debug_hide_value_ = 0;
   uint64_t generation_ = 0;
+  // Moves with generation_ except when a resolve destination already drawn
+  // from its page gets its next image (several times a frame): the answers
+  // for textures from memory stay good then (GetView), only the resolved
+  // ones' views change.
+  uint64_t memory_generation_ = 0;
+  // Whether LookUpView's last answer was a resolve destination's.
+  bool last_lookup_resolved_ = false;
   uint64_t races_seen_ = 0;
   GenerationEvents events_;
 };
