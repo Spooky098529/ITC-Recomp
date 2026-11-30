@@ -20,7 +20,8 @@ namespace framework {
 // views' memory::OwnerLoad gives it for an object embedded in that owner,
 // read directly (no overlay). False for anything else (the caller's view
 // then reads it as before).
-bool HostWord(uint32_t address, const memory::Layout& layout, uint32_t* out);
+bool HostWord(uint32_t address, const memory::Layout& layout, uint32_t* out,
+              const memory::Layout* other = nullptr);
 
 // The framework's flags read by App::Run each pass: the byte at +133
 // (sub_82090760) and at +134 (sub_82090768).

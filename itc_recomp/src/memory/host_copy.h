@@ -48,6 +48,13 @@ void StoreOverlay(uint8_t* object, const Layout& layout, uint32_t offset, uint32
 // object embedded in a host owner). As RawHandleLoad and Store (guest.h)
 // without their log line.
 uint64_t OwnerLoad(uint32_t address, uint32_t width);
+
+// The word at `address` when it lies in a host object whose layout is
+// `layout` (or `other`, when given) and is a 4-byte field no other field
+// overlaps: its value (host order) in `out` and true; else false. One handle
+// lookup and the layout's byte table (no search): for hot readers of an
+// interface's words inside its owner (the App's, the Framework's).
+bool LoadLoneWord(uint32_t address, const Layout& layout, const Layout* other, uint32_t* out);
 void OwnerStore(uint32_t address, uint32_t width, uint64_t value);
 
 }  // namespace memory

@@ -474,6 +474,20 @@ void RawHandleStore(uint32_t address, uint32_t width, uint64_t value) {
   StoreOverlay(object, info.layout ? *info.layout : kNoLayout, info.offset, width, value);
 }
 
+bool LoadLoneWord(uint32_t address, const Layout& layout, const Layout* other, uint32_t* out) {
+  HandleInfo info;
+  if (!IsHandle(address) || !DescribeHandle(address, &info) ||
+      (info.layout != &layout && (!other || info.layout != other)) ||
+      uint64_t(info.offset) + 4 > info.size) {
+    return false;
+  }
+  if (TableFor(*info.layout).At(info.offset % info.element) != 4) {
+    return false;
+  }
+  std::memcpy(out, static_cast<const uint8_t*>(info.object) + info.offset, 4);
+  return true;
+}
+
 uint64_t OwnerLoad(uint32_t address, uint32_t width) {
   HandleInfo info;
   const uint8_t* object = RawObject(address, width, &info, false);

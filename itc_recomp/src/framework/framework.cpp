@@ -20,31 +20,6 @@ namespace framework {
 
 namespace {
 
-// Whether `at` starts a 4-byte field of `layout` no other field overlaps
-// (LoadOverlay's table: At(at) == 4, read in the host's order). Layouts are
-// sorted by offset, their fields at most 8 bytes wide (as FirstFrom).
-bool LoneWord(const memory::Layout& layout, uint32_t at) {
-  const memory::LayoutField* begin = layout.fields;
-  const memory::LayoutField* end = begin + layout.count;
-  const memory::LayoutField* f = std::lower_bound(
-      begin, end, at, [](const memory::LayoutField& a, uint32_t o) { return a.offset < o; });
-  if (f == end || f->offset != at || f->width != 4) {
-    return false;
-  }
-  for (const memory::LayoutField* g = f + 1; g != end && g->offset < at + 4; g++) {
-    if (g->width != 0) {
-      return false;
-    }
-  }
-  for (const memory::LayoutField* g = f; g != begin && (g - 1)->offset + 8 > at;) {
-    --g;
-    if (g->offset + g->width > at) {
-      return false;
-    }
-  }
-  return true;
-}
-
 // A getter's word: the Framework's directly, else the view's read.
 template <uint32_t Offset>
 uint32_t GetterWord(uint32_t object, uint32_t (schema::FrameworkGetterSelf::*read)() const) {
@@ -58,17 +33,9 @@ uint32_t GetterWord(uint32_t object, uint32_t (schema::FrameworkGetterSelf::*rea
 
 }  // namespace
 
-bool HostWord(uint32_t address, const memory::Layout& layout, uint32_t* out) {
-  memory::HandleInfo info;
-  if (!memory::IsHandle(address) || !memory::DescribeHandle(address, &info) ||
-      info.layout != &layout || uint64_t(info.offset) + 4 > info.size) {
-    return false;
-  }
-  if (!LoneWord(layout, info.offset % info.element)) {
-    return false;
-  }
-  std::memcpy(out, static_cast<const uint8_t*>(info.object) + info.offset, 4);
-  return true;
+bool HostWord(uint32_t address, const memory::Layout& layout, uint32_t* out,
+              const memory::Layout* other) {
+  return memory::LoadLoneWord(address, layout, other, out);
 }
 
 uint32_t Flag133(uint32_t object) {

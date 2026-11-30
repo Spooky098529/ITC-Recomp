@@ -30,8 +30,7 @@ uint32_t Load(uint32_t address) { return guest::LoadU32(address); }
 template <typename Read>
 uint32_t OwnedWord(uint32_t address, Read read) {
   uint32_t word;
-  if (framework::HostWord(address, schema::kAppLayout, &word) ||
-      framework::HostWord(address, schema::kFrameworkLayout, &word)) {
+  if (framework::HostWord(address, schema::kAppLayout, &word, &schema::kFrameworkLayout)) {
     return word;
   }
   return read();
