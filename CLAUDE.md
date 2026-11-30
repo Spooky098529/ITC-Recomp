@@ -861,7 +861,9 @@ game through a virtual pad (`pad_record.py`, `scripted_run.sh`), for test
 runs past the title screen, and (since 2026-11-22) by tick with a state
 digest (`tick_replay.sh`: the same game tick for tick, compared with a
 baseline).
-`docs/tick-replay.md` is a lead (not started): working draws out once a
+`docs/tick-replay.md` is a lead (its first step measured 2026-11-30,
+`--log_tick_repeats`: the draws repeat the tick, their vertex constants
+don't): working draws out once a
 tick (the game's Draw step, our replay and `Passes::State::Draw`, which
 still run on every frame after the PC renderer) and replaying our own list
 on in-between frames.
