@@ -146,11 +146,29 @@ void OverlayWindow(const Layout& layout, uint32_t offset, uint32_t width, uint32
 // overlay's copy and swaps (twice for a store): a fifth of an Athlon II's
 // main thread (itc-compat, 2026-11-29), first only there, in every build
 // since.
-// Per layout, built once: each offset's exact field's width (0: none). A
-// binary search over a big type's layout on every access cost as much as the
-// overlay it saved (SceneModel's matrix, read float by float).
+// Per layout, built once: each byte's class. 0: in no scalar field (bytes
+// kept in the guest's order: a bytes field, padding); 1 to 8: the first byte
+// of a field of that width no other field overlaps (its value in the host's
+// order); kInside: a later byte of such a field; kMixed: a byte of
+// overlapping fields or of one wider than 8. A binary search over a big
+// type's layout on every access cost as much as the overlay it saved
+// (SceneModel's matrix, read float by float).
+constexpr uint8_t kInside = 0x80, kMixed = 0xFF;
 struct ExactTable {
-  std::vector<uint8_t> widths;
+  std::vector<uint8_t> classes;
+  // A byte's class (0 past the last field).
+  uint8_t At(uint32_t offset) const {
+    return offset < classes.size() ? classes[offset] : 0;
+  }
+  // Whether [offset, offset + width) is all guest-order bytes.
+  bool Plain(uint32_t offset, uint32_t width) const {
+    for (uint32_t i = 0; i < width; i++) {
+      if (At(offset + i) != 0) {
+        return false;
+      }
+    }
+    return true;
+  }
 };
 const ExactTable& BuildExactTable(const Layout& layout) {
   static std::mutex mutex;
@@ -163,20 +181,28 @@ const ExactTable& BuildExactTable(const Layout& layout) {
     for (uint32_t i = 0; i < layout.count; i++) {
       end = std::max(end, layout.fields[i].offset + layout.fields[i].width);
     }
-    table->widths.assign(end, 0);
+    std::vector<uint8_t> covers(end, 0);  // how many fields cover each byte
     for (uint32_t i = 0; i < layout.count; i++) {
       const LayoutField& f = layout.fields[i];
-      const bool overlapped =
-          (i > 0 && layout.fields[i - 1].offset + layout.fields[i - 1].width > f.offset) ||
-          (i + 1 < layout.count && layout.fields[i + 1].offset < f.offset + f.width);
-      if (!overlapped && f.width <= 8) {
-        table->widths[f.offset] = uint8_t(f.width);
+      for (uint32_t b = 0; b < f.width; b++) {
+        covers[f.offset + b] = uint8_t(std::min(covers[f.offset + b] + 1, 2));
+      }
+    }
+    table->classes.assign(end, 0);
+    for (uint32_t i = 0; i < layout.count; i++) {
+      const LayoutField& f = layout.fields[i];
+      bool alone = f.width <= 8;
+      for (uint32_t b = 0; b < f.width && alone; b++) {
+        alone = covers[f.offset + b] == 1;
+      }
+      for (uint32_t b = 0; b < f.width; b++) {
+        table->classes[f.offset + b] = !alone ? kMixed : b == 0 ? uint8_t(f.width) : kInside;
       }
     }
   }
   return *table;
 }
-bool ExactField(const Layout& layout, uint32_t offset, uint32_t width) {
+const ExactTable& TableFor(const Layout& layout) {
   // A few layouts a thread, remembered without the lock.
   struct Cached {
     const Layout* layout = nullptr;
@@ -187,16 +213,29 @@ bool ExactField(const Layout& layout, uint32_t offset, uint32_t width) {
   if (c.layout != &layout) {
     c = {&layout, &BuildExactTable(layout)};
   }
-  return offset < c.table->widths.size() && c.table->widths[offset] == width;
+  return *c.table;
+}
+bool ExactField(const Layout& layout, uint32_t offset, uint32_t width) {
+  return TableFor(layout).At(offset) == width;
 }
 
 }  // namespace
 
 uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width) {
-  if (layout.fields && width <= 8 && ExactField(layout, offset, width)) {
-    uint64_t v = 0;
-    std::memcpy(&v, object + offset, width);  // the host's order: little-endian
-    return v;
+  if (width <= 8) {
+    const ExactTable& t = TableFor(layout);
+    if (t.At(offset) == width) {
+      uint64_t v = 0;
+      std::memcpy(&v, object + offset, width);  // the host's order: little-endian
+      return v;
+    }
+    if (t.Plain(offset, width)) {  // the guest's order: big-endian
+      uint64_t v = 0;
+      for (uint32_t i = 0; i < width; i++) {
+        v = v << 8 | object[offset + i];
+      }
+      return v;
+    }
   }
   uint32_t lo, hi;
   OverlayWindow(layout, offset, width, &lo, &hi);
@@ -215,9 +254,18 @@ uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offse
 
 void StoreOverlay(uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width,
                   uint64_t value) {
-  if (layout.fields && width <= 8 && ExactField(layout, offset, width)) {
-    std::memcpy(object + offset, &value, width);
-    return;
+  if (width <= 8) {
+    const ExactTable& t = TableFor(layout);
+    if (t.At(offset) == width) {
+      std::memcpy(object + offset, &value, width);
+      return;
+    }
+    if (t.Plain(offset, width)) {
+      for (uint32_t i = 0; i < width; i++) {
+        object[offset + width - 1 - i] = uint8_t(value >> (8 * i));
+      }
+      return;
+    }
   }
   uint32_t lo, hi;
   OverlayWindow(layout, offset, width, &lo, &hi);
@@ -459,6 +507,18 @@ uint8_t* RangeObject(uint32_t address, uint32_t size, HandleInfo* info, bool sto
   return element;
 }
 constexpr uint32_t kRangeScratch = 256;
+// Whether each of `count` words from `offset` is a whole 4-byte field alone
+// (in the host's order) or four guest-order bytes: then read or written
+// directly, without the overlay's window, copy and swaps.
+bool WordsDirect(const ExactTable& t, uint32_t offset, uint32_t count) {
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t b = offset + 4 * i;
+    if (t.At(b) != 4 && !t.Plain(b, 4)) {
+      return false;
+    }
+  }
+  return true;
+}
 }  // namespace
 
 bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out) {
@@ -482,6 +542,16 @@ bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out) {
     return false;
   }
   const Layout& layout = info.layout ? *info.layout : kNoLayout;
+  if (WordsDirect(TableFor(layout), info.offset, count)) {
+    const uint8_t* p = object + info.offset;
+    const ExactTable& t = TableFor(layout);
+    for (uint32_t i = 0; i < count; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      out[i] = t.At(info.offset + 4 * i) == 4 ? v : __builtin_bswap32(v);
+    }
+    return true;
+  }
   uint32_t lo, hi;
   OverlayWindow(layout, info.offset, size, &lo, &hi);
   uint8_t scratch[kRangeScratch];
@@ -518,6 +588,16 @@ bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words) {
     return false;
   }
   const Layout& layout = info.layout ? *info.layout : kNoLayout;
+  if (WordsDirect(TableFor(layout), info.offset, count)) {
+    uint8_t* p = object + info.offset;
+    const ExactTable& t = TableFor(layout);
+    for (uint32_t i = 0; i < count; i++) {
+      const uint32_t v =
+          t.At(info.offset + 4 * i) == 4 ? words[i] : __builtin_bswap32(words[i]);
+      std::memcpy(p + 4 * i, &v, 4);
+    }
+    return true;
+  }
   uint32_t lo, hi;
   OverlayWindow(layout, info.offset, size, &lo, &hi);
   uint8_t scratch[kRangeScratch];
