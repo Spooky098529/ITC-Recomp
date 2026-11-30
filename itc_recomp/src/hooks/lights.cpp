@@ -117,15 +117,17 @@ void Keep(const Query& query, Search& search, const uint8_t* light, float x, flo
   }
 }
 
-// Tests count lights from lights, four at a time.
-void ScanGroup(const Query& query, Search& search, uint32_t lights,
-               uint32_t count, Passed* passed_lights) {
-  // The group's lights translated once when they lie in one plain block (a
-  // file's blob, the heap), else light by light as before.
-  const uint8_t* group =
-      count - 1 < (1u << 24) ? guest::PlainRange(lights, kLightStride * (count - 1) + 32) : nullptr;
+// Tests count lights from lights, four at a time. kPlain: the group's
+// lights lie in one plain block at `group` (no choice made per light).
+template <bool kPlain>
+void ScanGroupIn(const Query& query, Search& search, uint32_t lights, const uint8_t* group,
+                 uint32_t count, Passed* passed_lights) {
   auto light_bytes = [&](uint32_t index) -> const uint8_t* {
-    return group ? group + kLightStride * index : guest::Pointer(lights + kLightStride * index);
+    if constexpr (kPlain) {
+      return group + kLightStride * index;
+    } else {
+      return guest::Pointer(lights + kLightStride * index);
+    }
   };
   const __m128 px = _mm_set1_ps(query.px), py = _mm_set1_ps(query.py),
                pz = _mm_set1_ps(query.pz);
@@ -181,6 +183,19 @@ void ScanGroup(const Query& query, Search& search, uint32_t lights,
         }
       }
     }
+  }
+}
+
+void ScanGroup(const Query& query, Search& search, uint32_t lights,
+               uint32_t count, Passed* passed_lights) {
+  // The group's lights translated once when they lie in one plain block (a
+  // file's blob, the heap), else light by light as before.
+  const uint8_t* group =
+      count - 1 < (1u << 24) ? guest::PlainRange(lights, kLightStride * (count - 1) + 32) : nullptr;
+  if (group) [[likely]] {
+    ScanGroupIn<true>(query, search, lights, group, count, passed_lights);
+  } else {
+    ScanGroupIn<false>(query, search, lights, nullptr, count, passed_lights);
   }
 }
 

@@ -122,6 +122,82 @@ uint32_t LoadAt(const uint8_t* p) {
   std::memcpy(&v, p, 4);
   return __builtin_bswap32(v);
 }
+// The host bytes of [address, address + size) in the calling thread's stack
+// (the recorders' frames: its span checked inline, without PlainRange's
+// heap, image and physical checks and its out-of-line blob search), else
+// as PlainRange gives them.
+uint8_t* FrameRange(uint32_t address, uint32_t size) {
+  if (uint8_t* p = memory::StackBytes(address, size)) [[likely]] {
+    return p;
+  }
+  return guest::PlainRange(address, size);
+}
+// The host bytes of [address, address + size) when plain, as PlainRange
+// gives them, a blob's (the model files' shapes, records and tables) found
+// first through the blobs' table inline rather than PlainRange's heap,
+// image and physical checks and its out-of-line search.
+uint8_t* DataRange(uint32_t address, uint32_t size) {
+  if (memory::IsHandle(address)) {
+    if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
+      return p;
+    }
+  }
+  return guest::PlainRange(address, size);
+}
+// `count` (up to 32) words from `address` as guest::LoadWords reads them,
+// through DataRange.
+void LoadDataWords(uint32_t address, uint32_t count, uint32_t* out) {
+  if (const uint8_t* p = DataRange(address, 4 * count)) [[likely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      out[i] = LoadAt(p + 4 * i);
+    }
+    return;
+  }
+  guest::LoadWords(address, count, out);
+}
+// A recorder's stack frame translated once (FrameRange), each word still
+// stored or loaded as guest::StoreU32 and LoadU32 would; through them when
+// the frame isn't one plain range. Guest calls from the frame run below it:
+// its bytes stay where they are.
+class FrameWords {
+ public:
+  FrameWords(uint32_t frame, uint32_t size) : frame_(frame), p_(FrameRange(frame, size)) {}
+  void Store(uint32_t offset, uint32_t value) const {
+    if (p_) [[likely]] {
+      guest::StoreU32At(p_ + offset, value);
+    } else {
+      guest::StoreU32(frame_ + offset, value);
+    }
+  }
+  void StoreFloat(uint32_t offset, float value) const {
+    Store(offset, std::bit_cast<uint32_t>(value));
+  }
+  uint32_t Load(uint32_t offset) const {
+    return p_ ? LoadAt(p_ + offset) : guest::LoadU32(frame_ + offset);
+  }
+  void StoreRun(uint32_t offset, uint32_t count, const uint32_t* words) const {
+    if (p_) [[likely]] {
+      for (uint32_t i = 0; i < count; i++) {
+        guest::StoreU32At(p_ + offset + 4 * i, words[i]);
+      }
+    } else {
+      guest::StoreWords(frame_ + offset, count, words);
+    }
+  }
+  void LoadRun(uint32_t offset, uint32_t count, uint32_t* out) const {
+    if (p_) [[likely]] {
+      for (uint32_t i = 0; i < count; i++) {
+        out[i] = LoadAt(p_ + offset + 4 * i);
+      }
+    } else {
+      guest::LoadWords(frame_ + offset, count, out);
+    }
+  }
+
+ private:
+  uint32_t frame_;
+  uint8_t* p_;
+};
 // lfs then stfs.
 void CopyFloat(uint32_t to, uint32_t from) {
   guest::StoreFloat(to, float(Lfs(from)));
@@ -132,7 +208,29 @@ void CopyFloats(uint32_t to, uint32_t from, uint32_t count) {
   const uint8_t* in = guest::PlainRange(from, 4 * count);
   uint8_t* out = in ? guest::PlainRange(to, 4 * count) : nullptr;
   if (out) [[likely]] {
-    for (uint32_t i = 0; i < count; i++) {
+    uint32_t i = 0;
+#if defined(__SSSE3__)
+    // Four at a time where the ranges don't overlap (the image's globals
+    // into the list's slots): the same conversions (float to double to
+    // float, packed: the same IEEE results and flags), words byte-swapped
+    // in a register (pshufb: not in itc-compat.exe's target, which keeps the
+    // loop below).
+    const uintptr_t a = reinterpret_cast<uintptr_t>(in), b = reinterpret_cast<uintptr_t>(out);
+    if (a + 4 * size_t(count) <= b || b + 4 * size_t(count) <= a) {
+      const simde__m128i swap =
+          simde_mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3);
+      for (; i + 4 <= count; i += 4) {
+        const simde__m128 f = simde_mm_castsi128_ps(simde_mm_shuffle_epi8(
+            simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(in + 4 * i)), swap));
+        const simde__m128 low = simde_mm_cvtpd_ps(simde_mm_cvtps_pd(f));
+        const simde__m128 high = simde_mm_cvtpd_ps(simde_mm_cvtps_pd(simde_mm_movehl_ps(f, f)));
+        simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(out + 4 * i),
+                              simde_mm_shuffle_epi8(
+                                  simde_mm_castps_si128(simde_mm_movelh_ps(low, high)), swap));
+      }
+    }
+#endif
+    for (; i < count; i++) {
       const double value = double(AsFloat(LoadAt(in + 4 * i)));
       guest::StoreU32At(out + 4 * i, std::bit_cast<uint32_t>(float(value)));
     }
@@ -183,11 +281,24 @@ void EndRecord(uint32_t list) {
 // The normalize loop: `count` vectors from `from` to `out` (both at their
 // 16-byte boundaries), x, y, z (and w) times the reciprocal square root of
 // x² + y² + z², refined once; a zero length gives the dot product.
+// The last results of the plain path, two of them (the lights' 3 and the
+// headlights' 8 vectors, the same every draw of a frame): the input's bytes
+// and the float mode (but its sticky flags, which the original puts back)
+// fix the output's, so a match copies them instead (the mode switches it
+// skips leave the same mode behind). Per thread.
+struct NormalizeMemo {
+  bool valid = false;
+  uint32_t count = 0;
+  uint32_t csr = 0;
+  uint8_t in[128] = {};
+  uint8_t out[128] = {};
+};
+constinit thread_local NormalizeMemo t_normalize[2];
+
+void NormalizeVectors(uint32_t out, uint32_t from, uint32_t count, const uint8_t* in,
+                      uint8_t* to);
+
 void Normalize(uint32_t out, uint32_t from, uint32_t count) {
-  FlushToZero ftz;
-  const simde__m128 half = simde_mm_mul_ps(
-      simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)), simde_mm_castsi128_ps(simde_mm_set1_epi32(0x3F000000)));
-  const simde__m128 zero = simde_mm_castsi128_ps(simde_mm_set1_epi32(0));
   // Both ranges translated once when aligned and plain (the lights' vectors
   // in the image, the command list's slots), else vector by vector.
   const uint8_t* in = nullptr;
@@ -196,6 +307,33 @@ void Normalize(uint32_t out, uint32_t from, uint32_t count) {
     in = guest::PlainRange(from, 16 * count);
     to = in ? guest::PlainRange(out, 16 * count) : nullptr;
   }
+  const size_t bytes = 16 * size_t(count);
+  const uintptr_t a = reinterpret_cast<uintptr_t>(in), b = reinterpret_cast<uintptr_t>(to);
+  if (!to || count > 8 || (a < b + bytes && b < a + bytes)) {
+    NormalizeVectors(out, from, count, in, to);
+    return;
+  }
+  NormalizeMemo& memo = t_normalize[count > 4 ? 1 : 0];
+  const uint32_t csr = Fpscr::getcsr() & ~0x3Fu;
+  if (memo.valid && memo.count == count && memo.csr == csr &&
+      std::memcmp(memo.in, in, bytes) == 0) [[likely]] {
+    std::memcpy(to, memo.out, bytes);
+    return;
+  }
+  NormalizeVectors(out, from, count, in, to);
+  std::memcpy(memo.in, in, bytes);
+  std::memcpy(memo.out, to, bytes);
+  memo.count = count;
+  memo.csr = csr;
+  memo.valid = true;
+}
+
+void NormalizeVectors(uint32_t out, uint32_t from, uint32_t count, const uint8_t* in,
+                      uint8_t* to) {
+  FlushToZero ftz;
+  const simde__m128 half = simde_mm_mul_ps(
+      simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)), simde_mm_castsi128_ps(simde_mm_set1_epi32(0x3F000000)));
+  const simde__m128 zero = simde_mm_castsi128_ps(simde_mm_set1_epi32(0));
   for (uint32_t i = 0; i < count; i++) {
     simde__m128 v;
     if (to) {
@@ -238,7 +376,7 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   // The product (the caller's stack frame) translated once for the w stores
   // and the 16 words read back: the stack's bytes stay where they are across
   // the multiply.
-  uint8_t* const pp = guest::PlainRange(product, 64);
+  uint8_t* const pp = FrameRange(product, 64);
   // The original's w stores before the multiply (overwritten by it).
   for (uint32_t offset : {12u, 28u, 44u, 60u}) {
     if (pp) [[likely]] {
@@ -283,19 +421,25 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   const bool aligned = (corner & 0xFu) == 0;
   uint32_t corners[32];
   if (aligned) {
-    guest::LoadWords(corner, 32, corners);
+    LoadDataWords(corner, 32, corners);
   }
-  for (int i = 0; i < 8; i++, corner += 16) {
-    simde__m128 point;
-    {
-      FlushToZero ftz;
+  // The eight corners' vector work under one flush-to-zero switch (the
+  // mode set and put back once, not per corner: the scalar work below runs
+  // with it off as before; the vector results don't depend on the order).
+  simde__m128 points[8];
+  {
+    FlushToZero ftz;
+    for (int i = 0; i < 8; i++, corner += 16) {
       const simde__m128 c = aligned ? VectorOfWords(corners + 4 * i) : VectorAt(corner & ~0xFu);
       const simde__m128 d13 = simde_mm_dp_ps(c, c10, 0xFF);
       const simde__m128 d11 = simde_mm_dp_ps(c, c8, 0xFF);
       const simde__m128 d12 = simde_mm_dp_ps(c, c9, 0xFF);
       const simde__m128 d0 = simde_mm_dp_ps(c, c7, 0xFF);
-      point = Hi(Hi(d0, d12), Hi(d11, d13));
+      points[i] = Hi(Hi(d0, d12), Hi(d11, d13));
     }
+  }
+  for (int i = 0; i < 8; i++) {
+    const simde__m128 point = points[i];
     const double w = double(AsFloat(WordOf(point, 3)));
     const double scale = double(float(one / w));
     double x = double(float(double(AsFloat(WordOf(point, 0))) * scale));
@@ -501,7 +645,7 @@ uint32_t FirstAt(uint32_t at, int32_t group) {
 class PlainRecord {
  public:
   explicit PlainRecord(uint32_t address)
-      : address_(address), p_(guest::PlainRange(address, Record::kSize)) {}
+      : address_(address), p_(DataRange(address, Record::kSize)) {}
   // The word at `address`, inside the record or not.
   uint32_t At(uint32_t address) const {
     const uint32_t offset = address - address_;
@@ -565,7 +709,7 @@ class PlainRecord {
 // they're one plain range (the model file's blob), else guest::LoadU32.
 class PlainShape {
  public:
-  explicit PlainShape(uint32_t at) : at_(at), p_(guest::PlainRange(at, Shape::kSize)) {}
+  explicit PlainShape(uint32_t at) : at_(at), p_(DataRange(at, Shape::kSize)) {}
   uint32_t address() const { return at_; }
   uint32_t stream0_type() const { return Word(244); }
   uint32_t stream0_stride() const { return Word(248); }
@@ -677,6 +821,13 @@ void SlotHead(uint32_t slot, uint32_t id, uint32_t arg0) {
 // (Flush) before anything that could read it or allocate on the list runs:
 // every guest call, and the chunk's close. The slots' bytes are found once
 // a load too (the list's buffer is one plain block), for their words.
+//
+// The usual case (header and slots plain, a capacity below 2^24) is a bump
+// of one byte offset against the room left at the load: `used + count >=
+// capacity` is then `offset + 16 * count >= room` with nothing wrapping,
+// and a slot taken there is inside the slots' bytes, written without a
+// check. A room of 0 (not loaded, or not that case) sends Take to its slow
+// path, which loads and keeps the exact old steps for the rest.
 class ListCursor {
  public:
   // `abort_on_full`: a refused slot stops the program (Take's check, for the
@@ -687,53 +838,46 @@ class ListCursor {
   ListCursor& operator=(const ListCursor&) = delete;
   ~ListCursor() { Flush(); }
 
-  uint32_t Take(uint32_t count = 1) {
-    if (!loaded_) {
-      Load();
-    }
-    uint32_t first;
-    if (header_) [[likely]] {
-      const uint32_t used = used_ + count;
-      if (used >= capacity_) {
-        first = 0;
-      } else {
-        first = write_;
-        used_ = used;
-        write_ = first + (count << 4);
-        dirty_ = true;
+  [[gnu::always_inline]] uint32_t Take(uint32_t count = 1) {
+    if (count < kFastCount) [[likely]] {
+      const uint32_t next = offset_ + (count << 4);
+      if (next < room_) [[likely]] {
+        const uint32_t first = base_ + offset_;
+        offset_ = next;
+        return first;
       }
-    } else {
-      first = command_list::AllocateSlots(list_, count);
     }
-    if (first == 0 && abort_) {
-      ITC_LOG_ERROR("scenery_lists: the command list refused a slot after its checks");
-      std::abort();
-    }
-    return first;
+    return TakeSlow(count);
   }
   // The header back in the list (as the calls so far would have left it);
   // the next Take reads it again.
   void Flush() {
-    if (dirty_) {
+    if (fast_) {
+      if (offset_ != 0) {
+        guest::StoreU32At(header_ + 12, used_ + (offset_ >> 4));
+        guest::StoreU32At(header_ + 44, base_ + offset_);
+      }
+    } else if (dirty_) {
       guest::StoreU32At(header_ + 12, used_);
       guest::StoreU32At(header_ + 44, write_);
-      dirty_ = false;
     }
+    dirty_ = false;
+    fast_ = false;
     loaded_ = false;
+    room_ = 0;
+    offset_ = 0;
   }
 
   // A slot's three words (Slot), two (SlotHead), one word, or `count` words
   // at `address` inside the slots taken since the last load.
-  void Put3(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
+  [[gnu::always_inline]] void Put3(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
     if (uint8_t* p = Host(slot, 12)) [[likely]] {
-      guest::StoreU32At(p, w0);
-      guest::StoreU32At(p + 4, w1);
-      guest::StoreU32At(p + 8, w2);
+      Store3(p, w0, w1, w2);
       return;
     }
     Slot(slot, w0, w1, w2);
   }
-  void Put2(uint32_t slot, uint32_t id, uint32_t arg0) {
+  [[gnu::always_inline]] void Put2(uint32_t slot, uint32_t id, uint32_t arg0) {
     if (uint8_t* p = Host(slot, 8)) [[likely]] {
       guest::StoreU32At(p, id);
       guest::StoreU32At(p + 4, arg0);
@@ -741,7 +885,7 @@ class ListCursor {
     }
     SlotHead(slot, id, arg0);
   }
-  void Word(uint32_t address, uint32_t value) {
+  [[gnu::always_inline]] void Word(uint32_t address, uint32_t value) {
     if (uint8_t* p = Host(address, 4)) [[likely]] {
       guest::StoreU32At(p, value);
       return;
@@ -757,14 +901,32 @@ class ListCursor {
     }
     guest::StoreWords(address, count, words);
   }
-  // A slot taken and its words written (Slot(Take(list), ...)).
-  uint32_t Command(uint32_t w0, uint32_t w1, uint32_t w2) {
-    const uint32_t slot = Take();
+  // A slot taken and its words written (Slot(Take(list), ...)): on the bump
+  // path straight into the slots' bytes (a slot it hands out lies in them).
+  [[gnu::always_inline]] uint32_t Command(uint32_t w0, uint32_t w1, uint32_t w2) {
+    const uint32_t next = offset_ + 16;
+    if (next < room_) [[likely]] {
+      uint8_t* const p = slots_ + offset_;
+      const uint32_t slot = base_ + offset_;
+      offset_ = next;
+      Store3(p, w0, w1, w2);
+      return slot;
+    }
+    const uint32_t slot = TakeSlow(1);
     Put3(slot, w0, w1, w2);
     return slot;
   }
-  uint32_t Head(uint32_t id, uint32_t arg0) {
-    const uint32_t slot = Take();
+  [[gnu::always_inline]] uint32_t Head(uint32_t id, uint32_t arg0) {
+    const uint32_t next = offset_ + 16;
+    if (next < room_) [[likely]] {
+      uint8_t* const p = slots_ + offset_;
+      const uint32_t slot = base_ + offset_;
+      offset_ = next;
+      guest::StoreU32At(p, id);
+      guest::StoreU32At(p + 4, arg0);
+      return slot;
+    }
+    const uint32_t slot = TakeSlow(1);
     Put2(slot, id, arg0);
     return slot;
   }
@@ -787,8 +949,75 @@ class ListCursor {
   }
 
  private:
+  // Counts below this take the bump path (16 * count can't wrap).
+  static constexpr uint32_t kFastCount = 1u << 24;
+
+  static void Store3(uint8_t* p, uint32_t w0, uint32_t w1, uint32_t w2) {
+    guest::StoreU32At(p, w0);
+    guest::StoreU32At(p + 4, w1);
+    guest::StoreU32At(p + 8, w2);
+  }
+
+  // Everything but the bump: the load, the exact steps where the bump path
+  // doesn't hold, a full list (0, or the program stopped).
+  [[gnu::noinline]] uint32_t TakeSlow(uint32_t count) {
+    if (!loaded_) {
+      Load();
+    }
+    uint32_t first;
+    if (fast_) {
+      const uint32_t next = offset_ + (count << 4);
+      if (count < kFastCount && next < room_) {
+        first = base_ + offset_;
+        offset_ = next;
+        return first;
+      }
+      if (count < kFastCount) {
+        // Full: used + count >= capacity, nothing changed.
+        first = 0;
+      } else {
+        // A huge count: the exact steps from here (the bump's offset is
+        // exact, every count before was below kFastCount).
+        Demote();
+        first = Exact(count);
+      }
+    } else if (header_) [[likely]] {
+      first = Exact(count);
+    } else {
+      first = command_list::AllocateSlots(list_, count);
+    }
+    if (first == 0 && abort_) {
+      ITC_LOG_ERROR("scenery_lists: the command list refused a slot after its checks");
+      std::abort();
+    }
+    return first;
+  }
+  // AllocateSlots' steps on the kept header.
+  uint32_t Exact(uint32_t count) {
+    const uint32_t used = used_ + count;
+    if (used >= capacity_) {
+      return 0;
+    }
+    const uint32_t first = write_;
+    used_ = used;
+    write_ = first + (count << 4);
+    dirty_ = true;
+    return first;
+  }
+  // From the bump's state to the exact one.
+  void Demote() {
+    write_ = base_ + offset_;
+    dirty_ = offset_ != 0;
+    used_ += offset_ >> 4;
+    offset_ = 0;
+    room_ = 0;
+    fast_ = false;
+  }
   void Load() {
     loaded_ = true;
+    fast_ = false;
+    room_ = 0;
+    offset_ = 0;
     header_ = guest::PlainRange(list_, 48);
     slots_ = nullptr;
     if (!header_) [[unlikely]] {
@@ -803,8 +1032,14 @@ class ListCursor {
     if (span_ != 0 && span_ <= 0xFFFFFFFFu) {
       slots_ = guest::PlainRange(base_, uint32_t(span_));
     }
+    // The bump path: the slots plain and no wrap in its sums (the room and
+    // 16 * count each below 2^28).
+    if (slots_ && capacity_ < (1u << 24)) {
+      fast_ = true;
+      room_ = uint32_t(span_);
+    }
   }
-  uint8_t* Host(uint32_t address, uint32_t size) const {
+  [[gnu::always_inline]] uint8_t* Host(uint32_t address, uint32_t size) const {
     const uint32_t offset = address - base_;
     if (slots_ && uint64_t(offset) + size <= span_) [[likely]] {
       return slots_ + offset;
@@ -812,17 +1047,21 @@ class ListCursor {
     return nullptr;
   }
 
+  // The bump path's state first (read on every slot).
+  uint32_t offset_ = 0;   // bytes taken since the load (bump path)
+  uint32_t room_ = 0;     // the bump path's limit in bytes, 0 when off
+  uint32_t base_ = 0;     // the write pointer at the load
+  uint8_t* slots_ = nullptr;
+  uint64_t span_ = 0;
   uint32_t list_;
   bool abort_;
   bool loaded_ = false;
+  bool fast_ = false;
   bool dirty_ = false;
   uint8_t* header_ = nullptr;
-  uint8_t* slots_ = nullptr;
   uint32_t capacity_ = 0;
-  uint32_t used_ = 0;
-  uint32_t write_ = 0;
-  uint32_t base_ = 0;
-  uint64_t span_ = 0;
+  uint32_t used_ = 0;   // at the load (bump path), else the running count
+  uint32_t write_ = 0;  // the exact steps' write pointer
 };
 
 // RecordShapeDepth's recording, its room checked, from the shape's address.
@@ -1029,7 +1268,7 @@ double TextureColor(ListCursor& s, const PlainRecord& rec, uint32_t float4_value
   if (index != -1) {
     const uint32_t color = (uint32_t(index) << 4) + float4_values;
     uint32_t c[3];
-    guest::LoadWords(color, 3, c);
+    LoadDataWords(color, 3, c);
     s.Word(out + 0, CopiedFloat(c[0]));
     s.Word(out + 4, CopiedFloat(c[1]));
     return double(AsFloat(c[2]));
@@ -1056,9 +1295,11 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
     second = sh.skinned_stream2();
   }
   command_list::OpenChunk(list);
+  // The frame's +80 to +127 (the original's temporaries) through its bytes.
+  const FrameWords fw(frame, 128);
   ListCursor s(list, true);
   const uint32_t header = s.Take();
-  guest::StoreU32(frame + 84, header);
+  fw.Store(84, header);
   s.Put3(header, 10, 1, 0);
   const uint32_t declaration = s.Take();
   s.Word(declaration, *models::VertexDeclaration(sh.stream0_type(), int32_t(sh.stream1_type()),
@@ -1099,13 +1340,17 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   const double one = Lfs(G::one_address());
   const double zero = Lfs(G::zero_address());
   if (count > 0) {
-    guest::StoreFloat(frame + 116, float(one));
-    guest::StoreFloat(frame + 120, float(zero));
-    guest::StoreFloat(frame + 124, float(zero));
+    fw.StoreFloat(116, float(one));
+    fw.StoreFloat(120, float(zero));
+    fw.StoreFloat(124, float(zero));
     for (int32_t i = 0; i < count; i++, material += 512) {
       const PlainRecord rec(material);
-      StoreFloats4(frame + 96, float(one), float(one), float(one), float(one));
-      guest::StoreU32(frame + 80, rec.blend_mode());
+      {
+        const uint32_t ones = std::bit_cast<uint32_t>(float(one));
+        const uint32_t w[4] = {ones, ones, ones, ones};
+        fw.StoreRun(96, 4, w);
+      }
+      fw.Store(80, rec.blend_mode());
       // The shaders: the model's own pair, or the shared one.
       if (set_shaders != 0) {
         const uint32_t pair = rec.shared_pair();
@@ -1134,7 +1379,7 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         for (int32_t j = 0; j < int32_t(rec.texture_count()); j++) {
           const double third = TextureColor(s, rec, float4_values, vertex + 16 * uint32_t(j),
                                             uint32_t(j), zero, one);
-          guest::StoreFloat(frame + 96 + 4 * uint32_t(j), float(third));
+          fw.StoreFloat(96 + 4 * uint32_t(j), float(third));
         }
       }
       {
@@ -1155,10 +1400,10 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       const uint32_t pixel = s.Take(5);
       {
         uint32_t w[20];
-        guest::LoadWords(frame + 96, 4, w + 16);
+        fw.LoadRun(96, 4, w + 16);
         rec.Words(64, 4, w + 0);
-        guest::StoreFloat(frame + 112, AsFloat(CopiedFloat(rec.At(rec.pixel_c64_x_address()))));
-        guest::LoadWords(frame + 112, 4, w + 4);
+        fw.Store(112, CopiedFloat(rec.At(rec.pixel_c64_x_address())));
+        fw.LoadRun(112, 4, w + 4);
         rec.Words(16, 4, w + 8);
         w[11] = CopiedFloat(rec.At(rec.pixel_c64_z_address()));
         rec.Words(32, 4, w + 12);
@@ -1168,7 +1413,7 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       s.Command(3, 1, 0);
       slot = s.Take();
       s.Put2(slot, 0,
-             guest::LoadU32((guest::LoadU32(frame + 80) << 2) + G::blend_states_address()));
+             guest::LoadU32((fw.Load(80) << 2) + G::blend_states_address()));
       if (group == 0) {
         if (rec.render_state_96() != 0) {
           s.Command(1, 2, 0);
@@ -2115,9 +2360,11 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
     second = sh.skinned_stream2();
   }
   command_list::OpenChunk(list);
+  // The frame's +80 to +111 (the original's temporaries) through its bytes.
+  const FrameWords fw(frame, 112);
   ListCursor s(list, true);
   const uint32_t header = s.Take();
-  guest::StoreU32(frame + 84, header);
+  fw.Store(84, header);
   s.Put3(header, 10, 1, 0);
   const uint32_t declaration = s.Take();
   s.Word(declaration, *models::VertexDeclaration(sh.stream0_type(), int32_t(sh.stream1_type()),
@@ -2150,10 +2397,13 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
     const double one = Lfs(G::one_address());
     const uint32_t zero_bits = std::bit_cast<uint32_t>(float(zero));
     const uint32_t one_bits = std::bit_cast<uint32_t>(float(one));
-    guest::StoreU32(frame + 80, G::car_blend_states_address());
+    fw.Store(80, G::car_blend_states_address());
     for (int32_t i = 0; i < count; i++, material += 512) {
       const PlainRecord rec(material);
-      StoreFloats4(frame + 96, float(one), float(one), float(one), float(one));
+      {
+        const uint32_t w[4] = {one_bits, one_bits, one_bits, one_bits};
+        fw.StoreRun(96, 4, w);
+      }
       const uint32_t pair = rec.shared_pair();
       // The shaders: the model's own pair, or a shared one (1005 for every
       // material when the model's +440 is set, 1000's for 1004).
@@ -2181,7 +2431,7 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
       // The blend (render state 3, the table at the frame's +80).
       s.Command(3, 1, 0);
       slot = s.Take();
-      s.Put2(slot, 0, guest::LoadU32((rec.blend_mode() << 2) + guest::LoadU32(frame + 80)));
+      s.Put2(slot, 0, guest::LoadU32((rec.blend_mode() << 2) + fw.Load(80)));
       // Vertex c9-c13: four colors (0, 0, 0, 1) and the textures' third
       // floats (+240) at the frame's +96, each texture's color from the
       // model's table (+320) where its index (+208) isn't -1; then the
@@ -2203,12 +2453,12 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         for (uint32_t j = 0; j < 4; j++) {
           f[j] = CopiedFloat(f[j]);
         }
-        guest::StoreWords(frame + 96, 4, f);
+        fw.StoreRun(96, 4, f);
       }
       for (int32_t j = 0; j < int32_t(rec.texture_count()); j++) {
         const double third = TextureColor(s, rec, words.float4_values(),
                                           vertex + 16 * uint32_t(j), uint32_t(j), zero, one);
-        guest::StoreFloat(frame + 96 + 4 * uint32_t(j), float(third));
+        fw.StoreFloat(96 + 4 * uint32_t(j), float(third));
       }
       {
         uint32_t w[4];
@@ -2222,7 +2472,7 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
       const uint32_t pixel = s.Take(5);
       {
         uint32_t w[20];
-        guest::LoadWords(frame + 96, 4, w + 16);
+        fw.LoadRun(96, 4, w + 16);
         rec.Words(64, 4, w + 0);
         rec.Words(80, 4, w + 4);
         rec.Words(16, 4, w + 8);
@@ -2275,7 +2525,7 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
     }
   }
   s.End();
-  return guest::LoadU32(frame + 84);
+  return fw.Load(84);
 }
 
 }  // namespace

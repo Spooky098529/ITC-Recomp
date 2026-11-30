@@ -296,8 +296,12 @@ uint32_t GetFromWords(const ObjectWords& words, uint32_t slot) {
   if (first == 0 || !(slot < Count(first, words.U32(12)))) {
     return 0;
   }
-  // PointersAt's checks, on the same words.
+  // PointersAt's checks, on the same words: where reading them again
+  // changes nothing (Pure), the words read above pass them as they are.
   ITC_NATIVE_RUNNING("sub_82594648 TextureProvider::At");
+  if (words.Pure()) [[likely]] {
+    return Slot(first + (slot << 2)).texture();
+  }
   const uint32_t at_first = words.U32(8);
   Require(at_first != 0 && Count(at_first, words.U32(12)) > slot, "TextureProvider::At");
   return Slot(at_first + (slot << 2)).texture();

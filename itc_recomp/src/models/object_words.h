@@ -86,14 +86,45 @@ inline const uint8_t* ModesFor(const memory::Layout* layout, uint32_t inside, ui
 
 class ObjectWords {
  public:
-  // `size`: the bytes of the object read through U32.
+  // `size`: the bytes of the object read through U32. A plain block (the
+  // commonest) is found inline; a host owner out of line (Resolve).
   ObjectWords(uint32_t address, uint32_t size) : address_(address) {
-    if (uint8_t* p = guest::PlainRange(address, size)) {
+    if (uint8_t* p = guest::PlainRange(address, size)) [[likely]] {
       plain_ = p;  // guest memory, a blob or a stack: the guest's order
       return;
     }
+    Resolve(size);
+  }
+
+  // The field at `offset`, as guest::LoadU32(address + offset) gives it.
+  // Inline (it was a call per field, ~1% of the main thread): the plain
+  // and classed words read here, the rest out of line.
+  [[gnu::always_inline]] uint32_t U32(uint32_t offset) const {
+    if (plain_) [[likely]] {
+      uint32_t v;
+      std::memcpy(&v, plain_ + offset, 4);
+      return __builtin_bswap32(v);
+    }
+    if (owner_ && offset % 4 == 0 && uint64_t(offset) + 4 <= classed_) {
+      const uint8_t mode = modes_[offset / 4];
+      if (mode != object_words_detail::kOverlay) {
+        uint32_t v;
+        std::memcpy(&v, owner_ + inside_ + offset, 4);
+        return mode == object_words_detail::kHostWord ? v : __builtin_bswap32(v);
+      }
+    }
+    return Other(offset);
+  }
+
+  // Whether reading a field again gives the same value with nothing done
+  // (plain bytes or the owner's, no guest::LoadU32 with its raw-access
+  // count): a caller may then keep a word it already read.
+  bool Pure() const { return plain_ != nullptr || owner_ != nullptr; }
+
+ private:
+  [[gnu::noinline]] void Resolve(uint32_t size) {
     memory::HandleInfo info;
-    if (!memory::IsHandle(address) || !memory::DescribeHandle(address, &info) || !info.layout ||
+    if (!memory::IsHandle(address_) || !memory::DescribeHandle(address_, &info) || !info.layout ||
         uint64_t(info.offset) + size > info.size) {
       return;  // the old path (and its errors)
     }
@@ -112,29 +143,14 @@ class ObjectWords {
     }
   }
 
-  // The field at `offset`, as guest::LoadU32(address + offset) gives it.
-  uint32_t U32(uint32_t offset) const {
-    if (plain_) {
-      uint32_t v;
-      std::memcpy(&v, plain_ + offset, 4);
-      return __builtin_bswap32(v);
-    }
+  // An overlaid word of a host owner (LoadOverlay), or the old path.
+  [[gnu::noinline]] uint32_t Other(uint32_t offset) const {
     if (owner_) {
-      // A word classed in the constructor: read as LoadOverlay would.
-      if (offset % 4 == 0 && uint64_t(offset) + 4 <= classed_) {
-        const uint8_t mode = modes_[offset / 4];
-        if (mode != object_words_detail::kOverlay) {
-          uint32_t v;
-          std::memcpy(&v, owner_ + inside_ + offset, 4);
-          return mode == object_words_detail::kHostWord ? v : __builtin_bswap32(v);
-        }
-      }
       return uint32_t(memory::LoadOverlay(owner_, *layout_, inside_ + offset, 4));
     }
     return guest::LoadU32(address_ + offset);
   }
 
- private:
   uint32_t address_;
   const uint8_t* plain_ = nullptr;
   const uint8_t* owner_ = nullptr;

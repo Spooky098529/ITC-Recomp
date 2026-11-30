@@ -134,6 +134,195 @@ constexpr uint32_t kPassView = 16, kPassEyeX = 400, kPassEyeY = 404, kPassEyeZ =
                    kPassTargetX = 416, kPassTargetZ = 424, kPassInitFar = 548;
 constexpr uint32_t kPassReadBytes = kPassInitFar + 4;
 
+// The globals the builder reads, read once by the caller.
+struct Constants {
+  float one, zero, forward, size_scale, offset_w, farthest;
+};
+
+float FloatAt(const uint8_t* p, uint32_t offset) {
+  uint32_t v;
+  std::memcpy(&v, p + offset, 4);
+  return std::bit_cast<float>(__builtin_bswap32(v));
+}
+
+// Four words between the host's order and the guest's.
+simde__m128i Swap32(simde__m128i v) {
+  return simde_mm_shuffle_epi8(
+      v, simde_mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
+}
+
+bool Overlap(const uint8_t* a, size_t a_bytes, const uint8_t* b, size_t b_bytes) {
+  const uintptr_t x = reinterpret_cast<uintptr_t>(a), y = reinterpret_cast<uintptr_t>(b);
+  return x < y + b_bytes && y < x + a_bytes;
+}
+
+// The lights' loop where the lights, the camera pass and the ring are each
+// one plain block and the ring overlaps neither: nothing the loop writes is
+// read by it, so the pass's values are read once (the look direction
+// normalized once), the light's position once a quad, and the lights are
+// taken in chunks: their culling's vector steps under one switch to
+// flushing a chunk (each step in the mode the original runs it in), then
+// their quads, each vertex stored as two 16-byte runs (the same bytes).
+// Returns false, having changed nothing, where it can't run.
+bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
+               uint32_t light_count, uint32_t first_vertex, uint32_t ring_count,
+               uint32_t& total) {
+  using Fpscr = ::base::FloatMode;
+  constexpr uint32_t kQuadBytes = 4 * kVertexBytes;
+  if (light_bytes == nullptr || light_count > UINT32_MAX / kQuadBytes) {
+    return false;
+  }
+  auto has_size = [&](const uint8_t* light) {
+    return FloatAt(light, kLightWidth) > k.zero || FloatAt(light, kLightHeight) > k.zero;
+  };
+  // The pass is read at the first light with a size, as the original does.
+  uint32_t first = 0;
+  while (first < light_count && !has_size(light_bytes + first * kLightBytes)) {
+    first++;
+  }
+  if (first == light_count) {
+    total -= 4 * light_count;  // each light skipped
+    return true;
+  }
+  const uint32_t pass_address = schema::BillboardPass(set).camera_pass().address;
+  const uint8_t* const pass = guest::PlainRange(pass_address, kPassReadBytes);
+  uint8_t* const ring = guest::PlainRange(first_vertex, light_count * kQuadBytes);
+  if (pass == nullptr || ring == nullptr ||
+      Overlap(ring, size_t(light_count) * kQuadBytes, light_bytes,
+              size_t(light_count) * kLightBytes) ||
+      Overlap(ring, size_t(light_count) * kQuadBytes, pass, kPassReadBytes)) [[unlikely]] {
+    return false;
+  }
+
+  // What every light reads of the pass, worked out as the original does for
+  // each (flushing off).
+  const float eye_x = FloatAt(pass, kPassEyeX);
+  const float eye_y = FloatAt(pass, kPassEyeY);
+  const float eye_z = FloatAt(pass, kPassEyeZ);
+  float distance = FloatAt(pass, kPassInitFar);  // the draw distance
+  if (!(distance < k.farthest)) {
+    distance = k.farthest;
+  }
+  distance = distance * distance;
+  const simde__m128 look = Vector(FloatAt(pass, kPassTargetX) - eye_x, k.zero,
+                                  FloatAt(pass, kPassTargetZ) - eye_z, k.one);
+  // The view's columns (x, y, z in lanes 0 to 2): right, up, and forward
+  // times the forward scale.
+  const simde__m128 right = simde_mm_setr_ps(FloatAt(pass, kPassView + 0),
+                                             FloatAt(pass, kPassView + 16),
+                                             FloatAt(pass, kPassView + 32), 0.0f);
+  const simde__m128 up = simde_mm_setr_ps(FloatAt(pass, kPassView + 4),
+                                          FloatAt(pass, kPassView + 20),
+                                          FloatAt(pass, kPassView + 36), 0.0f);
+  const simde__m128 forward = simde_mm_setr_ps(FloatAt(pass, kPassView + 8) * k.forward,
+                                               FloatAt(pass, kPassView + 24) * k.forward,
+                                               FloatAt(pass, kPassView + 40) * k.forward, 0.0f);
+  const simde__m128 sign = simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)));
+  const simde__m128 half = simde_mm_set1_ps(0.5f);
+  const uint32_t one_bits = std::bit_cast<uint32_t>(k.one);
+  const uint32_t zero_bits = std::bit_cast<uint32_t>(k.zero);
+  const simde__m128 one_lanes = simde_mm_castsi128_ps(simde_mm_set1_epi32(int(one_bits)));
+  const simde__m128 one_swapped = simde_mm_castsi128_ps(Swap32(simde_mm_set1_epi32(int(one_bits))));
+  const bool room = !(ring_count + 4 > kRingRoom);  // the same for every light
+  const uint32_t csr = Fpscr::getcsr();
+  const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
+  bool have_look = false;
+  simde__m128 look_unit = simde_mm_setzero_ps();
+  uint8_t* vertex = ring;
+  total -= 4 * first;
+
+  constexpr uint32_t kChunk = 64;
+  for (uint32_t base = first; base < light_count; base += kChunk) {
+    const uint32_t n = light_count - base < kChunk ? light_count - base : kChunk;
+    const uint8_t* const chunk = light_bytes + base * kLightBytes;
+    bool sized[kChunk];
+    float dx[kChunk], dy[kChunk], dz[kChunk];
+    bool any = false;
+    for (uint32_t j = 0; j < n; j++) {
+      const uint8_t* const light = chunk + j * kLightBytes;
+      sized[j] = has_size(light);
+      if (sized[j]) {
+        dx[j] = eye_x - FloatAt(light, kLightX);
+        dy[j] = eye_y - FloatAt(light, kLightY);
+        dz[j] = eye_z - FloatAt(light, kLightZ);
+        any = true;
+      }
+    }
+    // The culling's vector steps, flushing denormals as the translated
+    // code's do (skipped where the ring has no room: every light is then
+    // skipped whatever they give).
+    float distance_squared[kChunk], facing[kChunk];
+    if (any && room) {
+      Fpscr::setcsr(flushing);
+      if (!have_look) {
+        const simde__m128 look_squared = simde_mm_dp_ps(look, look, 0xEF);
+        look_unit = Normalize(look, look_squared, half);
+        have_look = true;
+      }
+      for (uint32_t j = 0; j < n; j++) {
+        if (!sized[j]) {
+          continue;
+        }
+        const simde__m128 offset = Vector(dx[j], dy[j], dz[j], k.one);
+        const simde__m128 to_light = Vector(-dx[j], k.zero, -dz[j], k.offset_w);
+        distance_squared[j] = Word0(simde_mm_dp_ps(offset, offset, 0xEF));
+        const simde__m128 to_light_squared = simde_mm_dp_ps(to_light, to_light, 0xEF);
+        const simde__m128 to_light_unit = Normalize(to_light, to_light_squared, half);
+        facing[j] = Word0(simde_mm_dp_ps(look_unit, to_light_unit, 0xEF));
+      }
+      Fpscr::setcsr(csr);
+    }
+
+    for (uint32_t j = 0; j < n; j++) {
+      if (!room || !sized[j] || distance < distance_squared[j] || facing[j] < k.zero) {
+        total -= 4;
+        continue;
+      }
+      const uint8_t* const light = chunk + j * kLightBytes;
+      // The quad's axes (lane by lane the original's products and sums).
+      const float width = FloatAt(light, kLightWidth) * k.size_scale;
+      const float height = FloatAt(light, kLightHeight) * k.size_scale;
+      const simde__m128 r = simde_mm_mul_ps(right, simde_mm_set1_ps(width));
+      const simde__m128 u = simde_mm_mul_ps(up, simde_mm_set1_ps(height));
+      const uint32_t red = ToInteger(FloatAt(light, kLightRed));
+      const uint32_t green = ToInteger(FloatAt(light, kLightGreen));
+      const uint32_t blue = ToInteger(FloatAt(light, kLightBlue));
+      const uint32_t alpha = ToInteger(FloatAt(light, kLightAlpha));
+      const uint32_t color = (((((alpha << 8) | red) << 8) | green) << 8) | blue;
+      // The position (x, y, z; lane 3 zeroed, replaced by 1.0 below).
+      simde__m128i words;
+      std::memcpy(&words, light + kLightX, 16);
+      const simde__m128 p = simde_mm_blend_ps(simde_mm_castsi128_ps(Swap32(words)),
+                                              simde_mm_setzero_ps(), 0x8);
+      const simde__m128 negative_r = simde_mm_xor_ps(r, sign);
+      const simde__m128 negative_u = simde_mm_xor_ps(u, sign);
+      const simde__m128 plus_r = simde_mm_add_ps(p, r);
+      const simde__m128 minus_r = simde_mm_add_ps(p, negative_r);
+      // Words 3 to 6 (1.0, the color, u, v) in the guest's order.
+      const simde__m128 tail = simde_mm_castsi128_ps(
+          Swap32(simde_mm_setr_epi32(int(one_bits), int(color), int(zero_bits), int(zero_bits))));
+      auto store = [&](simde__m128 position, simde__m128 tail_words) {
+        const simde__m128 head = simde_mm_blend_ps(position, one_lanes, 0x8);
+        simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(vertex),
+                              Swap32(simde_mm_castps_si128(head)));
+        simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(vertex + 12),
+                              simde_mm_castps_si128(tail_words));
+        vertex += kVertexBytes;
+      };
+      // Corners: +right +up (u, v 1, 1), -right +up (0, 1), -right -up
+      // (0, 0), +right -up (1, 0).
+      store(simde_mm_add_ps(simde_mm_add_ps(plus_r, u), forward),
+            simde_mm_blend_ps(tail, one_swapped, 0xC));
+      store(simde_mm_add_ps(simde_mm_add_ps(minus_r, u), forward),
+            simde_mm_blend_ps(tail, one_swapped, 0x8));
+      store(simde_mm_add_ps(simde_mm_add_ps(minus_r, negative_u), forward), tail);
+      store(simde_mm_add_ps(simde_mm_add_ps(plus_r, negative_u), forward),
+            simde_mm_blend_ps(tail, one_swapped, 0x4));
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
@@ -187,111 +376,116 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
         light_count <= UINT32_MAX / kLightBytes
             ? guest::PlainRange(lights, light_count * kLightBytes)
             : nullptr;
-    // The camera pass, read at the first light with a size (as the original
-    // reads it there, again for each light).
-    bool have_pass = false;
-    Words pass{nullptr, 0};
-    // The ring's span for every light's quad, translated at the first quad
-    // (the ring is in the image: one out-of-line translation, not one a
-    // vertex); nullptr where it isn't one plain block (then vertex by
-    // vertex, as before).
-    bool have_ring = false;
-    uint8_t* ring = nullptr;
-    for (uint32_t i = 0; i < light_count; i++) {
-      const Words light{light_bytes ? light_bytes + i * kLightBytes : nullptr,
-                        lights + i * kLightBytes};
-      if (!(light.F(kLightWidth) > zero) && !(light.F(kLightHeight) > zero)) {
-        total -= 4;
-        continue;
-      }
-      if (!have_pass) {
-        const uint32_t address = schema::BillboardPass(set).camera_pass().address;
-        pass = Words{guest::PlainRange(address, kPassReadBytes), address};
-        have_pass = true;
-      }
-      const float dx = pass.F(kPassEyeX) - light.F(kLightX);
-      const float dy = pass.F(kPassEyeY) - light.F(kLightY);
-      const float dz = pass.F(kPassEyeZ) - light.F(kLightZ);
-      float distance = pass.F(kPassInitFar);  // the draw distance
-      if (!(distance < farthest)) {
-        distance = farthest;
-      }
-      distance = distance * distance;
-      const simde__m128 offset = Vector(dx, dy, dz, one);
-      const simde__m128 to_light = Vector(-dx, zero, -dz, offset_w);
-      const simde__m128 look = Vector(pass.F(kPassTargetX) - pass.F(kPassEyeX), zero,
-                                      pass.F(kPassTargetZ) - pass.F(kPassEyeZ), one);
-      Fpscr::setcsr(flushing);
-      const float distance_squared = Word0(simde_mm_dp_ps(offset, offset, 0xEF));
-      const simde__m128 to_light_squared = simde_mm_dp_ps(to_light, to_light, 0xEF);
-      const simde__m128 look_squared = simde_mm_dp_ps(look, look, 0xEF);
-      const simde__m128 look_unit = Normalize(look, look_squared, half);
-      const simde__m128 to_light_unit = Normalize(to_light, to_light_squared, half);
-      const float facing = Word0(simde_mm_dp_ps(look_unit, to_light_unit, 0xEF));
-      Fpscr::setcsr(csr);
-      if (distance < distance_squared || facing < zero || ring_count + 4 > kRingRoom) {
-        total -= 4;
-        continue;
-      }
-
-      // The quad's axes: the view's columns times the light's width, its
-      // height and the forward scale (its columns' x, y and z are the
-      // quad's axes).
-      const float width = light.F(kLightWidth) * size_scale;
-      const float height = light.F(kLightHeight) * size_scale;
-      const float rx = pass.F(kPassView + 0) * width;
-      const float ry = pass.F(kPassView + 16) * width;
-      const float rz = pass.F(kPassView + 32) * width;
-      const float ux = pass.F(kPassView + 4) * height;
-      const float uy = pass.F(kPassView + 20) * height;
-      const float uz = pass.F(kPassView + 36) * height;
-      const float fx = pass.F(kPassView + 8) * forward;
-      const float fy = pass.F(kPassView + 24) * forward;
-      const float fz = pass.F(kPassView + 40) * forward;
-      const uint32_t r = ToInteger(light.F(kLightRed));
-      const uint32_t g = ToInteger(light.F(kLightGreen));
-      const uint32_t b = ToInteger(light.F(kLightBlue));
-      const uint32_t a = ToInteger(light.F(kLightAlpha));
-      const uint32_t color = (((((a << 8) | r) << 8) | g) << 8) | b;
-      const uint32_t one_bits = std::bit_cast<uint32_t>(one);
-      const uint32_t zero_bits = std::bit_cast<uint32_t>(zero);
-
-      // Corners: +right +up, -right +up, -right -up, +right -up, each
-      // position read again as the original does.
-      struct Corner {
-        float sx, sy;  // right's and up's signs
-        bool u, v;     // texture coordinates 1 (else 0)
-      };
-      const Corner corners[4] = {
-          {1, 1, true, true}, {-1, 1, false, true}, {-1, -1, false, false}, {1, -1, true, false}};
-      if (!have_ring) {
-        have_ring = true;
-        constexpr uint32_t kQuadBytes = 4 * kVertexBytes;
-        ring = light_count <= UINT32_MAX / kQuadBytes
-                   ? guest::PlainRange(first_vertex, light_count * kQuadBytes)
-                   : nullptr;
-      }
-      for (const Corner& c : corners) {
-        const float px = light.F(kLightX), py = light.F(kLightY), pz = light.F(kLightZ);
-        const float x = (c.sx > 0 ? px + rx : px - rx);
-        const float y = (c.sx > 0 ? py + ry : py - ry);
-        const float z = (c.sx > 0 ? pz + rz : pz - rz);
-        const uint32_t words[7] = {std::bit_cast<uint32_t>((c.sy > 0 ? x + ux : x - ux) + fx),
-                                   std::bit_cast<uint32_t>((c.sy > 0 ? y + uy : y - uy) + fy),
-                                   std::bit_cast<uint32_t>((c.sy > 0 ? z + uz : z - uz) + fz),
-                                   one_bits, color, c.u ? one_bits : zero_bits,
-                                   c.v ? one_bits : zero_bits};
-        if (ring != nullptr) [[likely]] {
-          uint8_t* p = ring + (vertex - first_vertex);
-          for (const uint32_t word : words) {
-            guest::StoreU32At(p, word);
-            p += 4;
-          }
-        } else {
-          StoreRun(vertex, {words[0], words[1], words[2], words[3], words[4], words[5],
-                            words[6]});
+    if (!BuildFast({one, zero, forward, size_scale, offset_w, farthest}, set, light_bytes,
+                   light_count, first_vertex, ring_count, total)) {
+      // Light by light (the lights, the pass or the ring not plain, or the ring
+      // overlapping what's read).
+      // The camera pass, read at the first light with a size (as the original
+      // reads it there, again for each light).
+      bool have_pass = false;
+      Words pass{nullptr, 0};
+      // The ring's span for every light's quad, translated at the first quad
+      // (the ring is in the image: one out-of-line translation, not one a
+      // vertex); nullptr where it isn't one plain block (then vertex by
+      // vertex, as before).
+      bool have_ring = false;
+      uint8_t* ring = nullptr;
+      for (uint32_t i = 0; i < light_count; i++) {
+        const Words light{light_bytes ? light_bytes + i * kLightBytes : nullptr,
+                          lights + i * kLightBytes};
+        if (!(light.F(kLightWidth) > zero) && !(light.F(kLightHeight) > zero)) {
+          total -= 4;
+          continue;
         }
-        vertex += kVertexBytes;
+        if (!have_pass) {
+          const uint32_t address = schema::BillboardPass(set).camera_pass().address;
+          pass = Words{guest::PlainRange(address, kPassReadBytes), address};
+          have_pass = true;
+        }
+        const float dx = pass.F(kPassEyeX) - light.F(kLightX);
+        const float dy = pass.F(kPassEyeY) - light.F(kLightY);
+        const float dz = pass.F(kPassEyeZ) - light.F(kLightZ);
+        float distance = pass.F(kPassInitFar);  // the draw distance
+        if (!(distance < farthest)) {
+          distance = farthest;
+        }
+        distance = distance * distance;
+        const simde__m128 offset = Vector(dx, dy, dz, one);
+        const simde__m128 to_light = Vector(-dx, zero, -dz, offset_w);
+        const simde__m128 look = Vector(pass.F(kPassTargetX) - pass.F(kPassEyeX), zero,
+                                        pass.F(kPassTargetZ) - pass.F(kPassEyeZ), one);
+        Fpscr::setcsr(flushing);
+        const float distance_squared = Word0(simde_mm_dp_ps(offset, offset, 0xEF));
+        const simde__m128 to_light_squared = simde_mm_dp_ps(to_light, to_light, 0xEF);
+        const simde__m128 look_squared = simde_mm_dp_ps(look, look, 0xEF);
+        const simde__m128 look_unit = Normalize(look, look_squared, half);
+        const simde__m128 to_light_unit = Normalize(to_light, to_light_squared, half);
+        const float facing = Word0(simde_mm_dp_ps(look_unit, to_light_unit, 0xEF));
+        Fpscr::setcsr(csr);
+        if (distance < distance_squared || facing < zero || ring_count + 4 > kRingRoom) {
+          total -= 4;
+          continue;
+        }
+
+        // The quad's axes: the view's columns times the light's width, its
+        // height and the forward scale (its columns' x, y and z are the
+        // quad's axes).
+        const float width = light.F(kLightWidth) * size_scale;
+        const float height = light.F(kLightHeight) * size_scale;
+        const float rx = pass.F(kPassView + 0) * width;
+        const float ry = pass.F(kPassView + 16) * width;
+        const float rz = pass.F(kPassView + 32) * width;
+        const float ux = pass.F(kPassView + 4) * height;
+        const float uy = pass.F(kPassView + 20) * height;
+        const float uz = pass.F(kPassView + 36) * height;
+        const float fx = pass.F(kPassView + 8) * forward;
+        const float fy = pass.F(kPassView + 24) * forward;
+        const float fz = pass.F(kPassView + 40) * forward;
+        const uint32_t r = ToInteger(light.F(kLightRed));
+        const uint32_t g = ToInteger(light.F(kLightGreen));
+        const uint32_t b = ToInteger(light.F(kLightBlue));
+        const uint32_t a = ToInteger(light.F(kLightAlpha));
+        const uint32_t color = (((((a << 8) | r) << 8) | g) << 8) | b;
+        const uint32_t one_bits = std::bit_cast<uint32_t>(one);
+        const uint32_t zero_bits = std::bit_cast<uint32_t>(zero);
+
+        // Corners: +right +up, -right +up, -right -up, +right -up, each
+        // position read again as the original does.
+        struct Corner {
+          float sx, sy;  // right's and up's signs
+          bool u, v;     // texture coordinates 1 (else 0)
+        };
+        const Corner corners[4] = {
+            {1, 1, true, true}, {-1, 1, false, true}, {-1, -1, false, false}, {1, -1, true, false}};
+        if (!have_ring) {
+          have_ring = true;
+          constexpr uint32_t kQuadBytes = 4 * kVertexBytes;
+          ring = light_count <= UINT32_MAX / kQuadBytes
+                     ? guest::PlainRange(first_vertex, light_count * kQuadBytes)
+                     : nullptr;
+        }
+        for (const Corner& c : corners) {
+          const float px = light.F(kLightX), py = light.F(kLightY), pz = light.F(kLightZ);
+          const float x = (c.sx > 0 ? px + rx : px - rx);
+          const float y = (c.sx > 0 ? py + ry : py - ry);
+          const float z = (c.sx > 0 ? pz + rz : pz - rz);
+          const uint32_t words[7] = {std::bit_cast<uint32_t>((c.sy > 0 ? x + ux : x - ux) + fx),
+                                     std::bit_cast<uint32_t>((c.sy > 0 ? y + uy : y - uy) + fy),
+                                     std::bit_cast<uint32_t>((c.sy > 0 ? z + uz : z - uz) + fz),
+                                     one_bits, color, c.u ? one_bits : zero_bits,
+                                     c.v ? one_bits : zero_bits};
+          if (ring != nullptr) [[likely]] {
+            uint8_t* p = ring + (vertex - first_vertex);
+            for (const uint32_t word : words) {
+              guest::StoreU32At(p, word);
+              p += 4;
+            }
+          } else {
+            StoreRun(vertex, {words[0], words[1], words[2], words[3], words[4], words[5],
+                              words[6]});
+          }
+          vertex += kVertexBytes;
+        }
       }
     }
   }

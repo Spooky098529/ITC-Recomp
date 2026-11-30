@@ -30,6 +30,16 @@ namespace matrix_math {
 // Matrix::Multiply (sub_8209BD50): out = a * b, both read first (any
 // alignment), out stored aligned (to its 16-byte boundary, as stvx).
 void Multiply(uint32_t out, uint32_t a, uint32_t b);
+// Multiply's work on bytes and words, for callers that found the matrices
+// themselves (car_draw's block matrices): out = a * b with a and b as
+// guest-order bytes (16 big-endian words each) or as words, the same dot
+// products (flush-to-zero on); all of a and b read before out is written.
+void MultiplyBytes(uint8_t* out, const uint8_t* a, const uint8_t* b);
+void MultiplyWords(uint32_t* out, const uint32_t* a, const uint32_t* b);
+// The guest-order bytes of [address, address + size) when Multiply reads
+// and writes them in place (plain memory, a blob, a scene model's matrix),
+// else nullptr (guest::LoadWords and StoreWords then).
+uint8_t* MatrixBytes(uint32_t address, uint32_t size);
 // Matrix::Copy (sub_820A0AC0): the 16 words, copied five times over as the
 // original does (it only matters when the two overlap).
 void Copy(uint32_t dst, uint32_t src);

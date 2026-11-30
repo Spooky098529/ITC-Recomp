@@ -78,30 +78,23 @@ class Writer {
     }
     return uint32_t(Call(kAllocateSlots, {list_, 1}, lr));
   }
-  // A slot's words +0, +4 (and +8 for three).
-  uint32_t Slot(uint32_t lr, std::initializer_list<uint32_t> words) {
-    uint32_t slot;
-    uint8_t* p;
+  // A slot's words +0, +4 (and +8 for three). Inlined: ~25 a billboard
+  // draw, each a call with its words spilled before; the run's case is a
+  // few stores, the rest out of line.
+  [[gnu::always_inline]] uint32_t Slot(uint32_t lr, std::initializer_list<uint32_t> words) {
     if (!run_.empty()) [[likely]] {
-      slot = run_.Take(&p);  // the run's bytes, translated once
-    } else {
-      slot = Slot(lr);
-      p = nullptr;
-    }
-    // The slot translated once (the command list's memory is plain).
-    if (p != nullptr || (p = guest::PlainRange(slot, uint32_t(4 * words.size())))) [[likely]] {
-      for (const uint32_t w : words) {
-        guest::StoreU32At(p, w);
-        p += 4;
+      uint8_t* p;
+      const uint32_t slot = run_.Take(&p);  // the run's bytes, translated once
+      if (p != nullptr) [[likely]] {
+        for (const uint32_t w : words) {
+          guest::StoreU32At(p, w);
+          p += 4;
+        }
+        return slot;
       }
-      return slot;
+      return StoreSlot(slot, words.begin(), uint32_t(words.size()));
     }
-    uint32_t at = slot;
-    for (const uint32_t w : words) {
-      Store(at, w);
-      at += 4;
-    }
-    return slot;
+    return StoreSlot(Slot(lr), words.begin(), uint32_t(words.size()));
   }
   // The next `count` Slot calls' slots taken at once, where the singles
   // would all have succeeded natively (else they're taken one by one, as
@@ -117,6 +110,22 @@ class Writer {
   uint32_t list() const { return list_; }
 
  private:
+  // A slot's words, the slot translated once (the command list's memory is
+  // plain), else word by word.
+  [[gnu::noinline]] static uint32_t StoreSlot(uint32_t slot, const uint32_t* words,
+                                              uint32_t count) {
+    if (uint8_t* p = guest::PlainRange(slot, 4 * count)) [[likely]] {
+      for (uint32_t i = 0; i < count; i++) {
+        guest::StoreU32At(p + 4 * i, words[i]);
+      }
+      return slot;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+      Store(slot + 4 * i, words[i]);
+    }
+    return slot;
+  }
+
   const car_scene_draw::SceneDrawCalls& calls_;
   uint32_t f_;
   uint32_t list_;

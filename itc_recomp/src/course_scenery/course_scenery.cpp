@@ -1279,6 +1279,17 @@ namespace {
 // nullptr: a set's words read from them without translating each one.
 const uint8_t* TailBytes(uint32_t address, uint32_t* left) {
   if (memory::IsHandle(address)) {
+    // The blob's span from the table guest.h reads inline (BlobPointer is a
+    // call per light group drawn); else BlobPointer as before.
+    if (memory::g_blob_spans) [[likely]] {
+      const memory::BlobSpan& b =
+          memory::g_blob_spans[(address - memory::kHandlesStart) / memory::kHandleGranule];
+      const uint32_t offset = address - b.start;
+      if (b.bytes && offset < b.size) [[likely]] {
+        *left = b.size - offset;
+        return b.bytes + offset;
+      }
+    }
     return memory::BlobPointer(address, left);
   }
   const uint32_t heap = address - memory::kHeapStart;
@@ -1312,7 +1323,42 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
     return Load(address);
   };
   const int32_t count = int32_t(word(set));  // AnimationSet::count
-  for (int32_t i = 0; i < count; i++) {
+  int32_t i = 0;
+  if (bytes && left >= 4) [[likely]] {
+    // The same words read straight from the set's bytes while each lies in
+    // them (no null check or 64-bit sum a word); from the first that
+    // doesn't, the loop below takes over at that animation (the words read
+    // here are plain bytes, read again there with nothing done).
+    const uint32_t last = left - 4;  // the last offset a word can start at
+    auto at = [&](uint32_t offset) {
+      uint32_t v;
+      std::memcpy(&v, bytes + offset, 4);
+      return __builtin_bswap32(v);
+    };
+    const uint32_t table = uint32_t(count + 1) * 4;
+    for (; i < count; i++) {
+      const uint32_t entry = 4 * uint32_t(i) + 4;
+      if (entry > last) {
+        break;
+      }
+      const uint32_t animation = table + at(entry);  // from set
+      if (animation > last) {
+        break;
+      }
+      const int32_t frames = int32_t(at(animation));
+      if (frames <= 0) {
+        break;  // the slot at 0: the loop below reads it as before
+      }
+      const uint32_t texture_at = uint32_t(frames + 4) * 4 + animation + 4;
+      if (texture_at > last) {
+        break;
+      }
+      if (at(texture_at) == texture) {
+        return uint64_t(i);
+      }
+    }
+  }
+  for (; i < count; i++) {
     // AnimationSet::first_offset of the set's +4i, Animation::frame_count.
     const uint32_t animation = uint32_t(count + 1) * 4 + set + word(set + 4 * uint32_t(i) + 4);
     const int32_t frames = int32_t(word(animation));

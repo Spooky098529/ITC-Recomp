@@ -285,21 +285,51 @@ bool SameMatrix(const Matrix4& a, const Matrix4& b) {
   return _mm_movemask_ps(eq) == 0xF;
 }
 
+// memcmp(a, b, 64) == 0, inline: the same bits (unlike SameMatrix, -0 != 0 and
+// equal NaNs match). CameraIds' cache compared ~6,000 matrices a frame through
+// libc's memcmp.
+inline bool SameBits(const Matrix4& a, const Matrix4& b) {
+  auto row = [&](int i) {
+    return _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(&a[i])),
+                           _mm_loadu_si128(reinterpret_cast<const __m128i*>(&b[i])));
+  };
+  __m128i eq = _mm_and_si128(_mm_and_si128(row(0), row(4)), _mm_and_si128(row(8), row(12)));
+  return _mm_movemask_epi8(eq) == 0xFFFF;
+}
+
 bool IsFinite(const Matrix4& m) {
   return std::all_of(m.begin(), m.end(), [](float v) { return std::isfinite(v); });
 }
 
 // The three words translated once (guest::LoadWords and StoreWords: the same
 // values, in order, as word by word).
+// Plain memory (the camera passes' look-at vectors are in the image) through
+// guest::PlainRange inline; the compiler had kept guest::LoadWords and
+// StoreWords out of line here (the billboards' camera swap, a dozen calls a
+// set).
 Vec3 LoadVec3(uint32_t address) {
   uint32_t w[3];
-  guest::LoadWords(address, 3, w);
+  if (const uint8_t* p = guest::PlainRange(address, 12)) [[likely]] {
+    for (int i = 0; i < 3; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      w[i] = __builtin_bswap32(v);
+    }
+  } else {
+    guest::LoadWords(address, 3, w);
+  }
   return {std::bit_cast<float>(w[0]), std::bit_cast<float>(w[1]), std::bit_cast<float>(w[2])};
 }
 
 void StoreVec3(uint32_t address, const Vec3& v) {
   const uint32_t w[3] = {std::bit_cast<uint32_t>(v[0]), std::bit_cast<uint32_t>(v[1]),
                          std::bit_cast<uint32_t>(v[2])};
+  if (uint8_t* p = guest::PlainRange(address, 12)) [[likely]] {
+    for (int i = 0; i < 3; i++) {
+      guest::StoreU32At(p + 4 * i, w[i]);
+    }
+    return;
+  }
   guest::StoreWords(address, 3, w);
 }
 
@@ -421,7 +451,10 @@ class FlatMap {
   using iterator = value_type*;
   using const_iterator = const value_type*;
 
-  V& operator[](const K& key) {
+  V& operator[](const K& key) { return entries_[IndexOf(key)].second; }
+  // The entry's place in iteration order, added if missing (places stay until
+  // clear: no erase).
+  size_t IndexOf(const K& key) {
     if (2 * (entries_.size() + 1) > index_.size()) {
       Grow();
     }
@@ -431,7 +464,7 @@ class FlatMap {
       entries_.push_back({key, V{}});
       slots_.push_back(uint32_t(slot));
     }
-    return entries_[size_t(index_[slot])].second;
+    return size_t(index_[slot]);
   }
   iterator find(const K& key) {
     if (index_.empty()) {
@@ -507,6 +540,20 @@ class ProductTable {
     }
     slot = {address, uint32_t(products_.size())};
     products_.push_back(std::move(product));
+  }
+
+  // Whether `count` products in all fit without a Reserve (at most half full).
+  bool Fits(size_t count) const { return !slots_.empty() && slots_.size() >= 2 * count; }
+
+  // A copy of `other` (made with Fits(count)), ready for `count` products in
+  // all: the same lookups as Reserve(count) and other's Sets, in two copies
+  // rather than a probe each.
+  void CopyFrom(const ProductTable& other, size_t count) {
+    slots_ = other.slots_;
+    shift_ = other.shift_;
+    products_.clear();
+    products_.reserve(count);
+    products_.insert(products_.end(), other.products_.begin(), other.products_.end());
   }
 
   const ReplayedProduct* Find(uint32_t address) const {
@@ -881,13 +928,12 @@ class CameraIds {
   }
   uint64_t Cached(const Matrix4& view_projection, Signature& signature) {
     // Two in five calls are for the previous call's matrix.
-    if (last_ && std::memcmp(last_->matrix.data(), view_projection.data(), sizeof(Matrix4)) == 0) {
+    if (last_ && SameBits(last_->matrix, view_projection)) {
       signature = last_->signature;
       return last_->id;
     }
     CacheEntry& entry = cache_[HashOf(view_projection) >> (64 - kCacheBits)];
-    if (!entry.valid ||
-        std::memcmp(entry.matrix.data(), view_projection.data(), sizeof(Matrix4)) != 0) {
+    if (!entry.valid || !SameBits(entry.matrix, view_projection)) {
       entry.matrix = view_projection;
       entry.id = Compute(view_projection, entry.signature);
       entry.valid = true;
@@ -1004,6 +1050,13 @@ class CameraIds {
   CacheEntry* last_ = nullptr;
 };
 
+// A CameraIds answer already had for a matrix (OnMultiply, OnCopy -> Note).
+struct KnownCameraId {
+  bool valid = false;
+  uint64_t id = 0;
+  CameraIds::Signature signature{};
+};
+
 }  // namespace
 
 // Diagnostics (--log_slot_callers): which code allocated each command slot.
@@ -1070,7 +1123,6 @@ class DrawState {
     if (std::this_thread::get_id() != main_thread_) {
       return;
     }
-    bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
     bool recorder = caller == kRecorderMultiplyReturn;
     // The camera first: most multiplies aren't by one, and their world
     // matrix needn't be read (nothing between writes either operand).
@@ -1078,10 +1130,18 @@ class DrawState {
     inputs.view_projection = LoadMatrix(b);
     // Any multiply by a camera: the recorder's, one by a camera pass, or one
     // by a perspective view-projection wherever it's kept (the light
-    // billboards' recorder, sub_8209C1A0, builds one on its stack).
-    if (!recorder && PassOfViewProjection(b) < 0 && camera_ids_.Of(inputs.view_projection) == 0) {
-      return;
+    // billboards' recorder, sub_8209C1A0, builds one on its stack). The
+    // number found here is Note's too (the same matrix: Of again gave the
+    // same, from its cache's last entry).
+    KnownCameraId known;
+    if (!recorder && PassOfViewProjection(b) < 0) {
+      known.id = camera_ids_.Of(inputs.view_projection, &known.signature);
+      known.valid = true;
+      if (known.id == 0) {
+        return;
+      }
     }
+    bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
     inputs.world = LoadMatrix(a);
     inputs.caller = caller;
     if (recorder) {
@@ -1090,7 +1150,7 @@ class DrawState {
     // Only the recorder's multiply is a live pose's own product (its draw also
     // multiplies other matrices by the camera).
     noting_live_ = recorder && g_live_pose;
-    Note(out, a, b, inputs, render_only);
+    Note(out, a, b, inputs, render_only, known);
     noting_live_ = false;
   }
 
@@ -1104,13 +1164,19 @@ class DrawState {
     // Read from the copy: `src` can be the address it's noted under rather
     // than where it came from (--motion_blur_by_tick).
     Matrix4 value = LoadMatrix(dst);
-    if (PassOfViewProjection(src) >= 0 || camera_ids_.Of(value) != 0) {
+    KnownCameraId known;
+    const bool pass = PassOfViewProjection(src) >= 0;
+    if (!pass) {
+      known.id = camera_ids_.Of(value, &known.signature);
+      known.valid = true;
+    }
+    if (pass || known.id != 0) {
       // A copy of a camera (a camera pass's, or a perspective one built on
       // the stack, like the headlight projector's).
       Matrix4 identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
       ProductInputs inputs{identity, value};
       inputs.caller = caller;
-      Note(dst, 0, src, inputs, render_only);
+      Note(dst, 0, src, inputs, render_only, known);
       counts_.copies++;
       return;
     }
@@ -1141,8 +1207,10 @@ class DrawState {
 
   // A product out = world * camera, by the operands' addresses (world 0 for
   // an identity) and their values.
+  // `known`: CameraIds' number for inputs.view_projection if the caller
+  // already asked (no need to ask again: the same answer, nothing changed).
   void Note(uint32_t out, uint32_t world, uint32_t camera,
-            const ProductInputs& inputs, bool render_only) {
+            const ProductInputs& inputs, bool render_only, const KnownCameraId& known) {
 
     // The race overlays read the camera passes as game logic left them (put
     // back for their recording on render-only passes), so the address alone
@@ -1151,7 +1219,12 @@ class DrawState {
     uint64_t signature = 0;
     if (handler_ != kRaceOverlaysHandler) {
       CameraIds::Signature projection;
-      signature = camera_ids_.Of(inputs.view_projection, &projection);
+      if (known.valid) {
+        signature = known.id;
+        projection = known.signature;
+      } else {
+        signature = camera_ids_.Of(inputs.view_projection, &projection);
+      }
       if (signature != 0 && ITC_FLAG(sticky_camera_ids)) {
         signature = StickyCameraId(camera, signature, projection);
       }
@@ -1352,28 +1425,55 @@ class DrawState {
   // Different cameras sharing a stack copy (main view, mirror, reflection)
   // differ by far more, so they still get their own numbers.
   uint64_t StickyCameraId(uint32_t address, uint64_t id, const CameraIds::Signature& projection) {
-    StickyIds& slots = sticky_ids_[(uint64_t(address) << 32) | handler_];
+    // Runs of products by one camera address (the recorder's objects) look
+    // up the same entry: kept by its place (sticky_ids_ is never erased or
+    // cleared, so places stay).
+    const uint64_t sticky_key = (uint64_t(address) << 32) | handler_;
+    if (sticky_last_entry_ < 0 || sticky_last_key_ != sticky_key) {
+      sticky_last_entry_ = int32_t(sticky_ids_.IndexOf(sticky_key));
+      sticky_last_key_ = sticky_key;
+    }
+    StickyIds& slots = sticky_ids_.begin()[sticky_last_entry_].second;
     sticky_uses_++;
+    // The slot used last: after each call, no other slot is close to its
+    // projection (closer ones were dropped, or none was close when it was
+    // given), and it has the latest use. So when its projection is this one,
+    // bit for bit, and close, it is the match below and nothing is dropped.
+    if (slots.recent >= 0) {
+      StickyIds::Slot& last = slots.slots[size_t(slots.recent)];
+      if (last.id != 0 &&
+          std::memcmp(last.projection.data(), projection.data(), sizeof(projection)) == 0 &&
+          CameraIds::IsClose(last.projection, projection)) {
+        last.last_use = sticky_uses_;
+        camera_copies_.kept += last.id != id;
+        return last.id;
+      }
+    }
     // The most recently used number whose projection is close. Preferring
     // `id` instead flipped with it: two slots had come to follow the same
     // drifting camera (13 and 570), and the one used changed with the
     // global number. The other close slots follow the same camera, so
     // they're dropped.
     StickyIds::Slot* match = nullptr;
-    for (StickyIds::Slot& slot : slots.slots) {
-      if (slot.id != 0 && CameraIds::IsClose(slot.projection, projection) &&
-          (!match || slot.last_use > match->last_use)) {
-        match = &slot;
+    uint32_t close = 0;  // which slots are close (IsClose once each)
+    for (size_t i = 0; i < slots.slots.size(); i++) {
+      StickyIds::Slot& slot = slots.slots[i];
+      if (slot.id != 0 && CameraIds::IsClose(slot.projection, projection)) {
+        close |= 1u << i;
+        if (!match || slot.last_use > match->last_use) {
+          match = &slot;
+        }
       }
     }
     if (match) {
-      for (StickyIds::Slot& slot : slots.slots) {
-        if (&slot != match && slot.id != 0 && CameraIds::IsClose(slot.projection, projection)) {
-          slot = {};
+      for (size_t i = 0; i < slots.slots.size(); i++) {
+        if ((close >> i & 1) && &slots.slots[i] != match) {
+          slots.slots[i] = {};
         }
       }
       match->projection = projection;
       match->last_use = sticky_uses_;
+      slots.recent = int8_t(match - slots.slots.data());
       camera_copies_.kept += match->id != id;
       return match->id;
     }
@@ -1385,6 +1485,7 @@ class DrawState {
     }
     camera_copies_.evicted += oldest->id != 0;
     *oldest = {id, projection, sticky_uses_};
+    slots.recent = int8_t(oldest - slots.slots.data());
     return id;
   }
   struct StickyIds {
@@ -1398,11 +1499,14 @@ class DrawState {
     // more cameras than that in a tick pushed the projector's out, and it
     // flipped again.
     std::array<Slot, 16> slots;
+    int8_t recent = -1;  // the slot matched or given last, or -1
   };
   struct U64Hash {
     size_t operator()(uint64_t v) const { return size_t(v * 0x9E3779B97F4A7C15ull >> 16); }
   };
   FlatMap<uint64_t, StickyIds, U64Hash> sticky_ids_;  // by camera address and handler
+  uint64_t sticky_last_key_ = 0;     // the key looked up last,
+  int32_t sticky_last_entry_ = -1;  // and its place in sticky_ids_
   uint64_t sticky_uses_ = 0;
 
   // Diagnostics (--log_camera_copies): copies of cameras (world 0) this tick
@@ -1704,7 +1808,7 @@ class DrawState {
     frame->amount = ITC_FLAG(interpolate_draw_state) ? amount_ : 1.0f;
     frame->tick = ticks_;
     frame->plans = plans_;
-    frame->products.Reserve(tick_outputs_.size() + pass_outputs_.size());
+    const size_t product_count = tick_outputs_.size() + pass_outputs_.size();
     frame->own_products.clear();
     if (by_tick_) {
       // The tick's products are worked out once a tick (PlanTick), and the
@@ -1718,10 +1822,20 @@ class DrawState {
           }
         }
         tick_published_stale_ = false;
+        tick_table_stale_ = true;
       }
-      for (const auto& [out, product] : tick_published_) {
-        frame->products.Set(out, product);
+      // Those in a table of their own, copied into each frame's (Set for each
+      // of ~1,500 products every frame had been most of publishing). Sized
+      // for a render-only pass's outputs too (about the logic pass's count),
+      // so the tick's later frames fit.
+      if (tick_table_stale_ || !tick_table_.Fits(product_count)) {
+        tick_table_.Reserve(std::max(product_count, 2 * tick_outputs_.size() + pass_outputs_.size()));
+        for (const auto& [out, product] : tick_published_) {
+          tick_table_.Set(out, product);
+        }
+        tick_table_stale_ = false;
       }
+      frame->products.CopyFrom(tick_table_, product_count);
       // Live poses get their own copy of the tick's product, with this
       // frame's world matrix (own_products isn't otherwise used here, and is
       // reserved so the pointers stay put). The logic pass's are for its own
@@ -1754,6 +1868,7 @@ class DrawState {
         }
       }
     } else {
+      frame->products.Reserve(product_count);
       frame->own_products.reserve(tick_outputs_.size() + pass_outputs_.size());
       for (const auto* outputs : {&tick_outputs_, &pass_outputs_}) {
         for (const auto& [out, output] : *outputs) {
@@ -1958,6 +2073,9 @@ class DrawState {
   // they or the tick change.
   std::vector<std::pair<uint32_t, ReplayedProduct>> tick_published_;
   bool tick_published_stale_ = true;
+  // tick_published_ as a frame's table starts (PublishReplayFrame).
+  ProductTable tick_table_;
+  bool tick_table_stale_ = true;
   std::vector<std::shared_ptr<ReplayFrame>> spare_frames_;
 
   // Once a tick, after MatchTick: plans the blend of each paired product.
