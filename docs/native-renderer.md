@@ -3300,8 +3300,9 @@ and float bits):
 Uncapped fps against the build before both: 523 -> 537 (+2.8%, three
 alternating 22 s runs each).
 
-Release (`sub_822A67B0`, ~4%) stays. In a race it isn't command 20's
-(ReleaseResources and DeferRelease never run there): every call is
+Release (`sub_822A67B0`, ~4%) stays. In an attract race it isn't command
+20's (ReleaseResources; neither 20 nor 22 ran there, by
+`--log_replay_commands`): every call is
 SetVertexShader releasing the shader it replaces (~500 a frame, half of
 command 8's items; the other half bind the shader already bound and skip
 the pair). Its cost is the `lock cmpxchg` on the old shader's count, while
