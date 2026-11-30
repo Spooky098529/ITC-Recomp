@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace refcount {
 
@@ -11,6 +12,14 @@ namespace refcount {
 // 0x40000000 also AddRefs its parent (+24). The vertex shader
 // SetVertexShader is binding is left as it is (its count returned).
 uint32_t AddRef(uint32_t object);
+
+// sub_822A67B0 Resource::Release's common path, as its entry runs it: the
+// count at +4 less 1 when that leaves it above 0 (the new count returned),
+// or the count as it is for the rebind skip's object. nullopt (nothing
+// written) where the count is 1, the entry's path to 0 (the parent's
+// Release, the destroy: guest calls) being the caller's to run, or with
+// --refcount_global_lock (the library's own function).
+std::optional<uint32_t> TryRelease(uint32_t object);
 
 // The rebind skip's object for the recompiled SetVertexShader (its fallback
 // adapter, src/hooks/device_shaders.cpp): AddRef's and Release's overrides
