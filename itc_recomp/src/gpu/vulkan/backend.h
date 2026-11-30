@@ -241,6 +241,13 @@ class Backend final : public gpu::Backend {
   // The upload commands are open (from the first upload, maybe before the
   // first frame, to the frame's end), and hold buffer uploads.
   bool uploading_ = false, uploaded_buffers_ = false;
+  // UploadBuffer's copies not yet recorded: consecutive ones between the
+  // same two buffers go into one vkCmdCopyBuffer (~70 a frame otherwise, at
+  // ~900 cycles each in the driver); recorded before anything else goes
+  // into the uploads (FlushBufferCopies).
+  VkBuffer copy_source_ = VK_NULL_HANDLE, copy_destination_ = VK_NULL_HANDLE;
+  std::vector<VkBufferCopy> buffer_copies_;
+  void FlushBufferCopies();
   std::unordered_map<std::string, VkDescriptorSetLayout> texture_layouts_;
   // A view or image destroyed: no frame's texture sets reused after (a new
   // view may get the destroyed one's handle, the sets' key).
@@ -251,6 +258,10 @@ class Backend final : public gpu::Backend {
   VkDescriptorSetLayout empty_layout_ = VK_NULL_HANDLE, constants_layout_ = VK_NULL_HANDLE;
   VkDescriptorSet empty_set_ = VK_NULL_HANDLE;
   std::unordered_map<Buffer*, VkDescriptorSet> constants_sets_;
+  // The last lookup in constants_sets_ (BindResources, ~1,000 a frame, nearly
+  // always the same buffer); forgotten when the map is written.
+  Buffer* last_constants_buffer_ = nullptr;
+  VkDescriptorSet last_constants_set_ = VK_NULL_HANDLE;
   struct DescHash {
     size_t operator()(const PipelineDesc& desc) const;
   };

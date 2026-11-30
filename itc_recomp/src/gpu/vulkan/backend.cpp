@@ -593,6 +593,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   }
   // The uploads first, then the frame.
   if (uploading_) {
+    FlushBufferCopies();
     if (uploaded_buffers_) {
       // The buffers' ranges are read by the frame's vertex input and shaders.
       VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -956,10 +957,20 @@ VkCommandBuffer Backend::Uploads() {
   return commands;
 }
 
+void Backend::FlushBufferCopies() {
+  if (buffer_copies_.empty()) {
+    return;
+  }
+  vk::vkCmdCopyBuffer(frames_[frame_index_].uploads, copy_source_, copy_destination_,
+                      uint32_t(buffer_copies_.size()), buffer_copies_.data());
+  buffer_copies_.clear();
+}
+
 void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                           uint32_t count) {
   ImageObject& o = Object(image);
   VkCommandBuffer commands = Uploads();
+  FlushBufferCopies();
   // From what earlier frames' shaders read (or nothing, never uploaded).
   const bool fresh = o.layout == VK_IMAGE_LAYOUT_UNDEFINED;
   VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -1011,8 +1022,15 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
                              nullptr);
     uploaded_buffers_ = true;
   }
-  VkBufferCopy copy{region.source_offset, region.dest_offset, region.size};
-  vk::vkCmdCopyBuffer(commands, Handle(staging), Handle(buffer), 1, &copy);
+  // Joined to the copies before it between the same buffers (recorded as
+  // one command; separate commands weren't ordered among themselves either).
+  if (Handle(staging) != copy_source_ || Handle(buffer) != copy_destination_) {
+    FlushBufferCopies();
+    copy_source_ = Handle(staging);
+    copy_destination_ = Handle(buffer);
+  }
+  buffer_copies_.push_back({region.source_offset, region.dest_offset, region.size});
+  (void)commands;
 }
 
 Shader* Backend::CreateShader(const ShaderDesc& desc) {
@@ -1352,13 +1370,18 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
   }
   vk::vkUpdateDescriptorSets(device_, 4, writes, 0, nullptr);
   constants_sets_[buffer] = set;
+  last_constants_buffer_ = nullptr;
   return true;
 }
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                             Buffer* constants, const uint32_t offsets[4]) {
   // Without textures: the empty set (an empty layout's, compatible).
-  VkDescriptorSet sets[4] = {empty_set_, constants_sets_[constants],
+  if (constants != last_constants_buffer_ || !last_constants_buffer_) {
+    last_constants_set_ = constants_sets_[constants];
+    last_constants_buffer_ = constants;
+  }
+  VkDescriptorSet sets[4] = {empty_set_, last_constants_set_,
                              vertex ? Handle(vertex) : empty_set_,
                              pixel ? Handle(pixel) : empty_set_};
   vk::vkCmdBindDescriptorSets(commands(), VK_PIPELINE_BIND_POINT_GRAPHICS,
