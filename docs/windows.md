@@ -262,6 +262,33 @@ Left: the main thread's host-object traffic is still ~20% of it there (object
 copies, `CopyWithHandles`, as well as single fields); the render thread's own
 costs; the C runtime's software math (`_dunscale`, `_dxp_addh`).
 
+### Round three: the main thread (2026-11-30, `speedup-3`)
+
+The Athlon II's main thread was at ~95% of a core in a race, with or without
+interpolation (with it, there's no room for in-between frames at all: each
+re-runs the game's Draw step and its replay; for that PC interpolation stays
+off). Profiled under Wine (`profile_compat.sh`), three costs, cut in every
+build:
+
+- **Interpolation's product pairing ran with interpolation off** (~15% of the
+  main thread): every matrix noted, matched to the last tick's, the blends
+  planned and published, and nothing read them (the blend amount is 1, the
+  replay substitutes nothing). Now skipped when `interpolate_draw_state` is
+  off. Frame dumps without interpolation are pixel-identical to before.
+- **The race overlays' repeated resets** (a trail's ~500 points of 128 bytes
+  every tick, the sparks): the stores' bytes written once into a pattern,
+  each element's written runs copied from it, instead of a switch per store
+  per element (checked against the old stores: 172,000 resets, none
+  differed).
+- **`base::Fma` read MXCSR on every call** (the C runtime's `sin` and `atan`
+  ports are full of fused multiply-adds, emulated on a CPU without FMA): the
+  rounding mode now comes from a per-thread flag `FloatMode::setcsr` keeps
+  (checked against MXCSR on 100 million calls).
+
+`itc-compat.exe` under Wine (30 fps attract race, D3D11 on the Windows 7
+path, no interpolation): the main thread ~16 -> ~11.5 M cycles a tick (-28%,
+two alternating runs each); the render and XAudio threads unchanged.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
