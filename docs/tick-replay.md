@@ -130,3 +130,63 @@ If most frames match exactly and the differences are a known handful
 the render thread's half can be built behind a flag, with a check that
 replays the game's list beside it and compares what each draw comes to.
 If the sequences diverge often, this lead stops there.
+
+## Measured (2026-11-30, `speedup-2`): `--log_tick_repeats`
+
+The diagnostic above, as built: `--log_tick_repeats` (`src/native/passes.cpp`,
+`TickRepeats`, off by default) hashes each draw in `Passes::State::Draw`,
+just before its Vulkan calls, in parts: the draw itself (shaders, pipeline,
+targets, primitive type and counts, index buffer, declaration), the render
+states, the textures' and streams' fetch words and buffers, and each of the
+four constant blocks as placed (system, vertex floats, pixel floats,
+bool/loop). Each render-only frame is compared with the last logic frame
+(the tick's first; `Renderer_ReplayingLogicList`), draw by draw in order, and
+the counts are logged every 5 s. The hashing slows the game (~150 fps: about
+4 render-only frames a tick instead of ~16); what it compares doesn't
+depend on that.
+
+In attract races (60 s and 40 s, six and four 5 s windows; the ranges are
+over the windows):
+
+- **What is drawn repeats.** 92-100% of render-only frames have the tick's
+  draw count. 94-97% of draws match the tick's draw at the same place in
+  their shaders, pipeline, targets, states, textures and buffers. The draw
+  part alone matches in 98.6-100%, the states in 99.7-100%.
+- **The differences are the inline draws.** Of the draws that differ only
+  in their textures or streams, over 99% are inline draws (their vertices
+  uploaded fresh each frame), most of them the textured sprite shader
+  (`ps_9567C79307ACC6F5`, `sprite.frag`): the sprites and billboards, whose
+  vertices the game makes on each pass from the blended camera. Only 32-40%
+  of render-only frames match the tick in every draw (constants aside),
+  because of these and the few frames whose draw count differs.
+- **The constants don't repeat.** Of the draws that match otherwise, the
+  vertex float constants are the tick's in only 1-3% (interpolation blends
+  the cameras and world matrices there), the pixel floats in 64-72%, the
+  system and bool/loop blocks in 100%. Only 1-2% of draws are the same in
+  everything.
+
+What this means for the idea (an estimate, not measured):
+
+- The kept list would hold nearly every draw's structure, but nearly every
+  draw still needs fresh vertex constants, a third of them fresh pixel
+  constants, and the sprites fresh vertices. Those come today from the
+  game's Draw step re-run on the main thread with interpolation blending
+  the uploads; without that step, interpolation would have to blend each
+  kept draw's constants itself (from the two ticks' values it already
+  pairs), and the sprites' vertex generation would have to keep running.
+- On the render thread, what would go is the replay (~10%) and most of
+  `Passes::State::Draw`'s working out (shader lookups, texture sets,
+  pipelines, targets, the caches' compares: together roughly another 20%).
+  What would stay: the blending and constant writes (~7%+) and the Vulkan
+  calls (~15%), since each draw's constants move and its descriptor sets
+  are bound again. So roughly a quarter to a third of the render thread
+  on in-between frames, not the "large factor" hoped for above.
+- A larger version would also keep the tick's Vulkan command buffer and
+  re-submit it on in-between frames, with each draw's constants read by
+  its draw index from a per-frame buffer, so only the blended constants
+  (and the sprites' vertices) are written. That would remove the driver's
+  per-draw work too, but changes how constants reach the shaders.
+
+Either way it's a large change to how interpolation feeds the renderer,
+with the sprites and the frames whose draws differ as exceptions to
+handle.
