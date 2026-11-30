@@ -861,8 +861,10 @@ game through a virtual pad (`pad_record.py`, `scripted_run.sh`), for test
 runs past the title screen, and (since 2026-11-22) by tick with a state
 digest (`tick_replay.sh`: the same game tick for tick, compared with a
 baseline).
-`docs/tick-replay.md` is a lead (not started): translating draws once a
-tick and replaying our own list on in-between frames.
+`docs/tick-replay.md` is a lead (not started): working draws out once a
+tick (the game's Draw step, our replay and `Passes::State::Draw`, which
+still run on every frame after the PC renderer) and replaying our own list
+on in-between frames.
 `docs/pause-menu-fix.md` is the pause menu's too-fast input repeat: fixed
 (the action mappers updated once a tick, `--input_mappers_by_tick`), and a
 native Input::Update for later. Its last section, "The sub-menus' arrow",
@@ -1248,6 +1250,6 @@ Not done yet:
   frame (`--cache_billboard_cameras`), guest matrices loaded and stored four
   words at a time: -22.0% main thread cycles a frame, render thread
   unchanged ("DrawState::Note and AfterDraw" in `docs/native-renderer.md`;
-  next leads there: the game's `sub_821298C0` and `sub_8209C6E0`). A larger lead, translating
-  draws once a tick: `docs/tick-replay.md`. Still to decide: the old
+  next leads there: the game's `sub_821298C0` and `sub_8209C6E0`). A larger lead, working
+  draws out once a tick: `docs/tick-replay.md`. Still to decide: the old
   per-draw path's future, and a Steam Deck test.
