@@ -10,8 +10,12 @@
 #include "memory/host_copy.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <mutex>
+#include <vector>
 
 namespace models {
 
@@ -64,22 +68,46 @@ inline void ClassWords(const memory::Layout& layout, uint32_t inside, uint32_t s
   }
 }
 
-// The classes for a window, remembered a few to a thread (a handful of
-// owners' layouts hold the providers and XPRs drawn); nullptr when the
-// window is too big to class.
+// A window's classes, made once and kept for the process (never changed or
+// freed once made: a handful of owners' layouts hold the providers and XPRs
+// drawn), under a lock.
+[[gnu::noinline]] inline const Modes* MakeModes(const memory::Layout* layout, uint32_t inside,
+                                                uint32_t size) {
+  static std::mutex mutex;
+  static std::vector<std::unique_ptr<Modes>> made;
+  std::lock_guard lock(mutex);
+  for (const std::unique_ptr<Modes>& m : made) {
+    if (m->layout == layout && m->inside == inside && m->size == size) {
+      return m.get();
+    }
+  }
+  auto m = std::make_unique<Modes>();
+  m->layout = layout;
+  m->inside = inside;
+  m->size = size;
+  ClassWords(*layout, inside, size, m->mode);
+  made.push_back(std::move(m));
+  return made.back().get();
+}
+
+// The classes for a window (the same for every thread: they come from the
+// layout alone), found through a table the threads share by the window
+// (as memory's TableFor: a thread_local cache cost several dependent loads
+// a call on Windows); nullptr when the window is too big to class.
 inline const uint8_t* ModesFor(const memory::Layout* layout, uint32_t inside, uint32_t size) {
   if (size > kMaxWords * 4 || size % 4 != 0) {
     return nullptr;
   }
-  thread_local Modes cache[8];
-  Modes& m = cache[((reinterpret_cast<uintptr_t>(layout) >> 4) ^ inside) & 7];
-  if (m.layout != layout || m.inside != inside || m.size != size) {
-    m.layout = layout;
-    m.inside = inside;
-    m.size = size;
-    ClassWords(*layout, inside, size, m.mode);
+  constexpr uint32_t kSlots = 64;
+  static std::atomic<const Modes*> slots[kSlots];
+  std::atomic<const Modes*>& slot =
+      slots[((reinterpret_cast<uintptr_t>(layout) >> 4) ^ inside ^ (size << 3)) & (kSlots - 1)];
+  const Modes* m = slot.load(std::memory_order_acquire);
+  if (!m || m->layout != layout || m->inside != inside || m->size != size) [[unlikely]] {
+    m = MakeModes(layout, inside, size);
+    slot.store(m, std::memory_order_release);
   }
-  return m.mode;
+  return m->mode;
 }
 
 }  // namespace object_words_detail
@@ -136,9 +164,9 @@ class ObjectWords {
     owner_ = static_cast<const uint8_t*>(info.object) + (info.offset - inside);
     layout_ = info.layout;
     inside_ = inside;
-    // Copied: a later ObjectWords on this thread may reuse the cache's entry.
+    // Kept by pointer: the classes are never changed or freed once made.
     if (const uint8_t* modes = object_words_detail::ModesFor(layout_, inside, size)) {
-      std::memcpy(modes_, modes, sizeof(modes_));
+      modes_ = modes;
       classed_ = size;
     }
   }
@@ -157,7 +185,7 @@ class ObjectWords {
   const memory::Layout* layout_ = nullptr;
   uint32_t inside_ = 0;
   uint32_t classed_ = 0;  // the bytes `modes_` classes (0: none)
-  uint8_t modes_[object_words_detail::kMaxWords] = {};
+  const uint8_t* modes_ = nullptr;  // the classes of `classed_` bytes
 };
 
 }  // namespace models

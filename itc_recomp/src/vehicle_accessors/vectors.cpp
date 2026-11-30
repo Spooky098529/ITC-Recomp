@@ -370,7 +370,7 @@ void Vec3Add(uint32_t out, uint32_t a, uint32_t b) {
 }
 
 void Vec3Sub(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294068 Vec3::Sub");
+  RunningVec3Sub();
   AddOrSub(out, a, b, true);
 }
 
@@ -385,7 +385,7 @@ void Vec4ScaleTo(uint32_t out, uint32_t v, double s) {
 }
 
 void Vec4Copy(uint32_t out, uint32_t v) {
-  ITC_NATIVE_RUNNING("sub_822940E0 Vec4::Copy");
+  RunningVec4Copy();
   // A vector in a host object read (or written) with one lookup
   // (guest::LoadWords, StoreWords): the same bits, when the two vectors are
   // the same or don't overlap (word by word otherwise, as the original).
@@ -448,7 +448,7 @@ void Vec3CrossW1(uint32_t out, uint32_t a, uint32_t b) {
 }
 
 float Vec3Dot(uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294170 Vec3::Dot");
+  RunningVec3Dot();
   simde__m128 va = VectorAt(a);
   // Vec3::Length's Dot(v, v): the same vector read once.
   simde__m128 vb = b == a ? va : VectorAt(b);
@@ -514,7 +514,7 @@ float Vec3Direction(uint32_t out, uint32_t a, uint32_t b) {
 }
 
 float Vec3Length(uint32_t v) {
-  ITC_NATIVE_RUNNING("sub_82294270 Vec3::Length");
+  RunningVec3Length();
   return Sqrtf(double(Vec3Dot(v, v)));
 }
 
@@ -530,7 +530,7 @@ void Vec3Sum(uint32_t out, uint32_t a, uint32_t b) {
 }
 
 void Vec3Difference(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_822942E0 Vec3::Difference");
+  RunningVec3Difference();
   V(out).set_w_bits(G::zero_bits());
   Vec3Sub(out, a, b);
 }
@@ -633,7 +633,7 @@ void Vec3Lerp(uint32_t out, uint32_t a, uint32_t b, double t) {
 }
 
 float Vec3DotOf(uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294608 Vec3::DotOf");
+  RunningVec3DotOf();
   return Vec3Dot(a, b);
 }
 
@@ -713,6 +713,29 @@ float Dot(const Vector& a, const Vector& b) {
   PinInMode(dot);
   Fpscr::setcsr(csr);
   return simde_mm_cvtss_f32(dot);
+}
+
+void Dots(const Vector* a, const Vector* b, float* out, uint32_t n) {
+  auto lanes = [](const Vector& v) {
+    return simde_mm_set_ps(v.x, v.y, v.z, v.w);
+  };
+  simde__m128 va[9], vb[9], dot[9];
+  for (uint32_t i = 0; i < n; i++) {
+    va[i] = lanes(a[i]);
+    vb[i] = lanes(b[i]);
+  }
+  const uint32_t csr = Fpscr::getcsr();
+  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
+  // As Vec3Dot: the barriers keep every dpps between the two writes.
+  for (uint32_t i = 0; i < n; i++) {
+    PinInMode(va[i], vb[i]);
+    dot[i] = simde_mm_dp_ps(va[i], vb[i], 0xEF);
+    PinInMode(dot[i]);
+  }
+  Fpscr::setcsr(csr);
+  for (uint32_t i = 0; i < n; i++) {
+    out[i] = simde_mm_cvtss_f32(dot[i]);
+  }
 }
 
 void AddValue(uint32_t out, uint32_t a, const Vector& b, bool subtract) {

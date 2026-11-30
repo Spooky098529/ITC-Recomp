@@ -1202,6 +1202,70 @@ void SparksUpdateStreak(uint32_t sparks, double speed,
   }
   const uint32_t csr = Fpscr::getcsr();
   const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
+  // Not streaking, the sparks only move (each live one's origin plus its
+  // velocity), and with the head inside the capacity (200 at most, the
+  // sparks' room) every spark the loop visits is inside the object, whose
+  // stores (+49 to +80 of a spark at most, its rounded-down origin) reach no
+  // spark's state, nor the count or streaking: the loop's reads of those
+  // give the same each time. The object translated once, and the vector
+  // unit's flush-to-zero set at the first add and put back after the last,
+  // rather than around each (nothing between the adds reads or depends on
+  // the control word, and it ends as each add left it: `csr`). Else spark
+  // by spark as before.
+  if (s.streaking() == 0) {
+    const uint32_t capacity = s.capacity();
+    uint8_t* object = guest::PlainRange(sparks, schema::Sparks::kSize);
+    if (object != nullptr && capacity <= 200 && head < capacity) [[likely]] {
+      const int32_t count = int32_t(s.count());
+      bool flushing_set = false;
+      auto add_to = [&](uint32_t to, uint32_t from) {
+        uint8_t* at = object + ((to & ~0xFu) - sparks);
+        const uint8_t* by = object + ((from & ~0xFu) - sparks);
+        uint32_t a_words[4], b_words[4];
+        std::memcpy(a_words, at, 16);
+        std::memcpy(b_words, by, 16);
+        simde__m128 a = VectorOf(__builtin_bswap32(a_words[0]), __builtin_bswap32(a_words[1]),
+                                 __builtin_bswap32(a_words[2]), __builtin_bswap32(a_words[3]));
+        simde__m128 b = VectorOf(__builtin_bswap32(b_words[0]), __builtin_bswap32(b_words[1]),
+                                 __builtin_bswap32(b_words[2]), __builtin_bswap32(b_words[3]));
+        vector_library::PinInMode(a, b);
+        if (!flushing_set) {
+          Fpscr::setcsr(flushing);
+          flushing_set = true;
+        }
+        vector_library::PinInMode(a, b);
+        simde__m128 sum = Add(a, b);
+        vector_library::PinInMode(sum);
+        for (int k = 0; k < 4; k++) {
+          guest::StoreU32At(at + 4 * k, WordOf(sum, k));
+        }
+      };
+      uint32_t index = head;
+      int32_t i = 0;
+      do {
+        const uint32_t address = sparks + 128 + index * kSparksBytes;
+        const schema::Spark spark(address);
+        const uint8_t* bytes = object + (address - sparks);
+        auto state = [&] {
+          uint32_t v;
+          std::memcpy(&v, bytes + 128, 4);
+          return int32_t(__builtin_bswap32(v));
+        };
+        if (state() == 2) {
+          add_to(spark.origin_address(), spark.velocity_address());
+        }
+        if (state() == 1) {
+          add_to(spark.origin_address(), spark.velocity_address());
+        }
+        index = index == capacity - 1 ? 0 : index + 1;
+        i++;
+      } while (i < count);
+      if (flushing_set) {
+        Fpscr::setcsr(csr);
+      }
+      return;
+    }
+  }
   schema::Spark spark(s.sparks_address() + head * kSparksBytes);
   int32_t i = 0;
   do {
@@ -1808,6 +1872,12 @@ struct ResetStore {
 [[gnu::always_inline]] inline void WriteStores(uint8_t* object,
                                                std::initializer_list<ResetStore> stores,
                                                uint32_t zero, uint32_t one) {
+  // A unit vector's 16 bytes (0.0, 0.0, 0.0, 1.0 in the guest's order) made
+  // once and stored as one: the same bytes as its four word stores, which
+  // nothing reads between.
+  const simde__m128i unit = simde_mm_set_epi32(
+      int32_t(__builtin_bswap32(one)), int32_t(__builtin_bswap32(zero)),
+      int32_t(__builtin_bswap32(zero)), int32_t(__builtin_bswap32(zero)));
   ITC_EACH_STORE
   for (const ResetStore& s : stores) {
     uint8_t* p = object + s.offset;
@@ -1825,10 +1895,7 @@ struct ResetStore {
         guest::StoreU32At(p, 1);
         break;
       case 'v':
-        guest::StoreU32At(p, zero);
-        guest::StoreU32At(p + 4, zero);
-        guest::StoreU32At(p + 8, zero);
-        guest::StoreU32At(p + 12, one);
+        simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p), unit);
         break;
     }
   }
@@ -1890,6 +1957,20 @@ struct ResetStore {
   StoreEach(at, stores, zero, one);
 }
 
+// Whether the `size` bytes at `a` and `b` are the same: 16 at a time
+// (SSE2), stopping at the first that differ.
+bool SameBytes(const uint8_t* a, const uint8_t* b, uint32_t size) {
+  uint32_t i = 0;
+  for (; i + 16 <= size; i += 16) {
+    const simde__m128i x = simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(a + i));
+    const simde__m128i y = simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(b + i));
+    if (simde_mm_movemask_epi8(simde_mm_cmpeq_epi8(x, y)) != 0xFFFF) {
+      return false;
+    }
+  }
+  return std::memcmp(a + i, b + i, size - i) == 0;
+}
+
 // ApplyStores on `count` elements `stride` bytes apart from `first`, in
 // order: a pool's elements reset (a trail's ~500 points and the sparks every
 // tick), the whole pool translated once.
@@ -1943,14 +2024,28 @@ struct ResetStore {
         }
         if (fits && run_count == 1 && runs[0].at == 0 && runs[0].size == stride) {
           // Every byte of every element written (a trail's points): the
-          // pool is the pattern over and over, filled by doubling what's
-          // done (each copy from bytes already written, never overlapping).
+          // pool is the pattern over and over. The elements already holding
+          // it (a pool reset again with nothing written to it since)
+          // are left as they are: writing their bytes again
+          // changes nothing, and comparing them reads the pool once where
+          // copying would read and dirty it. The first element that differs
+          // and every one after it filled by doubling what's done (each
+          // copy from bytes already written, never overlapping).
           const size_t total = size_t(stride) * count;
-          std::memcpy(base, pattern, stride);
+          uint32_t same = 0;
+          while (same < count && SameBytes(base + size_t(stride) * same, pattern, stride)) {
+            same++;
+          }
+          if (same == count) {
+            return;
+          }
+          uint8_t* rest = base + size_t(stride) * same;
+          const size_t rest_total = total - size_t(stride) * same;
+          std::memcpy(rest, pattern, stride);
           size_t filled = stride;
-          while (filled < total) {
-            const size_t n = std::min(filled, total - filled);
-            std::memcpy(base + filled, base, n);
+          while (filled < rest_total) {
+            const size_t n = std::min(filled, rest_total - filled);
+            std::memcpy(rest + filled, rest, n);
             filled += n;
           }
           return;
@@ -3365,6 +3460,36 @@ struct PlainWindow {
   }
 };
 
+// A quad's color: the 16 bytes at `from` (in `in`) stored four times from
+// `to` (in `out`), as 16 word loads and stores (`from`'s four words in turn
+// into each 16 bytes); returns the last word loaded. When both are inside
+// their windows and the host bytes are apart, the stores can't change what's
+// loaded: `from` read once and copied as it is (a word loaded swapped and
+// stored swapped back is the same bytes). Else word by word as before.
+uint32_t CopyColorFour(const PlainWindow& in, uint32_t from, const PlainWindow& out_window,
+                       uint32_t to) {
+  const uint8_t* src = in.At(from, 16);
+  uint8_t* out = out_window.At(to, 64);
+  if (src != nullptr && out != nullptr && (src + 16 <= out || out + 64 <= src)) [[likely]] {
+    uint8_t color[16];
+    std::memcpy(color, src, 16);
+    for (uint32_t corner = 0; corner < 4; corner++) {
+      std::memcpy(out + 16 * corner, color, 16);
+    }
+    uint32_t last;
+    std::memcpy(&last, color + 12, 4);
+    return __builtin_bswap32(last);
+  }
+  uint32_t word = 0;
+  for (uint32_t corner = 0; corner < 4; corner++) {
+    for (uint32_t k = 0; k < 4; k++) {
+      word = in.U32(from + 4 * k);
+      out_window.SetU32(to + 16 * corner + 4 * k, word);
+    }
+  }
+  return word;
+}
+
 // The lifted code's vector steps, each the same operation it does.
 inline simde__m128 AsPs(simde__m128i v) { return simde_mm_castsi128_ps(v); }
 inline simde__m128i AsSi(simde__m128 v) { return simde_mm_castps_si128(v); }
@@ -3756,8 +3881,11 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
         r7 = r7 + r6;
         r8 = uint64_t(int64_t(int64_t(r31) + 136));
         bool full = false;
+        // The original sets the scalar mode at each particle; nothing in the
+        // loop changes it (no vector step, no call), so after the first the
+        // others find it set and do nothing: set once here.
+        lifted::ScalarFloatMode();
         for (;;) {
-          lifted::ScalarFloatMode();
           const uint32_t a9 = uint32_t(r9);
           const uint32_t a8 = uint32_t(r8);
           const uint32_t a11 = uint32_t(r11);
@@ -3826,12 +3954,7 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
           stack.SetF(a11 + 48, f11);
           // The entry's color (+80, 16 bytes) for the quad's four corners.
           const uint32_t a10 = uint32_t(r10);
-          for (uint32_t corner = 0; corner < 4; corner++) {
-            for (uint32_t word = 0; word < 4; word++) {
-              r6 = self.U32(a10 + 4 * word);
-              stack.SetU32(a11 + 31992 + 16 * corner + 4 * word, uint32_t(r6));
-            }
-          }
+          r6 = CopyColorFour(self, a10, stack, a11 + 31992);
           r11 = uint64_t(int64_t(int64_t(r11) + 64));
           r6 = self.U32(a8 + 28);
           stack.SetU32(uint32_t(r7) + -2000, uint32_t(r6));

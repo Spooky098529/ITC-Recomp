@@ -9,7 +9,9 @@
 // their view (host objects since E5 step 4) are read and written through
 // their host structs (a field in host order, a bytes field in the guest's)
 // instead of the raw host-object path (memory::RawHandleLoad); everything
-// else goes through guest.h as before.
+// else goes through guest.h as before. One exception to the loads' order: a
+// quad's color, read four times in a row by the original with nothing able
+// to change it between, is read once where that's sure (Memory::CopyColorFour).
 
 #include "race_overlays/updates.h"
 
@@ -41,6 +43,25 @@
 namespace race_overlays::updates {
 
 namespace {
+
+// lvx's and stvx's byte swap: the lifted code's pshufb by VectorMaskL's
+// first row (the 16 bytes reversed; every shuffle here takes that row). With
+// SSSE3, that pshufb with the row as a constant; without it (the Windows
+// build for older CPUs) the same permutation from SSE2's shuffles (the words
+// reversed, then each word's halves and each half's bytes exchanged), as
+// vector_helpers::ReverseBytesSse2, without first comparing the mask to
+// learn its row.
+[[gnu::always_inline]] inline simde__m128i ReverseBytes16(simde__m128i v) {
+#if defined(__SSSE3__)
+  return simde_mm_shuffle_epi8(
+      v, simde_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15));
+#else
+  v = simde_mm_shuffle_epi32(v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
+  v = simde_mm_shufflelo_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
+  v = simde_mm_shufflehi_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
+  return simde_mm_or_si128(simde_mm_slli_epi16(v, 8), simde_mm_srli_epi16(v, 8));
+#endif
+}
 
 // Which 4-byte words of a host type's struct are fields in host order (its
 // layout's); the others are bytes fields, kept in the guest's order. Every
@@ -119,34 +140,75 @@ struct Memory {
     view = {at, schema::OverlayView::kSize, &schema::kOverlayViewLayout, kViewWords.host};
   }
 
-  uint8_t* Stack(uint32_t address, uint32_t width) const {
+  [[gnu::always_inline]] uint8_t* Stack(uint32_t address, uint32_t width) const {
     const uint32_t offset = address - stack_at;
     if (stack != nullptr && offset < stack_size && stack_size - offset >= width) [[likely]] {
       return stack + offset;
     }
     return nullptr;
   }
-  uint8_t* HostWord(uint32_t address, bool* host_order) const {
-    if (uint8_t* p = overlays.Word(address, host_order)) {
-      return p;
+  // Each object's range checked inline first: most accesses that aren't the
+  // stack's are neither object's (the image's constants, the heap's
+  // effects), and went through an out-of-line call to find that out. Word
+  // gives nullptr outside its object, so skipping it there changes nothing.
+  [[gnu::always_inline]] uint8_t* HostWord(uint32_t address, bool* host_order) const {
+    if (address - overlays.base < overlays.size) {
+      if (uint8_t* p = overlays.Word(address, host_order)) {
+        return p;
+      }
     }
-    return view.Word(address, host_order);
+    if (address - view.base < view.size) {
+      return view.Word(address, host_order);
+    }
+    return nullptr;
   }
 
-  uint8_t LoadU8(uint32_t address) const {
+  // A quad's color: the 16 bytes at `from` stored four times from `to` (the
+  // lifted code's 16 word loads and stores, `from`'s four words in turn
+  // into each 16 bytes); returns the last word loaded, as the register
+  // holds it after. When `to`'s 64 bytes are in the frame and `from`'s 16
+  // are plain host bytes apart from them, the stores can't change what's
+  // loaded, so `from` is read once and copied as it is (a load swapped and
+  // stored swapped back is the same bytes); else word by word as before.
+  uint32_t CopyColorFour(uint32_t from, uint32_t to) const {
+    uint8_t* out = Stack(to, 64);
+    const uint8_t* in = out != nullptr ? guest::PlainRange(from, 16) : nullptr;
+    if (in != nullptr && (in + 16 <= out || out + 64 <= in)) [[likely]] {
+      uint8_t color[16];
+      std::memcpy(color, in, 16);
+      for (uint32_t corner = 0; corner < 4; corner++) {
+        std::memcpy(out + 16 * corner, color, 16);
+      }
+      uint32_t last;
+      std::memcpy(&last, color + 12, 4);
+      return __builtin_bswap32(last);
+    }
+    uint32_t word = 0;
+    for (uint32_t corner = 0; corner < 4; corner++) {
+      for (uint32_t k = 0; k < 4; k++) {
+        word = LoadU32(from + 4 * k);
+        StoreU32(to + 16 * corner + 4 * k, word);
+      }
+    }
+    return word;
+  }
+
+  // Each access's frame path inline (most are the frame's), the rest out of
+  // line: as calls, the frame's words had each paid for one.
+  [[gnu::always_inline]] uint8_t LoadU8(uint32_t address) const {
     if (const uint8_t* p = Stack(address, 1)) {
       return *p;
     }
     return guest::LoadU8(address);
   }
-  void StoreU8(uint32_t address, uint8_t value) const {
+  [[gnu::always_inline]] void StoreU8(uint32_t address, uint8_t value) const {
     if (uint8_t* p = Stack(address, 1)) {
       *p = value;
       return;
     }
     guest::StoreU8(address, value);
   }
-  uint16_t LoadU16(uint32_t address) const {
+  [[gnu::always_inline]] uint16_t LoadU16(uint32_t address) const {
     if (const uint8_t* p = Stack(address, 2)) {
       uint16_t v;
       std::memcpy(&v, p, 2);
@@ -154,7 +216,7 @@ struct Memory {
     }
     return guest::LoadU16(address);
   }
-  void StoreU16(uint32_t address, uint16_t value) const {
+  [[gnu::always_inline]] void StoreU16(uint32_t address, uint16_t value) const {
     if (uint8_t* p = Stack(address, 2)) {
       const uint16_t v = __builtin_bswap16(value);
       std::memcpy(p, &v, 2);
@@ -162,12 +224,15 @@ struct Memory {
     }
     guest::StoreU16(address, value);
   }
-  uint32_t LoadU32(uint32_t address) const {
+  [[gnu::always_inline]] uint32_t LoadU32(uint32_t address) const {
     if (const uint8_t* p = Stack(address, 4)) [[likely]] {
       uint32_t v;
       std::memcpy(&v, p, 4);
       return __builtin_bswap32(v);
     }
+    return LoadU32Other(address);
+  }
+  [[gnu::noinline]] uint32_t LoadU32Other(uint32_t address) const {
     bool host_order;
     if (const uint8_t* p = HostWord(address, &host_order)) {
       uint32_t v;
@@ -176,11 +241,14 @@ struct Memory {
     }
     return guest::LoadU32(address);
   }
-  void StoreU32(uint32_t address, uint32_t value) const {
+  [[gnu::always_inline]] void StoreU32(uint32_t address, uint32_t value) const {
     if (uint8_t* p = Stack(address, 4)) [[likely]] {
       guest::StoreU32At(p, value);
       return;
     }
+    StoreU32Other(address, value);
+  }
+  [[gnu::noinline]] void StoreU32Other(uint32_t address, uint32_t value) const {
     bool host_order;
     if (uint8_t* p = HostWord(address, &host_order)) {
       const uint32_t v = host_order ? value : __builtin_bswap32(value);
@@ -189,27 +257,36 @@ struct Memory {
     }
     guest::StoreU32(address, value);
   }
-  uint64_t LoadU64(uint32_t address) const {
+  [[gnu::always_inline]] uint64_t LoadU64(uint32_t address) const {
     if (const uint8_t* p = Stack(address, 8)) [[likely]] {
       uint64_t v;
       std::memcpy(&v, p, 8);
       return __builtin_bswap64(v);
     }
+    return LoadU64Other(address);
+  }
+  [[gnu::noinline]] static uint64_t LoadU64Other(uint32_t address) {
     return guest::LoadU64(address);
   }
-  void StoreU64(uint32_t address, uint64_t value) const {
+  [[gnu::always_inline]] void StoreU64(uint32_t address, uint64_t value) const {
     if (uint8_t* p = Stack(address, 8)) [[likely]] {
       const uint64_t v = __builtin_bswap64(value);
       std::memcpy(p, &v, 8);
       return;
     }
+    StoreU64Other(address, value);
+  }
+  [[gnu::noinline]] static void StoreU64Other(uint32_t address, uint64_t value) {
     guest::StoreU64(address, value);
   }
   // A vector access's 16 bytes (its address already rounded down to 16).
-  uint8_t* Pointer(uint32_t address) const {
+  [[gnu::always_inline]] uint8_t* Pointer(uint32_t address) const {
     if (uint8_t* p = Stack(address, 16)) [[likely]] {
       return p;
     }
+    return PointerOther(address);
+  }
+  [[gnu::noinline]] static uint8_t* PointerOther(uint32_t address) {
     return guest::Pointer(address);
   }
 };
@@ -634,7 +711,7 @@ loc_82123EAC:
   temp.f32 = float(f31);
   m.StoreU32(uint32_t(r1) + 92, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v12.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v12.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 256));
   temp.u32 = m.LoadU32(uint32_t(r11) + 10768);
   f12 = double(temp.f32);
@@ -649,10 +726,10 @@ loc_82123EAC:
   temp.f32 = float(f12);
   m.StoreU32(uint32_t(r1) + 136, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v11.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 176));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r11 = uint64_t(int64_t(int64_t(r1) + 128));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 96, temp.u32);
@@ -661,10 +738,10 @@ loc_82123EAC:
   temp.f32 = float(f12);
   m.StoreU32(uint32_t(r1) + 104, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v10.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v10.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 240));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v13.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v13.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r11 = uint64_t(int64_t(-2113929216));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 128, temp.u32);
@@ -677,7 +754,7 @@ loc_82123EAC:
   temp.f32 = float(f31);
   m.StoreU32(uint32_t(r1) + 140, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v9.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v9.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 272));
   temp.f32 = float(f12);
   m.StoreU32(uint32_t(r1) + 136, temp.u32);
@@ -687,25 +764,25 @@ loc_82123EAC:
   f11 = double(float(f28 * f9));
   f10 = double(float(f27 * f9));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v8.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v8.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 192));
   f9 = double(float(f26 * f9));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v7.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v7.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 208));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v6.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v6.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 224));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v5.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v5.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 128));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v4.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v4.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 96));
   temp.f32 = float(f31);
   m.StoreU32(uint32_t(r1) + 140, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v3.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v3.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 144));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 96, temp.u32);
@@ -719,12 +796,12 @@ loc_82123EAC:
   temp.f32 = float(f31);
   m.StoreU32(uint32_t(r1) + 108, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   r9 = uint64_t(int64_t(int64_t(r1) + 96));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_add_ps(simde_mm_load_ps(v10.f32), simde_mm_load_ps(v4.f32)));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v10.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v10.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(-2113929216));
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
@@ -745,17 +822,17 @@ loc_82123EAC:
   m.StoreU32(uint32_t(r1) + 104, temp.u32);
   r9 = uint64_t(int64_t(int64_t(r1) + 96));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v8.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v8.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 176));
   temp.f32 = float(f31);
   m.StoreU32(uint32_t(r1) + 108, temp.u32);
   lifted::VectorFloatMode();
   simde_mm_store_ps(v8.f32, simde_mm_add_ps(simde_mm_load_ps(v6.f32), simde_mm_load_ps(v8.f32)));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   r9 = uint64_t(int64_t(int64_t(r1) + 240));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v9.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v9.u8)));
   r9 = uint64_t(int64_t(int64_t(r1) + 272));
   lifted::ScalarFloatMode();
   temp.f32 = float(f11);
@@ -767,7 +844,7 @@ loc_82123EAC:
   temp.f32 = float(f11);
   m.StoreU32(uint32_t(r1) + 112, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v10.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v10.u8)));
   r9 = uint64_t(int64_t(int64_t(r1) + 208));
   temp.f32 = float(f10);
   m.StoreU32(uint32_t(r1) + 116, temp.u32);
@@ -778,7 +855,7 @@ loc_82123EAC:
   temp.f32 = float(f10);
   m.StoreU32(uint32_t(r1) + 84, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v8.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v8.u8)));
   r9 = uint64_t(int64_t(int64_t(r1) + 288));
   temp.f32 = float(f9);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
@@ -789,27 +866,27 @@ loc_82123EAC:
   temp.f32 = float(f9);
   m.StoreU32(uint32_t(r1) + 104, temp.u32);
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 112));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_add_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v0.f32)));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v10.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v10.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 80));
   simde_mm_store_ps(v11.f32, simde_mm_add_ps(simde_mm_load_ps(v11.f32), simde_mm_load_ps(v10.f32)));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v12.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v12.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 96));
   simde_mm_store_ps(v12.f32, simde_mm_add_ps(simde_mm_load_ps(v7.f32), simde_mm_load_ps(v12.f32)));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v10.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v10.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r9 = uint64_t(int64_t(int64_t(r1) + 160));
   simde_mm_store_ps(v10.f32, simde_mm_add_ps(simde_mm_load_ps(v5.f32), simde_mm_load_ps(v10.f32)));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   r9 = uint64_t(int64_t(int64_t(r1) + 256));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v11.u8)));
   r8 = uint64_t(int64_t(int64_t(r1) + 192));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 160);
@@ -838,7 +915,7 @@ loc_82123EAC:
   m.StoreU32(uint32_t(r1) + 136, temp.u32);
   r9 = m.LoadU64(uint32_t(r11) + 0);
   ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v12.u8)));
   r11 = m.LoadU64(uint32_t(r11) + 8);
   r8 = uint64_t(int64_t(int64_t(r1) + 224));
   simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_set1_epi32(int(0x0)));
@@ -846,9 +923,9 @@ loc_82123EAC:
   m.StoreU64(uint32_t(r10) + 8, r11);
   r11 = uint64_t(int64_t(int64_t(r1) + 128));
   ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v10.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v10.u8)));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r11 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v0.f32), 0xEF));
@@ -861,7 +938,7 @@ loc_82123EAC:
   simde_mm_store_ps(v13.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v13.f32)));
   simde_mm_store_si128((simde__m128i*)v12.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)v13.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v12.u8)));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 80);
   f0 = double(temp.f32);
@@ -1223,10 +1300,10 @@ lifted::Result UpdateSparks(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6,
   r12 = uint64_t(int64_t(int64_t(r1) + -104));
   r12 = uint64_t(int64_t(-224));
   ea = (uint32_t(r1) + uint32_t(r12)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v126.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v126.u8)));
   r12 = uint64_t(int64_t(-208));
   ea = (uint32_t(r1) + uint32_t(r12)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v127.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v127.u8)));
   ea = -1184 + uint32_t(r1);
   m.StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
@@ -1437,7 +1514,7 @@ loc_821249BC:
   f23 = double(temp.f32);
   r24 = uint64_t(int64_t(0));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v127.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v127.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r11 = uint64_t(int64_t(int64_t(r1) + 96));
   temp.u32 = m.LoadU32(uint32_t(r8) + -31424);
   f25 = double(temp.f32);
@@ -1447,7 +1524,7 @@ loc_821249BC:
   temp.u32 = m.LoadU32(uint32_t(r10) + 8120);
   f24 = double(temp.f32);
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v126.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v126.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
 loc_82124A14:
   r25 = m.LoadU32(uint32_t(r22) + 0);
   lifted::ScalarFloatMode();
@@ -1517,7 +1594,7 @@ loc_82124A44:
   m.StoreU32(uint32_t(r1) + 120, temp.u32);
   cr6 = lifted::Compare<uint32_t>(uint32_t(r9), 1, so);
   ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v10.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v10.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r8 = uint64_t(int64_t(int64_t(r1) + 112));
   simde_mm_store_si128((simde__m128i*)v8.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v10.u32), 0x9C));
   temp.f32 = float(f11);
@@ -1530,7 +1607,7 @@ loc_82124A44:
   temp.f32 = float(f9);
   m.StoreU32(uint32_t(r1) + 136, temp.u32);
   ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v9.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v9.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v8.f32), simde_mm_load_ps(v0.f32)));
   simde_mm_store_si128((simde__m128i*)v7.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v9.u32), 0x9C));
@@ -1548,10 +1625,10 @@ loc_82124A44:
   simde_mm_store_ps(v0.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v10.f32), simde_mm_load_ps(v12.f32)), simde_mm_load_ps(v0.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
   simde_mm_store_ps(v13.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v9.f32), simde_mm_load_ps(v11.f32)), simde_mm_load_ps(v13.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   r11 = uint64_t(int64_t(int64_t(r1) + 224));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v13.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v13.u8)));
   if (cr6.lt) goto loc_82124B78;
   if (cr6.eq) goto loc_82124B68;
   cr6 = lifted::Compare<uint32_t>(uint32_t(r9), 3, so);
@@ -1860,10 +1937,10 @@ loc_82124EBC:
   r1 = uint64_t(int64_t(int64_t(r1) + 1184));
   r0 = uint64_t(int64_t(-224));
   ea = (uint32_t(r1) + uint32_t(r0)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v126.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v126.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r0 = uint64_t(int64_t(-208));
   ea = (uint32_t(r1) + uint32_t(r0)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v127.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v127.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r12 = uint64_t(int64_t(int64_t(r1) + -104));
   return {r3, f1};
 }
@@ -1958,7 +2035,7 @@ loc_8212ADE0:
   lifted::VectorFloatMode();
   simde_mm_store_ps(v10.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v9.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   simde_mm_store_ps(v13.f32, simde_mm_dp_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v0.f32), 0xEF));
   simde_mm_store_ps(v12.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v13.f32))));
   simde_mm_store_ps(v7.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v10.f32)));
@@ -1969,7 +2046,7 @@ loc_8212ADE0:
   simde_mm_store_ps(v12.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v12.f32)));
   simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v12.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v13.u8))));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v11.u8)));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 144);
   f13 = double(temp.f32);
@@ -1993,7 +2070,7 @@ loc_8212ADE0:
   temp.f32 = float(f1);
   m.StoreU32(uint32_t(r1) + 108, temp.u32);
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v13.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v13.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r10 = uint64_t(int64_t(int64_t(r1) + 192));
   simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v13.u32), 0x78));
   simde_mm_store_si128((simde__m128i*)v11.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v13.u32), 0x9C));
@@ -2004,7 +2081,7 @@ loc_8212ADE0:
   simde_mm_store_ps(v13.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v11.f32)), simde_mm_load_ps(v13.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
   simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v13.f32), 0xEF));
   ea = (uint32_t(r31)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v13.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v13.u8)));
   simde_mm_store_ps(v12.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v0.f32))));
   simde_mm_store_ps(v7.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v10.f32)));
   simde_mm_store_ps(v11.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v8.f32)));
@@ -2015,7 +2092,7 @@ loc_8212ADE0:
   simde_mm_store_ps(v12.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v12.f32)));
   simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v12.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v11.u8)));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 192);
   f13 = double(temp.f32);
@@ -2028,24 +2105,24 @@ loc_8212ADE0:
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
   r10 = uint64_t(int64_t(int64_t(r1) + 80));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r10 = uint64_t(int64_t(int64_t(r31) + 16));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v0.f32)));
   ea = (uint32_t(r31)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v0.u32), 0x9C));
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v13.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v13.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   simde_mm_store_si128((simde__m128i*)v11.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v0.u32), 0x78));
   simde_mm_store_si128((simde__m128i*)v0.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v13.u32), 0x78));
   simde_mm_store_si128((simde__m128i*)v13.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v13.u32), 0x9C));
   simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v0.f32)));
   simde_mm_store_ps(v0.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v11.f32), simde_mm_load_ps(v13.f32)), simde_mm_load_ps(v0.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v12.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v12.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v12.f32), 0xEF));
   simde_mm_store_ps(v13.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v0.f32))));
   simde_mm_store_ps(v11.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v8.f32)));
@@ -2056,7 +2133,7 @@ loc_8212ADE0:
   simde_mm_store_ps(v13.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v13.f32)));
   simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v13.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v11.u8)));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 160);
   f13 = double(temp.f32);
@@ -2069,18 +2146,18 @@ loc_8212ADE0:
   m.StoreU32(uint32_t(r1) + 104, temp.u32);
   r9 = uint64_t(int64_t(int64_t(r1) + 96));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v0.f32)));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
 loc_8212AF38:
   r10 = m.LoadU32(uint32_t(r31) + 128);
   r7 = uint64_t(int64_t(0));
   cr6 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   if (!cr6.gt) goto loc_8212B138;
   ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r10 = uint64_t(int64_t(int64_t(r1) + 296));
   r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 6) & 0xFFFFFFC0;
   lifted::ScalarFloatMode();
@@ -2118,12 +2195,12 @@ loc_8212AF80:
   m.StoreU32(uint32_t(r1) + 136, temp.u32);
   r8 = uint64_t(int64_t(int64_t(r1) + 128));
   ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v13.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v13.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r8 = uint64_t(int64_t(int64_t(r1) + 176));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v13.f32, simde_mm_dp_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v0.f32), 0xEF));
   ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v13.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v13.u8)));
   r8 = uint64_t(int64_t(1));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 176);
@@ -2206,38 +2283,8 @@ loc_8212AFCC:
   m.StoreU32(uint32_t(r11) + 48, temp.u32);
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r11) + 52, temp.u32);
-  r8 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 31992, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 31996, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32000, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32004, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 32008, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 32012, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32016, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32020, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 32024, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 32028, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32032, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32036, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 32040, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 32044, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32048, uint32_t(r8));
-  r8 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32052, uint32_t(r8));
+  // The color (+80) for the quad's four corners, read once when it can be.
+  r8 = m.CopyColorFour(uint32_t(r31) + 80, uint32_t(r11) + 31992);
   r11 = uint64_t(int64_t(int64_t(r11) + 64));
   r8 = m.LoadU32(uint32_t(r10) + 28);
   m.StoreU32(uint32_t(r9) + -2000, uint32_t(r8));
@@ -2359,7 +2406,7 @@ loc_8212C788:
   lifted::VectorFloatMode();
   simde_mm_store_ps(v10.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v9.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   simde_mm_store_ps(v13.f32, simde_mm_dp_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v0.f32), 0xEF));
   simde_mm_store_ps(v12.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v13.f32))));
   simde_mm_store_ps(v7.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v10.f32)));
@@ -2370,7 +2417,7 @@ loc_8212C788:
   simde_mm_store_ps(v12.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v12.f32)));
   simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v12.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v13.u8))));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v11.u8)));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 128);
   f12 = double(temp.f32);
@@ -2395,7 +2442,7 @@ loc_8212C788:
   temp.f32 = float(f31);
   m.StoreU32(uint32_t(r1) + 124, temp.u32);
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v13.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v13.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r10 = uint64_t(int64_t(int64_t(r1) + 160));
   simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v13.u32), 0x78));
   simde_mm_store_si128((simde__m128i*)v11.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v13.u32), 0x9C));
@@ -2406,7 +2453,7 @@ loc_8212C788:
   simde_mm_store_ps(v13.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v11.f32)), simde_mm_load_ps(v13.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
   simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v13.f32), 0xEF));
   ea = (uint32_t(r31)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v13.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v13.u8)));
   simde_mm_store_ps(v12.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v0.f32))));
   simde_mm_store_ps(v7.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v10.f32)));
   simde_mm_store_ps(v11.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v8.f32)));
@@ -2417,7 +2464,7 @@ loc_8212C788:
   simde_mm_store_ps(v12.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v12.f32)));
   simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v12.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v11.u8)));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 160);
   f11 = double(temp.f32);
@@ -2430,15 +2477,15 @@ loc_8212C788:
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
   r10 = uint64_t(int64_t(int64_t(r1) + 80));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   r10 = uint64_t(int64_t(int64_t(r31) + 16));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v0.f32)));
   ea = (uint32_t(r31)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v0.u32), 0x9C));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v13.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v13.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   simde_mm_store_si128((simde__m128i*)v11.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v0.u32), 0x78));
   simde_mm_store_si128((simde__m128i*)v0.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v13.u32), 0x78));
   r9 = uint64_t(int64_t(int64_t(r1) + 144));
@@ -2446,9 +2493,9 @@ loc_8212C788:
   simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v0.f32)));
   simde_mm_store_ps(v0.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v11.f32), simde_mm_load_ps(v13.f32)), simde_mm_load_ps(v0.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v12.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v12.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v12.f32), 0xEF));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r31) + 100);
@@ -2463,7 +2510,7 @@ loc_8212C788:
   simde_mm_store_ps(v13.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v13.f32)));
   simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v13.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v11.u8)));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 144);
   f11 = double(temp.f32);
@@ -2476,11 +2523,11 @@ loc_8212C788:
   m.StoreU32(uint32_t(r1) + 120, temp.u32);
   r9 = uint64_t(int64_t(int64_t(r1) + 112));
   ea = (uint32_t(r9)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)m.Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
   lifted::VectorFloatMode();
   simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v0.f32)));
   ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
 loc_8212C8F4:
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r31) + 0);
@@ -2579,38 +2626,8 @@ loc_8212C8F4:
   f8 = double(float(f3 + f7));
   temp.f32 = float(f8);
   m.StoreU32(uint32_t(r11) + 48, temp.u32);
-  r9 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 31992, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 31996, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32000, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32004, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 32008, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 32012, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32016, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32020, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 32024, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 32028, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32032, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32036, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 80);
-  m.StoreU32(uint32_t(r11) + 32040, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 84);
-  m.StoreU32(uint32_t(r11) + 32044, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 88);
-  m.StoreU32(uint32_t(r11) + 32048, uint32_t(r9));
-  r9 = m.LoadU32(uint32_t(r31) + 92);
-  m.StoreU32(uint32_t(r11) + 32052, uint32_t(r9));
+  // The color (+80) for the quad's four corners, read once when it can be.
+  r9 = m.CopyColorFour(uint32_t(r31) + 80, uint32_t(r11) + 31992);
   r11 = uint64_t(int64_t(int64_t(r11) + 64));
   m.StoreU32(uint32_t(r7) + -2000, uint32_t(r10));
   m.StoreU32(uint32_t(r7) + 0, uint32_t(r27));

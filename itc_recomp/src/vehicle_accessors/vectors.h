@@ -14,6 +14,8 @@
 
 #include "guest.h"
 
+#include "base/log.h"
+
 #include <bit>
 #include <cstdint>
 #include <cstring>
@@ -121,6 +123,18 @@ class GuestWords {
   uint8_t* p_;
 };
 
+// The "native running" lines (ITC_NATIVE_RUNNING) of the functions below
+// that callers also do in place on values they hold (the tire forces): one
+// site each, shared by the function and those callers (inline functions'
+// statics are one per program), so each line is still logged once, when the
+// first of them runs.
+inline void RunningVec4Copy() { ITC_NATIVE_RUNNING("sub_822940E0 Vec4::Copy"); }
+inline void RunningVec3Sub() { ITC_NATIVE_RUNNING("sub_82294068 Vec3::Sub"); }
+inline void RunningVec3Dot() { ITC_NATIVE_RUNNING("sub_82294170 Vec3::Dot"); }
+inline void RunningVec3Length() { ITC_NATIVE_RUNNING("sub_82294270 Vec3::Length"); }
+inline void RunningVec3Difference() { ITC_NATIVE_RUNNING("sub_822942E0 Vec3::Difference"); }
+inline void RunningVec3DotOf() { ITC_NATIVE_RUNNING("sub_82294608 Vec3::DotOf"); }
+
 // sqrtf (sub_82293590): fsqrts, the double's square root rounded to single.
 float Sqrtf(double x);
 
@@ -215,6 +229,11 @@ Vector Cross(const Vector& a, const Vector& b);
 Vector Scale(const Vector& v, double s);
 // Vec3::Dot's (dpps with flush-to-zero on).
 float Dot(const Vector& a, const Vector& b);
+// Vec3::Dot's of n pairs (a[i], b[i]), n at most 9, with the control word
+// switched once for all of them instead of once each: the window holds only
+// the dot products (no other float work), so each result is what Vec3::Dot
+// gives for those words.
+void Dots(const Vector* a, const Vector* b, float* out, uint32_t n);
 // Vec3::Add's (or Sub's) steps on guest memory with b held on the host:
 // out = a + b (a - b), a read again after each store, w 1.0.
 void AddValue(uint32_t out, uint32_t a, const Vector& b, bool subtract);

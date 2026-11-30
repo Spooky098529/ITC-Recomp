@@ -1321,6 +1321,17 @@ struct Sections {
     const uint32_t section = plain::View(block, table + (number & 0xFFFF) * 4, 4).U32(0);
     return int16_t(plain::View(block, section, 2).U16(0));
   }
+  // The table's first `n` entries (sections 0 to n - 1, n at most 0x10000 so
+  // no number wraps) in the block, translated once for the loops over them,
+  // or nullptr (Slices then, as before).
+  const uint8_t* Entries(uint32_t table, uint32_t n) const {
+    return n <= 0x10000 ? block.At(table, n * 4) : nullptr;
+  }
+  // Slices(table, i) with the table's entries at `entries`: the same words.
+  int32_t SlicesAt(const uint8_t* entries, uint32_t i) const {
+    const uint32_t section = plain::U32At(entries + i * 4);
+    return int16_t(plain::View(block, section, 2).U16(0));
+  }
 };
 
 }  // namespace
@@ -1344,8 +1355,14 @@ uint32_t ToIndex(uint32_t packed) {
   }
   if (last > 0) {
     const uint32_t table = file.Table();
-    for (int32_t i = 0; i < last; i++) {
-      index += uint32_t(file.Slices(table, uint32_t(i)));
+    if (const uint8_t* entries = file.Entries(table, uint32_t(last))) [[likely]] {
+      for (int32_t i = 0; i < last; i++) {
+        index += uint32_t(file.SlicesAt(entries, uint32_t(i)));
+      }
+    } else {
+      for (int32_t i = 0; i < last; i++) {
+        index += uint32_t(file.Slices(table, uint32_t(i)));
+      }
     }
   }
   return index;
@@ -1360,8 +1377,10 @@ uint32_t FromIndex(uint32_t index) {
   bool inside = false;
   if (sections > 0) {
     table = file.Table();
+    const uint8_t* entries = file.Entries(table, uint32_t(sections));
     do {
-      const int32_t slices = file.Slices(table, uint32_t(i));
+      const int32_t slices = entries ? file.SlicesAt(entries, uint32_t(i))
+                                     : file.Slices(table, uint32_t(i));
       if (int32_t(index) < slices) {
         break;
       }

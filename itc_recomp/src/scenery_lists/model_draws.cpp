@@ -79,6 +79,72 @@ uint32_t ProviderSlotCall(const DrawCalls& calls, uint32_t function,
   return ProviderSlotCall(calls, function, args, frame, lr, [] {});
 }
 
+// ProviderSlotCall for one recording's calls from one frame, its inner guest
+// call (the models::ProviderCall CallXprTexture takes) built once rather
+// than a std::function made and destroyed per texture; CallXprTexture left
+// out where `function` isn't its slot (it answers nullopt there). `flush()`
+// as ProviderSlotCall's: before any guest call.
+template <typename Flush>
+class ProviderSlots {
+ public:
+  ProviderSlots(const DrawCalls& calls, uint32_t frame, Flush flush)
+      : calls_(calls),
+        frame_(frame),
+        flush_(flush),
+        inner_([this](uint32_t target, uint32_t inner, uint32_t inner_lr, uint64_t r3,
+                      uint64_t r4) -> uint64_t {
+          flush_();
+          guest::StoreU32(inner, frame_);
+          const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
+          return calls_.call(calls_.user, target, inner_args, 2, inner, inner_lr);
+        }) {}
+  ProviderSlots(const ProviderSlots&) = delete;
+  ProviderSlots& operator=(const ProviderSlots&) = delete;
+
+  uint32_t Call(uint32_t function, const uint32_t (&args)[3], uint32_t lr) {
+    if (function == models::kTextureProviderXprTexture) {
+      const auto direct =
+          models::CallXprTexture(function, args[0], args[1], args[2], frame_, inner_);
+      if (direct) {
+        return uint32_t(*direct);
+      }
+    }
+    flush_();
+    return calls_.call(calls_.user, function, args, 3, frame_, lr);
+  }
+
+ private:
+  const DrawCalls& calls_;
+  uint32_t frame_;
+  Flush flush_;
+  models::ProviderCall inner_;  // last: it calls through the members above
+};
+
+// A texture provider's vtable word (its +0) as the view reads it, read again
+// only for another provider or once game code may have run (Forget, beside
+// each ListCursor::Flush before a guest call): the scenery's providers are
+// mostly embedded in host owners, where each read is a lookup through the
+// owner's layout, and the recorders read it once a texture. Native code in
+// between (the provider's slots' and the XPR's plain C++, the animation
+// frames) only reads.
+class ProviderVtable {
+ public:
+  uint32_t Of(uint32_t provider) {
+    if (!known_ || provider != provider_) {
+      vtable_ = schema::TextureProvider(provider).vtable().address;
+      provider_ = provider;
+      known_ = true;
+    }
+    return vtable_;
+  }
+  void Forget() { known_ = false; }
+
+ private:
+  uint32_t provider_ = 0;
+  uint32_t vtable_ = 0;
+  bool known_ = false;
+};
+
 
 // The matrix calls' return addresses in the originals (for the
 // interpolation's notes).
@@ -189,8 +255,10 @@ uint8_t* FrameRange(uint32_t address, uint32_t size) {
 // The host bytes of [address, address + size) when plain, as PlainRange
 // gives them, a blob's (the model files' shapes, records and tables) found
 // first through the blobs' table inline rather than PlainRange's heap,
-// image and physical checks and its out-of-line search.
-uint8_t* DataRange(uint32_t address, uint32_t size) {
+// image and physical checks and its out-of-line search. Inlined: called once
+// a shape, a record and a texture's color (~0.4% of the main thread as a
+// call of its own on itc-compat.exe).
+[[gnu::always_inline]] inline uint8_t* DataRange(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
     if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
       return p;
@@ -200,7 +268,7 @@ uint8_t* DataRange(uint32_t address, uint32_t size) {
 }
 // `count` (up to 32) words from `address` as guest::LoadWords reads them,
 // through DataRange.
-void LoadDataWords(uint32_t address, uint32_t count, uint32_t* out) {
+[[gnu::always_inline]] inline void LoadDataWords(uint32_t address, uint32_t count, uint32_t* out) {
   if (const uint8_t* p = DataRange(address, 4 * count)) [[likely]] {
     LoadRunAt(p, count, out);
     return;
@@ -287,11 +355,37 @@ void CopyFloats(uint32_t to, uint32_t from, uint32_t count) {
     // float, packed: the same IEEE results and flags), words byte-swapped
     // in a register (guest::SwapVector: pshufb, or SSE2's shifts and
     // shuffles in itc-compat.exe).
+    //
+    // float to double to float leaves a float's bits as they are and raises
+    // no flag unless it's a denormal (flushed under DAZ or FTZ, the denormal
+    // flag raised), a NaN (a signaling one quieted, the invalid flag raised)
+    // or infinity (left to the conversions with the NaNs): four words none
+    // of which is one of those are copied as they are, their exponents and
+    // mantissas tested in the guest's byte order (a word's exponent is its
+    // first byte's low 7 bits and its second byte's top bit: 0x0000807F in
+    // a lane as the bytes load). No swap or conversion there, the slowest
+    // steps on itc-compat.exe's SSE2. (Checked against the conversions on
+    // 80 million random fours, denormals, zeros, infinities and both NaNs
+    // among them, under each of FTZ and DAZ on and off: the same bytes and
+    // the same MXCSR after.)
     const uintptr_t a = reinterpret_cast<uintptr_t>(in), b = reinterpret_cast<uintptr_t>(out);
     if (a + 4 * size_t(count) <= b || b + 4 * size_t(count) <= a) {
+      const __m128i exponent_mask = _mm_set1_epi32(0x0000807F);
+      const __m128i mantissa_mask = _mm_set1_epi32(int(0xFFFF7F00u));
+      const __m128i zero = _mm_setzero_si128();
       for (; i + 4 <= count; i += 4) {
-        const __m128 f = _mm_castsi128_ps(guest::SwapVector(
-            _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + 4 * i))));
+        const __m128i raw = _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + 4 * i));
+        const __m128i exponent = _mm_and_si128(raw, exponent_mask);
+        const __m128i denormal = _mm_andnot_si128(
+            _mm_cmpeq_epi32(_mm_and_si128(raw, mantissa_mask), zero),
+            _mm_cmpeq_epi32(exponent, zero));
+        const __m128i special =
+            _mm_or_si128(denormal, _mm_cmpeq_epi32(exponent, exponent_mask));
+        if (_mm_movemask_epi8(special) == 0) [[likely]] {
+          _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * i), raw);
+          continue;
+        }
+        const __m128 f = _mm_castsi128_ps(guest::SwapVector(raw));
         const __m128 low = _mm_cvtpd_ps(_mm_cvtps_pd(f));
         const __m128 high = _mm_cvtpd_ps(_mm_cvtps_pd(_mm_movehl_ps(f, f)));
         _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * i),
@@ -351,13 +445,35 @@ bool CanRecord(uint32_t list, uint32_t slots) {
   return used + slots >= used && used + slots < l.capacity();
 }
 
-// Command 36 and the chunk closed.
+// Command 36 and the chunk closed; the slot's words through one translation
+// when plain (the command list's buffer), in the same order.
 void EndRecord(uint32_t list) {
-  const schema::ChunkCommand end(command_list::AllocateSlots(list, 1));
-  end.set_arg0(0);
-  end.set_id(36);
-  end.set_arg1(0);
+  const uint32_t slot = command_list::AllocateSlots(list, 1);
+  if (uint8_t* p = guest::PlainRange(slot, 12)) [[likely]] {
+    guest::StoreU32At(p + 4, 0);
+    guest::StoreU32At(p, 36);
+    guest::StoreU32At(p + 8, 0);
+  } else {
+    const schema::ChunkCommand end(slot);
+    end.set_arg0(0);
+    end.set_id(36);
+    end.set_arg1(0);
+  }
   command_list::CloseChunk(list);
+}
+// A recorder's header command (id, arg0, arg1, in that order) through one
+// translation when plain, else through the view.
+void HeaderCommand(uint32_t slot, uint32_t id, uint32_t arg0, uint32_t arg1) {
+  if (uint8_t* p = guest::PlainRange(slot, 12)) [[likely]] {
+    guest::StoreU32At(p, id);
+    guest::StoreU32At(p + 4, arg0);
+    guest::StoreU32At(p + 8, arg1);
+    return;
+  }
+  const schema::ChunkCommand c(slot);
+  c.set_id(id);
+  c.set_arg0(arg0);
+  c.set_arg1(arg1);
 }
 
 // The normalize loop: `count` vectors from `from` to `out` (both at their
@@ -604,9 +720,7 @@ std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   }
   command_list::OpenChunk(list);
   const uint32_t header = command_list::AllocateSlots(list, 1);
-  schema::ChunkCommand(header).set_id(7);
-  schema::ChunkCommand(header).set_arg0(9);
-  schema::ChunkCommand(header).set_arg1(0x00010009);
+  HeaderCommand(header, 7, 9, 0x00010009);
   const uint32_t constants = command_list::AllocateSlots(list, 9);
   // The world matrix (often a host object's) read once: copied to its slot
   // first, the product then taken from that copy (the same bits). The
@@ -629,9 +743,7 @@ std::optional<uint32_t> RecordSceneLights() {
   }
   command_list::OpenChunk(list);
   const uint32_t header = command_list::AllocateSlots(list, 1);
-  schema::ChunkCommand(header).set_id(7);
-  schema::ChunkCommand(header).set_arg0(63);
-  schema::ChunkCommand(header).set_arg1(0x0101003F);
+  HeaderCommand(header, 7, 63, 0x0101003F);
   const uint32_t constants = command_list::AllocateSlots(list, 63);
   matrix_math::Copy(constants, G::view_address());
   interpolation::BlendState_OnCopy(constants, G::view_address(), kLightsCopyReturn);
@@ -877,10 +989,9 @@ bool DepthRecords(const PlainRecord& r, uint32_t mask, uint32_t with_flagged) {
 }
 
 // The slots RecordShapeDepth takes (0 when it records nothing), from the
-// shape's address.
-uint32_t RecordShapeDepthSlotsAt(uint32_t at, int32_t group, uint32_t mask,
+// shape's address, or its PlainShape.
+uint32_t RecordShapeDepthSlotsIn(const PlainShape& sh, int32_t group, uint32_t mask,
                                  uint32_t with_flagged) {
-  const PlainShape sh(at);
   const int32_t count = CountIn(sh, group);
   if (count == 0) {
     return 0;
@@ -896,6 +1007,10 @@ uint32_t RecordShapeDepthSlotsAt(uint32_t at, int32_t group, uint32_t mask,
     }
   }
   return slots;
+}
+uint32_t RecordShapeDepthSlotsAt(uint32_t at, int32_t group, uint32_t mask,
+                                 uint32_t with_flagged) {
+  return RecordShapeDepthSlotsIn(PlainShape(at), group, mask, with_flagged);
 }
 uint32_t RecordShapeDepthSlots(uint32_t model, uint32_t shape, int32_t group,
                                uint32_t mask, uint32_t with_flagged) {
@@ -1307,11 +1422,12 @@ namespace {
 // SceneryRecordShape's slots, or nullopt where it declines (see the header).
 // The shape's and records' words through their bytes (PlainShape,
 // PlainRecord): each DrawShape counts both groups' before recording.
-std::optional<uint32_t> SceneryRecordShapeSlots(uint32_t model, uint32_t shape,
-                                                int32_t group, uint32_t set_shaders,
-                                                uint32_t c76, uint32_t range) {
+// From the shape `sh` (ShapeAt's), which SceneryDrawShape's count shares
+// between both groups and the depth draw (nothing writes in between).
+std::optional<uint32_t> SceneryRecordShapeSlotsIn(uint32_t model, const PlainShape& sh,
+                                                  int32_t group, uint32_t set_shaders,
+                                                  uint32_t c76, uint32_t range) {
   const schema::SceneryModel m(model);
-  const PlainShape sh(ShapeAt(model, shape));
   const int32_t count = CountIn(sh, group);
   if (count == 0) {
     return 0;
@@ -1348,6 +1464,12 @@ std::optional<uint32_t> SceneryRecordShapeSlots(uint32_t model, uint32_t shape,
   }
   return slots;
 }
+std::optional<uint32_t> SceneryRecordShapeSlots(uint32_t model, uint32_t shape,
+                                                int32_t group, uint32_t set_shaders,
+                                                uint32_t c76, uint32_t range) {
+  return SceneryRecordShapeSlotsIn(model, PlainShape(ShapeAt(model, shape)), group, set_shaders,
+                                   c76, range);
+}
 
 // A slot, which the checks before made sure of.
 uint32_t Take(uint32_t list, uint32_t count = 1) {
@@ -1379,16 +1501,19 @@ void CopyFloatsTo(ListCursor& s, uint32_t to, uint32_t from, uint32_t count) {
 // Vertex c9-c13's textures' colors (the recorders' shared loop): texture
 // `j`'s slot at `out`, its color's first two floats from the model's +320
 // table where its index (+208) isn't -1, else (0, 0, 0, 1); returns the
-// third float (the table's, or the record's +240 one).
-double TextureColor(ListCursor& s, const PlainRecord& rec, uint32_t float4_values,
-                    uint32_t out, uint32_t j, double zero, double one) {
+// third float (the table's, or the record's +240 one). Inlined into the
+// recorders (a call of its own a texture before); its two words stored as
+// one run (the same bytes as word by word).
+[[gnu::always_inline]] inline double TextureColor(ListCursor& s, const PlainRecord& rec,
+                                                  uint32_t float4_values, uint32_t out,
+                                                  uint32_t j, double zero, double one) {
   const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * j));
   if (index != -1) {
     const uint32_t color = (uint32_t(index) << 4) + float4_values;
     uint32_t c[3];
     LoadDataWords(color, 3, c);
-    s.Word(out + 0, CopiedFloat(c[0]));
-    s.Word(out + 4, CopiedFloat(c[1]));
+    const uint32_t w[2] = {CopiedFloat(c[0]), CopiedFloat(c[1])};
+    s.Words(out, w, 2);
     return double(AsFloat(c[2]));
   }
   const uint32_t w[4] = {std::bit_cast<uint32_t>(float(zero)), std::bit_cast<uint32_t>(float(zero)),
@@ -1448,6 +1573,13 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   // The frame's +80 to +127 (the original's temporaries) through its bytes.
   const FrameWords fw(frame, 128);
   ListCursor s(list, true);
+  // The provider's slots from this frame, the cursor stored back and the
+  // provider's vtable word forgotten before each guest call.
+  ProviderVtable provider_vtable;
+  ProviderSlots provider_slots(calls, frame, [&s, &provider_vtable] {
+    s.Flush();
+    provider_vtable.Forget();
+  });
   const uint32_t header = s.Take();
   fw.Store(84, header);
   s.Put3(header, 10, 1, 0);
@@ -1476,8 +1608,12 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
     }
   }
   s.Command(2, 4, 0);
-  for (uint32_t k = 0; k < 4; k++) {
-    s.Command(k, 28, sh.sampler_state_28());
+  {
+    // The shape's +432 read once (nothing between writes it).
+    const uint32_t state28 = sh.sampler_state_28();
+    for (uint32_t k = 0; k < 4; k++) {
+      s.Command(k, 28, state28);
+    }
   }
   uint32_t material = FirstIn(sh, group);
   const int32_t count = CountIn(sh, group);
@@ -1544,6 +1680,7 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         const uint32_t hook = m.vtable().draw_hook();
         if (hook != kEmptyFunction) {
           s.Flush();
+          provider_vtable.Forget();
         }
         calls.call(calls.user, hook, args, 5, frame, 0x82147170);
       }
@@ -1589,10 +1726,12 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
           const uint32_t set = m.animations();
           uint32_t texture = 0;
           bool lookup = true;
+          // The record's two ids, each read once (the original reads them
+          // again for the animation's test; nothing between writes them).
           uint32_t first = rec.At(id);
           uint32_t second_word = rec.At(rec.texture_index_address() + 4 * uint32_t(k));
-          if (set != 0 && rec.At(id) == 0) {
-            const uint32_t entry = AnimationCurrentFrame(set, rec.At(rec.texture_index_address() + 4 * uint32_t(k)));
+          if (set != 0 && first == 0) {
+            const uint32_t entry = AnimationCurrentFrame(set, second_word);
             if (entry == 0) {
               lookup = false;
             } else {
@@ -1603,18 +1742,20 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
           if (lookup) {
             const uint32_t from = m.texture_provider();
             const uint32_t args[3] = {from, first, second_word};
-            const uint32_t function = schema::TextureProvider(from).vtable().xpr_texture_5();
-            texture = ProviderSlotCall(calls, function, args, frame, 0x821473D0,
-                                       [&s] { s.Flush(); });
+            const uint32_t function =
+                schema::TextureProviderVtable(provider_vtable.Of(from)).xpr_texture_5();
+            texture = provider_slots.Call(function, args, 0x821473D0);
           }
           s.Head(uint32_t(k), texture);
         }
         s.Command(2, rec.texture_count() * 3, 0);
+        // The model's +432 read once (no call in this loop).
+        const uint32_t state24 = m.sampler_state_24();
         for (int32_t k = 0; k < int32_t(rec.texture_count()); k++) {
           const uint32_t sampler = uint32_t(k);
           s.Command(sampler, 0, rec.At(rec.sampler_state_0_address() + 4 * sampler));
           s.Command(sampler, 4, rec.At(rec.sampler_state_4_address() + 4 * sampler));
-          s.Command(sampler, 24, m.sampler_state_24());
+          s.Command(sampler, 24, state24);
         }
       } else {
         s.Command(4, 4, 0);
@@ -1632,11 +1773,10 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         const uint32_t from = m.texture_provider();
         const uint32_t args[3] = {from, rec.environment_arg_1(),
                                   rec.environment_arg_0()};
-        const uint32_t function = function_slot == 24
-                                      ? schema::TextureProvider(from).vtable().xpr_texture_6()
-                                      : schema::TextureProvider(from).vtable().xpr_texture_5();
-        const uint32_t texture =
-            ProviderSlotCall(calls, function, args, frame, lr, [&s] { s.Flush(); });
+        const schema::TextureProviderVtable vtable(provider_vtable.Of(from));
+        const uint32_t function =
+            function_slot == 24 ? vtable.xpr_texture_6() : vtable.xpr_texture_5();
+        const uint32_t texture = provider_slots.Call(function, args, lr);
         s.Command(4, 1, 0);
         s.Head(6, texture);
       }
@@ -1715,14 +1855,17 @@ namespace {
 std::optional<uint32_t> SceneryDrawShapeSlots(uint32_t model, uint32_t shape,
                                               uint32_t depth_too, uint32_t c76,
                                               uint32_t range) {
-  const auto group0 = SceneryRecordShapeSlots(model, shape, 0, 1, c76, range);
-  const auto group1 = SceneryRecordShapeSlots(model, shape, 1, 1, c76, range);
+  // The model's +40 and the shape's bytes found once for the three counts
+  // (they only read).
+  const PlainShape sh(ShapeAt(model, shape));
+  const auto group0 = SceneryRecordShapeSlotsIn(model, sh, 0, 1, c76, range);
+  const auto group1 = SceneryRecordShapeSlotsIn(model, sh, 1, 1, c76, range);
   if (!group0 || !group1) {
     return std::nullopt;
   }
   uint32_t slots = 6 + 11 + 65 + *group0 + *group1;
   if (int32_t(depth_too) != 0) {
-    slots += 2 + RecordShapeDepthSlots(model, shape, 0, 0, 0);
+    slots += 2 + RecordShapeDepthSlotsIn(sh, 0, 0, 0);
   }
   return slots;
 }
@@ -2378,17 +2521,19 @@ void TextureSamplerStates(ListCursor& s, const PlainRecord& rec, int32_t count) 
 }
 
 // The provider's slot 5 for texture `k` (its ids at +144 and +176), the
-// cursor stored back before the call.
-uint32_t ProviderTexture(const DrawCalls& calls, uint32_t frame, ListCursor& s,
-                         ModelWords& words, const PlainRecord& rec, uint32_t k, uint32_t lr) {
+// cursor stored back before a guest call (`slots`' flush).
+template <typename Slots>
+uint32_t ProviderTexture(Slots& slots, ModelWords& words, const PlainRecord& rec, uint32_t k,
+                         uint32_t lr) {
   const uint32_t provider = words.texture_provider();
   const uint32_t args[3] = {provider, rec.At(rec.xpr_index_address() + 4 * k),
                             rec.At(rec.texture_index_address() + 4 * k)};
   const uint32_t function = words.provider_vtable().xpr_texture_5();
-  return ProviderSlotCall(calls, function, args, frame, lr, [&s] { s.Flush(); });
+  return slots.Call(function, args, lr);
 }
 
-void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
+template <typename Slots>
+void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame, Slots& slots,
                             ListCursor& s, ModelWords& words, const PlainRecord& rec) {
   const TextureSource source = SourceOf(words, rec);
   // One texture as sampler 0 (the header, the texture slot's +0 then +4),
@@ -2445,11 +2590,11 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
       single([&] { return words.category3_texture(); }, false);
       break;
     case TextureSource::kProvider1001:
-      single([&] { return ProviderTexture(calls, frame, s, words, rec, 0, 0x820D0250); },
+      single([&] { return ProviderTexture(slots, words, rec, 0, 0x820D0250); },
              true);
       break;
     case TextureSource::kProvider1003:
-      single([&] { return ProviderTexture(calls, frame, s, words, rec, 0, 0x820D0144); },
+      single([&] { return ProviderTexture(slots, words, rec, 0, 0x820D0144); },
              false);
       break;
     case TextureSource::kRenderTarget:
@@ -2463,7 +2608,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
       break;
     case TextureSource::kTwo1002: {
       const uint32_t texture =
-          ProviderTexture(calls, frame, s, words, rec, 0, 0x820D017C);
+          ProviderTexture(slots, words, rec, 0, 0x820D017C);
       s.Command(4, 2, 0);
       s.Head(0, texture);
       s.Head(1, words.vinyl_sheet());
@@ -2480,7 +2625,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
         if (rec.At(rec.texture_index_address() + 4 * k) == words.replaced_texture_index()) {
           return words.replacement_texture();
         }
-        return ProviderTexture(calls, frame, s, words, rec, k, 0x820D0058);
+        return ProviderTexture(slots, words, rec, k, 0x820D0058);
       });
       break;
     case TextureSource::kFill456:
@@ -2491,7 +2636,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
       break;
     case TextureSource::kProvider:
       each([&](uint32_t k) {
-        return ProviderTexture(calls, frame, s, words, rec, k, provider_lr);
+        return ProviderTexture(slots, words, rec, k, provider_lr);
       });
       break;
   }
@@ -2515,6 +2660,9 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
   // The frame's +80 to +111 (the original's temporaries) through its bytes.
   const FrameWords fw(frame, 112);
   ListCursor s(list, true);
+  // The provider's slots from this frame, the cursor stored back before each
+  // guest call.
+  ProviderSlots slots(calls, frame, [&s] { s.Flush(); });
   const uint32_t header = s.Take();
   fw.Store(84, header);
   s.Put3(header, 10, 1, 0);
@@ -2590,32 +2738,75 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
       // material's +0.
       s.Command(7, 5, 0x00010905);
       const uint32_t vertex = s.Take(5);
-      {
-        uint32_t w[16];
+      const int32_t textures = int32_t(rec.texture_count());
+      if (textures <= 4) [[likely]] {
+        // The 20 words and the frame's four floats put together here and
+        // each stored once, as the steps below leave them (nothing between
+        // reads the slots or the frame's +96, and the reads are of the
+        // record and the model's table: no call): TextureColor's (0, 0, 0,
+        // 1) is what the four colors start as, its two words over a color
+        // the table's; each float is CopiedFloat of the +240 one, or of
+        // the table's third (float(double(float)), as its StoreFloat).
+        uint32_t w[20];
         for (uint32_t j = 0; j < 4; j++) {
           w[4 * j + 0] = zero_bits;
           w[4 * j + 1] = zero_bits;
           w[4 * j + 2] = zero_bits;
           w[4 * j + 3] = one_bits;
         }
-        s.Words(vertex, w, 16);
-        // CopyFloats(frame + 96, +240, 4): each float loaded and stored.
         uint32_t f[4];
         rec.Words(240, 4, f);
         for (uint32_t j = 0; j < 4; j++) {
           f[j] = CopiedFloat(f[j]);
         }
+        for (int32_t j = 0; j < textures; j++) {
+          const uint32_t float4_values = words.float4_values();
+          const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * uint32_t(j)));
+          double third;
+          if (index != -1) {
+            uint32_t c[3];
+            LoadDataWords((uint32_t(index) << 4) + float4_values, 3, c);
+            w[4 * j + 0] = CopiedFloat(c[0]);
+            w[4 * j + 1] = CopiedFloat(c[1]);
+            third = double(AsFloat(c[2]));
+          } else {
+            third = double(AsFloat(rec.At(rec.texture_float_address() + 4 * uint32_t(j))));
+          }
+          f[j] = std::bit_cast<uint32_t>(float(third));
+        }
+        rec.Words(0, 4, w + 16);
+        s.Words(vertex, w, 20);
         fw.StoreRun(96, 4, f);
-      }
-      for (int32_t j = 0; j < int32_t(rec.texture_count()); j++) {
-        const double third = TextureColor(s, rec, words.float4_values(),
-                                          vertex + 16 * uint32_t(j), uint32_t(j), zero, one);
-        fw.StoreFloat(96 + 4 * uint32_t(j), float(third));
-      }
-      {
-        uint32_t w[4];
-        rec.Words(0, 4, w);
-        s.Words(vertex + 64, w, 4);
+      } else {
+        // The old steps (a count above 4, which the slot count declines,
+        // could only come from a guest call before changing the record).
+        {
+          uint32_t w[16];
+          for (uint32_t j = 0; j < 4; j++) {
+            w[4 * j + 0] = zero_bits;
+            w[4 * j + 1] = zero_bits;
+            w[4 * j + 2] = zero_bits;
+            w[4 * j + 3] = one_bits;
+          }
+          s.Words(vertex, w, 16);
+          // CopyFloats(frame + 96, +240, 4): each float loaded and stored.
+          uint32_t f[4];
+          rec.Words(240, 4, f);
+          for (uint32_t j = 0; j < 4; j++) {
+            f[j] = CopiedFloat(f[j]);
+          }
+          fw.StoreRun(96, 4, f);
+        }
+        for (int32_t j = 0; j < int32_t(rec.texture_count()); j++) {
+          const double third = TextureColor(s, rec, words.float4_values(),
+                                            vertex + 16 * uint32_t(j), uint32_t(j), zero, one);
+          fw.StoreFloat(96 + 4 * uint32_t(j), float(third));
+        }
+        {
+          uint32_t w[4];
+          rec.Words(0, 4, w);
+          s.Words(vertex + 64, w, 4);
+        }
       }
       // Pixel c63-c67: the material's +64, +80, +16 (w the float at +88),
       // +32, then the frame's four floats (as words): its 20 words put
@@ -2648,7 +2839,7 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         cull = cull == 2 ? 6 : 2;
       }
       s.Put2(slot, 56, cull);
-      RecordMaterialTextures(calls, frame, s, words, rec);
+      RecordMaterialTextures(calls, frame, slots, s, words, rec);
       // Sampler 6 and its states 16, 20 and 36.
       if (SetsSampler6(rec)) {
         uint32_t texture = G::sampler6_texture();
@@ -2657,8 +2848,7 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
           const uint32_t args[3] = {provider, rec.environment_arg_1(),
                                     rec.environment_arg_0()};
           const uint32_t function = words.provider_vtable().xpr_texture_6();
-          texture = ProviderSlotCall(calls, function, args, frame, 0x820CFE74,
-                                     [&s] { s.Flush(); });
+          texture = slots.Call(function, args, 0x820CFE74);
         }
         s.Command(4, 1, 0);
         s.Head(6, texture);

@@ -58,8 +58,10 @@ constexpr uint32_t kMemcpyReturn = 0x8209C53C;
 constexpr uint32_t kMultiplyReturn1 = 0x8209C59C;
 constexpr uint32_t kMultiplyReturn2 = 0x8209C5AC;
 
-// Flush-to-zero off, as the callees' plain C++ expects at entry.
-void FlushOff() { Fpscr::setcsr(Fpscr::getcsr() & ~uint32_t(Fpscr::FlushMask)); }
+// Flush-to-zero off, as the callees' plain C++ expects at entry: MXCSR
+// written only when flushing is on (the same mode either way; the adapters'
+// disableFlushMode does the same), ~9 times a light group's draw.
+void FlushOff() { Fpscr::DisableFlush(); }
 
 class Writer {
  public:

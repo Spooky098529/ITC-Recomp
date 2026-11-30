@@ -63,15 +63,24 @@ void CrossVector(uint32_t v, uint32_t up, uint32_t to) {
   simde__m128 u9c = simde_mm_castsi128_ps(simde_mm_shuffle_epi32(u, 0x9C));
   simde__m128 d9c = simde_mm_castsi128_ps(simde_mm_shuffle_epi32(d, 0x9C));
   simde__m128 d78 = simde_mm_castsi128_ps(simde_mm_shuffle_epi32(d, 0x78));
-  const uint32_t csr = Fpscr::getcsr();
-  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
-  vl::PinInMode(u78, u9c, d9c, d78);
-  const simde__m128 product = simde_mm_mul_ps(d9c, u78);
-  simde__m128 result =
-      simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(d78, u9c), product),
-                      simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
-  vl::PinInMode(result);
-  Fpscr::setcsr(csr);
+  simde__m128 result;
+  if ((flush::FreeLanes(simde_mm_castsi128_ps(u)) & flush::FreeLanes(simde_mm_castsi128_ps(d))) ==
+      0xF) [[likely]] {
+    // Every lane free of the flush modes' effects (track_collision.h,
+    // flush::): the same steps with the mode as it is.
+    const simde__m128 product = simde_mm_mul_ps(d9c, u78);
+    result = simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(d78, u9c), product),
+                             simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
+  } else {
+    const uint32_t csr = Fpscr::getcsr();
+    Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
+    vl::PinInMode(u78, u9c, d9c, d78);
+    const simde__m128 product = simde_mm_mul_ps(d9c, u78);
+    result = simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(d78, u9c), product),
+                             simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
+    vl::PinInMode(result);
+    Fpscr::setcsr(csr);
+  }
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), simde_mm_castps_si128(result));
   const plain::View out(to & ~0xFu, 16);
@@ -94,10 +103,23 @@ vl::Vector At(uint32_t a) {
   return vl::LoadVector(at);
 }
 
+// vl::Dot (dpps 0xEF with flush-to-zero on): when x, y and z of both are
+// free of the flush modes' effects (track_collision.h, flush::), the same
+// dpps without switching the mode; else vl::Dot as before.
+float FlushDot(const vl::Vector& a, const vl::Vector& b) {
+  // vl::Dot's lanes: x in lane 3, y 2, z 1, w 0 (left out of the sum).
+  const simde__m128 va = simde_mm_set_ps(a.x, a.y, a.z, a.w);
+  const simde__m128 vb = simde_mm_set_ps(b.x, b.y, b.z, b.w);
+  if ((flush::FreeLanes(va) & flush::FreeLanes(vb) & 0xE) == 0xE) [[likely]] {
+    return simde_mm_cvtss_f32(simde_mm_dp_ps(va, vb, 0xEF));
+  }
+  return vl::Dot(a, b);
+}
+
 // vmsum3fp128 of `a` and `b`, flush-to-zero on, stored to all four words at
 // `to` (rounded down; one translation). Returns it.
 double DotTo(const vl::Vector& a, const vl::Vector& b, uint32_t to) {
-  const float dot = vl::Dot(a, b);
+  const float dot = FlushDot(a, b);
   const uint32_t bits = std::bit_cast<uint32_t>(dot);
   const plain::View out(to & ~0xFu, 16);
   for (uint32_t i = 0; i < 16; i += 4) {
@@ -763,7 +785,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
           // Both: the deeper.
           const vl::Vector to_a = At(f + 96);
           Stfs(f + 100, Fsubs(Lfs(end_b + 4), by));
-          const float dot_a = vl::Dot(to_a, At(f + 80));
+          const float dot_a = FlushDot(to_a, At(f + 80));
           Stfs(f + 96, Fsubs(Lfs(end_b + 0), Lfs(f + 112)));
           Stfs(f + 104, Fsubs(Lfs(end_b + 8), Lfs(f + 120)));
           Stfs(f + 108, one);

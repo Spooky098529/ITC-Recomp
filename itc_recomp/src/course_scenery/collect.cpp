@@ -94,7 +94,11 @@ double CornerDistance(double x, double z, double eye_x, double eye_z) {
   const double dx = float(x - eye_x);
   const double dz = float(z - eye_z);
   double sum = float(dx * dx);
-  sum = float(base::Fma(dz, dz, sum));
+  // float(base::Fma(dz, dz, sum)) as base::Fmadds gives it: dz is a float,
+  // so dz x dz is exact in a double and one add rounds as the fma does (no
+  // call to the fma's emulation on CPUs without FMA; anything else, such as
+  // a NaN, takes Fmadds's own call to base::Fma).
+  sum = base::Fmadds(dz, dz, sum);
   return float(std::sqrt(sum));
 }
 
@@ -120,16 +124,23 @@ bool InsideAt(const uint8_t* corners, double x, double z) {
          !(z < LfsAt(corners + 8)) && !(z > LfsAt(corners + 40));
 }
 // ViewMask over the records' bytes (`records`, the 14 records translated
-// once): the same words, each read again on every call.
-uint32_t ViewMaskAt(const uint8_t* records, uint32_t view) {
+// once): the same words, each read again on every call. `in_image` (when
+// given) is cleared when a camera pass's enabled word read isn't in the
+// image's data (a read that may not be a plain one).
+uint32_t ViewMaskAt(const uint8_t* records, uint32_t view, bool* in_image = nullptr) {
   uint32_t mask = 0;
   for (uint32_t i = 0; i < 14; i++) {
     const uint8_t* record = records + schema::SceneryViewMask::kSize * i;
     if (WordAt(record + 0) != view) {  // view
       continue;
     }
-    if (PassAt(WordAt(record + 8)).enabled() != 0) {  // camera_pass
-      mask |= WordAt(record + 12);                    // bits
+    const schema::CameraPass pass = PassAt(WordAt(record + 8));  // camera_pass
+    if (in_image && uint64_t(pass.enabled_address() - memory::kImageStart) + 4 >
+                        memory::kImageBytes) {
+      *in_image = false;
+    }
+    if (pass.enabled() != 0) {
+      mask |= WordAt(record + 12);  // bits
     }
   }
   return mask;
@@ -225,6 +236,13 @@ uint32_t CollectModels(uint32_t stack, uint32_t manager, uint32_t view,
     const uint32_t first_record = record;
     const uint8_t* bytes =
         models != 0 && models <= 0x02AAAAAAu ? guest::PlainRange(record, models * 96) : nullptr;
+    // The view's mask, read again for each model past the distance checks:
+    // its records and camera passes are the image's data, read as plain
+    // bytes, so it's kept from the area's first read while no store reaches
+    // the image (ListAdd's, the only ones between; noted by
+    // ListAddNoting). Read anew for each area (after GetEntry).
+    bool mask_known = false;
+    uint32_t known_mask = 0;
     for (uint32_t k = models; k != 0; k--, record += 96) {
       if (bytes) [[likely]] {
         const uint8_t* const at = bytes + (record - first_record);
@@ -247,11 +265,30 @@ uint32_t CollectModels(uint32_t stack, uint32_t manager, uint32_t view,
         if (InsideAt(corners, eye_x, eye_z)) {
           nearest = zero;
         }
-        const uint32_t mask = masks ? ViewMaskAt(masks, view) : ViewMask(view);
+        uint32_t mask;
+        if (mask_known) {
+          mask = known_mask;
+        } else if (masks) {
+          bool in_image = true;
+          mask = ViewMaskAt(masks, view, &in_image);
+          // Kept only where every word read was the image's (the records
+          // are, `masks` being its bytes; the passes checked).
+          mask_known = in_image && masks >= memory::g_image &&
+                       masks + 14 * schema::SceneryViewMask::kSize <=
+                           memory::g_image + memory::kImageBytes;
+          known_mask = mask;
+        } else {
+          mask = ViewMask(view);
+        }
         if (mask == 0) {
           continue;
         }
-        r3 = ListAdd(m.list_b_pool_address(), nearest, area, number, mask, manager);
+        bool reached_image = false;
+        r3 = ListAddNoting(m.list_b_pool_address(), nearest, area, number, mask, manager,
+                           &reached_image);
+        if (reached_image) {
+          mask_known = false;
+        }
         continue;
       }
       const uint32_t number = Load(record);

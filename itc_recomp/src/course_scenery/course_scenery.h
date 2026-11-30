@@ -180,6 +180,12 @@ void ListClear(uint32_t list);
 // last halfword it read, or `r3` when the list was empty.
 uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
                  uint32_t mask, uint32_t r3);
+// ListAdd, also setting `*reached_image` (else left as it is) when one of
+// its stores may have reached the image's data (its guest range there, or
+// a store by address not checked): Scenery::CollectModels keeps the view
+// mask it read from the image while none did.
+uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t model,
+                       uint32_t mask, uint32_t r3, bool* reached_image);
 // SceneryList::Sort (sub_820F1930): the pointer array's items `first` to
 // `last` sorted by distance (the original's quicksort, the middle as the
 // pivot).

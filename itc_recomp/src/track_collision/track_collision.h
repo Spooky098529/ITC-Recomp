@@ -24,6 +24,8 @@
 #include "guest.h"
 #include "memory/handles.h"
 
+#include <simde/x86/sse2.h>
+
 namespace track_collision {
 
 // --- Typed access to plain memory (shared with track_route and
@@ -144,6 +146,37 @@ struct View {
 };
 
 }  // namespace plain
+
+// --- The vector unit's flush-to-zero steps without switching the mode ---
+// The originals' dot product, cross product and normalize run with
+// flush-to-zero and denormals-are-zero on (two MXCSR writes and a read a
+// call, each write microcoded and slow on older CPUs). Those modes change a
+// result only where an input, or a product or sum along the way, is a
+// denormal (or rounds to the smallest normal). When every input is zero or
+// of a magnitude in [2^-50, 2^50), none is: the products are zero or at
+// least 2^-100 and at most 2^100, every nonzero product and sum is a
+// multiple of 2^-123 (so at least that), the normalize's square root,
+// reciprocal and Newton step stay within about 2^-102 and 2^100, and nothing
+// overflows. The same instructions then give the same bits with the mode as
+// it is (whatever its flush bits; the rounding mode is the caller's either
+// way, as the originals keep it). Only the exception flags (sticky, masked)
+// may differ, which nothing reads; the switch's restore cleared those.
+namespace flush {
+
+// The lanes (bit i for lane i, as movemask) that are zero or of a magnitude
+// in [2^-50, 2^50): not denormal, infinite or NaN.
+inline int FreeLanes(simde__m128 v) {
+  const simde__m128i magnitude =
+      simde_mm_and_si128(simde_mm_castps_si128(v), simde_mm_set1_epi32(0x7FFFFFFF));
+  const simde__m128i zero = simde_mm_cmpeq_epi32(magnitude, simde_mm_setzero_si128());
+  // 0x26800000 is 2^-50, 0x58800000 2^50.
+  const simde__m128i above = simde_mm_cmpgt_epi32(magnitude, simde_mm_set1_epi32(0x267FFFFF));
+  const simde__m128i below = simde_mm_cmplt_epi32(magnitude, simde_mm_set1_epi32(0x58800000));
+  return simde_mm_movemask_ps(
+      simde_mm_castsi128_ps(simde_mm_or_si128(zero, simde_mm_and_si128(above, below))));
+}
+
+}  // namespace flush
 
 // The mesh and the route.
 constexpr uint32_t kMesh = 0x826C5B1C;

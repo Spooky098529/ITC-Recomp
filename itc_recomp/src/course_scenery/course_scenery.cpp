@@ -654,9 +654,19 @@ struct ItemBytes {
 
 }  // namespace
 
-uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
-                 uint32_t mask, uint32_t r3) {
+uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t model,
+                       uint32_t mask, uint32_t r3, bool* reached_image) {
   ITC_NATIVE_RUNNING("sub_820F1888 SceneryList::Add");
+  // Notes a store's guest range that may lie in the image's data (else no
+  // host byte of the image is written: the heap, a blob, a stack, the
+  // physical memory and host objects are memory of their own).
+  auto note = [reached_image](uint32_t address, uint32_t size) {
+    const uint64_t start = address, end = start + size;
+    if (start < uint64_t(memory::kImageStart) + memory::kImageBytes &&
+        end > memory::kImageStart) {
+      *reached_image = true;
+    }
+  };
   const List l(list);
   // Per model a view sees, several times a frame: the list's header, its
   // pointers and its items each translated once and read with one swap a
@@ -688,6 +698,7 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
             kept = distance;
           }
           const uint32_t old_mask = view.mask();
+          note(address, 8);
           view.set_distance(float(kept));
           view.set_mask(old_mask | mask);
           return r3;
@@ -706,6 +717,7 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
           kept = distance;
         }
         const uint32_t old_mask = WordAt(item + 4);
+        note(address, 8);
         guest::StoreU32At(item + 0, std::bit_cast<uint32_t>(float(kept)));
         guest::StoreU32At(item + 4, old_mask | mask);
         return r3;
@@ -728,6 +740,7 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
           kept = distance;
         }
         const uint32_t old_mask = item.mask();
+        *reached_image = true;  // by address: not checked
         item.set_distance(float(kept));
         item.set_mask(old_mask | mask);
         return r3;
@@ -739,6 +752,9 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
     // the pointers), each target translated once.
     const uint32_t item_address = (count << 4) + WordAt(header + 20);
     const uint32_t slot = WordAt(header + 16) + 4 * count;
+    note(slot, 4);
+    note(item_address, 12);
+    note(list + 8, 4);
     if (uint8_t* p = guest::PlainRange(slot, 4)) {
       guest::StoreU32At(p, item_address);
     } else {
@@ -760,6 +776,7 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
     guest::StoreU32At(header + 8, WordAt(header + 8) + 1);
     return r3;
   }
+  *reached_image = true;  // by address: not checked
   const Item item((count << 4) + l.items().address);
   Store(l.pointers() + 4 * count, item.address);
   item.set_distance(float(distance));
@@ -768,6 +785,12 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
   item.set_model(uint16_t(model));
   l.set_count(l.count() + 1);
   return r3;
+}
+
+uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
+                 uint32_t mask, uint32_t r3) {
+  bool reached_image = false;
+  return ListAddNoting(list, distance, area, model, mask, r3, &reached_image);
 }
 
 namespace {

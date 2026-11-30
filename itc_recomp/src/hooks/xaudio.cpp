@@ -118,6 +118,15 @@ ITC_REGS_STEP(XAudioAddStat) {
 
 namespace {
 
+// An import on the registers (as lifted::Sdk: its r3 and f1 back in them),
+// the call's r3 kept as LastCallR3 as every call's is.
+template <lifted::ImportFunction* F>
+uint32_t ImportCall(lifted::Regs& ctx) {
+  ctx.Apply(lifted::ImportAt<F>(ctx.ToArgs()));
+  xa::LastCallR3() = ctx.r3.u64;
+  return ctx.r3.u32;
+}
+
 xa::GuestCall Caller(lifted::Regs& ctx) {
   return [&ctx](uint32_t function, uint32_t return_address, const xa::Regs& regs) {
     lifted::Temp* const r[8] = {&ctx.r3, &ctx.r4, &ctx.r5, &ctx.r6,
@@ -136,36 +145,35 @@ xa::GuestCall Caller(lifted::Regs& ctx) {
       // function whose plain C++ the caller runs itself.
       return ctx.r3.u32;
     }
+    // The kernel imports of XAudio's two locks, at their thunks' guest
+    // addresses (taken on every API call and voice list change, by the main
+    // and audio threads): our answers called straight (lifted::ImportAt,
+    // found once, as lifted code calls them) instead of looked up in the
+    // import table on every call. None reads r1, so the stack pointer isn't
+    // moved for them (the adapter's is back in r1 after the call either way).
+    switch (function) {
+      case xa::kKeRaiseIrqlToDpcLevel:
+        return ImportCall<&lifted::import_records::KeRaiseIrqlToDpcLevel>(ctx);
+      case xa::kKeAcquireSpinLockAtRaisedIrql:
+        return ImportCall<&lifted::import_records::KeAcquireSpinLockAtRaisedIrql>(ctx);
+      case xa::kKeReleaseSpinLockFromRaisedIrql:
+        return ImportCall<&lifted::import_records::KeReleaseSpinLockFromRaisedIrql>(ctx);
+      case xa::kKfLowerIrql:
+        return ImportCall<&lifted::import_records::KfLowerIrql>(ctx);
+      case xa::kRtlEnterCriticalSection:
+        return ImportCall<&lifted::import_records::RtlEnterCriticalSection>(ctx);
+      case xa::kRtlLeaveCriticalSection:
+        return ImportCall<&lifted::import_records::RtlLeaveCriticalSection>(ctx);
+      default:
+        break;
+    }
     const uint64_t sp = ctx.r1.u64;
     if (regs.sp != 0) {
       ctx.r1.u64 = regs.sp;
     } else if (xa::StackFloor() != 0 && xa::StackFloor() < ctx.r1.u32) {
       ctx.r1.u64 = xa::StackFloor();
     }
-    switch (function) {
-      // The kernel imports, at their thunks' guest addresses.
-      case xa::kKeRaiseIrqlToDpcLevel:
-        lifted::Sdk(ctx, __imp__KeRaiseIrqlToDpcLevel);
-        break;
-      case xa::kKeAcquireSpinLockAtRaisedIrql:
-        lifted::Sdk(ctx, __imp__KeAcquireSpinLockAtRaisedIrql);
-        break;
-      case xa::kKeReleaseSpinLockFromRaisedIrql:
-        lifted::Sdk(ctx, __imp__KeReleaseSpinLockFromRaisedIrql);
-        break;
-      case xa::kKfLowerIrql:
-        lifted::Sdk(ctx, __imp__KfLowerIrql);
-        break;
-      case xa::kRtlEnterCriticalSection:
-        lifted::Sdk(ctx, __imp__RtlEnterCriticalSection);
-        break;
-      case xa::kRtlLeaveCriticalSection:
-        lifted::Sdk(ctx, __imp__RtlLeaveCriticalSection);
-        break;
-      default:
-        lifted::CallFromContext(ctx, function);
-        break;
-    }
+    lifted::CallFromContext(ctx, function);
     ctx.r1.u64 = sp;
     xa::LastCallR3() = ctx.r3.u64;
     return ctx.r3.u32;

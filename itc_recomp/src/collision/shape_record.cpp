@@ -100,6 +100,44 @@ void CollisionShapeUpdateMotion(uint32_t record, uint32_t frame) {
   const vl::GuestWords words(record, kRecordWords);
   const uint32_t previous = schema::BoxShape(words.U(kPrevious)).axis0_x_address();
   const uint32_t current = schema::BoxShape(words.U(kCurrent)).axis0_x_address();
+  // The two boxes' axes (48 bytes each) found and read once, and the nine
+  // Vec3::DotOf done in one flush-to-zero window (vl::Dots: each as
+  // Vec3::Dot gives it), when the motion rows written don't overlap either
+  // box's axes: the axes then read the same before or after the stores,
+  // which stay in the original's order.
+  const uint32_t rows = record + kMotionRow0;
+  auto apart = [rows](uint32_t axes) { return rows - axes >= 48 && axes - rows >= 48; };
+  if (apart(previous) && apart(current)) [[likely]] {
+    const vl::GuestWords current_axes(current, 48);
+    const vl::GuestWords previous_axes(previous, 48);
+    auto axis = [](const vl::GuestWords& g, uint32_t at) {
+      return vl::Vector{g.F(at), g.F(at + 4), g.F(at + 8), g.F(at + 12)};
+    };
+    vl::Vector a[9], b[9];
+    for (uint32_t row = 0; row < 3; row++) {
+      const vl::Vector c = axis(current_axes, 16 * row);
+      for (uint32_t column = 0; column < 3; column++) {
+        a[3 * row + column] = c;
+      }
+    }
+    for (uint32_t column = 0; column < 3; column++) {
+      const vl::Vector p = axis(previous_axes, 16 * column);
+      for (uint32_t row = 0; row < 3; row++) {
+        b[3 * row + column] = p;
+      }
+    }
+    vl::RunningVec3DotOf();
+    vl::RunningVec3Dot();
+    float dots[9];
+    vl::Dots(a, b, dots, 9);
+    for (uint32_t row = 0; row < 3; row++) {
+      for (uint32_t column = 0; column < 3; column++) {
+        words.SetF(kMotionRow0 + 16 * row + 4 * column, dots[3 * row + column]);
+      }
+    }
+    MotionRow(record, frame);
+    return;
+  }
   for (uint32_t row = 0; row < 3; row++) {
     for (uint32_t column = 0; column < 3; column++) {
       words.SetF(kMotionRow0 + 16 * row + 4 * column,

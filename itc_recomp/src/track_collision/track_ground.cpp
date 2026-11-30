@@ -49,27 +49,49 @@ void NormalizeVector(uint32_t from, uint32_t to) {
   simde__m128 v = simde_mm_castsi128_ps(
       simde_mm_set_epi32(int(source.U32(0)), int(source.U32(4)),
                          int(source.U32(8)), int(source.U32(12))));
-  const uint32_t csr = Fpscr::getcsr();
-  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
-  vl::PinInMode(v);
-  simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
-                                     simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
-  vl::PinInMode(half);
-  const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
-  simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
-  const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
-  const simde__m128 zero = simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
-  const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
-  const simde__m128 step = simde_mm_xor_ps(
-      simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
-      simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
-  estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
-  const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
-  simde__m128i result =
-      simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
-                        simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
-  vl::PinInMode(result);
-  Fpscr::setcsr(csr);
+  simde__m128i result;
+  if (flush::FreeLanes(v) == 0xF) [[likely]] {
+    // Every lane free of the flush modes' effects (track_collision.h,
+    // flush::): the same steps with the mode as it is.
+    const simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
+                                             simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
+    const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
+    simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
+    const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
+    const simde__m128 zero =
+        simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
+    const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
+    const simde__m128 step = simde_mm_xor_ps(
+        simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
+        simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
+    estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
+    const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
+    result = simde_mm_or_si128(
+        simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
+        simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
+  } else {
+    const uint32_t csr = Fpscr::getcsr();
+    Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
+    vl::PinInMode(v);
+    simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
+                                       simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
+    vl::PinInMode(half);
+    const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
+    simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
+    const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
+    const simde__m128 zero = simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
+    const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
+    const simde__m128 step = simde_mm_xor_ps(
+        simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
+        simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
+    estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
+    const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
+    result =
+        simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
+                          simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
+    vl::PinInMode(result);
+    Fpscr::setcsr(csr);
+  }
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), result);
   const plain::View out(to & ~0xFu, 16);
@@ -113,6 +135,12 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
   }
   const plain::View pt(point, 12);
   const double epsilon = double(G::inside_epsilon());
+  // The point's x and z, read once when its bytes are plain: nothing is
+  // written here, so each triangle's reads would give the same values
+  // (elsewhere, read for each as before).
+  const bool point_plain = pt.p != nullptr;
+  const double point_x = point_plain ? double(pt.F(0)) : 0.0;
+  const double point_z = point_plain ? double(pt.F(8)) : 0.0;
   for (int32_t i = 0; i < count; i++, triangle += 12) {
     const plain::View t(mesh, triangle, Triangle::kSize);
     if (int32_t(skip_kinds) == 1) {
@@ -128,9 +156,9 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
       }
     }
     const plain::View a(mesh, t.U16(0) * 12 + vertices, 12);
-    const double pz = double(pt.F(8));
+    const double pz = point_plain ? point_z : double(pt.F(8));
     const plain::View b(mesh, t.U16(2) * 12 + vertices, 12);
-    const double px = double(pt.F(0));
+    const double px = point_plain ? point_x : double(pt.F(0));
     const double f7 = Fsubs(double(a.F(0)), px);
     const double f8 = Fsubs(double(b.F(8)), pz);
     const double f6 = Fsubs(double(a.F(8)), pz);
@@ -139,7 +167,7 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
       continue;
     }
     const plain::View c(mesh, t.U16(4) * 12 + vertices, 12);
-    const double pz2 = double(pt.F(8));
+    const double pz2 = point_plain ? point_z : double(pt.F(8));
     const double f11 = Fsubs(double(c.F(8)), pz2);
     const double f12 = Fsubs(double(c.F(0)), px);
     if (Fmsubs(f12, f8, Fmuls(f11, f9)) > epsilon) {
