@@ -38,6 +38,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <initializer_list>
 
 namespace race_overlays {
@@ -1833,6 +1834,52 @@ void ApplyStoresRepeated(uint32_t first, uint32_t stride, uint32_t count,
   const uint64_t span = uint64_t(stride) * (count - 1) + uint64_t(hi - lo);
   if (lo < hi && span <= UINT32_MAX) {
     if (uint8_t* base = guest::PlainRange(first + uint32_t(lo), uint32_t(span))) [[likely]] {
+      // The same bytes in every element: written once into a pattern (in
+      // the stores' order, so a later store over an earlier one wins as
+      // before), then each element's written runs copied from it.
+      const uint32_t width = uint32_t(hi - lo);
+      if (width <= 512) {
+        uint8_t pattern[512];
+        bool written[512] = {};
+        WriteStores(pattern - lo, stores, zero, one);
+        for (const ResetStore& st : stores) {
+          const int32_t end = st.offset + (st.kind == 'v' ? 16 : 4);
+          for (int32_t b = st.offset; b < end; b++) {
+            written[b - lo] = true;
+          }
+        }
+        struct Run {
+          uint32_t at, size;
+        };
+        Run runs[64];
+        uint32_t run_count = 0;
+        bool fits = true;
+        for (uint32_t b = 0; b < width && fits;) {
+          if (!written[b]) {
+            b++;
+            continue;
+          }
+          uint32_t e = b;
+          while (e < width && written[e]) {
+            e++;
+          }
+          if (run_count == std::size(runs)) {
+            fits = false;
+            break;
+          }
+          runs[run_count++] = {b, e - b};
+          b = e;
+        }
+        if (fits) {
+          for (uint32_t i = 0; i < count; i++) {
+            uint8_t* element = base + size_t(stride) * i;
+            for (uint32_t r = 0; r < run_count; r++) {
+              std::memcpy(element + runs[r].at, pattern + runs[r].at, runs[r].size);
+            }
+          }
+          return;
+        }
+      }
       for (uint32_t i = 0; i < count; i++) {
         WriteStores(base - lo + size_t(stride) * i, stores, zero, one);
       }

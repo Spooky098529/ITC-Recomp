@@ -1119,6 +1119,12 @@ class DrawState {
  public:
   // Main thread, after the matrix multiply wrote out = a * b.
   void OnMultiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller) {
+    // Without interpolation nothing reads the products (no blend, nothing
+    // substituted at replay): none noted (~15% of the main thread on an
+    // Athlon II).
+    if (!ITC_FLAG(interpolate_draw_state)) {
+      return;
+    }
     // Draw and game logic run on the main thread; loading threads multiply too.
     if (std::this_thread::get_id() != main_thread_) {
       return;
@@ -1160,6 +1166,9 @@ class DrawState {
   // Main thread, after the matrix copy dst = src. A copy of a camera (as
   // identity * camera) or of a noted product carries on as that product.
   void OnCopy(uint32_t dst, uint32_t src, uint32_t caller) {
+    if (!ITC_FLAG(interpolate_draw_state)) {
+      return;  // as OnMultiply
+    }
     if (std::this_thread::get_id() != main_thread_) {
       return;
     }
@@ -1344,6 +1353,12 @@ class DrawState {
     billboard_cameras_ready_ = false;
     main_thread_ = std::this_thread::get_id();
     logic_pass_ = logic_pass;
+    if (!ITC_FLAG(interpolate_draw_state)) {
+      // Nothing blended or kept for blending (the cameras' and objects'
+      // ticks, the products): the pass as it is.
+      enabled_ = false;
+      return;
+    }
     if (logic_pass) {
       OnTick();
     }
@@ -1378,6 +1393,14 @@ class DrawState {
 
   void AfterDraw() {
     drawing_ = false;
+    if (!ITC_FLAG(interpolate_draw_state)) {
+      // No products noted, so none matched, planned or published (the
+      // replay substitutes nothing without interpolation).
+      ticks_ += logic_pass_;
+      counts_.draws++;
+      LogCounts();
+      return;
+    }
     if (logic_pass_) {
       ticks_++;
       if (ticks_ % 90 == 0 || ticks_ % 90 == 1) {
@@ -1576,6 +1599,9 @@ class DrawState {
 
   void BeforeRecordObject(uint32_t view_projection, uint32_t world) {
     object_saved_.clear();
+    if (!ITC_FLAG(interpolate_draw_state)) {
+      return;  // no object blended (enabled_ is false), none kept for one
+    }
     if (PassOfViewProjection(view_projection) < 0) {
       return;
     }

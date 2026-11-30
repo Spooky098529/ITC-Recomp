@@ -11,6 +11,12 @@
 
 namespace base {
 
+// Whether this thread's MXCSR rounds to nearest (its bits 13-14 clear), kept
+// by FloatMode::setcsr, through which every write of ours goes (a thread
+// starts at 0x1F80, to nearest): read where a check of the rounding mode
+// would otherwise read MXCSR (stmxcsr) on every call (base::Fma).
+inline thread_local bool t_rounds_to_nearest = true;
+
 struct FloatMode {
   // MXCSR's rounding control (bits 13-14).
   static constexpr uint32_t RoundMaskVal = 0x6000;
@@ -21,7 +27,11 @@ struct FloatMode {
   static constexpr uint32_t GuestMask = RoundMaskVal | FlushMask;
 
   static uint32_t getcsr() noexcept { return _mm_getcsr(); }
-  static void setcsr(uint32_t csr) noexcept { _mm_setcsr(csr); }
+  static void setcsr(uint32_t csr) noexcept {
+    _mm_setcsr(csr);
+    t_rounds_to_nearest = (csr & RoundMaskVal) == 0;
+  }
+  static bool RoundsToNearest() noexcept { return t_rounds_to_nearest; }
 
   // The rounding mode as the 360's FPSCR numbers it (0 nearest, 1 toward
   // zero, 2 up, 3 down), from the host's, and back.
