@@ -4148,7 +4148,7 @@ void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src) {
 }
 
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
-                                const std::function<void()>& upload) {
+                                base::FunctionRef<void()> upload) {
   uint32_t stage = packed >> 24, count = packed & 0xFF;
   std::optional<Matrix4> original;
   if (ITC_FLAG(interpolate_draw_state) && stage == 0 && count >= 4) {
