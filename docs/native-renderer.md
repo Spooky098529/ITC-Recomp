@@ -3315,6 +3315,39 @@ bound shader's count at each draw, a read of it before AddRef, and
 (with lfence) moved the cost around rather than measuring it, so they don't
 say where it comes from.
 
+### Loose ends in the Vulkan backend (`speedup-3`, 2026-11-30)
+
+The driver (`libvulkan_radeon.so`) was ~15% of the render thread. Timed
+call by call (rdtsc around each `vkCmd*`, attract race, ~560 fps): ~1,670
+`vkCmdDrawIndexed` a frame at ~350 cycles, ~545 `vkCmdBindPipeline` at
+~435, ~1,020 `vkCmdBindDescriptorSets` at ~210, ~19 `vkCmdClearColorImage`
+at ~5,000, ~68 `vkCmdCopyBuffer` (the vertex arena's uploads) at ~935.
+Two changes, the same commands' effect:
+
+- `BindResources` keeps its last constants buffer and descriptor set: the
+  hash map lookup it made on every bind is gone (forgotten when the map is
+  written).
+- `UploadBuffer` joins consecutive copies between the same staging and
+  destination buffers into one `vkCmdCopyBuffer` with several regions,
+  recorded before anything else goes into the uploads and before they're
+  closed (separate copies weren't ordered among themselves either).
+
+9.40 -> 9.15 M cycles a frame (-2.6%, three alternating profiles), uncapped
+525 -> 539 fps (+2.6%).
+
+Tried or ruled out: binding only the constants' descriptor set when just
+the offsets change (4% of binds; no change in the call's cost); folding
+the clears into the next pass's load (29 places use a target's image, and
+a pass can be smaller than its target: not worth ~1%); `lroundf` (0.3%)
+and `memcpy` (~2.7%, mostly constants written into the ring, which they
+must be). Profiles with `--log_level=info` also pay for a diagnostic map
+(`interpolators_by_shader`, ~1.2%) that players' runs don't fill. On
+recordings with branch stacks, `perf report` defaults to branch mode, so
+its percentages there aren't samples: count samples with `perf script`.
+Batching draws further would need bindless textures, constants indexed
+by draw and vertex pulling (a renderer redesign); see also
+`docs/tick-replay.md`.
+
 ## Resolution (branch `unlocked-resolution`, 2026-10-16)
 
 Goal: `--width`/`--height` and fullscreen. The game draws its 3D view at
