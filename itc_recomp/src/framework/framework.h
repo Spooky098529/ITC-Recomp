@@ -9,7 +9,18 @@
 #include <functional>
 #include <optional>
 
+namespace memory {
+struct Layout;
+}
+
 namespace framework {
+
+// The word at `address` when it lies in a live host object of `layout` (an
+// array's element too) on a lone 4-byte field: its value in `out`, as the
+// views' memory::OwnerLoad gives it for an object embedded in that owner,
+// read directly (no overlay). False for anything else (the caller's view
+// then reads it as before).
+bool HostWord(uint32_t address, const memory::Layout& layout, uint32_t* out);
 
 // The framework's flags read by App::Run each pass: the byte at +133
 // (sub_82090760) and at +134 (sub_82090768).

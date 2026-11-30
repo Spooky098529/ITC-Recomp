@@ -9,9 +9,67 @@
 #include "framework/run_loop.h"
 #include "models/xpr.h"
 #include "memory/c_runtime_heap.h"
+#include "memory/handles.h"
+#include "memory/host_copy.h"
 #include "schema/framework.h"
 
+#include <algorithm>
+#include <cstring>
+
 namespace framework {
+
+namespace {
+
+// Whether `at` starts a 4-byte field of `layout` no other field overlaps
+// (LoadOverlay's table: At(at) == 4, read in the host's order). Layouts are
+// sorted by offset, their fields at most 8 bytes wide (as FirstFrom).
+bool LoneWord(const memory::Layout& layout, uint32_t at) {
+  const memory::LayoutField* begin = layout.fields;
+  const memory::LayoutField* end = begin + layout.count;
+  const memory::LayoutField* f = std::lower_bound(
+      begin, end, at, [](const memory::LayoutField& a, uint32_t o) { return a.offset < o; });
+  if (f == end || f->offset != at || f->width != 4) {
+    return false;
+  }
+  for (const memory::LayoutField* g = f + 1; g != end && g->offset < at + 4; g++) {
+    if (g->width != 0) {
+      return false;
+    }
+  }
+  for (const memory::LayoutField* g = f; g != begin && (g - 1)->offset + 8 > at;) {
+    --g;
+    if (g->offset + g->width > at) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A getter's word: the Framework's directly, else the view's read.
+template <uint32_t Offset>
+uint32_t GetterWord(uint32_t object, uint32_t (schema::FrameworkGetterSelf::*read)() const) {
+  uint32_t word;
+  // Called on the framework and its interfaces at + 8, + 20 and + 24.
+  if (HostWord(object + Offset, schema::kFrameworkLayout, &word)) {
+    return word;
+  }
+  return (schema::FrameworkGetterSelf(object).*read)();
+}
+
+}  // namespace
+
+bool HostWord(uint32_t address, const memory::Layout& layout, uint32_t* out) {
+  memory::HandleInfo info;
+  if (!memory::IsHandle(address) || !memory::DescribeHandle(address, &info) ||
+      info.layout != &layout || uint64_t(info.offset) + 4 > info.size) {
+    return false;
+  }
+  if (!LoneWord(layout, info.offset % info.element)) {
+    return false;
+  }
+  std::memcpy(out, static_cast<const uint8_t*>(info.object) + info.offset, 4);
+  return true;
+}
 
 uint32_t Flag133(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82090760 Framework flag +133");
@@ -25,27 +83,27 @@ uint32_t Flag134(uint32_t object) {
 
 uint32_t Word60(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82090770 word +60");
-  return schema::FrameworkGetterSelf(object).word_60();
+  return GetterWord<60>(object, &schema::FrameworkGetterSelf::word_60);
 }
 
 uint32_t Word64(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82090778 word +64");
-  return schema::FrameworkGetterSelf(object).word_64();
+  return GetterWord<64>(object, &schema::FrameworkGetterSelf::word_64);
 }
 
 uint32_t Word88(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82090788 word +88");
-  return schema::FrameworkGetterSelf(object).word_88();
+  return GetterWord<88>(object, &schema::FrameworkGetterSelf::word_88);
 }
 
 uint32_t Word68(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_8248F030 word +68");
-  return schema::FrameworkGetterSelf(object).word_68();
+  return GetterWord<68>(object, &schema::FrameworkGetterSelf::word_68);
 }
 
 uint32_t Word44(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_824892F8 word +44");
-  return schema::FrameworkGetterSelf(object).word_44();
+  return GetterWord<44>(object, &schema::FrameworkGetterSelf::word_44);
 }
 
 uint32_t InputManagerFrom36(uint32_t self) {

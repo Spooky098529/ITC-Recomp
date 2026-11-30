@@ -72,25 +72,11 @@ simde__m128 VectorOf(uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3) {
   return simde_mm_castsi128_ps(
       simde_mm_set_epi32(int32_t(w0), int32_t(w1), int32_t(w2), int32_t(w3)));
 }
-// The four words read as one range (guest::LoadWords: a host object's looked
-// up once, not word by word).
-simde__m128 VectorAt(uint32_t address) {
-  uint32_t w[4];
-  guest::LoadWords(address, 4, w);
-  return VectorOf(w[0], w[1], w[2], w[3]);
-}
 // Word i (0 the top lane).
 uint32_t WordOf(simde__m128 v, int i) {
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), simde_mm_castps_si128(v));
   return lanes[3 - i];
-}
-void StoreVector(uint32_t address, simde__m128 v) {
-  uint32_t w[4];
-  for (int i = 0; i < 4; i++) {
-    w[i] = WordOf(v, i);
-  }
-  guest::StoreWords(address, 4, w);
 }
 simde__m128i I(simde__m128 v) {
   return simde_mm_castps_si128(v);
@@ -136,10 +122,27 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
   return static_cast<uint8_t*>(info.object) + info.offset;
 }
 
-// `count` words as guest::LoadWords gives them (a scene model's matrix read
-// directly).
-void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
-  if (const uint8_t* p = SceneModelMatrixBytes(address, count)) [[unlikely]] {
+// The guest-order host bytes of `size` bytes at `address`, read and written
+// in place: plain memory (the heap, the image, the physical memory), a blob
+// (the calling thread's stack among them: the matrices handed here are most
+// often stack frames) or a scene model's matrix. nullptr for anything else
+// (guest::LoadWords and StoreWords then, as before). Checked inline, the
+// blobs through their table: before, every handle (a stack frame too) was
+// described out of line first, then went through guest::LoadWords'
+// out-of-line copies and PlainRangeOther.
+inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
+  if (memory::IsHandle(address)) {
+    if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
+      return p;
+    }
+    return SceneModelMatrixBytes(address, size / 4);
+  }
+  return guest::PlainRange(address, size);
+}
+
+// `count` words as guest::LoadWords gives them.
+inline void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
+  if (const uint8_t* p = RangeBytes(address, 4 * count)) [[likely]] {
     for (uint32_t i = 0; i < count; i++) {
       uint32_t v;
       std::memcpy(&v, p + 4 * i, 4);
@@ -150,8 +153,8 @@ void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
   guest::LoadWords(address, count, out);
 }
 // And as guest::StoreWords stores them.
-void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) {
-  if (uint8_t* p = SceneModelMatrixBytes(address, count)) [[unlikely]] {
+inline void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) {
+  if (uint8_t* p = RangeBytes(address, 4 * count)) [[likely]] {
     for (uint32_t i = 0; i < count; i++) {
       guest::StoreU32At(p + 4 * i, words[i]);
     }
@@ -159,6 +162,52 @@ void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) {
   }
   guest::StoreWords(address, count, words);
 }
+
+// Sixteen guest-order bytes as VectorOf gives their four words (word 0 the
+// top lane): all 16 bytes reversed, which also swaps each word's bytes.
+inline simde__m128i ReverseBytes() {
+  return simde_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+}
+inline simde__m128 VectorFromBytes(const uint8_t* p) {
+  return F(simde_mm_shuffle_epi8(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(p)),
+                                 ReverseBytes()));
+}
+inline void VectorToBytes(uint8_t* p, simde__m128 v) {
+  simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p),
+                        simde_mm_shuffle_epi8(I(v), ReverseBytes()));
+}
+
+// The four words read as one range (a host object's looked up once, not
+// word by word).
+simde__m128 VectorAt(uint32_t address) {
+  if (const uint8_t* p = RangeBytes(address, 16)) [[likely]] {
+    return VectorFromBytes(p);
+  }
+  uint32_t w[4];
+  guest::LoadWords(address, 4, w);
+  return VectorOf(w[0], w[1], w[2], w[3]);
+}
+void StoreVector(uint32_t address, simde__m128 v) {
+  if (uint8_t* p = RangeBytes(address, 16)) [[likely]] {
+    VectorToBytes(p, v);
+    return;
+  }
+  uint32_t w[4];
+  for (int i = 0; i < 4; i++) {
+    w[i] = WordOf(v, i);
+  }
+  guest::StoreWords(address, 4, w);
+}
+
+// ITC_NOTE_HOST_HELPER without its out-of-line flag read for blobs (stack
+// frames, the commonest handles here), which NoteHelperCaller skips anyway.
+// A macro, so the caller noted stays the function using it.
+#define NOTE_HOST_HELPER(address, store)                                       \
+  do {                                                                         \
+    if (memory::IsHandle(address) && !memory::BlobBytes(address, 1)) [[unlikely]] { \
+      ITC_NOTE_HOST_HELPER(address, store);                                    \
+    }                                                                          \
+  } while (0)
 
 Words LoadWords(uint32_t address) {
   Words m;
@@ -310,9 +359,9 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_8209BD50 Matrix::Multiply");
-  ITC_NOTE_HOST_HELPER(a, false);
-  ITC_NOTE_HOST_HELPER(b, false);
-  ITC_NOTE_HOST_HELPER(out, true);
+  NOTE_HOST_HELPER(a, false);
+  NOTE_HOST_HELPER(b, false);
+  NOTE_HOST_HELPER(out, true);
   const Words bw = LoadWords(b);
   const Words aw = LoadWords(a);
   Words product;
@@ -327,11 +376,18 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b) {
 
 void Copy(uint32_t dst, uint32_t src) {
   ITC_NATIVE_RUNNING("sub_820A0AC0 Matrix::Copy");
-  ITC_NOTE_HOST_HELPER(src, false);
-  ITC_NOTE_HOST_HELPER(dst, true);
+  NOTE_HOST_HELPER(src, false);
+  NOTE_HOST_HELPER(dst, true);
   // Apart (or the same matrix), the five passes leave a plain copy: one
   // read and one write of the range (guest::LoadWords: once in itc-compat).
   if (dst == src || dst + 64 <= src || src + 64 <= dst) {
+    // Both in guest-order bytes: the same bytes moved as they are.
+    uint8_t* to = RangeBytes(dst, 64);
+    const uint8_t* from = to ? RangeBytes(src, 64) : nullptr;
+    if (from) [[likely]] {
+      std::memmove(to, from, 64);
+      return;
+    }
     uint32_t w[16];
     LoadRange(src, 16, w);
     StoreRange(dst, 16, w);
@@ -547,9 +603,9 @@ void SetWsToOne(uint32_t m) {
 
 void MultiplyUnaligned(uint32_t out, uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_822B8F78 Matrix::MultiplyUnaligned");
-  ITC_NOTE_HOST_HELPER(a, false);
-  ITC_NOTE_HOST_HELPER(b, false);
-  ITC_NOTE_HOST_HELPER(out, true);
+  NOTE_HOST_HELPER(a, false);
+  NOTE_HOST_HELPER(b, false);
+  NOTE_HOST_HELPER(out, true);
   const Words bw = LoadWords(b);
   const Words aw = LoadWords(a);
   Words product;

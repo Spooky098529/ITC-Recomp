@@ -193,14 +193,6 @@ constexpr uint32_t kLookAtOffsets[] = {0x190, 0x1A0, 0x1B0};
 constexpr float kCutDistance = 8.0f;  // meters
 constexpr float kCutAngle = 0.5f;     // radians, ~30 degrees
 
-// Whether a matrix's 16 words at address are all on one side of 0xE0000000,
-// where the host offset changes (see guest::CopyU32s), and in guest memory
-// (a handle's, a host object's matrix, E5 step 4, goes word by word through
-// guest::LoadFloat and StoreFloat).
-bool OneHostRange(uint32_t address) {
-  return !memory::IsHandle(address) && (address >= 0xE0000000u || address + 60u < 0xE0000000u);
-}
-
 // A matrix's 64 bytes in the guest's order at a handle's value, when they're
 // all on the calling thread's stack or in one blob (E5 steps 5 and 6: the
 // multiplies' operands are mostly stack frames'), else nullptr: read and
@@ -231,13 +223,16 @@ uint8_t* GuestOrderMatrix(uint32_t address) {
 }
 
 // Four words at a time (pshufb), rather than LoadFloat's volatile loads one
-// by one.
+// by one. Plain memory (the heap, the image, the physical memory) through
+// guest::PlainRange, its heap check inline, rather than guest::Pointer's
+// out-of-line block lookup; a handle's (stack, blob, SceneModel's matrix)
+// through GuestOrderMatrix; anything else word by word (guest::LoadWords).
 Matrix4 LoadMatrix(uint32_t address) {
   ITC_NOTE_HOST_HELPER(address, false);
   Matrix4 m;
-  const uint8_t* own = memory::IsHandle(address) ? GuestOrderMatrix(address) : nullptr;
-  if (own || OneHostRange(address)) {
-    const uint8_t* p = own ? own : guest::Pointer(address);
+  const uint8_t* p = memory::IsHandle(address) ? GuestOrderMatrix(address)
+                                               : guest::PlainRange(address, 64);
+  if (p) [[likely]] {
     for (int i = 0; i < 4; i++) {
       __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16 * i));
       _mm_storeu_si128(reinterpret_cast<__m128i*>(&m[4 * i]), guest::SwapVector(v));
@@ -253,9 +248,9 @@ Matrix4 LoadMatrix(uint32_t address) {
 }
 
 void StoreMatrix(uint32_t address, const Matrix4& m) {
-  uint8_t* own = memory::IsHandle(address) ? GuestOrderMatrix(address) : nullptr;
-  if (own || OneHostRange(address)) {
-    uint8_t* p = own ? own : guest::Pointer(address);
+  uint8_t* p = memory::IsHandle(address) ? GuestOrderMatrix(address)
+                                         : guest::PlainRange(address, 64);
+  if (p) [[likely]] {
     for (int i = 0; i < 4; i++) {
       __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&m[4 * i]));
       _mm_storeu_si128(reinterpret_cast<__m128i*>(p + 16 * i), guest::SwapVector(v));
@@ -294,15 +289,18 @@ bool IsFinite(const Matrix4& m) {
   return std::all_of(m.begin(), m.end(), [](float v) { return std::isfinite(v); });
 }
 
+// The three words translated once (guest::LoadWords and StoreWords: the same
+// values, in order, as word by word).
 Vec3 LoadVec3(uint32_t address) {
-  return {guest::LoadFloat(address), guest::LoadFloat(address + 4),
-          guest::LoadFloat(address + 8)};
+  uint32_t w[3];
+  guest::LoadWords(address, 3, w);
+  return {std::bit_cast<float>(w[0]), std::bit_cast<float>(w[1]), std::bit_cast<float>(w[2])};
 }
 
 void StoreVec3(uint32_t address, const Vec3& v) {
-  for (int k = 0; k < 3; k++) {
-    guest::StoreFloat(address + 4 * k, v[k]);
-  }
+  const uint32_t w[3] = {std::bit_cast<uint32_t>(v[0]), std::bit_cast<uint32_t>(v[1]),
+                         std::bit_cast<uint32_t>(v[2])};
+  guest::StoreWords(address, 3, w);
 }
 
 bool IsFinite(const Vec3& v) {
@@ -1074,16 +1072,20 @@ class DrawState {
     }
     bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
     bool recorder = caller == kRecorderMultiplyReturn;
-    ProductInputs inputs{LoadMatrix(a), LoadMatrix(b)};
-    inputs.caller = caller;
-    if (recorder) {
-      inputs.context = g_record_context;
-    }
+    // The camera first: most multiplies aren't by one, and their world
+    // matrix needn't be read (nothing between writes either operand).
+    ProductInputs inputs;
+    inputs.view_projection = LoadMatrix(b);
     // Any multiply by a camera: the recorder's, one by a camera pass, or one
     // by a perspective view-projection wherever it's kept (the light
     // billboards' recorder, sub_8209C1A0, builds one on its stack).
     if (!recorder && PassOfViewProjection(b) < 0 && camera_ids_.Of(inputs.view_projection) == 0) {
       return;
+    }
+    inputs.world = LoadMatrix(a);
+    inputs.caller = caller;
+    if (recorder) {
+      inputs.context = g_record_context;
     }
     // Only the recorder's multiply is a live pose's own product (its draw also
     // multiplies other matrices by the camera).

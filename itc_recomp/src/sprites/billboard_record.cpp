@@ -28,6 +28,7 @@
 #include "models/xpr.h"
 #include "native/buffers.h"
 #include "scenery_lists/scenery_lists.h"
+#include "sprites/slot_run.h"
 
 #include <bit>
 #include <initializer_list>
@@ -67,6 +68,10 @@ class Writer {
   // CommandList::AllocateSlots (one slot), the original where the list is
   // full (it prints its message and returns 0).
   uint32_t Slot(uint32_t lr) {
+    if (!run_.empty()) {
+      uint8_t* unused;
+      return run_.Take(&unused);
+    }
     const uint32_t first = command_list::AllocateSlots(list_, 1);
     if (first != 0) {
       return first;
@@ -75,9 +80,16 @@ class Writer {
   }
   // A slot's words +0, +4 (and +8 for three).
   uint32_t Slot(uint32_t lr, std::initializer_list<uint32_t> words) {
-    const uint32_t slot = Slot(lr);
+    uint32_t slot;
+    uint8_t* p;
+    if (!run_.empty()) [[likely]] {
+      slot = run_.Take(&p);  // the run's bytes, translated once
+    } else {
+      slot = Slot(lr);
+      p = nullptr;
+    }
     // The slot translated once (the command list's memory is plain).
-    if (uint8_t* p = guest::PlainRange(slot, uint32_t(4 * words.size()))) [[likely]] {
+    if (p != nullptr || (p = guest::PlainRange(slot, uint32_t(4 * words.size())))) [[likely]] {
       for (const uint32_t w : words) {
         guest::StoreU32At(p, w);
         p += 4;
@@ -91,6 +103,10 @@ class Writer {
     }
     return slot;
   }
+  // The next `count` Slot calls' slots taken at once, where the singles
+  // would all have succeeded natively (else they're taken one by one, as
+  // before). Nothing else may allocate on the list until they're used.
+  void Reserve(uint32_t count) { run_ = SlotRun(ReserveSlots(list_, count), count); }
   uint64_t Call(uint32_t function, std::initializer_list<uint64_t> regs, uint32_t lr,
                 std::initializer_list<double> fregs = {}) {
     const uint64_t r3 = calls_.call(function, regs.begin(), int(regs.size()), fregs.begin(),
@@ -104,6 +120,7 @@ class Writer {
   const car_scene_draw::SceneDrawCalls& calls_;
   uint32_t f_;
   uint32_t list_;
+  SlotRun run_;
 };
 
 }  // namespace
@@ -118,6 +135,25 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   // The alpha mode's render states.
   const Material m(material);
   const int32_t alpha = int32_t(m.alpha_mode());
+  {
+    // The render states' slots up to the memcpy, taken at once (the
+    // material isn't in the command list: the slots' stores don't change it).
+    uint32_t count = 3;
+    if (alpha == 16 || alpha == 32 || alpha == 64 || alpha == 256) {
+      count += 2;
+    } else if (alpha == 1024) {
+      count += 3;
+    }
+    switch (int32_t(m.blend_mode())) {
+      case 1: count += 2; break;
+      case 2: count += 3; break;
+      case 4: count += 5; break;
+      case 8: count += 3; break;
+      case 16: count += 4; break;
+      default: break;
+    }
+    w.Reserve(count);
+  }
   if (alpha == 16 || alpha == 32 || alpha == 64 || alpha == 256) {
     w.Slot(0x8209C260, {1, 1, 0});
     w.Slot(0x8209C27C, {56, 0});
@@ -218,7 +254,9 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   interpolation::BlendState_OnMultiply(matrix, f + 96, f + 160, kMultiplyReturn2);
   FlushOff();
 
-  // The shaders and the texture (or none in stages 0 to 3).
+  // The shaders and the texture (or none in stages 0 to 3): their slots
+  // taken at once.
+  w.Reserve(m.texture() != 0 ? 6 : 9);
   w.Slot(0x8209C5B8, {8, 1, 0});
   w.Slot(0x8209C5D8, {G::vertex_shader()});
   w.Slot(0x8209C5F4, {9, 1, 0});
@@ -289,7 +327,7 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
         }
         return uint32_t(s.w->Call(kAllocateSlots, {s.list, count}, return_address));
       },
-      &user};
+      &user, list};  // its plain allocation is command_list's: runs may be reserved
   const uint32_t counted =
       interpolation::BlendState_BuildBillboardVertices(set, material, slots);
   FlushOff();
@@ -298,6 +336,7 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
   // 36.
   const double zero = double(G::zero());
   Stfs(f + 80, zero);
+  w.Reserve(4);
   w.Slot(0x8209CCDC, {1, 2, 0});
   w.Slot(0x8209CD00, {208, Load(f + 80)});
   w.Slot(0x8209CD20, {48, 1});

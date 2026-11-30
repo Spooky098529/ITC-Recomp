@@ -8,11 +8,21 @@
 #include "schema/race_overlays.h"
 #include "schema/sprites.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "hooks/lifted_call.h"
+#include "sprites/slot_run.h"
 
 #include <bit>
+#include <cstring>
 #include <initializer_list>
+
+// AllocateSlots' entry's (src/interpolation/blend_state.cpp): its native
+// allocation and its diagnostics.
+ITC_FLAG_DECLARE(bool, native_allocate_slots);
+ITC_FLAG_DECLARE(bool, log_overlay_uploads);
+ITC_FLAG_DECLARE(bool, log_slot_callers);
+ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
 namespace sprites {
 
@@ -41,29 +51,64 @@ uint32_t Pack(uint32_t words) {
 // The recording's calls, from the recorder's frame.
 class Recorder {
  public:
-  Recorder(uint32_t frame, uint64_t r13) : frame_(frame), r13_(r13) {}
+  Recorder(uint32_t frame, uint64_t r13)
+      : frame_(frame),
+        r13_(r13),
+        // Runs of slots are taken at once only where AllocateSlots' entry
+        // would allocate natively with no diagnostics to see each call.
+        runs_(ITC_FLAG(native_allocate_slots) && !ITC_FLAG(log_overlay_uploads) &&
+              !ITC_FLAG(log_slot_callers) && !ITC_FLAG(log_recording_by_pass)) {}
 
   uint32_t List() const { return G::command_list(); }
   uint64_t Call(uint32_t function, std::initializer_list<uint64_t> args, double f1 = 0.0) const {
     return lifted_call::Call(function, frame_, r13_, args, f1).r3;
   }
-  // CommandList::AllocateSlots(list, 1), through its wrap.
-  uint32_t Slot() const { return uint32_t(Call(kAllocateSlots, {List(), 1})); }
-  void Put(uint32_t w0, uint32_t w4) const {
-    const uint32_t slot = Slot();
-    guest::StoreU32(slot, w0);
-    guest::StoreU32(slot + 4, w4);
+  // The next `count` Slot calls' slots taken at once where AllocateSlots'
+  // entry would have given each natively (else one by one, as before).
+  // Nothing else may allocate on the list until they're used.
+  void Reserve(uint32_t count) {
+    if (runs_) {
+      run_ = SlotRun(ReserveSlots(List(), count), count);
+    }
   }
-  void Put(uint32_t w0, uint32_t w4, uint32_t w8) const {
-    const uint32_t slot = Slot();
-    guest::StoreU32(slot, w0);
-    guest::StoreU32(slot + 4, w4);
-    guest::StoreU32(slot + 8, w8);
+  bool Reserved() const { return !run_.empty(); }
+  // CommandList::AllocateSlots(list, 1), through its wrap (or from the run
+  // reserved); its bytes in *bytes when known to be plain, else nullptr.
+  uint32_t Slot(uint8_t** bytes) {
+    if (!run_.empty()) [[likely]] {
+      return run_.Take(bytes);
+    }
+    *bytes = nullptr;
+    return uint32_t(Call(kAllocateSlots, {List(), 1}));
   }
+  uint32_t Slot() {
+    uint8_t* unused;
+    return Slot(&unused);
+  }
+  void Put(uint32_t w0, uint32_t w4) { Put({w0, w4}); }
+  void Put(uint32_t w0, uint32_t w4, uint32_t w8) { Put({w0, w4, w8}); }
 
  private:
+  void Put(std::initializer_list<uint32_t> words) {
+    uint8_t* p;
+    uint32_t slot = Slot(&p);
+    if (p != nullptr) [[likely]] {
+      for (const uint32_t w : words) {
+        guest::StoreU32At(p, w);
+        p += 4;
+      }
+      return;
+    }
+    for (const uint32_t w : words) {
+      guest::StoreU32(slot, w);
+      slot += 4;
+    }
+  }
+
   uint32_t frame_;
   uint64_t r13_;
+  bool runs_;
+  SlotRun run_;
 };
 
 struct Opened {
@@ -74,9 +119,18 @@ struct Opened {
 // The chunk opened and the states both recorders write: the header slot,
 // the render states by the object's +72 and +68, `state` (its +224 or the
 // list's +0x109F4) in the third slot, and c0 to c3.
-Opened OpenAndRecordStates(const Recorder& r, uint32_t object, uint32_t state,
+Opened OpenAndRecordStates(Recorder& r, uint32_t object, uint32_t state,
                            uint32_t camera) {
   r.Call(kOpenChunk, {r.List()});
+  // The object (a sprite or a sprite list) is laid out as race-overlays'
+  // OverlaySprite up to its corners.
+  const schema::OverlaySprite o(object);
+  {
+    // The slots up to the constants' allocation, taken at once (the object
+    // isn't in the command list: the slots' stores don't change it).
+    const uint32_t mode = o.blend_mode();
+    r.Reserve(1 + 6 + (o.address_mode() < 3 ? 1 : 0) + (mode == 0 ? 4 : 2) + 4);
+  }
   const uint32_t header = r.Slot();
   guest::StoreU16(header + 2, 5);
   guest::StoreU32(header + 4, 0);
@@ -86,9 +140,6 @@ Opened OpenAndRecordStates(const Recorder& r, uint32_t object, uint32_t state,
   r.Put(96, 0);
   r.Put(60, 1);
   r.Put(48, 0);
-  // The object (a sprite or a sprite list) is laid out as race-overlays'
-  // OverlaySprite up to its corners.
-  const schema::OverlaySprite o(object);
   const uint32_t blend = o.address_mode();
   if (blend < 3) {
     r.Put(56, blend == 0 ? 0 : blend == 1 ? 2 : 6);
@@ -125,7 +176,10 @@ Opened OpenAndRecordStates(const Recorder& r, uint32_t object, uint32_t state,
 }
 
 // A quad's states before its four vertices; returns the vertices.
-uint32_t QuadStates(const Recorder& r) {
+uint32_t QuadStates(Recorder& r) {
+  if (!r.Reserved()) {
+    r.Reserve(3);  // else the previous QuadDraw took them
+  }
   r.Put(13, 1, 0);
   r.Put(6, 0, 2);
   r.Put(5, 4, 0);
@@ -133,15 +187,21 @@ uint32_t QuadStates(const Recorder& r) {
 }
 
 // A quad's draw after its vertices (and a slot left unwritten, as the
-// original allocates it).
-void QuadDraw(const Recorder& r) {
+// original allocates it). Its two slots are taken at once with the next
+// three: a quad's states (QuadStates) or the chunk's end (CloseAndSubmit)
+// come next either way, with nothing allocated between.
+void QuadDraw(Recorder& r) {
+  r.Reserve(2 + 3);
   r.Put(15, 1, 0);
   r.Slot();
 }
 
 // The chunk closed and handed to the render queue (its slot 4) with the
 // header, the layer and the depth key (minus c3's z).
-uint64_t CloseAndSubmit(const Recorder& r, const Opened& opened, uint32_t layer) {
+uint64_t CloseAndSubmit(Recorder& r, const Opened& opened, uint32_t layer) {
+  if (!r.Reserved()) {
+    r.Reserve(3);  // else the last QuadDraw took them
+  }
   r.Put(36, 0, 0);
   r.Put(1, 1, 0);
   r.Put(48, 1);
@@ -167,6 +227,39 @@ void Vertex(uint32_t vertex, uint32_t position, uint32_t color, double u,
                              std::bit_cast<uint32_t>(float(u)),
                              std::bit_cast<uint32_t>(float(v))};
   guest::StoreWords(vertex, 6, words);
+}
+
+// Vertex with the position's and the vertex's bytes already translated.
+void VertexAt(uint8_t* vertex, const uint8_t* position, uint32_t color, double u, double v) {
+  auto moved = [position](uint32_t offset) {
+    uint32_t bits;
+    std::memcpy(&bits, position + offset, 4);
+    return std::bit_cast<uint32_t>(
+        float(double(std::bit_cast<float>(__builtin_bswap32(bits)))));
+  };
+  const uint32_t words[6] = {moved(0), moved(4), moved(8), color,
+                             std::bit_cast<uint32_t>(float(u)),
+                             std::bit_cast<uint32_t>(float(v))};
+  for (const uint32_t w : words) {
+    guest::StoreU32At(vertex, w);
+    vertex += 4;
+  }
+}
+
+// Pack from bytes already translated.
+uint32_t PackAt(const uint8_t* words) {
+  uint32_t w[4];
+  std::memcpy(w, words, 16);
+  for (uint32_t& x : w) {
+    x = __builtin_bswap32(x);
+  }
+  return (w[3] << 24) | ((w[0] & 0xFF) << 16) | ((w[1] & 0xFF) << 8) | (w[2] & 0xFF);
+}
+
+uint32_t LoadAt(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return __builtin_bswap32(v);
 }
 
 // The list's texture coordinates by its two choice words (`across` at
@@ -207,7 +300,7 @@ uint64_t SpriteRecord(uint32_t sp, uint64_t r13, uint32_t sprite, uint32_t camer
                       uint32_t layer) {
   ITC_NATIVE_RUNNING("sub_821281A8 Sprite::Record");
   const uint32_t frame = lifted_call::PushFrame(sp, 272);
-  const Recorder r(frame, r13);
+  Recorder r(frame, r13);
   const Opened opened =
       OpenAndRecordStates(r, sprite, guest::LoadU32(sprite + 224), camera);
   const uint32_t vertices = QuadStates(r);
@@ -233,15 +326,37 @@ uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
   if (count > kMaxSprites) {
     count = kMaxSprites;
   }
-  const Recorder r(frame, r13);
+  Recorder r(frame, r13);
   const Opened opened =
       OpenAndRecordStates(r, list, guest::LoadU32(list + kListState), camera);
   const double end = double(G::size_scale());
   const double zero = double(G::zero());
   const double one = double(G::one());
+  // The list (on its overlay's stack, up to its count word) and the frame's
+  // +80 to +208 translated once, not word by word for each sprite; nullptr
+  // where not plain (then as before). The frame never overlaps the list.
+  const uint8_t* const list_bytes = guest::PlainRange(list, kListCount);
+  uint8_t* const frame_bytes = guest::PlainRange(frame + 80, 128);
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t corners = schema::OverlaySprite(list).corners_address() + 64 * i;
     const uint32_t vertices = QuadStates(r);
+    uint8_t* const vertex_bytes =
+        list_bytes != nullptr && frame_bytes != nullptr ? guest::PlainRange(vertices, 96)
+                                                        : nullptr;
+    if (vertex_bytes != nullptr) [[likely]] {
+      // The same copies, loads and stores, through the bytes.
+      const uint8_t* const sprite = list_bytes + (corners - list);
+      std::memcpy(frame_bytes + 0, sprite + 32000, 64);  // the frame's +80
+      std::memcpy(frame_bytes + 64, sprite, 64);         // its +144
+      const Coordinates c = ListCoordinates(LoadAt(list_bytes + 66080 + 4 * i),
+                                            LoadAt(list_bytes + 64080 + 4 * i), one, end, zero);
+      VertexAt(vertex_bytes, frame_bytes + 64, PackAt(frame_bytes + 0), c.f0, c.f12);
+      VertexAt(vertex_bytes + 24, frame_bytes + 80, PackAt(frame_bytes + 16), c.f13, c.f12);
+      VertexAt(vertex_bytes + 48, frame_bytes + 96, PackAt(frame_bytes + 32), c.f0, c.f11);
+      VertexAt(vertex_bytes + 72, frame_bytes + 112, PackAt(frame_bytes + 48), c.f13, c.f11);
+      QuadDraw(r);
+      continue;
+    }
     // The colors to the frame's +80, the corners to its +144.
     Copy64(frame + 80, corners + 32000);
     Copy64(frame + 144, corners);

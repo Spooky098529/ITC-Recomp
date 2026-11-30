@@ -286,11 +286,12 @@ std::optional<uint32_t> PointersAt(uint32_t vector, uint32_t index) {
   return first + (index << 2);
 }
 
-uint32_t TextureProviderGet(uint32_t provider, uint32_t slot) {
+namespace {
+
+// TextureProviderGet on the provider's words already found (its callers'
+// vtable check read them first).
+uint32_t GetFromWords(const ObjectWords& words, uint32_t slot) {
   ITC_NATIVE_RUNNING("sub_825946B8 TextureProvider::Get");
-  // Per draw, on a provider embedded in a host owner: its words found once
-  // (object_words.h); nothing is stored between the reads.
-  const ObjectWords words(provider, Provider::kSize);
   const uint32_t first = words.U32(8);
   if (first == 0 || !(slot < Count(first, words.U32(12)))) {
     return 0;
@@ -302,16 +303,26 @@ uint32_t TextureProviderGet(uint32_t provider, uint32_t slot) {
   return Slot(at_first + (slot << 2)).texture();
 }
 
+}  // namespace
+
+uint32_t TextureProviderGet(uint32_t provider, uint32_t slot) {
+  // Per draw, on a provider embedded in a host owner: its words found once
+  // (object_words.h); nothing is stored between the reads.
+  return GetFromWords(ObjectWords(provider, Provider::kSize), slot);
+}
+
 namespace {
 
 // The provider's slot 3 with `slot`, as slots 5 to 10 call it (from their
 // frame, the return address `lr`).
 uint64_t SlotGet(uint32_t provider, uint32_t slot, uint32_t frame, uint32_t lr,
                  const ProviderCall& call) {
-  // The vtable word read through the provider's memory found once.
-  const uint32_t target = schema::TextureProviderVtable(ObjectWords(provider, 4).U32(0)).get();
+  // The vtable word read through the provider's memory found once, and
+  // the same words kept for TextureProvider::Get.
+  const ObjectWords words(provider, Provider::kSize);
+  const uint32_t target = schema::TextureProviderVtable(words.U32(0)).get();
   if (target == kTextureProviderGet) {
-    return TextureProviderGet(provider, slot);
+    return GetFromWords(words, slot);
   }
   return call(target, frame, lr, provider, slot);
 }
@@ -342,12 +353,14 @@ uint64_t TextureProviderFindXprTexture(uint32_t provider, uint32_t slot,
 }
 
 std::optional<uint32_t> CallGet(uint32_t provider, uint32_t slot) {
-  if (!ITC_FLAG(native_models) ||
-      schema::TextureProviderVtable(ObjectWords(provider, 4).U32(0)).get() !=
-          kTextureProviderGet) {
+  if (!ITC_FLAG(native_models)) {
     return std::nullopt;
   }
-  return TextureProviderGet(provider, slot);
+  const ObjectWords words(provider, Provider::kSize);
+  if (schema::TextureProviderVtable(words.U32(0)).get() != kTextureProviderGet) {
+    return std::nullopt;
+  }
+  return GetFromWords(words, slot);
 }
 
 std::optional<uint64_t> CallXprTexture(uint32_t function, uint32_t provider,

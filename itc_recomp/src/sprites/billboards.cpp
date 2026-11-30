@@ -3,6 +3,7 @@
 #include "guest.h"
 #include "schema/cameras.h"
 #include "schema/sprites.h"
+#include "sprites/slot_run.h"
 
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
@@ -152,9 +153,12 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
       break;
   }
 
-  uint32_t slot = slots(1, kBeginCall);
+  // The two slots taken at once where the singles would succeed.
+  SlotRun run(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
+  uint8_t* unused;
+  uint32_t slot = run.empty() ? slots(1, kBeginCall) : run.Take(&unused);
   StoreRun(slot, {10, 1, 0});
-  slot = slots(1, kHandleCall);
+  slot = run.empty() ? slots(1, kHandleCall) : run.Take(&unused);
   const uint32_t handle = G::ring_declaration();
   const uint32_t ring_index = G::ring_half();
   StoreU32(slot + 0, handle);
@@ -187,6 +191,12 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
     // reads it there, again for each light).
     bool have_pass = false;
     Words pass{nullptr, 0};
+    // The ring's span for every light's quad, translated at the first quad
+    // (the ring is in the image: one out-of-line translation, not one a
+    // vertex); nullptr where it isn't one plain block (then vertex by
+    // vertex, as before).
+    bool have_ring = false;
+    uint8_t* ring = nullptr;
     for (uint32_t i = 0; i < light_count; i++) {
       const Words light{light_bytes ? light_bytes + i * kLightBytes : nullptr,
                         lights + i * kLightBytes};
@@ -254,25 +264,43 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
       };
       const Corner corners[4] = {
           {1, 1, true, true}, {-1, 1, false, true}, {-1, -1, false, false}, {1, -1, true, false}};
+      if (!have_ring) {
+        have_ring = true;
+        constexpr uint32_t kQuadBytes = 4 * kVertexBytes;
+        ring = light_count <= UINT32_MAX / kQuadBytes
+                   ? guest::PlainRange(first_vertex, light_count * kQuadBytes)
+                   : nullptr;
+      }
       for (const Corner& c : corners) {
         const float px = light.F(kLightX), py = light.F(kLightY), pz = light.F(kLightZ);
         const float x = (c.sx > 0 ? px + rx : px - rx);
         const float y = (c.sx > 0 ? py + ry : py - ry);
         const float z = (c.sx > 0 ? pz + rz : pz - rz);
-        StoreRun(vertex, {std::bit_cast<uint32_t>((c.sy > 0 ? x + ux : x - ux) + fx),
-                          std::bit_cast<uint32_t>((c.sy > 0 ? y + uy : y - uy) + fy),
-                          std::bit_cast<uint32_t>((c.sy > 0 ? z + uz : z - uz) + fz),
-                          one_bits, color, c.u ? one_bits : zero_bits,
-                          c.v ? one_bits : zero_bits});
+        const uint32_t words[7] = {std::bit_cast<uint32_t>((c.sy > 0 ? x + ux : x - ux) + fx),
+                                   std::bit_cast<uint32_t>((c.sy > 0 ? y + uy : y - uy) + fy),
+                                   std::bit_cast<uint32_t>((c.sy > 0 ? z + uz : z - uz) + fz),
+                                   one_bits, color, c.u ? one_bits : zero_bits,
+                                   c.v ? one_bits : zero_bits};
+        if (ring != nullptr) [[likely]] {
+          uint8_t* p = ring + (vertex - first_vertex);
+          for (const uint32_t word : words) {
+            guest::StoreU32At(p, word);
+            p += 4;
+          }
+        } else {
+          StoreRun(vertex, {words[0], words[1], words[2], words[3], words[4], words[5],
+                            words[6]});
+        }
         vertex += kVertexBytes;
       }
     }
   }
 
   if (total != 0) {
-    slot = slots(1, kDrawCall);
+    run = SlotRun(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
+    slot = run.empty() ? slots(1, kDrawCall) : run.Take(&unused);
     StoreRun(slot, {19, 1, 0});
-    slot = slots(1, kDrawArgsCall);
+    slot = run.empty() ? slots(1, kDrawArgsCall) : run.Take(&unused);
     StoreU32(slot + 0, type);
     guest::StoreU16(slot + 4, uint16_t(total));
     guest::StoreU16(slot + 6, uint16_t(kVertexBytes));
