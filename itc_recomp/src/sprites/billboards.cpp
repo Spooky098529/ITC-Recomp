@@ -287,13 +287,33 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
   bool have_look = false;
   simde__m128 look_unit = simde_mm_setzero_ps();
   uint8_t* vertex = ring;
-  total -= 4 * first;
+  // The count kept in a register while the vertices are stored (through
+  // the reference, each `total -= 4` was a read and a write of memory, as
+  // the vertices' byte stores may alias it), written back at the end: the
+  // same arithmetic (modulo 2^32) on the same value.
+  uint32_t left = total - 4 * first;
+
+  // Whether the culling's two comparisons (distance < distance_squared,
+  // facing < zero, made light by light without flushing) may be made inside
+  // the flushing switch instead, four lights at once: flushing treats a
+  // denormal operand as 0, and distance_squared and facing, worked out
+  // flushing, are never denormal (a denormal result is flushed), so the
+  // comparisons agree where distance and zero aren't denormal either. Nor a
+  // NaN for zero: ucomiss raises the invalid flag for a signaling NaN, which
+  // a comparison inside the switch would drop with the mode put back (the
+  // others are worked out by arithmetic, which never gives one). Otherwise
+  // the comparisons are made light by light after the switch, as before.
+  const uint32_t distance_bits = std::bit_cast<uint32_t>(distance);
+  const bool distance_denormal =
+      (distance_bits & 0x7F800000u) == 0 && (distance_bits & 0x007FFFFFu) != 0;
+  const bool zero_plain = ((zero_bits & 0x7F800000u) != 0 || (zero_bits & 0x007FFFFFu) == 0) &&
+                          (zero_bits & 0x7FFFFFFFu) <= 0x7F800000u;
+  const bool compare_flushing = !distance_denormal && zero_plain;
 
   constexpr uint32_t kChunk = 64;
   for (uint32_t base = first; base < light_count; base += kChunk) {
     const uint32_t n = light_count - base < kChunk ? light_count - base : kChunk;
     const uint8_t* const chunk = light_bytes + base * kLightBytes;
-    bool sized[kChunk];
     // The sized lights' offsets from the eye packed in order (light
     // sized_index[i] at i), loaded four at a time below; the last group's
     // spare lanes repeat its last light (their results are dropped, and the
@@ -303,19 +323,26 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
     uint32_t sized_count = 0;
     for (uint32_t j = 0; j < n; j++) {
       const uint8_t* const light = chunk + j * kLightBytes;
-      sized[j] = has_size(light);
-      if (sized[j]) {
+      if (has_size(light)) {
         dx[sized_count] = eye_x - FloatAt(light, kLightX);
         dy[sized_count] = eye_y - FloatAt(light, kLightY);
         dz[sized_count] = eye_z - FloatAt(light, kLightZ);
         sized_index[sized_count++] = j;
       }
     }
+    // Bit j: light j's quad is built (sized, within the draw distance and
+    // facing the camera, with room in the ring); every other light is
+    // skipped. Unsized lights, and every light without room, are skipped
+    // whatever the culling gives.
+    uint64_t keep = 0;
     // The culling's vector steps, flushing denormals as the translated
     // code's do (skipped where the ring has no room: every light is then
     // skipped whatever they give).
-    float distance_squared[kChunk], facing[kChunk];
     if (sized_count != 0 && room) {
+      // Packed as dx (sized index i at i), for the comparisons after the
+      // switch where they can't be made inside it.
+      float distance_squared[kChunk + 3], facing[kChunk + 3];
+      uint32_t stored_groups = 0;  // bit i / 4: group i's values stored
       for (uint32_t q = sized_count; (q & 3) != 0; q++) {
         dx[q] = dx[sized_count - 1];
         dy[q] = dy[sized_count - 1];
@@ -324,16 +351,13 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
       Fpscr::setcsr(flushing);
       // Which of four lights are beyond the draw distance, compared here
       // (flushing) rather than after: the lights test `distance <
-      // distance_squared` below without flushing, and only lights that pass
-      // it read their facing. Flushing treats a denormal operand as 0:
+      // distance_squared` without flushing, and only lights that pass it
+      // read their facing. Flushing treats a denormal operand as 0:
       // distance_squared, worked out flushing, is never one (a denormal
       // result is flushed); distance (a square: +0, positive or NaN) may be,
       // and then every light's facing is worked out, as before. So a light
-      // counted beyond here is beyond below too, and its facing is never
+      // counted beyond here is beyond after too, and its facing is never
       // read; the others get theirs as before.
-      const uint32_t distance_bits = std::bit_cast<uint32_t>(distance);
-      const bool distance_denormal =
-          (distance_bits & 0x7F800000u) == 0 && (distance_bits & 0x007FFFFFu) != 0;
       const simde__m128 distance_lanes = simde_mm_set1_ps(distance);
       const simde__m128 zero_lanes = simde_mm_set1_ps(k.zero);
       LookLanes look_lanes(look_unit);
@@ -342,35 +366,57 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
         const simde__m128 y = simde_mm_loadu_ps(dy + i);
         const simde__m128 z = simde_mm_loadu_ps(dz + i);
         const simde__m128 ds = DistanceFour(x, y, z);
-        float four_distance[4], four_facing[4];
-        simde_mm_storeu_ps(four_distance, ds);
-        const bool any_near =
-            distance_denormal ||
-            simde_mm_movemask_ps(simde_mm_cmplt_ps(distance_lanes, ds)) != 0xF;
-        if (any_near) {
-          if (!have_look) {
-            const simde__m128 look_squared = simde_mm_dp_ps(look, look, 0xEF);
-            look_unit = Normalize(look, look_squared, half);
-            look_lanes = LookLanes(look_unit);
-            have_look = true;
-          }
-          simde_mm_storeu_ps(four_facing, FacingFour(look_lanes, x, z, zero_lanes, half));
+        // Lane q set where light i + q is beyond the draw distance.
+        const int beyond = simde_mm_movemask_ps(simde_mm_cmplt_ps(distance_lanes, ds));
+        const bool any_near = distance_denormal || beyond != 0xF;
+        if (!any_near) {
+          continue;  // every light beyond (compare_flushing or not: no bit kept)
         }
-        for (uint32_t q = 0; q < 4 && i + q < sized_count; q++) {
-          distance_squared[sized_index[i + q]] = four_distance[q];
-          if (any_near) {
-            facing[sized_index[i + q]] = four_facing[q];
+        if (!have_look) {
+          const simde__m128 look_squared = simde_mm_dp_ps(look, look, 0xEF);
+          look_unit = Normalize(look, look_squared, half);
+          look_lanes = LookLanes(look_unit);
+          have_look = true;
+        }
+        const simde__m128 facing_four = FacingFour(look_lanes, x, z, zero_lanes, half);
+        if (compare_flushing) {
+          // !(distance < distance_squared) && !(facing < zero), lane by lane.
+          const int behind = simde_mm_movemask_ps(simde_mm_cmplt_ps(facing_four, zero_lanes));
+          uint32_t kept = uint32_t(~(beyond | behind)) & 0xF;
+          if (sized_count - i < 4) {
+            kept &= (1u << (sized_count - i)) - 1;  // the spare lanes dropped
           }
+          while (kept != 0) {
+            const uint32_t q = uint32_t(std::countr_zero(kept));
+            kept &= kept - 1;
+            keep |= uint64_t(1) << sized_index[i + q];
+          }
+        } else {
+          simde_mm_storeu_ps(distance_squared + i, ds);
+          simde_mm_storeu_ps(facing + i, facing_four);
+          stored_groups |= 1u << (i / 4);
         }
       }
       Fpscr::setcsr(csr);
+      if (!compare_flushing) {
+        // The comparisons light by light without flushing, as before, for
+        // the groups whose values were stored (a group skipped above has
+        // every light beyond: distance isn't denormal there, so its
+        // comparison agrees without flushing, and the light is skipped).
+        for (uint32_t i = 0; i < sized_count; i++) {
+          if ((stored_groups >> (i / 4) & 1) != 0 && !(distance < distance_squared[i]) &&
+              !(facing[i] < k.zero)) {
+            keep |= uint64_t(1) << sized_index[i];
+          }
+        }
+      }
     }
 
-    for (uint32_t j = 0; j < n; j++) {
-      if (!room || !sized[j] || distance < distance_squared[j] || facing[j] < k.zero) {
-        total -= 4;
-        continue;
-      }
+    // Each skipped light counted off at once (the same total, modulo 2^32),
+    // then the kept lights' quads in order.
+    left -= 4 * (n - uint32_t(std::popcount(keep)));
+    for (uint64_t bits = keep; bits != 0; bits &= bits - 1) {
+      const uint32_t j = uint32_t(std::countr_zero(bits));
       const uint8_t* const light = chunk + j * kLightBytes;
       // The quad's axes (lane by lane the original's products and sums).
       const float width = FloatAt(light, kLightWidth) * k.size_scale;
@@ -413,6 +459,7 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
             simde_mm_blend_ps(tail, one_swapped, 0x4));
     }
   }
+  total = left;
   return true;
 }
 

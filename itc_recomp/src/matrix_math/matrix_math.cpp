@@ -329,6 +329,60 @@ inline simde__m128 RowTimes(simde__m128 row, const Columns& b) {
                                    simde_mm_unpacklo_epi32(d1, d0)));
 }
 
+// When flush-to-zero can't matter to a product. Flush-to-zero (with
+// denormals-are-zero) changes an add's or multiply's result only through a
+// denormal: an operand, or the result. A matrix product (or a vector times a
+// matrix) whose operands' words are each a zero or at least 2^-51 in
+// magnitude (infinities and NaNs among them) meets none: every product of
+// two words is a zero or at least 2^-102 (each rounding keeps it there:
+// 2^-102 is a float), so a multiple of 2^-125; every sum of such is a
+// multiple of 2^-125 too (exact below 2^-101, on a grid of multiples of it
+// above), so a nonzero one is at least 2^-125, a normal float; the same in
+// any order the sums are done (dpps' or ours). Then the product comes out
+// the same bits whatever MXCSR's flush bits are (its rounding mode is kept
+// either way), and is worked out in the mode as it is: no stmxcsr and, when
+// the caller had flushing off (most of the native callers), no two ldmxcsr
+// (slow on the Athlon II: ~40% of MultiplyBytes' samples in itc-compat.exe,
+// 2026-11-30). Only MXCSR's sticky exception flags may then keep what the
+// work raised, where the old restore put back the caller's (nothing reads
+// them). Checked against the old code, flushing on, in seven modes (flush
+// bits and rounding) on 70 million random matrix pairs weighted to tiny
+// words: the same bytes; a bound of 2^-69 instead fails.
+//
+// The lanes holding a nonzero float below 2^-51 in magnitude (denormals
+// among them): twice the word drops the sign, s; such a lane has
+// 0 < s < 0x4C000000, which s + 0x34000000 puts above 0x34000000 (signed),
+// zero at it, and every other word below it (wrapping past 0x7FFFFFFF).
+inline simde__m128i TinyLanes(simde__m128 v) {
+  const simde__m128i k = simde_mm_set1_epi32(0x34000000);
+  return simde_mm_cmpgt_epi32(simde_mm_add_epi32(simde_mm_add_epi32(I(v), I(v)), k), k);
+}
+inline simde__m128i TinyLanes(const Rows& m) {
+  return simde_mm_or_si128(simde_mm_or_si128(TinyLanes(m.r[0]), TinyLanes(m.r[1])),
+                           simde_mm_or_si128(TinyLanes(m.r[2]), TinyLanes(m.r[3])));
+}
+inline bool FlushCannotMatter(const Rows& a, const Rows& b) {
+  return simde_mm_movemask_epi8(simde_mm_or_si128(TinyLanes(a), TinyLanes(b))) == 0;
+}
+inline bool FlushCannotMatter(const Rows& m, simde__m128 v) {
+  return simde_mm_movemask_epi8(simde_mm_or_si128(TinyLanes(m), TinyLanes(v))) == 0;
+}
+
+// Values held in registers at this point: the float work using them can't
+// be moved across it. Inside a FlushToZero scope, on the operands after it
+// starts and the results before it ends, so the work is done with
+// flush-to-zero on: the compiler takes MXCSR's writes as unrelated to the
+// float work and moved MultiplyBytes' dpps past the restore in the Linux
+// build (seen 2026-11-30), which then flushed only when the caller had.
+inline void Pin(simde__m128& v) {
+  __asm__ volatile("" : "+x"(v));
+}
+inline void Pin(Rows& m) {
+  for (int i = 0; i < 4; i++) {
+    Pin(m.r[i]);
+  }
+}
+
 #if defined(ITC_COMPAT_CPU) && !defined(__SSE4_1__)
 // itc-compat.exe (no SSE4.1): dpps is base/simd_compat.h's DotProduct, which
 // sums a row's products with a column in pairs, (p0 + p1) + (p2 + p3), lane i
@@ -455,6 +509,43 @@ inline simde__m128 NaturalVectorTimes(simde__m128 row, const Rows& b) {
   }
   return sum;
 }
+// The work as before, flush-to-zero on, where FlushCannotMatter fails or a
+// NaN came out: a and b read again (still as they were), the product
+// worked out the fast way, or the original way for a NaN.
+[[gnu::noinline, gnu::cold]] Rows FlushedProductOfBytes(const uint8_t* a, const uint8_t* b) {
+  FlushToZero flush;
+  Rows bw = NaturalRowsFromBytes(b);
+  Rows aw = NaturalRowsFromBytes(a);
+  Pin(bw);
+  Pin(aw);
+  Rows product;
+  if (!NaturalProduct(aw, bw, &product)) [[unlikely]] {
+    product = OriginalProductOfBytes(a, b);
+  }
+  Pin(product);
+  return product;
+}
+[[gnu::noinline, gnu::cold]] Rows FlushedProductOfWords(const uint32_t* a, const uint32_t* b) {
+  FlushToZero flush;
+  Rows aw = NaturalRowsFromWords(a);
+  Rows bw = NaturalRowsFromWords(b);
+  Pin(aw);
+  Pin(bw);
+  Rows product;
+  if (!NaturalProduct(aw, bw, &product)) [[unlikely]] {
+    product = OriginalProductOfWords(a, b);
+  }
+  Pin(product);
+  return product;
+}
+[[gnu::noinline, gnu::cold]] simde__m128 FlushedVectorTimes(simde__m128 row, Rows b) {
+  FlushToZero flush;
+  Pin(row);
+  Pin(b);
+  simde__m128 sum = NaturalVectorTimes(row, b);
+  Pin(sum);
+  return sum;
+}
 #define ITC_MATRIX_NATURAL_PRODUCT 1
 #else
 // a * b as rows (Product's words); flush-to-zero on: the caller's.
@@ -465,6 +556,25 @@ inline Rows ProductRows(const Rows& a, const Rows& b) {
     out.r[i] = RowTimes(a.r[i], columns);
   }
   return out;
+}
+// The same, flush-to-zero on, where FlushCannotMatter fails.
+[[gnu::noinline, gnu::cold]] Rows FlushedProductRows(Rows a, Rows b) {
+  FlushToZero flush;
+  Pin(a);
+  Pin(b);
+  Rows product = ProductRows(a, b);
+  Pin(product);
+  return product;
+}
+[[gnu::noinline, gnu::cold]] simde__m128 FlushedRowTimes(simde__m128 row, Columns b) {
+  FlushToZero flush;
+  Pin(row);
+  for (int i = 0; i < 4; i++) {
+    Pin(b.c[i]);
+  }
+  simde__m128 sum = RowTimes(row, b);
+  Pin(sum);
+  return sum;
 }
 #endif
 
@@ -640,16 +750,15 @@ uint8_t* MatrixBytes(uint32_t address, uint32_t size) {
   return RangeBytes(address, size);
 }
 
+// Flush-to-zero on for the product (FlushCannotMatter: set only where it
+// could change it).
 void MultiplyBytes(uint8_t* out, const uint8_t* a, const uint8_t* b) {
 #if defined(ITC_MATRIX_NATURAL_PRODUCT)
   const Rows bw = NaturalRowsFromBytes(b);
   const Rows aw = NaturalRowsFromBytes(a);
   Rows product;
-  {
-    FlushToZero flush;
-    if (!NaturalProduct(aw, bw, &product)) [[unlikely]] {
-      product = OriginalProductOfBytes(a, b);
-    }
+  if (!FlushCannotMatter(aw, bw) || !NaturalProduct(aw, bw, &product)) [[unlikely]] {
+    product = FlushedProductOfBytes(a, b);
   }
   for (int i = 0; i < 4; i++) {
     NaturalToBytes(out + 16 * i, product.r[i]);
@@ -658,9 +767,10 @@ void MultiplyBytes(uint8_t* out, const uint8_t* a, const uint8_t* b) {
   const Rows bw = RowsFromBytes(b);
   const Rows aw = RowsFromBytes(a);
   Rows product;
-  {
-    FlushToZero flush;
+  if (FlushCannotMatter(aw, bw)) [[likely]] {
     product = ProductRows(aw, bw);
+  } else {
+    product = FlushedProductRows(aw, bw);
   }
   for (int i = 0; i < 4; i++) {
     VectorToBytes(out + 16 * i, product.r[i]);
@@ -669,19 +779,26 @@ void MultiplyBytes(uint8_t* out, const uint8_t* a, const uint8_t* b) {
 }
 
 void MultiplyWords(uint32_t* out, const uint32_t* a, const uint32_t* b) {
-  FlushToZero flush;
 #if defined(ITC_MATRIX_NATURAL_PRODUCT)
   // All of a and b read (into registers, or again for the fallback) before
   // out is written.
+  const Rows aw = NaturalRowsFromWords(a);
+  const Rows bw = NaturalRowsFromWords(b);
   Rows product;
-  if (!NaturalProduct(NaturalRowsFromWords(a), NaturalRowsFromWords(b), &product)) [[unlikely]] {
-    product = OriginalProductOfWords(a, b);
+  if (!FlushCannotMatter(aw, bw) || !NaturalProduct(aw, bw, &product)) [[unlikely]] {
+    product = FlushedProductOfWords(a, b);
   }
   for (int i = 0; i < 4; i++) {
     NaturalToWords(out + 4 * i, product.r[i]);
   }
 #else
-  RowsToWords(ProductRows(RowsFromWords(a), RowsFromWords(b)), out);
+  const Rows aw = RowsFromWords(a);
+  const Rows bw = RowsFromWords(b);
+  if (FlushCannotMatter(aw, bw)) [[likely]] {
+    RowsToWords(ProductRows(aw, bw), out);
+  } else {
+    RowsToWords(FlushedProductRows(aw, bw), out);
+  }
 #endif
 }
 
@@ -923,10 +1040,13 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
     guest::LoadWords(vat, 4, w);
     vector = NaturalFromWords(w);
   }
-  simde__m128 result;
-  {
-    FlushToZero flush;
-    result = NaturalVectorTimes(vector, rows);
+  // Flush-to-zero on for the product only where it could change it
+  // (FlushCannotMatter).
+  // A NaN out: the old way too (NaturalVectorTimes' fallback, flushing).
+  simde__m128 result = NaturalRowTimes(vector, rows);
+  if (!FlushCannotMatter(rows, vector) ||
+      simde_mm_movemask_ps(simde_mm_cmpunord_ps(result, result)) != 0) [[unlikely]] {
+    result = FlushedVectorTimes(vector, rows);
   }
   const uint32_t oat = out & ~0xFu;
   if (uint8_t* po = RangeBytes(oat, 16)) [[likely]] {
@@ -945,10 +1065,14 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
     columns = ColumnsOf(mw);
   }
   const simde__m128 vector = VectorAt(v & ~0xFu);
+  // Flush-to-zero on for the product only where it could change it
+  // (FlushCannotMatter: the columns hold the rows' words).
   simde__m128 result;
-  {
-    FlushToZero flush;
+  if (FlushCannotMatter(Rows{{columns.c[0], columns.c[1], columns.c[2], columns.c[3]}},
+                        vector)) [[likely]] {
     result = RowTimes(vector, columns);
+  } else {
+    result = FlushedRowTimes(vector, columns);
   }
   StoreVector(out & ~0xFu, result);
 #endif

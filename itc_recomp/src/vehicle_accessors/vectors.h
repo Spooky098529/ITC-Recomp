@@ -16,6 +16,8 @@
 
 #include "base/log.h"
 
+#include <simde/x86/sse2.h>
+
 #include <bit>
 #include <cstdint>
 #include <cstring>
@@ -115,6 +117,8 @@ class GuestWords {
   float F(uint32_t at) const { return std::bit_cast<float>(U(at)); }
   void SetF(uint32_t at, float value) const { SetU(at, std::bit_cast<uint32_t>(value)); }
   bool plain() const { return p_ != nullptr; }
+  // The bytes found (nullptr when not plain()).
+  const uint8_t* bytes() const { return p_; }
   uint32_t address() const { return address_; }
 
  private:
@@ -134,6 +138,16 @@ inline void RunningVec3Dot() { ITC_NATIVE_RUNNING("sub_82294170 Vec3::Dot"); }
 inline void RunningVec3Length() { ITC_NATIVE_RUNNING("sub_82294270 Vec3::Length"); }
 inline void RunningVec3Difference() { ITC_NATIVE_RUNNING("sub_822942E0 Vec3::Difference"); }
 inline void RunningVec3DotOf() { ITC_NATIVE_RUNNING("sub_82294608 Vec3::DotOf"); }
+
+// The double's square root as sqrtsd gives it, in the current rounding mode.
+// std::sqrt calls the C runtime's sqrt in the Windows builds (errno is on
+// for math there): a call, a store, a reload and its checks for each, with
+// the same result (its NaN input comes back quieted, its negatives as the
+// default NaN, as sqrtsd's), only setting the host's errno besides, which
+// nothing reads (the game's errno is its own, c_runtime_core).
+inline double SqrtExact(double x) {
+  return simde_mm_cvtsd_f64(simde_mm_sqrt_sd(simde_mm_setzero_pd(), simde_mm_set_sd(x)));
+}
 
 // sqrtf (sub_82293590): fsqrts, the double's square root rounded to single.
 float Sqrtf(double x);
@@ -234,6 +248,16 @@ float Dot(const Vector& a, const Vector& b);
 // the dot products (no other float work), so each result is what Vec3::Dot
 // gives for those words.
 void Dots(const Vector* a, const Vector* b, float* out, uint32_t n);
+// Vec3::Dot's of `point` with `a0` and `a1` (dots[0], dots[1]), then of
+// `square` and of (dots[0], y, dots[1], w) with themselves (squares[0],
+// squares[1]), in one flush-to-zero window instead of two (the control word
+// written twice, not four times): between the two pairs there's no float
+// arithmetic (the second vector is put together from the first pair's
+// results, which are never denormal there), so each result is what
+// Vec3::Dot gives for those words.
+void DotsThenSquares(const Vector& point, const Vector& a0, const Vector& a1,
+                     const Vector& square, float y, float w, float dots[2],
+                     float squares[2]);
 // Vec3::Add's (or Sub's) steps on guest memory with b held on the host:
 // out = a + b (a - b), a read again after each store, w 1.0.
 void AddValue(uint32_t out, uint32_t a, const Vector& b, bool subtract);

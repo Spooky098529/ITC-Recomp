@@ -92,6 +92,44 @@ uint8_t* HostWord(uint32_t address, bool* host_order) {
 
 }  // namespace
 
+namespace {
+
+// HostObjectBytes' answer for a range of a layout's element: by the fields
+// alone (the layouts are constants, schema's), so it's kept per (layout,
+// offset, size) instead of searching the fields on every call (a binary
+// search over up to ~1,100 fields, most of HostObjectBytes' time on the
+// compat build). Per thread: no locks, nothing shared.
+enum class RangeKind : uint8_t { kGuestOrder, kHostOrder, kNone };
+struct RangeKindEntry {
+  const memory::Layout* layout = nullptr;
+  uint32_t inside = 0;
+  uint32_t size = 0;
+  RangeKind kind = RangeKind::kNone;
+};
+constexpr uint32_t kRangeKindEntries = 64;
+thread_local RangeKindEntry t_range_kinds[kRangeKindEntries];
+
+RangeKind RangeKindOf(const memory::Layout& layout, uint32_t inside, uint32_t size) {
+  uint32_t count = 0;
+  const memory::LayoutField* f = Overlapping(layout, inside, size, &count);
+  if (count == 0) {
+    return RangeKind::kGuestOrder;  // no field: the guest's order
+  }
+  // Every word a lone 4-byte field: the fields overlapping the range are
+  // exactly one per word, each at its word (sorted, so in order).
+  if (size % 4 != 0 || count != size / 4) {
+    return RangeKind::kNone;
+  }
+  for (uint32_t k = 0; k < count; k++, f++) {
+    if (f->offset != inside + 4 * k || f->width != 4) {
+      return RangeKind::kNone;
+    }
+  }
+  return RangeKind::kHostOrder;
+}
+
+}  // namespace
+
 uint8_t* HostObjectBytes(uint32_t address, uint32_t size, bool* host_order) {
   uint32_t inside = 0;
   const memory::Layout* layout = nullptr;
@@ -99,23 +137,17 @@ uint8_t* HostObjectBytes(uint32_t address, uint32_t size, bool* host_order) {
   if (!p) {
     return nullptr;
   }
-  uint32_t count = 0;
-  const memory::LayoutField* f = Overlapping(*layout, inside, size, &count);
-  if (count == 0) {
-    *host_order = false;  // no field: the guest's order
-    return p;
+  const uint32_t slot =
+      uint32_t((reinterpret_cast<uintptr_t>(layout) >> 4) ^ (inside >> 2) ^ (size << 3)) &
+      (kRangeKindEntries - 1);
+  RangeKindEntry& e = t_range_kinds[slot];
+  if (e.layout != layout || e.inside != inside || e.size != size) [[unlikely]] {
+    e = {layout, inside, size, RangeKindOf(*layout, inside, size)};
   }
-  // Every word a lone 4-byte field: the fields overlapping the range are
-  // exactly one per word, each at its word (sorted, so in order).
-  if (size % 4 != 0 || count != size / 4) {
+  if (e.kind == RangeKind::kNone) {
     return nullptr;
   }
-  for (uint32_t k = 0; k < count; k++, f++) {
-    if (f->offset != inside + 4 * k || f->width != 4) {
-      return nullptr;
-    }
-  }
-  *host_order = true;
+  *host_order = e.kind == RangeKind::kHostOrder;
   return p;
 }
 
@@ -202,7 +234,7 @@ double Fmsubs(double a, double b, double c) {
   return double(float(base::Fma(a, b, -c)));
 }
 double Fsqrts(double a) {
-  return double(float(std::sqrt(a)));
+  return double(float(SqrtExact(a)));
 }
 
 // Whether two 16-byte vectors at `a` and `b` are the same or apart (no
@@ -210,6 +242,14 @@ double Fsqrts(double a) {
 // other then gives what the original's interleaved loads and stores give.
 bool SameOrApart(uint32_t a, uint32_t b) {
   return a == b || (a - b >= 16 && b - a >= 16);
+}
+
+// The same for two vectors' bytes found in one piece each (GuestWords'
+// bytes()): by where they are on the host, so two guest addresses of the
+// same bytes (the physical memory's windows) count as the same place.
+bool SameOrApartBytes(const uint8_t* a, const uint8_t* b) {
+  const uintptr_t x = reinterpret_cast<uintptr_t>(a), y = reinterpret_cast<uintptr_t>(b);
+  return x == y || (x - y >= 16 && y - x >= 16);
 }
 
 // Vec3::Add's and Vec3::Sub's steps (the same loads and stores; `subtract`
@@ -238,7 +278,26 @@ void AddOrSubSteps(const V& vo, const V& va, LoadB b, bool subtract) {
 
 void AddOrSub(uint32_t out, uint32_t a, uint32_t b, bool subtract) {
   const V vb(b);
-  AddOrSubSteps(V(out), V(a),
+  const V va(a);
+  const V vo(out);
+  // All three in one piece each, out the same as or apart from each input:
+  // a's and b's x, y, z read before out's stores read what they would read
+  // between them (no store reaches a word read later). The library's 1.0 is
+  // still read after x's and y's stores, where the steps read it.
+  if (vo.plain() && va.plain() && vb.plain() && SameOrApartBytes(vo.bytes(), va.bytes()) &&
+      SameOrApartBytes(vo.bytes(), vb.bytes())) [[likely]] {
+    auto op = [subtract](double x, double y) { return subtract ? Fsubs(x, y) : Fadds(x, y); };
+    const float ax = va.x(), ay = va.y(), az = va.z();
+    const float bx = vb.x(), by = vb.y(), bz = vb.z();
+    vo.set_x(float(op(double(ax), double(bx))));
+    vo.set_y(float(op(double(ay), double(by))));
+    const uint32_t one = G::one_bits();
+    const double z = op(double(az), double(bz));
+    vo.set_w_bits(one);
+    vo.set_z(float(z));
+    return;
+  }
+  AddOrSubSteps(vo, va,
       [vb](uint32_t i) { return double(i == 0 ? vb.x() : i == 1 ? vb.y() : vb.z()); },
       subtract);
 }
@@ -378,6 +437,16 @@ void Vec4ScaleTo(uint32_t out, uint32_t v, double s) {
   ITC_NATIVE_RUNNING("sub_822940A8 Vec4::ScaleTo");
   const V vv(v);
   const V vo(out);
+  // Both in one piece and out the same as or apart from v: v's four words
+  // read before out's stores read what they would read between them.
+  if (vo.plain() && vv.plain() && SameOrApartBytes(vo.bytes(), vv.bytes())) [[likely]] {
+    const float x = vv.x(), y = vv.y(), z = vv.z(), w = vv.w();
+    vo.set_x(float(Fmuls(double(x), s)));
+    vo.set_y(float(Fmuls(double(y), s)));
+    vo.set_z(float(Fmuls(double(z), s)));
+    vo.set_w(float(Fmuls(double(w), s)));
+    return;
+  }
   vo.set_x(float(Fmuls(double(vv.x()), s)));
   vo.set_y(float(Fmuls(double(vv.y()), s)));
   vo.set_z(float(Fmuls(double(vv.z()), s)));
@@ -698,6 +767,38 @@ Vector Cross(const Vector& a, const Vector& b) {
 Vector Scale(const Vector& v, double s) {
   return {float(Fmuls(v.x, s)), float(Fmuls(v.y, s)), float(Fmuls(v.z, s)),
           float(Fmuls(v.w, s))};
+}
+
+void DotsThenSquares(const Vector& point, const Vector& a0, const Vector& a1,
+                     const Vector& square, float y, float w, float dots[2],
+                     float squares[2]) {
+  auto lanes = [](const Vector& v) {
+    return simde_mm_set_ps(v.x, v.y, v.z, v.w);
+  };
+  simde__m128 p = lanes(point);
+  simde__m128 x0 = lanes(a0);
+  simde__m128 x1 = lanes(a1);
+  simde__m128 s = lanes(square);
+  const uint32_t csr = Fpscr::getcsr();
+  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
+  // As Vec3Dot: the barriers keep every dpps between the two writes.
+  PinInMode(p, x0, x1, s);
+  simde__m128 d0 = simde_mm_dp_ps(p, x0, 0xEF);
+  simde__m128 d1 = simde_mm_dp_ps(p, x1, 0xEF);
+  PinInMode(d0, d1);
+  const float f0 = simde_mm_cvtss_f32(d0);
+  const float f1 = simde_mm_cvtss_f32(d1);
+  // Moves only (no arithmetic), whatever the control word.
+  simde__m128 g = simde_mm_set_ps(f0, y, f1, w);
+  PinInMode(g);
+  simde__m128 ss = simde_mm_dp_ps(s, s, 0xEF);
+  simde__m128 gg = simde_mm_dp_ps(g, g, 0xEF);
+  PinInMode(ss, gg);
+  Fpscr::setcsr(csr);
+  dots[0] = f0;
+  dots[1] = f1;
+  squares[0] = simde_mm_cvtss_f32(ss);
+  squares[1] = simde_mm_cvtss_f32(gg);
 }
 
 float Dot(const Vector& a, const Vector& b) {

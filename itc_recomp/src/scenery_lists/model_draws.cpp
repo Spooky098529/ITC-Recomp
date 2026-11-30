@@ -333,6 +333,44 @@ class FrameWords {
       guest::LoadWords(frame_ + offset, count, out);
     }
   }
+  // StoreRun(offset, 4, {w0, w1, w2, w3}) from registers: on the plain path
+  // put together and byte-swapped in a register (the same 16 bytes), not
+  // stored to a local array and loaded back first.
+  void Store4(uint32_t offset, uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3) const {
+#if defined(__SSE2__)
+    if (p_) [[likely]] {
+      const __m128i v = _mm_setr_epi32(int(w0), int(w1), int(w2), int(w3));
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(p_ + offset), guest::SwapVector(v));
+      return;
+    }
+#endif
+    const uint32_t w[4] = {w0, w1, w2, w3};
+    StoreRun(offset, 4, w);
+  }
+  // Store(offset, first) then LoadRun(offset, 4, out). On the plain path
+  // the four words are loaded before the store and `first` put in place of
+  // the first in a register (the other three aren't the stored word's
+  // bytes, and only this thread writes its stack), the words stored to
+  // `out` as 16 bytes: loading 16 bytes back over a 4-byte store just made
+  // can't be forwarded (the load waits for the store to reach the cache:
+  // ~1/6 of RecordShapeChecked's time on itc-compat.exe's Athlon II), and
+  // `out` read back as 16 bytes after is forwarded from one 16-byte store.
+  void StoreThenLoad4(uint32_t offset, uint32_t first, uint32_t* out) const {
+#if defined(__SSE2__)
+    if (p_) [[likely]] {
+      const __m128i before =
+          guest::SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p_ + offset)));
+      const __m128i words =
+          _mm_or_si128(_mm_and_si128(before, _mm_setr_epi32(0, -1, -1, -1)),
+                       _mm_cvtsi32_si128(int(first)));
+      guest::StoreU32At(p_ + offset, first);
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(out), words);
+      return;
+    }
+#endif
+    Store(offset, first);
+    LoadRun(offset, 4, out);
+  }
 
  private:
   uint32_t frame_;
@@ -1131,6 +1169,24 @@ class ListCursor {
     }
     guest::StoreWords(address, count, words);
   }
+  // Words of four words held in registers: on the plain path put together
+  // and byte-swapped in a register and stored once (the same 16 bytes),
+  // rather than stored to a local array word by word and loaded back as 16
+  // bytes, which no CPU forwards from four 4-byte stores (the load waits
+  // for them to reach the cache: ~1/6 of RecordShapeChecked's time on
+  // itc-compat.exe's Athlon II).
+  [[gnu::always_inline]] void Words4(uint32_t address, uint32_t w0, uint32_t w1, uint32_t w2,
+                                     uint32_t w3) {
+#if defined(__SSE2__)
+    if (uint8_t* p = Host(address, 16)) [[likely]] {
+      const __m128i v = _mm_setr_epi32(int(w0), int(w1), int(w2), int(w3));
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(p), guest::SwapVector(v));
+      return;
+    }
+#endif
+    const uint32_t w[4] = {w0, w1, w2, w3};
+    Words(address, w, 4);
+  }
   // A slot taken and its words written (Slot(Take(list), ...)): on the bump
   // path straight into the slots' bytes (a slot it hands out lies in them).
   [[gnu::always_inline]] uint32_t Command(uint32_t w0, uint32_t w1, uint32_t w2) {
@@ -1516,9 +1572,9 @@ void CopyFloatsTo(ListCursor& s, uint32_t to, uint32_t from, uint32_t count) {
     s.Words(out, w, 2);
     return double(AsFloat(c[2]));
   }
-  const uint32_t w[4] = {std::bit_cast<uint32_t>(float(zero)), std::bit_cast<uint32_t>(float(zero)),
-                         std::bit_cast<uint32_t>(float(zero)), std::bit_cast<uint32_t>(float(one))};
-  s.Words(out, w, 4);
+  // Its four words from registers (Words4: no store forwarding stall).
+  const uint32_t zero_bits = std::bit_cast<uint32_t>(float(zero));
+  s.Words4(out, zero_bits, zero_bits, zero_bits, std::bit_cast<uint32_t>(float(one)));
   return double(AsFloat(rec.At(rec.texture_float_address() + 4 * j)));
 }
 
@@ -1633,8 +1689,7 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       const PlainRecord rec(material);
       {
         const uint32_t ones = std::bit_cast<uint32_t>(float(one));
-        const uint32_t w[4] = {ones, ones, ones, ones};
-        fw.StoreRun(96, 4, w);
+        fw.Store4(96, ones, ones, ones, ones);
       }
       fw.Store(80, rec.blend_mode());
       // The shaders: the model's own pair, or the shared one.
@@ -1692,8 +1747,7 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         uint32_t w[20];
         fw.LoadRun(96, 4, w + 16);
         rec.Words(64, 4, w + 0);
-        fw.Store(112, CopiedFloat(rec.At(rec.pixel_c64_x_address())));
-        fw.LoadRun(112, 4, w + 4);
+        fw.StoreThenLoad4(112, CopiedFloat(rec.At(rec.pixel_c64_x_address())), w + 4);
         rec.Words(16, 4, w + 8);
         w[11] = CopiedFloat(rec.At(rec.pixel_c64_z_address()));
         rec.Words(32, 4, w + 12);
@@ -2776,7 +2830,9 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         }
         rec.Words(0, 4, w + 16);
         s.Words(vertex, w, 20);
-        fw.StoreRun(96, 4, f);
+        // From registers (f's words each read back as stored): a 16-byte
+        // load over f's 4-byte stores just made can't be forwarded.
+        fw.Store4(96, f[0], f[1], f[2], f[3]);
       } else {
         // The old steps (a count above 4, which the slot count declines,
         // could only come from a guest call before changing the record).

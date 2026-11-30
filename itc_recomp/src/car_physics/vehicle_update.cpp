@@ -885,35 +885,36 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
     // The original's Vec4::Copy, two Vec3::DotOf, three Vec3::Length,
     // Vec3::Difference and Vec3::Length again done here on the words read
     // once: the frame's words written as those calls write them, in their
-    // order, and each dot product as Vec3::Dot does it (vl::Dots: the same
+    // order, and each dot product as Vec3::Dot does it (the same
     // flush-to-zero window, opened once for the products that follow one
-    // another with no other float work between). The third length is the
-    // chosen vector's again: the same words, the same result.
+    // another with no other float work between: the two along the axes and
+    // the two lengths' after them, vl::DotsThenSquares; the difference's
+    // alone, after its subtractions). The third length is the chosen
+    // vector's again: the same words, the same result.
     vl::RunningVec4Copy();
     for (uint32_t i = 0; i < 16; i += 4) {
       t.SetU(128 + i, t.U(144 + i));
     }
     vl::RunningVec3DotOf();
     vl::RunningVec3Dot();
+    vl::RunningVec3Length();
+    vl::RunningVec3Dot();
     float dots[2];
+    float squares[2];
+    // The rolling vector (+96) and the ground's w (+92), which the stores
+    // to +80 to +88 below don't reach: read before them, the same words.
+    const vl::Vector rolling_vector = TempVector(t, 96);
     {
       const vl::Vector point = TempVector(t, 128);
-      const vl::Vector a[2] = {point, point};
-      const vl::Vector b[2] = {TempVector(wr, kWheelForwardAxis), TempVector(wr, kWheelSideAxis)};
-      vl::Dots(a, b, dots, 2);
+      // The ground vector is (dots[0], +84, dots[1], +92): +84 is stored
+      // below as float(zero).
+      vl::DotsThenSquares(point, TempVector(wr, kWheelForwardAxis), TempVector(wr, kWheelSideAxis),
+                          rolling_vector, float(zero), t.F(92), dots, squares);
     }
     t.SetF(80, float(double(dots[0])));
     t.SetF(84, float(zero));
     t.SetF(88, float(double(dots[1])));
-    vl::RunningVec3Length();
-    vl::RunningVec3Dot();
-    float squares[2];
-    const vl::Vector rolling_vector = TempVector(t, 96);
     const vl::Vector ground_vector = TempVector(t, 80);
-    {
-      const vl::Vector v[2] = {rolling_vector, ground_vector};
-      vl::Dots(v, v, squares, 2);
-    }
     const double rolling_length = double(vl::Sqrtf(double(squares[0])));
     const double ground_length = double(vl::Sqrtf(double(squares[1])));
     double speed = rolling_length < ground_length ? ground_length : rolling_length;

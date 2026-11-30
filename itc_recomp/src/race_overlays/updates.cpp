@@ -230,9 +230,26 @@ struct Memory {
       std::memcpy(&v, p, 4);
       return __builtin_bswap32(v);
     }
+    // A heap word (the effects' pools, the most common load outside the
+    // frame) inline, as guest::LoadU32 reads it: a heap address is neither
+    // physical memory nor a handle, and can't be in either host object
+    // (handles, 0x60000000 and up; HostWord gives nullptr for it).
+    const uint32_t heap = address - memory::kHeapStart;
+    if (heap < memory::kHeapBytes) [[likely]] {
+      return __builtin_bswap32(
+          *reinterpret_cast<const volatile uint32_t*>(memory::g_heap + heap));
+    }
     return LoadU32Other(address);
   }
   [[gnu::noinline]] uint32_t LoadU32Other(uint32_t address) const {
+    // The image's words (its constants) before the host objects' checks,
+    // which can't match them (the same argument as the heap's above), as
+    // guest::LoadU32 reads them.
+    const uint32_t image = address - memory::kImageStart;
+    if (image < memory::kImageBytes) {
+      return __builtin_bswap32(
+          *reinterpret_cast<const volatile uint32_t*>(memory::g_image + image));
+    }
     bool host_order;
     if (const uint8_t* p = HostWord(address, &host_order)) {
       uint32_t v;

@@ -1971,6 +1971,42 @@ bool SameBytes(const uint8_t* a, const uint8_t* b, uint32_t size) {
   return std::memcmp(a + i, b + i, size - i) == 0;
 }
 
+// How many of the `count` elements `stride` bytes apart from `base` hold
+// `pattern`'s bytes before the first that doesn't (SameBytes on each in
+// turn). A trail's 128-byte points, compared every tick: the pattern held
+// in registers and each point's eight compares joined before one test,
+// rather than a test and branch every 16 bytes (the answer is the same;
+// only a point that differs is read whole).
+uint32_t CountSameElements(const uint8_t* base, const uint8_t* pattern, uint32_t stride,
+                           uint32_t count) {
+  if (stride == 128) {
+    simde__m128i p[8];
+    for (int k = 0; k < 8; k++) {
+      p[k] = simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(pattern + 16 * k));
+    }
+    for (uint32_t i = 0; i < count; i++) {
+      const uint8_t* e = base + size_t(128) * i;
+      simde__m128i all = simde_mm_cmpeq_epi8(
+          simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(e)), p[0]);
+      for (int k = 1; k < 8; k++) {
+        all = simde_mm_and_si128(
+            all, simde_mm_cmpeq_epi8(
+                     simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(e + 16 * k)),
+                     p[k]));
+      }
+      if (simde_mm_movemask_epi8(all) != 0xFFFF) {
+        return i;
+      }
+    }
+    return count;
+  }
+  uint32_t same = 0;
+  while (same < count && SameBytes(base + size_t(stride) * same, pattern, stride)) {
+    same++;
+  }
+  return same;
+}
+
 // ApplyStores on `count` elements `stride` bytes apart from `first`, in
 // order: a pool's elements reset (a trail's ~500 points and the sparks every
 // tick), the whole pool translated once.
@@ -2032,10 +2068,7 @@ bool SameBytes(const uint8_t* a, const uint8_t* b, uint32_t size) {
           // and every one after it filled by doubling what's done (each
           // copy from bytes already written, never overlapping).
           const size_t total = size_t(stride) * count;
-          uint32_t same = 0;
-          while (same < count && SameBytes(base + size_t(stride) * same, pattern, stride)) {
-            same++;
-          }
+          const uint32_t same = CountSameElements(base, pattern, stride, count);
           if (same == count) {
             return;
           }
@@ -3390,6 +3423,16 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
 
 namespace {
 
+// guest::LoadU32 and StoreU32 out of line, for PlainWindow's accesses
+// outside its range: inlined there, they made U32 and SetU32 too big to
+// inline themselves, so every access inside the window was a call.
+[[gnu::noinline]] uint32_t WindowLoadU32Cold(uint32_t address) {
+  return guest::LoadU32(address);
+}
+[[gnu::noinline]] void WindowStoreU32Cold(uint32_t address, uint32_t v) {
+  guest::StoreU32(address, v);
+}
+
 // A range of guest memory found once (guest::PlainRange) for code that
 // touches it word by word: each access inside reaches the host bytes
 // directly, in the guest's order; one outside (or a range that isn't one
@@ -3407,20 +3450,20 @@ struct PlainWindow {
     }
     return nullptr;
   }
-  uint32_t U32(uint32_t address) const {
+  [[gnu::always_inline]] uint32_t U32(uint32_t address) const {
     if (const uint8_t* p = At(address, 4)) [[likely]] {
       uint32_t v;
       std::memcpy(&v, p, 4);
       return __builtin_bswap32(v);
     }
-    return guest::LoadU32(address);
+    return WindowLoadU32Cold(address);
   }
-  void SetU32(uint32_t address, uint32_t v) const {
+  [[gnu::always_inline]] void SetU32(uint32_t address, uint32_t v) const {
     if (uint8_t* p = At(address, 4)) [[likely]] {
       guest::StoreU32At(p, v);
       return;
     }
-    guest::StoreU32(address, v);
+    WindowStoreU32Cold(address, v);
   }
   // lfs and stfs: a float's bits, widened or narrowed as the lifted code does.
   double F(uint32_t address) const { return double(std::bit_cast<float>(U32(address))); }

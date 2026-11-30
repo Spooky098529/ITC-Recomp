@@ -27,6 +27,9 @@
 #include <iterator>
 
 #include <array>
+#include <atomic>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -236,6 +239,72 @@ const uint8_t* OwnerRange(uint32_t value, uint32_t* within) {
   return static_cast<const uint8_t*>(info.object) + (info.offset - *within);
 }
 
+// Whether `layout` (null: none) names no field over [offset, offset + size):
+// bytes there kept in the guest's order, which memory::LoadOverlay reads
+// big-endian, one by one (its plain case). The answer for a layout and a
+// range never changes (layouts are fixed tables), so it's worked out once
+// and remembered, by the layout's address, without a lock in a table shared
+// by the threads (a slot keeps its last key's entry, which names its key).
+bool NoFieldOver(const memory::Layout* layout, uint32_t offset, uint32_t size) {
+  if (layout == nullptr) {
+    return true;
+  }
+  struct Entry {
+    const memory::Layout* layout;
+    uint32_t offset, size;
+    bool free;
+  };
+  constexpr uint32_t kSlots = 256;
+  static std::atomic<const Entry*> slots[kSlots];
+  const uint32_t hash =
+      (uint32_t(reinterpret_cast<uintptr_t>(layout) >> 4) ^ offset ^ size << 20) * 0x9E3779B1u;
+  std::atomic<const Entry*>& slot = slots[hash >> 24];
+  const Entry* e = slot.load(std::memory_order_acquire);
+  if (!e || e->layout != layout || e->offset != offset || e->size != size) [[unlikely]] {
+    static std::mutex mutex;
+    static std::deque<Entry> entries;  // never shrinks: the slots point into it
+    std::lock_guard lock(mutex);
+    e = nullptr;
+    for (const Entry& known : entries) {
+      if (known.layout == layout && known.offset == offset && known.size == size) {
+        e = &known;
+        break;
+      }
+    }
+    if (!e) {
+      bool free = true;
+      for (uint32_t i = 0; i < layout->count && free; i++) {
+        const memory::LayoutField& f = layout->fields[i];
+        free = uint64_t(f.offset) + f.width <= offset || f.offset >= uint64_t(offset) + size;
+      }
+      e = &entries.emplace_back(Entry{layout, offset, size, free});
+    }
+    slot.store(e, std::memory_order_release);
+  }
+  return e->free;
+}
+
+// The host bytes of [value, value + size) when `value` is a handle into a
+// host object (one element of it) whose layout names no field over them:
+// bytes kept in the guest's order inside an owner of another type (the
+// camera director's TV camera holds its route ranges as a bytes field, in
+// the race mode). There a view of the embedded type reads every field
+// through memory::OwnerLoad, a handle lookup and LoadOverlay's plain case
+// per field: the same bytes, big-endian, as reading them here in place.
+// nullptr otherwise (where the views read as before).
+const uint8_t* GuestOrderBytes(uint32_t value, uint32_t size) {
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(value, &info) || uint64_t(info.offset) + size > info.size) {
+    return nullptr;
+  }
+  // OwnerLoad's element and offset in it (RawObject's).
+  const uint32_t inside = info.offset < info.element ? info.offset : info.offset % info.element;
+  if (uint64_t(inside) + size > info.element || !NoFieldOver(info.layout, inside, size)) {
+    return nullptr;
+  }
+  return static_cast<const uint8_t*>(info.object) + info.offset;
+}
+
 // A range's bytes laid out as RouteRangeData (its fields in the host's
 // order): its own host object's, or its place in the zones' owner; nullptr
 // otherwise (guest memory, another owner), where its view reads as before.
@@ -252,22 +321,29 @@ const uint8_t* RangeBytes(uint32_t range) {
 }
 
 // A range's fields, read in place where RangeBytes finds them (the values
-// its view gives), else through the view. Only reads: the writes stay the
-// view's. The bytes are found once; nothing these functions call frees or
-// moves the owner.
+// its view gives), or where GuestOrderBytes does (the guest's order,
+// swapped as the view's OwnerLoad gives them), else through the view. Only
+// reads: the writes stay the view's (to the same bytes). The bytes are found
+// once; nothing these functions call frees or moves the owner.
 struct RangeFields {
   schema::RouteRange view;
   const uint8_t* p;
-  explicit RangeFields(uint32_t range) : view(range), p(RangeBytes(range)) {}
+  bool swap = false;  // p's fields in the guest's order
+  explicit RangeFields(uint32_t range) : view(range), p(RangeBytes(range)) {
+    if (!p) {
+      p = GuestOrderBytes(range, schema::RouteRange::kSize);
+      swap = p != nullptr;
+    }
+  }
   uint32_t U32(uint32_t o) const {
     uint32_t v;
     std::memcpy(&v, p + o, 4);
-    return v;
+    return swap ? __builtin_bswap32(v) : v;
   }
   uint16_t U16(uint32_t o) const {
     uint16_t v;
     std::memcpy(&v, p + o, 2);
-    return v;
+    return swap ? __builtin_bswap16(v) : v;
   }
   uint32_t state() const { return p ? U32(offsetof(schema::RouteRangeData, state)) : view.state(); }
   uint16_t start_section() const {
@@ -291,8 +367,9 @@ struct RangeFields {
 // +268), when reachable directly: on the host (its own List64, or a
 // RouteRange's take and leave lists at +12 and +536, laid out the same, the
 // halfwords in the host's order as the owners' layouts have them, a range
-// in the zones' owner among them) or in
-// plain memory (all in the guest's order). Else p is null.
+// in the zones' owner among them), in plain memory, or in a host owner's
+// bytes no field of its layout covers (both all in the guest's order). Else
+// p is null.
 struct List64Bytes {
   const uint8_t* p = nullptr;
   bool host = false;  // the halfwords +256 to +264 in the host's order
@@ -318,7 +395,13 @@ List64Bytes List64At(uint32_t list) {
       return {range + within, true};
     }
   }
-  return {track_collision::plain::Bytes(list, schema::List64::kSize), false};
+  if (const uint8_t* p = track_collision::plain::Bytes(list, schema::List64::kSize)) {
+    return {p, false};
+  }
+  // A list in guest-order bytes inside a host owner of another type (the TV
+  // camera's ranges', in the race mode): read in place as plain memory would
+  // be, instead of an OwnerLoad per node and word.
+  return {GuestOrderBytes(list, schema::List64::kSize), false};
 }
 
 // Whether `value` is in a 64-slot list of words (a range's list at `list`):

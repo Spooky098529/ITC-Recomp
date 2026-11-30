@@ -6,6 +6,36 @@ namespace command_list {
 
 using G = schema::CommandListGlobals;
 
+// AllocateSlots for a list outside the heap: the same, through
+// guest::PlainRange or the views (the heap's case gives what the inline
+// path does).
+uint32_t AllocateSlotsOther(uint32_t list, uint32_t count) {
+  if (uint8_t* p = guest::PlainRange(list, 48)) [[likely]] {
+    auto load = [p](uint32_t offset) {
+      uint32_t v;
+      std::memcpy(&v, p + offset, 4);
+      return __builtin_bswap32(v);
+    };
+    const uint32_t used = load(12) + count;
+    if (used >= load(8)) {
+      return 0;
+    }
+    const uint32_t first = load(44);
+    guest::StoreU32At(p + 12, used);
+    guest::StoreU32At(p + 44, first + (count << 4));
+    return first;
+  }
+  const schema::CommandList l(list);
+  const uint32_t used = l.used() + count;
+  if (used >= l.capacity()) {
+    return 0;
+  }
+  const uint32_t first = l.write();
+  l.set_used(used);
+  l.set_write(first + (count << 4));
+  return first;
+}
+
 void Construct(uint32_t list) {
   const schema::CommandList l(list);
   l.set_vtable(schema::CommandList::kVtable);

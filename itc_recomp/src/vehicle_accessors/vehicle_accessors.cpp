@@ -112,8 +112,11 @@ vl::Vector AddW1(const vl::Vector& a, const vl::Vector& b) {
 }
 
 // RigidBody::PointVelocity's value: +32 + +96 x (point - +16); `d` the
-// body's host struct (b.direct()), or nullptr.
-vl::Vector PointVelocityCross(const Body& b, const BodyData* d, uint32_t point) {
+// body's host struct (b.direct()), or nullptr. Always inlined: called out
+// of line, its vector came back through memory as four 4-byte stores read
+// as one 16-byte load (a failed store forward, the most costly instruction
+// of RigidBody::PointVelocity on the compat build).
+[[gnu::always_inline]] inline vl::Vector PointVelocityCross(const Body& b, const BodyData* d, uint32_t point) {
   if (d) {
     const vl::Vector p = vl::LoadVector(point);
     return vl::Cross(BytesVector(d->angular_velocity), vl::Sub(p, BytesVector(d->center_of_mass)));
@@ -398,7 +401,7 @@ float VehicleWheelSlip(uint32_t vehicle, uint32_t wheel, double threshold) {
   const vl::Vector along = {vl::Dot(velocity, vl::LoadVector(record.forward_axis_address())), 0.0f,
                             vl::Dot(velocity, vl::LoadVector(record.side_axis_address())), 0.0f};
   const vl::Vector slip = vl::Sub(along, zero_rolled);
-  const double length = double(float(std::sqrt(double(vl::Dot(slip, slip)))));
+  const double length = double(float(vl::SqrtExact(double(vl::Dot(slip, slip)))));
   const double least = double(float(threshold * double(G::slip_scale())));
   if (length > least) {
     return float(length);

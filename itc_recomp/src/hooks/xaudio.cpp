@@ -14,6 +14,7 @@
 #include "xaudio/engine.h"
 #include "xaudio/voices.h"
 
+#include <bit>
 #include <type_traits>
 #include "lifted/sdk.h"
 
@@ -118,65 +119,115 @@ ITC_REGS_STEP(XAudioAddStat) {
 
 namespace {
 
-// An import on the registers (as lifted::Sdk: its r3 and f1 back in them),
-// the call's r3 kept as LastCallR3 as every call's is.
+// One of the view's registers, read on its own: an atomic load is never
+// merged with its neighbor's into one 16-byte load. Such a load would span
+// two 8-byte stores made just before (the registers this call sets, the last
+// call's r3 and f1, the stack pointer put back) and wait for them to retire
+// instead of being forwarded from them (a store-forwarding stall, the
+// largest cost of this caller in profiles). The same 8 bytes either way.
+inline uint64_t LoadOne(const lifted::Temp& value) {
+  return __atomic_load_n(&value.u64, __ATOMIC_RELAXED);
+}
+
+// A call's arguments from the view's registers, as lifted::Regs::ToArgs
+// makes them, but with the registers this call just set (r3 on, `count` of
+// them) taken from `regs` rather than read back from the view, and every
+// other register read on its own (LoadOne). The same Args, byte for byte.
+lifted::Args ArgsAfterSet(const lifted::Regs& ctx, const xa::Regs& regs, uint32_t count) {
+  lifted::Args args;
+  args.r1 = LoadOne(ctx.r1);
+  args.r13 = LoadOne(ctx.r13);
+  const lifted::Temp* const r = &ctx.r3;
+  for (uint32_t i = 0; i < 8; i++) {
+    args.r[i] = i < count ? regs.r[i] : LoadOne(r[i]);
+  }
+  // The floats' bits copied as they are (NaNs untouched).
+  const lifted::Temp* const f = &ctx.f1;
+  for (int i = 0; i < 13; i++) {
+    args.f[i] = std::bit_cast<double>(LoadOne(f[i]));
+  }
+  if (regs.f1_set) {
+    args.f[0] = regs.f1;
+  }
+  args.lr = uint32_t(ctx.lr);
+  args.r31 = ctx.caller_r31;
+  return args;
+}
+
+// An import with those arguments (as lifted::Sdk: its r3 and f1 back in the
+// view), the call's r3 kept as LastCallR3 as every call's is.
 template <lifted::ImportFunction* F>
-uint32_t ImportCall(lifted::Regs& ctx) {
-  ctx.Apply(lifted::ImportAt<F>(ctx.ToArgs()));
-  xa::LastCallR3() = ctx.r3.u64;
-  return ctx.r3.u32;
+uint32_t ImportCall(lifted::Regs& ctx, const lifted::Args& args) {
+  const lifted::Result result = lifted::ImportAt<F>(args);
+  ctx.Apply(result);
+  xa::LastCallR3() = result.r3;
+  return uint32_t(result.r3);
+}
+
+// A call from plain C++ (xa::GuestCall) on the adapter's registers.
+uint32_t CallOn(lifted::Regs& ctx, uint32_t function, uint32_t return_address,
+                const xa::Regs& regs) {
+  // The count read once: the stores below may not change it (they are to
+  // the view), but the compiler can't know that through a char-sized field.
+  const uint32_t count = regs.count;
+  lifted::Temp* const r = &ctx.r3;  // r3 to r10, in order
+  for (uint32_t i = 0; i < count; i++) {
+    r[i].u64 = regs.r[i];
+  }
+  if (regs.f1_set) {
+    ctx.f1.f64 = regs.f1;
+  }
+  if (return_address != 0) {
+    ctx.lr = return_address;
+  }
+  if (function == 0) {
+    // Only the registers, as the original sets them before calling a
+    // function whose plain C++ the caller runs itself.
+    return count != 0 ? uint32_t(regs.r[0]) : uint32_t(LoadOne(ctx.r3));
+  }
+  lifted::Args args = ArgsAfterSet(ctx, regs, count);
+  // The kernel imports of XAudio's two locks, at their thunks' guest
+  // addresses (taken on every API call and voice list change, by the main
+  // and audio threads): our answers called straight (lifted::ImportAt,
+  // found once, as lifted code calls them) instead of looked up in the
+  // import table on every call. None reads r1, so the stack pointer isn't
+  // moved for them (the adapter's is back in r1 after the call either way).
+  switch (function) {
+    case xa::kKeRaiseIrqlToDpcLevel:
+      return ImportCall<&lifted::import_records::KeRaiseIrqlToDpcLevel>(ctx, args);
+    case xa::kKeAcquireSpinLockAtRaisedIrql:
+      return ImportCall<&lifted::import_records::KeAcquireSpinLockAtRaisedIrql>(ctx, args);
+    case xa::kKeReleaseSpinLockFromRaisedIrql:
+      return ImportCall<&lifted::import_records::KeReleaseSpinLockFromRaisedIrql>(ctx, args);
+    case xa::kKfLowerIrql:
+      return ImportCall<&lifted::import_records::KfLowerIrql>(ctx, args);
+    case xa::kRtlEnterCriticalSection:
+      return ImportCall<&lifted::import_records::RtlEnterCriticalSection>(ctx, args);
+    case xa::kRtlLeaveCriticalSection:
+      return ImportCall<&lifted::import_records::RtlLeaveCriticalSection>(ctx, args);
+    default:
+      break;
+  }
+  // As lifted::CallFromContext, with the stack pointer the call runs on.
+  const uint64_t sp = args.r1;
+  const uint32_t floor = xa::StackFloor();
+  if (regs.sp != 0) {
+    args.r1 = regs.sp;
+  } else if (floor != 0 && floor < uint32_t(sp)) {
+    args.r1 = floor;
+  }
+  ctx.r1.u64 = args.r1;
+  ctx.ctr.u64 = function;
+  const lifted::Result result = lifted::Call(function, args);
+  ctx.Apply(result);
+  ctx.r1.u64 = sp;
+  xa::LastCallR3() = result.r3;
+  return uint32_t(result.r3);
 }
 
 xa::GuestCall Caller(lifted::Regs& ctx) {
   return [&ctx](uint32_t function, uint32_t return_address, const xa::Regs& regs) {
-    lifted::Temp* const r[8] = {&ctx.r3, &ctx.r4, &ctx.r5, &ctx.r6,
-                               &ctx.r7, &ctx.r8, &ctx.r9, &ctx.r10};
-    for (uint32_t i = 0; i < regs.count; i++) {
-      r[i]->u64 = regs.r[i];
-    }
-    if (regs.f1_set) {
-      ctx.f1.f64 = regs.f1;
-    }
-    if (return_address != 0) {
-      ctx.lr = return_address;
-    }
-    if (function == 0) {
-      // Only the registers, as the original sets them before calling a
-      // function whose plain C++ the caller runs itself.
-      return ctx.r3.u32;
-    }
-    // The kernel imports of XAudio's two locks, at their thunks' guest
-    // addresses (taken on every API call and voice list change, by the main
-    // and audio threads): our answers called straight (lifted::ImportAt,
-    // found once, as lifted code calls them) instead of looked up in the
-    // import table on every call. None reads r1, so the stack pointer isn't
-    // moved for them (the adapter's is back in r1 after the call either way).
-    switch (function) {
-      case xa::kKeRaiseIrqlToDpcLevel:
-        return ImportCall<&lifted::import_records::KeRaiseIrqlToDpcLevel>(ctx);
-      case xa::kKeAcquireSpinLockAtRaisedIrql:
-        return ImportCall<&lifted::import_records::KeAcquireSpinLockAtRaisedIrql>(ctx);
-      case xa::kKeReleaseSpinLockFromRaisedIrql:
-        return ImportCall<&lifted::import_records::KeReleaseSpinLockFromRaisedIrql>(ctx);
-      case xa::kKfLowerIrql:
-        return ImportCall<&lifted::import_records::KfLowerIrql>(ctx);
-      case xa::kRtlEnterCriticalSection:
-        return ImportCall<&lifted::import_records::RtlEnterCriticalSection>(ctx);
-      case xa::kRtlLeaveCriticalSection:
-        return ImportCall<&lifted::import_records::RtlLeaveCriticalSection>(ctx);
-      default:
-        break;
-    }
-    const uint64_t sp = ctx.r1.u64;
-    if (regs.sp != 0) {
-      ctx.r1.u64 = regs.sp;
-    } else if (xa::StackFloor() != 0 && xa::StackFloor() < ctx.r1.u32) {
-      ctx.r1.u64 = xa::StackFloor();
-    }
-    lifted::CallFromContext(ctx, function);
-    ctx.r1.u64 = sp;
-    xa::LastCallR3() = ctx.r3.u64;
-    return ctx.r3.u32;
+    return CallOn(ctx, function, return_address, regs);
   };
 }
 

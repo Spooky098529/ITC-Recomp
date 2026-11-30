@@ -679,48 +679,66 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
     const uint8_t* slots = count <= 0x3FFFFFFFu ? guest::PlainRange(pointers, 4 * count) : nullptr;
     if (header && slots) [[likely]] {
       const ItemBytes items(WordAt(header + 20), count);
+      // The area and model as an item's word at +8 holds them (the guest's
+      // order: area at +8, model at +10), so a plain item is tested with
+      // one load and compare instead of two halves each swapped; only when
+      // both fit the halves (else no item can match). r3, the last half the
+      // original read, is worked out from the last item after a miss.
+      const bool key_fits = area <= 0xFFFFu && model <= 0xFFFFu;
+      const uint32_t key =
+          uint32_t(__builtin_bswap16(uint16_t(area))) |
+          (uint32_t(__builtin_bswap16(uint16_t(model))) << 16);
+      const uint8_t* last_missed = nullptr;  // the last item tested, when plain
       for (uint32_t k = count; k != 0; k--) {
         const uint32_t address = WordAt(slots + 4 * k - 4);
         uint8_t* const item = items.At(address);
-        if (!item) {
-          // By address, as the loop below (the same reads).
-          const Item view(address);
-          r3 = view.area();
-          if (area != r3) {
+        if (item) [[likely]] {
+          uint32_t raw;
+          std::memcpy(&raw, item + 8, 4);
+          if (!(key_fits && raw == key)) {
+            last_missed = item;
             continue;
           }
-          r3 = view.model();
-          if (model != r3) {
-            continue;
-          }
-          double kept = view.distance();
+          r3 = HalfAt(item + 10);  // model (the area matched before it)
+          // Found: as below.
+          double kept = std::bit_cast<float>(WordAt(item + 0));
           if (kept > distance) {
             kept = distance;
           }
-          const uint32_t old_mask = view.mask();
+          const uint32_t old_mask = WordAt(item + 4);
           note(address, 8);
-          view.set_distance(float(kept));
-          view.set_mask(old_mask | mask);
+          guest::StoreU32At(item + 0, std::bit_cast<uint32_t>(float(kept)));
+          guest::StoreU32At(item + 4, old_mask | mask);
           return r3;
         }
-        r3 = HalfAt(item + 8);  // area
+        // By address, as the loop below (the same reads).
+        last_missed = nullptr;
+        const Item view(address);
+        r3 = view.area();
         if (area != r3) {
           continue;
         }
-        r3 = HalfAt(item + 10);  // model
+        r3 = view.model();
         if (model != r3) {
           continue;
         }
-        // Found: as below.
-        double kept = std::bit_cast<float>(WordAt(item + 0));
+        double kept = view.distance();
         if (kept > distance) {
           kept = distance;
         }
-        const uint32_t old_mask = WordAt(item + 4);
+        const uint32_t old_mask = view.mask();
         note(address, 8);
-        guest::StoreU32At(item + 0, std::bit_cast<uint32_t>(float(kept)));
-        guest::StoreU32At(item + 4, old_mask | mask);
+        view.set_distance(float(kept));
+        view.set_mask(old_mask | mask);
         return r3;
+      }
+      if (last_missed) {
+        // As the original's last test left r3: the area read, and the model
+        // after it when the area matched.
+        r3 = HalfAt(last_missed + 8);
+        if (area == r3) {
+          r3 = HalfAt(last_missed + 10);
+        }
       }
     } else {
       for (uint32_t k = count; k != 0; k--) {

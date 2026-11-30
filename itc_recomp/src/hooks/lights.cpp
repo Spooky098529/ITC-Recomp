@@ -78,9 +78,30 @@ uint32_t LoadLittleEndianU32(uint32_t address) {
   return __builtin_bswap32(guest::LoadU32(address));
 }
 
-__m128 LoadSwapped(const uint8_t* bytes) {
-  return _mm_castsi128_ps(
-      guest::SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes))));
+// A light's first 16 bytes as they lie (the guest's order), as floats'
+// bits: the scan transposes them first and swaps only x, y and z after, one
+// swap fewer per four lights than swapping each light's row (w is never
+// read). Moves only: the same bits either way.
+__m128 LoadRaw(const uint8_t* bytes) {
+  return _mm_castsi128_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes)));
+}
+
+// Each lane's bytes reversed, as guest::SwapVector. With SSE2 alone
+// (itc-compat.exe) the shifted half is held in a register the compiler
+// can't see into: it took the shifts and the OR for a byte shuffle and
+// lowered them to unpacking to 16 bits and packing back (as matrix_math.cpp
+// found), about twice the instructions.
+__m128 SwapLanes(__m128 v) {
+#if defined(__SSSE3__)
+  return _mm_castsi128_ps(guest::SwapVector(_mm_castps_si128(v)));
+#else
+  __m128i i = _mm_castps_si128(v);
+  __m128i high = _mm_slli_epi16(i, 8);
+  __asm__("" : "+x"(high));
+  i = _mm_or_si128(high, _mm_srli_epi16(i, 8));
+  i = _mm_shufflelo_epi16(i, _MM_SHUFFLE(2, 3, 0, 1));
+  return _mm_castsi128_ps(_mm_shufflehi_epi16(i, _MM_SHUFFLE(2, 3, 0, 1)));
+#endif
 }
 
 // One light that passed both tests, as the original's loop at 0x820F42A8
@@ -133,21 +154,26 @@ void ScanGroupIn(const Query& query, Search& search, uint32_t lights, const uint
                pz = _mm_set1_ps(query.pz);
   const __m128 zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f), half = _mm_set1_ps(0.5f);
   const __m128 sign = _mm_castsi128_ps(_mm_set1_epi32(int(0x80000000)));
-  for (uint32_t first = 0; first < count; first += 4) {
-    uint32_t in_group = count - first < 4 ? count - first : 4;
-    // Lanes past the group's end repeat its last light, and are ignored.
-    __m128 l0 = LoadSwapped(light_bytes(first));
-    __m128 l1 = LoadSwapped(light_bytes(first + (in_group > 1 ? 1 : 0)));
-    __m128 l2 = LoadSwapped(light_bytes(first + (in_group > 2 ? 2 : 0)));
-    __m128 l3 = LoadSwapped(light_bytes(first + (in_group > 3 ? 3 : 0)));
+  // Four lights; in_group of them are the group's (a constant 4 in the
+  // loop over whole fours below, so it carries no per-lane choice).
+  auto four = [&](uint32_t first, uint32_t in_group) __attribute__((always_inline)) {
+    // Lanes past the group's end repeat the first of these four lights, and
+    // are ignored.
+    __m128 l0 = LoadRaw(light_bytes(first));
+    __m128 l1 = LoadRaw(light_bytes(first + (in_group > 1 ? 1 : 0)));
+    __m128 l2 = LoadRaw(light_bytes(first + (in_group > 2 ? 2 : 0)));
+    __m128 l3 = LoadRaw(light_bytes(first + (in_group > 3 ? 3 : 0)));
     _MM_TRANSPOSE4_PS(l0, l1, l2, l3);  // now x, y, z, w of each light
+    l0 = SwapLanes(l0);
+    l1 = SwapLanes(l1);
+    l2 = SwapLanes(l2);
     __m128 dx = _mm_sub_ps(l0, px), dy = _mm_sub_ps(l1, py), dz = _mm_sub_ps(l2, pz);
     __m128 distance =
         _mm_add_ps(_mm_mul_ps(dz, dz), _mm_add_ps(_mm_mul_ps(dy, dy), _mm_mul_ps(dx, dx)));
     int valid = (1 << in_group) - 1;
     int near = _mm_movemask_ps(_mm_cmpngt_ps(distance, query.farthest)) & valid;
     if (near == 0) {
-      continue;
+      return;
     }
     // The direction to each light (0 for one at the point), as the original:
     // 1/sqrt, then r + r * -((d / 2) * r² - 1/2).
@@ -163,7 +189,7 @@ void ScanGroupIn(const Query& query, Search& search, uint32_t lights, const uint
                             _mm_add_ps(_mm_mul_ps(ny, query.dy), _mm_mul_ps(nx, query.dx)));
     int passed = near & _mm_movemask_ps(_mm_cmpnlt_ps(dot, query.least_dot));
     if (passed == 0) {
-      continue;
+      return;
     }
     alignas(16) float xs[4], ys[4], zs[4], distances[4];
     _mm_store_ps(xs, l0);
@@ -183,6 +209,14 @@ void ScanGroupIn(const Query& query, Search& search, uint32_t lights, const uint
         }
       }
     }
+  };
+  // The same fours in the same order as one loop with a short last four.
+  uint32_t first = 0;
+  for (; count - first >= 4; first += 4) {
+    four(first, 4);
+  }
+  if (first < count) {
+    four(first, count - first);
   }
 }
 

@@ -90,47 +90,75 @@ void CrossVector(uint32_t v, uint32_t up, uint32_t to) {
   out.SetU32(12, lanes[0]);
 }
 
-// The 16 bytes at `a` rounded down to 16, as the vector unit loads them:
-// through one translation when plain (the query's frame on the stack, the
-// box's corners), else vl::LoadVector as before (a typed host object's
-// handle among them, noted there).
-vl::Vector At(uint32_t a) {
+// A vector's four words in a register as vl::Dot's lanes have them: x in
+// lane 3, y 2, z 1, w 0. The words come in as separate 4-byte values, and
+// the empty asm keeps the compiler from folding their loads into one 16-byte
+// load: the words are often stored a moment before as single words (the
+// query's frame), and a wide load over narrow stores waits for them to
+// retire (no store forwarding), which was most of DotTo's time when it read
+// a vl::Vector just written to the stack.
+simde__m128 LanesOf(uint32_t x, uint32_t y, uint32_t z, uint32_t w) {
+  __asm__("" : "+r"(x), "+r"(y), "+r"(z), "+r"(w));
+  const simde__m128i zw = simde_mm_unpacklo_epi32(simde_mm_cvtsi32_si128(int(w)),
+                                                  simde_mm_cvtsi32_si128(int(z)));
+  const simde__m128i yx = simde_mm_unpacklo_epi32(simde_mm_cvtsi32_si128(int(y)),
+                                                  simde_mm_cvtsi32_si128(int(x)));
+  return simde_mm_castsi128_ps(simde_mm_unpacklo_epi64(zw, yx));
+}
+simde__m128 LanesOf(const vl::Vector& v) {
+  return simde_mm_set_ps(v.x, v.y, v.z, v.w);
+}
+vl::Vector VectorOf(simde__m128 lanes) {
+  alignas(16) float f[4];
+  simde_mm_store_ps(f, lanes);
+  return {f[3], f[2], f[1], f[0]};
+}
+
+// The 16 bytes at `a` rounded down to 16, as the vector unit loads them, as
+// lanes: through one translation when plain (the query's frame on the
+// stack, the box's corners), else vl::LoadVector as before (a typed host
+// object's handle among them, noted there).
+simde__m128 Lanes(uint32_t a) {
   const uint32_t at = a & ~0xFu;
   if (const uint8_t* p = plain::Bytes(at, 16)) {
-    return {plain::FloatAt(p + 0), plain::FloatAt(p + 4), plain::FloatAt(p + 8),
-            plain::FloatAt(p + 12)};
+    return LanesOf(plain::U32At(p + 0), plain::U32At(p + 4), plain::U32At(p + 8),
+                   plain::U32At(p + 12));
   }
-  return vl::LoadVector(at);
+  return LanesOf(vl::LoadVector(at));
 }
 
 // vl::Dot (dpps 0xEF with flush-to-zero on): when x, y and z of both are
 // free of the flush modes' effects (track_collision.h, flush::), the same
-// dpps without switching the mode; else vl::Dot as before.
-float FlushDot(const vl::Vector& a, const vl::Vector& b) {
-  // vl::Dot's lanes: x in lane 3, y 2, z 1, w 0 (left out of the sum).
-  const simde__m128 va = simde_mm_set_ps(a.x, a.y, a.z, a.w);
-  const simde__m128 vb = simde_mm_set_ps(b.x, b.y, b.z, b.w);
+// dpps without switching the mode; else vl::Dot as before (on the same
+// floats, the lanes put back in a vl::Vector).
+float FlushDot(simde__m128 va, simde__m128 vb) {
   if ((flush::FreeLanes(va) & flush::FreeLanes(vb) & 0xE) == 0xE) [[likely]] {
     return simde_mm_cvtss_f32(simde_mm_dp_ps(va, vb, 0xEF));
   }
-  return vl::Dot(a, b);
+  return vl::Dot(VectorOf(va), VectorOf(vb));
 }
 
-// vmsum3fp128 of `a` and `b`, flush-to-zero on, stored to all four words at
-// `to` (rounded down; one translation). Returns it.
-double DotTo(const vl::Vector& a, const vl::Vector& b, uint32_t to) {
+// vmsum3fp128 of `a` and `b` (lanes as LanesOf's), flush-to-zero on, stored
+// to all four words at `to` (rounded down; one translation). Returns it.
+double DotTo(simde__m128 a, simde__m128 b, uint32_t to) {
   const float dot = FlushDot(a, b);
   const uint32_t bits = std::bit_cast<uint32_t>(dot);
-  const plain::View out(to & ~0xFu, 16);
-  for (uint32_t i = 0; i < 16; i += 4) {
-    out.SetU32(i, bits);
+  const uint32_t at = to & ~0xFu;
+  if (uint8_t* p = plain::Bytes(at, 16)) {
+    for (uint32_t i = 0; i < 16; i += 4) {
+      plain::StoreU32At(p + i, bits);
+    }
+  } else {
+    for (uint32_t i = 0; i < 16; i += 4) {
+      guest::StoreU32(at + i, bits);
+    }
   }
   return double(dot);
 }
 
 // The same of the 16 bytes at `a` and `b` (each rounded down to 16).
 double DotTo(uint32_t a, uint32_t b, uint32_t to) {
-  return DotTo(At(a), At(b), to);
+  return DotTo(Lanes(a), Lanes(b), to);
 }
 
 // A host box's words: 1 where the box's layout names a word-wide field (kept
@@ -180,16 +208,15 @@ class BoxReader {
   double Single(uint32_t address) const {
     return double(std::bit_cast<float>(Word(address)));
   }
-  // The 16 bytes at `address` rounded down to 16 (as At).
-  vl::Vector Vector(uint32_t address) const {
+  // The 16 bytes at `address` rounded down to 16 as lanes (as Lanes).
+  simde__m128 Lanes(uint32_t address) const {
     const uint32_t at = address & ~0xFu;
     if (host_ && Inside(at, 16)) {
       const uint32_t offset = at - box_;
-      return {std::bit_cast<float>(HostWord(offset + 0)), std::bit_cast<float>(HostWord(offset + 4)),
-              std::bit_cast<float>(HostWord(offset + 8)),
-              std::bit_cast<float>(HostWord(offset + 12))};
+      return LanesOf(HostWord(offset + 0), HostWord(offset + 4), HostWord(offset + 8),
+                     HostWord(offset + 12));
     }
-    return At(at);
+    return track_collision::Lanes(at);
   }
 
  private:
@@ -293,14 +320,14 @@ bool EndsInsideSides(uint32_t current, const BoxReader& box, uint32_t query, uin
     if (*a) {
       const double distance = box.Single(face + 0);
       if (distance <
-          DotTo(box.Vector(face + 16), At(Query(query).wall_a_x_address()), frame + at_a)) {
+          DotTo(box.Lanes(face + 16), Lanes(Query(query).wall_a_x_address()), frame + at_a)) {
         *a = false;
       }
     }
     if (*b) {
       const double distance = box.Single(face + 0);
       if (distance <
-          DotTo(box.Vector(face + 16), At(Query(query).wall_b_x_address()), frame + at_b)) {
+          DotTo(box.Lanes(face + 16), Lanes(Query(query).wall_b_x_address()), frame + at_b)) {
         *b = false;
       }
     }
@@ -464,13 +491,13 @@ bool WallQueryCornersThroughWall(uint32_t query, uint32_t frame, uint32_t* hit) 
     }
     // Ending behind the wall.
     const double distance = double(wq.normal_distance());
-    const double depth = Fsubs(Fsubs(DotTo(At(normal), now.Vector(to), f + 144), distance), margin);
+    const double depth = Fsubs(Fsubs(DotTo(Lanes(normal), now.Lanes(to), f + 144), distance), margin);
     if (!(depth < zero)) {
       continue;
     }
     // Starting in front of it.
     const double before = Fmadds(into, reach, distance);
-    const double start = DotTo(At(normal), was.Vector(from), f + 160);
+    const double start = DotTo(Lanes(normal), was.Lanes(from), f + 160);
     if (before > start) {
       continue;
     }
@@ -544,11 +571,11 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
     const uint32_t from_s = co::BoxCorner(previous, s), from_t = co::BoxCorner(previous, t);
     const uint32_t to_s = co::BoxCorner(current, s), to_t = co::BoxCorner(current, t);
     // The four places against the wall's plane.
-    const double was_s = DotTo(At(normal), was.Vector(from_s), f + 368);
-    const double was_t = DotTo(At(normal), was.Vector(from_t), f + 336);
-    const double now_s = DotTo(At(normal), now.Vector(to_s), f + 496);
+    const double was_s = DotTo(Lanes(normal), was.Lanes(from_s), f + 368);
+    const double was_t = DotTo(Lanes(normal), was.Lanes(from_t), f + 336);
+    const double now_s = DotTo(Lanes(normal), now.Lanes(to_s), f + 496);
     const double distance = double(wq.normal_distance());
-    const double now_t = DotTo(At(normal), now.Vector(to_t), f + 304);
+    const double now_t = DotTo(Lanes(normal), now.Lanes(to_t), f + 304);
     if (distance < was_s && distance < was_t && distance < now_s) {
       continue;
     }
@@ -585,8 +612,8 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
         low = wq.span_b_address();
         high = wq.span_a_address();
       }
-      DotTo(At(direction), now.Vector(to_s), f + 624);
-      DotTo(At(direction), now.Vector(to_t), f + 400);
+      DotTo(Lanes(direction), now.Lanes(to_s), f + 624);
+      DotTo(Lanes(direction), now.Lanes(to_t), f + 400);
       bool through_s = false, through_t = false;
       if (depth_s > zero && !(Fadds(distance2, move_s) > was_s)) {
         const double along = Lfs(f + 624);
@@ -608,7 +635,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
         // Neither: the wall's ends pushed out of the box's face for the
         // edge, along its normal.
         const uint32_t face_normal = co::BoxFace(current, EdgeFace(e)) + 16;
-        if (!(DotTo(At(normal), now.Vector(face_normal), f + 528) < zero)) {
+        if (!(DotTo(Lanes(normal), now.Lanes(face_normal), f + 528) < zero)) {
           continue;
         }
         bool use_a = true, use_b = true;
@@ -658,7 +685,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
           if (!(length_a > zero)) {
             use_a = false;
           }
-          if (DotTo(At(f + 192), now.Vector(face_normal), f + 464) > zero &&
+          if (DotTo(Lanes(f + 192), now.Lanes(face_normal), f + 464) > zero &&
               DotTo(f + 192, normal, f + 560) < zero) {
             use_a = false;
           }
@@ -669,7 +696,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
           if (!(length_b > zero)) {
             use_b = false;
           }
-          if (DotTo(At(f + 208), now.Vector(face_normal), f + 320) > zero &&
+          if (DotTo(Lanes(f + 208), now.Lanes(face_normal), f + 320) > zero &&
               DotTo(f + 208, normal, f + 352) < zero) {
             use_b = false;
           }
@@ -717,7 +744,7 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
       Stfs(f + 124, one);
       Stfs(f + 108, one);
       const uint32_t face_normal = co::BoxFace(current, EdgeFace(e)) + 16;
-      if (!(DotTo(At(normal), now.Vector(face_normal), f + 448) < zero)) {
+      if (!(DotTo(Lanes(normal), now.Lanes(face_normal), f + 448) < zero)) {
         continue;
       }
       Stfs(f + 80, Fadds(move_tx, move_sx));
@@ -783,9 +810,9 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
           Copy16(f + 128, f + 144);
         } else {
           // Both: the deeper.
-          const vl::Vector to_a = At(f + 96);
+          const simde__m128 to_a = Lanes(f + 96);
           Stfs(f + 100, Fsubs(Lfs(end_b + 4), by));
-          const float dot_a = FlushDot(to_a, At(f + 80));
+          const float dot_a = FlushDot(to_a, Lanes(f + 80));
           Stfs(f + 96, Fsubs(Lfs(end_b + 0), Lfs(f + 112)));
           Stfs(f + 104, Fsubs(Lfs(end_b + 8), Lfs(f + 120)));
           Stfs(f + 108, one);
