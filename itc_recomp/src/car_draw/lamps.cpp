@@ -79,6 +79,27 @@ BlockMatrices::BlockMatrices(uint32_t block_) : block(block_) {
   }
 }
 
+// The rest of the block's words: +0 to +7 and +632 to +735 lie in the scene
+// model's padding (guest order), +628 is its windows_alpha (host order).
+static_assert(offsetof(schema::SceneModelData, pad_4276) == kBlockInModel - 12);
+static_assert(sizeof(schema::SceneModelData::pad_4276) == 20);
+static_assert(offsetof(schema::SceneModelData, cockpit_only) == kBlockInModel + 12);
+static_assert(offsetof(schema::SceneModelData, pad_4920) == kBlockInModel + 632);
+static_assert(sizeof(schema::SceneModelData::pad_4920) == 104);
+static_assert(kBlockInModel + 736 == offsetof(schema::SceneModelData, pad_4920) + 104);
+
+uint32_t BlockWord(uint32_t block, uint32_t offset) {
+  if (memory::IsHandle(block)) {
+    if (const auto* model = schema::SceneModel(block - kBlockInModel).direct()) {
+      uint32_t v;
+      std::memcpy(&v, reinterpret_cast<const uint8_t*>(model) + kBlockInModel + offset, 4);
+      const bool host = offset == 8 || offset == 12 || offset == 628;
+      return host ? v : __builtin_bswap32(v);
+    }
+  }
+  return guest::LoadU32(block + offset);
+}
+
 void BlockMatrices::Load(uint32_t address, uint32_t out[16]) const {
   const uint32_t offset = address - block;
   if (bytes && offset >= kGuestOrderStart && offset <= kGuestOrderEnd - 64) {
@@ -92,26 +113,49 @@ void BlockMatrices::Load(uint32_t address, uint32_t out[16]) const {
   guest::LoadWords(address, 16, out);
 }
 
+namespace {
+
+// The guest-order bytes of the 64-byte matrix at `address` as Load reads
+// it: from the block's host bytes, else where matrix_math reads it in place
+// (plain memory, a blob such as a stack frame, a scene model's matrix);
+// nullptr when only guest::LoadWords reaches it.
+const uint8_t* MatrixAt(const BlockMatrices& m, uint32_t address) {
+  const uint32_t offset = address - m.block;
+  if (m.bytes && offset >= kGuestOrderStart && offset <= kGuestOrderEnd - 64) {
+    return m.bytes + offset;
+  }
+  return matrix_math::MatrixBytes(address, 64);
+}
+
+}  // namespace
+
 void MultiplyMatrices(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b) {
+  // matrix_math's product: each row's vmsum4fp128 with each column of b.
+  // All three in guest-order bytes: read and stored as vectors.
+  const uint32_t at = out & ~0xFu;
+  const uint8_t* pb = MatrixAt(m, b);
+  const uint8_t* pa = MatrixAt(m, a);
+  uint8_t* po = matrix_math::MatrixBytes(at, 64);
+  if (pa && pb && po) [[likely]] {
+    matrix_math::MultiplyBytes(po, pa, pb);
+    return;
+  }
   uint32_t bw[16], aw[16], product[16];
   m.Load(b, bw);
   m.Load(a, aw);
-  {
-    // matrix_math's product: each row's vmsum4fp128 with each column of b.
-    FlushToZero flush;
-    for (int i = 0; i < 4; i++) {
-      const simde__m128 row = VectorOf(aw[4 * i], aw[4 * i + 1], aw[4 * i + 2], aw[4 * i + 3]);
-      for (int j = 0; j < 4; j++) {
-        const simde__m128 column = VectorOf(bw[j], bw[4 + j], bw[8 + j], bw[12 + j]);
-        product[4 * i + j] = WordOf(simde_mm_dp_ps(row, column, 0xFF), 0);
-      }
-    }
-  }
-  guest::StoreWords(out & ~0xFu, 16, product);
+  matrix_math::MultiplyWords(product, aw, bw);
+  guest::StoreWords(at, 16, product);
 }
 
 void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from) {
   if (to == from || to + 64 <= from || from + 64 <= to) {
+    // Both in guest-order bytes: the bytes moved as they are.
+    const uint8_t* source = MatrixAt(m, from);
+    uint8_t* target = source ? matrix_math::MatrixBytes(to, 64) : nullptr;
+    if (target) [[likely]] {
+      std::memmove(target, source, 64);
+      return;
+    }
     uint32_t w[16];
     m.Load(from, w);
     guest::StoreWords(to, 16, w);
@@ -151,7 +195,7 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
 
 // The block's flag bits (the low word of its +0 doubleword, ld'd each time).
 uint32_t Bits(uint32_t block) {
-  return schema::CarDrawBlock(block).flags();
+  return BlockWord(block, 4);  // the scene model's bytes, looked up once
 }
 
 // [0x826C5104] = !x (cntlzw and the shift): Model::RecordMaterials' cull
@@ -223,7 +267,7 @@ void Memcpy(const Calls& calls, uint32_t to, uint32_t from, uint32_t bytes,
 // PartModel::SetPair1002Alpha(the record's model, its shape, the block's
 // +636) from `frame`.
 Left CoverAlpha(uint32_t record, uint32_t block, uint32_t frame) {
-  const double f1 = double(schema::CarDrawBlock(block).lights_alpha());
+  const double f1 = double(BlockFloat(block, 636));
   const schema::CarPart part(record);
   const uint32_t shape = part.shape();
   const uint32_t model = part.model();

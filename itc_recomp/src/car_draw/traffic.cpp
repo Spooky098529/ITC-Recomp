@@ -67,7 +67,7 @@ Left TrafficDrawWindow(const Calls& calls, uint32_t stack, uint32_t records,
   // window01's alpha (record 5's model and shape, the block's +632).
   const schema::TrafficPoints body(records);
   const uint32_t shape = body.record5_shape();
-  const double alpha = double(schema::CarDrawBlock(block).window_alpha_01());
+  const double alpha = double(BlockFloat(block, 632));
   const uint32_t model = body.record5_model();
   material_passes::SetPair1002Alpha(model, shape, alpha, frame);
   const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;

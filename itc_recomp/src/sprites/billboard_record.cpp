@@ -28,7 +28,9 @@
 #include "models/xpr.h"
 #include "native/buffers.h"
 #include "scenery_lists/scenery_lists.h"
+#include "sprites/slot_run.h"
 
+#include <bit>
 #include <initializer_list>
 
 namespace sprites {
@@ -66,22 +68,38 @@ class Writer {
   // CommandList::AllocateSlots (one slot), the original where the list is
   // full (it prints its message and returns 0).
   uint32_t Slot(uint32_t lr) {
+    if (!run_.empty()) {
+      uint8_t* unused;
+      return run_.Take(&unused);
+    }
     const uint32_t first = command_list::AllocateSlots(list_, 1);
     if (first != 0) {
       return first;
     }
     return uint32_t(Call(kAllocateSlots, {list_, 1}, lr));
   }
-  // A slot's words +0, +4 (and +8 for three).
-  uint32_t Slot(uint32_t lr, std::initializer_list<uint32_t> words) {
-    const uint32_t slot = Slot(lr);
-    uint32_t at = slot;
-    for (const uint32_t w : words) {
-      Store(at, w);
-      at += 4;
+  // A slot's words +0, +4 (and +8 for three). Inlined: ~25 a billboard
+  // draw, each a call with its words spilled before; the run's case is a
+  // few stores, the rest out of line.
+  [[gnu::always_inline]] uint32_t Slot(uint32_t lr, std::initializer_list<uint32_t> words) {
+    if (!run_.empty()) [[likely]] {
+      uint8_t* p;
+      const uint32_t slot = run_.Take(&p);  // the run's bytes, translated once
+      if (p != nullptr) [[likely]] {
+        for (const uint32_t w : words) {
+          guest::StoreU32At(p, w);
+          p += 4;
+        }
+        return slot;
+      }
+      return StoreSlot(slot, words.begin(), uint32_t(words.size()));
     }
-    return slot;
+    return StoreSlot(Slot(lr), words.begin(), uint32_t(words.size()));
   }
+  // The next `count` Slot calls' slots taken at once, where the singles
+  // would all have succeeded natively (else they're taken one by one, as
+  // before). Nothing else may allocate on the list until they're used.
+  void Reserve(uint32_t count) { run_ = SlotRun(ReserveSlots(list_, count), count); }
   uint64_t Call(uint32_t function, std::initializer_list<uint64_t> regs, uint32_t lr,
                 std::initializer_list<double> fregs = {}) {
     const uint64_t r3 = calls_.call(function, regs.begin(), int(regs.size()), fregs.begin(),
@@ -92,9 +110,26 @@ class Writer {
   uint32_t list() const { return list_; }
 
  private:
+  // A slot's words, the slot translated once (the command list's memory is
+  // plain), else word by word.
+  [[gnu::noinline]] static uint32_t StoreSlot(uint32_t slot, const uint32_t* words,
+                                              uint32_t count) {
+    if (uint8_t* p = guest::PlainRange(slot, 4 * count)) [[likely]] {
+      for (uint32_t i = 0; i < count; i++) {
+        guest::StoreU32At(p + 4 * i, words[i]);
+      }
+      return slot;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+      Store(slot + 4 * i, words[i]);
+    }
+    return slot;
+  }
+
   const car_scene_draw::SceneDrawCalls& calls_;
   uint32_t f_;
   uint32_t list_;
+  SlotRun run_;
 };
 
 }  // namespace
@@ -109,6 +144,25 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   // The alpha mode's render states.
   const Material m(material);
   const int32_t alpha = int32_t(m.alpha_mode());
+  {
+    // The render states' slots up to the memcpy, taken at once (the
+    // material isn't in the command list: the slots' stores don't change it).
+    uint32_t count = 3;
+    if (alpha == 16 || alpha == 32 || alpha == 64 || alpha == 256) {
+      count += 2;
+    } else if (alpha == 1024) {
+      count += 3;
+    }
+    switch (int32_t(m.blend_mode())) {
+      case 1: count += 2; break;
+      case 2: count += 3; break;
+      case 4: count += 5; break;
+      case 8: count += 3; break;
+      case 16: count += 4; break;
+      default: break;
+    }
+    w.Reserve(count);
+  }
   if (alpha == 16 || alpha == 32 || alpha == 64 || alpha == 256) {
     w.Slot(0x8209C260, {1, 1, 0});
     w.Slot(0x8209C27C, {56, 0});
@@ -158,12 +212,27 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   // The identity at +96 (its w column's 1.0 stores overwritten by the
   // vector stores, as the original's), the camera pass's view at +224.
   const double one = double(G::one());
-  for (uint32_t at : {108u, 124u, 140u, 156u}) {
-    Stfs(f + at, one);
-  }
-  for (uint32_t row = 0; row < 4; row++) {
-    for (uint32_t col = 0; col < 4; col++) {
-      Store(f + 96 + 16 * row + 4 * col, row == col ? 0x3F800000u : 0u);
+  // The frame's +96 to +224 (the identity, then the 1.0 stores before the
+  // product) translated once: it's the calling thread's stack.
+  uint8_t* const frame96 = guest::PlainRange(f + 96, 128);
+  const uint32_t one_bits = std::bit_cast<uint32_t>(float(one));  // as Stfs
+  if (frame96) [[likely]] {
+    for (uint32_t at : {108u, 124u, 140u, 156u}) {
+      guest::StoreU32At(frame96 + (at - 96), one_bits);
+    }
+    for (uint32_t row = 0; row < 4; row++) {
+      for (uint32_t col = 0; col < 4; col++) {
+        guest::StoreU32At(frame96 + 16 * row + 4 * col, row == col ? 0x3F800000u : 0u);
+      }
+    }
+  } else {
+    for (uint32_t at : {108u, 124u, 140u, 156u}) {
+      Stfs(f + at, one);
+    }
+    for (uint32_t row = 0; row < 4; row++) {
+      for (uint32_t col = 0; col < 4; col++) {
+        Store(f + 96 + 16 * row + 4 * col, row == col ? 0x3F800000u : 0u);
+      }
     }
   }
   const uint32_t view = Pass(set).camera_pass().view_address();
@@ -180,7 +249,11 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
     matrix = uint32_t(w.Call(kAllocateBytes, {list, 64, 0}, 0x8209C574));
   }
   for (uint32_t at : {172u, 188u, 204u, 220u}) {
-    Stfs(f + at, one);
+    if (frame96) [[likely]] {
+      guest::StoreU32At(frame96 + (at - 96), one_bits);
+    } else {
+      Stfs(f + at, one);
+    }
   }
   const uint32_t projection =
       Pass(set).camera_pass().projection_address();  // read again, as the original
@@ -190,7 +263,9 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   interpolation::BlendState_OnMultiply(matrix, f + 96, f + 160, kMultiplyReturn2);
   FlushOff();
 
-  // The shaders and the texture (or none in stages 0 to 3).
+  // The shaders and the texture (or none in stages 0 to 3): their slots
+  // taken at once.
+  w.Reserve(m.texture() != 0 ? 6 : 9);
   w.Slot(0x8209C5B8, {8, 1, 0});
   w.Slot(0x8209C5D8, {G::vertex_shader()});
   w.Slot(0x8209C5F4, {9, 1, 0});
@@ -261,7 +336,7 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
         }
         return uint32_t(s.w->Call(kAllocateSlots, {s.list, count}, return_address));
       },
-      &user};
+      &user, list};  // its plain allocation is command_list's: runs may be reserved
   const uint32_t counted =
       interpolation::BlendState_BuildBillboardVertices(set, material, slots);
   FlushOff();
@@ -270,6 +345,7 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
   // 36.
   const double zero = double(G::zero());
   Stfs(f + 80, zero);
+  w.Reserve(4);
   w.Slot(0x8209CCDC, {1, 2, 0});
   w.Slot(0x8209CD00, {208, Load(f + 80)});
   w.Slot(0x8209CD20, {48, 1});

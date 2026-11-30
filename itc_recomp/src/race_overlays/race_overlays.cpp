@@ -10,8 +10,11 @@
 #include "debug/frame_state_diff.h"
 #include "hooks/lifted_call.h"
 #include "hooks/vehicle.h"
+#include "lifted/entries.h"
+#include "lifted/lifted.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
+#include "schema/camera_modes.h"
 #include "schema/cameras.h"
 #include "schema/car_models.h"
 #include "schema/car_physics.h"
@@ -2898,6 +2901,804 @@ uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* 
     self.store_at(780, 4, one);
   }
   *f1 = f;
+  return r3;
+}
+
+uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
+                           const uint64_t (&r5_to_r10)[6], double* f1) {
+  ITC_NATIVE_RUNNING("sub_82122958 CarOverlays::Record");
+  const uint32_t frame = lifted_call::PushFrame(sp, 128);
+  const schema::CarOverlays self(overlays);
+  // The car overlays are a host object: taken once, its fields read from the
+  // host struct at each load the original makes (the children may change
+  // them); the child arrays are bytes in the guest's order.
+  schema::CarOverlaysData* d = self.direct();
+  auto field = [&](uint32_t offset) -> uint32_t {
+    if (d) {
+      switch (offset) {
+        case 128: return d->view_slot;
+        case 784: return d->view_mode;
+        case 788: return d->unknown_788;
+        case 812: return d->sparks_updating;
+        case 816: return d->marker_shown;
+        case 376: return d->marker;
+      }
+    }
+    return uint32_t(self.load_at(offset, 4));
+  };
+  auto child = [&](uint32_t offset) -> uint32_t {
+    if (d) {
+      uint32_t word;
+      std::memcpy(&word, reinterpret_cast<const uint8_t*>(d) + offset, 4);
+      return __builtin_bswap32(word);
+    }
+    return uint32_t(self.load_at(offset, 4));
+  };
+  // [[0x826C2CE8] + 8] (the viewports' split flag), read where the original
+  // reads it; the host Viewports found once per address.
+  uint32_t viewports_at = 0;
+  schema::ViewportsData* viewports = nullptr;
+  auto split = [&]() -> uint32_t {
+    const uint32_t at = guest::LoadU32(0x826C2CE8u);
+    if (at != viewports_at || !viewports) {
+      viewports_at = at;
+      viewports = static_cast<schema::ViewportsData*>(
+          memory::HandleOwn(at, &schema::kViewportsLayout));
+    }
+    return viewports ? viewports->split : guest::LoadU32(at + 8);
+  };
+
+  // The view (CarOverlays::View of +128; slot 25 none).
+  const uint32_t slot = field(128);
+  uint32_t view;
+  if (d && slot < 25) {
+    std::memcpy(&view, d->views + 4 * slot, 4);
+    view = __builtin_bswap32(view);
+  } else {
+    view = View(overlays, slot);
+  }
+  uint64_t r3 = view;
+  double f = *f1;
+  uint32_t vehicle;
+  uint32_t model;
+  if (const schema::OverlayViewData* v = schema::OverlayView(view).direct()) {
+    vehicle = v->vehicle;
+    model = v->model;
+  } else {
+    vehicle = guest::LoadU32(view + 4);
+    model = vehicle != 0 ? guest::LoadU32(view + 8) : 0;
+  }
+  if (vehicle == 0 || model == 0) {
+    *f1 = f;
+    return r3;
+  }
+
+  // A child's recording (slot 7, +28) as the original calls it: r3 the
+  // child, r4 the pass, r5 to r10 as the original leaves them, f1 passed on
+  // from call to call (f2 to f13 0), the call's return address and r31 (the
+  // per-object recorder's pairing key reads them).
+  uint64_t r10 = r5_to_r10[5];
+  auto record = [&](uint32_t object, uint64_t pass, uint32_t lr, uint32_t r31) {
+    lifted::Args args;
+    args.r1 = frame;
+    args.r13 = r13;
+    args.r[0] = object;
+    args.r[1] = pass;
+    for (int i = 0; i < 5; i++) {
+      args.r[2 + i] = r5_to_r10[i];
+    }
+    args.r[7] = r10;
+    args.f[0] = f;
+    args.lr = lr;
+    args.r31 = r31;
+    const uint32_t slot7 = guest::LoadU32(guest::VtableWord(object) + 28);
+    const lifted::Result o = lifted::Call(slot7, args);
+    r3 = o.r3;
+    f = o.f1;
+  };
+  auto mode_1_or_2 = [&]() {
+    const int32_t mode = int32_t(field(784));
+    return mode == 1 || mode == 2;
+  };
+  // The trails, smokes, light sprites and particle effects B: passes 1 and
+  // 2 in split screen, else 0 and 3 in view modes 1 and 2. `lr_first`,
+  // `lr_split` and `lr_second` the calls' return addresses.
+  auto record_pair = [&](uint32_t offset, uint32_t r31, uint32_t lr_split_first,
+                         uint32_t lr_first, uint32_t lr_second) {
+    if (split() != 0) {
+      record(child(offset), 1, lr_split_first, r31);
+      record(child(offset), 2, lr_second, r31);
+    } else {
+      record(child(offset), 0, lr_first, r31);
+      if (mode_1_or_2()) {
+        record(child(offset), 3, lr_second, r31);
+      }
+    }
+  };
+  const uint32_t o = overlays;
+  for (uint32_t i = 0; i < 4; i++) {
+    const uint32_t r31 = o + 164 + 4 * i;
+    record_pair(148 + 4 * i, r31, 0x821229BC, 0x821229D0, 0x821229FC);  // a trail
+    record_pair(164 + 4 * i, r31, 0x82122A24, 0x82122A38, 0x82122A64);  // a smoke
+  }
+  for (uint32_t i = 0; i < 4; i++) {
+    const uint32_t r31 = o + 360 + 4 * i;
+    record_pair(200 + 4 * i, r31, 0x82122AA0, 0x82122AB4, 0x82122AE0);  // a light sprite
+    record_pair(360 + 4 * i, r31, 0x82122B08, 0x82122B1C, 0x82122B48);  // particle effects B
+  }
+  // The sparks: in split screen 1 when +128 isn't 0 and 2 when it isn't 1;
+  // else 0 when +812 is set and +788 equals +784 (r10 left as +784), then 3
+  // in view modes 1 and 2.
+  for (uint32_t i = 0; i < 8; i++) {
+    const uint32_t r31 = o + 328 + 4 * i;
+    const uint32_t offset = 328 + 4 * i;
+    if (split() != 0) {
+      if (int32_t(field(128)) != 0) {
+        record(child(offset), 1, 0x82122B90, r31);
+      }
+      if (int32_t(field(128)) != 1) {
+        record(child(offset), 2, 0x82122C04, r31);
+      }
+    } else {
+      if (int32_t(field(812)) != 0) {
+        const uint32_t last = field(788);
+        r10 = field(784);
+        if (int32_t(last) == int32_t(uint32_t(r10))) {
+          record(child(offset), 0, 0x82122BD8, r31);
+        }
+      }
+      if (mode_1_or_2()) {
+        record(child(offset), 3, 0x82122C04, r31);
+      }
+    }
+  }
+  // The car-model sprites: in split screen as the sparks; else with +128
+  // set, 0 then 3 in view modes 1 and 2; with +128 0, 0 outside them.
+  for (uint32_t i = 0; i < 9; i++) {
+    const uint32_t r31 = o + 396 + 4 * i;
+    const uint32_t offset = 396 + 4 * i;
+    if (split() != 0) {
+      if (int32_t(field(128)) != 0) {
+        record(child(offset), 1, 0x82122C4C, r31);
+      }
+      if (int32_t(field(128)) != 1) {
+        record(child(offset), 2, 0x82122CC8, r31);
+      }
+    } else if (int32_t(field(128)) != 0) {
+      record(child(offset), 0, 0x82122C80, r31);
+      if (mode_1_or_2()) {
+        record(child(offset), 3, 0x82122CC8, r31);
+      }
+    } else if (!mode_1_or_2()) {
+      record(child(offset), 0, 0x82122CC8, r31);
+    }
+  }
+  // The marker (+376) when shown (+816), r31 as the last loop leaves it.
+  {
+    const uint32_t r31 = o + 432;
+    if (int32_t(field(816)) != 0) {
+      if (split() != 0) {
+        if (int32_t(field(128)) != 0) {
+          record(field(376), 1, 0x82122D14, r31);
+        }
+        if (int32_t(field(128)) != 1) {
+          record(field(376), 2, 0x82122D6C, r31);
+        }
+      } else {
+        record(field(376), 0, 0x82122D40, r31);
+        if (mode_1_or_2()) {
+          record(field(376), 3, 0x82122D6C, r31);
+        }
+      }
+    }
+  }
+  // Particle effects C: pass 0 outside split screen.
+  for (uint32_t i = 0; i < 4; i++) {
+    if (split() == 0) {
+      record(child(380 + 4 * i), 0, 0x82122D9C, o + 380 + 4 * i);
+    }
+  }
+  // +788 = +784.
+  const uint32_t mode = field(784);
+  if (d) {
+    d->unknown_788 = mode;
+  } else {
+    self.store_at(788, 4, mode);
+  }
+  *f1 = f;
+  return r3;
+}
+
+namespace {
+
+// A range of guest memory found once (guest::PlainRange) for code that
+// touches it word by word: each access inside reaches the host bytes
+// directly, in the guest's order; one outside (or a range that isn't one
+// plain block) goes through guest::Load* and Store* as before.
+struct PlainWindow {
+  uint8_t* bytes;
+  uint32_t base;
+  uint32_t size;
+  PlainWindow(uint32_t at, uint32_t bytes_size)
+      : bytes(guest::PlainRange(at, bytes_size)), base(at), size(bytes_size) {}
+  uint8_t* At(uint32_t address, uint32_t width) const {
+    const uint32_t offset = address - base;
+    if (bytes != nullptr && offset < size && size - offset >= width) [[likely]] {
+      return bytes + offset;
+    }
+    return nullptr;
+  }
+  uint32_t U32(uint32_t address) const {
+    if (const uint8_t* p = At(address, 4)) [[likely]] {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      return __builtin_bswap32(v);
+    }
+    return guest::LoadU32(address);
+  }
+  void SetU32(uint32_t address, uint32_t v) const {
+    if (uint8_t* p = At(address, 4)) [[likely]] {
+      guest::StoreU32At(p, v);
+      return;
+    }
+    guest::StoreU32(address, v);
+  }
+  // lfs and stfs: a float's bits, widened or narrowed as the lifted code does.
+  double F(uint32_t address) const { return double(std::bit_cast<float>(U32(address))); }
+  void SetF(uint32_t address, double f) const { SetU32(address, std::bit_cast<uint32_t>(float(f))); }
+  // lvx and stvx: the 16 bytes at `address` rounded down to 16, in the
+  // lifted code's lane order (the bytes reversed).
+  simde__m128i LoadV(uint32_t address) const {
+    const uint32_t ea = address & ~0xFu;
+    const uint8_t* p = At(ea, 16);
+    if (p == nullptr) [[unlikely]] {
+      p = guest::Pointer(ea);
+    }
+    return simde_mm_shuffle_epi8(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(p)),
+                                 Reverse());
+  }
+  void StoreV(uint32_t address, simde__m128i v) const {
+    const uint32_t ea = address & ~0xFu;
+    uint8_t* p = At(ea, 16);
+    if (p == nullptr) [[unlikely]] {
+      p = guest::Pointer(ea);
+    }
+    simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p), simde_mm_shuffle_epi8(v, Reverse()));
+  }
+  static simde__m128i Reverse() {
+    return simde_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+  }
+};
+
+// The lifted code's vector steps, each the same operation it does.
+inline simde__m128 AsPs(simde__m128i v) { return simde_mm_castsi128_ps(v); }
+inline simde__m128i AsSi(simde__m128 v) { return simde_mm_castps_si128(v); }
+// vcfsx v,(1,1,1,1),1: 0.5 in each lane.
+inline simde__m128 Half() {
+  return simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
+                         simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
+}
+// vnmsubfp a,b,c: -(a * b - c).
+inline simde__m128 NegMulSub(simde__m128 a, simde__m128 b, simde__m128 c) {
+  return simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(a, b), c),
+                         simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
+}
+// The original's square root of a dot product `d` (vrsqrtefp, one Newton
+// step from `half`, times d; d itself where it is 0), as its instructions do.
+inline simde__m128 RootOf(simde__m128 d, simde__m128 half) {
+  simde__m128 r = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(d));
+  const simde__m128 a = simde_mm_mul_ps(d, half);
+  const simde__m128 zero = simde_mm_cmpeq_ps(d, AsPs(simde_mm_set1_epi32(0)));
+  const simde__m128 b = simde_mm_mul_ps(r, r);
+  const simde__m128 h = NegMulSub(a, b, half);
+  r = simde_mm_add_ps(simde_mm_mul_ps(r, h), r);
+  r = simde_mm_mul_ps(d, r);
+  return AsPs(simde_mm_or_si128(simde_mm_andnot_si128(AsSi(zero), AsSi(r)),
+                                simde_mm_and_si128(AsSi(zero), AsSi(d))));
+}
+// vpermwi128 v,135 and v,99.
+inline simde__m128 Perm135(simde__m128 v) { return AsPs(simde_mm_shuffle_epi32(AsSi(v), 0x78)); }
+inline simde__m128 Perm99(simde__m128 v) { return AsPs(simde_mm_shuffle_epi32(AsSi(v), 0x9C)); }
+
+// A call's registers as the lifted code passes them (every argument
+// register, f1 to f13, its return address and r31).
+lifted::Args CallArgs(uint64_t r1, uint64_t r13, const uint64_t (&r)[8], const double (&f)[13],
+                      uint32_t lr, uint64_t r31) {
+  lifted::Args args;
+  args.r1 = r1;
+  args.r13 = r13;
+  for (int i = 0; i < 8; i++) {
+    args.r[i] = r[i];
+  }
+  for (int i = 0; i < 13; i++) {
+    args.f[i] = f[i];
+  }
+  args.lr = lr;
+  args.r31 = uint32_t(r31);
+  return args;
+}
+
+}  // namespace
+
+uint64_t ModelSpriteRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
+                           uint64_t r7, uint64_t r8, double* f1_inout) {
+  ITC_NATIVE_RUNNING("sub_821225D8 ModelSprite::Record");
+  double f1 = *f1_inout;
+  // The 128-byte frame: the lifted code's saved lr and r31 are 0 (mflr and
+  // r31 aren't kept in C++), then the back chain.
+  const uint32_t caller_sp = uint32_t(r1);
+  const uint32_t sp = caller_sp - 128;
+  const PlainWindow stack(sp, 128);
+  stack.SetU32(caller_sp - 8, 0);
+  stack.SetU32(caller_sp - 16, 0);
+  stack.SetU32(caller_sp - 12, 0);
+  stack.SetU32(sp, caller_sp);
+  r1 = (r1 & 0xFFFFFFFF00000000ull) | sp;
+  const uint64_t r31 = r3;
+  const uint32_t self_at = uint32_t(r31);
+  const PlainWindow self(self_at, schema::ModelSprite::kSize);
+  const PlainWindow constants(0x82000A30u, 8);
+  // The pass's camera: 592-byte records from 0x826BAC00.
+  uint64_t r10 = uint64_t(int64_t(-2106851328) + -21504);
+  uint64_t r9 = uint64_t(int64_t(static_cast<int64_t>(r4 * static_cast<uint64_t>(592))));
+  self.SetU32(self_at + 400, uint32_t(r4));
+  lifted::ScalarFloatMode();
+  double f13 = constants.F(0x82000A30u);
+  stack.SetF(sp + 92, f13);
+  r10 = r9 + r10;
+  // The sprite (+224).
+  const uint64_t r11 = uint64_t(int64_t(int64_t(r31) + 224));
+  const uint32_t sprite = uint32_t(r11);
+  r9 = uint64_t(int64_t(int64_t(r10) + 464));
+  const uint32_t camera_at = uint32_t(r10);
+  const PlainWindow camera(camera_at, 592);
+  double f0 = camera.F(camera_at + 400);
+  double f12 = self.F(sprite + 48);
+  f0 = double(float(f12 - f0));
+  stack.SetF(sp + 80, f0);
+  f0 = camera.F(camera_at + 404);
+  double f11 = self.F(sprite + 52);
+  f0 = double(float(f11 - f0));
+  stack.SetF(sp + 84, f0);
+  f0 = camera.F(camera_at + 408);
+  f12 = self.F(sprite + 56);
+  f0 = double(float(f12 - f0));
+  stack.SetF(sp + 88, f0);
+  r10 = uint64_t(int64_t(int64_t(r1) + 80));
+  simde__m128 v0 = AsPs(camera.LoadV(uint32_t(r9)));
+  simde__m128 v13 = AsPs(stack.LoadV(sp + 80));
+  lifted::VectorFloatMode();
+  v13 = Dot3(v13, v0);
+  stack.StoreV(sp + 80, AsSi(v13));
+  lifted::ScalarFloatMode();
+  f12 = stack.F(sp + 80);
+  f0 = constants.F(0x82000A34u);
+  // Behind the pass's camera: nothing drawn.
+  if (lifted::CompareFloat(f12, f0).lt) {
+    *f1_inout = f1;
+    return r3;
+  }
+  lifted::VectorFloatMode();
+  v13 = Dot3(v0, v0);
+  r10 = uint64_t(int64_t(int64_t(r1) + 80));
+  simde__m128 v11 = RootOf(v13, Half());
+  stack.StoreV(sp + 80, AsSi(v11));
+  lifted::ScalarFloatMode();
+  f12 = stack.F(sp + 80);
+  if (!lifted::CompareFloat(f12, f0).eq) {
+    // The sprite's axes (+0 and +16) from the camera's direction, scaled
+    // by its size (+100).
+    stack.SetF(sp + 84, f13);
+    lifted::VectorFloatMode();
+    simde__m128 v10 = Half();
+    lifted::ScalarFloatMode();
+    stack.SetF(sp + 80, f0);
+    stack.SetF(sp + 88, f0);
+    stack.SetF(sp + 92, f0);
+    r10 = uint64_t(int64_t(int64_t(r1) + 80));
+    f13 = self.F(sprite + 100);
+    v13 = AsPs(stack.LoadV(sp + 80));
+    r10 = uint64_t(int64_t(int64_t(r1) + 96));
+    simde__m128 v12 = Perm135(v13);
+    stack.SetF(sp + 92, f0);
+    v11 = Perm99(v13);
+    v13 = Perm99(v0);
+    v0 = Perm135(v0);
+    lifted::VectorFloatMode();
+    v13 = simde_mm_mul_ps(v13, v12);
+    v13 = NegMulSub(v0, v11, v13);
+    v0 = Dot3(v13, v13);
+    self.StoreV(sprite, AsSi(v13));
+    v11 = RootOf(v0, v10);
+    v10 = Half();
+    stack.StoreV(sp + 96, AsSi(v11));
+    lifted::ScalarFloatMode();
+    f12 = stack.F(sp + 96);
+    f13 = double(float(f13 / f12));
+    stack.SetF(sp + 80, f13);
+    stack.SetF(sp + 84, f13);
+    stack.SetF(sp + 88, f13);
+    v0 = AsPs(stack.LoadV(sp + 80));
+    r10 = uint64_t(int64_t(int64_t(r11) + 16));
+    lifted::VectorFloatMode();
+    v0 = simde_mm_mul_ps(v13, v0);
+    lifted::ScalarFloatMode();
+    stack.SetF(sp + 92, f0);
+    self.StoreV(sprite, AsSi(v0));
+    v12 = Perm99(v0);
+    v13 = AsPs(camera.LoadV(uint32_t(r9)));
+    v11 = Perm135(v0);
+    v0 = Perm135(v13);
+    r9 = uint64_t(int64_t(int64_t(r1) + 96));
+    v13 = Perm99(v13);
+    lifted::VectorFloatMode();
+    v0 = simde_mm_mul_ps(v12, v0);
+    v0 = NegMulSub(v11, v13, v0);
+    self.StoreV(sprite + 16, AsSi(v0));
+    v12 = AsPs(self.LoadV(sprite + 16));
+    v0 = Dot3(v12, v12);
+    lifted::ScalarFloatMode();
+    f13 = self.F(sprite + 100);
+    lifted::VectorFloatMode();
+    v11 = RootOf(v0, v10);
+    stack.StoreV(sp + 96, AsSi(v11));
+    lifted::ScalarFloatMode();
+    f12 = stack.F(sp + 96);
+    f13 = double(float(f13 / f12));
+    stack.SetF(sp + 80, f13);
+    stack.SetF(sp + 84, f13);
+    stack.SetF(sp + 88, f13);
+    r9 = uint64_t(int64_t(int64_t(r1) + 80));
+    v0 = AsPs(stack.LoadV(sp + 80));
+    lifted::VectorFloatMode();
+    v0 = simde_mm_mul_ps(v12, v0);
+    self.StoreV(sprite + 16, AsSi(v0));
+  }
+  // The draw by the sprite's kind (+112, 1 to 8); none seen in play.
+  const uint64_t kind = uint64_t(int64_t(int64_t(uint64_t(self.U32(sprite + 112))) + -1));
+  if (uint32_t(kind) > 7) {
+    *f1_inout = f1;
+    return r3;
+  }
+  // The lifted callees as the original calls them: r3 the sprite, the
+  // registers as it leaves them.
+  auto draw = [&](uint32_t address, uint32_t lr) {
+    r3 = r31;
+    const uint64_t r[8] = {r3, r4, 0, r6, r7, r8, r9, r10};
+    const double f[13] = {f1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, f11, f12, f13};
+    const lifted::Result o = lifted::Call(address, CallArgs(r1, r13, r, f, lr, r31));
+    r3 = o.r3;
+    f1 = o.f1;
+  };
+  switch (uint32_t(kind)) {
+    case 0:
+      draw(0x82121D78, 0x82122818);
+      break;
+    case 1:
+      draw(0x82120008, 0x82122824);
+      break;
+    case 2:
+      draw(0x82120868, 0x82122838);
+      break;
+    case 3:
+      draw(0x82121D78, 0x82122830);
+      draw(0x82120868, 0x82122838);
+      break;
+    case 4:
+      draw(0x82120BB8, 0x82122844);
+      draw(0x82120868, 0x82122838);
+      break;
+    case 5:
+      draw(0x82120BB8, 0x82122850);
+      break;
+    case 6:
+      draw(0x82121280, 0x8212285C);
+      break;
+    default:
+      draw(0x82121280, 0x82122868);
+      break;
+  }
+  *f1_inout = f1;
+  return r3;
+}
+
+uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
+                          uint64_t r7, uint64_t r8, double* f1_inout) {
+  ITC_NATIVE_RUNNING("sub_8212BB20 ParticlesB::Record");
+  double f1 = *f1_inout;
+  uint64_t r5 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
+  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0,
+         f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f21 = 0.0, f22 = 0.0,
+         f23 = 0.0, f24 = 0.0, f25 = 0.0, f26 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0,
+         f30 = 0.0, f31 = 0.0;
+  auto args = [&](uint32_t lr) {
+    const uint64_t r[8] = {r3, r4, r5, r6, r7, r8, r9, r10};
+    const double f[13] = {f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13};
+    return CallArgs(r1, r13, r, f, lr, r31);
+  };
+  // The 68,416-byte frame (the stack probe and the register saves are left
+  // out in C++), its back chain; the sprite list at +176.
+  r12 = uint64_t(int64_t(-131072)) | 62656;
+  const uint32_t sp = uint32_t(r1) + uint32_t(r12);
+  const PlainWindow stack(sp, 68416);
+  stack.SetU32(sp, uint32_t(r1));
+  r1 = (r1 & 0xFFFFFFFF00000000ull) | sp;
+  r30 = r3;
+  r28 = r4;
+  const uint32_t self_at = uint32_t(r30);
+  const PlainWindow self(self_at, schema::ParticlesB::kSize);
+  r11 = uint64_t(int64_t(-2106851328));
+  r9 = uint64_t(int64_t(static_cast<int64_t>(r28 * static_cast<uint64_t>(592))));
+  r10 = self.U32(self_at + 2768);
+  r10 = uint64_t(int64_t(static_cast<int64_t>(r10 * static_cast<uint64_t>(176))));
+  r11 = uint64_t(int64_t(int64_t(r11) + -21504));
+  r10 = r10 + r30;
+  r3 = uint64_t(int64_t(int64_t(r1) + 176));
+  r31 = uint64_t(int64_t(int64_t(r10) + 128));
+  r27 = r9 + r11;
+  r29 = 0;
+  {
+    const lifted::Result o = lifted::entry::e821298C0(args(0x8212BB74));
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+  // The texture (the holder's first), the list's +68 = 1 and its count 0.
+  r11 = self.U32(self_at + 108);
+  r4 = 0;
+  r11 = guest::LoadU32(uint32_t(r11) + 0);
+  r12 = uint64_t(int64_t(65536)) | 2724;
+  stack.SetU32(uint32_t(r1) + uint32_t(r12), uint32_t(r11));
+  r11 = 1;
+  stack.SetU32(uint32_t(r1) + 244, uint32_t(r11));
+  r11 = 0;
+  r12 = uint64_t(int64_t(65536)) | 2720;
+  stack.SetU32(uint32_t(r1) + uint32_t(r12), uint32_t(r11));
+  r11 = self.U32(self_at + 2776);
+  if (int32_t(r11) > 0) {
+    r9 = uint64_t(int64_t(-2113929216));
+    r10 = uint64_t(int64_t(-2113929216));
+    r11 = uint64_t(int64_t(-2113929216));
+    r3 = uint64_t(int64_t(int64_t(r27) + 464));
+    const uint32_t camera_at = uint32_t(r3);
+    const PlainWindow camera(camera_at & ~0xFu, 16);
+    lifted::ScalarFloatMode();
+    f0 = double(std::bit_cast<float>(guest::LoadU32(uint32_t(r9) + 7140)));
+    f13 = double(std::bit_cast<float>(guest::LoadU32(uint32_t(r10) + 2608)));
+    f30 = double(std::bit_cast<float>(guest::LoadU32(uint32_t(r11) + 2612)));
+    for (;;) {
+      // Each entry: its axes (+0, +16) facing the pass's camera, sized by
+      // +100, unless its first is already 0 long.
+      simde__m128 v0 = AsPs(camera.LoadV(camera_at));
+      lifted::VectorFloatMode();
+      simde__m128 v10 = Half();
+      simde__m128 v13 = Dot3(v0, v0);
+      r11 = uint64_t(int64_t(int64_t(r1) + 128));
+      simde__m128 v11 = RootOf(v13, v10);
+      stack.StoreV(sp + 128, AsSi(v11));
+      lifted::ScalarFloatMode();
+      f12 = stack.F(sp + 128);
+      const uint32_t entry = uint32_t(r31);
+      if (!lifted::CompareFloat(f12, f30).eq) {
+        stack.SetF(sp + 96, f30);
+        lifted::VectorFloatMode();
+        v10 = Half();
+        lifted::ScalarFloatMode();
+        stack.SetF(sp + 100, f13);
+        r10 = uint64_t(int64_t(int64_t(r1) + 144));
+        stack.SetF(sp + 104, f30);
+        stack.SetF(sp + 108, f30);
+        r11 = uint64_t(int64_t(int64_t(r1) + 96));
+        f12 = self.F(entry + 100);
+        stack.SetF(sp + 92, f30);
+        stack.SetF(sp + 124, f30);
+        v13 = AsPs(stack.LoadV(sp + 96));
+        r11 = uint64_t(int64_t(int64_t(r1) + 160));
+        simde__m128 v12 = Perm135(v13);
+        v11 = Perm99(v13);
+        v13 = Perm99(v0);
+        v0 = Perm135(v0);
+        lifted::VectorFloatMode();
+        v13 = simde_mm_mul_ps(v13, v12);
+        v13 = NegMulSub(v0, v11, v13);
+        v0 = Dot3(v13, v13);
+        self.StoreV(entry, AsSi(v13));
+        v11 = RootOf(v0, v10);
+        v10 = Half();
+        stack.StoreV(sp + 160, AsSi(v11));
+        lifted::ScalarFloatMode();
+        f11 = stack.F(sp + 160);
+        f12 = double(float(f12 / f11));
+        stack.SetF(sp + 80, f12);
+        stack.SetF(sp + 84, f12);
+        stack.SetF(sp + 88, f12);
+        r11 = uint64_t(int64_t(int64_t(r1) + 80));
+        v0 = AsPs(stack.LoadV(sp + 80));
+        r11 = uint64_t(int64_t(int64_t(r31) + 16));
+        lifted::VectorFloatMode();
+        v0 = simde_mm_mul_ps(v13, v0);
+        self.StoreV(entry, AsSi(v0));
+        v12 = Perm99(v0);
+        v13 = AsPs(camera.LoadV(camera_at));
+        v11 = Perm135(v0);
+        v0 = Perm135(v13);
+        v13 = Perm99(v13);
+        v0 = simde_mm_mul_ps(v12, v0);
+        v0 = NegMulSub(v11, v13, v0);
+        self.StoreV(entry + 16, AsSi(v0));
+        v12 = AsPs(self.LoadV(entry + 16));
+        v0 = Dot3(v12, v12);
+        lifted::ScalarFloatMode();
+        f12 = self.F(entry + 100);
+        lifted::VectorFloatMode();
+        v11 = RootOf(v0, v10);
+        stack.StoreV(sp + 144, AsSi(v11));
+        lifted::ScalarFloatMode();
+        f11 = stack.F(sp + 144);
+        f12 = double(float(f12 / f11));
+        stack.SetF(sp + 112, f12);
+        stack.SetF(sp + 116, f12);
+        stack.SetF(sp + 120, f12);
+        r10 = uint64_t(int64_t(int64_t(r1) + 112));
+        v0 = AsPs(stack.LoadV(sp + 112));
+        lifted::VectorFloatMode();
+        v0 = simde_mm_mul_ps(v12, v0);
+        self.StoreV(entry + 16, AsSi(v0));
+      }
+      // The entry's particles (+116), each a quad in the list (from +80 a
+      // corner's 16 bytes, its color from +80 at list +32080, its two
+      // picks at list +64080 and +66080), at most 500.
+      r11 = self.U32(entry + 116);
+      r5 = 0;
+      if (int32_t(r11) > 0) {
+        r8 = uint64_t(int64_t(int64_t(r1) + 264));
+        r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 6) & 0xFFFFFFC0;
+        r7 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
+        r12 = uint64_t(int64_t(65536)) | 720;
+        r6 = r1 + r12;
+        r11 = r11 + r8;
+        r9 = uint64_t(int64_t(int64_t(r31) + 16));
+        r10 = uint64_t(int64_t(int64_t(r31) + 80));
+        r7 = r7 + r6;
+        r8 = uint64_t(int64_t(int64_t(r31) + 136));
+        bool full = false;
+        for (;;) {
+          lifted::ScalarFloatMode();
+          const uint32_t a9 = uint32_t(r9);
+          const uint32_t a8 = uint32_t(r8);
+          const uint32_t a11 = uint32_t(r11);
+          f29 = self.F(a9 + 0);
+          r29 = uint64_t(int64_t(int64_t(r29) + 1));
+          f12 = self.F(entry + 0);
+          f6 = f29;
+          f12 = double(float(f12 * f0));
+          f28 = self.F(a9 + 4);
+          f11 = self.F(entry + 4);
+          f2 = f28;
+          f9 = self.F(entry + 8);
+          f11 = double(float(f11 * f0));
+          f27 = self.F(a9 + 8);
+          f9 = double(float(f9 * f0));
+          f10 = self.F(a8 + -8);
+          f1 = f27;
+          f26 = f29;
+          f8 = self.F(a8 + -4);
+          f25 = f28;
+          f7 = self.F(a8 + 0);
+          f24 = f27;
+          stack.SetF(a11 + 4, f13);
+          f23 = f29;
+          const bool past = uint32_t(r29) > 499u;
+          f6 = double(float(f6 * f0));
+          f5 = double(float(f10 - f12));
+          f31 = double(float(f12 + f10));
+          f4 = double(float(f8 - f11));
+          f3 = double(float(f7 - f9));
+          f2 = double(float(f2 * f0));
+          f7 = double(float(f9 + f7));
+          f1 = double(float(f1 * f0));
+          f8 = double(float(f11 + f8));
+          f9 = double(float(f26 * f0));
+          f22 = f28;
+          f12 = double(float(f5 - f6));
+          stack.SetF(a11 + -8, f12);
+          f6 = double(float(f25 * f0));
+          f5 = double(float(f24 * f0));
+          f21 = f27;
+          f11 = double(float(f4 - f2));
+          stack.SetF(a11 + -4, f11);
+          f10 = double(float(f3 - f1));
+          stack.SetF(a11 + 0, f10);
+          stack.SetF(a11 + 20, f13);
+          f9 = double(float(f31 - f9));
+          stack.SetF(a11 + 8, f9);
+          f12 = double(float(f23 + f12));
+          f8 = double(float(f8 - f6));
+          stack.SetF(a11 + 12, f8);
+          f7 = double(float(f7 - f5));
+          stack.SetF(a11 + 16, f7);
+          stack.SetF(a11 + 24, f12);
+          f11 = double(float(f22 + f11));
+          stack.SetF(a11 + 28, f11);
+          stack.SetF(a11 + 36, f13);
+          f10 = double(float(f21 + f10));
+          stack.SetF(a11 + 32, f10);
+          stack.SetF(a11 + 52, f13);
+          f9 = double(float(f29 + f9));
+          stack.SetF(a11 + 40, f9);
+          f12 = double(float(f28 + f8));
+          stack.SetF(a11 + 44, f12);
+          f11 = double(float(f27 + f7));
+          stack.SetF(a11 + 48, f11);
+          // The entry's color (+80, 16 bytes) for the quad's four corners.
+          const uint32_t a10 = uint32_t(r10);
+          for (uint32_t corner = 0; corner < 4; corner++) {
+            for (uint32_t word = 0; word < 4; word++) {
+              r6 = self.U32(a10 + 4 * word);
+              stack.SetU32(a11 + 31992 + 16 * corner + 4 * word, uint32_t(r6));
+            }
+          }
+          r11 = uint64_t(int64_t(int64_t(r11) + 64));
+          r6 = self.U32(a8 + 28);
+          stack.SetU32(uint32_t(r7) + -2000, uint32_t(r6));
+          r6 = self.U32(a8 + 24);
+          stack.SetU32(uint32_t(r7) + 0, uint32_t(r6));
+          r7 = uint64_t(int64_t(int64_t(r7) + 4));
+          if (past) {
+            full = true;
+            break;
+          }
+          r6 = self.U32(entry + 116);
+          r5 = uint64_t(int64_t(int64_t(r5) + 1));
+          r8 = uint64_t(int64_t(int64_t(r8) + 48));
+          if (!(int32_t(r5) < int32_t(r6))) {
+            break;
+          }
+        }
+        if (full) {
+          break;
+        }
+      }
+      if (uint32_t(r29) > 499u) {
+        break;
+      }
+      // The next entry, wrapping after the last (+104 the capacity).
+      r11 = self.U32(self_at + 104);
+      r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(176))));
+      r11 = r11 + r30;
+      r11 = uint64_t(int64_t(int64_t(r11) + -48));
+      if (uint32_t(r31) == uint32_t(r11)) {
+        r31 = uint64_t(int64_t(int64_t(r30) + 128));
+      } else {
+        r31 = uint64_t(int64_t(int64_t(r31) + 176));
+      }
+      r11 = self.U32(self_at + 2776);
+      r4 = uint64_t(int64_t(int64_t(r4) + 1));
+      if (!(int32_t(r4) < int32_t(r11))) {
+        break;
+      }
+    }
+  }
+  // The list's count, then the layer and the list's draw.
+  r4 = r28;
+  r12 = uint64_t(int64_t(65536)) | 2720;
+  stack.SetU32(uint32_t(r1) + uint32_t(r12), uint32_t(r29));
+  r3 = r30;
+  {
+    const lifted::Result o = lifted::entry::e82126630(args(0x8212BF64));
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+  r5 = r3;
+  r4 = r27;
+  r3 = uint64_t(int64_t(int64_t(r1) + 176));
+  {
+    // SpriteList::Draw (its lifted form reads r3 to r9, f1 and the return
+    // address; the rest passed as a call by address would).
+    const lifted::Result o = lifted::Call(0x821292B0, args(0x8212BF74));
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+  *f1_inout = f1;
   return r3;
 }
 

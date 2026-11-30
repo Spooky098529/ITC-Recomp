@@ -66,7 +66,7 @@ struct Search {
 // only these are taken again.
 struct Passed {
   struct Light {
-    uint32_t address;
+    const uint8_t* bytes;  // the light's first byte
     float x, y, z, distance;
   };
   Light lights[64];
@@ -78,19 +78,19 @@ uint32_t LoadLittleEndianU32(uint32_t address) {
   return __builtin_bswap32(guest::LoadU32(address));
 }
 
-__m128 LoadSwapped(uint32_t address) {
+__m128 LoadSwapped(const uint8_t* bytes) {
   return _mm_castsi128_ps(
-      guest::SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(guest::Pointer(address)))));
+      guest::SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes))));
 }
 
 // One light that passed both tests, as the original's loop at 0x820F42A8
 // takes it: dropped or merged into a kept light within the merge distance
 // (the nearest such, searching from the last kept), otherwise sorted in by
 // distance; once full, the farthest drops off the end.
-void Keep(const Query& query, Search& search, uint32_t light, float x, float y,
+void Keep(const Query& query, Search& search, const uint8_t* light, float x, float y,
           float z, float distance) {
   Kept& added = search.kept[search.count];
-  std::memcpy(added.bytes, guest::Pointer(light), sizeof(added.bytes));
+  std::memcpy(added.bytes, light, sizeof(added.bytes));
   added.x = x;
   added.y = y;
   added.z = z;
@@ -117,9 +117,18 @@ void Keep(const Query& query, Search& search, uint32_t light, float x, float y,
   }
 }
 
-// Tests count lights from lights, four at a time.
-void ScanGroup(const Query& query, Search& search, uint32_t lights,
-               uint32_t count, Passed* passed_lights) {
+// Tests count lights from lights, four at a time. kPlain: the group's
+// lights lie in one plain block at `group` (no choice made per light).
+template <bool kPlain>
+void ScanGroupIn(const Query& query, Search& search, uint32_t lights, const uint8_t* group,
+                 uint32_t count, Passed* passed_lights) {
+  auto light_bytes = [&](uint32_t index) -> const uint8_t* {
+    if constexpr (kPlain) {
+      return group + kLightStride * index;
+    } else {
+      return guest::Pointer(lights + kLightStride * index);
+    }
+  };
   const __m128 px = _mm_set1_ps(query.px), py = _mm_set1_ps(query.py),
                pz = _mm_set1_ps(query.pz);
   const __m128 zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f), half = _mm_set1_ps(0.5f);
@@ -127,10 +136,10 @@ void ScanGroup(const Query& query, Search& search, uint32_t lights,
   for (uint32_t first = 0; first < count; first += 4) {
     uint32_t in_group = count - first < 4 ? count - first : 4;
     // Lanes past the group's end repeat its last light, and are ignored.
-    __m128 l0 = LoadSwapped(lights + kLightStride * first);
-    __m128 l1 = LoadSwapped(lights + kLightStride * (first + (in_group > 1 ? 1 : 0)));
-    __m128 l2 = LoadSwapped(lights + kLightStride * (first + (in_group > 2 ? 2 : 0)));
-    __m128 l3 = LoadSwapped(lights + kLightStride * (first + (in_group > 3 ? 3 : 0)));
+    __m128 l0 = LoadSwapped(light_bytes(first));
+    __m128 l1 = LoadSwapped(light_bytes(first + (in_group > 1 ? 1 : 0)));
+    __m128 l2 = LoadSwapped(light_bytes(first + (in_group > 2 ? 2 : 0)));
+    __m128 l3 = LoadSwapped(light_bytes(first + (in_group > 3 ? 3 : 0)));
     _MM_TRANSPOSE4_PS(l0, l1, l2, l3);  // now x, y, z, w of each light
     __m128 dx = _mm_sub_ps(l0, px), dy = _mm_sub_ps(l1, py), dz = _mm_sub_ps(l2, pz);
     __m128 distance =
@@ -163,7 +172,7 @@ void ScanGroup(const Query& query, Search& search, uint32_t lights,
     _mm_store_ps(distances, distance);
     for (; passed; passed &= passed - 1) {
       int lane = __builtin_ctz(passed);
-      uint32_t light = lights + kLightStride * (first + lane);
+      const uint8_t* light = light_bytes(first + lane);
       Keep(query, search, light, xs[lane], ys[lane], zs[lane], distances[lane]);
       if (passed_lights) {
         if (passed_lights->count < std::size(passed_lights->lights)) {
@@ -174,6 +183,19 @@ void ScanGroup(const Query& query, Search& search, uint32_t lights,
         }
       }
     }
+  }
+}
+
+void ScanGroup(const Query& query, Search& search, uint32_t lights,
+               uint32_t count, Passed* passed_lights) {
+  // The group's lights translated once when they lie in one plain block (a
+  // file's blob, the heap), else light by light as before.
+  const uint8_t* group =
+      count - 1 < (1u << 24) ? guest::PlainRange(lights, kLightStride * (count - 1) + 32) : nullptr;
+  if (group) [[likely]] {
+    ScanGroupIn<true>(query, search, lights, group, count, passed_lights);
+  } else {
+    ScanGroupIn<false>(query, search, lights, nullptr, count, passed_lights);
   }
 }
 
@@ -210,7 +232,7 @@ void FindNearest(uint32_t owner, const Query& query, Search& search) {
         }
         for (uint32_t k = 0; k < passed.count; k++) {
           const Passed::Light& light = passed.lights[k];
-          Keep(query, search, light.address, light.x, light.y, light.z, light.distance);
+          Keep(query, search, light.bytes, light.x, light.y, light.z, light.distance);
         }
       }
     }

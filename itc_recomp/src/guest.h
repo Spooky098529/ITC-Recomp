@@ -166,8 +166,9 @@ inline uint8_t* Pointer(uint32_t address) {
 // code writing (or reading) a guest-shaped object there translates its
 // address once and reaches the bytes directly, in the guest's order (big
 // endian), rather than word by word through Load* and Store*.
-// The heap and the physical memory checked inline (the commonest by far on
-// the main and render threads), the rest out of line (memory/mapping.cpp):
+// The heap, the image and the physical memory checked inline (the commonest
+// by far on the main and render threads), the rest out of line
+// (memory/mapping.cpp):
 // whole, the compiler kept it out of line everywhere (565 bytes), ~2% of
 // each busy thread (2026-11-29).
 uint8_t* PlainRangeOther(uint32_t address, uint32_t size);
@@ -175,6 +176,12 @@ inline uint8_t* PlainRange(uint32_t address, uint32_t size) {
   const uint32_t heap = address - memory::kHeapStart;
   if (heap < memory::kHeapBytes && memory::kHeapBytes - heap >= size) [[likely]] {
     return memory::g_heap + heap;
+  }
+  // The image's data (the camera passes' matrices, read and written by
+  // interpolation and the matrix math many times a frame).
+  const uint32_t image = address - memory::kImageStart;
+  if (image < memory::kImageBytes && memory::kImageBytes - image >= size) {
+    return memory::g_image + image;
   }
   // The physical memory (data the GPU reads): its windows (0xA0000000,
   // 0xC0000000, 0xE0000000; 0x7F000000 out of line) each map contiguously,

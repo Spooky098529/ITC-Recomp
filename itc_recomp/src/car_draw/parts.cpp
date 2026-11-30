@@ -57,7 +57,7 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
 
 // The block's flag bits (the low word of its +0 doubleword).
 uint32_t Bits(uint32_t block) {
-  return Block(block).flags();
+  return BlockWord(block, 4);  // the scene model's bytes, looked up once
 }
 
 // memcpy (sub_825A7410) from the frame at `sp` returning to `lr`: natively,

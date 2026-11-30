@@ -687,6 +687,43 @@ uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint
 // Returns the last call's r3, its f1 in `f1`. A hand port of the lifted
 // original (2026-11-29).
 uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* f1);
+// CarOverlays::Record (sub_82122958, the overlays' slot 5): when the view in
+// +128's slot has a vehicle and a model, each child's slot 7 (+28, its
+// recording) through its vtable with r4 the camera pass, from the original's
+// 128-byte frame below `sp`, in the original's order, with its return
+// addresses and r31 (the recorder's pairing key); then +788 = +784. r5 to
+// r10 as the original was called with them (passed on; r10 as the sparks'
+// loop leaves it). Returns the last call's r3 (else the view), its f1 in
+// `f1` (in: the caller's). A hand port of the lifted original (2026-11-30).
+uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
+                           const uint64_t (&r5_to_r10)[6], double* f1);
+// ModelSprite::Record (sub_821225D8, slot 7): r4 = the camera pass (stored
+// at +400); nothing more when the sprite (+224) is behind the pass's camera
+// (its record at 0x826BAC00 + 592 * pass); else, unless the sprite's first
+// axis is 0 long, its axes (+0, +16) made to face the camera, sized by
+// +100; then a draw by its kind (+112, 1 to 8: sub_82121D78, sub_82120008,
+// sub_82120868, sub_82120BB8, sub_82121280; none seen in play) through the
+// dispatch table from the original's 128-byte frame below `r1`. The
+// lifted code's registers, stack writes, float modes and operations, with
+// the sprite, the camera and the frame reached once (guest::PlainRange).
+// Returns r3 (the last draw's, else the sprite), its f1 in `f1` (in: the
+// caller's). A hand port of the lifted original (2026-11-30).
+uint64_t ModelSpriteRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
+                           uint64_t r7, uint64_t r8, double* f1);
+// ParticlesB::Record (sub_8212BB20, slot 7): r4 = the camera pass. In a
+// 68,416-byte frame below `r1`, a sprite list at +176 (SpriteList::Reset,
+// sub_821298C0; its texture the holder's (+108) first, +68 = 1); from the
+// oldest entry (+2,768) for the count (+2,776), each entry's axes (+0, +16)
+// made to face the pass's camera and sized by +100 (unless the first is 0
+// long), and each of its particles (+116) a quad in the list (corners,
+// the entry's color +80, the particle's +32 and +36), at most 500; then the
+// list's count, Overlay::LayerFor (sub_82126630) and SpriteList::Draw
+// (sub_821292B0). The lifted code's registers, stack writes, float modes
+// and operations, with the effect and the frame reached once
+// (guest::PlainRange). Returns the draw's r3, its f1 in `f1` (in: the
+// caller's). A hand port of the lifted original (2026-11-30).
+uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
+                          uint64_t r7, uint64_t r8, double* f1);
 // OverlayView::BodyMatrixCopy (sub_82126FF0): 1.0 stored in out's rows' w,
 // then out = the body's 64-byte matrix (which covers them again: the copy
 // is the matrix as it is, bits too); returns out.

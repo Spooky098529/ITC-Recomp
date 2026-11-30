@@ -354,10 +354,11 @@ struct DrawContext {
     const uint64_t stack = ctx.r1.u64;
     ctx.r1.u64 = frame;
     ctx.lr = lr;
-    lifted::Temp* registers[8] = {&ctx.r3, &ctx.r4, &ctx.r5, &ctx.r6,
-                                 &ctx.r7, &ctx.r8, &ctx.r9, &ctx.r10};
+    // r3 to r10 lie in a row (as Regs::ToArgs reads them): no table of
+    // pointers built on every call.
+    lifted::Temp* const registers = &ctx.r3;
     for (int i = 0; i < count; i++) {
-      registers[i]->u64 = args[i];
+      registers[i].u64 = args[i];
     }
     lifted::CallFromContext(ctx, function);
     ctx.r1.u64 = stack;

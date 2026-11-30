@@ -30,7 +30,7 @@ ITC_FLAG_BOOL(native_race_overlays, true, "ITC",
               "sub_82124EE0; CarOverlays::MarkerKind, sub_82122EA8; the effects' updates "
               "UpdateLightSprites, UpdateParticlesB and UpdateParticlesC, sub_821251C0, "
               "sub_821252D0 and sub_82125798; CarOverlays::UpdateSmoke, sub_82125B60; OverlayView::ModelMatrix, sub_821270E8; "
-              "OverlayView::ModelPoint, sub_82126ED0; CarOverlays::Reset, sub_82123880) natively "
+              "OverlayView::ModelPoint, sub_82126ED0; CarOverlays::Reset, sub_82123880; CarOverlays::Record, sub_82122958; ModelSprite::Record, sub_821225D8; ParticlesB::Record, sub_8212BB20) natively "
               "instead of through the translated code (same results; checked by "
               "--run_harnesses=race_overlays)");
 
@@ -341,6 +341,33 @@ ITC_NATIVE_ENTRY(82123880, ITC_FLAG(native_race_overlays)) {
   const uint64_t r3 = CarOverlaysReset(ctx.r1.u32, ctx.r13.u64, ctx.r3.u32, &f1);
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = r3;
+  ctx.f1.f64 = f1;
+}
+
+// CarOverlays::Record (slot 5): r3 = the car overlays; r3 and f1 as the last
+// child's recording leaves them (else the view and f1 as they came). The
+// float mode is left as the calls leave it, as the original does.
+ITC_NATIVE_ENTRY(82122958, ITC_FLAG(native_race_overlays)) {
+  const uint64_t r5_to_r10[6] = {ctx.r5.u64, ctx.r6.u64, ctx.r7.u64,
+                                 ctx.r8.u64, ctx.r9.u64, ctx.r10.u64};
+  double f1 = ctx.f1.f64;
+  ctx.r3.u64 = CarOverlaysRecord(ctx.r1.u32, ctx.r13.u64, ctx.r3.u32, r5_to_r10, &f1);
+  ctx.f1.f64 = f1;
+}
+
+// ModelSprite::Record and ParticlesB::Record (slot 7, called by
+// CarOverlays::Record through their vtables): r3 = the child, r4 = the
+// camera pass; r6 to r8 passed on as the lifted originals take them.
+ITC_NATIVE_ENTRY(821225D8, ITC_FLAG(native_race_overlays)) {
+  double f1 = ctx.f1.f64;
+  ctx.r3.u64 = ModelSpriteRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r6.u64,
+                                 ctx.r7.u64, ctx.r8.u64, &f1);
+  ctx.f1.f64 = f1;
+}
+ITC_NATIVE_ENTRY(8212BB20, ITC_FLAG(native_race_overlays)) {
+  double f1 = ctx.f1.f64;
+  ctx.r3.u64 = ParticlesBRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r6.u64,
+                                ctx.r7.u64, ctx.r8.u64, &f1);
   ctx.f1.f64 = f1;
 }
 

@@ -15,6 +15,7 @@
 #include "schema/command_list.h"
 
 #include <cstdint>
+#include <cstring>
 
 namespace command_list {
 
@@ -27,6 +28,24 @@ constexpr uint32_t kOpenChunks = schema::CommandListGlobals::open_chunks_address
 // full (used + count not below the capacity, 32-bit), where the original
 // prints a message (sub_825A1318) and returns 0.
 inline uint32_t AllocateSlots(uint32_t list, uint32_t count) {
+  // The list's capacity (+8), used count (+12) and write pointer (+44) through
+  // one translation: ~50,000 calls a frame in a race, each of whose five
+  // guest accesses had checked the address's block again.
+  if (uint8_t* p = guest::PlainRange(list, 48)) [[likely]] {
+    auto load = [p](uint32_t offset) {
+      uint32_t v;
+      std::memcpy(&v, p + offset, 4);
+      return __builtin_bswap32(v);
+    };
+    const uint32_t used = load(12) + count;
+    if (used >= load(8)) {
+      return 0;
+    }
+    const uint32_t first = load(44);
+    guest::StoreU32At(p + 12, used);
+    guest::StoreU32At(p + 44, first + (count << 4));
+    return first;
+  }
   const schema::CommandList l(list);
   const uint32_t used = l.used() + count;
   if (used >= l.capacity()) {

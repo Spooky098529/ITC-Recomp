@@ -13,6 +13,7 @@
 
 #include <bit>
 #include <cmath>
+#include <cstring>
 
 namespace car_scene_draw {
 
@@ -331,6 +332,35 @@ void BoxExtend(uint32_t box, uint32_t point) {
   // min = the point's unless min is below it (a NaN on either side takes
   // the point's).
   // (x, y, z: the fields at +0, +4, +8 of the min, the max and the point.)
+  // The points are Vector16's host array (x and y, z and w as doublewords,
+  // x and z their high words) and the box is on the stack: both reached
+  // directly, once each, instead of the point float by float through its
+  // handle.
+  if (const auto* d = static_cast<const schema::Vector16StorageData*>(
+          memory::HandleOwn(point, &schema::kVector16StorageLayout))) {
+    if (uint8_t* bp = guest::PlainRange(box, 32)) {
+      const uint32_t pw[3] = {uint32_t(d->xy >> 32), uint32_t(d->xy), uint32_t(d->zw >> 32)};
+      auto load = [&](uint32_t at) {
+        uint32_t v;
+        std::memcpy(&v, bp + at, 4);
+        return double(std::bit_cast<float>(__builtin_bswap32(v)));
+      };
+      auto store = [&](uint32_t at, double value) {
+        guest::StoreU32At(bp + at, std::bit_cast<uint32_t>(float(value)));
+      };
+      for (uint32_t i = 0; i < 3; i++) {
+        const double min = load(4 * i);
+        const double p = double(std::bit_cast<float>(pw[i]));
+        store(4 * i, min < p ? min : p);
+      }
+      for (uint32_t i = 0; i < 3; i++) {
+        const double p = double(std::bit_cast<float>(pw[i]));
+        const double max = load(16 + 4 * i);
+        store(16 + 4 * i, max > p ? max : p);
+      }
+      return;
+    }
+  }
   const schema::CarSceneBox b(box);
   const uint32_t p0 = Point(point).x_address();
   for (uint32_t i = 0; i < 12; i += 4) {

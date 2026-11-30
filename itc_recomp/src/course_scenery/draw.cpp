@@ -71,6 +71,16 @@ Entry EntryAt(uint32_t entry) {
   return Entry(G::pass_table_address() + Entry::kSize * entry);
 }
 
+// The viewports' word at +4 `player` (camera-modes.toml's Viewports, a host
+// object: its fields read directly rather than through its handle's layout).
+uint32_t ViewportsWord(uint32_t player) {
+  const schema::Viewports viewports = schema::CamerasGlobals::viewports();
+  if (const auto* d = viewports.direct(); d && player < 3) {
+    return player == 0 ? d->first : player == 1 ? d->second : d->split;
+  }
+  return Load(viewports.first_address() + 4 * player);
+}
+
 }  // namespace
 
 void Draw(const scenery_lists::DrawCalls& draws,
@@ -250,8 +260,7 @@ void Draw(const scenery_lists::DrawCalls& draws,
       for (uint32_t i = 0; int32_t(i) < int32_t(schema::ModelList(list).count()); i++) {
         const uint32_t model = ListModel(list + 4, i);
         scenery_lists::ResetDrawState(model);
-        const schema::ViewportEntry viewport(Load(schema::CamerasGlobals::viewports().first_address() +
-                                 4 * row.player()) +
+        const schema::ViewportEntry viewport(ViewportsWord(row.player()) +
                       schema::ViewportEntry::kSize * row.viewport_entry());
         // The model's first shape's +236 (not in models.toml's ModelShape).
         if (Lfs(Shape(model).shapes().address + 236) > double(viewport.far())) {

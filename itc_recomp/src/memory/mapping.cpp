@@ -149,13 +149,9 @@ std::string DescribeResident() {
 
 namespace guest {
 
-// PlainRange's other blocks (guest.h): the image, a blob, the calling
-// thread's stack, and the physical memory's 0x7F000000 window.
+// PlainRange's other blocks (guest.h): a blob, the calling thread's stack,
+// and the physical memory's 0x7F000000 window.
 uint8_t* PlainRangeOther(uint32_t address, uint32_t size) {
-  const uint32_t image = address - memory::kImageStart;
-  if (image < memory::kImageBytes && memory::kImageBytes - image >= size) {
-    return memory::g_image + image;
-  }
   // A blob's bytes (sprite lists, files' data) or the calling thread's
   // stack: the guest's order too, in one piece.
   if (memory::IsHandle(address)) {

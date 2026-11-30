@@ -30,6 +30,10 @@ void SetBillboardLights(uint32_t material, uint32_t count, uint32_t lights);
 struct SlotAllocator {
   uint32_t (*allocate)(void* user, uint32_t count, uint32_t return_address);
   void* user;
+  // The list allocated on, when `allocate` first tries
+  // command_list::AllocateSlots there (then back-to-back slots may be taken
+  // at once, sprites/slot_run.h); 0 when not.
+  uint32_t list = 0;
   uint32_t operator()(uint32_t count, uint32_t return_address) const {
     return allocate(user, count, return_address);
   }

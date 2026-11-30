@@ -24,6 +24,7 @@
 
 #include "scenery_lists/scenery_lists.h"
 
+#include <bit>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -773,6 +774,14 @@ struct BlockMatrices {
   // bytes, else by address.
   void Load(uint32_t address, uint32_t out[16]) const;
 };
+// The block's word at `offset` (4-aligned, below 736), as
+// guest::LoadU32(block + offset) gives it: from the host scene model's bytes
+// (one handle lookup instead of a raw access through the handle) when the
+// block is a host scene model's, else by address (lamps.cpp).
+uint32_t BlockWord(uint32_t block, uint32_t offset);
+inline float BlockFloat(uint32_t block, uint32_t offset) {
+  return std::bit_cast<float>(BlockWord(block, offset));
+}
 // matrix_math::Multiply(out, a, b) with a and b read through `m`: the same
 // reads (b first), the same product (its dot products with flush-to-zero
 // on) and the same aligned store. Not noted for frame interpolation (the

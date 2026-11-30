@@ -10,6 +10,7 @@
 #include "memory/c_runtime_heap.h"
 #include "schema/app_start_up.h"
 #include "schema/app_states.h"
+#include "schema/framework.h"
 #include "schema/cameras.h"
 #include "schema/movies.h"
 
@@ -21,6 +22,31 @@ namespace app_start_up {
 namespace {
 
 uint32_t Load(uint32_t address) { return guest::LoadU32(address); }
+
+// The interfaces' words (the App's at + 8 and + 16, the framework's at + 36)
+// read where their owner is the host App or Framework: directly, as the
+// views' OwnerLoad gives them (the render manager's slots run per draw).
+// Else the view's read, `read`.
+template <typename Read>
+uint32_t OwnedWord(uint32_t address, Read read) {
+  uint32_t word;
+  if (framework::HostWord(address, schema::kAppLayout, &word, &schema::kFrameworkLayout)) {
+    return word;
+  }
+  return read();
+}
+
+// The render manager's vtable word (it's the App's + 16 interface).
+uint32_t ManagerVtable(uint32_t manager) {
+  return OwnedWord(manager, [&] { return schema::AppInterface16(manager).vtable(); });
+}
+
+// The framework interface's vtable (it's the framework's + 36).
+schema::AppFrameworkInterfaceVtable InterfaceVtable(uint32_t object) {
+  return schema::AppFrameworkInterfaceVtable(
+      OwnedWord(object, [&] { return schema::AppFrameworkInterface(object).vtable_bits(); }));
+}
+
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
@@ -149,7 +175,7 @@ std::optional<DirectSlot> RenderManagerCall(uint32_t function, uint32_t manager)
 }
 
 std::optional<uint32_t> RenderManagerScene(uint32_t manager) {
-  const auto slot = RenderManagerCall(Load(schema::AppInterface16(manager).vtable() + 32), manager);
+  const auto slot = RenderManagerCall(Load(ManagerVtable(manager) + 32), manager);
   if (!slot) {
     return std::nullopt;
   }
@@ -157,7 +183,7 @@ std::optional<uint32_t> RenderManagerScene(uint32_t manager) {
 }
 
 std::optional<uint32_t> RenderManagerFrameDriver(uint32_t manager) {
-  const auto slot = RenderManagerCall(Load(schema::AppInterface16(manager).vtable() + 28), manager);
+  const auto slot = RenderManagerCall(Load(ManagerVtable(manager) + 28), manager);
   if (!slot) {
     return std::nullopt;
   }
@@ -193,8 +219,10 @@ uint32_t InterfaceWord112(uint32_t object) {
 
 SlotCall AppPoolSlot(uint32_t interface8) {
   ITC_NATIVE_RUNNING("sub_82094368 (the framework interface's slot 4)");
-  const auto object = schema::AppInterface8(interface8).framework_interface();
-  return {object.address, object.vtable().slot_4_worker_pool()};
+  const uint32_t object = OwnedWord(interface8 + 16, [&] {
+    return schema::AppInterface8(interface8).framework_interface_bits();
+  });
+  return {object, InterfaceVtable(object).slot_4_worker_pool()};
 }
 
 SlotCall AppPoolSlotFromInterface16(uint32_t interface16) {
@@ -204,8 +232,10 @@ SlotCall AppPoolSlotFromInterface16(uint32_t interface16) {
 
 SlotCall SceneSlot(uint32_t interface8) {
   ITC_NATIVE_RUNNING("sub_82094338 App::SceneFromInterface8");
-  const auto object = schema::AppInterface8(interface8).framework_interface();
-  return {object.address, object.vtable().slot_3_scene()};
+  const uint32_t object = OwnedWord(interface8 + 16, [&] {
+    return schema::AppInterface8(interface8).framework_interface_bits();
+  });
+  return {object, InterfaceVtable(object).slot_3_scene()};
 }
 
 SlotCall SceneSlotFromInterface16(uint32_t interface16) {
@@ -217,7 +247,7 @@ SlotCall FrameDriverSlot(uint32_t interface4) {
   ITC_NATIVE_RUNNING("sub_82094320 App::FrameDriver");
   // interface4 is app + 4: the App's framework_input (app + 24).
   const uint32_t object = schema::App(interface4 - 4).framework_input().address;
-  return {object, schema::AppFrameworkInterface(object).vtable().slot_2_frame_driver()};
+  return {object, InterfaceVtable(object).slot_2_frame_driver()};
 }
 
 SlotCall FrameDriverSlotFromInterface16(uint32_t interface16) {

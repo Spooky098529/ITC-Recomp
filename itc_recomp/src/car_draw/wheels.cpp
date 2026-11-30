@@ -86,7 +86,7 @@ void FreshIdentity(uint32_t at, uint32_t to) {
 // The side's translation: unless the block's +732 is set, T's row 3 (at
 // `row`) = `w` + the group's float4 at `side` (vaddfp, flush-to-zero on).
 void Translate(uint32_t block, uint32_t row, simde__m128 w, uint32_t side) {
-  if (int32_t(Block(block).no_side_offset()) != 0) {
+  if (int32_t(BlockWord(block, 732)) != 0) {
     return;
   }
   const simde__m128 add = Lvx(side);
@@ -182,7 +182,7 @@ Left TireDepth(const Calls& calls, uint32_t frame, uint32_t group,
   G::set_depth_key(key);
   G::set_other_key(key);
   left = PartsDrawRecord(calls, frame, record, copy, world, 1, r24, r28, sites.draw);
-  if (block != 0 && int32_t(Block(block).rear_second_matrix()) != 0) {
+  if (block != 0 && int32_t(BlockWord(block, 592)) != 0) {
     left = PartsDrawRecord(calls, frame, record, main_vp, second, 1, r24, r28,
                            sites.second);
   }
@@ -221,7 +221,7 @@ Left WheelsDrawTire(const Calls& calls, uint32_t stack, uint32_t group,
     const uint32_t outs[] = {frame + 608, frame + 1248, frame + 736};
     NotedCopy(main, Chain({block + 464, block + 208, t, world}, outs, kLrs, one),
               0x820E8D54);
-    if (int32_t(Block(block).rear_second_matrix()) != 0) {
+    if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
       static constexpr uint32_t kSecondLrs[] = {0x820E8DAC, 0x820E8DCC, 0x820E8DEC};
       const uint32_t second_outs[] = {frame + 1696, frame + 864, frame + 1376};
@@ -233,7 +233,7 @@ Left WheelsDrawTire(const Calls& calls, uint32_t stack, uint32_t group,
   const uint32_t vp = schema::CameraPass(camera).view_projection_address(), record = schema::SecondSetWheelPoints(group).tire_records_address();
   const uint64_t r24 = record, r28 = block;
   Left left = PartsDrawRecord(calls, frame, record, vp, main, 0, r24, r28, 0x820E8E18);
-  if (int32_t(Block(block).rear_second_matrix()) != 0) {
+  if (int32_t(BlockWord(block, 592)) != 0) {
     left = PartsDrawRecord(calls, frame, record, vp, second, 0, r24, r28, 0x820E8E3C);
   }
   left = TireDepth(calls, frame, group, record, main, frame + 1760, block, second, vp,
@@ -263,7 +263,7 @@ Left WheelsDrawTire(const Calls& calls, uint32_t stack, uint32_t group,
     NotedCopy(main,
               Chain({turned, block + 528, block + 272, t, world}, outs, kLrs, one),
               0x820E9124);
-    if (int32_t(Block(block).rear_second_matrix()) != 0) {
+    if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
       static constexpr uint32_t kSecondLrs[] = {0x820E917C, 0x820E919C, 0x820E91BC,
                                                 0x820E91DC};
@@ -274,7 +274,7 @@ Left WheelsDrawTire(const Calls& calls, uint32_t stack, uint32_t group,
     }
   }
   left = PartsDrawRecord(calls, frame, record, vp, main, 0, r24, r28, 0x820E9200);
-  if (int32_t(Block(block).rear_second_matrix()) != 0) {
+  if (int32_t(BlockWord(block, 592)) != 0) {
     left = PartsDrawRecord(calls, frame, record, vp, second, 0, r24, r28, 0x820E9224);
   }
   return TireDepth(calls, frame, group, record, main, frame + 1824, block, second, vp,
@@ -613,7 +613,7 @@ Left RimBDraws(const Calls& calls, uint32_t frame, uint32_t group,
   const int site = which == 1 ? 1 : which == 2 ? 2 : 0;
   const uint32_t chosen = group + (which == 1 ? 512 : which == 2 ? 992 : 32);
   const uint32_t vp = schema::CameraPass(camera).view_projection_address(), record6 = group + 1472, second = frame + 352;
-  if (int32_t(Block(block).rear_second_matrix()) != 0) {
+  if (int32_t(BlockWord(block, 592)) != 0) {
     PartsDrawRecord(calls, frame, record6, vp, main, 0, r24, r28,
                     sites.first_second[site]);
     const uint64_t later = look_in_r28 ? uint64_t(chosen) : r28;
@@ -671,7 +671,7 @@ Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
     const uint32_t outs[] = {frame + 1504, frame + 736, frame + 2144};
     NotedCopy(main, Chain({block + 464, block + 208, t, world}, outs, kLrs, one),
               0x820EAC08);
-    if (int32_t(Block(block).rear_second_matrix()) != 0) {
+    if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
       static constexpr uint32_t kSecondLrs[] = {0x820EAC60, 0x820EAC80, 0x820EACA0};
       const uint32_t second_outs[] = {frame + 864, frame + 1632, frame + 992};
@@ -728,7 +728,7 @@ Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
     const uint32_t turned_outs[] = {frame + 1184, frame + 1312, frame + 1440, frame + 1568};
     NotedCopy(turned_world,
               Chain({turned, s, r, t, world}, turned_outs, kTurnedLrs, one), 0x820EB168);
-    if (int32_t(Block(block).rear_second_matrix()) != 0) {
+    if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
       static constexpr uint32_t kSecondLrs[] = {0x820EB1C0, 0x820EB1E0, 0x820EB200, 0x820EB220};
       const uint32_t second_outs[] = {frame + 1824, frame + 1952, frame + 2080, frame + 2208};
@@ -965,16 +965,16 @@ Left WheelsDrawBrakes(const Calls& calls, uint32_t stack, uint32_t group,
   BrakesDraws(calls, frame, group, vp, frame + kBrakes.spin1, frame + kBrakes.still1, r24,
               r28, kSide1);
   material_passes::SetAlpha(schema::SecondSetWheelPoints(group).brake_record10_model(), schema::SecondSetWheelPoints(group).brake_record10_shape(),
-                            double(rear != 0 ? Block(block).rear_brake_alpha_a()
-                                             : Block(block).front_brake_alpha_a()),
+                            double(rear != 0 ? BlockFloat(block, 620)
+                                             : BlockFloat(block, 612)),
                             frame);
   PartsDrawRecord(calls, frame, group + 2432, vp, frame + kBrakes.spin1, 0, r24, r28,
                   0x820EBDD8);
   BrakesDraws(calls, frame, group, vp, frame + kBrakes.spin2, frame + kBrakes.still2, r24,
               r28, kSide2);
   material_passes::SetAlpha(schema::SecondSetWheelPoints(group).brake_record10_model(), schema::SecondSetWheelPoints(group).brake_record10_shape(),
-                            double(rear != 0 ? Block(block).rear_brake_alpha_b()
-                                             : Block(block).front_brake_alpha_b()),
+                            double(rear != 0 ? BlockFloat(block, 624)
+                                             : BlockFloat(block, 616)),
                             frame);
   return PartsDrawRecord(calls, frame, group + 2432, vp, frame + kBrakes.spin2, 0, r24,
                          r28, 0x820EBEA0);

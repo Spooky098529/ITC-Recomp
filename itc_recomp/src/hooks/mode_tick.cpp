@@ -17,6 +17,7 @@
 #include "hooks/mode_tick.h"
 #include "mode_tick/mode_tick.h"
 #include "mode_tick/modes_tick.h"
+#include "schema/app_states.h"
 #include "lifted/sdk.h"
 #include "schema/mode_tick.h"
 
@@ -127,7 +128,19 @@ namespace {
 // hooks::DirectSlotCall.)
 void VtableCall(lifted::Regs& ctx, uint32_t slot, uint32_t return_address) {
   ctx.lr = return_address;
-  const uint32_t function = guest::LoadU32(guest::LoadU32(ctx.r3.u32) + 4 * slot);
+  // The App's interface at +16 (r3 for the scene getters, ~24,000 calls a
+  // second): its vtable word read from the host App's field directly rather
+  // than through the handle's raw load.
+  uint32_t vtable;
+  if (const auto* app = memory::IsHandle(ctx.r3.u32)
+                            ? static_cast<const schema::AppData*>(
+                                  memory::HandleOwn(ctx.r3.u32 - 16, &schema::kAppLayout))
+                            : nullptr) {
+    vtable = app->vtable_16;
+  } else {
+    vtable = guest::LoadU32(ctx.r3.u32);
+  }
+  const uint32_t function = guest::LoadU32(vtable + 4 * slot);
   if (!hooks::DirectSlotCall(ctx, function)) {
     lifted::CallFromContext(ctx, function);
   }

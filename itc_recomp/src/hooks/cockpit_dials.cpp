@@ -95,17 +95,25 @@ double ConstantDouble(uint32_t offset) {
   return std::bit_cast<double>(bits);
 }
 
+// The 16 words translated once (guest::LoadWords and StoreWords: each as
+// LoadFloat's and StoreFloat's bits): the car's world and the needles' local
+// matrices are host objects' (E5 step 4), each word otherwise looked up
+// through its handle on its own.
 Matrix4 LoadMatrix(uint32_t address) {
+  uint32_t w[16];
+  guest::LoadWords(address, 16, w);
   Matrix4 m;
   for (int i = 0; i < 16; i++) {
-    m[i] = guest::LoadFloat(address + 4 * i);
+    m[i] = std::bit_cast<float>(w[i]);
   }
   return m;
 }
 void StoreMatrix(uint32_t address, const Matrix4& m) {
+  uint32_t w[16];
   for (int i = 0; i < 16; i++) {
-    guest::StoreFloat(address + 4 * i, m[i]);
+    w[i] = std::bit_cast<uint32_t>(m[i]);
   }
+  guest::StoreWords(address, 16, w);
 }
 
 // sub_8209BD50: a * b, each element a row of a dotted with a column of b
@@ -243,8 +251,12 @@ PoseInputs InputsFor(uint32_t car) {
   frame_pacing::GameMessages_PassCounts(logic_passes, render_only_passes);
   CarDials& dials = g_cars[car];
   if (!frame_pacing::GameMessages_IsRenderOnlyPass() || dials.tick == 0) {
+    // +696 to +720 read at once (one lookup of the car's host object), each
+    // gauge's word taken from there.
+    uint32_t w[(kGaugeOffsets.back() - kGaugeOffsets.front()) / 4 + 1];
+    guest::LoadWords(car + kGaugeOffsets.front(), uint32_t(std::size(w)), w);
     for (size_t i = 0; i < kGaugeOffsets.size(); i++) {
-      dials.gauges[i] = guest::LoadFloat(car + kGaugeOffsets[i]);
+      dials.gauges[i] = std::bit_cast<float>(w[(kGaugeOffsets[i] - kGaugeOffsets.front()) / 4]);
     }
     if (dials.tick != logic_passes) {
       Matrix4 world = LoadMatrix(car + kCarWorld);
