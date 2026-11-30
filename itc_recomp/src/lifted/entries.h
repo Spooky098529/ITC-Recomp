@@ -1647,6 +1647,7 @@ Result e8211F408(const Args& args);
 Result e8211F430(const Args& args);
 Result e82121560(const Args& args);
 Result e82122880(const Args& args);
+Result e82122958(const Args& args);
 Result e82122EA8(const Args& args);
 Result e82123188(const Args& args);
 Result e82123240(const Args& args);
