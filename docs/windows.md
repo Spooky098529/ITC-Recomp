@@ -289,6 +289,54 @@ build:
 path, no interpolation): the main thread ~16 -> ~11.5 M cycles a tick (-28%,
 two alternating runs each); the render and XAudio threads unchanged.
 
+### Rounds four to six: the hot paths as typed C++ (2026-11-30, `speedup-3`)
+
+After round three the main thread's work was a flat tail. Measured first
+(branch-stack profiles under Wine, instructions classified from the
+disassembly): byte swaps were only ~5% of its busy time (the SSE2 stand-in
+for `pshufb` under 1%), the inline address checks a few percent, and reads of
+typed host objects by address (the overlay: `LoadOverlay`, `HandleBytes`,
+`TableFor`, `OwnerLoad`) ~11-14%, with ~68,000 raw host-object accesses a
+tick. Keeping guest data in host byte order wasn't worth its size; making the
+callers typed was. Three swarm rounds (commits `35580aa6`, `a5e0505d`,
+`a823b1fa`), every build:
+
+- **The memory layer:** `HandleOwn` (every view's `direct()`) and
+  `DescribeHandle` inline, without a division for an object's own offset;
+  `TableFor`'s cache shared by the threads (a `thread_local` costs several
+  dependent loads on Windows).
+- **Typed access in the hot subsystems:** an object or range translated once
+  (blobs and stacks by `BlobBytes`, the heap by `PlainRange`, host objects'
+  lone fields read in place: `vector_library::GuestWords`), word runs swapped
+  four at a time, vector math done on local values in the car physics
+  (`VehicleUpdateTireForces`), the scenery lists, sprites, track collision,
+  zones and route, matrix math, race overlays, input, models and course
+  scenery.
+- **Hand ports out of the lifted set:** `CarOverlays::Update`,
+  `UpdateModelSprites`, `UpdateSparks` and two particle recordings (the
+  largest sources of raw accesses left in lifted code).
+- **XAudio's locks:** the kernel imports behind its spin lock and API lock
+  called straight, not looked up per call, and the critical sections' host
+  locks found through a per-thread cache instead of the table's lock (still
+  taken as the game takes them).
+- **Instruction level (round six):** loads that waited on narrower stores,
+  the billboards' culling four lights at a time, the multiply's SSE2 kernel.
+
+`itc-compat.exe` under Wine: the main thread's work ~8.2 -> ~6.2 M cycles a
+tick (-25%; -17%, -9%, -2 to -3% by round, two alternating runs each;
+counted without the 30 fps cap's wait, which is ~2 M of the ~10 M a tick
+`perf stat` sees); the render thread unchanged. Each round: its units
+reviewed against the old code, a 150 s Linux attract race, Wine frame dumps
+without interpolation pixel-identical to the build before.
+
+Under Wine the attract race starts one of two ways from run to run (a
+different filter and camera at the dump: 22% of pixels differ); compare a
+dump with a run of the old build that started the same way.
+
+Left: the game's critical sections take a real lock (~1% of the main
+thread under Wine), the C runtime's `atan` and `sin` (~2.5%, the tire
+model), and a tail of functions under 1% each.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
