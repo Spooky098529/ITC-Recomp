@@ -40,6 +40,7 @@
 #include "hooks/scenery_lists.h"
 #include "matrix_math/matrix_math.h"
 #include "sprites/billboards.h"
+#include "schema/scene_models.h"
 #include "transform.h"
 
 #include "base/flags.h"
@@ -50,6 +51,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -203,13 +205,29 @@ bool OneHostRange(uint32_t address) {
 // all on the calling thread's stack or in one blob (E5 steps 5 and 6: the
 // multiplies' operands are mostly stack frames'), else nullptr: read and
 // written four words at a time there too, rather than word by word.
+// A SceneModel's matrix (+4304, a bytes field the host object keeps in the
+// guest's order) too: the multiplies' commonest host operand (OnMultiply,
+// Note), found from the handle's entry once rather than through
+// guest::LoadWords' range and layout lookups.
 uint8_t* GuestOrderMatrix(uint32_t address) {
   if (uint8_t* p = memory::StackBytes(address, 64)) {
     return p;
   }
-  uint32_t left = 0;
-  uint8_t* p = memory::BlobPointer(address, &left);
-  return p && left >= 64 ? p : nullptr;
+  // The blob table inline (memory::BlobBytes), as guest.h's loads read it.
+  if (uint8_t* p = memory::BlobBytes(address, 64)) {
+    return p;
+  }
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(address, &info) || info.layout != &schema::kSceneModelLayout ||
+      info.element != sizeof(schema::SceneModelData)) {
+    return nullptr;
+  }
+  const uint32_t inside = info.offset % info.element;
+  if (inside != offsetof(schema::SceneModelData, matrix) ||
+      info.offset - inside + info.element > info.size) {
+    return nullptr;
+  }
+  return static_cast<uint8_t*>(info.object) + info.offset;
 }
 
 // Four words at a time (pshufb), rather than LoadFloat's volatile loads one
@@ -1113,7 +1131,8 @@ class DrawState {
     if (it->second.written != LoadMatrix(src)) {
       return;
     }
-    outputs[dst] = {it->second.key, LoadMatrix(dst)};
+    // dst as read above (nothing between writes it).
+    outputs[dst] = {it->second.key, value};
     tick_published_stale_ |= !render_only;
     counts_.copies++;
   }

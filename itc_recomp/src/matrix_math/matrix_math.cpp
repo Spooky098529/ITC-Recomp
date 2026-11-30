@@ -8,6 +8,7 @@
 #include "camera_modes/camera_modes.h"
 #include "interpolation/blend_state.h"
 #include "schema/matrix_math.h"
+#include "schema/scene_models.h"
 #include "schema/vehicle_accessors.h"
 #include "vehicle_accessors/vectors.h"
 
@@ -113,26 +114,90 @@ struct Words {
   uint32_t w[16];
 };
 
+// The host bytes of `count` words at `address` when they lie inside a scene
+// model's matrix (SceneModel +4304, a guest-order bytes field): the host
+// object the matrix helpers are handed most (~1.4 M reads in 10 s of a race),
+// reached through one handle lookup rather than guest::LoadWords' handle,
+// layout and field-table lookups. nullptr for anything else.
+constexpr uint32_t kSceneModelMatrix = 4304;
+uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
+  if (!memory::IsHandle(address)) [[likely]] {
+    return nullptr;
+  }
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(address, &info) || info.layout != &schema::kSceneModelLayout) {
+    return nullptr;
+  }
+  const uint32_t inside = info.offset % info.element;
+  if (uint64_t(info.offset) + 4 * count > info.size || inside < kSceneModelMatrix ||
+      inside + 4 * count > kSceneModelMatrix + 64) {
+    return nullptr;
+  }
+  return static_cast<uint8_t*>(info.object) + info.offset;
+}
+
+// `count` words as guest::LoadWords gives them (a scene model's matrix read
+// directly).
+void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
+  if (const uint8_t* p = SceneModelMatrixBytes(address, count)) [[unlikely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      out[i] = __builtin_bswap32(v);
+    }
+    return;
+  }
+  guest::LoadWords(address, count, out);
+}
+// And as guest::StoreWords stores them.
+void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) {
+  if (uint8_t* p = SceneModelMatrixBytes(address, count)) [[unlikely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      guest::StoreU32At(p + 4 * i, words[i]);
+    }
+    return;
+  }
+  guest::StoreWords(address, count, words);
+}
+
 Words LoadWords(uint32_t address) {
   Words m;
-  guest::LoadWords(address, 16, m.w);
+  LoadRange(address, 16, m.w);
   return m;
+}
+
+// Lane 0 of a broadcast result (dpps with mask 0xFF writes the dot product
+// to every lane, so the lowest equals word 0, the top).
+uint32_t BroadcastWord(simde__m128 v) {
+  return uint32_t(simde_mm_cvtsi128_si32(simde_mm_castps_si128(v)));
+}
+
+// b's columns as vectors (word 0 the top lane), built once per matrix.
+struct Columns {
+  simde__m128 c[4];
+};
+Columns ColumnsOf(const Words& b) {
+  Columns columns;
+  for (int j = 0; j < 4; j++) {
+    columns.c[j] = VectorOf(b.w[j], b.w[4 + j], b.w[8 + j], b.w[12 + j]);
+  }
+  return columns;
 }
 
 // vmsum4fp128 of a row (or vector, first) with each column of b: one
 // element each, as the translated dpps (flush-to-zero on: the caller's).
-uint32_t DotColumn(simde__m128 row, const Words& b, int j) {
-  const simde__m128 column = VectorOf(b.w[j], b.w[4 + j], b.w[8 + j], b.w[12 + j]);
-  return WordOf(simde_mm_dp_ps(row, column, 0xFF), 0);
+uint32_t DotColumn(simde__m128 row, const Columns& b, int j) {
+  return BroadcastWord(simde_mm_dp_ps(row, b.c[j], 0xFF));
 }
 
 // a * b's 16 words.
 Words Product(const Words& a, const Words& b) {
   Words out;
+  const Columns columns = ColumnsOf(b);
   for (int i = 0; i < 4; i++) {
     const simde__m128 row = VectorOf(a.w[4 * i], a.w[4 * i + 1], a.w[4 * i + 2], a.w[4 * i + 3]);
     for (int j = 0; j < 4; j++) {
-      out.w[4 * i + j] = DotColumn(row, b, j);
+      out.w[4 * i + j] = DotColumn(row, columns, j);
     }
   }
   return out;
@@ -256,8 +321,8 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b) {
     product = Product(aw, bw);
   }
   // The 16 words stored as one range (guest::StoreWords: a host object's
-  // looked up once).
-  guest::StoreWords(out & ~0xFu, 16, product.w);
+  // looked up once; a scene model's matrix directly).
+  StoreRange(out & ~0xFu, 16, product.w);
 }
 
 void Copy(uint32_t dst, uint32_t src) {
@@ -268,8 +333,8 @@ void Copy(uint32_t dst, uint32_t src) {
   // read and one write of the range (guest::LoadWords: once in itc-compat).
   if (dst == src || dst + 64 <= src || src + 64 <= dst) {
     uint32_t w[16];
-    guest::LoadWords(src, 16, w);
-    guest::StoreWords(dst, 16, w);
+    LoadRange(src, 16, w);
+    StoreRange(dst, 16, w);
     return;
   }
   // Twice a word at a time, once eight bytes at a time (both words read
@@ -450,14 +515,15 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
   ITC_NATIVE_RUNNING("sub_820AB560 Vec4::Transform");
   const Words mw = LoadWords(m);
   const simde__m128 vector = VectorAt(v & ~0xFu);
+  const Columns columns = ColumnsOf(mw);
   uint32_t result[4];
   {
     FlushToZero flush;
     for (int j = 0; j < 4; j++) {
-      result[j] = DotColumn(vector, mw, j);
+      result[j] = DotColumn(vector, columns, j);
     }
   }
-  guest::StoreWords(out & ~0xFu, 4, result);
+  StoreRange(out & ~0xFu, 4, result);
 }
 
 void Vec3SwapXZ(uint32_t v) {
@@ -491,7 +557,7 @@ void MultiplyUnaligned(uint32_t out, uint32_t a, uint32_t b) {
     FlushToZero flush;
     product = Product(aw, bw);
   }
-  guest::StoreWords(out, 16, product.w);
+  StoreRange(out, 16, product.w);
 }
 
 void MultiplyReversed(uint32_t out, uint32_t a, uint32_t b) {

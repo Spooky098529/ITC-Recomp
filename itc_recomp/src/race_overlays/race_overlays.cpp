@@ -12,6 +12,7 @@
 #include "hooks/vehicle.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
+#include "schema/camera_modes.h"
 #include "schema/cameras.h"
 #include "schema/car_models.h"
 #include "schema/car_physics.h"
@@ -2896,6 +2897,211 @@ uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* 
     self.store_at(772, 4, zero);
     self.store_at(776, 4, zero);
     self.store_at(780, 4, one);
+  }
+  *f1 = f;
+  return r3;
+}
+
+uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
+                           const uint64_t (&r5_to_r10)[6], double* f1) {
+  ITC_NATIVE_RUNNING("sub_82122958 CarOverlays::Record");
+  const uint32_t frame = lifted_call::PushFrame(sp, 128);
+  const schema::CarOverlays self(overlays);
+  // The car overlays are a host object: taken once, its fields read from the
+  // host struct at each load the original makes (the children may change
+  // them); the child arrays are bytes in the guest's order.
+  schema::CarOverlaysData* d = self.direct();
+  auto field = [&](uint32_t offset) -> uint32_t {
+    if (d) {
+      switch (offset) {
+        case 128: return d->view_slot;
+        case 784: return d->view_mode;
+        case 788: return d->unknown_788;
+        case 812: return d->sparks_updating;
+        case 816: return d->marker_shown;
+        case 376: return d->marker;
+      }
+    }
+    return uint32_t(self.load_at(offset, 4));
+  };
+  auto child = [&](uint32_t offset) -> uint32_t {
+    if (d) {
+      uint32_t word;
+      std::memcpy(&word, reinterpret_cast<const uint8_t*>(d) + offset, 4);
+      return __builtin_bswap32(word);
+    }
+    return uint32_t(self.load_at(offset, 4));
+  };
+  // [[0x826C2CE8] + 8] (the viewports' split flag), read where the original
+  // reads it; the host Viewports found once per address.
+  uint32_t viewports_at = 0;
+  schema::ViewportsData* viewports = nullptr;
+  auto split = [&]() -> uint32_t {
+    const uint32_t at = guest::LoadU32(0x826C2CE8u);
+    if (at != viewports_at || !viewports) {
+      viewports_at = at;
+      viewports = static_cast<schema::ViewportsData*>(
+          memory::HandleOwn(at, &schema::kViewportsLayout));
+    }
+    return viewports ? viewports->split : guest::LoadU32(at + 8);
+  };
+
+  // The view (CarOverlays::View of +128; slot 25 none).
+  const uint32_t slot = field(128);
+  uint32_t view;
+  if (d && slot < 25) {
+    std::memcpy(&view, d->views + 4 * slot, 4);
+    view = __builtin_bswap32(view);
+  } else {
+    view = View(overlays, slot);
+  }
+  uint64_t r3 = view;
+  double f = *f1;
+  uint32_t vehicle;
+  uint32_t model;
+  if (const schema::OverlayViewData* v = schema::OverlayView(view).direct()) {
+    vehicle = v->vehicle;
+    model = v->model;
+  } else {
+    vehicle = guest::LoadU32(view + 4);
+    model = vehicle != 0 ? guest::LoadU32(view + 8) : 0;
+  }
+  if (vehicle == 0 || model == 0) {
+    *f1 = f;
+    return r3;
+  }
+
+  // A child's recording (slot 7, +28) as the original calls it: r3 the
+  // child, r4 the pass, r5 to r10 as the original leaves them, f1 passed on
+  // from call to call (f2 to f13 0), the call's return address and r31 (the
+  // per-object recorder's pairing key reads them).
+  uint64_t r10 = r5_to_r10[5];
+  auto record = [&](uint32_t object, uint64_t pass, uint32_t lr, uint32_t r31) {
+    lifted::Args args;
+    args.r1 = frame;
+    args.r13 = r13;
+    args.r[0] = object;
+    args.r[1] = pass;
+    for (int i = 0; i < 5; i++) {
+      args.r[2 + i] = r5_to_r10[i];
+    }
+    args.r[7] = r10;
+    args.f[0] = f;
+    args.lr = lr;
+    args.r31 = r31;
+    const uint32_t slot7 = guest::LoadU32(guest::VtableWord(object) + 28);
+    const lifted::Result o = lifted::Call(slot7, args);
+    r3 = o.r3;
+    f = o.f1;
+  };
+  auto mode_1_or_2 = [&]() {
+    const int32_t mode = int32_t(field(784));
+    return mode == 1 || mode == 2;
+  };
+  // The trails, smokes, light sprites and particle effects B: passes 1 and
+  // 2 in split screen, else 0 and 3 in view modes 1 and 2. `lr_first`,
+  // `lr_split` and `lr_second` the calls' return addresses.
+  auto record_pair = [&](uint32_t offset, uint32_t r31, uint32_t lr_split_first,
+                         uint32_t lr_first, uint32_t lr_second) {
+    if (split() != 0) {
+      record(child(offset), 1, lr_split_first, r31);
+      record(child(offset), 2, lr_second, r31);
+    } else {
+      record(child(offset), 0, lr_first, r31);
+      if (mode_1_or_2()) {
+        record(child(offset), 3, lr_second, r31);
+      }
+    }
+  };
+  const uint32_t o = overlays;
+  for (uint32_t i = 0; i < 4; i++) {
+    const uint32_t r31 = o + 164 + 4 * i;
+    record_pair(148 + 4 * i, r31, 0x821229BC, 0x821229D0, 0x821229FC);  // a trail
+    record_pair(164 + 4 * i, r31, 0x82122A24, 0x82122A38, 0x82122A64);  // a smoke
+  }
+  for (uint32_t i = 0; i < 4; i++) {
+    const uint32_t r31 = o + 360 + 4 * i;
+    record_pair(200 + 4 * i, r31, 0x82122AA0, 0x82122AB4, 0x82122AE0);  // a light sprite
+    record_pair(360 + 4 * i, r31, 0x82122B08, 0x82122B1C, 0x82122B48);  // particle effects B
+  }
+  // The sparks: in split screen 1 when +128 isn't 0 and 2 when it isn't 1;
+  // else 0 when +812 is set and +788 equals +784 (r10 left as +784), then 3
+  // in view modes 1 and 2.
+  for (uint32_t i = 0; i < 8; i++) {
+    const uint32_t r31 = o + 328 + 4 * i;
+    const uint32_t offset = 328 + 4 * i;
+    if (split() != 0) {
+      if (int32_t(field(128)) != 0) {
+        record(child(offset), 1, 0x82122B90, r31);
+      }
+      if (int32_t(field(128)) != 1) {
+        record(child(offset), 2, 0x82122C04, r31);
+      }
+    } else {
+      if (int32_t(field(812)) != 0) {
+        const uint32_t last = field(788);
+        r10 = field(784);
+        if (int32_t(last) == int32_t(uint32_t(r10))) {
+          record(child(offset), 0, 0x82122BD8, r31);
+        }
+      }
+      if (mode_1_or_2()) {
+        record(child(offset), 3, 0x82122C04, r31);
+      }
+    }
+  }
+  // The car-model sprites: in split screen as the sparks; else with +128
+  // set, 0 then 3 in view modes 1 and 2; with +128 0, 0 outside them.
+  for (uint32_t i = 0; i < 9; i++) {
+    const uint32_t r31 = o + 396 + 4 * i;
+    const uint32_t offset = 396 + 4 * i;
+    if (split() != 0) {
+      if (int32_t(field(128)) != 0) {
+        record(child(offset), 1, 0x82122C4C, r31);
+      }
+      if (int32_t(field(128)) != 1) {
+        record(child(offset), 2, 0x82122CC8, r31);
+      }
+    } else if (int32_t(field(128)) != 0) {
+      record(child(offset), 0, 0x82122C80, r31);
+      if (mode_1_or_2()) {
+        record(child(offset), 3, 0x82122CC8, r31);
+      }
+    } else if (!mode_1_or_2()) {
+      record(child(offset), 0, 0x82122CC8, r31);
+    }
+  }
+  // The marker (+376) when shown (+816), r31 as the last loop leaves it.
+  {
+    const uint32_t r31 = o + 432;
+    if (int32_t(field(816)) != 0) {
+      if (split() != 0) {
+        if (int32_t(field(128)) != 0) {
+          record(field(376), 1, 0x82122D14, r31);
+        }
+        if (int32_t(field(128)) != 1) {
+          record(field(376), 2, 0x82122D6C, r31);
+        }
+      } else {
+        record(field(376), 0, 0x82122D40, r31);
+        if (mode_1_or_2()) {
+          record(field(376), 3, 0x82122D6C, r31);
+        }
+      }
+    }
+  }
+  // Particle effects C: pass 0 outside split screen.
+  for (uint32_t i = 0; i < 4; i++) {
+    if (split() == 0) {
+      record(child(380 + 4 * i), 0, 0x82122D9C, o + 380 + 4 * i);
+    }
+  }
+  // +788 = +784.
+  const uint32_t mode = field(784);
+  if (d) {
+    d->unknown_788 = mode;
+  } else {
+    self.store_at(788, 4, mode);
   }
   *f1 = f;
   return r3;

@@ -11,6 +11,7 @@
 #include "base/log.h"
 #include "hooks/lifted_call.h"
 
+#include <bit>
 #include <initializer_list>
 
 namespace sprites {
@@ -29,19 +30,12 @@ constexpr uint32_t kListCount = 0x109F0;
 constexpr uint32_t kListState = 0x109F4;
 constexpr uint32_t kMaxSprites = 500;
 
-// A float moved as the original's lfs and stfs (through a double).
-void MoveFloat(uint32_t to, uint32_t from) {
-  guest::StoreFloat(to, float(double(guest::LoadFloat(from))));
-}
-void StoreDouble(uint32_t to, double value) {
-  guest::StoreFloat(to, float(value));
-}
-
 // A corner's color packed from its four words' low bytes: the fourth on
 // top, then the first, second and third.
 uint32_t Pack(uint32_t words) {
-  return (guest::LoadU32(words + 12) << 24) | ((guest::LoadU32(words) & 0xFF) << 16) |
-         ((guest::LoadU32(words + 4) & 0xFF) << 8) | (guest::LoadU32(words + 8) & 0xFF);
+  uint32_t w[4];
+  guest::LoadWords(words, 4, w);  // translated once
+  return (w[3] << 24) | ((w[0] & 0xFF) << 16) | ((w[1] & 0xFF) << 8) | (w[2] & 0xFF);
 }
 
 // The recording's calls, from the recorder's frame.
@@ -161,12 +155,18 @@ uint64_t CloseAndSubmit(const Recorder& r, const Opened& opened, uint32_t layer)
 // A vertex: x, y, z from `position`, the packed color, u and v.
 void Vertex(uint32_t vertex, uint32_t position, uint32_t color, double u,
             double v) {
-  MoveFloat(vertex, position);
-  MoveFloat(vertex + 4, position + 4);
-  MoveFloat(vertex + 8, position + 8);
-  guest::StoreU32(vertex + 12, color);
-  StoreDouble(vertex + 16, u);
-  StoreDouble(vertex + 20, v);
+  // The position read and the vertex written each through one translation
+  // (the frame and the list's vertices don't overlap), the floats moved as
+  // the original's lfs and stfs (through a double).
+  uint32_t p[3];
+  guest::LoadWords(position, 3, p);
+  auto moved = [](uint32_t bits) {
+    return std::bit_cast<uint32_t>(float(double(std::bit_cast<float>(bits))));
+  };
+  const uint32_t words[6] = {moved(p[0]), moved(p[1]), moved(p[2]), color,
+                             std::bit_cast<uint32_t>(float(u)),
+                             std::bit_cast<uint32_t>(float(v))};
+  guest::StoreWords(vertex, 6, words);
 }
 
 // The list's texture coordinates by its two choice words (`across` at
@@ -195,9 +195,10 @@ Coordinates ListCoordinates(uint32_t across, uint32_t down, double one, double e
 
 // Copies 64 bytes in doublewords (the original's ld and std).
 void Copy64(uint32_t to, uint32_t from) {
-  for (uint32_t k = 0; k < 64; k += 4) {
-    guest::StoreU32(to + k, guest::LoadU32(from + k));
-  }
+  // Each side translated once (the frame never overlaps the source).
+  uint32_t words[16];
+  guest::LoadWords(from, 16, words);
+  guest::StoreWords(to, 16, words);
 }
 
 }  // namespace

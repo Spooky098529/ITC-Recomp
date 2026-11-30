@@ -10,6 +10,7 @@
 #include "guest.h"
 #include "graphics/resources.h"
 #include "models/memory_blocks.h"
+#include "models/object_words.h"
 #include "native/buffers.h"
 #include "schema/graphics_resources.h"
 #include "schema/models.h"
@@ -72,12 +73,14 @@ std::optional<uint32_t> XprRelease(uint32_t xpr) {
 
 uint64_t XprGetTexture(uint32_t xpr, uint32_t index) {
   ITC_NATIVE_RUNNING("sub_82597118 XPR::GetTexture");
-  const schema::XPR x(xpr);
-  if (index >= x.record_count()) {
+  // Per draw, on an XPR embedded in a host owner: its words found once
+  // (object_words.h), read in the same order.
+  const ObjectWords x(xpr, schema::XPR::kSize);
+  if (index >= x.U32(20)) {  // record_count
     index = 0;
   }
-  const schema::XprRecord record(x.records().address + (index << 4));
-  return uint64_t(record.header_offset()) + x.header_block();
+  const schema::XprRecord record(x.U32(16) + (index << 4));  // records
+  return uint64_t(record.header_offset()) + x.U32(0);        // header_block
 }
 
 std::optional<uint32_t> XprDestruct(uint32_t xpr) {

@@ -15,6 +15,9 @@
 #include "schema/race_states.h"
 #include "schema/scene_models.h"
 
+#include <cstddef>
+#include <cstring>
+
 namespace car_scene_draw {
 
 namespace {
@@ -29,8 +32,17 @@ constexpr uint32_t kSetLightMemcpyReturn = 0x820C4F54;
 
 // The scene model's light bits (its draw block's flags, +4292, read with ld
 // at +4288) have the high beams (0x40).
+// A host scene model's flags are in its padding (guest order): read from
+// its bytes after one handle lookup rather than through the handle.
+static_assert(offsetof(schema::SceneModelData, pad_4276) == 4276);
+static_assert(sizeof(schema::SceneModelData::pad_4276) == 20);
 bool HighBeams(uint32_t model) {
   const schema::SceneModel m(model);
+  if (const auto* d = m.direct()) {
+    uint32_t v;
+    std::memcpy(&v, reinterpret_cast<const uint8_t*>(d) + 4292, 4);
+    return (__builtin_bswap32(v) & 0x40) != 0;
+  }
   return (schema::CarDrawBlock(m.draw_block_address()).flags() & 0x40) != 0;
 }
 

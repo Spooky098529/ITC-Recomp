@@ -40,10 +40,11 @@ void ResetSprites(uint32_t sprite, uint32_t corners) {
     for (uint32_t row = 0; row < 4; row++) {
       guest::StoreU32At(at(sprite + 16 * row + 12), w);
     }
-    const schema::OverlaySprite s(sprite);
-    s.set_skip(0);
-    s.set_blend_mode(0);
-    s.set_address_mode(0);
+    // OverlaySprite's skip, blend mode and address mode (+64, +68, +72),
+    // in the range already translated.
+    guest::StoreU32At(at(sprite + 64), 0);
+    guest::StoreU32At(at(sprite + 68), 0);
+    guest::StoreU32At(at(sprite + 72), 0);
     constexpr uint32_t kOneBits = 0x3F800000;
     for (uint32_t row = 0; row < 4; row++) {
       uint8_t* p = at(start + 16 * row);
@@ -51,7 +52,7 @@ void ResetSprites(uint32_t sprite, uint32_t corners) {
         guest::StoreU32At(p + 4 * column, row == column ? kOneBits : 0);
       }
     }
-    uint8_t* corner = at(s.corners_address()) + 12;
+    uint8_t* corner = at(sprite + 80) + 12;  // OverlaySprite's corners
     for (uint32_t i = 0; i < corners; i++, corner += 16) {
       guest::StoreU32At(corner, w);
     }

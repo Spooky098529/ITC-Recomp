@@ -29,6 +29,7 @@
 #include <bit>
 #include <tuple>
 #include <cstdlib>
+#include <cstring>
 
 namespace scenery_lists {
 
@@ -82,11 +83,14 @@ class FlushToZero {
 // Vectors as the translated code holds them: word 0 in the top lane. The
 // four words read as one range (guest::LoadWords: a blob's or host object's
 // looked up once, not word by word).
+simde__m128 VectorOfWords(const uint32_t* w) {
+  return simde_mm_castsi128_ps(simde_mm_set_epi32(int32_t(w[0]), int32_t(w[1]),
+                                                  int32_t(w[2]), int32_t(w[3])));
+}
 simde__m128 VectorAt(uint32_t address) {
   uint32_t w[4];
   guest::LoadWords(address, 4, w);
-  return simde_mm_castsi128_ps(simde_mm_set_epi32(int32_t(w[0]), int32_t(w[1]),
-                                                  int32_t(w[2]), int32_t(w[3])));
+  return VectorOfWords(w);
 }
 uint32_t WordOf(simde__m128 v, int i) {
   alignas(16) uint32_t lanes[4];
@@ -112,9 +116,37 @@ float AsFloat(uint32_t bits) {
 double Lfs(uint32_t address) {
   return double(guest::LoadFloat(address));
 }
+// A word at a host pointer in the guest's order.
+uint32_t LoadAt(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return __builtin_bswap32(v);
+}
 // lfs then stfs.
 void CopyFloat(uint32_t to, uint32_t from) {
   guest::StoreFloat(to, float(Lfs(from)));
+}
+// CopyFloat over `count` consecutive floats, in order: both ranges translated
+// once when each lies in one plain block, rather than float by float.
+void CopyFloats(uint32_t to, uint32_t from, uint32_t count) {
+  const uint8_t* in = guest::PlainRange(from, 4 * count);
+  uint8_t* out = in ? guest::PlainRange(to, 4 * count) : nullptr;
+  if (out) [[likely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      const double value = double(AsFloat(LoadAt(in + 4 * i)));
+      guest::StoreU32At(out + 4 * i, std::bit_cast<uint32_t>(float(value)));
+    }
+    return;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    CopyFloat(to + 4 * i, from + 4 * i);
+  }
+}
+// Four floats' bits stored as one range (guest::StoreWords).
+void StoreFloats4(uint32_t address, float a, float b, float c, float d) {
+  const uint32_t w[4] = {std::bit_cast<uint32_t>(a), std::bit_cast<uint32_t>(b),
+                         std::bit_cast<uint32_t>(c), std::bit_cast<uint32_t>(d)};
+  guest::StoreWords(address, 4, w);
 }
 // Word for word; each run of up to 32 words read, then written, as one range
 // (guest::LoadWords and StoreWords). The callers' ranges never overlap.
@@ -156,8 +188,23 @@ void Normalize(uint32_t out, uint32_t from, uint32_t count) {
   const simde__m128 half = simde_mm_mul_ps(
       simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)), simde_mm_castsi128_ps(simde_mm_set1_epi32(0x3F000000)));
   const simde__m128 zero = simde_mm_castsi128_ps(simde_mm_set1_epi32(0));
+  // Both ranges translated once when aligned and plain (the lights' vectors
+  // in the image, the command list's slots), else vector by vector.
+  const uint8_t* in = nullptr;
+  uint8_t* to = nullptr;
+  if (((from | out) & 0xFu) == 0) {
+    in = guest::PlainRange(from, 16 * count);
+    to = in ? guest::PlainRange(out, 16 * count) : nullptr;
+  }
   for (uint32_t i = 0; i < count; i++) {
-    const simde__m128 v = VectorAt((from + 16 * i) & ~0xFu);
+    simde__m128 v;
+    if (to) {
+      const uint32_t w[4] = {LoadAt(in + 16 * i), LoadAt(in + 16 * i + 4),
+                             LoadAt(in + 16 * i + 8), LoadAt(in + 16 * i + 12)};
+      v = VectorOfWords(w);
+    } else {
+      v = VectorAt((from + 16 * i) & ~0xFu);
+    }
     const simde__m128 dot = simde_mm_dp_ps(v, v, 0xEF);
     simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(dot));
     const simde__m128 half_dot = simde_mm_mul_ps(dot, half);
@@ -171,7 +218,14 @@ void Normalize(uint32_t out, uint32_t from, uint32_t count) {
     const simde__m128i result = simde_mm_or_si128(
         simde_mm_andnot_si128(simde_mm_castps_si128(is_zero), simde_mm_castps_si128(scaled)),
         simde_mm_and_si128(simde_mm_castps_si128(is_zero), simde_mm_castps_si128(dot)));
-    StoreVector((out + 16 * i) & ~0xFu, simde_mm_castsi128_ps(result));
+    if (to) {
+      const simde__m128 r = simde_mm_castsi128_ps(result);
+      for (int k = 0; k < 4; k++) {
+        guest::StoreU32At(to + 16 * i + 4 * uint32_t(k), WordOf(r, k));
+      }
+    } else {
+      StoreVector((out + 16 * i) & ~0xFu, simde_mm_castsi128_ps(result));
+    }
   }
 }
 
@@ -188,17 +242,20 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   matrix_math::Multiply(product, world, view_projection);
   interpolation::BlendState_OnMultiply(product, world, view_projection,
                                        kVisibleMultiplyReturn);
-  // The product's columns, as the translation transposes it.
-  simde__m128 v12 = VectorAt(product + 32);
-  simde__m128 v9 = VectorAt(product + 16);
+  // The product's columns, as the translation transposes it: its 16 words
+  // read as one range (a stack frame's, translated once).
+  uint32_t pw[16];
+  guest::LoadWords(product, 16, pw);
+  simde__m128 v12 = VectorOfWords(pw + 8);
+  simde__m128 v9 = VectorOfWords(pw + 4);
   const double left = Lfs(G::visible_left_address());
   const double right = Lfs(G::visible_right_address());
   const double minus_one = Lfs(G::minus_one_address());
-  simde__m128 v11 = VectorAt(product + 0);
+  simde__m128 v11 = VectorOfWords(pw + 0);
   const simde__m128 v0 = Hi(v12, v11);
   const double zero = Lfs(G::zero_address());
   v12 = Lo(v12, v11);
-  const simde__m128 v10a = VectorAt(product + 48);
+  const simde__m128 v10a = VectorOfWords(pw + 12);
   v11 = Lo(v10a, v9);
   const simde__m128 v13 = Hi(v10a, v9);
   const simde__m128 c8 = Hi(v11, v12);
@@ -206,13 +263,19 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   const simde__m128 c9 = Lo(v13, v0);
   const simde__m128 c7 = Lo(v11, v12);
   int32_t near = 0, across = 0, up = 0;
-  // The shape's +96 on: its eight corners (not a ModelShape field yet).
+  // The shape's +96 on: its eight corners (not a ModelShape field yet),
+  // read as one range when aligned (nothing below writes them).
   uint32_t corner = shapes + shape * 544 + 96;
+  const bool aligned = (corner & 0xFu) == 0;
+  uint32_t corners[32];
+  if (aligned) {
+    guest::LoadWords(corner, 32, corners);
+  }
   for (int i = 0; i < 8; i++, corner += 16) {
     simde__m128 point;
     {
       FlushToZero ftz;
-      const simde__m128 c = VectorAt(corner & ~0xFu);
+      const simde__m128 c = aligned ? VectorOfWords(corners + 4 * i) : VectorAt(corner & ~0xFu);
       const simde__m128 d13 = simde_mm_dp_ps(c, c10, 0xFF);
       const simde__m128 d11 = simde_mm_dp_ps(c, c8, 0xFF);
       const simde__m128 d12 = simde_mm_dp_ps(c, c9, 0xFF);
@@ -313,9 +376,8 @@ void SceneLightsRecordDirections(uint32_t out) {
 
 void SceneLightsRecordProjectors(uint32_t out) {
   ITC_NATIVE_RUNNING("sub_82589B58 SceneLights::RecordProjectors");
-  for (uint32_t i = 0; i < 3; i++) {
-    CopyFloat(out + 4 * i, G::projector_origin_address() + 4 * i);
-  }
+  // Each run's two ranges translated once (CopyFloats), in the same order.
+  CopyFloats(out, G::projector_origin_address(), 3);
   CopyFloat(out + 12, G::one_address());
   struct Run {
     uint32_t to, from, floats;
@@ -326,9 +388,7 @@ void SceneLightsRecordProjectors(uint32_t out) {
       {112, G::headlight_colors_a_address(), 32},
       {240, G::headlight_colors_b_address(), 32}};
   for (const Run& run : kRuns) {
-    for (uint32_t i = 0; i < run.floats; i++) {
-      CopyFloat(out + run.to + 4 * i, run.from + 4 * i);
-    }
+    CopyFloats(out + run.to, run.from, run.floats);
   }
 }
 
@@ -367,10 +427,12 @@ class ModelWords {
     }
     return float4_;
   }
-  // The texture provider's (+48's) vtable.
+  // The texture provider's (+48's) vtable: its +0 word (guest::VtableWord, as
+  // the view's load gives it; a provider inside a host owner read through
+  // the owner's layout without the raw access's note).
   schema::TextureProviderVtable provider_vtable() {
     if (!has_vtable_) {
-      vtable_ = schema::TextureProvider(texture_provider()).vtable().address;
+      vtable_ = guest::VtableWord(texture_provider());
       has_vtable_ = true;
     }
     return schema::TextureProviderVtable(vtable_);
@@ -418,15 +480,66 @@ uint32_t FirstAt(uint32_t at, int32_t group) {
   return (block.group0_count() << 9) + block.records_address();
 }
 
+// A material record (512 bytes, in its model's header block) translated once:
+// each field still read where the view's accessor would read it, from the
+// record's bytes when the whole record is one plain range, else through
+// guest::LoadU32. The recorders read ~40 of its words a material.
+class PlainRecord {
+ public:
+  explicit PlainRecord(uint32_t address)
+      : address_(address), p_(guest::PlainRange(address, Record::kSize)) {}
+  // The word at `address`, inside the record or not.
+  uint32_t At(uint32_t address) const {
+    const uint32_t offset = address - address_;
+    if (p_ && offset <= Record::kSize - 4) [[likely]] {
+      return LoadAt(p_ + offset);
+    }
+    return guest::LoadU32(address);
+  }
+  uint32_t address() const { return address_; }
+  uint32_t color_r_address() const { return address_ + 0; }
+  uint32_t pixel_c65_r_address() const { return address_ + 16; }
+  uint32_t pixel_c66_r_address() const { return address_ + 32; }
+  uint32_t pixel_c63_xy_address() const { return address_ + 64; }
+  uint32_t pixel_c64_x_address() const { return address_ + 80; }
+  uint32_t pixel_c64_z_address() const { return address_ + 88; }
+  uint32_t shader_pair() const { return Word(96); }
+  uint32_t flags() const { return Word(104); }
+  uint32_t blend_mode() const { return Word(108); }
+  uint32_t render_state_100() const { return Word(112); }
+  uint32_t environment_arg_0() const { return Word(120); }
+  uint32_t environment_arg_1() const { return Word(124); }
+  uint32_t texture_count() const { return Word(128); }
+  uint32_t xpr_index_address() const { return address_ + 144; }
+  uint32_t texture_index_address() const { return address_ + 176; }
+  uint32_t color_index_address() const { return address_ + 208; }
+  uint32_t texture_float_address() const { return address_ + 240; }
+  uint32_t sampler_state_0_address() const { return address_ + 272; }
+  uint32_t sampler_state_4_address() const { return address_ + 304; }
+  uint32_t draw_count() const { return Word(340); }
+  uint32_t cull_mode() const { return Word(344); }
+  uint32_t primitive_type() const { return Word(348); }
+  uint32_t index_buffer_address() const { return address_ + 352; }
+  uint32_t render_state_96() const { return Word(388); }
+  uint32_t shared_pair() const { return Word(392); }
+
+ private:
+  uint32_t Word(uint32_t offset) const {
+    return p_ ? LoadAt(p_ + offset) : guest::LoadU32(address_ + offset);
+  }
+
+  uint32_t address_;
+  const uint8_t* p_;
+};
+
 // Whether RecordShapeDepth records material `record`: its +404 shares the
 // mask (when not 0; not a MaterialRecord field yet), and its +388 is 0 or
 // the byte is set.
-bool DepthRecords(uint32_t record, uint32_t mask, uint32_t with_flagged) {
-  if (mask != 0 && (guest::LoadU32(record + 404) & mask) == 0) {
+bool DepthRecords(const PlainRecord& r, uint32_t mask, uint32_t with_flagged) {
+  if (mask != 0 && (r.At(r.address() + 404) & mask) == 0) {
     return false;
   }
-  return schema::MaterialRecord(record).render_state_96() == 0 ||
-         (with_flagged & 0xFF) != 0;
+  return r.render_state_96() == 0 || (with_flagged & 0xFF) != 0;
 }
 
 // The slots RecordShapeDepth takes (0 when it records nothing), from the
@@ -444,7 +557,7 @@ uint32_t RecordShapeDepthSlotsAt(uint32_t at, int32_t group, uint32_t mask,
   }
   uint32_t record = FirstAt(at, group);
   for (int32_t i = 0; i < count; i++, record += 512) {
-    if (DepthRecords(record, mask, with_flagged)) {
+    if (DepthRecords(PlainRecord(record), mask, with_flagged)) {
       slots += 7;
     }
   }
@@ -457,11 +570,30 @@ uint32_t RecordShapeDepthSlots(uint32_t model, uint32_t shape, int32_t group,
 
 // One slot's three words (device-shaders' ChunkCommand: a command's id and
 // arguments, or a payload row's), in this order.
+// The slot (the command list's, plain memory) translated once rather than
+// word by word.
 void Slot(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
+  if (uint8_t* p = guest::PlainRange(slot, 12)) [[likely]] {
+    guest::StoreU32At(p, w0);
+    guest::StoreU32At(p + 4, w1);
+    guest::StoreU32At(p + 8, w2);
+    return;
+  }
   const schema::ChunkCommand c(slot);
   c.set_id(w0);
   c.set_arg0(w1);
   c.set_arg1(w2);
+}
+// A slot's first two words (its id and arg0) alone, its third left as it is.
+void SlotHead(uint32_t slot, uint32_t id, uint32_t arg0) {
+  if (uint8_t* p = guest::PlainRange(slot, 8)) [[likely]] {
+    guest::StoreU32At(p, id);
+    guest::StoreU32At(p + 4, arg0);
+    return;
+  }
+  const schema::ChunkCommand c(slot);
+  c.set_id(id);
+  c.set_arg0(arg0);
 }
 
 // RecordShapeDepth's recording, its room checked, from the shape's address.
@@ -494,25 +626,20 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
   const int32_t count = CountAt(at, group);
   uint32_t record = FirstAt(at, group);
   for (int32_t i = 0; i < count; i++, record += 512) {
-    if (!DepthRecords(record, mask, with_flagged)) {
+    const PlainRecord r(record);
+    if (!DepthRecords(r, mask, with_flagged)) {
       continue;
     }
-    const schema::MaterialRecord r(record);
     Slot(command_list::AllocateSlots(list, 1), 1, 2, 0);
     slot = command_list::AllocateSlots(list, 1);
-    schema::ChunkCommand(slot).set_id(100);
-    schema::ChunkCommand(slot).set_arg0(r.render_state_100());
+    SlotHead(slot, 100, r.render_state_100());
     slot = command_list::AllocateSlots(list, 1);
-    schema::ChunkCommand(slot).set_id(56);
-    schema::ChunkCommand(slot).set_arg0(r.cull_mode());
+    SlotHead(slot, 56, r.cull_mode());
     Slot(command_list::AllocateSlots(list, 1), 12, 1, 0);
     guest::StoreU32(command_list::AllocateSlots(list, 1), r.index_buffer_address());
     Slot(command_list::AllocateSlots(list, 1), 18, 1, 0);
     slot = command_list::AllocateSlots(list, 1);
-    guest::StoreU16(slot + 4, 0);
-    guest::StoreU16(slot + 6, 0);
-    schema::ChunkCommand(slot).set_id(r.primitive_type());
-    schema::ChunkCommand(slot).set_arg1(r.draw_count());
+    Slot(slot, r.primitive_type(), 0, r.draw_count());
   }
   EndRecord(list);
   return header;
@@ -713,39 +840,38 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
     guest::StoreFloat(frame + 120, float(zero));
     guest::StoreFloat(frame + 124, float(zero));
     for (int32_t i = 0; i < count; i++, material += 512) {
-      for (uint32_t offset = 96; offset < 112; offset += 4) {
-        guest::StoreFloat(frame + offset, float(one));
-      }
-      guest::StoreU32(frame + 80, Record(material).blend_mode());
+      const PlainRecord rec(material);
+      StoreFloats4(frame + 96, float(one), float(one), float(one), float(one));
+      guest::StoreU32(frame + 80, rec.blend_mode());
       // The shaders: the model's own pair, or the shared one.
       if (set_shaders != 0) {
-        const uint32_t pair = Record(material).shared_pair();
+        const uint32_t pair = rec.shared_pair();
         if (pair == 0) {
           Slot(Take(list), 8, 1, 0);
           guest::StoreU32(Take(list),
-                          schema::ModelShaderPair((Record(material).shader_pair() << 4) +
+                          schema::ModelShaderPair((rec.shader_pair() << 4) +
                                                    m.shader_pairs<schema::View>().address).vertex_shader());
           Slot(Take(list), 9, 1, 0);
           guest::StoreU32(Take(list),
-                          schema::ModelShaderPair((Record(material).shader_pair() << 4) +
+                          schema::ModelShaderPair((rec.shader_pair() << 4) +
                                                    m.shader_pairs<schema::View>().address).pixel_shader());
         } else {
           Slot(Take(list), 8, 1, 0);
           slot = Take(list);
           guest::StoreU32(slot,
-                          models::SharedVertexShader(Record(material).shared_pair() + pair_offset));
+                          models::SharedVertexShader(rec.shared_pair() + pair_offset));
           Slot(Take(list), 9, 1, 0);
           slot = Take(list);
           guest::StoreU32(slot,
-                          models::SharedPixelShader(Record(material).shared_pair() + pair_offset));
+                          models::SharedPixelShader(rec.shared_pair() + pair_offset));
         }
       }
       // Vertex c9-c13: the textures' colors, then the material's +0.
       Slot(Take(list), 7, 5, 0x00010905);
       const uint32_t vertex = Take(list, 5);
-      for (int32_t j = 0; j < int32_t(Record(material).texture_count()); j++) {
+      for (int32_t j = 0; j < int32_t(rec.texture_count()); j++) {
         const uint32_t out = vertex + 16 * uint32_t(j);
-        const int32_t index = int32_t(guest::LoadU32(Record(material).color_index_address() + 4 * uint32_t(j)));
+        const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * uint32_t(j)));
         double third;
         if (index != -1) {
           const uint32_t color = (uint32_t(index) << 4);
@@ -753,15 +879,12 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
           CopyFloat(out + 4, color + m.float4_values() + 4);
           third = Lfs(color + m.float4_values() + 8);
         } else {
-          guest::StoreFloat(out + 0, float(zero));
-          guest::StoreFloat(out + 4, float(zero));
-          guest::StoreFloat(out + 8, float(zero));
-          guest::StoreFloat(out + 12, float(one));
-          third = Lfs(Record(material).texture_float_address() + 4 * uint32_t(j));
+          StoreFloats4(out, float(zero), float(zero), float(zero), float(one));
+          third = Lfs(rec.texture_float_address() + 4 * uint32_t(j));
         }
         guest::StoreFloat(frame + 96 + 4 * uint32_t(j), float(third));
       }
-      CopyWords(vertex + 64, Record(material).color_r_address(), 4);
+      CopyWords(vertex + 64, rec.color_r_address(), 4);
       // The model's per-draw hook (slot 1).
       {
         const uint32_t args[5] = {model, shape, uint32_t(i), vertex + 64, frame + 80};
@@ -772,66 +895,52 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       // Pixel c63-c67.
       Slot(Take(list), 7, 5, 0x01013F05);
       const uint32_t pixel = Take(list, 5);
-      const uint32_t colors_low = guest::LoadU32(frame + 96);
-      const uint32_t colors_low2 = guest::LoadU32(frame + 100);
-      const uint32_t colors_high = guest::LoadU32(frame + 104);
-      const uint32_t colors_high2 = guest::LoadU32(frame + 108);
-      CopyWords(pixel + 0, Record(material).pixel_c63_xy_address(), 4);
-      CopyFloat(frame + 112, Record(material).pixel_c64_x_address());
+      uint32_t colors[4];
+      guest::LoadWords(frame + 96, 4, colors);
+      CopyWords(pixel + 0, rec.pixel_c63_xy_address(), 4);
+      CopyFloat(frame + 112, rec.pixel_c64_x_address());
       CopyWords(pixel + 16, frame + 112, 4);
-      CopyWords(pixel + 32, Record(material).pixel_c65_r_address(), 4);
-      CopyFloat(pixel + 44, Record(material).pixel_c64_z_address());
-      CopyWords(pixel + 48, Record(material).pixel_c66_r_address(), 4);
-      guest::StoreU32(pixel + 64, colors_low);
-      guest::StoreU32(pixel + 68, colors_low2);
-      guest::StoreU32(pixel + 72, colors_high);
-      guest::StoreU32(pixel + 76, colors_high2);
+      CopyWords(pixel + 32, rec.pixel_c65_r_address(), 4);
+      CopyFloat(pixel + 44, rec.pixel_c64_z_address());
+      CopyWords(pixel + 48, rec.pixel_c66_r_address(), 4);
+      guest::StoreWords(pixel + 64, 4, colors);
       // The blend (render state 3) and, for group 0, 96 and 100.
       Slot(Take(list), 3, 1, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(0);
-      schema::ChunkCommand(slot).set_arg0(
-                      guest::LoadU32((guest::LoadU32(frame + 80) << 2) +
-                                               G::blend_states_address()));
+      SlotHead(slot, 0,
+               guest::LoadU32((guest::LoadU32(frame + 80) << 2) + G::blend_states_address()));
       if (group == 0) {
-        if (Record(material).render_state_96() != 0) {
+        if (rec.render_state_96() != 0) {
           Slot(Take(list), 1, 2, 0);
           slot = Take(list);
-          schema::ChunkCommand(slot).set_arg0(1);
-          schema::ChunkCommand(slot).set_id(96);
+          SlotHead(slot, 96, 1);
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(100);
-          schema::ChunkCommand(slot).set_arg0(64);
+          SlotHead(slot, 100, 64);
         } else {
           Slot(Take(list), 1, 2, 0);
           slot = Take(list);
-          schema::ChunkCommand(slot).set_arg0(0);
-          schema::ChunkCommand(slot).set_id(96);
+          SlotHead(slot, 96, 0);
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(100);
-          schema::ChunkCommand(slot).set_arg0(Record(material).render_state_100());
+          SlotHead(slot, 100, rec.render_state_100());
         }
       }
       Slot(Take(list), 1, 1, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(56);
-      schema::ChunkCommand(slot).set_arg0(Record(material).cull_mode());
+      SlotHead(slot, 56, rec.cull_mode());
       // The textures and their sampler states.
       const uint32_t provider = m.texture_provider<schema::View>().address;
-      if (provider != 0 && Record(material).texture_count() != 0) {
+      if (provider != 0 && rec.texture_count() != 0) {
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(4);
-        schema::ChunkCommand(slot).set_arg1(0);
-        schema::ChunkCommand(slot).set_arg0(Record(material).texture_count());
-        for (int32_t k = 0; k < int32_t(Record(material).texture_count()); k++) {
-          const uint32_t id = Record(material).xpr_index_address() + 4 * uint32_t(k);
+        Slot(slot, 4, rec.texture_count(), 0);
+        for (int32_t k = 0; k < int32_t(rec.texture_count()); k++) {
+          const uint32_t id = rec.xpr_index_address() + 4 * uint32_t(k);
           const uint32_t set = m.animations<schema::View>().address;
           uint32_t texture = 0;
           bool lookup = true;
-          uint32_t first = guest::LoadU32(id);
-          uint32_t second_word = guest::LoadU32(Record(material).texture_index_address() + 4 * uint32_t(k));
-          if (set != 0 && guest::LoadU32(id) == 0) {
-            const uint32_t entry = AnimationCurrentFrame(set, guest::LoadU32(Record(material).texture_index_address() + 4 * uint32_t(k)));
+          uint32_t first = rec.At(id);
+          uint32_t second_word = rec.At(rec.texture_index_address() + 4 * uint32_t(k));
+          if (set != 0 && rec.At(id) == 0) {
+            const uint32_t entry = AnimationCurrentFrame(set, rec.At(rec.texture_index_address() + 4 * uint32_t(k)));
             if (entry == 0) {
               lookup = false;
             } else {
@@ -846,53 +955,42 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
                              schema::TextureProvider(from).vtable().xpr_texture_5(), args, frame, 0x821473D0);
           }
           slot = Take(list);
-          schema::ChunkCommand(slot).set_arg0(texture);
-          schema::ChunkCommand(slot).set_id(uint32_t(k));
+          SlotHead(slot, uint32_t(k), texture);
         }
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(2);
-        schema::ChunkCommand(slot).set_arg1(0);
-        schema::ChunkCommand(slot).set_arg0(Record(material).texture_count() * 3);
-        for (int32_t k = 0; k < int32_t(Record(material).texture_count()); k++) {
+        Slot(slot, 2, rec.texture_count() * 3, 0);
+        for (int32_t k = 0; k < int32_t(rec.texture_count()); k++) {
           const uint32_t sampler = uint32_t(k);
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(sampler);
-          schema::ChunkCommand(slot).set_arg0(0);
-          schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_0_address() + 4 * sampler));
+          Slot(slot, sampler, 0, rec.At(rec.sampler_state_0_address() + 4 * sampler));
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(sampler);
-          schema::ChunkCommand(slot).set_arg0(4);
-          schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_4_address() + 4 * sampler));
+          Slot(slot, sampler, 4, rec.At(rec.sampler_state_4_address() + 4 * sampler));
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(sampler);
-          schema::ChunkCommand(slot).set_arg0(24);
-          schema::ChunkCommand(slot).set_arg1(m.sampler_state_24());
+          Slot(slot, sampler, 24, m.sampler_state_24());
         }
       } else {
         Slot(Take(list), 4, 4, 0);
         for (uint32_t k = 0; k < 4; k++) {
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(k);
-          schema::ChunkCommand(slot).set_arg0(0);
+          SlotHead(slot, k, 0);
         }
       }
       // The environment textures.
       for (const auto& [bit, function_slot, lr] :
            {std::tuple<uint32_t, uint32_t, uint32_t>{2, 24, 0x82147534},
             std::tuple<uint32_t, uint32_t, uint32_t>{4, 20, 0x82147590}}) {
-        if ((Record(material).flags() & bit) == 0) {
+        if ((rec.flags() & bit) == 0) {
           continue;
         }
         const uint32_t from = m.texture_provider<schema::View>().address;
-        const uint32_t args[3] = {from, Record(material).environment_arg_1(),
-                                  Record(material).environment_arg_0()};
+        const uint32_t args[3] = {from, rec.environment_arg_1(),
+                                  rec.environment_arg_0()};
         const uint32_t texture = ProviderSlotCall(calls,
                              (function_slot == 24 ? schema::TextureProvider(from).vtable().xpr_texture_6()
                                                  : schema::TextureProvider(from).vtable().xpr_texture_5()), args, frame, lr);
         Slot(Take(list), 4, 1, 0);
         slot = Take(list);
-        schema::ChunkCommand(slot).set_arg0(texture);
-        schema::ChunkCommand(slot).set_id(6);
+        SlotHead(slot, 6, texture);
       }
       // Vertex c86 from the range and pixel c76.
       if (range != 0) {
@@ -901,54 +999,38 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         const double near = Lfs(range);
         const double far = Lfs(range + 4);
         const double span = double(float(far - near));
-        guest::StoreFloat(slot + 0, float(near));
-        guest::StoreFloat(slot + 12, float(zero));
-        guest::StoreFloat(slot + 4, float(far));
-        guest::StoreFloat(slot + 8, float(double(float(one / span))));
+        StoreFloats4(slot, float(near), float(far), float(double(float(one / span))), float(zero));
       }
       if (c76 != 0) {
         Slot(Take(list), 7, 1, 0x01014C01);
         slot = Take(list);
-        for (uint32_t w = 0; w < 4; w++) {
-          CopyFloat(slot + 4 * w, c76 + 4 * w);
-        }
+        CopyFloats(slot, c76, 4);
       }
       // The draw.
       Slot(Take(list), 12, 1, 0);
-      guest::StoreU32(Take(list), Record(material).index_buffer_address());
+      guest::StoreU32(Take(list), rec.index_buffer_address());
       Slot(Take(list), 18, 1, 0);
       slot = Take(list);
-      guest::StoreU16(slot + 4, 0);
-      guest::StoreU16(slot + 6, 0);
-      schema::ChunkCommand(slot).set_id(Record(material).primitive_type());
-      schema::ChunkCommand(slot).set_arg1(Record(material).draw_count());
+      Slot(slot, rec.primitive_type(), 0, rec.draw_count());
       // The constants put back.
       if (range != 0) {
         Slot(Take(list), 7, 1, 0x00015601);
         slot = Take(list);
-        for (uint32_t w = 0; w < 4; w++) {
-          CopyFloat(slot + 4 * w, G::range_after_address() + 4 * w);
-        }
+        CopyFloats(slot, G::range_after_address(), 4);
       }
       if (c76 != 0) {
         Slot(Take(list), 7, 1, 0x01014C01);
         slot = Take(list);
-        for (uint32_t w = 0; w < 4; w++) {
-          CopyFloat(slot + 4 * w, G::pixel_c76_after_address() + 4 * w);
-        }
+        CopyFloats(slot, G::pixel_c76_after_address(), 4);
       }
     }
   }
   Slot(Take(list), 2, 8, 0);
   for (uint32_t k = 0; k < 4; k++) {
     slot = Take(list);
-    schema::ChunkCommand(slot).set_id(k);
-    schema::ChunkCommand(slot).set_arg1(1);
-    schema::ChunkCommand(slot).set_arg0(16);
+    Slot(slot, k, 16, 1);
     slot = Take(list);
-    schema::ChunkCommand(slot).set_arg1(1);
-    schema::ChunkCommand(slot).set_id(k);
-    schema::ChunkCommand(slot).set_arg0(20);
+    Slot(slot, k, 20, 1);
   }
   EndRecord(list);
   return header;
@@ -1205,9 +1287,7 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
     guest::StoreU32(frame + 88, G::pixel_c76_after_address());
     guest::StoreU32(frame + 84, G::range_after_address());
     for (int32_t i = 0; i < count; i++, material += 512) {
-      for (uint32_t offset = 96; offset < 112; offset += 4) {
-        guest::StoreFloat(frame + offset, float(one));
-      }
+      StoreFloats4(frame + 96, float(one), float(one), float(one), float(one));
       guest::StoreU32(frame + 80, Record(material).blend_mode());
       // The shaders: the model's own pair, or the shared one.
       if (set_shaders != 0) {
@@ -1244,10 +1324,7 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
           CopyFloat(out + 4, color + ModelView(model).float4_values() + 4);
           third = Lfs(color + ModelView(model).float4_values() + 8);
         } else {
-          guest::StoreFloat(out + 0, float(zero));
-          guest::StoreFloat(out + 4, float(zero));
-          guest::StoreFloat(out + 8, float(zero));
-          guest::StoreFloat(out + 12, float(one));
+          StoreFloats4(out, float(zero), float(zero), float(zero), float(one));
           third = Lfs(Record(material).texture_float_address() + 4 * uint32_t(j));
         }
         guest::StoreFloat(frame + 96 + 4 * uint32_t(j), float(third));
@@ -1265,46 +1342,35 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       Slot(Take(list), 7, 5, 0x01013F05);
       const uint32_t pixel = Take(list, 5);
       uint32_t colors[4];
-      for (uint32_t w = 0; w < 4; w++) {
-        colors[w] = guest::LoadU32(frame + 96 + 4 * w);
-      }
+      guest::LoadWords(frame + 96, 4, colors);
       CopyWords(pixel + 0, Record(material).pixel_c63_xy_address(), 4);
       CopyWords(pixel + 16, Record(material).pixel_c64_x_address(), 4);
       CopyFloat(pixel + 28, material + 92);
       CopyWords(pixel + 32, Record(material).pixel_c65_r_address(), 4);
       CopyFloat(pixel + 44, Record(material).pixel_c64_z_address());
       CopyWords(pixel + 48, Record(material).pixel_c66_r_address(), 4);
-      for (uint32_t w = 0; w < 4; w++) {
-        guest::StoreU32(pixel + 64 + 4 * w, colors[w]);
-      }
+      guest::StoreWords(pixel + 64, 4, colors);
       // The blend (render state 3) and, for group 0, 96 and 100.
       Slot(Take(list), 3, 1, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(0);
-      schema::ChunkCommand(slot).set_arg0(
-                      guest::LoadU32((guest::LoadU32(frame + 80) << 2) +
-                                               G::model_blend_states_address()));
+      SlotHead(slot, 0,
+               guest::LoadU32((guest::LoadU32(frame + 80) << 2) + G::model_blend_states_address()));
       if (group == 0) {
         const bool flagged = Record(material).render_state_96() != 0;
         Slot(Take(list), 1, 2, 0);
         slot = Take(list);
-        schema::ChunkCommand(slot).set_arg0(flagged ? 1 : 0);
-        schema::ChunkCommand(slot).set_id(96);
+        SlotHead(slot, 96, flagged ? 1 : 0);
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(100);
-        schema::ChunkCommand(slot).set_arg0(flagged ? 64 : Record(material).render_state_100());
+        SlotHead(slot, 100, flagged ? 64 : Record(material).render_state_100());
       }
       Slot(Take(list), 1, 1, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(56);
-      schema::ChunkCommand(slot).set_arg0(Record(material).cull_mode());
+      SlotHead(slot, 56, Record(material).cull_mode());
       // The textures (the provider's slot 5) and their sampler states 0 and
       // 4.
       if (ModelView(model).texture_provider().address != 0 && Record(material).texture_count() != 0) {
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(4);
-        schema::ChunkCommand(slot).set_arg1(0);
-        schema::ChunkCommand(slot).set_arg0(Record(material).texture_count());
+        Slot(slot, 4, Record(material).texture_count(), 0);
         for (int32_t k = 0; k < int32_t(Record(material).texture_count()); k++) {
           const uint32_t from = ModelView(model).texture_provider().address;
           const uint32_t args[3] = {from, guest::LoadU32(Record(material).xpr_index_address() + 4 * uint32_t(k)),
@@ -1313,30 +1379,22 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
               ProviderSlotCall(calls,
                              schema::TextureProvider(from).vtable().xpr_texture_5(), args, frame, 0x82595CBC);
           slot = Take(list);
-          schema::ChunkCommand(slot).set_arg0(texture);
-          schema::ChunkCommand(slot).set_id(uint32_t(k));
+          SlotHead(slot, uint32_t(k), texture);
         }
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(2);
-        schema::ChunkCommand(slot).set_arg1(0);
-        schema::ChunkCommand(slot).set_arg0(Record(material).texture_count() << 1);
+        Slot(slot, 2, Record(material).texture_count() << 1, 0);
         for (int32_t k = 0; k < int32_t(Record(material).texture_count()); k++) {
           const uint32_t sampler = uint32_t(k);
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(sampler);
-          schema::ChunkCommand(slot).set_arg0(0);
-          schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_0_address() + 4 * sampler));
+          Slot(slot, sampler, 0, guest::LoadU32(Record(material).sampler_state_0_address() + 4 * sampler));
           slot = Take(list);
-          schema::ChunkCommand(slot).set_arg0(4);
-          schema::ChunkCommand(slot).set_id(sampler);
-          schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_4_address() + 4 * sampler));
+          Slot(slot, sampler, 4, guest::LoadU32(Record(material).sampler_state_4_address() + 4 * sampler));
         }
       } else {
         Slot(Take(list), 4, 4, 0);
         for (uint32_t k = 0; k < 4; k++) {
           slot = Take(list);
-          schema::ChunkCommand(slot).set_id(k);
-          schema::ChunkCommand(slot).set_arg0(0);
+          SlotHead(slot, k, 0);
         }
       }
       // The environment textures (the provider's slots 6 and 5, by +104's
@@ -1362,8 +1420,7 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
                                                  : schema::TextureProvider(from).vtable().xpr_texture_5()), args, frame, lr);
         Slot(Take(list), 4, 1, 0);
         slot = Take(list);
-        schema::ChunkCommand(slot).set_arg0(texture);
-        schema::ChunkCommand(slot).set_id(6);
+        SlotHead(slot, 6, texture);
       }
       // Vertex c86 from the range (through the frame's +112) and pixel c76.
       if (range != 0) {
@@ -1387,10 +1444,7 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       guest::StoreU32(Take(list), Record(material).index_buffer_address());
       Slot(Take(list), 18, 1, 0);
       slot = Take(list);
-      guest::StoreU16(slot + 4, 0);
-      guest::StoreU16(slot + 6, 0);
-      schema::ChunkCommand(slot).set_id(Record(material).primitive_type());
-      schema::ChunkCommand(slot).set_arg1(Record(material).draw_count());
+      Slot(slot, Record(material).primitive_type(), 0, Record(material).draw_count());
       // The constants put back (the addresses from the frame's +84 and +88).
       if (range != 0) {
         Slot(Take(list), 7, 1, 0x00015601);
@@ -1668,19 +1722,13 @@ std::optional<uint32_t> ModelRecordMaterialsSlots(ModelWords& words, uint32_t sh
 // The two sampler states (0 and 4) of `count` textures.
 void TextureSamplerStates(uint32_t list, uint32_t material, int32_t count) {
   uint32_t slot = Take(list);
-  schema::ChunkCommand(slot).set_id(2);
-  schema::ChunkCommand(slot).set_arg1(0);
-  schema::ChunkCommand(slot).set_arg0(uint32_t(count) << 1);
+  Slot(slot, 2, uint32_t(count) << 1, 0);
   for (int32_t k = 0; k < count; k++) {
     const uint32_t sampler = uint32_t(k);
     slot = Take(list);
-    schema::ChunkCommand(slot).set_id(sampler);
-    schema::ChunkCommand(slot).set_arg0(0);
-    schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_0_address() + 4 * sampler));
+    Slot(slot, sampler, 0, guest::LoadU32(Record(material).sampler_state_0_address() + 4 * sampler));
     slot = Take(list);
-    schema::ChunkCommand(slot).set_arg0(4);
-    schema::ChunkCommand(slot).set_id(sampler);
-    schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_4_address() + 4 * sampler));
+    Slot(slot, sampler, 4, guest::LoadU32(Record(material).sampler_state_4_address() + 4 * sampler));
   }
 }
 
@@ -1709,22 +1757,18 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
       texture = texture_of();
     }
     slot = Take(list);
-    schema::ChunkCommand(slot).set_id(0);
-    schema::ChunkCommand(slot).set_arg0(texture);
+    SlotHead(slot, 0, texture);
     TextureSamplerStates(list, material, 1);
   };
   // Every texture from `texture_of(k)` (called before its slot), then the
   // states.
   auto each = [&](auto texture_of) {
     slot = Take(list);
-    schema::ChunkCommand(slot).set_id(4);
-    schema::ChunkCommand(slot).set_arg1(0);
-    schema::ChunkCommand(slot).set_arg0(Record(material).texture_count());
+    Slot(slot, 4, Record(material).texture_count(), 0);
     for (int32_t k = 0; k < int32_t(Record(material).texture_count()); k++) {
       const uint32_t texture = texture_of(uint32_t(k));
       slot = Take(list);
-      schema::ChunkCommand(slot).set_arg0(texture);
-      schema::ChunkCommand(slot).set_id(uint32_t(k));
+      SlotHead(slot, uint32_t(k), texture);
     }
     TextureSamplerStates(list, material, int32_t(Record(material).texture_count()));
   };
@@ -1747,8 +1791,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
       Slot(Take(list), 4, 4, 0);
       for (uint32_t k = 0; k < 4; k++) {
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(k);
-        schema::ChunkCommand(slot).set_arg0(0);
+        SlotHead(slot, k, 0);
       }
       break;
     case TextureSource::kNone:
@@ -1780,25 +1823,17 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
           ProviderTexture(calls, frame, words, material, 0, 0x820D017C);
       Slot(Take(list), 4, 2, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(0);
-      schema::ChunkCommand(slot).set_arg0(texture);
+      SlotHead(slot, 0, texture);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(1);
-      schema::ChunkCommand(slot).set_arg0(words.vinyl_sheet());
+      SlotHead(slot, 1, words.vinyl_sheet());
       // Two textures' states, whatever the count.
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(2);
-      schema::ChunkCommand(slot).set_arg0(4);
-      schema::ChunkCommand(slot).set_arg1(0);
+      Slot(slot, 2, 4, 0);
       for (uint32_t k = 0; k < 2; k++) {
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(k);
-        schema::ChunkCommand(slot).set_arg0(0);
-        schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_0_address() + 4 * k));
+        Slot(slot, k, 0, guest::LoadU32(Record(material).sampler_state_0_address() + 4 * k));
         slot = Take(list);
-        schema::ChunkCommand(slot).set_arg0(4);
-        schema::ChunkCommand(slot).set_id(k);
-        schema::ChunkCommand(slot).set_arg1(guest::LoadU32(Record(material).sampler_state_4_address() + 4 * k));
+        Slot(slot, k, 4, guest::LoadU32(Record(material).sampler_state_4_address() + 4 * k));
       }
       break;
     }
@@ -1876,21 +1911,20 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
     const double one = Lfs(G::one_address());
     guest::StoreU32(frame + 80, G::car_blend_states_address());
     for (int32_t i = 0; i < count; i++, material += 512) {
-      for (uint32_t offset = 96; offset < 112; offset += 4) {
-        guest::StoreFloat(frame + offset, float(one));
-      }
-      const uint32_t pair = Record(material).shared_pair();
+      const PlainRecord rec(material);
+      StoreFloats4(frame + 96, float(one), float(one), float(one), float(one));
+      const uint32_t pair = rec.shared_pair();
       // The shaders: the model's own pair, or a shared one (1005 for every
       // material when the model's +440 is set, 1000's for 1004).
       if (set_shaders != 0) {
         Slot(Take(list), 8, 1, 0);
         if (pair == 0 && words.force_pair_1005() == 0) {
           guest::StoreU32(Take(list),
-                          schema::ModelShaderPair((Record(material).shader_pair() << 4) +
+                          schema::ModelShaderPair((rec.shader_pair() << 4) +
                                                    words.shader_pairs()).vertex_shader());
           Slot(Take(list), 9, 1, 0);
           guest::StoreU32(Take(list),
-                          schema::ModelShaderPair((Record(material).shader_pair() << 4) +
+                          schema::ModelShaderPair((rec.shader_pair() << 4) +
                                                    words.shader_pairs()).pixel_shader());
         } else {
           const uint32_t shared = words.force_pair_1005() != 0 ? 1005
@@ -1904,27 +1938,23 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
       // The blend (render state 3, the table at the frame's +80).
       Slot(Take(list), 3, 1, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(0);
-      schema::ChunkCommand(slot).set_arg0(
-                      guest::LoadU32((Record(material).blend_mode() << 2) +
-                                               guest::LoadU32(frame + 80)));
+      SlotHead(slot, 0,
+               guest::LoadU32((rec.blend_mode() << 2) + guest::LoadU32(frame + 80)));
       // Vertex c9-c13: four colors (0, 0, 0, 1) and the textures' third
       // floats (+240) at the frame's +96, each texture's color from the
       // model's table (+320) where its index (+208) isn't -1; then the
       // material's +0.
       Slot(Take(list), 7, 5, 0x00010905);
       const uint32_t vertex = Take(list, 5);
+      // (The slots and the frame apart: the slots' four vectors, then the
+      // frame's four floats, each range translated once.)
       for (uint32_t j = 0; j < 4; j++) {
-        const uint32_t out = vertex + 16 * j;
-        guest::StoreFloat(out + 0, float(zero));
-        guest::StoreFloat(out + 4, float(zero));
-        guest::StoreFloat(out + 8, float(zero));
-        guest::StoreFloat(out + 12, float(one));
-        CopyFloat(frame + 96 + 4 * j, Record(material).texture_float_address() + 4 * j);
+        StoreFloats4(vertex + 16 * j, float(zero), float(zero), float(zero), float(one));
       }
-      for (int32_t j = 0; j < int32_t(Record(material).texture_count()); j++) {
+      CopyFloats(frame + 96, rec.texture_float_address(), 4);
+      for (int32_t j = 0; j < int32_t(rec.texture_count()); j++) {
         const uint32_t out = vertex + 16 * uint32_t(j);
-        const int32_t index = int32_t(guest::LoadU32(Record(material).color_index_address() + 4 * uint32_t(j)));
+        const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * uint32_t(j)));
         double third;
         if (index != -1) {
           const uint32_t color = uint32_t(index) << 4;
@@ -1932,69 +1962,57 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
           CopyFloat(out + 4, color + words.float4_values() + 4);
           third = Lfs(color + words.float4_values() + 8);
         } else {
-          guest::StoreFloat(out + 0, float(zero));
-          guest::StoreFloat(out + 4, float(zero));
-          guest::StoreFloat(out + 8, float(zero));
-          guest::StoreFloat(out + 12, float(one));
-          third = Lfs(Record(material).texture_float_address() + 4 * uint32_t(j));
+          StoreFloats4(out, float(zero), float(zero), float(zero), float(one));
+          third = Lfs(rec.texture_float_address() + 4 * uint32_t(j));
         }
         guest::StoreFloat(frame + 96 + 4 * uint32_t(j), float(third));
       }
-      CopyWords(vertex + 64, Record(material).color_r_address(), 4);
+      CopyWords(vertex + 64, rec.color_r_address(), 4);
       // Pixel c63-c67: the material's +64, +80, +16 (w the float at +88),
       // +32, then the frame's four floats (as words).
       Slot(Take(list), 7, 5, 0x01013F05);
       const uint32_t pixel = Take(list, 5);
       uint32_t colors[4];
-      for (uint32_t w = 0; w < 4; w++) {
-        colors[w] = guest::LoadU32(frame + 96 + 4 * w);
-      }
-      CopyWords(pixel + 0, Record(material).pixel_c63_xy_address(), 4);
-      CopyWords(pixel + 16, Record(material).pixel_c64_x_address(), 4);
-      CopyWords(pixel + 32, Record(material).pixel_c65_r_address(), 4);
-      CopyFloat(pixel + 44, Record(material).pixel_c64_z_address());
-      CopyWords(pixel + 48, Record(material).pixel_c66_r_address(), 4);
-      for (uint32_t w = 0; w < 4; w++) {
-        guest::StoreU32(pixel + 64 + 4 * w, colors[w]);
-      }
+      guest::LoadWords(frame + 96, 4, colors);
+      CopyWords(pixel + 0, rec.pixel_c63_xy_address(), 4);
+      CopyWords(pixel + 16, rec.pixel_c64_x_address(), 4);
+      CopyWords(pixel + 32, rec.pixel_c65_r_address(), 4);
+      CopyFloat(pixel + 44, rec.pixel_c64_z_address());
+      CopyWords(pixel + 48, rec.pixel_c66_r_address(), 4);
+      guest::StoreWords(pixel + 64, 4, colors);
       // Render state 96 for group 0 (by +388).
       if (group == 0) {
         Slot(Take(list), 1, 1, 0);
         slot = Take(list);
-        schema::ChunkCommand(slot).set_arg0(Record(material).render_state_96() != 0 ? 1 : 0);
-        schema::ChunkCommand(slot).set_id(96);
+        SlotHead(slot, 96, rec.render_state_96() != 0 ? 1 : 0);
       }
       // 48 (0 when [0x826C5104] is set), 100 and 56 (the cull mode, 2 and 6
       // swapped when [0x826C5100] is set).
       Slot(Take(list), 1, 3, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_arg0(G::render_state_48_off() != 0 ? 0 : 1);
-      schema::ChunkCommand(slot).set_id(48);
+      SlotHead(slot, 48, G::render_state_48_off() != 0 ? 0 : 1);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(100);
-      schema::ChunkCommand(slot).set_arg0(Record(material).render_state_100());
+      SlotHead(slot, 100, rec.render_state_100());
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(56);
-      uint32_t cull = Record(material).cull_mode();
+      uint32_t cull = rec.cull_mode();
       if (G::cull_swap() != 0 && (cull == 2 || cull == 6)) {
         cull = cull == 2 ? 6 : 2;
       }
-      schema::ChunkCommand(slot).set_arg0(cull);
+      SlotHead(slot, 56, cull);
       RecordMaterialTextures(calls, frame, list, words, material);
       // Sampler 6 and its states 16, 20 and 36.
       if (SetsSampler6(material)) {
         uint32_t texture = G::sampler6_texture();
         if (texture == 0) {
           const uint32_t provider = words.texture_provider();
-          const uint32_t args[3] = {provider, Record(material).environment_arg_1(),
-                                    Record(material).environment_arg_0()};
+          const uint32_t args[3] = {provider, rec.environment_arg_1(),
+                                    rec.environment_arg_0()};
           texture = ProviderSlotCall(calls, words.provider_vtable().xpr_texture_6(), args,
                                      frame, 0x820CFE74);
         }
         Slot(Take(list), 4, 1, 0);
         slot = Take(list);
-        schema::ChunkCommand(slot).set_id(6);
-        schema::ChunkCommand(slot).set_arg0(texture);
+        SlotHead(slot, 6, texture);
         Slot(Take(list), 2, 3, 0);
         Slot(Take(list), 6, 16, 4);
         Slot(Take(list), 6, 20, 4);
@@ -2002,13 +2020,10 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
       }
       // The draw.
       Slot(Take(list), 12, 1, 0);
-      guest::StoreU32(Take(list), Record(material).index_buffer_address());
+      guest::StoreU32(Take(list), rec.index_buffer_address());
       Slot(Take(list), 18, 1, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_id(Record(material).primitive_type());
-      guest::StoreU16(slot + 4, 0);
-      guest::StoreU16(slot + 6, 0);
-      schema::ChunkCommand(slot).set_arg1(Record(material).draw_count());
+      Slot(slot, rec.primitive_type(), 0, rec.draw_count());
     }
   }
   EndRecord(list);

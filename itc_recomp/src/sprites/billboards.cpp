@@ -10,6 +10,8 @@
 #include <bit>
 #include <climits>
 #include <cmath>
+#include <cstring>
+#include <initializer_list>
 
 namespace sprites {
 
@@ -47,10 +49,6 @@ constexpr uint32_t kLightBytes = 48;  // a BillboardLight
 // The command list slots' return addresses in the original.
 constexpr uint32_t kBeginCall = 0x8209C754, kHandleCall = 0x8209C77C;
 constexpr uint32_t kDrawCall = 0x8209CBDC, kDrawArgsCall = 0x8209CBFC;
-
-float Load(uint32_t address) {
-  return guest::LoadFloat(address);
-}
 
 // fctidz then stfiwx: the low word of the 64-bit integer, truncated.
 uint32_t ToInteger(float value) {
@@ -95,9 +93,45 @@ void StoreU32(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
 
-void StoreF(uint32_t address, float value) {
-  guest::StoreFloat(address, value);
+// Words of one object read from its plain bytes (translated once) when it
+// lies in one plain block, else through guest::LoadU32 word by word.
+struct Words {
+  const uint8_t* bytes;
+  uint32_t address;
+  uint32_t U32(uint32_t offset) const {
+    if (bytes) [[likely]] {
+      uint32_t v;
+      std::memcpy(&v, bytes + offset, 4);
+      return __builtin_bswap32(v);
+    }
+    return guest::LoadU32(address + offset);
+  }
+  float F(uint32_t offset) const { return std::bit_cast<float>(U32(offset)); }
+};
+
+// A slot's (or vertex's) words stored in order, through one translation
+// when the range is plain.
+void StoreRun(uint32_t address, std::initializer_list<uint32_t> words) {
+  if (uint8_t* p = guest::PlainRange(address, uint32_t(4 * words.size()))) [[likely]] {
+    for (const uint32_t w : words) {
+      guest::StoreU32At(p, w);
+      p += 4;
+    }
+    return;
+  }
+  for (const uint32_t w : words) {
+    guest::StoreU32(address, w);
+    address += 4;
+  }
 }
+
+// The light's fields (BillboardLight's offsets) and the camera pass's
+// (CameraPass's) the builder reads.
+constexpr uint32_t kLightX = 0, kLightY = 4, kLightZ = 8, kLightRed = 16, kLightGreen = 20,
+                   kLightBlue = 24, kLightAlpha = 28, kLightWidth = 32, kLightHeight = 36;
+constexpr uint32_t kPassView = 16, kPassEyeX = 400, kPassEyeY = 404, kPassEyeZ = 408,
+                   kPassTargetX = 416, kPassTargetZ = 424, kPassInitFar = 548;
+constexpr uint32_t kPassReadBytes = kPassInitFar + 4;
 
 }  // namespace
 
@@ -119,9 +153,7 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   }
 
   uint32_t slot = slots(1, kBeginCall);
-  StoreU32(slot + 0, 10);
-  StoreU32(slot + 4, 1);
-  StoreU32(slot + 8, 0);
+  StoreRun(slot, {10, 1, 0});
   slot = slots(1, kHandleCall);
   const uint32_t handle = G::ring_declaration();
   const uint32_t ring_index = G::ring_half();
@@ -131,7 +163,12 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
       ((ring_index << 12) + ring_count) * kVertexBytes + G::ring_vertices_address();
   uint32_t vertex = first_vertex;
 
-  if (m.light_count() != 0) {
+  // Nothing below writes the material, its lights or the camera pass (the
+  // vertices go to the ring in the image), so the light count, the lights'
+  // address and the pass are read once, and the lights and the pass
+  // translated once rather than field by field.
+  const uint32_t light_count = m.light_count();
+  if (light_count != 0) {
     const float one = G::one();
     const float zero = G::zero();
     const float forward = G::forward_scale();
@@ -141,25 +178,39 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
     const simde__m128 half = simde_mm_set1_ps(0.5f);
     const uint32_t csr = Fpscr::getcsr();
     const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
-    for (uint32_t i = 0; i < m.light_count(); i++) {
-      const Light light(m.lights().address + i * kLightBytes);
-      if (!(light.width() > zero) && !(light.height() > zero)) {
+    const uint32_t lights = m.lights().address;
+    const uint8_t* light_bytes =
+        light_count <= UINT32_MAX / kLightBytes
+            ? guest::PlainRange(lights, light_count * kLightBytes)
+            : nullptr;
+    // The camera pass, read at the first light with a size (as the original
+    // reads it there, again for each light).
+    bool have_pass = false;
+    Words pass{nullptr, 0};
+    for (uint32_t i = 0; i < light_count; i++) {
+      const Words light{light_bytes ? light_bytes + i * kLightBytes : nullptr,
+                        lights + i * kLightBytes};
+      if (!(light.F(kLightWidth) > zero) && !(light.F(kLightHeight) > zero)) {
         total -= 4;
         continue;
       }
-      const schema::CameraPass pass = schema::BillboardPass(set).camera_pass();
-      const float dx = pass.eye_x() - light.x();
-      const float dy = pass.eye_y() - light.y();
-      const float dz = pass.eye_z() - light.z();
-      float distance = pass.init_far();  // the draw distance
+      if (!have_pass) {
+        const uint32_t address = schema::BillboardPass(set).camera_pass().address;
+        pass = Words{guest::PlainRange(address, kPassReadBytes), address};
+        have_pass = true;
+      }
+      const float dx = pass.F(kPassEyeX) - light.F(kLightX);
+      const float dy = pass.F(kPassEyeY) - light.F(kLightY);
+      const float dz = pass.F(kPassEyeZ) - light.F(kLightZ);
+      float distance = pass.F(kPassInitFar);  // the draw distance
       if (!(distance < farthest)) {
         distance = farthest;
       }
       distance = distance * distance;
       const simde__m128 offset = Vector(dx, dy, dz, one);
       const simde__m128 to_light = Vector(-dx, zero, -dz, offset_w);
-      const simde__m128 look = Vector(pass.target_x() - pass.eye_x(), zero,
-                                      pass.target_z() - pass.eye_z(), one);
+      const simde__m128 look = Vector(pass.F(kPassTargetX) - pass.F(kPassEyeX), zero,
+                                      pass.F(kPassTargetZ) - pass.F(kPassEyeZ), one);
       Fpscr::setcsr(flushing);
       const float distance_squared = Word0(simde_mm_dp_ps(offset, offset, 0xEF));
       const simde__m128 to_light_squared = simde_mm_dp_ps(to_light, to_light, 0xEF);
@@ -176,23 +227,24 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
       // The quad's axes: the view's columns times the light's width, its
       // height and the forward scale (its columns' x, y and z are the
       // quad's axes).
-      const uint32_t view = pass.view_address();
-      const float width = light.width() * size_scale;
-      const float height = light.height() * size_scale;
-      const float rx = Load(view + 0) * width;
-      const float ry = Load(view + 16) * width;
-      const float rz = Load(view + 32) * width;
-      const float ux = Load(view + 4) * height;
-      const float uy = Load(view + 20) * height;
-      const float uz = Load(view + 36) * height;
-      const float fx = Load(view + 8) * forward;
-      const float fy = Load(view + 24) * forward;
-      const float fz = Load(view + 40) * forward;
-      const uint32_t r = ToInteger(light.red());
-      const uint32_t g = ToInteger(light.green());
-      const uint32_t b = ToInteger(light.blue());
-      const uint32_t a = ToInteger(light.alpha());
+      const float width = light.F(kLightWidth) * size_scale;
+      const float height = light.F(kLightHeight) * size_scale;
+      const float rx = pass.F(kPassView + 0) * width;
+      const float ry = pass.F(kPassView + 16) * width;
+      const float rz = pass.F(kPassView + 32) * width;
+      const float ux = pass.F(kPassView + 4) * height;
+      const float uy = pass.F(kPassView + 20) * height;
+      const float uz = pass.F(kPassView + 36) * height;
+      const float fx = pass.F(kPassView + 8) * forward;
+      const float fy = pass.F(kPassView + 24) * forward;
+      const float fz = pass.F(kPassView + 40) * forward;
+      const uint32_t r = ToInteger(light.F(kLightRed));
+      const uint32_t g = ToInteger(light.F(kLightGreen));
+      const uint32_t b = ToInteger(light.F(kLightBlue));
+      const uint32_t a = ToInteger(light.F(kLightAlpha));
       const uint32_t color = (((((a << 8) | r) << 8) | g) << 8) | b;
+      const uint32_t one_bits = std::bit_cast<uint32_t>(one);
+      const uint32_t zero_bits = std::bit_cast<uint32_t>(zero);
 
       // Corners: +right +up, -right +up, -right -up, +right -up, each
       // position read again as the original does.
@@ -203,18 +255,15 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
       const Corner corners[4] = {
           {1, 1, true, true}, {-1, 1, false, true}, {-1, -1, false, false}, {1, -1, true, false}};
       for (const Corner& c : corners) {
-        const Light at(m.lights().address + i * kLightBytes);
-        const float px = at.x(), py = at.y(), pz = at.z();
+        const float px = light.F(kLightX), py = light.F(kLightY), pz = light.F(kLightZ);
         const float x = (c.sx > 0 ? px + rx : px - rx);
         const float y = (c.sx > 0 ? py + ry : py - ry);
         const float z = (c.sx > 0 ? pz + rz : pz - rz);
-        StoreF(vertex + 0, (c.sy > 0 ? x + ux : x - ux) + fx);
-        StoreF(vertex + 4, (c.sy > 0 ? y + uy : y - uy) + fy);
-        StoreF(vertex + 8, (c.sy > 0 ? z + uz : z - uz) + fz);
-        StoreF(vertex + 12, one);
-        StoreU32(vertex + 16, color);
-        StoreF(vertex + 20, c.u ? one : zero);
-        StoreF(vertex + 24, c.v ? one : zero);
+        StoreRun(vertex, {std::bit_cast<uint32_t>((c.sy > 0 ? x + ux : x - ux) + fx),
+                          std::bit_cast<uint32_t>((c.sy > 0 ? y + uy : y - uy) + fy),
+                          std::bit_cast<uint32_t>((c.sy > 0 ? z + uz : z - uz) + fz),
+                          one_bits, color, c.u ? one_bits : zero_bits,
+                          c.v ? one_bits : zero_bits});
         vertex += kVertexBytes;
       }
     }
@@ -222,9 +271,7 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
 
   if (total != 0) {
     slot = slots(1, kDrawCall);
-    StoreU32(slot + 4, 1);
-    StoreU32(slot + 0, 19);
-    StoreU32(slot + 8, 0);
+    StoreRun(slot, {19, 1, 0});
     slot = slots(1, kDrawArgsCall);
     StoreU32(slot + 0, type);
     guest::StoreU16(slot + 4, uint16_t(total));

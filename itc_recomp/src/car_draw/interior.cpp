@@ -95,7 +95,7 @@ Left InteriorDrawDigitalSpeed(const Calls& calls, uint32_t stack, uint32_t group
   // fctiwz, which the original stored (stfiwx) at its frame's +80 and read
   // back: a value (E5 step 6; the frame stays for the draws below).
   const int32_t n =
-      int32_t(uint32_t(Fctiwz(double(schema::CarDrawBlock(block).speed()))));
+      int32_t(uint32_t(Fctiwz(double(BlockFloat(block, 696)))));
   const schema::InteriorDials dials(group);
   const uint32_t model = dials.digits_model();
   // divw by 10 (truncating; INT32_MIN / 10 is defined).
@@ -331,7 +331,7 @@ Left Body(const Calls& calls, uint32_t frame, uint32_t points,
           schema::CarScene scene, uint32_t block, uint32_t pass, uint32_t r24, uint32_t lr) {
   const uint32_t world = block + 16, vp = schema::CameraPass(pass).view_projection_address();
   const uint32_t r6 =
-      (scene.pass_mask() & 0x2) != 0 ? schema::CarDrawBlock(block).cockpit_only() : 0;
+      (scene.pass_mask() & 0x2) != 0 ? BlockWord(block, 12) : 0;
   const auto draw = CarPartDraw(calls, frame, points, vp, world, r6, 0, r24, world);
   if (!draw) {
     const uint64_t regs[5] = {points, vp, world, r6, 0};

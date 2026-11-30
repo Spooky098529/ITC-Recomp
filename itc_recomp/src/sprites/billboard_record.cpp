@@ -29,6 +29,7 @@
 #include "native/buffers.h"
 #include "scenery_lists/scenery_lists.h"
 
+#include <bit>
 #include <initializer_list>
 
 namespace sprites {
@@ -75,6 +76,14 @@ class Writer {
   // A slot's words +0, +4 (and +8 for three).
   uint32_t Slot(uint32_t lr, std::initializer_list<uint32_t> words) {
     const uint32_t slot = Slot(lr);
+    // The slot translated once (the command list's memory is plain).
+    if (uint8_t* p = guest::PlainRange(slot, uint32_t(4 * words.size()))) [[likely]] {
+      for (const uint32_t w : words) {
+        guest::StoreU32At(p, w);
+        p += 4;
+      }
+      return slot;
+    }
     uint32_t at = slot;
     for (const uint32_t w : words) {
       Store(at, w);
@@ -158,12 +167,27 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   // The identity at +96 (its w column's 1.0 stores overwritten by the
   // vector stores, as the original's), the camera pass's view at +224.
   const double one = double(G::one());
-  for (uint32_t at : {108u, 124u, 140u, 156u}) {
-    Stfs(f + at, one);
-  }
-  for (uint32_t row = 0; row < 4; row++) {
-    for (uint32_t col = 0; col < 4; col++) {
-      Store(f + 96 + 16 * row + 4 * col, row == col ? 0x3F800000u : 0u);
+  // The frame's +96 to +224 (the identity, then the 1.0 stores before the
+  // product) translated once: it's the calling thread's stack.
+  uint8_t* const frame96 = guest::PlainRange(f + 96, 128);
+  const uint32_t one_bits = std::bit_cast<uint32_t>(float(one));  // as Stfs
+  if (frame96) [[likely]] {
+    for (uint32_t at : {108u, 124u, 140u, 156u}) {
+      guest::StoreU32At(frame96 + (at - 96), one_bits);
+    }
+    for (uint32_t row = 0; row < 4; row++) {
+      for (uint32_t col = 0; col < 4; col++) {
+        guest::StoreU32At(frame96 + 16 * row + 4 * col, row == col ? 0x3F800000u : 0u);
+      }
+    }
+  } else {
+    for (uint32_t at : {108u, 124u, 140u, 156u}) {
+      Stfs(f + at, one);
+    }
+    for (uint32_t row = 0; row < 4; row++) {
+      for (uint32_t col = 0; col < 4; col++) {
+        Store(f + 96 + 16 * row + 4 * col, row == col ? 0x3F800000u : 0u);
+      }
     }
   }
   const uint32_t view = Pass(set).camera_pass().view_address();
@@ -180,7 +204,11 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
     matrix = uint32_t(w.Call(kAllocateBytes, {list, 64, 0}, 0x8209C574));
   }
   for (uint32_t at : {172u, 188u, 204u, 220u}) {
-    Stfs(f + at, one);
+    if (frame96) [[likely]] {
+      guest::StoreU32At(frame96 + (at - 96), one_bits);
+    } else {
+      Stfs(f + at, one);
+    }
   }
   const uint32_t projection =
       Pass(set).camera_pass().projection_address();  // read again, as the original

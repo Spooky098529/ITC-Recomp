@@ -687,6 +687,16 @@ uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint
 // Returns the last call's r3, its f1 in `f1`. A hand port of the lifted
 // original (2026-11-29).
 uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* f1);
+// CarOverlays::Record (sub_82122958, the overlays' slot 5): when the view in
+// +128's slot has a vehicle and a model, each child's slot 7 (+28, its
+// recording) through its vtable with r4 the camera pass, from the original's
+// 128-byte frame below `sp`, in the original's order, with its return
+// addresses and r31 (the recorder's pairing key); then +788 = +784. r5 to
+// r10 as the original was called with them (passed on; r10 as the sparks'
+// loop leaves it). Returns the last call's r3 (else the view), its f1 in
+// `f1` (in: the caller's). A hand port of the lifted original (2026-11-30).
+uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
+                           const uint64_t (&r5_to_r10)[6], double* f1);
 // OverlayView::BodyMatrixCopy (sub_82126FF0): 1.0 stored in out's rows' w,
 // then out = the body's 64-byte matrix (which covers them again: the copy
 // is the matrix as it is, bits too); returns out.

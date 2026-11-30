@@ -1272,15 +1272,52 @@ uint32_t AdvanceAnimationSet(uint32_t set) {
   return r3;
 }
 
+namespace {
+
+// The bytes from `address` to the end of the plain block holding it (a
+// blob, such as a file's data, the heap or the image) and how many, or
+// nullptr: a set's words read from them without translating each one.
+const uint8_t* TailBytes(uint32_t address, uint32_t* left) {
+  if (memory::IsHandle(address)) {
+    return memory::BlobPointer(address, left);
+  }
+  const uint32_t heap = address - memory::kHeapStart;
+  if (heap < memory::kHeapBytes) {
+    *left = memory::kHeapBytes - heap;
+    return memory::g_heap + heap;
+  }
+  const uint32_t image = address - memory::kImageStart;
+  if (image < memory::kImageBytes) {
+    *left = memory::kImageBytes - image;
+    return memory::g_image + image;
+  }
+  return nullptr;
+}
+
+}  // namespace
+
 uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
   ITC_NATIVE_RUNNING("sub_82146A38 AnimationSet::FindByTexture");
-  const int32_t count = int32_t(schema::AnimationSet(set).count());
+  // Called for every light group drawn: the set (a file's data) translated
+  // once, its words read from there where they lie inside it.
+  uint32_t left = 0;
+  const uint8_t* bytes = TailBytes(set, &left);
+  auto word = [&](uint32_t address) {
+    const uint32_t at = address - set;
+    if (bytes && uint64_t(at) + 4 <= left) {
+      uint32_t v;
+      std::memcpy(&v, bytes + at, 4);
+      return __builtin_bswap32(v);
+    }
+    return Load(address);
+  };
+  const int32_t count = int32_t(word(set));  // AnimationSet::count
   for (int32_t i = 0; i < count; i++) {
-    const uint32_t animation = uint32_t(count + 1) * 4 + set +
-                               schema::AnimationSet(set + 4 * uint32_t(i)).first_offset();
-    const int32_t frames = int32_t(schema::Animation(animation).frame_count());
+    // AnimationSet::first_offset of the set's +4i, Animation::frame_count.
+    const uint32_t animation = uint32_t(count + 1) * 4 + set + word(set + 4 * uint32_t(i) + 4);
+    const int32_t frames = int32_t(word(animation));
     const uint32_t slot = frames > 0 ? uint32_t(frames + 4) * 4 + animation : 0;
-    if (Load(slot + 4) == texture) {
+    if (word(slot + 4) == texture) {
       return uint64_t(i);
     }
   }

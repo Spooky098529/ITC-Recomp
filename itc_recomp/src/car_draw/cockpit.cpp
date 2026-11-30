@@ -53,7 +53,7 @@ Left Window(const Calls& calls, uint32_t frame, uint32_t record, uint32_t block,
   if (model == 0) {
     return Left{false, 0};
   }
-  const double alpha = double(schema::CarDrawBlock(block).window_alpha_02());
+  const double alpha = double(BlockFloat(block, 628));
   material_passes::SetPair1002Alpha(model, part.shape(), alpha, frame);
   Store(part.model() + 440, 1);
   const Left left = Part(calls, frame, record, block, pass, r24, lr);

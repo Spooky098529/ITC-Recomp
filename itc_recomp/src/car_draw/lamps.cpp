@@ -79,6 +79,27 @@ BlockMatrices::BlockMatrices(uint32_t block_) : block(block_) {
   }
 }
 
+// The rest of the block's words: +0 to +7 and +632 to +735 lie in the scene
+// model's padding (guest order), +628 is its windows_alpha (host order).
+static_assert(offsetof(schema::SceneModelData, pad_4276) == kBlockInModel - 12);
+static_assert(sizeof(schema::SceneModelData::pad_4276) == 20);
+static_assert(offsetof(schema::SceneModelData, cockpit_only) == kBlockInModel + 12);
+static_assert(offsetof(schema::SceneModelData, pad_4920) == kBlockInModel + 632);
+static_assert(sizeof(schema::SceneModelData::pad_4920) == 104);
+static_assert(kBlockInModel + 736 == offsetof(schema::SceneModelData, pad_4920) + 104);
+
+uint32_t BlockWord(uint32_t block, uint32_t offset) {
+  if (memory::IsHandle(block)) {
+    if (const auto* model = schema::SceneModel(block - kBlockInModel).direct()) {
+      uint32_t v;
+      std::memcpy(&v, reinterpret_cast<const uint8_t*>(model) + kBlockInModel + offset, 4);
+      const bool host = offset == 8 || offset == 12 || offset == 628;
+      return host ? v : __builtin_bswap32(v);
+    }
+  }
+  return guest::LoadU32(block + offset);
+}
+
 void BlockMatrices::Load(uint32_t address, uint32_t out[16]) const {
   const uint32_t offset = address - block;
   if (bytes && offset >= kGuestOrderStart && offset <= kGuestOrderEnd - 64) {
@@ -151,7 +172,7 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
 
 // The block's flag bits (the low word of its +0 doubleword, ld'd each time).
 uint32_t Bits(uint32_t block) {
-  return schema::CarDrawBlock(block).flags();
+  return BlockWord(block, 4);  // the scene model's bytes, looked up once
 }
 
 // [0x826C5104] = !x (cntlzw and the shift): Model::RecordMaterials' cull
@@ -223,7 +244,7 @@ void Memcpy(const Calls& calls, uint32_t to, uint32_t from, uint32_t bytes,
 // PartModel::SetPair1002Alpha(the record's model, its shape, the block's
 // +636) from `frame`.
 Left CoverAlpha(uint32_t record, uint32_t block, uint32_t frame) {
-  const double f1 = double(schema::CarDrawBlock(block).lights_alpha());
+  const double f1 = double(BlockFloat(block, 636));
   const schema::CarPart part(record);
   const uint32_t shape = part.shape();
   const uint32_t model = part.model();
