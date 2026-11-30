@@ -12,9 +12,114 @@
 
 #pragma once
 
+#include "guest.h"
+
+#include <bit>
 #include <cstdint>
+#include <cstring>
 
 namespace vector_library {
+
+// --- Memory found once (the main thread's hot paths, 2026-11-30) ---
+
+// The host bytes of [address, address + size) in one piece, or nullptr, with
+// `*host_order` saying how they hold the words: guest memory (the heap, the
+// image, the physical memory), a blob (the stacks among them) and a typed
+// host object's bytes no field of its layout covers (its bytes fields: a
+// rigid body's vectors and matrices, a collision object's shape record) in
+// the guest's order; a typed host object's run of lone 4-byte fields (a box
+// shape's center, axes and faces) in the host's. Reading and writing the
+// words there gives what guest::LoadU32 and StoreU32 give word by word at
+// those addresses (a host object's raw access reads a lone 4-byte field as
+// it is and uncovered bytes big-endian, memory::LoadOverlay), with the
+// address translated once instead of per word. nullptr where neither holds
+// (a mix, an overlay, a range across two objects): the caller then goes word
+// by word as before.
+uint8_t* HostObjectBytes(uint32_t address, uint32_t size, bool* host_order);
+inline uint8_t* ObjectBytes(uint32_t address, uint32_t size, bool* host_order) {
+  *host_order = false;
+  if (memory::IsHandle(address)) {
+    if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
+      return p;
+    }
+    return HostObjectBytes(address, size, host_order);
+  }
+  return guest::PlainRange(address, size);
+}
+// A word read from or written to ObjectBytes' bytes.
+inline uint32_t ReadWordAt(const uint8_t* p, bool host_order) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return host_order ? v : __builtin_bswap32(v);
+}
+inline void WriteWordAt(uint8_t* p, uint32_t value, bool host_order) {
+  const uint32_t v = host_order ? value : __builtin_bswap32(value);
+  std::memcpy(p, &v, 4);
+}
+
+// One word, as guest::LoadU32 and StoreU32 give and take it, with a typed
+// host object's word read in place (a lone 4-byte field in the host's order,
+// uncovered bytes in the guest's) instead of through the overlay's raw
+// access; anything else (guest memory, a blob, an overlay) goes the way
+// guest::LoadU32 and StoreU32 go.
+uint32_t LoadHandleWord(uint32_t address);
+void StoreHandleWord(uint32_t address, uint32_t value);
+inline uint32_t LoadWord(uint32_t address) {
+  if (memory::IsHandle(address)) [[unlikely]] {
+    if (const uint8_t* p = memory::BlobBytes(address, 4)) {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      return __builtin_bswap32(v);
+    }
+    return LoadHandleWord(address);
+  }
+  return guest::LoadU32(address);
+}
+inline void StoreWord(uint32_t address, uint32_t value) {
+  if (memory::IsHandle(address)) [[unlikely]] {
+    if (uint8_t* p = memory::BlobBytes(address, 4)) {
+      guest::StoreU32At(p, value);
+      return;
+    }
+    StoreHandleWord(address, value);
+    return;
+  }
+  guest::StoreU32(address, value);
+}
+
+// An object's or a range's words with its memory found once (ObjectBytes):
+// read and written in place with one swap a word, in the caller's order (an
+// output overlapping an input still sees each store, as through guest.h).
+// Where the range isn't in one guest-order piece, word by word through
+// LoadWord and StoreWord (guest.h's words), as before. `size` covers every
+// word read or written through it.
+class GuestWords {
+ public:
+  GuestWords(uint32_t address, uint32_t size)
+      : address_(address), p_(ObjectBytes(address, size, &host_order_)) {}
+  uint32_t U(uint32_t at) const {
+    if (p_) [[likely]] {
+      return ReadWordAt(p_ + at, host_order_);
+    }
+    return LoadWord(address_ + at);
+  }
+  void SetU(uint32_t at, uint32_t value) const {
+    if (p_) [[likely]] {
+      WriteWordAt(p_ + at, value, host_order_);
+      return;
+    }
+    StoreWord(address_ + at, value);
+  }
+  float F(uint32_t at) const { return std::bit_cast<float>(U(at)); }
+  void SetF(uint32_t at, float value) const { SetU(at, std::bit_cast<uint32_t>(value)); }
+  bool plain() const { return p_ != nullptr; }
+  uint32_t address() const { return address_; }
+
+ private:
+  uint32_t address_;
+  bool host_order_;
+  uint8_t* p_;
+};
 
 // sqrtf (sub_82293590): fsqrts, the double's square root rounded to single.
 float Sqrtf(double x);

@@ -66,18 +66,35 @@ bool WithinHeight(uint32_t slice, double y, double tolerance) {
 
 uint32_t TrackMeshSliceContains(uint32_t slice, uint32_t outline, uint32_t point) {
   ITC_NATIVE_RUNNING("sub_820F6A38 TrackMesh::SliceContains");
-  if (!WithinHeight(slice, double(Point(point).y()),
-                    double(G::height_tolerance()))) {
-    return 0;
+  // The slice, its outline's points (the mesh's block, translated once) and
+  // the point read through host pointers; nothing is written here.
+  const plain::Region mesh(slice);
+  const plain::View s(mesh, slice, Slice::kSize);
+  const plain::View pt(point, 12);
+  const double tolerance = double(G::height_tolerance());
+  {
+    // WithinHeight's tests.
+    const double y = double(pt.F(4));
+    const double height = double(s.F(20));
+    if (y > Fadds(height, tolerance)) {
+      return 0;
+    }
+    if (y < Fsubs(height, tolerance)) {
+      return 0;
+    }
   }
-  const int32_t count = Corners(slice);
+  const int32_t count = s.U16(18) == 0xFFFF ? 3 : 4;
+  // Corner `i`'s outline point.
+  auto corner = [&](uint32_t i) {
+    return plain::View(mesh, s.U16(12 + 2 * i) * 8u + outline, 8);
+  };
   double sum_x = Lfs(kZero), sum_z = sum_x;
   for (int32_t i = 0; i < count; i++) {
-    const uint32_t p = Corner(slice, uint32_t(i)) * 8 + outline;
-    sum_x = Fadds(double(OutlinePoint(p).x()), sum_x);
-    sum_z = Fadds(double(OutlinePoint(p).z()), sum_z);
+    const plain::View p = corner(uint32_t(i));
+    sum_x = Fadds(double(p.F(0)), sum_x);
+    sum_z = Fadds(double(p.F(4)), sum_z);
   }
-  const double px = double(Point(point).x()), pz = double(Point(point).z());
+  const double px = double(pt.F(0)), pz = double(pt.F(8));
   const double inverse = Fdivs(Lfs(kOne), double(float(double(int64_t(count)))));
   const double dx = Fabs(Fmsubs(inverse, sum_x, px));
   const double dz = Fabs(Fmsubs(inverse, sum_z, pz));
@@ -90,14 +107,14 @@ uint32_t TrackMeshSliceContains(uint32_t slice, uint32_t outline, uint32_t point
   }
   const double epsilon = double(G::inside_epsilon());
   for (int32_t i = 0; i < count; i++) {
-    const double z = double(Point(point).z());
-    const uint32_t p = Corner(slice, uint32_t(i)) * 8 + outline;
-    const double ax = Fsubs(double(OutlinePoint(p).x()), px);
-    const double az = Fsubs(double(OutlinePoint(p).z()), z);
+    const double z = double(pt.F(8));
+    const plain::View p = corner(uint32_t(i));
+    const double ax = Fsubs(double(p.F(0)), px);
+    const double az = Fsubs(double(p.F(4)), z);
     const uint32_t next = uint32_t((i + 1) % count);
-    const uint32_t q = Corner(slice, next) * 8 + outline;
-    const double bz = Fsubs(double(OutlinePoint(q).z()), z);
-    const double bx = Fsubs(double(OutlinePoint(q).x()), px);
+    const plain::View q = corner(next);
+    const double bz = Fsubs(double(q.F(4)), z);
+    const double bx = Fsubs(double(q.F(0)), px);
     if (Fmsubs(bx, az, Fmuls(bz, ax)) > epsilon) {
       return 0;
     }

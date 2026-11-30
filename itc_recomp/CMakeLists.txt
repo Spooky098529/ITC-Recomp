@@ -121,7 +121,9 @@ set(ITC_SOURCES
     src/ui_movies/texts.cpp
     src/ui_movies/update.cpp
     src/hooks/race_overlays.cpp
+    src/hooks/race_overlay_updates.cpp
     src/race_overlays/race_overlays.cpp
+    src/race_overlays/updates.cpp
     src/hooks/vehicle_accessors.cpp
     src/vehicle_accessors/vehicle_accessors.cpp
     src/vehicle_accessors/vectors.cpp

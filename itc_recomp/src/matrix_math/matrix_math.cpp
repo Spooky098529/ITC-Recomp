@@ -175,16 +175,26 @@ inline void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) 
 
 // Sixteen guest-order bytes as VectorOf gives their four words (word 0 the
 // top lane): all 16 bytes reversed, which also swaps each word's bytes.
-inline simde__m128i ReverseBytes() {
-  return simde_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+// pshufb where there is SSSE3. With SSE2 alone (itc-compat.exe), each 16-bit
+// half's bytes exchanged, then the eight halves reversed: 7 instructions,
+// where simde's stand-in for pshufb compiled to 11 (unpacking to 16 bits and
+// packing back). Moves only: the same bits either way.
+inline simde__m128i ReverseBytes(simde__m128i v) {
+#if defined(__SSSE3__)
+  return simde_mm_shuffle_epi8(
+      v, simde_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15));
+#else
+  v = simde_mm_or_si128(simde_mm_slli_epi16(v, 8), simde_mm_srli_epi16(v, 8));
+  v = simde_mm_shuffle_epi32(v, 0x4E);
+  v = simde_mm_shufflelo_epi16(v, 0x1B);
+  return simde_mm_shufflehi_epi16(v, 0x1B);
+#endif
 }
 inline simde__m128 VectorFromBytes(const uint8_t* p) {
-  return F(simde_mm_shuffle_epi8(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(p)),
-                                 ReverseBytes()));
+  return F(ReverseBytes(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(p))));
 }
 inline void VectorToBytes(uint8_t* p, simde__m128 v) {
-  simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p),
-                        simde_mm_shuffle_epi8(I(v), ReverseBytes()));
+  simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p), ReverseBytes(I(v)));
 }
 
 // The four words read as one range (a host object's looked up once, not
@@ -244,7 +254,7 @@ Words LoadWords(uint32_t address) {
 struct Columns {
   simde__m128 c[4];
 };
-Columns ColumnsOf(const Words& b) {
+inline Columns ColumnsOf(const Words& b) {
   Columns columns;
   for (int j = 0; j < 4; j++) {
     columns.c[j] = VectorOf(b.w[j], b.w[4 + j], b.w[8 + j], b.w[12 + j]);
@@ -310,13 +320,50 @@ inline simde__m128 RowTimes(simde__m128 row, const Columns& b) {
                                    simde_mm_unpacklo_epi32(d1, d0)));
 }
 
+#if defined(ITC_COMPAT_CPU) && !defined(__SSE4_1__)
+// itc-compat.exe (no SSE4.1): dpps is base/simd_compat.h's DotProduct, which
+// sums a row's products with a column in pairs, (p0 + p1) + (p2 + p3), lane i
+// the product of the row's and the column's lane i (lane 0 word 3, the last).
+// RowTimes keeps lane 0 of each, so word j of the result is
+// (r3 b3j + r2 b2j) + (r1 b1j + r0 b0j), each step rounded to a float. Here
+// the same products and sums, lane by lane over b's rows (the row's word k
+// spread over every lane times b's row k): no transpose, no gathering, four
+// multiplies and three adds instead of four emulated dpps. The masks
+// DotProduct applies for 0xFF keep every bit.
+// Bit for bit the same unless a NaN comes in: then which NaN comes out (its
+// sign and payload) depends on each add's and multiply's operand order,
+// which the compiler picks for the original (it takes them as commutative,
+// and picked differently for RowTimes' four dot products). A result with a
+// NaN in it is worked out again the original way: no NaN anywhere in the
+// steps when none comes out (a NaN operand gives a NaN result), and without
+// NaNs the two orders give the same bits (IEEE adds and multiplies commute).
+inline simde__m128 RowTimesRows(simde__m128 row, const Rows& b) {
+  const simde__m128 q0 = simde_mm_mul_ps(F(simde_mm_shuffle_epi32(I(row), 0xFF)), b.r[0]);
+  const simde__m128 q1 = simde_mm_mul_ps(F(simde_mm_shuffle_epi32(I(row), 0xAA)), b.r[1]);
+  const simde__m128 q2 = simde_mm_mul_ps(F(simde_mm_shuffle_epi32(I(row), 0x55)), b.r[2]);
+  const simde__m128 q3 = simde_mm_mul_ps(F(simde_mm_shuffle_epi32(I(row), 0x00)), b.r[3]);
+  const simde__m128 sum = simde_mm_add_ps(simde_mm_add_ps(q3, q2), simde_mm_add_ps(q1, q0));
+  if (simde_mm_movemask_ps(simde_mm_cmpunord_ps(sum, sum)) != 0) [[unlikely]] {
+    return RowTimes(row, ColumnsOfRows(b));
+  }
+  return sum;
+}
+#define ITC_MATRIX_ROWS_PRODUCT 1
+#endif
+
 // a * b as rows (Product's words); flush-to-zero on: the caller's.
 inline Rows ProductRows(const Rows& a, const Rows& b) {
-  const Columns columns = ColumnsOfRows(b);
   Rows out;
+#if defined(ITC_MATRIX_ROWS_PRODUCT)
+  for (int i = 0; i < 4; i++) {
+    out.r[i] = RowTimesRows(a.r[i], b);
+  }
+#else
+  const Columns columns = ColumnsOfRows(b);
   for (int i = 0; i < 4; i++) {
     out.r[i] = RowTimes(a.r[i], columns);
   }
+#endif
   return out;
 }
 
@@ -373,12 +420,24 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
   const double x3 = Fmuls(x2, x);
   // The polynomials: (1, x, x^2, x^3) and its powers dotted with the
   // coefficients at 0x820009C0-0x82000A1F (vector unit, flush-to-zero on).
-  const simde__m128 c9c0 = VectorAt(G::turn_polynomials_address() + 0);
-  const simde__m128 c9d0 = VectorAt(G::turn_polynomials_address() + 16);
-  const simde__m128 c9e0 = VectorAt(G::turn_polynomials_address() + 32);
-  const simde__m128 c9f0 = VectorAt(G::turn_polynomials_address() + 48);
-  const simde__m128 ca00 = VectorAt(G::turn_polynomials_address() + 64);
-  const simde__m128 ca10 = VectorAt(G::turn_polynomials_address() + 80);
+  // The six vectors' 96 bytes found once (the image's), each read as
+  // VectorAt reads it; one by one where they aren't in one piece.
+  simde__m128 coefficients[6];
+  if (const uint8_t* p = RangeBytes(G::turn_polynomials_address(), 96)) [[likely]] {
+    for (uint32_t i = 0; i < 6; i++) {
+      coefficients[i] = VectorFromBytes(p + 16 * i);
+    }
+  } else {
+    for (uint32_t i = 0; i < 6; i++) {
+      coefficients[i] = VectorAt(G::turn_polynomials_address() + 16 * i);
+    }
+  }
+  const simde__m128 c9c0 = coefficients[0];
+  const simde__m128 c9d0 = coefficients[1];
+  const simde__m128 c9e0 = coefficients[2];
+  const simde__m128 c9f0 = coefficients[3];
+  const simde__m128 ca00 = coefficients[4];
+  const simde__m128 ca10 = coefficients[5];
   simde__m128 v0, v3, v4, v9, v10, v11, v12, v13, d112;
   {
     FlushToZero flush;
@@ -717,6 +776,16 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
   // otherwise), the four dot products gathered and stored as one vector:
   // the same reads, dpps and stores, without the words in between.
   const uint8_t* pm = RangeBytes(m, 64);
+#if defined(ITC_MATRIX_ROWS_PRODUCT)
+  // m's rows as they are (RowTimesRows: the same sums as RowTimes').
+  Rows rows;
+  if (pm) [[likely]] {
+    rows = RowsFromBytes(pm);
+  } else {
+    const Words mw = LoadWords(m);
+    rows = RowsFromWords(mw.w);
+  }
+#else
   Columns columns;
   if (pm) [[likely]] {
     columns = ColumnsOfRows(RowsFromBytes(pm));
@@ -724,11 +793,16 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
     const Words mw = LoadWords(m);
     columns = ColumnsOf(mw);
   }
+#endif
   const simde__m128 vector = VectorAt(v & ~0xFu);
   simde__m128 result;
   {
     FlushToZero flush;
+#if defined(ITC_MATRIX_ROWS_PRODUCT)
+    result = RowTimesRows(vector, rows);
+#else
     result = RowTimes(vector, columns);
+#endif
   }
   StoreVector(out & ~0xFu, result);
 }

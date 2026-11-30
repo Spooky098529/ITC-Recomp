@@ -11,11 +11,14 @@
 #include "guest.h"
 
 #include "base/float_mode.h"
+#include "memory/handles.h"
+#include "schema/car_scene_draw.h"
 #include <simde/x86/sse4.1.h>
 
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace car_scene_draw::ops {
 
@@ -47,15 +50,97 @@ inline double Fabs(double a) {
   return std::bit_cast<double>(std::bit_cast<uint64_t>(a) & ~0x8000000000000000ull);
 }
 
+// The host bytes of the 16 bytes at `address` when they lie in plain
+// memory in the guest's order (the heap, the image, the physical memory,
+// a blob: the stack, where most of these vectors are), else nullptr: one
+// translation for the four words Load and Store would each have looked up.
+// A handle's bytes as guest::LoadU32 finds them (memory::HandleBytes).
+inline uint8_t* Plain16(uint32_t address) {
+  if (memory::IsHandle(address)) {
+    return memory::BlobBytes(address, 16);
+  }
+  return guest::PlainRange(address, 16);
+}
+// The point at `address` when it's a whole element of a host array of
+// points (the vectors' storage, Vector16Storage, or CarScenePoint): two
+// 8-byte members, x and y, z and w, in the host's order. Each word by
+// address went through the owner's layout (memory::RawHandleLoad); the
+// guest's words are each member's high, then low, half.
+inline uint8_t* HostPoint(uint32_t address) {
+  if (!memory::IsHandle(address)) {
+    return nullptr;
+  }
+  if (void* d = memory::HandleOwn(address, &schema::kVector16StorageLayout)) {
+    return static_cast<uint8_t*>(d);
+  }
+  return static_cast<uint8_t*>(memory::HandleOwn(address, &schema::kCarScenePointLayout));
+}
+// Four words at `address` (any alignment) from plain memory or a host
+// point, as four Loads give them: false, nothing read, for anything else.
+inline bool TryLoad4(uint32_t address, uint32_t* w) {
+  if (const uint8_t* p = Plain16(address)) [[likely]] {
+    for (int i = 0; i < 4; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      w[i] = __builtin_bswap32(v);
+    }
+    return true;
+  }
+  if (const uint8_t* h = HostPoint(address)) {
+    uint64_t xy, zw;
+    std::memcpy(&xy, h, 8);
+    std::memcpy(&zw, h + 8, 8);
+    w[0] = uint32_t(xy >> 32);
+    w[1] = uint32_t(xy);
+    w[2] = uint32_t(zw >> 32);
+    w[3] = uint32_t(zw);
+    return true;
+  }
+  return false;
+}
+// Four words stored at `address` in plain memory or a host point, as four
+// Stores leave them: false, nothing stored, for anything else.
+inline bool TryStore4(uint32_t address, const uint32_t* w) {
+  if (uint8_t* p = Plain16(address)) [[likely]] {
+    for (int i = 0; i < 4; i++) {
+      guest::StoreU32At(p + 4 * i, w[i]);
+    }
+    return true;
+  }
+  if (uint8_t* h = HostPoint(address)) {
+    const uint64_t xy = uint64_t(w[0]) << 32 | w[1];
+    const uint64_t zw = uint64_t(w[2]) << 32 | w[3];
+    std::memcpy(h, &xy, 8);
+    std::memcpy(h + 8, &zw, 8);
+    return true;
+  }
+  return false;
+}
+// Four words at `address`, as four Loads give them (word by word where
+// TryLoad4 can't).
+inline void Load4(uint32_t address, uint32_t* w) {
+  if (TryLoad4(address, w)) [[likely]] {
+    return;
+  }
+  for (int i = 0; i < 4; i++) {
+    w[i] = Load(address + 4 * i);
+  }
+}
+// Four words stored at `address`, as four Stores leave them.
+inline void Store4(uint32_t address, const uint32_t* w) {
+  if (TryStore4(address, w)) [[likely]] {
+    return;
+  }
+  for (int i = 0; i < 4; i++) {
+    Store(address + 4 * i, w[i]);
+  }
+}
+
 // 16 bytes as two ld and two std, both loads first (ld, ld, std, std).
 inline void Copy16(uint32_t to, uint32_t from) {
   uint32_t w[4];
-  for (int i = 0; i < 4; i++) {
-    w[i] = Load(from + 4 * i);
-  }
-  for (int i = 0; i < 4; i++) {
-    Store(to + 4 * i, w[i]);
-  }
+  Load4(from, w);
+  Store4(to, w);
 }
 // 16 bytes as ld, std, ld, std.
 inline void Copy16Interleaved(uint32_t to, uint32_t from) {
@@ -76,8 +161,9 @@ inline simde__m128 VectorOf(uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3) 
 }
 // lvx128: the aligned 16 bytes holding `address`.
 inline simde__m128 Lvx(uint32_t address) {
-  const uint32_t at = address & ~0xFu;
-  return VectorOf(Load(at), Load(at + 4), Load(at + 8), Load(at + 12));
+  uint32_t w[4];
+  Load4(address & ~0xFu, w);
+  return VectorOf(w[0], w[1], w[2], w[3]);
 }
 inline uint32_t WordOf(simde__m128 v, int i) {
   alignas(16) uint32_t lanes[4];
@@ -86,10 +172,8 @@ inline uint32_t WordOf(simde__m128 v, int i) {
 }
 // stvx: to the aligned 16 bytes holding `address`.
 inline void Stvx(uint32_t address, simde__m128 v) {
-  const uint32_t at = address & ~0xFu;
-  for (int i = 0; i < 4; i++) {
-    Store(at + 4 * i, WordOf(v, i));
-  }
+  const uint32_t w[4] = {WordOf(v, 0), WordOf(v, 1), WordOf(v, 2), WordOf(v, 3)};
+  Store4(address & ~0xFu, w);
 }
 // vpermwi128 as the translation's shuffles (the shuffle's immediate).
 template <int kImmediate>

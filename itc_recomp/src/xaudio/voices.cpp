@@ -1,6 +1,7 @@
 // XAudio's voices as plain C++ (voices.h; docs/functions/xaudio.md).
 
 #include "xaudio/voices.h"
+#include "action_mappers/action_mappers.h"  // owner_fields::Fields
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
@@ -408,16 +409,27 @@ uint32_t SetOutputMatrices(uint32_t voice, uint32_t matrices,
   const schema::XAudioOutputMatrices list(matrices);
   const uint32_t not_playing = ~uint32_t(v.flags()) & 1;
   uint32_t r3 = 0;
-  if (list.count() == 0) {
+  // The list and its entries are a car sound's in a race (its +352 and
+  // +336, in host memory), where each of the views' guest loads went the raw
+  // way: each is translated once where it's read (owner_fields::Fields, the
+  // same bytes), and again after each call (game code).
+  using owner_fields::Fields;
+  const auto count = [&] {
+    return Fields(matrices, schema::XAudioOutputMatrices::kSize).U8(list.count_address());
+  };
+  if (count() == 0) {
     return r3;
   }
   for (uint32_t i = 0; int32_t(r3) >= 0; ) {
-    const schema::XAudioOutputMatrixEntry entry(list.entries() + 8 * i);
-    const uint32_t output = entry.output();
-    const uint32_t matrix = entry.levels();
+    const uint32_t entries =
+        Fields(matrices, schema::XAudioOutputMatrices::kSize).U32(list.entries_address());
+    const schema::XAudioOutputMatrixEntry entry(entries + 8 * i);
+    const Fields e(entry.address, schema::XAudioOutputMatrixEntry::kSize);
+    const uint32_t output = e.U8(entry.output_address());
+    const uint32_t matrix = e.U32(entry.levels_address());
     const uint32_t object = OutputSlot(v, output).matrix().address;
     r3 = call(Method(object, 56), 0x82460B34, Args({object, matrix, not_playing}));
-    if (++i >= list.count()) {
+    if (++i >= count()) {
       break;
     }
   }

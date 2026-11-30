@@ -23,6 +23,7 @@
 
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 
 namespace course_scenery {
@@ -104,6 +105,36 @@ bool Inside(uint32_t corners, double x, double z) {
          !(z < Lfs(corners + 8)) && !(z > Lfs(corners + 40));
 }
 
+// The same reads from host bytes in the guest's order (a range translated
+// once): a word, a float as lfs loads it.
+uint32_t WordAt(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return __builtin_bswap32(v);
+}
+double LfsAt(const uint8_t* p) {
+  return double(std::bit_cast<float>(WordAt(p)));
+}
+bool InsideAt(const uint8_t* corners, double x, double z) {
+  return !(x < LfsAt(corners + 0)) && !(x > LfsAt(corners + 32)) &&
+         !(z < LfsAt(corners + 8)) && !(z > LfsAt(corners + 40));
+}
+// ViewMask over the records' bytes (`records`, the 14 records translated
+// once): the same words, each read again on every call.
+uint32_t ViewMaskAt(const uint8_t* records, uint32_t view) {
+  uint32_t mask = 0;
+  for (uint32_t i = 0; i < 14; i++) {
+    const uint8_t* record = records + schema::SceneryViewMask::kSize * i;
+    if (WordAt(record + 0) != view) {  // view
+      continue;
+    }
+    if (PassAt(WordAt(record + 8)).enabled() != 0) {  // camera_pass
+      mask |= WordAt(record + 12);                    // bits
+    }
+  }
+  return mask;
+}
+
 }  // namespace
 
 uint32_t CollectAreas(uint32_t stack, uint32_t manager, uint32_t view,
@@ -174,6 +205,14 @@ uint32_t CollectModels(uint32_t stack, uint32_t manager, uint32_t view,
   }
   const double zero = double(G::zero());
   const double none = Lfs(kNoDistance);
+  // Per model of every area seen, each frame: the view masks' records, the
+  // viewport and the area's model records translated once each (the image,
+  // the heap or a file's blob) and read again from those bytes wherever the
+  // original reads them (ListAdd's stores between models are seen); any of
+  // them not in plain memory by address, as before.
+  const uint8_t* const masks = guest::PlainRange(G::view_masks_address(),
+                                                 14 * schema::SceneryViewMask::kSize);
+  const uint8_t* const eye = guest::PlainRange(v.eye_x_address(), 12);  // +1600 to +1611
   for (uint32_t i = 0; i < list_a.count(); i++) {
     const Item item(Load(list_a.pointers() + 4 * i));
     const uint32_t area = item.area();
@@ -183,7 +222,38 @@ uint32_t CollectModels(uint32_t stack, uint32_t manager, uint32_t view,
     // (+0 the model's number, +32 its four corners).
     const uint32_t models = FileEntry(entry).count();
     uint32_t record = FileEntry(entry).model_number_address();
+    const uint32_t first_record = record;
+    const uint8_t* bytes =
+        models != 0 && models <= 0x02AAAAAAu ? guest::PlainRange(record, models * 96) : nullptr;
     for (uint32_t k = models; k != 0; k--, record += 96) {
+      if (bytes) [[likely]] {
+        const uint8_t* const at = bytes + (record - first_record);
+        const uint32_t number = WordAt(at);
+        const uint8_t* const corners = at + 32;
+        r3 = copy;
+        const double eye_x = eye ? LfsAt(eye) : double(v.eye_x());
+        const double eye_z = eye ? LfsAt(eye + 8) : double(v.eye_z());
+        double nearest = none;
+        for (uint32_t c = 0; c < 4; c++) {
+          const double distance = CornerDistance(LfsAt(corners + 16 * c),
+                                                 LfsAt(corners + 16 * c + 8), eye_x, eye_z);
+          if (!(distance > nearest)) {
+            nearest = distance;
+          }
+        }
+        if (far_plus < nearest) {
+          continue;
+        }
+        if (InsideAt(corners, eye_x, eye_z)) {
+          nearest = zero;
+        }
+        const uint32_t mask = masks ? ViewMaskAt(masks, view) : ViewMask(view);
+        if (mask == 0) {
+          continue;
+        }
+        r3 = ListAdd(m.list_b_pool_address(), nearest, area, number, mask, manager);
+        continue;
+      }
       const uint32_t number = Load(record);
       const uint32_t corners = record + 32;
       r3 = copy;

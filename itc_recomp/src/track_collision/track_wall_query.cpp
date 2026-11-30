@@ -52,10 +52,11 @@ bool Boxes(uint32_t record) {
 // the 16 bytes at each rounded down to 16. Its w is v.w * up.w - v.w *
 // up.w's, as the original's.
 void CrossVector(uint32_t v, uint32_t up, uint32_t to) {
+  // Each vector (the stack's temporaries, the game's up vector) translated
+  // once.
   auto load = [](uint32_t at) {
-    const uint32_t in = at & ~0xFu;
-    return simde_mm_set_epi32(int(guest::LoadU32(in + 0)), int(guest::LoadU32(in + 4)),
-                              int(guest::LoadU32(in + 8)), int(guest::LoadU32(in + 12)));
+    const plain::View in(at & ~0xFu, 16);
+    return simde_mm_set_epi32(int(in.U32(0)), int(in.U32(4)), int(in.U32(8)), int(in.U32(12)));
   };
   const simde__m128i u = load(up), d = load(v);
   simde__m128 u78 = simde_mm_castsi128_ps(simde_mm_shuffle_epi32(u, 0x78));
@@ -73,26 +74,34 @@ void CrossVector(uint32_t v, uint32_t up, uint32_t to) {
   Fpscr::setcsr(csr);
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), simde_mm_castps_si128(result));
-  const uint32_t out = to & ~0xFu;
-  guest::StoreU32(out + 0, lanes[3]);
-  guest::StoreU32(out + 4, lanes[2]);
-  guest::StoreU32(out + 8, lanes[1]);
-  guest::StoreU32(out + 12, lanes[0]);
+  const plain::View out(to & ~0xFu, 16);
+  out.SetU32(0, lanes[3]);
+  out.SetU32(4, lanes[2]);
+  out.SetU32(8, lanes[1]);
+  out.SetU32(12, lanes[0]);
 }
 
-// The 16 bytes at `a` rounded down to 16, as the vector unit loads them.
+// The 16 bytes at `a` rounded down to 16, as the vector unit loads them:
+// through one translation when plain (the query's frame on the stack, the
+// box's corners), else vl::LoadVector as before (a typed host object's
+// handle among them, noted there).
 vl::Vector At(uint32_t a) {
-  return vl::LoadVector(a & ~0xFu);
+  const uint32_t at = a & ~0xFu;
+  if (const uint8_t* p = plain::Bytes(at, 16)) {
+    return {plain::FloatAt(p + 0), plain::FloatAt(p + 4), plain::FloatAt(p + 8),
+            plain::FloatAt(p + 12)};
+  }
+  return vl::LoadVector(at);
 }
 
 // vmsum3fp128 of `a` and `b`, flush-to-zero on, stored to all four words at
-// `to` (rounded down). Returns it.
+// `to` (rounded down; one translation). Returns it.
 double DotTo(const vl::Vector& a, const vl::Vector& b, uint32_t to) {
   const float dot = vl::Dot(a, b);
   const uint32_t bits = std::bit_cast<uint32_t>(dot);
-  const uint32_t out = to & ~0xFu;
+  const plain::View out(to & ~0xFu, 16);
   for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(out + i, bits);
+    out.SetU32(i, bits);
   }
   return double(dot);
 }
@@ -135,7 +144,8 @@ const std::array<uint8_t, kBoxWords>& BoxWordKinds() {
 // words come out as guest::LoadU32 would give them.
 class BoxReader {
  public:
-  explicit BoxReader(uint32_t box) : box_(box), host_(schema::BoxShape(box).direct()) {}
+  explicit BoxReader(uint32_t box)
+      : box_(box), host_(schema::BoxShape(box).direct()), kinds_(BoxWordKinds().data()) {}
 
   // The word at `address`.
   uint32_t Word(uint32_t address) const {
@@ -157,7 +167,7 @@ class BoxReader {
               std::bit_cast<float>(HostWord(offset + 8)),
               std::bit_cast<float>(HostWord(offset + 12))};
     }
-    return vl::LoadVector(at);
+    return At(at);
   }
 
  private:
@@ -167,7 +177,7 @@ class BoxReader {
   }
   uint32_t HostWord(uint32_t offset) const {
     const uint8_t* object = reinterpret_cast<const uint8_t*>(host_);
-    switch (BoxWordKinds()[offset / 4]) {
+    switch (kinds_[offset / 4]) {
       case 1: {
         uint32_t v;
         std::memcpy(&v, object + offset, 4);
@@ -185,12 +195,15 @@ class BoxReader {
 
   uint32_t box_;
   const BoxData* host_;
+  const uint8_t* kinds_;  // BoxWordKinds(), looked up once
 };
 
-// The two ld/std pairs copying 16 bytes.
+// The two ld/std pairs copying 16 bytes (each word loaded, then stored, in
+// turn, through one translation of each side).
 void Copy16(uint32_t from, uint32_t to) {
+  const plain::View source(from, 16), dest(to, 16);
   for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(to + i, guest::LoadU32(from + i));
+    dest.SetU32(i, source.U32(i));
   }
 }
 
@@ -748,9 +761,9 @@ bool WallQueryEdgesAcrossWall(uint32_t query, uint32_t frame, uint32_t* hit) {
           Copy16(f + 128, f + 144);
         } else {
           // Both: the deeper.
-          const vl::Vector to_a = vl::LoadVector((f + 96) & ~0xFu);
+          const vl::Vector to_a = At(f + 96);
           Stfs(f + 100, Fsubs(Lfs(end_b + 4), by));
-          const float dot_a = vl::Dot(to_a, vl::LoadVector((f + 80) & ~0xFu));
+          const float dot_a = vl::Dot(to_a, At(f + 80));
           Stfs(f + 96, Fsubs(Lfs(end_b + 0), Lfs(f + 112)));
           Stfs(f + 104, Fsubs(Lfs(end_b + 8), Lfs(f + 120)));
           Stfs(f + 108, one);
@@ -805,12 +818,15 @@ bool WallQueryTestCell(uint32_t query, uint32_t mesh, uint32_t cell,
   const int32_t slice = int16_t(guest::LoadU16(f + 294));
   const uint32_t section =
       guest::LoadU32(uint32_t(int32_t(int16_t(section_number))) * 4 + table);
-  const schema::TrackMeshSection sec(section);
-  const schema::TrackMeshSlice slice_at(uint32_t(slice) * 28 + sec.slices() + section);
-  const uint32_t vertices = sec.vertices() + section;
-  const uint32_t first = slice_at.first_wall();
-  uint32_t walls = slice_at.wall_count();
-  uint32_t wall = (first << 3) + sec.walls() + section;
+  // The mesh's block (the section, its slice, walls and vertices) translated
+  // once.
+  const plain::Region block(section);
+  const plain::View sec(block, section, schema::TrackMeshSection::kSize);
+  const plain::View slice_at(block, uint32_t(slice) * 28 + sec.U32(72) + section, 8);
+  const uint32_t vertices = sec.U32(64) + section;
+  const uint32_t first = slice_at.U16(6);
+  uint32_t walls = slice_at.U16(4);
+  uint32_t wall = (first << 3) + sec.U32(80) + section;
   if (walls == 0) {
     return true;
   }
@@ -819,28 +835,33 @@ bool WallQueryTestCell(uint32_t query, uint32_t mesh, uint32_t cell,
   const double one = Lfs(kOne);
   const double zero = Lfs(kZero);
   for (; walls != 0; walls--, wall += 8) {
-    const schema::TrackMeshWall w(wall);
+    const plain::View w(block, wall, 6);
     const uint32_t tested = wq.walls_tested();
     const uint32_t listed = tested > kWallLimit ? kWallLimit : tested;
-    const uint32_t a = w.vertex_0(), b = w.vertex_1();
+    const uint32_t a = w.U16(0), b = w.U16(2);
     guest::StoreU16(f + 86, uint16_t(a));
     guest::StoreU16(f + 88, uint16_t(b));
     // A wall with a kind the race skips.
-    if (w.kind() != 0) {
+    if (w.U16(4) != 0) {
       const uint32_t shape = wq.record().template_shape();
       guest::StoreU16(f + 80, uint16_t(va::ObjectHalf114(shape)));
       guest::StoreU16(f + 82, uint16_t(va::ObjectHalf112(shape)));
-      if (WallQueryIgnoresWall(w.kind_address(), f + 82, f + 80, f - 96) != 0) {
+      if (WallQueryIgnoresWall(wall + 4, f + 82, f + 80, f - 96) != 0) {
         continue;
       }
     }
-    // One already tested (another cell's), else listed.
+    // One already tested (another cell's), else listed: the list (the
+    // query's, on the stack) translated once; nothing written while it's
+    // searched.
     bool seen = false;
-    for (uint32_t i = 0; i < listed && int32_t(listed) > 0; i++) {
-      const schema::TrackTestedWall entry(wq.walls_address() + 6 * i);
-      if (entry.section() == section_number && entry.vertex_0() == a && entry.vertex_1() == b) {
-        seen = true;
-        break;
+    {
+      const plain::View list(wq.walls_address(), 6 * listed);
+      for (uint32_t i = 0; i < listed && int32_t(listed) > 0; i++) {
+        if (list.U16(6 * i) == section_number && list.U16(6 * i + 2) == a &&
+            list.U16(6 * i + 4) == b) {
+          seen = true;
+          break;
+        }
       }
     }
     if (seen) {
@@ -853,12 +874,19 @@ bool WallQueryTestCell(uint32_t query, uint32_t mesh, uint32_t cell,
       entry.set_vertex_1(guest::LoadU16(f + 88));
       wq.set_walls_tested(wq.walls_tested() + 1);
     }
-    // The wall: its ends, direction, normal and spans.
-    for (uint32_t i = 0; i < 12; i += 4) {
-      Stfs(wq.wall_a_x_address() + i, Lfs(w.vertex_0() * 12 + vertices + i));
-    }
-    for (uint32_t i = 0; i < 12; i += 4) {
-      Stfs(wq.wall_b_x_address() + i, Lfs(w.vertex_1() * 12 + vertices + i));
+    // The wall: its ends, direction, normal and spans (each end's lfs and
+    // stfs in turn, the wall's vertex read again for each as the original
+    // does).
+    {
+      const plain::View ends(wq.wall_a_x_address(), 28);
+      for (uint32_t i = 0; i < 12; i += 4) {
+        const plain::View from(block, w.U16(0) * 12 + vertices, 12);
+        ends.SetF(i, float(double(from.F(i))));
+      }
+      for (uint32_t i = 0; i < 12; i += 4) {
+        const plain::View from(block, w.U16(2) * 12 + vertices, 12);
+        ends.SetF(16 + i, float(double(from.F(i))));
+      }
     }
     if (double(vl::Vec3Direction(wq.direction_x_address(), wq.wall_a_x_address(),
                                  wq.wall_b_x_address())) == zero) {

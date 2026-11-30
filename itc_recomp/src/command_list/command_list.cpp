@@ -35,6 +35,27 @@ void BeginTick(uint32_t list) {
 }
 
 OpenResult OpenChunk(uint32_t list) {
+  // The list's words through one translation (a chunk per recorder, many a
+  // frame), each read and stored as the views do, in the same order.
+  if (uint8_t* p = guest::PlainRange(list, schema::CommandList::kSize)) [[likely]] {
+    if (p[52] != 0) {  // chunk_open
+      return OpenResult::kAlreadyOpen;
+    }
+    const uint32_t open = G::open_chunks();
+    if (open != 0) {
+      return OpenResult::kNested;
+    }
+    uint32_t v;
+    std::memcpy(&v, p + 32, 4);  // next_chunk
+    const uint32_t start = __builtin_bswap32(v);
+    guest::StoreU32At(p + 36, start);  // chunk_start
+    guest::StoreU32At(p + 44, start);  // write
+    guest::StoreU32At(p + 48, start);  // open_start
+    guest::StoreU32At(p + 40, start);  // chunk_end
+    p[52] = 1;                         // chunk_open
+    G::set_open_chunks(open + 1);
+    return OpenResult::kOpened;
+  }
   const schema::CommandList l(list);
   if (l.chunk_open() != 0) {
     return OpenResult::kAlreadyOpen;
@@ -54,6 +75,19 @@ OpenResult OpenChunk(uint32_t list) {
 }
 
 void CloseChunk(uint32_t list) {
+  if (uint8_t* p = guest::PlainRange(list, schema::CommandList::kSize)) [[likely]] {
+    if (p[52] == 0) {  // chunk_open
+      return;
+    }
+    uint32_t v;
+    std::memcpy(&v, p + 44, 4);  // write
+    const uint32_t end = __builtin_bswap32(v);
+    p[52] = 0;                       // chunk_open
+    guest::StoreU32At(p + 32, end);  // next_chunk
+    guest::StoreU32At(p + 40, end);  // chunk_end
+    G::set_open_chunks(G::open_chunks() - 1);
+    return;
+  }
   const schema::CommandList l(list);
   if (l.chunk_open() == 0) {
     return;

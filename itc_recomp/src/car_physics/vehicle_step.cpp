@@ -430,10 +430,12 @@ double VehicleEngineTorque(uint32_t vehicle, double x, uint32_t frame) {
 
 double TireMagicFormula(uint32_t coefficients, double x) {
   ITC_NATIVE_RUNNING("sub_820B09C8 Tire::MagicFormula");
-  const uint32_t c = coefficients;
-  double a = c_runtime::Atan(Fmuls(Lfs(c + 0), x));
-  const double e = Lfs(c + 12);
-  const double b = Lfs(c + 0);
+  // The four coefficients found once (the image's data), each read where
+  // the original reads it.
+  const vl::GuestWords c(coefficients, 16);
+  double a = c_runtime::Atan(Fmuls(double(c.F(0)), x));
+  const double e = double(c.F(12));
+  const double b = double(c.F(0));
   const double atan_bx = double(float(a));
   const double one_less_e = Fsubs(Lfs(kOne), e);
   const double e_over_b = Fdivs(e, b);
@@ -441,8 +443,8 @@ double TireMagicFormula(uint32_t coefficients, double x) {
   const double inner = Fmadds(e_over_b, atan_bx, term);
   a = c_runtime::Atan(Fmuls(inner, b));
   const double atan_inner = double(float(a));
-  const double s = c_runtime::Sin(Fmuls(Lfs(c + 4), atan_inner));
-  return Fmuls(Lfs(c + 8), double(float(s)));
+  const double s = c_runtime::Sin(Fmuls(double(c.F(4)), atan_inner));
+  return Fmuls(double(c.F(8)), double(float(s)));
 }
 
 void VehicleSetGearValues(uint32_t vehicle) {

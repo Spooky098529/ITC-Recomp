@@ -11,6 +11,7 @@
 #include "base/fmadds.h"
 
 #include "guest.h"
+#include "vehicle_accessors/vectors.h"
 
 #include <bit>
 #include <cmath>
@@ -22,15 +23,19 @@ constexpr uint32_t kOne = 0x82000A30;         // the game's float 1.0
 constexpr uint32_t kZero = 0x82000A34;        // the game's float 0.0
 constexpr uint32_t kZeroVector = 0x82953790;  // the game's zero vector
 
+// Through vector_library::LoadWord and StoreWord: guest::LoadU32's and
+// StoreU32's words, with a typed host object's word (a rigid body's, a
+// collision object's) read in place instead of through its overlay's raw
+// access.
 inline double Lfs(uint32_t address) {
-  return double(guest::LoadFloat(address));
+  return double(std::bit_cast<float>(vector_library::LoadWord(address)));
 }
 inline void Stfs(uint32_t address, double value) {
-  guest::StoreFloat(address, float(value));
+  vector_library::StoreWord(address, std::bit_cast<uint32_t>(float(value)));
 }
 // An lfs then stfs of one word: its bits.
 inline void CopyWord(uint32_t from, uint32_t to) {
-  guest::StoreU32(to, guest::LoadU32(from));
+  vector_library::StoreWord(to, vector_library::LoadWord(from));
 }
 inline double Fmuls(double a, double b) {
   return double(float(a * b));

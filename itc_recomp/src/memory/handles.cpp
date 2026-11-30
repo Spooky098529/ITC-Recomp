@@ -21,17 +21,9 @@ namespace {
 
 constexpr uint32_t kGranules = (kHandlesEnd - kHandlesStart) / kHandleGranule;
 
-// A granule's entry: the object whose handle span covers it.
-struct Entry {
-  void* object = nullptr;
-  uint32_t start = 0;  // the object's handle
-  uint32_t size = 0;
-  const char* type = nullptr;
-  const Layout* layout = nullptr;
-  uint32_t element = 0;  // an array's element size; 0 for one object
-};
-
-Entry* g_entries = nullptr;            // kGranules, allocated once
+using Entry = HandleEntry;
+// handles.h's table (read inline there), by its old name here.
+HandleEntry*& g_entries = g_handle_entries;
 const Layout kBlobLayout = {nullptr, 0};
 std::mutex g_mutex;
 uint32_t g_next = 0;                   // the first granule never handed out
@@ -203,19 +195,6 @@ bool FreeHandle(uint32_t handle) {
   return true;
 }
 
-bool DescribeHandle(uint32_t value, HandleInfo* info) {
-  if (!IsHandle(value) || !g_entries) {
-    return false;
-  }
-  const Entry& e = g_entries[Granule(value)];
-  if (!e.object || value - e.start >= std::max<uint32_t>(e.size, 1)) {
-    return false;
-  }
-  *info = {e.object, value - e.start, e.size, e.type, e.layout,
-           e.element ? e.element : std::max<uint32_t>(e.size, 1)};
-  return true;
-}
-
 bool IsBlobLayout(const Layout* layout) { return layout == &kBlobLayout; }
 
 uint32_t NewBlob(uint32_t size, const char* type) {
@@ -240,21 +219,6 @@ uint8_t* BlobPointer(uint32_t value, uint32_t* left) {
   }
   if (left) {
     *left = e.size - offset;
-  }
-  return static_cast<uint8_t*>(e.object) + offset;
-}
-
-void* HandleOwn(uint32_t value, const Layout* layout) {
-  if (!IsHandle(value) || !g_entries) {
-    return nullptr;
-  }
-  const Entry& e = g_entries[Granule(value)];
-  const uint32_t offset = value - e.start;
-  if (!e.object || e.layout != layout || offset >= std::max<uint32_t>(e.size, 1)) {
-    return nullptr;
-  }
-  if (offset % (e.element ? e.element : std::max<uint32_t>(e.size, 1)) != 0) {
-    return nullptr;
   }
   return static_cast<uint8_t*>(e.object) + offset;
 }

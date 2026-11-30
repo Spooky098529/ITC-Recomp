@@ -90,6 +90,62 @@ simde__m128 Normalize(simde__m128 v, simde__m128 length_squared, simde__m128 hal
   return simde_mm_or_ps(simde_mm_andnot_ps(zero, normalized), simde_mm_and_ps(zero, length_squared));
 }
 
+// The look direction's x, y and z (lanes 3, 2 and 1 of a guest vector),
+// each in every lane.
+struct LookLanes {
+  simde__m128 x, y, z;
+  explicit LookLanes(simde__m128 v)
+      : x(simde_mm_shuffle_ps(v, v, 0xFF)),
+        y(simde_mm_shuffle_ps(v, v, 0xAA)),
+        z(simde_mm_shuffle_ps(v, v, 0x55)) {}
+};
+
+// dpps with mask 0xEF's sum, lane by lane, of products given by component:
+// the w product masked to +0.0, then (+0.0 + z) + (y + x), the pairs and
+// their operands in the instruction's order (and the compat build's
+// stand-in's, base/simd_compat.h).
+simde__m128 Dot3(simde__m128 x, simde__m128 y, simde__m128 z) {
+  return simde_mm_add_ps(simde_mm_add_ps(simde_mm_setzero_ps(), z), simde_mm_add_ps(y, x));
+}
+
+// Four lights' culling values at once, lane i the i-th light's offset from
+// the eye (dx, dy, dz): each lane the same operations, operands and order
+// as one light's vector steps (the offset's length squared; the flattened
+// direction to the light, Normalize, and its dot with the look direction),
+// whose results are the same in all of their lanes; one square root and
+// one division for four lights instead of one each. The same bits as the
+// light-by-light steps (checked on 16 million random cases, denormals,
+// infinities and zeros included, in the SSE4.1 and the SSE2-only builds),
+// but a NaN's sign, which may differ as the compiler orders a NaN
+// operation's operands (the results are only compared, where a NaN's sign
+// doesn't count). Run flushing.
+void CullFour(const LookLanes& look, simde__m128 dx, simde__m128 dy, simde__m128 dz,
+              simde__m128 zero, simde__m128 half, float* distance_squared, float* facing) {
+  const simde__m128 sign = simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)));
+  simde_mm_storeu_ps(distance_squared,
+                     Dot3(simde_mm_mul_ps(dx, dx), simde_mm_mul_ps(dy, dy), simde_mm_mul_ps(dz, dz)));
+  const simde__m128 tx = simde_mm_xor_ps(dx, sign);  // -dx
+  const simde__m128 tz = simde_mm_xor_ps(dz, sign);  // -dz
+  const simde__m128 length_squared =
+      Dot3(simde_mm_mul_ps(tx, tx), simde_mm_mul_ps(zero, zero), simde_mm_mul_ps(tz, tz));
+  // Normalize's steps.
+  const simde__m128 is_zero = simde_mm_cmpeq_ps(length_squared, simde_mm_setzero_ps());
+  const simde__m128 estimate =
+      simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(length_squared));
+  const simde__m128 half_length = simde_mm_mul_ps(length_squared, half);
+  const simde__m128 squared = simde_mm_mul_ps(estimate, estimate);
+  const simde__m128 step =
+      simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(half_length, squared), half), sign);
+  const simde__m128 inverse = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
+  auto unit = [&](simde__m128 component) {
+    return simde_mm_or_ps(simde_mm_andnot_ps(is_zero, simde_mm_mul_ps(component, inverse)),
+                          simde_mm_and_ps(is_zero, length_squared));
+  };
+  simde_mm_storeu_ps(facing,
+                     Dot3(simde_mm_mul_ps(look.x, unit(tx)), simde_mm_mul_ps(look.y, unit(zero)),
+                          simde_mm_mul_ps(look.z, unit(tz))));
+}
+
 void StoreU32(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
@@ -258,16 +314,32 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
         look_unit = Normalize(look, look_squared, half);
         have_look = true;
       }
+      // The sized lights four at a time (the last group's spare lanes
+      // repeat its last light; their results are dropped, and the flags
+      // they raise go with the mode put back below).
+      const LookLanes look_lanes(look_unit);
+      const simde__m128 zero_lanes = simde_mm_set1_ps(k.zero);
+      uint32_t sized_index[kChunk];
+      uint32_t sized_count = 0;
       for (uint32_t j = 0; j < n; j++) {
-        if (!sized[j]) {
-          continue;
+        if (sized[j]) {
+          sized_index[sized_count++] = j;
         }
-        const simde__m128 offset = Vector(dx[j], dy[j], dz[j], k.one);
-        const simde__m128 to_light = Vector(-dx[j], k.zero, -dz[j], k.offset_w);
-        distance_squared[j] = Word0(simde_mm_dp_ps(offset, offset, 0xEF));
-        const simde__m128 to_light_squared = simde_mm_dp_ps(to_light, to_light, 0xEF);
-        const simde__m128 to_light_unit = Normalize(to_light, to_light_squared, half);
-        facing[j] = Word0(simde_mm_dp_ps(look_unit, to_light_unit, 0xEF));
+      }
+      for (uint32_t i = 0; i < sized_count; i += 4) {
+        uint32_t l[4];
+        for (uint32_t q = 0; q < 4; q++) {
+          l[q] = sized_index[i + q < sized_count ? i + q : sized_count - 1];
+        }
+        float four_distance[4], four_facing[4];
+        CullFour(look_lanes, simde_mm_setr_ps(dx[l[0]], dx[l[1]], dx[l[2]], dx[l[3]]),
+                 simde_mm_setr_ps(dy[l[0]], dy[l[1]], dy[l[2]], dy[l[3]]),
+                 simde_mm_setr_ps(dz[l[0]], dz[l[1]], dz[l[2]], dz[l[3]]), zero_lanes, half,
+                 four_distance, four_facing);
+        for (uint32_t q = 0; q < 4 && i + q < sized_count; q++) {
+          distance_squared[l[q]] = four_distance[q];
+          facing[l[q]] = four_facing[q];
+        }
       }
       Fpscr::setcsr(csr);
     }
@@ -327,9 +399,12 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
 uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
                                 const SlotAllocator& slots) {
   using Fpscr = ::base::FloatMode;
-  const Material m(material);
-  const int32_t alpha_mode = int32_t(m.alpha_mode());
-  uint32_t total = m.light_count();
+  // The material (on the caller's stack) translated once for the two words
+  // read here, and again for the two read after the slots (whose
+  // allocation may run the game's).
+  const Words head{guest::PlainRange(material, Material::kSize), material};
+  const int32_t alpha_mode = int32_t(head.U32(0));  // BillboardMaterial's alpha_mode
+  uint32_t total = head.U32(32);                    // light_count
   uint32_t type = 2;
   switch (alpha_mode) {
     case 2: case 4: case 8: case 16: case 32: case 64:
@@ -359,7 +434,8 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   // vertices go to the ring in the image), so the light count, the lights'
   // address and the pass are read once, and the lights and the pass
   // translated once rather than field by field.
-  const uint32_t light_count = m.light_count();
+  const Words m{guest::PlainRange(material, Material::kSize), material};
+  const uint32_t light_count = m.U32(32);  // light_count
   if (light_count != 0) {
     const float one = G::one();
     const float zero = G::zero();
@@ -370,7 +446,7 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
     const simde__m128 half = simde_mm_set1_ps(0.5f);
     const uint32_t csr = Fpscr::getcsr();
     const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
-    const uint32_t lights = m.lights().address;
+    const uint32_t lights = m.U32(36);  // lights
     const uint8_t* light_bytes =
         light_count <= UINT32_MAX / kLightBytes
             ? guest::PlainRange(lights, light_count * kLightBytes)

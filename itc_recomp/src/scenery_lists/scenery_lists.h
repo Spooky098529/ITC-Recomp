@@ -236,6 +236,12 @@ struct DrawCalls {
   void* user = nullptr;
 };
 
+// The game's empty function (sub_82106540: blr), the scenery models' per-draw
+// hook (their vtable's slot 1): `call` runs no game code for it (the
+// registers left as the call would leave them, hooks/scenery_lists.cpp), so
+// the recorders needn't store their cursor back around it.
+constexpr uint32_t kEmptyFunction = 0x82106540;
+
 // SceneryModel::RecordShape's frame (its caller's r1 less this).
 constexpr uint32_t kRecordShapeFrame = 304;
 

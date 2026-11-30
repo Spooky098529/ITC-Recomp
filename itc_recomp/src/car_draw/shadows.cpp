@@ -17,6 +17,8 @@
 #include "schema/second_set.h"
 
 #include <array>
+#include <cstddef>
+#include <cstring>
 
 namespace car_draw {
 
@@ -265,9 +267,23 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
       {468, 0x40, &Scene::pass_light1_shadow_key, 272, 576, 0x820E6D98, 0x820E6DB8},
       {472, 0x80, &Scene::pass_light2_shadow_key, 208, 640, 0x820E6E18, 0x820E6E38},
   };
+  // Part model `m` (the traffic's +9768 + 4m): a member of the host object
+  // when `traffic` is its own handle, read there in the host's order (by
+  // address it went through the handle's table and layout every time,
+  // several times a shape); read again at each use, as the original does.
+  const schema::SceneTraffic traffic_view(traffic);
+  auto part_model = [&](uint32_t m) -> uint32_t {
+    if (const auto* d = traffic_view.direct()) [[likely]] {
+      uint32_t v;
+      std::memcpy(&v, reinterpret_cast<const uint8_t*>(d) + 9768 + 4 * m, 4);
+      return v;
+    }
+    return Load(traffic_view.part_models_address() + 4 * m);
+  };
+  static_assert(offsetof(schema::SceneTrafficData, part_model_0) == 9768 &&
+                offsetof(schema::SceneTrafficData, part_model_5) == 9768 + 20);
   for (uint32_t m = 0; m < 6; m++) {
-    const uint32_t models = schema::SceneTraffic(traffic).part_models_address() + 4 * m;
-    const int32_t shapes = int32_t(schema::Model(Load(models)).shape_count());
+    const int32_t shapes = int32_t(schema::Model(part_model(m)).shape_count());
     for (int32_t s = 0; s < shapes; s++) {
       const uint32_t shape = uint32_t(s);
       // The camera pass at d +4 (bit 0x4 of d +60): its view-projection at
@@ -276,9 +292,9 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
         const uint32_t camera = EnabledPass(d.pass_shadow_camera_a());
         left = Memcpy(calls, frame + 400, schema::CameraPass(camera).view_projection_address(), 64, frame, 0x820E6BB8);
         keys(&Scene::pass_shadow_key_a);
-        left = ShapeDepth(calls, frame, Load(models), frame + 400, world, shape, 0,
+        left = ShapeDepth(calls, frame, part_model(m), frame + 400, world, shape, 0,
                           0x820E6BF0);
-        left = ShapeDepth(calls, frame, Load(models), frame + 400, world, shape, 1,
+        left = ShapeDepth(calls, frame, part_model(m), frame + 400, world, shape, 1,
                           0x820E6C10);
         restore();
       }
@@ -291,7 +307,7 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
       // Bit 0x10, key d +36: the block's world.
       if ((d.pass_mask() & 0x10) != 0) {
         keys(&Scene::pass_shadow_key_b);
-        left = ShapeDepth(calls, frame, Load(models), frame + 336, world, shape, 0,
+        left = ShapeDepth(calls, frame, part_model(m), frame + 336, world, shape, 0,
                           0x820E6CB8);
         restore();
       }
@@ -310,7 +326,7 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
         matrix_math::Multiply(product, world, frame + light.shadow);
         interpolation::BlendState_OnMultiply(product, world, frame + light.shadow,
                                              light.multiply);
-        left = ShapeDepth(calls, frame, Load(models), frame + 336, product, shape, 0,
+        left = ShapeDepth(calls, frame, part_model(m), frame + 336, product, shape, 0,
                           light.draw);
         restore();
       }

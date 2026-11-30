@@ -155,6 +155,7 @@ void OverlayWindow(const Layout& layout, uint32_t offset, uint32_t width, uint32
 // (SceneModel's matrix, read float by float).
 constexpr uint8_t kInside = 0x80, kMixed = 0xFF;
 struct ExactTable {
+  const Layout* layout = nullptr;  // whose table it is (TableFor's slots)
   std::vector<uint8_t> classes;
   // A byte's class (0 past the last field).
   uint8_t At(uint32_t offset) const {
@@ -177,6 +178,7 @@ const ExactTable& BuildExactTable(const Layout& layout) {
   std::unique_ptr<ExactTable>& table = tables[&layout];
   if (!table) {
     table = std::make_unique<ExactTable>();
+    table->layout = &layout;
     uint32_t end = 0;
     for (uint32_t i = 0; i < layout.count; i++) {
       end = std::max(end, layout.fields[i].offset + layout.fields[i].width);
@@ -203,17 +205,20 @@ const ExactTable& BuildExactTable(const Layout& layout) {
   return *table;
 }
 const ExactTable& TableFor(const Layout& layout) {
-  // A few layouts a thread, remembered without the lock.
-  struct Cached {
-    const Layout* layout = nullptr;
-    const ExactTable* table = nullptr;
-  };
-  thread_local Cached cache[16];
-  Cached& c = cache[(reinterpret_cast<uintptr_t>(&layout) >> 4) & 15];
-  if (c.layout != &layout) {
-    c = {&layout, &BuildExactTable(layout)};
+  // A few hundred layouts, remembered without the lock in a table shared by
+  // the threads (by the layout's address; a slot keeps its last layout's
+  // table, which names its layout). A thread_local cache cost several
+  // dependent loads a call on Windows (itc-compat.exe, 2026-11-30).
+  constexpr uint32_t kSlots = 4096;
+  static std::atomic<const ExactTable*> slots[kSlots];
+  const uintptr_t key = reinterpret_cast<uintptr_t>(&layout);
+  std::atomic<const ExactTable*>& slot = slots[(key >> 3 ^ key >> 15) & (kSlots - 1)];
+  const ExactTable* t = slot.load(std::memory_order_acquire);
+  if (!t || t->layout != &layout) [[unlikely]] {
+    t = &BuildExactTable(layout);
+    slot.store(t, std::memory_order_release);
   }
-  return *c.table;
+  return *t;
 }
 bool ExactField(const Layout& layout, uint32_t offset, uint32_t width) {
   return TableFor(layout).At(offset) == width;
@@ -422,7 +427,9 @@ uint8_t* RawObject(uint32_t address, uint32_t width, HandleInfo* info, bool note
       CountRaw(*info, width, store, caller);
     }
   }
-  const uint32_t inside = info->offset % info->element;
+  // Inside the first element (one object's, nearly every access) without
+  // the division.
+  const uint32_t inside = info->offset < info->element ? info->offset : info->offset % info->element;
   uint8_t* element = static_cast<uint8_t*>(info->object) + (info->offset - inside);
   info->offset = inside;
   return element;
@@ -508,7 +515,9 @@ uint8_t* RangeObject(uint32_t address, uint32_t size, HandleInfo* info, bool sto
   if (!DescribeHandle(address, info) || uint64_t(info->offset) + size > info->size) {
     return nullptr;
   }
-  const uint32_t inside = info->offset % info->element;
+  // Inside the first element (one object's, nearly every access) without
+  // the division.
+  const uint32_t inside = info->offset < info->element ? info->offset : info->offset % info->element;
   if (inside + size > info->element) {
     return nullptr;  // across two array elements: word by word
   }

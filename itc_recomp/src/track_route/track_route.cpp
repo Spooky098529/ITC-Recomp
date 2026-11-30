@@ -4,6 +4,7 @@
 
 #include "car_physics/float_ops.h"
 #include "strings_and_font/steps.h"
+#include "track_collision/track_collision.h"
 #include "vehicle_accessors/vectors.h"
 
 #include "base/log.h"
@@ -17,6 +18,7 @@ namespace track_route {
 
 using namespace car_physics::ops;
 namespace steps = strings_and_font::steps;
+namespace plain = track_collision::plain;
 
 namespace {
 
@@ -1302,27 +1304,48 @@ uint32_t OnSlice(uint32_t route, uint32_t point, uint32_t position, uint32_t sco
 
 // --- The linear index ---
 
+namespace {
+
+// The route file's section counts for ToIndex and FromIndex: the file's
+// blob translated once, each section's table entry and slice count read
+// through it (guest.h's loads where outside it), as SectionIn and Sec read
+// them.
+struct Sections {
+  plain::Region block;
+  uint32_t file;
+  explicit Sections(uint32_t f) : block(f), file(f) {}
+  uint32_t Count() const { return plain::View(block, file, 4).U32(0); }
+  uint32_t Table() const { return plain::View(block, file + 12, 4).U32(0); }
+  // Section `number`'s slice count (its halfword +0), sign-extended.
+  int32_t Slices(uint32_t table, uint32_t number) const {
+    const uint32_t section = plain::View(block, table + (number & 0xFFFF) * 4, 4).U32(0);
+    return int16_t(plain::View(block, section, 2).U16(0));
+  }
+};
+
+}  // namespace
+
 uint32_t ToIndex(uint32_t packed) {
   ITC_NATIVE_RUNNING("sub_820AB408 TrackRoute::ToIndex");
-  const uint32_t file = Route(kRoute).file().address;
+  const Sections file(Route(kRoute).file().address);
   const int32_t section = int16_t(packed >> 16);
   int32_t last;
   if (section < 0) {
     last = 0;
   } else {
-    last = int32_t(File(file).section_count()) - 1;
+    last = int32_t(file.Count()) - 1;
     if (!(section > last)) {
       last = section;
     }
   }
   uint32_t index = uint32_t(int32_t(int16_t(packed)));
-  if (!(section < int32_t(File(file).section_count()))) {
-    index += uint32_t(int16_t(Sec(Section(file, uint32_t(last))).slice_count()));
+  if (!(section < int32_t(file.Count()))) {
+    index += uint32_t(file.Slices(file.Table(), uint32_t(last)));
   }
   if (last > 0) {
-    const uint32_t table = File(file).sections();
+    const uint32_t table = file.Table();
     for (int32_t i = 0; i < last; i++) {
-      index += uint32_t(int16_t(Sec(SectionIn(table, uint32_t(i))).slice_count()));
+      index += uint32_t(file.Slices(table, uint32_t(i)));
     }
   }
   return index;
@@ -1330,15 +1353,15 @@ uint32_t ToIndex(uint32_t packed) {
 
 uint32_t FromIndex(uint32_t index) {
   ITC_NATIVE_RUNNING("sub_820AB498 TrackRoute::FromIndex");
-  const uint32_t file = Route(kRoute).file().address;
-  const int32_t sections = int32_t(File(file).section_count());
+  const Sections file(Route(kRoute).file().address);
+  const int32_t sections = int32_t(file.Count());
   int32_t i = 0;
   uint32_t table = 0;
   bool inside = false;
   if (sections > 0) {
-    table = File(file).sections();
+    table = file.Table();
     do {
-      const int32_t slices = int16_t(Sec(SectionIn(table, uint32_t(i))).slice_count());
+      const int32_t slices = file.Slices(table, uint32_t(i));
       if (int32_t(index) < slices) {
         break;
       }
@@ -1348,8 +1371,8 @@ uint32_t FromIndex(uint32_t index) {
     inside = i < sections;
   }
   if (!inside) {
-    table = File(file).sections();
-    index += uint32_t(int16_t(Sec(SectionIn(table, uint32_t(sections - 1))).slice_count()));
+    table = file.Table();
+    index += uint32_t(file.Slices(table, uint32_t(sections - 1)));
   }
   int32_t section;
   if (i < 0) {
@@ -1365,7 +1388,7 @@ uint32_t FromIndex(uint32_t index) {
   if (int32_t(index) < 0) {
     slice = 0;
   } else {
-    const int32_t last = int16_t(Sec(SectionIn(table, uint32_t(section))).slice_count()) - 1;
+    const int32_t last = file.Slices(table, uint32_t(section)) - 1;
     slice = int32_t(index) > last ? last : int32_t(index);
   }
   return (uint32_t(uint16_t(section)) << 16) | uint16_t(slice);
@@ -1374,8 +1397,9 @@ uint32_t FromIndex(uint32_t index) {
 void ClampPosition(uint32_t out, uint32_t packed) {
   ITC_NATIVE_RUNNING("sub_820F8420 TrackRoute::ClampPosition");
   const uint32_t clamped = FromIndex(ToIndex(packed));
-  Pos(out).set_section(uint16_t(clamped >> 16));
-  Pos(out).set_slice(uint16_t(clamped));
+  const plain::View o(out, 4);
+  o.SetU16(0, uint16_t(clamped >> 16));
+  o.SetU16(2, uint16_t(clamped));
 }
 
 // --- Distances ---

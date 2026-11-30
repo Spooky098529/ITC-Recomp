@@ -18,8 +18,10 @@
 #include "schema/track_route.h"
 #include "schema/vehicle_accessors.h"
 #include "schema/track_zones.h"
+#include "track_collision/track_collision.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <cstring>
 #include <format>
 
 #include <array>
@@ -31,6 +33,7 @@ namespace track_zones {
 namespace {
 
 using schema::TrackZonesGlobals;
+namespace plain = track_collision::plain;
 
 uint32_t Load32(uint32_t address) {
   return guest::LoadU32(address);
@@ -152,11 +155,76 @@ schema::TrackRouteLink Link(const schema::TrackRouteSection& section, uint32_t i
   return schema::TrackRouteLink(section.links_address() + schema::TrackRouteLink::kSize * i);
 }
 
+// A 64-slot list's bytes (524: nodes +0, halfwords +256 to +264, words
+// +268), when reachable directly: on the host (its own List64, or a
+// RouteRange's take and leave lists at +12 and +536, laid out the same, the
+// halfwords in the host's order as the owners' layouts have them) or in
+// plain memory (all in the guest's order). Else p is null.
+struct List64Bytes {
+  const uint8_t* p = nullptr;
+  bool host = false;  // the halfwords +256 to +264 in the host's order
+};
+List64Bytes List64At(uint32_t list) {
+  if (memory::IsHandle(list)) {
+    if (const auto* d = schema::List64(list).direct()) {
+      return {reinterpret_cast<const uint8_t*>(d), true};
+    }
+    memory::HandleInfo info;
+    if (memory::DescribeHandle(list, &info) && info.layout == &schema::kRouteRangeLayout) {
+      const uint32_t inside = info.offset % info.element;
+      if ((inside == 12 || inside == 536) && inside + schema::List64::kSize <= info.element &&
+          uint64_t(info.offset) + schema::List64::kSize <= info.size) {
+        return {static_cast<const uint8_t*>(info.object) + info.offset, true};
+      }
+      return {};
+    }
+  }
+  return {track_collision::plain::Bytes(list, schema::List64::kSize), false};
+}
+
 // Whether `value` is in a 64-slot list of words (a range's list at `list`):
 // its nodes walked from the head for each slot in turn, as the originals
 // walk them, the count a signed halfword compared as 32 bits.
 bool InList64(uint32_t list, int32_t value) {
   const schema::List64 view(list);
+  if (const List64Bytes bytes = List64At(list); bytes.p) {
+    // The list's bytes reached directly (its nodes and words in the guest's
+    // order; its count and head as the owner keeps them). Nothing is
+    // written while it's searched, so slot i's node is the next of slot
+    // i - 1's: the walk from the head the originals repeat for each slot
+    // reads the same halfwords, so it's kept as it goes. Offsets outside
+    // the nodes or the words (a broken list) are read through the view as
+    // before.
+    const uint8_t* p = bytes.p;
+    auto field = [&](uint32_t offset) {
+      if (bytes.host) {
+        uint16_t v;
+        std::memcpy(&v, p + offset, 2);
+        return v;
+      }
+      return track_collision::plain::U16At(p + offset);
+    };
+    auto node_half = [&](uint32_t offset) -> uint32_t {
+      if (offset <= 254) {
+        return track_collision::plain::U16At(p + offset);
+      }
+      return ListLoad(view, offset, 2);
+    };
+    const uint32_t count = uint32_t(int32_t(int16_t(field(264))));
+    uint32_t node = NodeOffset(int16_t(field(260)));
+    for (uint32_t i = 0; i < count; i++) {
+      if (i != 0) {
+        node = NodeOffset(int16_t(node_half(node)));
+      }
+      const uint32_t word = uint32_t(int32_t(int16_t(node_half(node + 2)))) * 4 + 268;
+      const uint32_t loaded = word - 268 <= 252 ? track_collision::plain::U32At(p + word)
+                                                : ListLoad(view, word, 4);
+      if (value == int32_t(loaded)) {
+        return true;
+      }
+    }
+    return false;
+  }
   const uint32_t count = uint32_t(int32_t(int16_t(view.count())));
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t node = NodeAt(view, i);
@@ -342,18 +410,24 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
     if (result == 2) {
       return result;
     }
-    const schema::TrackRouteSection record(Load32(route.sections() + 4 * (uint32_t(at) & 0xFFFF)));
+    // The section's record (the route file's blob) translated once: its
+    // slice count and forward links read through it, where they were read.
+    const plain::View record(Load32(route.sections() + 4 * (uint32_t(at) & 0xFFFF)),
+                             schema::TrackRouteSection::kSize);
+    auto link_section = [&](uint32_t i) {
+      return record.U16(28 + schema::TrackRouteLink::kSize * i);
+    };
     int32_t links = 0;
     const int32_t was = at;
     if (on == at && RangeWithinEnds(range, position) != 0) {
       result = 2;
     }
-    counted += uint32_t(int32_t(int16_t(record.slice_count())));
+    counted += uint32_t(int32_t(int16_t(record.U16(0))));
     TrackZonesGlobals::set_slice_count(counted);
     // The forward links 0 to 2: one on the position's section ends the count
     // there (and the position is on the path when within the ends).
     for (uint32_t i = 0; i < 3; i++) {
-      const int32_t next = int16_t(Link(record, i).section());
+      const int32_t next = int16_t(link_section(i));
       if (on == next) {
         if (RangeWithinEnds(range, position) != 0) {
           result = 2;
@@ -370,13 +444,13 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
     if (links == 1) {
       // The one forward link.
       uint32_t i = 0;
-      while (i < 3 && Link(record, i).section() == 0xFFFF) {
+      while (i < 3 && link_section(i) == 0xFFFF) {
         i++;
       }
       if (i == 3) {
         return result;
       }
-      at = int16_t(Link(record, i).section());
+      at = int16_t(link_section(i));
     } else if (links > 1) {
       // A fork: the first link whose section is in the list of sections to
       // take (the loop ends on the link after it, or on a link back to the
@@ -386,7 +460,7 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
         if (at == previous) {
           break;
         }
-        previous = int16_t(Link(record, i).section());
+        previous = int16_t(link_section(i));
         if (InList64(r.take_nodes_address(), previous)) {
           at = previous;
         }

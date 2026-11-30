@@ -842,6 +842,10 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
   const double least = Lfs(0x82002A54);
   const double zero = Lfs(kZero);
   uint32_t r3 = vehicle;
+  // The frame's temporaries (+80 to +159) found once (the stack doesn't
+  // move): read and written in place where the original's lfs and stfs
+  // are; the vector library's calls write them through their own lookups.
+  const vl::GuestWords t(f, 160);
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = Wheel(vehicle, w);
     const uint32_t data = guest::LoadU32(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
@@ -849,17 +853,17 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
     // The rolling speed (+96: x, 0, 0, 0) and the ground's (+80: along
     // +144, 0, along +128, 0).
     const double rolling = Fmuls(double(schema::VehicleWheel(wheel).spin()), double(schema::CarDataAxle(data).radius()));
-    Stfs(f + 140, zero);
-    Stfs(f + 108, zero);
-    Stfs(f + 92, zero);
-    Stfs(f + 100, zero);
-    Stfs(f + 104, zero);
-    Stfs(f + 96, rolling);
+    t.SetF(140, float(zero));
+    t.SetF(108, float(zero));
+    t.SetF(92, float(zero));
+    t.SetF(100, float(zero));
+    t.SetF(104, float(zero));
+    t.SetF(96, float(rolling));
     va::RigidBodyPointVelocity(f + 144, body, schema::VehicleWheel(wheel).position_address());
     vl::Vec4Copy(f + 128, f + 144);
-    Stfs(f + 80, double(vl::Vec3DotOf(f + 128, schema::VehicleWheel(wheel).forward_axis_address())));
-    Stfs(f + 84, zero);
-    Stfs(f + 88, double(vl::Vec3DotOf(f + 128, schema::VehicleWheel(wheel).side_axis_address())));
+    t.SetF(80, float(double(vl::Vec3DotOf(f + 128, schema::VehicleWheel(wheel).forward_axis_address()))));
+    t.SetF(84, float(zero));
+    t.SetF(88, float(double(vl::Vec3DotOf(f + 128, schema::VehicleWheel(wheel).side_axis_address()))));
     const double rolling_length = double(vl::Vec3Length(f + 96));
     const double ground_length = double(vl::Vec3Length(f + 80));
     double speed =
@@ -885,22 +889,22 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
       speed = low;
     }
     const double inverse = Fdivs(one, speed);
-    double along = Fmuls(inverse, Lfs(f + 112));
+    double along = Fmuls(inverse, double(t.F(112)));
     if (along < minus_one) {
       along = minus_one;
     } else if (along > one) {
       along = one;
     }
-    double across = Fmuls(inverse, Lfs(f + 120));
+    double across = Fmuls(inverse, double(t.F(120)));
     if (across < minus_one) {
       across = minus_one;
     } else if (across > one) {
       across = one;
     }
     // The slip angle: the rolling direction's against the ground's.
-    const double rolling_angle = c_runtime::Atan2(Lfs(f + 104), Lfs(f + 96));
-    const double ground_angle = c_runtime::Atan2(Lfs(f + 88), Lfs(f + 80));
-    const double ground_along = Lfs(f + 80);
+    const double rolling_angle = c_runtime::Atan2(double(t.F(104)), double(t.F(96)));
+    const double ground_angle = c_runtime::Atan2(double(t.F(88)), double(t.F(80)));
+    const double ground_along = double(t.F(80));
     schema::VehicleWheel(wheel).set_slip_long(float(along));
     schema::VehicleWheel(wheel).set_slip_angle(float(Fsubs(double(float(rolling_angle)), double(float(ground_angle)))));
     if (ground_along < zero) {
@@ -909,9 +913,9 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
     schema::VehicleWheel(wheel).set_slip_side(float(across));
     const double fx = TireMagicFormula(0x82600D00, along);
     const double per = Fdivs(one, slip);
-    double longitudinal = Fmuls(Fmuls(per, Fabs(Lfs(f + 112))), fx);
+    double longitudinal = Fmuls(Fmuls(per, Fabs(double(t.F(112)))), fx);
     const double fy = TireMagicFormula(0x82600D10, across);
-    double lateral = Fmuls(Fmuls(per, Fabs(Lfs(f + 120))), fy);
+    double lateral = Fmuls(Fmuls(per, Fabs(double(t.F(120)))), fy);
     const double length =
         double(vl::Sqrtf(Fmadds(lateral, lateral, Fmuls(longitudinal, longitudinal))));
     const double scale = Fdivs(one, length);
@@ -925,10 +929,10 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
     double fs = Fmuls(Fmuls(load, limit), lateral);
     // Less the surface's drag x the ground speed's square.
     double drag = Fmuls(VehicleSurfaceValue20(vehicle, w), double(schema::VehicleWheel(wheel).force_limit()));
-    double g = Lfs(f + 80);
+    double g = double(t.F(80));
     fl = Fnmsubs(Fmuls(drag, g), g, fl);
     drag = Fmuls(VehicleSurfaceValue20(vehicle, w), double(schema::VehicleWheel(wheel).force_limit()));
-    g = Lfs(f + 88);
+    g = double(t.F(88));
     schema::VehicleWheel(wheel).set_longitudinal_force(float(fl));
     fs = Fnmsubs(Fmuls(drag, g), g, fs);
     schema::VehicleWheel(wheel).set_lateral_force(float(fs));

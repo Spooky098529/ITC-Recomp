@@ -46,20 +46,37 @@ using Record = schema::MaterialRecord;
 // slot, the index) from `frame` with `lr`: its plain C++ where it's the
 // game's slots 5 to 7 (models::CallXprTexture, as its adapter runs it: its
 // own guest calls from its 96-byte frame below `frame`, the back chain
-// written first), else the guest call.
+// written first), else the guest call. `flush()` runs before any guest call
+// (a recorder's ListCursor stored back): the plain C++ only reads the
+// provider and its XPR, never the command list, so where it answers alone
+// the cursor carries on without storing its header and loading it again.
+template <typename Flush>
 uint32_t ProviderSlotCall(const DrawCalls& calls, uint32_t function,
-                          const uint32_t (&args)[3], uint32_t frame, uint32_t lr) {
+                          const uint32_t (&args)[3], uint32_t frame, uint32_t lr,
+                          Flush&& flush) {
+  // One pointer captured (the std::function keeps it without allocating).
+  struct Inner {
+    const DrawCalls* calls;
+    uint32_t frame;
+    Flush* flush;
+  } inner_state{&calls, frame, &flush};
   const auto direct = models::CallXprTexture(function, args[0], args[1], args[2], frame,
-      [&](uint32_t target, uint32_t inner, uint32_t inner_lr, uint64_t r3,
-          uint64_t r4) -> uint64_t {
-        guest::StoreU32(inner, frame);
+      [state = &inner_state](uint32_t target, uint32_t inner, uint32_t inner_lr, uint64_t r3,
+                             uint64_t r4) -> uint64_t {
+        (*state->flush)();
+        guest::StoreU32(inner, state->frame);
         const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
-        return calls.call(calls.user, target, inner_args, 2, inner, inner_lr);
+        return state->calls->call(state->calls->user, target, inner_args, 2, inner, inner_lr);
       });
   if (direct) {
     return uint32_t(*direct);
   }
+  flush();
   return calls.call(calls.user, function, args, 3, frame, lr);
+}
+uint32_t ProviderSlotCall(const DrawCalls& calls, uint32_t function,
+                          const uint32_t (&args)[3], uint32_t frame, uint32_t lr) {
+  return ProviderSlotCall(calls, function, args, frame, lr, [] {});
 }
 
 
@@ -91,6 +108,43 @@ simde__m128 VectorAt(uint32_t address) {
   uint32_t w[4];
   guest::LoadWords(address, 4, w);
   return VectorOfWords(w);
+}
+// VectorOfWords of the four guest-order words at host `p`: word 0 in the top
+// lane, each word's bytes reversed, is all 16 bytes reversed, done in a
+// register (the same bits) rather than word by word through memory.
+simde__m128 VectorAtBytes(const uint8_t* p) {
+  simde__m128i v = simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(p));
+#if defined(__SSSE3__)
+  v = simde_mm_shuffle_epi8(
+      v, simde_mm_setr_epi8(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0));
+#else
+  // SSE2 alone (itc-compat): each 16-bit half's bytes exchanged, the halves
+  // reversed in each 64-bit half, then the two 64-bit halves swapped.
+  v = simde_mm_or_si128(simde_mm_slli_epi16(v, 8), simde_mm_srli_epi16(v, 8));
+  v = simde_mm_shufflelo_epi16(v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
+  v = simde_mm_shufflehi_epi16(v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
+  v = simde_mm_shuffle_epi32(v, SIMDE_MM_SHUFFLE(1, 0, 3, 2));
+#endif
+  return simde_mm_castsi128_ps(v);
+}
+// `count` guest-order words at host `p` into `out` in the host's order (four
+// at a time in a register, guest::SwapWords, then the rest), as a LoadAt
+// each would give them.
+void LoadRunAt(const uint8_t* p, uint32_t count, uint32_t* out) {
+  uint32_t i = guest::SwapWords(p, reinterpret_cast<uint8_t*>(out), count);
+  for (; i < count; i++) {
+    uint32_t v;
+    std::memcpy(&v, p + 4 * i, 4);
+    out[i] = __builtin_bswap32(v);
+  }
+}
+// `count` host-order words stored at host `p` in the guest's order, as a
+// guest::StoreU32At each would store them.
+void StoreRunAt(uint8_t* p, const uint32_t* words, uint32_t count) {
+  uint32_t i = guest::SwapWords(reinterpret_cast<const uint8_t*>(words), p, count);
+  for (; i < count; i++) {
+    guest::StoreU32At(p + 4 * i, words[i]);
+  }
 }
 uint32_t WordOf(simde__m128 v, int i) {
   alignas(16) uint32_t lanes[4];
@@ -148,12 +202,34 @@ uint8_t* DataRange(uint32_t address, uint32_t size) {
 // through DataRange.
 void LoadDataWords(uint32_t address, uint32_t count, uint32_t* out) {
   if (const uint8_t* p = DataRange(address, 4 * count)) [[likely]] {
-    for (uint32_t i = 0; i < count; i++) {
-      out[i] = LoadAt(p + 4 * i);
-    }
+    LoadRunAt(p, count, out);
     return;
   }
   guest::LoadWords(address, count, out);
+}
+// `count` (up to 32) words of an object that may live in a host owner's
+// bytes (a part model in the car parts', interior's, cockpit's or wheels'
+// host objects), each as guest::LoadU32 gives it, as guest::LoadWords
+// reads them: a handle's blob bytes inline, else its object's words through
+// memory::LoadHandleWords at once, without LoadWords' out-of-line plain
+// range search and stack check first (the stack is a blob: BlobBytes finds
+// it); anything else, or a range LoadHandleWords declines, as LoadWords.
+void ObjectWordsAt(uint32_t address, uint32_t count, uint32_t* out) {
+  if (memory::IsHandle(address)) {
+    if (const uint8_t* p = memory::BlobBytes(address, 4 * count)) {
+      LoadRunAt(p, count, out);
+      return;
+    }
+    if (memory::LoadHandleWords(address, count, out)) {
+      return;
+    }
+  }
+  guest::LoadWords(address, count, out);
+}
+uint32_t ObjectWordAt(uint32_t address) {
+  uint32_t w;
+  ObjectWordsAt(address, 1, &w);
+  return w;
 }
 // A recorder's stack frame translated once (FrameRange), each word still
 // stored or loaded as guest::StoreU32 and LoadU32 would; through them when
@@ -177,18 +253,14 @@ class FrameWords {
   }
   void StoreRun(uint32_t offset, uint32_t count, const uint32_t* words) const {
     if (p_) [[likely]] {
-      for (uint32_t i = 0; i < count; i++) {
-        guest::StoreU32At(p_ + offset + 4 * i, words[i]);
-      }
+      StoreRunAt(p_ + offset, words, count);
     } else {
       guest::StoreWords(frame_ + offset, count, words);
     }
   }
   void LoadRun(uint32_t offset, uint32_t count, uint32_t* out) const {
     if (p_) [[likely]] {
-      for (uint32_t i = 0; i < count; i++) {
-        out[i] = LoadAt(p_ + offset + 4 * i);
-      }
+      LoadRunAt(p_ + offset, count, out);
     } else {
       guest::LoadWords(frame_ + offset, count, out);
     }
@@ -209,24 +281,21 @@ void CopyFloats(uint32_t to, uint32_t from, uint32_t count) {
   uint8_t* out = in ? guest::PlainRange(to, 4 * count) : nullptr;
   if (out) [[likely]] {
     uint32_t i = 0;
-#if defined(__SSSE3__)
+#if defined(__SSE2__)
     // Four at a time where the ranges don't overlap (the image's globals
     // into the list's slots): the same conversions (float to double to
     // float, packed: the same IEEE results and flags), words byte-swapped
-    // in a register (pshufb: not in itc-compat.exe's target, which keeps the
-    // loop below).
+    // in a register (guest::SwapVector: pshufb, or SSE2's shifts and
+    // shuffles in itc-compat.exe).
     const uintptr_t a = reinterpret_cast<uintptr_t>(in), b = reinterpret_cast<uintptr_t>(out);
     if (a + 4 * size_t(count) <= b || b + 4 * size_t(count) <= a) {
-      const simde__m128i swap =
-          simde_mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3);
       for (; i + 4 <= count; i += 4) {
-        const simde__m128 f = simde_mm_castsi128_ps(simde_mm_shuffle_epi8(
-            simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(in + 4 * i)), swap));
-        const simde__m128 low = simde_mm_cvtpd_ps(simde_mm_cvtps_pd(f));
-        const simde__m128 high = simde_mm_cvtpd_ps(simde_mm_cvtps_pd(simde_mm_movehl_ps(f, f)));
-        simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(out + 4 * i),
-                              simde_mm_shuffle_epi8(
-                                  simde_mm_castps_si128(simde_mm_movelh_ps(low, high)), swap));
+        const __m128 f = _mm_castsi128_ps(guest::SwapVector(
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + 4 * i))));
+        const __m128 low = _mm_cvtpd_ps(_mm_cvtps_pd(f));
+        const __m128 high = _mm_cvtpd_ps(_mm_cvtps_pd(_mm_movehl_ps(f, f)));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * i),
+                         guest::SwapVector(_mm_castps_si128(_mm_movelh_ps(low, high))));
       }
     }
 #endif
@@ -248,7 +317,20 @@ void StoreFloats4(uint32_t address, float a, float b, float c, float d) {
 }
 // Word for word; each run of up to 32 words read, then written, as one range
 // (guest::LoadWords and StoreWords). The callers' ranges never overlap.
+// Both ranges plain and apart (the lights' and camera's globals in the image
+// into the list's slots): the bytes copied as they are, which is what a word
+// loaded (swapped to the host's order) and stored (swapped back) leaves.
 void CopyWords(uint32_t to, uint32_t from, uint32_t words) {
+  const size_t bytes = 4 * size_t(words);
+  if (const uint8_t* in = guest::PlainRange(from, uint32_t(bytes))) [[likely]] {
+    if (uint8_t* out = guest::PlainRange(to, uint32_t(bytes))) [[likely]] {
+      const uintptr_t a = reinterpret_cast<uintptr_t>(in), b = reinterpret_cast<uintptr_t>(out);
+      if (a + bytes <= b || b + bytes <= a) [[likely]] {
+        std::memcpy(out, in, bytes);
+        return;
+      }
+    }
+  }
   uint32_t w[32];
   for (uint32_t done = 0; done < words;) {
     const uint32_t n = std::min<uint32_t>(words - done, 32);
@@ -388,26 +470,29 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   matrix_math::Multiply(product, world, view_projection);
   interpolation::BlendState_OnMultiply(product, world, view_projection,
                                        kVisibleMultiplyReturn);
-  // The product's columns, as the translation transposes it: its 16 words
-  // read as one range.
-  uint32_t pw[16];
+  // The product's columns, as the translation transposes it: its four rows
+  // straight from the frame's bytes (each a register's load and byte
+  // reversal), else its 16 words read as one range.
+  simde__m128 v12, v9, v11, v10a;
   if (pp) [[likely]] {
-    for (uint32_t i = 0; i < 16; i++) {
-      pw[i] = LoadAt(pp + 4 * i);
-    }
+    v11 = VectorAtBytes(pp + 0);
+    v9 = VectorAtBytes(pp + 16);
+    v12 = VectorAtBytes(pp + 32);
+    v10a = VectorAtBytes(pp + 48);
   } else {
+    uint32_t pw[16];
     guest::LoadWords(product, 16, pw);
+    v11 = VectorOfWords(pw + 0);
+    v9 = VectorOfWords(pw + 4);
+    v12 = VectorOfWords(pw + 8);
+    v10a = VectorOfWords(pw + 12);
   }
-  simde__m128 v12 = VectorOfWords(pw + 8);
-  simde__m128 v9 = VectorOfWords(pw + 4);
   const double left = Lfs(G::visible_left_address());
   const double right = Lfs(G::visible_right_address());
   const double minus_one = Lfs(G::minus_one_address());
-  simde__m128 v11 = VectorOfWords(pw + 0);
   const simde__m128 v0 = Hi(v12, v11);
   const double zero = Lfs(G::zero_address());
   v12 = Lo(v12, v11);
-  const simde__m128 v10a = VectorOfWords(pw + 12);
   v11 = Lo(v10a, v9);
   const simde__m128 v13 = Hi(v10a, v9);
   const simde__m128 c8 = Hi(v11, v12);
@@ -416,12 +501,15 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   const simde__m128 c7 = Lo(v11, v12);
   int32_t near = 0, across = 0, up = 0;
   // The shape's +96 on: its eight corners (not a ModelShape field yet),
-  // read as one range when aligned (nothing below writes them).
+  // read as one range when aligned (nothing below writes them): straight
+  // from the model file's bytes (DataRange, as LoadDataWords finds them),
+  // else as LoadDataWords reads them.
   uint32_t corner = shapes + shape * 544 + 96;
   const bool aligned = (corner & 0xFu) == 0;
+  const uint8_t* const corner_bytes = aligned ? DataRange(corner, 128) : nullptr;
   uint32_t corners[32];
-  if (aligned) {
-    LoadDataWords(corner, 32, corners);
+  if (aligned && !corner_bytes) {
+    guest::LoadWords(corner, 32, corners);
   }
   // The eight corners' vector work under one flush-to-zero switch (the
   // mode set and put back once, not per corner: the scalar work below runs
@@ -430,12 +518,42 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   {
     FlushToZero ftz;
     for (int i = 0; i < 8; i++, corner += 16) {
-      const simde__m128 c = aligned ? VectorOfWords(corners + 4 * i) : VectorAt(corner & ~0xFu);
+      const simde__m128 c = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
+                            : aligned    ? VectorOfWords(corners + 4 * i)
+                                         : VectorAt(corner & ~0xFu);
+#if defined(ITC_COMPAT_CPU) && !defined(__SSE4_1__)
+      // itc-compat.exe's dpps (base/simd_compat.h's DotProduct) for the four
+      // columns at once: the point takes each dot product's lane 3, which
+      // DotProduct sums as (p3 + p2) + (p1 + p0); here the four columns'
+      // products (c times the column, as DotProduct multiplies) transposed,
+      // so lane j holds column j's p0 to p3, and summed in that order: the
+      // same operations on the same operands, lane by lane, in 7 steps
+      // instead of 4 dot products' 24 and the 3 unpacks. (Checked against
+      // DotProduct on 40 million random inputs, denormals, zeros and
+      // infinities among them, with and without flush-to-zero: the same
+      // bits; NaN inputs give a NaN either way, its payload as the
+      // compiler orders each multiply's operands, and the result here is
+      // only compared.)
+      const simde__m128 r0 = simde_mm_mul_ps(c, c7);
+      const simde__m128 r1 = simde_mm_mul_ps(c, c8);
+      const simde__m128 r2 = simde_mm_mul_ps(c, c9);
+      const simde__m128 r3 = simde_mm_mul_ps(c, c10);
+      const simde__m128 t0 = simde_mm_unpacklo_ps(r0, r1);
+      const simde__m128 t1 = simde_mm_unpacklo_ps(r2, r3);
+      const simde__m128 t2 = simde_mm_unpackhi_ps(r0, r1);
+      const simde__m128 t3 = simde_mm_unpackhi_ps(r2, r3);
+      const simde__m128 p0 = simde_mm_movelh_ps(t0, t1);
+      const simde__m128 p1 = simde_mm_movehl_ps(t1, t0);
+      const simde__m128 p2 = simde_mm_movelh_ps(t2, t3);
+      const simde__m128 p3 = simde_mm_movehl_ps(t3, t2);
+      points[i] = simde_mm_add_ps(simde_mm_add_ps(p3, p2), simde_mm_add_ps(p1, p0));
+#else
       const simde__m128 d13 = simde_mm_dp_ps(c, c10, 0xFF);
       const simde__m128 d11 = simde_mm_dp_ps(c, c8, 0xFF);
       const simde__m128 d12 = simde_mm_dp_ps(c, c9, 0xFF);
       const simde__m128 d0 = simde_mm_dp_ps(c, c7, 0xFF);
       points[i] = Hi(Hi(d0, d12), Hi(d11, d13));
+#endif
     }
   }
   for (int i = 0; i < 8; i++) {
@@ -473,8 +591,9 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
 
 uint32_t IsShapeVisible(uint32_t model, uint32_t view_projection, uint32_t world,
                         uint32_t shape, uint32_t product) {
-  return ShapeVisible(ModelView(model).shapes().address, view_projection, world, shape,
-                      product);
+  // The model's +40 (a part model's in its host owner's bytes, mostly).
+  return ShapeVisible(ObjectWordAt(ModelView(model).shapes_address()), view_projection, world,
+                      shape, product);
 }
 
 std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
@@ -558,7 +677,7 @@ uint32_t ShapeIn(uint32_t shapes, uint32_t shape) {
   return shape * 544 + shapes;
 }
 uint32_t ShapeAt(uint32_t model, uint32_t shape) {
-  return ShapeIn(ModelView(model).shapes().address, shape);
+  return ShapeIn(ObjectWordAt(ModelView(model).shapes_address()), shape);
 }
 
 // The model's words a draw reads, each range read once a call
@@ -572,7 +691,7 @@ uint32_t ShapeAt(uint32_t model, uint32_t shape) {
 class ModelWords {
  public:
   explicit ModelWords(uint32_t model) : model_(model) {
-    guest::LoadWords(ModelView(model).shader_pairs_address(), 7, head_);
+    ObjectWordsAt(ModelView(model).shader_pairs_address(), 7, head_);
   }
   uint32_t shader_pairs() const { return head_[0]; }      // +24
   uint32_t header() const { return head_[1]; }            // +28
@@ -580,7 +699,7 @@ class ModelWords {
   uint32_t texture_provider() const { return head_[6]; }  // +48
   uint32_t float4_values() {                              // +320
     if (!has_float4_) {
-      float4_ = ModelView(model_).float4_values();
+      float4_ = ObjectWordAt(ModelView(model_).float4_values_address());
       has_float4_ = true;
     }
     return float4_;
@@ -606,7 +725,7 @@ class ModelWords {
  private:
   uint32_t Part(int i) {
     if (!has_part_) {
-      guest::LoadWords(ModelView(model_).use_override_texture_address(), 8, part_);
+      ObjectWordsAt(ModelView(model_).use_override_texture_address(), 8, part_);
       has_part_ = true;
     }
     return part_[i];
@@ -687,9 +806,7 @@ class PlainRecord {
   // when the record isn't one plain range).
   void Words(uint32_t offset, uint32_t count, uint32_t* out) const {
     if (p_) [[likely]] {
-      for (uint32_t i = 0; i < count; i++) {
-        out[i] = LoadAt(p_ + offset + 4 * i);
-      }
+      LoadRunAt(p_ + offset, count, out);
       return;
     }
     guest::LoadWords(address_ + offset, count, out);
@@ -894,9 +1011,7 @@ class ListCursor {
   }
   void Words(uint32_t address, const uint32_t* words, uint32_t count) {
     if (uint8_t* p = Host(address, 4 * count)) [[likely]] {
-      for (uint32_t i = 0; i < count; i++) {
-        guest::StoreU32At(p + 4 * i, words[i]);
-      }
+      StoreRunAt(p, words, count);
       return;
     }
     guest::StoreWords(address, count, words);
@@ -1211,6 +1326,9 @@ std::optional<uint32_t> SceneryRecordShapeSlots(uint32_t model, uint32_t shape,
   if (sh.skinned() == 1 && schema::SkinBlock(sh.skin()).object() != 0) {
     slots += 2;
   }
+  // The model's +48 read once (nothing in the loop writes; it reads it on
+  // every material).
+  const uint32_t provider = m.texture_provider<schema::View>().address;
   uint32_t material = FirstIn(sh, group);
   for (int32_t i = 0; i < count; i++, material += 512) {
     const PlainRecord rec(material);
@@ -1219,7 +1337,7 @@ std::optional<uint32_t> SceneryRecordShapeSlots(uint32_t model, uint32_t shape,
       return std::nullopt;
     }
     slots += (set_shaders != 0 ? 4 : 0) + 6 + 6 + 2 + (group == 0 ? 3 : 0) + 2 + 4;
-    if (m.texture_provider<schema::View>().address != 0 && textures != 0) {
+    if (provider != 0 && textures != 0) {
       slots += 2 + 4 * uint32_t(std::max(textures, 0));
     } else {
       slots += 5;
@@ -1279,13 +1397,45 @@ double TextureColor(ListCursor& s, const PlainRecord& rec, uint32_t float4_value
   return double(AsFloat(rec.At(rec.texture_float_address() + 4 * j)));
 }
 
+// A scenery model's words (448 bytes from operator new, in the heap) read
+// through its host bytes found once, each where the view's accessor reads it
+// and when (a guest call between may write them: nothing is kept); through
+// the view when the model isn't in the heap. The heap's bytes stay where
+// they are for the program's life, so the pointer outlives any guest call.
+class SceneryModelWords {
+ public:
+  explicit SceneryModelWords(uint32_t model) : model_(model) {
+    const uint32_t heap = model - memory::kHeapStart;
+    if (heap < memory::kHeapBytes &&
+        memory::kHeapBytes - heap >= schema::SceneryModel::kSize) [[likely]] {
+      p_ = memory::g_heap + heap;
+    }
+  }
+  schema::SceneryModelVtable vtable() const {                     // +0
+    return schema::SceneryModelVtable(Word(0));
+  }
+  uint32_t shader_pairs() const { return Word(24); }              // +24
+  uint32_t texture_provider() const { return Word(48); }          // +48
+  uint32_t float4_values() const { return Word(320); }            // +320
+  uint32_t sampler_state_24() const { return Word(432); }         // +432
+  uint32_t animations() const { return Word(436); }               // +436
+
+ private:
+  uint32_t Word(uint32_t offset) const {
+    return p_ ? LoadAt(p_ + offset) : guest::LoadU32(model_ + offset);
+  }
+
+  uint32_t model_;
+  const uint8_t* p_ = nullptr;
+};
+
 // The slots through one ListCursor, stored back before each guest call (the
-// draw hook, the provider's slots); the shape's and records' words through
-// their bytes.
+// draw hook unless it's the empty function, the provider's slots where they
+// call the guest); the shape's and records' words through their bytes.
 uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
                             uint32_t model, uint32_t shape, int32_t group, uint32_t set_shaders,
                             uint32_t c76, uint32_t range, uint32_t pair_offset) {
-  const schema::SceneryModel m(model);
+  const SceneryModelWords m(model);
   const uint32_t list = G::record_list();
   const PlainShape sh(ShapeAt(model, shape));
   uint32_t stream = sh.vertex_buffer1_address();
@@ -1355,7 +1505,7 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       if (set_shaders != 0) {
         const uint32_t pair = rec.shared_pair();
         if (pair == 0) {
-          const uint32_t pairs = m.shader_pairs<schema::View>().address;
+          const uint32_t pairs = m.shader_pairs();
           s.Command(8, 1, 0);
           slot = s.Take();
           s.Word(slot, schema::ModelShaderPair((rec.shader_pair() << 4) + pairs).vertex_shader());
@@ -1387,11 +1537,14 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         rec.Words(0, 4, w);
         s.Words(vertex + 64, w, 4);
       }
-      // The model's per-draw hook (slot 1).
+      // The model's per-draw hook (slot 1): the scenery models' is the empty
+      // function, which runs no game code (the cursor carries on).
       {
         const uint32_t args[5] = {model, shape, uint32_t(i), vertex + 64, frame + 80};
         const uint32_t hook = m.vtable().draw_hook();
-        s.Flush();
+        if (hook != kEmptyFunction) {
+          s.Flush();
+        }
         calls.call(calls.user, hook, args, 5, frame, 0x82147170);
       }
       // Pixel c63-c67, its 20 words put together as the original's copies
@@ -1428,12 +1581,12 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       s.Command(1, 1, 0);
       s.Head(56, rec.cull_mode());
       // The textures and their sampler states.
-      const uint32_t provider = m.texture_provider<schema::View>().address;
+      const uint32_t provider = m.texture_provider();
       if (provider != 0 && rec.texture_count() != 0) {
         s.Command(4, rec.texture_count(), 0);
         for (int32_t k = 0; k < int32_t(rec.texture_count()); k++) {
           const uint32_t id = rec.xpr_index_address() + 4 * uint32_t(k);
-          const uint32_t set = m.animations<schema::View>().address;
+          const uint32_t set = m.animations();
           uint32_t texture = 0;
           bool lookup = true;
           uint32_t first = rec.At(id);
@@ -1448,11 +1601,11 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
             }
           }
           if (lookup) {
-            const uint32_t from = m.texture_provider<schema::View>().address;
+            const uint32_t from = m.texture_provider();
             const uint32_t args[3] = {from, first, second_word};
             const uint32_t function = schema::TextureProvider(from).vtable().xpr_texture_5();
-            s.Flush();
-            texture = ProviderSlotCall(calls, function, args, frame, 0x821473D0);
+            texture = ProviderSlotCall(calls, function, args, frame, 0x821473D0,
+                                       [&s] { s.Flush(); });
           }
           s.Head(uint32_t(k), texture);
         }
@@ -1476,14 +1629,14 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         if ((rec.flags() & bit) == 0) {
           continue;
         }
-        const uint32_t from = m.texture_provider<schema::View>().address;
+        const uint32_t from = m.texture_provider();
         const uint32_t args[3] = {from, rec.environment_arg_1(),
                                   rec.environment_arg_0()};
         const uint32_t function = function_slot == 24
                                       ? schema::TextureProvider(from).vtable().xpr_texture_6()
                                       : schema::TextureProvider(from).vtable().xpr_texture_5();
-        s.Flush();
-        const uint32_t texture = ProviderSlotCall(calls, function, args, frame, lr);
+        const uint32_t texture =
+            ProviderSlotCall(calls, function, args, frame, lr, [&s] { s.Flush(); });
         s.Command(4, 1, 0);
         s.Head(6, texture);
       }
@@ -2232,8 +2385,7 @@ uint32_t ProviderTexture(const DrawCalls& calls, uint32_t frame, ListCursor& s,
   const uint32_t args[3] = {provider, rec.At(rec.xpr_index_address() + 4 * k),
                             rec.At(rec.texture_index_address() + 4 * k)};
   const uint32_t function = words.provider_vtable().xpr_texture_5();
-  s.Flush();
-  return ProviderSlotCall(calls, function, args, frame, lr);
+  return ProviderSlotCall(calls, function, args, frame, lr, [&s] { s.Flush(); });
 }
 
 void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame,
@@ -2505,8 +2657,8 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
           const uint32_t args[3] = {provider, rec.environment_arg_1(),
                                     rec.environment_arg_0()};
           const uint32_t function = words.provider_vtable().xpr_texture_6();
-          s.Flush();
-          texture = ProviderSlotCall(calls, function, args, frame, 0x820CFE74);
+          texture = ProviderSlotCall(calls, function, args, frame, 0x820CFE74,
+                                     [&s] { s.Flush(); });
         }
         s.Command(4, 1, 0);
         s.Head(6, texture);
