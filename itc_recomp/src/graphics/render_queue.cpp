@@ -295,13 +295,18 @@ void RunCommands(uint32_t command, uint32_t frame, uint32_t return_address,
   uint32_t id, r4, r5;
   words(command, id, r4, r5);
   const DirectReplay direct = t_direct_replay;
+  // The scalar float mode is set after each command (a direct one leaves it
+  // as its step set it; the replay's call, hooks::RenderQueueCall, puts it
+  // back), so only the first command here sets it (reads MXCSR).
+  bool scalar = false;
   while (int32_t(id) != int32_t(kEndCommand)) {
     const uint32_t handler = handler_of(id);
     uint64_t r3;
-    if (!direct.command || !direct.command(direct.context, handler, frame, return_address,
-                                           command + 16, r4, r5, &r3)) {
+    if (!direct.command || !direct.command(direct.context, id, handler, frame, return_address,
+                                           command + 16, r4, r5, scalar, &r3)) {
       r3 = call(handler, frame, return_address, 3, command + 16, r4, r5).r3;
     }
+    scalar = true;
     command += uint32_t(r3 + 1) << 4;
     words(command, id, r4, r5);
   }

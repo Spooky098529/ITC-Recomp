@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <functional>
 
+#include "base/function_ref.h"
+
 #include "sprites/billboards.h"
 
 namespace interpolation {
@@ -84,8 +86,9 @@ void BlendState_OnReplayTick();
 
 // Render thread, around a shader constant upload (command 7) being replayed:
 // gives constants recorded with a tick's camera the frame's blended camera.
+// `upload` runs once, before it returns.
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
-                                const std::function<void()>& upload);
+                                base::FunctionRef<void()> upload);
 
 // Diagnostics (--log_frame_times): render thread time spent replaying
 // constant uploads since the last call, in ours (blending) and in the

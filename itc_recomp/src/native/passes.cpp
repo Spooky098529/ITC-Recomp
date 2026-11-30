@@ -40,6 +40,10 @@
 
 ITC_FLAG_DECLARE(std::string, log_level);
 
+ITC_FLAG_BOOL(log_tick_repeats, false, "ITC",
+              "Log every 5 s how far a race's render-only frames repeat their tick's first "
+              "frame, draw by draw (docs/tick-replay.md: the shaders, pipeline, targets and "
+              "draw; the render states; the textures and streams; each constant block)");
 ITC_FLAG_STRING(xbox_gamma, "off", "ITC",
                 "Show the frame through the display gamma table the game sets for a kind "
                 "of display, as the Xbox 360's video output does (native renderer): off "
@@ -50,6 +54,148 @@ namespace native {
 
 
 namespace {
+
+// --log_tick_repeats (docs/tick-replay.md, "First step"): each draw's inputs
+// hashed in parts, a frame's draws kept, and each render-only frame compared
+// with the last logic frame (its tick's first), draw by draw in order.
+class TickRepeats {
+ public:
+  // The parts of a draw: what it is (shaders, pipeline, targets, type and
+  // counts, index buffer), its render states, its textures' and streams'
+  // fetch words and buffers, and the four constant blocks' bytes (system,
+  // vertex floats, pixel floats, bool/loop).
+  enum Part { kDraw, kStates, kResources, kSystem, kVertexFloats, kPixelFloats, kBoolLoop,
+              kParts };
+  struct Hashes {
+    uint64_t part[kParts];
+    bool inline_vertices;
+    uint64_t pixel_shader;
+  };
+
+  void OnDraw(bool logic_frame, const Hashes& hashes) {
+    if (!started_) {
+      started_ = true;
+      frame_logic_ = logic_frame;
+    }
+    frame_.push_back(hashes);
+  }
+
+  void OnFrameStart() {
+    if (started_) {
+      if (frame_logic_) {
+        tick_.swap(frame_);
+        have_tick_ = true;
+      } else if (have_tick_) {
+        Compare();
+      }
+    }
+    frame_.clear();
+    started_ = false;
+    MaybeLog();
+  }
+
+ private:
+  void Compare() {
+    frames_++;
+    frames_same_count_ += frame_.size() == tick_.size();
+    const size_t n = std::min(frame_.size(), tick_.size());
+    size_t first_diff = n;
+    bool all_structure = frame_.size() == tick_.size();
+    for (size_t i = 0; i < n; i++) {
+      const Hashes& a = frame_[i];
+      const Hashes& b = tick_[i];
+      draws_++;
+      inline_ += a.inline_vertices;
+      bool structure = true;
+      for (int p = 0; p < 3; p++) {
+        const bool same = a.part[p] == b.part[p];
+        part_same_[p] += same;
+        structure = structure && same;
+      }
+      if (!structure) {
+        if (a.part[0] == b.part[0] && a.part[1] == b.part[1]) {
+          resources_only_++;
+          resources_only_inline_ += a.inline_vertices;
+          resources_by_shader_[a.pixel_shader]++;
+        }
+        all_structure = false;
+        if (first_diff == n) first_diff = i;
+        continue;
+      }
+      structure_same_++;
+      bool constants = true;
+      for (int p = 3; p < kParts; p++) {
+        const bool same = a.part[p] == b.part[p];
+        part_same_[p] += same;
+        constants = constants && same;
+      }
+      all_same_ += constants;
+    }
+    draws_unmatched_ += std::max(frame_.size(), tick_.size()) - n;
+    frames_structure_same_ += all_structure;
+    if (first_diff < n) {
+      first_diff_sum_ += double(first_diff) / double(n ? n : 1);
+      frames_diverged_++;
+    }
+  }
+
+  void MaybeLog() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_log_ < std::chrono::seconds(5)) {
+      return;
+    }
+    last_log_ = now;
+    if (!frames_) {
+      return;
+    }
+    auto pct = [](uint64_t a, uint64_t b) { return b ? 100.0 * double(a) / double(b) : 0.0; };
+    ITC_LOG_INFO(
+        "native renderer: tick repeats: {} render-only frames, {:.1f}% with the tick's draw "
+        "count, {:.1f}% the same draws throughout (constants aside); {} draws in order "
+        "({} unmatched past the shorter list, {:.1f}% inline): the same draw {:.1f}%, states "
+        "{:.1f}%, textures and streams {:.1f}%, all three {:.1f}%; of those, the same system "
+        "constants {:.1f}%, vertex floats {:.1f}%, pixel floats {:.1f}%, bool/loop {:.1f}%, "
+        "everything {:.1f}%; frames diverging {:.1f}% of the way in on average",
+        frames_, pct(frames_same_count_, frames_), pct(frames_structure_same_, frames_), draws_,
+        draws_unmatched_, pct(inline_, draws_), pct(part_same_[kDraw], draws_),
+        pct(part_same_[kStates], draws_), pct(part_same_[kResources], draws_),
+        pct(structure_same_, draws_), pct(part_same_[kSystem], structure_same_),
+        pct(part_same_[kVertexFloats], structure_same_),
+        pct(part_same_[kPixelFloats], structure_same_), pct(part_same_[kBoolLoop], structure_same_),
+        pct(all_same_, structure_same_),
+        frames_diverged_ ? 100.0 * first_diff_sum_ / double(frames_diverged_) : 100.0);
+    {
+      std::vector<std::pair<uint64_t, uint64_t>> top;
+      for (const auto& [k, v] : resources_by_shader_) top.push_back({v, k});
+      std::sort(top.rbegin(), top.rend());
+      std::string line;
+      for (size_t i = 0; i < top.size() && i < 8; i++) {
+        line += std::format(" {:016X}:{}", top[i].second, top[i].first);
+      }
+      ITC_LOG_INFO("native renderer: tick repeats: {} draws differ in textures or streams only "
+                   "({} inline); by pixel shader:{}",
+                   resources_only_, resources_only_inline_, line);
+    }
+    *this = TickRepeats{tick_, have_tick_, now};
+  }
+
+  TickRepeats(std::vector<Hashes> tick, bool have_tick, std::chrono::steady_clock::time_point at)
+      : tick_(std::move(tick)), have_tick_(have_tick), last_log_(at) {}
+
+ public:
+  TickRepeats() = default;
+
+ private:
+  std::vector<Hashes> tick_, frame_;
+  bool have_tick_ = false, started_ = false, frame_logic_ = false;
+  std::chrono::steady_clock::time_point last_log_{};
+  uint64_t frames_ = 0, frames_same_count_ = 0, frames_structure_same_ = 0, frames_diverged_ = 0;
+  uint64_t draws_ = 0, draws_unmatched_ = 0, inline_ = 0, structure_same_ = 0, all_same_ = 0;
+  uint64_t part_same_[kParts] = {};
+  uint64_t resources_only_ = 0, resources_only_inline_ = 0;
+  std::unordered_map<uint64_t, uint64_t> resources_by_shader_;
+  double first_diff_sum_ = 0;
+};
 
 // Every depth surface (24_8 and 24_8_FLOAT) is drawn as this.
 constexpr gpu::Format kDepthFormat = gpu::Format::kD32FloatS8Uint;
@@ -922,6 +1068,7 @@ struct Passes::State {
     uint32_t vertex_bindings;
     uint64_t vertex_offsets[kMaxVertexBindings];
   } recorded;
+  TickRepeats tick_repeats;  // --log_tick_repeats
   // Each vertex shader module's vertex input: a binding a fetch (three for
   // a rectangle list, at instance rate), its attributes the raw words.
   // The constants each block (system, vertex floats, pixel floats,
@@ -1912,6 +2059,9 @@ void Passes::BeginFrame(uint32_t frame_index) {
     last.set = nullptr;
   }
   s.textures.BeginFrame(frame_index);
+  if (ITC_FLAG(log_tick_repeats)) {
+    s.tick_repeats.OnFrameStart();
+  }
 }
 
 void Passes::EndUploads() {
@@ -2542,6 +2692,43 @@ void Passes::State::Draw(uint32_t device,
   if (!pipeline_object) {
     s.stats.failed++;
     return;
+  }
+
+  if (ITC_FLAG(log_tick_repeats)) {
+    TickRepeats::Hashes h{};
+    {
+      const uint64_t words[] = {color_object, depth_object, type, base_start, primitive_count,
+                                call.inline_vertices, call.vertex_count, call.inline_stride,
+                                vertex->hash, pixel ? pixel->hash : 0,
+                                reinterpret_cast<uintptr_t>(pipeline_object), index_address,
+                                bound.index_buffer, bound.declaration};
+      h.part[TickRepeats::kDraw] = base::Hash64(words, sizeof(words));
+    }
+    h.part[TickRepeats::kStates] = base::Hash64(&render::States(), sizeof(render::States()));
+    {
+      std::vector<uint32_t> words;
+      for (const TranslatedShader* shader : {vertex, pixel}) {
+        for (size_t i = 0; shader && i < shader->textures.size(); i++) {
+          const uint32_t* fetch = &regs.fetch[6 * shader->textures[i].fetch_constant];
+          words.insert(words.end(), fetch, fetch + 6);
+        }
+      }
+      for (uint32_t k = 0; k < 96; k++) {
+        if (vertex->vertex_fetch_constants[k >> 5] & (1u << (k & 31))) {
+          words.push_back(regs.fetch[2 * k]);
+          words.push_back(regs.fetch[2 * k + 1]);
+        }
+      }
+      words.insert(words.end(), &bound.stream_buffer[0], &bound.stream_buffer[16]);
+      h.part[TickRepeats::kResources] = base::Hash64(words.data(), words.size() * 4);
+    }
+    for (uint32_t b = 0; b < kConstantBlocks; b++) {
+      h.part[TickRepeats::kSystem + b] =
+          base::Hash64(s.last_constants.bytes[b], s.last_constants.sizes[b]);
+    }
+    h.inline_vertices = call.inline_vertices;
+    h.pixel_shader = pixel ? pixel->hash : 0;
+    s.tick_repeats.OnDraw(Renderer_ReplayingLogicList(), h);
   }
 
   // Draw.

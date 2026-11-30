@@ -31,13 +31,16 @@ using GuestCall = std::function<CallResult(uint32_t function, uint32_t sp, uint3
                                            int count, uint64_t r3, uint64_t r4, uint64_t r5)>;
 
 // A direct path for command handlers the replay calls (set by the adapters,
-// hooks::DirectReplayCommand): runs `function` with r3..r5 as `call` would
-// and leaves the same registers in `context` (the replay's), its r3 in
-// `*r3`; false for a handler it doesn't take (then `call`). Saves the
-// std::function call per command (~17,500 a frame).
-using DirectCommand = bool (*)(void* context, uint32_t function, uint32_t sp,
+// hooks::DirectReplayCommand): runs `function`, the handler of command `id`,
+// with r3..r5 as `call` would and leaves the same registers in `context`
+// (the replay's), its r3 in `*result`; false for a handler it doesn't take
+// (then `call`). `scalar`: the scalar float mode known to be set (after a
+// command: the direct ones leave it, and the replay's `call` puts it back),
+// so the handler's step setting it isn't needed. Saves the std::function
+// call per command (~17,500 a frame).
+using DirectCommand = bool (*)(void* context, uint32_t id, uint32_t function, uint32_t sp,
                                uint32_t return_address, uint64_t r3, uint64_t r4,
-                               uint64_t r5, uint64_t* result);
+                               uint64_t r5, bool scalar, uint64_t* result);
 // The replay running on this thread: its direct path and registers (null
 // when none: RunCommands calls `call` for everything).
 struct DirectReplay {

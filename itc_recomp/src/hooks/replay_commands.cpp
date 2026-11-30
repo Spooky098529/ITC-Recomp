@@ -22,12 +22,15 @@
 #include "lifted/sdk.h"
 #include "hooks/single_commands.h"
 #include "interpolation/blend_state.h"
+#include "render/state.h"
 
+#include <iterator>
 #include <set>
 #include <utility>
 
 ITC_FLAG_DECLARE(bool, native_single_commands);
 ITC_FLAG_DECLARE(bool, log_frame_times);
+ITC_FLAG_DECLARE(bool, native_device_shaders);
 ITC_FLAG_BOOL(native_replay_commands, true, "ITC",
               "Run the render command replay's command handlers (the table 0x8265EDE0, "
               "docs/functions/functions.md's Command::* rows: sub_8258FBD0 to sub_82591798 and "
@@ -198,66 +201,115 @@ REPLAY_COUNTED_HANDLER(825909E8, 33, rc::EndTiling(payload, arg1, sp, call))
 REPLAY_COUNTED_HANDLER(82590A68, 34, rc::SaveSurfaces(arg1, sp, call))
 REPLAY_COUNTED_HANDLER(82590AD0, 35, rc::RestoreSavedSurfaces(arg1))
 
-std::optional<uint64_t> hooks::DirectReplayCommand(uint32_t function, uint32_t sp,
-                                                   uint32_t payload, uint32_t arg1,
-                                                   uint32_t arg2) {
-  if (function == 0x8258FD48) {
+namespace {
+// The handlers the direct path takes, by command id (the table 0x8265EDE0's
+// entries for them); 0 for the others.
+constexpr uint32_t kDirectHandlers[] = {
+    0,           0x8258FBD0, 0x8258FC30, 0x8258FC90, 0x8258FCE0, 0,  // 0-5
+    0,           0x8258FD48, 0x8258FF50, 0x8258FFA0, 0x8258FFF0, 0x82590040,  // 6-11
+    0x825900B8,  0,          0,          0,          0,          0,  // 12-17
+    0x825902E0,  // 18
+};
+
+// Command 8, Command::SetVertexShaders (sub_8258FF50; rc::SetVertexShaders'
+// steps): in its 128-byte frame below `sp`, each item's shader set by
+// D3DDevice_SetVertexShader as its guest call runs it
+// (hooks::SetVertexShaderDirect: the call's registers made only for the
+// guest calls it makes, `f1` carried from call to call), the float mode put
+// back after one that made a guest call (the call's own step; otherwise
+// already so), then our renderer's.
+uint32_t SetVertexShaders(const lifted::Regs& replay, uint32_t items, uint32_t count,
+                          uint32_t arg2, uint32_t sp, double& f1) {
+  ITC_NATIVE_RUNNING("sub_8258FF50 Command::SetVertexShaders");
+  const uint32_t frame = sp - 128;
+  guest::StoreU32(frame, sp);
+  for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
+    const uint32_t device = guest::LoadU32(0x8296BD90);  // rc::Device()
+    const uint32_t shader = guest::LoadU32(item);
+    bool called = false;
+    hooks::SetVertexShaderDirect(replay, frame, device, shader, arg2, f1, called);
+    if (called) {
+      lifted::ScalarFloatMode();
+    }
+    render::SetVertexShader(guest::LoadU32(item));
+  }
+  return count;
+}
+
+}  // namespace
+
+bool hooks::DirectReplayCommand(void* context, uint32_t id, uint32_t function, uint32_t sp,
+                                uint32_t return_address, uint64_t r3_in, uint64_t r4,
+                                uint64_t r5, bool scalar, uint64_t* result) {
+  if (id >= std::size(kDirectHandlers) || kDirectHandlers[id] != function || function == 0) {
+    return false;
+  }
+  if (!ITC_FLAG(native_replay_commands)) {
+    return false;
+  }
+  if (id == 8 && !ITC_FLAG(native_device_shaders)) {
+    return false;  // its call runs the recompiled SetVertexShader with refcount.cpp's skip
+  }
+  lifted::Regs& ctx = *static_cast<lifted::Regs*>(context);
+  double f1 = ctx.f1.f64;
+  const uint32_t payload = uint32_t(r3_in), arg1 = uint32_t(r4), arg2 = uint32_t(r5);
+  static const rc::GuestCall kNoCalls;  // these bodies make none
+  uint64_t r3 = 0;
+  if (id == 7) {
     // Command 7, Command::SetShaderConstants: its entry's steps
     // (blend_state.cpp) without the frame times' variant: the hooks, then
     // interpolation's replay around the upload; r3 the payload unless the
-    // upload runs (no guest calls: f1 as it was).
-    if (!ITC_FLAG(native_replay_commands) || ITC_FLAG(log_frame_times)) {
-      return std::nullopt;
+    // upload runs.
+    if (ITC_FLAG(log_frame_times)) {
+      return false;
     }
     debug::ReplayStats_OnCommand(7, payload, arg1, arg2);
     native::Renderer_OnCommand(7, payload, arg1, arg2);
-    uint64_t r3 = payload;
-    static const rc::GuestCall kNoCalls;
+    r3 = payload;
     interpolation::BlendState_ReplayConstants(payload, arg2, [&] {
-      lifted::ScalarFloatMode();
+      if (!scalar) {
+        lifted::ScalarFloatMode();
+      }
       r3 = rc::SetShaderConstants(payload, arg1, arg2, sp, kNoCalls);
     });
-    return r3;
+  } else {
+    // REPLAY_COUNTED_HANDLER's steps, in its order.
+    debug::ReplayStats_OnCommand(id, payload, arg1, arg2);
+    native::Renderer_OnCommand(id, payload, arg1, arg2);
+    const uint32_t outer_command = native::g_current_command;
+    native::g_current_command = id;
+    native::g_command_serial++;
+    if (!scalar) {
+      lifted::ScalarFloatMode();
+    }
+    switch (id) {
+      case 1: r3 = rc::SetRenderStates(payload, arg1, sp, kNoCalls); break;
+      case 2: r3 = rc::SetSamplerStates(payload, arg1, sp, kNoCalls); break;
+      case 3: r3 = rc::SetBlendControls(payload, arg1); break;
+      case 4: r3 = rc::SetTextures(payload, arg1, sp, kNoCalls); break;
+      case 8: r3 = SetVertexShaders(ctx, payload, arg1, arg2, sp, f1); break;
+      case 9: r3 = rc::SetPixelShaders(payload, arg1, sp, kNoCalls); break;
+      case 10: r3 = rc::SetVertexDeclarations(payload, arg1, sp, kNoCalls); break;
+      case 11: r3 = rc::SetStreamSources(payload, arg1, sp, kNoCalls); break;
+      case 12: r3 = rc::SetIndices(payload, arg1, sp, kNoCalls); break;
+      case 18: r3 = rc::DrawIndexedVertices(payload, arg1, sp, kNoCalls); break;
+    }
+    native::g_current_command = outer_command;
   }
-  uint32_t id;
-  switch (function) {
-    case 0x8258FBD0: id = 1; break;
-    case 0x8258FC30: id = 2; break;
-    case 0x8258FC90: id = 3; break;
-    case 0x8258FCE0: id = 4; break;
-    case 0x8258FFA0: id = 9; break;
-    case 0x8258FFF0: id = 10; break;
-    case 0x82590040: id = 11; break;
-    case 0x825900B8: id = 12; break;
-    case 0x825902E0: id = 18; break;
-    default: return std::nullopt;
-  }
-  if (!ITC_FLAG(native_replay_commands)) {
-    return std::nullopt;
-  }
-  // REPLAY_COUNTED_HANDLER's steps, in its order.
-  debug::ReplayStats_OnCommand(id, payload, arg1, arg2);
-  native::Renderer_OnCommand(id, payload, arg1, arg2);
-  const uint32_t outer_command = native::g_current_command;
-  native::g_current_command = id;
-  native::g_command_serial++;
-  lifted::ScalarFloatMode();
-  static const rc::GuestCall kNoCalls;  // these bodies make none
-  uint64_t r3 = 0;
-  switch (id) {
-    case 1: r3 = rc::SetRenderStates(payload, arg1, sp, kNoCalls); break;
-    case 2: r3 = rc::SetSamplerStates(payload, arg1, sp, kNoCalls); break;
-    case 3: r3 = rc::SetBlendControls(payload, arg1); break;
-    case 4: r3 = rc::SetTextures(payload, arg1, sp, kNoCalls); break;
-    case 9: r3 = rc::SetPixelShaders(payload, arg1, sp, kNoCalls); break;
-    case 10: r3 = rc::SetVertexDeclarations(payload, arg1, sp, kNoCalls); break;
-    case 11: r3 = rc::SetStreamSources(payload, arg1, sp, kNoCalls); break;
-    case 12: r3 = rc::SetIndices(payload, arg1, sp, kNoCalls); break;
-    case 18: r3 = rc::DrawIndexedVertices(payload, arg1, sp, kNoCalls); break;
-  }
-  native::g_current_command = outer_command;
-  (void)arg2;
-  return r3;
+  // The registers the call would leave in the replay's (hooks::RenderQueueCall):
+  // r3 the answer, r4 and r5 as given, lr and ctr, f1 (as it was but for
+  // command 8's guest calls); r1 put back. The scalar float mode it puts back
+  // after a call is already set (none of the direct bodies turns flushing
+  // on: only Matrix_Multiply's entry does, on the main thread; command 8 puts
+  // it back after its guest calls), so MXCSR isn't read again.
+  ctx.r3.u64 = r3;
+  ctx.r4.u64 = r4;
+  ctx.r5.u64 = r5;
+  ctx.lr = return_address;
+  ctx.ctr.u64 = function;
+  ctx.f1.f64 = f1;
+  *result = r3;
+  return true;
 }
 
 

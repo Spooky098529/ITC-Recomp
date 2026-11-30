@@ -3272,6 +3272,49 @@ the largest left; main thread ~6.1 million cycles a frame):
   the same results; not profiled (profiles are no longer part of the
   migration's checks).
 
+### The render queue replay (`speedup-2`, 2026-11-30)
+
+The replay (`src/graphics/render_queue.cpp`'s `RunCommands`, the direct
+path `hooks::DirectReplayCommand`) was ~15% of the render thread (uncapped
+attract race, ~9.4 M cycles a frame on this PC). Two changes, with no
+change in behavior (same calls in the same order, same registers, memory
+and float bits):
+
+- The direct commands no longer read MXCSR each (`stmxcsr` and the load
+  after it were the hottest pair in `DirectReplayCommand`, ~1.7%, and
+  command 7's upload ~0.6% more): after a command the scalar float mode is
+  known to be set (the direct bodies leave it, the replay's call puts it
+  back), so only `RunCommands`' first command sets it. One call layer fewer
+  (`DirectReplayCommand` is `rq::DirectCommand` itself, keyed by the
+  command id and the handler the table holds for it), and command 7's
+  upload goes to `BlendState_ReplayConstants` as a `base::FunctionRef`.
+  9.46 -> 9.13 M cycles a frame (-3.4%).
+- Command 8 (SetVertexShaders) is direct: each item's
+  D3DDevice_SetVertexShader runs as its guest call would
+  (`hooks::SetVertexShaderDirect`), Release's common path made directly
+  (`refcount::TryRelease`), the call's registers made only for the guest
+  calls it may make (the patches' memcpy, Release's path to 0). 9.28 ->
+  9.13 M (-1.6%). (The stashed "direct SetVertexShaders" gained nothing
+  because it copied the whole register set for every item.)
+
+Uncapped fps against the build before both: 523 -> 537 (+2.8%, three
+alternating 22 s runs each).
+
+Release (`sub_822A67B0`, ~4%) stays. In an attract race it isn't command
+20's (ReleaseResources; neither 20 nor 22 ran there, by
+`--log_replay_commands`): every call is
+SetVertexShader releasing the shader it replaces (~500 a frame, half of
+command 8's items; the other half bind the shader already bound and skip
+the pair). Its cost is the `lock cmpxchg` on the old shader's count, while
+AddRef's on the new one costs ~37 cycles. Only the render thread writes
+that line (a perf write watchpoint on it, per thread), so it isn't shared
+with another thread. Tried without gain: Release without its entry's
+register round trip (the cost moved into `TryRelease`), a prefetch of the
+bound shader's count at each draw, a read of it before AddRef, and
+`MADV_COLLAPSE` on the heap (refused, EINVAL). rdtsc timings around it
+(with lfence) moved the cost around rather than measuring it, so they don't
+say where it comes from.
+
 ## Resolution (branch `unlocked-resolution`, 2026-10-16)
 
 Goal: `--width`/`--height` and fullscreen. The game draws its 3D view at

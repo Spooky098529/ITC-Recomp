@@ -92,6 +92,27 @@ uint32_t AddRef(uint32_t object) {
   return count;
 }
 
+std::optional<uint32_t> TryRelease(uint32_t object) {
+  if (ITC_FLAG(refcount_global_lock)) {
+    return std::nullopt;
+  }
+  if (object == g_unchanged_shader) {
+    return guest::LoadU32(object + kCount);  // as the entry: unused by the caller
+  }
+  // AddToCount's compare-and-swap, refused where it would reach 0.
+  uint32_t* word = reinterpret_cast<uint32_t*>(guest::Pointer(object + kCount));
+  uint32_t old_raw = __atomic_load_n(word, __ATOMIC_RELAXED);
+  uint32_t value;
+  do {
+    value = __builtin_bswap32(old_raw) - 1;
+    if (value == 0) {
+      return std::nullopt;
+    }
+  } while (!__atomic_compare_exchange_n(word, &old_raw, __builtin_bswap32(value), false,
+                                        __ATOMIC_SEQ_CST, __ATOMIC_RELAXED));
+  return value;
+}
+
 void SetUnchangedShader(uint32_t object) { g_unchanged_shader = object; }
 
 void NoteSetVertexShader(bool same) {
