@@ -1136,7 +1136,10 @@ class DrawState {
     KnownCameraId known;
     if (!recorder && PassOfViewProjection(b) < 0) {
       known.id = camera_ids_.Of(inputs.view_projection, &known.signature);
-      known.valid = true;
+      // Reused by Note only when it came from the cache (the default): with
+      // the cache off, a matrix no number matches (a NaN in its signature)
+      // gets a new number on every call, Note's included.
+      known.valid = ITC_FLAG(cache_camera_ids);
       if (known.id == 0) {
         return;
       }
@@ -1168,7 +1171,10 @@ class DrawState {
     const bool pass = PassOfViewProjection(src) >= 0;
     if (!pass) {
       known.id = camera_ids_.Of(value, &known.signature);
-      known.valid = true;
+      // Reused by Note only when it came from the cache (the default): with
+      // the cache off, a matrix no number matches (a NaN in its signature)
+      // gets a new number on every call, Note's included.
+      known.valid = ITC_FLAG(cache_camera_ids);
     }
     if (pass || known.id != 0) {
       // A copy of a camera (a camera pass's, or a perspective one built on

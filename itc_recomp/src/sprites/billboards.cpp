@@ -217,7 +217,6 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
   const simde__m128 forward = simde_mm_setr_ps(FloatAt(pass, kPassView + 8) * k.forward,
                                                FloatAt(pass, kPassView + 24) * k.forward,
                                                FloatAt(pass, kPassView + 40) * k.forward, 0.0f);
-  const simde__m128 sign = simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)));
   const simde__m128 half = simde_mm_set1_ps(0.5f);
   const uint32_t one_bits = std::bit_cast<uint32_t>(k.one);
   const uint32_t zero_bits = std::bit_cast<uint32_t>(k.zero);
@@ -294,10 +293,10 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
       std::memcpy(&words, light + kLightX, 16);
       const simde__m128 p = simde_mm_blend_ps(simde_mm_castsi128_ps(Swap32(words)),
                                               simde_mm_setzero_ps(), 0x8);
-      const simde__m128 negative_r = simde_mm_xor_ps(r, sign);
-      const simde__m128 negative_u = simde_mm_xor_ps(u, sign);
+      // Subtractions as the original's (not additions of a negated operand:
+      // a NaN operand would keep its sign there and flip it here).
       const simde__m128 plus_r = simde_mm_add_ps(p, r);
-      const simde__m128 minus_r = simde_mm_add_ps(p, negative_r);
+      const simde__m128 minus_r = simde_mm_sub_ps(p, r);
       // Words 3 to 6 (1.0, the color, u, v) in the guest's order.
       const simde__m128 tail = simde_mm_castsi128_ps(
           Swap32(simde_mm_setr_epi32(int(one_bits), int(color), int(zero_bits), int(zero_bits))));
@@ -315,8 +314,8 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
             simde_mm_blend_ps(tail, one_swapped, 0xC));
       store(simde_mm_add_ps(simde_mm_add_ps(minus_r, u), forward),
             simde_mm_blend_ps(tail, one_swapped, 0x8));
-      store(simde_mm_add_ps(simde_mm_add_ps(minus_r, negative_u), forward), tail);
-      store(simde_mm_add_ps(simde_mm_add_ps(plus_r, negative_u), forward),
+      store(simde_mm_add_ps(simde_mm_sub_ps(minus_r, u), forward), tail);
+      store(simde_mm_add_ps(simde_mm_sub_ps(plus_r, u), forward),
             simde_mm_blend_ps(tail, one_swapped, 0x4));
     }
   }
