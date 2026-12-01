@@ -337,6 +337,32 @@ Left: the game's critical sections take a real lock (~1% of the main
 thread under Wine), the C runtime's `atan` and `sin` (~2.5%, the tire
 model), and a tail of functions under 1% each.
 
+### Round seven: XAudio's threads (2026-12-01, `speedup-3`)
+
+After round six, XAudio's two mixing threads together took more of the
+process than the main or the render thread (under Wine, 30 fps attract race:
+~31% of the samples against ~20% and ~23%). Within them: the reverb core's
+`Process` ~27%, the resampler ~16-18% (with its scalar path), the matrix mix
+with its ramp ~12%, the `std::function` in `hooks::Caller` ~4%, the C
+runtime's rounding in software (`_fdrint`, `_fd_int`, `_get_fpsr`) ~4%, and
+~20% outside the executable (the barrier's yields, the locks).
+
+The reverb core's `Process` was ~288 KB of code, its samples spread flat
+across it: each of its ~600 loads and stores inlined `guest::`'s whole load
+or store, twice with `--check_reverb_core`'s comparison. The slow paths are
+out of line now (~108 KB), and its fast region is the whole heap (no handle
+or physical address lies in it): the network's state past the core's first
+0x30000 bytes had gone through `guest::`. `--reverb_core_fast` is on in every
+build. Timed with `rdtsc` around the call in `itc-compat.exe` under Wine: ~762k
+-> ~601k cycles a call (-21%, two alternating runs each). Checked:
+`--check_reverb_core` in a 150 s Linux attract race (2.53 billion accesses,
+none differed; 0 error lines).
+
+Left (on its own branch): the reverb, the resampler and the matrix mix as
+native code (the delay lines, all-passes and filters as host arrays and
+loops instead of the translated schedule's registers, spills and guest
+addresses), the same operations in the same order.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
