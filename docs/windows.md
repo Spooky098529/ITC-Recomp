@@ -358,10 +358,25 @@ build. Timed with `rdtsc` around the call in `itc-compat.exe` under Wine: ~762k
 `--check_reverb_core` in a 150 s Linux attract race (2.53 billion accesses,
 none differed; 0 error lines).
 
-Left (on its own branch): the reverb, the resampler and the matrix mix as
-native code (the delay lines, all-passes and filters as host arrays and
-loops instead of the translated schedule's registers, spills and guest
-addresses), the same operations in the same order.
+Then the reverb core as native code (`xaudio-native`, 2026-12-01, a swarm of
+six, one file each: `src/xaudio/reverb_native*.cpp`, the interface in
+`reverb_native.h`): the early chains' low-pass, delay lines, all-passes and
+crossfading lines, the two chains' mix, the frame-at-a-time network (26
+elements from the core's +0x28E78 to +0x49130: all-passes, two-tap
+4,096-entry lines and short delays, its state in locals for the 256 frames)
+and the tail, as loops over host bytes (still in the guest's byte order),
+with the original's float operations in its order. `--reverb_native` (on)
+picks it, the translated Process kept as its fallback and reference;
+`--check_reverb_native` runs both on the same memory every call and compares
+the whole core, the outputs and the caller's words (a 150 s Linux attract
+race: 24,000 calls, none differed; one rounding dropped on purpose was
+caught at once). In `itc-compat.exe` under Wine: ~644k -> ~188k cycles a
+call against the translated code in the same build (-71%; -75% against the
+day before), the busiest XAudio thread ~2,000 -> ~1,450 samples in 10 s.
+
+Left: the resampler (`ResampleMono` ~21% of an XAudio thread now, its
+scalar path ~5%), the matrix mix with its ramp (~22%), the `std::function`
+in `hooks::Caller` (~7%) and the C runtime's rounding.
 
 ## Windows 7: no C++20 time zones (2026-11-29)
 
