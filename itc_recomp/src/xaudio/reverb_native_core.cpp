@@ -62,8 +62,9 @@ bool Resolve(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp, Ct
   c.front_right = out.front_right();
   c.back_left = out.back_left();
   c.back_right = out.back_right();
-  c.input_a_bytes = Bytes(c.input_a, kChannelBytes);
-  c.input_b_bytes = Bytes(c.input_b, kChannelBytes);
+  // The crossfading line's copy path reads 16 bytes past a channel.
+  c.input_a_bytes = Bytes(c.input_a, kChannelBytes + 16);
+  c.input_b_bytes = Bytes(c.input_b, kChannelBytes + 16);
   c.front_left_bytes = Bytes(c.front_left, kChannelBytes);
   c.front_right_bytes = Bytes(c.front_right, kChannelBytes);
   c.back_left_bytes = Bytes(c.back_left, kChannelBytes);

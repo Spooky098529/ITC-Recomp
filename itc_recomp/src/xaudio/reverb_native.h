@@ -131,7 +131,8 @@ void Delay1024(uint8_t* line, const uint8_t* in, uint8_t* out_a, uint8_t* out_b)
 void AllPass128(uint8_t* state, uint8_t* p);
 void AllPass256(uint8_t* state, uint8_t* p);
 void AllPass512(uint8_t* state, uint8_t* p);
-void AllPass512To(uint8_t* state, const uint8_t* in, uint8_t* out);
+// Its last output also goes one float past `in` (in + 1024), as the original.
+void AllPass512To(uint8_t* state, uint8_t* in, uint8_t* out);
 // reverb_native_crossfade.cpp (the translated ones' sp: their own frame
 // below it, locals here):
 void CrossfadeDelay(uint8_t* state, const uint8_t* in, uint8_t* out);
