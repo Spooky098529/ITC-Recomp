@@ -4,6 +4,7 @@
 // unit's flush to zero stays around its four operations.
 
 #include "car_sounds/car_sounds.h"
+#include "action_mappers/action_mappers.h"  // owner_fields::Fields
 #include "base/fmadds.h"
 
 #include "base/log.h"
@@ -64,28 +65,27 @@ double Fsubs(double a, double b) { return double(float(a - b)); }
 double Fmadds(double a, double b, double c) { return double(float(base::Fma(a, b, c))); }
 uint64_t DoubleBits(double value) { return std::bit_cast<uint64_t>(value); }
 
-// The car sound's words (in host memory since E5 step 4): read and written
-// through its view at their offsets, as the guest's bytes give them.
-uint32_t WordIn(const schema::CarSound& cs, uint32_t address) {
-  return uint32_t(cs.load_at(address - cs.address, 4));
+// The car sound's words (in host memory since E5 step 4, one of the car
+// sound array's): read and written through one translation of the sound
+// (owner_fields::Fields, action_mappers/action_mappers.h), as the guest's
+// bytes give them; its embedded listener, emitter and DSP settings too. Each
+// had gone through a view by address, out of line per word (the owner's
+// layout found again each time).
+using owner_fields::Fields;
+uint32_t WordIn(const Fields& f, uint32_t address) { return f.U32(address); }
+void StoreIn(const Fields& f, uint32_t address, uint32_t value) { f.SetU32(address, value); }
+void StoreU8In(const Fields& f, uint32_t address, uint8_t value) { f.SetU8(address, value); }
+double LfsIn(const Fields& f, uint32_t address) {
+  return double(std::bit_cast<float>(WordIn(f, address)));
 }
-void StoreIn(const schema::CarSound& cs, uint32_t address, uint32_t value) {
-  cs.store_at(address - cs.address, 4, value);
-}
-void StoreU8In(const schema::CarSound& cs, uint32_t address, uint8_t value) {
-  cs.store_at(address - cs.address, 1, value);
-}
-double LfsIn(const schema::CarSound& cs, uint32_t address) {
-  return double(std::bit_cast<float>(WordIn(cs, address)));
-}
-void StfsIn(const schema::CarSound& cs, uint32_t address, double value) {
-  StoreIn(cs, address, std::bit_cast<uint32_t>(float(value)));
+void StfsIn(const Fields& f, uint32_t address, double value) {
+  StoreIn(f, address, std::bit_cast<uint32_t>(float(value)));
 }
 // LoadLanes over the car sound's words.
-simde__m128 LoadLanesIn(const schema::CarSound& cs, uint32_t address) {
+simde__m128 LoadLanesIn(const Fields& f, uint32_t address) {
   const uint32_t a = address & ~0xFu;
-  return simde_mm_castsi128_ps(simde_mm_set_epi32(int(WordIn(cs, a + 0)), int(WordIn(cs, a + 4)),
-                                                  int(WordIn(cs, a + 8)), int(WordIn(cs, a + 12))));
+  return simde_mm_castsi128_ps(simde_mm_set_epi32(int(WordIn(f, a + 0)), int(WordIn(f, a + 4)),
+                                                  int(WordIn(f, a + 8)), int(WordIn(f, a + 12))));
 }
 // lvlx then vspltw 0 of `value` as the original stored it at `address`
 // (a frame slot, a value since E5 step 6): its bytes up to the address's
@@ -138,6 +138,9 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
   const schema::X3DAudioListener l(cs.listener_address());
   const schema::X3DAudioEmitter e(cs.emitter_address());
   const schema::X3DAudioDspSettings dsp(cs.dsp_address());
+  // The sound translated once until X3DAudioCalculate (which may call game
+  // code: its tangent), then again.
+  const Fields f(sound, schema::CarSound::kSize);
   // The back chain of the original's 288-byte frame, below which
   // X3DAudioCalculate makes its own (E5 step 6: the prologue's saves, read
   // by nothing, are no longer stored; the frame's own slots, +80 to +136,
@@ -159,8 +162,8 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
   const uint32_t listener_at = cs.listener_position_x_address();  // r26
   const double volume = Lfs(kVolume);  // f30
   const uint32_t view_mode = viewport.view_mode();  // r23
-  const simde__m128 old_emitter = LoadLanesIn(cs, emitter_at);   // v127
-  const simde__m128 old_listener = LoadLanesIn(cs, listener_at); // v126
+  const simde__m128 old_emitter = LoadLanesIn(f, emitter_at);   // v127
+  const simde__m128 old_listener = LoadLanesIn(f, listener_at); // v126
   const uint32_t zero_word = Word(kZero);
   const double zero = Lfs(kZero);  // f31
   const uint32_t mode = race.race_mode();  // r29
@@ -191,7 +194,8 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
     ey = Word(camera.eye_x_address() + 4);
     ez = Word(camera.eye_x_address() + 8);
   } else {
-    const uint32_t body = cs.vehicle().body<schema::View>().address;
+    const uint32_t body =
+        schema::Vehicle(f.U32(cs.vehicle_address())).body<schema::View>().address;
     const schema::VectorLibVector position(vehicle_accessors::RigidBodyPosition(body));
     ex = position.x_bits();
     ey = position.y_bits();
@@ -200,45 +204,45 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
 
   // The emitter's position (+368), the listener's (+384) the camera pass's
   // +400.
-  StoreIn(cs, cs.emitter_position_z_address(), ez);
-  StoreIn(cs, emitter_at, ex);
-  StoreIn(cs, cs.emitter_position_y_address(), ey);
-  StoreIn(cs, listener_at, Word(camera.eye_x_address()));
-  StoreIn(cs, cs.listener_position_y_address(), Word(camera.eye_y_address()));
-  StoreIn(cs, cs.listener_position_z_address(), Word(camera.eye_z_address()));
-  const simde__m128 listener_moved = VectorSub(LoadLanesIn(cs, listener_at), old_listener);
+  StoreIn(f, cs.emitter_position_z_address(), ez);
+  StoreIn(f, emitter_at, ex);
+  StoreIn(f, cs.emitter_position_y_address(), ey);
+  StoreIn(f, listener_at, Word(camera.eye_x_address()));
+  StoreIn(f, cs.listener_position_y_address(), Word(camera.eye_y_address()));
+  StoreIn(f, cs.listener_position_z_address(), Word(camera.eye_z_address()));
+  const simde__m128 listener_moved = VectorSub(LoadLanesIn(f, listener_at), old_listener);
   // The listener's front: the camera pass's +464 and +472, y 0.
-  StoreIn(cs, l.front_x_address(), Word(camera.forward_x_address()));
-  StoreIn(cs, l.front_y_address(), zero_word);
+  StoreIn(f, l.front_x_address(), Word(camera.forward_x_address()));
+  StoreIn(f, l.front_y_address(), zero_word);
   const uint32_t front_z = Word(camera.forward_z_address());
   // The factor splat from the frame's +80, as the original stored it there.
   const uint32_t ticks = Word(kTicks);
-  StoreIn(cs, l.front_z_address(), front_z);
+  StoreIn(f, l.front_z_address(), front_z);
   const simde__m128 ticks_a = SplatLeft(ticks, frame + 80);
-  const simde__m128 emitter_moved = VectorSub(LoadLanesIn(cs, emitter_at), old_emitter);
+  const simde__m128 emitter_moved = VectorSub(LoadLanesIn(f, emitter_at), old_emitter);
   const simde__m128 ticks_b = SplatLeft(ticks, frame + 80);
-  const uint32_t lx = WordIn(cs, listener_at);
+  const uint32_t lx = WordIn(f, listener_at);
   const simde__m128 listener_velocity = VectorMul(listener_moved, ticks_a);
   // The listener's position (+28) and the emitter's (+80).
-  StoreIn(cs, e.position_z_address(), ez);
-  StoreIn(cs, l.position_x_address(), lx);
-  const uint32_t ly = WordIn(cs, cs.listener_position_y_address());
-  const uint32_t lz = WordIn(cs, cs.listener_position_z_address());
-  StoreIn(cs, l.position_y_address(), ly);
-  StoreIn(cs, l.position_z_address(), lz);
-  StoreIn(cs, e.position_x_address(), ex);
-  StoreIn(cs, e.position_y_address(), ey);
+  StoreIn(f, e.position_z_address(), ez);
+  StoreIn(f, l.position_x_address(), lx);
+  const uint32_t ly = WordIn(f, cs.listener_position_y_address());
+  const uint32_t lz = WordIn(f, cs.listener_position_z_address());
+  StoreIn(f, l.position_y_address(), ly);
+  StoreIn(f, l.position_z_address(), lz);
+  StoreIn(f, e.position_x_address(), ex);
+  StoreIn(f, e.position_y_address(), ey);
   const simde__m128 emitter_velocity = VectorMul(emitter_moved, ticks_b);
   // The velocities (listener +40, emitter +92; the original's frame +112
   // and +128, 16-byte aligned as the stack pointer is) times the second
   // factor.
   const double scale = Lfs(kVelocityScale);
-  l.set_velocity_x(float(Fmuls(LaneSingle(listener_velocity, 0), scale)));
-  l.set_velocity_y(float(Fmuls(LaneSingle(listener_velocity, 1), scale)));
-  l.set_velocity_z(float(Fmuls(LaneSingle(listener_velocity, 2), scale)));
-  e.set_velocity_x(float(Fmuls(LaneSingle(emitter_velocity, 0), scale)));
-  e.set_velocity_y(float(Fmuls(LaneSingle(emitter_velocity, 1), scale)));
-  e.set_velocity_z(float(Fmuls(LaneSingle(emitter_velocity, 2), scale)));
+  f.SetF32(l.velocity_x_address(), float(Fmuls(LaneSingle(listener_velocity, 0), scale)));
+  f.SetF32(l.velocity_y_address(), float(Fmuls(LaneSingle(listener_velocity, 1), scale)));
+  f.SetF32(l.velocity_z_address(), float(Fmuls(LaneSingle(listener_velocity, 2), scale)));
+  f.SetF32(e.velocity_x_address(), float(Fmuls(LaneSingle(emitter_velocity, 0), scale)));
+  f.SetF32(e.velocity_y_address(), float(Fmuls(LaneSingle(emitter_velocity, 1), scale)));
+  f.SetF32(e.velocity_z_address(), float(Fmuls(LaneSingle(emitter_velocity, 2), scale)));
 
   // X3DAudioCalculate (flags 0x3D: the matrix, both low-pass filters, the
   // reverb, Doppler) into the DSP settings at +176, its frame below this
@@ -263,6 +267,7 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
                                        DoubleBits(volume),
                                        DoubleBits(zero)};
   const uint64_t r3 = x3daudio::Calculate(args, frame, saves, tan).value_or(0);
+  const Fields g(sound, schema::CarSound::kSize);
 
   // The output map at +272: six {channel, gain} pairs, the matrix's
   // coefficients times the volume, or the fixed share for the car at the
@@ -270,59 +275,64 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
   if (at_camera()) {
     const double share = Fmuls(volume, Lfs(kOwnShare));
     for (uint32_t i = 0; i < 6; i++) {
-      StfsIn(cs, cs.output_map_address() + 8 * i + 4, share);
-      StoreU8In(cs, cs.output_map_address() + 8 * i, uint8_t(i));
+      StfsIn(g, cs.output_map_address() + 8 * i + 4, share);
+      StoreU8In(g, cs.output_map_address() + 8 * i, uint8_t(i));
     }
   } else {
     for (uint32_t i = 0; i < 6; i++) {
-      StoreU8In(cs, cs.output_map_address() + 8 * i, uint8_t(i));
-      const uint32_t matrix = dsp.matrix().address;
-      StfsIn(cs, cs.output_map_address() + 8 * i + 4, Fmuls(Lfs(matrix + 4 * i), volume));
+      StoreU8In(g, cs.output_map_address() + 8 * i, uint8_t(i));
+      const uint32_t matrix = g.U32(dsp.matrix_address());
+      // lfs: the coefficient as guest::LoadFloat reads it (the matrix
+      // outside the sound: the views' own way).
+      StfsIn(g, cs.output_map_address() + 8 * i + 4,
+             Fmuls(double(g.F32(matrix + 4 * i)), volume));
     }
   }
-  cs.set_output_map_pointer(cs.output_map_address());
-  cs.set_sends_0(cs.output_map_count_address());
-  cs.set_output_map_count(6);
-  cs.set_sends_0_kind(0);
+  g.SetU32(cs.output_map_pointer_address(), cs.output_map_address());
+  g.SetU32(cs.sends_0_address(), cs.output_map_count_address());
+  g.SetU8(cs.output_map_count_address(), 6);
+  g.SetU8(cs.sends_0_kind_address(), 0);
   // The second map at +224: the reverb level (+200) times the volume.
   for (uint32_t i = 0; i < 6; i++) {
-    StoreU8In(cs, cs.reverb_map_address() + 8 * i, uint8_t(i));
-    StfsIn(cs, cs.reverb_map_address() + 8 * i + 4, Fmuls(double(dsp.reverb_level()), volume));
+    StoreU8In(g, cs.reverb_map_address() + 8 * i, uint8_t(i));
+    StfsIn(g, cs.reverb_map_address() + 8 * i + 4,
+           Fmuls(double(g.F32(dsp.reverb_level_address())), volume));
   }
-  cs.set_output_sends(cs.sends_0_kind_address());
-  cs.set_reverb_map_count(6);
-  cs.set_reverb_map_pointer(cs.reverb_map_address());
-  cs.set_sends_1_kind(1);
-  cs.set_output_count(2);
-  cs.set_passed_close(0);
-  cs.set_sends_1(cs.reverb_map_count_address());
+  g.SetU32(cs.output_sends_address(), cs.sends_0_kind_address());
+  g.SetU8(cs.reverb_map_count_address(), 6);
+  g.SetU32(cs.reverb_map_pointer_address(), cs.reverb_map_address());
+  g.SetU8(cs.sends_1_kind_address(), 1);
+  g.SetU8(cs.output_count_address(), 2);
+  g.SetU32(cs.passed_close_address(), 0);
+  g.SetU32(cs.sends_1_address(), cs.reverb_map_count_address());
 
   // Passed close (+1260): view mode 1 for another car, within the squared
   // distance, with the Doppler factor (+204) fallen through 1 since the last
   // tick (+1256).
   if (int32_t(view_mode) == 1 && uint32_t(r4) != 1) {
-    const double dy = Fsubs(double(cs.listener_position_y()), double(cs.emitter_position_y()));
-    const double lx2 = LfsIn(cs, listener_at);
-    const double dx = Fsubs(lx2, LfsIn(cs, emitter_at));
-    const double ez2 = double(cs.emitter_position_z());
-    const double dz = Fsubs(double(cs.listener_position_z()), ez2);
+    const double dy = Fsubs(double(g.F32(cs.listener_position_y_address())),
+                            double(g.F32(cs.emitter_position_y_address())));
+    const double lx2 = LfsIn(g, listener_at);
+    const double dx = Fsubs(lx2, LfsIn(g, emitter_at));
+    const double ez2 = double(g.F32(cs.emitter_position_z_address()));
+    const double dz = Fsubs(double(g.F32(cs.listener_position_z_address())), ez2);
     double d2 = Fmuls(dy, dy);
     d2 = Fmadds(dx, dx, d2);
     const double close = Lfs(kCloseSquared);
     d2 = Fmadds(dz, dz, d2);
     if (d2 < close) {
-      const double last = double(cs.last_doppler());
-      const double now = double(dsp.doppler_factor());
+      const double last = double(g.F32(cs.last_doppler_address()));
+      const double now = double(g.F32(dsp.doppler_factor_address()));
       const double fall = Fsubs(last, now);
       if (fall > Lfs(kDopplerDrop)) {
         const double one = Lfs(kDopplerOne);
         if (last > one && now < one) {
-          cs.set_passed_close(1);
+          g.SetU32(cs.passed_close_address(), 1);
         }
       }
     }
   }
-  StoreIn(cs, cs.last_doppler_address(), WordIn(cs, dsp.doppler_factor_address()));
+  StoreIn(g, cs.last_doppler_address(), WordIn(g, dsp.doppler_factor_address()));
   return r3;
 }
 

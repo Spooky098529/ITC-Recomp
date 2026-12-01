@@ -11,9 +11,11 @@
 #include "memory/c_runtime_heap.h"
 #include "memory/handles.h"
 #include "memory/host_copy.h"
+#include "schema/app_states.h"
 #include "schema/framework.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 namespace framework {
@@ -33,9 +35,86 @@ uint32_t GetterWord(uint32_t object, uint32_t (schema::FrameworkGetterSelf::*rea
 
 }  // namespace
 
+namespace {
+
+// The bytes where a layout's table (memory/host_copy.cpp's ExactTable, which
+// memory::LoadLoneWord reads) gives a 4-byte field no other field overlaps,
+// worked out at compile time the same way: the fields covering each byte
+// (counted to 2), and a field of up to 8 bytes covered by itself alone
+// marks its first byte with its width. Past the last field: none.
+constexpr uint32_t LayoutEnd(const memory::Layout& layout) {
+  uint32_t end = 0;
+  for (uint32_t i = 0; i < layout.count; i++) {
+    end = std::max(end, layout.fields[i].offset + layout.fields[i].width);
+  }
+  return end;
+}
+template <uint32_t End>
+constexpr std::array<bool, End> LoneWordsOf(const memory::Layout& layout) {
+  std::array<uint8_t, End> covers{};
+  for (uint32_t i = 0; i < layout.count; i++) {
+    const memory::LayoutField& f = layout.fields[i];
+    for (uint32_t b = 0; b < f.width; b++) {
+      covers[f.offset + b] = uint8_t(std::min(covers[f.offset + b] + 1, 2));
+    }
+  }
+  // As the table's classes, the later field written last (the width at its
+  // first byte only where it's alone).
+  std::array<uint8_t, End> classes{};
+  for (uint32_t i = 0; i < layout.count; i++) {
+    const memory::LayoutField& f = layout.fields[i];
+    bool alone = f.width <= 8;
+    for (uint32_t b = 0; b < f.width && alone; b++) {
+      alone = covers[f.offset + b] == 1;
+    }
+    for (uint32_t b = 0; b < f.width; b++) {
+      classes[f.offset + b] = !alone ? 0xFF : b == 0 ? uint8_t(f.width) : 0x80;
+    }
+  }
+  std::array<bool, End> lone{};
+  for (uint32_t o = 0; o < End; o++) {
+    lone[o] = classes[o] == 4;
+  }
+  return lone;
+}
+constexpr uint32_t kAppEnd = LayoutEnd(schema::kAppLayout);
+constexpr uint32_t kFrameworkEnd = LayoutEnd(schema::kFrameworkLayout);
+constexpr auto kAppLone = LoneWordsOf<kAppEnd>(schema::kAppLayout);
+constexpr auto kFrameworkLone = LoneWordsOf<kFrameworkEnd>(schema::kFrameworkLayout);
+// Both layouts are lone words at multiples of 4 (the App's with no field at
+// +112): the words the render manager's slots read are among them.
+static_assert(kAppLone[16] && kAppLone[24] && !kAppLone[25] && !kAppLone[112]);
+static_assert(kFrameworkLone[36] && kFrameworkLone[80] && !kFrameworkLone[38]);
+
+}  // namespace
+
 bool HostWord(uint32_t address, const memory::Layout& layout, uint32_t* out,
               const memory::Layout* other) {
-  return memory::LoadLoneWord(address, layout, other, out);
+  // memory::LoadLoneWord's checks, inline (the render manager's slots and
+  // the framework's getters run per draw: each had been a call, and a
+  // lookup of the layout's table), for the App's and the Framework's
+  // layouts, whose tables are known at compile time; any other layout
+  // through LoadLoneWord itself.
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(address, &info) ||
+      (info.layout != &layout && (!other || info.layout != other)) ||
+      uint64_t(info.offset) + 4 > info.size) {
+    return false;
+  }
+  const uint32_t inside = info.offset < info.element ? info.offset : info.offset % info.element;
+  bool lone;
+  if (info.layout == &schema::kAppLayout) {
+    lone = inside < kAppEnd && kAppLone[inside];
+  } else if (info.layout == &schema::kFrameworkLayout) {
+    lone = inside < kFrameworkEnd && kFrameworkLone[inside];
+  } else {
+    return memory::LoadLoneWord(address, layout, other, out);
+  }
+  if (!lone) {
+    return false;
+  }
+  std::memcpy(out, static_cast<const uint8_t*>(info.object) + info.offset, 4);
+  return true;
 }
 
 uint32_t Flag133(uint32_t object) {

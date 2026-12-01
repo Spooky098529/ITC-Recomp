@@ -17,6 +17,7 @@
 #include "base/log.h"
 #include "guest.h"
 
+#include <atomic>
 #include <condition_variable>
 #include <iterator>
 #include <memory>
@@ -51,9 +52,27 @@ Sections& All() {
   return sections;
 }
 
+// Bumped (under the table's lock, before the old section is freed) whenever
+// RtlInitializeCriticalSection replaces a host section: a thread's cached
+// section is used only while this is unchanged since it was found.
+std::atomic<uint64_t> g_replaced{0};
+
+// Each thread's last few sections by address (XAudio's API lock is taken
+// on every API call, by the main and audio threads): found without the
+// table's lock or a hash lookup. Sections are freed only when replaced, and
+// a replacement bumps g_replaced, so a cached pointer whose generation
+// still matches is the one the table holds.
+struct CachedSection {
+  uint32_t address = 0;
+  uint64_t generation = 0;
+  HostSection* section = nullptr;
+};
+constexpr uint32_t kCacheSlots = 8;
+thread_local CachedSection t_cached[kCacheSlots];
+
 // The host lock for the critical section at `address`, made on first use
 // (sections the game set up without RtlInitializeCriticalSection too).
-HostSection& Find(uint32_t address) {
+HostSection& FindInTable(uint32_t address) {
   Sections& all = All();
   {
     std::shared_lock lock(all.mutex);
@@ -67,6 +86,20 @@ HostSection& Find(uint32_t address) {
     slot = std::make_unique<HostSection>();
   }
   return *slot;
+}
+
+HostSection& Find(uint32_t address) {
+  // The generation read before the table: a section replaced after it only
+  // makes the next lookup miss.
+  const uint64_t generation = g_replaced.load(std::memory_order_acquire);
+  CachedSection& cached = t_cached[(address >> 2) % kCacheSlots];
+  if (cached.section != nullptr && cached.address == address &&
+      cached.generation == generation) [[likely]] {
+    return *cached.section;
+  }
+  HostSection& section = FindInTable(address);
+  cached = {address, generation, &section};
+  return section;
 }
 
 uint32_t CurrentThread(const lifted::Args& args) {
@@ -87,6 +120,14 @@ uint32_t CurrentThread(const lifted::Args& args) {
 
 // The guest fields from the host state (under the section's mutex).
 void Publish(uint32_t address, const HostSection& section) {
+  // The three words in one translation where the struct is plain memory
+  // (the same bytes as the stores below).
+  if (uint8_t* p = guest::PlainRange(address + kLockCount, 12)) [[likely]] {
+    guest::StoreU32At(p, uint32_t(section.lock_count));
+    guest::StoreU32At(p + (kRecursionCount - kLockCount), uint32_t(section.depth));
+    guest::StoreU32At(p + (kOwningThread - kLockCount), section.owner);
+    return;
+  }
   guest::StoreU32(address + kLockCount, uint32_t(section.lock_count));
   guest::StoreU32(address + kRecursionCount, uint32_t(section.depth));
   guest::StoreU32(address + kOwningThread, section.owner);
@@ -103,7 +144,9 @@ lifted::Result InitializeCriticalSection(const lifted::Args& args) {
   {
     Sections& all = All();
     std::unique_lock lock(all.mutex);
-    all.by_address[address] = std::make_unique<HostSection>();
+    auto made = std::make_unique<HostSection>();
+    g_replaced.fetch_add(1, std::memory_order_acq_rel);
+    all.by_address[address] = std::move(made);
   }
   HostSection& section = Find(address);
   std::lock_guard lock(section.mutex);

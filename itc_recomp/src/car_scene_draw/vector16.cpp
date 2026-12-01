@@ -7,6 +7,10 @@
 
 #include "guest.h"
 
+// Only its word copies (TryLoad4, TryStore4: no float work) are used here,
+// in a file not built with strict floats.
+#include "car_scene_draw/ops.h"
+
 #include "base/log.h"
 #include "hooks/heap.h"
 #include "memory/c_runtime_heap.h"
@@ -36,13 +40,27 @@ void Store(uint32_t address, uint32_t value) {
 }
 
 // One element as ld, std, ld, std (the copy loops'): its four words read,
-// then stored, each range looked up once (guest::LoadWords and StoreWords;
-// the elements are 16-byte aligned, so `to` and `from` are the same element
-// or apart, and the order of the halves doesn't change what's stored).
+// then stored, each range looked up once (the elements are 16-byte aligned,
+// so `to` and `from` are the same element or apart, and the order of the
+// halves doesn't change what's stored). The storage is a host array of
+// points (Vector16Storage): ops::TryLoad4 and TryStore4 reach its
+// elements' two members inline, where guest::LoadWords and StoreWords went
+// out of line through the handle's table and layout
+// (memory::LoadHandleWords); anything else through those as before.
+void LoadElement(uint32_t from, uint32_t* w) {
+  if (!ops::TryLoad4(from, w)) {
+    guest::LoadWords(from, 4, w);
+  }
+}
+void StoreElement(uint32_t to, const uint32_t* w) {
+  if (!ops::TryStore4(to, w)) {
+    guest::StoreWords(to, 4, w);
+  }
+}
 void CopyElement(uint32_t to, uint32_t from) {
   uint32_t w[4];
-  guest::LoadWords(from, 4, w);
-  guest::StoreWords(to, 4, w);
+  LoadElement(from, w);
+  StoreElement(to, w);
 }
 
 // (last - first) / 16 as srawi, 0 with no storage: the size, and with
@@ -113,8 +131,8 @@ std::optional<uint32_t> Vector16InsertN(uint32_t vector, uint32_t where,
   // The value copied to the frame first (ld, ld, std, std).
   {
     uint32_t w[4];
-    guest::LoadWords(value, 4, w);
-    guest::StoreWords(f + 80, 4, w);
+    LoadElement(value, w);
+    StoreElement(f + 80, w);
   }
   const uint32_t copy = f + 80;
   if (n == 0) {

@@ -17,6 +17,7 @@
 #include "lifted/originals.h"
 
 #include "base/flags.h"
+#include "c_runtime/arrays.h"
 #include "hooks/guest_call.h"
 #include "hooks/models.h"
 #include "schema/scenery_lists.h"
@@ -33,6 +34,7 @@ ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_models);
+ITC_FLAG_DECLARE(bool, native_c_runtime);
 
 ITC_FLAG_BOOL(native_scenery_lists, true, "ITC",
               "Run the course set's lists of models and the model draws "
@@ -360,7 +362,20 @@ struct DrawContext {
     for (int i = 0; i < count; i++) {
       registers[i].u64 = args[i];
     }
-    lifted::CallFromContext(ctx, function);
+    if (function == scenery_lists::kEmptyFunction) {
+      // The empty function (sub_82106540: blr; the scenery models' per-draw
+      // hook, once a material): what the call through the dispatch table
+      // leaves (its target in ctr, every other register as set here: its
+      // entry, c_runtime::EmptyDestructor, or the lifted original, does
+      // nothing) without building its arguments and looking it up. Its
+      // entry's "native running" line as the dispatch would log it.
+      ctx.ctr.u64 = function;
+      if (ITC_FLAG(native_c_runtime)) {
+        c_runtime::EmptyDestructor();
+      }
+    } else {
+      lifted::CallFromContext(ctx, function);
+    }
     ctx.r1.u64 = stack;
     // The plain C++'s scalar float work expects flush-to-zero off (the
     // originals set it before each float instruction).

@@ -39,47 +39,66 @@ uint32_t SectionOf(uint32_t mesh, uint32_t index) {
   return guest::LoadU32(index * 4 + schema::TrackMesh(mesh).file().sections());
 }
 
-// Vertex `index` of the section (12 bytes each from its +64).
-uint32_t Vertex(uint32_t section, uint32_t index) {
-  return index * 12 + Section(section).vertices() + section;
-}
-
 }  // namespace
 
 // See track_collision.h (shared with the wall query).
 void NormalizeVector(uint32_t from, uint32_t to) {
-  const uint32_t in = from & ~0xFu;
+  // Both vectors translated once (the stack's temporaries, the positions'
+  // normals): their words as guest.h's loads and stores give them.
+  const plain::View source(from & ~0xFu, 16);
   simde__m128 v = simde_mm_castsi128_ps(
-      simde_mm_set_epi32(int(guest::LoadU32(in + 0)), int(guest::LoadU32(in + 4)),
-                         int(guest::LoadU32(in + 8)), int(guest::LoadU32(in + 12))));
-  const uint32_t csr = Fpscr::getcsr();
-  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
-  vl::PinInMode(v);
-  simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
-                                     simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
-  vl::PinInMode(half);
-  const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
-  simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
-  const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
-  const simde__m128 zero = simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
-  const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
-  const simde__m128 step = simde_mm_xor_ps(
-      simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
-      simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
-  estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
-  const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
-  simde__m128i result =
-      simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
-                        simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
-  vl::PinInMode(result);
-  Fpscr::setcsr(csr);
+      simde_mm_set_epi32(int(source.U32(0)), int(source.U32(4)),
+                         int(source.U32(8)), int(source.U32(12))));
+  simde__m128i result;
+  if (flush::FreeLanes(v) == 0xF) [[likely]] {
+    // Every lane free of the flush modes' effects (track_collision.h,
+    // flush::): the same steps with the mode as it is.
+    const simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
+                                             simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
+    const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
+    simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
+    const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
+    const simde__m128 zero =
+        simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
+    const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
+    const simde__m128 step = simde_mm_xor_ps(
+        simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
+        simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
+    estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
+    const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
+    result = simde_mm_or_si128(
+        simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
+        simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
+  } else {
+    const uint32_t csr = Fpscr::getcsr();
+    Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
+    vl::PinInMode(v);
+    simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
+                                       simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
+    vl::PinInMode(half);
+    const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
+    simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
+    const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
+    const simde__m128 zero = simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
+    const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
+    const simde__m128 step = simde_mm_xor_ps(
+        simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
+        simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
+    estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
+    const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
+    result =
+        simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
+                          simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
+    vl::PinInMode(result);
+    Fpscr::setcsr(csr);
+  }
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), result);
-  const uint32_t out = to & ~0xFu;
-  guest::StoreU32(out + 0, lanes[3]);
-  guest::StoreU32(out + 4, lanes[2]);
-  guest::StoreU32(out + 8, lanes[1]);
-  guest::StoreU32(out + 12, lanes[0]);
+  const plain::View out(to & ~0xFu, 16);
+  out.SetU32(0, lanes[3]);
+  out.SetU32(4, lanes[2]);
+  out.SetU32(8, lanes[1]);
+  out.SetU32(12, lanes[0]);
 }
 
 namespace {
@@ -101,20 +120,31 @@ double Blue(uint32_t c) {
 uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t point,
                                   uint32_t skip_kinds) {
   ITC_NATIVE_RUNNING("sub_820F72F8 TrackMesh::TriangleInSlice");
-  const Section sec(section);
-  const schema::TrackMeshSlice slice_at(sec.slices() + slice * 28 + section);
-  const uint32_t vertices = sec.vertices() + section;
-  const uint32_t first = slice_at.first_triangle();
-  const int32_t count = int32_t(slice_at.triangle_count());
-  uint32_t triangle = first * 12 + sec.triangles() + section;
+  // The mesh's block (its file's blob) translated once; the section, slice,
+  // triangles and vertices each reached through it (plain::View falls back
+  // to guest.h's loads for anything outside it). Nothing is written here.
+  const plain::Region mesh(section);
+  const plain::View sec(mesh, section, Section::kSize);
+  const plain::View slice_at(mesh, sec.U32(72) + slice * 28 + section, 4);
+  const uint32_t vertices = sec.U32(64) + section;
+  const uint32_t first = slice_at.U16(2);
+  const int32_t count = int32_t(slice_at.U16(0));
+  uint32_t triangle = first * 12 + sec.U32(76) + section;
   if (count <= 0) {
     return uint32_t(-1);
   }
+  const plain::View pt(point, 12);
   const double epsilon = double(G::inside_epsilon());
+  // The point's x and z, read once when its bytes are plain: nothing is
+  // written here, so each triangle's reads would give the same values
+  // (elsewhere, read for each as before).
+  const bool point_plain = pt.p != nullptr;
+  const double point_x = point_plain ? double(pt.F(0)) : 0.0;
+  const double point_z = point_plain ? double(pt.F(8)) : 0.0;
   for (int32_t i = 0; i < count; i++, triangle += 12) {
-    const Triangle t(triangle);
+    const plain::View t(mesh, triangle, Triangle::kSize);
     if (int32_t(skip_kinds) == 1) {
-      int32_t kind = t.surface_kind();
+      int32_t kind = t.U8(9);
       if (kind >= 9) {
         if (kind == 20) {
           continue;
@@ -125,31 +155,32 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
         continue;
       }
     }
-    const uint32_t v0 = t.vertex_0() * 12 + vertices;
-    const double pz = double(Point(point).z());
-    const uint32_t v1 = t.vertex_1() * 12 + vertices;
-    const double px = double(Point(point).x());
-    const double f7 = Fsubs(double(Point(v0).x()), px);
-    const double f8 = Fsubs(double(Point(v1).z()), pz);
-    const double f6 = Fsubs(double(Point(v0).z()), pz);
-    const double f9 = Fsubs(double(Point(v1).x()), px);
+    const plain::View a(mesh, t.U16(0) * 12 + vertices, 12);
+    const double pz = point_plain ? point_z : double(pt.F(8));
+    const plain::View b(mesh, t.U16(2) * 12 + vertices, 12);
+    const double px = point_plain ? point_x : double(pt.F(0));
+    const double f7 = Fsubs(double(a.F(0)), px);
+    const double f8 = Fsubs(double(b.F(8)), pz);
+    const double f6 = Fsubs(double(a.F(8)), pz);
+    const double f9 = Fsubs(double(b.F(0)), px);
     if (Fmsubs(f9, f6, Fmuls(f8, f7)) > epsilon) {
       continue;
     }
-    const uint32_t v2 = t.vertex_2() * 12 + vertices;
-    const double pz2 = double(Point(point).z());
-    const double f11 = Fsubs(double(Point(v2).z()), pz2);
-    const double f12 = Fsubs(double(Point(v2).x()), px);
+    const plain::View c(mesh, t.U16(4) * 12 + vertices, 12);
+    const double pz2 = point_plain ? point_z : double(pt.F(8));
+    const double f11 = Fsubs(double(c.F(8)), pz2);
+    const double f12 = Fsubs(double(c.F(0)), px);
     if (Fmsubs(f12, f8, Fmuls(f11, f9)) > epsilon) {
       continue;
     }
     double last;
-    if (t.vertex_3() == 0xFFFF) {
+    const uint32_t vertex_3 = t.U16(6);
+    if (vertex_3 == 0xFFFF) {
       last = Fmsubs(f11, f7, Fmuls(f12, f6));
     } else {
-      const uint32_t v3 = t.vertex_3() * 12 + vertices;
-      const double f10 = Fsubs(double(Point(v3).z()), pz2);
-      const double f0 = Fsubs(double(Point(v3).x()), px);
+      const plain::View d(mesh, vertex_3 * 12 + vertices, 12);
+      const double f10 = Fsubs(double(d.F(8)), pz2);
+      const double f0 = Fsubs(double(d.F(0)), px);
       if (Fmsubs(f0, f11, Fmuls(f10, f12)) > epsilon) {
         continue;
       }
@@ -166,67 +197,76 @@ void TrackMeshTriangleNormal(uint32_t out, uint32_t section, uint32_t triangle,
                              uint32_t a, uint32_t b, uint32_t c) {
   ITC_NATIVE_RUNNING("sub_820F7468 TrackMesh::TriangleNormal");
   const double one = Lfs(kOne);
+  // The mesh's block translated once (the triangle and its vertices), and
+  // the output's 16 bytes; the original's loads and stores in their order.
+  const plain::Region mesh(section);
+  const plain::View tri(mesh, triangle, 8);
+  const uint32_t vertices = plain::View(mesh, section, Section::kSize).U32(64) + section;
   // The original's names: A the vertex `b`, B `a`, C `c`.
-  const uint32_t vertex_0 = Triangle(triangle).vertex_0_address();
-  const uint32_t va = Vertex(section, guest::LoadU16(vertex_0 + 2 * b));
-  const uint32_t vb = Vertex(section, guest::LoadU16(vertex_0 + 2 * a));
-  const uint32_t vc = Vertex(section, guest::LoadU16(vertex_0 + 2 * c));
+  const plain::View va(mesh, tri.U16(2 * b) * 12 + vertices, 12);
+  const plain::View vb(mesh, tri.U16(2 * a) * 12 + vertices, 12);
+  const plain::View vc(mesh, tri.U16(2 * c) * 12 + vertices, 12);
+  const plain::View o(out, 16);
   {
-    const double ay = double(Point(va).y()), az = double(Point(va).z());
-    const double t = Fsubs(ay, double(Point(vb).y()));
-    const double u = Fsubs(double(Point(vc).z()), az);
-    const double cy = Fsubs(double(Point(vc).y()), ay);
-    const double d = Fsubs(az, double(Point(vb).z()));
-    Point(out).set_x(float(Fmsubs(cy, d, Fmuls(t, u))));
+    const double ay = double(va.F(4)), az = double(va.F(8));
+    const double t = Fsubs(ay, double(vb.F(4)));
+    const double u = Fsubs(double(vc.F(8)), az);
+    const double cy = Fsubs(double(vc.F(4)), ay);
+    const double d = Fsubs(az, double(vb.F(8)));
+    o.SetF(0, float(Fmsubs(cy, d, Fmuls(t, u))));
   }
   {
-    const double ax = double(Point(va).x()), az = double(Point(va).z());
-    const double t = Fsubs(double(Point(vc).x()), ax);
-    const double u = Fsubs(az, double(Point(vb).z()));
-    const double cz = Fsubs(double(Point(vc).z()), az);
-    const double d = Fsubs(ax, double(Point(vb).x()));
-    Point(out).set_y(float(Fmsubs(cz, d, Fmuls(t, u))));
+    const double ax = double(va.F(0)), az = double(va.F(8));
+    const double t = Fsubs(double(vc.F(0)), ax);
+    const double u = Fsubs(az, double(vb.F(8)));
+    const double cz = Fsubs(double(vc.F(8)), az);
+    const double d = Fsubs(ax, double(vb.F(0)));
+    o.SetF(4, float(Fmsubs(cz, d, Fmuls(t, u))));
   }
   {
-    const double ay = double(Point(va).y()), ax = double(Point(va).x());
-    const double t = Fsubs(double(Point(vc).y()), ay);
-    const double u = Fsubs(ax, double(Point(vb).x()));
-    const double cx = Fsubs(double(Point(vc).x()), ax);
-    const double d = Fsubs(ay, double(Point(vb).y()));
-    Point(out).set_z(float(Fmsubs(cx, d, Fmuls(t, u))));
+    const double ay = double(va.F(4)), ax = double(va.F(0));
+    const double t = Fsubs(double(vc.F(4)), ay);
+    const double u = Fsubs(ax, double(vb.F(0)));
+    const double cx = Fsubs(double(vc.F(0)), ax);
+    const double d = Fsubs(ay, double(vb.F(4)));
+    o.SetF(8, float(Fmsubs(cx, d, Fmuls(t, u))));
   }
-  Point(out).set_w(float(one));
+  o.SetF(12, float(one));
   NormalizeVector(out, out);
-  Point(out).set_w(float(one));
+  o.SetF(12, float(one));
 }
 
 double TrackMeshQuadHeight(uint32_t out, uint32_t section, uint32_t quad,
                            uint32_t point, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820F7590 TrackMesh::QuadHeight");
   const uint32_t f = frame;
-  const double pz = double(Point(point).z());
-  const double px = double(Point(point).x());
+  // The point, the quad and its vertices translated once (the mesh's block).
+  const plain::View pt(point, 12);
+  const double pz = double(pt.F(8));
+  const double px = double(pt.F(0));
   const double one = Lfs(kOne);
   Stfs(f + 92, one);
   Stfs(f + 108, one);
-  const Triangle q(quad);
-  const uint32_t v0 = Vertex(section, q.vertex_0());
-  const uint32_t v2 = Vertex(section, q.vertex_2());
-  const uint32_t v1 = Vertex(section, q.vertex_1());
-  const uint32_t v3 = Vertex(section, q.vertex_3());
-  const double d0z = Fsubs(double(Point(v0).z()), pz);
-  const double d0x = Fsubs(double(Point(v0).x()), px);
-  const double d2z = Fsubs(double(Point(v2).z()), pz);
-  const double d2x = Fsubs(double(Point(v2).x()), px);
+  const plain::Region mesh(section);
+  const plain::View q(mesh, quad, 8);
+  const uint32_t vertices = plain::View(mesh, section, Section::kSize).U32(64) + section;
+  const plain::View v0(mesh, q.U16(0) * 12 + vertices, 12);
+  const plain::View v2(mesh, q.U16(4) * 12 + vertices, 12);
+  const plain::View v1(mesh, q.U16(2) * 12 + vertices, 12);
+  const plain::View v3(mesh, q.U16(6) * 12 + vertices, 12);
+  const double d0z = Fsubs(double(v0.F(8)), pz);
+  const double d0x = Fsubs(double(v0.F(0)), px);
+  const double d2z = Fsubs(double(v2.F(8)), pz);
+  const double d2x = Fsubs(double(v2.F(0)), px);
   Stfs(f + 148, d2z);
   Stfs(f + 112, d0x);
   Stfs(f + 116, d0z);
   Stfs(f + 144, d2x);
   const double side = Fmsubs(d2x, d0z, Fmuls(d2z, d0x));
-  const double d1x = Fsubs(double(Point(v1).x()), px);
-  const double d3x = Fsubs(double(Point(v3).x()), px);
-  const double d3z = Fsubs(double(Point(v3).z()), pz);
-  const double d1z = Fsubs(double(Point(v1).z()), pz);
+  const double d1x = Fsubs(double(v1.F(0)), px);
+  const double d3x = Fsubs(double(v3.F(0)), px);
+  const double d3z = Fsubs(double(v3.F(8)), pz);
+  const double d1z = Fsubs(double(v1.F(8)), pz);
   Stfs(f + 128, d1x);
   Stfs(f + 132, d1z);
   Stfs(f + 160, d3x);
@@ -242,17 +282,17 @@ double TrackMeshQuadHeight(uint32_t out, uint32_t section, uint32_t quad,
   const double u = Fmuls(d3z, d1x);
   const double first_height =
       Fadds(Fdivs(Fmadds(Lfs(f + 88), d0z, t), Lfs(f + 84)),
-            double(Point(v0).y()));
+            double(v0.F(4)));
   const double other_side = Fmsubs(d3x, d1z, u);
   double other_y;
   uint32_t other;
   if (other_side > zero) {
     TrackMeshTriangleNormal(f + 96, section, quad, 1, 2, 3);
-    other_y = double(Point(v1).y());
+    other_y = double(v1.F(4));
     other = f + 128;
   } else {
     TrackMeshTriangleNormal(f + 96, section, quad, 0, 1, 3);
-    other_y = double(Point(v0).y());
+    other_y = double(v0.F(4));
     other = f + 112;
   }
   const double n2x = Lfs(f + 96);
@@ -264,10 +304,11 @@ double TrackMeshQuadHeight(uint32_t out, uint32_t section, uint32_t quad,
   const double other_z = Lfs(other + 4);
   const double sum_z = Fadds(n2z, Lfs(f + 88));
   const double half = double(G::half());
-  Point(out).set_x(float(Fmuls(sum_x, half)));
-  Point(out).set_y(float(Fmuls(sum_y, half)));
+  const plain::View o(out, 12);
+  o.SetF(0, float(Fmuls(sum_x, half)));
+  o.SetF(4, float(Fmuls(sum_y, half)));
   const double plane = Fmadds(other_z, n2z, t2);
-  Point(out).set_z(float(Fmuls(sum_z, half)));
+  o.SetF(8, float(Fmuls(sum_z, half)));
   const double second_height = Fadds(Fdivs(plane, n2y), other_y);
   const double result = Fmuls(Fadds(second_height, first_height), half);
   NormalizeVector(out, out);
@@ -382,41 +423,45 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
 void TrackMeshColorAt(uint32_t out, uint32_t point, uint32_t triangle,
                       uint32_t vertices, uint32_t colors) {
   ITC_NATIVE_RUNNING("sub_820F6E18 TrackMesh::ColorAt");
-  // The three vertices A, B, C (the original's order) and their colors.
+  // The three vertices A, B, C (the original's order) and their colors,
+  // through the mesh's block translated once.
+  const plain::Region mesh(triangle);
+  const plain::View pt(point, 12);
   uint32_t a, b, c;
   bool first_half = true;
-  const Triangle tri(triangle);
-  if (tri.vertex_3() != 0xFFFF) {
-    const uint32_t v2 = tri.vertex_2() * 12 + vertices;
-    const double pz = double(Point(point).z());
-    const uint32_t v0 = tri.vertex_0() * 12 + vertices;
-    const double px = double(Point(point).x());
-    const double v2z = double(Point(v2).z()), v2x = double(Point(v2).x());
+  const plain::View tri(mesh, triangle, 8);
+  if (tri.U16(6) != 0xFFFF) {
+    const plain::View v2(mesh, tri.U16(4) * 12 + vertices, 12);
+    const double pz = double(pt.F(8));
+    const plain::View v0(mesh, tri.U16(0) * 12 + vertices, 12);
+    const double px = double(pt.F(0));
+    const double v2z = double(v2.F(8)), v2x = double(v2.F(0));
     const double dz = Fsubs(pz, v2z);
     const double dx = Fsubs(px, v2x);
-    const double ez = Fsubs(double(Point(v0).z()), v2z);
-    const double ex = Fsubs(double(Point(v0).x()), v2x);
+    const double ez = Fsubs(double(v0.F(8)), v2z);
+    const double ex = Fsubs(double(v0.F(0)), v2x);
     const double side = Fmsubs(ex, dz, Fmuls(ez, dx));
     first_half = !(side < Lfs(kZero));
   }
   if (first_half) {
-    a = tri.vertex_0();
-    b = tri.vertex_1();
-    c = tri.vertex_2();
+    a = tri.U16(0);
+    b = tri.U16(2);
+    c = tri.U16(4);
   } else {
-    a = tri.vertex_2();
-    b = tri.vertex_3();
-    c = tri.vertex_0();
+    a = tri.U16(4);
+    b = tri.U16(6);
+    c = tri.U16(0);
   }
-  const uint32_t ca = guest::LoadU16(colors + 2 * a);
-  const uint32_t cb = guest::LoadU16(colors + 2 * b);
-  const uint32_t cc = guest::LoadU16(colors + 2 * c);
-  const uint32_t va = a * 12 + vertices, vb = b * 12 + vertices, vc = c * 12 + vertices;
-  const double ax = double(Point(va).x()), az = double(Point(va).z());
-  const double bx = double(Point(vb).x()), bz = double(Point(vb).z());
-  const double cx = double(Point(vc).x()), cz = double(Point(vc).z());
-  const double pz = double(Point(point).z());
-  const double px = double(Point(point).x());
+  const uint32_t ca = plain::View(mesh, colors + 2 * a, 2).U16(0);
+  const uint32_t cb = plain::View(mesh, colors + 2 * b, 2).U16(0);
+  const uint32_t cc = plain::View(mesh, colors + 2 * c, 2).U16(0);
+  const plain::View va(mesh, a * 12 + vertices, 12), vb(mesh, b * 12 + vertices, 12),
+      vc(mesh, c * 12 + vertices, 12);
+  const double ax = double(va.F(0)), az = double(va.F(8));
+  const double bx = double(vb.F(0)), bz = double(vb.F(8));
+  const double cx = double(vc.F(0)), cz = double(vc.F(8));
+  const double pz = double(pt.F(8));
+  const double px = double(pt.F(0));
   const double ra = Red(ca), ga = Green(ca), ba = Blue(ca);
   const double rb = Red(cb), gb = Green(cb), bb = Blue(cb);
   const double rc = Red(cc), gc = Green(cc), bc = Blue(cc);
@@ -444,9 +489,10 @@ void TrackMeshColorAt(uint32_t out, uint32_t point, uint32_t triangle,
   const double green = Fsubs(Fsubs(Fmuls(dg_ab, s), Fmuls(dg_ac, r)), gc);
   const double blue = Fsubs(Fsubs(Fmuls(db_ab, s), Fmuls(db_ac, r)), bc);
   const double k = double(G::color_scale());
-  Point(out).set_x(float(Fmuls(red, k)));
-  Point(out).set_y(float(Fmuls(green, k)));
-  Point(out).set_z(float(Fmuls(blue, k)));
+  const plain::View o(out, 12);
+  o.SetF(0, float(Fmuls(red, k)));
+  o.SetF(4, float(Fmuls(green, k)));
+  o.SetF(8, float(Fmuls(blue, k)));
 }
 
 uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
@@ -459,18 +505,22 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
   guest::StoreU32(f + 84, 0);
   bool other_found = true;
   const double zero = Lfs(kZero);
+  // The outputs, the point and the mesh's block translated once; the
+  // original's loads and stores in their order through them.
   if (color != 0) {
-    Point(color).set_x(float(zero));
-    Point(color).set_y(float(zero));
-    Point(color).set_z(float(zero));
-    Point(color).set_w(float(one));
+    const plain::View c(color, 16);
+    c.SetF(0, float(zero));
+    c.SetF(4, float(zero));
+    c.SetF(8, float(zero));
+    c.SetF(12, float(one));
   }
   if (normal != 0) {
-    Point(normal).set_x(float(zero));
-    Point(normal).set_z(float(zero));
-    Point(normal).set_w(float(one));
-    Point(normal).set_y(float(zero));
-    Point(normal).set_y(float(one));
+    const plain::View n(normal, 16);
+    n.SetF(0, float(zero));
+    n.SetF(8, float(zero));
+    n.SetF(12, float(one));
+    n.SetF(4, float(zero));
+    n.SetF(4, float(one));
   }
   const uint32_t slice =
       uint32_t(int32_t(int16_t(TrackMeshFindTriangle(mesh, f + 80, f + 84, point, position))));
@@ -479,10 +529,11 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
   }
   uint32_t triangle = guest::LoadU32(f + 84);
   const uint32_t section = guest::LoadU32(f + 80);
-  const Section sec(section);
-  const uint32_t vertex_offset = sec.vertices();
-  uint32_t v0 = Triangle(triangle).vertex_0() * 12 + vertex_offset + section;
-  uint32_t kind = Triangle(triangle).surface_kind();
+  const plain::Region block(section);
+  const plain::View sec(block, section, Section::kSize);
+  const uint32_t vertex_offset = sec.U32(64);
+  uint32_t v0 = plain::View(block, triangle, Triangle::kSize).U16(0) * 12 + vertex_offset + section;
+  uint32_t kind = plain::View(block, triangle, Triangle::kSize).U8(9);
   if (int32_t(kind) >= 9) {
     kind = kind == 20 ? 4 : 0;
   }
@@ -492,30 +543,32 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
     uint32_t other = TrackMeshTriangleInSlice(section, slice, point, 1);
     for (uint32_t i = 0; int32_t(other) == -1 && i < 4; i++) {
       const uint32_t s = slice + guest::LoadU32(G::slice_offsets_address() + 4 * i);
-      if (int32_t(s) < 0 || int32_t(s) >= int32_t(int16_t(sec.slice_count()))) {
+      if (int32_t(s) < 0 || int32_t(s) >= int32_t(int16_t(sec.U16(0)))) {
         continue;
       }
       other = TrackMeshTriangleInSlice(section, s, point, 1);
     }
     if (int32_t(other) != -1) {
-      triangle = other * 12 + sec.triangles() + section;
-      v0 = Triangle(triangle).vertex_0() * 12 + vertex_offset + section;
+      triangle = other * 12 + sec.U32(76) + section;
+      v0 = plain::View(block, triangle, Triangle::kSize).U16(0) * 12 + vertex_offset + section;
     } else {
       other_found = false;
     }
   }
+  const plain::View pt(point, 12);
   double height;
-  if (Triangle(triangle).vertex_3() != 0xFFFF &&
-      (Triangle(triangle).flags() & 0x1) != 0) {
+  const plain::View tri(block, triangle, Triangle::kSize);
+  if (tri.U16(6) != 0xFFFF && (tri.U16(10) & 0x1) != 0) {
     height = TrackMeshQuadHeight(f + 96, section, triangle, point, f - 208);
   } else {
     TrackMeshTriangleNormal(f + 96, section, triangle, 0, 1, 2);
+    const plain::View vertex(block, v0, 12);
     const double inverse = Fdivs(one, Lfs(f + 100));
-    const double dx = Fsubs(double(Point(v0).x()), double(Point(point).x()));
+    const double dx = Fsubs(double(vertex.F(0)), double(pt.F(0)));
     const double nx = Lfs(f + 96);
-    const double dz = Fsubs(double(Point(v0).z()), double(Point(point).z()));
+    const double dz = Fsubs(double(vertex.F(8)), double(pt.F(8)));
     const double nz = Lfs(f + 104);
-    const double y = double(Point(v0).y());
+    const double y = double(vertex.F(4));
     const double sx = Fmuls(inverse, nx);
     const double sz = Fmuls(inverse, nz);
     height = Fadds(Fmadds(dz, sz, Fmuls(sx, dx)), y);
@@ -524,14 +577,13 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
   if (!other_found) {
     height = Fsubs(height, double(G::no_other_lowering()));
   }
-  const double off = Fabs(Fsubs(double(Point(point).y()), height));
+  const double off = Fabs(Fsubs(double(pt.F(4)), height));
   if (!(off < double(G::catch_distance()))) {
     return uint32_t(-2);
   }
-  Point(point).set_y(float(height));
+  pt.SetF(4, float(height));
   if (color != 0) {
-    TrackMeshColorAt(color, point, triangle, sec.vertices() + section,
-                     sec.colors() + section);
+    TrackMeshColorAt(color, point, triangle, sec.U32(64) + section, sec.U32(68) + section);
   }
   if (normal != 0) {
     Stfs(f + 108, one);

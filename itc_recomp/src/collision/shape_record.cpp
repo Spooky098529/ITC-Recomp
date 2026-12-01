@@ -21,71 +21,127 @@ using Record = schema::CollisionShape;
 
 namespace {
 
-// fneg between an lfs and an stfs: the word's sign bit flipped.
+// fneg between an lfs and an stfs: the word's sign bit flipped (a host
+// box's center read in place: vector_library::LoadWord).
 void NegateWord(uint32_t from, uint32_t to) {
-  guest::StoreU32(to, guest::LoadU32(from) ^ 0x80000000u);
+  vl::StoreWord(to, vl::LoadWord(from) ^ 0x80000000u);
 }
+
+// The record's words (+0 to +111: the copies, the bounds, the motion) found
+// once: a collision object's record lies in the collision world's host
+// block, in the guest's byte order (its shape_record bytes), so each word
+// read through the view was a raw host-object access.
+constexpr uint32_t kRecordWords = 112;
+// Its fields' offsets (schema::CollisionShape's: the copies, the bounds'
+// min and max, the motion's first row).
+constexpr uint32_t kPrevious = 4, kCurrent = 8, kMin = 16, kMax = 32, kMotionRow0 = 48;
 
 // The motion's translation row (+96), as UpdateMotion and Translate work it
 // out: first the change of the center (w 1.0), then the rotation +48 applied
 // to minus the current center, plus the current center (w 1.0); through
 // `frame` + 80 to + 159.
 void MotionRow(uint32_t record, uint32_t frame) {
-  const Record r(record);
-  const auto previous = r.previous();
-  const auto current = r.current();
-  vl::Vec3Difference(frame + 144, current.center_x_address(), previous.center_x_address());
+  // The record's words found once; its copies' words read where the view
+  // read them.
+  const vl::GuestWords r(record, kRecordWords);
+  constexpr uint32_t kMotionTranslation = 96;
+  auto center = [&r](uint32_t at) { return schema::BoxShape(r.U(at)).center_x_address(); };
+  const uint32_t previous = center(kPrevious);
+  const uint32_t current = center(kCurrent);
+  vl::Vec3Difference(frame + 144, current, previous);
   CopyWord(frame + 144 + 0, frame + 80);
   CopyWord(frame + 144 + 8, frame + 88);
   CopyWord(frame + 144 + 4, frame + 84);
   CopyWord(kOne, frame + 92);
-  vl::Vec4Copy(r.motion_translation_x_address(), frame + 80);
-  const uint32_t center = r.current().center_x_address();
-  NegateWord(center + 0, frame + 96);
-  NegateWord(center + 8, frame + 104);
-  NegateWord(center + 4, frame + 100);
+  vl::Vec4Copy(record + kMotionTranslation, frame + 80);
+  const uint32_t now = center(kCurrent);
+  NegateWord(now + 0, frame + 96);
+  NegateWord(now + 8, frame + 104);
+  NegateWord(now + 4, frame + 100);
   CopyWord(kZero, frame + 108);
-  vl::MatrixTransformPoint(frame + 128, r.motion_row0_x_address(), frame + 96);
-  vl::Vec3Sum(frame + 144, frame + 128, r.current().center_x_address());
+  vl::MatrixTransformPoint(frame + 128, record + kMotionRow0, frame + 96);
+  vl::Vec3Sum(frame + 144, frame + 128, center(kCurrent));
   CopyWord(frame + 144 + 0, frame + 112);
   CopyWord(kOne, frame + 124);
   CopyWord(frame + 144 + 8, frame + 120);
   CopyWord(frame + 144 + 4, frame + 116);
-  vl::Vec4Copy(r.motion_translation_x_address(), frame + 112);
+  vl::Vec4Copy(record + kMotionTranslation, frame + 112);
 }
 
 }  // namespace
 
 void CollisionShapeUpdateBounds(uint32_t record) {
   ITC_NATIVE_RUNNING("sub_820BAC00 CollisionShape::UpdateBounds");
-  const Record r(record);
-  const uint32_t previous = r.previous().center_x_address();
-  const uint32_t current = r.current().center_x_address();
-  const double radius = double(r.template_shape().radius());
+  // The record's words and the two centers each found once (the same loads
+  // and stores in the same order; each center read again after the store,
+  // as before).
+  const vl::GuestWords r(record, kRecordWords);
+  const vl::GuestWords previous(schema::BoxShape(r.U(kPrevious)).center_x_address(), 12);
+  const vl::GuestWords current(schema::BoxShape(r.U(kCurrent)).center_x_address(), 12);
+  const double radius = double(schema::BoxShape(r.U(0)).radius());
   for (uint32_t axis = 0; axis < 12; axis += 4) {
-    const double a = Lfs(previous + axis);
-    const double b = Lfs(current + axis);
+    const double a = double(previous.F(axis));
+    const double b = double(current.F(axis));
     double high;
     if (a < b) {
-      Stfs(r.bounds_min_x_address() + axis, Fsubs(a, radius));
-      high = Lfs(current + axis);
+      r.SetF(kMin + axis, float(Fsubs(a, radius)));
+      high = double(current.F(axis));
     } else {
-      Stfs(r.bounds_min_x_address() + axis, Fsubs(b, radius));
-      high = Lfs(previous + axis);
+      r.SetF(kMin + axis, float(Fsubs(b, radius)));
+      high = double(previous.F(axis));
     }
-    Stfs(r.bounds_max_x_address() + axis, Fadds(high, radius));
+    r.SetF(kMax + axis, float(Fadds(high, radius)));
   }
 }
 
 void CollisionShapeUpdateMotion(uint32_t record, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820BAE78 CollisionShape::UpdateMotion");
-  const Record r(record);
-  const uint32_t previous = r.previous().axis0_x_address();
-  const uint32_t current = r.current().axis0_x_address();
+  // The record's words found once (its motion rows written in place).
+  const vl::GuestWords words(record, kRecordWords);
+  const uint32_t previous = schema::BoxShape(words.U(kPrevious)).axis0_x_address();
+  const uint32_t current = schema::BoxShape(words.U(kCurrent)).axis0_x_address();
+  // The two boxes' axes (48 bytes each) found and read once, and the nine
+  // Vec3::DotOf done in one flush-to-zero window (vl::Dots: each as
+  // Vec3::Dot gives it), when the motion rows written don't overlap either
+  // box's axes: the axes then read the same before or after the stores,
+  // which stay in the original's order.
+  const uint32_t rows = record + kMotionRow0;
+  auto apart = [rows](uint32_t axes) { return rows - axes >= 48 && axes - rows >= 48; };
+  if (apart(previous) && apart(current)) [[likely]] {
+    const vl::GuestWords current_axes(current, 48);
+    const vl::GuestWords previous_axes(previous, 48);
+    auto axis = [](const vl::GuestWords& g, uint32_t at) {
+      return vl::Vector{g.F(at), g.F(at + 4), g.F(at + 8), g.F(at + 12)};
+    };
+    vl::Vector a[9], b[9];
+    for (uint32_t row = 0; row < 3; row++) {
+      const vl::Vector c = axis(current_axes, 16 * row);
+      for (uint32_t column = 0; column < 3; column++) {
+        a[3 * row + column] = c;
+      }
+    }
+    for (uint32_t column = 0; column < 3; column++) {
+      const vl::Vector p = axis(previous_axes, 16 * column);
+      for (uint32_t row = 0; row < 3; row++) {
+        b[3 * row + column] = p;
+      }
+    }
+    vl::RunningVec3DotOf();
+    vl::RunningVec3Dot();
+    float dots[9];
+    vl::Dots(a, b, dots, 9);
+    for (uint32_t row = 0; row < 3; row++) {
+      for (uint32_t column = 0; column < 3; column++) {
+        words.SetF(kMotionRow0 + 16 * row + 4 * column, dots[3 * row + column]);
+      }
+    }
+    MotionRow(record, frame);
+    return;
+  }
   for (uint32_t row = 0; row < 3; row++) {
     for (uint32_t column = 0; column < 3; column++) {
-      Stfs(r.motion_row0_x_address() + 16 * row + 4 * column,
-           double(vl::Vec3DotOf(current + 16 * row, previous + 16 * column)));
+      words.SetF(kMotionRow0 + 16 * row + 4 * column,
+                 vl::Vec3DotOf(current + 16 * row, previous + 16 * column));
     }
   }
   MotionRow(record, frame);

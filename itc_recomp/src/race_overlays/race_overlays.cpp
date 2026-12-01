@@ -38,6 +38,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <initializer_list>
 
 namespace race_overlays {
@@ -52,8 +53,26 @@ constexpr uint32_t kWheelBytes = schema::VehicleWheel::kSize;
 // of its fields' addresses (an interior handle): through the view, as the
 // guest's bytes give it (its pointer arrays and rate accumulators are bytes
 // fields in guest order).
+// A word wholly inside those bytes fields (views +4, trails to
+// particles_b +148 to +376, particles_c and model_sprites +380 to +432,
+// unknown_480 and smoke_rates +480 to +720): with the host struct at hand,
+// its 4 bytes there swapped, which is what the layout's overlay load gives
+// for bytes in the guest's order, without looking the offset up. Anything
+// else (a view slot past 24, a named field) through the overlay as before.
+bool InGuestOrderBytes(uint32_t offset) {
+  return (offset >= 4 && offset <= 100) || (offset >= 148 && offset <= 372) ||
+         (offset >= 380 && offset <= 428) || (offset >= 480 && offset <= 716);
+}
 uint32_t LoadWord(const schema::CarOverlays& o, uint32_t at) {
-  return uint32_t(o.load_at(at - o.address, 4));
+  const uint32_t offset = at - o.address;
+  if (InGuestOrderBytes(offset)) [[likely]] {
+    if (const schema::CarOverlaysData* d = o.direct()) [[likely]] {
+      uint32_t word;
+      std::memcpy(&word, reinterpret_cast<const uint8_t*>(d) + offset, 4);
+      return __builtin_bswap32(word);
+    }
+  }
+  return uint32_t(o.load_at(offset, 4));
 }
 void StoreWord(const schema::CarOverlays& o, uint32_t at, uint32_t v) {
   o.store_at(at - o.address, 4, v);
@@ -987,7 +1006,16 @@ uint32_t ModelPartsHasPoint(uint32_t parts, int32_t index) {
   } else {
     offset = 24500;
   }
-  return guest::LoadU32(parts + 240 * uint32_t(index) + offset) != 0 ? 1 : 0;
+  const uint32_t at = 240 * uint32_t(index) + offset;
+  // The parts a host object (SceneParts): the word is in its point block's
+  // bytes (+24,900 to +35,800, guest order, clear of light_value at
+  // +27,664), read from the struct instead of by address.
+  if (const schema::ScenePartsData* d = schema::SceneParts(parts).direct()) [[likely]] {
+    uint32_t word;
+    std::memcpy(&word, reinterpret_cast<const uint8_t*>(d) + at, 4);
+    return word != 0 ? 1 : 0;
+  }
+  return guest::LoadU32(parts + at) != 0 ? 1 : 0;
 }
 
 uint32_t ModelHasPoint(uint32_t model, int32_t index) {
@@ -1034,7 +1062,20 @@ uint32_t ModelPartsPointPosition(uint32_t out, uint32_t parts, int32_t index) {
   } else {
     offset = 24640;
   }
-  CopyDoublewords(parts + 240 * uint32_t(index) + offset, out);
+  const uint32_t at = 240 * uint32_t(index) + offset;
+  // As HasPoint: the point's 16 bytes (+25,040 to +35,952, guest order) from
+  // the host struct; the first doubleword stored before the second is read
+  // (the struct read after the store, as the original's ld, std, ld, std).
+  if (const schema::ScenePartsData* d = schema::SceneParts(parts).direct()) [[likely]] {
+    const uint8_t* from = reinterpret_cast<const uint8_t*>(d) + at;
+    uint64_t word;
+    std::memcpy(&word, from, 8);
+    StoreU64(out + 0, __builtin_bswap64(word));
+    std::memcpy(&word, from + 8, 8);
+    StoreU64(out + 8, __builtin_bswap64(word));
+    return out;
+  }
+  CopyDoublewords(parts + at, out);
   return out;
 }
 
@@ -1138,11 +1179,21 @@ void SparksUpdateStreak(uint32_t sparks, double speed,
     }
   } else {
     const uint32_t zero = guest::LoadU32(G::zero_address());
-    for (uint32_t at = s.random_vectors_address() + 8, k = 0; k < 50; k++, at += 16) {
-      guest::StoreU32(at - 8, zero);
-      guest::StoreU32(at - 4, zero);
-      guest::StoreU32(at + 0, zero);
-      guest::StoreU32(at + 4, one);
+    // The 50 vectors (800 bytes) translated once when plain; the same words.
+    if (uint8_t* p = guest::PlainRange(s.random_vectors_address(), 800)) [[likely]] {
+      for (uint32_t k = 0; k < 50; k++, p += 16) {
+        guest::StoreU32At(p + 0, zero);
+        guest::StoreU32At(p + 4, zero);
+        guest::StoreU32At(p + 8, zero);
+        guest::StoreU32At(p + 12, one);
+      }
+    } else {
+      for (uint32_t at = s.random_vectors_address() + 8, k = 0; k < 50; k++, at += 16) {
+        guest::StoreU32(at - 8, zero);
+        guest::StoreU32(at - 4, zero);
+        guest::StoreU32(at + 0, zero);
+        guest::StoreU32(at + 4, one);
+      }
     }
   }
 
@@ -1151,6 +1202,70 @@ void SparksUpdateStreak(uint32_t sparks, double speed,
   }
   const uint32_t csr = Fpscr::getcsr();
   const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
+  // Not streaking, the sparks only move (each live one's origin plus its
+  // velocity), and with the head inside the capacity (200 at most, the
+  // sparks' room) every spark the loop visits is inside the object, whose
+  // stores (+49 to +80 of a spark at most, its rounded-down origin) reach no
+  // spark's state, nor the count or streaking: the loop's reads of those
+  // give the same each time. The object translated once, and the vector
+  // unit's flush-to-zero set at the first add and put back after the last,
+  // rather than around each (nothing between the adds reads or depends on
+  // the control word, and it ends as each add left it: `csr`). Else spark
+  // by spark as before.
+  if (s.streaking() == 0) {
+    const uint32_t capacity = s.capacity();
+    uint8_t* object = guest::PlainRange(sparks, schema::Sparks::kSize);
+    if (object != nullptr && capacity <= 200 && head < capacity) [[likely]] {
+      const int32_t count = int32_t(s.count());
+      bool flushing_set = false;
+      auto add_to = [&](uint32_t to, uint32_t from) {
+        uint8_t* at = object + ((to & ~0xFu) - sparks);
+        const uint8_t* by = object + ((from & ~0xFu) - sparks);
+        uint32_t a_words[4], b_words[4];
+        std::memcpy(a_words, at, 16);
+        std::memcpy(b_words, by, 16);
+        simde__m128 a = VectorOf(__builtin_bswap32(a_words[0]), __builtin_bswap32(a_words[1]),
+                                 __builtin_bswap32(a_words[2]), __builtin_bswap32(a_words[3]));
+        simde__m128 b = VectorOf(__builtin_bswap32(b_words[0]), __builtin_bswap32(b_words[1]),
+                                 __builtin_bswap32(b_words[2]), __builtin_bswap32(b_words[3]));
+        vector_library::PinInMode(a, b);
+        if (!flushing_set) {
+          Fpscr::setcsr(flushing);
+          flushing_set = true;
+        }
+        vector_library::PinInMode(a, b);
+        simde__m128 sum = Add(a, b);
+        vector_library::PinInMode(sum);
+        for (int k = 0; k < 4; k++) {
+          guest::StoreU32At(at + 4 * k, WordOf(sum, k));
+        }
+      };
+      uint32_t index = head;
+      int32_t i = 0;
+      do {
+        const uint32_t address = sparks + 128 + index * kSparksBytes;
+        const schema::Spark spark(address);
+        const uint8_t* bytes = object + (address - sparks);
+        auto state = [&] {
+          uint32_t v;
+          std::memcpy(&v, bytes + 128, 4);
+          return int32_t(__builtin_bswap32(v));
+        };
+        if (state() == 2) {
+          add_to(spark.origin_address(), spark.velocity_address());
+        }
+        if (state() == 1) {
+          add_to(spark.origin_address(), spark.velocity_address());
+        }
+        index = index == capacity - 1 ? 0 : index + 1;
+        i++;
+      } while (i < count);
+      if (flushing_set) {
+        Fpscr::setcsr(csr);
+      }
+      return;
+    }
+  }
   schema::Spark spark(s.sparks_address() + head * kSparksBytes);
   int32_t i = 0;
   do {
@@ -1735,10 +1850,18 @@ struct ResetStore {
   char kind;
 };
 
+// The store lists are constants at every call: StoreSpan, WriteStores,
+// StoreEach and ApplyStores are inlined and their loops unrolled, so each
+// call site comes out as its stores at fixed offsets (no loop over the list,
+// no switch on the kind), the same stores in the same order.
+#define ITC_EACH_STORE _Pragma("clang loop unroll(full)")
+
 // The stores' span: the lowest offset and the end of the highest store.
-void StoreSpan(std::initializer_list<ResetStore> stores, int32_t* lo, int32_t* hi) {
+[[gnu::always_inline]] inline void StoreSpan(std::initializer_list<ResetStore> stores,
+                                             int32_t* lo, int32_t* hi) {
   *lo = INT32_MAX;
   *hi = INT32_MIN;
+  ITC_EACH_STORE
   for (const ResetStore& s : stores) {
     *lo = std::min(*lo, s.offset);
     *hi = std::max(*hi, s.offset + (s.kind == 'v' ? 16 : 4));
@@ -1746,8 +1869,16 @@ void StoreSpan(std::initializer_list<ResetStore> stores, int32_t* lo, int32_t* h
 }
 
 // The stores at host bytes in the guest's order, `object` the offsets' 0.
-void WriteStores(uint8_t* object, std::initializer_list<ResetStore> stores, uint32_t zero,
-                 uint32_t one) {
+[[gnu::always_inline]] inline void WriteStores(uint8_t* object,
+                                               std::initializer_list<ResetStore> stores,
+                                               uint32_t zero, uint32_t one) {
+  // A unit vector's 16 bytes (0.0, 0.0, 0.0, 1.0 in the guest's order) made
+  // once and stored as one: the same bytes as its four word stores, which
+  // nothing reads between.
+  const simde__m128i unit = simde_mm_set_epi32(
+      int32_t(__builtin_bswap32(one)), int32_t(__builtin_bswap32(zero)),
+      int32_t(__builtin_bswap32(zero)), int32_t(__builtin_bswap32(zero)));
+  ITC_EACH_STORE
   for (const ResetStore& s : stores) {
     uint8_t* p = object + s.offset;
     switch (s.kind) {
@@ -1764,45 +1895,53 @@ void WriteStores(uint8_t* object, std::initializer_list<ResetStore> stores, uint
         guest::StoreU32At(p, 1);
         break;
       case 'v':
-        guest::StoreU32At(p, zero);
-        guest::StoreU32At(p + 4, zero);
-        guest::StoreU32At(p + 8, zero);
-        guest::StoreU32At(p + 12, one);
+        simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p), unit);
         break;
     }
   }
 }
 
+// guest::StoreU32 out of line, for the fallback below.
+[[gnu::noinline]] void StoreU32Cold(uint32_t to, uint32_t value) {
+  guest::StoreU32(to, value);
+}
+
 // The same stores word by word through guest::StoreU32 (a host object's
-// handle, or a range in no plain block).
-void StoreEach(uint32_t at, std::initializer_list<ResetStore> stores, uint32_t zero,
-               uint32_t one) {
+// handle, or a range in no plain block). Inlined and unrolled as well, each
+// store a call: handing the list to a function out of line would make the
+// compiler copy it to the stack at every call, and the fast path would then
+// read the offsets and kinds from there instead of folding them.
+[[gnu::always_inline]] inline void StoreEach(uint32_t at,
+                                             std::initializer_list<ResetStore> stores,
+                                             uint32_t zero, uint32_t one) {
+  ITC_EACH_STORE
   for (const ResetStore& s : stores) {
     const uint32_t to = at + uint32_t(s.offset);
     switch (s.kind) {
       case 'z':
-        guest::StoreU32(to, zero);
+        StoreU32Cold(to, zero);
         break;
       case 'o':
-        guest::StoreU32(to, one);
+        StoreU32Cold(to, one);
         break;
       case '0':
-        guest::StoreU32(to, 0);
+        StoreU32Cold(to, 0);
         break;
       case '1':
-        guest::StoreU32(to, 1);
+        StoreU32Cold(to, 1);
         break;
       case 'v':
-        guest::StoreU32(to, zero);
-        guest::StoreU32(to + 4, zero);
-        guest::StoreU32(to + 8, zero);
-        guest::StoreU32(to + 12, one);
+        StoreU32Cold(to, zero);
+        StoreU32Cold(to + 4, zero);
+        StoreU32Cold(to + 8, zero);
+        StoreU32Cold(to + 12, one);
         break;
     }
   }
 }
 
-void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
+[[gnu::always_inline]] inline void ApplyStores(uint32_t at,
+                                               std::initializer_list<ResetStore> stores) {
   const uint32_t zero = guest::LoadU32(G::zero_address());
   const uint32_t one = guest::LoadU32(G::one_address());
   // In plain memory: the stores' span translated once, the same stores in
@@ -1818,11 +1957,61 @@ void ApplyStores(uint32_t at, std::initializer_list<ResetStore> stores) {
   StoreEach(at, stores, zero, one);
 }
 
+// Whether the `size` bytes at `a` and `b` are the same: 16 at a time
+// (SSE2), stopping at the first that differ.
+bool SameBytes(const uint8_t* a, const uint8_t* b, uint32_t size) {
+  uint32_t i = 0;
+  for (; i + 16 <= size; i += 16) {
+    const simde__m128i x = simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(a + i));
+    const simde__m128i y = simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(b + i));
+    if (simde_mm_movemask_epi8(simde_mm_cmpeq_epi8(x, y)) != 0xFFFF) {
+      return false;
+    }
+  }
+  return std::memcmp(a + i, b + i, size - i) == 0;
+}
+
+// How many of the `count` elements `stride` bytes apart from `base` hold
+// `pattern`'s bytes before the first that doesn't (SameBytes on each in
+// turn). A trail's 128-byte points, compared every tick: the pattern held
+// in registers and each point's eight compares joined before one test,
+// rather than a test and branch every 16 bytes (the answer is the same;
+// only a point that differs is read whole).
+uint32_t CountSameElements(const uint8_t* base, const uint8_t* pattern, uint32_t stride,
+                           uint32_t count) {
+  if (stride == 128) {
+    simde__m128i p[8];
+    for (int k = 0; k < 8; k++) {
+      p[k] = simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(pattern + 16 * k));
+    }
+    for (uint32_t i = 0; i < count; i++) {
+      const uint8_t* e = base + size_t(128) * i;
+      simde__m128i all = simde_mm_cmpeq_epi8(
+          simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(e)), p[0]);
+      for (int k = 1; k < 8; k++) {
+        all = simde_mm_and_si128(
+            all, simde_mm_cmpeq_epi8(
+                     simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(e + 16 * k)),
+                     p[k]));
+      }
+      if (simde_mm_movemask_epi8(all) != 0xFFFF) {
+        return i;
+      }
+    }
+    return count;
+  }
+  uint32_t same = 0;
+  while (same < count && SameBytes(base + size_t(stride) * same, pattern, stride)) {
+    same++;
+  }
+  return same;
+}
+
 // ApplyStores on `count` elements `stride` bytes apart from `first`, in
 // order: a pool's elements reset (a trail's ~500 points and the sparks every
 // tick), the whole pool translated once.
-void ApplyStoresRepeated(uint32_t first, uint32_t stride, uint32_t count,
-                         std::initializer_list<ResetStore> stores) {
+[[gnu::always_inline]] inline void ApplyStoresRepeated(
+    uint32_t first, uint32_t stride, uint32_t count, std::initializer_list<ResetStore> stores) {
   if (count == 0) {
     return;
   }
@@ -1833,6 +2022,77 @@ void ApplyStoresRepeated(uint32_t first, uint32_t stride, uint32_t count,
   const uint64_t span = uint64_t(stride) * (count - 1) + uint64_t(hi - lo);
   if (lo < hi && span <= UINT32_MAX) {
     if (uint8_t* base = guest::PlainRange(first + uint32_t(lo), uint32_t(span))) [[likely]] {
+      // The same bytes in every element: written once into a pattern (in
+      // the stores' order, so a later store over an earlier one wins as
+      // before), then each element's written runs copied from it.
+      const uint32_t width = uint32_t(hi - lo);
+      if (width <= 512) {
+        uint8_t pattern[512];
+        bool written[512] = {};
+        WriteStores(pattern - lo, stores, zero, one);
+        for (const ResetStore& st : stores) {
+          const int32_t end = st.offset + (st.kind == 'v' ? 16 : 4);
+          for (int32_t b = st.offset; b < end; b++) {
+            written[b - lo] = true;
+          }
+        }
+        struct Run {
+          uint32_t at, size;
+        };
+        Run runs[64];
+        uint32_t run_count = 0;
+        bool fits = true;
+        for (uint32_t b = 0; b < width && fits;) {
+          if (!written[b]) {
+            b++;
+            continue;
+          }
+          uint32_t e = b;
+          while (e < width && written[e]) {
+            e++;
+          }
+          if (run_count == std::size(runs)) {
+            fits = false;
+            break;
+          }
+          runs[run_count++] = {b, e - b};
+          b = e;
+        }
+        if (fits && run_count == 1 && runs[0].at == 0 && runs[0].size == stride) {
+          // Every byte of every element written (a trail's points): the
+          // pool is the pattern over and over. The elements already holding
+          // it (a pool reset again with nothing written to it since)
+          // are left as they are: writing their bytes again
+          // changes nothing, and comparing them reads the pool once where
+          // copying would read and dirty it. The first element that differs
+          // and every one after it filled by doubling what's done (each
+          // copy from bytes already written, never overlapping).
+          const size_t total = size_t(stride) * count;
+          const uint32_t same = CountSameElements(base, pattern, stride, count);
+          if (same == count) {
+            return;
+          }
+          uint8_t* rest = base + size_t(stride) * same;
+          const size_t rest_total = total - size_t(stride) * same;
+          std::memcpy(rest, pattern, stride);
+          size_t filled = stride;
+          while (filled < rest_total) {
+            const size_t n = std::min(filled, rest_total - filled);
+            std::memcpy(rest + filled, rest, n);
+            filled += n;
+          }
+          return;
+        }
+        if (fits) {
+          for (uint32_t i = 0; i < count; i++) {
+            uint8_t* element = base + size_t(stride) * i;
+            for (uint32_t r = 0; r < run_count; r++) {
+              std::memcpy(element + runs[r].at, pattern + runs[r].at, runs[r].size);
+            }
+          }
+          return;
+        }
+      }
       for (uint32_t i = 0; i < count; i++) {
         WriteStores(base - lo + size_t(stride) * i, stores, zero, one);
       }
@@ -1913,9 +2173,61 @@ void TrailReset(uint32_t trail) {
                        {60, '0'}, {116, '0'}, {48, '0'}, {120, '0'}});
 }
 
+namespace {
+
+// `size` bytes at `address` when all are in the heap block: their host bytes
+// (the guest's order), which can't hold the image's constants (the game's
+// 0.0 and 1.0, the puff size), so those can be read once for all the stores.
+uint8_t* HeapRange(uint32_t address, uint32_t size) {
+  const uint32_t heap = address - memory::kHeapStart;
+  if (heap < memory::kHeapBytes && memory::kHeapBytes - heap >= size) [[likely]] {
+    return memory::g_heap + heap;
+  }
+  return nullptr;
+}
+
+// StoreIdentityRow at host bytes: `p` the emitter's, `emitter` its address
+// (the row's place rounded down to 16 as an address).
+void WriteIdentityRow(uint8_t* p, uint32_t emitter, uint32_t to, uint32_t column) {
+  uint8_t* at = p + ((to & ~0xFu) - emitter);
+  for (uint32_t i = 0; i < 4; i++) {
+    guest::StoreU32At(at + 4 * i, i == column ? kFloatOne : 0);
+  }
+}
+
+}  // namespace
+
 void SmokeEmitterReset(uint32_t emitter) {
   ITC_NATIVE_RUNNING("sub_8212A218 SmokeEmitter::Reset");
   const schema::SmokePuff self(emitter);
+  // The emitter in the heap (each smoke's 45, reset together every tick):
+  // translated once, the constants read once, then the same stores in the
+  // same order straight into it. The identity rows (rounded down to 16
+  // from +144 and on) stay inside the 720 bytes.
+  if (uint8_t* p = HeapRange(emitter, schema::SmokePuff::kSize)) [[likely]] {
+    const uint32_t zero = guest::LoadU32(G::zero_address());
+    const uint32_t one = guest::LoadU32(G::one_address());
+    const uint32_t size = guest::LoadU32(G::smoke_puff_size_address());
+    WriteStores(p, {{48, 'v'}, {64, 'v'}, {32, 'v'}, {208, 'v'}}, zero, one);
+    WriteIdentityRow(p, emitter, self.frame_address() + 16, 1);
+    WriteIdentityRow(p, emitter, self.frame_address(), 0);
+    WriteIdentityRow(p, emitter, self.frame_address() + 48, 3);
+    WriteIdentityRow(p, emitter, self.frame_address() + 32, 2);
+    WriteStores(p,
+                {{0, 'v'}, {16, 'v'}, {80, '0'}, {84, '0'}, {88, '0'}, {92, '1'}, {104, 'z'},
+                 {120, 'z'}, {108, '0'}, {124, 'z'}, {96, '0'}, {100, 'z'}},
+                zero, one);
+    guest::StoreU32At(p + 128, 10);  // particle_count
+    WriteStores(p, {{116, 'z'}}, zero, one);
+    guest::StoreU32At(p + 112, size);  // emit_size
+    guest::StoreU32At(p + 224, size);  // frame_value
+    WriteStores(p, {{228, 'z'}}, zero, one);
+    for (uint32_t i = 0; i < 10; i++) {
+      WriteStores(p + 240 + 48 * i, {{0, 'v'}, {16, 'v'}, {32, '0'}, {36, '0'}, {40, '0'}}, zero,
+                  one);
+    }
+    return;
+  }
   ApplyStores(emitter, {{48, 'v'}, {64, 'v'}, {32, 'v'}, {208, 'v'}});
   // The original's order: rows 1, 0, 3, 2.
   StoreIdentityRow(self.frame_address() + 16, 1);
@@ -3111,6 +3423,16 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
 
 namespace {
 
+// guest::LoadU32 and StoreU32 out of line, for PlainWindow's accesses
+// outside its range: inlined there, they made U32 and SetU32 too big to
+// inline themselves, so every access inside the window was a call.
+[[gnu::noinline]] uint32_t WindowLoadU32Cold(uint32_t address) {
+  return guest::LoadU32(address);
+}
+[[gnu::noinline]] void WindowStoreU32Cold(uint32_t address, uint32_t v) {
+  guest::StoreU32(address, v);
+}
+
 // A range of guest memory found once (guest::PlainRange) for code that
 // touches it word by word: each access inside reaches the host bytes
 // directly, in the guest's order; one outside (or a range that isn't one
@@ -3128,20 +3450,20 @@ struct PlainWindow {
     }
     return nullptr;
   }
-  uint32_t U32(uint32_t address) const {
+  [[gnu::always_inline]] uint32_t U32(uint32_t address) const {
     if (const uint8_t* p = At(address, 4)) [[likely]] {
       uint32_t v;
       std::memcpy(&v, p, 4);
       return __builtin_bswap32(v);
     }
-    return guest::LoadU32(address);
+    return WindowLoadU32Cold(address);
   }
-  void SetU32(uint32_t address, uint32_t v) const {
+  [[gnu::always_inline]] void SetU32(uint32_t address, uint32_t v) const {
     if (uint8_t* p = At(address, 4)) [[likely]] {
       guest::StoreU32At(p, v);
       return;
     }
-    guest::StoreU32(address, v);
+    WindowStoreU32Cold(address, v);
   }
   // lfs and stfs: a float's bits, widened or narrowed as the lifted code does.
   double F(uint32_t address) const { return double(std::bit_cast<float>(U32(address))); }
@@ -3154,8 +3476,7 @@ struct PlainWindow {
     if (p == nullptr) [[unlikely]] {
       p = guest::Pointer(ea);
     }
-    return simde_mm_shuffle_epi8(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(p)),
-                                 Reverse());
+    return ReverseBytes(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(p)));
   }
   void StoreV(uint32_t address, simde__m128i v) const {
     const uint32_t ea = address & ~0xFu;
@@ -3163,12 +3484,54 @@ struct PlainWindow {
     if (p == nullptr) [[unlikely]] {
       p = guest::Pointer(ea);
     }
-    simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p), simde_mm_shuffle_epi8(v, Reverse()));
+    simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(p), ReverseBytes(v));
   }
-  static simde__m128i Reverse() {
-    return simde_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+  // The 16 bytes reversed: pshufb where there's SSSE3; without it (the
+  // Windows build for older CPUs) simde's pshufb is a loop over the bytes,
+  // so the same permutation from SSE2's shuffles (the words reversed, then
+  // each word's halves and each half's bytes exchanged).
+  static simde__m128i ReverseBytes(simde__m128i v) {
+#if defined(__SSSE3__)
+    return simde_mm_shuffle_epi8(
+        v, simde_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15));
+#else
+    v = simde_mm_shuffle_epi32(v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
+    v = simde_mm_shufflelo_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
+    v = simde_mm_shufflehi_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
+    return simde_mm_or_si128(simde_mm_slli_epi16(v, 8), simde_mm_srli_epi16(v, 8));
+#endif
   }
 };
+
+// A quad's color: the 16 bytes at `from` (in `in`) stored four times from
+// `to` (in `out`), as 16 word loads and stores (`from`'s four words in turn
+// into each 16 bytes); returns the last word loaded. When both are inside
+// their windows and the host bytes are apart, the stores can't change what's
+// loaded: `from` read once and copied as it is (a word loaded swapped and
+// stored swapped back is the same bytes). Else word by word as before.
+uint32_t CopyColorFour(const PlainWindow& in, uint32_t from, const PlainWindow& out_window,
+                       uint32_t to) {
+  const uint8_t* src = in.At(from, 16);
+  uint8_t* out = out_window.At(to, 64);
+  if (src != nullptr && out != nullptr && (src + 16 <= out || out + 64 <= src)) [[likely]] {
+    uint8_t color[16];
+    std::memcpy(color, src, 16);
+    for (uint32_t corner = 0; corner < 4; corner++) {
+      std::memcpy(out + 16 * corner, color, 16);
+    }
+    uint32_t last;
+    std::memcpy(&last, color + 12, 4);
+    return __builtin_bswap32(last);
+  }
+  uint32_t word = 0;
+  for (uint32_t corner = 0; corner < 4; corner++) {
+    for (uint32_t k = 0; k < 4; k++) {
+      word = in.U32(from + 4 * k);
+      out_window.SetU32(to + 16 * corner + 4 * k, word);
+    }
+  }
+  return word;
+}
 
 // The lifted code's vector steps, each the same operation it does.
 inline simde__m128 AsPs(simde__m128i v) { return simde_mm_castsi128_ps(v); }
@@ -3561,8 +3924,11 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
         r7 = r7 + r6;
         r8 = uint64_t(int64_t(int64_t(r31) + 136));
         bool full = false;
+        // The original sets the scalar mode at each particle; nothing in the
+        // loop changes it (no vector step, no call), so after the first the
+        // others find it set and do nothing: set once here.
+        lifted::ScalarFloatMode();
         for (;;) {
-          lifted::ScalarFloatMode();
           const uint32_t a9 = uint32_t(r9);
           const uint32_t a8 = uint32_t(r8);
           const uint32_t a11 = uint32_t(r11);
@@ -3631,12 +3997,7 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
           stack.SetF(a11 + 48, f11);
           // The entry's color (+80, 16 bytes) for the quad's four corners.
           const uint32_t a10 = uint32_t(r10);
-          for (uint32_t corner = 0; corner < 4; corner++) {
-            for (uint32_t word = 0; word < 4; word++) {
-              r6 = self.U32(a10 + 4 * word);
-              stack.SetU32(a11 + 31992 + 16 * corner + 4 * word, uint32_t(r6));
-            }
-          }
+          r6 = CopyColorFour(self, a10, stack, a11 + 31992);
           r11 = uint64_t(int64_t(int64_t(r11) + 64));
           r6 = self.U32(a8 + 28);
           stack.SetU32(uint32_t(r7) + -2000, uint32_t(r6));
@@ -4085,6 +4446,19 @@ bool SmokeFrameCopiesPlain(uint32_t smoke, uint32_t frame) {
   if (count > kSmokeFrameCopies) {
     return false;
   }
+  // First all the emitters' frames as one range, from the first's to the
+  // last's end: below the physical views and sharing nothing with the frame
+  // (MayShare false: the range in one view, so is each frame in it, and none
+  // of them overlaps the frame), each emitter's check passes as well. Else
+  // emitter by emitter, as before.
+  if (count != 0) {
+    const uint32_t first =
+        schema::SmokePuff(schema::Smoke(smoke).puffs_address()).frame_address();
+    const uint64_t end = uint64_t(first) + uint64_t(kSmokeEmitterBytes) * (count - 1) + 64;
+    if (end <= 0xA0000000u && !c_runtime::MayShare(first, uint32_t(end - first), frame, 64)) {
+      return true;
+    }
+  }
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t to =
         schema::SmokePuff(schema::Smoke(smoke).puffs_address() + kSmokeEmitterBytes * i)
@@ -4157,6 +4531,32 @@ bool SmokeSetFrame(uint32_t smoke, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8212B1B0 Smoke::SetFrame");
   if (!SmokeFrameCopiesPlain(smoke, frame)) {
     return false;
+  }
+  // The emitters (in the heap) and the frame's 84 bytes each translated
+  // once, apart in host memory: the frame doesn't change during the loop
+  // (nothing written reaches it), and the capacity (+104, before the
+  // emitters) neither, so each emitter gets the same bytes: the vector at
+  // +64 to its +208, the 64-byte matrix to its +144 (Memcpy's plain copy,
+  // as the check above found) and the word at +80 to its +224.
+  const uint32_t count = schema::Smoke(smoke).capacity();
+  if (count != 0) {
+    const uint32_t first = schema::Smoke(smoke).puffs_address();
+    const size_t bytes = size_t(kSmokeEmitterBytes) * count;
+    uint8_t* puffs = HeapRange(first, uint32_t(bytes));
+    const uint8_t* from = guest::PlainRange(frame, 84);
+    const uintptr_t p = reinterpret_cast<uintptr_t>(puffs);
+    const uintptr_t f = reinterpret_cast<uintptr_t>(from);
+    if (puffs != nullptr && from != nullptr && (f + 84 <= p || p + bytes <= f)) [[likely]] {
+      uint8_t source[84];
+      std::memcpy(source, from, 84);
+      for (uint32_t i = 0; i < count; i++) {
+        uint8_t* e = puffs + size_t(kSmokeEmitterBytes) * i;
+        std::memcpy(e + 208, source + 64, 16);
+        std::memcpy(e + 144, source, 64);
+        std::memcpy(e + 224, source + 80, 4);
+      }
+      return true;
+    }
   }
   for (uint32_t i = 0; i < schema::Smoke(smoke).capacity(); i++) {
     const schema::SmokePuff emitter(schema::Smoke(smoke).puffs_address() + kSmokeEmitterBytes * i);

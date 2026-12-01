@@ -262,6 +262,107 @@ Left: the main thread's host-object traffic is still ~20% of it there (object
 copies, `CopyWithHandles`, as well as single fields); the render thread's own
 costs; the C runtime's software math (`_dunscale`, `_dxp_addh`).
 
+### Round three: the main thread (2026-11-30, `speedup-3`)
+
+The Athlon II's main thread was at ~95% of a core in a race, with or without
+interpolation (with it, there's no room for in-between frames at all: each
+re-runs the game's Draw step and its replay; for that PC interpolation stays
+off). Profiled under Wine (`profile_compat.sh`), three costs, cut in every
+build:
+
+- **Interpolation's product pairing ran with interpolation off** (~15% of the
+  main thread): every matrix noted, matched to the last tick's, the blends
+  planned and published, and nothing read them (the blend amount is 1, the
+  replay substitutes nothing). Now skipped when `interpolate_draw_state` is
+  off. Frame dumps without interpolation are pixel-identical to before.
+- **The race overlays' repeated resets** (a trail's ~500 points of 128 bytes
+  every tick, the sparks): the stores' bytes written once into a pattern,
+  each element's written runs copied from it, instead of a switch per store
+  per element (checked against the old stores: 172,000 resets, none
+  differed).
+- **`base::Fma` read MXCSR on every call** (the C runtime's `sin` and `atan`
+  ports are full of fused multiply-adds, emulated on a CPU without FMA): the
+  rounding mode now comes from a per-thread flag `FloatMode::setcsr` keeps
+  (checked against MXCSR on 100 million calls).
+
+`itc-compat.exe` under Wine (30 fps attract race, D3D11 on the Windows 7
+path, no interpolation): the main thread ~16 -> ~11.5 M cycles a tick (-28%,
+two alternating runs each); the render and XAudio threads unchanged.
+
+### Rounds four to six: the hot paths as typed C++ (2026-11-30, `speedup-3`)
+
+After round three the main thread's work was a flat tail. Measured first
+(branch-stack profiles under Wine, instructions classified from the
+disassembly): byte swaps were only ~5% of its busy time (the SSE2 stand-in
+for `pshufb` under 1%), the inline address checks a few percent, and reads of
+typed host objects by address (the overlay: `LoadOverlay`, `HandleBytes`,
+`TableFor`, `OwnerLoad`) ~11-14%, with ~68,000 raw host-object accesses a
+tick. Keeping guest data in host byte order wasn't worth its size; making the
+callers typed was. Three swarm rounds (commits `35580aa6`, `a5e0505d`,
+`a823b1fa`), every build:
+
+- **The memory layer:** `HandleOwn` (every view's `direct()`) and
+  `DescribeHandle` inline, without a division for an object's own offset;
+  `TableFor`'s cache shared by the threads (a `thread_local` costs several
+  dependent loads on Windows).
+- **Typed access in the hot subsystems:** an object or range translated once
+  (blobs and stacks by `BlobBytes`, the heap by `PlainRange`, host objects'
+  lone fields read in place: `vector_library::GuestWords`), word runs swapped
+  four at a time, vector math done on local values in the car physics
+  (`VehicleUpdateTireForces`), the scenery lists, sprites, track collision,
+  zones and route, matrix math, race overlays, input, models and course
+  scenery.
+- **Hand ports out of the lifted set:** `CarOverlays::Update`,
+  `UpdateModelSprites`, `UpdateSparks` and two particle recordings (the
+  largest sources of raw accesses left in lifted code).
+- **XAudio's locks:** the kernel imports behind its spin lock and API lock
+  called straight, not looked up per call, and the critical sections' host
+  locks found through a per-thread cache instead of the table's lock (still
+  taken as the game takes them).
+- **Instruction level (round six):** loads that waited on narrower stores,
+  the billboards' culling four lights at a time, the multiply's SSE2 kernel.
+
+`itc-compat.exe` under Wine: the main thread's work ~8.2 -> ~6.2 M cycles a
+tick (-25%; -17%, -9%, -2 to -3% by round, two alternating runs each;
+counted without the 30 fps cap's wait, which is ~2 M of the ~10 M a tick
+`perf stat` sees); the render thread unchanged. Each round: its units
+reviewed against the old code, a 150 s Linux attract race, Wine frame dumps
+without interpolation pixel-identical to the build before.
+
+Under Wine the attract race starts one of two ways from run to run (a
+different filter and camera at the dump: 22% of pixels differ); compare a
+dump with a run of the old build that started the same way.
+
+Left: the game's critical sections take a real lock (~1% of the main
+thread under Wine), the C runtime's `atan` and `sin` (~2.5%, the tire
+model), and a tail of functions under 1% each.
+
+### Round seven: XAudio's threads (2026-12-01, `speedup-3`)
+
+After round six, XAudio's two mixing threads together took more of the
+process than the main or the render thread (under Wine, 30 fps attract race:
+~31% of the samples against ~20% and ~23%). Within them: the reverb core's
+`Process` ~27%, the resampler ~16-18% (with its scalar path), the matrix mix
+with its ramp ~12%, the `std::function` in `hooks::Caller` ~4%, the C
+runtime's rounding in software (`_fdrint`, `_fd_int`, `_get_fpsr`) ~4%, and
+~20% outside the executable (the barrier's yields, the locks).
+
+The reverb core's `Process` was ~288 KB of code, its samples spread flat
+across it: each of its ~600 loads and stores inlined `guest::`'s whole load
+or store, twice with `--check_reverb_core`'s comparison. The slow paths are
+out of line now (~108 KB), and its fast region is the whole heap (no handle
+or physical address lies in it): the network's state past the core's first
+0x30000 bytes had gone through `guest::`. `--reverb_core_fast` is on in every
+build. Timed with `rdtsc` around the call in `itc-compat.exe` under Wine: ~762k
+-> ~601k cycles a call (-21%, two alternating runs each). Checked:
+`--check_reverb_core` in a 150 s Linux attract race (2.53 billion accesses,
+none differed; 0 error lines).
+
+Left (on its own branch): the reverb, the resampler and the matrix mix as
+native code (the delay lines, all-passes and filters as host arrays and
+loops instead of the translated schedule's registers, spills and guest
+addresses), the same operations in the same order.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU

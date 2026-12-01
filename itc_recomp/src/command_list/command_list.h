@@ -23,6 +23,9 @@ namespace command_list {
 // still read it through this name).
 constexpr uint32_t kOpenChunks = schema::CommandListGlobals::open_chunks_address();
 
+// AllocateSlots for a list outside the heap (command_list.cpp).
+uint32_t AllocateSlotsOther(uint32_t list, uint32_t count);
+
 // CommandList::AllocateSlots (sub_8258CAA0): `count` 16-byte slots at the
 // write pointer; the first, or 0 with nothing changed when the list would be
 // full (used + count not below the capacity, 32-bit), where the original
@@ -30,8 +33,13 @@ constexpr uint32_t kOpenChunks = schema::CommandListGlobals::open_chunks_address
 inline uint32_t AllocateSlots(uint32_t list, uint32_t count) {
   // The list's capacity (+8), used count (+12) and write pointer (+44) through
   // one translation: ~50,000 calls a frame in a race, each of whose five
-  // guest accesses had checked the address's block again.
-  if (uint8_t* p = guest::PlainRange(list, 48)) [[likely]] {
+  // guest accesses had checked the address's block again. A list in the
+  // heap (guest::PlainRange's first case) inline; anything else in
+  // AllocateSlotsOther, out of line: with its paths in here, every call
+  // saved and restored eight registers for them.
+  const uint32_t heap = list - memory::kHeapStart;
+  if (heap < memory::kHeapBytes && memory::kHeapBytes - heap >= 48) [[likely]] {
+    uint8_t* p = memory::g_heap + heap;
     auto load = [p](uint32_t offset) {
       uint32_t v;
       std::memcpy(&v, p + offset, 4);
@@ -46,15 +54,7 @@ inline uint32_t AllocateSlots(uint32_t list, uint32_t count) {
     guest::StoreU32At(p + 44, first + (count << 4));
     return first;
   }
-  const schema::CommandList l(list);
-  const uint32_t used = l.used() + count;
-  if (used >= l.capacity()) {
-    return 0;
-  }
-  const uint32_t first = l.write();
-  l.set_used(used);
-  l.set_write(first + (count << 4));
-  return first;
+  return AllocateSlotsOther(list, count);
 }
 
 // CommandList::CommandList (sub_8258C960): the vtable, everything else 0.

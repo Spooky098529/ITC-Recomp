@@ -124,6 +124,51 @@ uint32_t PassListAdd(uint32_t list, uint64_t chunk_key, uint64_t sequence,
   // reads them): the chunk the high word of r4, the key its low word, the
   // sequence r5's high word.
   (void)sp;
+  // The list's header, the bucket and the new item each through one
+  // translation (once per draw recorded): the same loads and stores, in the
+  // original's order (re-reading +16 last, as it does), straight on the
+  // host bytes. Where a range isn't plain memory, the views below run from
+  // the start (only loads happen before the checks).
+  if (uint8_t* p = guest::PlainRange(list, 28)) [[likely]] {
+    auto load = [](const uint8_t* at) {
+      uint32_t v;
+      std::memcpy(&v, at, 4);
+      return __builtin_bswap32(v);
+    };
+    if (bucket >= load(p + 12)) {  // bucket_count
+      return 0;
+    }
+    const uint32_t items = load(p + 8);  // item_count
+    const uint32_t used = load(p + 16);  // items_used
+    if (used >= items) {
+      return 0;
+    }
+    const uint32_t buckets = load(p + 24);
+    const uint32_t item_block = load(p + 20);
+    const uint32_t at = (bucket << 4) + buckets;
+    const uint32_t item = ((used + (used << 2)) << 2) + item_block;
+    uint8_t* pb = guest::PlainRange(at, 16);
+    uint8_t* pi = guest::PlainRange(item, 16);
+    if (pb && pi) [[likely]] {
+      // lfs, then stfs: each float through a double, as below.
+      const double key = std::bit_cast<float>(uint32_t(chunk_key));
+      const double seq = std::bit_cast<float>(uint32_t(sequence >> 32));
+      const uint32_t chunk = uint32_t(chunk_key >> 32);
+      guest::StoreU32At(pi + 0, 0);  // next
+      guest::StoreU32At(pi + 8, std::bit_cast<uint32_t>(float(key)));
+      guest::StoreU32At(pi + 12, std::bit_cast<uint32_t>(float(seq)));
+      guest::StoreU32At(pi + 4, chunk);
+      if (!load(pb + 0)) {  // first
+        guest::StoreU32At(pb + 0, item);
+      } else {
+        guest::StoreU32(load(pb + 4), item);  // the last's next
+      }
+      guest::StoreU32At(pb + 4, item);              // last
+      guest::StoreU32At(pb + 12, load(pb + 12) + 1);  // count
+      guest::StoreU32At(p + 16, load(p + 16) + 1);    // items_used
+      return 1;
+    }
+  }
   const PassList l(list);
   if (bucket >= l.bucket_count()) {
     return 0;

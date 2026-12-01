@@ -11,6 +11,7 @@
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/car_physics.h"
+#include "schema/vehicle_accessors.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -20,6 +21,7 @@ using namespace ops;
 namespace vl = vector_library;
 namespace mm = matrix_math;
 namespace va = vehicle_accessors;
+using G = schema::VehicleAccessorsGlobals;
 
 namespace {
 
@@ -29,6 +31,19 @@ constexpr uint32_t kWheelBytes = 368;
 constexpr uint32_t kTipUpright = 0x82002A34, kTipInAir = 0x82002A30, kTipDown = 0x82002A2C;
 constexpr uint32_t kUp = 0x82638280;
 constexpr uint32_t kHalfConstant = 0x82001BE4;
+
+// VehicleWheel's fields by offset (schema/car_physics.h), for a wheel's
+// record found once (vl::GuestWords).
+constexpr uint32_t kWheelPosition = 80, kWheelSideAxis = 128, kWheelForwardAxis = 144;
+constexpr uint32_t kWheelSpin = 248, kWheelSlipAngle = 260, kWheelSlipSide = 264,
+                   kWheelSlipLong = 268, kWheelLoad = 280, kWheelLateralForce = 304,
+                   kWheelLongitudinalForce = 308, kWheelForceLimit = 316,
+                   kWheelLongitudinalForce2 = 332, kWheelSlipSpeed = 356;
+
+// A 16-byte vector's four words read through GuestWords (their bits).
+vl::Vector TempVector(const vl::GuestWords& words, uint32_t at) {
+  return {words.F(at), words.F(at + 4), words.F(at + 8), words.F(at + 12)};
+}
 
 uint32_t Wheel(uint32_t vehicle, uint32_t w) {
   return vehicle + 416 + kWheelBytes * w;
@@ -842,39 +857,96 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
   const double least = Lfs(0x82002A54);
   const double zero = Lfs(kZero);
   uint32_t r3 = vehicle;
+  // The frame's temporaries (+80 to +159) found once (the stack doesn't
+  // move): read and written in place where the original's lfs and stfs
+  // are.
+  const vl::GuestWords t(f, 160);
+  // The library's 0.0 and 1.0 (Vec3::Difference's w words), read once:
+  // nothing here writes the image.
+  const uint32_t zero_bits = G::zero_bits();
+  const uint32_t one_bits = G::one_bits();
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = Wheel(vehicle, w);
+    // The wheel's record found once (VehicleWheel's fields by offset, the
+    // same words): read and written in place in the original's order.
+    const vl::GuestWords wr(wheel, kWheelBytes);
     const uint32_t data = guest::LoadU32(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
     const uint32_t body = schema::Vehicle(vehicle).body().address;
     // The rolling speed (+96: x, 0, 0, 0) and the ground's (+80: along
     // +144, 0, along +128, 0).
-    const double rolling = Fmuls(double(schema::VehicleWheel(wheel).spin()), double(schema::CarDataAxle(data).radius()));
-    Stfs(f + 140, zero);
-    Stfs(f + 108, zero);
-    Stfs(f + 92, zero);
-    Stfs(f + 100, zero);
-    Stfs(f + 104, zero);
-    Stfs(f + 96, rolling);
-    va::RigidBodyPointVelocity(f + 144, body, schema::VehicleWheel(wheel).position_address());
-    vl::Vec4Copy(f + 128, f + 144);
-    Stfs(f + 80, double(vl::Vec3DotOf(f + 128, schema::VehicleWheel(wheel).forward_axis_address())));
-    Stfs(f + 84, zero);
-    Stfs(f + 88, double(vl::Vec3DotOf(f + 128, schema::VehicleWheel(wheel).side_axis_address())));
-    const double rolling_length = double(vl::Vec3Length(f + 96));
-    const double ground_length = double(vl::Vec3Length(f + 80));
-    double speed =
-        double(vl::Vec3Length(rolling_length < ground_length ? f + 80 : f + 96));
-    vl::Vec3Difference(f + 112, f + 96, f + 80);
-    double slip = double(vl::Vec3Length(f + 112));
-    schema::VehicleWheel(wheel).set_slip_speed(float(slip));
+    const double rolling = Fmuls(double(wr.F(kWheelSpin)), double(schema::CarDataAxle(data).radius()));
+    t.SetF(140, float(zero));
+    t.SetF(108, float(zero));
+    t.SetF(92, float(zero));
+    t.SetF(100, float(zero));
+    t.SetF(104, float(zero));
+    t.SetF(96, float(rolling));
+    va::RigidBodyPointVelocity(f + 144, body, wheel + kWheelPosition);
+    // The original's Vec4::Copy, two Vec3::DotOf, three Vec3::Length,
+    // Vec3::Difference and Vec3::Length again done here on the words read
+    // once: the frame's words written as those calls write them, in their
+    // order, and each dot product as Vec3::Dot does it (the same
+    // flush-to-zero window, opened once for the products that follow one
+    // another with no other float work between: the two along the axes and
+    // the two lengths' after them, vl::DotsThenSquares; the difference's
+    // alone, after its subtractions). The third length is the chosen
+    // vector's again: the same words, the same result.
+    vl::RunningVec4Copy();
+    for (uint32_t i = 0; i < 16; i += 4) {
+      t.SetU(128 + i, t.U(144 + i));
+    }
+    vl::RunningVec3DotOf();
+    vl::RunningVec3Dot();
+    vl::RunningVec3Length();
+    vl::RunningVec3Dot();
+    float dots[2];
+    float squares[2];
+    // The rolling vector (+96) and the ground's w (+92), which the stores
+    // to +80 to +88 below don't reach: read before them, the same words.
+    const vl::Vector rolling_vector = TempVector(t, 96);
+    {
+      const vl::Vector point = TempVector(t, 128);
+      // The ground vector is (dots[0], +84, dots[1], +92): +84 is stored
+      // below as float(zero).
+      vl::DotsThenSquares(point, TempVector(wr, kWheelForwardAxis), TempVector(wr, kWheelSideAxis),
+                          rolling_vector, float(zero), t.F(92), dots, squares);
+    }
+    t.SetF(80, float(double(dots[0])));
+    t.SetF(84, float(zero));
+    t.SetF(88, float(double(dots[1])));
+    const vl::Vector ground_vector = TempVector(t, 80);
+    const double rolling_length = double(vl::Sqrtf(double(squares[0])));
+    const double ground_length = double(vl::Sqrtf(double(squares[1])));
+    double speed = rolling_length < ground_length ? ground_length : rolling_length;
+    // Vec3::Difference(+112, +96, +80): w 0.0, then Vec3::Sub's stores.
+    vl::RunningVec3Difference();
+    vl::RunningVec3Sub();
+    t.SetU(124, zero_bits);
+    t.SetF(112, float(Fsubs(double(rolling_vector.x), double(ground_vector.x))));
+    t.SetF(116, float(Fsubs(double(rolling_vector.y), double(ground_vector.y))));
+    {
+      const double z = Fsubs(double(rolling_vector.z), double(ground_vector.z));
+      t.SetU(124, one_bits);
+      t.SetF(120, float(z));
+    }
+    vl::RunningVec3Length();
+    vl::RunningVec3Dot();
+    double slip;
+    {
+      const vl::Vector difference = TempVector(t, 112);
+      float square;
+      vl::Dots(&difference, &difference, &square, 1);
+      slip = double(vl::Sqrtf(double(square)));
+    }
+    wr.SetF(kWheelSlipSpeed, float(slip));
     if (slip == zero) {
-      schema::VehicleWheel(wheel).set_lateral_force(float(zero));
-      schema::VehicleWheel(wheel).set_slip_long(float(zero));
-      schema::VehicleWheel(wheel).set_slip_side(float(zero));
-      schema::VehicleWheel(wheel).set_longitudinal_force_2(float(zero));
-      schema::VehicleWheel(wheel).set_longitudinal_force(float(zero));
+      wr.SetF(kWheelLateralForce, float(zero));
+      wr.SetF(kWheelSlipLong, float(zero));
+      wr.SetF(kWheelSlipSide, float(zero));
+      wr.SetF(kWheelLongitudinalForce2, float(zero));
+      wr.SetF(kWheelLongitudinalForce, float(zero));
       r3 = f + 112;
-      CopyWord(schema::VehicleWheel(wheel).longitudinal_force_address(), schema::VehicleWheel(wheel).longitudinal_force_2_address());
+      wr.SetU(kWheelLongitudinalForce2, wr.U(kWheelLongitudinalForce));
       continue;
     }
     const double low = Fdivs(least, double(schema::Vehicle(vehicle).substep_dt()));
@@ -885,33 +957,33 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
       speed = low;
     }
     const double inverse = Fdivs(one, speed);
-    double along = Fmuls(inverse, Lfs(f + 112));
+    double along = Fmuls(inverse, double(t.F(112)));
     if (along < minus_one) {
       along = minus_one;
     } else if (along > one) {
       along = one;
     }
-    double across = Fmuls(inverse, Lfs(f + 120));
+    double across = Fmuls(inverse, double(t.F(120)));
     if (across < minus_one) {
       across = minus_one;
     } else if (across > one) {
       across = one;
     }
     // The slip angle: the rolling direction's against the ground's.
-    const double rolling_angle = c_runtime::Atan2(Lfs(f + 104), Lfs(f + 96));
-    const double ground_angle = c_runtime::Atan2(Lfs(f + 88), Lfs(f + 80));
-    const double ground_along = Lfs(f + 80);
-    schema::VehicleWheel(wheel).set_slip_long(float(along));
-    schema::VehicleWheel(wheel).set_slip_angle(float(Fsubs(double(float(rolling_angle)), double(float(ground_angle)))));
+    const double rolling_angle = c_runtime::Atan2(double(t.F(104)), double(t.F(96)));
+    const double ground_angle = c_runtime::Atan2(double(t.F(88)), double(t.F(80)));
+    const double ground_along = double(t.F(80));
+    wr.SetF(kWheelSlipLong, float(along));
+    wr.SetF(kWheelSlipAngle, float(Fsubs(double(float(rolling_angle)), double(float(ground_angle)))));
     if (ground_along < zero) {
-      schema::VehicleWheel(wheel).set_slip_long(float(Fmuls(along, minus_one)));
+      wr.SetF(kWheelSlipLong, float(Fmuls(along, minus_one)));
     }
-    schema::VehicleWheel(wheel).set_slip_side(float(across));
+    wr.SetF(kWheelSlipSide, float(across));
     const double fx = TireMagicFormula(0x82600D00, along);
     const double per = Fdivs(one, slip);
-    double longitudinal = Fmuls(Fmuls(per, Fabs(Lfs(f + 112))), fx);
+    double longitudinal = Fmuls(Fmuls(per, Fabs(double(t.F(112)))), fx);
     const double fy = TireMagicFormula(0x82600D10, across);
-    double lateral = Fmuls(Fmuls(per, Fabs(Lfs(f + 120))), fy);
+    double lateral = Fmuls(Fmuls(per, Fabs(double(t.F(120)))), fy);
     const double length =
         double(vl::Sqrtf(Fmadds(lateral, lateral, Fmuls(longitudinal, longitudinal))));
     const double scale = Fdivs(one, length);
@@ -919,21 +991,21 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
       longitudinal = Fmuls(scale, longitudinal);
       lateral = Fmuls(scale, lateral);
     }
-    const double load = Fnmsubs(double(schema::VehicleWheel(wheel).load()), zero, one);
-    const double limit = double(schema::VehicleWheel(wheel).force_limit());
+    const double load = Fnmsubs(double(wr.F(kWheelLoad)), zero, one);
+    const double limit = double(wr.F(kWheelForceLimit));
     double fl = Fmuls(Fmuls(load, limit), longitudinal);
     double fs = Fmuls(Fmuls(load, limit), lateral);
     // Less the surface's drag x the ground speed's square.
-    double drag = Fmuls(VehicleSurfaceValue20(vehicle, w), double(schema::VehicleWheel(wheel).force_limit()));
-    double g = Lfs(f + 80);
+    double drag = Fmuls(VehicleSurfaceValue20(vehicle, w), double(wr.F(kWheelForceLimit)));
+    double g = double(t.F(80));
     fl = Fnmsubs(Fmuls(drag, g), g, fl);
-    drag = Fmuls(VehicleSurfaceValue20(vehicle, w), double(schema::VehicleWheel(wheel).force_limit()));
-    g = Lfs(f + 88);
-    schema::VehicleWheel(wheel).set_longitudinal_force(float(fl));
+    drag = Fmuls(VehicleSurfaceValue20(vehicle, w), double(wr.F(kWheelForceLimit)));
+    g = double(t.F(88));
+    wr.SetF(kWheelLongitudinalForce, float(fl));
     fs = Fnmsubs(Fmuls(drag, g), g, fs);
-    schema::VehicleWheel(wheel).set_lateral_force(float(fs));
+    wr.SetF(kWheelLateralForce, float(fs));
     r3 = vehicle;
-    CopyWord(schema::VehicleWheel(wheel).longitudinal_force_address(), schema::VehicleWheel(wheel).longitudinal_force_2_address());
+    wr.SetU(kWheelLongitudinalForce2, wr.U(kWheelLongitudinalForce));
   }
   return r3;
 }

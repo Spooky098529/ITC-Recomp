@@ -68,7 +68,7 @@ void* HandleObject(uint32_t handle);
 // anything else: a guest address, or an object inside a host owner of
 // another type (an embedded object, a record kept in the owner's bytes),
 // whose bytes the owner's layout orders (memory::OwnerLoad).
-void* HandleOwn(uint32_t value, const Layout* layout);
+inline void* HandleOwn(uint32_t value, const Layout* layout);
 
 // The game's frees (HeapFree, VirtualFree, XPhysicalFree, free and operator
 // delete, all through memory/heap.h) given a handle: the host object deleted
@@ -87,10 +87,57 @@ struct HandleInfo {
   const Layout* layout;  // may be null; an array's: one element's
   uint32_t element;      // an array's element size, else the object's size
 };
-bool DescribeHandle(uint32_t value, HandleInfo* info);
+inline bool DescribeHandle(uint32_t value, HandleInfo* info);
 
 inline bool IsHandle(uint32_t value) {
   return value >= kHandlesStart && value < kHandlesEnd;
+}
+
+// A granule's entry: the object whose handle span covers it. Written under
+// the handles' lock (handles.cpp), read without it, as before. Here so the
+// views' direct() (HandleOwn, once per field access) and the raw accesses'
+// DescribeHandle are inline: out of line, with a division by the element
+// size on every call, they were a few percent of the main thread on
+// itc-compat.exe (2026-11-30).
+struct HandleEntry {
+  void* object = nullptr;
+  uint32_t start = 0;  // the object's handle
+  uint32_t size = 0;
+  const char* type = nullptr;
+  const Layout* layout = nullptr;
+  uint32_t element = 0;  // an array's element size; 0 for one object
+};
+inline HandleEntry* g_handle_entries = nullptr;  // one per granule, allocated once
+
+inline bool DescribeHandle(uint32_t value, HandleInfo* info) {
+  if (!IsHandle(value) || !g_handle_entries) {
+    return false;
+  }
+  const HandleEntry& e = g_handle_entries[(value - kHandlesStart) / kHandleGranule];
+  const uint32_t span = e.size > 1 ? e.size : 1;
+  if (!e.object || value - e.start >= span) {
+    return false;
+  }
+  *info = {e.object, value - e.start, e.size, e.type, e.layout, e.element ? e.element : span};
+  return true;
+}
+
+inline void* HandleOwn(uint32_t value, const Layout* layout) {
+  if (!IsHandle(value) || !g_handle_entries) {
+    return nullptr;
+  }
+  const HandleEntry& e = g_handle_entries[(value - kHandlesStart) / kHandleGranule];
+  const uint32_t offset = value - e.start;
+  const uint32_t span = e.size > 1 ? e.size : 1;
+  if (!e.object || e.layout != layout || offset >= span) {
+    return nullptr;
+  }
+  // An element's start: the object's own (offset 0, nearly every call)
+  // needs no division.
+  if (offset != 0 && offset % (e.element ? e.element : span) != 0) {
+    return nullptr;
+  }
+  return static_cast<uint8_t*>(e.object) + offset;
 }
 
 // Each granule's blob, beside the handles' table (one entry per granule,

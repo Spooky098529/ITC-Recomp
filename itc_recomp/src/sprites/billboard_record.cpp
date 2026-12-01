@@ -31,6 +31,7 @@
 #include "sprites/slot_run.h"
 
 #include <bit>
+#include <cstring>
 #include <initializer_list>
 
 namespace sprites {
@@ -57,8 +58,17 @@ constexpr uint32_t kMemcpyReturn = 0x8209C53C;
 constexpr uint32_t kMultiplyReturn1 = 0x8209C59C;
 constexpr uint32_t kMultiplyReturn2 = 0x8209C5AC;
 
-// Flush-to-zero off, as the callees' plain C++ expects at entry.
-void FlushOff() { Fpscr::setcsr(Fpscr::getcsr() & ~uint32_t(Fpscr::FlushMask)); }
+// Flush-to-zero off, as the callees' plain C++ expects at entry: MXCSR
+// written only when flushing is on (the same mode either way; the adapters'
+// disableFlushMode does the same). Called after each guest call, which may
+// leave flushing on. Not after the native callees below (the command list's
+// allocations, the native memcpy, the matrix multiply, frame interpolation's
+// notes and camera blend, the vertex builder): none leaves the mode other
+// than it found it (the multiply's and the builder's flushing is put back
+// at their end; the others never write MXCSR), so after one of them flushing
+// is still off, and a FlushOff there would only read MXCSR (stmxcsr, slow on
+// the Athlon II) to find it off.
+void FlushOff() { Fpscr::DisableFlush(); }
 
 class Writer {
  public:
@@ -236,10 +246,12 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
     }
   }
   const uint32_t view = Pass(set).camera_pass().view_address();
+  // Flushing is off here (see FlushOff): put back only after the guest's
+  // memcpy.
   if (!native::Buffers_Memcpy(f + 224, view, 64, kMemcpyReturn)) {
     calls.memcpy(f + 224, view, 64, f, kMemcpyReturn);
+    FlushOff();
   }
-  FlushOff();
 
   // Command 7, vertex c0 x4: the identity x (the view x the pass's
   // projection at +80), both multiplies noted for frame interpolation.
@@ -261,7 +273,7 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   interpolation::BlendState_OnMultiply(f + 160, f + 224, projection, kMultiplyReturn1);
   matrix_math::Multiply(matrix, f + 96, f + 160);
   interpolation::BlendState_OnMultiply(matrix, f + 96, f + 160, kMultiplyReturn2);
-  FlushOff();
+  // Flushing still off (see FlushOff).
 
   // The shaders and the texture (or none in stages 0 to 3): their slots
   // taken at once.
@@ -318,8 +330,8 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
   guest::StoreU16(chunk + 2, 5);
   Store(chunk + 4, 0);
 
+  // Flushing off at its end as at its start (see FlushOff).
   RecordBillboardState(calls, f, set, list, material);
-  FlushOff();
   // BuildVertices' frame's back chain, as its adapter makes it (its slots'
   // calls run from it).
   Store(f - kVerticesFrame, f);
@@ -337,9 +349,10 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
         return uint32_t(s.w->Call(kAllocateSlots, {s.list, count}, return_address));
       },
       &user, list};  // its plain allocation is command_list's: runs may be reserved
+  // Flushing off after it as before (see FlushOff): its slots' guest calls
+  // are followed by FlushOff, its own flushing put back at its end.
   const uint32_t counted =
       interpolation::BlendState_BuildBillboardVertices(set, material, slots);
-  FlushOff();
 
   // Three render states (alpha reference 0.0, alpha test off) and command
   // 36.
@@ -375,8 +388,8 @@ uint64_t DrawBillboards(const car_scene_draw::SceneDrawCalls& calls,
     debug::WatchLights(material);
     debug::FrameStateDiff_Before();
     FlushOff();
+    // Flushing off at its end as at its start (see FlushOff).
     RecordBillboards(calls, f, set, material);
-    FlushOff();
     debug::FrameStateDiff_After("draw step part", 0x8209CC38);
   }
   return 1;
@@ -400,12 +413,47 @@ uint64_t DrawLightGroups(const car_scene_draw::SceneDrawCalls& calls,
     const schema::LightGroup g(group);
     const uint32_t count_at = g.light_count_address();  // r29
     const uint32_t lights = count_at + 16;  // r27
-    InitBillboardMaterial(material);
-    const uint32_t flags = g.flags();
-    m.set_alpha_mode((flags & 0x200) ? 1024u : (flags & 0x10) ? 64u : 32u);
-    m.set_blend_mode((g.flags() & 0x40) ? 2u : 4u);
+    // The material (this frame's) and the group's flags and texture id (file
+    // data) each translated once, where both are plain and apart (the
+    // material's stores then can't change the flags read twice): the same
+    // stores in the same order as InitBillboardMaterial's and the setters',
+    // then the same reads. Else field by field, as before.
+    uint8_t* const material_bytes = guest::PlainRange(material, Material::kSize);
+    const uint8_t* const group_bytes = guest::PlainRange(group, 8);
+    const bool apart = uint64_t(material) + Material::kSize <= group ||
+                       uint64_t(group) + 8 <= material;
+    uint32_t texture_id = 0;
+    if (material_bytes != nullptr && group_bytes != nullptr && apart) [[likely]] {
+      auto word = [&](uint32_t offset) {
+        uint32_t v;
+        std::memcpy(&v, group_bytes + offset, 4);
+        return __builtin_bswap32(v);
+      };
+      // InitBillboardMaterial's stores.
+      guest::StoreU32At(material_bytes + 8, 0);
+      guest::StoreU32At(material_bytes + 0, 1);
+      guest::StoreU32At(material_bytes + 4, 1);
+      guest::StoreU32At(material_bytes + 12, 0);
+      guest::StoreU32At(material_bytes + 16, 0);
+      guest::StoreU32At(material_bytes + 32, 0);
+      guest::StoreU32At(material_bytes + 36, 0);
+      const uint32_t flags = word(0);
+      guest::StoreU32At(material_bytes + 0, (flags & 0x200) ? 1024u : (flags & 0x10) ? 64u : 32u);
+      guest::StoreU32At(material_bytes + 4, (word(0) & 0x40) ? 2u : 4u);
+      if (xpr != 0) {
+        texture_id = word(4);
+      }
+    } else {
+      InitBillboardMaterial(material);
+      const uint32_t flags = g.flags();
+      m.set_alpha_mode((flags & 0x200) ? 1024u : (flags & 0x10) ? 64u : 32u);
+      m.set_blend_mode((g.flags() & 0x40) ? 2u : 4u);
+      if (xpr != 0) {
+        texture_id = g.texture_id();
+      }
+    }
     if (xpr != 0) {
-      uint32_t texture = g.texture_id();
+      uint32_t texture = texture_id;
       if (animations != 0) {
         const uint64_t index = course_scenery::FindAnimationByTexture(animations, texture);
         if (int32_t(index) >= 0) {

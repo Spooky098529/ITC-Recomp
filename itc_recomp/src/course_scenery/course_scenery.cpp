@@ -23,7 +23,9 @@
 #include "schema/scenery_lists.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 
 namespace course_scenery {
@@ -608,35 +610,191 @@ void ListClear(uint32_t list) {
   l.set_count(0);
 }
 
-uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
-                 uint32_t mask, uint32_t r3) {
-  ITC_NATIVE_RUNNING("sub_820F1888 SceneryList::Add");
-  const List l(list);
-  const uint32_t count = l.count();
-  if (count != 0) {
-    const uint32_t pointers = l.pointers();
-    for (uint32_t k = count; k != 0; k--) {
-      const Item item(Load(pointers + 4 * k - 4));
-      r3 = item.area();
-      if (area != r3) {
-        continue;
-      }
-      r3 = item.model();
-      if (model != r3) {
-        continue;
-      }
-      // Found: the smaller distance (as the recompiled fcmpu and ble have
-      // it) and the mask ORed in.
-      double kept = item.distance();
-      if (kept > distance) {
-        kept = distance;
-      }
-      const uint32_t old_mask = item.mask();
-      item.set_distance(float(kept));
-      item.set_mask(old_mask | mask);
-      return r3;
+namespace {
+
+// A word at a host pointer, in the guest's order.
+uint32_t WordAt(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return __builtin_bswap32(v);
+}
+uint16_t HalfAt(const uint8_t* p) {
+  uint16_t v;
+  std::memcpy(&v, p, 2);
+  return __builtin_bswap16(v);
+}
+void StoreHalfAt(uint8_t* p, uint16_t value) {
+  const uint16_t v = __builtin_bswap16(value);
+  std::memcpy(p, &v, 2);
+}
+
+// A list's items found through one translation of its items array: an
+// item's host bytes (16, in the guest's order) when its address lies in
+// the array's first `count` items, else by a translation of its own (or
+// nullptr: then by address, as before).
+struct ItemBytes {
+  uint32_t items = 0;
+  uint32_t bytes = 0;  // the translated span (0: none)
+  uint8_t* base = nullptr;
+
+  ItemBytes(uint32_t items_address, uint32_t count) : items(items_address) {
+    if (count != 0 && count <= 0x0FFFFFFFu) {
+      base = guest::PlainRange(items_address, count << 4);
+      bytes = base ? count << 4 : 0;
     }
   }
+  uint8_t* At(uint32_t item) const {
+    const uint32_t offset = item - items;
+    if (bytes >= 16 && offset <= bytes - 16) [[likely]] {
+      return base + offset;
+    }
+    return guest::PlainRange(item, 16);
+  }
+};
+
+}  // namespace
+
+uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t model,
+                       uint32_t mask, uint32_t r3, bool* reached_image) {
+  ITC_NATIVE_RUNNING("sub_820F1888 SceneryList::Add");
+  // Notes a store's guest range that may lie in the image's data (else no
+  // host byte of the image is written: the heap, a blob, a stack, the
+  // physical memory and host objects are memory of their own).
+  auto note = [reached_image](uint32_t address, uint32_t size) {
+    const uint64_t start = address, end = start + size;
+    if (start < uint64_t(memory::kImageStart) + memory::kImageBytes &&
+        end > memory::kImageStart) {
+      *reached_image = true;
+    }
+  };
+  const List l(list);
+  // Per model a view sees, several times a frame: the list's header, its
+  // pointers and its items each translated once and read with one swap a
+  // word (nothing is stored before the search ends), as the views read
+  // them; anything not in plain memory by address, as before.
+  uint8_t* const header = guest::PlainRange(list, List::kSize);
+  const uint32_t count = header ? WordAt(header + 8) : l.count();
+  if (count != 0) {
+    const uint32_t pointers = header ? WordAt(header + 16) : l.pointers();
+    const uint8_t* slots = count <= 0x3FFFFFFFu ? guest::PlainRange(pointers, 4 * count) : nullptr;
+    if (header && slots) [[likely]] {
+      const ItemBytes items(WordAt(header + 20), count);
+      // The area and model as an item's word at +8 holds them (the guest's
+      // order: area at +8, model at +10), so a plain item is tested with
+      // one load and compare instead of two halves each swapped; only when
+      // both fit the halves (else no item can match). r3, the last half the
+      // original read, is worked out from the last item after a miss.
+      const bool key_fits = area <= 0xFFFFu && model <= 0xFFFFu;
+      const uint32_t key =
+          uint32_t(__builtin_bswap16(uint16_t(area))) |
+          (uint32_t(__builtin_bswap16(uint16_t(model))) << 16);
+      const uint8_t* last_missed = nullptr;  // the last item tested, when plain
+      for (uint32_t k = count; k != 0; k--) {
+        const uint32_t address = WordAt(slots + 4 * k - 4);
+        uint8_t* const item = items.At(address);
+        if (item) [[likely]] {
+          uint32_t raw;
+          std::memcpy(&raw, item + 8, 4);
+          if (!(key_fits && raw == key)) {
+            last_missed = item;
+            continue;
+          }
+          r3 = HalfAt(item + 10);  // model (the area matched before it)
+          // Found: as below.
+          double kept = std::bit_cast<float>(WordAt(item + 0));
+          if (kept > distance) {
+            kept = distance;
+          }
+          const uint32_t old_mask = WordAt(item + 4);
+          note(address, 8);
+          guest::StoreU32At(item + 0, std::bit_cast<uint32_t>(float(kept)));
+          guest::StoreU32At(item + 4, old_mask | mask);
+          return r3;
+        }
+        // By address, as the loop below (the same reads).
+        last_missed = nullptr;
+        const Item view(address);
+        r3 = view.area();
+        if (area != r3) {
+          continue;
+        }
+        r3 = view.model();
+        if (model != r3) {
+          continue;
+        }
+        double kept = view.distance();
+        if (kept > distance) {
+          kept = distance;
+        }
+        const uint32_t old_mask = view.mask();
+        note(address, 8);
+        view.set_distance(float(kept));
+        view.set_mask(old_mask | mask);
+        return r3;
+      }
+      if (last_missed) {
+        // As the original's last test left r3: the area read, and the model
+        // after it when the area matched.
+        r3 = HalfAt(last_missed + 8);
+        if (area == r3) {
+          r3 = HalfAt(last_missed + 10);
+        }
+      }
+    } else {
+      for (uint32_t k = count; k != 0; k--) {
+        const Item item(Load(pointers + 4 * k - 4));
+        r3 = item.area();
+        if (area != r3) {
+          continue;
+        }
+        r3 = item.model();
+        if (model != r3) {
+          continue;
+        }
+        // Found: the smaller distance (as the recompiled fcmpu and ble have
+        // it) and the mask ORed in.
+        double kept = item.distance();
+        if (kept > distance) {
+          kept = distance;
+        }
+        const uint32_t old_mask = item.mask();
+        *reached_image = true;  // by address: not checked
+        item.set_distance(float(kept));
+        item.set_mask(old_mask | mask);
+        return r3;
+      }
+    }
+  }
+  if (header) [[likely]] {
+    // The new item: each address read as the views read it (the items, then
+    // the pointers), each target translated once.
+    const uint32_t item_address = (count << 4) + WordAt(header + 20);
+    const uint32_t slot = WordAt(header + 16) + 4 * count;
+    note(slot, 4);
+    note(item_address, 12);
+    note(list + 8, 4);
+    if (uint8_t* p = guest::PlainRange(slot, 4)) {
+      guest::StoreU32At(p, item_address);
+    } else {
+      Store(slot, item_address);
+    }
+    if (uint8_t* bytes = guest::PlainRange(item_address, 12)) {
+      guest::StoreU32At(bytes + 0, std::bit_cast<uint32_t>(float(distance)));
+      guest::StoreU32At(bytes + 4, mask);
+      StoreHalfAt(bytes + 8, uint16_t(area));
+      StoreHalfAt(bytes + 10, uint16_t(model));
+    } else {
+      const Item item(item_address);
+      item.set_distance(float(distance));
+      item.set_mask(mask);
+      item.set_area(uint16_t(area));
+      item.set_model(uint16_t(model));
+    }
+    // The count read again (the stores above may have reached it).
+    guest::StoreU32At(header + 8, WordAt(header + 8) + 1);
+    return r3;
+  }
+  *reached_image = true;  // by address: not checked
   const Item item((count << 4) + l.items().address);
   Store(l.pointers() + 4 * count, item.address);
   item.set_distance(float(distance));
@@ -647,13 +805,19 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
   return r3;
 }
 
+uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
+                 uint32_t mask, uint32_t r3) {
+  bool reached_image = false;
+  return ListAddNoting(list, distance, area, model, mask, r3, &reached_image);
+}
+
 namespace {
 
 float Distance(uint32_t list, int32_t index) {
   return Item(Load(List(list).pointers() + 4 * uint32_t(index))).distance();
 }
 
-void Sort(uint32_t list, int32_t first, int32_t last) {
+void SortByAddress(uint32_t list, int32_t first, int32_t last) {
   for (;;) {
     const float pivot = Distance(list, (first + last) / 2);
     int32_t i = first;
@@ -677,13 +841,101 @@ void Sort(uint32_t list, int32_t first, int32_t last) {
       j--;
     }
     if (first < i - 1) {
-      Sort(list, first, i - 1);
+      SortByAddress(list, first, i - 1);
     }
     if (last <= j + 1) {
       return;
     }
     first = j + 1;
   }
+}
+
+// The sort's pointers [lo, hi] and the items translated once (Sort): the
+// list's pointers word can't change during it (the only stores are to the
+// pointer slots, checked not to reach it), and every slot and distance is
+// read again from host bytes each time, as the original reads them.
+struct SortBytes {
+  uint32_t pointers;
+  int32_t lo, hi;
+  uint8_t* slots;  // pointers + 4 lo
+  ItemBytes items;
+
+  uint32_t SlotAddress(int32_t index) const { return pointers + 4 * uint32_t(index); }
+  uint32_t Slot(int32_t index) const {
+    if (index >= lo && index <= hi) [[likely]] {
+      return WordAt(slots + 4 * (index - lo));
+    }
+    return Load(SlotAddress(index));
+  }
+  void SetSlot(int32_t index, uint32_t value) const {
+    if (index >= lo && index <= hi) [[likely]] {
+      guest::StoreU32At(slots + 4 * (index - lo), value);
+      return;
+    }
+    Store(SlotAddress(index), value);
+  }
+  float Distance(int32_t index) const {
+    const uint32_t item = Slot(index);
+    if (const uint8_t* p = items.At(item)) [[likely]] {
+      return std::bit_cast<float>(WordAt(p));
+    }
+    return Item(item).distance();
+  }
+};
+
+void SortFast(const SortBytes& b, int32_t first, int32_t last) {
+  for (;;) {
+    const float pivot = b.Distance((first + last) / 2);
+    int32_t i = first;
+    int32_t j = last;
+    for (;;) {
+      while (b.Distance(i) < pivot) {
+        i++;
+      }
+      while (b.Distance(j) > pivot) {
+        j--;
+      }
+      if (i >= j) {
+        break;
+      }
+      const uint32_t at_j = b.Slot(j);
+      const uint32_t at_i = b.Slot(i);
+      b.SetSlot(i, at_j);
+      b.SetSlot(j, at_i);
+      i++;
+      j--;
+    }
+    if (first < i - 1) {
+      SortFast(b, first, i - 1);
+    }
+    if (last <= j + 1) {
+      return;
+    }
+    first = j + 1;
+  }
+}
+
+void Sort(uint32_t list, int32_t first, int32_t last) {
+  // Each comparison had read the list's pointers word, a slot and an
+  // item's distance by address (three translations); here the header, the
+  // slots [first, last] and the items once.
+  const uint8_t* header = guest::PlainRange(list, List::kSize);
+  if (header && first >= 0 && last >= first && last - first < 0x10000000) {
+    const uint32_t pointers = WordAt(header + 16);
+    const uint32_t n = uint32_t(last - first) + 1;
+    uint8_t* slots = guest::PlainRange(pointers + 4 * uint32_t(first), 4 * n);
+    // The slots must not reach the list's pointers word (+16), the one
+    // word kept.
+    const uintptr_t s0 = reinterpret_cast<uintptr_t>(slots);
+    const uintptr_t w0 = reinterpret_cast<uintptr_t>(header + 16);
+    if (slots && (s0 + 4 * uintptr_t(n) <= w0 || w0 + 4 <= s0)) {
+      const SortBytes b{pointers, first, last, slots,
+                        ItemBytes(WordAt(header + 20), WordAt(header + 8))};
+      SortFast(b, first, last);
+      return;
+    }
+  }
+  SortByAddress(list, first, last);
 }
 
 }  // namespace

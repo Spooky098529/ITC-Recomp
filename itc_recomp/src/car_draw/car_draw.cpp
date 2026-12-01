@@ -69,9 +69,12 @@ uint32_t Take(uint32_t list, uint32_t count) {
 // --- A record's words through its host owner ---
 
 OwnedWords::OwnedWords(uint32_t record) : record_(record) {
-  if (!memory::IsHandle(record) || memory::BlobPointer(record)) {
-    return;  // guest memory or a blob: by address
+  if (!memory::IsHandle(record)) {
+    return;  // guest memory: by address
   }
+  // A blob by address too: its layout (BlobPointer's out-of-line lookup
+  // found it in the same table entry; one past a blob's end, which it also
+  // takes, is past the entry's span here).
   memory::HandleInfo info;
   if (!memory::DescribeHandle(record, &info) || !info.layout ||
       memory::IsBlobLayout(info.layout)) {

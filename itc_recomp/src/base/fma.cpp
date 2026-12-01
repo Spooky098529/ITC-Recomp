@@ -1,6 +1,7 @@
 #include "base/fmadds.h"
 
 #include "base/fma_emulated.h"
+#include "base/float_mode.h"
 
 #include <cstdint>
 #include <immintrin.h>
@@ -47,10 +48,11 @@ __attribute__((target("fma"))) double Hardware(double a, double b, double c) {
 
 double Fma(double a, double b, double c) {
 #pragma clang fp contract(off)
-  // Rounding to nearest (MXCSR bits 13-14 clear), and each operand zero or
+  // Rounding to nearest (MXCSR bits 13-14 clear, as FloatMode keeps it
+  // known without reading MXCSR), and each operand zero or
   // in the emulation's range: no denormal anywhere, so flushing changes
   // nothing and both ways give std::fma's double.
-  if ((_mm_getcsr() & 0x6000) == 0) [[likely]] {
+  if (FloatMode::RoundsToNearest()) [[likely]] {
     if (a == 0.0 || b == 0.0) {
       return a * b + c;  // the product exact (a signed zero)
     }
@@ -68,7 +70,7 @@ double Fma(double a, double b, double c) {
 
 float Fma(float a, float b, float c) {
 #pragma clang fp contract(off)
-  if ((_mm_getcsr() & 0x6000) == 0) [[likely]] {
+  if (FloatMode::RoundsToNearest()) [[likely]] {
     if (std::isfinite(a) && std::isfinite(b) && std::isfinite(c)) [[likely]] {
       const double s = fma_detail::FloatSumToOdd(a, b, c);
       // A normal float's range (or zero): no denormal result to flush or

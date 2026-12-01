@@ -797,58 +797,79 @@ void VehicleUpdateDrivenAxle(uint32_t vehicle, uint32_t first, double drive,
                              uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_820B31D0 Vehicle::UpdateDrivenAxle");
   const uint32_t v = vehicle;
-  const uint32_t record = guest::LoadU32(schema::Vehicle(v).wheel_axles_address() + 4 * first);
-  const uint32_t data = guest::LoadU32(schema::Vehicle(v).wheel_axle_data_address() + 4 * first);
+  // The vehicle, the two wheels, the axle record and the car data's axle
+  // found once each (vl::GuestWords: the schema's fields by offset, the same
+  // words) and read and written in place, in the original's order. Nothing
+  // here calls game code, so nothing moves under them.
+  constexpr uint32_t kThrottle = 284, kWheelAxles = 2144, kWheelAxleData = 2160,
+                     kDrivenAxleSpin = 2192, kSubstepDt = 2364;  // Vehicle
+  constexpr uint32_t kBrakeForce = 212, kBrakeShare = 216, kSpin = 248, kSpinMomentum = 252,
+                     kBrakeTorque = 300, kLongitudinalForce2 = 332,
+                     kReactionTorque = 352;  // VehicleWheel
+  constexpr uint32_t kInertia = 108, kLocked = 116;  // VehicleAxle
+  constexpr uint32_t kRadius = 52, kBias260 = 260, kBias264 = 264,
+                     kPreload = 268;  // CarDataAxle
+  const vl::GuestWords vw(v, kSubstepDt + 4);
+  const uint32_t record = vw.U(kWheelAxles + 4 * first);
+  const uint32_t data = vw.U(kWheelAxleData + 4 * first);
   const uint32_t a = Wheel(v, first), b = Wheel(v, first + 1);
+  const vl::GuestWords wa(a, kWheelBytes);
+  const vl::GuestWords wb(b, kWheelBytes);
+  // Wheel i's record (the temporaries' -56 and -52 hold a and b throughout).
+  const vl::GuestWords* const wheel_words[2] = {&wa, &wb};
+  const vl::GuestWords rec(record, schema::VehicleAxle::kSize);
+  const vl::GuestWords axle_data(data, schema::CarDataAxle::kSize);
   const double size = Fabs(drive);
   const double half = Lfs(0x82001BE4);
-  const double inertia = Fmuls(double(schema::VehicleAxle(record).inertia()), half);
+  const double inertia = Fmuls(double(rec.F(kInertia)), half);
   // Its temporaries below the caller's r1 (`sp`): the accelerations at -64
   // and -60, the locked flags at -48 and -44, the wheels at -56 and -52.
-  const uint32_t accel = sp - 64, locked = sp - 48, wheels = sp - 56;
-  guest::StoreU32(locked + 0, 0);
-  guest::StoreU32(locked + 4, 0);
-  guest::StoreU32(wheels + 0, a);
-  guest::StoreU32(wheels + 4, b);
-  const double grip = double(schema::CarDataAxle(data).radius());
+  // Found once (the stack doesn't move): read and written in place.
+  const vl::GuestWords temps(sp - 64, 24);
+  constexpr uint32_t accel = 0, wheels = 8, locked = 16;
+  temps.SetU(locked + 0, 0);
+  temps.SetU(locked + 4, 0);
+  temps.SetU(wheels + 0, a);
+  temps.SetU(wheels + 4, b);
+  const double grip = double(axle_data.F(kRadius));
   if (!(size > Lfs(0x8200222C))) {
     // No drive: braked wheels stop and +2192 decays.
     const double zero = Lfs(kZero);
     const double decay = Lfs(0x82002968);
     for (uint32_t i = 0; i < 2; i++) {
-      const uint32_t wheel = guest::LoadU32(wheels + 4 * i);
-      if (double(schema::VehicleWheel(wheel).brake_torque()) == zero) {
+      const vl::GuestWords& wheel = *wheel_words[i];
+      if (double(wheel.F(kBrakeTorque)) == zero) {
         continue;
       }
-      schema::VehicleWheel(wheel).set_spin(float(zero));
-      schema::VehicleWheel(wheel).set_spin_momentum(float(zero));
-      const double mean = double(schema::Vehicle(v).driven_axle_spin());
-      schema::Vehicle(v).set_driven_axle_spin(float(mean == zero ? zero : Fmuls(mean, decay)));
+      wheel.SetF(kSpin, float(zero));
+      wheel.SetF(kSpinMomentum, float(zero));
+      const double mean = double(vw.F(kDrivenAxleSpin));
+      vw.SetF(kDrivenAxleSpin, float(mean == zero ? zero : Fmuls(mean, decay)));
     }
     return;
   }
   const double zero = Lfs(kZero);
   const double bias =
-      double(schema::Vehicle(v).throttle()) > zero ? double(schema::CarDataAxle(data).unknown_260()) : double(schema::CarDataAxle(data).unknown_264());
+      double(vw.F(kThrottle)) > zero ? double(axle_data.F(kBias260)) : double(axle_data.F(kBias264));
   const double torque = Fmuls(inertia, drive);
-  const double a_slip = Fabs(double(schema::VehicleWheel(a).longitudinal_force_2()));
-  const double preload = double(schema::CarDataAxle(data).unknown_268());
-  const double b_slip = Fabs(double(schema::VehicleWheel(b).longitudinal_force_2()));
+  const double a_slip = Fabs(double(wa.F(kLongitudinalForce2)));
+  const double preload = double(axle_data.F(kPreload));
+  const double b_slip = Fabs(double(wb.F(kLongitudinalForce2)));
   const double lock = Fmadds(Fabs(torque), bias, preload);
   double a_accel, b_accel;
   if (a_slip == zero && b_slip == zero) {
     a_accel = Fmuls(drive, half);
     b_accel = a_accel;
   } else {
-    const double a_reaction = double(schema::VehicleWheel(a).reaction_torque());
+    const double a_reaction = double(wa.F(kReactionTorque));
     const double sum = Fadds(b_slip, a_slip);
-    const double b_reaction = double(schema::VehicleWheel(b).reaction_torque());
+    const double b_reaction = double(wb.F(kReactionTorque));
     const double t = Fmadds(a_reaction, a_slip, Fmuls(Fmuls(b_slip, inertia), drive));
     a_accel = Fdivs(Fdivs(Fnmsubs(b_reaction, b_slip, t), inertia), sum);
     b_accel = Fsubs(drive, a_accel);
   }
-  const double a_reaction = double(schema::VehicleWheel(a).reaction_torque());
-  const double b_reaction = double(schema::VehicleWheel(b).reaction_torque());
+  const double a_reaction = double(wa.F(kReactionTorque));
+  const double b_reaction = double(wb.F(kReactionTorque));
   const double a_torque = Fmsubs(a_accel, inertia, a_reaction);
   const double b_torque = Fmsubs(b_accel, inertia, b_reaction);
   double larger, smaller;
@@ -864,14 +885,14 @@ void VehicleUpdateDrivenAxle(uint32_t vehicle, uint32_t first, double drive,
   }
   if (Fsubs(larger, smaller) < lock) {
     // Locked: one acceleration for the axle.
-    const double step = double(schema::Vehicle(v).substep_dt());
-    const double a_spin = double(schema::VehicleWheel(a).spin());
-    const double b_spin = double(schema::VehicleWheel(b).spin());
-    schema::VehicleAxle(record).set_locked(uint32_t(1));
+    const double step = double(vw.F(kSubstepDt));
+    const double a_spin = double(wa.F(kSpin));
+    const double b_spin = double(wb.F(kSpin));
+    rec.SetU(kLocked, 1);
     const double twice = Fmuls(step, Lfs(0x820021E8));
     const double b_value = Fdivs(Fsubs(Fmadds(step, drive, a_spin), b_spin), twice);
-    Stfs(accel + 4, b_value);
-    Stfs(accel + 0, Fsubs(drive, b_value));
+    temps.SetF(accel + 4, float(b_value));
+    temps.SetF(accel + 0, float(Fsubs(drive, b_value)));
   } else {
     const double part = Fmuls(lock, half);
     double a_total, b_total;
@@ -887,21 +908,21 @@ void VehicleUpdateDrivenAxle(uint32_t vehicle, uint32_t first, double drive,
     a_total = Fadds(a_reaction, a_total);
     b_total = Fadds(b_reaction, b_total);
     const double per_inertia = Fdivs(Lfs(kOne), inertia);
-    Stfs(accel + 0, Fmuls(a_total, per_inertia));
-    Stfs(accel + 4, Fmuls(b_total, per_inertia));
+    temps.SetF(accel + 0, float(Fmuls(a_total, per_inertia)));
+    temps.SetF(accel + 4, float(Fmuls(b_total, per_inertia)));
   }
   // Twice over: a wheel whose spin would change sign (or a stopped braked
   // wheel held by its brake) locks, and its excess goes to the other.
   for (int pass = 0; pass < 2; pass++) {
     for (uint32_t i = 0; i < 2; i++) {
-      if (guest::LoadU32(locked + 4 * i) == 1) {
+      if (temps.U(locked + 4 * i) == 1) {
         continue;
       }
-      const double step = double(schema::Vehicle(v).substep_dt());
-      const uint32_t wheel = guest::LoadU32(wheels + 4 * i);
-      const double acceleration = Lfs(accel + 4 * i);
-      const double brake = double(schema::VehicleWheel(wheel).brake_torque());
-      const double spin = double(schema::VehicleWheel(wheel).spin());
+      const double step = double(vw.F(kSubstepDt));
+      const vl::GuestWords& wheel = *wheel_words[i];
+      const double acceleration = double(temps.F(accel + 4 * i));
+      const double brake = double(wheel.F(kBrakeTorque));
+      const double spin = double(wheel.F(kSpin));
       const double held = Fabs(brake);
       double next = Fmadds(step, acceleration, spin);
       const double product = Fmuls(next, spin);
@@ -910,60 +931,72 @@ void VehicleUpdateDrivenAxle(uint32_t vehicle, uint32_t first, double drive,
         lock_now = Fdivs(Fmuls(held, grip), inertia) > Fabs(acceleration);
       }
       if (lock_now) {
-        guest::StoreU32(locked + 4 * i, 1);
+        temps.SetU(locked + 4 * i, 1);
         next = zero;
       }
-      if (guest::LoadU32(locked + 4 * i) == 0) {
+      if (temps.U(locked + 4 * i) == 0) {
         continue;
       }
       const uint32_t j = (i + 1) & 1;
       const double excess = Fsubs(acceleration, Fdivs(Fsubs(next, spin), step));
-      const double other = Lfs(accel + 4 * j);
+      const double other = double(temps.F(accel + 4 * j));
       double moved = Fmuls(other, excess) > zero ? Fsubs(other, excess) : Fadds(other, excess);
       if (!(Fmuls(moved, other) > zero)) {
         moved = zero;
       }
-      Stfs(accel + 4 * j, moved);
+      temps.SetF(accel + 4 * j, float(moved));
     }
   }
   for (uint32_t i = 0; i < 2; i++) {
-    const uint32_t wheel = guest::LoadU32(wheels + 4 * i);
-    const uint32_t is_locked = guest::LoadU32(locked + 4 * i);
-    const double held = Fmuls(Fabs(double(schema::VehicleWheel(wheel).brake_torque())), grip);
-    const double old_spin = double(schema::VehicleWheel(wheel).spin());
+    const vl::GuestWords& wheel = *wheel_words[i];
+    const uint32_t is_locked = temps.U(locked + 4 * i);
+    const double held = Fmuls(Fabs(double(wheel.F(kBrakeTorque))), grip);
+    const double old_spin = double(wheel.F(kSpin));
     if (is_locked != 0) {
-      schema::VehicleWheel(wheel).set_spin(float(zero));
+      wheel.SetF(kSpin, float(zero));
     } else {
-      schema::VehicleWheel(wheel).set_spin(float(Fmadds(Lfs(accel + 4 * i), double(schema::Vehicle(v).substep_dt()),
-                                     double(schema::VehicleWheel(wheel).spin()))));
+      wheel.SetF(kSpin, float(Fmadds(double(temps.F(accel + 4 * i)), double(vw.F(kSubstepDt)),
+                                     double(wheel.F(kSpin)))));
     }
-    schema::VehicleWheel(wheel).set_spin_momentum(float(Fmuls(double(schema::VehicleWheel(wheel).spin()), inertia)));
-    const double applied = Fabs(Fmuls(Lfs(accel + 4 * i), inertia));
+    wheel.SetF(kSpinMomentum, float(Fmuls(double(wheel.F(kSpin)), inertia)));
+    const double applied = Fabs(Fmuls(double(temps.F(accel + 4 * i)), inertia));
     if (held > zero && !(old_spin == zero)) {
-      const double change = Fdivs(Fsubs(double(schema::VehicleWheel(wheel).spin()), old_spin), double(schema::Vehicle(v).substep_dt()));
-      const double share = double(schema::VehicleWheel(wheel).brake_share());
-      schema::VehicleWheel(wheel).set_brake_force(float(Fabs(Fmuls(Fdivs(Fmsubs(change, inertia, Fsubs(applied, held)), grip), share))));
+      const double change = Fdivs(Fsubs(double(wheel.F(kSpin)), old_spin), double(vw.F(kSubstepDt)));
+      const double share = double(wheel.F(kBrakeShare));
+      wheel.SetF(kBrakeForce, float(Fabs(Fmuls(Fdivs(Fmsubs(change, inertia, Fsubs(applied, held)), grip), share))));
     }
   }
-  const double mean = double(schema::Vehicle(v).driven_axle_spin());
-  const double spins = Fadds(double(schema::VehicleWheel(b).spin()), double(schema::VehicleWheel(a).spin()));
+  const double mean = double(vw.F(kDrivenAxleSpin));
+  const double spins = Fadds(double(wb.F(kSpin)), double(wa.F(kSpin)));
   const double next = mean == zero ? spins : Fmadds(spins, half, mean);
-  schema::Vehicle(v).set_driven_axle_spin(float(Fmuls(next, half)));
+  vw.SetF(kDrivenAxleSpin, float(Fmuls(next, half)));
 }
 
 void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B4778 Vehicle::UpdateDrivetrain");
   const uint32_t v = vehicle, f = frame;
-  const schema::CarData data_view(CarData(v));  // the engine
-  CopyWord(schema::Vehicle(v).engine_spin_address(), schema::Vehicle(v).engine_spin_previous_address());
-  const int32_t gear = schema::Vehicle(v).gear();
-  double ratio = double(schema::Vehicle(v).total_ratio());
+  // The vehicle and its car data (the engine) found once each
+  // (vl::GuestWords: the schema's fields by offset, the same words), read and
+  // written in place in the original's order; the calls below are native
+  // and write through memory, which these read again each time.
+  constexpr uint32_t kWheelAxles = 2144, kDrivenAxleSpin = 2192, kEngineSpin = 2196,
+                     kEngineSpinPrevious = 2200, kEngineMomentum = 2208, k2212 = 2212,
+                     k2220 = 2220, k2224 = 2224, kRpm = 2228, kEngineTorque = 2240,
+                     kGear = 2252, kClutch = 2264, kTotalRatio = 2304, kSubstepDt = 2364,
+                     kDriveType = 2376;  // Vehicle
+  constexpr uint32_t kMaxRpm = 1272, kRevLimitNormalized = 1284, kEngineInertia = 1548,
+                     kInertia2 = 1560, kIdleRpm = 1628;  // CarData
+  const vl::GuestWords vw(v, kDriveType + 4);
+  const vl::GuestWords data_view(CarData(v), kIdleRpm + 4);  // the engine
+  vw.SetU(kEngineSpinPrevious, vw.U(kEngineSpin));
+  const int32_t gear = int32_t(vw.U(kGear));
+  double ratio = double(vw.F(kTotalRatio));
   const double zero = Lfs(kZero);
   // The clutch squared (0.0 in neutral or with the clutch at 0.0); the
   // ratio negated in reverse.
   double clutch = zero;
   if (gear != 0) {
-    const double c = double(schema::Vehicle(v).clutch());
+    const double c = double(vw.F(kClutch));
     if (!(c == zero)) {
       if (gear == -1) {
         ratio = Fneg(ratio);
@@ -971,7 +1004,7 @@ void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame) {
       clutch = Fmuls(c, c);
     }
   }
-  const uint32_t drive = schema::Vehicle(v).drive_type();
+  const uint32_t drive = vw.U(kDriveType);
   const double half = Lfs(0x82001BE4);
   // The driven axles' reaction torques (AxleReactionTorque) and, with one,
   // its half inertia; with both, the halves at the frame's +80 and +84.
@@ -981,8 +1014,8 @@ void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame) {
     front = VehicleAxleReactionTorque(v, 0);
     rear = VehicleAxleReactionTorque(v, 2);
     both = true;
-    const uint32_t front_record = guest::LoadU32(schema::Vehicle(v).wheel_axles_address());
-    const uint32_t rear_record = guest::LoadU32(schema::Vehicle(v).wheel_axles_address() + 8);
+    const uint32_t front_record = vw.U(kWheelAxles);
+    const uint32_t rear_record = vw.U(kWheelAxles + 8);
     const double rear_inertia = Lfs(rear_record + 108);
     Stfs(f + 80, Fmuls(Lfs(front_record + 108), half));
     Stfs(f + 84, Fmuls(rear_inertia, half));
@@ -991,32 +1024,32 @@ void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame) {
     if (drive == 1) {
       VehicleUpdateFreeAxle(v, 0);
       reaction = VehicleAxleReactionTorque(v, 2);
-      record = guest::LoadU32(schema::Vehicle(v).wheel_axles_address() + 8);
+      record = vw.U(kWheelAxles + 8);
     } else {
       reaction = VehicleAxleReactionTorque(v, 0);
       VehicleUpdateFreeAxle(v, 2);
-      record = guest::LoadU32(schema::Vehicle(v).wheel_axles_address());
+      record = vw.U(kWheelAxles);
     }
     inertia = Fmuls(Lfs(record + 108), half);
   }
-  const double engine_inertia = Fadds(Lfs(data_view.inertia_2_address()), Lfs(data_view.engine_inertia_address()));
-  const double mean = double(schema::Vehicle(v).driven_axle_spin());
-  const double torque = double(schema::Vehicle(v).engine_torque());
-  const double step = double(schema::Vehicle(v).substep_dt());
+  const double engine_inertia = Fadds(double(data_view.F(kInertia2)), double(data_view.F(kEngineInertia)));
+  const double mean = double(vw.F(kDrivenAxleSpin));
+  const double torque = double(vw.F(kEngineTorque));
+  const double step = double(vw.F(kSubstepDt));
   const double two = Lfs(0x820021E8);
-  const double momentum = double(schema::Vehicle(v).unknown_2212());
+  const double momentum = double(vw.F(k2212));
   const double scaled_mean = Fmuls(mean, two);
-  schema::Vehicle(v).set_driven_axle_spin(float(zero));
+  vw.SetF(kDrivenAxleSpin, float(zero));
   const double damping = Lfs(0x820021F8);
   const double one = Lfs(kOne);
   const double slip = Fsubs(one, clutch);
   double engine_spin;  // f26
   if (both) {
     const double rear_half = Lfs(f + 84);
-    const uint32_t rear_record = guest::LoadU32(schema::Vehicle(v).wheel_axles_address() + 8);
+    const uint32_t rear_record = vw.U(kWheelAxles + 8);
     const double twice_mean = Fmuls(scaled_mean, two);
     const double front_half = Lfs(f + 80);
-    const uint32_t front_record = guest::LoadU32(schema::Vehicle(v).wheel_axles_address());
+    const uint32_t front_record = vw.U(kWheelAxles);
     const double damped = Fmuls(momentum, damping);
     const double per_rear = Fdivs(one, rear_half);
     const double rear_share = Lfs(rear_record + 100);
@@ -1058,10 +1091,10 @@ void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame) {
   // the limit +16), +2220, +2212, +2224.
   const double free_spin = Fmuls(engine_spin, clutch);
   double spin = Fmadds(Fdivs(torque, engine_inertia), slip, free_spin);
-  spin = Fmadds(spin, double(schema::Vehicle(v).substep_dt()), double(schema::Vehicle(v).unknown_2212()));
-  schema::Vehicle(v).set_engine_momentum(float(Fmuls(spin, engine_inertia)));
-  const double per_rpm = Lfs(data_view.max_rpm_address());
-  const double low = Fmuls(per_rpm, Lfs(data_view.idle_rpm_address()));
+  spin = Fmadds(spin, double(vw.F(kSubstepDt)), double(vw.F(k2212)));
+  vw.SetF(kEngineMomentum, float(Fmuls(spin, engine_inertia)));
+  const double per_rpm = double(data_view.F(kMaxRpm));
+  const double low = Fmuls(per_rpm, double(data_view.F(kIdleRpm)));
   const double scale = Lfs(0x820029A8);
   const double high = Fmuls(per_rpm, scale);
   const double low_spin = Fmuls(low, scale);
@@ -1070,24 +1103,24 @@ void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame) {
   } else if (high < spin) {
     spin = high;
   }
-  double rpm = Fmuls(Fdivs(spin, Lfs(data_view.max_rpm_address())), Lfs(0x820029A4));
-  schema::Vehicle(v).set_rpm(float(rpm));
-  const double idle = Lfs(data_view.idle_rpm_address()), limit = Lfs(data_view.rev_limit_normalized_address());
+  double rpm = Fmuls(Fdivs(spin, double(data_view.F(kMaxRpm))), Lfs(0x820029A4));
+  vw.SetF(kRpm, float(rpm));
+  const double idle = double(data_view.F(kIdleRpm)), limit = double(data_view.F(kRevLimitNormalized));
   if (rpm < idle) {
     rpm = idle;
   } else if (limit < rpm) {
     rpm = limit;
   }
-  schema::Vehicle(v).set_rpm(float(rpm));
-  const double engine = Fmuls(Lfs(data_view.max_rpm_address()), rpm);
-  schema::Vehicle(v).set_unknown_2220(float(engine));
-  const double old = double(schema::Vehicle(v).unknown_2224());
+  vw.SetF(kRpm, float(rpm));
+  const double engine = Fmuls(double(data_view.F(kMaxRpm)), rpm);
+  vw.SetF(k2220, float(engine));
+  const double old = double(vw.F(k2224));
   const double next_momentum = Fmuls(engine, scale);
-  const double smoothed = Fmadds(double(schema::Vehicle(v).unknown_2220()), damping, old);
-  schema::Vehicle(v).set_unknown_2212(float(next_momentum));
+  const double smoothed = Fmadds(double(vw.F(k2220)), damping, old);
+  vw.SetF(k2212, float(next_momentum));
   const uint64_t bits = (uint64_t(guest::LoadU32(0x82002A58)) << 32) |
                         guest::LoadU32(0x82002A5C);
-  schema::Vehicle(v).set_unknown_2224(float(Fmuls(smoothed, std::bit_cast<double>(bits))));
+  vw.SetF(k2224, float(Fmuls(smoothed, std::bit_cast<double>(bits))));
 }
 
 namespace {

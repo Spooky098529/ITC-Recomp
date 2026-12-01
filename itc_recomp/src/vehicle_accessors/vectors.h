@@ -12,9 +12,142 @@
 
 #pragma once
 
+#include "guest.h"
+
+#include "base/log.h"
+
+#include <simde/x86/sse2.h>
+
+#include <bit>
 #include <cstdint>
+#include <cstring>
 
 namespace vector_library {
+
+// --- Memory found once (the main thread's hot paths, 2026-11-30) ---
+
+// The host bytes of [address, address + size) in one piece, or nullptr, with
+// `*host_order` saying how they hold the words: guest memory (the heap, the
+// image, the physical memory), a blob (the stacks among them) and a typed
+// host object's bytes no field of its layout covers (its bytes fields: a
+// rigid body's vectors and matrices, a collision object's shape record) in
+// the guest's order; a typed host object's run of lone 4-byte fields (a box
+// shape's center, axes and faces) in the host's. Reading and writing the
+// words there gives what guest::LoadU32 and StoreU32 give word by word at
+// those addresses (a host object's raw access reads a lone 4-byte field as
+// it is and uncovered bytes big-endian, memory::LoadOverlay), with the
+// address translated once instead of per word. nullptr where neither holds
+// (a mix, an overlay, a range across two objects): the caller then goes word
+// by word as before.
+uint8_t* HostObjectBytes(uint32_t address, uint32_t size, bool* host_order);
+inline uint8_t* ObjectBytes(uint32_t address, uint32_t size, bool* host_order) {
+  *host_order = false;
+  if (memory::IsHandle(address)) {
+    if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
+      return p;
+    }
+    return HostObjectBytes(address, size, host_order);
+  }
+  return guest::PlainRange(address, size);
+}
+// A word read from or written to ObjectBytes' bytes.
+inline uint32_t ReadWordAt(const uint8_t* p, bool host_order) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return host_order ? v : __builtin_bswap32(v);
+}
+inline void WriteWordAt(uint8_t* p, uint32_t value, bool host_order) {
+  const uint32_t v = host_order ? value : __builtin_bswap32(value);
+  std::memcpy(p, &v, 4);
+}
+
+// One word, as guest::LoadU32 and StoreU32 give and take it, with a typed
+// host object's word read in place (a lone 4-byte field in the host's order,
+// uncovered bytes in the guest's) instead of through the overlay's raw
+// access; anything else (guest memory, a blob, an overlay) goes the way
+// guest::LoadU32 and StoreU32 go.
+uint32_t LoadHandleWord(uint32_t address);
+void StoreHandleWord(uint32_t address, uint32_t value);
+inline uint32_t LoadWord(uint32_t address) {
+  if (memory::IsHandle(address)) [[unlikely]] {
+    if (const uint8_t* p = memory::BlobBytes(address, 4)) {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      return __builtin_bswap32(v);
+    }
+    return LoadHandleWord(address);
+  }
+  return guest::LoadU32(address);
+}
+inline void StoreWord(uint32_t address, uint32_t value) {
+  if (memory::IsHandle(address)) [[unlikely]] {
+    if (uint8_t* p = memory::BlobBytes(address, 4)) {
+      guest::StoreU32At(p, value);
+      return;
+    }
+    StoreHandleWord(address, value);
+    return;
+  }
+  guest::StoreU32(address, value);
+}
+
+// An object's or a range's words with its memory found once (ObjectBytes):
+// read and written in place with one swap a word, in the caller's order (an
+// output overlapping an input still sees each store, as through guest.h).
+// Where the range isn't in one guest-order piece, word by word through
+// LoadWord and StoreWord (guest.h's words), as before. `size` covers every
+// word read or written through it.
+class GuestWords {
+ public:
+  GuestWords(uint32_t address, uint32_t size)
+      : address_(address), p_(ObjectBytes(address, size, &host_order_)) {}
+  uint32_t U(uint32_t at) const {
+    if (p_) [[likely]] {
+      return ReadWordAt(p_ + at, host_order_);
+    }
+    return LoadWord(address_ + at);
+  }
+  void SetU(uint32_t at, uint32_t value) const {
+    if (p_) [[likely]] {
+      WriteWordAt(p_ + at, value, host_order_);
+      return;
+    }
+    StoreWord(address_ + at, value);
+  }
+  float F(uint32_t at) const { return std::bit_cast<float>(U(at)); }
+  void SetF(uint32_t at, float value) const { SetU(at, std::bit_cast<uint32_t>(value)); }
+  bool plain() const { return p_ != nullptr; }
+  // The bytes found (nullptr when not plain()).
+  const uint8_t* bytes() const { return p_; }
+  uint32_t address() const { return address_; }
+
+ private:
+  uint32_t address_;
+  bool host_order_;
+  uint8_t* p_;
+};
+
+// The "native running" lines (ITC_NATIVE_RUNNING) of the functions below
+// that callers also do in place on values they hold (the tire forces): one
+// site each, shared by the function and those callers (inline functions'
+// statics are one per program), so each line is still logged once, when the
+// first of them runs.
+inline void RunningVec4Copy() { ITC_NATIVE_RUNNING("sub_822940E0 Vec4::Copy"); }
+inline void RunningVec3Sub() { ITC_NATIVE_RUNNING("sub_82294068 Vec3::Sub"); }
+inline void RunningVec3Dot() { ITC_NATIVE_RUNNING("sub_82294170 Vec3::Dot"); }
+inline void RunningVec3Length() { ITC_NATIVE_RUNNING("sub_82294270 Vec3::Length"); }
+inline void RunningVec3Difference() { ITC_NATIVE_RUNNING("sub_822942E0 Vec3::Difference"); }
+inline void RunningVec3DotOf() { ITC_NATIVE_RUNNING("sub_82294608 Vec3::DotOf"); }
+
+// The double's square root as sqrtsd gives it, in the current rounding mode.
+// std::sqrt calls the C runtime's sqrt in the Windows builds (errno is on
+// for math there): a call, a store, a reload and its checks for each, with
+// the same result (its NaN input comes back quieted, its negatives as the
+// default NaN, as sqrtsd's), only setting the host's errno besides, which
+// nothing reads (the game's errno is its own, c_runtime_core).
+inline double SqrtExact(double x) {
+  return simde_mm_cvtsd_f64(simde_mm_sqrt_sd(simde_mm_setzero_pd(), simde_mm_set_sd(x)));
+}
 
 // sqrtf (sub_82293590): fsqrts, the double's square root rounded to single.
 float Sqrtf(double x);
@@ -110,6 +243,21 @@ Vector Cross(const Vector& a, const Vector& b);
 Vector Scale(const Vector& v, double s);
 // Vec3::Dot's (dpps with flush-to-zero on).
 float Dot(const Vector& a, const Vector& b);
+// Vec3::Dot's of n pairs (a[i], b[i]), n at most 9, with the control word
+// switched once for all of them instead of once each: the window holds only
+// the dot products (no other float work), so each result is what Vec3::Dot
+// gives for those words.
+void Dots(const Vector* a, const Vector* b, float* out, uint32_t n);
+// Vec3::Dot's of `point` with `a0` and `a1` (dots[0], dots[1]), then of
+// `square` and of (dots[0], y, dots[1], w) with themselves (squares[0],
+// squares[1]), in one flush-to-zero window instead of two (the control word
+// written twice, not four times): between the two pairs there's no float
+// arithmetic (the second vector is put together from the first pair's
+// results, which are never denormal there), so each result is what
+// Vec3::Dot gives for those words.
+void DotsThenSquares(const Vector& point, const Vector& a0, const Vector& a1,
+                     const Vector& square, float y, float w, float dots[2],
+                     float squares[2]);
 // Vec3::Add's (or Sub's) steps on guest memory with b held on the host:
 // out = a + b (a - b), a read again after each store, w 1.0.
 void AddValue(uint32_t out, uint32_t a, const Vector& b, bool subtract);

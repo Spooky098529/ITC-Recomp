@@ -1405,6 +1405,42 @@ uint64_t MatrixSetLevels(uint32_t matrix, uint32_t levels, uint32_t now,
     // map read from the host struct, the same values in the same order. Nothing
     // here writes the sound, so the count and table are read once.
     const uint32_t count = sound.count;
+    // The matrix and its entries translated once where both are plain
+    // memory and no entry's bytes cover the matrix's entry count (+16) or
+    // entries pointer (+20): then the loop's stores can't change what it
+    // reads from the matrix, so both are read once, the same values. Else
+    // the matrix's words read on each pass, as below.
+    const uint8_t* const mp = guest::PlainRange(matrix, XAudioMatrix::kSize);
+    uint8_t* ep = nullptr;
+    bool fast = false;
+    uint32_t set = 0;
+    if (mp != nullptr) {
+      set = schema::host::LoadU8(mp + 16);
+      if (set == 0) {
+        fast = true;  // every index fails: nothing stored
+      } else if ((ep = guest::PlainRange(schema::host::LoadU32(mp + 20), MatrixEntry::kSize * set))) {
+        const uintptr_t lo = uintptr_t(ep), hi = lo + MatrixEntry::kSize * set;
+        fast = hi <= uintptr_t(mp + 16) || lo >= uintptr_t(mp + 24);
+      }
+    }
+    if (fast) {
+      for (uint32_t i = 0; i < count; i = (i + 1) & 0xFF) {
+        const uint8_t* level = sound.table + MatrixLevel::kSize * i;
+        const uint32_t index = level[0];
+        if (index >= set) {
+          SpinRelease(thread, call);
+          return 0xFFFFFFFF80070057ull;  // E_INVALIDARG
+        }
+        uint8_t* const entry = ep + MatrixEntry::kSize * index;
+        const uint32_t bits = schema::host::LoadU32(level + 4);  // guest order
+        guest::StoreU32At(entry + 8, bits);  // the target level
+        if ((now & 0xFF) != 0) {
+          guest::StoreU32At(entry + 4, bits);  // the level
+        }
+      }
+      SpinRelease(thread, call);
+      return 0;
+    }
     for (uint32_t i = 0; i < count; i = (i + 1) & 0xFF) {
       const uint8_t* level = sound.table + MatrixLevel::kSize * i;
       const uint32_t index = level[0];

@@ -18,11 +18,18 @@
 #include "schema/track_route.h"
 #include "schema/vehicle_accessors.h"
 #include "schema/track_zones.h"
+#include "track_collision/track_collision.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <cstddef>
+#include <cstring>
 #include <format>
+#include <iterator>
 
 #include <array>
+#include <atomic>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -31,6 +38,7 @@ namespace track_zones {
 namespace {
 
 using schema::TrackZonesGlobals;
+namespace plain = track_collision::plain;
 
 uint32_t Load32(uint32_t address) {
   return guest::LoadU32(address);
@@ -152,11 +160,293 @@ schema::TrackRouteLink Link(const schema::TrackRouteSection& section, uint32_t i
   return schema::TrackRouteLink(section.links_address() + schema::TrackRouteLink::kSize * i);
 }
 
+// The zones' owner (schema::TrackZones, host memory) holds its 70 zones
+// at +1036, each with its 16 route ranges at +80, and its layout lists each
+// range's fields at the range's offsets (RouteRange's own layout's fields,
+// in the host's order; the lists' nodes and words in the guest's order), as
+// checked here. So a range there reads as a RouteRange of its own would:
+// what its views get by address (memory::OwnerLoad, a handle lookup and the
+// layout's table per field) is read in place.
+constexpr uint32_t kOwnerZones = 1036;
+constexpr uint32_t kZoneRanges = 80;
+constexpr uint32_t kZoneRangeCount = 16;
+constexpr uint32_t kOwnerZoneCount =
+    uint32_t((sizeof(schema::TrackZonesData) - kOwnerZones) / schema::TrackZone::kSize);
+static_assert(kOwnerZones + kOwnerZoneCount * schema::TrackZone::kSize ==
+              sizeof(schema::TrackZonesData));
+static_assert(kZoneRanges + kZoneRangeCount * schema::RouteRange::kSize <= schema::TrackZone::kSize);
+
+constexpr bool OwnerRangesFlattened() {
+  // RouteRange's fields' widths by offset (0 where none starts).
+  std::array<uint8_t, schema::RouteRange::kSize> widths{};
+  for (const memory::LayoutField& g : schema::kRouteRangeFields) {
+    widths[g.offset] = uint8_t(g.width);
+  }
+  uint32_t in_ranges = 0;
+  bool first = true;
+  uint32_t last = 0;
+  for (const memory::LayoutField& f : schema::kTrackZonesFields) {
+    if (!first && f.offset <= last) {
+      return false;  // not in order (the count below then proves nothing)
+    }
+    first = false;
+    last = f.offset;
+    if (f.offset < kOwnerZones) {
+      if (f.offset + f.width > kOwnerZones) {
+        return false;
+      }
+      continue;
+    }
+    const uint32_t z = (f.offset - kOwnerZones) % schema::TrackZone::kSize;
+    if (z + f.width > schema::TrackZone::kSize) {
+      return false;
+    }
+    const uint32_t ranges_end = kZoneRanges + kZoneRangeCount * schema::RouteRange::kSize;
+    if (z + f.width <= kZoneRanges || z >= ranges_end) {
+      continue;  // a zone's own field
+    }
+    if (z < kZoneRanges || z + f.width > ranges_end) {
+      return false;
+    }
+    if (widths[(z - kZoneRanges) % schema::RouteRange::kSize] != f.width) {
+      return false;
+    }
+    in_ranges++;
+  }
+  // Every range's every field, each once (the offsets strictly increase).
+  return in_ranges == kOwnerZoneCount * kZoneRangeCount *
+                          uint32_t(std::size(schema::kRouteRangeFields));
+}
+static_assert(OwnerRangesFlattened());
+
+// The bytes of the range in the zones' owner that `value` lies in (its
+// start), with `value`'s offset into it in *within; nullptr where `value`
+// isn't in one of the owner's ranges.
+const uint8_t* OwnerRange(uint32_t value, uint32_t* within) {
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(value, &info) || info.layout != &schema::kTrackZonesLayout ||
+      info.element != info.size || info.size != sizeof(schema::TrackZonesData)) {
+    return nullptr;
+  }
+  if (info.offset < kOwnerZones) {
+    return nullptr;
+  }
+  const uint32_t z = (info.offset - kOwnerZones) % schema::TrackZone::kSize;
+  if (z < kZoneRanges || z - kZoneRanges >= kZoneRangeCount * schema::RouteRange::kSize) {
+    return nullptr;
+  }
+  *within = (z - kZoneRanges) % schema::RouteRange::kSize;
+  return static_cast<const uint8_t*>(info.object) + (info.offset - *within);
+}
+
+// Whether `layout` (null: none) names no field over [offset, offset + size):
+// bytes there kept in the guest's order, which memory::LoadOverlay reads
+// big-endian, one by one (its plain case). The answer for a layout and a
+// range never changes (layouts are fixed tables), so it's worked out once
+// and remembered, by the layout's address, without a lock in a table shared
+// by the threads (a slot keeps its last key's entry, which names its key).
+bool NoFieldOver(const memory::Layout* layout, uint32_t offset, uint32_t size) {
+  if (layout == nullptr) {
+    return true;
+  }
+  struct Entry {
+    const memory::Layout* layout;
+    uint32_t offset, size;
+    bool free;
+  };
+  constexpr uint32_t kSlots = 256;
+  static std::atomic<const Entry*> slots[kSlots];
+  const uint32_t hash =
+      (uint32_t(reinterpret_cast<uintptr_t>(layout) >> 4) ^ offset ^ size << 20) * 0x9E3779B1u;
+  std::atomic<const Entry*>& slot = slots[hash >> 24];
+  const Entry* e = slot.load(std::memory_order_acquire);
+  if (!e || e->layout != layout || e->offset != offset || e->size != size) [[unlikely]] {
+    static std::mutex mutex;
+    static std::deque<Entry> entries;  // never shrinks: the slots point into it
+    std::lock_guard lock(mutex);
+    e = nullptr;
+    for (const Entry& known : entries) {
+      if (known.layout == layout && known.offset == offset && known.size == size) {
+        e = &known;
+        break;
+      }
+    }
+    if (!e) {
+      bool free = true;
+      for (uint32_t i = 0; i < layout->count && free; i++) {
+        const memory::LayoutField& f = layout->fields[i];
+        free = uint64_t(f.offset) + f.width <= offset || f.offset >= uint64_t(offset) + size;
+      }
+      e = &entries.emplace_back(Entry{layout, offset, size, free});
+    }
+    slot.store(e, std::memory_order_release);
+  }
+  return e->free;
+}
+
+// The host bytes of [value, value + size) when `value` is a handle into a
+// host object (one element of it) whose layout names no field over them:
+// bytes kept in the guest's order inside an owner of another type (the
+// camera director's TV camera holds its route ranges as a bytes field, in
+// the race mode). There a view of the embedded type reads every field
+// through memory::OwnerLoad, a handle lookup and LoadOverlay's plain case
+// per field: the same bytes, big-endian, as reading them here in place.
+// nullptr otherwise (where the views read as before).
+const uint8_t* GuestOrderBytes(uint32_t value, uint32_t size) {
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(value, &info) || uint64_t(info.offset) + size > info.size) {
+    return nullptr;
+  }
+  // OwnerLoad's element and offset in it (RawObject's).
+  const uint32_t inside = info.offset < info.element ? info.offset : info.offset % info.element;
+  if (uint64_t(inside) + size > info.element || !NoFieldOver(info.layout, inside, size)) {
+    return nullptr;
+  }
+  return static_cast<const uint8_t*>(info.object) + info.offset;
+}
+
+// A range's bytes laid out as RouteRangeData (its fields in the host's
+// order): its own host object's, or its place in the zones' owner; nullptr
+// otherwise (guest memory, another owner), where its view reads as before.
+const uint8_t* RangeBytes(uint32_t range) {
+  if (!memory::IsHandle(range)) {
+    return nullptr;
+  }
+  if (const auto* d = schema::RouteRange(range).direct()) {
+    return reinterpret_cast<const uint8_t*>(d);
+  }
+  uint32_t within = 0;
+  const uint8_t* p = OwnerRange(range, &within);
+  return p && within == 0 ? p : nullptr;
+}
+
+// A range's fields, read in place where RangeBytes finds them (the values
+// its view gives), or where GuestOrderBytes does (the guest's order,
+// swapped as the view's OwnerLoad gives them), else through the view. Only
+// reads: the writes stay the view's (to the same bytes). The bytes are found
+// once; nothing these functions call frees or moves the owner.
+struct RangeFields {
+  schema::RouteRange view;
+  const uint8_t* p;
+  bool swap = false;  // p's fields in the guest's order
+  explicit RangeFields(uint32_t range) : view(range), p(RangeBytes(range)) {
+    if (!p) {
+      p = GuestOrderBytes(range, schema::RouteRange::kSize);
+      swap = p != nullptr;
+    }
+  }
+  uint32_t U32(uint32_t o) const {
+    uint32_t v;
+    std::memcpy(&v, p + o, 4);
+    return swap ? __builtin_bswap32(v) : v;
+  }
+  uint16_t U16(uint32_t o) const {
+    uint16_t v;
+    std::memcpy(&v, p + o, 2);
+    return swap ? __builtin_bswap16(v) : v;
+  }
+  uint32_t state() const { return p ? U32(offsetof(schema::RouteRangeData, state)) : view.state(); }
+  uint16_t start_section() const {
+    return p ? U16(offsetof(schema::RouteRangeData, start_section)) : view.start_section();
+  }
+  uint16_t start_slice() const {
+    return p ? U16(offsetof(schema::RouteRangeData, start_slice)) : view.start_slice();
+  }
+  uint16_t end_section() const {
+    return p ? U16(offsetof(schema::RouteRangeData, end_section)) : view.end_section();
+  }
+  uint16_t end_slice() const {
+    return p ? U16(offsetof(schema::RouteRangeData, end_slice)) : view.end_slice();
+  }
+  uint32_t check_beside() const {
+    return p ? U32(offsetof(schema::RouteRangeData, check_beside)) : view.check_beside();
+  }
+};
+
+// A 64-slot list's bytes (524: nodes +0, halfwords +256 to +264, words
+// +268), when reachable directly: on the host (its own List64, or a
+// RouteRange's take and leave lists at +12 and +536, laid out the same, the
+// halfwords in the host's order as the owners' layouts have them, a range
+// in the zones' owner among them), in plain memory, or in a host owner's
+// bytes no field of its layout covers (both all in the guest's order). Else
+// p is null.
+struct List64Bytes {
+  const uint8_t* p = nullptr;
+  bool host = false;  // the halfwords +256 to +264 in the host's order
+};
+List64Bytes List64At(uint32_t list) {
+  if (memory::IsHandle(list)) {
+    if (const auto* d = schema::List64(list).direct()) {
+      return {reinterpret_cast<const uint8_t*>(d), true};
+    }
+    memory::HandleInfo info;
+    if (memory::DescribeHandle(list, &info) && info.layout == &schema::kRouteRangeLayout) {
+      const uint32_t inside = info.offset % info.element;
+      if ((inside == 12 || inside == 536) && inside + schema::List64::kSize <= info.element &&
+          uint64_t(info.offset) + schema::List64::kSize <= info.size) {
+        return {static_cast<const uint8_t*>(info.object) + info.offset, true};
+      }
+      return {};
+    }
+    // A range's list in the zones' owner (laid out as in a RouteRange).
+    uint32_t within = 0;
+    if (const uint8_t* range = OwnerRange(list, &within);
+        range && (within == 12 || within == 536)) {
+      return {range + within, true};
+    }
+  }
+  if (const uint8_t* p = track_collision::plain::Bytes(list, schema::List64::kSize)) {
+    return {p, false};
+  }
+  // A list in guest-order bytes inside a host owner of another type (the TV
+  // camera's ranges', in the race mode): read in place as plain memory would
+  // be, instead of an OwnerLoad per node and word.
+  return {GuestOrderBytes(list, schema::List64::kSize), false};
+}
+
 // Whether `value` is in a 64-slot list of words (a range's list at `list`):
 // its nodes walked from the head for each slot in turn, as the originals
 // walk them, the count a signed halfword compared as 32 bits.
 bool InList64(uint32_t list, int32_t value) {
   const schema::List64 view(list);
+  if (const List64Bytes bytes = List64At(list); bytes.p) {
+    // The list's bytes reached directly (its nodes and words in the guest's
+    // order; its count and head as the owner keeps them). Nothing is
+    // written while it's searched, so slot i's node is the next of slot
+    // i - 1's: the walk from the head the originals repeat for each slot
+    // reads the same halfwords, so it's kept as it goes. Offsets outside
+    // the nodes or the words (a broken list) are read through the view as
+    // before.
+    const uint8_t* p = bytes.p;
+    auto field = [&](uint32_t offset) {
+      if (bytes.host) {
+        uint16_t v;
+        std::memcpy(&v, p + offset, 2);
+        return v;
+      }
+      return track_collision::plain::U16At(p + offset);
+    };
+    auto node_half = [&](uint32_t offset) -> uint32_t {
+      if (offset <= 254) {
+        return track_collision::plain::U16At(p + offset);
+      }
+      return ListLoad(view, offset, 2);
+    };
+    const uint32_t count = uint32_t(int32_t(int16_t(field(264))));
+    uint32_t node = NodeOffset(int16_t(field(260)));
+    for (uint32_t i = 0; i < count; i++) {
+      if (i != 0) {
+        node = NodeOffset(int16_t(node_half(node)));
+      }
+      const uint32_t word = uint32_t(int32_t(int16_t(node_half(node + 2)))) * 4 + 268;
+      const uint32_t loaded = word - 268 <= 252 ? track_collision::plain::U32At(p + word)
+                                                : ListLoad(view, word, 4);
+      if (value == int32_t(loaded)) {
+        return true;
+      }
+    }
+    return false;
+  }
   const uint32_t count = uint32_t(int32_t(int16_t(view.count())));
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t node = NodeAt(view, i);
@@ -276,7 +566,7 @@ uint32_t RangeToNeighbor(Position* out, uint16_t section, Position position) {
 
 uint32_t RangeWithinEnds(uint32_t range, Position position) {
   ITC_NATIVE_RUNNING("sub_820FE120 RouteRange::WithinEnds");
-  const schema::RouteRange r(range);
+  const RangeFields r(range);
   const Position start = {r.start_section(), r.start_slice()};
   const Position end = {r.end_section(), r.end_slice()};
   const int32_t on = int16_t(position.section);
@@ -321,7 +611,7 @@ uint32_t RangeWithinEnds(uint32_t range, Position position) {
 
 uint32_t RangeOnPath(uint32_t range, Position position) {
   ITC_NATIVE_RUNNING("sub_820FE398 RouteRange::OnPath");
-  const schema::RouteRange r(range);
+  const RangeFields r(range);
   if (int32_t(r.state()) == 0) {
     return 0;
   }
@@ -342,18 +632,24 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
     if (result == 2) {
       return result;
     }
-    const schema::TrackRouteSection record(Load32(route.sections() + 4 * (uint32_t(at) & 0xFFFF)));
+    // The section's record (the route file's blob) translated once: its
+    // slice count and forward links read through it, where they were read.
+    const plain::View record(Load32(route.sections() + 4 * (uint32_t(at) & 0xFFFF)),
+                             schema::TrackRouteSection::kSize);
+    auto link_section = [&](uint32_t i) {
+      return record.U16(28 + schema::TrackRouteLink::kSize * i);
+    };
     int32_t links = 0;
     const int32_t was = at;
     if (on == at && RangeWithinEnds(range, position) != 0) {
       result = 2;
     }
-    counted += uint32_t(int32_t(int16_t(record.slice_count())));
+    counted += uint32_t(int32_t(int16_t(record.U16(0))));
     TrackZonesGlobals::set_slice_count(counted);
     // The forward links 0 to 2: one on the position's section ends the count
     // there (and the position is on the path when within the ends).
     for (uint32_t i = 0; i < 3; i++) {
-      const int32_t next = int16_t(Link(record, i).section());
+      const int32_t next = int16_t(link_section(i));
       if (on == next) {
         if (RangeWithinEnds(range, position) != 0) {
           result = 2;
@@ -370,13 +666,13 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
     if (links == 1) {
       // The one forward link.
       uint32_t i = 0;
-      while (i < 3 && Link(record, i).section() == 0xFFFF) {
+      while (i < 3 && link_section(i) == 0xFFFF) {
         i++;
       }
       if (i == 3) {
         return result;
       }
-      at = int16_t(Link(record, i).section());
+      at = int16_t(link_section(i));
     } else if (links > 1) {
       // A fork: the first link whose section is in the list of sections to
       // take (the loop ends on the link after it, or on a link back to the
@@ -386,8 +682,8 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
         if (at == previous) {
           break;
         }
-        previous = int16_t(Link(record, i).section());
-        if (InList64(r.take_nodes_address(), previous)) {
+        previous = int16_t(link_section(i));
+        if (InList64(r.view.take_nodes_address(), previous)) {
           at = previous;
         }
       }
@@ -402,11 +698,11 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
 
 uint32_t RangeTest(uint32_t range, Position position) {
   ITC_NATIVE_RUNNING("sub_820FE6F8 RouteRange::Test");
-  const schema::RouteRange r(range);
+  const RangeFields r(range);
   if (int32_t(r.state()) == 0) {
     return 0;
   }
-  if (InList64(r.leave_nodes_address(), int16_t(position.section))) {
+  if (InList64(r.view.leave_nodes_address(), int16_t(position.section))) {
     return 1;
   }
   const uint32_t result = RangeOnPath(range, position);
@@ -432,9 +728,9 @@ uint32_t RangeTest(uint32_t range, Position position) {
 
 uint32_t RangeUpdate(uint32_t range, Position position) {
   ITC_NATIVE_RUNNING("sub_820FE878 RouteRange::Update");
-  const schema::RouteRange r(range);
+  const RangeFields r(range);
   if (position.section < 0x8000) {
-    r.set_state(RangeTest(range, position));
+    r.view.set_state(RangeTest(range, position));
   }
   return r.state() == 2 ? 1 : 0;
 }

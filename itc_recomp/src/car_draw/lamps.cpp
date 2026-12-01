@@ -15,6 +15,7 @@
 #include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
 #include "matrix_math/matrix_math.h"
+#include "memory/handles.h"
 #include "native/buffers.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
@@ -29,10 +30,35 @@ namespace car_draw {
 
 using namespace camera_modes::steps;
 
+namespace {
+
+// The guest-order host bytes of [address, address + size) where
+// guest::LoadU32 and StoreU32 read and write them as plain bytes (guest
+// memory, a blob such as a stack frame: the fresh matrices here are frame
+// temporaries), else nullptr. Found once instead of each word's address
+// checked and translated.
+uint8_t* PlainBytes(uint32_t address, uint32_t size) {
+  if (memory::IsHandle(address)) {
+    return memory::BlobBytes(address, size);
+  }
+  return guest::PlainRange(address, size);
+}
+
+}  // namespace
+
 // The identity's four rows (vupkd3d of zeros and its shuffles), stored as
 // stvx stores them.
 void StoreIdentity(uint32_t at) {
   constexpr uint32_t kOneBits = 0x3F800000;
+  // The four stvx's 64 bytes from the 16-byte boundary at once, the same
+  // bytes (the words in guest order), where they're plain bytes.
+  if (uint8_t* p = PlainBytes(at & ~0xFu, 64)) [[likely]] {
+    std::memset(p, 0, 64);
+    for (uint32_t row = 0; row < 4; row++) {
+      guest::StoreU32At(p + 16 * row + 4 * row, kOneBits);
+    }
+    return;
+  }
   for (uint32_t row = 0; row < 4; row++) {
     Stvx(at + 16 * row,
          VectorOf(row == 0 ? kOneBits : 0, row == 1 ? kOneBits : 0, row == 2 ? kOneBits : 0,
@@ -42,6 +68,18 @@ void StoreIdentity(uint32_t at) {
 
 // `bytes` from `from` to `to`, doubleword by doubleword in order (ld, std).
 void CopyDoublewords(uint32_t to, uint32_t from, uint32_t bytes) {
+  // Apart (or the same range), the order doesn't matter: the bytes moved as
+  // they are where both are plain bytes. Overlapping, word by word below.
+  // (Whole doublewords: the loop's.)
+  if (bytes % 8 == 0 &&
+      (to == from || uint64_t(to) + bytes <= from || uint64_t(from) + bytes <= to)) {
+    if (uint8_t* target = PlainBytes(to, bytes)) [[likely]] {
+      if (const uint8_t* source = PlainBytes(from, bytes)) [[likely]] {
+        std::memmove(target, source, bytes);
+        return;
+      }
+    }
+  }
   for (uint32_t i = 0; i < bytes; i += 8) {
     const uint32_t hi = guest::LoadU32(from + i);
     const uint32_t lo = guest::LoadU32(from + i + 4);

@@ -16,11 +16,167 @@
 
 #pragma once
 
+#include <bit>
 #include <cstdint>
+#include <cstring>
 
 #include "car_physics/car_physics.h"
+#include "guest.h"
+#include "memory/handles.h"
+
+#include <simde/x86/sse2.h>
 
 namespace track_collision {
+
+// --- Typed access to plain memory (shared with track_route and
+// track_zones). The mesh's and the route's files are blobs, the queries'
+// temporaries the calling thread's stack (a blob too): each guest::Load*
+// and Store* finds the block an address is in before its byte swap, so the
+// hot loops translate an object (or the whole block holding the mesh) once
+// and read its fields through the host pointer, one swap a scalar. The
+// bytes are the same ones guest.h reaches; where a range isn't plain (a
+// typed host object's handle, or a range leaving its block), the guest.h
+// loads and stores run as before. ---
+namespace plain {
+
+// The host bytes of [address, address + size) when they lie in one plain
+// block (a blob, the heap, the image, the physical memory, the calling
+// thread's stack), else nullptr. Blobs first, through the inline table
+// (the stacks are blobs too), before guest::PlainRange's out-of-line part.
+inline uint8_t* Bytes(uint32_t address, uint32_t size) {
+  if (memory::IsHandle(address)) {
+    if (uint8_t* p = memory::BlobBytes(address, size)) {
+      return p;
+    }
+  }
+  return guest::PlainRange(address, size);
+}
+
+inline uint32_t U32At(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return __builtin_bswap32(v);
+}
+inline uint16_t U16At(const uint8_t* p) {
+  uint16_t v;
+  std::memcpy(&v, p, 2);
+  return __builtin_bswap16(v);
+}
+inline float FloatAt(const uint8_t* p) {
+  return std::bit_cast<float>(U32At(p));
+}
+inline void StoreU32At(uint8_t* p, uint32_t value) {
+  const uint32_t v = __builtin_bswap32(value);
+  std::memcpy(p, &v, 4);
+}
+inline void StoreU16At(uint8_t* p, uint16_t value) {
+  const uint16_t v = __builtin_bswap16(value);
+  std::memcpy(p, &v, 2);
+}
+
+// The whole plain block holding an address (a blob, the heap or the image;
+// nothing for other memory): addresses anywhere in it are then translated
+// with a subtraction and a compare (At), the mesh's sections, slices,
+// triangles and vertices all in its file's blob.
+struct Region {
+  uint32_t base = 0;
+  uint8_t* bytes = nullptr;
+  uint32_t size = 0;
+
+  explicit Region(uint32_t address) {
+    if (memory::IsHandle(address)) {
+      if (memory::g_blob_spans) {
+        const memory::BlobSpan& b =
+            memory::g_blob_spans[(address - memory::kHandlesStart) / memory::kHandleGranule];
+        if (b.bytes && address - b.start < b.size) {
+          base = b.start;
+          bytes = b.bytes;
+          size = b.size;
+        }
+      }
+    } else if (address - memory::kHeapStart < memory::kHeapBytes) {
+      base = memory::kHeapStart;
+      bytes = memory::g_heap;
+      size = memory::kHeapBytes;
+    } else if (address - memory::kImageStart < memory::kImageBytes) {
+      base = memory::kImageStart;
+      bytes = memory::g_image;
+      size = memory::kImageBytes;
+    }
+  }
+  // The host bytes of [address, address + n) when inside the block, else
+  // nullptr.
+  uint8_t* At(uint32_t address, uint32_t n) const {
+    const uint32_t offset = address - base;
+    if (bytes && offset < size && size - offset >= n) {
+      return bytes + offset;
+    }
+    return nullptr;
+  }
+};
+
+// An object's fields: through its host bytes when plain (one translation),
+// else through guest.h's loads and stores at their addresses, as before.
+struct View {
+  uint32_t address;
+  uint8_t* p;
+
+  View(uint32_t a, uint32_t size) : address(a), p(Bytes(a, size)) {}
+  View(const Region& region, uint32_t a, uint32_t size) : address(a), p(region.At(a, size)) {}
+
+  uint32_t U32(uint32_t o) const { return p ? U32At(p + o) : guest::LoadU32(address + o); }
+  uint16_t U16(uint32_t o) const { return p ? U16At(p + o) : guest::LoadU16(address + o); }
+  uint8_t U8(uint32_t o) const { return p ? p[o] : guest::LoadU8(address + o); }
+  float F(uint32_t o) const { return p ? FloatAt(p + o) : guest::LoadFloat(address + o); }
+  void SetU32(uint32_t o, uint32_t v) const {
+    if (p) {
+      StoreU32At(p + o, v);
+    } else {
+      guest::StoreU32(address + o, v);
+    }
+  }
+  void SetU16(uint32_t o, uint16_t v) const {
+    if (p) {
+      StoreU16At(p + o, v);
+    } else {
+      guest::StoreU16(address + o, v);
+    }
+  }
+  void SetF(uint32_t o, float v) const { SetU32(o, std::bit_cast<uint32_t>(v)); }
+};
+
+}  // namespace plain
+
+// --- The vector unit's flush-to-zero steps without switching the mode ---
+// The originals' dot product, cross product and normalize run with
+// flush-to-zero and denormals-are-zero on (two MXCSR writes and a read a
+// call, each write microcoded and slow on older CPUs). Those modes change a
+// result only where an input, or a product or sum along the way, is a
+// denormal (or rounds to the smallest normal). When every input is zero or
+// of a magnitude in [2^-50, 2^50), none is: the products are zero or at
+// least 2^-100 and at most 2^100, every nonzero product and sum is a
+// multiple of 2^-123 (so at least that), the normalize's square root,
+// reciprocal and Newton step stay within about 2^-102 and 2^100, and nothing
+// overflows. The same instructions then give the same bits with the mode as
+// it is (whatever its flush bits; the rounding mode is the caller's either
+// way, as the originals keep it). Only the exception flags (sticky, masked)
+// may differ, which nothing reads; the switch's restore cleared those.
+namespace flush {
+
+// The lanes (bit i for lane i, as movemask) that are zero or of a magnitude
+// in [2^-50, 2^50): not denormal, infinite or NaN.
+inline int FreeLanes(simde__m128 v) {
+  const simde__m128i magnitude =
+      simde_mm_and_si128(simde_mm_castps_si128(v), simde_mm_set1_epi32(0x7FFFFFFF));
+  const simde__m128i zero = simde_mm_cmpeq_epi32(magnitude, simde_mm_setzero_si128());
+  // 0x26800000 is 2^-50, 0x58800000 2^50.
+  const simde__m128i above = simde_mm_cmpgt_epi32(magnitude, simde_mm_set1_epi32(0x267FFFFF));
+  const simde__m128i below = simde_mm_cmplt_epi32(magnitude, simde_mm_set1_epi32(0x58800000));
+  return simde_mm_movemask_ps(
+      simde_mm_castsi128_ps(simde_mm_or_si128(zero, simde_mm_and_si128(above, below))));
+}
+
+}  // namespace flush
 
 // The mesh and the route.
 constexpr uint32_t kMesh = 0x826C5B1C;

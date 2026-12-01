@@ -16,14 +16,81 @@
 
 #include <immintrin.h>
 
+#include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <unordered_map>
+
+namespace owner_fields {
+
+namespace {
+
+// As memory/host_copy.cpp's BuildExactTable (the same classes from the same
+// layout), kept by the layout's address.
+const Classes& BuildClasses(const memory::Layout& layout) {
+  static std::mutex mutex;
+  static std::unordered_map<const memory::Layout*, std::unique_ptr<Classes>> tables;
+  std::lock_guard lock(mutex);
+  std::unique_ptr<Classes>& table = tables[&layout];
+  if (!table) {
+    table = std::make_unique<Classes>();
+    table->layout = &layout;
+    uint32_t end = 0;
+    for (uint32_t i = 0; i < layout.count; i++) {
+      end = std::max(end, layout.fields[i].offset + layout.fields[i].width);
+    }
+    std::vector<uint8_t> covers(end, 0);  // how many fields cover each byte
+    for (uint32_t i = 0; i < layout.count; i++) {
+      const memory::LayoutField& f = layout.fields[i];
+      for (uint32_t b = 0; b < f.width; b++) {
+        covers[f.offset + b] = uint8_t(std::min(covers[f.offset + b] + 1, 2));
+      }
+    }
+    table->at.assign(end, 0);
+    for (uint32_t i = 0; i < layout.count; i++) {
+      const memory::LayoutField& f = layout.fields[i];
+      bool alone = f.width <= 8;
+      for (uint32_t b = 0; b < f.width && alone; b++) {
+        alone = covers[f.offset + b] == 1;
+      }
+      for (uint32_t b = 0; b < f.width; b++) {
+        table->at[f.offset + b] = !alone ? kMixed : b == 0 ? uint8_t(f.width) : kInside;
+      }
+    }
+  }
+  return *table;
+}
+
+}  // namespace
+
+const Classes& ClassesFor(const memory::Layout& layout) {
+  // A few dozen layouts reach here, remembered without the lock in a table
+  // shared by the threads (a slot keeps its last layout's classes, which
+  // name their layout).
+  constexpr uint32_t kSlots = 256;
+  static std::atomic<const Classes*> slots[kSlots];
+  const uintptr_t key = reinterpret_cast<uintptr_t>(&layout);
+  std::atomic<const Classes*>& slot = slots[(key >> 3 ^ key >> 11) & (kSlots - 1)];
+  const Classes* c = slot.load(std::memory_order_acquire);
+  if (!c || c->layout != &layout) [[unlikely]] {
+    c = &BuildClasses(layout);
+    slot.store(c, std::memory_order_release);
+  }
+  return *c;
+}
+
+}  // namespace owner_fields
 
 namespace action_mappers {
+
+using owner_fields::Fields;
 
 namespace {
 
@@ -72,20 +139,21 @@ inline uint16_t FctidzLow16(double a) {
                                                      : _mm_cvttsd_si64(_mm_set_sd(a));
   return uint16_t(value);
 }
-// lhz, extsw, std, lfd, fcfid, frsp: an unsigned halfword as a float.
-inline double FromU16(uint32_t address) {
-  return double(float(double(int64_t(Half(address).value()))));
-}
 inline uint32_t Bit(uint32_t word, uint32_t i) {
   return (word >> i) & 1;
 }
 
 }  // namespace
 
-double CurveApply(uint32_t curve, double x) {
+namespace {
+
+// The bodies below take the memory they read and write as a Fields (one
+// translation for a whole update; see action_mappers.h): the curve's and
+// repeat's fields by their views' addresses, as the views read them.
+double CurveApplyIn(const Fields& f, uint32_t curve, double x) {
   ITC_NATIVE_RUNNING("sub_8210B5B8 ActionCurve::Apply");
   const Curve c(curve);
-  const double maximum = double(c.maximum());
+  const double maximum = double(f.F32(c.maximum_address()));
   const double k = double(G::minus_one());
   const double low = Fmuls(maximum, k);
   if (x < low) {
@@ -94,35 +162,46 @@ double CurveApply(uint32_t curve, double x) {
   if (x > maximum) {
     return double(G::one());
   }
-  double center = double(c.center());
-  const double dead = double(c.dead_zone());
+  double center = double(f.F32(c.center_address()));
+  const double dead = double(f.F32(c.dead_zone_address()));
   if (x < Fsubs(center, dead)) {
     center = Fsubs(center, dead);
     return Fmuls(Fdivs(Fsubs(x, center), Fsubs(low, center)), k);
   }
   if (x > Fadds(dead, center)) {
-    const double edge = Fadds(double(c.center()), double(c.dead_zone()));
+    const double edge =
+        Fadds(double(f.F32(c.center_address())), double(f.F32(c.dead_zone_address())));
     return Fdivs(Fsubs(x, edge), Fsubs(maximum, edge));
   }
   return double(G::zero());
 }
 
-uint32_t RepeatUpdate(uint32_t repeat, uint32_t held) {
+uint32_t RepeatUpdateIn(const Fields& f, uint32_t repeat, uint32_t held) {
   ITC_NATIVE_RUNNING("sub_8210B568 ActionRepeat::Update");
   const Repeat r(repeat);
   if ((held & 0xFF) == 0) {
-    r.set_count(0);
+    f.SetU32(r.count_address(), 0);
     return 0;
   }
   uint32_t fires = 0;
-  const uint32_t delay = r.delay();
-  const uint32_t count = r.count();
-  if (count >= delay && count == r.period() + delay) {
+  const uint32_t delay = f.U32(r.delay_address());
+  const uint32_t count = f.U32(r.count_address());
+  if (count >= delay && count == f.U32(r.period_address()) + delay) {
     fires = 1;
-    r.set_count(delay);
+    f.SetU32(r.count_address(), delay);
   }
-  r.set_count(r.count() + 1);
+  f.SetU32(r.count_address(), f.U32(r.count_address()) + 1);
   return fires;
+}
+
+}  // namespace
+
+double CurveApply(uint32_t curve, double x) {
+  return CurveApplyIn(Fields(curve, Curve::kSize), curve, x);
+}
+
+uint32_t RepeatUpdate(uint32_t repeat, uint32_t held) {
+  return RepeatUpdateIn(Fields(repeat, Repeat::kSize), repeat, held);
 }
 
 uint32_t IndexOf(uint32_t id) {
@@ -131,14 +210,28 @@ uint32_t IndexOf(uint32_t id) {
   return index <= 29 ? index : 30;
 }
 
-uint32_t ListenerHeld(uint32_t listener, uint32_t mask) {
+namespace {
+
+// The held tests on a held word already read (the mappers' update reads it
+// through its Fields). The original's order of names: TestHeld, then AllHeld.
+uint32_t AllHeld(uint32_t held, uint32_t mask) {
   ITC_NATIVE_RUNNING("sub_825924E0 InputProcessor::AllHeld");
-  return (schema::InputProcessor(listener).held() & mask) == mask ? 1 : 0;
+  return (held & mask) == mask ? 1 : 0;
+}
+
+uint32_t TestHeld(uint32_t held, uint32_t mask) {
+  ITC_NATIVE_RUNNING("sub_8258CF10 InputProcessor::TestHeld");
+  return AllHeld(held, mask);
+}
+
+}  // namespace
+
+uint32_t ListenerHeld(uint32_t listener, uint32_t mask) {
+  return AllHeld(schema::InputProcessor(listener).held(), mask);
 }
 
 uint32_t ListenerTestValue(uint32_t listener, uint32_t mask) {
-  ITC_NATIVE_RUNNING("sub_8258CF10 InputProcessor::TestHeld");
-  return ListenerHeld(listener, mask);
+  return TestHeld(schema::InputProcessor(listener).held(), mask);
 }
 
 uint32_t ListenerTest(uint32_t listener, uint32_t mask_address) {
@@ -248,24 +341,50 @@ uint32_t ClientListFind(uint32_t type, uint32_t n) {
   if (!list) {
     return 0;
   }
-  for (ClientNode node = list.first(); node; node = node.next()) {
-    if (int32_t(type) == int32_t(node.type())) {
+  // Each node (a mapper in play, in host memory) read through one
+  // translation: its guest-shaped view's loads each went the raw way.
+  for (ClientNode node = list.first(); node;) {
+    const Fields f(node.address, ClientNode::kSize);
+    if (int32_t(type) == int32_t(f.U32(node.type_address()))) {
       if (n == 0) {
         return node.address;
       }
       n--;
     }
+    node = ClientNode(f.U32(node.next_address()));
   }
   return 0;
 }
 
 // --- The update ---
+//
+// The update reads and writes one mapper's words: its config, raw values,
+// analog stage, thresholds, words and the repeat and curve objects its
+// pointers name (its own in play). Each was a view's load or store by
+// address, which for the mapper's embedded parts went out of line through
+// memory::OwnerLoad or OwnerStore. They go through one Fields over the mapper
+// instead (action_mappers.h: the same bytes, any address outside it the
+// views' own way). Nothing below calls game code.
+
+namespace {
+
+// The mapper's Fields from an address `offset` bytes into it (the entries
+// that take its words or analog stage).
+Fields MapperFrom(uint32_t inside, uint32_t offset) {
+  return Fields(inside - offset, Mapper::kSize);
+}
+uint32_t WordsOffset() { return Mapper(0).held_address(); }
+uint32_t AnalogOffset() { return Mapper(0).analog_raw_address(); }
+
+}  // namespace
 
 bool RepeatsKnown(uint32_t mapper) {
   const Mapper m(mapper);
+  const Fields f(mapper, Mapper::kSize);
   for (uint32_t i = 0; i < kActions; i++) {
-    const Repeat object(m.repeat_pointer(i).value());
-    if (object.vtable().update() != kRepeatUpdateFunction) {
+    const Repeat object(f.U32(m.repeat_pointer(i).address));
+    if (schema::ActionObjectVtable(f.U32(object.vtable_address())).update() !=
+        kRepeatUpdateFunction) {
       return false;
     }
   }
@@ -274,9 +393,11 @@ bool RepeatsKnown(uint32_t mapper) {
 
 bool CurvesKnown(uint32_t mapper) {
   const Mapper m(mapper);
+  const Fields f(mapper, Mapper::kSize);
   for (uint32_t i = 0; i < kActions; i++) {
-    const Curve object(m.curve_pointer(i).value());
-    if (object.vtable().update() != kCurveApplyFunction) {
+    const Curve object(f.U32(m.curve_pointer(i).address));
+    if (schema::ActionObjectVtable(f.U32(object.vtable_address())).update() !=
+        kCurveApplyFunction) {
       return false;
     }
   }
@@ -287,55 +408,55 @@ bool MapperCallsKnown(uint32_t mapper) {
   return mapper != 0 && RepeatsKnown(mapper) && CurvesKnown(mapper);
 }
 
-double CurveUnsigned(uint32_t analog, uint32_t index, uint32_t raw) {
+namespace {
+
+double CurveUnsignedIn(const Fields& f, uint32_t analog, uint32_t index, uint32_t raw) {
   ITC_NATIVE_RUNNING("sub_8210B4A8 ActionMapper::CurveUnsigned");
-  const uint32_t curve =
-      Word(AnalogStage(analog).curve_pointers_address() + 4 * index).value();
+  const uint32_t curve = f.U32(AnalogStage(analog).curve_pointers_address() + 4 * index);
   const double x =
       Fmuls(double(float(double(int64_t(raw & 0xFFFF)))), double(G::unsigned_scale()));
-  return CurveApply(curve, x);
+  return CurveApplyIn(f, curve, x);
 }
 
-double CurveCentered(uint32_t analog, uint32_t index, uint32_t raw) {
+double CurveCenteredIn(const Fields& f, uint32_t analog, uint32_t index, uint32_t raw) {
   ITC_NATIVE_RUNNING("sub_8210B500 ActionMapper::CurveCentered");
-  const uint32_t curve =
-      Word(AnalogStage(analog).curve_pointers_address() + 4 * index).value();
+  const uint32_t curve = f.U32(AnalogStage(analog).curve_pointers_address() + 4 * index);
   const double value = double(float(double(int64_t(raw & 0xFFFF))));
   const double x = Fmuls(Fsubs(value, double(G::centered_offset())),
                          double(G::centered_scale()));
-  return CurveApply(curve, x);
+  return CurveApplyIn(f, curve, x);
 }
 
-uint32_t Analog(uint32_t analog, uint32_t config, uint32_t raw, double* f1) {
+uint32_t AnalogIn(const Fields& f, uint32_t analog, uint32_t config, uint32_t raw, double* f1) {
   ITC_NATIVE_RUNNING("sub_8210B7D0 ActionMapper::Analog");
   const AnalogStage a(analog);
   const Config c(config);
   uint32_t r3 = analog;
   const double zero = double(G::zero());
   for (uint32_t i = 0; i < kActions; i++) {
-    const uint32_t link = Word(c.links() + 4 * i).value();
-    uint32_t kind = Word(c.kinds() + 4 * i).value();
-    const uint16_t value = Half(raw + 2 * i).value();
-    if (link < i && Half(raw + 2 * link).value() != 0) {
+    const uint32_t link = f.U32(f.U32(c.links_address()) + 4 * i);
+    uint32_t kind = f.U32(f.U32(c.kinds_address()) + 4 * i);
+    const uint16_t value = f.U16(raw + 2 * i);
+    if (link < i && f.U16(raw + 2 * link) != 0) {
       kind = 0;
     }
     if (kind == 0) {
-      Half(a.raw_address() + 2 * i).set_value(0);
-      Float(a.values_address() + 4 * i).set_value(float(zero));
+      f.SetU16(a.raw_address() + 2 * i, 0);
+      f.SetF32(a.values_address() + 4 * i, float(zero));
     } else if (kind == 1 || kind == 2) {
-      Half(a.raw_address() + 2 * i).set_value(value);
-      const double result = kind == 1 ? CurveUnsigned(analog, i, value)
-                                      : CurveCentered(analog, i, value);
-      Float(a.values_address() + 4 * i).set_value(float(result));
-      r3 = Word(a.curve_pointers_address() + 4 * i).value();
+      f.SetU16(a.raw_address() + 2 * i, value);
+      const double result = kind == 1 ? CurveUnsignedIn(f, analog, i, value)
+                                      : CurveCenteredIn(f, analog, i, value);
+      f.SetF32(a.values_address() + 4 * i, float(result));
+      r3 = f.U32(a.curve_pointers_address() + 4 * i);
       *f1 = result;
     }
   }
   return r3;
 }
 
-uint32_t Hysteresis(uint32_t words, uint32_t index, double value,
-                    uint32_t config) {
+uint32_t HysteresisIn(const Fields& f, uint32_t words, uint32_t index, double value,
+                      uint32_t config) {
   ITC_NATIVE_RUNNING("sub_8210B718 ActionMapper::Hysteresis");
   const State s(words);
   double x = value;
@@ -343,159 +464,192 @@ uint32_t Hysteresis(uint32_t words, uint32_t index, double value,
     x = Fmuls(x, double(G::minus_one()));
   }
   const Threshold entry(s.thresholds_address() + Threshold::kSize * index);
-  const double on = double(entry.on());
-  const double off = double(entry.off());
+  const double on = double(f.F32(entry.on_address()));
+  const double off = double(f.F32(entry.off_address()));
   if (on == off) {
-    entry.set_state(off < x ? 1 : 0);
+    f.SetU8(entry.state_address(), off < x ? 1 : 0);
   } else if (!(on > x)) {
-    entry.set_state(1);
+    f.SetU8(entry.state_address(), 1);
   } else if (!(off < x)) {
-    entry.set_state(0);
+    f.SetU8(entry.state_address(), 0);
   }
-  const uint32_t counter = entry.counter();
+  const uint32_t counter = f.U32(entry.counter_address());
   if (counter != 0) {
-    entry.set_state(0);
-    entry.set_counter(counter - 1);
+    f.SetU8(entry.state_address(), 0);
+    f.SetU32(entry.counter_address(), counter - 1);
   }
-  if (entry.state() != 0) {
-    const uint32_t link = Word(Config(config).links() + 4 * index).value();
+  if (f.U8(entry.state_address()) != 0) {
+    const uint32_t link = f.U32(f.U32(Config(config).links_address()) + 4 * index);
     if (link != 30) {
       const Threshold linked(s.thresholds_address() + Threshold::kSize * link);
-      linked.set_counter(linked.suppress_ticks());
+      f.SetU32(linked.counter_address(), f.U32(linked.suppress_ticks_address()));
     }
   }
-  return entry.state();
+  return f.U8(entry.state_address());
 }
 
-namespace {
-
-uint32_t WordsFromState(uint32_t words, uint32_t config, uint32_t state_word,
-                        uint32_t stack_word) {
+uint32_t WordsFromStateIn(const Fields& f, uint32_t words, uint32_t config, uint32_t state_word,
+                          uint32_t stack_word) {
   ITC_NATIVE_RUNNING("sub_8210BBA0 ActionMapper::Words");
   const State s(words);
   const Config c(config);
   uint32_t held = stack_word;
   for (uint32_t i = 0; i < kActions; i++) {
     bool set = false;
-    if (Bit(state_word, i) && Word(c.kinds() + 4 * i).value() == 1) {
-      const uint32_t link = Word(c.links() + 4 * i).value();
+    if (Bit(state_word, i) && f.U32(f.U32(c.kinds_address()) + 4 * i) == 1) {
+      const uint32_t link = f.U32(f.U32(c.links_address()) + 4 * i);
       // A linked action before this one already held suppresses it.
       set = !(link < i && int32_t(link) >= 0 && Bit(held, link & 31));
     }
     held = set ? held | (1u << i) : held & ~(1u << i);
   }
-  const uint32_t before = s.held() | s.pending();
-  s.set_held(before);
-  s.set_held_before(before);
-  s.set_held(held);
-  const uint32_t changed = s.held_before() ^ held;
-  s.set_pressed(s.held() & changed);
-  s.set_pressed(s.pressed() | s.pending());
-  s.set_released(changed & ~s.held());
-  s.set_fired(s.pressed());
-  s.set_pending(0);
+  const uint32_t before = f.U32(s.held_address()) | f.U32(s.pending_address());
+  f.SetU32(s.held_address(), before);
+  f.SetU32(s.held_before_address(), before);
+  f.SetU32(s.held_address(), held);
+  const uint32_t changed = f.U32(s.held_before_address()) ^ held;
+  f.SetU32(s.pressed_address(), f.U32(s.held_address()) & changed);
+  f.SetU32(s.pressed_address(), f.U32(s.pressed_address()) | f.U32(s.pending_address()));
+  f.SetU32(s.released_address(), changed & ~f.U32(s.held_address()));
+  f.SetU32(s.fired_address(), f.U32(s.pressed_address()));
+  f.SetU32(s.pending_address(), 0);
   uint32_t result = 0;
   for (uint32_t i = 0; i < kActions; i++) {
-    const uint32_t repeat = Word(s.repeat_pointers_address() + 4 * i).value();
-    result = RepeatUpdate(repeat, Bit(s.held(), i));
+    const uint32_t repeat = f.U32(s.repeat_pointers_address() + 4 * i);
+    result = RepeatUpdateIn(f, repeat, Bit(f.U32(s.held_address()), i));
     if ((result & 0xFF) != 0) {
-      s.set_fired(s.fired() | (1u << i));
+      f.SetU32(s.fired_address(), f.U32(s.fired_address()) | (1u << i));
     }
   }
   return result;
 }
 
-}  // namespace
-
-uint32_t Words(uint32_t words, uint32_t config, uint32_t states,
-               uint32_t stack_word) {
-  return WordsFromState(words, config, guest::LoadU32(states), stack_word);
-}
-
-uint32_t Rebuild(uint32_t words, uint32_t config, uint32_t raw,
-                 uint32_t stack_word, double* f1) {
+uint32_t RebuildIn(const Fields& f, uint32_t words, uint32_t config, uint32_t raw,
+                   uint32_t stack_word, double* f1) {
   ITC_NATIVE_RUNNING("sub_8210C0E0 ActionMapper::Rebuild");
   const State s(words);
   // The analog stage's config follows the digital one's.
-  Analog(s.analog_address(), config + Config::kSize, raw, f1);
+  AnalogIn(f, s.analog_address(), config + Config::kSize, raw, f1);
   // The hysteresis states, a local word of the original's (bits 30 and 31
   // never read).
   uint32_t states = 0;
   double value = 0;
   for (uint32_t i = 0; i < kActions; i++) {
-    value = double(Float(s.analog_values_address() + 4 * i).value());
-    if ((Hysteresis(words, i, value, config) & 0xFF) != 0) {
+    value = double(f.F32(s.analog_values_address() + 4 * i));
+    if ((HysteresisIn(f, words, i, value, config) & 0xFF) != 0) {
       states |= 1u << i;
     } else {
       states &= ~(1u << i);
     }
   }
   *f1 = value;
-  return WordsFromState(words, config, states, stack_word);
+  return WordsFromStateIn(f, words, config, states, stack_word);
+}
+
+// lhz, extsw, std, lfd, fcfid, frsp: an unsigned halfword as a float.
+double FromU16(const Fields& f, uint32_t address) {
+  return double(float(double(int64_t(f.U16(address)))));
+}
+
+}  // namespace
+
+double CurveUnsigned(uint32_t analog, uint32_t index, uint32_t raw) {
+  return CurveUnsignedIn(MapperFrom(analog, AnalogOffset()), analog, index, raw);
+}
+
+double CurveCentered(uint32_t analog, uint32_t index, uint32_t raw) {
+  return CurveCenteredIn(MapperFrom(analog, AnalogOffset()), analog, index, raw);
+}
+
+uint32_t Analog(uint32_t analog, uint32_t config, uint32_t raw, double* f1) {
+  return AnalogIn(MapperFrom(analog, AnalogOffset()), analog, config, raw, f1);
+}
+
+uint32_t Hysteresis(uint32_t words, uint32_t index, double value,
+                    uint32_t config) {
+  return HysteresisIn(MapperFrom(words, WordsOffset()), words, index, value, config);
+}
+
+uint32_t Words(uint32_t words, uint32_t config, uint32_t states,
+               uint32_t stack_word) {
+  const uint32_t state_word = guest::LoadU32(states);
+  return WordsFromStateIn(MapperFrom(words, WordsOffset()), words, config, state_word,
+                          stack_word);
+}
+
+uint32_t Rebuild(uint32_t words, uint32_t config, uint32_t raw,
+                 uint32_t stack_word, double* f1) {
+  return RebuildIn(MapperFrom(words, WordsOffset()), words, config, raw, stack_word, f1);
 }
 
 uint32_t MapperUpdate(uint32_t mapper, uint32_t stack_word, double* f1) {
   ITC_NATIVE_RUNNING("sub_8210C370 ActionMapper::Update");
   const Mapper m(mapper);
+  const Fields f(mapper, Mapper::kSize);
   const uint32_t raw = m.raw_address();
   for (uint32_t i = 0; i < kActions; i++) {
-    Half(raw + 2 * i).set_value(0);
+    f.SetU16(raw + 2 * i, 0);
   }
   const double zero = double(G::zero());
   const double scale = double(G::pad_scale());
   using Pad = schema::ActionPadValues;
+  // The logical pad's values (the original reads the pointer again at each
+  // stick and trigger; only the raw values are written between).
+  const Pad pad(f.U32(m.pad_values_address()));
+  const Fields values(pad.address, Pad::kSize);
   // A stick's direction: its magnitude scaled, into one raw value or the
   // other by its sign (NaN: neither).
-  auto direction = [&](float (Pad::*value)() const, uint32_t positive, uint32_t negative) {
-    const double v = double((m.pad_values().*value)());
+  auto direction = [&](uint32_t value_address, uint32_t positive, uint32_t negative) {
+    const double v = double(values.F32(value_address));
     if (v > zero) {
-      Half(positive).set_value(FctidzLow16(Fabs(Fmuls(v, scale))));
+      f.SetU16(positive, FctidzLow16(Fabs(Fmuls(v, scale))));
     } else if (v < zero) {
-      Half(negative).set_value(FctidzLow16(Fabs(Fmuls(v, scale))));
+      f.SetU16(negative, FctidzLow16(Fabs(Fmuls(v, scale))));
     }
   };
-  direction(&Pad::left_y, m.raw_left_y_plus_address(), m.raw_left_y_minus_address());
-  direction(&Pad::left_x, m.raw_left_x_plus_address(), m.raw_left_x_minus_address());
-  direction(&Pad::right_y, m.raw_right_y_plus_address(), m.raw_right_y_minus_address());
-  direction(&Pad::right_x, m.raw_right_x_plus_address(), m.raw_right_x_minus_address());
+  direction(pad.left_y_address(), m.raw_left_y_plus_address(), m.raw_left_y_minus_address());
+  direction(pad.left_x_address(), m.raw_left_x_plus_address(), m.raw_left_x_minus_address());
+  direction(pad.right_y_address(), m.raw_right_y_plus_address(), m.raw_right_y_minus_address());
+  direction(pad.right_x_address(), m.raw_right_x_plus_address(), m.raw_right_x_minus_address());
   // The triggers.
-  const Pad pad = m.pad_values();
-  m.set_raw_left_trigger(FctidzLow16(Fabs(Fmuls(double(pad.left_trigger()), scale))));
-  m.set_raw_right_trigger(
-      FctidzLow16(Fabs(Fmuls(double(m.pad_values().right_trigger()), scale))));
+  f.SetU16(m.raw_left_trigger_address(),
+           FctidzLow16(Fabs(Fmuls(double(values.F32(pad.left_trigger_address())), scale))));
+  f.SetU16(m.raw_right_trigger_address(),
+           FctidzLow16(Fabs(Fmuls(double(values.F32(pad.right_trigger_address())), scale))));
   // The buttons: each mask held on the listener sets its action's raw value.
   static constexpr uint32_t kMasks[14] = {1,    2,     4,     8,      16,      32,      64,
                                           128,  4096,  65536, 16384,  262144,  1048576, 2097152};
   static constexpr uint32_t kIds[14] = {153, 154, 155, 156, 159, 158, 160,
                                         157, 161, 162, 165, 166, 152, 151};
   const uint32_t listener = m.listener_processor().address;
+  const uint32_t listener_held = schema::InputProcessor(listener).held_address();
   for (int b = 0; b < 14; b++) {
-    const uint32_t held = ListenerTestValue(listener, kMasks[b]);
+    const uint32_t held = TestHeld(f.U32(listener_held), kMasks[b]);
     NoteListenerTest(0x8210C624, listener, kMasks[b], held);
     if ((held & 0xFF) != 0) {
-      Half(raw + 2 * IndexOf(kIds[b])).set_value(32767);
+      f.SetU16(raw + 2 * IndexOf(kIds[b]), 32767);
     }
   }
   // The axes, from the directions' raw values.
   const double k1 = double(G::axis_scale());
   const double k2 = double(G::half());
   auto axis = [&](uint32_t minus, uint32_t plus) {
-    const double from = Fnmsubs(FromU16(raw + 2 * minus), k1, k2);
-    return Fmadds(FromU16(raw + 2 * plus), k1, from);
+    const double from = Fnmsubs(FromU16(f, raw + 2 * minus), k1, k2);
+    return Fmadds(FromU16(f, raw + 2 * plus), k1, from);
   };
   const double a25 = Fmuls(axis(2, 3), scale);
   const double a24 = Fmuls(axis(4, 5), scale);
   const double a27 = Fmuls(axis(16, 17), scale);
   const double a26 = axis(18, 19);
-  m.set_raw_dpad_y(FctidzLow16(a25));
-  m.set_raw_dpad_x(FctidzLow16(a24));
-  m.set_raw_left_y(FctidzLow16(a27));
-  m.set_raw_left_x(FctidzLow16(Fmuls(a26, scale)));
+  f.SetU16(m.raw_dpad_y_address(), FctidzLow16(a25));
+  f.SetU16(m.raw_dpad_x_address(), FctidzLow16(a24));
+  f.SetU16(m.raw_left_y_address(), FctidzLow16(a27));
+  f.SetU16(m.raw_left_x_address(), FctidzLow16(Fmuls(a26, scale)));
   const double a29 = Fmuls(axis(20, 21), scale);
   const double a28 = Fmuls(axis(22, 23), scale);
-  m.set_raw_right_y(FctidzLow16(a29));
-  m.set_raw_right_x(FctidzLow16(a28));
-  return Rebuild(m.held_address(), m.config_address(), raw, stack_word, f1);
+  f.SetU16(m.raw_right_y_address(), FctidzLow16(a29));
+  f.SetU16(m.raw_right_x_address(), FctidzLow16(a28));
+  return RebuildIn(f, m.held_address(), m.config_address(), raw, stack_word, f1);
 }
 
 bool UpdateAllKnown(uint32_t list) {
@@ -530,7 +684,9 @@ uint32_t WordBit(uint32_t id, uint32_t word) {
   if (index == 30) {
     return 0;
   }
-  return Bit(Word(word).value(), index);
+  // One translation of the word (a view's load went out of line twice:
+  // the word's own type checked, then the owner's layout).
+  return Bit(Fields(word, 4).U32(word), index);
 }
 
 }  // namespace
@@ -564,7 +720,12 @@ uint32_t AnalogValue(uint32_t mapper, uint32_t id, double* f1) {
   ITC_NATIVE_RUNNING("sub_8210BA68 ActionMapper::AnalogValue");
   const uint32_t index = IndexOf(id);
   // An id out of range reads the float at 0x82000A34.
-  *f1 = double(index == 30 ? G::zero() : Mapper(mapper).analog_value(index).value());
+  if (index == 30) {
+    *f1 = double(G::zero());
+  } else {
+    const uint32_t value = Mapper(mapper).analog_value(index).address;
+    *f1 = double(Fields(value, 4).F32(value));
+  }
   return index;
 }
 
@@ -574,7 +735,8 @@ uint32_t AnalogRaw(uint32_t mapper, uint32_t id) {
   if (index == 30) {
     return 0;
   }
-  return Mapper(mapper).analog_raw_value(index).value();
+  const uint32_t value = Mapper(mapper).analog_raw_value(index).address;
+  return Fields(value, 2).U16(value);
 }
 
 uint32_t SetThreshold(uint32_t mapper, uint32_t id, double on, double off,
