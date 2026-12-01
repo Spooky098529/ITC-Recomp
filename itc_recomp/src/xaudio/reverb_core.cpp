@@ -11,6 +11,7 @@
 // strict floating point and no contraction (CMakeLists.txt).
 
 #include "xaudio/reverb_core.h"
+#include "xaudio/reverb_native.h"
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -1568,8 +1569,9 @@ uint64_t Process(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp
 
 }  // namespace
 
-uint64_t ReverbCoreProcess(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp) {
-  ITC_NATIVE_RUNNING("sub_82463B90 ReverbCore::Process");
+// The translated Process: reverb_native_core.cpp's reference and fallback.
+uint64_t ReverbCoreProcessTranslated(uint64_t core64, uint32_t inputs, uint32_t outputs,
+                                     uint32_t sp) {
   return Process(core64, inputs, outputs, sp, ITC_FLAG(reverb_core_fast));
 }
 
