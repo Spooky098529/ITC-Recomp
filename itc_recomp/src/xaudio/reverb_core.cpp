@@ -27,16 +27,11 @@ ITC_FLAG_BOOL(check_reverb_core, false, "Audio",
               "Check every load and store of the reverb core's fast path against guest::'s "
               "for the same address, and log what differs (a diagnostic, slow)");
 
-// Its fast accessors are for Windows' build for older CPUs (itc-compat,
-// ITC_COMPAT_CPU) only; every other build reads through guest:: as before.
-#if defined(ITC_COMPAT_CPU)
-constexpr bool kFastDefault = true;
-#else
-constexpr bool kFastDefault = false;
-#endif
-ITC_FLAG_BOOL(reverb_core_fast, kFastDefault, "Audio",
-              "The reverb core's own regions read as plain host memory (on in itc-compat "
-              "only; false: through guest::, to compare)");
+// Its fast accessors were for Windows' build for older CPUs (itc-compat)
+// only until 2026-12-01; on in every build since.
+ITC_FLAG_BOOL(reverb_core_fast, true, "Audio",
+              "The reverb core's own regions read as plain host memory (false: through "
+              "guest::, to compare)");
 
 namespace xaudio {
 
@@ -63,7 +58,8 @@ namespace {
 
 // --check_reverb_core: a fast access against guest::'s for the same address.
 std::atomic<uint64_t> g_checked{0}, g_mismatched{0};
-void CheckAccess(const char* what, uint32_t address, uint32_t fast, uint32_t through_guest) {
+[[gnu::noinline, gnu::cold]] void CheckAccess(const char* what, uint32_t address, uint32_t fast,
+                                              uint32_t through_guest) {
   const uint64_t n = ++g_checked;
   if (fast != through_guest) {
     if (g_mismatched++ < 10) {
@@ -74,6 +70,21 @@ void CheckAccess(const char* what, uint32_t address, uint32_t fast, uint32_t thr
   if (n % 10000000 == 0) {
     ITC_LOG_INFO("reverb core check: {} accesses checked, {} differed", n, g_mismatched.load());
   }
+}
+
+// The slow paths out of line (2026-12-01): inlined at each of the ~600
+// accesses (guest::'s whole load or store, twice with the check), they made
+// this function ~280 KB of code, many times the Athlon II's instruction
+// cache.
+[[gnu::noinline]] uint32_t GuestLoad(uint32_t address) { return guest::LoadU32(address); }
+[[gnu::noinline]] void GuestStore(uint32_t address, uint32_t value) {
+  guest::StoreU32(address, value);
+}
+[[gnu::noinline, gnu::cold]] void CheckLoad(uint32_t address, uint32_t fast) {
+  CheckAccess("load", address, fast, guest::LoadU32(address));
+}
+[[gnu::noinline, gnu::cold]] void CheckStore(uint32_t address, uint32_t value) {
+  CheckAccess("store", address, value, guest::LoadU32(address));
 }
 
 uint64_t Process(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp, bool fast) {
@@ -95,9 +106,11 @@ uint64_t Process(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp
     uint8_t* host = nullptr;
   };
   Region regions[2];
-  constexpr uint32_t kCoreBytes = 0x30000;  // past its last state, +0x27E58's
-  if (fast && core - memory::kHeapStart < memory::kHeapBytes - kCoreBytes) {
-    regions[0] = {core, kCoreBytes, memory::g_heap + (core - memory::kHeapStart)};
+  // The whole heap (2026-12-01; before, the core's first 0x30000 bytes, and
+  // the network's state past them went through guest::): no
+  // handle or physical address lies in it, so its bytes are guest::'s.
+  if (fast) {
+    regions[0] = {memory::kHeapStart, memory::kHeapBytes, memory::g_heap};
   }
   if (uint8_t* frame = fast ? memory::StackBytes(r1, kFrameBytes + 64) : nullptr) {
     regions[1] = {r1, kFrameBytes + 64, frame};
@@ -120,22 +133,22 @@ uint64_t Process(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp
       std::memcpy(&v, p, 4);
       v = __builtin_bswap32(v);
       if (check) [[unlikely]] {
-        CheckAccess("load", address, v, guest::LoadU32(address));
+        CheckLoad(address, v);
       }
       return v;
     }
-    return guest::LoadU32(address);
+    return GuestLoad(address);
   };
   auto S32 = [&](uint32_t address, uint32_t value) __attribute__((always_inline)) {
     if (uint8_t* p = host_of(address)) {
       const uint32_t v = __builtin_bswap32(value);
       std::memcpy(p, &v, 4);
       if (check) [[unlikely]] {
-        CheckAccess("store", address, value, guest::LoadU32(address));
+        CheckStore(address, value);
       }
       return;
     }
-    guest::StoreU32(address, value);
+    GuestStore(address, value);
   };
   auto SF = [&](uint32_t address, double value) __attribute__((always_inline)) {
     S32(address, std::bit_cast<uint32_t>(float(value)));
