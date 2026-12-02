@@ -733,7 +733,6 @@ void RunStage(uint32_t engine, uint32_t stage, uint32_t processor,
     SpinRelease(thread, call);
     const uint32_t r3 = call(Method(voice, 68), 0x8245B5C4, Args({voice}));
     if (int32_t(r3) >= 0) {
-      SetRegs(call, Args({0, 1}));
       AddStat(0, 1);
     }
   }
@@ -948,7 +947,6 @@ uint32_t Mix(uint32_t engine, uint32_t frame, const Thread& thread,
     const uint32_t r3 =
         call(MasteringVoice(master).vtable().pass(), 0x8245C068, Args({master}));
     if (int32_t(r3) >= 0) {
-      SetRegs(call, Args({0, 1}));
       AddStat(0, 1);
     }
   }

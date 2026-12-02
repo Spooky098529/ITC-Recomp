@@ -30,6 +30,13 @@ bool Enabled();
 // hand; 0 on other threads (the main thread, still the SDK's).
 uint32_t CurrentPcr();
 
+// A kernel spin lock (the word at `lock`) taken and released as our
+// KeAcquireSpinLockAtRaisedIrql and KeReleaseSpinLockFromRaisedIrql answer
+// (threads/spin_locks.cpp), for native code that takes the game's locks
+// itself: `pcr` is the taking thread's r13, kept in the word as its owner.
+void AcquireSpinLock(uint32_t lock, uint32_t pcr);
+void ReleaseSpinLock(uint32_t lock);
+
 // The thread ID game code reads ([[r13 + 256] + 0x14C]) of the calling
 // thread when it's ours; 0 otherwise.
 uint32_t CurrentThreadIdIfOurs();

@@ -1599,14 +1599,11 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
   ITC_NATIVE_RUNNING("sub_82466440 XAudioMatrix::Mix");
   const XAudioMatrix m(matrix);
   const uint32_t source_format = frame + 112, target_format = frame + 96;
-  SetRegs(call, Args({source != 0 ? source - 8 : 0, source_format}));
   BufferGetFormat(source != 0 ? source - 8 : 0, source_format);
   const uint32_t target_buffer = target != 0 ? target - 8 : 0;
-  SetRegs(call, Args({target_buffer, target_format}));
   BufferGetFormat(target_buffer, target_format);
   if (m.overwrite() == 1) {
     guest::StoreU8(frame + 97, m.output_channels());
-    SetRegs(call, Args({target_buffer, target_format, 1}));
     uint64_t r3;
     if (const auto cleared = BufferClear(target_buffer, target_format, 1)) {
       r3 = uint64_t(int64_t(int32_t(*cleared)));  // as lis/ori leave the errors
@@ -1651,7 +1648,6 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
       guest::StoreFloat(frame + 88, float(each));
       Vec v0 = RampVectors(frame);
       if (!overwrite) {
-        SetRegs(call, Args({out, in, frame + 128, frame + 144, 256}));
         MatrixMixRamp(out, in, frame + 128, frame + 144, 256);
         entry.set_level(float(goal));
         continue;
@@ -1703,7 +1699,6 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
       StoreAligned(frame + 128, v13);
       StoreAligned(frame + 128, v0);
       StoreAligned(frame + 144, SplatFirst(LoadLeft(frame + 80)));
-      SetRegs(call, Args({out, in, frame + 128, frame + 144, 256}));
       MatrixMixRamp(out, in, frame + 128, frame + 144, 256);
     }
   }
@@ -2359,11 +2354,9 @@ uint64_t PcmCodecProcess(uint32_t codec, uint64_t iface, uint32_t thread,
   const uint32_t format = frame + 80;
   const uint64_t buffer = uint32_t(iface) != 0 ? iface - 8 : 0;
   SpinTake(thread, call);
-  SetRegs(call, Args({buffer, format}));
   uint64_t r29 = BufferGetFormat(uint32_t(buffer), format);
   if (int32_t(r29) >= 0) {
     guest::StoreU8(frame + 81, c.channels());
-    SetRegs(call, Args({buffer, format, 1}));
     if (const auto cleared = BufferClear(uint32_t(buffer), format, 1)) {
       r29 = uint64_t(int64_t(int32_t(*cleared)));  // as lis/ori leave the errors
     } else {
@@ -2413,7 +2406,6 @@ uint64_t PcmCodecProcess(uint32_t codec, uint64_t iface, uint32_t thread,
     }
     SpinRelease(thread, call);
   }
-  SetRegs(call, Args({6, 1}));
   AddStat(6, 1);
   uint64_t entry = 0;
   for (;;) {
@@ -2471,7 +2463,6 @@ uint64_t PcmCodecProcess(uint32_t codec, uint64_t iface, uint32_t thread,
     converter.set_input_end(end);
     converter.set_input(data);
     converter.set_position(position < end ? position : end);
-    SetRegs(call, Args({converter.address}));
     const uint64_t used = ResamplerProcess(converter.address, Below(frame, 128), call);
     SpinTake(thread, call);
     if (position == c.position()) {

@@ -1,6 +1,7 @@
 // XAudio's voices as plain C++ (voices.h; docs/functions/xaudio.md).
 
 #include "xaudio/voices.h"
+#include "threads/threads.h"
 #include "action_mappers/action_mappers.h"  // owner_fields::Fields
 
 #include "base/log.h"
@@ -1133,7 +1134,6 @@ uint32_t ProcessEffects(uint32_t voice, uint32_t inout, uint32_t processor,
 uint32_t MixToOutputs(uint32_t voice, uint32_t inout, uint32_t processor,
                       uint32_t frame, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_82460CB8 XAudioVoice::MixToOutputs");
-  SetRegs(call, Args({voice, inout}));
   uint32_t r3 = ProcessEffects(voice, inout, processor, Below(frame, 112), call);
   const Voice v(voice);
   for (uint32_t i = 0; i < v.output_count(); i++) {
@@ -1170,11 +1170,25 @@ uint32_t SubmixPass(uint32_t voice, uint32_t frame, const GuestCall& call) {
 
 // --- The game's locks, taken as the original does ---
 
+// The kernel calls answered directly when the answers are ours
+// (threads/spin_locks.cpp: raising the IRQL answers 0, lowering it does
+// nothing, the lock a compare-and-swap on its word with r13 as the owner),
+// else through `call` at the imports' thunks.
 void SpinTake(uint32_t thread, const GuestCall& call) {
-  const uint32_t irql = call(kKeRaiseIrqlToDpcLevel, 0, Regs{});
+  const bool direct = threads::Enabled();
+  uint32_t irql = 0;
+  if (direct) {
+    LastCallR3() = 0;
+  } else {
+    irql = call(kKeRaiseIrqlToDpcLevel, 0, Regs{});
+  }
   uint32_t depth = G::spin_depth();
   if (depth == 0 || thread != G::spin_owner()) {
-    call(kKeAcquireSpinLockAtRaisedIrql, 0, Args({G::spin_lock_address()}));
+    if (direct) {
+      threads::AcquireSpinLock(G::spin_lock_address(), thread);
+    } else {
+      call(kKeAcquireSpinLockAtRaisedIrql, 0, Args({G::spin_lock_address()}));
+    }
     G::set_spin_owner(thread);
     G::set_spin_irql(uint8_t(irql));
     depth = G::spin_depth();
@@ -1194,6 +1208,11 @@ void SpinRelease(uint32_t thread, const GuestCall& call) {
   const uint32_t irql = G::spin_irql();
   G::set_spin_irql(0);
   G::set_spin_owner(0);
+  if (threads::Enabled()) {
+    threads::ReleaseSpinLock(G::spin_lock_address());
+    LastCallR3() = 0;
+    return;
+  }
   call(kKeReleaseSpinLockFromRaisedIrql, 0, Args({G::spin_lock_address()}));
   call(kKfLowerIrql, 0, Args({irql}));
 }
@@ -1486,13 +1505,11 @@ uint32_t SourcePass(uint32_t voice, uint32_t inout, const Thread& thread,
       return r3;
     }
   }
-  SetRegs(call, Args({voice, s.codec_address(), inout}));
   uint32_t r3 =
       ProcessEffect(s.codec_address(), inout, thread.processor, Below(frame, 96), call);
   if (int32_t(r3) < 0) {
     return r3;
   }
-  SetRegs(call, Args({voice, inout}));
   r3 = MixToOutputs(voice, inout, thread.processor, Below(frame, 128), call);
   if (int32_t(r3) < 0) {
     return r3;
@@ -1502,7 +1519,6 @@ uint32_t SourcePass(uint32_t voice, uint32_t inout, const Thread& thread,
   if (int32_t(state) < 0) {
     return state;
   }
-  SetRegs(call, Args({2, 1}));
   AddStat(2, 1);
   if ((guest::LoadU8(frame + 80) & 1) != 0 || (s.flags() & 4) != 0) {
     return state;

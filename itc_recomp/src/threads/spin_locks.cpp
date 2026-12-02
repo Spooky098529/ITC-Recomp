@@ -31,9 +31,8 @@ uint32_t Owner(const lifted::Args& args) {
   return std::byteswap(uint32_t(args.r13));
 }
 
-void Acquire(const lifted::Args& args) {
-  auto word = LockWord(args.r[0]);
-  const uint32_t self = Owner(args);
+void AcquireWord(uint32_t lock, uint32_t self) {
+  auto word = LockWord(lock);
   for (;;) {
     uint32_t expected = 0;
     if (word.compare_exchange_weak(expected, self, std::memory_order_acquire)) {
@@ -42,6 +41,8 @@ void Acquire(const lifted::Args& args) {
     std::this_thread::yield();
   }
 }
+
+void Acquire(const lifted::Args& args) { AcquireWord(uint32_t(args.r[0]), Owner(args)); }
 
 void Release(const lifted::Args& args) {
   LockWord(args.r[0]).store(0, std::memory_order_release);
@@ -109,5 +110,9 @@ const imports::NativeImportEntry kEntries[] = {
 const bool kRegistered = imports::RegisterNativeImports(kEntries, std::size(kEntries), Enabled);
 
 }  // namespace
+
+void AcquireSpinLock(uint32_t lock, uint32_t pcr) { AcquireWord(lock, std::byteswap(pcr)); }
+
+void ReleaseSpinLock(uint32_t lock) { LockWord(lock).store(0, std::memory_order_release); }
 
 }  // namespace threads
