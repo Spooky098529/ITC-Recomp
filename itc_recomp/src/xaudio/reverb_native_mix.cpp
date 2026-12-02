@@ -16,8 +16,6 @@
 namespace xaudio::reverb_native {
 
 void Mix(const Ctx& c) {
-  using ppc_float::Fma;
-  using ppc_float::Round;
   // The scalar unit's work: the mode the orchestrator set (flush off).
   const uint32_t r1 = c.r1;
 
@@ -40,20 +38,25 @@ void Mix(const Ctx& c) {
   uint8_t* first = c.F(r1 + 6640);
   uint8_t* second = c.F(r1 + 3520);
 
-  for (uint32_t i = 0; i < kChannelBytes; i += 4) {
-    double a;
-    if ((i & 31) == 4) {
-      // The second frame of each eight: the tap and line in the other order.
-      a = Fma(LoadF(chain2_tap + i), g_b, LoadF(chain1_tap2 + i));
-      a = Fma(LoadF(mix + i), g_a, a);
-    } else {
-      a = Fma(LoadF(chain2_tap + i), g_b, Round(LoadF(mix + i) * g_a));
-      a = Round(a + LoadF(chain1_tap2 + i));
+  // Four frames a vector (simd in reverb_native.h): every frame's both
+  // sums, the other order's kept in lane 1 of every other vector (the second
+  // frame of each eight).
+  using namespace simd;
+  const F4 v_level = Splat(level), v_a = Splat(g_a), v_b = Splat(g_b), v_c = Splat(g_c),
+           v_d = Splat(g_d);
+  const F4 second_of_eight = simde_mm_castsi128_ps(simde_mm_setr_epi32(0, -1, 0, 0));
+  for (uint32_t i = 0; i < kChannelBytes; i += 16) {
+    const F4 m = Load(mix + i), t2 = Load(chain2_tap + i), t1b = Load(chain1_tap2 + i);
+    F4 a = simde_mm_add_ps(Fmadds(t2, v_b, simde_mm_mul_ps(m, v_a)), t1b);
+    if ((i & 31) == 0) {
+      const F4 other = Fmadds(m, v_a, Fmadds(t2, v_b, t1b));
+      a = simde_mm_or_ps(simde_mm_and_ps(second_of_eight, other),
+                         simde_mm_andnot_ps(second_of_eight, a));
     }
-    double b = Fma(LoadF(chain1_tap + i), g_d, Round(LoadF(chain2_out + i) * g_c));
-    b = Round(b + LoadF(chain2_tap2 + i));
-    StoreF(first + i, Round(a * level));
-    StoreF(second + i, Round(b * level));
+    F4 b = Fmadds(Load(chain1_tap + i), v_d, simde_mm_mul_ps(Load(chain2_out + i), v_c));
+    b = simde_mm_add_ps(b, Load(chain2_tap2 + i));
+    Store(first + i, simde_mm_mul_ps(a, v_level));
+    Store(second + i, simde_mm_mul_ps(b, v_level));
   }
 }
 

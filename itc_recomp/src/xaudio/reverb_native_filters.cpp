@@ -19,6 +19,27 @@ inline void CopyWord(uint8_t* destination, const uint8_t* source) {
   std::memcpy(destination, source, 4);
 }
 
+// Four frames a vector (simd in reverb_native.h) need every tap, masked to
+// the line's `entries` (a power of two, less one), 0 or 4 and more entries
+// behind the write index: then no frame reads what an earlier one of its
+// four writes (writes past the line's end, unmasked, aren't read back).
+inline bool Apart(uint32_t tap, uint32_t entries) {
+  const uint32_t t = tap & entries;
+  return t == 0 || t >= 4;
+}
+
+// Four frames of a line from entry `read` on, the byte index masked.
+[[gnu::always_inline]] inline simd::F4 Taps(const uint8_t* data, uint32_t read,
+                                             uint32_t index_mask) {
+  const uint32_t r = (read << 2) & index_mask;
+  if (r + 12 <= index_mask) {
+    return simd::Load(data + r);
+  }
+  return simd::Gather(data + r, data + (((read + 1) << 2) & index_mask),
+                      data + (((read + 2) << 2) & index_mask),
+                      data + (((read + 3) << 2) & index_mask));
+}
+
 // One frame of the low-pass after the block's first: the state s and the
 // output y advanced by the input's term x (already x times the gain).
 //   s' = term * (1 - c) + round(c * s)
@@ -56,6 +77,28 @@ void DelayThreeTaps(uint8_t* line, const uint8_t* in, uint8_t* out_a, uint8_t* o
   const uint32_t read_2 = write - tap_2;
   const uint32_t read_3 = write - tap_3;
   uint8_t* write_at = data + uint32_t(write << 2);
+  const uint32_t entries = index_mask >> 2;
+  if (Apart(write - read_1, entries) && Apart(write - read_2, entries) &&
+      Apart(write - read_3, entries)) {
+    using namespace simd;
+    const F4 g1 = Splat(gain_1), g2 = Splat(gain_2), g3 = Splat(gain_3);
+    F4 a = simde_mm_setzero_ps(), b = simde_mm_setzero_ps();
+    for (uint32_t k = 0; k < 256; k += 4) {
+      const F4 second = Taps(data, read_2 + k, index_mask);
+      a = simde_mm_mul_ps(second, g2);
+      const F4 first = Taps(data, read_1 + k, index_mask);
+      const F4 third = Taps(data, read_3 + k, index_mask);
+      std::memcpy(write_at + 4 * k, in + 4 * k, 16);
+      b = simde_mm_mul_ps(third, g3);
+      Store(out_b + 4 * (k + 1), b);
+      a = Fmadds(first, g1, a);
+      Store(out_a + 4 * (k + 1), a);
+    }
+    StoreF(line + 8, simde_mm_cvtss_f32(Last(a)));
+    StoreF(line + 32, simde_mm_cvtss_f32(Last(b)));
+    StoreW(line + 36, (write + 256) & wrap);
+    return;
+  }
   double a = 0, b = 0;
   for (uint32_t k = 0; k < 256; k++) {
     const double second = LoadF(data + (((read_2 + k) << 2) & index_mask));
@@ -171,6 +214,24 @@ void Delay1024(uint8_t* line, const uint8_t* in, uint8_t* out_a, uint8_t* out_b)
   const double gain_b = LoadF(line + 16);
   CopyWord(out_a, line + 8);
   CopyWord(out_b, line + 20);
+  if (Apart(tap_a, 0x3FF) && Apart(tap_b, 0x3FF)) {
+    using namespace simd;
+    const F4 ga = Splat(gain_a), gb = Splat(gain_b);
+    F4 a = simde_mm_setzero_ps(), b = simde_mm_setzero_ps();
+    for (uint32_t k = 0; k < 256; k += 4) {
+      a = Taps(data, read_a + k, 0xFFC);
+      b = Taps(data, read_b + k, 0xFFC);
+      a = simde_mm_mul_ps(a, ga);
+      std::memcpy(write_at + 4 * k, in + 4 * k, 16);
+      b = simde_mm_mul_ps(b, gb);
+      Store(out_a + 4 * (k + 1), a);
+      Store(out_b + 4 * (k + 1), b);
+    }
+    StoreF(line + 8, simde_mm_cvtss_f32(Last(a)));
+    StoreF(line + 20, simde_mm_cvtss_f32(Last(b)));
+    StoreW(line + 24, (write + 256) & 0x3FF);
+    return;
+  }
   double a = 0, b = 0;
   for (uint32_t k = 0; k < 256; k++) {
     a = LoadF(data + (((read_a + k) << 2) & 0xFFC));
