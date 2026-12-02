@@ -4809,6 +4809,10 @@ inline void c8212FBD8(Regs& regs) { regs.Apply(e8212FBD8(regs.ToArgs())); }
 Result e8212FC50(const Args& a);
 // The same on a register view (in place of __imp__sub_8212FC50).
 inline void c8212FC50(Regs& regs) { regs.Apply(e8212FC50(regs.ToArgs())); }
+// sub_8212FCC8's original.
+Result e8212FCC8(const Args& a);
+// The same on a register view (in place of __imp__sub_8212FCC8).
+inline void c8212FCC8(Regs& regs) { regs.Apply(e8212FCC8(regs.ToArgs())); }
 // sub_8212FD50's original.
 Result e8212FD50(const Args& a);
 // The same on a register view (in place of __imp__sub_8212FD50).

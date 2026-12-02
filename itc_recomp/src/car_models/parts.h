@@ -261,10 +261,9 @@ std::optional<uint32_t> SceneCockpitSetUp(uint32_t object, uint32_t record,
 // 0x826C5C48, 0x826C5C64 set, its two buffers cleared, Archive::Load of the
 // ids of 0x82616318's entry with the callback sub_82175EE0); then +5040 = 1
 // with +5044 set (built later), else SceneModel::Build. Returns its r3
-// (Build's, or the last word it loaded). nullopt, with nothing done, where
-// the record overlaps the copy or the parts record's +44 would take the
-// tail sub_820DB53C (3 or 4 for kinds 1 and 2 below block 18, never seen in
-// play): the original runs. 144-byte frame.
+// (Build's, or the last word it loaded). Overlapping records use the existing
+// SceneModelRecord::Copy fallback. Sound stages 3 and 4 select index 1, as
+// the split-off original case sub_820DB53C does. 144-byte frame.
 std::optional<uint32_t> SceneModelSetUp(uint32_t object, uint32_t record,
                                         uint32_t stack, const SecondSetUps& setups);
 // SceneModel::Build (sub_820D9870): the model's parts claimed in the second
