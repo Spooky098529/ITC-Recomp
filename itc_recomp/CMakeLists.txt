@@ -233,6 +233,7 @@ set(ITC_SOURCES
     src/xaudio/reverb_native_mix.cpp
     src/xaudio/reverb_native_network.cpp
     src/xaudio/reverb_native_tail.cpp
+    src/xaudio/kernels_native.cpp
     src/xaudio/reverb_setup.cpp
     src/hooks/app_start_up.cpp
     src/app_start_up/start_up.cpp
@@ -972,6 +973,7 @@ set_source_files_properties(src/c_runtime/math.cpp src/ui_movies/keys.cpp
     src/xaudio/reverb_stages.cpp src/xaudio/reverb_core.cpp src/xaudio/reverb_setup.cpp
     src/xaudio/reverb_native_core.cpp src/xaudio/reverb_native_filters.cpp src/xaudio/reverb_native_allpass.cpp src/xaudio/reverb_native_crossfade.cpp
     src/xaudio/reverb_native_mix.cpp src/xaudio/reverb_native_network.cpp src/xaudio/reverb_native_tail.cpp
+    src/xaudio/kernels_native.cpp
     src/career/accessors.cpp src/career/records.cpp src/career/unlocks.cpp
     src/career/race_result.cpp src/career/progress.cpp src/career/event_setup.cpp
     src/career/garage.cpp

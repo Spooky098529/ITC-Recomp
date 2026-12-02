@@ -18,6 +18,7 @@
 #include "xaudio/engine.h"
 #include "xaudio/resampler.h"
 #include "xaudio/reverb_core.h"
+#include "xaudio/kernels_native.h"
 
 #include "base/float_mode.h"
 #include "lifted/vector_helpers.h"
@@ -1478,9 +1479,9 @@ uint64_t MatrixSetLevels(uint32_t matrix, uint32_t levels, uint32_t now,
   return 0;
 }
 
-uint64_t MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
-                       uint32_t frames) {
-  ITC_NATIVE_RUNNING("sub_82466310 XAudioMatrix::MixRamp");
+namespace {
+uint64_t MatrixMixRampTranslated(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
+                                 uint32_t frames) {
   Vec v0 = LoadAligned(step);
   const uint32_t vectors = frames >> 2;
   FlushToZero flush;
@@ -1529,6 +1530,19 @@ uint64_t MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
     StoreAligned(r7, v6);
   }
   return r3_left;
+}
+}  // namespace
+
+// Native code (kernels_native.h), the translated one its fallback and
+// --check_xaudio_kernels' reference.
+uint64_t MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
+                       uint32_t frames) {
+  ITC_NATIVE_RUNNING("sub_82466310 XAudioMatrix::MixRamp");
+  const uint32_t bytes = frames >= 4 ? ((((frames >> 2) - 1) >> 2) + 1) * 64 : 0;
+  return kernels_native::Run(
+      "XAudioMatrix::MixRamp", {{uint32_t(out), bytes != 0 ? bytes : 16}},
+      [&] { return MatrixMixRampTranslated(out, in, start, step, frames); },
+      [&] { return kernels_native::MatrixMixRamp(out, in, start, step, frames); });
 }
 
 namespace {
