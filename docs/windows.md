@@ -374,9 +374,33 @@ caught at once). In `itc-compat.exe` under Wine: ~644k -> ~188k cycles a
 call against the translated code in the same build (-71%; -75% against the
 day before), the busiest XAudio thread ~2,000 -> ~1,450 samples in 10 s.
 
-Left: the resampler (`ResampleMono` ~21% of an XAudio thread now, its
-scalar path ~5%), the matrix mix with its ramp (~22%), the `std::function`
-in `hooks::Caller` (~7%) and the C runtime's rounding.
+Then the resampler's kernels and the matrix's ramped mix as native code
+(`xaudio-native`, 2026-12-02, `src/xaudio/kernels_native.cpp`): SSE loops
+over host bytes with the lanes in memory order (each big-endian word swapped
+on load and store, with SSE2 in `itc-compat.exe`), the translated kernels'
+float operations in their order. The resampler's vector paths take 8 frames
+a pass (the samples gathered by the 32.32 position, the fractions and the
+volume ramp as vectors), its scalar paths a frame at a time (the weights
+`vmsum4fp` sums, as the translated code makes them), `MixRamp` 16 frames a
+pass. `--xaudio_kernels_native` (on) picks them, the translated kernels kept
+as fallback and reference; `--check_xaudio_kernels` runs both on the same
+memory, comparing the words the kernels write. Other threads set the
+converter's inputs (its rates, target volume and changed bits) while the
+check runs the two (the translated kernel against itself differed the same
+way, 52 calls in 3.3 million), so a call whose inputs changed meanwhile
+isn't compared. A 150 s Linux attract race: 7.66 million calls, none
+differed (130 skipped); a one-rounding change to the mix's ramp was caught
+at once. The stereo scalar path didn't run in it. In `itc-compat.exe` under
+Wine (samples in 10 s on the two XAudio threads together, two alternating
+runs each): the resampler's vector path ~680 -> ~140, its scalar path ~197
+-> ~89, the ramped mix ~680 -> ~520 (the translated one already read its
+buffers directly there; both spend their time on the byte swaps), the
+threads' time in the executable ~3,300 -> ~2,660.
+
+Left: the ramped mix (~15% of an XAudio thread, the buffers' byte swaps),
+the `std::function` in `hooks::Caller` with `CallOn` (~7%: XAudio's calls
+into other translated functions, through the register view), `MatrixMix`
+around the ramp (~7%) and the C runtime's rounding.
 
 ## Windows 7: no C++20 time zones (2026-11-29)
 
