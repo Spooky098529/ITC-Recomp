@@ -9,6 +9,8 @@ extern "C" {
 #include <libavutil/mem.h>
 }
 
+#include <simde/x86/sse.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -132,7 +134,11 @@ void Stream::Drain() {
     for (uint32_t i = 0; i < samples; i++) {
       for (uint32_t c = 0; c < channels_; c++) {
         const float s = reinterpret_cast<const float*>(frame->extended_data[c])[i];
-        const int32_t v = int32_t(std::lrintf(std::clamp(s, -1.0f, 1.0f) * 32767.0f));
+        // lrintf as cvtss2si: the same rounding (MXCSR's, to nearest),
+        // without the Windows C runtime's software nearbyintf (a status
+        // read and its own rounding on every sample).
+        const int32_t v =
+            simde_mm_cvtss_si32(simde_mm_set_ss(std::clamp(s, -1.0f, 1.0f) * 32767.0f));
         *out++ = uint8_t(uint16_t(v) >> 8);
         *out++ = uint8_t(v);
       }

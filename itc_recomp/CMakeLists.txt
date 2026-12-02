@@ -999,7 +999,7 @@ set_source_files_properties(src/c_runtime/math.cpp src/ui_movies/keys.cpp
 # own FFmpeg, in a library of its own so only our FFmpeg's headers reach it.
 add_library(itc_xma STATIC src/audio/xma_packets.cpp src/audio/xma_stream.cpp)
 target_include_directories(itc_xma PUBLIC src)
-target_link_libraries(itc_xma PRIVATE itc_avcodec)
+target_link_libraries(itc_xma PRIVATE itc_avcodec itc_simde)
 
 # The movies played through our own FFmpeg (src/movies/: docs/native-movies.md),
 # in a library of its own for the same reason.
