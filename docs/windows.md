@@ -402,6 +402,51 @@ the `std::function` in `hooks::Caller` with `CallOn` (~7%: XAudio's calls
 into other translated functions, through the register view), `MatrixMix`
 around the ramp (~7%) and the C runtime's rounding.
 
+### Round eight: XAudio's calls, its mix's setup and the byte swaps (2026-12-02, `xaudio-native-2`)
+
+Measured on the pad replay by tick (`tools/profile_compat_replay.sh`: the
+same game tick for tick every run, where the attract race's cars and sounds
+varied enough between runs to hide changes of 10%): `itc-compat.exe` under
+Wine, samples over 100 s of it, alternating builds.
+
+- **XAudio's calls through the register view:** of ~16 million calls in a
+  40 s race through `hooks::Caller`'s `std::function` and `CallOn`, ~8
+  million were the voice lists' spin lock (`SpinTake`, `SpinRelease`: the
+  IRQL's raise and lower and the kernel's acquire and release), now taken
+  directly (`threads::AcquireSpinLock` and `ReleaseSpinLock`: the same
+  compare-and-swap on the game's word with r13 as the owner as our
+  `KeAcquireSpinLockAtRaisedIrql` answers; the IRQL's answers are 0 and
+  nothing), and ~4 million set the registers before work our own C++ does
+  (`SetRegs`), dropped at the hot sites (`MatrixMix`, `PcmCodec::Process`,
+  the voice's effects and outputs, the stats), each followed by our C++ or
+  by calls passing their own arguments.
+- **`MatrixMix`'s ramp from its values** (`MatrixMixRampFrom`): the start
+  and the steps in registers instead of written into the original's frame
+  and read back by `MixRamp`.
+- **The XMA output's rounding:** `lrintf` per sample went through the
+  Windows C runtime's software `nearbyintf` (`_fdrint`, `_fd_int`,
+  `_get_fpsr`, `_statusfp`: ~8% of an XAudio thread); now `cvtss2si`, the
+  same rounding.
+- **The ramp's byte swap:** with SSE2 the compiler matched its shifts as a
+  byte swap and lowered it as nine instructions (unpacked to words,
+  reversed, packed again); pinned, five (the replay: XAudio's threads 6,626
+  and 5,942 samples pinned against 7,003 and 6,429 not). The same for
+  `ReverseBytesSse2`, under every vector load and store of the lifted code
+  there, was backed out: the main thread unchanged, XAudio slightly worse
+  (the compiler cancels a load's reversal against a store's, which the
+  pinning prevents).
+
+Against `main` before the round (the replay, two runs each): XAudio's
+threads 13,659 and 13,404 samples -> 8,098 and 8,713 (in the executable
+9,790 and 9,437 -> 5,780 and 6,244, -37%), the main thread the same (~40,500).
+Checked: `--check_xaudio_kernels` (Linux, 3.34 million calls; Wine, 2.36
+million; none differed), `tick_replay.sh` on Linux and with
+`ITC_WINE=compat` (both races match the baseline), 0 error lines.
+
+Left in XAudio's threads: the ramped mix (~20%, its loads and stores), the
+reverb's network (~10%, scalar float work), the spin lock's own cost (~4%:
+contention between the two mixing threads) and the resamplers (~8%).
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
