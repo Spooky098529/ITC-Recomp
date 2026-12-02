@@ -116,7 +116,11 @@ with the same inline reads and writes (`xaudio::SpinTake` and
 `SpinRelease` in `src/xaudio/voices.cpp`: the IRQL raised, the depth and
 owner checked, `KeAcquireSpinLockAtRaisedIrql` only when not already the
 owner) and the same kernel imports, called through the adapters' guest
-call at the imports' thunk addresses. The API lock stays the game's
+call at the imports' thunk addresses. Since 2026-12-02 the imports'
+answers are taken directly when they are ours (`threads::AcquireSpinLock`
+and `ReleaseSpinLock`: the same compare-and-swap on the lock's word with
+r13 as the owner; the IRQL's raise answers 0 and its lower does nothing),
+~8 million calls a 40 s race no longer through the guest call. The API lock stays the game's
 critical section (`xaudio::ApiEnter`, `ApiLeave`; `WaitForVoice` leaves
 and enters it by its recursion count, `[0x8264D514 + 24]`) until every user
 is ours, when it becomes a host recursive lock whose depth can be read.
