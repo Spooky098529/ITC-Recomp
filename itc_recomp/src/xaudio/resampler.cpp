@@ -6,6 +6,7 @@
 // same flush-to-zero setting (Mode below).
 
 #include "xaudio/resampler.h"
+#include "xaudio/kernels_native.h"
 #include "base/fmadds.h"
 
 #include "base/log.h"
@@ -26,6 +27,7 @@
 namespace xaudio {
 
 using schema::ConverterState;
+using kernels_native::Region;
 
 namespace {
 
@@ -165,7 +167,7 @@ namespace {
 // at 0x8204D240); the volume ramps from +36 to +40 over the frames left
 // (+36 = +40 at once). Returns __ultod's r3 (the fraction's double, whose
 // float x 2^-32 goes to +48).
-uint64_t ResampleMonoVector(uint64_t r3, uint64_t r5, uint64_t r6, uint32_t state) {
+uint64_t ResampleMonoVectorTranslated(uint64_t r3, uint64_t r5, uint64_t r6, uint32_t state) {
   const ConverterState s(state);
   ITC_NATIVE_RUNNING("sub_8246E208 the mono resampler's vector path");
   Slots slots;  // the original's frame (176 bytes) +80 to +95
@@ -283,8 +285,8 @@ uint64_t ResampleMonoVector(uint64_t r3, uint64_t r5, uint64_t r6, uint32_t stat
 // sub_8246E4C8: the vector path of sub_8247E260, as sub_8246E208 over two
 // channels (the input's frames 4 bytes, the second channel's output 1,024
 // bytes after the first's).
-uint64_t ResampleStereoVector(uint64_t r3, uint64_t r5, uint64_t r6,
-                              uint32_t state) {
+uint64_t ResampleStereoVectorTranslated(uint64_t r3, uint64_t r5, uint64_t r6,
+                                        uint32_t state) {
   const ConverterState s(state);
   ITC_NATIVE_RUNNING("sub_8246E4C8 the stereo resampler's vector path");
   Slots slots;  // the original's frame (176 bytes) +80 to +95
@@ -421,6 +423,22 @@ uint64_t ResampleStereoVector(uint64_t r3, uint64_t r5, uint64_t r6,
   return std::bit_cast<uint64_t>(f1);
 }
 
+// The vector paths as native code (kernels_native.h), the translated ones
+// their fallback and --check_xaudio_kernels' reference.
+uint64_t ResampleMonoVector(uint64_t r3, uint64_t r5, uint64_t r6, uint32_t state) {
+  return kernels_native::Run(
+      "the mono resampler's vector path", {{state, 96, kernels_native::kConverterWritten}, {uint32_t(r5), uint32_t(r6) * 4}},
+      [&] { return ResampleMonoVectorTranslated(r3, r5, r6, state); },
+      [&] { return kernels_native::ResampleMonoVector(state, r3, r5, r6); });
+}
+uint64_t ResampleStereoVector(uint64_t r3, uint64_t r5, uint64_t r6, uint32_t state) {
+  return kernels_native::Run(
+      "the stereo resampler's vector path",
+      {{state, 96, kernels_native::kConverterWritten}, {uint32_t(r5), 1024 + uint32_t(r6) * 4}},
+      [&] { return ResampleStereoVectorTranslated(r3, r5, r6, state); },
+      [&] { return kernels_native::ResampleStereoVector(state, r3, r5, r6); });
+}
+
 // sub_8247E188 and sub_8247E260 (the same steps over their two paths): the
 // vector path when the output (+20 + 4 x +28) is 16-byte aligned, the
 // frames left (+24 - +28) a multiple of 8, the last input frame's index
@@ -484,7 +502,8 @@ uint64_t ResampleStereo(uint32_t state, uint32_t sp) {
 // input frame kept at +52, and +56 for the second channel, for a position
 // before the first), the volume ramp added a frame at a time; their words
 // below `sp` in the original, host Slots here.
-uint64_t ResampleMonoScalar(uint32_t state, uint32_t sp) {
+namespace {
+uint64_t ResampleMonoScalarTranslated(uint32_t state, uint32_t sp) {
   const ConverterState s(state);
   ITC_NATIVE_RUNNING("sub_82473E48 the mono resampler's scalar path");
   Slots slots;  // the words 144 to 129 bytes below sp (no frame of its own)
@@ -632,7 +651,7 @@ uint64_t ResampleMonoScalar(uint32_t state, uint32_t sp) {
   return state;
 }
 
-uint64_t ResampleStereoScalar(uint32_t state, uint32_t sp) {
+uint64_t ResampleStereoScalarTranslated(uint32_t state, uint32_t sp) {
   const ConverterState s(state);
   ITC_NATIVE_RUNNING("sub_82474188 the stereo resampler's scalar path");
   Slots slots;  // the words 160 to 145 bytes below sp (no frame of its own)
@@ -823,6 +842,32 @@ uint64_t ResampleStereoScalar(uint32_t state, uint32_t sp) {
   s.set_fraction(float(double(float(f13 * f0))));
   StorePositions(state, at, r8);
   return state;
+}
+
+// The frames a scalar path may write: the output's left (and the second
+// channel's, 1,024 bytes on).
+Region ScalarOutput(uint32_t state, bool stereo) {
+  const ConverterState s(state);
+  const uint32_t written = s.frames_written();
+  const uint32_t left = s.output_frames() - written;
+  return {s.output() + (written << 2), (stereo ? 1024 : 0) + (left <= 4096 ? left * 4 : 0)};
+}
+
+}  // namespace
+
+// The scalar paths as native code (kernels_native.h), the translated ones
+// their fallback and --check_xaudio_kernels' reference.
+uint64_t ResampleMonoScalar(uint32_t state, uint32_t sp) {
+  return kernels_native::Run(
+      "the mono resampler's scalar path", {{state, 96, kernels_native::kConverterWritten}, ScalarOutput(state, false)},
+      [&] { return ResampleMonoScalarTranslated(state, sp); },
+      [&] { return kernels_native::ResampleMonoScalar(state); });
+}
+uint64_t ResampleStereoScalar(uint32_t state, uint32_t sp) {
+  return kernels_native::Run(
+      "the stereo resampler's scalar path", {{state, 96, kernels_native::kConverterWritten}, ScalarOutput(state, true)},
+      [&] { return ResampleStereoScalarTranslated(state, sp); },
+      [&] { return kernels_native::ResampleStereoScalar(state); });
 }
 
 // --- Equal rates (entries 107 and 32) ---
