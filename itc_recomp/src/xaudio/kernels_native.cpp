@@ -61,7 +61,10 @@ void StoreWord(uint8_t* p, uint32_t value) {
 // memory order).
 [[gnu::always_inline]] inline Vec SwapWords(Vec x) {
 #if defined(ITC_COMPAT_CPU)
-  x = simde_mm_or_si128(simde_mm_slli_epi16(x, 8), simde_mm_srli_epi16(x, 8));
+  // The halfwords' bytes swapped, then the words' halfwords: five SSE2
+  // instructions. The shifts pinned, or the compiler sees a byte swap and
+  // makes it nine (unpacked to words, reversed, packed again).
+  x = simde_mm_or_si128(Pin(simde_mm_slli_epi16(x, 8)), Pin(simde_mm_srli_epi16(x, 8)));
   return simde_mm_shufflehi_epi16(simde_mm_shufflelo_epi16(x, 0xB1), 0xB1);
 #else
   return simde_mm_shuffle_epi8(
