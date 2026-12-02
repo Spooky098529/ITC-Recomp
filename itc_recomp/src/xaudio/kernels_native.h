@@ -98,5 +98,10 @@ std::optional<uint64_t> ResampleStereoScalar(uint32_t state);
 // XAudioMatrix::MixRamp (sub_82466310): out += in x the ramped level.
 std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
                                       uint32_t frames);
+// The same from XAudioMatrix::Mix's values (the floats' bits), without its
+// frame: the start `level` + `first` x the lanes' constants (0x82000A34,
+// 0x82000A30, 0x820021E8, 0x820021E4), stepping by `step` a vector.
+std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
+                                          uint32_t level, uint32_t step, uint32_t frames);
 
 }  // namespace xaudio::kernels_native

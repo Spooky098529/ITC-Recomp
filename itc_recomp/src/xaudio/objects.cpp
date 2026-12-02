@@ -1638,20 +1638,39 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
         continue;
       }
       const double level = double(entry.level());
-      guest::StoreFloat(frame + 80, float(level));
       const double difference = double(float(goal - level));
-      RampConstants(frame);
       const bool overwrite = m.overwrite() != 0;
       const double first = double(float(difference * LoadSingle(0x82008058)));
-      guest::StoreFloat(frame + 84, float(first));
       const double each = double(float(first * LoadSingle(0x820021F8)));
-      guest::StoreFloat(frame + 88, float(each));
-      Vec v0 = RampVectors(frame);
+      // The ramp's start and steps as the original leaves them in its frame
+      // (+80 the level, +84 the step a frame, +88 a vector's, the vectors at
+      // +128 and +144) for MixRamp to read back.
+      const auto ramp_in_frame = [&] {
+        guest::StoreFloat(frame + 80, float(level));
+        RampConstants(frame);
+        guest::StoreFloat(frame + 84, float(first));
+        guest::StoreFloat(frame + 88, float(each));
+        return RampVectors(frame);
+      };
       if (!overwrite) {
-        MatrixMixRamp(out, in, frame + 128, frame + 144, 256);
+        // Native: the ramp from those values, the frame left out (nothing
+        // reads it after).
+        kernels_native::Run(
+            "XAudioMatrix::Mix's ramp", {{out, 1024}},
+            [&] {
+              ramp_in_frame();
+              return MatrixMixRampTranslated(out, in, frame + 128, frame + 144, 256);
+            },
+            [&] {
+              return kernels_native::MatrixMixRampFrom(
+                  out, in, std::bit_cast<uint32_t>(float(first)),
+                  std::bit_cast<uint32_t>(float(level)), std::bit_cast<uint32_t>(float(each)),
+                  256);
+            });
         entry.set_level(float(goal));
         continue;
       }
+      Vec v0 = ramp_in_frame();
       {
         FlushToZero flush;
         for (uint32_t k = 0; k < 64; k++) {
@@ -1683,23 +1702,33 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
         XMemCpyCall(out, in, 1024, 0x824667A0, frame, call);
         continue;
       }
-      // A ramp from 1.0 by 0: each channel added as it is.
-      RampConstants(frame);
-      CopyFloat(frame + 88, 0x82000A30);
-      CopyFloat(frame + 84, 0x82000A34);
-      CopyFloat(frame + 80, 0x82000A34);
-      const Vec constants = LoadAligned(frame + 160);
-      Vec v0 = SplatFirst(LoadLeft(frame + 84));
-      StoreAligned(frame + 144, v0);
-      const Vec v13 = SplatFirst(LoadLeft(frame + 88));
-      {
-        FlushToZero flush;
-        v0 = Madd(v0, constants, v13);
-      }
-      StoreAligned(frame + 128, v13);
-      StoreAligned(frame + 128, v0);
-      StoreAligned(frame + 144, SplatFirst(LoadLeft(frame + 80)));
-      MatrixMixRamp(out, in, frame + 128, frame + 144, 256);
+      // A ramp from 1.0 by 0: each channel added as it is (native: from
+      // those values, the frame left out).
+      kernels_native::Run(
+          "XAudioMatrix::Mix's ramp from 1", {{out, 1024}},
+          [&] {
+            RampConstants(frame);
+            CopyFloat(frame + 88, 0x82000A30);
+            CopyFloat(frame + 84, 0x82000A34);
+            CopyFloat(frame + 80, 0x82000A34);
+            const Vec constants = LoadAligned(frame + 160);
+            Vec v0 = SplatFirst(LoadLeft(frame + 84));
+            StoreAligned(frame + 144, v0);
+            const Vec v13 = SplatFirst(LoadLeft(frame + 88));
+            {
+              FlushToZero flush;
+              v0 = Madd(v0, constants, v13);
+            }
+            StoreAligned(frame + 128, v13);
+            StoreAligned(frame + 128, v0);
+            StoreAligned(frame + 144, SplatFirst(LoadLeft(frame + 80)));
+            return MatrixMixRampTranslated(out, in, frame + 128, frame + 144, 256);
+          },
+          [&] {
+            return kernels_native::MatrixMixRampFrom(out, in, guest::LoadU32(0x82000A34),
+                                                     guest::LoadU32(0x82000A30),
+                                                     guest::LoadU32(0x82000A34), 256);
+          });
     }
   }
   SpinRelease(thread, call);

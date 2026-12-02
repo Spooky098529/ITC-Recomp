@@ -581,8 +581,12 @@ std::optional<uint64_t> ResampleStereoScalar(uint32_t state) {
   return ResampleScalar<true>(state);
 }
 
-std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
-                                      uint32_t frames) {
+namespace {
+
+// out += in x the level, 16 frames a block, the level stepping by
+// `per_vector` every 4 frames (MixRamp's loop).
+std::optional<uint64_t> RampLoop(uint64_t out, uint64_t in, Vec level0, Vec per_vector,
+                                 uint32_t frames, Mode& mode) {
   const uint32_t vectors = frames >> 2;
   if (vectors == 0) {
     return out;
@@ -596,9 +600,6 @@ std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start,
   if (o == nullptr || i == nullptr) {
     return std::nullopt;
   }
-  const Vec per_vector = GuestVector(step & ~15u);
-  Vec level0 = GuestVector(start & ~15u);
-  Mode mode;
   mode.Vector();
   const Vec two = Add(per_vector, per_vector);
   Vec level1 = Add(level0, per_vector);
@@ -619,6 +620,25 @@ std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start,
     level3 = Add(level3, four);
   }
   return in + uint64_t(blocks - 1) * 64;
+}
+
+}  // namespace
+
+std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
+                                      uint32_t frames) {
+  Mode mode;
+  return RampLoop(out, in, GuestVector(start & ~15u), GuestVector(step & ~15u), frames, mode);
+}
+
+std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
+                                          uint32_t level, uint32_t step, uint32_t frames) {
+  static const Vec constants = simde_mm_setr_epi32(
+      int32_t(guest::LoadU32(0x82000A34)), int32_t(guest::LoadU32(0x82000A30)),
+      int32_t(guest::LoadU32(0x820021E8)), int32_t(guest::LoadU32(0x820021E4)));
+  Mode mode;
+  mode.Vector();
+  const Vec start = Madd(Splat(first), constants, Splat(level));
+  return RampLoop(out, in, start, Splat(step), frames, mode);
 }
 
 }  // namespace xaudio::kernels_native
