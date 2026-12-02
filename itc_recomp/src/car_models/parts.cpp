@@ -663,25 +663,8 @@ std::optional<uint32_t> SceneModelSetUp(uint32_t object, uint32_t record,
   constexpr uint32_t kSoundEntry = CarSounds::sound_picks_a_address();
   constexpr uint32_t kSoundIndex = CarSounds::sound_picks_b_address();
   constexpr uint32_t kOnSoundLoaded = 0x82175EE0;
-  constexpr uint32_t kRecordBytes = scene_models::kSceneModelRecordBytes;
-  // The original where the record overlaps the copy, or where the tail
-  // sub_820DB53C would run (read from the record before its copy: its +0,
-  // the car's block at +16, the parts record's +44 at +3756).
   const schema::SceneModel m(object);
-  const schema::SceneModelRecord from(record);
   const uint32_t to = m.record_address();
-  if (record < to + kRecordBytes && to < record + kRecordBytes) {
-    return std::nullopt;
-  }
-  const schema::CarScene scene_now = m.scene();
-  const int32_t kind_now = int32_t(from.kind());
-  const uint32_t parts44 = from.parts_engine_stage();
-  if (int32_t(scene_now.model_set()) == 1 &&
-      int32_t(schema::GameModesGlobals::current_type()) != 5 &&
-      (kind_now == 1 || kind_now == 2) && int32_t(from.block()) < 18 &&
-      (parts44 == 3 || parts44 == 4)) {
-    return std::nullopt;
-  }
   ITC_NATIVE_RUNNING("sub_820DB458 SceneModel::SetUp");
   const uint32_t frame = stack - 144;
   Store(frame, stack);
@@ -709,6 +692,11 @@ std::optional<uint32_t> SceneModelSetUp(uint32_t object, uint32_t record,
         entry = uint32_t(block);
         if (block < 18) {
           switch (m.parts_engine_stage()) {
+            // The split-off PPC case 820DB53C sets r27 = r25, which is 1.
+            case 3:
+            case 4:
+              at = 1;
+              break;
             case 5:
             case 6:
               at = 2;

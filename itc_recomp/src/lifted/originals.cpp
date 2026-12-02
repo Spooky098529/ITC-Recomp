@@ -207379,6 +207379,98 @@ loc_8212FCA8:
   return {r3, f1};
 }
 
+// sub_8212FCC8: lifted from generated/ by lift.py.
+lifted::Result f8212FCC8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
+  ITC_NATIVE_RUNNING("sub_8212FCC8 (lifted)");
+  uint64_t r11 = 0, r12 = 0, r31 = 0;
+  double f0 = 0.0, f30 = 0.0, f31 = 0.0;
+  lifted::Cr cr0, cr6;
+  uint8_t so = 0;
+  lifted::Temp temp{};
+  uint32_t ea{};
+  // mflr r12
+  r12 = 0;
+  // stw r12,-8(r1)
+  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
+  // std r31,-16(r1)
+  guest::StoreU64(uint32_t(r1) + -16, r31);
+  // stfd f30,-32(r1)
+  lifted::ScalarFloatMode();
+  guest::StoreU64(uint32_t(r1) + -32, std::bit_cast<uint64_t>(f30));
+  // stfd f31,-24(r1)
+  guest::StoreU64(uint32_t(r1) + -24, std::bit_cast<uint64_t>(f31));
+  // stwu r1,-112(r1)
+  ea = -112 + uint32_t(r1);
+  guest::StoreU32(ea, uint32_t(r1));
+  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
+  // mr r31,r3
+  r31 = r3;
+  // fmr f31,f1
+  f31 = f1;
+  // lbz r11,24(r31)
+  r11 = guest::LoadU8(uint32_t(r31) + 24);
+  // cmplwi r11,0
+  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
+  // lis r11,-32256
+  r11 = uint64_t(int64_t(-2113929216));
+  // lfs f30,2612(r11)
+  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
+  f30 = double(temp.f32);
+  // beq 0x8212fd04
+  if (cr0.eq) goto loc_8212FD04;
+  // fmr f1,f30
+  f1 = f30;
+  // bl 0x8212f778
+  // (left out: dead in C++)
+  { const lifted::Result o = f8212F778(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+loc_8212FD04:
+  // lis r11,-32256
+  r11 = uint64_t(int64_t(-2113929216));
+  // li r10,1
+  r10 = uint64_t(int64_t(1));
+  // lfs f0,2608(r11)
+  lifted::ScalarFloatMode();
+  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
+  f0 = double(temp.f32);
+  // fcmpu cr6,f31,f0
+  cr6 = lifted::CompareFloat(f31, f0);
+  // stb r10,27(r31)
+  guest::StoreU8(uint32_t(r31) + 27, uint8_t(r10));
+  // ble cr6,0x8212fd24
+  if (!cr6.gt) goto loc_8212FD24;
+  // fmr f31,f0
+  f31 = f0;
+  // b 0x8212fd30
+  goto loc_8212FD30;
+loc_8212FD24:
+  // fcmpu cr6,f31,f30
+  lifted::ScalarFloatMode();
+  cr6 = lifted::CompareFloat(f31, f30);
+  // bge cr6,0x8212fd30
+  if (!cr6.lt) goto loc_8212FD30;
+  // fmr f31,f30
+  f31 = f30;
+loc_8212FD30:
+  // stfs f31,76(r31)
+  lifted::ScalarFloatMode();
+  temp.f32 = float(f31);
+  guest::StoreU32(uint32_t(r31) + 76, temp.u32);
+  // addi r1,r1,112
+  r1 = uint64_t(int64_t(int64_t(r1) + 112));
+  // lwz r12,-8(r1)
+  r12 = guest::LoadU32(uint32_t(r1) + -8);
+  // mtlr r12
+  // (left out: dead in C++)
+  // lfd f30,-32(r1)
+  f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -32)));
+  // lfd f31,-24(r1)
+  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -24)));
+  // ld r31,-16(r1)
+  r31 = guest::LoadU64(uint32_t(r1) + -16);
+  // blr
+  return {r3, f1};
+}
+
 // sub_8212FD50 game::UvColumn::EraseSubtree: lifted from generated/ by lift.py.
 lifted::Result f8212FD50(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_8212FD50 (lifted)");
@@ -465109,6 +465201,10 @@ lifted::Result e8212FC50(const lifted::Args& a) {
   return f8212FC50(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
 
+lifted::Result e8212FCC8(const lifted::Args& a) {
+  return f8212FCC8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
+}
+
 lifted::Result e8212FD50(const lifted::Args& a) {
   return f8212FD50(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
@@ -471624,6 +471720,7 @@ const Registration kFallbacks[] = {
     {0x8212FB28, e8212FB28},
     {0x8212FBD8, e8212FBD8},
     {0x8212FC50, e8212FC50},
+    {0x8212FCC8, e8212FCC8},
     {0x8212FD50, e8212FD50},
     {0x8212FDB0, e8212FDB0},
     {0x8212FE28, e8212FE28},
