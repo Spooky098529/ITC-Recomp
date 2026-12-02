@@ -208,12 +208,7 @@ inline simde__m128i ReverseBytesSse2(simde__m128i v) {
   v = simde_mm_shuffle_epi32(v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
   v = simde_mm_shufflelo_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
   v = simde_mm_shufflehi_epi16(v, SIMDE_MM_SHUFFLE(2, 3, 0, 1));
-  simde__m128i high = simde_mm_slli_epi16(v, 8), low = simde_mm_srli_epi16(v, 8);
-  // Opaque to the compiler, which would otherwise match the shifts as a byte
-  // swap and lower it with SSE2 as nine instructions (unpacked to words,
-  // reversed, packed again) instead of these five.
-  asm("" : "+x"(high), "+x"(low));
-  return simde_mm_or_si128(high, low);
+  return simde_mm_or_si128(simde_mm_slli_epi16(v, 8), simde_mm_srli_epi16(v, 8));
 }
 
 // The bytes moved up k places (k 0-15), zeros in: VectorMaskL's row k after
