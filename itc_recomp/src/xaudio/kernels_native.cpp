@@ -313,6 +313,50 @@ std::optional<uint64_t> ResampleVector(uint32_t state, uint64_t input, uint64_t 
 
 // --- The scalar paths: a frame at a time ---
 
+#if defined(ITC_COMPAT_CPU)
+// itc-compat's route (SSE2 only): simde emulates dp_ps, blend_ps, alignr and
+// vsr's insert_ps there with many instructions each, while only lane 0 of
+// the frame's sum is kept. The same values worked out as floats: every lane
+// of a, b, the volume and the fraction's bits is the same, so
+//   vsr's lanes 0 and 1: g = (f >> 1) | (f << 31) (the next lane's low bit);
+//   the weights: (volume, volume, fraction x -volume, fraction x volume);
+//   Blend3: (a, a, a, b);
+//   dp_ps with mask 0xEF: (0 + p1) + (p2 + p3), with p1 to p3 the products
+//     of lanes 1 to 3. simde's SSE2 dp_ps is a loop summing lane by lane,
+//     but its pragma (clang loop vectorize) lets the compiler reorder it, and
+//     in the translated kernel it's vectorized as the pairwise sum the
+//     hardware's dpps makes (checked in the executable; a test program that
+//     inlined it otherwise summed in order).
+// The same float operations under the same mode, so the same bits
+// (--check_xaudio_kernels, against the translated kernel through simde).
+struct FrameWeights {
+  float volume, low, high;  // the weights' lanes 1, 2 and 3
+};
+inline float LaneFloat(Vec v) { return simde_mm_cvtss_f32(simde_mm_castsi128_ps(v)); }
+// vector_helpers::simde_mm_cvtepu32_ps_ on one lane: values with the top bit
+// set by its integer route, the others converted as signed.
+inline float UnsignedToFloatLane(uint32_t x) {
+  if (int32_t(x) < 0) {
+    const int32_t bits = (int32_t(x + 127u + ((x >> 8) & 1u)) >> 8) + 0x4F800000;
+    return std::bit_cast<float>(bits);
+  }
+  return float(int32_t(x));
+}
+[[gnu::always_inline]] inline FrameWeights Weights(Vec fraction_bits, Vec volume) {
+  const uint32_t f = Lane0(fraction_bits);
+  const uint32_t g = (f >> 1) | (f << 31);
+  const float fraction = UnsignedToFloatLane(g) * std::bit_cast<float>(kFraction);
+  const float v = LaneFloat(volume);
+  const float negative = 0.0f - v;
+  return {v, fraction * negative, fraction * v};
+}
+[[gnu::always_inline]] inline uint32_t Frame(Vec a, Vec b, FrameWeights w) {
+  const float sa = LaneFloat(a), sb = LaneFloat(b);
+  const float low = 0.0f + sa * w.volume;
+  const float high = sa * w.low + sb * w.high;
+  return std::bit_cast<uint32_t>(low + high);
+}
+#else
 // A frame's output: linear between `a` and `b` (sample vectors, every lane the
 // sample) by `fraction` (the position's bits, every lane), times `volume`, as
 // the translated code makes it with vmsum4fp.
@@ -328,6 +372,8 @@ std::optional<uint64_t> ResampleVector(uint32_t state, uint64_t input, uint64_t 
   const Vec negative = Sub(simde_mm_setzero_si128(), volume);
   return Sld<8>(Mul(fraction, Sld<12>(volume, negative)), volume);
 }
+
+#endif
 
 template <bool stereo>
 std::optional<uint64_t> ResampleScalar(uint32_t state) {
@@ -381,7 +427,7 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
       if (int32_t(uint32_t(left)) <= 0) {
         break;
       }
-      const Vec weights = Weights(fraction, volume);
+      const auto weights = Weights(fraction, volume);
       position = int64_t(uint64_t(position) + step);
       volume = Add(volume, delta);
       fraction = simde_mm_add_epi32(fraction, fraction_step);
@@ -406,7 +452,7 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
         break;
       }
       const uint32_t frame = uint32_t(index) * kStride;
-      const Vec weights = Weights(fraction, volume);
+      const auto weights = Weights(fraction, volume);
       position = int64_t(uint64_t(position) + step);
       volume = Add(volume, delta);
       fraction = simde_mm_add_epi32(fraction, fraction_step);
