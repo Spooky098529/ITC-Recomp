@@ -148,6 +148,24 @@ inline F4 Splat(double value) { return simde_mm_set1_ps(float(value)); }
 
 }  // namespace simd
 
+// The scalar unit's float work in single precision (the recurrences: the
+// network, the low-pass): every operand is a float, so fmuls, fadds and
+// fsubs (the double's result rounded to a float) give what the float
+// operation gives (a double holds over twice a float's precision plus two
+// bits, so rounding twice changes nothing), and fmadds is its fast path
+// (base::Fmadds: a x b exact in a double, + c rounded to a double, then to a
+// float) without checking that its operands are floats. Round marks where
+// the original rounds to a float: the float operation inside it already has.
+namespace single {
+inline float Round(float value) { return value; }
+inline float Fma(float a, float b, float c) {
+  return float(double(a) * double(b) + double(c));
+}
+// lfs and stfs on big-endian bytes.
+inline float L(const uint8_t* p) { return std::bit_cast<float>(LoadW(p)); }
+inline void S(uint8_t* p, float value) { StoreW(p, std::bit_cast<uint32_t>(value)); }
+}  // namespace single
+
 // What every part is handed: the core, the frame and the buffers, each as
 // its guest address and its host bytes (translated once by the orchestrator,
 // reverb_native_core.cpp, which falls back to the translated code when any

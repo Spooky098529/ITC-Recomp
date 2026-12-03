@@ -24,24 +24,11 @@
 namespace xaudio::reverb_native {
 namespace {
 
-// The scalar unit's float work in single precision: every operand is a
-// float, so fmuls, fadds and fsubs (the double's result rounded to a float)
-// give what the float operation gives (a double holds over twice a float's
-// precision plus two bits, so rounding twice changes nothing), and fmadds
-// is its fast path (base::Fmadds: a x b exact in a double, + c rounded to a
-// double, then to a float) without checking that its operands are floats.
-// Round marks where the original rounds to a float: the float operation
-// inside it already has.
-inline float Round(float value) { return value; }
-inline float Fma(float a, float b, float c) {
-  return float(double(a) * double(b) + double(c));
-}
+using namespace single;
 
 // lfs from a float's bits, and stfs's bits.
 inline float D(uint32_t bits) { return std::bit_cast<float>(bits); }
 inline uint32_t B(float value) { return std::bit_cast<uint32_t>(value); }
-inline float L(const uint8_t* p) { return std::bit_cast<float>(LoadW(p)); }
-inline void S(uint8_t* p, float value) { StoreW(p, std::bit_cast<uint32_t>(value)); }
 
 // A ring of floats: its write index word, the entries 8 bytes after it.
 struct Ring {
