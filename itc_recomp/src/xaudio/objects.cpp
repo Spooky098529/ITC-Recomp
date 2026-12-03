@@ -5,6 +5,7 @@
 // translated code does.
 
 #include "xaudio/objects.h"
+#include "base/flags.h"
 #include "base/fmadds.h"
 
 #include "base/log.h"
@@ -28,7 +29,13 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <utility>
+
+ITC_FLAG_BOOL(xaudio_accumulate_mixes, false, "Audio",
+              "XAudio's mixing threads sum each stage's voices into their targets in a sum of "
+              "their own, added into the target once at the stage's end (faster in itc-compat; "
+              "changes the order of the float additions, so not bit for bit)");
 
 namespace xaudio {
 
@@ -1600,7 +1607,164 @@ void XMemCpyCall(uint32_t destination, uint32_t source, uint32_t bytes,
   }
 }
 
+// --xaudio_accumulate_mixes' sums: a processor's for each target it mixed
+// into in this stage (its channel 0's guest address), one 256-float sum a
+// channel.
+struct StageSums {
+  static constexpr uint32_t kTargets = 8, kChannels = 8;
+  struct Target {
+    uint32_t samples = 0;
+    uint32_t used = 0;  // bit c: channel c has a sum
+    alignas(16) float sums[kChannels][256];
+  };
+  bool active = false;
+  uint32_t count = 0;
+  // Mixes summed and mixes left to the original path, logged once.
+  uint32_t summed = 0, not_summed = 0;
+  Target targets[kTargets];
+};
+
+void CountSums(StageSums& sums, bool summed) {
+  (summed ? sums.summed : sums.not_summed)++;
+  if (sums.summed + sums.not_summed == 50000) {
+    ITC_LOG_INFO("xaudio accumulate mixes: of a thread's first 50,000 mixes in stages, {} "
+                 "summed, {} mixed as the original",
+                 sums.summed, sums.not_summed);
+  }
+}
+thread_local std::unique_ptr<StageSums> t_stage_sums;
+
+// The thread's sums while it runs a stage with the flag on, else nullptr.
+StageSums* ActiveSums() {
+  StageSums* sums = t_stage_sums.get();
+  return sums != nullptr && sums->active ? sums : nullptr;
+}
+
+StageSums::Target* PendingFor(StageSums& sums, uint32_t samples) {
+  for (uint32_t t = 0; t < sums.count; t++) {
+    if (sums.targets[t].samples == samples) {
+      return &sums.targets[t];
+    }
+  }
+  return nullptr;
+}
+
+// A target's sums added into it (the spin lock held).
+void AddSums(StageSums::Target& target) {
+  for (uint32_t c = 0; c < StageSums::kChannels; c++) {
+    if ((target.used & (1u << c)) == 0) {
+      continue;
+    }
+    const uint32_t out = target.samples + (c << 10);
+    if (uint8_t* bytes = guest::PlainRange(out, 1024)) {
+      kernels_native::AddSum(bytes, target.sums[c]);
+    } else {
+      FlushToZero flush;
+      for (uint32_t k = 0; k < 256; k++) {
+        guest::StoreFloat(out + 4 * k, guest::LoadFloat(out + 4 * k) + target.sums[c][k]);
+      }
+    }
+  }
+  target.used = 0;
+}
+
+void AddAllSums(StageSums& sums) {
+  for (uint32_t t = 0; t < sums.count; t++) {
+    AddSums(sums.targets[t]);
+  }
+  sums.count = 0;
+}
+
+// Mix's entries summed into the thread's sums (the spin lock held on entry,
+// released on return when it returns true): each entry's ramp worked out as
+// the loop in Mix does (the same entries skipped) and its level set to its
+// goal under the lock, the ramps run after it (the input is the processor's
+// own buffer). False, with nothing done, when a channel isn't plain host
+// memory or past the sums' channels.
+bool MixIntoSums(StageSums& sums, const XAudioMatrix& m, uint32_t frame, uint32_t target_format,
+                 uint32_t source_format, uint32_t thread, const GuestCall& call) {
+  struct Ramp {
+    const uint8_t* in;
+    uint32_t channel, first, level, step;
+  };
+  constexpr uint32_t kMax = 32;
+  Ramp ramps[kMax];
+  uint32_t set[kMax];
+  float goals[kMax];
+  uint32_t count = 0;
+  const uint32_t target_samples = XAudioBufferFormatOut(target_format).samples();
+  const uint32_t target_channels = guest::LoadU8(frame + 97);
+  const uint32_t source_samples = XAudioBufferFormatOut(source_format).samples();
+  for (uint32_t i = 0; i < m.entries_set(); i++) {
+    const MatrixEntry entry(m.entries().address + MatrixEntry::kSize * i);
+    const uint32_t source_channels = guest::LoadU8(frame + 113);
+    const uint32_t out_channel = entry.output_channel();
+    const uint32_t in_channel = entry.input_channel();
+    if (out_channel >= target_channels || in_channel >= source_channels) {
+      continue;
+    }
+    const uint8_t* in = guest::PlainRange((in_channel << 10) + source_samples, 1024);
+    if (count == kMax || out_channel >= StageSums::kChannels || in == nullptr ||
+        ((uintptr_t(in) | target_samples) & 15) != 0 ||
+        guest::PlainRange((out_channel << 10) + target_samples, 1024) == nullptr) {
+      return false;
+    }
+    const double goal = double(entry.target_level());
+    const double level = double(entry.level());
+    const double difference = double(float(goal - level));
+    const double first = double(float(difference * LoadSingle(0x82008058)));
+    const double each = double(float(first * LoadSingle(0x820021F8)));
+    ramps[count] = {in, out_channel, std::bit_cast<uint32_t>(float(first)),
+                    std::bit_cast<uint32_t>(float(level)), std::bit_cast<uint32_t>(float(each))};
+    set[count] = entry.address;
+    goals[count] = float(goal);
+    count++;
+  }
+  StageSums::Target* target = PendingFor(sums, target_samples);
+  if (target == nullptr) {
+    if (sums.count == StageSums::kTargets) {
+      AddAllSums(sums);
+    }
+    target = &sums.targets[sums.count++];
+    target->samples = target_samples;
+    target->used = 0;
+  }
+  for (uint32_t e = 0; e < count; e++) {
+    MatrixEntry(set[e]).set_level(goals[e]);
+  }
+  SpinRelease(thread, call);
+  for (uint32_t e = 0; e < count; e++) {
+    const Ramp& r = ramps[e];
+    float* sum = target->sums[r.channel];
+    if ((target->used & (1u << r.channel)) == 0) {
+      std::memset(sum, 0, sizeof(target->sums[0]));
+      target->used |= 1u << r.channel;
+    }
+    kernels_native::MatrixMixRampInto(sum, r.in, r.first, r.level, r.step);
+  }
+  return true;
+}
+
 }  // namespace
+
+void BeginStageMixes() {
+  if (!ITC_FLAG(xaudio_accumulate_mixes) || !kernels_native::On() ||
+      kernels_native::Checking()) {
+    return;
+  }
+  if (!t_stage_sums) {
+    t_stage_sums = std::make_unique<StageSums>();
+  }
+  t_stage_sums->active = true;
+  t_stage_sums->count = 0;
+}
+
+void EndStageMixes() {
+  if (StageSums* sums = ActiveSums()) {
+    AddAllSums(*sums);
+    sums->active = false;
+  }
+}
 
 uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
                    uint32_t thread, uint32_t frame, const GuestCall& call) {
@@ -1610,6 +1774,16 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
   BufferGetFormat(source != 0 ? source - 8 : 0, source_format);
   const uint32_t target_buffer = target != 0 ? target - 8 : 0;
   BufferGetFormat(target_buffer, target_format);
+  StageSums* const sums = ActiveSums();
+  if (sums != nullptr && m.overwrite() != 0) {
+    // Cleared or overwritten below: this stage's sums for it first.
+    if (StageSums::Target* pending =
+            PendingFor(*sums, XAudioBufferFormatOut(target_format).samples())) {
+      SpinTake(thread, call);
+      AddSums(*pending);
+      SpinRelease(thread, call);
+    }
+  }
   if (m.overwrite() == 1) {
     guest::StoreU8(frame + 97, m.output_channels());
     uint64_t r3;
@@ -1625,6 +1799,19 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
   }
   SpinTake(thread, call);
   const uint32_t entries = m.entries_set();
+  if (sums != nullptr) {
+    if (entries != 0 && m.overwrite() == 0 &&
+        MixIntoSums(*sums, m, frame, target_format, source_format, thread, call)) {
+      CountSums(*sums, true);
+      return 0;
+    }
+    CountSums(*sums, false);
+    // Mixed into as the original does: this stage's sums for it first.
+    if (StageSums::Target* pending =
+            PendingFor(*sums, XAudioBufferFormatOut(target_format).samples())) {
+      AddSums(*pending);
+    }
+  }
   if (entries != 0) {
     for (uint32_t i = 0; i < m.entries_set(); i++) {
       const MatrixEntry entry(m.entries().address + MatrixEntry::kSize * i);

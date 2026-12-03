@@ -679,15 +679,56 @@ std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start,
   return RampLoop(out, in, GuestVector(start & ~15u), GuestVector(step & ~15u), frames, mode);
 }
 
-std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
-                                          uint32_t level, uint32_t step, uint32_t frames) {
+namespace {
+// The lanes' constants MatrixMix's ramp starts from.
+Vec RampConstants() {
   static const Vec constants = simde_mm_setr_epi32(
       int32_t(guest::LoadU32(0x82000A34)), int32_t(guest::LoadU32(0x82000A30)),
       int32_t(guest::LoadU32(0x820021E8)), int32_t(guest::LoadU32(0x820021E4)));
+  return constants;
+}
+}  // namespace
+
+std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
+                                          uint32_t level, uint32_t step, uint32_t frames) {
   Mode mode;
   mode.Vector();
-  const Vec start = Madd(Splat(first), constants, Splat(level));
+  const Vec start = Madd(Splat(first), RampConstants(), Splat(level));
   return RampLoop(out, in, start, Splat(step), frames, mode);
+}
+
+void MatrixMixRampInto(float* sum, const uint8_t* in, uint32_t first, uint32_t level,
+                       uint32_t step) {
+  Mode mode;
+  mode.Vector();
+  const Vec per_vector = Splat(step);
+  Vec level0 = Madd(Splat(first), RampConstants(), Splat(level));
+  const Vec two = Add(per_vector, per_vector);
+  Vec level1 = Add(level0, per_vector);
+  const Vec three = Add(two, per_vector);
+  const Vec four = Add(two, two);
+  Vec level2 = Add(level0, two);
+  Vec level3 = Add(level0, three);
+  Vec* s = reinterpret_cast<Vec*>(sum);
+  for (uint32_t b = 0; b < 1024; b += 64, s += 4) {
+    s[0] = Madd(Load(in + b), level0, s[0]);
+    s[1] = Madd(Load(in + b + 16), level1, s[1]);
+    s[2] = Madd(Load(in + b + 32), level2, s[2]);
+    s[3] = Madd(Load(in + b + 48), level3, s[3]);
+    level0 = Add(level0, four);
+    level1 = Add(level1, four);
+    level2 = Add(level2, four);
+    level3 = Add(level3, four);
+  }
+}
+
+void AddSum(uint8_t* out, const float* sum) {
+  Mode mode;
+  mode.Vector();
+  const Vec* s = reinterpret_cast<const Vec*>(sum);
+  for (uint32_t b = 0; b < 1024; b += 16, s++) {
+    Store(out + b, Add(Load(out + b), *s));
+  }
 }
 
 }  // namespace xaudio::kernels_native

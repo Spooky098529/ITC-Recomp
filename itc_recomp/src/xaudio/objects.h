@@ -307,6 +307,17 @@ uint64_t MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
 uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
                    uint32_t thread, uint32_t frame, const GuestCall& call);
 
+// --xaudio_accumulate_mixes (off by default; not bit for bit): while a
+// processor runs a stage's voices (XAudioEngine::RunStage, between these
+// two), MatrixMix's ramps that add into a target sum into the processor's
+// own floats for that target instead, and the sums are added into the
+// targets once at the stage's end: target + (v1 + v2 + ...) where the
+// original adds each voice in turn, ((target + v1) + v2) + ..., so the
+// target's byte swaps and the spin lock are taken once a target instead of
+// once a voice. EndStageMixes runs under the spin lock.
+void BeginStageMixes();
+void EndStageMixes();
+
 // --- The volume meter ---
 
 // VolumeMeter::Process (sub_825A6210): for each of its channels (+16), the
