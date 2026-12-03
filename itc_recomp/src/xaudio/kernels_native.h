@@ -104,4 +104,13 @@ std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start,
 std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
                                           uint32_t level, uint32_t step, uint32_t frames);
 
+// --xaudio_accumulate_mixes (objects.cpp): MatrixMixRampFrom's 256 frames
+// into a sum of the host's own (256 floats in host byte order, 16-byte
+// aligned) instead of the guest's channel, `in` the input channel's host
+// bytes (1,024, 16-byte aligned); and such a sum added into a guest channel
+// (`out`'s host bytes, the same size), out = out + sum.
+void MatrixMixRampInto(float* sum, const uint8_t* in, uint32_t first, uint32_t level,
+                       uint32_t step);
+void AddSum(uint8_t* out, const float* sum);
+
 }  // namespace xaudio::kernels_native

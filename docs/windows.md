@@ -447,6 +447,125 @@ Left in XAudio's threads: the ramped mix (~20%, its loads and stores), the
 reverb's network (~10%, scalar float work), the spin lock's own cost (~4%:
 contention between the two mixing threads) and the resamplers (~8%).
 
+### Round nine: the reverb's filters, the resampler's compat route and the stage's sums (2026-12-03, `xaudio-native-3`)
+
+The same measure as round eight: `tools/profile_compat_replay.sh`,
+`itc-compat.exe` under Wine, samples over 100 s of the pad replay, two
+alternating runs each. Before the round (`main`): XAudio's threads 7,638
+and 7,976 samples; after the reverb in SIMD (a25aa33e) 7,284 and 7,108.
+
+- **The reverb's filters** (49af1e63): the three-tap delay lines
+  (`Delay512`, `Delay2048`) go four frames a vector also when every tap is 1
+  to N-4 entries back, each group's inputs written before its taps are read
+  (`Delay512`'s third tap is 1 entry back in play, which always took the
+  scalar path), and the low-pass runs in single precision. Bit for bit.
+  The low-pass and the delay lines: 219 and 149 samples -> 149 and 124.
+- **One call's ramps in one pass** (`XAudioMatrix::Mix`, e61c07f4, backed
+  out in 3b8226e0): 913 and 784 samples against 794 and 786 one entry at a
+  time. In play about half the calls have one entry and half six, and the
+  six share no channel, so there's nothing to share.
+- **The resampler's scalar frame in `itc-compat.exe`** (0d435dd6, under
+  `ITC_COMPAT_CPU`): scalar floats where simde emulated SSE4.1's `dp_ps`,
+  `blend_ps`, `insert_ps` and SSSE3's `alignr` with SSE2, of which only lane
+  0 was kept. Bit for bit. `ResampleMonoScalar`: 313 and 229 -> 208 and 187.
+  A lesson there: simde's SSE2 `dp_ps` is a loop under `clang loop
+  vectorize(enable)`, and in the compiled translated kernel it came out as
+  the hardware's pairwise sum, (0 + p1) + (p2 + p3). A sum in lane order
+  differed by an ulp in a quarter of the calls, and a standalone test
+  program misled (it summed in order): check such sums in the executable's
+  disassembly.
+- **The float modes write MXCSR only when it changes** (`ppc_float::Mode`,
+  objects.cpp's `FlushToZero`; 2d04a2c6, backed out in 34b9f5e5, restored
+  in bc2939dc): the ramped mix's samples sat ~15% on `stmxcsr` and `ldmxcsr`
+  at each call. It can't change results. The first two runs: 7,636 and 6,851
+  against 6,522 and 6,295 without it, every function up together, untouched
+  ones too. Two more alternating pairs (2026-12-03): 6,766 and 6,507 against
+  6,078 and 6,770, and `MatrixMixRampFrom` 747 and 802 against 734 and 813,
+  so no measurable change. The ramp is entered in the scalar mode each
+  call, so its switch to the vector mode and back always writes; the check
+  saves writes only where the mode is already set (held across a call's
+  ramps, for instance). Kept for the user's decision.
+- **A stage's mixes summed per target** (`--xaudio_accumulate_mixes`, on by
+  default since, 78822e1c): while a processor runs a stage's voices
+  (`XAudioEngine::RunStage`), `XAudioMatrix::Mix`'s ramps that add into a
+  target go into the processor's own host-order floats for that target,
+  added into the target once at the stage's end (or before anything else
+  touches it): the target's byte swaps and the spin lock once a target
+  instead of once a voice. Not bit for bit: target + (v1 + v2 + ...) where
+  the original adds each voice in turn. In the replay every such call took
+  it (both threads: 50,000 of their first 50,000), and the game's digest
+  still matches (Linux and Wine). The mix with it on: `MatrixMixRampInto`
+  394 and 374 samples plus `AddSum` ~73, against `MatrixMixRampFrom` 732 and
+  769 with it off (the same executable), about -37% of the mix. The thread
+  totals were 6,552 and 5,566 against 6,173 and 6,354: the replay's totals
+  vary by ~10% between runs of the same build, which hides a change this
+  size. `SpinTake` barely moved (256 and 245 against 268 and 298). On by
+  default since (the user wants the faster code), with the vector mode held
+  across a call's ramps and across the sums' adds, so the MXCSR check above
+  skips the ramps' own writes: `MatrixMixRampInto` 321 and 259 against 335
+  and 327, `AddSum` 64 and 49 against 62 and 73 (XAudio's threads 5,917 and
+  5,388 against 5,662 and 5,582: noise). Both replays still match.
+
+Checked: `--check_xaudio_kernels` and `--check_reverb_native` on Linux (a
+150 s attract race: 7.68 million and 24,000 calls) and under Wine (the pad
+replay: 1.92 million and 6,000), none differed; `tick_replay.sh` on Linux and
+with `ITC_WINE=compat`, the flag off and on, both races match. The replay
+logs, now and then on Linux and in two of three Wine runs, one renderer
+error ("a texture ... asked for from an XPR whose data was given back"),
+not from this branch.
+
+XAudio's threads at the round's end, step 4 off (two runs): 6,173 and 6,354
+samples (`main`: 7,638 and 7,976), ~1,700-1,800 of them outside the
+executable (Wine's waits, yields and syscalls). In the executable: the ramped
+mix ~750, the reverb's network ~300, `SpinTake` ~280, `ResampleMonoVector`
+~260, `ResampleMonoScalar` ~205, `Barrier` ~190, `hooks::Caller`'s
+`std::function` ~155.
+
+Leads on the main thread, not worked on (the same replay, ~57,000 samples,
+~16,000 outside the executable: ntdll, `clock_gettime`, `getrusage`,
+`NtYieldExecution`): `scenery_lists::RecordShapeChecked` ~1,340,
+`memory::LoadOverlay` ~1,100, `DrawState::Note` ~1,000,
+`sprites::BuildBillboardVertices` ~930, `CameraIds::Of` ~890,
+`ui_movies::CopyWords` ~880, `DrawState::AfterDraw` ~870,
+`sprites::ResetSprites` ~790, `memory::LoadHandleWords` ~780,
+`matrix_math::MultiplyBytes` ~740, `ShapeVisible` ~690,
+`course_scenery::FindAnimationByTexture` ~640.
+
+### Round ten: the resampler (2026-12-03, `xaudio-native-3`)
+
+The same measure as round nine (the head 9f1e2b15: `ResampleMonoVector` 241
+and 243 samples, `ResampleMonoScalar` 226 and 202, `ResampleMono` 49 and 57).
+
+Why the scalar path runs (mono, the Linux pad replay, a temporary count):
+141,681 vector calls (~255 frames each) against 258,319 scalar ones (~141
+frames each): 175,092 with the output unaligned, 29,178 with the frames left
+not a multiple of 8, 54,049 with the step running past the input. Only
+167,473 of the 400,000 calls start an output block: the input mostly runs out
+partway, and the rest of that block goes scalar. The two paths can't share
+the work bit for bit (the scalar path's fraction takes vsr's carried bit,
+its volume is a running sum), so the scalar path was made cheaper instead.
+
+- **Both paths** (7d68007b, every build, bit for bit): the scalar path four
+  frames at a time while the fourth is still before the last input frame
+  (each lane the same float steps as a frame alone, the volume still added a
+  frame at a time); samples gathered as one 32-bit word a frame (8 bytes in
+  stereo), byte-swapped and sign-extended in vectors, instead of a load, swap
+  and insert a sample; the vector path's fractions converted as signed (their
+  top bit is clear after the shift); two MXCSR writes a call instead of four
+  or five (each path's scalar-mode work first). `ResampleMonoVector` 193 and
+  210, `ResampleMonoScalar` 139 and 144 (-17% and -34%); `ResampleMono` 51
+  and 46.
+- **MXCSR read once a call** (`ppc_float::HeldMode`, in both kernels and the
+  dispatcher): `stmxcsr` was read at every mode step (five or six times a
+  scalar call), its reads ~a quarter of what was left of the scalar path's
+  samples and most of the dispatcher's. Bit for bit. Not profiled (the
+  user's call, for time).
+
+Checked for each: `--check_xaudio_kernels` on Linux (150 s attract race,
+~7.7 million calls) and under Wine (the pad replay, 1.92 million), none
+differed; `tick_replay.sh` on Linux and with `ITC_WINE=compat`, both races
+match, 0 error lines.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU

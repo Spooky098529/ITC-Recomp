@@ -37,6 +37,30 @@ double Run(uint8_t* state, uint32_t mask, const uint8_t* in, uint8_t* out, uint3
   uint8_t* line = state + kLine;
   const double feedback = LoadF(state + kGainFeedback);
   const double gain = LoadF(state + kGainOutput);
+  // Four frames a vector when no frame reads what an earlier one of its four
+  // writes: the tap (masked to the line) not 1 to 3 entries back. A write
+  // past the line's end (unmasked) is never read back by a masked read.
+  const uint32_t tap = (write - read) & (mask >> 2);
+  if (tap == 0 || tap >= 4) {
+    using namespace simd;
+    const F4 fb = Splat(feedback), g = Splat(gain);
+    F4 carry = Splat(carried);
+    for (uint32_t i = 0; i < uint32_t(count); i += 4) {
+      const F4 x = Load(in + 4 * i);
+      const uint32_t r = ((read + i) << 2) & mask;
+      const F4 d = r + 12 <= mask
+                       ? Load(line + r)
+                       : Gather(line + r, line + (((read + i + 1) << 2) & mask),
+                                line + (((read + i + 2) << 2) & mask),
+                                line + (((read + i + 3) << 2) & mask));
+      const F4 v = Fmadds(fb, d, x);
+      Store(line + ((write + i) << 2), v);
+      const F4 y = Fmadds(g, v, d);
+      Store(out + 4 * i, Late(y, carry));
+      carry = Last(y);
+    }
+    return double(simde_mm_cvtss_f32(carry));
+  }
   for (int k = 0; k < count; k++) {
     const uint32_t i = uint32_t(k);
     const double x = LoadF(in + 4 * i);

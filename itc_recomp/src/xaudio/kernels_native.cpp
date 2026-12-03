@@ -87,6 +87,51 @@ Vec GuestVector(uint32_t address) {
                              int32_t(guest::LoadU32(address + 12)));
 }
 
+// The input's 16-bit samples four frames at a time: a frame's 32-bit word
+// (its two big-endian samples) put in a lane, then each lane's halfwords
+// byte-swapped and sign-extended: `first` the word's first sample, `second`
+// its second. The same integers as Sample's, without a load, swap and insert
+// a sample.
+uint32_t Word(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return v;
+}
+uint64_t Word64(const uint8_t* p) {
+  uint64_t v;
+  std::memcpy(&v, p, 8);
+  return v;
+}
+struct SamplePair {
+  Vec first, second;
+};
+[[gnu::always_inline]] inline SamplePair SplitWords(Vec words) {
+  const Vec x = simde_mm_or_si128(simde_mm_slli_epi16(words, 8), simde_mm_srli_epi16(words, 8));
+  return {simde_mm_srai_epi32(simde_mm_slli_epi32(x, 16), 16), simde_mm_srai_epi32(x, 16)};
+}
+// Mono: each frame's sample and the next (2 bytes on), at `in` + offset[k].
+[[gnu::always_inline]] inline SamplePair MonoFrames(const uint8_t* in, const uint32_t* offset) {
+  return SplitWords(simde_mm_setr_epi32(int32_t(Word(in + offset[0])), int32_t(Word(in + offset[1])),
+                                        int32_t(Word(in + offset[2])),
+                                        int32_t(Word(in + offset[3]))));
+}
+// Stereo: each frame's left and right samples and the next frame's (4 bytes
+// on): {left, right} of the frame, then of the next.
+struct StereoFrames {
+  SamplePair frame, next;
+};
+[[gnu::always_inline]] inline StereoFrames StereoFramesAt(const uint8_t* in,
+                                                          const uint32_t* offset) {
+  const Vec w01 = simde_mm_set_epi64x(int64_t(Word64(in + offset[1])), int64_t(Word64(in + offset[0])));
+  const Vec w23 = simde_mm_set_epi64x(int64_t(Word64(in + offset[3])), int64_t(Word64(in + offset[2])));
+  // The frames' words in lanes 0 to 3, and the next frames'.
+  const Vec frame = simde_mm_castps_si128(simde_mm_shuffle_ps(
+      simde_mm_castsi128_ps(w01), simde_mm_castsi128_ps(w23), SIMDE_MM_SHUFFLE(2, 0, 2, 0)));
+  const Vec next = simde_mm_castps_si128(simde_mm_shuffle_ps(
+      simde_mm_castsi128_ps(w01), simde_mm_castsi128_ps(w23), SIMDE_MM_SHUFFLE(3, 1, 3, 1)));
+  return {SplitWords(frame), SplitWords(next)};
+}
+
 // --- The vector unit's steps, as the translated kernels do them ---
 
 constexpr uint32_t kSample = 0x38000000;    // 2^-15: a 16-bit sample to a float
@@ -174,8 +219,10 @@ struct Ramp {
   uint64_t step;                // the ratio x 2^32
 };
 
-// The prologue sub_8246E208 and sub_8246E4C8 share, before any write;
-// nullopt when the position or step is out of the range a pass can take.
+// The prologue sub_8246E208 and sub_8246E4C8 share, before any write, in the
+// scalar mode; nullopt when the position or step is out of the range a pass
+// can take. The volumes are left to VectorVolumes, in the vector mode (one
+// mode change a call instead of three).
 std::optional<Ramp> StartRamp(const ConverterState& s, uint64_t frames, double& delta_frame) {
   const Constants& k = K();
   const double ratio = double(s.ratio());
@@ -201,11 +248,16 @@ std::optional<Ramp> StartRamp(const ConverterState& s, uint64_t frames, double& 
                                        int32_t(f + 3 * st));
   r.fraction_high = simde_mm_add_epi32(r.fraction_low, Splat(4 * st));
   r.fraction_step = Splat(8 * st);
-  Mode mode;
-  mode.Vector();
+  r.volume_low = start;  // VectorVolumes' inputs
+  r.volume_high = delta;
+  return r;
+}
+// The frames' volumes from the start and the step a frame (in the vector mode).
+void VectorVolumes(Ramp& r) {
+  const Constants& k = K();
+  const Vec start = r.volume_low, delta = r.volume_high;
   r.volume_low = Add(start, Mul(delta, k.low_frames));
   r.volume_high = Add(start, Mul(delta, k.high_frames));
-  return r;
 }
 
 // The input's bytes a run of `passes` passes reads: the last frame's index
@@ -217,14 +269,12 @@ uint64_t InputBytes(const Ramp& r, uint64_t passes, uint32_t stride) {
   return index > 0x10000 ? 0 : (index + 2) * stride;
 }
 
-// The epilogue: the fraction left (+48) and the positions; returns __ultod's
-// double as the original's r3.
+// The epilogue, in the scalar mode: the fraction left (+48) and the
+// positions; returns __ultod's double as the original's r3.
 uint64_t FinishRamp(const ConverterState& s, uint64_t position, uint64_t input_end,
                     uint64_t output_end) {
   StorePositions(s, input_end, output_end);
   const double low = c_runtime::U64ToDouble(position & 0xFFFFFFFF);
-  Mode mode;
-  mode.Scalar();
   s.set_fraction(float(Round(low * K().two_minus_32)));
   return std::bit_cast<uint64_t>(low);
 }
@@ -234,13 +284,14 @@ uint64_t FinishRamp(const ConverterState& s, uint64_t position, uint64_t input_e
 struct Eight {
   Vec low, high;
 };
-[[gnu::always_inline]] inline Eight Interpolate(const int32_t* a, const int32_t* b,
-                                                Vec fraction_low, Vec fraction_high,
-                                                Vec volume_low, Vec volume_high) {
-  const Vec a_low = SignedToFloat(simde_mm_setr_epi32(a[0], a[1], a[2], a[3]), kSample);
-  const Vec b_low = SignedToFloat(simde_mm_setr_epi32(b[0], b[1], b[2], b[3]), kSample);
-  const Vec a_high = SignedToFloat(simde_mm_setr_epi32(a[4], a[5], a[6], a[7]), kSample);
-  const Vec b_high = SignedToFloat(simde_mm_setr_epi32(b[4], b[5], b[6], b[7]), kSample);
+[[gnu::always_inline]] inline Eight Interpolate(Vec a_low_bits, Vec b_low_bits, Vec a_high_bits,
+                                                Vec b_high_bits, Vec fraction_low,
+                                                Vec fraction_high, Vec volume_low,
+                                                Vec volume_high) {
+  const Vec a_low = SignedToFloat(a_low_bits, kSample);
+  const Vec b_low = SignedToFloat(b_low_bits, kSample);
+  const Vec a_high = SignedToFloat(a_high_bits, kSample);
+  const Vec b_high = SignedToFloat(b_high_bits, kSample);
   const Vec weighted_low = Mul(fraction_low, volume_low);
   const Vec weighted_high = Mul(fraction_high, volume_high);
   return {Madd(Sub(b_low, a_low), weighted_low, Mul(a_low, volume_low)),
@@ -254,7 +305,7 @@ std::optional<uint64_t> ResampleVector(uint32_t state, uint64_t input, uint64_t 
     return std::nullopt;
   }
   const ConverterState s(state);
-  Mode mode;
+  HeldMode mode;
   mode.Scalar();
   double delta_frame = 0;
   const std::optional<Ramp> ramp = StartRamp(s, frames, delta_frame);
@@ -274,45 +325,95 @@ std::optional<uint64_t> ResampleVector(uint32_t state, uint64_t input, uint64_t 
   Ramp r = *ramp;
   uint64_t position = r.position;
   mode.Vector();
+  VectorVolumes(r);
   for (uint64_t pass = 0; pass < passes; pass++) {
-    int32_t a[8], b[8], a2[8], b2[8];  // a, b: left (or mono); a2, b2: right
+    uint32_t offset[8];
     for (int k = 0; k < 8; k++) {
-      const uint8_t* p = in + uint32_t(position >> 32) * kStride;
+      offset[k] = uint32_t(position >> 32) * kStride;
       position += r.step;
-      if constexpr (stereo) {
-        a[k] = Sample(p);
-        a2[k] = Sample(p + 2);
-        b[k] = Sample(p + 4);
-        b2[k] = Sample(p + 6);
-      } else {
-        a[k] = Sample(p);
-        b[k] = Sample(p + 2);
-      }
     }
-    const Vec fraction_low = UnsignedToFloat(simde_mm_srli_epi32(r.fraction_low, 1), kFraction);
-    const Vec fraction_high =
-        UnsignedToFloat(simde_mm_srli_epi32(r.fraction_high, 1), kFraction);
+    // The fractions' top bit is clear after the shift, so vcfux's unsigned
+    // conversion is the signed one.
+    const Vec fraction_low = SignedToFloat(simde_mm_srli_epi32(r.fraction_low, 1), kFraction);
+    const Vec fraction_high = SignedToFloat(simde_mm_srli_epi32(r.fraction_high, 1), kFraction);
     uint8_t* o = out + pass * 32;
     if constexpr (stereo) {
+      const StereoFrames low = StereoFramesAt(in, offset);
+      const StereoFrames high = StereoFramesAt(in, offset + 4);
       const Eight right =
-          Interpolate(a2, b2, fraction_low, fraction_high, r.volume_low, r.volume_high);
+          Interpolate(low.frame.second, low.next.second, high.frame.second, high.next.second,
+                      fraction_low, fraction_high, r.volume_low, r.volume_high);
       Store(o + 1024, right.low);
       Store(o + 1040, right.high);
+      const Eight left =
+          Interpolate(low.frame.first, low.next.first, high.frame.first, high.next.first,
+                      fraction_low, fraction_high, r.volume_low, r.volume_high);
+      Store(o, left.low);
+      Store(o + 16, left.high);
+    } else {
+      const SamplePair low = MonoFrames(in, offset);
+      const SamplePair high = MonoFrames(in, offset + 4);
+      const Eight left = Interpolate(low.first, low.second, high.first, high.second,
+                                     fraction_low, fraction_high, r.volume_low, r.volume_high);
+      Store(o, left.low);
+      Store(o + 16, left.high);
     }
-    const Eight left = Interpolate(a, b, fraction_low, fraction_high, r.volume_low, r.volume_high);
-    Store(o, left.low);
-    Store(o + 16, left.high);
     r.volume_low = Add(r.volume_low, r.per_pass);
     r.volume_high = Add(r.volume_high, r.per_pass);
     r.fraction_low = simde_mm_add_epi32(r.fraction_low, r.fraction_step);
     r.fraction_high = simde_mm_add_epi32(r.fraction_high, r.fraction_step);
   }
   const uint64_t input_end = uint64_t(uint32_t(position >> 32) * kStride) + input;
+  mode.Scalar();
   return FinishRamp(s, position, input_end, output + passes * 32);
 }
 
 // --- The scalar paths: a frame at a time ---
 
+#if defined(ITC_COMPAT_CPU)
+// itc-compat's route (SSE2 only): simde emulates dp_ps, blend_ps, alignr and
+// vsr's insert_ps there with many instructions each, while only lane 0 of
+// the frame's sum is kept. The same values worked out as floats: every lane
+// of a, b, the volume and the fraction's bits is the same, so
+//   vsr's lanes 0 and 1: g = (f >> 1) | (f << 31) (the next lane's low bit);
+//   the weights: (volume, volume, fraction x -volume, fraction x volume);
+//   Blend3: (a, a, a, b);
+//   dp_ps with mask 0xEF: (0 + p1) + (p2 + p3), with p1 to p3 the products
+//     of lanes 1 to 3. simde's SSE2 dp_ps is a loop summing lane by lane,
+//     but its pragma (clang loop vectorize) lets the compiler reorder it, and
+//     in the translated kernel it's vectorized as the pairwise sum the
+//     hardware's dpps makes (checked in the executable; a test program that
+//     inlined it otherwise summed in order).
+// The same float operations under the same mode, so the same bits
+// (--check_xaudio_kernels, against the translated kernel through simde).
+struct FrameWeights {
+  float volume, low, high;  // the weights' lanes 1, 2 and 3
+};
+inline float LaneFloat(Vec v) { return simde_mm_cvtss_f32(simde_mm_castsi128_ps(v)); }
+// vector_helpers::simde_mm_cvtepu32_ps_ on one lane: values with the top bit
+// set by its integer route, the others converted as signed.
+inline float UnsignedToFloatLane(uint32_t x) {
+  if (int32_t(x) < 0) {
+    const int32_t bits = (int32_t(x + 127u + ((x >> 8) & 1u)) >> 8) + 0x4F800000;
+    return std::bit_cast<float>(bits);
+  }
+  return float(int32_t(x));
+}
+[[gnu::always_inline]] inline FrameWeights Weights(Vec fraction_bits, Vec volume) {
+  const uint32_t f = Lane0(fraction_bits);
+  const uint32_t g = (f >> 1) | (f << 31);
+  const float fraction = UnsignedToFloatLane(g) * std::bit_cast<float>(kFraction);
+  const float v = LaneFloat(volume);
+  const float negative = 0.0f - v;
+  return {v, fraction * negative, fraction * v};
+}
+[[gnu::always_inline]] inline uint32_t Frame(Vec a, Vec b, FrameWeights w) {
+  const float sa = LaneFloat(a), sb = LaneFloat(b);
+  const float low = 0.0f + sa * w.volume;
+  const float high = sa * w.low + sb * w.high;
+  return std::bit_cast<uint32_t>(low + high);
+}
+#else
 // A frame's output: linear between `a` and `b` (sample vectors, every lane the
 // sample) by `fraction` (the position's bits, every lane), times `volume`, as
 // the translated code makes it with vmsum4fp.
@@ -327,6 +428,31 @@ std::optional<uint64_t> ResampleVector(uint32_t state, uint64_t input, uint64_t 
       vector_helpers::simde_mm_vsr(fraction_bits, simde_mm_set1_epi8(char(1))), kFraction);
   const Vec negative = Sub(simde_mm_setzero_si128(), volume);
   return Sld<8>(Mul(fraction, Sld<12>(volume, negative)), volume);
+}
+
+#endif
+
+// Four frames' weights and outputs at once (every build): lane k is frame k,
+// with the steps Weights and Frame take for one (vsr's lanes 0 and 1:
+// g = (f >> 1) | (f << 31); the weights volume, fraction x (0 - volume) and
+// fraction x volume; the sum (0 + a x volume) + (a x low + b x high), as
+// dpps and the compat route's pairwise sum make it).
+struct FourWeights {
+  Vec volume, low, high;
+};
+[[gnu::always_inline]] inline FourWeights Weights4(Vec fractions, Vec volumes) {
+  const Vec g = simde_mm_or_si128(simde_mm_srli_epi32(fractions, 1),
+                                  simde_mm_slli_epi32(fractions, 31));
+  const Vec fraction = UnsignedToFloat(g, kFraction);
+  const Vec negative = Sub(simde_mm_setzero_si128(), volumes);
+  return {volumes, Mul(fraction, negative), Mul(fraction, volumes)};
+}
+[[gnu::always_inline]] inline Vec Frames4(Vec a_bits, Vec b_bits, const FourWeights& w) {
+  const Vec a = SignedToFloat(a_bits, kSample);
+  const Vec b = SignedToFloat(b_bits, kSample);
+  const Vec low = Add(simde_mm_setzero_si128(), Mul(a, w.volume));
+  const Vec high = Add(Mul(a, w.low), Mul(b, w.high));
+  return Add(low, high);
 }
 
 template <bool stereo>
@@ -359,29 +485,30 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
                               ? Sample(in + offset)
                               : int32_t(int16_t(guest::LoadU16(uint32_t(in_guest) + offset)))));
   };
-  Mode mode;
-  mode.Vector();
-  // The volume's step a frame: (target - volume) / the frames left.
-  const Vec volume_start = Splat(guest::LoadU32(s.volume_address()));
-  const Vec delta = Mul(Sub(Splat(guest::LoadU32(s.target_volume_address())), volume_start),
-                        Reciprocal(ToFloat(Splat(uint32_t(left)))));
+  // The scalar mode's work first, then the vector mode's to the end: two mode
+  // changes a call instead of four (the two parts share nothing).
+  HeldMode mode;
   mode.Scalar();
   const double two_32 = double(int64_t(1) << 32);
   const double unscale = k.one / two_32;
   int64_t position = ToInt64(double(s.fraction()) * two_32);  // r11
   const uint64_t step = uint64_t(ToInt64(double(s.ratio()) * two_32));  // r4
+  mode.Vector();
+  // The volume's step a frame: (target - volume) / the frames left.
+  const Vec volume_start = Splat(guest::LoadU32(s.volume_address()));
+  const Vec delta = Mul(Sub(Splat(guest::LoadU32(s.target_volume_address())), volume_start),
+                        Reciprocal(ToFloat(Splat(uint32_t(left)))));
   Vec fraction = Splat(uint32_t(position));
   const Vec fraction_step = Splat(uint32_t(step));
   Vec volume = volume_start;
   uint8_t* o = out;
-  mode.Vector();
   // Before the first input frame: between the kept one (+52, +56) and it.
   if (position < 0) {
     do {
       if (int32_t(uint32_t(left)) <= 0) {
         break;
       }
-      const Vec weights = Weights(fraction, volume);
+      const auto weights = Weights(fraction, volume);
       position = int64_t(uint64_t(position) + step);
       volume = Add(volume, delta);
       fraction = simde_mm_add_epi32(fraction, fraction_step);
@@ -405,8 +532,46 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
         ended = true;
         break;
       }
+      // Four frames at once while the fourth's index is still before the
+      // last: each lane the same float steps as a frame alone, the volume
+      // still added a frame at a time.
+      if (int32_t(uint32_t(left)) >= 4 && position >= 0 && step < (uint64_t(1) << 40)) {
+        const uint64_t fourth = uint64_t(position) + 3 * step;
+        if (int64_t(fourth >> 32) < last_index) {
+          uint32_t offset[4];
+          uint64_t p = uint64_t(position);
+          for (int f = 0; f < 4; f++) {
+            offset[f] = uint32_t(p >> 32) * kStride;
+            p += step;
+          }
+          const Vec volume1 = Add(volume, delta);
+          const Vec volume2 = Add(volume1, delta);
+          const Vec volume3 = Add(volume2, delta);
+          const Vec volumes = simde_mm_unpacklo_epi64(simde_mm_unpacklo_epi32(volume, volume1),
+                                                      simde_mm_unpacklo_epi32(volume2, volume3));
+          volume = Add(volume3, delta);
+          const uint32_t f0 = Lane0(fraction), st = uint32_t(step);
+          const Vec fractions = simde_mm_setr_epi32(int32_t(f0), int32_t(f0 + st),
+                                                    int32_t(f0 + 2 * st), int32_t(f0 + 3 * st));
+          fraction = Splat(f0 + 4 * st);
+          const FourWeights w = Weights4(fractions, volumes);
+          if constexpr (stereo) {
+            const StereoFrames x = StereoFramesAt(in, offset);
+            Store(o + 1024, Frames4(x.frame.second, x.next.second, w));
+            Store(o, Frames4(x.frame.first, x.next.first, w));
+          } else {
+            const SamplePair x = MonoFrames(in, offset);
+            Store(o, Frames4(x.first, x.second, w));
+          }
+          o += 16;
+          left -= 4;
+          position = int64_t(p);
+          index = uint64_t(position >> 32);
+          continue;
+        }
+      }
       const uint32_t frame = uint32_t(index) * kStride;
-      const Vec weights = Weights(fraction, volume);
+      const auto weights = Weights(fraction, volume);
       position = int64_t(uint64_t(position) + step);
       volume = Add(volume, delta);
       fraction = simde_mm_add_epi32(fraction, fraction_step);
@@ -633,15 +798,56 @@ std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start,
   return RampLoop(out, in, GuestVector(start & ~15u), GuestVector(step & ~15u), frames, mode);
 }
 
-std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
-                                          uint32_t level, uint32_t step, uint32_t frames) {
+namespace {
+// The lanes' constants MatrixMix's ramp starts from.
+Vec RampConstants() {
   static const Vec constants = simde_mm_setr_epi32(
       int32_t(guest::LoadU32(0x82000A34)), int32_t(guest::LoadU32(0x82000A30)),
       int32_t(guest::LoadU32(0x820021E8)), int32_t(guest::LoadU32(0x820021E4)));
+  return constants;
+}
+}  // namespace
+
+std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
+                                          uint32_t level, uint32_t step, uint32_t frames) {
   Mode mode;
   mode.Vector();
-  const Vec start = Madd(Splat(first), constants, Splat(level));
+  const Vec start = Madd(Splat(first), RampConstants(), Splat(level));
   return RampLoop(out, in, start, Splat(step), frames, mode);
+}
+
+void MatrixMixRampInto(float* sum, const uint8_t* in, uint32_t first, uint32_t level,
+                       uint32_t step) {
+  Mode mode;
+  mode.Vector();
+  const Vec per_vector = Splat(step);
+  Vec level0 = Madd(Splat(first), RampConstants(), Splat(level));
+  const Vec two = Add(per_vector, per_vector);
+  Vec level1 = Add(level0, per_vector);
+  const Vec three = Add(two, per_vector);
+  const Vec four = Add(two, two);
+  Vec level2 = Add(level0, two);
+  Vec level3 = Add(level0, three);
+  Vec* s = reinterpret_cast<Vec*>(sum);
+  for (uint32_t b = 0; b < 1024; b += 64, s += 4) {
+    s[0] = Madd(Load(in + b), level0, s[0]);
+    s[1] = Madd(Load(in + b + 16), level1, s[1]);
+    s[2] = Madd(Load(in + b + 32), level2, s[2]);
+    s[3] = Madd(Load(in + b + 48), level3, s[3]);
+    level0 = Add(level0, four);
+    level1 = Add(level1, four);
+    level2 = Add(level2, four);
+    level3 = Add(level3, four);
+  }
+}
+
+void AddSum(uint8_t* out, const float* sum) {
+  Mode mode;
+  mode.Vector();
+  const Vec* s = reinterpret_cast<const Vec*>(sum);
+  for (uint32_t b = 0; b < 1024; b += 16, s++) {
+    Store(out + b, Add(Load(out + b), *s));
+  }
 }
 
 }  // namespace xaudio::kernels_native

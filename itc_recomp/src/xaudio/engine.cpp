@@ -2,6 +2,7 @@
 // docs/functions/xaudio-engine.md).
 
 #include "xaudio/engine.h"
+#include "xaudio/objects.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -714,6 +715,7 @@ void RunStage(uint32_t engine, uint32_t stage, uint32_t processor,
   ITC_NATIVE_RUNNING("sub_8245B480 XAudioEngine::RunStage");
   // The engine's working voice for the processor (+144 + 4 x it).
   const uint32_t entry = Engine(engine).working_voices_address() + (processor << 2);
+  BeginStageMixes();  // --xaudio_accumulate_mixes
   for (;;) {
     SpinTake(thread, call);
     const List list = Stage(stage).to_mix();
@@ -736,6 +738,7 @@ void RunStage(uint32_t engine, uint32_t stage, uint32_t processor,
       AddStat(0, 1);
     }
   }
+  EndStageMixes();
   SpinRelease(thread, call);
   guest::StoreU32(entry, 0);
 }
