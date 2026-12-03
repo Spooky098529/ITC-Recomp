@@ -32,7 +32,7 @@
 #include <memory>
 #include <utility>
 
-ITC_FLAG_BOOL(xaudio_accumulate_mixes, false, "Audio",
+ITC_FLAG_BOOL(xaudio_accumulate_mixes, true, "Audio",
               "XAudio's mixing threads sum each stage's voices into their targets in a sum of "
               "their own, added into the target once at the stage's end (faster in itc-compat; "
               "changes the order of the float additions, so not bit for bit)");
@@ -1651,6 +1651,7 @@ StageSums::Target* PendingFor(StageSums& sums, uint32_t samples) {
 
 // A target's sums added into it (the spin lock held).
 void AddSums(StageSums::Target& target) {
+  FlushToZero flush;  // the vector mode once, so AddSum's own sets don't write MXCSR
   for (uint32_t c = 0; c < StageSums::kChannels; c++) {
     if ((target.used & (1u << c)) == 0) {
       continue;
@@ -1659,7 +1660,6 @@ void AddSums(StageSums::Target& target) {
     if (uint8_t* bytes = guest::PlainRange(out, 1024)) {
       kernels_native::AddSum(bytes, target.sums[c]);
     } else {
-      FlushToZero flush;
       for (uint32_t k = 0; k < 256; k++) {
         guest::StoreFloat(out + 4 * k, guest::LoadFloat(out + 4 * k) + target.sums[c][k]);
       }
@@ -1733,6 +1733,7 @@ bool MixIntoSums(StageSums& sums, const XAudioMatrix& m, uint32_t frame, uint32_
     MatrixEntry(set[e]).set_level(goals[e]);
   }
   SpinRelease(thread, call);
+  FlushToZero flush;  // the vector mode once, so the ramps' own sets don't write MXCSR
   for (uint32_t e = 0; e < count; e++) {
     const Ramp& r = ramps[e];
     float* sum = target->sums[r.channel];

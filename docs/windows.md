@@ -485,8 +485,8 @@ and 7,976 samples; after the reverb in SIMD (a25aa33e) 7,284 and 7,108.
   call, so its switch to the vector mode and back always writes; the check
   saves writes only where the mode is already set (held across a call's
   ramps, for instance). Kept for the user's decision.
-- **A stage's mixes summed per target** (`--xaudio_accumulate_mixes`, off by
-  default, 78822e1c): while a processor runs a stage's voices
+- **A stage's mixes summed per target** (`--xaudio_accumulate_mixes`, on by
+  default since, 78822e1c): while a processor runs a stage's voices
   (`XAudioEngine::RunStage`), `XAudioMatrix::Mix`'s ramps that add into a
   target go into the processor's own host-order floats for that target,
   added into the target once at the stage's end (or before anything else
@@ -499,9 +499,12 @@ and 7,976 samples; after the reverb in SIMD (a25aa33e) 7,284 and 7,108.
   769 with it off (the same executable), about -37% of the mix. The thread
   totals were 6,552 and 5,566 against 6,173 and 6,354: the replay's totals
   vary by ~10% between runs of the same build, which hides a change this
-  size. `SpinTake` barely moved (256 and 245 against 268 and 298). Left off
-  by default for the user's decision (it changes the float additions'
-  order).
+  size. `SpinTake` barely moved (256 and 245 against 268 and 298). On by
+  default since (the user wants the faster code), with the vector mode held
+  across a call's ramps and across the sums' adds, so the MXCSR check above
+  skips the ramps' own writes: `MatrixMixRampInto` 321 and 259 against 335
+  and 327, `AddSum` 64 and 49 against 62 and 73 (XAudio's threads 5,917 and
+  5,388 against 5,662 and 5,582: noise). Both replays still match.
 
 Checked: `--check_xaudio_kernels` and `--check_reverb_native` on Linux (a
 150 s attract race: 7.68 million and 24,000 calls) and under Wine (the pad

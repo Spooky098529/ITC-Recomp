@@ -307,7 +307,7 @@ uint64_t MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
 uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
                    uint32_t thread, uint32_t frame, const GuestCall& call);
 
-// --xaudio_accumulate_mixes (off by default; not bit for bit): while a
+// --xaudio_accumulate_mixes (on by default; not bit for bit): while a
 // processor runs a stage's voices (XAudioEngine::RunStage, between these
 // two), MatrixMix's ramps that add into a target sum into the processor's
 // own floats for that target instead, and the sums are added into the
