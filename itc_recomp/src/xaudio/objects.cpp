@@ -1576,81 +1576,6 @@ void RampConstants(uint32_t frame) {
   CopyFloat(frame + 172, 0x820021E4);
 }
 
-// The values Mix works out for an entry's ramp, written into its frame as
-// the original leaves them for MixRamp (+80 the level, +84 the step a frame,
-// +88 a vector's, the vectors at +128 and +144).
-Vec RampInFrame(uint32_t frame, double level, double first, double each) {
-  guest::StoreFloat(frame + 80, float(level));
-  RampConstants(frame);
-  guest::StoreFloat(frame + 84, float(first));
-  guest::StoreFloat(frame + 88, float(each));
-  return RampVectors(frame);
-}
-
-// Mix's entries when nothing is overwritten: each entry's ramp worked out
-// as the loop in Mix does (the same entries skipped), then all of them in
-// one native pass (kernels_native::MatrixMixRamps: the same results as one
-// after the other), and the entries' levels set to their goals. With
-// --check_xaudio_kernels, against the translated ramps one after the other.
-// False (nothing done) when there are more entries than the pass takes.
-bool MixRampsFused(const XAudioMatrix& m, uint32_t frame, uint32_t target_format,
-                   uint32_t source_format) {
-  kernels_native::RampEntry ramps[kernels_native::kMaxRampEntries];
-  uint32_t set[kernels_native::kMaxRampEntries];
-  float goals[kernels_native::kMaxRampEntries];
-  double levels[kernels_native::kMaxRampEntries], firsts[kernels_native::kMaxRampEntries],
-      eaches[kernels_native::kMaxRampEntries];
-  uint32_t count = 0;
-  const uint32_t target_samples = XAudioBufferFormatOut(target_format).samples();
-  const uint32_t target_channels = guest::LoadU8(frame + 97);
-  for (uint32_t i = 0; i < m.entries_set(); i++) {
-    const MatrixEntry entry(m.entries().address + MatrixEntry::kSize * i);
-    const uint32_t source_channels = guest::LoadU8(frame + 113);
-    const uint32_t out_channel = entry.output_channel();
-    const double goal = double(entry.target_level());
-    const uint32_t in_channel = entry.input_channel();
-    const uint32_t out = (out_channel << 10) + target_samples;
-    const uint32_t in = (in_channel << 10) + XAudioBufferFormatOut(source_format).samples();
-    if (out_channel >= target_channels || in_channel >= source_channels) {
-      continue;
-    }
-    if (count == kernels_native::kMaxRampEntries) {
-      return false;
-    }
-    const double level = double(entry.level());
-    const double difference = double(float(goal - level));
-    const double first = double(float(difference * LoadSingle(0x82008058)));
-    const double each = double(float(first * LoadSingle(0x820021F8)));
-    ramps[count] = {out, in, std::bit_cast<uint32_t>(float(first)),
-                    std::bit_cast<uint32_t>(float(level)), std::bit_cast<uint32_t>(float(each))};
-    set[count] = entry.address;
-    goals[count] = float(goal);
-    levels[count] = level;
-    firsts[count] = first;
-    eaches[count] = each;
-    count++;
-  }
-  if (count != 0) {
-    kernels_native::Run(
-        "XAudioMatrix::Mix's ramps", {{target_samples, target_channels << 10}},
-        [&] {
-          uint64_t r3 = 0;
-          for (uint32_t e = 0; e < count; e++) {
-            RampInFrame(frame, levels[e], firsts[e], eaches[e]);
-            r3 = MatrixMixRampTranslated(ramps[e].out, ramps[e].in, frame + 128, frame + 144,
-                                         256);
-          }
-          (void)r3;
-          return uint64_t(0);
-        },
-        [&] { return kernels_native::MatrixMixRamps(ramps, count); });
-  }
-  for (uint32_t e = 0; e < count; e++) {
-    MatrixEntry(set[e]).set_level(goals[e]);
-  }
-  return true;
-}
-
 void XMemSetCall(uint32_t destination, uint32_t bytes, uint32_t return_address,
                  uint32_t sp, const GuestCall& call) {
   SetRegs(call, Args({destination, 0, bytes}));
@@ -1692,11 +1617,6 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
   }
   SpinTake(thread, call);
   const uint32_t entries = m.entries_set();
-  if (entries != 0 && m.overwrite() == 0 && kernels_native::On() &&
-      MixRampsFused(m, frame, target_format, source_format)) {
-    SpinRelease(thread, call);
-    return 0;
-  }
   if (entries != 0) {
     for (uint32_t i = 0; i < m.entries_set(); i++) {
       const MatrixEntry entry(m.entries().address + MatrixEntry::kSize * i);

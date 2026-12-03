@@ -679,112 +679,15 @@ std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start,
   return RampLoop(out, in, GuestVector(start & ~15u), GuestVector(step & ~15u), frames, mode);
 }
 
-namespace {
-// The lanes' constants MatrixMix's ramp starts from.
-Vec RampConstants() {
+std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
+                                          uint32_t level, uint32_t step, uint32_t frames) {
   static const Vec constants = simde_mm_setr_epi32(
       int32_t(guest::LoadU32(0x82000A34)), int32_t(guest::LoadU32(0x82000A30)),
       int32_t(guest::LoadU32(0x820021E8)), int32_t(guest::LoadU32(0x820021E4)));
-  return constants;
-}
-}  // namespace
-
-std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
-                                          uint32_t level, uint32_t step, uint32_t frames) {
   Mode mode;
   mode.Vector();
-  const Vec start = Madd(Splat(first), RampConstants(), Splat(level));
+  const Vec start = Madd(Splat(first), constants, Splat(level));
   return RampLoop(out, in, start, Splat(step), frames, mode);
-}
-
-std::optional<uint64_t> MatrixMixRamps(const RampEntry* entries, uint32_t count) {
-  constexpr uint32_t kBytes = 1024;  // 256 frames
-  if (count == 0) {
-    return 0;
-  }
-  if (count > kMaxRampEntries) {
-    return std::nullopt;
-  }
-  // The distinct channels, each entry's indices into them.
-  uint8_t* outs[kMaxRampEntries];
-  const uint8_t* ins[kMaxRampEntries];
-  uint32_t out_guest[kMaxRampEntries], in_guest[kMaxRampEntries];
-  uint32_t out_of[kMaxRampEntries], in_of[kMaxRampEntries];
-  uint32_t n_out = 0, n_in = 0;
-  for (uint32_t e = 0; e < count; e++) {
-    const RampEntry& r = entries[e];
-    if (((r.out | r.in) & 15) != 0) {
-      return std::nullopt;
-    }
-    uint32_t o = 0;
-    while (o < n_out && out_guest[o] != r.out) o++;
-    if (o == n_out) {
-      outs[n_out] = Bytes(r.out, kBytes);
-      if (outs[n_out] == nullptr) return std::nullopt;
-      out_guest[n_out++] = r.out;
-    }
-    uint32_t i = 0;
-    while (i < n_in && in_guest[i] != r.in) i++;
-    if (i == n_in) {
-      ins[n_in] = Bytes(r.in, kBytes);
-      if (ins[n_in] == nullptr) return std::nullopt;
-      in_guest[n_in++] = r.in;
-    }
-    out_of[e] = o;
-    in_of[e] = i;
-  }
-  bool overlap = false;
-  for (uint32_t o = 0; o < n_out; o++) {
-    for (uint32_t i = 0; i < n_in; i++) {
-      overlap |= outs[o] < ins[i] + kBytes && ins[i] < outs[o] + kBytes;
-    }
-  }
-  if (overlap) {
-    // One pass per entry, as the original.
-    std::optional<uint64_t> last;
-    for (uint32_t e = 0; e < count; e++) {
-      const RampEntry& r = entries[e];
-      last = MatrixMixRampFrom(r.out, r.in, r.first, r.level, r.step, 256);
-    }
-    return last;
-  }
-  Mode mode;
-  mode.Vector();
-  // Each entry's four level vectors and its step a block, as RampLoop's.
-  Vec level[kMaxRampEntries][4], four[kMaxRampEntries];
-  for (uint32_t e = 0; e < count; e++) {
-    const RampEntry& r = entries[e];
-    const Vec per_vector = Splat(r.step);
-    const Vec level0 = Madd(Splat(r.first), RampConstants(), Splat(r.level));
-    const Vec two = Add(per_vector, per_vector);
-    level[e][0] = level0;
-    level[e][1] = Add(level0, per_vector);
-    const Vec three = Add(two, per_vector);
-    four[e] = Add(two, two);
-    level[e][2] = Add(level0, two);
-    level[e][3] = Add(level0, three);
-  }
-  Vec in_v[kMaxRampEntries][4], out_v[kMaxRampEntries][4];
-  for (uint32_t at = 0; at < kBytes; at += 64) {
-    for (uint32_t i = 0; i < n_in; i++) {
-      for (int j = 0; j < 4; j++) in_v[i][j] = Load(ins[i] + at + 16 * j);
-    }
-    for (uint32_t o = 0; o < n_out; o++) {
-      for (int j = 0; j < 4; j++) out_v[o][j] = Load(outs[o] + at + 16 * j);
-    }
-    for (uint32_t e = 0; e < count; e++) {
-      Vec* const ov = out_v[out_of[e]];
-      const Vec* const iv = in_v[in_of[e]];
-      for (int j = 0; j < 4; j++) {
-        ov[j] = Madd(iv[j], level[e][j], ov[j]);
-        level[e][j] = Add(level[e][j], four[e]);
-      }
-    }
-    for (uint32_t o = 0; o < n_out; o++) {
-      for (int j = 0; j < 4; j++) Store(outs[o] + at + 16 * j, out_v[o][j]);
-    }
-  }
-  return 0;
 }
 
 }  // namespace xaudio::kernels_native
