@@ -23,17 +23,31 @@ using Vec = simde__m128i;
 
 // The host's flush to zero (and denormals as zero) as the translated code
 // sets it: on for the vector unit's float operations, off for the scalar
-// unit's; the setting found on entry put back on return.
+// unit's; the setting found on entry put back on return. MXCSR is written
+// only when the value changes (ldmxcsr, with setcsr's thread-local, was ~15%
+// of the ramped mix's samples in itc-compat under Wine, most of them writing
+// what was already there).
 class Mode {
  public:
   Mode() : saved_(Fpscr::getcsr()) {}
-  ~Mode() { Fpscr::setcsr(saved_); }
+  ~Mode() { Set(Fpscr::getcsr(), saved_); }
   Mode(const Mode&) = delete;
   Mode& operator=(const Mode&) = delete;
-  void Vector() { Fpscr::setcsr(Fpscr::getcsr() | uint32_t(Fpscr::FlushMask)); }
-  void Scalar() { Fpscr::setcsr(Fpscr::getcsr() & ~uint32_t(Fpscr::FlushMask)); }
+  void Vector() {
+    const uint32_t now = Fpscr::getcsr();
+    Set(now, now | uint32_t(Fpscr::FlushMask));
+  }
+  void Scalar() {
+    const uint32_t now = Fpscr::getcsr();
+    Set(now, now & ~uint32_t(Fpscr::FlushMask));
+  }
 
  private:
+  static void Set(uint32_t now, uint32_t csr) {
+    if (now != csr) {
+      Fpscr::setcsr(csr);
+    }
+  }
   uint32_t saved_;
 };
 
