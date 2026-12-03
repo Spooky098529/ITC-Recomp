@@ -531,6 +531,41 @@ Leads on the main thread, not worked on (the same replay, ~57,000 samples,
 `matrix_math::MultiplyBytes` ~740, `ShapeVisible` ~690,
 `course_scenery::FindAnimationByTexture` ~640.
 
+### Round ten: the resampler (2026-12-03, `xaudio-native-3`)
+
+The same measure as round nine (the head 9f1e2b15: `ResampleMonoVector` 241
+and 243 samples, `ResampleMonoScalar` 226 and 202, `ResampleMono` 49 and 57).
+
+Why the scalar path runs (mono, the Linux pad replay, a temporary count):
+141,681 vector calls (~255 frames each) against 258,319 scalar ones (~141
+frames each): 175,092 with the output unaligned, 29,178 with the frames left
+not a multiple of 8, 54,049 with the step running past the input. Only
+167,473 of the 400,000 calls start an output block: the input mostly runs out
+partway, and the rest of that block goes scalar. The two paths can't share
+the work bit for bit (the scalar path's fraction takes vsr's carried bit,
+its volume is a running sum), so the scalar path was made cheaper instead.
+
+- **Both paths** (7d68007b, every build, bit for bit): the scalar path four
+  frames at a time while the fourth is still before the last input frame
+  (each lane the same float steps as a frame alone, the volume still added a
+  frame at a time); samples gathered as one 32-bit word a frame (8 bytes in
+  stereo), byte-swapped and sign-extended in vectors, instead of a load, swap
+  and insert a sample; the vector path's fractions converted as signed (their
+  top bit is clear after the shift); two MXCSR writes a call instead of four
+  or five (each path's scalar-mode work first). `ResampleMonoVector` 193 and
+  210, `ResampleMonoScalar` 139 and 144 (-17% and -34%); `ResampleMono` 51
+  and 46.
+- **MXCSR read once a call** (`ppc_float::HeldMode`, in both kernels and the
+  dispatcher): `stmxcsr` was read at every mode step (five or six times a
+  scalar call), its reads ~a quarter of what was left of the scalar path's
+  samples and most of the dispatcher's. Bit for bit. Not profiled (the
+  user's call, for time).
+
+Checked for each: `--check_xaudio_kernels` on Linux (150 s attract race,
+~7.7 million calls) and under Wine (the pad replay, 1.92 million), none
+differed; `tick_replay.sh` on Linux and with `ITC_WINE=compat`, both races
+match, 0 error lines.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU

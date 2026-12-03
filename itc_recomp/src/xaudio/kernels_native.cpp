@@ -305,7 +305,7 @@ std::optional<uint64_t> ResampleVector(uint32_t state, uint64_t input, uint64_t 
     return std::nullopt;
   }
   const ConverterState s(state);
-  Mode mode;
+  HeldMode mode;
   mode.Scalar();
   double delta_frame = 0;
   const std::optional<Ramp> ramp = StartRamp(s, frames, delta_frame);
@@ -487,7 +487,7 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
   };
   // The scalar mode's work first, then the vector mode's to the end: two mode
   // changes a call instead of four (the two parts share nothing).
-  Mode mode;
+  HeldMode mode;
   mode.Scalar();
   const double two_32 = double(int64_t(1) << 32);
   const double unscale = k.one / two_32;

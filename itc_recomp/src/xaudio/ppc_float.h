@@ -51,6 +51,30 @@ class Mode {
   uint32_t saved_;
 };
 
+// Mode for a body whose calls leave MXCSR as they found it (a nested Mode
+// puts its own back): MXCSR read once, at the start, and what it sets kept,
+// so a change costs no stmxcsr (the resampler's kernels changed the mode four
+// to six times a call, each read ~a quarter of the scalar path's samples in
+// itc-compat under Wine).
+class HeldMode {
+ public:
+  HeldMode() : saved_(Fpscr::getcsr()), now_(saved_) {}
+  ~HeldMode() { Set(saved_); }
+  HeldMode(const HeldMode&) = delete;
+  HeldMode& operator=(const HeldMode&) = delete;
+  void Vector() { Set(now_ | uint32_t(Fpscr::FlushMask)); }
+  void Scalar() { Set(now_ & ~uint32_t(Fpscr::FlushMask)); }
+
+ private:
+  void Set(uint32_t csr) {
+    if (csr != now_) {
+      Fpscr::setcsr(csr);
+      now_ = csr;
+    }
+  }
+  uint32_t saved_, now_;
+};
+
 // Flush to zero off for the scalar unit's float work, as the translated code
 // sets it; the setting found on entry put back on return.
 class ScalarMode {

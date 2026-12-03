@@ -448,7 +448,7 @@ template <bool stereo>
 uint64_t Resample(uint32_t state, uint32_t sp) {
   const ConverterState s(state);
   Slots slots;  // the original's frame (112 bytes) +80 to +95
-  Mode mode;
+  HeldMode mode;
   mode.Scalar();
   const uint64_t written = s.frames_written();
   const double f13 = double(s.fraction());
