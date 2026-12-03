@@ -1218,9 +1218,17 @@ Vec SplatFirst(Vec value) { return simde_mm_shuffle_epi32(value, 0xFF); }
 // The vector unit's float operations with flush to zero on (the translated
 // code's enableFlushMode before them); the operands in its order, each
 // passed through an empty asm so nothing moves across the control word.
-struct FlushToZero {
-  FlushToZero() : csr(Fpscr::getcsr()) { Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask)); }
-  ~FlushToZero() { Fpscr::setcsr(csr); }
+struct FlushToZero {  // MXCSR written only when it changes (ppc_float::Mode)
+  FlushToZero() : csr(Fpscr::getcsr()) {
+    if ((csr & Fpscr::FlushMask) != Fpscr::FlushMask) {
+      Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
+    }
+  }
+  ~FlushToZero() {
+    if (Fpscr::getcsr() != csr) {
+      Fpscr::setcsr(csr);
+    }
+  }
   uint32_t csr;
 };
 Vec Pin(Vec value) {
