@@ -104,4 +104,18 @@ std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start,
 std::optional<uint64_t> MatrixMixRampFrom(uint64_t out, uint64_t in, uint32_t first,
                                           uint32_t level, uint32_t step, uint32_t frames);
 
+// XAudioMatrix::Mix's ramps of one call, in its entries' order (each as
+// MatrixMixRampFrom's values, 256 frames): out += in x the ramped level.
+// Every output element gets the same operations in the same order as the
+// entries one after the other, so the results are the same; each block of
+// 16 frames loads and byte-swaps each output and input channel once, and
+// stores each output once. When an input overlaps an output (a later entry
+// would read what an earlier one wrote), one pass per entry.
+struct RampEntry {
+  uint32_t out, in;
+  uint32_t first, level, step;  // the floats' bits
+};
+constexpr uint32_t kMaxRampEntries = 16;
+std::optional<uint64_t> MatrixMixRamps(const RampEntry* entries, uint32_t count);
+
 }  // namespace xaudio::kernels_native
