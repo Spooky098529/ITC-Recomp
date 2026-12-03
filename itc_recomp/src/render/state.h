@@ -117,9 +117,10 @@ struct Bindings {
 // 16): the bound shaders and vertex declaration.
 void SetVertexShader(uint32_t shader);
 
-// Moves whenever a stage's texture descriptor or a stream's fetch words may
-// change (SetTexture, SetSamplerState, SetVertexBuffer, the stages' set-up):
-// the renderer copies them again only then (Passes' ReadState).
+// Moves whenever a stage's texture descriptor or a stream's fetch words
+// change (SetTexture, SetSamplerState, SetVertexBuffer, the stages' set-up;
+// not on sets that leave them as they were): the renderer copies them again
+// only then (Passes' ReadState).
 inline uint64_t g_fetch_generation = 0;
 inline uint64_t FetchGeneration() { return g_fetch_generation; }
 void SetPixelShader(uint32_t shader);

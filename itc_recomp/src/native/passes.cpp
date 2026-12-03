@@ -38,6 +38,10 @@
 #include "base/hash.h"
 #include "base/log.h"
 
+#if defined(_WIN32) && defined(__SSE2__)
+#include <emmintrin.h>
+#endif
+
 ITC_FLAG_DECLARE(std::string, log_level);
 
 ITC_FLAG_BOOL(log_tick_repeats, false, "ITC",
@@ -425,6 +429,51 @@ struct PipelineKeyHash {
     return size_t(base::Hash64(&key, sizeof(key)));
   }
 };
+// Two pipeline keys the same (they have no padding: compared as words,
+// inline, rather than through memcmp).
+static_assert(sizeof(PipelineKey) % 8 == 0);
+inline bool SamePipelineKey(const PipelineKey& a, const PipelineKey& b) {
+  uint64_t differ = 0;
+  for (size_t i = 0; i < sizeof(PipelineKey); i += 8) {
+    uint64_t x, y;
+    std::memcpy(&x, reinterpret_cast<const uint8_t*>(&a) + i, 8);
+    std::memcpy(&y, reinterpret_cast<const uint8_t*>(&b) + i, 8);
+    differ |= x ^ y;
+  }
+  return differ == 0;
+}
+
+// Whether `size` bytes at a and b are the same (memcmp's == 0). The constant
+// blocks' compares (up to 4 KB, most draws): on Windows the C runtime's
+// memcmp works out the order 8 bytes at a time (~3% of the render thread on
+// an Athlon II), so equality is compared 64 bytes a step in SSE2 there;
+// glibc's memcmp is as fast elsewhere.
+inline bool SameBytes(const void* a, const void* b, size_t size) {
+#if defined(_WIN32) && defined(__SSE2__)
+  const uint8_t* p = static_cast<const uint8_t*>(a);
+  const uint8_t* q = static_cast<const uint8_t*>(b);
+  size_t i = 0;
+  auto eq = [&](size_t at) {
+    return _mm_cmpeq_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + at)),
+                          _mm_loadu_si128(reinterpret_cast<const __m128i*>(q + at)));
+  };
+  for (; i + 64 <= size; i += 64) {
+    __m128i all = _mm_and_si128(_mm_and_si128(eq(i), eq(i + 16)),
+                                _mm_and_si128(eq(i + 32), eq(i + 48)));
+    if (_mm_movemask_epi8(all) != 0xFFFF) {
+      return false;
+    }
+  }
+  for (; i + 16 <= size; i += 16) {
+    if (_mm_movemask_epi8(eq(i)) != 0xFFFF) {
+      return false;
+    }
+  }
+  return i == size || !std::memcmp(p + i, q + i, size - i);
+#else
+  return !std::memcmp(a, b, size);
+#endif
+}
 
 
 
@@ -1170,19 +1219,50 @@ struct Passes::State {
   // BuildTextureSet's.
   gpu::TextureSet* GetTextureSet(const TranslatedShader* shader, uint32_t stage);
   gpu::TextureSet* BuildTextureSet(const TranslatedShader* shader, uint32_t stage);
-  // Each stage's last texture set and what it was built from: the shader,
-  // the fetch constants the shader reads (a bit each, and their
+  // Each stage's last texture sets and what each was built from: the
+  // shader, the fetch constants the shader reads (a bit each, and their
   // words), and the texture cache's generations. Null set: none to reuse
   // (forgotten each frame, as sets are; not kept when an answer it was
-  // built from wasn't kept by the texture cache, e.g. a placeholder).
+  // built from wasn't kept by the texture cache, e.g. a placeholder). A
+  // few a stage, as draws often take turns between a few shaders or
+  // textures (half the draws change their sets); the last one used is
+  // tried first.
   struct LastTextureSet {
     const TranslatedShader* shader = nullptr;
     uint64_t generation = 0, sampler_generation = 0;
     uint32_t fetch_mask = 0;
     uint32_t fetch[32 * 6];
     gpu::TextureSet* set = nullptr;
-  } last_texture_sets[2];
+  };
+  static constexpr uint32_t kKeptTextureSets = 8;
+  LastTextureSet last_texture_sets[2][kKeptTextureSets];
+  uint32_t texture_set_used[2] = {};  // the last one used (tried first)
+  uint32_t texture_set_next[2] = {};  // the one replaced next
   bool reuse_texture_sets = true;
+  // Each texture fetch constant's reader scale (TextureCache::ReaderScale)
+  // for its words while the texture cache's generation holds (the answer
+  // changes only with a generation), kept only for words without signs or
+  // an exponent bias (those are logged, by shader, at every draw).
+  struct ReaderScaleSlot {
+    uint32_t words[6];
+    uint64_t generation;
+    float scale;
+    bool valid = false;
+  } reader_scales[32];
+  // The last pipelines GetPipeline gave (they're never destroyed), the last
+  // one first: the backend's lookup hashes the whole key; ~73% of draws
+  // repeat the last draw's pipeline.
+  struct RecentPipeline {
+    PipelineKey key;
+    gpu::Pipeline* pipeline = nullptr;
+    const void* layout = nullptr;  // backend->ResourceLayout(pipeline)
+  };
+  std::array<RecentPipeline, 4> recent_pipelines{};
+  uint32_t recent_pipeline_last = 0, recent_pipeline_next = 0;
+  // The last pixel shader found in (or added to) frame_pixel_shaders this
+  // frame, so draws repeating it skip the search.
+  uint64_t listed_pixel_shader = 0;
+  bool listed_pixel_shader_valid = false;
   // Draws' shader lookups kept by what they read from the shader objects
   // (cache_shader_lookups; ShaderLookupTable), the last draw's checked
   // first.
@@ -1276,24 +1356,41 @@ bool Passes::State::CreateDummyTextures() {
 }
 
 gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, uint32_t stage) {
-  LastTextureSet& last = last_texture_sets[stage];
+  LastTextureSet* kept = last_texture_sets[stage];
   const uint32_t* fetch = regs.fetch;
   uint64_t generation = textures.generation();
   uint64_t sampler_generation = textures.sampler_generation();
-  if (reuse_texture_sets && last.set && last.shader == shader &&
-      last.generation == generation && last.sampler_generation == sampler_generation) {
-    bool same = true;
-    for (uint32_t mask = last.fetch_mask; mask && same; mask &= mask - 1) {
-      uint32_t i = 6 * uint32_t(std::countr_zero(mask));
-      same = !std::memcmp(last.fetch + i, fetch + i, 24);
-    }
-    if (same) {
-      return last.set;
+  if (reuse_texture_sets) {
+    // The last one used first, then the others.
+    const uint32_t first = texture_set_used[stage];
+    for (uint32_t n = 0; n < kKeptTextureSets; n++) {
+      const uint32_t at = n == 0 ? first : (n <= first ? n - 1 : n);
+      const LastTextureSet& last = kept[at];
+      if (!last.set || last.shader != shader || last.generation != generation ||
+          last.sampler_generation != sampler_generation) {
+        continue;
+      }
+      bool same = true;
+      for (uint32_t mask = last.fetch_mask; mask && same; mask &= mask - 1) {
+        uint32_t i = 6 * uint32_t(std::countr_zero(mask));
+        same = !std::memcmp(last.fetch + i, fetch + i, 24);
+      }
+      if (same) {
+        texture_set_used[stage] = at;
+        return last.set;
+      }
     }
   }
   uint64_t unkept = textures.unkept_answers();
   gpu::TextureSet* set = BuildTextureSet(shader, stage);
-  if (shader != last.shader) {
+  if (textures.unkept_answers() != unkept || (hide_cubes && shader)) {
+    return set;  // not kept
+  }
+  const uint32_t at = texture_set_next[stage];
+  texture_set_next[stage] = (at + 1) % kKeptTextureSets;
+  texture_set_used[stage] = at;
+  LastTextureSet& last = kept[at];
+  if (shader != last.shader || !last.set) {
     last.shader = shader;
     last.fetch_mask = 0;
     if (shader) {
@@ -1311,7 +1408,7 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
     uint32_t i = 6 * uint32_t(std::countr_zero(mask));
     std::memcpy(last.fetch + i, fetch + i, 24);
   }
-  last.set = textures.unkept_answers() == unkept && !(hide_cubes && shader) ? set : nullptr;
+  last.set = set;
   return set;
 }
 
@@ -1539,7 +1636,7 @@ bool Passes::State::PlaceConstants(uint32_t block, const void* bytes, uint32_t s
   LastConstants& last = last_constants;
   uint8_t* copy = last.bytes[block];
   if (!copied) {
-    same = last.valid[block] && last.sizes[block] == size && !std::memcmp(copy, bytes, size);
+    same = last.valid[block] && last.sizes[block] == size && SameBytes(copy, bytes, size);
   }
   // (A block with nothing to read can point anywhere.)
   if (reuse_constants && last.valid[block] &&
@@ -2055,8 +2152,11 @@ void Passes::BeginFrame(uint32_t frame_index) {
   s.id_drawn = false;
   s.watched_this_frame.clear();
   s.frame_pixel_shaders.clear();
-  for (State::LastTextureSet& last : s.last_texture_sets) {
-    last.set = nullptr;
+  s.listed_pixel_shader_valid = false;
+  for (auto& stage : s.last_texture_sets) {
+    for (State::LastTextureSet& last : stage) {
+      last.set = nullptr;
+    }
   }
   s.textures.BeginFrame(frame_index);
   if (ITC_FLAG(log_tick_repeats)) {
@@ -2282,9 +2382,13 @@ void Passes::State::Draw(uint32_t device,
   bool main_view_draw = color && color->surface.pitch == kMainViewPitch &&
                         color->samples == 2;
   if (pixel) {
-    if (main_view_draw && std::find(frame_pixel_shaders.begin(), frame_pixel_shaders.end(),
-                                    pixel->hash) == frame_pixel_shaders.end()) {
-      frame_pixel_shaders.push_back(pixel->hash);
+    if (main_view_draw && !(listed_pixel_shader_valid && listed_pixel_shader == pixel->hash)) {
+      if (std::find(frame_pixel_shaders.begin(), frame_pixel_shaders.end(), pixel->hash) ==
+          frame_pixel_shaders.end()) {
+        frame_pixel_shaders.push_back(pixel->hash);
+      }
+      listed_pixel_shader = pixel->hash;
+      listed_pixel_shader_valid = true;
     }
     if (pixel->hash == skip_pixel_shader) {
       return;  // debugging aid
@@ -2464,6 +2568,7 @@ void Passes::State::Draw(uint32_t device,
   // in the texture aren't applied (none of the game's textures has them in
   // the attract race or the pad replay; logged once each if one does). Its
   // LOD bias is the sampler's (render::SamplerState).
+  const uint64_t texture_generation = s.textures.generation();
   for (const TranslatedShader* shader : {vertex, pixel}) {
     if (!shader) {
       continue;
@@ -2471,9 +2576,23 @@ void Passes::State::Draw(uint32_t device,
     for (const ShaderTexture& texture : shader->textures) {
       uint32_t index = texture.fetch_constant;
       const uint32_t* words = &regs.fetch[6 * index];
+      State::ReaderScaleSlot& kept = s.reader_scales[index & 31];
+      if (kept.valid && kept.generation == texture_generation &&
+          !std::memcmp(kept.words, words, sizeof(kept.words))) {
+        // The same words without signs or an exponent bias, in the same
+        // generation: the same scale, nothing to log.
+        system.texture_scale[index & 31] = kept.scale;
+        continue;
+      }
       system.texture_scale[index & 31] = s.textures.ReaderScale(words);
       uint8_t signs = TextureCache::SwizzledSigns(words);
       int32_t exponent = int32_t(words[3] << 13) >> 26;
+      kept.valid = !signs && !exponent;
+      if (kept.valid) {
+        std::memcpy(kept.words, words, sizeof(kept.words));
+        kept.generation = texture_generation;
+        kept.scale = system.texture_scale[index & 31];
+      }
       if (signs || exponent) [[unlikely]] {
         static std::unordered_set<uint64_t> logged;
         if (logged.insert(shader->hash ^ (uint64_t(words[1]) << 32) ^ signs).second) {
@@ -2487,9 +2606,12 @@ void Passes::State::Draw(uint32_t device,
   }
   // Each bound target's exponent bias, from its surface's color info (+28,
   // bits 20-25).
+  // (Read once: the pipeline's key takes the formats from them too.)
+  uint32_t color_infos[4];
   for (uint32_t i = 0; i < 4; i++) {
     uint32_t surface = render::BoundTargets().color[i];
     uint32_t info = surface ? guest::LoadU32(surface + 28) : 0;
+    color_infos[i] = info;
     int32_t bias = int32_t(info << 6) >> 26;
     uint32_t scale_bits = uint32_t(0x3F800000 + (bias << 23));
     std::memcpy(&system.color_exp_bias[i], &scale_bits, 4);
@@ -2515,7 +2637,7 @@ void Passes::State::Draw(uint32_t device,
     const uint32_t packed = shader ? shader->float_count : 0;
     if (packed) {
       const float* from = source[shader->float_first];
-      if (!same || std::memcmp(copy, from, 16 * packed)) {
+      if (!same || !SameBytes(copy, from, 16 * packed)) {
         std::memcpy(copy, from, 16 * packed);
         same = false;
       }
@@ -2531,41 +2653,42 @@ void Passes::State::Draw(uint32_t device,
   // the vertex shader reads gets its range's arena offset in place of the
   // address (word 0, low 2 bits the type; word 1 bits 2-25 the size in
   // words). An inline draw's stream points into the arena already.
-  uint32_t arena_fetch[kFetchConstantsBytes / 4];
-  std::memcpy(arena_fetch, regs.fetch,
-              kFetchConstantsBytes);
-  if (!call.inline_vertices) {
-    // The streams' vertex fetch constants as bound (95 - stream).
-    for (uint32_t stream = 0; stream < 16; stream++) {
-      arena_fetch[2 * (95 - stream)] = bound.stream_fetch[stream][0];
-      arena_fetch[2 * (95 - stream) + 1] = bound.stream_fetch[stream][1];
-    }
-  }
+  // Only word 0 of the fetch constants the vertex shader reads changes (an
+  // indexed draw's; kept apart, not in a copy of all of them made every
+  // draw): a vertex fetch constant k's words are the stream's as bound for
+  // an indexed draw's streams (k 80-95: 95 - stream), else regs.fetch's.
+  const bool indexed_streams = !call.inline_vertices;
+  auto fetch_words = [&](uint32_t k) -> const uint32_t* {
+    return indexed_streams && k >= 80 ? bound.stream_fetch[95 - k] : &regs.fetch[2 * k];
+  };
+  uint32_t placed_word0[96];  // for the fetch constants in vertex_fetch_constants
   uint32_t index_offset = 0;
   if (!call.inline_vertices) {
-    for (uint32_t k = 0; k < 96; k++) {
-      if (!(vertex->vertex_fetch_constants[k >> 5] & (1u << (k & 31)))) {
-        continue;
-      }
-      uint32_t word0 = arena_fetch[2 * k];
-      uint32_t size = ((arena_fetch[2 * k + 1] >> 2) & 0xFFFFFFu) * 4;
-      // A buffer the arena holds by its object, else placed by address, in
-      // the host's byte order (the fetch constant's endian mode).
-      uint32_t offset = UINT32_MAX;
-      if (k >= 80) {
-        if (uint32_t object = bound.stream_buffer[95 - k]) {
-          offset = s.arena.HeldBuffer(object, word0 & 0x1FFFFFFCu, arena_fetch[2 * k + 1] & 3);
+    for (uint32_t m = 0; m < 3; m++) {
+      for (uint32_t bits = vertex->vertex_fetch_constants[m]; bits; bits &= bits - 1) {
+        const uint32_t k = 32 * m + uint32_t(std::countr_zero(bits));
+        const uint32_t* words = fetch_words(k);
+        uint32_t word0 = words[0];
+        uint32_t word1 = words[1];
+        uint32_t size = ((word1 >> 2) & 0xFFFFFFu) * 4;
+        // A buffer the arena holds by its object, else placed by address, in
+        // the host's byte order (the fetch constant's endian mode).
+        uint32_t offset = UINT32_MAX;
+        if (k >= 80) {
+          if (uint32_t object = bound.stream_buffer[95 - k]) {
+            offset = s.arena.HeldBuffer(object, word0 & 0x1FFFFFFCu, word1 & 3);
+          }
         }
+        if (offset == UINT32_MAX) {
+          offset = s.arena.Place(word0 & 0x1FFFFFFCu, size, word1 & 3);
+        }
+        if (offset == UINT32_MAX) {
+          s.stats.failed++;
+          s.stats.failed_by[7]++;
+          return;
+        }
+        placed_word0[k] = offset | (word0 & 3);
       }
-      if (offset == UINT32_MAX) {
-        offset = s.arena.Place(word0 & 0x1FFFFFFCu, size, arena_fetch[2 * k + 1] & 3);
-      }
-      if (offset == UINT32_MAX) {
-        s.stats.failed++;
-        s.stats.failed_by[7]++;
-        return;
-      }
-      arena_fetch[2 * k] = offset | (word0 & 3);
     }
     // In the host's byte order, as the vertex input fetches by them: held by
     // its object, else placed by address.
@@ -2591,8 +2714,12 @@ void Passes::State::Draw(uint32_t device,
     return;
   }
   for (const TranslatedShader::VertexFetch& f : vertex->vertex_fetches) {
-    int64_t at = int64_t(arena_fetch[2 * f.fetch_constant] & 0x1FFFFFFCu) +
-                 4 * int64_t(f.offset_words);
+    const uint32_t k = f.fetch_constant;
+    const uint32_t word0 =
+        indexed_streams && (vertex->vertex_fetch_constants[k >> 5] & (1u << (k & 31)))
+            ? placed_word0[k]
+            : fetch_words(k)[0];
+    int64_t at = int64_t(word0 & 0x1FFFFFFCu) + 4 * int64_t(f.offset_words);
     if (at < 0) {
       s.stats.failed++;
       s.stats.failed_by[7]++;
@@ -2661,8 +2788,7 @@ void Passes::State::Draw(uint32_t device,
   // Each bound target's color format, from its surface's color info.
   uint32_t target_formats[4];
   for (uint32_t i = 0; i < 4; i++) {
-    uint32_t surface = render::BoundTargets().color[i];
-    target_formats[i] = surface ? guest::LoadU32(surface + 28) >> 16 & 0xF : 0;
+    target_formats[i] = color_infos[i] >> 16 & 0xF;
   }
   // As the plugin normalizes it: nothing without a pixel shader, for a
   // target the pixel shader doesn't write, or in depth-only EDRAM mode.
@@ -2677,9 +2803,36 @@ void Passes::State::Draw(uint32_t device,
     s.stats.failed++;
     return;
   }
-  bool pipeline_made = false;
-  gpu::Pipeline* pipeline_object = s.backend->GetPipeline(key, &pipeline_made);
-  s.stats.pipelines += pipeline_made && pipeline_object;
+  // The backend's pipeline for the key: one of the last few again, else the
+  // backend's lookup (whose hits are the same pipelines: none is destroyed).
+  gpu::Pipeline* pipeline_object = nullptr;
+  const void* pipeline_layout = nullptr;
+  {
+    const uint32_t last = s.recent_pipeline_last;
+    const uint32_t count = uint32_t(s.recent_pipelines.size());
+    for (uint32_t n = 0; n < count; n++) {
+      const uint32_t at = n == 0 ? last : (n <= last ? n - 1 : n);
+      const State::RecentPipeline& r = s.recent_pipelines[at];
+      if (r.pipeline && SamePipelineKey(r.key, key)) {
+        pipeline_object = r.pipeline;
+        pipeline_layout = r.layout;
+        s.recent_pipeline_last = at;
+        break;
+      }
+    }
+    if (!pipeline_object) {
+      bool pipeline_made = false;
+      pipeline_object = s.backend->GetPipeline(key, &pipeline_made);
+      s.stats.pipelines += pipeline_made && pipeline_object;
+      if (pipeline_object) {
+        pipeline_layout = s.backend->ResourceLayout(pipeline_object);
+        const uint32_t at = s.recent_pipeline_next;
+        s.recent_pipeline_next = (at + 1) % count;
+        s.recent_pipeline_last = at;
+        s.recent_pipelines[at] = {key, pipeline_object, pipeline_layout};
+      }
+    }
+  }
   if (s.watch_draws && main_view_draw &&
       (!s.watch_pixel_shader || (pixel && pixel->hash == s.watch_pixel_shader))) {
     s.WatchDraw(vertex, pixel, index_address, primitive_count, key,
@@ -2795,7 +2948,7 @@ void Passes::State::Draw(uint32_t device,
   now.bias[1] = slope;
   std::memcpy(now.blend_constants, blend_constants, sizeof(blend_constants));
   now.pipeline = pipeline_object;
-  now.layout = s.backend->ResourceLayout(pipeline_object);
+  now.layout = pipeline_layout;
   now.sets[0] = vertex_textures;
   now.sets[1] = pixel_textures;
   now.constants = s.constant_block().object;

@@ -102,6 +102,9 @@ struct PipelineObject {
 struct TextureSetObject {
   std::vector<ViewObject*> views;
   std::vector<ID3D11SamplerState*> samplers;
+  ShaderStage stage = ShaderStage::kVertex;
+  bool swizzled_views = false;  // a view among them is a swizzled copy
+  TextureSetObject* next = nullptr;  // another of the frame's sets with the same hash
 };
 
 class Backend final : public gpu::Backend {
@@ -219,7 +222,9 @@ class Backend final : public gpu::Backend {
     ComPtr<ID3D11Query> done;
     bool submitted = false;
     std::vector<std::unique_ptr<TextureSetObject>> sets;
-    std::unordered_map<std::string, TextureSetObject*> set_cache;
+    // By the hash of a set's stage, views and samplers (MakeTextureSet),
+    // sets of the same hash chained by their `next`.
+    std::unordered_map<uint64_t, TextureSetObject*> set_cache;
     std::vector<Readback> readbacks;
   };
 
@@ -295,7 +300,41 @@ class Backend final : public gpu::Backend {
   bool index_32bit_ = false;
   // Each stage's bound textures (as BindResources gave them).
   TextureSetObject* stage_sets_[2] = {};
+  // Each stage's view slots from this one on hold nothing (in bound_.views:
+  // null); below it, what bound_.views says.
   uint32_t stage_view_counts_[2] = {};
+  // What the context has bound, so calls that would bind the same again are
+  // skipped. A pointer that's kStale is unknown (set again by the next call).
+  // D3D11 holds a reference to what's bound, so a bound object's address
+  // can't be freed and reused while bound; where D3D11 unbinds something
+  // itself (a view's image bound as a target or UAV), it's made stale.
+  struct Bound {
+    ID3D11InputLayout* layout;
+    D3D11_PRIMITIVE_TOPOLOGY topology;
+    ID3D11VertexShader* vertex_shader;
+    ID3D11PixelShader* pixel_shader;
+    ID3D11DepthStencilState* depth;
+    ID3D11BlendState* blend;
+    float blend_factor[4];
+    ID3D11RasterizerState* raster;
+    ID3D11Buffer* vertex_info;  // the vertex stage's b4
+    ID3D11Buffer* vertex_buffers[32];
+    UINT strides[32], offsets[32];
+    ID3D11Buffer* index;
+    DXGI_FORMAT index_format;
+    UINT index_offset;
+    // Each stage's (vertex, pixel) b0-b3; first and number with offsets.
+    ID3D11Buffer* constants[2][4];
+    UINT first[2][4], number[2][4];
+    ID3D11ShaderResourceView* views[2][32];
+    ID3D11SamplerState* samplers[2][16];
+  };
+  Bound bound_{};
+  void ForgetBound();
+  void ForgetViews();
+  void SetBlocks(int stage, ID3D11Buffer* const buffers[4], const UINT* first,
+                 const UINT* number);
+  void SetVertexInfo();
   // The draws' pixel constant blocks (put back after the backend's own passes).
   ID3D11Buffer* pixel_constants_[4] = {};
   UINT pixel_first_[4] = {}, pixel_number_[4] = {};

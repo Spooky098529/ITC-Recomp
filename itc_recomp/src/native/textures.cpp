@@ -637,7 +637,15 @@ struct TextureCache::State {
   static uint64_t ResolveKey(uint32_t page, float scale) {
     return uint64_t(std::bit_cast<uint32_t>(scale)) << 32 | page;
   }
-  std::unordered_map<uint64_t, gpu::Sampler*> samplers;
+  // By SamplerFor's key; hashed with one multiply, mixed down (the standard
+  // library's on Windows hashes a byte at a time).
+  struct SamplerKeyHash {
+    size_t operator()(uint64_t key) const noexcept {
+      const uint64_t h = key * 0x9E3779B97F4A7C15ull;
+      return size_t(h ^ (h >> 32));
+    }
+  };
+  std::unordered_map<uint64_t, gpu::Sampler*, SamplerKeyHash> samplers;
   // GetSampler's last answer for each stage sampler's state, with the fetch
   // words and base_level_only_ it came from: a
   // texture set rebuilt (a draw changing shaders, ~40% of them) asks again

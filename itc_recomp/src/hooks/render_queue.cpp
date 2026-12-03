@@ -125,7 +125,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82591540) {
 
 void hooks::NativeRenderQueueReplay(lifted::Regs& ctx) {
   const rq::DirectReplay outer = rq::t_direct_replay;
-  rq::t_direct_replay = {&hooks::DirectReplayCommand, &ctx};
+  rq::t_direct_replay = {&hooks::DirectReplayCommands, &ctx};
   rq::Replay(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32, RenderQueueCall(ctx),
              SingleCommands(ctx));
   rq::t_direct_replay = outer;

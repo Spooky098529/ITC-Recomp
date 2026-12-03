@@ -2,9 +2,12 @@
 
 #include "render/state.h"
 
+#include <xmmintrin.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace native {
 
@@ -51,8 +54,10 @@ uint32_t DrawRegisters::NormalizedColorMask(uint32_t pixel_shader_writes_targets
   return mask;
 }
 
-DrawRegisters::Viewport HostViewport(const render::Viewport& viewport, bool viewport_enable,
-                                     bool half_pixel_offset) {
+namespace {
+
+DrawRegisters::Viewport WorkOutViewport(const render::Viewport& viewport, bool viewport_enable,
+                                        bool half_pixel_offset) {
   constexpr uint32_t kMax = 8192;
   DrawRegisters::Viewport v{};
   // D3D's viewport transform (as the game's SetViewport builds
@@ -110,6 +115,37 @@ DrawRegisters::Viewport HostViewport(const render::Viewport& viewport, bool view
   v.z_min = Saturate(clip_offset_z);
   v.z_max = Saturate(clip_offset_z + clip_scale_z);
   return v;
+}
+
+}  // namespace
+
+DrawRegisters::Viewport HostViewport(const render::Viewport& viewport, bool viewport_enable,
+                                     bool half_pixel_offset) {
+  // The last answer, by its inputs' bits and the float mode it was worked
+  // out in (MXCSR's rounding and flushing): nearly every draw repeats the
+  // one before's viewport. Render thread only.
+  struct Last {
+    bool valid = false;
+    bool viewport_enable = false, half_pixel_offset = false;
+    uint32_t csr = 0;
+    render::Viewport viewport;
+    DrawRegisters::Viewport result{};
+  };
+  static_assert(sizeof(render::Viewport) == 24, "compared as bytes: no padding");
+  static Last last;
+  const uint32_t csr = _mm_getcsr() & 0xE040;  // rounding (13-14), flush (15), DAZ (6)
+  if (last.valid && last.viewport_enable == viewport_enable &&
+      last.half_pixel_offset == half_pixel_offset && last.csr == csr &&
+      !std::memcmp(&last.viewport, &viewport, sizeof(viewport))) {
+    return last.result;
+  }
+  last.result = WorkOutViewport(viewport, viewport_enable, half_pixel_offset);
+  last.valid = true;
+  last.viewport_enable = viewport_enable;
+  last.half_pixel_offset = half_pixel_offset;
+  last.csr = csr;
+  last.viewport = viewport;
+  return last.result;
 }
 
 }  // namespace native

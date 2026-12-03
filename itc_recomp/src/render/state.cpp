@@ -304,24 +304,27 @@ void ApplyTexture(Stage& s, uint32_t texture) {
   if (!texture) {
     return;  // the descriptor stays
   }
-  const schema::DeviceTexture t(texture);
+  // The texture object's fetch words (DeviceTexture's +28 to +48: fetch0,
+  // base_address, fetch2, fetch3, mip_levels, mip_address), translated once.
+  uint32_t t[6];
+  guest::LoadWords(texture + 28, 6, t);
   auto physical = [](uint32_t address) {
     return ((((address >> 20) & 0xFFF) + 512) & 0x1000) + (address & 0x1FFFFFFF);
   };
-  const uint32_t mip = t.mip_address();
+  const uint32_t mip = t[5];
   const uint32_t mip_address = ((((mip >> 20) & 0xFFF) + 512) & 0x1000) + (mip & 0x1FFFFE00);
-  const uint32_t levels = t.mip_levels();
+  const uint32_t levels = t[4];
   uint32_t* w = s.words;
-  w[2] = t.fetch2();
-  w[0] = (w[0] & 0x3FFC00) | (t.fetch0() & ~0x3FFC00u);  // the clamps kept
+  w[2] = t[2];
+  w[0] = (w[0] & 0x3FFC00) | (t[0] & ~0x3FFC00u);  // the clamps kept
   w[5] = (w[5] & 0x1FF) | (mip_address & ~0x1FFu);
   uint32_t max_level = s.max_mip;
   if (((levels >> 2) & 0xF) > max_level) {
     max_level = (levels >> 2) & 0xF;
   }
   uint32_t word4 = (w[4] & 0xFFFFFC03u) | (levels & 0x3FC);
-  w[3] = (w[3] & 0x7FF80000) | (t.fetch3() & ~0x7FF80000u);  // the filters kept
-  w[1] = (w[1] & 0x800) | (physical(t.base_address()) & ~0x800u);
+  w[3] = (w[3] & 0x7FF80000) | (t[3] & ~0x7FF80000u);  // the filters kept
+  w[1] = (w[1] & 0x800) | (physical(t[1]) & ~0x800u);
   word4 = (std::rotl(max_level, 2) & 0x3C) | (word4 & ~0x3Cu);
   uint32_t min_level = s.min_mip;
   if (((levels >> 6) & 0xF) < min_level) {
@@ -349,8 +352,15 @@ void SetTexture(uint32_t stage, uint32_t texture) {
     SetUpStages();
   }
   if (stage < kStages) {
-    ApplyTexture(g_stages[stage], texture);
-    g_fetch_generation++;
+    // The generation moves only when the descriptor does (most sets repeat
+    // it): the renderer copies the descriptors again only then.
+    Stage& s = g_stages[stage];
+    uint32_t before[6];
+    std::memcpy(before, s.words, sizeof(before));
+    ApplyTexture(s, texture);
+    if (std::memcmp(before, s.words, sizeof(before))) {
+      g_fetch_generation++;
+    }
   }
 }
 
@@ -359,8 +369,15 @@ void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {
     SetUpStages();
   }
   if (stage < kStages) {
-    ApplySamplerState(g_stages[stage], state, value);
-    g_fetch_generation++;
+    // As SetTexture: the generation moves only with the descriptor (the
+    // sampler itself is compared by value where it's used).
+    Stage& s = g_stages[stage];
+    uint32_t before[6];
+    std::memcpy(before, s.words, sizeof(before));
+    ApplySamplerState(s, state, value);
+    if (std::memcmp(before, s.words, sizeof(before))) {
+      g_fetch_generation++;
+    }
   }
 }
 
@@ -391,11 +408,12 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
       break;
     case 1: {  // floats: a vec4 a register
       // The run translated once and byte-swapped straight into the block
-      // (the same bits as LoadFloat's), where it's in plain memory.
+      // (the same bits as LoadFloat's), where it's in plain memory: four
+      // words at a time (the compiler left the plain loop scalar).
       const uint32_t n = first < 256 ? std::min(count, 256 - first) : 0;
       if (const uint8_t* p = n ? guest::PlainRange(data, n * 16) : nullptr) [[likely]] {
         uint8_t* to = reinterpret_cast<uint8_t*>(&g_constants.floats[vertex ? 0 : 1][first][0]);
-        for (uint32_t k = 0; k < n * 4; k++) {
+        for (uint32_t k = guest::SwapWords(p, to, n * 4); k < n * 4; k++) {
           uint32_t v;
           std::memcpy(&v, p + 4 * k, 4);
           v = __builtin_bswap32(v);
@@ -479,6 +497,35 @@ void ApplyLiterals(uint32_t header) {
     }
     return 0;
   };
+  // A run of words wholly in one stage's float registers, from plain
+  // memory: translated once and byte-swapped four words at a time (the same
+  // bits as put's, a word at a time).
+  auto put_floats = [](uint32_t offset, uint32_t count, uint32_t from) {
+    if (offset & 3) {
+      return false;
+    }
+    const uint32_t end_offset = offset + 4 * count;
+    float* to;
+    if (offset >= 768 && end_offset <= 768 + 4096) {
+      to = &g_constants.floats[0][0][0] + ((offset - 768) >> 2);
+    } else if (offset >= 4864 && end_offset <= 4864 + 4096) {
+      to = &g_constants.floats[1][0][0] + ((offset - 4864) >> 2);
+    } else {
+      return false;
+    }
+    const uint8_t* p = guest::PlainRange(from, 4 * count);
+    if (!p) {
+      return false;
+    }
+    uint8_t* out = reinterpret_cast<uint8_t*>(to);
+    for (uint32_t i = guest::SwapWords(p, out, count); i < count; i++) {
+      uint32_t v;
+      std::memcpy(&v, p + 4 * i, 4);
+      v = __builtin_bswap32(v);
+      std::memcpy(out + 4 * i, &v, 4);
+    }
+    return true;
+  };
   uint32_t record = p + 24;
   const uint32_t end = guest::LoadU32(p + 16) + record;
   bool masked = false;
@@ -489,8 +536,10 @@ void ApplyLiterals(uint32_t header) {
       masked = true;
       break;
     }
-    for (uint32_t i = 0; i < count; i++) {
-      put(offset + 4 * i, guest::LoadU32(record + 4 * i));
+    if (!put_floats(offset, count, record)) {
+      for (uint32_t i = 0; i < count; i++) {
+        put(offset + 4 * i, guest::LoadU32(record + 4 * i));
+      }
     }
     record += uint32_t(count) << 2;
   }
@@ -511,17 +560,32 @@ void ApplyLiterals(uint32_t header) {
   }
 }
 
+// Each bound shader's program control words (words 0 and 1 of its program
+// control block), read when it's bound (ShaderControls, once a draw, ORs
+// them): 0 without one.
+namespace {
+uint32_t g_vertex_controls[2] = {}, g_pixel_controls[2] = {};
+}  // namespace
+
 void SetVertexShader(uint32_t shader) {
   g_bindings.vertex_shader = shader;
+  g_vertex_controls[0] = g_vertex_controls[1] = 0;
   if (shader) {
     ApplyLiterals(shader + 592);
+    const uint32_t header = shader + 592 + guest::LoadU32(shader + 612);
+    g_vertex_controls[0] = guest::LoadU32(header);
+    g_vertex_controls[1] = guest::LoadU32(header + 4);
   }
 }
 
 void SetPixelShader(uint32_t shader) {
   g_bindings.pixel_shader = shader;
+  g_pixel_controls[0] = g_pixel_controls[1] = 0;
   if (shader) {
     ApplyLiterals(shader + 56);
+    const uint32_t header = shader + 56 + guest::LoadU32(shader + 76);
+    g_pixel_controls[0] = guest::LoadU32(header);
+    g_pixel_controls[1] = guest::LoadU32(header + 4);
   }
 }
 void SetVertexLayout(uint32_t declaration) {
@@ -540,31 +604,29 @@ void SetVertexBuffer(uint32_t stream, uint32_t buffer, uint32_t offset, uint32_t
   if (stream >= 16) {
     return;
   }
-  g_fetch_generation++;
   if (buffer) {
     const schema::DeviceVertexBuffer b(buffer);
     const uint32_t address = b.data() + offset;
     // The GPU's address of the CPU's (as the library's Physical).
-    g_bindings.stream_fetch[stream][0] =
-        ((((address >> 20) & 0xFFF) + 512) & 0x1000) + (address & 0x1FFFFFFF);
-    g_bindings.stream_fetch[stream][1] = b.data_size() - offset;
+    const uint32_t fetch0 = ((((address >> 20) & 0xFFF) + 512) & 0x1000) + (address & 0x1FFFFFFF);
+    const uint32_t fetch1 = b.data_size() - offset;
+    // The generation moves only when the fetch words do.
+    if (g_bindings.stream_fetch[stream][0] != fetch0 ||
+        g_bindings.stream_fetch[stream][1] != fetch1) {
+      g_bindings.stream_fetch[stream][0] = fetch0;
+      g_bindings.stream_fetch[stream][1] = fetch1;
+      g_fetch_generation++;
+    }
     g_bindings.stream_buffer[stream] = buffer;
   }
   g_bindings.strides[stream] = uint8_t(stride >> 2);
 }
 
 void ShaderControls(uint32_t& program_control, uint32_t& context_misc) {
-  program_control = context_misc = 0;
-  if (uint32_t vs = g_bindings.vertex_shader) {
-    const uint32_t header = vs + 592 + guest::LoadU32(vs + 612);
-    program_control = guest::LoadU32(header);
-    context_misc = guest::LoadU32(header + 4);
-  }
-  if (uint32_t ps = g_bindings.pixel_shader) {
-    const uint32_t header = ps + 56 + guest::LoadU32(ps + 76);
-    program_control |= guest::LoadU32(header);
-    context_misc |= guest::LoadU32(header + 4);
-  }
+  // Read when each shader was bound (SetVertexShader, SetPixelShader): a
+  // shader object's program control block doesn't change while it's bound.
+  program_control = g_vertex_controls[0] | g_pixel_controls[0];
+  context_misc = g_vertex_controls[1] | g_pixel_controls[1];
 }
 
 void SetRenderTarget(uint32_t index, uint32_t surface) {

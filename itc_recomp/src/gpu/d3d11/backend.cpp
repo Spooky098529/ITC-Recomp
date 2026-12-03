@@ -294,6 +294,27 @@ void ClearFloats(Format format, const uint32_t bits[4], float out[4]) {
   }
 }
 
+// An address no object has: what Backend::bound_ holds where what's bound
+// isn't known.
+template <typename T>
+T* Stale() {
+  return reinterpret_cast<T*>(~uintptr_t(0));
+}
+
+// The range of [0, n) where `now` differs from `held` (first, end), or
+// first == n where it doesn't.
+template <typename T>
+void ChangedRange(T* const* now, T* const* held, uint32_t n, uint32_t& first, uint32_t& end) {
+  first = 0;
+  while (first < n && now[first] == held[first]) {
+    first++;
+  }
+  end = n;
+  while (end > first && now[end - 1] == held[end - 1]) {
+    end--;
+  }
+}
+
 }  // namespace
 
 size_t Backend::DescHash::operator()(const PipelineDesc& desc) const {
@@ -302,6 +323,40 @@ size_t Backend::DescHash::operator()(const PipelineDesc& desc) const {
 
 Backend::Backend(const Options& options) : options_(options) {
   frames_ = std::vector<Frame>(std::max<uint32_t>(options.frames_in_flight, 1));
+  ForgetBound();
+}
+
+// Nothing bound is known: every piece set again by its next call.
+void Backend::ForgetBound() {
+  bound_.layout = Stale<ID3D11InputLayout>();
+  bound_.topology = D3D11_PRIMITIVE_TOPOLOGY(-1);
+  bound_.vertex_shader = Stale<ID3D11VertexShader>();
+  bound_.pixel_shader = Stale<ID3D11PixelShader>();
+  bound_.depth = Stale<ID3D11DepthStencilState>();
+  bound_.blend = Stale<ID3D11BlendState>();
+  bound_.raster = Stale<ID3D11RasterizerState>();
+  bound_.vertex_info = Stale<ID3D11Buffer>();
+  std::fill(std::begin(bound_.vertex_buffers), std::end(bound_.vertex_buffers),
+            Stale<ID3D11Buffer>());
+  bound_.index = Stale<ID3D11Buffer>();
+  for (int s = 0; s < 2; s++) {
+    std::fill(std::begin(bound_.constants[s]), std::end(bound_.constants[s]),
+              Stale<ID3D11Buffer>());
+    std::fill(std::begin(bound_.views[s]), std::end(bound_.views[s]),
+              Stale<ID3D11ShaderResourceView>());
+    std::fill(std::begin(bound_.samplers[s]), std::end(bound_.samplers[s]),
+              Stale<ID3D11SamplerState>());
+    stage_view_counts_[s] = 32;  // every slot set at the next apply
+  }
+}
+
+// The stages' views unknown (an image bound as a target or UAV is unbound
+// by D3D11 wherever it was a texture).
+void Backend::ForgetViews() {
+  for (int s = 0; s < 2; s++) {
+    std::fill(bound_.views[s], bound_.views[s] + stage_view_counts_[s],
+              Stale<ID3D11ShaderResourceView>());
+  }
 }
 
 Backend::~Backend() {
@@ -1240,27 +1295,40 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
                                     uint32_t view_count, Sampler* const* samplers,
                                     uint32_t sampler_count, bool* found) {
   Frame& frame = frames_[frame_index_];
-  std::string key(sizeof(void*) * (view_count + sampler_count) + 1, '\0');
-  key[0] = char(stage);
-  std::memcpy(key.data() + 1, views, sizeof(void*) * view_count);
-  std::memcpy(key.data() + 1 + sizeof(void*) * view_count, samplers,
-              sizeof(void*) * sampler_count);
-  if (auto it = frame.set_cache.find(key); it != frame.set_cache.end()) {
-    if (found) {
-      *found = true;
+  // Keyed by a hash of the stage, views and samplers (no allocation a
+  // lookup); sets of the same hash compared in full.
+  uint64_t hash = base::Hash64(views, sizeof(void*) * view_count,
+                               uint64_t(stage) << 40 ^ uint64_t(view_count) << 20 ^ sampler_count);
+  hash = base::Hash64(samplers, sizeof(void*) * sampler_count, hash);
+  auto it = frame.set_cache.try_emplace(hash, nullptr).first;
+  for (TextureSetObject* held = it->second; held; held = held->next) {
+    if (held->stage == stage && held->views.size() == view_count &&
+        held->samplers.size() == sampler_count &&
+        (!view_count || !std::memcmp(held->views.data(), views, sizeof(void*) * view_count)) &&
+        (!sampler_count ||
+         !std::memcmp(held->samplers.data(), samplers, sizeof(void*) * sampler_count))) {
+      if (found) {
+        *found = true;
+      }
+      return reinterpret_cast<TextureSet*>(held);
     }
-    return reinterpret_cast<TextureSet*>(it->second);
   }
   auto set = std::make_unique<TextureSetObject>();
+  set->stage = stage;
+  set->views.reserve(view_count);
   for (uint32_t i = 0; i < view_count; i++) {
-    set->views.push_back(reinterpret_cast<ViewObject*>(views[i]));
+    ViewObject* view = reinterpret_cast<ViewObject*>(views[i]);
+    set->views.push_back(view);
+    set->swizzled_views |= view && view->swizzled;
   }
+  set->samplers.reserve(sampler_count);
   for (uint32_t i = 0; i < sampler_count; i++) {
     set->samplers.push_back(reinterpret_cast<ID3D11SamplerState*>(samplers[i]));
   }
   TextureSetObject* result = set.get();
   frame.sets.push_back(std::move(set));
-  frame.set_cache.emplace(std::move(key), result);
+  result->next = it->second;
+  it->second = result;
   return reinterpret_cast<TextureSet*>(result);
 }
 
@@ -1277,30 +1345,87 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
 // would unbind the target for it).
 void Backend::ApplyStageResources(bool vertex_stage) {
   const int s = vertex_stage ? 0 : 1;
-  ID3D11ShaderResourceView* views[32] = {};
-  ID3D11SamplerState* samplers[16] = {};
+  ID3D11ShaderResourceView* views[32];
+  ID3D11SamplerState* const* samplers = nullptr;
   uint32_t count = 0, sampler_count = 0;
   if (TextureSetObject* set = stage_sets_[s]) {
     count = std::min<uint32_t>(uint32_t(set->views.size()), 32);
     for (uint32_t i = 0; i < count; i++) {
       ViewObject* view = set->views[i];
-      if (!view || view->image == color_image_ || view->image == depth_image_) {
-        continue;
-      }
-      views[i] = view->swizzled && view->copy ? view->copy->srv.Get() : view->srv.Get();
+      views[i] = !view || view->image == color_image_ || view->image == depth_image_ ? nullptr
+                 : view->swizzled && view->copy ? view->copy->srv.Get()
+                                                : view->srv.Get();
     }
     sampler_count = std::min<uint32_t>(uint32_t(set->samplers.size()), 16 - std::min(count, 16u));
-    std::copy(set->samplers.begin(), set->samplers.begin() + sampler_count, samplers);
+    samplers = set->samplers.data();
   }
+  // The slots up to the last set's count (none past this set's), set where
+  // they differ from what's bound (a view left out as a target is null
+  // here, so it's unbound, and bound again once it isn't a target).
   const uint32_t clear = std::max(count, stage_view_counts_[s]);
-  if (vertex_stage) {
-    context_->VSSetShaderResources(0, clear, views);
-    if (sampler_count) context_->VSSetSamplers(count, sampler_count, samplers);
-  } else {
-    context_->PSSetShaderResources(0, clear, views);
-    if (sampler_count) context_->PSSetSamplers(count, sampler_count, samplers);
+  std::fill(views + count, views + clear, nullptr);
+  ID3D11ShaderResourceView** held_views = bound_.views[s];
+  uint32_t first, end;
+  ChangedRange(views, held_views, clear, first, end);
+  if (first < end) {
+    if (vertex_stage) {
+      context_->VSSetShaderResources(first, end - first, views + first);
+    } else {
+      context_->PSSetShaderResources(first, end - first, views + first);
+    }
+    std::copy(views + first, views + end, held_views + first);
   }
   stage_view_counts_[s] = count;
+  if (sampler_count) {  // after the views' slots, as the shaders' samplers are numbered
+    ID3D11SamplerState** held = bound_.samplers[s] + count;
+    ChangedRange(samplers, held, sampler_count, first, end);
+    if (first < end) {
+      if (vertex_stage) {
+        context_->VSSetSamplers(count + first, end - first, samplers + first);
+      } else {
+        context_->PSSetSamplers(count + first, end - first, samplers + first);
+      }
+      std::copy(samplers + first, samplers + end, held + first);
+    }
+  }
+}
+
+// A stage's (0 vertex, 1 pixel) constant blocks b0-b3 bound where they
+// differ from what's bound (first and number: with offsets).
+void Backend::SetBlocks(int stage, ID3D11Buffer* const buffers[4], const UINT* first,
+                        const UINT* number) {
+  ID3D11Buffer** held = bound_.constants[stage];
+  bool same = true;
+  for (int i = 0; i < 4; i++) {
+    same &= held[i] == buffers[i] &&
+            (!first || (bound_.first[stage][i] == first[i] && bound_.number[stage][i] == number[i]));
+  }
+  if (same) {
+    return;
+  }
+  if (first) {
+    if (stage == 0) {
+      context1_->VSSetConstantBuffers1(0, 4, buffers, first, number);
+    } else {
+      context1_->PSSetConstantBuffers1(0, 4, buffers, first, number);
+    }
+    std::copy(first, first + 4, bound_.first[stage]);
+    std::copy(number, number + 4, bound_.number[stage]);
+  } else if (stage == 0) {
+    context_->VSSetConstantBuffers(0, 4, buffers);
+  } else {
+    context_->PSSetConstantBuffers(0, 4, buffers);
+  }
+  std::copy(buffers, buffers + 4, held);
+}
+
+// The vertex stage's b4 (base vertex, first instance): nothing else binds it.
+void Backend::SetVertexInfo() {
+  ID3D11Buffer* info = vertex_info_buffer_.Get();
+  if (bound_.vertex_info != info) {
+    context_->VSSetConstantBuffers(4, 1, &info);
+    bound_.vertex_info = info;
+  }
 }
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
@@ -1309,7 +1434,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   // Swizzled views drawn again where their images changed (own passes,
   // before the constants are bound), then the constants and textures.
   for (TextureSet* set : {vertex, pixel}) {
-    if (set) {
+    if (set && reinterpret_cast<TextureSetObject*>(set)->swizzled_views) {
       for (ViewObject* view : reinterpret_cast<TextureSetObject*>(set)->views) {
         if (view && view->swizzled && view->copied != view->image->generation) {
           RefreshSwizzle(*view);
@@ -1326,9 +1451,9 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   const D3D11_MAP map = c.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
   if (!constant_offsets_) {
     if (BindBlocksWithoutOffsets(c, offsets, buffers)) {
-      context_->VSSetConstantBuffers(0, 4, buffers);
+      SetBlocks(0, buffers, nullptr, nullptr);
       if (!p.id_pixel) {
-        context_->PSSetConstantBuffers(0, 4, buffers);
+        SetBlocks(1, buffers, nullptr, nullptr);
         std::copy(buffers, buffers + 4, pixel_constants_);
       }
     }
@@ -1346,9 +1471,9 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
       number[i] &= ~15u;
     }
     context_->Unmap(c.buffer.Get(), 0);
-    context1_->VSSetConstantBuffers1(0, 4, buffers, first, number);
+    SetBlocks(0, buffers, first, number);
     if (!p.id_pixel) {
-      context1_->PSSetConstantBuffers1(0, 4, buffers, first, number);
+      SetBlocks(1, buffers, first, number);
       std::copy(buffers, buffers + 4, pixel_constants_);
       std::copy(first, first + 4, pixel_first_);
       std::copy(number, number + 4, pixel_number_);
@@ -1529,14 +1654,31 @@ bool Backend::FlushDraw() {
   if (!p) {
     return false;
   }
+  // Each piece set only where it differs from what's bound (pipelines often
+  // share shaders and states).
   if (pipeline_dirty_) {
-    context_->IASetInputLayout(p->layout.Get());
-    context_->IASetPrimitiveTopology(p->topology);
-    context_->VSSetShader(p->vertex->vertex.Get(), nullptr, 0);
-    context_->PSSetShader(p->pixel ? p->pixel->pixel.Get() : p->id_pixel.Get(), nullptr, 0);
-    context_->OMSetDepthStencilState(p->depth.Get(), 0);
-    ID3D11Buffer* info = vertex_info_buffer_.Get();
-    context_->VSSetConstantBuffers(4, 1, &info);
+    if (ID3D11InputLayout* layout = p->layout.Get(); bound_.layout != layout) {
+      context_->IASetInputLayout(layout);
+      bound_.layout = layout;
+    }
+    if (bound_.topology != p->topology) {
+      context_->IASetPrimitiveTopology(p->topology);
+      bound_.topology = p->topology;
+    }
+    if (ID3D11VertexShader* vertex = p->vertex->vertex.Get(); bound_.vertex_shader != vertex) {
+      context_->VSSetShader(vertex, nullptr, 0);
+      bound_.vertex_shader = vertex;
+    }
+    if (ID3D11PixelShader* pixel = p->pixel ? p->pixel->pixel.Get() : p->id_pixel.Get();
+        bound_.pixel_shader != pixel) {
+      context_->PSSetShader(pixel, nullptr, 0);
+      bound_.pixel_shader = pixel;
+    }
+    if (ID3D11DepthStencilState* depth = p->depth.Get(); bound_.depth != depth) {
+      context_->OMSetDepthStencilState(depth, 0);
+      bound_.depth = depth;
+    }
+    SetVertexInfo();
     pipeline_dirty_ = false;
   }
   if (blend_dirty_) {
@@ -1545,7 +1687,12 @@ bool Backend::FlushDraw() {
     if (p->constant_alpha) {  // the constant's alpha for color too
       factor[0] = factor[1] = factor[2] = factor[3];
     }
-    context_->OMSetBlendState(p->blend.Get(), factor, 0xFFFFFFFF);
+    if (bound_.blend != p->blend.Get() ||
+        std::memcmp(bound_.blend_factor, factor, sizeof(factor))) {
+      context_->OMSetBlendState(p->blend.Get(), factor, 0xFFFFFFFF);
+      bound_.blend = p->blend.Get();
+      std::copy(factor, factor + 4, bound_.blend_factor);
+    }
     blend_dirty_ = false;
   }
   if (raster_dirty_) {
@@ -1574,24 +1721,42 @@ bool Backend::FlushDraw() {
       raster.ScissorEnable = TRUE;
       device_->CreateRasterizerState(&raster, &state);
     }
-    context_->RSSetState(state.Get());
+    if (bound_.raster != state.Get()) {
+      context_->RSSetState(state.Get());
+      bound_.raster = state.Get();
+    }
     raster_dirty_ = false;
   }
   if (vertex_buffers_dirty_ && vertex_buffer_ && vertex_buffer_->buffer) {
     ID3D11Buffer* buffers[32];
     UINT strides[32], offsets[32];
+    bool same = true;
     for (uint32_t i = 0; i < vertex_buffer_count_; i++) {
       buffers[i] = vertex_buffer_->buffer.Get();
       strides[i] = p->strides[i];
       offsets[i] = UINT(vertex_offsets_[i]);
+      same &= bound_.vertex_buffers[i] == buffers[i] && bound_.strides[i] == strides[i] &&
+              bound_.offsets[i] == offsets[i];
     }
-    context_->IASetVertexBuffers(0, vertex_buffer_count_, buffers, strides, offsets);
+    // (Slots past the count are left as they are either way.)
+    if (!same) {
+      context_->IASetVertexBuffers(0, vertex_buffer_count_, buffers, strides, offsets);
+      std::copy(buffers, buffers + vertex_buffer_count_, bound_.vertex_buffers);
+      std::copy(strides, strides + vertex_buffer_count_, bound_.strides);
+      std::copy(offsets, offsets + vertex_buffer_count_, bound_.offsets);
+    }
     vertex_buffers_dirty_ = false;
   }
   if (index_dirty_ && index_buffer_ && index_buffer_->buffer) {
-    context_->IASetIndexBuffer(index_buffer_->buffer.Get(),
-                               index_32bit_ ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT,
-                               UINT(index_offset_));
+    ID3D11Buffer* buffer = index_buffer_->buffer.Get();
+    const DXGI_FORMAT format = index_32bit_ ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
+    const UINT offset = UINT(index_offset_);
+    if (bound_.index != buffer || bound_.index_format != format || bound_.index_offset != offset) {
+      context_->IASetIndexBuffer(buffer, format, offset);
+      bound_.index = buffer;
+      bound_.index_format = format;
+      bound_.index_offset = offset;
+    }
     index_dirty_ = false;
   }
   return true;
@@ -1641,7 +1806,13 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
     *out++ = first_vertex + i + 1;
   }
   context_->Unmap(fan_indices_.Get(), 0);
-  context_->IASetIndexBuffer(fan_indices_.Get(), DXGI_FORMAT_R32_UINT, 0);
+  if (bound_.index != fan_indices_.Get() || bound_.index_format != DXGI_FORMAT_R32_UINT ||
+      bound_.index_offset != 0) {
+    context_->IASetIndexBuffer(fan_indices_.Get(), DXGI_FORMAT_R32_UINT, 0);
+    bound_.index = fan_indices_.Get();
+    bound_.index_format = DXGI_FORMAT_R32_UINT;
+    bound_.index_offset = 0;
+  }
   context_->DrawIndexedInstanced(count, instances, fan_index_at_ / 4, 0, first_instance);
   fan_index_at_ += bytes;
   index_dirty_ = true;  // the renderer's index buffer again at the next indexed draw
@@ -1944,6 +2115,12 @@ void Backend::BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, Own
   ID3D11ShaderResourceView* none[3] = {};
   context_->PSSetShaderResources(0, 3, none);
   context_->OMSetRenderTargets(1, &target, nullptr);
+  // The target's image is unbound wherever it was a texture, and the pass
+  // sets the pixel stage's first views and samplers itself: none of the
+  // stages' views known, nor those samplers.
+  stage_view_counts_[1] = std::max<uint32_t>(stage_view_counts_[1], 3);
+  ForgetViews();
+  std::fill(bound_.samplers[1], bound_.samplers[1] + 3, Stale<ID3D11SamplerState>());
   const D3D11_VIEWPORT viewport{float(area.x), float(area.y), float(area.width),
                                 float(area.height), 0.0f, 1.0f};
   const D3D11_RECT scissor{area.x, area.y, LONG(area.x + int32_t(area.width)),
@@ -1957,13 +2134,20 @@ void Backend::BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, Own
   context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
   context_->VSSetShader(fullscreen_vertex_.Get(), nullptr, 0);
   context_->PSSetShader(pass.pixel.Get(), nullptr, 0);
+  bound_.raster = own_rasterizer_.Get();
+  bound_.blend = no_blend_.Get();
+  std::fill(std::begin(bound_.blend_factor), std::end(bound_.blend_factor), 1.0f);  // null's
+  bound_.depth = no_depth_.Get();
+  bound_.layout = nullptr;
+  bound_.topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+  bound_.vertex_shader = fullscreen_vertex_.Get();
+  bound_.pixel_shader = pass.pixel.Get();
   if (vertex_info_[0] != 0 || vertex_info_[1] != 0) {
     vertex_info_[0] = vertex_info_[1] = 0;
     const int32_t info[4] = {};
     context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
   }
-  ID3D11Buffer* info = vertex_info_buffer_.Get();
-  context_->VSSetConstantBuffers(4, 1, &info);
+  SetVertexInfo();
   if (pass.constants) {
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (SUCCEEDED(context_->Map(pass.constants.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
@@ -1972,6 +2156,8 @@ void Backend::BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, Own
     }
     ID3D11Buffer* buffer = pass.constants.Get();
     context_->PSSetConstantBuffers(0, 1, &buffer);
+    bound_.constants[1][0] = buffer;
+    bound_.first[1][0] = bound_.number[1][0] = UINT(-1);  // the whole buffer's
   }
 }
 
@@ -1986,15 +2172,11 @@ void Backend::EndOwnPass() {
   }
   context_->RSSetViewports(1, &viewport_);
   context_->RSSetScissorRects(1, &scissor_);
+  // (FlushDraw sets again what differs from the pass's.)
   pipeline_dirty_ = raster_dirty_ = blend_dirty_ = true;
-  stage_view_counts_[1] = std::max<uint32_t>(stage_view_counts_[1], 3);
-  ApplyStageResources(false);
+  ApplyStageResources(false);  // its views stale since BeginOwnPass: all set
   if (pixel_constants_[0]) {  // the pass's block 0 replaced the draw's
-    if (constant_offsets_) {
-      context1_->PSSetConstantBuffers1(0, 4, pixel_constants_, pixel_first_, pixel_number_);
-    } else {
-      context_->PSSetConstantBuffers(0, 4, pixel_constants_);
-    }
+    SetBlocks(1, pixel_constants_, constant_offsets_ ? pixel_first_ : nullptr, pixel_number_);
   }
 }
 
@@ -2108,6 +2290,7 @@ bool Backend::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256])
   ID3D11Buffer* constants = gamma_constants_.Get();
   context_->CSSetShader(gamma_.Get(), nullptr, 0);
   context_->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
+  ForgetViews();  // the image unbound wherever it was a texture
   context_->CSSetShaderResources(0, 2, views);
   context_->CSSetConstantBuffers(0, 1, &constants);
   context_->Dispatch((size.width + 7) / 8, (size.height + 7) / 8, 1);
@@ -2160,7 +2343,11 @@ void Backend::SetDrawId(uint32_t id) {
     context_->Unmap(id_constants_.Get(), 0);
   }
   ID3D11Buffer* buffer = id_constants_.Get();
-  context_->PSSetConstantBuffers(0, 1, &buffer);
+  if (bound_.constants[1][0] != buffer) {  // (a bound buffer's new bytes need no binding)
+    context_->PSSetConstantBuffers(0, 1, &buffer);
+    bound_.constants[1][0] = buffer;
+    bound_.first[1][0] = bound_.number[1][0] = UINT(-1);  // the whole buffer's
+  }
 }
 
 }  // namespace gpu::d3d11

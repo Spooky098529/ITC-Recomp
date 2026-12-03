@@ -61,6 +61,15 @@ uint32_t QueueSlot(uint32_t queue, uint32_t slot, uint32_t function,
 
 }  // namespace
 
+CommandWords ReadCommandSlow(uint32_t at) {
+  const ChunkCommand c(at);
+  CommandWords w;
+  w.id = c.id();
+  w.arg0 = c.arg0();
+  w.arg1 = c.arg1();
+  return w;
+}
+
 void Flip(uint32_t queue) {
   ITC_NATIVE_RUNNING("sub_8258E5E0 RenderQueue::Flip");
   const RenderQueueState state = State(queue);
@@ -287,8 +296,7 @@ constexpr uint32_t kMassGetter = 0x820B6708;      // RigidBody::Mass: the float 
 constexpr uint32_t kSequenceGetter = 0x8258E5C0;  // QueueEntry::Sequence: at +8
 
 constexpr uint32_t kSingleCommands = G::single_commands_address();
-constexpr uint32_t kCommands = G::commands_address();
-constexpr uint32_t kEndCommand = 36;
+static_assert(G::commands_address() == kCommandTable);
 
 constexpr uint32_t kEntries = G::replay_entries_address();  // room for 5,000 before the next
 
@@ -308,52 +316,30 @@ uint32_t Element(uint32_t array, int32_t index) {
   return guest::LoadU32((uint32_t(index) << 2) + array);
 }
 
-// The commands from `command` through the table 0x8265EDE0, until id 36.
+// The commands from `command` through the table 0x8265EDE0, until id 36:
+// runs of them through the direct path where it takes them (it reads them
+// as below), the others through `call`.
 void RunCommands(uint32_t command, uint32_t frame, uint32_t return_address,
                  const GuestCall& call) {
-  // A command's id and arguments, its first 12 bytes: translated once where
-  // the command is in plain memory (the command buffer is), else word by
-  // word. The handlers' table likewise (the image).
-  auto words = [](uint32_t at, uint32_t& id, uint32_t& arg0, uint32_t& arg1) {
-    if (const uint8_t* p = guest::PlainRange(at, 12)) [[likely]] {
-      uint32_t w[3];
-      std::memcpy(w, p, 12);
-      id = __builtin_bswap32(w[0]);
-      arg0 = __builtin_bswap32(w[1]);
-      arg1 = __builtin_bswap32(w[2]);
-    } else {
-      const ChunkCommand c(at);
-      id = c.id();
-      arg0 = c.arg0();
-      arg1 = c.arg1();
-    }
-  };
-  const uint8_t* handlers = guest::PlainRange(kCommands, (kEndCommand + 2) * 4);
-  auto handler_of = [handlers](uint32_t id) {
-    if (handlers && id < kEndCommand + 2) [[likely]] {
-      uint32_t v;
-      std::memcpy(&v, handlers + id * 4, 4);
-      return __builtin_bswap32(v);
-    }
-    return guest::LoadU32((id << 2) + kCommands);
-  };
-  uint32_t id, r4, r5;
-  words(command, id, r4, r5);
+  const CommandHandlers handler_of;
+  CommandWords c = ReadCommand(command);
   const DirectReplay direct = t_direct_replay;
   // The scalar float mode is set after each command (a direct one leaves it
   // as its step set it; the replay's call, hooks::RenderQueueCall, puts it
   // back), so only the first command here sets it (reads MXCSR).
   bool scalar = false;
-  while (int32_t(id) != int32_t(kEndCommand)) {
-    const uint32_t handler = handler_of(id);
-    uint64_t r3;
-    if (!direct.command || !direct.command(direct.context, id, handler, frame, return_address,
-                                           command + 16, r4, r5, scalar, &r3)) {
-      r3 = call(handler, frame, return_address, 3, command + 16, r4, r5).r3;
+  while (int32_t(c.id) != int32_t(kEndCommand)) {
+    if (direct.commands &&
+        direct.commands(direct.context, &command, frame, return_address, scalar)) {
+      scalar = true;
+      c = ReadCommand(command);
+      continue;
     }
+    const uint32_t handler = handler_of(c.id);
+    const uint64_t r3 = call(handler, frame, return_address, 3, command + 16, c.arg0, c.arg1).r3;
     scalar = true;
     command += uint32_t(r3 + 1) << 4;
-    words(command, id, r4, r5);
+    c = ReadCommand(command);
   }
 }
 

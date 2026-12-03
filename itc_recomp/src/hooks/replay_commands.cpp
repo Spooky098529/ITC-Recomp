@@ -16,6 +16,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "graphics/inline_draws.h"
+#include "graphics/render_queue.h"
 #include "graphics/resolve.h"
 #include "graphics/video_output.h"
 #include "hooks/guest_call.h"
@@ -238,9 +239,19 @@ uint32_t SetVertexShaders(const lifted::Regs& replay, uint32_t items, uint32_t c
 
 }  // namespace
 
-bool hooks::DirectReplayCommand(void* context, uint32_t id, uint32_t function, uint32_t sp,
-                                uint32_t return_address, uint64_t r3_in, uint64_t r4,
-                                uint64_t r5, bool scalar, uint64_t* result) {
+namespace {
+
+// The direct bodies' `call`: they make none. At namespace scope, so taking
+// it isn't a guarded static's check (a TLS read under Windows) per command.
+const rc::GuestCall kNoCalls;
+
+// Whether the direct path takes command `id`, whose handler in the table
+// is `function`: its handler is the original's in the table (kDirectHandlers),
+// --native_replay_commands is on (else the originals, through the call),
+// command 8 only with --native_device_shaders (else its call runs the
+// recompiled SetVertexShader with refcount.cpp's skip), command 7 only
+// without --log_frame_times (its entry's variant then, in blend_state.cpp).
+bool TakesDirect(uint32_t id, uint32_t function) {
   if (id >= std::size(kDirectHandlers) || kDirectHandlers[id] != function || function == 0) {
     return false;
   }
@@ -248,21 +259,25 @@ bool hooks::DirectReplayCommand(void* context, uint32_t id, uint32_t function, u
     return false;
   }
   if (id == 8 && !ITC_FLAG(native_device_shaders)) {
-    return false;  // its call runs the recompiled SetVertexShader with refcount.cpp's skip
+    return false;
   }
-  lifted::Regs& ctx = *static_cast<lifted::Regs*>(context);
-  double f1 = ctx.f1.f64;
-  const uint32_t payload = uint32_t(r3_in), arg1 = uint32_t(r4), arg2 = uint32_t(r5);
-  static const rc::GuestCall kNoCalls;  // these bodies make none
+  if (id == 7 && ITC_FLAG(log_frame_times)) {
+    return false;
+  }
+  return true;
+}
+
+// One command the direct path takes, run as its entry runs it: its r3.
+// `ctx` the replay's registers (command 8's guest calls are made from a
+// copy of them), `f1` carried from command to command.
+inline uint64_t RunDirect(const lifted::Regs& ctx, uint32_t id, uint32_t payload,
+                          uint32_t arg1, uint32_t arg2, uint32_t sp, bool scalar, double& f1) {
   uint64_t r3 = 0;
   if (id == 7) {
     // Command 7, Command::SetShaderConstants: its entry's steps
     // (blend_state.cpp) without the frame times' variant: the hooks, then
     // interpolation's replay around the upload; r3 the payload unless the
     // upload runs.
-    if (ITC_FLAG(log_frame_times)) {
-      return false;
-    }
     debug::ReplayStats_OnCommand(7, payload, arg1, arg2);
     native::Renderer_OnCommand(7, payload, arg1, arg2);
     r3 = payload;
@@ -272,43 +287,85 @@ bool hooks::DirectReplayCommand(void* context, uint32_t id, uint32_t function, u
       }
       r3 = rc::SetShaderConstants(payload, arg1, arg2, sp, kNoCalls);
     });
-  } else {
-    // REPLAY_COUNTED_HANDLER's steps, in its order.
-    debug::ReplayStats_OnCommand(id, payload, arg1, arg2);
-    native::Renderer_OnCommand(id, payload, arg1, arg2);
-    const uint32_t outer_command = native::g_current_command;
-    native::g_current_command = id;
-    native::g_command_serial++;
-    if (!scalar) {
-      lifted::ScalarFloatMode();
-    }
-    switch (id) {
-      case 1: r3 = rc::SetRenderStates(payload, arg1, sp, kNoCalls); break;
-      case 2: r3 = rc::SetSamplerStates(payload, arg1, sp, kNoCalls); break;
-      case 3: r3 = rc::SetBlendControls(payload, arg1); break;
-      case 4: r3 = rc::SetTextures(payload, arg1, sp, kNoCalls); break;
-      case 8: r3 = SetVertexShaders(ctx, payload, arg1, arg2, sp, f1); break;
-      case 9: r3 = rc::SetPixelShaders(payload, arg1, sp, kNoCalls); break;
-      case 10: r3 = rc::SetVertexDeclarations(payload, arg1, sp, kNoCalls); break;
-      case 11: r3 = rc::SetStreamSources(payload, arg1, sp, kNoCalls); break;
-      case 12: r3 = rc::SetIndices(payload, arg1, sp, kNoCalls); break;
-      case 18: r3 = rc::DrawIndexedVertices(payload, arg1, sp, kNoCalls); break;
-    }
-    native::g_current_command = outer_command;
+    return r3;
   }
-  // The registers the call would leave in the replay's (hooks::RenderQueueCall):
-  // r3 the answer, r4 and r5 as given, lr and ctr, f1 (as it was but for
-  // command 8's guest calls); r1 put back. The scalar float mode it puts back
-  // after a call is already set (none of the direct bodies turns flushing
-  // on: only Matrix_Multiply's entry does, on the main thread; command 8 puts
-  // it back after its guest calls), so MXCSR isn't read again.
+  // REPLAY_COUNTED_HANDLER's steps, in its order.
+  debug::ReplayStats_OnCommand(id, payload, arg1, arg2);
+  native::Renderer_OnCommand(id, payload, arg1, arg2);
+  const uint32_t outer_command = native::g_current_command;
+  native::g_current_command = id;
+  native::g_command_serial++;
+  if (!scalar) {
+    lifted::ScalarFloatMode();
+  }
+  switch (id) {
+    case 1: r3 = rc::SetRenderStates(payload, arg1, sp, kNoCalls); break;
+    case 2: r3 = rc::SetSamplerStates(payload, arg1, sp, kNoCalls); break;
+    case 3: r3 = rc::SetBlendControls(payload, arg1); break;
+    case 4: r3 = rc::SetTextures(payload, arg1, sp, kNoCalls); break;
+    case 8: r3 = SetVertexShaders(ctx, payload, arg1, arg2, sp, f1); break;
+    case 9: r3 = rc::SetPixelShaders(payload, arg1, sp, kNoCalls); break;
+    case 10: r3 = rc::SetVertexDeclarations(payload, arg1, sp, kNoCalls); break;
+    case 11: r3 = rc::SetStreamSources(payload, arg1, sp, kNoCalls); break;
+    case 12: r3 = rc::SetIndices(payload, arg1, sp, kNoCalls); break;
+    case 18: r3 = rc::DrawIndexedVertices(payload, arg1, sp, kNoCalls); break;
+  }
+  native::g_current_command = outer_command;
+  return r3;
+}
+
+}  // namespace
+
+bool hooks::DirectReplayCommands(void* context, uint32_t* command, uint32_t sp,
+                                 uint32_t return_address, bool scalar) {
+  namespace rq = graphics::render_queue;
+  const rq::CommandHandlers handler_of;
+  uint32_t at = *command;
+  rq::CommandWords c = rq::ReadCommand(at);
+  uint32_t function = handler_of(c.id);
+  if (!TakesDirect(c.id, function)) {
+    return false;
+  }
+  lifted::Regs& ctx = *static_cast<lifted::Regs*>(context);
+  double f1 = ctx.f1.f64;
+  uint64_t r3, r4, r5;
+  uint32_t last_function;
+  // The commands one after another, as RunCommands would call them (r3 the
+  // payload, r4 and r5 the command's words), each advancing by its r3.
+  // The registers a call would leave are written once, after the last: none
+  // of the bodies reads them (command 8's guest calls are made from a copy
+  // whose r1, r3 to r5, f1, lr and ctr it sets itself; the others make
+  // none).
+  for (;;) {
+    r4 = c.arg0;
+    r5 = c.arg1;
+    last_function = function;
+    r3 = RunDirect(ctx, c.id, at + 16, c.arg0, c.arg1, sp, scalar, f1);
+    scalar = true;
+    at += uint32_t(r3 + 1) << 4;
+    c = rq::ReadCommand(at);
+    if (int32_t(c.id) == int32_t(rq::kEndCommand)) {
+      break;
+    }
+    function = handler_of(c.id);
+    if (!TakesDirect(c.id, function)) {
+      break;
+    }
+  }
+  // The registers the last call would leave in the replay's
+  // (hooks::RenderQueueCall): r3 the answer, r4 and r5 as given, lr and
+  // ctr, f1 (as it was but for command 8's guest calls); r1 put back. The
+  // scalar float mode it puts back after a call is already set (none of the
+  // direct bodies turns flushing on: only Matrix_Multiply's entry does, on
+  // the main thread; command 8 puts it back after its guest calls), so
+  // MXCSR isn't read again.
   ctx.r3.u64 = r3;
   ctx.r4.u64 = r4;
   ctx.r5.u64 = r5;
   ctx.lr = return_address;
-  ctx.ctr.u64 = function;
+  ctx.ctr.u64 = last_function;
   ctx.f1.f64 = f1;
-  *result = r3;
+  *command = at;
   return true;
 }
 

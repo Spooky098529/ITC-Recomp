@@ -42,6 +42,17 @@ constexpr uint32_t kAlignment = 256;
 // left, the work memory's moved morphs).
 constexpr uint64_t kUnusedFrames = 900;
 
+// The hash of a range's or an object's key for the maps the draws look up:
+// one multiply, mixed down (the maps index by the low bits). The standard
+// library's on Windows hashes a byte at a time (FNV-1a, eight dependent
+// multiplies for a 64-bit key).
+struct KeyHash {
+  size_t operator()(uint64_t key) const noexcept {
+    const uint64_t h = key * 0x9E3779B97F4A7C15ull;
+    return size_t(h ^ (h >> 32));
+  }
+};
+
 uint32_t AlignUp(uint32_t value) {
   return (value + kAlignment - 1) & ~(kAlignment - 1);
 }
@@ -153,7 +164,7 @@ struct VertexArena::State {
     uint64_t last_used = 0;
     bool written = false;
   };
-  std::unordered_map<uint64_t, Range> ranges;
+  std::unordered_map<uint64_t, Range, KeyHash> ranges;
   std::multimap<uint32_t, uint64_t> by_start;
   uint32_t longest = 0;
   // Free space in the ranges' part: offset -> size, merged.
@@ -167,15 +178,18 @@ struct VertexArena::State {
   struct Held {
     uint32_t offset, address, size, endian, block;
   };
-  std::unordered_map<uint32_t, Held> held;
+  std::unordered_map<uint32_t, Held, KeyHash> held;
   // HeldBuffer's answers by object, direct-mapped (the draws look up each
   // stream's and index buffer's object, a few thousand a frame, mostly the
   // same few hundred), good while held_generation hasn't moved (any change
   // to `held`).
+  // The answer's fields kept in the entry (not a pointer to the map's node:
+  // one memory access fewer a lookup).
   struct HeldCached {
     uint32_t object = 0;
+    bool holds = false;  // false: the object holds nothing
     uint64_t generation = UINT64_MAX;
-    const Held* held = nullptr;  // null: the object holds nothing
+    uint32_t offset = 0, address = 0, size = 0, endian = 0;
   };
   static constexpr uint32_t kHeldCacheBits = 10;
   mutable HeldCached held_cache[1u << kHeldCacheBits];
@@ -470,16 +484,24 @@ uint32_t VertexArena::HeldBuffer(uint32_t object, uint32_t address, uint32_t end
       s.held_cache[(object * 0x9E3779B1u) >> (32 - State::kHeldCacheBits)];
   if (c.object != object || c.generation != s.held_generation) {
     auto it = s.held.find(object);
-    c = {object, s.held_generation, it == s.held.end() ? nullptr : &it->second};
+    c.object = object;
+    c.generation = s.held_generation;
+    c.holds = it != s.held.end();
+    if (c.holds) {
+      const State::Held& h = it->second;
+      c.offset = h.offset;
+      c.address = h.address;
+      c.size = h.size;
+      c.endian = h.endian;
+    }
   }
-  if (!c.held) {
+  if (!c.holds) {
     return UINT32_MAX;
   }
-  const State::Held& h = *c.held;
-  if (address < h.address || address - h.address >= h.size || endian != h.endian) {
+  if (address < c.address || address - c.address >= c.size || endian != c.endian) {
     return UINT32_MAX;
   }
-  return h.offset + (address - h.address);
+  return c.offset + (address - c.address);
 }
 
 uint32_t VertexArena::State::Allocate(uint32_t bytes) {
