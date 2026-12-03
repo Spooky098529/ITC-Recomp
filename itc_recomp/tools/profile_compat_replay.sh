@@ -13,14 +13,17 @@
 # executable is copied over the build's first (keep a copy of the build's if
 # it matters). Alternate the builds compared, two runs each: runs drift by a
 # few percent over a session. Run from the repo root; needs perf and the test
-# Wine prefix, as profile_compat.sh.
+# Wine prefix, as profile_compat.sh. ITC_REPLAY_FLAGS adds flags to the
+# game's command line (as tick_replay.sh's extra flags).
 set -u
 B=itc_recomp/out/build/win-amd64-cross-release-compat
 V=${1:-$B}; O=${2:-$(mktemp -d)}; mkdir -p "$O"; echo "profile files: $O"
 if [ "$(realpath "$V")" != "$(realpath "$B")" ]; then
   cp "$V/itc-compat.exe" "$B/itc-compat.exe"
 fi
-(ITC_WINE=compat timeout 600 itc_recomp/tools/tick_replay.sh > "$O/replay.txt" 2>&1 &)
+(ITC_WINE=compat timeout 600 itc_recomp/tools/tick_replay.sh \
+  itc_recomp/pad_recordings/race_test.ticks itc_recomp/pad_recordings/race_test.digest \
+  ${ITC_REPLAY_FLAGS:-} > "$O/replay.txt" 2>&1 &)
 for _ in $(seq 1 60); do pgrep -f "itc-compat.exe" >/dev/null && break; sleep 1; done
 sleep 20
 P=$(for p in $(pgrep -f "itc-compat.exe"); do echo "$(ls /proc/$p/task 2>/dev/null | wc -l) $p"; done | sort -rn | head -1 | awk '{print $2}')
