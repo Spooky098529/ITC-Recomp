@@ -1136,6 +1136,32 @@ To be fixed (or accepted) in milestone 7.
     uncapped and judged it fixed.
     `--blend_glow=false` and `--glow_history_every_frame=false` turn the
     two parts off.
+- **The glow's smear at high frame rates (fixed 2026-12-04, on
+  `d3d11-driver-calls`)**: uncapped (~900-1,300 fps, 30-44 frames a tick),
+  glowing objects left a glow of their own color where they had been,
+  fading only as the frame rate dropped (seen by the user under Wine, D3D11
+  and the tick replay; not at the 144 cap). The cause was the history's
+  format, not the weights (`--log_glow_recorder`: tick weight 0.60-0.65,
+  per frame 0.981-0.991, as intended). The history (format 26,
+  `k_16_16_16_16`, resolved with exponent bias -3) was an RGBA16 unorm
+  image: each frame's cross-fade is computed in the RGBA16F target, then
+  its resolve rounds it to a multiple of 1/65535, and where the light had
+  gone a frame's step, `history x (1 - w)`, under half of that was lost.
+  The history froze below `0.5 / 65535 / (1 - w)`: 1 step at 30 fps (the
+  game's own), ~6 at 144 fps, ~38 uncapped. Read from dumps at race tick
+  600 (the history, `resolve_11_*`; D3D11's Windows 7 path): two thirds of
+  its pixels sat on that floor (median 24 steps uncapped, 4 at 144, 1 at
+  30), the shown frame 9% brighter uncapped than at 30 fps.
+  **The fix**: resolve destinations of `k_16_16_16_16` are kept as RGBA16F
+  images (`TextureCache::GetResolveDestination`), which hold ~11 bits at
+  any size, and the resolve clamps to 0-1 as the normalized format did
+  (`ResolveDraw::clamp_unit`, `resolve.frag`, both backends; the
+  hand-over's reader clamp now follows the guest format, `normalized`).
+  After: 6-8% of the history's pixels are lit, its mean 0.000037-0.000040
+  uncapped, at 144 and at 30 fps alike (D3D11 under Wine, and Vulkan on
+  Linux uncapped); the shown frame within 0.4% of the 30 fps one at every
+  rate (the 30 fps one-step floor gone too). No error lines, every tick
+  kept.
 - **Motion blur reads the 30 Hz tick.** The game's velocity-based motion
   blur (pixel shader `7EB16456AAD56CBA`) gets its velocities from the
   tick, so at interpolated frame rates each frame smears a whole tick of

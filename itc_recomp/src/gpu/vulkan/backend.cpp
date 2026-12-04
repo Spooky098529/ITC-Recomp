@@ -1738,7 +1738,7 @@ bool Backend::CreatePassResources() {
     layout_info.pPushConstantRanges = &push;
     return vk::vkCreatePipelineLayout(device_, &layout_info, nullptr, &layout) == VK_SUCCESS;
   };
-  if (!layouts(1, 20, resolve_set_layout_, resolve_layout_) ||
+  if (!layouts(1, 24, resolve_set_layout_, resolve_layout_) ||
       !layouts(3, 16, movie_set_layout_, movie_layout_) ||
       !module(k_resolve_vert, sizeof(k_resolve_vert), resolve_vertex_) ||
       !module(k_resolve_frag, sizeof(k_resolve_frag), resolve_pixel_) ||
@@ -1887,8 +1887,9 @@ bool Backend::DrawResolve(const ResolveDraw& draw) {
     int32_t samples;
     float scale;
     int32_t swap_red_blue;
+    int32_t clamp_unit;
   } constants{{draw.offset[0], draw.offset[1]}, draw.samples, draw.scale,
-              draw.swap_red_blue ? 1 : 0};
+              draw.swap_red_blue ? 1 : 0, draw.clamp_unit ? 1 : 0};
   vk::vkCmdPushConstants(commands, resolve_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                          sizeof(constants), &constants);
   vk::vkCmdDraw(commands, 3, 1, 0, 0);

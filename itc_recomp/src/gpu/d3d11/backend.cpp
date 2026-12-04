@@ -634,8 +634,8 @@ bool Backend::CreateOwnResources() {
                                                          &fullscreen_vertex_))) {
     return false;
   }
-  if (!MakeOwnPass(resolve_, k_hlsl_resolve_frag, 20) ||
-      !MakeOwnPass(resolve_ms_, k_hlsl_resolve_ms_frag, 20) ||
+  if (!MakeOwnPass(resolve_, k_hlsl_resolve_frag, 24) ||
+      !MakeOwnPass(resolve_ms_, k_hlsl_resolve_ms_frag, 24) ||
       !MakeOwnPass(movie_, k_hlsl_movie_frag, 16) || !MakeOwnPass(blit_, k_hlsl_blit_frag, 32) ||
       !MakeOwnPass(swizzle_, k_hlsl_swizzle_frag, 24) ||
       (!context1_ && !MakeOwnPass(clear_, kClearHlsl, 16))) {
@@ -2291,8 +2291,9 @@ bool Backend::DrawResolve(const ResolveDraw& draw) {
     int32_t samples;
     float scale;
     int32_t swap_red_blue;
+    int32_t clamp_unit;
   } constants{{draw.offset[0], draw.offset[1]}, draw.samples, draw.scale,
-              draw.swap_red_blue ? 1 : 0};
+              draw.swap_red_blue ? 1 : 0, draw.clamp_unit ? 1 : 0};
   BeginOwnPass(dest.rtv.Get(), draw.area, multisample ? resolve_ms_ : resolve_, &constants);
   ID3D11ShaderResourceView* view = source.srv_2d.Get();
   ID3D11SamplerState* sampler = point_sampler_.Get();

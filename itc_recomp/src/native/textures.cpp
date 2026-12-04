@@ -614,6 +614,7 @@ struct TextureCache::State {
     // (format.format is the image's), and what readers apply.
     bool handed = false;
     gpu::Format native_format = gpu::Format::kUndefined;
+    bool normalized = false;  // the guest's format is 0-1 (ResolveDestination)
     bool swap_red_blue = false;
     float reader_scale = 0.0f;
     bool copied = false;  // a resolve copied into it (never handed images then)
@@ -1725,6 +1726,28 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
                t.format.conversion != Conversion::kNone) {
       return false;
     }
+    // 16-bit normalized destinations kept as 16-bit floats: the glow's
+    // history is blended into its own resolve every frame, and at high
+    // frame rates (a small weight a frame, raised to the frame's share of a
+    // tick) a step under half of the format's 1/65535 was lost, leaving the
+    // glowing objects' last light on screen. Floats keep ~11 bits at any
+    // size; the resolve clamps to 0-1, as the normalized format did.
+    switch (t.format.format) {
+      case gpu::Format::kR8Unorm:
+      case gpu::Format::kR16Unorm:
+      case gpu::Format::kR8G8Unorm:
+      case gpu::Format::kR16G16Unorm:
+      case gpu::Format::kR8G8B8A8Unorm:
+      case gpu::Format::kA2B10G10R10Unorm:
+        t.normalized = true;
+        break;
+      case gpu::Format::kR16G16B16A16Unorm:
+        t.normalized = true;
+        t.format.format = gpu::Format::kR16G16B16A16Float;
+        break;
+      default:
+        break;
+    }
     t.native_format = t.format.format;
     t.layout.width = width;
     t.layout.height = height;
@@ -1759,7 +1782,7 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
   }
   out = {t.object,      t.format.format, width,    height,   t.host_width,
          t.host_height, t.scale,         !t.loaded, t.handed, t.native_format,
-         t.copied};
+         t.normalized, t.copied};
   t.loaded = true;  // written by the caller
   return true;
 }

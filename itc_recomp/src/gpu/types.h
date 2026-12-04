@@ -306,6 +306,9 @@ struct ResolveDraw {
   int32_t samples = 1;
   float scale = 1.0f;
   bool swap_red_blue = false;
+  // Clamped to 0-1: a normalized destination kept in a float image (as
+  // writing the normalized format would clamp).
+  bool clamp_unit = false;
 };
 
 // The backends' objects: opaque, each backend's own behind them.

@@ -66,6 +66,9 @@ class TextureCache {
     // It holds a pass's image handed over (HandOver), not its own.
     bool handed;
     gpu::Format native_format;  // its own image's format
+    // The guest's format is normalized (0-1): its own image may be floats
+    // all the same (GetResolveDestination), so writes and readers clamp.
+    bool normalized;
     // A resolve has copied into it (RestoreResolveDestination): it isn't
     // handed images (a partial copy keeps what's outside its rectangle).
     bool copied;

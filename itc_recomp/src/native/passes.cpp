@@ -1924,7 +1924,7 @@ bool Passes::State::ResolveInto(Target& source,
       (color_hand_over || depth_hand_over)) {
     float reader_scale = 0.0f;
     float factor = std::ldexp(1.0f, bias);
-    if (IsUnorm(dest.native_format)) {
+    if (dest.normalized) {
       // What the normalized format kept: 0-1 (nothing to do for a
       // normalized target and no bias).
       if (bias != 0 || !IsUnorm(source.format)) {
@@ -1986,6 +1986,9 @@ bool Passes::State::ResolveInto(Target& source,
   draw.samples = source.depth ? 1 : int32_t(source.samples);
   draw.scale = std::ldexp(1.0f, bias);
   draw.swap_red_blue = swap;
+  // A normalized destination kept as floats (TextureCache's
+  // GetResolveDestination): clamped as the normalized format would.
+  draw.clamp_unit = dest.normalized && !IsUnorm(dest.format);
   if (!backend->DrawResolve(draw)) {
     return false;
   }

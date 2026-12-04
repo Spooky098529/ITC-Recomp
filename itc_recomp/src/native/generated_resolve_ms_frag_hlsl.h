@@ -7,6 +7,7 @@ inline constexpr char k_hlsl_resolve_ms_frag[] = R"hlsl(cbuffer Constants
     int constants_samples : packoffset(c0.z);
     float constants_scale : packoffset(c0.w);
     int constants_swap_red_blue : packoffset(c1);
+    int constants_clamp_unit : packoffset(c1.y);
 };
 
 Texture2DMS<float4> source : register(t0);
@@ -37,6 +38,10 @@ void frag_main()
     if (constants_swap_red_blue != 0)
     {
         color = color.zyxw;
+    }
+    if (constants_clamp_unit != 0)
+    {
+        color = clamp(color, 0.0f.xxxx, 1.0f.xxxx);
     }
 }
 
