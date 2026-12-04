@@ -841,6 +841,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   context_->End(frame.done.Get());
   frame.submitted = true;
   frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
+  LogCounts();
   return shown_ok;
 }
 
@@ -1487,6 +1488,7 @@ void Backend::SetBlocks(int stage, ID3D11Buffer* const buffers[4], const UINT* f
   if (same) {
     return;
   }
+  counts_.block_binds++;
   if (first) {
     if (stage == 0) {
       context1_->VSSetConstantBuffers1(0, 4, buffers, first, number);
@@ -1534,19 +1536,22 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   // given a few dozen (the rest stale ring bytes no shader reads); the whole
   // range was ~14% of the render thread on an Athlon II (docs/windows.md,
   // round twelve).
+  //
+  // Each stage is given only the blocks its shaders declare (every game
+  // vertex shader b0, b1 and b3; every pixel shader b0, b2 and b3: their
+  // HLSL), the other slot null: a block's buffer renamed by a discard (b1
+  // nearly every draw) is then bound to one stage only, and a block's offset
+  // moving doesn't bind the other stage's again.
   BufferObject& c = Object(constants);
   ID3D11Buffer* buffers[4];
   UINT first[4], number[4];
   D3D11_MAPPED_SUBRESOURCE mapped{};
   const D3D11_MAP map = c.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
+  bool bound = false;
   if (!constant_offsets_) {
-    if (BindBlocksWithoutOffsets(c, offsets, sources, sizes, buffers)) {
-      SetBlocks(0, buffers, nullptr, nullptr);
-      if (!p.id_pixel) {
-        SetBlocks(1, buffers, nullptr, nullptr);
-        std::copy(buffers, buffers + 4, pixel_constants_);
-      }
-    }
+    bound = BindBlocksWithoutOffsets(c, offsets, sources, sizes, buffers);
+    std::fill(first, first + 4, 0u);
+    std::fill(number, number + 4, 0u);
   } else if (SUCCEEDED(context_->Map(c.buffer.Get(), 0, map, 0, &mapped))) {
     c.mapped_once = true;
     const uint64_t total = (c.desc.size + 255) & ~uint64_t(255);
@@ -1562,12 +1567,24 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
       number[i] &= ~15u;
     }
     context_->Unmap(c.buffer.Get(), 0);
-    SetBlocks(0, buffers, first, number);
+    bound = true;
+  }
+  if (bound) {
+    const bool offsets_given = constant_offsets_;
+    // Slot 2 (the pixel shaders' floats) left out of the vertex stage, slot
+    // 1 (the vertex shaders') out of the pixel stage.
+    ID3D11Buffer* const vertex_buffers[4] = {buffers[0], buffers[1], nullptr, buffers[3]};
+    const UINT vertex_first[4] = {first[0], first[1], 0, first[3]};
+    const UINT vertex_number[4] = {number[0], number[1], 0, number[3]};
+    SetBlocks(0, vertex_buffers, offsets_given ? vertex_first : nullptr, vertex_number);
     if (!p.id_pixel) {
-      SetBlocks(1, buffers, first, number);
-      std::copy(buffers, buffers + 4, pixel_constants_);
-      std::copy(first, first + 4, pixel_first_);
-      std::copy(number, number + 4, pixel_number_);
+      ID3D11Buffer* const pixel_buffers[4] = {buffers[0], nullptr, buffers[2], buffers[3]};
+      const UINT pixel_first[4] = {first[0], 0, first[2], first[3]};
+      const UINT pixel_number[4] = {number[0], 0, number[2], number[3]};
+      SetBlocks(1, pixel_buffers, offsets_given ? pixel_first : nullptr, pixel_number);
+      std::copy(pixel_buffers, pixel_buffers + 4, pixel_constants_);
+      std::copy(pixel_first, pixel_first + 4, pixel_first_);
+      std::copy(pixel_number, pixel_number + 4, pixel_number_);
     }
   }
   stage_sets_[0] = reinterpret_cast<TextureSetObject*>(vertex);
@@ -1632,8 +1649,23 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
     std::memcpy(mapped.pData, source, copied);
     context_->Unmap(block_buffers_[i].Get(), 0);
     buffers[i] = block_buffers_[i].Get();
+    counts_.block_maps++;
+    counts_.block_bytes += block_sizes_[i];
   }
   return true;
+}
+
+// The backend's counts, every 300 frames (--log_level=info).
+void Backend::LogCounts() {
+  if (++counts_.frames < 300) {
+    return;
+  }
+  const double frames = counts_.frames;
+  ITC_LOG_INFO("D3D11: a frame {:.0f} constant block maps ({:.0f} KB renamed), {:.0f} constant "
+               "buffer binds",
+               counts_.block_maps / frames, counts_.block_bytes / frames / 1024.0,
+               counts_.block_binds / frames);
+  counts_ = {};
 }
 
 void Backend::ApplyTargets() {

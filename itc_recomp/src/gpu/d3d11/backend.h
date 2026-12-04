@@ -388,6 +388,13 @@ class Backend final : public gpu::Backend {
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
                                 const uint8_t* const sources[4],
                                 const uint32_t sizes[4], ID3D11Buffer* buffers[4]);
+  // Counts for the log (every 300 frames): the blocks' maps and the bytes
+  // they renamed (without offsets), the stages' constant buffer binds.
+  struct Counts {
+    uint64_t block_maps = 0, block_bytes = 0, block_binds = 0;
+    uint32_t frames = 0;
+  } counts_;
+  void LogCounts();
   int32_t vertex_info_[2] = {INT32_MIN, INT32_MIN};  // base vertex, first instance (b4)
   ComPtr<ID3D11Buffer> vertex_info_buffer_;
 
