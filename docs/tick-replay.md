@@ -5,7 +5,8 @@ game only changes its state on 30 Hz ticks, so why does the renderer
 work every draw out again on every frame? Brought up to date 2026-11-30
 (`speedup-2`), after the PC renderer (`pc-renderer.md`). The design, for
 60 fps on the user's Athlon II X4 640 (`windows.md`, "Round thirteen"),
-is at the end ("Design", 2026-12-04, on `tick-replay`).
+is near the end ("Design", 2026-12-04, on `tick-replay`), and what was
+built and measured after it (`--tick_replay=on`, 2026-12-04).
 
 "Working a draw out" here isn't GPU or shader translation. The PC renderer
 removed those (no EDRAM, no register file, no shader translator, no GPU
@@ -620,3 +621,127 @@ So the design holds:
 - its blends can be given again at any amount, cheaply and exactly;
 - what differs is the expected list: the sprites, the light slots, the
   images swapped by hand-overs, and the unblended registers above.
+
+## `--tick_replay=on` (2026-12-04, steps 2 and 3)
+
+Built on `tick-replay`, off by default. In races, with interpolation on:
+
+- **The main thread** runs only logic passes. Its wait for the tick moved
+  from `Renderer_WaitForFrame` (tick handler 16) to just after
+  `FrameDriver::StartFrame`'s kick (handler 2, `Renderer_AfterStartFrame`,
+  called from the tick handlers' hook in `game_messages.cpp`), so the list
+  just recorded is drawn at once, as before. The first pass in a race still
+  waits in handler 16, and the first pass after one doesn't wait again.
+- **The render thread** (`Renderer_ThreadLoop`) draws each list as it comes
+  and keeps it (`KeepingBackend`). Between lists, at each frame slot of
+  the cap, it waits for the next list with a timeout. If none comes, it
+  draws an in-between frame (`KeepingBackend::DrawKept`) at `a = a0 + (now
+  - list start) / tick`, where `a0` is the list's amount. It draws none
+  once `a` reaches 1, and none whose usual cost would end after the next
+  list is due.
+- **An in-between frame** replays the kept frame's calls in a frame slot of
+  its own:
+  - the constant blocks are copied into the ring with interpolation's
+    patches at `a` (`BlendState_EvaluateKeptSources`);
+  - the inline vertices are copied into the slot's part of the arena, with
+    the vertex and index buffer offsets rebased to it;
+  - the texture sets are made again for the slot.
+
+Per frame (with `on`), besides the products, world matrices, eyes and pixel
+lerps of step 1:
+
+- **The glow's history weight** is raised on the logic pass to 1/(the last
+  tick's frame count), so its frames together fade as a tick did at 30 Hz
+  (`glow.cpp`, `Renderer_FramesPerTick`). Its blended fields (c33's) stay
+  at the tick frame's amount.
+- **The cockpit needles' live poses**: the dial code hands over each
+  needle's pose on the dash and the car's two tick worlds
+  (`BlendState_SetLiveCar`). The kept frame then poses the needle on the
+  car blended to the frame's amount, as `InputsFor` blends it. Not seen in
+  play yet: the attract races use the chase camera.
+- **The world sprites and light trails** (sprite lists and single sprites,
+  `per_frame_logic.cpp`): each blended corner is noted on the logic pass
+  with its two ticks (`BlendState_NoteSpriteCorner`). Once the frame is
+  done, each is found in the kept inline vertices by its value. In-between
+  frames write it at `a`. All of them are found: about 250 to 350 corners
+  a tick.
+
+The game's tick-based logic is unchanged: every pass is a logic pass, as
+the game at 30 fps runs it.
+
+### Checked
+
+- **Attract races** (Linux, Vulkan, 144 cap): 30 ticks/s, 4 in-between
+  frames a tick (`fps 150`, "in-between frames 120"). Every tick in a race
+  is kept with its sources, no bind left out, no error lines.
+- **Frames** (`--tick_replay_dump_frames=N` with `--native_renderer_dump`
+  and `--native_renderer_dump_at_tick`: the shown image of each tick frame,
+  each followed by the kept frame drawn at five amounts):
+  - the kept frame at the tick frame's own amount equals the tick frame
+    (mean difference 0.0000 on Vulkan, 0.0001 on D3D11);
+  - its amounts step the scene evenly (the road's dashes move down by
+    equal steps, about 0.0135 mean difference each).
+
+  Diagnostics found on the way:
+  - patching every register with zero gives a white frame, so the patches
+    reach the GPU;
+  - drawing at amount 4 moves the scene three ticks ahead.
+
+  The dumps' own waits stall the render thread for a few ticks. A tick
+  after such a stall can be replayed with the next tick's published
+  `ReplayFrame` (the main thread publishes it while the render thread is
+  still behind), and then it has no sources. That is a hazard the old way
+  has too, after any long render-thread stall. It wasn't seen without
+  dumps.
+- **Under Wine** (`itc-compat.exe` with D3D11's Windows 7 path and its
+  submit thread; `itc.exe` with Vulkan and with D3D11): the same counts,
+  and the same frame sequence results on D3D11.
+- **The pad replay** (`tools/tick_replay.sh`):
+  - with `on`, race 0 matches the baseline for its 112 ticks. Then the game
+    takes a different way through the menus to race 1 (1,482 reads skipped
+    to line up);
+  - `off` with `--max_fps=30` takes the same different way. `on` and `off`
+    at 30 fps match in game state on every tick both have (the pad column
+    differs only after the recording runs out). `on` matches itself.
+
+  So `on` plays as the game at 30 fps. The baseline was recorded at 144
+  fps, and it depends on the frame rate. The likely reason, found on the
+  way: `App::Update` (`sub_82093DC0`) tests Start's pressed bit on every
+  pass and toggles the pause with it (messages 0 and 2, flag +112). In
+  `off`, `--log_input_reads` shows those tests returning 1 on a race's
+  render-only passes, so a press is probably acted on once a pass of its
+  tick, not once.
+- **Speed, this PC** (Linux, Vulkan, uncapped, attract races, two
+  alternating runs each):
+  - about 580 fps with `off`, about 1,290 with `on`;
+  - with `on`, the main thread is at about 6% of a core and the render
+    thread at 58%.
+
+  `--log_render_phases`: an in-between frame's own work ("in-between
+  frames") is about 2.8 M cycles, plus the backend's phases. That is about
+  5.3 M cycles a frame on average, tick frames included, which is the
+  estimate above.
+- **Speed under Wine** (D3D11's Windows 7 path, uncapped): about 245 fps
+  with `on` against 252 with `off`. Every thread there is under 25% of a
+  core, so Wine and DXVK's presentation holds it, not the CPU.
+  - Per 60 fps frame (`--log_render_phases`, 60 cap): the main thread does
+    about 4.6 M cycles with `on`, against 8.9 with `off`;
+  - the render thread does about 6.6 against 8.4.
+
+### Left open
+
+- **The Athlon:** `itc-tick-replay-3d50cb4a-win-amd64.zip` (its `itc.toml`
+  sets `tick_replay = "on"`; maps in `itc_recomp/out/dist/…-maps/`). Its
+  `--log_render_phases` and `samples.txt` will show whether the render and
+  submit threads hold 60 fps there.
+- **The pixel light slots** (the headlights' light on other cars) blend
+  from two ticks back to one tick back: a tick late (above). Not yet
+  judged in play.
+- **The light billboards** face the tick frame's camera. Not yet judged in
+  play.
+- **The glow's blended fields** stay at the tick frame's amount.
+- **Ticks not kept** (a movie, a readback) draw no in-between frames. None
+  were seen in races; the 5 s log counts them with the last reason. The
+  fallback to render-only passes isn't built.
+- **`--tick_replay=check`** still compares render-only frames, but `on`
+  has none, so check and `on` are separate modes.
