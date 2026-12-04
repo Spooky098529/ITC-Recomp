@@ -744,8 +744,11 @@ the game at 30 fps runs it.
   over. Cost: none measurable (hand-over off on every frame, `off`,
   uncapped, two alternating runs: 585.9 and 584.3 fps against 583.7 and
   559.0). An attract race's frame sequence steps smoothly, with every
-  noted sprite corner found. Light trails and opponent markers are still
-  to be seen in a drive.
+  noted sprite corner found. The pad replay with `on` matches an `on` run
+  from before the fix on every tick (races 0 to 2: 124, 234 and 48 ticks).
+  A drive by the user (`itc_6699`) looked fine: 77 log intervals with
+  every tick kept, no bind left out, every sprite corner found, no error
+  lines.
 
 ### Left open
 
