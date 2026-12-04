@@ -895,6 +895,33 @@ the Athlon: `DrawState::Note` ~1,600 cycles a note (~3,500 a frame), its time
 in a handful of cache misses each (the index, the entry, the tick's inputs),
 as the game's own code between notes evicts the 512 KB L2;
 `Passes::State::Draw` with no instruction above 2% of it.
+### Round fourteen: the tick replay's constant blocks (2026-12-04, `speedup-misc`)
+
+With `--tick_replay=on` (`itc-tick-replay-c75a13c5`, `itc_069`) the Athlon's
+races averaged 60.9 fps, but some stretches lost ticks (25-28 ticks/s, 15-29
+late a second). There the render thread is the limit: 91% of a core, waiting
+in 5% of its samples (76% and 25% in the good seconds), and the main thread
+waits for it in ~51% of its samples. The other busy threads: NVIDIA's driver
+thread (t3644, 82%), our D3D11 submit thread (t624, 36%), XAudio's (~40%).
+The tick's own frame took ~30 ms of the 33 ms tick, its largest phase
+"backend resources" at ~13 k cycles a bind: `KeepingBackend::BindResources`
+itself, 17.5% of the render thread (9.3% in the good seconds).
+
+The cause: the kept frame's maps by constant block (`block_index`,
+`pending_patches`, `native/kept_frame.cpp`) hashed the key as
+`h ^ (h >> 29)`, which leaves its low bits as they are. MSVC's
+`unordered_map` picks a bucket by the hash's low bits (a power-of-two count;
+libstdc++ uses primes, so Linux never saw it), and on D3D11 every block is at
+a multiple of 256 in the one ring: a tick frame's ~7,000 blocks fell into
+1/256 of the buckets, in chains of ~230, the cost growing with the square of
+the binds (worst in the busiest scenes). A test under Wine with MSVC's
+library: 32 of 8,192 buckets used, 2.07 ms for 7,400 inserts, 0.30 ms mixed.
+Now the hash is mixed into the low bits (`base::MixBits`), and the texture
+sets' map uses `base::IntHash` rather than MSVC's byte-at-a-time pointer hash.
+Under Wine (`itc-compat.exe`, D3D11, `--tick_replay=on`, uncapped attract
+races, `--log_render_phases`): backend resources 2,437 -> 731 cycles a bind.
+For the Athlon: `itc-block-hash-b0adc797-win-amd64.zip`.
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
