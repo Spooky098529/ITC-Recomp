@@ -566,6 +566,59 @@ Checked for each: `--check_xaudio_kernels` on Linux (150 s attract race,
 differed; `tick_replay.sh` on Linux and with `ITC_WINE=compat`, both races
 match, 0 error lines.
 
+### Round eleven: the render thread (2026-12-03 to 04, `d3d11-speedup`)
+
+The Athlon's race after round ten (`--log_thread_cpu`, `--log_frame_times`,
+D3D11 on the GTX 550 Ti, "constant buffer offsets not used"): ticks at 30
+most of the race, sound gaps mostly 0-21 in 10 s, the machine 75-87% busy.
+The render thread was the limit at 93-100% of a core: 20-38 ms a frame for
+2,000-3,500 draws, ticks down to 26-28 where it needed more than 33 ms. A
+thread that logs nothing ran ~80% beside it, following its load: probably
+NVIDIA's driver thread (DXVK's own thread does the same under Wine). The
+main thread was next at 50-80%. The log's repeat counts: pipelines repeat
+the previous draw's 73% of the time, texture sets 50%.
+
+Under Wine (`profile_compat.sh`, the Windows 7 path), 35% of the render
+thread was outside the executable (DXVK and Wine), `Passes::State::Draw`
+12.9%, and the rest a long tail. Made by a swarm of four (one unit each:
+the D3D11 backend, `Passes::State::Draw`, the command replay, the draw
+state helpers), all builds:
+
+- **The D3D11 backend skips calls that bind what's already bound**
+  (`backend.cpp`'s `bound_`): each stage's views and samplers (only the
+  slots that changed), the constant buffers (without offsets the four block
+  buffers never change, so `BindResources` no longer binds them again each
+  time), the vertex info buffer (bound once), the pipeline's pieces one by
+  one (input layout, topology, shaders, depth, blend, rasterizer) and the
+  input buffers. The backend's own passes and the gamma pass record what
+  they set or mark it unknown. Texture sets are kept by a hash of their
+  pointers instead of a heap-allocated string per lookup.
+- **`Passes::State::Draw`** keeps its last four pipelines and eight texture
+  sets a stage (under the texture cache's generations, as the one set it
+  kept before), each fetch constant's reader scale, and no longer copies
+  the fetch constants each draw; constant blocks are compared with SSE2 on
+  Windows (the C runtime's `memcmp` was ~3% of the thread).
+- **The replay** runs whole runs of direct commands in one call
+  (`hooks::DirectReplayCommands`), writing the replay's registers once a
+  run.
+- **The draw state helpers**: constants and shader literals byte-swapped
+  in vectors, the shader control words read when the shader is bound, the
+  host viewport kept while its inputs (and MXCSR's mode) repeat, the fetch
+  generation advanced only when a fetch constant changes, the vertex
+  arena's and samplers' hash maps with a cheaper hash.
+
+Measured with `profile_compat.sh` (30 fps, 10 s of an attract race, two
+runs each, alternating with `main`): the render thread 3,179 and 3,278
+samples -> 2,852 and 2,619 (-15%), DXVK's thread 1,756 and 2,107 -> 1,812
+and 1,544, the main thread unchanged. Checked: `tick_replay.sh` on Linux,
+with `ITC_WINE=1` and `ITC_WINE=compat`, both races match; the same race
+tick dumped (`--native_renderer_dump_at_tick=700`) by `main` and this
+build on D3D11's Windows 7 path: the draw lists the same draw for draw
+(only an animated and a double-buffered texture's addresses differ, as
+between two runs of one build), the frame within run-to-run difference; on
+Vulkan (Linux) and D3D11 with offsets, the draw lists within run-to-run
+difference too.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
