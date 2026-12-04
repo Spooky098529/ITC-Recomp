@@ -878,10 +878,23 @@ and draws the in-between list during the next logic pass (49 under 62: the
 render thread waits). A pair of frames takes the render thread's frame plus
 the main thread's logic pass, ~111 (54 fps); 60 needs ~100. Only those two
 count: cuts to the main thread's in-between passes, or to the render thread's
-frames of in-between lists, are hidden. So the tick replay (which only cuts
-in-between frames' work) would gain nothing here, and the tick plans (worked
-out at the logic pass's end and needed by its own frame) can't be deferred or
-moved to the render thread without lengthening the pair by as much.
+frames of in-between lists, are hidden. The tick plans (worked out at the
+logic pass's end and needed by its own frame) can't be deferred or moved to
+the render thread without lengthening the pair by as much. What would end the
+alternation: the threads one more frame apart (a third command list, so the
+main thread runs two passes ahead; then each thread's mean counts, ~98 a pair,
+~61 fps), or the tick replay with in-between frames made by the render thread
+alone (no main-thread pass between ticks: the main thread then has ~100 a
+tick for its ~62).
+
+Cuts so far on the critical path: the tick plans (each world matrix decomposed
+once, the previous tick's inputs no longer copied, the last camera pair
+checked first): under Wine ~0.85 -> ~0.70 M cycles a tick. The rest of the
+main thread's logic pass and the render thread's frame have flat profiles on
+the Athlon: `DrawState::Note` ~1,600 cycles a note (~3,500 a frame), its time
+in a handful of cache misses each (the index, the entry, the tick's inputs),
+as the game's own code between notes evicts the 512 KB L2;
+`Passes::State::Draw` with no instruction above 2% of it.
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
