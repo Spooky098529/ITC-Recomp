@@ -22,6 +22,7 @@
 #include "draw_constants.h"
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -2957,8 +2958,12 @@ void Passes::State::Draw(uint32_t device,
   // The state this draw needs. Indexed draws bind the mirror at offset 0
   // and start at their indices with firstIndex, so consecutive draws share
   // the binding (unless an address isn't a multiple of the index size).
-  State::RecordedState now{};
+  // (Not value-initialized: every field compared or kept is set below, and
+  // zeroing the whole state, its 24 vertex offsets included, then storing
+  // over it was ~0.5% of the render thread.)
+  State::RecordedState now;
   now.valid = true;
+  now.index_offset = 0;
   now.viewport = viewport;
   now.scissor = scissor_rect;
   now.bias[0] = constant;
@@ -2987,23 +2992,40 @@ void Passes::State::Draw(uint32_t device,
   // Which state calls repeat what the command buffer already holds (the
   // previous draw's, with nothing else recorded since); with
   // skip_repeated_state they aren't recorded again.
+  // Compared with the draw's own values field by field, as the bits (not
+  // through `now`: wide loads of fields just stored narrower can't be
+  // forwarded from the stores, a stall on every draw that was ~1.4% of the
+  // render thread). `&`, not `&&`, so the compiler doesn't merge the chains
+  // into wide loads again.
   const State::RecordedState& last = s.recorded;
-  auto same = [](const auto& a, const auto& b) { return !std::memcmp(&a, &b, sizeof(a)); };
+  auto bits = [](float f) { return std::bit_cast<uint32_t>(f); };
   bool repeated[9] = {};
   bool both_indexed = last.valid && now.indexed && last.indexed;
   if (last.valid) {
-    repeated[0] = same(last.viewport, now.viewport);
-    repeated[1] = same(last.scissor, now.scissor);
-    repeated[2] = same(last.bias, now.bias);
-    repeated[3] = same(last.blend_constants, now.blend_constants);
-    repeated[4] = last.pipeline == now.pipeline;
-    repeated[5] = last.layout == now.layout && same(last.sets, now.sets) &&
-                  last.constants == now.constants;
+    repeated[0] = (bits(last.viewport.x) == bits(viewport.x)) &
+                  (bits(last.viewport.y) == bits(viewport.y)) &
+                  (bits(last.viewport.width) == bits(viewport.width)) &
+                  (bits(last.viewport.height) == bits(viewport.height)) &
+                  (bits(last.viewport.min_depth) == bits(viewport.min_depth)) &
+                  (bits(last.viewport.max_depth) == bits(viewport.max_depth));
+    repeated[1] = (last.scissor.x == scissor_rect.x) & (last.scissor.y == scissor_rect.y) &
+                  (last.scissor.width == scissor_rect.width) &
+                  (last.scissor.height == scissor_rect.height);
+    repeated[2] = (bits(last.bias[0]) == bits(constant)) & (bits(last.bias[1]) == bits(slope));
+    repeated[3] = (bits(last.blend_constants[0]) == bits(blend_constants[0])) &
+                  (bits(last.blend_constants[1]) == bits(blend_constants[1])) &
+                  (bits(last.blend_constants[2]) == bits(blend_constants[2])) &
+                  (bits(last.blend_constants[3]) == bits(blend_constants[3]));
+    repeated[4] = last.pipeline == pipeline_object;
+    repeated[5] = (last.layout == pipeline_layout) & (last.sets[0] == vertex_textures) &
+                  (last.sets[1] == pixel_textures) &
+                  (last.constants == s.constant_block().object);
     repeated[6] = both_indexed && last.index_buffer == now.index_buffer &&
                   last.index_offset == now.index_offset && last.index_32bit == now.index_32bit;
     repeated[7] = both_indexed && last.index_buffer == now.index_buffer &&
                   last.index_32bit == now.index_32bit;
-    repeated[8] = repeated[5] && same(last.offsets, now.offsets);
+    repeated[8] = repeated[5] & (last.offsets[0] == offsets[0]) & (last.offsets[1] == offsets[1]) &
+                  (last.offsets[2] == offsets[2]) & (last.offsets[3] == offsets[3]);
     s.stats.state_compared++;
     for (int i = 0; i < 9; i++) {
       s.stats.state_repeated[i] += repeated[i];

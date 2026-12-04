@@ -3203,6 +3203,32 @@ class PixelConstantBlender {
     const float* previous = entry.previous.data();
     const float* recorded = now.data();
     const uint32_t size = uint32_t(now.size());
+    // The components that differ, as bits (four compared at once): the loops
+    // below visit only those. Most of an upload is the same as last tick's,
+    // and a branch on each of its 252 components mispredicted often (~1% of
+    // the render thread on this PC).
+    std::array<uint64_t, 16> differ{};  // size is at most 255 * 4
+    for (uint32_t i = 0; i < size; i += 4) {
+      int bits;
+      if (i + 4 <= size) {
+        bits = _mm_movemask_ps(_mm_cmpneq_ps(_mm_loadu_ps(previous + i), _mm_loadu_ps(recorded + i)));
+      } else {
+        bits = 0;
+        for (uint32_t k = i; k < size; k++) {
+          bits |= int(!(previous[k] == recorded[k])) << (k - i);
+        }
+      }
+      differ[i / 64] |= uint64_t(bits) << (i % 64);
+    }
+    // Their indexes, in order (a member: 2 KB more on the stack of the
+    // replay's caller, which inlines this, would need probing on Windows).
+    uint16_t* differing = differing_at_.data();
+    uint32_t differing_count = 0;
+    for (uint32_t word = 0; word < (size + 63) / 64; word++) {
+      for (uint64_t bits = differ[word]; bits; bits &= bits - 1) {
+        differing[differing_count++] = uint16_t(word * 64 + uint32_t(std::countr_zero(bits)));
+      }
+    }
     auto is_switch = [&](uint32_t i) {
       // Register * 4 + component, from the start of the upload (the same
       // layout is uploaded at c0 and at c63).
@@ -3233,8 +3259,11 @@ class PixelConstantBlender {
         Vec3 after{recorded[p], recorded[p + 1], recorded[p + 2]};
         slot_switched[k] = !(Distance(before, after) <= kSlotLightMove);
         for (uint32_t r : {8u, 16u, 24u, 32u, 47u, 55u}) {
-          for (uint32_t c = 0; c < 4; c++) {
-            slot_switched[k] = slot_switched[k] || jumped((r + k) * 4 + c);
+          const uint32_t first = (r + k) * 4;  // a register's 4 bits, in one word
+          if ((differ[first / 64] >> (first % 64)) & 0xF) {
+            for (uint32_t c = 0; c < 4; c++) {
+              slot_switched[k] = slot_switched[k] || jumped(first + c);
+            }
           }
         }
       }
@@ -3281,11 +3310,9 @@ class PixelConstantBlender {
     uint8_t* jumps = jumps_.data();
     int switch_jumps = 0;
     bool changed = false;
-    for (uint32_t i = 0; i < size; i++) {
+    for (uint32_t n = 0; n < differing_count; n++) {
+      const uint32_t i = differing[n];
       float a = previous[i], b = recorded[i];
-      if (a == b) {
-        continue;
-      }
       if (!blends(i)) {
         jumps[i] = true;  // as recorded
         continue;
@@ -3376,6 +3403,7 @@ class PixelConstantBlender {
   std::vector<float> now_;
   const std::vector<float>* recorded_ = &now_;  // now_ or an entry's current
   std::vector<uint8_t> jumps_;
+  std::array<uint16_t, 1024> differing_at_;  // Apply's differing components
   std::vector<uint32_t> blended_;  // the upload as blended, the floats' bits
   std::vector<float> last_blended_;
   bool keep_blended_ = false;
