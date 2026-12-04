@@ -1464,7 +1464,8 @@ void Backend::SetVertexInfo() {
 }
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
-                            Buffer* constants, const uint32_t offsets[4]) {
+                            Buffer* constants, const uint32_t offsets[4],
+                            const uint32_t sizes[4]) {
   PipelineObject& p = Object(pipeline);
   // Swizzled views drawn again where their images changed (own passes,
   // before the constants are bound), then the constants and textures.
@@ -1477,15 +1478,20 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
       }
     }
   }
-  // The constant blocks: their ranges copied from our memory into the
-  // buffer the shaders read (no frame in flight reads the slot's ranges).
+  // The constant blocks: the bytes written at their offsets (`sizes`, else
+  // the whole ranges) copied from our memory into the buffer the shaders
+  // read (no frame in flight reads the slot's ranges). Only what was written
+  // is copied: a float block's range is 256 constants, of which a shader is
+  // given a few dozen (the rest stale ring bytes no shader reads); the whole
+  // range was ~14% of the render thread on an Athlon II (docs/windows.md,
+  // round twelve).
   BufferObject& c = Object(constants);
   ID3D11Buffer* buffers[4];
   UINT first[4], number[4];
   D3D11_MAPPED_SUBRESOURCE mapped{};
   const D3D11_MAP map = c.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
   if (!constant_offsets_) {
-    if (BindBlocksWithoutOffsets(c, offsets, buffers)) {
+    if (BindBlocksWithoutOffsets(c, offsets, sizes, buffers)) {
       SetBlocks(0, buffers, nullptr, nullptr);
       if (!p.id_pixel) {
         SetBlocks(1, buffers, nullptr, nullptr);
@@ -1496,7 +1502,8 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
     c.mapped_once = true;
     const uint64_t total = (c.desc.size + 255) & ~uint64_t(255);
     for (int i = 0; i < 4; i++) {
-      const uint64_t size = std::min<uint64_t>((c.ranges[i] + 15) & ~15u, c.desc.size - offsets[i]);
+      const uint64_t written = sizes ? std::min(sizes[i], c.ranges[i]) : c.ranges[i];
+      const uint64_t size = std::min<uint64_t>((written + 15) & ~15u, c.desc.size - offsets[i]);
       std::memcpy(static_cast<uint8_t*>(mapped.pData) + offsets[i], c.memory.get() + offsets[i],
                   size);
       buffers[i] = c.buffer.Get();
@@ -1524,14 +1531,15 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
 // dynamic buffer of its own, discarded and refilled every draw, as D3D11.0
 // does it. Sized as the offsets' ranges are (a multiple of 16 constants).
 bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
-                                       ID3D11Buffer* buffers[4]) {
+                                       const uint32_t sizes[4], ID3D11Buffer* buffers[4]) {
   for (int i = 0; i < 4; i++) {
     buffers[i] = nullptr;
     if (!c.ranges[i] || offsets[i] >= c.desc.size) {
       continue;
     }
+    const uint32_t written = sizes ? std::min(sizes[i], c.ranges[i]) : c.ranges[i];
     const uint32_t size =
-        uint32_t(std::min<uint64_t>((c.ranges[i] + 15) & ~15u, c.desc.size - offsets[i]));
+        uint32_t(std::min<uint64_t>((written + 15) & ~15u, c.desc.size - offsets[i]));
     const uint32_t bound = std::min<uint32_t>((c.ranges[i] + 255) & ~255u, 65536);
     if (block_sizes_[i] < bound) {
       D3D11_BUFFER_DESC desc{};

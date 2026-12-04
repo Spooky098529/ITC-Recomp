@@ -103,8 +103,11 @@ class Backend {
   // (BindResources) bound for the other.
   virtual const void* ResourceLayout(Pipeline* pipeline) const = 0;
   // In a pass: the draw's texture sets and constant blocks, for `pipeline`.
+  // `sizes` (or null: their whole ranges) are the bytes written at each
+  // offset, the most a shader reads there.
   virtual void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
-                             Buffer* constants, const uint32_t offsets[4]) = 0;
+                             Buffer* constants, const uint32_t offsets[4],
+                             const uint32_t sizes[4]) = 0;
 
   // A pass drawing into `color` and `depth` (either may have no image)
   // within `area`, until EndPass. Copies, clears, uploads and Use aren't

@@ -2741,6 +2741,11 @@ void Passes::State::Draw(uint32_t device,
   }
   s.bool_loop_placed_generation = bool_loop_generation;
   s.stats.constants_draws++;
+  // The bytes written at each offset (a block reused with nothing to read
+  // keeps the size it was written with), for backends that copy the blocks
+  // again (D3D11).
+  uint32_t constant_sizes[kConstantBlocks];
+  std::copy(s.last_constants.sizes, s.last_constants.sizes + kConstantBlocks, constant_sizes);
 
   // Pipeline and textures.
   if (!s.GetShader(vertex) || (pixel && !s.GetShader(pixel))) {
@@ -3019,7 +3024,7 @@ void Passes::State::Draw(uint32_t device,
   }
   if (!(skip && repeated[8])) {
     backend.BindResources(pipeline_object, vertex_textures, pixel_textures,
-                          s.constant_block().object, offsets);
+                          s.constant_block().object, offsets, constant_sizes);
   }
   if (now.indexed && !(skip && repeated[6])) {
     backend.BindIndexBuffer(s.arena.object(), now.index_offset, now.index_32bit);
@@ -3127,7 +3132,8 @@ void Passes::State::DrawIds() {
     backend->SetScissor(scissor);
     backend->SetDepthBias(draw.bias_constant, draw.bias_slope);
     backend->BindPipeline(pipeline);
-    backend->BindResources(pipeline, draw.vertex_textures, nullptr, draw.constants, draw.offsets);
+    backend->BindResources(pipeline, draw.vertex_textures, nullptr, draw.constants, draw.offsets,
+                            nullptr);
     backend->SetDrawId(draw.number);
     backend->BindIndexBuffer(arena.object(), draw.index_offset, draw.index_32bit);
     if (draw.vertex_bindings) {

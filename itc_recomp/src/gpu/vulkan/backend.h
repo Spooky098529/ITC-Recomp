@@ -128,7 +128,7 @@ class Backend final : public gpu::Backend {
   static VkDescriptorSet Handle(TextureSet* set) { return reinterpret_cast<VkDescriptorSet>(set); }
   bool DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) override;
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
-                     const uint32_t offsets[4]) override;
+                     const uint32_t offsets[4], const uint32_t sizes[4]) override;
   void BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) override;
   void SetViewport(const Viewport& viewport) override;
   void SetScissor(const Rect& scissor) override;

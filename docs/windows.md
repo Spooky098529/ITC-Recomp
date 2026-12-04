@@ -644,8 +644,19 @@ ticks 30, `samples_report.py`):
   (`NtWaitForKeyedEvent`); its own top is frame interpolation's `DrawState`
   (`AfterDraw` 6.5%, `TickProductOf` 3.7%, its product map ~5%).
 
-Next: find which copies those are (the sampler has no callers; `perf -j
-any_call,u` under Wine does) and cut them.
+The copies (found under Wine with `perf -j any_call,u`, where `memcpy` is
+1.7% of the render thread): `Passes::State::Draw` (the constants into its
+last copy and the frame's ring, 42%) and the D3D11 backend's
+`BindResources` (30%). Without constant buffer offsets, `BindResources`
+mapped each changed constant block (discard) and copied its whole range, 4 KB
+for a float block, though a shader is given a few dozen constants (~0.5 KB a
+draw written to the ring, ~3.4 KB a draw copied). On a real driver those
+mapped buffers are usually write-combined memory, where writes cost far more
+than in DXVK's cached memory. Now the backend copies only the bytes written
+at each offset (`BindResources` takes the blocks' sizes; both D3D11 paths):
+`memcpy` 1.7% -> 1.4% of the render thread under Wine; frames dumped on both
+D3D11 paths draw as before. For the Athlon to measure
+(`itc-memcpy-fix-win-amd64.zip`).
 
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
