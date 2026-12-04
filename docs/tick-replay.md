@@ -757,8 +757,13 @@ the game at 30 fps runs it.
   `--log_render_phases` and `samples.txt` will show whether the render and
   submit threads hold 60 fps there.
 - **The pixel light slots** (the headlights' light on other cars) blend
-  from two ticks back to one tick back: a tick late (above). Not yet
-  judged in play.
+  from two ticks back to one tick back. That is the original game's own
+  lag: its tick records each object's lighting before it moves the lights
+  (`frame-interpolation.md`, "Each upload blends from the last value"), so
+  at 30 fps the light is a tick behind the cars. `off` only hid it, its
+  render-only passes recording again after the lights move. Left as is,
+  the user's call (2026-12-04): no change to the game's lighting.
+  Extrapolating them was tried and reverted.
 - **The light billboards** face the tick frame's camera. Not yet judged in
   play.
 - **The glow's blended fields** stay at the tick frame's amount.
