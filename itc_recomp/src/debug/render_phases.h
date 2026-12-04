@@ -44,6 +44,8 @@ enum Phase : uint8_t {
   kRenderBeginFrame,      // the backend's BeginFrame (a frame slot) and Passes::BeginFrame
   kRenderEndPasses,       // Passes::EndFrame (the frame's last passes) and its uploads
   kRenderPresent,         // the backend's EndFrame (the present)
+  kRenderInBetween,       // --tick_replay=on: an in-between frame's own work (the kept
+                          // frame's patches and calls; the backend's under its phases)
   // The main thread.
   kMainOther,             // the game's Update and the rest of the main loop
   kMainWaitRender,        // the game's wait for the frame in flight (the render thread)

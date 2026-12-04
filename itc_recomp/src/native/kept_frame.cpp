@@ -11,6 +11,7 @@
 #include <type_traits>
 
 #include "base/log.h"
+#include "debug/render_phases.h"
 #include "interpolation/blend_state.h"
 #include "native/passes.h"
 
@@ -784,6 +785,7 @@ uint64_t KeepingBackend::kept_tick() const { return tick_->tick; }
 
 
 bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& dump) {
+  debug::phases::Scope phase(debug::phases::kRenderInBetween);
   KeptFrame& k = *tick_;
   g_draw_kept.frames++;
   next_ = Keep::kNone;
