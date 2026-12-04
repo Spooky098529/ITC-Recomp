@@ -1288,8 +1288,9 @@ class DrawState {
     }
     int32_t tick_product = -1;
     if (!render_only) {
-      collecting_[key] = inputs;
-      collecting_order_.push_back(key);
+      const size_t place = collecting_.IndexOf(key);
+      collecting_.begin()[place].second = inputs;
+      collecting_order_.push_back(int32_t(place));
     } else if (!enabled_) {
       // A render-only pass draws the same state as the logic pass, so the
       // same multiply should have the same inputs; if not, the pairing
@@ -1549,12 +1550,13 @@ class DrawState {
   // address and handler (another camera number, or another occurrence).
   void LogCameraCopies() {
     camera_copies_.ticks++;
-    for (const auto& [key, inputs] : current_tick_) {
+    for (const auto& entry : current_tick_) {
+      const auto& [key, inputs] = entry;
       if (key.world != 0) {
         continue;
       }
       camera_copies_.copies++;
-      if (paired_.count(key)) {
+      if (pair_of_[size_t(&entry - current_tick_.begin())] >= 0) {
         continue;
       }
       camera_copies_.unpaired++;
@@ -1914,7 +1916,7 @@ class DrawState {
           if (now == current_tick_.end()) {
             continue;
           }
-          frame->own_products.push_back(TickProductOf(output.key, now->second));
+          frame->own_products.push_back(TickProductOf(size_t(now - current_tick_.begin())));
           bool tick_output = outputs == &tick_outputs_;
           if (output.live >= 0 && (!tick_output || logic_pass_)) {
             frame->own_products.back().now.world =
@@ -1964,18 +1966,16 @@ class DrawState {
   }
 
   // What the render thread needs of one of the tick's products.
-  TickProduct TickProductOf(const ProductKey& key, const ProductInputs& now) const {
-    auto paired = paired_.find(key);
-    auto before = paired != paired_.end() ? previous_tick_.find(paired->second)
-                                          : previous_tick_.end();
-    auto identity = identities_.find(key);
+  // (By its place in current_tick_, after MatchTick and PlanTick.)
+  TickProduct TickProductOf(size_t i) const {
+    const auto& [key, now] = current_tick_.begin()[i];
     TickProduct product;
-    product.identity = identity != identities_.end() ? identity->second : ProductKeyHash()(key);
+    product.identity = i < identities_.size() ? identities_[i] : ProductKeyHash()(key);
     product.handler = key.handler;
     product.now = now;
-    if (before != previous_tick_.end()) {
-      product.before = before->second;
-      product.plan = plan_of_.find(key)->second;
+    if (const int32_t j = pair_of_[i]; j >= 0) {
+      product.before = previous_tick_.begin()[j].second;
+      product.plan = plan_of_[i];
     }
     return product;
   }
@@ -2056,18 +2056,21 @@ class DrawState {
   using ProductInputsByKey = FlatMap<ProductKey, ProductInputs, ProductKeyHash>;
   ProductInputsByKey collecting_;  // this logic pass's
   // The keys in the order noted (render-only passes note them in the same
-  // order), this logic pass's and the current tick's.
-  std::vector<ProductKey> collecting_order_, current_order_;
+  // order), this logic pass's and the current tick's, as places in
+  // collecting_ and current_tick_.
+  std::vector<int32_t> collecting_order_, current_order_;
   ProductInputsByKey current_tick_;
   ProductInputsByKey previous_tick_;
   FlatMap<ProductKey, int, ProductKeyHash> product_occurrences_;
-  // Each of this tick's products' previous-tick counterpart, and a number
-  // that stays with an object from tick to tick (carried along the pairing),
-  // which the pixel constants are paired by.
-  // (Flat tables refilled every tick, like the products': no allocation
-  // once grown.)
-  FlatMap<ProductKey, ProductKey, ProductKeyHash> paired_;
-  FlatMap<ProductKey, uint64_t, ProductKeyHash> identities_, previous_identities_;
+  // Each of this tick's products' previous-tick counterpart (its place in
+  // previous_tick_, or -1), and a number that stays with an object from tick
+  // to tick (carried along the pairing), which the pixel constants are
+  // paired by: by place in current_tick_ (previous_identities_ by place in
+  // previous_tick_). By place rather than key, so the once-a-tick work
+  // doesn't look products up again in tables bigger than an Athlon II's
+  // cache (~2,500 entries of 216 bytes a tick, each lookup a miss).
+  std::vector<int32_t> pair_of_;
+  std::vector<uint64_t> identities_, previous_identities_;
   // MatchTick's groups (the per-object products by key but for their
   // occurrence): their numbers, and each number's entries in this tick and
   // the previous one, kept between ticks so their memory is reused.
@@ -2078,7 +2081,8 @@ class DrawState {
   uint64_t next_identity_ = 1;
   // How each paired product of the tick blends (see PlanProduct).
   std::shared_ptr<const TickPlans> plans_;
-  FlatMap<ProductKey, int32_t, ProductKeyHash> plan_of_;  // into plans_->products
+  std::vector<int32_t> plan_of_;  // into plans_->products, by place in current_tick_
+  std::vector<uint8_t> added_;    // PlanTick: by place in current_tick_
   std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash> camera_pairs_;
 
   // The tick's products by key, as indexes into plans_->tick_products: an
@@ -2165,40 +2169,41 @@ class DrawState {
 
   void PlanTick() {
     std::shared_ptr<TickPlans> plans = SparePlans();
-    plans->products.reserve(paired_.size());
-    plan_of_.clear();
+    const size_t count = current_tick_.size();
+    plans->products.reserve(count);
+    plan_of_.assign(count, -1);
     camera_pairs_.clear();
-    for (const auto& [key, before_key] : paired_) {
-      auto now = current_tick_.find(key);
-      auto before = previous_tick_.find(before_key);
-      if (now == current_tick_.end() || before == previous_tick_.end()) {
+    for (size_t i = 0; i < count; i++) {
+      if (pair_of_[i] < 0) {
         continue;
       }
-      plan_of_[key] = int32_t(plans->products.size());
-      plans->products.push_back(PlanProduct(before->second, now->second, *plans, camera_pairs_,
-                                            {key.camera, key.world, key.handler}));
+      const auto& [key, now] = current_tick_.begin()[i];
+      const ProductInputs& before = previous_tick_.begin()[pair_of_[i]].second;
+      plan_of_[i] = int32_t(plans->products.size());
+      plans->products.push_back(
+          PlanProduct(before, now, *plans, camera_pairs_, {key.camera, key.world, key.handler}));
     }
     tick_product_keys_.clear();
     if (by_tick_) {
       // In the order noted, so a render-only pass finds each the next along
       // (Note), reading them in order.
-      plans->tick_products.reserve(current_tick_.size());
-      tick_index_.Reset(current_tick_.size());
-      auto add = [&](const ProductKey& key, const ProductInputs& now) {
-        if (tick_index_.Find(key) < 0) {
+      plans->tick_products.reserve(count);
+      tick_index_.Reset(count);
+      added_.assign(count, 0);
+      auto add = [&](size_t i) {
+        if (!added_[i]) {
+          added_[i] = 1;
+          const ProductKey& key = current_tick_.begin()[i].first;
           tick_index_.Insert(key, int32_t(plans->tick_products.size()));
-          plans->tick_products.push_back(TickProductOf(key, now));
+          plans->tick_products.push_back(TickProductOf(i));
           tick_product_keys_.push_back(key);
         }
       };
-      for (const ProductKey& key : current_order_) {
-        auto now = current_tick_.find(key);
-        if (now != current_tick_.end()) {
-          add(key, now->second);
-        }
+      for (int32_t i : current_order_) {
+        add(size_t(i));
       }
-      for (const auto& [key, now] : current_tick_) {
-        add(key, now);
+      for (size_t i = 0; i < count; i++) {
+        add(i);
       }
     }
     tick_published_stale_ = true;
@@ -2216,9 +2221,9 @@ class DrawState {
   // whose movement then predicts the rest (its wheels, matched to the
   // previous tick's nearest after moving back by it). Others pair by key.
   void MatchTick() {
-    paired_.clear();
+    pair_of_.assign(current_tick_.size(), -1);
     std::swap(previous_identities_, identities_);
-    identities_.clear();
+    identities_.resize(current_tick_.size());
     using Entry = std::pair<ProductKey, ProductInputs>;
     auto group_of = [](ProductKey key) {
       key.occurrence = 0;
@@ -2244,14 +2249,16 @@ class DrawState {
       }
       return place;
     };
+    const Entry* const now_first = current_tick_.begin();
+    const Entry* const before_first = previous_tick_.begin();
     for (const Entry& entry : current_tick_) {
       if (entry.first.object != 0) {
         now_groups_[group_number(entry.first)].push_back(&entry);
-      } else if (previous_tick_.count(entry.first)) {
-        paired_[entry.first] = entry.first;
+      } else if (const Entry* before = previous_tick_.find(entry.first);
+                 before != previous_tick_.end()) {
+        pair_of_[size_t(&entry - now_first)] = int32_t(before - before_first);
       }
     }
-    const Entry* const before_first = previous_tick_.begin();
     for (const Entry& entry : previous_tick_) {
       if (entry.first.object != 0) {
         // Only groups this tick has: the others have nothing to pair with.
@@ -2294,7 +2301,7 @@ class DrawState {
           }
         }
         if (candidates == 1 && !has_sibling(before, match)) {
-          paired_[n->first] = match->first;
+          pair_of_[size_t(n - now_first)] = int32_t(match - before_first);
           used_[size_t(match - before_first)] = 1;
           Vec3 p = position(n->second), q = position(match->second);
           anchors.push_back({p, {p[0] - q[0], p[1] - q[1], p[2] - q[2]}});
@@ -2311,7 +2318,7 @@ class DrawState {
       std::vector<Candidate>& candidates = candidates_;
       candidates.clear();
       for (const Entry* n : now) {
-        if (paired_.count(n->first)) {
+        if (pair_of_[size_t(n - now_first)] >= 0) {
           continue;
         }
         Vec3 p = position(n->second);
@@ -2340,19 +2347,18 @@ class DrawState {
       std::sort(candidates.begin(), candidates.end(),
                 [](const Candidate& x, const Candidate& y) { return x.cost < y.cost; });
       for (const Candidate& c : candidates) {
-        if (used_[size_t(c.b - before_first)] || paired_.count(c.n->first)) {
+        if (used_[size_t(c.b - before_first)] || pair_of_[size_t(c.n - now_first)] >= 0) {
           continue;
         }
-        paired_[c.n->first] = c.b->first;
+        pair_of_[size_t(c.n - now_first)] = int32_t(c.b - before_first);
         used_[size_t(c.b - before_first)] = 1;
       }
     }
-    for (const Entry& entry : current_tick_) {
-      auto paired = paired_.find(entry.first);
-      auto identity = paired != paired_.end() ? previous_identities_.find(paired->second)
-                                              : previous_identities_.end();
-      identities_[entry.first] =
-          identity != previous_identities_.end() ? identity->second : next_identity_++;
+    for (size_t i = 0; i < pair_of_.size(); i++) {
+      const int32_t j = pair_of_[i];
+      identities_[i] = j >= 0 && size_t(j) < previous_identities_.size()
+                           ? previous_identities_[size_t(j)]
+                           : next_identity_++;
     }
   }
   // MatchTick's lists, kept for their memory.
