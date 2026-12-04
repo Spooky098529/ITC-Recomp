@@ -328,6 +328,25 @@ bool Backend::CreateDevice() {
             context_.pipeline_cache_uuid.begin());
   context_.sampler_mirror_clamp_to_edge = enabled12.samplerMirrorClampToEdge;
 
+  if (gpu::LogGpuFrameTime()) {
+    uint32_t family_count = 0;
+    vk::vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &family_count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(family_count);
+    vk::vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &family_count,
+                                                 families.data());
+    const uint32_t bits = queue_family_ < family_count ? families[queue_family_].timestampValidBits : 0;
+    VkQueryPoolCreateInfo query_info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    query_info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    query_info.queryCount = 2 * uint32_t(frames_.size());
+    if (bits == 0 || properties.limits.timestampPeriod <= 0.0f ||
+        vk::vkCreateQueryPool(device_, &query_info, nullptr, &timestamps_) != VK_SUCCESS) {
+      ITC_LOG_WARN("native renderer: no timestamps for --log_gpu_frame_time");
+      timestamps_ = VK_NULL_HANDLE;
+    } else {
+      timestamp_mask_ = bits >= 64 ? ~0ull : (1ull << bits) - 1;
+      timestamp_ns_ = properties.limits.timestampPeriod;
+    }
+  }
   for (Frame& frame : frames_) {
     VkCommandPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -512,6 +531,25 @@ uint32_t Backend::BeginFrame() {
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   vk::vkBeginCommandBuffer(frame.commands, &begin);
+  if (timestamps_) {
+    // The slot's last frame is done (its fence): its timestamps are there.
+    const uint32_t first = 2 * frame_index_;
+    if (frame.timed) {
+      uint64_t times[2] = {};
+      if (vk::vkGetQueryPoolResults(device_, timestamps_, first, 2, sizeof(times), times,
+                                    sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+        const uint64_t ticks = ((times[1] & timestamp_mask_) - (times[0] & timestamp_mask_)) &
+                               timestamp_mask_;
+        gpu_times_.Add(double(ticks) * timestamp_ns_ / 1e6);
+      } else {
+        gpu_times_.Missed();
+      }
+    }
+    vk::vkCmdResetQueryPool(frame.commands, timestamps_, first, 2);
+    vk::vkCmdWriteTimestamp(frame.commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamps_,
+                            first);
+    frame.timed = true;
+  }
   return frame_index_;
 }
 
@@ -578,6 +616,10 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     vk::vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
                              VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
                              &barrier);
+  }
+  if (frame.timed) {
+    vk::vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps_,
+                            2 * frame_index_ + 1);
   }
   vk::vkEndCommandBuffer(commands);
 

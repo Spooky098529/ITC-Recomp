@@ -828,6 +828,7 @@ set(ITC_SOURCES
     src/hooks/movies.cpp
     src/movies/movie.cpp
     src/debug/replay_stats.cpp
+    src/debug/profile_samples.cpp
     src/debug/thread_cpu.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
@@ -839,6 +840,7 @@ set(ITC_SOURCES
     src/native/port_spirv.cpp
     src/native/refcount.cpp
     src/native/renderer.cpp
+    src/gpu/frame_time_log.cpp
     src/gpu/vulkan/backend.cpp
     src/hooks/replay_commands.cpp
     src/native/shaders.cpp

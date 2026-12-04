@@ -30,6 +30,7 @@
 #include <wrl/client.h>
 
 #include "gpu/backend.h"
+#include "gpu/frame_time_log.h"
 
 namespace gpu::d3d11 {
 
@@ -221,6 +222,10 @@ class Backend final : public gpu::Backend {
   struct Frame {
     ComPtr<ID3D11Query> done;
     bool submitted = false;
+    // --log_gpu_frame_time: timestamps at the frame's start and after its
+    // Present, read when the slot comes round again.
+    ComPtr<ID3D11Query> disjoint, started, ended;
+    bool timed = false;
     std::vector<std::unique_ptr<TextureSetObject>> sets;
     // By the hash of a set's stage, views and samplers (MakeTextureSet),
     // sets of the same hash chained by their `next`.
@@ -270,6 +275,7 @@ class Backend final : public gpu::Backend {
   std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
 
   std::vector<Frame> frames_;
+  gpu::GpuFrameTimes gpu_times_;
   uint32_t frame_index_ = 0;
 
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> pipelines_;

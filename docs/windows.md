@@ -619,6 +619,60 @@ between two runs of one build), the frame within run-to-run difference; on
 Vulkan (Linux) and D3D11 with offsets, the draw lists within run-to-run
 difference too.
 
+## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
+
+To find where the Athlon's render thread spends its time on the Athlon itself
+(our code, NVIDIA's driver, the D3D runtime, or waits), with nothing to
+install there. Wine can't answer that: DXVK stands in for the driver there,
+and this PC's caches are far larger.
+
+- **`--profile_samples=<file>`** (Windows only; on Linux it logs that once,
+  use `perf` there): a thread of ours (`src/debug/profile_samples.cpp`)
+  samples each busy thread about 1,000 times a second
+  (`--profile_samples_rate`, at most 1,000: `timeBeginPeriod(1)` and
+  `Sleep`): `SuspendThread`, `GetThreadContext`'s `Rip`, `ResumeThread`.
+  Nothing between the suspend and the resume allocates, logs or locks (a
+  stopped thread may hold the heap's or the loader's lock). Only threads whose
+  CPU time grew by 1 ms in the last 250 ms are sampled.
+- **The file** (text, appended every 2 s and at quit): the run's start in the
+  log's time format, each second's sampling rounds and each thread's CPU
+  time, the counts by second, thread and address, every loaded module with
+  its exports (to name `ntdll`'s waits and the driver's entries), and thread
+  names. Our threads name themselves (`debug::NameCurrentThread`: `the main
+  thread`, `native audio`, `host main (window, input)`, `game thread
+  <start>`; the render thread is a `game thread 8258DE50`, the one logging
+  the renderer's lines). IDs are the log's `t<id>`.
+- **The report:** `python3 -I itc_recomp/tools/samples_report.py <samples>
+  <map> [--seconds A-B] [--log <log>] [--threads N] [--top N]`, with the same
+  build's map (test zips keep theirs in `itc_recomp/out/dist/<name>-maps/`).
+  `--log` lists the log's `fps` lines by the samples' second, to pick the
+  race. For each thread: samples, CPU time, the share spent waiting, the
+  share per module, its top functions in our executable (from the map) and
+  the top places in other modules (by nearest export).
+- **Reading it:** a sample on the return of `ntdll`'s wait calls
+  (`NtWaitForSingleObject`, `NtDelayExecution`, `NtYieldExecution`,
+  `NtWaitForAlertByThreadId`...) is the thread waiting; the rest is its own
+  work. `nvwgf2umx.dll` is NVIDIA's user-mode driver, `d3d11.dll` and
+  `dxgi.dll` the runtime; our `Backend::WaitFrame` or `Present` is the CPU
+  waiting for the GPU.
+- **`--log_gpu_frame_time`** (`src/gpu/frame_time_log.cpp`): the GPU's time
+  a frame, once a second, mean and worst. D3D11: a `TIMESTAMP_DISJOINT`
+  query with timestamps at `BeginFrame` and after `Present`, read with
+  `DONOTFLUSH` when the slot comes round again, never waited on. Vulkan: two
+  timestamps around the frame's command buffer. D3D11's span includes the
+  GPU's idle gaps when the render thread feeds it in pieces: well under
+  16.7 ms means the GPU isn't the limit; close to the frame time proves
+  nothing by itself.
+- **Checked under Wine** (2026-12-04, `itc-compat.exe`, Windows 7 path, 30
+  fps): the render thread's ranking of our functions matched `perf`'s for the
+  same seconds (`Passes::State::Draw`, the replay's direct commands, the
+  texture sets, `BindResources`, `VertexArena::HeldBuffer`), its waiting
+  share matched its CPU time (9% of a core), and the GPU took 5-7 ms a frame
+  under DXVK. The sampler's own cost wasn't measured.
+- **The Athlon's run:** `itc-profile-samples.bat` beside `itc-compat.exe`;
+  drive a race for a minute, quit; the log is in `logs\`, `samples.txt` beside
+  the executable.
+
 ## Windows 7: no C++20 time zones (2026-11-29)
 
 Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU

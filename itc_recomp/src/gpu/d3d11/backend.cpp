@@ -15,6 +15,7 @@
 
 #include "base/hash.h"
 #include "base/log.h"
+#include "gpu/frame_time_log.h"
 #include "native/generated_blit_frag_hlsl.h"
 #include "native/generated_gamma_comp_hlsl.h"
 #include "native/generated_id_frag_hlsl.h"
@@ -533,6 +534,16 @@ bool Backend::Init() {
     if (FAILED(device_->CreateQuery(&query, &frame.done))) {
       return false;
     }
+    if (gpu::LogGpuFrameTime()) {
+      D3D11_QUERY_DESC disjoint{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
+      D3D11_QUERY_DESC timestamp{D3D11_QUERY_TIMESTAMP, 0};
+      if (FAILED(device_->CreateQuery(&disjoint, &frame.disjoint)) ||
+          FAILED(device_->CreateQuery(&timestamp, &frame.started)) ||
+          FAILED(device_->CreateQuery(&timestamp, &frame.ended))) {
+        ITC_LOG_WARN("D3D11: no timestamp queries for --log_gpu_frame_time");
+        frame.disjoint.Reset();
+      }
+    }
   }
   return CreateOwnResources();
 }
@@ -726,6 +737,26 @@ uint32_t Backend::BeginFrame() {
   Frame& frame = frames_[frame_index_];
   WaitFrame(frame);
   FinishReadbacks(frame);
+  if (frame.disjoint) {
+    // The slot's last frame is done, so its timestamps are there, or close:
+    // read without waiting or flushing.
+    if (frame.timed) {
+      D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock{};
+      UINT64 started = 0, ended = 0;
+      constexpr UINT kNoFlush = D3D11_ASYNC_GETDATA_DONOTFLUSH;
+      if (context_->GetData(frame.disjoint.Get(), &clock, sizeof(clock), kNoFlush) == S_OK &&
+          context_->GetData(frame.started.Get(), &started, sizeof(started), kNoFlush) == S_OK &&
+          context_->GetData(frame.ended.Get(), &ended, sizeof(ended), kNoFlush) == S_OK &&
+          !clock.Disjoint && clock.Frequency && ended >= started) {
+        gpu_times_.Add(double(ended - started) * 1000.0 / double(clock.Frequency));
+      } else {
+        gpu_times_.Missed();
+      }
+    }
+    context_->Begin(frame.disjoint.Get());
+    context_->End(frame.started.Get());
+    frame.timed = true;
+  }
   // The renderer's constant ring starts over each frame: offsets name new
   // bytes now.
   for (BlockSource& held : block_sources_) {
@@ -784,6 +815,10 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D11: Present: {:08X}", uint32_t(hr));
     shown_ok = false;
+  }
+  if (frame.timed) {
+    context_->End(frame.ended.Get());
+    context_->End(frame.disjoint.Get());
   }
   context_->End(frame.done.Get());
   frame.submitted = true;
