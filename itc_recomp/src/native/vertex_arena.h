@@ -68,6 +68,15 @@ class VertexArena {
   uint32_t HeldBuffer(uint32_t object, uint32_t address, uint32_t endian) const;
 
   gpu::Buffer* object() const;  // the buffer's
+  // The tick replay's in-between frame in slot `frame` (its fence waited):
+  // its staging free again and its inline vertices' part empty, nothing
+  // else of BeginFrame (memcpy's writes and the models' events wait for the
+  // next frame drawn from a list).
+  void BeginKeptFrame(uint32_t frame);
+  // Inline vertices kept from a frame (already in the host's byte order),
+  // copied into this frame's part at `slot_offset` from its start; the
+  // arena offset, or UINT32_MAX if it doesn't fit.
+  uint32_t PlaceKeptInline(const void* data, uint32_t size, uint64_t slot_offset);
   // Where the inline vertices' part of slot 0 starts in the buffer, and each
   // slot's part's size (the tick replay, native/kept_frame.h).
   uint64_t inline_start() const;

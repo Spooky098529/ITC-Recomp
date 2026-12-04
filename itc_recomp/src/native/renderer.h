@@ -17,6 +17,13 @@ namespace native {
 void Renderer_OnListHandedOver(bool logic_pass);
 void Renderer_OnReplayStart();
 bool Renderer_ReplayingLogicList();
+// The tick replay (docs/tick-replay.md): whether --tick_replay=on (with
+// interpolation); render thread: whether the last list's frame was kept and
+// can be drawn again (its amount, for the in-between frames' own), and an
+// in-between frame drawn from it at `amount` (false if it couldn't be).
+bool Renderer_TickReplayOn();
+bool Renderer_CanDrawInBetween(float& kept_amount);
+bool Renderer_DrawInBetween(float amount);
 // Since the last call: frames replayed with no list handed over, and the
 // most lists waiting at a frame's start.
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most);

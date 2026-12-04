@@ -692,6 +692,33 @@ gpu::Buffer* VertexArena::object() const {
   return state_->object;
 }
 
+void VertexArena::BeginKeptFrame(uint32_t frame) {
+  State& s = *state_;
+  s.frame = frame;
+  s.inline_used = 0;
+  State::Frame& f = s.frames[frame];
+  if (!s.recording) {
+    while (f.staging.size() > 1) {
+      s.DestroyStaging(f.staging.back());
+      f.staging.pop_back();
+    }
+    f.chunk = 0;
+    f.chunk_used = 0;
+    s.recording_slot = frame;
+  }
+}
+
+uint32_t VertexArena::PlaceKeptInline(const void* data, uint32_t size, uint64_t slot_offset) {
+  State& s = *state_;
+  if (slot_offset + size > kInlineSlotBytes) {
+    return UINT32_MAX;
+  }
+  s.inline_used = std::max<uint32_t>(s.inline_used, uint32_t(slot_offset + size));
+  const uint32_t offset = s.inline_start + s.frame * kInlineSlotBytes + uint32_t(slot_offset);
+  s.Copy(data, size, offset, 0);
+  return offset;
+}
+
 uint64_t VertexArena::inline_start() const { return state_->inline_start; }
 uint64_t VertexArena::inline_slot_bytes() { return kInlineSlotBytes; }
 

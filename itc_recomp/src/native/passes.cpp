@@ -2166,6 +2166,37 @@ void Passes::SetKeeper(KeepingBackend* keeper) {
   }
 }
 
+void Passes::BeginKeptFrame(uint32_t frame_index) {
+  State& s = *state_;
+  s.frame = frame_index;
+  s.ring_offset = 0;
+  s.rings[frame_index].block = 0;
+  std::fill(std::begin(s.last_constants.valid), std::end(s.last_constants.valid), false);
+  s.arena.BeginKeptFrame(frame_index);
+}
+
+bool Passes::ReserveKeptConstants(uint32_t range, gpu::Buffer*& buffer, uint32_t& offset,
+                                  uint8_t*& data) {
+  State& s = *state_;
+  if (!s.Reserve(range, offset, data)) {
+    State::Ring& ring = s.rings[s.frame];
+    if (ring.block + 1 == ring.blocks.size() && !s.CreateConstantBlock(ring)) {
+      return false;
+    }
+    ring.block++;
+    s.ring_offset = 0;
+    if (!s.Reserve(range, offset, data)) {
+      return false;
+    }
+  }
+  buffer = s.constant_block().object;
+  return true;
+}
+
+uint32_t Passes::PlaceKeptInline(const void* data, uint32_t size, uint64_t slot_offset) {
+  return state_->arena.PlaceKeptInline(data, size, slot_offset);
+}
+
 void Passes::BeginFrame(uint32_t frame_index) {
   State& s = *state_;
   s.frame = frame_index;
@@ -3855,6 +3886,13 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
   return extent;
 }
 
+void Passes::DumpShown(gpu::Extent2D extent, const std::string& name) {
+  State& s = *state_;
+  const bool ids = std::exchange(s.id_drawn, false);
+  s.RecordDump(extent, name, false);
+  s.id_drawn = ids;
+}
+
 size_t Passes::frame_resolve_count() const {
   return state_->last_frame_resolves;
 }
@@ -3941,6 +3979,16 @@ void ToRgb(gpu::Format format, const uint8_t* p, float out[3]) {
 void Passes::State::RecordDump(gpu::Extent2D shown_extent,
                                const std::string& prefix, bool with_resolves) {
   dumped.clear();
+  // Not part of a frame the tick replay keeps.
+  struct Unkept {
+    KeepingBackend* keeper;
+    ~Unkept() {
+      if (keeper) keeper->PauseRecording(false);
+    }
+  } unkept{keeper};
+  if (keeper) {
+    keeper->PauseRecording(true);
+  }
   uint64_t size = 0;
   auto add = [&](std::string name, gpu::Format format, gpu::Extent2D extent) {
     dumped.push_back({std::move(name), format, extent, size});

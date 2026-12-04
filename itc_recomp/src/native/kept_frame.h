@@ -24,6 +24,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "gpu/backend.h"
@@ -33,6 +34,8 @@ class KeptSources;
 }
 
 namespace native {
+
+class Passes;
 
 // A constant block's register filled by an interpolation source (1-based,
 // interpolation::BlendState_EvaluateKeptSources' index + 1), at `offset`
@@ -59,6 +62,14 @@ class KeepingBackend final : public gpu::Backend {
   // `tick` the frame's (interpolation's).
   void PrepareFrame(Keep keep, float amount, uint64_t tick);
   bool keeping() const { return recording_ != nullptr; }
+  // Calls left out of the frame being kept while paused (a dump's copies).
+  void PauseRecording(bool pause) {
+    if (pause) {
+      paused_ = std::exchange(recording_, nullptr);
+    } else if (paused_) {
+      recording_ = std::exchange(paused_, nullptr);
+    }
+  }
   // The arena's inline vertices: its buffer, where slot 0's part starts and
   // each slot's size.
   void SetInlineRegion(gpu::Buffer* arena, uint64_t start, uint64_t slot_bytes);
@@ -71,6 +82,17 @@ class KeepingBackend final : public gpu::Backend {
   // After the frame's EndFrame: the tick's frame takes its interpolation
   // sources, a candidate is compared with it.
   void FinishFrame(std::shared_ptr<const interpolation::KeptSources> sources);
+
+  // --tick_replay=on: whether the last tick's frame can be drawn again, its
+  // amount and tick.
+  bool CanDrawKept() const;
+  float kept_amount() const;
+  uint64_t kept_tick() const;
+  // An in-between frame: the kept frame drawn again at `amount` in a frame
+  // slot of its own, from BeginFrame to EndFrame (the present). Returns
+  // whether it was presented.
+  // dump: the shown image's dump name (Passes::DumpShown), or empty.
+  bool DrawKept(Passes& passes, float amount, const std::string& dump = {});
 
   // gpu::Backend, forwarded.
   SDL_WindowFlags WindowFlags() const override { return inner_->WindowFlags(); }
@@ -176,6 +198,7 @@ class KeepingBackend final : public gpu::Backend {
   float next_amount_ = 1;
   uint64_t next_tick_ = 0;
   KeptFrame* recording_ = nullptr;  // tick_ or candidate_, while recording
+  KeptFrame* paused_ = nullptr;
   std::unique_ptr<KeptFrame> tick_, candidate_;
   gpu::Buffer* arena_ = nullptr;
   uint64_t inline_start_ = 0, inline_slot_bytes_ = 0;
@@ -183,6 +206,14 @@ class KeepingBackend final : public gpu::Backend {
   const uint8_t* block_bytes_[4] = {};
   bool have_block_bytes_ = false;
   std::unique_ptr<Check> check_;
+  // DrawKept's, per frame.
+  std::vector<gpu::TextureSet*> made_sets_;
+  struct Placed {
+    gpu::Buffer* buffer;
+    uint32_t offset;
+    uint8_t* data;
+  };
+  std::vector<Placed> placed_;
 };
 
 }  // namespace native

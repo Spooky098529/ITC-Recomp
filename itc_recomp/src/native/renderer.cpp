@@ -13,6 +13,7 @@
 
 #include "passes.h"
 #include "kept_frame.h"
+#include "frame_pacing/game_messages.h"
 #include "interpolation/blend_state.h"
 #include "shaders.h"
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
@@ -131,6 +132,11 @@ ITC_FLAG_STRING(native_renderer_dump, "", "ITC",
                 "Directory to dump frames into, as PFM files, with draws.txt describing "
                 "each draw: once 10 s into a race, and again whenever a file named 'now' "
                 "appears in it (a debugging aid; see docs/native-renderer.md)");
+ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
+               "With native_renderer_dump: instead of the timed dump, the shown image of this "
+               "many frames, tick and in-between alike, into its sequence/ folder; with "
+               "--tick_replay=on, each tick's frame is followed by the kept frame drawn at five "
+               "amounts (a debugging aid for --tick_replay; docs/tick-replay.md)");
 ITC_FLAG_STRING(renderer, "vulkan", "ITC",
                 "The graphics API: vulkan, or d3d11 (Windows only; docs/d3d11-backend.md)");
 ITC_FLAG_INT32(width, 0, "ITC",
@@ -270,6 +276,16 @@ class Renderer {
   // At a list's replay (before its first command): whether a logic pass
   // recorded it.
   void OnReplayStart(bool logic_list);
+  // --tick_replay=on: whether the kept frame can be drawn again (its
+  // amount), and an in-between frame drawn from it.
+  bool CanDrawInBetween(float& kept_amount) const {
+    if (!keeper_ || recording_ || !keeper_->CanDrawKept()) {
+      return false;
+    }
+    kept_amount = keeper_->kept_amount();
+    return true;
+  }
+  bool DrawInBetween(float amount);
 
  private:
   bool OpenWindow();
@@ -306,6 +322,13 @@ class Renderer {
   uint32_t cycles_ = 0;
   std::string cycle_directory_;
   uint32_t dumps_ = 0;
+  // --tick_replay_dump_frames: frames left to dump, the next's number, where.
+  int32_t sequence_left_ = 0;
+  uint32_t sequence_index_ = 0;
+  std::string sequence_directory_;
+  std::string SequenceName(const char* kind) {
+    return std::format("frame_{:03}_{}", sequence_index_++, kind);
+  }
   std::string dump_directory_;
   std::vector<DumpStep> dump_steps_;
   uint32_t dump_step_ = 0;
@@ -408,16 +431,43 @@ bool Renderer::Init() {
   return true;
 }
 
+bool Renderer::DrawInBetween(float amount) {
+  float kept_amount;
+  if (!CanDrawInBetween(kept_amount)) {
+    return false;
+  }
+  if (g_window_resized.exchange(false)) {
+    backend_->WindowResized();
+  }
+  const bool sequence = !dumping_ && sequence_left_ > 0;
+  const bool presented = keeper_->DrawKept(
+      passes_, amount, sequence ? SequenceName(std::format("between_{:.3f}", amount).c_str()) : "");
+  if (sequence) {
+    backend_->WaitIdle();
+    passes_.WriteDump(sequence_directory_);
+    sequence_left_--;
+  }
+  if (presented) {
+    frames_presented_++;
+    last_present_ = Clock::now();
+  } else {
+    frames_skipped_++;
+  }
+  return true;
+}
+
 void Renderer::OnReplayStart(bool logic_list) {
   if (!keeper_) {
     return;
   }
   const bool interpolating = ITC_FLAG(interpolate_draw_state);
-  keeping_logic_ = logic_list && interpolating;
+  // Races only: menus have no in-between frames to draw.
+  keeping_logic_ = logic_list && interpolating && frame_pacing::GameMessages_InRace();
   render::ResetWrittenConstants();
   interpolation::BlendState_KeepSources(keeping_logic_);
-  keeper_->PrepareFrame(keeping_logic_                ? KeepingBackend::Keep::kTick
-                        : interpolating && !logic_list ? KeepingBackend::Keep::kCandidate
+  keeper_->PrepareFrame(keeping_logic_ ? KeepingBackend::Keep::kTick
+                        : interpolating && !logic_list && frame_pacing::GameMessages_InRace()
+                            ? KeepingBackend::Keep::kCandidate
                                                        : KeepingBackend::Keep::kNone,
                         interpolation::BlendState_ReplayAmount(),
                         interpolation::BlendState_ReplayTick());
@@ -460,6 +510,14 @@ void Renderer::BeginFrame() {
         dump_steps_.clear();
         dump_directory_ = std::format("{}/{}", dump_root, dumps_++);
         std::filesystem::create_directories(dump_directory_, error);
+        if (ITC_FLAG(tick_replay_dump_frames) > 0 && timed) {
+          // Only the sequence (the full dump's steps would come first).
+          dumping_ = false;
+          sequence_left_ = ITC_FLAG(tick_replay_dump_frames);
+          sequence_index_ = 0;
+          sequence_directory_ = dump_directory_ + "/sequence";
+          std::filesystem::create_directories(sequence_directory_, error);
+        }
         ITC_LOG_INFO("native renderer: dumping into {}", dump_directory_);
       }
     }
@@ -530,6 +588,7 @@ void Renderer::EndFrame() {
   // A dump: the frame as is (with the resolves), then frames with something
   // left out (see dump_steps_).
   bool dump = dumping_;
+  const bool sequence = !dumping_ && sequence_left_ > 0;
   // The cycle saves a frame 2 s into each step (the pause after it is over
   // by the next).
   std::optional<debug::phases::Scope> end_phase(std::in_place, debug::phases::kRenderEndPasses);
@@ -539,6 +598,11 @@ void Renderer::EndFrame() {
       dump ? passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), true,
                               dump_step_ ? dump_steps_[dump_step_ - 1].name : "shown",
                               dump_step_ == 0 && ITC_FLAG(native_renderer_dump_every) <= 0)
+      : sequence ? passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), true,
+                                    SequenceName(std::format("tick_{}_{:.3f}", interpolation::BlendState_ReplayTick(),
+                                                             interpolation::BlendState_ReplayAmount())
+                                                     .c_str()),
+                                    false)
       : cycle_capture
           ? passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), true,
                              std::format("{:02}_{}", cycle_step_, cycle_steps_[cycle_step_].name),
@@ -581,6 +645,26 @@ void Renderer::EndFrame() {
     last_present_ = now;
   } else {
     frames_skipped_++;
+  }
+  if (sequence) {
+    backend_->WaitIdle();
+    passes_.WriteDump(sequence_directory_);
+    sequence_left_--;
+    // The dumps' waits leave no time for in-between frames: the kept frame
+    // drawn at four amounts between this one's and 1 instead.
+    float kept_amount;
+    if (keeper_ && CanDrawInBetween(kept_amount)) {
+      for (int k = 0; k <= 4 && sequence_left_ > 0; k++) {
+        const float amount = kept_amount + (1.0f - kept_amount) * float(k) / 5.0f;
+        if (keeper_->DrawKept(passes_, amount,
+                              SequenceName(std::format("between_{:.3f}", amount).c_str()))) {
+          frames_presented_++;
+        }
+        backend_->WaitIdle();
+        passes_.WriteDump(sequence_directory_);
+        sequence_left_--;
+      }
+    }
   }
   if (cycle_capture) {
     backend_->WaitIdle();
@@ -905,6 +989,19 @@ void Renderer_OnReplayStart() {
 
 bool Renderer_ReplayingLogicList() {
   return g_replaying_logic_list;
+}
+
+bool Renderer_TickReplayOn() {
+  static const bool on = ITC_FLAG(tick_replay) == "on";
+  return on && ITC_FLAG(interpolate_draw_state);
+}
+
+bool Renderer_CanDrawInBetween(float& kept_amount) {
+  return g_renderer && g_renderer->CanDrawInBetween(kept_amount);
+}
+
+bool Renderer_DrawInBetween(float amount) {
+  return g_renderer && g_renderer->DrawInBetween(amount);
 }
 
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most) {

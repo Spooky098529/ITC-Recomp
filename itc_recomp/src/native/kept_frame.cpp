@@ -12,6 +12,7 @@
 
 #include "base/log.h"
 #include "interpolation/blend_state.h"
+#include "native/passes.h"
 
 namespace native {
 
@@ -333,6 +334,14 @@ bool KeepingBackend::EndFrame(gpu::Image* shown, gpu::Extent2D size) {
   return inner_->EndFrame(shown, size);
 }
 
+namespace {
+struct DrawKeptStats {
+  uint64_t ticks = 0, ticks_without_sources = 0;
+  uint64_t frames = 0, binds = 0, left_out = 0, patched = 0, skipped = 0, product_sources = 0;
+  std::chrono::steady_clock::time_point last{};
+} g_draw_kept;
+}  // namespace
+
 void KeepingBackend::FinishFrame(std::shared_ptr<const interpolation::KeptSources> sources) {
   KeptFrame* frame = recording_;
   recording_ = nullptr;
@@ -342,6 +351,9 @@ void KeepingBackend::FinishFrame(std::shared_ptr<const interpolation::KeptSource
   }
   if (frame == tick_.get()) {
     frame->sources = std::move(sources);
+    g_draw_kept.ticks++;
+    g_draw_kept.ticks_without_sources +=
+        !frame->sources || interpolation::BlendState_KeptSourceCount(*frame->sources) == 0;
     Check& c = *check_;
     c.kept_frames++;
     c.kept_ops += frame->entries.size();
@@ -692,6 +704,259 @@ void KeepingBackend::SetDrawId(uint32_t id) {
     recording_->Put<SetDrawIdArgs>(Op::kSetDrawId) = {id};
   }
   inner_->SetDrawId(id);
+}
+
+bool KeepingBackend::CanDrawKept() const {
+  return !recording_ && !tick_->entries.empty() && !tick_->not_kept && tick_->sources &&
+         tick_->entries.back().op == Op::kEndFrame;
+}
+
+float KeepingBackend::kept_amount() const { return tick_->amount; }
+uint64_t KeepingBackend::kept_tick() const { return tick_->tick; }
+
+
+bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& dump) {
+  const KeptFrame& k = *tick_;
+  g_draw_kept.frames++;
+  next_ = Keep::kNone;
+  const uint32_t slot = BeginFrame();
+  passes.BeginKeptFrame(slot);
+  static std::vector<interpolation::KeptSourceValue> values;
+  interpolation::BlendState_EvaluateKeptSources(*k.sources, amount, values);
+  if (auto now = std::chrono::steady_clock::now(); now - g_draw_kept.last >= std::chrono::seconds(5)) {
+    // Diagnostics: the first product source here and at the kept amount.
+    std::string sample;
+    static std::vector<interpolation::KeptSourceValue> at_kept;
+    interpolation::BlendState_EvaluateKeptSources(*k.sources, k.amount, at_kept);
+    for (size_t i = 0; i < values.size(); i++) {
+      if (values[i].kind == interpolation::kKeptProduct) {
+        sample = std::format("source {}: {:.4f} {:.4f} {:.4f} {:.4f} at {:.3f}, {:.4f} {:.4f} "
+                             "{:.4f} {:.4f} at the kept {:.3f}", i + 1, values[i].v[0],
+                             values[i].v[1], values[i].v[2], values[i].v[3], amount,
+                             at_kept[i].v[0], at_kept[i].v[1], at_kept[i].v[2], at_kept[i].v[3],
+                             k.amount);
+        break;
+      }
+    }
+    // How much the product sources move from the kept amount to this one.
+    size_t moving = 0, products = 0;
+    float most = 0;
+    for (size_t i = 0; i < values.size(); i++) {
+      if (values[i].kind != interpolation::kKeptProduct) {
+        continue;
+      }
+      products++;
+      float d = 0;
+      for (int c = 0; c < 4; c++) {
+        d = std::max(d, std::abs(values[i].v[c] - at_kept[i].v[c]));
+      }
+      moving += d > 1e-3f;
+      most = std::max(most, d);
+    }
+    sample += std::format("; product sources {}, {} moving, most {:.4f}", products, moving, most);
+    ITC_LOG_INFO("tick replay: {} ticks kept ({} without sources), {} in-between frames: {} "
+                 "binds ({} left out), {} patches written, {} skipped; {} sources, {} patches "
+                 "kept; {}",
+                 g_draw_kept.ticks, g_draw_kept.ticks_without_sources, g_draw_kept.frames, g_draw_kept.binds, g_draw_kept.left_out, g_draw_kept.patched,
+                 g_draw_kept.skipped, values.size(), k.patches.size(), sample);
+    g_draw_kept = {};
+    g_draw_kept.last = now;
+  }
+  made_sets_.assign(k.sets.size(), nullptr);
+  placed_.assign(k.blocks.size(), Placed{nullptr, 0, nullptr});
+  const uint64_t old_start = inline_start_ + uint64_t(k.slot) * inline_slot_bytes_;
+  const uint64_t new_start = inline_start_ + uint64_t(slot) * inline_slot_bytes_;
+  auto rebase = [&](const gpu::Buffer* buffer, uint64_t offset) {
+    if (buffer == arena_ && inline_slot_bytes_ && offset >= old_start &&
+        offset < old_start + inline_slot_bytes_) {
+      return offset - old_start + new_start;
+    }
+    return offset;
+  };
+  auto set = [&](uint32_t index) -> gpu::TextureSet* {
+    if (index == kNoSet) {
+      return nullptr;
+    }
+    if (!made_sets_[index]) {
+      const KeptFrame::Set& s = k.sets[index];
+      made_sets_[index] = inner_->MakeTextureSet(s.shader, s.stage, k.views.data() + s.views_at,
+                                                 s.view_count, k.samplers.data() + s.samplers_at,
+                                                 s.sampler_count);
+    }
+    return made_sets_[index];
+  };
+  // A block written into the ring with its patches at this amount.
+  gpu::Buffer* ring = nullptr;  // where the last block went
+  auto place = [&](uint32_t index, uint32_t b) -> bool {
+    const KeptFrame::Block& block = k.blocks[index];
+    auto range = constant_ranges_.find(block.buffer);
+    const uint32_t reserve = range != constant_ranges_.end() ? range->second[b] : block.size;
+    Placed placed{};
+    if (!passes.ReserveKeptConstants(std::max(reserve, block.size), placed.buffer, placed.offset,
+                                     placed.data)) {
+      return false;
+    }
+    if (block.size) {
+      std::memcpy(placed.data, k.bytes.data() + block.bytes_at, block.size);
+    }
+    for (uint32_t p = 0; p < block.patch_count; p++) {
+      const KeptPatch& patch = k.patches[block.patch_first + p];
+      if (patch.source == 0 || patch.source > values.size() || patch.offset + 16 > block.size) {
+        g_draw_kept.skipped++;
+        continue;
+      }
+      g_draw_kept.patched++;
+      const interpolation::KeptSourceValue& v = values[patch.source - 1];
+      float* to = reinterpret_cast<float*>(placed.data + patch.offset);
+      for (int c = 0; c < 4; c++) {
+        if ((v.mask >> c) & 1) {
+          to[c] = v.v[c];
+        }
+      }
+    }
+    placed_[index] = placed;
+    ring = placed.buffer;
+    return true;
+  };
+  for (const KeptFrame::Entry& e : k.entries) {
+    switch (e.op) {
+      case Op::kUse: {
+        const auto& a = k.Get<UseArgs>(e);
+        inner_->Use(a.image, a.usage);
+        break;
+      }
+      case Op::kInlineUpload: {
+        const auto& a = k.Get<InlineUploadArgs>(e);
+        passes.PlaceKeptInline(k.bytes.data() + a.bytes_at, a.size, a.offset);
+        break;
+      }
+      case Op::kBindResources: {
+        const auto& a = k.Get<BindResourcesArgs>(e);
+        // The four blocks in one ring buffer: placed again where an earlier
+        // bind's went to another.
+        bool ok = false;
+        for (int attempt = 0; attempt < 3 && !ok; attempt++) {
+          ok = true;
+          gpu::Buffer* target = ring;
+          for (uint32_t b = 0; b < 4 && ok; b++) {
+            const Placed& p = placed_[a.blocks[b]];
+            if (p.buffer && p.buffer == target) {
+              continue;
+            }
+            if (!place(a.blocks[b], b)) {
+              ok = false;
+              attempt = 3;
+              break;
+            }
+            if (target && ring != target) {
+              ok = false;  // the ring moved on: the others again, there
+              break;
+            }
+            target = ring;
+          }
+        }
+        g_draw_kept.binds++;
+        if (!ok) {
+          g_draw_kept.left_out++;
+          break;  // left out
+        }
+        uint32_t offsets[4];
+        const uint8_t* sources[4];
+        for (int b = 0; b < 4; b++) {
+          offsets[b] = placed_[a.blocks[b]].offset;
+          sources[b] = placed_[a.blocks[b]].data;
+        }
+        inner_->BindResources(a.pipeline, set(a.sets[0]), set(a.sets[1]), ring, offsets,
+                              a.has_sizes ? a.sizes : nullptr, a.has_sources ? sources : nullptr);
+        break;
+      }
+      case Op::kBeginPass: {
+        const auto& a = k.Get<BeginPassArgs>(e);
+        inner_->BeginPass(a.color, a.depth, a.area);
+        break;
+      }
+      case Op::kEndPass: inner_->EndPass(); break;
+      case Op::kViewport: inner_->SetViewport(k.Get<gpu::Viewport>(e)); break;
+      case Op::kScissor: inner_->SetScissor(k.Get<gpu::Rect>(e)); break;
+      case Op::kDepthBias: {
+        const auto& a = k.Get<DepthBiasArgs>(e);
+        inner_->SetDepthBias(a.constant, a.slope);
+        break;
+      }
+      case Op::kBlendConstants: inner_->SetBlendConstants(k.Get<BlendConstantsArgs>(e).constants); break;
+      case Op::kBindPipeline: inner_->BindPipeline(k.Get<BindPipelineArgs>(e).pipeline); break;
+      case Op::kBindVertexBuffers: {
+        const auto& a = k.Get<BindVertexBuffersArgs>(e);
+        uint64_t offsets[16];
+        for (uint32_t i = 0; i < a.count; i++) {
+          offsets[i] = rebase(a.buffer, a.offsets[i]);
+        }
+        inner_->BindVertexBuffers(a.buffer, a.count, offsets);
+        break;
+      }
+      case Op::kBindIndexBuffer: {
+        const auto& a = k.Get<BindIndexBufferArgs>(e);
+        inner_->BindIndexBuffer(a.buffer, rebase(a.buffer, a.offset), a.index_32bit);
+        break;
+      }
+      case Op::kDraw: {
+        const auto& a = k.Get<DrawArgs>(e);
+        inner_->Draw(a.vertices, a.instances, a.first_vertex, a.first_instance);
+        break;
+      }
+      case Op::kDrawIndexed: {
+        const auto& a = k.Get<DrawIndexedArgs>(e);
+        inner_->DrawIndexed(a.indices, a.instances, a.first_index, a.base_vertex, a.first_instance);
+        break;
+      }
+      case Op::kClearColor: {
+        const auto& a = k.Get<ClearColorArgs>(e);
+        inner_->ClearColor(a.image, a.bits);
+        break;
+      }
+      case Op::kClearDepthStencil: {
+        const auto& a = k.Get<ClearDepthStencilArgs>(e);
+        inner_->ClearDepthStencil(a.image, a.depth, a.stencil, a.clear_depth, a.clear_stencil);
+        break;
+      }
+      case Op::kCopyImage: {
+        const auto& a = k.Get<CopyImageArgs>(e);
+        inner_->CopyImage(a.source, a.dest, a.width, a.height);
+        break;
+      }
+      case Op::kBlitImage: {
+        const auto& a = k.Get<BlitImageArgs>(e);
+        inner_->BlitImage(a.source, a.from, a.dest, a.to, a.filter);
+        break;
+      }
+      case Op::kResolveImage: {
+        const auto& a = k.Get<CopyImageArgs>(e);
+        inner_->ResolveImage(a.source, a.dest, a.width, a.height);
+        break;
+      }
+      case Op::kDrawResolve: inner_->DrawResolve(k.Get<gpu::ResolveDraw>(e)); break;
+      case Op::kApplyGamma: {
+        const auto& a = k.Get<ApplyGammaArgs>(e);
+        inner_->ApplyGamma(a.image, a.size, a.table);
+        break;
+      }
+      case Op::kSetDrawId: inner_->SetDrawId(k.Get<SetDrawIdArgs>(e).id); break;
+      case Op::kEndFrame: {
+        const auto& a = k.Get<EndFrameArgs>(e);
+        if (!dump.empty()) {
+          passes.DumpShown(a.size, dump);
+          ITC_LOG_INFO("tick replay: dumped {} at {:.3f}: kept amount {:.3f}, tick {}, {} "
+                       "patches written so far ({} skipped, {} binds), {} kept, {} blocks, {} values", dump, amount,
+                       k.amount, k.tick, g_draw_kept.patched, g_draw_kept.skipped,
+                       g_draw_kept.binds, k.patches.size(), k.blocks.size(), values.size());
+        }
+        passes.EndUploads();
+        return inner_->EndFrame(a.shown, a.size);
+      }
+      case Op::kCount: break;
+    }
+  }
+  return false;
 }
 
 // --tick_replay=check: a render-only frame against the tick's kept frame,

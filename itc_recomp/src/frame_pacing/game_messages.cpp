@@ -3,6 +3,7 @@
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "game_messages.h"
+#include "frame_pacer.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 
@@ -815,6 +816,9 @@ ITC_NATIVE_ENTRY_ALWAYS(82099A98) {
     lifted::original::c82099A98(ctx);
   }
   frame_pacing::g_current_tick = 0;
+  if (target == 0x82091A58) {  // FrameDriver::StartFrame: the list handed over
+    frame_pacing::Renderer_AfterStartFrame();
+  }
   frame_pacing::InputWatch_After(frame_pacing::kTickRun, target);
   debug::MenuSelectionScan_After("tick handler", target);
   debug::IdleTimerScan_After("tick handler", target);
