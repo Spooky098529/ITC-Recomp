@@ -1,9 +1,11 @@
-# Working draws out once a tick (a lead, not started)
+# Working draws out once a tick (the tick replay)
 
 Written 2026-10-16 on `shader-lookup`, from a question of the user's: the
 game only changes its state on 30 Hz ticks, so why does the renderer
 work every draw out again on every frame? Brought up to date 2026-11-30
-(`speedup-2`), after the PC renderer (`pc-renderer.md`).
+(`speedup-2`), after the PC renderer (`pc-renderer.md`). The design, for
+60 fps on the user's Athlon II X4 640 (`windows.md`, "Round thirteen"),
+is at the end ("Design", 2026-12-04, on `tick-replay`).
 
 "Working a draw out" here isn't GPU or shader translation. The PC renderer
 removed those (no EDRAM, no register file, no shader translator, no GPU
@@ -190,3 +192,375 @@ What this means for the idea (an estimate, not measured):
 Either way it's a large change to how interpolation feeds the renderer,
 with the sprites and the frames whose draws differ as exceptions to
 handle.
+
+## Design (2026-12-04, `tick-replay`)
+
+The goal: 60 fps in races with interpolation on, on the user's Athlon II X4
+640 (Windows 7, GTX 550 Ti, `itc-compat.exe`, D3D11's Windows 7 path),
+without adding input lag. A third command list in flight is ruled out for
+that reason.
+
+### Where the time goes now
+
+The Athlon's `itc_068` (`windows.md`, "Round thirteen", after the submit
+thread) has the main and render threads alternating, so a pair of frames
+(one tick at 54 fps) costs about 111 Mcycles:
+
+- The main thread's logic pass, about 62 Mcycles: the game's Update about
+  28, its Draw step about 21, and interpolation with the tick plans about 13.
+- One render-thread frame, about 49 Mcycles: the replay about 13, per-draw
+  setup and texture sets about 19, constants about 7, and the rest about 10.
+  The rest is mostly the D3D11 calls recorded for the submit thread (about
+  3.2), begin frame, present and the phase timer.
+
+60 fps needs about 100 Mcycles a pair. `windows.md` explains why only these
+two counts matter: cutting the main thread's in-between passes, or the
+render thread's frames of in-between lists, is hidden by the alternation.
+The tick replay is the change that ends the alternation without a further
+frame in flight:
+
+- the main thread runs only logic passes, about 62 of every 100 Mcycles;
+- the render thread draws the tick's frame (about 49) plus in-between frames
+  of its own, re-emitted from what the tick's frame kept.
+
+**What a kept draw skips.** Phase by phase, from the measurements already
+taken (M cycles a frame; Athlon `itc_066` and `itc_068`, and this PC on
+Linux with Vulkan, from `windows.md`):
+
+| Phase | Athlon | Linux | On an in-between frame |
+|---|---|---|---|
+| replay (the render queue, the commands' handlers) | 12.4 | 2.1 | gone |
+| draws (`ReadState`, `Passes::State::Draw`'s own work) | 15.2 | 2.4 | gone; a walk over the kept list stays |
+| texture sets | 6.5 | 0.8 | gone; kept sets made again per frame slot, once each |
+| constants (`BlendState_ReplayConstants` and the upload) | 7.1 | 0.85 | partly: the blend of the patched registers and the block writes stay |
+| backend state, resources, draws, passes (the calls) | about 3.2 after the submit thread | 1.45 | stays, unchanged |
+| begin frame, present | about 1 after the submit thread | 0.2 | stays |
+
+The main thread's in-between passes (about 27 Mcycles each on the Athlon)
+are gone entirely.
+
+### The flow of a tick
+
+The flag: `--tick_replay=off|check|on`, `off` by default. `check` is the
+validation mode described below. `on` is the tick replay.
+
+With `on`, in a race (`GameMessages_InRace`), the flow is:
+
+1. **The main thread runs only logic passes.** In `Renderer_WaitForFrame`
+   (key 16), the pacer never picks a render-only pass. Instead, the pass
+   goes on straight away through key 18 (`Scene::Update`: the flips), key
+   20, key 1 and key 2 (`FrameDriver::StartFrame`, which kicks the render
+   thread with the list just recorded). The wait for the next tick moves to
+   just after that kick, in `StartFrame`'s wrapper:
+   - `pacer.WaitForNextTick()`, then the logic-pass bookkeeping now done at
+     key 16 (`BlendState_OnLogicPassStart`, `OnReplayTick`,
+     `OnTickReleased`).
+   - So each list is drawn as soon as it is recorded, as it is today.
+     Nothing waits a tick longer: the sleep comes after the kick, where
+     today it comes before it.
+   - Every handler still runs once a pass, and every pass is a tick, so the
+     game's main loop runs as it did on the 360: `Scene::Update`, the work
+     memory's flip, the deferred frees and the input.
+2. **The render thread draws the tick's frame** from the list, as today,
+   and keeps it (below). It signals +392 (frame done) after that frame, as
+   today. The kept frame owns copies of everything it needs from the list,
+   so the main thread may flip and record over the list.
+3. **Between kicks, the render thread draws in-between frames** from the
+   kept frame (below). `Renderer_ThreadLoop`'s wait on +388 gets a timeout,
+   the next frame slot. When the timeout passes with a kept frame and no new
+   list, the thread draws one in-between frame.
+
+The ticks run when they are due, as before, from the main thread's pacer.
+In-between frames are paced on the render thread, by the same frame cap
+(`--max_fps`, the cap's period counted from the last frame's start). Both
+threads read one clock.
+
+### The blend factor and lag
+
+Today a frame's amount is `TickProgress()`, sampled on the main thread at
+its pass's `BeforeDraw`; the frame is drawn about one pass later. The tick's
+frame keeps exactly that: its amount `a0` is the logic pass's, sampled at a
+time `s0` and drawn from a time `w0`. Each in-between frame drawn from time
+`w` takes:
+
+    a = min(1, a0 + (w - w0) / tick period)
+
+That is the same delay from sampling to drawing as the tick's frame has, so
+in-between frames show the game exactly as old as the tick's frame does.
+The first frame showing a tick's input is the tick's frame, at the same
+moment as today. Nothing is shown later than now: no input lag is added.
+
+Once `a` reaches 1 (the newer tick in full), no more in-between frames are
+drawn, because they would only repeat it. That can happen only when the
+next list arrives more than `(1 - a0)` of a tick after the tick's frame.
+On the Athlon at 60 fps there is one in-between frame, at `a0 + 0.5`; with
+`a0` about 0.27 (the Update's share), that is 0.77.
+
+One in-between frame being drawn when a list arrives delays that list's
+frame by what is left of it: on the Athlon at most about 5 ms (estimated
+below), on this PC under 1 ms. To avoid even that, an in-between frame
+isn't started when the next kick is expected before it would end (the last
+kick plus a tick, less the frame's measured cost).
+
+### What is kept per frame
+
+The tick's frame is kept at the `gpu::Backend` boundary, not in the
+game's or our render state's terms. A thin backend wrapper (`KeptFrame`,
+`src/native/kept_frame.*`) sits between `Passes` and the backend (Vulkan,
+or the D3D11 submit thread). On a kept frame it forwards every call, and
+also records it from `BeginFrame` to `EndFrame` as a list of operations
+with their arguments: passes, viewports, scissors, depth bias, blend
+constants, pipelines, `BindResources`, vertex and index buffers, draws,
+clears, copies, blits, resolves (`DrawResolve`), gamma and the present's
+shown image.
+
+The objects an operation names fall into two groups:
+
+- **Objects that last** are used again as they are: pipelines, shaders,
+  images, views, samplers, the vertex arena's buffer and the targets'
+  images. Resolve hand-overs only swap which image our CPU-side
+  bookkeeping calls what. The operations name images, so they replay the
+  same GPU work.
+- **Objects of the frame slot** are replaced per in-between frame:
+  - **Texture sets.** A kept set is recorded as its inputs: shader, stage,
+    views and samplers, from `MakeTextureSet`'s arguments. Each in-between
+    frame makes each kept set once for its own slot. The backends'
+    per-slot caches (Vulkan's `FrameSetCache`) make that cheap after the
+    first frame in a slot. If that cost shows up, kept sets made once per
+    tick come later.
+  - **Constant blocks.** Each distinct block the tick's frame placed is
+    kept: its bytes, and its patches (below). Placements reused within
+    the frame stay shared. Each in-between frame writes each kept block
+    once into its own ring (or hands it as `sources` on the Windows 7 path
+    and to the submit thread), then binds by the new offsets.
+  - **Inline vertices.** The bytes an `UploadBuffer` into the slot's inline
+    region carried (from `PlaceInline`) are kept. In-between frames upload
+    them again into their own slot's region and rebase the vertex and index
+    buffer offsets that pointed there.
+  - **Uploads that last** (texture loads, the vertex arena's re-copies of
+    models) aren't repeated: their data is already in device memory.
+
+The kept frame is replaced at each tick's frame, and it is released after
+the frames in flight. Destroys run only in `Passes`' frames, which are now
+tick frames only. A resource the texture cache retires is destroyed two of
+its frames later, and the backend's `BeginFrame` has waited for the slot
+before then, so no in-between frame still on the GPU uses it. As a
+safeguard, a destroy of an object the kept frame names drops the kept
+frame.
+
+### How interpolation feeds the kept draws
+
+The interpolation map's finding (read 2026-12-04): a product's blended
+value depends only on the following:
+
+- the tick's plans (both ticks' inputs, the decompositions, the camera
+  pairs);
+- the `TickProduct` it was matched to;
+- the amount.
+
+On a render-only frame, the render-only pass contributes nothing but the
+address-to-product table, which the logic pass's own addresses already
+cover (`tick_published_`), and the live poses. So the vertex constants can
+be blended from what the tick's frame had.
+
+**Patches.** While the tick's frame is replayed, `BlendState_ReplayConstants`
+notes which constant registers it filled. A small per-register record
+(stage, register, and what it was) is kept beside `render::Constants`:
+
+- c0-c3 of a substituted product: the product (`const TickProduct*`), its
+  plans and the live world, if any;
+- c4-c7 when the world matrix was substituted, and c8.xyz when the eye was;
+- a pixel register blended by `PixelConstantBlender`: per component, the
+  previous and the tick's value, and whether it blended, took the tick's
+  value or kept the recording;
+- any other write to a register (`SetConstants` without substitution, a
+  shader's literals, the single command 7 path) clears its record.
+
+When `Passes::PlaceConstants` places new bytes for block 1 or 2, it reads
+the records for the block's register range. A bitmask per 64 registers
+skips ranges with none. The records become the kept block's patches, as
+byte offsets plus what to compute.
+
+On an in-between frame, each kept block's bytes are copied and each patch
+is written at the frame's amount:
+
+- products by `BlendProduct` with the tick's `ReplayFrame` (held by the
+  kept frame), once per product a frame;
+- the extras as today;
+- pixel components as `previous + (tick's - previous) * a`, where they
+  blended.
+
+The rules about which components blend (slot switches, jumps, the camera
+on a cut) depend only on the two values, so they are decided once, at the
+tick's frame.
+
+**Pixel constants, the one change in what's blended.** Today a render-only
+frame's pixel uploads are its own recording, and its light slots (c8-c11,
+c24-c27 of the 63-register uploads) hold the tick's own lights. The logic
+pass's recording still holds the previous tick's (`frame-interpolation.md`,
+"What gets blended", "from the last value"). Without render-only passes,
+the in-between frames have only the tick's frame's values. So the light
+slots would blend from two ticks back to one tick back: smooth, but a tick
+late against the cars they light. This is the headlights' light on other
+cars' bodies.
+
+The check mode (below) measures how much that differs from today, before
+anything is decided. If it shows, the slots' positions and directions are
+extrapolated on in-between frames instead (`tick's + (tick's - previous) *
+a`), which follows a light moving steadily; a slot that switched takes the
+tick's value, as today.
+
+**Live poses (the cockpit dials' needles).** Today the dials blend the car's
+world on the main thread every pass. With `on`, the dial code publishes,
+with the tick's frame, each needle's pose relative to the car and the car's
+two tick worlds. The live patch computes the needle's world for the frame
+with the same blend as `InputsFor` (`ScaledTransformFromWorldMatrix`,
+`Blend`, the cut distance), moved to `interpolation/` so both threads share
+it.
+
+**Values the main thread bakes per pass today.** These need patches of
+their own:
+
+- **The glow** (`glow.cpp`). Its blended fields (c33's) and its history
+  weight, raised to the frame's share of a tick, are written into its
+  constants while it records. With `on` it records once a tick, with the
+  weight for a whole tick. Its upload is patched per in-between frame:
+  - the blended fields at `a`;
+  - the weight as `w^share`, where share is the frame's time since the
+    last frame over the tick period.
+
+  The history resolve is replayed every frame, as today. The glow
+  publishes the values it wrote, and the patch finds them in its pixel
+  upload by value, as the race overlays' products are found.
+- **The world sprites and light trails** (`per_frame_logic.cpp`). Their
+  corners are blended by `TickProgress()` while they record, into guest
+  vertices that an inline draw copies. With `on`, each publishes its guest
+  vertex address, layout and both ticks' corners. When the kept frame
+  copies an inline draw whose source range covers them, it notes their
+  place in the kept bytes. In-between frames write the corners at `a`.
+- **The light billboards** (`BuildBillboardVertices`) face the blended
+  camera of the frame they were built for. In-between frames would draw
+  the tick frame's quads: they move with the blended camera product, but
+  face the camera as it was at `a0`. This is a facing error of a fraction
+  of a tick's camera turn. The check mode and frame dumps show whether it
+  shows. If it does, the quads are rebuilt on the render thread from each
+  quad's center and size, kept the same way as the world sprites.
+- **The motion blur's previous view-projection** is an ordinary product
+  (`--motion_blur_by_tick`), so the patches cover it.
+- **The HUD, UI movies, rival logo, overlays, minimap and play time**
+  draw the same thing on every frame of a tick today (that's what their
+  render-only exceptions are for). The tick's frame draws them once and
+  they're kept.
+
+### What stays per frame, what goes
+
+Unchanged or no longer needed, since every pass is a tick:
+
+- the blink timers, texture animations, minimap flash, play time, the UI
+  movies' replay and tracks, the rival logo's redraw, the race overlays'
+  redraw, the input skips and the random seed's save. Each only made a
+  render-only pass repeat the tick, and with `on` none runs in a race.
+  They stay for `off`.
+
+Per frame, on the render thread (with `on`):
+
+- the amount, the product blends, the pixel lerps, the glow's weight and
+  fields, the world sprites' corners, the live needles;
+- the backend calls, the inline uploads, begin frame and present.
+
+`--log_fps` counts the render thread's frames as well when `on`.
+
+### The fallback
+
+Some frames aren't kept:
+
+- frames with a movie (`CopyBufferToImage` and `DrawMovie` from the slot's
+  staging);
+- frames with a readback (`CopyImageToBuffer`: dumps, captures);
+- frames whose recording overflowed;
+- frames during which a kept object was destroyed.
+
+For a tick whose frame isn't kept, the render thread draws no in-between
+frames, and that tick shows at 30 fps. The check mode counts these per 5 s.
+
+If races have such ticks often, `on` goes back to render-only passes (the
+old way) for the tick after any tick whose frame wasn't kept. The main
+thread reads the render thread's verdict when it decides the coming pass.
+That verdict is one tick late, since the list being drawn is the one just
+kicked. A list's way is pushed with it (`g_lists`), so the render thread
+knows whether lists or its own frames fill the tick.
+
+The point-5 case of the task ("frames whose draw count differs from the
+tick's") goes away with the render-only passes: only the tick's recording
+is drawn. In the check mode it's counted (below).
+
+Outside races (menus) and with `--interpolate_draw_state=false` nothing
+changes.
+
+### The check mode (`--tick_replay=check`)
+
+The main loop is today's: render-only passes and their lists are drawn the
+old way. On top of that:
+
+- The tick's frame is kept as with `on`.
+- On each render-only frame, the render thread also makes what an
+  in-between frame would make at that frame's amount: the kept blocks with
+  their patches. It compares them, draw by draw, with what the replay just
+  placed.
+
+What it logs every 5 s:
+
+- frames kept, and why the others weren't;
+- the share of render-only frames whose draws match the kept frame in
+  number and structure;
+- per block type (system, vertex floats, pixel floats, bool/loop): the
+  draws whose kept-and-patched bytes equal the replay's, and the largest
+  difference in patched and unpatched registers;
+- separately: the light slots, the inline draws (the world sprites, the
+  billboards' quads), the glow;
+- the kept frame's size (operations, blocks, bytes, sets, patches) and the
+  time an in-between frame's constants took.
+
+Nothing it does changes what is drawn. Its numbers decide the open points
+above (the light slots, the billboards) before `on` is built.
+
+### Steps
+
+1. **`KeptFrame` and the check mode.** Recording at the backend boundary,
+   the register records, patches and the comparison. This measures the
+   design's assumptions. Checked by building on Linux and both Windows
+   builds, and by attract races with `check` on Linux and under Wine.
+2. **In-between frames from the kept frame**, still behind `check`. The
+   render thread draws its own in-between frames instead of the render-only
+   lists (whose replay still runs, for the commands' guest-side effects,
+   but draws nothing). This checks the re-emission, the frame slots and
+   the submit thread, with frame dumps of old against new.
+3. **`on`: the main loop without render-only passes**, the render thread's
+   pacing, the dials', glow's and sprites' published values, and the
+   fallback. Checked by attract races, `tools/tick_replay.sh`, frame dumps
+   (old against new, Linux and Wine), and `--log_render_phases` under Wine.
+4. A zip for the Athlon.
+
+### The render thread's cost per in-between frame (an estimate)
+
+The in-between frame's own phases are measured in step 2.
+
+- **Athlon** (M cycles):
+  - the backend calls, recorded for the submit thread as today: about 3.2;
+  - the constants: about 2,000 products blended and the pixel lerps, about
+    3 to 4. Today's 7.1 includes the substitutions' lookups and the
+    payloads' swaps, which go;
+  - writing the kept blocks: about 2 to 3 MB a frame estimated, about 1 to
+    2;
+  - the walk over the kept operations and the texture sets made again:
+    about 2 to 4;
+  - begin frame and present: about 1;
+  - **total about 11 to 15**, against about 49 for a tick's frame and the
+    task's 20.
+- **This PC** (Linux, Vulkan): about 2.5 to 3 of today's 8.3.
+
+So a tick on the Athlon would cost the main thread about 62 Mcycles of
+100. The render thread would spend about 49 + 13 for one in-between frame
+(60 fps), with room for about three more before it reaches 100. The submit
+thread, NVIDIA's driver thread and the GPU then set the limit, which these
+measurements don't cover.
