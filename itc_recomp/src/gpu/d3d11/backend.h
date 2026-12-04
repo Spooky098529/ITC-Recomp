@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -124,7 +125,7 @@ class Backend final : public gpu::Backend {
   std::string AttachWindow(SDL_Window* window) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
-  Extent2D OutputSize() const override { return output_size_; }
+  Extent2D OutputSize() const override { return shared_output_size_.load(); }
   void WindowResized() override { window_resized_ = true; }
   uint32_t BeginFrame() override;
   bool EndFrame(Image* shown, Extent2D size) override;
@@ -190,6 +191,14 @@ class Backend final : public gpu::Backend {
   bool ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) override;
   Pipeline* GetIdPipeline(const PipelineDesc& desc) override;
   void SetDrawId(uint32_t id) override;
+
+  // With the submit thread (d3d11/submit_thread.h): the context's calls on
+  // that thread, and BeginRecording, there on the render thread, for the
+  // texture sets of the frame being recorded (`slot`, its sets started
+  // over: the submit thread is done with the slot's last frame).
+  void SetSplit() { split_ = true; }
+  uint32_t FramesInFlight() const { return options_.frames_in_flight; }
+  void BeginRecording(uint32_t slot);
 
   static ImageObject& Object(Image* image) { return *reinterpret_cast<ImageObject*>(image); }
   static const ImageObject& Object(const Image* image) {
@@ -281,6 +290,7 @@ class Backend final : public gpu::Backend {
   ComPtr<IDXGISwapChain> swapchain_;
   ComPtr<ID3D11RenderTargetView> back_buffer_;
   Extent2D output_size_;
+  std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
   bool tearing_ = false;
   std::filesystem::path cache_directory_;
@@ -288,11 +298,14 @@ class Backend final : public gpu::Backend {
                                      ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**,
                                      ID3DBlob**);
   CompileFn compile_ = nullptr;
+  std::mutex compile_mutex_;
   std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
 
   std::vector<Frame> frames_;
   gpu::GpuFrameTimes gpu_times_;
   uint32_t frame_index_ = 0;
+  uint32_t record_frame_ = 0;  // MakeTextureSet's slot (BeginRecording)
+  bool split_ = false;
 
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> pipelines_;
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> id_pipelines_;

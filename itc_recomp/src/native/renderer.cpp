@@ -16,6 +16,7 @@
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
 #if defined(_WIN32)
 #include "gpu/d3d11/backend.h"
+#include "gpu/d3d11/submit_thread.h"
 #endif
 
 #include "guest.h"
@@ -54,6 +55,10 @@ ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
               "D3D11: leave out what Windows 7 lacks even where it's there (Direct3D 11.1: "
               "ClearView and constant buffer offsets; the flip model swap chain), to test "
               "those paths");
+ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
+              "D3D11: make the context's calls (state, draws, uploads, the present) on a "
+              "thread of their own, recorded by the render thread (frees about a quarter of "
+              "the render thread on old CPUs; the GPU's work starts up to a frame later)");
 ITC_FLAG_INT32(native_renderer_show_resolve, -1, "ITC",
                "Show the frame's nth resolve destination in the native renderer's window "
                "instead of the main view (a debugging aid; -1 for the main view)");
@@ -347,7 +352,12 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.debug = ITC_FLAG(native_renderer_validation);
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
-    backend_ = std::make_unique<gpu::d3d11::Backend>(options);
+    auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
+    if (ITC_FLAG(d3d11_submit_thread)) {
+      backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));
+    } else {
+      backend_ = std::move(d3d11);
+    }
   }
 #endif
   if (!backend_) {

@@ -9,6 +9,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <thread>
 
 #include <d3dcompiler.h>
@@ -512,6 +513,7 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
                constant_offsets_ ? "used" : "not used", model,
                tearing_ ? ", tearing" : "");
   output_size_ = {swap_width, swap_height};
+  shared_output_size_.store(output_size_);
   return UpdateBackBuffer();
 }
 
@@ -560,6 +562,9 @@ void Backend::OpenDiskCache(const std::filesystem::path& directory) {
 std::vector<uint8_t> Backend::Compile(
     const char* hlsl, const char* profile,
     const std::vector<std::pair<std::string, std::string>>& defines) {
+  // The render thread's pipelines and, with the submit thread, its own
+  // passes' (the gamma pass, made at its first use).
+  std::lock_guard lock(compile_mutex_);
   uint64_t key = base::Hash64(hlsl, std::strlen(hlsl));
   key = base::Hash64(profile, std::strlen(profile), key);
   for (const auto& [name, value] : defines) {
@@ -767,12 +772,20 @@ uint32_t Backend::BeginFrame() {
   stage_sets_[0] = stage_sets_[1] = nullptr;
   ApplyStageResources(true);
   ApplyStageResources(false);
-  for (uint32_t slot : frame.set_slots_used) {
-    frame.set_slots[slot] = {};
+  if (!split_) {
+    BeginRecording(frame_index_);
+  }
+  return frame_index_;
+}
+
+void Backend::BeginRecording(uint32_t slot) {
+  record_frame_ = slot;
+  Frame& frame = frames_[slot];
+  for (uint32_t i : frame.set_slots_used) {
+    frame.set_slots[i] = {};
   }
   frame.set_slots_used.clear();
   frame.sets_used = 0;
-  return frame_index_;
 }
 
 bool Backend::EndFrame(Image* shown, Extent2D size) {
@@ -791,6 +804,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
         ITC_LOG_ERROR("D3D11: ResizeBuffers: {:08X}", uint32_t(hr));
       } else {
         output_size_ = {uint32_t(width), uint32_t(height)};
+        shared_output_size_.store(output_size_);
       }
       UpdateBackBuffer();
     }
@@ -1333,7 +1347,7 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
 TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
                                     uint32_t view_count, Sampler* const* samplers,
                                     uint32_t sampler_count, bool* found) {
-  Frame& frame = frames_[frame_index_];
+  Frame& frame = frames_[record_frame_];
   // Keyed by a hash of the stage, views and samplers (no allocation a
   // lookup); sets of the same hash compared in full.
   uint64_t hash = base::Hash64(views, sizeof(void*) * view_count,
@@ -1600,10 +1614,12 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
     // maps it saved under DXVK, 2026-11-29.)
     // (From the caller's copy where given: the buffer's bytes aren't written
     // then, CopiesConstantsAtBind.)
+    // (A null source: the submit thread found it the same as the last, so
+    // left it out.)
     const uint8_t* source = sources ? sources[i] : c.memory.get() + offsets[i];
     const uint32_t copied = std::min(size, block_sizes_[i]);
     BlockSource& held = block_sources_[i];
-    if (held.buffer == &c && held.offset == offsets[i] && held.size == copied) {
+    if ((held.buffer == &c && held.offset == offsets[i] && held.size == copied) || !source) {
       buffers[i] = block_buffers_[i].Get();
       continue;
     }
