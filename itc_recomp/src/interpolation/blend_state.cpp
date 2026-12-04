@@ -1957,6 +1957,8 @@ class DrawState {
   // else reads it.
   void Recycle(std::shared_ptr<const ReplayFrame> frame) {
     if (frame && frame.use_count() == 1 && spare_frames_.size() < 4) {
+      // Its tick's plans let go, so they can be reused (SparePlans).
+      std::const_pointer_cast<ReplayFrame>(frame)->plans.reset();
       spare_frames_.push_back(std::const_pointer_cast<ReplayFrame>(std::move(frame)));
     }
   }
@@ -2126,8 +2128,43 @@ class DrawState {
   std::vector<std::shared_ptr<ReplayFrame>> spare_frames_;
 
   // Once a tick, after MatchTick: plans the blend of each paired product.
+  // An earlier tick's plans no frame holds any more, emptied with their
+  // memory kept, else new ones. A tick's plans are ~1 MB (a TickProduct is
+  // ~370 bytes, ~2,500 a tick): made and freed every tick, Windows' heap
+  // took them from and gave them back to the system each time (blocks that
+  // size go straight to VirtualAlloc), faulting fresh pages in every tick.
+  std::shared_ptr<TickPlans> SparePlans() {
+    for (auto& spare : old_plans_) {
+      if (spare && spare.use_count() == 1) {
+        std::shared_ptr<TickPlans> plans = std::const_pointer_cast<TickPlans>(std::move(spare));
+        spare.reset();
+        plans->products.clear();
+        plans->cameras.clear();
+        plans->tick_products.clear();
+        return plans;
+      }
+    }
+    return std::make_shared<TickPlans>();
+  }
+  // The tick's plans replaced: kept for reuse once their frames let go.
+  void RetirePlans(std::shared_ptr<const TickPlans> plans) {
+    if (!plans) {
+      return;
+    }
+    for (auto& spare : old_plans_) {
+      if (!spare) {
+        spare = std::move(plans);
+        return;
+      }
+    }
+    // All held: the oldest given up (freed when its last frame goes).
+    std::move(old_plans_.begin() + 1, old_plans_.end(), old_plans_.begin());
+    old_plans_.back() = std::move(plans);
+  }
+  std::array<std::shared_ptr<const TickPlans>, 4> old_plans_;
+
   void PlanTick() {
-    auto plans = std::make_shared<TickPlans>();
+    std::shared_ptr<TickPlans> plans = SparePlans();
     plans->products.reserve(paired_.size());
     plan_of_.clear();
     camera_pairs_.clear();
@@ -2165,6 +2202,7 @@ class DrawState {
       }
     }
     tick_published_stale_ = true;
+    RetirePlans(std::move(plans_));
     plans_ = std::move(plans);
   }
 

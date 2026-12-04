@@ -2112,7 +2112,9 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
                s.main_view_extent.height, s.main_view_scale);
   s.frames_in_flight = frames_in_flight;
   const std::string& log_level = ITC_FLAG(log_level);
-  s.collect_interfaces = log_level == "trace" || log_level == "debug" || log_level == "info";
+  // Debug only: a map lookup or two each draw, which the measuring runs (at
+  // info) shouldn't pay where players (logging off) don't.
+  s.collect_interfaces = log_level == "trace" || log_level == "debug";
   if (!s.arena.Init(backend, frames_in_flight)) {
     return false;
   }
