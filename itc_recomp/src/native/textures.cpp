@@ -1,5 +1,6 @@
 #include <format>
 #include "textures.h"
+#include "base/int_hash.h"
 #include "debug/render_phases.h"
 #include "frame_costs.h"
 
@@ -603,7 +604,7 @@ struct TextureCache::State {
     uint64_t loaded_frame = 0;
     // The guest memory it's read from: base and mips (address, size).
     std::array<std::pair<uint32_t, uint32_t>, 2> ranges{};
-    std::unordered_map<uint32_t, gpu::View*> views;  // by swizzle
+    std::unordered_map<uint32_t, gpu::View*, base::IntHash> views;  // by swizzle
     // A resolve destination: drawn into, never loaded.
     bool resolved = false;
     uint32_t guest_format = 0;
@@ -633,8 +634,8 @@ struct TextureCache::State {
   // drawn at (ResolveKey): one image per scale, for an address resolved
   // into from targets of different scales (the menus' frame and the race's
   // 3D view share one); draws sample the one written last (`current`).
-  std::unordered_map<uint64_t, Texture> resolved;
-  std::unordered_map<uint32_t, Texture*> current;
+  std::unordered_map<uint64_t, Texture, base::IntHash> resolved;
+  std::unordered_map<uint32_t, Texture*, base::IntHash> current;
   static uint64_t ResolveKey(uint32_t page, float scale) {
     return uint64_t(std::bit_cast<uint32_t>(scale)) << 32 | page;
   }

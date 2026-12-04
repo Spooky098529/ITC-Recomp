@@ -1,6 +1,7 @@
 // See vertex_arena.h.
 
 #include "vertex_arena.h"
+#include "base/int_hash.h"
 #include "gpu/backend.h"
 
 #include <algorithm>
@@ -78,7 +79,7 @@ std::mutex g_model_mutex;
 std::vector<ModelEvent> g_model_events;
 // The blocks given to VertexArena_GpuOnlyModel and not freed since: only
 // their frees are queued.
-std::unordered_set<uint32_t> g_held_blocks;
+std::unordered_set<uint32_t, base::IntHash> g_held_blocks;
 
 void OnPhysicalFreed(uint32_t address, uint32_t size) {
   std::lock_guard lock(g_model_mutex);
@@ -199,7 +200,7 @@ struct VertexArena::State {
     // Its places (offset, size): buffers of the same range share one.
     std::vector<std::pair<uint32_t, uint32_t>> places;
   };
-  std::unordered_map<uint32_t, HeldBlock> held_blocks;
+  std::unordered_map<uint32_t, HeldBlock, base::IntHash> held_blocks;
   // The held blocks by the GPU's address: start -> end, to find writes into
   // them (none expected: their data is given back).
   std::map<uint32_t, uint32_t> held_ranges;

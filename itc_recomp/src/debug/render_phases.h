@@ -50,6 +50,7 @@ enum Phase : uint8_t {
   kMainPacing,            // frame pacing (the frame cap's wait)
   kMainDrawStep,          // the game's Draw step, outside interpolation
   kMainInterpolation,     // interpolation's DrawState (BeforeDraw, AfterDraw, its notes)
+  kMainTickPlans,         // interpolation's once-a-tick work (MatchTick, PlanTick, in AfterDraw)
   kCount
 };
 

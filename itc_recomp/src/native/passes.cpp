@@ -1,5 +1,6 @@
 #include <format>
 #include "passes.h"
+#include "base/int_hash.h"
 #include "debug/render_phases.h"
 #include <cstdlib>
 #include <optional>
@@ -200,7 +201,7 @@ class TickRepeats {
   uint64_t draws_ = 0, draws_unmatched_ = 0, inline_ = 0, structure_same_ = 0, all_same_ = 0;
   uint64_t part_same_[kParts] = {};
   uint64_t resources_only_ = 0, resources_only_inline_ = 0;
-  std::unordered_map<uint64_t, uint64_t> resources_by_shader_;
+  std::unordered_map<uint64_t, uint64_t, base::IntHash> resources_by_shader_;
   double first_diff_sum_ = 0;
 };
 

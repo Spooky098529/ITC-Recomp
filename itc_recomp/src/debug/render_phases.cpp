@@ -32,7 +32,7 @@ constexpr const char* kNames[kCount] = {
     "other", "wait for tick", "replay", "constants", "draws", "texture sets",
     "backend state", "backend resources", "backend draws", "backend passes",
     "clears and resolves", "texture loads", "begin frame", "end passes", "present",
-    "other", "wait for render", "pacing", "draw step", "interpolation",
+    "other", "wait for render", "pacing", "draw step", "interpolation", "tick plans",
 };
 
 struct PerThread {
@@ -66,7 +66,7 @@ void RegisterThread(Thread thread) {
   PerThread& p = thread == Thread::kRender ? g_render : g_main;
   p.name = thread == Thread::kRender ? "render thread" : "main thread";
   p.first = thread == Thread::kRender ? kRenderOther : kMainOther;
-  p.last = thread == Thread::kRender ? kRenderPresent : kMainInterpolation;
+  p.last = thread == Thread::kRender ? kRenderPresent : kMainTickPlans;
   p.phases.current = p.first;
   p.phases.last = __rdtsc();
   p.interval_tsc = p.phases.last;

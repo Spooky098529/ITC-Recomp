@@ -25,6 +25,7 @@
 // vertex and index ranges drawn around it and the textures the cache holds.
 // Every 5 s, a summary by caller.
 
+#include "base/int_hash.h"
 #include "memory/host_copy.h"
 #include <format>
 #include "buffers.h"
@@ -73,7 +74,7 @@ struct BufferObject {
   bool index;
   uint64_t binds;
 };
-std::unordered_map<uint32_t, BufferObject> g_objects;  // by object address
+std::unordered_map<uint32_t, BufferObject, base::IntHash> g_objects;  // by object address
 Clock::time_point g_start = Clock::now(), g_last_log = Clock::now();
 uint64_t g_new = 0, g_changed = 0, g_binds = 0;
 uint32_t g_lines = 400;  // new objects and changes logged one by one, up to this
@@ -81,7 +82,7 @@ uint32_t g_lines = 400;  // new objects and changes logged one by one, up to thi
 struct RangeState {
   uint64_t checked_sequence;  // the write sequence when last checked
 };
-std::unordered_map<uint64_t, RangeState> g_ranges;  // physical << 32 | size
+std::unordered_map<uint64_t, RangeState, base::IntHash> g_ranges;  // physical << 32 | size
 struct RangeStats {
   uint64_t first = 0, first_bytes = 0, covered = 0, partly = 0, uncovered = 0,
            uncovered_bytes = 0, rewritten = 0, rewritten_bytes = 0;

@@ -276,13 +276,13 @@ def main():
                 print(f'  {100 * c / n:5.1f}%  {module}')
         print('  our functions:')
         for symbol, c in ours[tid].most_common(args.top):
-            print(f'  {100 * c / n:5.1f}%  {names.get(symbol, symbol)[:105]}')
+            print(f'  {100 * c / n:5.1f}%  {names.get(symbol, symbol)[:220]}')
         for module, c in modules[tid].most_common():
             if module == '(our executable)' or c / n < 0.02:
                 continue
             print(f'  in {module}:')
             for where, k in offsets[(tid, module)].most_common(8):
-                print(f'  {100 * k / n:5.1f}%  {where[:105]}')
+                print(f'  {100 * k / n:5.1f}%  {where[:220]}')
         if samples.version < 2:
             continue
         print(f'  call stacks: {depth[tid] / n:.1f} frames a sample on average; of the samples '
@@ -299,7 +299,7 @@ def main():
             print(f'  {100 * c / n:5.1f}%  {key[0]} {key[1]}')
             for chain, k in outside_by[(tid, key)].most_common(4):
                 readable = ' < '.join(names.get(x, x)[:60] for x in chain.split(' < '))
-                print(f'         {100 * k / c:3.0f}%  {readable[:110]}')
+                print(f'         {100 * k / c:3.0f}%  {readable[:220]}')
 
 
 if __name__ == '__main__':

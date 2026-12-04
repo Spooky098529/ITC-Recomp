@@ -23,6 +23,7 @@
 // (amount 0) and the frames after it move towards the current one.
 
 #include <format>
+#include "base/int_hash.h"
 #include "debug/render_phases.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
@@ -1110,10 +1111,11 @@ class DrawState {
   };
   struct ProductKeyHash {
     size_t operator()(const ProductKey& key) const {
-      return std::hash<uint64_t>()(((uint64_t(key.world) << 32) | key.camera) ^
-                                   (uint64_t(key.occurrence) << 7) ^ (key.signature * 31) ^
-                                   (uint64_t(key.handler) * 0x9E3779B97F4A7C15ull) ^
-                                   (key.object * 0xC2B2AE3D27D4EB4Full));
+      // Unmixed: the tables mix it (and an unpaired product's identity is
+      // this value, as before on Linux).
+      return size_t(((uint64_t(key.world) << 32) | key.camera) ^ (uint64_t(key.occurrence) << 7) ^
+                    (key.signature * 31) ^ (uint64_t(key.handler) * 0x9E3779B97F4A7C15ull) ^
+                    (key.object * 0xC2B2AE3D27D4EB4Full));
     }
   };
 
@@ -1403,6 +1405,7 @@ class DrawState {
       return;
     }
     if (logic_pass_) {
+      debug::phases::Scope tick_phase(debug::phases::kMainTickPlans);
       ticks_++;
       if (ticks_ % 90 == 0 || ticks_ % 90 == 1) {
         overlay_keys_logged_ = 0;  // log two consecutive ticks every 3 s
@@ -1773,7 +1776,7 @@ class DrawState {
   };
   struct ObjectKeyHash {
     size_t operator()(const ObjectKey& key) const {
-      return std::hash<uint64_t>()(uint64_t(key.address) << 20 ^ uint64_t(key.occurrence));
+      return base::IntHash()(uint64_t(key.address) << 20 ^ uint64_t(key.occurrence));
     }
   };
 
@@ -2043,7 +2046,7 @@ class DrawState {
 
   std::unordered_map<ObjectKey, ScaledTransform, ObjectKeyHash> objects_last_tick_;
   std::unordered_map<ObjectKey, ScaledTransform, ObjectKeyHash> objects_this_tick_;
-  std::unordered_map<uint32_t, int> recorded_;
+  std::unordered_map<uint32_t, int, base::IntHash> recorded_;
   // Exchanged with g_retired_replay_frames, so the render thread's list keeps
   // its capacity.
   std::vector<std::shared_ptr<const ReplayFrame>> retired_frames_;
@@ -2393,8 +2396,8 @@ class DrawState {
     // the logic pass's frame, tick_live_worlds_).
     int32_t live = -1;
   };
-  FlatMap<uint32_t, Output, std::hash<uint32_t>> tick_outputs_;  // by address, from the logic pass
-  FlatMap<uint32_t, Output, std::hash<uint32_t>> pass_outputs_;  // from this render-only pass
+  FlatMap<uint32_t, Output, base::IdentityHash> tick_outputs_;  // by address, from the logic pass
+  FlatMap<uint32_t, Output, base::IdentityHash> pass_outputs_;  // from this render-only pass
   std::vector<Matrix4> pass_live_worlds_, tick_live_worlds_;  // see Output::live
   // The race overlays' products on the logic pass, by value (see Note).
   std::unordered_map<uint64_t, ProductKey> overlay_keys_this_tick_, overlay_keys_;
