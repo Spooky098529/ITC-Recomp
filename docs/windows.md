@@ -791,6 +791,73 @@ now `--renderer=d3d11 --log_level=info --log_fps=true --log_thread_cpu=true
 --log_render_phases=true --profile_samples=samples.txt` (no `--log_frame_times`;
 `--log_gpu_frame_time` dropped, as it read nothing there).
 
+The Athlon's run (`itc_066`, 2026-12-04; a player's race, 86 s): 46 fps mean
+with the phase timer on (48.0 in `itc_065` without it: the timer costs ~4% of
+the render thread, `phases::Enter` and `Leave` 4.2% of its samples). TSC 3.01
+GHz. Means over the race, M cycles a frame (entries a frame), against this
+PC's (Wine, `w2`, TSC 4.69 GHz), and the time ratio a unit (a draw, an
+upload, a frame), Athlon over this PC:
+
+| Phase | Athlon | ms | Here | Ratio a unit, time |
+|---|---|---|---|---|
+| render: wait for tick | 5.11 | 1.70 | 20.42 | |
+| replay | 12.36 | 4.11 | 1.96 | 8.1x a draw |
+| constants | 7.08 (4,154) | 2.35 | 0.89 (2,998) | 8.9x an upload |
+| draws | 15.17 (2,637) | 5.04 | 2.79 (2,164) | 7.0x a draw |
+| texture sets | 6.51 | 2.16 | 1.04 | 8.0x a draw |
+| backend state | 0.41 | 0.14 | 0.43 | 1.2x |
+| backend resources | 7.83 (1,654) | 2.60 | 1.99 (1,170) | 4.3x a call |
+| backend draws | 3.74 | 1.24 | 0.47 | 10x |
+| backend passes, clears | 0.77 | 0.26 | 0.14 | |
+| begin frame, texture loads | 1.11 | 0.37 | 0.13 | |
+| present | 3.66 | 1.22 | 0.06 | (DXVK here) |
+| timer's own | 2.25 | 0.75 | | |
+| main: wait for render | 11.23 | 3.73 | 5.43 | |
+| draw step | 21.00 | 6.98 | 2.85 | 9.4x a draw |
+| interpolation | 17.26 (3,387) | 5.73 | 1.05 (2,177) | 16x a call |
+| other (Update) | 16.8 | 5.6 | 1.5-1.7 | |
+
+The render thread's 22 ms: ~20.3 working, of which our own code (replay,
+constants, draws, texture sets) 13.8 ms, the backend's D3D11 calls 4.2 ms,
+present 1.2 ms, the timer 0.75 ms; 1.7 ms waiting for the main thread. Our
+code runs ~7-9x slower a draw than here (in time; ~4.5-5.7x in TSC cycles);
+the D3D11 calls 4-10x. The main thread works ~18.3 ms of its 22 (waits 3.7 ms
+for the render thread): it is nearly the limit too. Its interpolation is the
+outlier, 16x a call (`FlatMap` lookups, `ProductIndex::Probe`, `AfterDraw`:
+table lookups that miss the Athlon's 512 KB L2, with no L3).
+
+The stacks (render thread, race seconds): ours 72%, ntdll 14.6% (waits 10.5%:
+the tick wait 8.2%, present's 2.3%; `ZwReleaseSemaphore` 1.2%, from
+`Backend::DrawIndexed`, waking NVIDIA's driver thread; the heap 1.5%,
+`operator new`), `nvwgf2umx.dll` 6.8% (`EndFrame` 30%, `BindResources` 27%,
+`DrawIndexed` 12%), `d3d11.dll` 4.7% (`ApplyStageResources` 45%,
+`BindResources` 18%, `FlushDraw` 17%), GDI32 1.4% (present). So the driver and
+runtime take ~13% of the render thread, ~2.9 ms. NVIDIA's own submission
+thread (`t2012`) uses 79% of a core (40% of its samples waiting): with the
+render thread (88%), the main thread (79%) and the game's two worker threads
+(18%, 12%), the four cores are ~2.8 busy.
+
+For 60 fps both threads need 16.7 ms: the render thread ~-3.6 ms (-18%), the
+main thread ~-1.6 ms. Estimates:
+
+- Constants once a frame (one upload of the frame's constant blocks, bound by
+  offset, instead of mapping up to four buffers a draw): the constant phase
+  (2.35 ms) mostly stays (it's the blend), the backend's resources (2.6 ms,
+  the driver's part ~1.4 ms) drop maybe 1-1.5 ms. Render thread only.
+- Splitting the render thread (work out / D3D11 submit): moves ~5.8 ms
+  (backend calls and present) off it, render ~14.5 ms, but then the main
+  thread (18.3 ms) limits: ~55 fps, and the spare core is NVIDIA's thread's.
+- The tick replay (`docs/tick-replay.md`): on in-between frames, skips the
+  game's Draw step (7 ms on the main thread) and most of our draws' work out
+  (replay, draws, texture sets, ~11 ms on the render thread); the only one
+  that frees both threads enough for 60, and the most work.
+- Cheaper for the main thread: interpolation's lookups made cache-friendly
+  (16x here against ~7x for the rest says it's memory, not instructions);
+  ~5.7 ms there, -2-3 ms if brought to the ~8x of the rest.
+
+Next, proposed: interpolation's lookups on the main thread and constants once a
+frame on the render thread (both small, both measurable with the phase flag),
+then the tick replay for the rest.
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
