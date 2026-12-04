@@ -619,6 +619,34 @@ between two runs of one build), the frame within run-to-run difference; on
 Vulkan (Linux) and D3D11 with offsets, the draw lists within run-to-run
 difference too.
 
+### Round twelve: the Athlon's own profile (2026-12-04, `d3d11-speedup`)
+
+The first `--profile_samples` run on the Athlon (`itc-profile-samples.bat`,
+D3D11, Windows 7 path, interpolation on; race seconds 46-140, 30-47 fps,
+ticks 30, `samples_report.py`):
+
+- **The render thread (93% of a core) is the limit, on its own code:**
+  77.5% of its samples in our executable, `nvwgf2umx.dll` 6.0%, `d3d11.dll`
+  4.6%, `ntdll` 10.2% (`NtReleaseSemaphore` 2.9%, `QueryPerformanceCounter`
+  1.1%), waiting in only 3.2%: never in `WaitFrame` or `Present`, so the GPU
+  isn't what holds it. (`--log_gpu_frame_time` read nothing there: NVIDIA's
+  Windows 7 driver hadn't the timestamps ready a frame slot later, and in the
+  menus their span was the whole frame interval.)
+- **Its top functions:** the C runtime's `memcpy` 14.6% (its SSE2 loop,
+  `XmmLoop`, 12.8%: large copies), `Passes::State::Draw` 8.8%,
+  `BlendState_ReplayConstants` 6.7%, `DirectReplayCommands` 3.3%, the texture
+  sets 4.3% (`GetTextureSet`, `MakeTextureSet`), `HeldBuffer` 1.8%. Under
+  Wine on this PC `memcpy` was ~8% of the thread's own work: on the Athlon
+  (no L3) the copies cost about twice as much.
+- **NVIDIA's driver thread** (unnamed, 78% of a core) works in
+  `nvwgf2umx.dll` half its samples and waits the other half: not the limit.
+- **The main thread** (78%) waits for the render thread 21% of its samples
+  (`NtWaitForKeyedEvent`); its own top is frame interpolation's `DrawState`
+  (`AfterDraw` 6.5%, `TickProductOf` 3.7%, its product map ~5%).
+
+Next: find which copies those are (the sampler has no callers; `perf -j
+any_call,u` under Wine does) and cut them.
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
