@@ -319,9 +319,11 @@ The objects an operation names fall into two groups:
 
 - **Objects that last** are used again as they are: pipelines, shaders,
   images, views, samplers, the vertex arena's buffer and the targets'
-  images. Resolve hand-overs only swap which image our CPU-side
-  bookkeeping calls what. The operations name images, so they replay the
-  same GPU work.
+  images. The operations name images, so they replay the same GPU work,
+  but only if no image changes roles within the frame. A resolve hand-over
+  does that: it gives the target's image to the destination texture, and
+  the target draws on into the image the texture held. Kept frames are
+  recorded without hand-overs (below, "The red glow").
 - **Objects of the frame slot** are replaced per in-between frame:
   - **Texture sets.** A kept set is recorded as its inputs: shader, stage,
     views and samplers, from `MakeTextureSet`'s arguments. Each in-between
@@ -727,6 +729,23 @@ the game at 30 fps runs it.
   - Per 60 fps frame (`--log_render_phases`, 60 cap): the main thread does
     about 4.6 M cycles with `on`, against 8.9 with `off`;
   - the render thread does about 6.6 against 8.4.
+
+- **The red glow** (fixed 2026-12-04): with `on`, races had a red,
+  washed-out 3D scene. The glow's bright pass came out a flat red (about
+  0.32, 0, 0), fed through the glow history into the tick frames too. The
+  sprite corner patching was ruled out (`--blend_world_sprites=false`
+  notes none, still red). With `--native_renderer_hand_over_resolves=false`
+  the frame matches `off`. A hand-over swaps images between a target and
+  a texture within the frame, and the kept frame replays the tick frame's
+  images without redoing the swaps. So an in-between frame reads images
+  (the glow history among them) that the tick frame had since drawn into
+  for other roles. Now the frames the keeper records copy their resolves
+  (`Renderer::BeginFrame`, `keeper_->keeping()`); other frames still hand
+  over. Cost: none measurable (hand-over off on every frame, `off`,
+  uncapped, two alternating runs: 585.9 and 584.3 fps against 583.7 and
+  559.0). An attract race's frame sequence steps smoothly, with every
+  noted sprite corner found. Light trails and opponent markers are still
+  to be seen in a drive.
 
 ### Left open
 

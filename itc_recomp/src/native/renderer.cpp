@@ -562,7 +562,12 @@ void Renderer::BeginFrame() {
         ITC_FLAG(native_renderer_watch_draws),
         std::strtoull(ITC_FLAG(native_renderer_watch_pixel_shader).c_str(), nullptr, 16));
     passes_.set_hide_cubes(ITC_FLAG(native_renderer_hide_cubes));
-    passes_.set_hand_over_resolves(ITC_FLAG(native_renderer_hand_over_resolves));
+    // Not on frames the tick replay keeps: a hand-over swaps images between
+    // a target and a texture, which the kept frame's replay doesn't redo, so
+    // its in-between frames read images the tick frame had since drawn into
+    // again for other roles (the glow history came out red, and stayed).
+    passes_.set_hand_over_resolves(ITC_FLAG(native_renderer_hand_over_resolves) &&
+                                   !(keeper_ && keeper_->keeping()));
     passes_.set_base_level_only(ITC_FLAG(native_renderer_base_level_only));
     passes_.set_verify_textures(ITC_FLAG(native_renderer_verify_textures));
     recording_ = true;
