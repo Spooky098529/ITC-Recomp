@@ -858,6 +858,30 @@ main thread ~-1.6 ms. Estimates:
 Next, proposed: interpolation's lookups on the main thread and constants once a
 frame on the render thread (both small, both measurable with the phase flag),
 then the tick replay for the rest.
+
+**The pairing by place and the submit thread** (`itc-submit-win-amd64.zip`,
+commits 7db3c443 and 8555bade; the Athlon's `itc_068`, 2026-12-04, a player's
+race, phase timer and sampler on): 48.8 -> 54.2 fps (`itc_067` -> `itc_068`,
+seconds with 40+ frames). Means, M cycles a frame: the main thread's tick plans
+8.70 -> 4.23; the render thread's D3D11 calls (backend resources, draws,
+passes, present) 16.0 -> 3.2, the render thread's work 58.2 -> 48.8. The
+submit thread (`d3d11 submit`) at 30% of a core; NVIDIA's thread 75%; the
+machine 88% busy.
+
+Both game threads still wait (main 10.1, render 8.0 a frame), because the
+passes alternate: a logic pass's main-thread work (the Update, ~27.5; the Draw
+step, ~21; interpolation, ~5.6; the tick plans, ~7.6: ~62) is over twice an
+in-between pass's (~27), while the render thread's frames are ~49 each. With
+one frame in flight, the render thread draws a logic pass's list while the main
+thread runs the in-between pass after it (27 under 49: the main thread waits),
+and draws the in-between list during the next logic pass (49 under 62: the
+render thread waits). A pair of frames takes the render thread's frame plus
+the main thread's logic pass, ~111 (54 fps); 60 needs ~100. Only those two
+count: cuts to the main thread's in-between passes, or to the render thread's
+frames of in-between lists, are hidden. So the tick replay (which only cuts
+in-between frames' work) would gain nothing here, and the tick plans (worked
+out at the logic pass's end and needed by its own frame) can't be deferred or
+moved to the render thread without lengthening the pair by as much.
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
