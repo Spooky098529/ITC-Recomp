@@ -699,6 +699,98 @@ The render thread is the limit again: 92% of a core, waiting in 4.7%; its top
 `DirectReplayCommands` 3.9%, `memcpy` 2.9% (4.1%), the texture sets 4.3%,
 `HeldBuffer` 2.1%; NVIDIA's driver thread 82%, waiting in 40.7%.
 
+### Round thirteen: measuring the render thread (2026-12-04, `d3d11-speedup`)
+
+The goal is 60 fps on the Athlon with interpolation on (~48 now). This round's
+first step only measures: where the render thread's ~19 ms a frame go there,
+against this PC's figures for the same phases.
+
+**QueryPerformanceCounter** (1.6% of the Athlon's render thread, all at one
+address in `RtlQueryPerformanceCounter`): **`--log_frame_times` caused it**,
+and every Athlon run so far had that flag on (`itc-profile-samples.bat`).
+With it, command 7 (the constants, ~3,000-3,700 a frame in a race) runs a
+timed variant (`blend_state.cpp`'s entry for `8258FD48`): four
+`steady_clock` reads an upload, ~13,000 QPC calls a frame. Its direct path is
+also turned off (`TakesDirect` refuses command 7 then), so every upload goes
+through the slower entry. Under Wine with the flag, QPC was ~11% of the render
+thread's samples and the constants phase 3.2 M cycles a frame; without it,
+QPC ~0% and 1.2 M. At 1.6% of 19 ms for ~13,000 calls, the Athlon's QPC costs
+~25 ns a call: a cheap timer, called too often. Without the flag our render
+thread calls QPC ~55-60 times a frame (by `perf -j any_call,u` and the
+thread's retired returns): `TextureCache::GetResolveDestination`'s timestamp
+per resolve (~25), the frame loop (~18), `ScopedCost` around marking
+memcpy's writes (~9, only with info logging), `Renderer_EndFrame`. The main
+thread's QPC calls are the frame cap's last 2 ms (`SleepUntil`), which spin
+only where there's time to spare. Proposed (not done): leave command 7 on the
+direct path when `--log_frame_times` is on, timing the run of commands
+instead of each upload; the resolve timestamp from the frame number. The
+Athlon's runs from here on go without `--log_frame_times`.
+
+The tools (all builds):
+
+- **`--log_render_phases`** (`src/debug/render_phases.h`, off by default):
+  once a second, each thread's mean cycles a frame (rdtsc; TSC rate logged)
+  in each phase. Render thread: wait for tick, replay (the render queue,
+  outside what follows), constants (`BlendState_ReplayConstants` with its
+  upload, and its frame start), draws (`Passes::DrawIndexed` and `InlineDraw`:
+  `ReadState` and `Draw`'s own work), texture sets, backend state (viewport,
+  scissor, bias, blend constants, pipeline, vertex and index buffers),
+  backend resources (`BindResources`: the textures, samplers and, on the
+  Windows 7 path, the constant buffers' maps), backend draws, backend passes
+  (target changes), clears and resolves, texture loads, begin frame (the
+  backend's frame slot), end passes, present; "other" is the rest. Main
+  thread: other (Update and the rest), wait for render (the game's wait for
+  the frame in flight), pacing, draw step (the game's Draw step), interpolation
+  (`BeforeDraw`, `AfterDraw`, `OnMultiply`, `OnCopy`, the tick's matching).
+  Phases nest and count only their own time. With the flag off a scope is a
+  load and a branch. On, each change of phase is one rdtsc (~10,000-15,000 a
+  frame on the render thread, 34-43 cycles each here, ~70 on a K10): each
+  span's read is taken off its phase, and the total logged ("of them the
+  timer's own", ~1 M cycles a frame here). On Windows the start-up line gives
+  `QueryPerformanceFrequency` (which timer QPC reads).
+- **`--profile_samples` with call stacks** (file version 2): while a thread is
+  stopped, its context (control and integer registers) and up to 32 KB of its
+  stack from `Rsp` are copied, only when `Rsp` is within its TEB's
+  `StackLimit`-`StackBase` (a first version read the bounds ahead of time,
+  and one thread's `Rsp` was elsewhere: the copy ran off the stack and
+  crashed). The stack is unwound after the thread runs again, from the copy,
+  with each module's own `.pdata` (read when the module is listed): the
+  unwind codes, chained entries, the epilog run when the instruction pointer
+  is in one, a frame pointer chain where no entry is found, under an
+  exception handler; no `RtlLookupFunctionEntry` or `RtlVirtualUnwind`. At
+  most 24 addresses a sample. Each distinct stack is written once (`stack`),
+  with counts a second (`k`). Under Wine: 22-24 frames a sample, every sample
+  outside our executable reaching a function of ours; the sampler thread at
+  5-6% of a core.
+- **`samples_report.py`** reads both versions; with stacks it adds, per thread,
+  our functions' inclusive costs with the share of that time in each module,
+  and each place outside our executable with the nearest two functions of
+  ours above it (`--callers N`).
+
+Checked under Wine (`itc-compat.exe`, Windows 7 path, 144 fps cap, attract
+race): the sampler's render thread against `perf` (cycles:u) for the same 10
+seconds, as shares of the thread's working samples: `Passes::State::Draw`
+9.6% and 9.8%, `DirectReplayCommands` 6.1% and 6.5%,
+`BlendState_ReplayConstants` 5.8% and 5.7%, `d3d11.dll` (DXVK) 26.6% and
+28.1%. DXVK's time by our callers: `Backend::BindResources` and
+`ApplyStageResources` 82%, `FlushDraw` and `DrawIndexed` ~12%.
+
+The local figures (Wine, the same run, without `--log_frame_times`; M cycles
+a frame, TSC 4.69 GHz, 2,100-2,650 draws a frame): render thread work ~12.4
+(frame 31.3 at 150 fps, of it waiting for a tick ~18.5); replay 2.1-2.5,
+constants 1.2, draws 2.9-3.4, texture sets 1.0-1.2, backend state 0.4-0.5,
+backend resources 2.0-2.4, backend draws 0.5, backend passes 0.05, clears and
+resolves 0.09, begin frame 0.13, present 0.02, timer 0.9-1.1. Main thread:
+draw step 3.2-3.3, interpolation 1.2-1.3, other 1.5-1.7. (On Linux, Vulkan,
+uncapped: render thread 8.2-8.5 in all, replay 2.1, constants 0.85, draws 2.4,
+texture sets 0.8, backend state 0.5, resources 0.25, draws 0.7, present 0.2.)
+
+For the Athlon: `itc-phases-win-amd64.zip` (commit efcc16d3; maps in
+`itc_recomp/out/dist/itc-phases-win-amd64-maps/`) with `itc-profile-samples.bat`
+now `--renderer=d3d11 --log_level=info --log_fps=true --log_thread_cpu=true
+--log_render_phases=true --profile_samples=samples.txt` (no `--log_frame_times`;
+`--log_gpu_frame_time` dropped, as it read nothing there).
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
