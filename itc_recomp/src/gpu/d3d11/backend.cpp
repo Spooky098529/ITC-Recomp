@@ -1465,7 +1465,7 @@ void Backend::SetVertexInfo() {
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                             Buffer* constants, const uint32_t offsets[4],
-                            const uint32_t sizes[4]) {
+                            const uint32_t sizes[4], const uint8_t* const sources[4]) {
   PipelineObject& p = Object(pipeline);
   // Swizzled views drawn again where their images changed (own passes,
   // before the constants are bound), then the constants and textures.
@@ -1491,7 +1491,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   D3D11_MAPPED_SUBRESOURCE mapped{};
   const D3D11_MAP map = c.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
   if (!constant_offsets_) {
-    if (BindBlocksWithoutOffsets(c, offsets, sizes, buffers)) {
+    if (BindBlocksWithoutOffsets(c, offsets, sources, sizes, buffers)) {
       SetBlocks(0, buffers, nullptr, nullptr);
       if (!p.id_pixel) {
         SetBlocks(1, buffers, nullptr, nullptr);
@@ -1531,7 +1531,8 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
 // dynamic buffer of its own, discarded and refilled every draw, as D3D11.0
 // does it. Sized as the offsets' ranges are (a multiple of 16 constants).
 bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
-                                       const uint32_t sizes[4], ID3D11Buffer* buffers[4]) {
+                                       const uint8_t* const sources[4], const uint32_t sizes[4],
+                                       ID3D11Buffer* buffers[4]) {
   for (int i = 0; i < 4; i++) {
     buffers[i] = nullptr;
     if (!c.ranges[i] || offsets[i] >= c.desc.size) {
@@ -1562,7 +1563,9 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
     // kept. Most draws repeat their blocks, and each upload is a map of the
     // driver's. (Compared by bytes at first: that memcmp cost more than the
     // maps it saved under DXVK, 2026-11-29.)
-    const uint8_t* source = c.memory.get() + offsets[i];
+    // (From the caller's copy where given: the buffer's bytes aren't written
+    // then, CopiesConstantsAtBind.)
+    const uint8_t* source = sources ? sources[i] : c.memory.get() + offsets[i];
     const uint32_t copied = std::min(size, block_sizes_[i]);
     BlockSource& held = block_sources_[i];
     if (held.buffer == &c && held.offset == offsets[i] && held.size == copied) {

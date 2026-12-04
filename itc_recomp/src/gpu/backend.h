@@ -50,6 +50,10 @@ class Backend {
   // its buffer (BindResources), and whether a format's images can be
   // sampled with linear filtering.
   virtual uint32_t ConstantsAlignment() const = 0;
+  // Whether BindResources copies the constant blocks out where they are
+  // (`sources`) rather than the shaders reading the buffer: then the buffer's
+  // bytes needn't be written for it (D3D11 without constant buffer offsets).
+  virtual bool CopiesConstantsAtBind() const { return false; }
   virtual bool CanFilter(Format format) const = 0;
 
   // A sampler, kept for the backend's life (null if it can't be made).
@@ -104,10 +108,12 @@ class Backend {
   virtual const void* ResourceLayout(Pipeline* pipeline) const = 0;
   // In a pass: the draw's texture sets and constant blocks, for `pipeline`.
   // `sizes` (or null: their whole ranges) are the bytes written at each
-  // offset, the most a shader reads there.
+  // offset, the most a shader reads there. `sources` (or null: the buffer at
+  // the offsets) are where those bytes are, for a backend that
+  // CopiesConstantsAtBind; others read the buffer.
   virtual void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                              Buffer* constants, const uint32_t offsets[4],
-                             const uint32_t sizes[4]) = 0;
+                             const uint32_t sizes[4], const uint8_t* const sources[4]) = 0;
 
   // A pass drawing into `color` and `depth` (either may have no image)
   // within `area`, until EndPass. Copies, clears, uploads and Use aren't

@@ -156,7 +156,9 @@ class Backend final : public gpu::Backend {
     return Object(pipeline).resource_layout;
   }
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
-                     const uint32_t offsets[4], const uint32_t sizes[4]) override;
+                     const uint32_t offsets[4], const uint32_t sizes[4],
+                     const uint8_t* const sources[4]) override;
+  bool CopiesConstantsAtBind() const override { return !constant_offsets_; }
   void BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) override;
   void EndPass() override;
   void SetViewport(const Viewport& viewport) override;
@@ -357,6 +359,7 @@ class Backend final : public gpu::Backend {
   };
   BlockSource block_sources_[4];
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
+                                const uint8_t* const sources[4],
                                 const uint32_t sizes[4], ID3D11Buffer* buffers[4]);
   int32_t vertex_info_[2] = {INT32_MIN, INT32_MIN};  // base vertex, first instance (b4)
   ComPtr<ID3D11Buffer> vertex_info_buffer_;

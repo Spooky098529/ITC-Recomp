@@ -1418,7 +1418,8 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                             Buffer* constants, const uint32_t offsets[4],
-                            const uint32_t* /*sizes: the shaders read the ring itself*/) {
+                            const uint32_t* /*sizes*/, const uint8_t* const* /*sources*/) {
+  // (The shaders read the ring itself: sizes and sources unused.)
   // Without textures: the empty set (an empty layout's, compatible).
   if (constants != last_constants_buffer_ || !last_constants_buffer_) {
     last_constants_set_ = constants_sets_[constants];

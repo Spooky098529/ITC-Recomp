@@ -1132,6 +1132,11 @@ struct Passes::State {
     alignas(16) uint8_t bytes[kConstantBlocks][kFloatConstantsRange];
   } last_constants;
   bool reuse_constants = true;
+  // Whether placed constants are written into the ring: not when the backend
+  // copies them from last_constants as it binds (CopiesConstantsAtBind, D3D11
+  // on Windows 7) and nothing reads the ring later (the draw ID pass,
+  // --watch_draws). Set at each frame's start.
+  bool write_ring = true;
   bool log_constant_changes = false;
   // ReadState's last copy: the render state's fetch generation then, and
   // whether a draw has written regs.fetch since (an inline draw's fetch
@@ -1653,7 +1658,9 @@ bool Passes::State::PlaceConstants(uint32_t block, const void* bytes, uint32_t s
   if (!copied) {
     std::memcpy(copy, bytes, size);
   }
-  std::memcpy(data, copy, size);
+  if (write_ring) {
+    std::memcpy(data, copy, size);
+  }
   last.valid[block] = true;
   last.offsets[block] = offset;
   last.sizes[block] = size;
@@ -2150,6 +2157,7 @@ void Passes::BeginFrame(uint32_t frame_index) {
   }
   s.id_draws.clear();
   s.id_drawn = false;
+  s.write_ring = !s.backend->CopiesConstantsAtBind() || s.record_draws || s.watch_draws;
   s.watched_this_frame.clear();
   s.frame_pixel_shaders.clear();
   s.listed_pixel_shader_valid = false;
@@ -3023,8 +3031,15 @@ void Passes::State::Draw(uint32_t device,
     backend.BindPipeline(pipeline_object);
   }
   if (!(skip && repeated[8])) {
+    // Without the ring written, the blocks from their last copies (each block
+    // bound is the one last placed, so last_constants holds its bytes).
+    const uint8_t* constant_sources[kConstantBlocks];
+    for (uint32_t b = 0; b < kConstantBlocks; b++) {
+      constant_sources[b] = s.last_constants.bytes[b];
+    }
     backend.BindResources(pipeline_object, vertex_textures, pixel_textures,
-                          s.constant_block().object, offsets, constant_sizes);
+                          s.constant_block().object, offsets, constant_sizes,
+                          s.write_ring ? nullptr : constant_sources);
   }
   if (now.indexed && !(skip && repeated[6])) {
     backend.BindIndexBuffer(s.arena.object(), now.index_offset, now.index_32bit);
@@ -3133,7 +3148,7 @@ void Passes::State::DrawIds() {
     backend->SetDepthBias(draw.bias_constant, draw.bias_slope);
     backend->BindPipeline(pipeline);
     backend->BindResources(pipeline, draw.vertex_textures, nullptr, draw.constants, draw.offsets,
-                            nullptr);
+                            nullptr, nullptr);
     backend->SetDrawId(draw.number);
     backend->BindIndexBuffer(arena.object(), draw.index_offset, draw.index_32bit);
     if (draw.vertex_bindings) {

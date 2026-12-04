@@ -1407,8 +1407,10 @@ class DrawState {
         overlay_keys_logged_ = 0;  // log two consecutive ticks every 3 s
       }
       // This tick's products are complete (its Update and Draw).
-      previous_tick_ = std::move(current_tick_);
-      current_tick_ = std::move(collecting_);
+      // (Swapped round, so each table keeps its memory: no node allocated
+      // or freed for a product, ~thousands a tick.)
+      std::swap(previous_tick_, current_tick_);
+      std::swap(current_tick_, collecting_);
       collecting_.clear();
       current_order_ = std::move(collecting_order_);
       collecting_order_.clear();
@@ -2045,7 +2047,7 @@ class DrawState {
   // its capacity.
   std::vector<std::shared_ptr<const ReplayFrame>> retired_frames_;
 
-  using ProductInputsByKey = std::unordered_map<ProductKey, ProductInputs, ProductKeyHash>;
+  using ProductInputsByKey = FlatMap<ProductKey, ProductInputs, ProductKeyHash>;
   ProductInputsByKey collecting_;  // this logic pass's
   // The keys in the order noted (render-only passes note them in the same
   // order), this logic pass's and the current tick's.
@@ -2056,12 +2058,21 @@ class DrawState {
   // Each of this tick's products' previous-tick counterpart, and a number
   // that stays with an object from tick to tick (carried along the pairing),
   // which the pixel constants are paired by.
-  std::unordered_map<ProductKey, ProductKey, ProductKeyHash> paired_;
-  std::unordered_map<ProductKey, uint64_t, ProductKeyHash> identities_;
+  // (Flat tables refilled every tick, like the products': no allocation
+  // once grown.)
+  FlatMap<ProductKey, ProductKey, ProductKeyHash> paired_;
+  FlatMap<ProductKey, uint64_t, ProductKeyHash> identities_, previous_identities_;
+  // MatchTick's groups (the per-object products by key but for their
+  // occurrence): their numbers, and each number's entries in this tick and
+  // the previous one, kept between ticks so their memory is reused.
+  FlatMap<ProductKey, uint32_t, ProductKeyHash> group_numbers_;
+  std::vector<std::vector<const std::pair<ProductKey, ProductInputs>*>> now_groups_,
+      before_groups_;
+  std::vector<uint8_t> used_;  // by previous_tick_ entry
   uint64_t next_identity_ = 1;
   // How each paired product of the tick blends (see PlanProduct).
   std::shared_ptr<const TickPlans> plans_;
-  std::unordered_map<ProductKey, int32_t, ProductKeyHash> plan_of_;  // into plans_->products
+  FlatMap<ProductKey, int32_t, ProductKeyHash> plan_of_;  // into plans_->products
   std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash> camera_pairs_;
 
   // The tick's products by key, as indexes into plans_->tick_products: an
@@ -2164,9 +2175,9 @@ class DrawState {
   // previous tick's nearest after moving back by it). Others pair by key.
   void MatchTick() {
     paired_.clear();
-    auto previous_identities = std::move(identities_);
+    std::swap(previous_identities_, identities_);
     identities_.clear();
-    using Entry = std::pair<const ProductKey, ProductInputs>;
+    using Entry = std::pair<ProductKey, ProductInputs>;
     auto group_of = [](ProductKey key) {
       key.occurrence = 0;
       return key;
@@ -2174,20 +2185,42 @@ class DrawState {
     auto position = [](const ProductInputs& inputs) {
       return Vec3{inputs.world[12], inputs.world[13], inputs.world[14]};
     };
-    std::unordered_map<ProductKey, std::vector<const Entry*>, ProductKeyHash> now_groups,
-        before_groups;
+    // The groups, numbered as first met (this tick's first): a group's entries
+    // in now_groups_ and before_groups_ under its number.
+    group_numbers_.clear();
+    auto group_number = [&](const ProductKey& key) {
+      const size_t known = group_numbers_.size();
+      const size_t place = group_numbers_.IndexOf(group_of(key));
+      if (place == known) {
+        // A new number: its lists emptied (they hold an earlier tick's).
+        if (place == now_groups_.size()) {
+          now_groups_.emplace_back();
+          before_groups_.emplace_back();
+        }
+        now_groups_[place].clear();
+        before_groups_[place].clear();
+      }
+      return place;
+    };
     for (const Entry& entry : current_tick_) {
       if (entry.first.object != 0) {
-        now_groups[group_of(entry.first)].push_back(&entry);
+        now_groups_[group_number(entry.first)].push_back(&entry);
       } else if (previous_tick_.count(entry.first)) {
         paired_[entry.first] = entry.first;
       }
     }
+    const Entry* const before_first = previous_tick_.begin();
     for (const Entry& entry : previous_tick_) {
       if (entry.first.object != 0) {
-        before_groups[group_of(entry.first)].push_back(&entry);
+        // Only groups this tick has: the others have nothing to pair with.
+        auto group = group_numbers_.find(group_of(entry.first));
+        if (group != group_numbers_.end()) {
+          before_groups_[size_t(group - group_numbers_.begin())].push_back(&entry);
+        }
       }
     }
+    const size_t groups = group_numbers_.size();
+    used_.assign(previous_tick_.size(), 0);
     auto has_sibling = [&](const std::vector<const Entry*>& group, const Entry* entry) {
       for (const Entry* other : group) {
         if (other != entry &&
@@ -2198,14 +2231,12 @@ class DrawState {
       return false;
     };
     // Anchors: alone in their group within kCutDistance in both ticks.
-    struct Anchor {
-      Vec3 now, moved;
-    };
-    std::vector<Anchor> anchors;
-    std::unordered_set<const Entry*> used;
-    for (const auto& [group, now] : now_groups) {
-      auto before = before_groups.find(group);
-      if (before == before_groups.end()) {
+    std::vector<Anchor>& anchors = anchors_;
+    anchors.clear();
+    for (size_t g = 0; g < groups; g++) {
+      const std::vector<const Entry*>& now = now_groups_[g];
+      const std::vector<const Entry*>& before = before_groups_[g];
+      if (before.empty()) {
         continue;
       }
       for (const Entry* n : now) {
@@ -2214,32 +2245,29 @@ class DrawState {
         }
         const Entry* match = nullptr;
         int candidates = 0;
-        for (const Entry* b : before->second) {
+        for (const Entry* b : before) {
           if (Distance(position(b->second), position(n->second)) <= kCutDistance) {
             match = b;
             candidates++;
           }
         }
-        if (candidates == 1 && !has_sibling(before->second, match)) {
+        if (candidates == 1 && !has_sibling(before, match)) {
           paired_[n->first] = match->first;
-          used.insert(match);
+          used_[size_t(match - before_first)] = 1;
           Vec3 p = position(n->second), q = position(match->second);
           anchors.push_back({p, {p[0] - q[0], p[1] - q[1], p[2] - q[2]}});
         }
       }
     }
     // The rest: nearest after moving back by the nearest anchor's movement.
-    for (const auto& [group, now] : now_groups) {
-      auto before = before_groups.find(group);
-      if (before == before_groups.end()) {
+    for (size_t g = 0; g < groups; g++) {
+      const std::vector<const Entry*>& now = now_groups_[g];
+      const std::vector<const Entry*>& before = before_groups_[g];
+      if (before.empty()) {
         continue;
       }
-      struct Candidate {
-        float cost;
-        const Entry* n;
-        const Entry* b;
-      };
-      std::vector<Candidate> candidates;
+      std::vector<Candidate>& candidates = candidates_;
+      candidates.clear();
       for (const Entry* n : now) {
         if (paired_.count(n->first)) {
           continue;
@@ -2255,8 +2283,8 @@ class DrawState {
           }
         }
         Vec3 predicted{p[0] - moved[0], p[1] - moved[1], p[2] - moved[2]};
-        for (const Entry* b : before->second) {
-          if (used.count(b)) {
+        for (const Entry* b : before) {
+          if (used_[size_t(b - before_first)]) {
             continue;
           }
           float cost = Distance(position(b->second), predicted);
@@ -2270,21 +2298,32 @@ class DrawState {
       std::sort(candidates.begin(), candidates.end(),
                 [](const Candidate& x, const Candidate& y) { return x.cost < y.cost; });
       for (const Candidate& c : candidates) {
-        if (paired_.count(c.n->first) || used.count(c.b)) {
+        if (used_[size_t(c.b - before_first)] || paired_.count(c.n->first)) {
           continue;
         }
         paired_[c.n->first] = c.b->first;
-        used.insert(c.b);
+        used_[size_t(c.b - before_first)] = 1;
       }
     }
     for (const Entry& entry : current_tick_) {
       auto paired = paired_.find(entry.first);
-      auto identity = paired != paired_.end() ? previous_identities.find(paired->second)
-                                              : previous_identities.end();
+      auto identity = paired != paired_.end() ? previous_identities_.find(paired->second)
+                                              : previous_identities_.end();
       identities_[entry.first] =
-          identity != previous_identities.end() ? identity->second : next_identity_++;
+          identity != previous_identities_.end() ? identity->second : next_identity_++;
     }
   }
+  // MatchTick's lists, kept for their memory.
+  struct Candidate {
+    float cost;
+    const std::pair<ProductKey, ProductInputs>* n;
+    const std::pair<ProductKey, ProductInputs>* b;
+  };
+  std::vector<Candidate> candidates_;
+  struct Anchor {
+    Vec3 now, moved;
+  };
+  std::vector<Anchor> anchors_;
   struct {
     int ticks = 0, keyed = 0, shared = 0;
     std::chrono::steady_clock::time_point last_log{};
