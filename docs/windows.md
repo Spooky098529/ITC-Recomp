@@ -655,8 +655,22 @@ mapped buffers are usually write-combined memory, where writes cost far more
 than in DXVK's cached memory. Now the backend copies only the bytes written
 at each offset (`BindResources` takes the blocks' sizes; both D3D11 paths):
 `memcpy` 1.7% -> 1.4% of the render thread under Wine; frames dumped on both
-D3D11 paths draw as before. For the Athlon to measure
-(`itc-memcpy-fix-win-amd64.zip`).
+D3D11 paths draw as before.
+
+On the Athlon (`itc-memcpy-fix-win-amd64.zip`, `itc_064`, race seconds
+48-165): `memcpy` 14.6% -> 4.1% of the render thread, and the race's mean
+frame rate 39.1 -> 45.4 fps (the seconds above 32 fps of each log; not the
+same race, so roughly). The two game threads are now close to even: the
+render thread at 88% of a core waits in 9.4% of its samples (7.3% in
+`NtWaitForKeyedEvent`, up from 3.2% in all), the main thread at 78% waits in
+21.8%, NVIDIA's driver thread half in its driver and half waiting. The render
+thread's top: `Passes::State::Draw` 8.2%, `BlendState_ReplayConstants` 7.5%,
+`memcpy` 4.1%, `DirectReplayCommands` 3.4%, the texture sets 4.1%; the main
+thread's: `DrawState` (`AfterDraw` 6.1%, `TickProductOf` 3.9%, its product
+map ~5%), `base::Fma` 2.4%, the scenery's shape checks ~3.5%. No thread is at
+a full core, as the player saw (each core at ~75%): the main thread and the
+render thread take turns at their hand-off, so the next gains need cuts on
+both.
 
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
