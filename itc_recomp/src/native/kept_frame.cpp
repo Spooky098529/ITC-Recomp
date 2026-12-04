@@ -345,7 +345,9 @@ bool KeepingBackend::EndFrame(gpu::Image* shown, gpu::Extent2D size) {
 
 namespace {
 struct DrawKeptStats {
-  uint64_t ticks = 0, ticks_without_sources = 0, sprite_corners = 0, sprite_patches = 0;
+  uint64_t ticks = 0, ticks_without_sources = 0, ticks_not_kept = 0, sprite_corners = 0,
+           sprite_patches = 0;
+  const char* not_kept = nullptr;  // the last reason
   uint64_t frames = 0, binds = 0, left_out = 0, patched = 0, skipped = 0, product_sources = 0;
   std::chrono::steady_clock::time_point last{};
 } g_draw_kept;
@@ -411,6 +413,10 @@ void KeepingBackend::FinishFrame(std::shared_ptr<const interpolation::KeptSource
   if (frame == tick_.get()) {
     frame->sources = std::move(sources);
     g_draw_kept.ticks++;
+    if (frame->not_kept) {
+      g_draw_kept.ticks_not_kept++;
+      g_draw_kept.not_kept = frame->not_kept;
+    }
     g_draw_kept.ticks_without_sources +=
         !frame->sources || interpolation::BlendState_KeptSourceCount(*frame->sources) == 0;
     FindSpriteCorners(*frame);
@@ -816,8 +822,10 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
       most = std::max(most, d);
     }
     sample += std::format("; product sources {}, {} moving, most {:.4f}", products, moving, most);
-    sample += std::format("; sprite corners {}, found {}", g_draw_kept.sprite_corners,
-                          g_draw_kept.sprite_patches);
+    sample += std::format("; sprite corners {}, found {}; ticks not kept {}{}{}",
+                          g_draw_kept.sprite_corners, g_draw_kept.sprite_patches,
+                          g_draw_kept.ticks_not_kept, g_draw_kept.not_kept ? ", last: " : "",
+                          g_draw_kept.not_kept ? g_draw_kept.not_kept : "");
     ITC_LOG_INFO("tick replay: {} ticks kept ({} without sources), {} in-between frames: {} "
                  "binds ({} left out), {} patches written, {} skipped; {} sources, {} patches "
                  "kept; {}",
