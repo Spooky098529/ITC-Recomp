@@ -690,6 +690,15 @@ to measure):
   first frame) or `--watch_draws` reads it. Frames dumped under Wine on the
   Windows 7 path draw as before, on the frames with and without the ring.
 
+On the Athlon (`itc_065`, race seconds 48-171): the race's mean 45.4 -> 48.0
+fps (same reckoning as above). The main thread at 71% of a core (78%), waiting
+in 28.4% of its samples (21.8%); frame interpolation's share of it (the
+tables, `AfterDraw`, `Note`, `TickProductOf`, the index) ~19.5% -> ~14.3%.
+The render thread is the limit again: 92% of a core, waiting in 4.7%; its top
+`Passes::State::Draw` 8.9%, `BlendState_ReplayConstants` 7.8%,
+`DirectReplayCommands` 3.9%, `memcpy` 2.9% (4.1%), the texture sets 4.3%,
+`HeldBuffer` 2.1%; NVIDIA's driver thread 82%, waiting in 40.7%.
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
