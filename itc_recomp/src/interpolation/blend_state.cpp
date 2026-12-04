@@ -123,20 +123,6 @@ ITC_FLAG_BOOL(pixel_blend_from_latest, true, "ITC",
               "Blend per-object lighting from the last value recorded in the previous "
               "tick to this frame's (false: only frames recording the tick's first value "
               "are blended)");
-ITC_FLAG_BOOL(tick_replay_extrapolate_lights, true, "ITC",
-              "With --tick_replay=on: the per-object lighting's light positions and directions "
-              "(c8-c15, c24-c31) are extrapolated from the last two ticks' recordings, which "
-              "hold each tick's lights a tick late, instead of blended between them");
-namespace {
-// The light slots' positions (c8-c15) and directions (c24-c31) of a 63-register
-// lighting upload, by register from its start.
-bool IsExtrapolatedLightRegister(uint32_t r) {
-  return (r >= 8 && r < 16) || (r >= 24 && r < 32);
-}
-bool ExtrapolateLights() {
-  return ITC_FLAG(tick_replay_extrapolate_lights) && native::Renderer_TickReplayOn();
-}
-}  // namespace
 ITC_FLAG_BOOL(blend_only_light_slots, false, "ITC",
               "Blend only the per-object lighting's light positions and directions (the "
               "headlights) and leave the rest as recorded (default: blend all of it)");
@@ -3508,21 +3494,6 @@ class PixelConstantBlender {
       bool blend = (a != b) & (jumps[i] == 0);
       out[i] = blend ? std::bit_cast<uint32_t>(a + (b - a) * amount) : std::bit_cast<uint32_t>(b);
     }
-    // --tick_replay=on: a tick's recording holds the previous tick's lights
-    // (above), and with no render-only passes there's no later recording to
-    // blend toward, so the lights would run a tick late: their positions and
-    // directions go on from the tick's value at the last tick's rate instead
-    // (KeptSources' light slots do the same on in-between frames).
-    if (count == 63 && ExtrapolateLights()) {
-      for (uint32_t i = 8 * 4; i < 32 * 4; i++) {
-        if (IsExtrapolatedLightRegister(i / 4)) {
-          float a = previous[i], b = recorded[i];
-          if ((a != b) & (jumps[i] == 0)) {
-            out[i] = std::bit_cast<uint32_t>(b + (b - a) * amount);
-          }
-        }
-      }
-    }
     guest::StoreU32s(payload, out, size);
     if (keep_blended_) {
       std::memcpy(last_blended_.data(), out, size * sizeof(float));
@@ -3906,10 +3877,10 @@ class PixelOutcomesLog {
     };
     ITC_LOG_INFO("pixel trace: tick {} amount {:.2f} {} | world now {:.3f} {:.3f} {:.3f} blend "
                  "{:.3f} {:.3f} {:.3f} | c8 {} | c9 {} | c11 {} | c24 {} | c25 {} | c27 {} | "
-                 "uploaded c8 {} | c9 {} | c25 {}",
+                 "uploaded c9 {} | c25 {}",
                  tick, amount, kNames[int(blender.outcome())], world_now[0], world_now[1],
                  world_now[2], world[0], world[1], world[2], reg(8), reg(9), reg(11), reg(24),
-                 reg(25), reg(27), uploaded(8), uploaded(9), uploaded(25));
+                 reg(25), reg(27), uploaded(9), uploaded(25));
   }
 
   std::chrono::steady_clock::time_point last_trace_{};
@@ -4443,7 +4414,6 @@ class KeptSources {
     uint8_t blend = 0; // pixel registers: the components that blend
     uint32_t product = 0;  // into products
     float previous[4] = {}, recorded[4] = {};  // pixel registers
-    bool extrapolate = false;  // light slots: extrapolated, not blended (ExtrapolateLights)
   };
   std::shared_ptr<const ReplayFrame> frame;
   std::vector<const ReplayedProduct*> products;
@@ -4509,7 +4479,6 @@ void KeepUpload(uint32_t packed, bool substituted, bool world, bool eye, bool pi
       KeptSources::Source source{};
       const bool slot = count == 63 && ((r >= 8 && r < 40) || (r >= 47 && r < 63));
       source.kind = slot ? kKeptPixelLightSlot : kKeptPixel;
-      source.extrapolate = count == 63 && IsExtrapolatedLightRegister(r) && ExtrapolateLights();
       source.mask = 0xF;
       for (uint32_t c = 0; c < 4; c++) {
         const uint32_t i = r * 4 + c;
@@ -4621,9 +4590,7 @@ void BlendState_EvaluateKeptSources(const KeptSources& kept, float amount,
       case kKeptPixelLightSlot:
         for (int c = 0; c < 4; c++) {
           const float a = source.previous[c], b = source.recorded[c];
-          value.v[c] = !((source.blend >> c) & 1) ? b
-                       : source.extrapolate        ? b + (b - a) * amount
-                                                   : a + (b - a) * amount;
+          value.v[c] = (source.blend >> c) & 1 ? a + (b - a) * amount : b;
         }
         break;
     }
