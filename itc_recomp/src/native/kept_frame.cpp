@@ -177,6 +177,13 @@ struct KeptFrame {
   std::unordered_map<BlockKey, uint32_t, BlockKeyHash> block_index;
   std::unordered_map<BlockKey, std::vector<KeptPatch>, BlockKeyHash> pending_patches;
   std::shared_ptr<const interpolation::KeptSources> sources;
+  // World sprites' corners in the inline vertices (bytes offset, into the
+  // sources' sprite corners), found by value once the frame is done.
+  struct SpritePatch {
+    uint32_t byte, corner;
+  };
+  std::vector<SpritePatch> sprite_patches;
+  uint32_t sprite_corners = 0;
   uint32_t slot = 0;
   float amount = 1;
   uint64_t tick = 0;
@@ -184,6 +191,8 @@ struct KeptFrame {
   uint32_t draws = 0, lasting_uploads = 0, destroys = 0;
 
   void Clear() {
+    sprite_patches.clear();
+    sprite_corners = 0;
     entries.clear();
     args.clear();
     bytes.clear();
@@ -336,11 +345,61 @@ bool KeepingBackend::EndFrame(gpu::Image* shown, gpu::Extent2D size) {
 
 namespace {
 struct DrawKeptStats {
-  uint64_t ticks = 0, ticks_without_sources = 0;
+  uint64_t ticks = 0, ticks_without_sources = 0, sprite_corners = 0, sprite_patches = 0;
   uint64_t frames = 0, binds = 0, left_out = 0, patched = 0, skipped = 0, product_sources = 0;
   std::chrono::steady_clock::time_point last{};
 } g_draw_kept;
 }  // namespace
+
+// --tick_replay=on: the world sprites' corners the logic pass noted, found in
+// the kept inline vertices by their bits (x, y and z in a row, host order).
+static void FindSpriteCorners(KeptFrame& frame) {
+  frame.sprite_patches.clear();
+  const std::span<const interpolation::KeptSpriteCorner> corners =
+      frame.sources ? interpolation::BlendState_KeptSpriteCorners(*frame.sources)
+                    : std::span<const interpolation::KeptSpriteCorner>{};
+  frame.sprite_corners = uint32_t(corners.size());
+  if (corners.empty()) {
+    return;
+  }
+  // By x: the first corner, then the next with the same x.
+  static std::unordered_map<uint32_t, uint32_t> first;
+  static std::vector<uint32_t> next;
+  first.clear();
+  next.assign(corners.size(), UINT32_MAX);
+  for (uint32_t i = uint32_t(corners.size()); i-- > 0;) {
+    auto [it, added] = first.try_emplace(corners[i].at[0], i);
+    if (!added) {
+      next[i] = it->second;
+      it->second = i;
+    }
+  }
+  for (const KeptFrame::Entry& e : frame.entries) {
+    if (e.op != Op::kInlineUpload) {
+      continue;
+    }
+    const auto& a = frame.Get<InlineUploadArgs>(e);
+    const uint8_t* bytes = frame.bytes.data() + a.bytes_at;
+    for (uint32_t at = 0; at + 12 <= a.size; at += 4) {
+      uint32_t w[3];
+      std::memcpy(w, bytes + at, 12);
+      if (w[0] == 0) {
+        continue;
+      }
+      auto it = first.find(w[0]);
+      if (it == first.end()) {
+        continue;
+      }
+      for (uint32_t i = it->second; i != UINT32_MAX; i = next[i]) {
+        if (corners[i].at[1] == w[1] && corners[i].at[2] == w[2]) {
+          frame.sprite_patches.push_back({a.bytes_at + at, i});
+          at += 8;
+          break;
+        }
+      }
+    }
+  }
+}
 
 void KeepingBackend::FinishFrame(std::shared_ptr<const interpolation::KeptSources> sources) {
   KeptFrame* frame = recording_;
@@ -354,6 +413,9 @@ void KeepingBackend::FinishFrame(std::shared_ptr<const interpolation::KeptSource
     g_draw_kept.ticks++;
     g_draw_kept.ticks_without_sources +=
         !frame->sources || interpolation::BlendState_KeptSourceCount(*frame->sources) == 0;
+    FindSpriteCorners(*frame);
+    g_draw_kept.sprite_corners += frame->sprite_corners;
+    g_draw_kept.sprite_patches += frame->sprite_patches.size();
     Check& c = *check_;
     c.kept_frames++;
     c.kept_ops += frame->entries.size();
@@ -716,7 +778,7 @@ uint64_t KeepingBackend::kept_tick() const { return tick_->tick; }
 
 
 bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& dump) {
-  const KeptFrame& k = *tick_;
+  KeptFrame& k = *tick_;
   g_draw_kept.frames++;
   next_ = Keep::kNone;
   const uint32_t slot = BeginFrame();
@@ -754,6 +816,8 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
       most = std::max(most, d);
     }
     sample += std::format("; product sources {}, {} moving, most {:.4f}", products, moving, most);
+    sample += std::format("; sprite corners {}, found {}", g_draw_kept.sprite_corners,
+                          g_draw_kept.sprite_patches);
     ITC_LOG_INFO("tick replay: {} ticks kept ({} without sources), {} in-between frames: {} "
                  "binds ({} left out), {} patches written, {} skipped; {} sources, {} patches "
                  "kept; {}",
@@ -761,6 +825,18 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
                  g_draw_kept.skipped, values.size(), k.patches.size(), sample);
     g_draw_kept = {};
     g_draw_kept.last = now;
+  }
+  // The world sprites' corners at this amount, into the kept inline vertices.
+  if (!k.sprite_patches.empty()) {
+    const auto corners = interpolation::BlendState_KeptSpriteCorners(*k.sources);
+    for (const KeptFrame::SpritePatch& p : k.sprite_patches) {
+      const interpolation::KeptSpriteCorner& c = corners[p.corner];
+      float v[3];
+      for (int i = 0; i < 3; i++) {
+        v[i] = c.before[i] + (c.now[i] - c.before[i]) * amount;
+      }
+      std::memcpy(k.bytes.data() + p.byte, v, 12);
+    }
   }
   made_sets_.assign(k.sets.size(), nullptr);
   placed_.assign(k.blocks.size(), Placed{nullptr, 0, nullptr});

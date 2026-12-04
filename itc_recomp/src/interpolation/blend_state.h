@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "base/function_ref.h"
@@ -122,6 +123,18 @@ uint32_t BlendState_KeptSourceCount(const KeptSources& sources);
 // Each source's value at `amount` (out[source - 1]).
 void BlendState_EvaluateKeptSources(const KeptSources& sources, float amount,
                                     std::vector<KeptSourceValue>& out);
+// --tick_replay=on, main thread, while a world sprite records on a logic
+// pass: one of its corners as recorded (`at`, blended by the pass's amount)
+// and at its last two ticks, so the kept frame's in-between frames can put
+// it at their own amount (the inline vertices that carry it are found by
+// its value).
+void BlendState_NoteSpriteCorner(const float at[3], const float before[3], const float now[3]);
+struct KeptSpriteCorner {
+  uint32_t at[3];  // the recorded value's bits
+  float before[3], now[3];
+};
+// The kept frame's sprite corners. Render thread.
+std::span<const KeptSpriteCorner> BlendState_KeptSpriteCorners(const KeptSources& sources);
 // The frame being replayed: its amount and tick.
 float BlendState_ReplayAmount();
 uint64_t BlendState_ReplayTick();

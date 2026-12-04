@@ -608,6 +608,8 @@ struct ReplayFrame {
   // The logic pass's live poses made on a car (BlendState_SetLiveCar), by
   // their own_products entry.
   std::vector<std::pair<const TickProduct*, LiveCar>> live_cars;
+  // The logic pass's world sprites' corners (BlendState_NoteSpriteCorner).
+  std::vector<KeptSpriteCorner> sprite_corners;
   float amount = 1;
   uint64_t tick = 0;  // which tick the frame draws
 };
@@ -1782,6 +1784,7 @@ class DrawState {
     tick_outputs_.clear();
     tick_live_worlds_.clear();
     tick_live_cars_.clear();
+    sprite_corners_.clear();
     tick_published_stale_ = true;
   }
 
@@ -1887,6 +1890,10 @@ class DrawState {
     const size_t product_count = tick_outputs_.size() + pass_outputs_.size();
     frame->own_products.clear();
     frame->live_cars.clear();
+    frame->sprite_corners.clear();
+    if (logic_pass_) {
+      frame->sprite_corners.assign(sprite_corners_.begin(), sprite_corners_.end());
+    }
     if (by_tick_) {
       // The tick's products are worked out once a tick (PlanTick), and the
       // logic pass's outputs, which don't change until the next one, once.
@@ -2510,6 +2517,11 @@ class DrawState {
   FlatMap<uint32_t, Output, base::IdentityHash> pass_outputs_;  // from this render-only pass
   std::vector<Matrix4> pass_live_worlds_, tick_live_worlds_;  // see Output::live
   std::vector<std::optional<LiveCar>> tick_live_cars_;          // beside tick_live_worlds_
+
+ public:
+  std::vector<KeptSpriteCorner> sprite_corners_;  // the logic pass's, for its frame
+
+ private:
   // The race overlays' products on the logic pass, by value (see Note).
   std::unordered_map<uint64_t, ProductKey> overlay_keys_this_tick_, overlay_keys_;
 
@@ -4118,6 +4130,14 @@ void BlendState_AfterDraw() {
   GetDrawState().AfterDraw();
 }
 
+void BlendState_NoteSpriteCorner(const float at[3], const float before[3], const float now[3]) {
+  KeptSpriteCorner corner;
+  std::memcpy(corner.at, at, sizeof(corner.at));
+  std::memcpy(corner.before, before, sizeof(corner.before));
+  std::memcpy(corner.now, now, sizeof(corner.now));
+  GetDrawState().sprite_corners_.push_back(corner);
+}
+
 void BlendState_SetLiveCar(const float* on_car, const float* car_before, const float* car_now) {
   if (!on_car) {
     g_live_car.reset();
@@ -4484,7 +4504,17 @@ void BlendState_KeepSources(bool keep) {
 std::shared_ptr<const KeptSources> BlendState_TakeKeptSources() {
   g_keeping_sources = false;
   render::ResetConstantSources();
+  if (g_kept_sources && !g_kept_sources->frame) {
+    g_kept_sources->frame = GetReplayCameras().frame();
+  }
   return std::move(g_kept_sources);
+}
+
+std::span<const KeptSpriteCorner> BlendState_KeptSpriteCorners(const KeptSources& sources) {
+  if (!sources.frame) {
+    return {};
+  }
+  return sources.frame->sprite_corners;
 }
 
 uint32_t BlendState_KeptSourceCount(const KeptSources& sources) {
