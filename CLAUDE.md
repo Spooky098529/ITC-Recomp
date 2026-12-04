@@ -862,7 +862,8 @@ runs past the title screen, and (since 2026-11-22) by tick with a state
 digest (`tick_replay.sh`: the same game tick for tick, compared with a
 baseline).
 `docs/tick-replay.md` is the tick replay (on `tick-replay`, 2026-12-04;
-`--tick_replay=on`, off by default, for 60 fps on the user's Athlon): in
+`--tick_replay=on`, on by default since 2026-12-04 on `speedup-misc`,
+`off` for the old per-frame passes; made for 60 fps on the user's Athlon): in
 races the main thread runs only logic passes, and the render thread draws
 each tick's frame once, keeps it at the `gpu::Backend` boundary
 (`native/kept_frame.*`), and draws the in-between frames from it alone,

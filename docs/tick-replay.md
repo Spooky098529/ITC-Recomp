@@ -242,7 +242,7 @@ are gone entirely.
 
 ### The flow of a tick
 
-The flag: `--tick_replay=off|check|on`, `off` by default. `check` is the
+The flag: `--tick_replay=off|check|on`, `on` by default since 2026-12-04 (`off` before; `itc.toml` sets it too). `check` is the
 validation mode described below. `on` is the tick replay.
 
 With `on`, in a race (`GameMessages_InRace`), the flow is:
@@ -626,7 +626,10 @@ So the design holds:
 
 ## `--tick_replay=on` (2026-12-04, steps 2 and 3)
 
-Built on `tick-replay`, off by default. In races, with interpolation on:
+Built on `tick-replay`, off by default at first; on by default since
+2026-12-04 (`speedup-misc`, the user's call, after an attract race on Linux
+and one under Wine on D3D11 with no flag given: every tick kept, no bind left
+out, no error lines). In races, with interpolation on:
 
 - **The main thread** runs only logic passes. Its wait for the tick moved
   from `Renderer_WaitForFrame` (tick handler 16) to just after

@@ -63,8 +63,9 @@ ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
               "thread of their own, recorded by the render thread (frees about a quarter of "
               "the render thread on old CPUs; the GPU's work starts up to a frame later)");
 ITC_FLAG_DECLARE(bool, interpolate_draw_state);
-ITC_FLAG_STRING(tick_replay, "off", "ITC",
-                "The tick replay (docs/tick-replay.md): off; check (each tick's frame kept, "
+ITC_FLAG_STRING(tick_replay, "on", "ITC",
+                "The tick replay (docs/tick-replay.md): off (every frame a pass of the game's "
+                "own, the way before 2026-12-04); check (each tick's frame kept, "
                 "and every render-only frame compared with what it would give, logged every "
                 "5 s); on");
 ITC_FLAG_INT32(native_renderer_show_resolve, -1, "ITC",
