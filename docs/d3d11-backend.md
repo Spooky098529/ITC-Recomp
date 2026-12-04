@@ -555,6 +555,15 @@ it's there:
   buffer, each stage given its ranges. Without them, each block's range is
   copied into a dynamic buffer of its own, discarded and refilled every
   draw (`BindBlocksWithoutOffsets`), sized as the offsets' ranges are.
+  Since 2026-12-04 (`d3d11-driver-calls`) each stage is given only the
+  blocks its shaders declare (vertex b0, b1, b3; pixel b0, b2, b3), so a
+  renamed block is bound to one stage (`docs/windows.md`, round fifteen).
+- **Per-frame vertices** (since 2026-12-04, `d3d11-driver-calls`): the
+  vertex arena's inline slots (`gpu::Backend::SetStreamRegion`) are also
+  kept in a dynamic buffer, written by `Map(WRITE_NO_OVERWRITE)` and bound
+  in the arena's place, instead of an `UpdateSubresource` per upload; the
+  submit thread writes a frame's uploads in a chunk in one map. On every
+  D3D11 path, not only Windows 7's (`docs/windows.md`, round fifteen).
 - **Clears:** a pass's clear covers only its area (as Vulkan's). Without
   `ClearView` (D3D11.1): `ClearRenderTargetView` where the area covers the
   view, else a draw of the clear color over the area (`ClearPart`; an

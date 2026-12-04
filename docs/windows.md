@@ -936,6 +936,68 @@ GeForce GTX 550 Ti, which draws the whole scene again on every in-between
 frame). Next: `--log_gpu_frame_time` on the Athlon (`itc-gpu-time.bat`) to
 tell which.
 
+### Round fifteen: fewer driver calls on D3D11 without offsets (2026-12-04, `d3d11-driver-calls`)
+
+Round fourteen left the Athlon's slow stretches with NVIDIA's driver thread
+busy (82% of a core). On Windows 7 (no constant buffer offsets) the backend
+made more D3D11 calls than best practice wants: every constant block bound
+to both stages, and the vertex arena's inline vertices (the HUD, sprites and
+other per-frame draws) each sent by `UpdateSubresource` into the
+device-local arena, which the runtime and driver copy through memory of
+their own and the GPU copies again. Two changes, both only in the D3D11
+backend (Vulkan unchanged):
+
+- **Each stage given only its own constant blocks** (c8f76b0d): every vertex
+  shader declares b0, b1 and b3 (and the backend's b4), every pixel shader
+  b0, b2 and b3, so the vertex stage gets slot 2 null and the pixel stage
+  slot 1. The vertex floats' buffer (b1), renamed by a discard on nearly
+  every draw, is then bound to one stage instead of two, and so is the pixel
+  floats' (b2). Our own count of constant buffer binds doesn't change (36 a
+  frame either way: a discard keeps the buffer's pointer, so the bind filter
+  sees nothing new); what it saves is inside the driver, which Wine can't
+  show. The log now gives the blocks' maps, the bytes they rename and the
+  binds every 300 frames (`D3D11: a frame ...`, `--log_level=info`): ~1,900
+  maps and ~6.5 MB renamed a frame in an attract race.
+- **Inline vertices in a dynamic buffer** (114f410e): measured first, the
+  inline uploads are ~99.7% of the arena's per-frame uploads (70-180 a
+  frame, ~180-280 bytes each, the same again on each kept frame; ranges
+  ~0.2 a frame). The arena tells the backend its inline slots
+  (`gpu::Backend::SetStreamRegion`, a no-op on Vulkan), and the D3D11
+  backend keeps the first 2 MB of each slot also in a `DYNAMIC` buffer
+  (6 MB for three frames), written by `Map(WRITE_NO_OVERWRITE)`
+  (`DISCARD` the first time) and bound in the arena's place for those
+  offsets (vertices and indices). A slot's bytes there are free once
+  `BeginFrame` has waited for its last frame, as the arena's are, so no
+  discard is needed on wrap. The submit thread writes all of a frame's
+  uploads in a chunk in one map before running the chunk's commands
+  (`SubmitThread::WriteStream`; nothing in between reads them): 70-165
+  `UpdateSubresource` calls a frame became ~6 maps. An upload past 2 MB, or
+  into another frame's slot, goes to the arena as before, and the slot's
+  offsets from it on are bound from there that frame (none seen).
+
+Left out: size classes for the discarded block buffers (256 bytes doubling
+to 64 KB, mapping the smallest that holds what's written). They cut the
+bytes renamed from ~6.5 to ~1.5 MB a frame, but each class is its own
+buffer, so a block moving between classes binds again: ~300-550 constant
+buffer binds a frame instead of 36. With no way to weigh the two here, they
+were dropped. (While testing them the glow smeared at high frame rates;
+that turned out to be `main`'s own, the glow's history losing its fade to
+16-bit unorm rounding, fixed in f6ecdea3: "The glow's smear at high frame
+rates" in `docs/native-renderer.md`.)
+
+Checked under Wine with DXVK (`itc-compat.exe`, `--renderer=d3d11
+--d3d11_as_windows_7`): attract races at 144 fps, uncapped, without the
+submit thread (each upload its own map: 158 maps a frame) and on the
+D3D11.1 path; no errors, every upload in the dynamic buffer, a frame dumped
+at race tick 600 the same as `main`'s (mean difference 0.0001, the
+in-between amount's timing). A Linux attract race on Vulkan, no errors.
+`--log_render_phases`, uncapped, three alternating races each against
+`main` (f6ecdea3): 1,112 -> 1,375 fps mean, the render thread 4.43 -> 3.51
+M cycles a frame (DXVK pays for each `UpdateSubresource`; how much the
+Athlon's driver gains is for its run to show). For the Athlon:
+`itc-driver-calls-114f410e-win-amd64.zip` with `itc-driver-calls.bat`
+(`--log_gpu_frame_time` added to round fourteen's logging).
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
