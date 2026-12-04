@@ -767,8 +767,11 @@ uint32_t Backend::BeginFrame() {
   stage_sets_[0] = stage_sets_[1] = nullptr;
   ApplyStageResources(true);
   ApplyStageResources(false);
-  frame.set_cache.clear();
-  frame.sets.clear();
+  for (uint32_t slot : frame.set_slots_used) {
+    frame.set_slots[slot] = {};
+  }
+  frame.set_slots_used.clear();
+  frame.sets_used = 0;
   return frame_index_;
 }
 
@@ -1336,8 +1339,8 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
   uint64_t hash = base::Hash64(views, sizeof(void*) * view_count,
                                uint64_t(stage) << 40 ^ uint64_t(view_count) << 20 ^ sampler_count);
   hash = base::Hash64(samplers, sizeof(void*) * sampler_count, hash);
-  auto it = frame.set_cache.try_emplace(hash, nullptr).first;
-  for (TextureSetObject* held = it->second; held; held = held->next) {
+  Frame::SetSlot& slot = frame.FindSetSlot(hash);
+  for (TextureSetObject* held = slot.head; held; held = held->next) {
     if (held->stage == stage && held->views.size() == view_count &&
         held->samplers.size() == sampler_count &&
         (!view_count || !std::memcmp(held->views.data(), views, sizeof(void*) * view_count)) &&
@@ -1349,23 +1352,54 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
       return reinterpret_cast<TextureSet*>(held);
     }
   }
-  auto set = std::make_unique<TextureSetObject>();
+  if (frame.sets_used == frame.sets.size()) {
+    frame.sets.push_back(std::make_unique<TextureSetObject>());
+  }
+  TextureSetObject* set = frame.sets[frame.sets_used++].get();
   set->stage = stage;
-  set->views.reserve(view_count);
+  set->swizzled_views = false;
+  set->views.clear();
   for (uint32_t i = 0; i < view_count; i++) {
     ViewObject* view = reinterpret_cast<ViewObject*>(views[i]);
     set->views.push_back(view);
     set->swizzled_views |= view && view->swizzled;
   }
-  set->samplers.reserve(sampler_count);
+  set->samplers.clear();
   for (uint32_t i = 0; i < sampler_count; i++) {
     set->samplers.push_back(reinterpret_cast<ID3D11SamplerState*>(samplers[i]));
   }
-  TextureSetObject* result = set.get();
-  frame.sets.push_back(std::move(set));
-  result->next = it->second;
-  it->second = result;
-  return reinterpret_cast<TextureSet*>(result);
+  if (!slot.head) {
+    slot.hash = hash;
+    frame.set_slots_used.push_back(uint32_t(&slot - frame.set_slots.data()));
+  }
+  set->next = slot.head;
+  slot.head = set;
+  return reinterpret_cast<TextureSet*>(set);
+}
+
+Backend::Frame::SetSlot& Backend::Frame::FindSetSlot(uint64_t hash) {
+  if (2 * (set_slots_used.size() + 1) > set_slots.size()) {
+    // Grown (and the frame's slots placed again) before it's half full.
+    std::vector<SetSlot> old = std::move(set_slots);
+    set_slots.assign(std::max<size_t>(old.size() * 2, 1024), SetSlot{});
+    set_slots_used.clear();
+    for (const SetSlot& o : old) {
+      if (o.head) {
+        size_t i = size_t(o.hash) & (set_slots.size() - 1);
+        while (set_slots[i].head) {
+          i = (i + 1) & (set_slots.size() - 1);
+        }
+        set_slots[i] = o;
+        set_slots_used.push_back(uint32_t(i));
+      }
+    }
+  }
+  const size_t mask = set_slots.size() - 1;
+  size_t i = size_t(hash) & mask;
+  while (set_slots[i].head && set_slots[i].hash != hash) {
+    i = (i + 1) & mask;
+  }
+  return set_slots[i];
 }
 
 bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {

@@ -228,10 +228,24 @@ class Backend final : public gpu::Backend {
     // Present, read when the slot comes round again.
     ComPtr<ID3D11Query> disjoint, started, ended;
     bool timed = false;
+    // The frame's sets: the first sets_used, the rest kept from earlier
+    // frames for their memory (a set and its two vectors were allocated for
+    // each new set, and freed with the frame: ~2% of an Athlon II's render
+    // thread).
     std::vector<std::unique_ptr<TextureSetObject>> sets;
+    size_t sets_used = 0;
     // By the hash of a set's stage, views and samplers (MakeTextureSet),
-    // sets of the same hash chained by their `next`.
-    std::unordered_map<uint64_t, TextureSetObject*> set_cache;
+    // sets of the same hash chained by their `next`: an open-addressed table
+    // (at most half full) with the slots used this frame listed, so clearing
+    // it touches only those.
+    struct SetSlot {
+      uint64_t hash = 0;
+      TextureSetObject* head = nullptr;  // null: empty
+    };
+    std::vector<SetSlot> set_slots;
+    std::vector<uint32_t> set_slots_used;
+    // The slot for `hash`: its sets, or an empty slot to put them in.
+    SetSlot& FindSetSlot(uint64_t hash);
     std::vector<Readback> readbacks;
   };
 
