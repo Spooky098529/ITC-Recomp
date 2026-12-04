@@ -427,7 +427,9 @@ struct TickProduct {
   uint32_t handler = 0;   // the numbering context it was made in
   int32_t plan = -1;      // into the frame's TickPlans::products, if paired
   ProductInputs now;
-  std::optional<ProductInputs> before;  // the previous tick's, if paired
+  // The previous tick's, if paired, kept only for the diagnostics reading it
+  // (--log_moving_products, --log_pixel_outcomes): plan >= 0 says paired.
+  std::optional<ProductInputs> before;
 };
 struct TickPlans {
   std::vector<ProductPlan> products;
@@ -705,12 +707,21 @@ struct CameraPairKeyHash {
     return size_t(h ^ (h >> 29));
   }
 };
-ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b, TickPlans& plans,
+// The world matrices' decompositions (`wa`, `wb`) come with them: the
+// caller keeps each tick's for the next (a product's tick now is its next
+// tick's before). Products in a row mostly share their camera pair:
+// `last_camera` keeps the last one looked up, so it isn't hashed again.
+struct LastCameraPair {
+  const ProductInputs* a = nullptr;
+  const ProductInputs* b = nullptr;
+  int32_t result = -1;
+};
+ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b,
+                        const std::optional<ScaledTransform>& wa,
+                        const std::optional<ScaledTransform>& wb, TickPlans& plans,
                         std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash>& cameras,
-                        ProductSource source) {
+                        LastCameraPair& last_camera, ProductSource source) {
   ProductPlan plan;
-  std::optional<ScaledTransform> wa = ScaledTransformFromWorldMatrix(a.world);
-  std::optional<ScaledTransform> wb = ScaledTransformFromWorldMatrix(b.world);
   if (wa && wb) {
     plan.wa = *wa;
     plan.wb = *wb;
@@ -725,6 +736,16 @@ ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b, TickPlan
   }
   plan.world_differs = a.world != b.world;
   if (a.view_projection != b.view_projection) {
+    // The same bits as the last pair's: the same entry.
+    if (last_camera.a &&
+        std::memcmp(last_camera.a->view_projection.data(), a.view_projection.data(),
+                    sizeof(Matrix4)) == 0 &&
+        std::memcmp(last_camera.b->view_projection.data(), b.view_projection.data(),
+                    sizeof(Matrix4)) == 0) {
+      plan.camera = std::max(last_camera.result, int32_t(-1));
+      plan.camera_rejected = last_camera.result == -2;
+      return plan;
+    }
     CameraPairKey key;
     std::memcpy(key.data(), a.view_projection.data(), sizeof(Matrix4));
     std::memcpy(key.data() + 16, b.view_projection.data(), sizeof(Matrix4));
@@ -745,6 +766,7 @@ ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b, TickPlan
     }
     plan.camera = std::max(it->second, int32_t(-1));
     plan.camera_rejected = it->second == -2;
+    last_camera = {&a, &b, it->second};
   }
   return plan;
 }
@@ -1424,6 +1446,7 @@ class DrawState {
         LogCameraCopies();
       }
       by_tick_ = ITC_FLAG(publish_by_tick);
+      keep_before_ = ITC_FLAG(log_moving_products) || ITC_FLAG(log_pixel_outcomes);
       PlanTick();
       overlay_keys_ = std::move(overlay_keys_this_tick_);
       overlay_keys_this_tick_.clear();
@@ -1974,7 +1997,11 @@ class DrawState {
     product.handler = key.handler;
     product.now = now;
     if (const int32_t j = pair_of_[i]; j >= 0) {
-      product.before = previous_tick_.begin()[j].second;
+      // The previous tick's inputs only for the diagnostics that read them
+      // (the blend has them in its plan): ~2,500 copies of 176 bytes a tick.
+      if (keep_before_) [[unlikely]] {
+        product.before = previous_tick_.begin()[j].second;
+      }
       product.plan = plan_of_[i];
     }
     return product;
@@ -2083,6 +2110,14 @@ class DrawState {
   std::shared_ptr<const TickPlans> plans_;
   std::vector<int32_t> plan_of_;  // into plans_->products, by place in current_tick_
   std::vector<uint8_t> added_;    // PlanTick: by place in current_tick_
+  // Each paired product's world matrix decomposed (PlanTick), by place in
+  // current_tick_, and the previous tick's by place in previous_tick_: a
+  // product's matrix now is its next tick's before, decomposed once.
+  struct WorldTransform {
+    bool known = false;
+    std::optional<ScaledTransform> transform;
+  };
+  std::vector<WorldTransform> world_transforms_, previous_world_transforms_;
   std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash> camera_pairs_;
 
   // The tick's products by key, as indexes into plans_->tick_products: an
@@ -2119,6 +2154,7 @@ class DrawState {
     uint32_t shift_ = 60;
   };
   bool by_tick_ = false;  // --publish_by_tick, for this tick
+  bool keep_before_ = false;  // TickProduct::before kept, for the diagnostics reading it
   ProductIndex tick_index_;
   std::vector<ProductKey> tick_product_keys_;  // each of plans_->tick_products'
   size_t tick_cursor_ = 0;  // the tick product after the last one Note found
@@ -2173,15 +2209,25 @@ class DrawState {
     plans->products.reserve(count);
     plan_of_.assign(count, -1);
     camera_pairs_.clear();
+    LastCameraPair last_camera;
     for (size_t i = 0; i < count; i++) {
-      if (pair_of_[i] < 0) {
+      const int32_t j = pair_of_[i];
+      if (j < 0) {
         continue;
       }
       const auto& [key, now] = current_tick_.begin()[i];
-      const ProductInputs& before = previous_tick_.begin()[pair_of_[i]].second;
+      const ProductInputs& before = previous_tick_.begin()[j].second;
+      // Each decomposition once: this tick's kept for the next.
+      WorldTransform& wb = world_transforms_[i];
+      wb = {true, ScaledTransformFromWorldMatrix(now.world)};
+      WorldTransform& wa = previous_world_transforms_[size_t(j)];
+      if (!wa.known) {
+        wa = {true, ScaledTransformFromWorldMatrix(before.world)};
+      }
       plan_of_[i] = int32_t(plans->products.size());
-      plans->products.push_back(
-          PlanProduct(before, now, *plans, camera_pairs_, {key.camera, key.world, key.handler}));
+      plans->products.push_back(PlanProduct(before, now, wa.transform, wb.transform, *plans,
+                                            camera_pairs_, last_camera,
+                                            {key.camera, key.world, key.handler}));
     }
     tick_product_keys_.clear();
     if (by_tick_) {
@@ -2224,6 +2270,9 @@ class DrawState {
     pair_of_.assign(current_tick_.size(), -1);
     std::swap(previous_identities_, identities_);
     identities_.resize(current_tick_.size());
+    std::swap(previous_world_transforms_, world_transforms_);
+    previous_world_transforms_.resize(previous_tick_.size());
+    world_transforms_.assign(current_tick_.size(), {});
     using Entry = std::pair<ProductKey, ProductInputs>;
     auto group_of = [](ProductKey key) {
       key.occurrence = 0;
@@ -2869,7 +2918,7 @@ class ReplayCameras {
     const Matrix4& w = product.written;
     ITC_LOG_INFO("overlay: tick {} amount {:.2f} payload {:08X} paired {} written row3 ({:.4g} {:.4g} "
                  "{:.4g} {:.4g}) now ({:.4g} {:.4g} {:.4g} {:.4g}) result ({:.4g} {:.4g} {:.4g} {:.4g})",
-                 frame_->tick, frame_->amount, payload, product.tick->before.has_value(), w[12], w[13],
+                 frame_->tick, frame_->amount, payload, product.tick->plan >= 0, w[12], w[13],
                  w[14], w[15], product.tick->now.world[12], product.tick->now.world[13], product.tick->now.world[14],
                  product.tick->now.world[15], result[12], result[13], result[14], result[15]);
   }
@@ -2915,7 +2964,7 @@ class ReplayCameras {
     if (product->written != m) {
       return "published, value differs";
     }
-    return product->tick->before ? "substituted" : "published, unpaired";
+    return product->tick->plan >= 0 ? "substituted" : "published, unpaired";
   }
 
   // Render thread, for each vertex constant upload of 4+ registers.
