@@ -1,6 +1,8 @@
 #include <format>
 #include "passes.h"
+#include "debug/render_phases.h"
 #include <cstdlib>
+#include <optional>
 #include "vertex_arena.h"
 #include "shader_ports.h"
 #include "graphics/shader_patch.h"
@@ -1675,6 +1677,7 @@ bool Passes::State::PlaceConstants(uint32_t block, const void* bytes, uint32_t s
 
 void Passes::State::EndRendering() {
   if (rendering) {
+    debug::phases::Scope phase(debug::phases::kRenderBackendPasses);
     backend->EndPass();
     rendering = false;
   }
@@ -1684,6 +1687,7 @@ void Passes::State::BeginRendering(Target* color, Target* depth) {
   if (rendering && bound_color == color && bound_depth == depth) {
     return;
   }
+  debug::phases::Scope phase(debug::phases::kRenderBackendPasses);
   EndRendering();
   if (color) {
     RestoreContents(*color);
@@ -2769,8 +2773,13 @@ void Passes::State::Draw(uint32_t device,
   if (s.log_texture_bindings) {
     s.CountDrawBindings(vertex, pixel);
   }
-  gpu::TextureSet* vertex_textures = s.GetTextureSet(vertex, 0);
-  gpu::TextureSet* pixel_textures = s.GetTextureSet(pixel, 1);
+  gpu::TextureSet* vertex_textures;
+  gpu::TextureSet* pixel_textures;
+  {
+    debug::phases::Scope phase(debug::phases::kRenderTextureSets);
+    vertex_textures = s.GetTextureSet(vertex, 0);
+    pixel_textures = s.GetTextureSet(pixel, 1);
+  }
   if (!vertex_textures || !pixel_textures) {
     s.stats.failed++;
     s.stats.failed_by[6]++;
@@ -3041,6 +3050,8 @@ void Passes::State::Draw(uint32_t device,
   }
   bool skip = s.skip_repeated_state;
   gpu::Backend& backend = *s.backend;
+  std::optional<debug::phases::Scope> backend_phase(std::in_place,
+                                                    debug::phases::kRenderBackendState);
   if (!(skip && repeated[0])) {
     backend.SetViewport(viewport);
   }
@@ -3063,6 +3074,7 @@ void Passes::State::Draw(uint32_t device,
     for (uint32_t b = 0; b < kConstantBlocks; b++) {
       constant_sources[b] = s.last_constants.bytes[b];
     }
+    debug::phases::Scope resources_phase(debug::phases::kRenderBackendResources);
     backend.BindResources(pipeline_object, vertex_textures, pixel_textures,
                           s.constant_block().object, offsets, constant_sizes,
                           s.write_ring ? nullptr : constant_sources);
@@ -3079,6 +3091,8 @@ void Passes::State::Draw(uint32_t device,
   // The base vertex is the vertex input's (VGT_INDX_OFFSET; 0 for inline
   // draws). A rectangle list is an instance a rectangle, four vertices each
   // (the vertex shader makes the fourth corner).
+  backend_phase.reset();
+  backend_phase.emplace(debug::phases::kRenderBackendDraw);
   if (rectangle_list) {
     backend.Draw(4, index_count / 3, 0, 0);
   } else if (quad_list) {
@@ -3088,6 +3102,7 @@ void Passes::State::Draw(uint32_t device,
   } else {
     backend.DrawIndexed(index_count, 1, first_index, base_vertex, 0);
   }
+  backend_phase.reset();
   if (!now.indexed && last.valid) {
     // A draw without indices leaves the earlier binding in place.
     now.indexed = last.indexed;
@@ -3190,6 +3205,7 @@ void Passes::State::DrawIds() {
 
 void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
                          uint32_t primitive_count) {
+  debug::phases::Scope phase(debug::phases::kRenderDraw);
   State& s = *state_;
   uint32_t device = guest::LoadU32(kDevicePointer);
   s.ReadState(device);
@@ -3202,6 +3218,7 @@ void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
 
 void Passes::InlineDraw(uint32_t type, uint32_t count,
                         uint32_t stride, uint32_t data) {
+  debug::phases::Scope phase(debug::phases::kRenderDraw);
   State& s = *state_;
   uint32_t size = count * stride;
   // In the host's byte order: inline vertices are 8-in-32, as BeginVertices'
@@ -3239,6 +3256,7 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
 
 void Passes::Clear(uint32_t flags, uint32_t color, float z,
                    uint32_t stencil, bool rects) {
+  debug::phases::Scope phase(debug::phases::kRenderClearsResolves);
   State& s = *state_;
   // Flags: bits 0-3 render targets 0-3, 0x10 Z, 0x20 stencil; color a
   // D3DCOLOR. Rects aren't kept: the whole target is cleared.
@@ -3277,6 +3295,7 @@ void Passes::Clear(uint32_t flags, uint32_t color, float z,
 void Passes::Resolve(uint32_t flags, const int32_t* rect,
                      uint32_t destination, const int32_t* point, bool level_or_slice,
                      const float* clear_color, float clear_z, uint32_t clear_stencil) {
+  debug::phases::Scope phase(debug::phases::kRenderClearsResolves);
   State& s = *state_;
   s.Resolve(guest::LoadU32(kDevicePointer), flags, rect, destination, point,
             level_or_slice, clear_color, clear_z, clear_stencil, true);
@@ -3329,6 +3348,7 @@ void Passes::State::Resolve(uint32_t device,
 
 void Passes::BeginTiling(uint32_t width, uint32_t height,
                          float clear) {
+  debug::phases::Scope phase(debug::phases::kRenderClearsResolves);
   State& s = *state_;
   if (s.logged_tilings.insert(uint64_t(width) << 32 | height).second) {
     ITC_LOG_INFO("native renderer: begin tiling: {}x{}; clear color and Z {}", width, height,
@@ -3357,6 +3377,7 @@ void Passes::BeginTiling(uint32_t width, uint32_t height,
 
 void Passes::EndTiling(uint32_t flags, uint32_t destination,
                        float clear) {
+  debug::phases::Scope phase(debug::phases::kRenderClearsResolves);
   State& s = *state_;
   // The tiled target drawn whole: one resolve of all of it (the library's
   // EndTiling resolves each tile to its place, the same rectangle in all),
@@ -3378,6 +3399,7 @@ void Passes::EndTiling(uint32_t flags, uint32_t destination,
 
 void Passes::FrontBufferResolve(uint32_t device,
                                 uint32_t front_buffer) {
+  debug::phases::Scope phase(debug::phases::kRenderClearsResolves);
   State& s = *state_;
   uint32_t object = render::BoundTargets().color[0];
   Target* target = object ? s.GetTarget(object, false) : nullptr;

@@ -2,6 +2,7 @@
 // render_queue.h.
 
 #include "graphics/render_queue.h"
+#include "debug/render_phases.h"
 
 #include "guest.h"
 #include "schema/device_shaders.h"
@@ -470,6 +471,7 @@ void ChunkChainRun(uint32_t queue, uint32_t item, uint32_t sp,
 void Replay(uint32_t queue, uint32_t device, uint32_t video_output, uint32_t sp,
             const GuestCall& call, const SingleCommand& single) {
   ITC_NATIVE_RUNNING("sub_82591238 RenderQueue::Replay");
+  debug::phases::Scope phase(debug::phases::kRenderReplay);
   const uint32_t frame = Frame(sp, 192);
   G::set_replay_device(device);
   State(queue).set_video_output(video_output);

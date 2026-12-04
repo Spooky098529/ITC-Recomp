@@ -22,6 +22,7 @@
 #include "debug/idle_timer_scan.h"
 #include "debug/image_dump.h"
 #include "debug/menu_selection_scan.h"
+#include "debug/render_phases.h"
 #include "debug/replay_stats.h"
 #include "debug/state_capture.h"
 #include "frame_pacer.h"
@@ -32,6 +33,7 @@
 #include "interpolation/blend_state.h"
 #include "native/renderer.h"
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <mutex>
 #include <chrono>
@@ -180,17 +182,27 @@ bool Renderer_IsRunning(uint32_t renderer) {
 
 // Render thread: one frame per request from the main thread.
 void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
+  debug::phases::RegisterThread(debug::phases::Thread::kRender);
   while (Renderer_IsRunning(renderer)) {
-    Event_Wait(ctx, renderer + kRendererTickDoneEventOffset);
+    {
+      debug::phases::Scope phase(debug::phases::kRenderWaitTick);
+      Event_Wait(ctx, renderer + kRendererTickDoneEventOffset);
+    }
     debug::StateCapture_OnTickDone();
     Renderer_DrawFrame(ctx, renderer);
     Event_Signal(ctx, renderer + kRendererFrameDoneEventOffset);
+    debug::phases::FrameDone();
   }
 }
 
 // Main thread, once per main-loop pass: the game's own wait for the frame in
 // flight (and its deferred work), then pacing for the coming pass.
 void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
+  if (static bool registered = false; !registered) {
+    registered = true;
+    debug::phases::RegisterThread(debug::phases::Thread::kMain);
+  }
+  debug::phases::FrameDone();
   bool timing = ITC_FLAG(log_frame_times);
   FrameTimes& times = GetFrameTimes();
   auto wait_start = FrameTimes::Clock::now();
@@ -201,12 +213,16 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
   debug::ImageDump_OnPass();
   native::Renderer_OnListHandedOver(!frame_pacing::GameMessages_IsRenderOnlyPass());
   ctx.r3.u64 = renderer;
-  lifted::original::c820920D8(ctx);
+  {
+    debug::phases::Scope phase(debug::phases::kMainWaitRender);
+    lifted::original::c820920D8(ctx);
+  }
   auto pacing_start = FrameTimes::Clock::now();
 
   auto& pacer = GetFramePacer();
   frame_pacing::GameMessages_OnPassFinished();
   bool render_only;
+  std::optional<debug::phases::Scope> pacing_phase(std::in_place, debug::phases::kMainPacing);
   if (frame_pacing::GameMessages_InRace()) {
     hooks::TitleScreen_SkipTickWait(true);
     render_only = pacer.WaitForNextFrame();  // false once the next tick is due
@@ -219,9 +235,13 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
     }
     render_only = false;
   }
+  pacing_phase.reset();
   if (!render_only) {
-    interpolation::BlendState_OnLogicPassStart();
-    interpolation::BlendState_OnReplayTick();
+    {
+      debug::phases::Scope phase(debug::phases::kMainInterpolation);
+      interpolation::BlendState_OnLogicPassStart();
+      interpolation::BlendState_OnReplayTick();
+    }
     pacer.OnTickReleased();
   }
   pacer.OnFrameStarted();

@@ -1,5 +1,6 @@
 #include <format>
 #include "textures.h"
+#include "debug/render_phases.h"
 #include "frame_costs.h"
 
 #include "buffers.h"
@@ -923,6 +924,7 @@ bool TextureCache::State::Upload(Texture& t) {
     return false;
   }
   ScopedCost cost(g_frame_costs.texture_ns);
+  debug::phases::Scope phase(debug::phases::kRenderTextureLoads);
   g_frame_costs.textures++;
   g_frame_costs.texture_bytes += needed;
 

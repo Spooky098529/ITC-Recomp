@@ -1,5 +1,7 @@
 #include <format>
 #include "renderer.h"
+#include "debug/render_phases.h"
+#include <optional>
 #include "render/state.h"
 #include "frame_costs.h"
 #include "base/log.h"
@@ -386,11 +388,14 @@ void Renderer::OnCommand(uint32_t id, uint32_t arg1) {
 
 void Renderer::BeginFrame() {
   if (!recording_) {
-    frame_index_ = backend_->BeginFrame();
-    if (ITC_FLAG(native_renderer_serialize)) {
-      backend_->WaitIdle();
+    {
+      debug::phases::Scope phase(debug::phases::kRenderBeginFrame);
+      frame_index_ = backend_->BeginFrame();
+      if (ITC_FLAG(native_renderer_serialize)) {
+        backend_->WaitIdle();
+      }
+      passes_.BeginFrame(frame_index_);
     }
-    passes_.BeginFrame(frame_index_);
     // A dump starts 10 s into a race, or when asked for.
     const std::string& dump_root = ITC_FLAG(native_renderer_dump);
     if (!dump_root.empty() && !dumping_) {
@@ -483,6 +488,7 @@ void Renderer::EndFrame() {
   bool dump = dumping_;
   // The cycle saves a frame 2 s into each step (the pause after it is over
   // by the next).
+  std::optional<debug::phases::Scope> end_phase(std::in_place, debug::phases::kRenderEndPasses);
   bool cycle_capture = !cycle_steps_.empty() && !cycle_captured_ &&
                        Clock::now() - cycle_step_start_ >= std::chrono::seconds(2);
   gpu::Extent2D source =
@@ -500,7 +506,10 @@ void Renderer::EndFrame() {
   }
   passes_.EndUploads();
   recording_ = false;
-  if (backend_->EndFrame(passes_.shown(), {source.width, source.height})) {
+  end_phase.emplace(debug::phases::kRenderPresent);
+  const bool presented = backend_->EndFrame(passes_.shown(), {source.width, source.height});
+  end_phase.reset();
+  if (presented) {
     frames_presented_++;
     // A frame much longer than usual (a hitch the per-second fps hides),
     // with what it spent on work that comes and goes (frame_costs.h).

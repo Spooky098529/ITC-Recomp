@@ -23,6 +23,7 @@
 // (amount 0) and the frames after it move towards the current one.
 
 #include <format>
+#include "debug/render_phases.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "blend_state.h"
@@ -3966,6 +3967,7 @@ void BlendState_LogOverlayAllocations() {
 }
 
 void BlendState_BeforeDraw(bool render_only_pass) {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().BeforeDraw(!render_only_pass);
 }
 
@@ -3975,10 +3977,12 @@ void BlendState_OnLogicPassStart() {
 
 void BlendState_OnMultiply(uint32_t out, uint32_t a, uint32_t b,
                            uint32_t caller) {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().OnMultiply(out, a, b, caller);
 }
 
 void BlendState_OnCopy(uint32_t dst, uint32_t src, uint32_t caller) {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().OnCopy(dst, src, caller);
 }
 
@@ -3987,6 +3991,7 @@ void BlendState_SetHandler(uint32_t handler) {
 }
 
 void BlendState_AfterDraw() {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().AfterDraw();
 }
 
@@ -4094,6 +4099,7 @@ void BlendState_SetRecordContext(const std::array<uint32_t, 9>& context) {
 }
 
 void BlendState_OnReplayFrameStart() {
+  debug::phases::Scope phase(debug::phases::kRenderConstants);
   if (ITC_FLAG(log_object_extras)) {
     GetObjectExtrasLog().OnFrameStart();
   }
@@ -4242,6 +4248,7 @@ void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src) {
 
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                 base::FunctionRef<void()> upload) {
+  debug::phases::Scope phase(debug::phases::kRenderConstants);
   uint32_t stage = packed >> 24, count = packed & 0xFF;
   std::optional<Matrix4> original;
   if (ITC_FLAG(interpolate_draw_state) && stage == 0 && count >= 4) {

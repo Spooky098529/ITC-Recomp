@@ -10,6 +10,14 @@ Usage (from the repo root):
                     to find the race's seconds
     --threads N     the N threads with the most samples (default 6)
     --top N         our functions listed a thread (default 40)
+    --callers N     with call stacks (version 2 files): the places outside our
+                    executable listed with their callers of ours (default 12)
+
+Version 2 files have each sample's call stack: the report adds, per thread,
+our functions' inclusive costs (the function and what it called, with the
+share of that time spent in each other module) and, for the time spent
+outside our executable (the driver, the D3D runtime, ntdll's waits), the
+nearest functions of ours that led there.
 
 The map must be the same build's as the executable that wrote the samples
 (itc.map for itc.exe, itc-compat.map for itc-compat.exe): see
@@ -46,7 +54,10 @@ class Samples:
         self.threads = {}  # tid -> name
         self.ticks = collections.Counter()  # second -> sampling rounds
         self.cpu = collections.defaultdict(collections.Counter)  # tid -> second -> us
-        self.samples = []  # (second, tid, address, count)
+        self.samples = []  # (second, tid, stack, count); stack: (address, return addresses...)
+        self.version = 1
+        stacks = {}
+        pending = []  # version 2's samples before their stacks are all read
         with open(path, errors='replace') as f:
             for line in f:
                 p = line.split()
@@ -54,7 +65,12 @@ class Samples:
                     continue
                 kind = p[0]
                 if kind == 's':
-                    self.samples.append((int(p[1]), int(p[2]), int(p[3], 16), int(p[4])))
+                    self.samples.append((int(p[1]), int(p[2]), (int(p[3], 16),), int(p[4])))
+                elif kind == 'k':
+                    pending.append((int(p[1]), int(p[2]), int(p[3]), int(p[4])))
+                elif kind == 'stack':
+                    stacks[int(p[1])] = tuple(int(a, 16) for a in p[2:])
+                    self.version = 2
                 elif kind == 'cpu':
                     self.cpu[int(p[2])][int(p[1])] += int(p[3])
                 elif kind == 'second':
@@ -74,6 +90,8 @@ class Samples:
                     self.rate = int(p[1])
                 elif kind == 'exe':
                     self.exe = int(p[1], 16)
+        for second, tid, stack, count in pending:
+            self.samples.append((second, tid, stacks.get(stack, (0,)), count))
         for base in self.exports:
             self.exports[base].sort()
         self.bases = sorted(self.modules)
@@ -150,6 +168,7 @@ def main():
     parser.add_argument('--log')
     parser.add_argument('--threads', type=int, default=6)
     parser.add_argument('--top', type=int, default=40)
+    parser.add_argument('--callers', type=int, default=12)
     args = parser.parse_args()
 
     samples = Samples(args.samples)
@@ -177,9 +196,49 @@ def main():
     modules = collections.defaultdict(collections.Counter)  # tid -> module -> count
     offsets = collections.defaultdict(collections.Counter)  # (tid, module) -> where -> count
     waits = collections.Counter()
-    for second, tid, address, count in samples.samples:
+    # With stacks: our functions' inclusive counts (each counted once a
+    # sample), split by the module the sample was in, and the places outside
+    # our executable by the nearest two functions of ours above them.
+    inclusive = collections.defaultdict(collections.Counter)  # tid -> symbol -> count
+    inclusive_in = collections.defaultdict(collections.Counter)  # (tid, symbol) -> module -> count
+    outside = collections.defaultdict(collections.Counter)  # tid -> (module, export) -> count
+    outside_by = collections.defaultdict(collections.Counter)  # (tid, (module, export)) -> callers
+    depth = collections.Counter()  # tid -> frames, summed
+    reached = collections.Counter()  # tid -> samples outside our exe with a frame of ours above
+
+    def ours_at(address):
+        if samples.exe <= address < samples.exe + exe_size:
+            i = bisect.bisect_right(starts, address - samples.exe) - 1
+            return symbols[i][1] if i >= 0 else '?'
+        return None
+
+    def module_name(address):
+        if samples.exe <= address < samples.exe + exe_size:
+            return '(our executable)'
+        base, name = samples.module_of(address)
+        return name or '(no module)'
+
+    for second, tid, stack, count in samples.samples:
         if not in_range(second):
             continue
+        address = stack[0]
+        if samples.version >= 2:
+            depth[tid] += len(stack) * count
+            leaf_module = module_name(address)
+            # Return addresses less one: the call, not the instruction after it.
+            frames = [ours_at(a if i == 0 else a - 1) for i, a in enumerate(stack)]
+            for symbol in set(f for f in frames if f):
+                inclusive[tid][symbol] += count
+                inclusive_in[(tid, symbol)][leaf_module] += count
+            if frames[0] is None:
+                base, name = samples.module_of(address)
+                where = (samples.export_of(base, address - base) or '?').split('+')[0] if base else '?'
+                key = (name or '(no module)', where)
+                outside[tid][key] += count
+                callers = [f for f in frames if f][:2]
+                if callers:
+                    reached[tid] += count
+                outside_by[(tid, key)][' < '.join(callers) or '(none of ours)'] += count
         by_thread[tid] += count
         if samples.exe <= address < samples.exe + exe_size:
             modules[tid]['(our executable)'] += count
@@ -198,7 +257,13 @@ def main():
             waits[tid] += count
 
     top = by_thread.most_common(args.threads)
-    names = demangle(sorted({n for tid, _ in top for n, _ in ours[tid].most_common(args.top)}))
+    wanted = {n for tid, _ in top for n, _ in ours[tid].most_common(args.top)}
+    wanted |= {n for tid, _ in top for n, _ in inclusive[tid].most_common(args.top)}
+    for tid, _ in top:
+        for key, _ in outside[tid].most_common(args.callers):
+            for chain, _ in outside_by[(tid, key)].most_common(4):
+                wanted |= set(chain.split(' < '))
+    names = demangle(sorted(wanted))
     print(f'samples, all threads: {sum(by_thread.values())}')
     for tid, n in top:
         cpu = sum(us for s, us in samples.cpu[tid].items() if in_range(s))
@@ -218,6 +283,23 @@ def main():
             print(f'  in {module}:')
             for where, k in offsets[(tid, module)].most_common(8):
                 print(f'  {100 * k / n:5.1f}%  {where[:105]}')
+        if samples.version < 2:
+            continue
+        print(f'  call stacks: {depth[tid] / n:.1f} frames a sample on average; of the samples '
+              f'outside our executable, {100 * reached[tid] / max(1, n - modules[tid]["(our executable)"]):.0f}% '
+              f'reach a function of ours')
+        print('  our functions, inclusive (with what they called; where that time was spent):')
+        for symbol, c in inclusive[tid].most_common(args.top):
+            split = inclusive_in[(tid, symbol)]
+            parts = ', '.join(f'{m if m != "(our executable)" else "ours"} {100 * k / c:.0f}%'
+                              for m, k in split.most_common(4) if k / c >= 0.01)
+            print(f'  {100 * c / n:5.1f}%  {names.get(symbol, symbol)[:80]}  [{parts}]')
+        print('  outside our executable, by the nearest functions of ours (callee < caller):')
+        for key, c in outside[tid].most_common(args.callers):
+            print(f'  {100 * c / n:5.1f}%  {key[0]} {key[1]}')
+            for chain, k in outside_by[(tid, key)].most_common(4):
+                readable = ' < '.join(names.get(x, x)[:60] for x in chain.split(' < '))
+                print(f'         {100 * k / c:3.0f}%  {readable[:110]}')
 
 
 if __name__ == '__main__':

@@ -829,6 +829,7 @@ set(ITC_SOURCES
     src/movies/movie.cpp
     src/debug/replay_stats.cpp
     src/debug/profile_samples.cpp
+    src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp

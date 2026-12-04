@@ -1,4 +1,5 @@
 #include <format>
+#include "debug/render_phases.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "game_messages.h"
@@ -465,6 +466,7 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
       }
     } else if (id == kDraw) {
       counts.draws++;
+      debug::phases::Scope phase(debug::phases::kMainDrawStep);
       interpolation::BlendState_BeforeDraw(g_render_only_pass);
       Deliver(ctx, dispatcher, message);
       interpolation::BlendState_AfterDraw();
