@@ -68,6 +68,10 @@ void BlendState_AfterDraw();
 // frame being drawn. The products it records are replayed with that world
 // matrix and the frame's camera. nullptr after the draw.
 void BlendState_SetLivePose(const float* world);
+// With --tick_replay=on, beside the live pose: how it was made (16 floats
+// each: the part on the car, and the car's world at the last two ticks), so a
+// kept frame poses it on the car blended to its own amount. nullptr after.
+void BlendState_SetLiveCar(const float* on_car, const float* car_before, const float* car_now);
 // Main thread, during Draw: how far between its two ticks the frame being
 // drawn is (what its products are blended by; 1 without interpolation).
 float BlendState_Amount();

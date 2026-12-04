@@ -33,6 +33,7 @@
 #include "interpolation/blend_state.h"
 #include "native/renderer.h"
 #include <algorithm>
+#include <atomic>
 #include <optional>
 #include <utility>
 #include <string>
@@ -187,6 +188,9 @@ bool Renderer_IsRunning(uint32_t renderer) {
 // it comes and, between lists, in-between frames from the kept frame.
 bool g_deferred_tick = false;  // main thread: the next pass waits after its kick
 bool g_tick_waited = false;    // main thread: this pass's tick was waited for there
+// Render thread: frames drawn since the last list; the last tick's count.
+int g_frames_since_list = 0;
+std::atomic<int> g_frames_per_tick{1};
 
 // Render thread: the last list's frame, when it started and its amount; the
 // last frame's start (the frame cap counts from it); how long in-between
@@ -199,6 +203,10 @@ struct InBetween {
 
 void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between) {
   debug::StateCapture_OnTickDone();
+  if (g_frames_since_list > 0) {
+    g_frames_per_tick.store(g_frames_since_list, std::memory_order_relaxed);
+  }
+  g_frames_since_list = 1;
   in_between.list_start = in_between.frame_start = FrameTimes::Clock::now();
   Renderer_DrawFrame(ctx, renderer);
   in_between.list_amount = interpolation::BlendState_ReplayAmount();
@@ -272,6 +280,7 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
     in_between.frame_start = start;
     if (native::Renderer_DrawInBetween(std::min(amount_at(start), 1.0f))) {
       pacer.OnRenderThreadFrame();
+      g_frames_since_list++;
       const Clock::duration took = Clock::now() - start;
       in_between.cost = in_between.cost == Clock::duration{} ? took : (in_between.cost * 7 + took) / 8;
     }
@@ -366,6 +375,10 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
 // --tick_replay=on: the coming logic pass's wait for its tick, after
 // FrameDriver::StartFrame handed the render thread the list just recorded
 // (so it's drawn at once, as before, rather than after the wait).
+int frame_pacing::Renderer_FramesPerTick() {
+  return g_frames_per_tick.load(std::memory_order_relaxed);
+}
+
 void frame_pacing::Renderer_AfterStartFrame() {
   if (!g_deferred_tick) {
     return;

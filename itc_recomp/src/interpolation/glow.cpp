@@ -22,6 +22,7 @@
 #include "frame_pacing/game_messages.h"
 #include "guest.h"
 #include "hooks/post_effects.h"
+#include "native/renderer.h"
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -138,7 +139,12 @@ ITC_NATIVE_ENTRY_ALWAYS(821379D8) {
   if (ITC_FLAG(glow_history_every_frame) && glow.write_history) {
     // This pass's share of a tick: the time since the object's last pass.
     float share = 1.0f;
-    if (glow.last_record != Clock::time_point{}) {
+    if (native::Renderer_TickReplayOn()) {
+      // Logic passes only, each frame of the tick (its in-between frames
+      // drawn from it) cross-fading by the weight this gives: as many as
+      // the last tick had.
+      share = 1.0f / float(std::max(frame_pacing::Renderer_FramesPerTick(), 1));
+    } else if (glow.last_record != Clock::time_point{}) {
       share = std::clamp(std::chrono::duration<float>(now - glow.last_record).count() /
                              std::chrono::duration<float>(
                                  frame_pacing::FramePacer::kTickPeriod).count(),

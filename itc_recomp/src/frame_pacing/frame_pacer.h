@@ -71,5 +71,8 @@ FramePacer& GetFramePacer();
 // handed the render thread the list just recorded, the wait for the tick
 // the coming pass runs (main thread, from the tick handlers' hook).
 void Renderer_AfterStartFrame();
+// --tick_replay=on: the frames the last tick was shown in (its own and its
+// in-between frames; 1 until there are any). Any thread.
+int Renderer_FramesPerTick();
 
 }  // namespace frame_pacing

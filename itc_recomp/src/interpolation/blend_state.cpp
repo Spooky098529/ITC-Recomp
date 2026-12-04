@@ -405,6 +405,11 @@ std::array<uint32_t, 9> g_record_context{};
 // this frame (BlendState_SetLivePose).
 bool g_live_pose = false;
 Matrix4 g_live_world{};
+// BlendState_SetLiveCar's.
+struct LiveCar {
+  Matrix4 on_car, before, now;
+};
+std::optional<LiveCar> g_live_car;
 
 // How a paired product blends, worked out once a tick from its two ticks'
 // inputs: the decompositions and camera splits don't depend on the frame's
@@ -600,6 +605,9 @@ struct ReplayFrame {
   // --publish_by_tick=false (otherwise they're the plans').
   std::vector<TickProduct> own_products;
   std::shared_ptr<const TickPlans> plans;  // the tick's, shared by its frames
+  // The logic pass's live poses made on a car (BlendState_SetLiveCar), by
+  // their own_products entry.
+  std::vector<std::pair<const TickProduct*, LiveCar>> live_cars;
   float amount = 1;
   uint64_t tick = 0;  // which tick the frame draws
 };
@@ -1361,6 +1369,9 @@ class DrawState {
       auto& worlds = render_only ? pass_live_worlds_ : tick_live_worlds_;
       live = int32_t(worlds.size());
       worlds.push_back(g_live_world);
+      if (!render_only) {
+        tick_live_cars_.push_back(g_live_car);
+      }
     }
     outputs[out] = {key, LoadMatrix(out), tick_product, live};
     tick_published_stale_ |= !render_only;
@@ -1770,6 +1781,7 @@ class DrawState {
   void OnLogicPassStart() {
     tick_outputs_.clear();
     tick_live_worlds_.clear();
+    tick_live_cars_.clear();
     tick_published_stale_ = true;
   }
 
@@ -1874,6 +1886,7 @@ class DrawState {
     frame->plans = plans_;
     const size_t product_count = tick_outputs_.size() + pass_outputs_.size();
     frame->own_products.clear();
+    frame->live_cars.clear();
     if (by_tick_) {
       // The tick's products are worked out once a tick (PlanTick), and the
       // logic pass's outputs, which don't change until the next one, once.
@@ -1915,9 +1928,12 @@ class DrawState {
         for (const auto& [out, output] : tick_outputs_) {
           int32_t i = output.live >= 0 ? tick_index_.Find(output.key) : -1;
           if (i >= 0) {
-            frame->products.Set(out, {output.written,
-                                      live_copy(plans_->tick_products[size_t(i)],
-                                                tick_live_worlds_[size_t(output.live)])});
+            const TickProduct* copy = live_copy(plans_->tick_products[size_t(i)],
+                                                tick_live_worlds_[size_t(output.live)]);
+            frame->products.Set(out, {output.written, copy});
+            if (size_t(output.live) < tick_live_cars_.size() && tick_live_cars_[size_t(output.live)]) {
+              frame->live_cars.emplace_back(copy, *tick_live_cars_[size_t(output.live)]);
+            }
           }
         }
       }
@@ -2493,6 +2509,7 @@ class DrawState {
   FlatMap<uint32_t, Output, base::IdentityHash> tick_outputs_;  // by address, from the logic pass
   FlatMap<uint32_t, Output, base::IdentityHash> pass_outputs_;  // from this render-only pass
   std::vector<Matrix4> pass_live_worlds_, tick_live_worlds_;  // see Output::live
+  std::vector<std::optional<LiveCar>> tick_live_cars_;          // beside tick_live_worlds_
   // The race overlays' products on the logic pass, by value (see Note).
   std::unordered_map<uint64_t, ProductKey> overlay_keys_this_tick_, overlay_keys_;
 
@@ -4101,6 +4118,18 @@ void BlendState_AfterDraw() {
   GetDrawState().AfterDraw();
 }
 
+void BlendState_SetLiveCar(const float* on_car, const float* car_before, const float* car_now) {
+  if (!on_car) {
+    g_live_car.reset();
+    return;
+  }
+  LiveCar car;
+  std::memcpy(car.on_car.data(), on_car, sizeof(Matrix4));
+  std::memcpy(car.before.data(), car_before, sizeof(Matrix4));
+  std::memcpy(car.now.data(), car_now, sizeof(Matrix4));
+  g_live_car = car;
+}
+
 void BlendState_SetLivePose(const float* world) {
   g_live_pose = world != nullptr;
   if (world) {
@@ -4478,7 +4507,29 @@ void BlendState_EvaluateKeptSources(const KeptSources& kept, float amount,
   kept.eyes.resize(n);
   for (size_t i = 0; i < n; i++) {
     ProductBlendParts parts;
-    kept.results[i] = BlendProduct(*kept.products[i], kept.frame ? kept.frame->plans.get() : nullptr,
+    const ReplayedProduct* product = kept.products[i];
+    // A live pose made on a car (the cockpit's needles): on the car blended
+    // to this amount, as InputsFor blends it.
+    ReplayedProduct posed;
+    TickProduct posed_tick;
+    if (product->tick->now.live && kept.frame) {
+      for (const auto& [tick, car] : kept.frame->live_cars) {
+        if (tick != product->tick) {
+          continue;
+        }
+        auto a = ScaledTransformFromWorldMatrix(car.before);
+        auto b = ScaledTransformFromWorldMatrix(car.now);
+        if (a && b && Distance(a->transform.position, b->transform.position) <= kCutDistance) {
+          posed_tick = *product->tick;
+          posed_tick.now.world =
+              Multiply(car.on_car, WorldMatrixFromScaledTransform(Blend(*a, *b, amount)));
+          posed = {product->written, &posed_tick};
+          product = &posed;
+        }
+        break;
+      }
+    }
+    kept.results[i] = BlendProduct(*product, kept.frame ? kept.frame->plans.get() : nullptr,
                                    amount, kept.stats, kept.cameras, &parts);
     kept.worlds[i] = parts.world;
     kept.eyes[i] = parts.eye;

@@ -48,6 +48,7 @@
 #include "lifted/originals.h"
 #include "guest.h"
 #include "interpolation/blend_state.h"
+#include "native/renderer.h"
 #include "interpolation/transform.h"
 
 #include "base/flags.h"
@@ -240,6 +241,8 @@ struct PoseInputs {
   std::array<float, 6> gauges;
   Matrix4 world;    // the car's, blended for the frame being drawn
   Matrix4 tick;     // the car's at the tick (car + 16 now)
+  Matrix4 before;   // the car's at the tick before, if has_before
+  bool has_before = false;
 };
 
 // Main thread, from a dial function: on a logic pass the gauges as they are
@@ -266,7 +269,8 @@ PoseInputs InputsFor(uint32_t car) {
       dials.tick = logic_passes;
     }
   }
-  PoseInputs inputs{dials.gauges, dials.world_now, dials.world_now};
+  PoseInputs inputs{dials.gauges, dials.world_now, dials.world_now, dials.world_before,
+                    dials.has_before};
   float amount = interpolation::BlendState_Amount();
   if (dials.has_before && amount < 1.0f) {
     auto a = interpolation::ScaledTransformFromWorldMatrix(dials.world_before);
@@ -359,7 +363,8 @@ Check g_check;
 // frame + 160, `lr` the original's return address (for diagnostics keyed by
 // caller); `world`, its pose for the frame, goes to the replay.
 void DrawNeedle(lifted::Regs& ctx, uint32_t frame, uint32_t part, uint32_t camera,
-                const Matrix4& drawn, const Matrix4& world, uint32_t lr) {
+                const Matrix4& drawn, const Matrix4& world, uint32_t lr,
+                const Matrix4& on_dash, const PoseInputs& inputs) {
   uint32_t r1 = ctx.r1.u32;
   uint32_t world_at = frame + 160;
   StoreMatrix(world_at, drawn);
@@ -368,7 +373,15 @@ void DrawNeedle(lifted::Regs& ctx, uint32_t frame, uint32_t part, uint32_t camer
   ctx.r6.u64 = 0, ctx.r7.u64 = 0;
   ctx.lr = lr;
   interpolation::BlendState_SetLivePose(world.data());
+  // --tick_replay=on: the kept frame poses it again for its in-between frames.
+  const bool on_car = inputs.has_before && native::Renderer_TickReplayOn();
+  if (on_car) {
+    interpolation::BlendState_SetLiveCar(on_dash.data(), inputs.before.data(), inputs.tick.data());
+  }
   lifted::Enter(ctx, game::CarPart::Draw);
+  if (on_car) {
+    interpolation::BlendState_SetLiveCar(nullptr, nullptr, nullptr);
+  }
   interpolation::BlendState_SetLivePose(nullptr);
   ctx.r1.u32 = r1;
 }
@@ -443,7 +456,7 @@ ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
     if (check) {
       g_check.Pose(ctx, frame, dash + needle.locals, angle, inputs.tick, drawn);
     }
-    DrawNeedle(ctx, frame, dash + needle.part, camera, drawn, world, needle.lr);
+    DrawNeedle(ctx, frame, dash + needle.part, camera, drawn, world, needle.lr, on_dash, inputs);
   }
   if (check) {
     g_check.MaybeLog();
@@ -475,7 +488,7 @@ ITC_NATIVE_ENTRY(820E42E8, ITC_FLAG(native_cockpit_dials)) {
     if (check) {
       g_check.Pose(ctx, frame, dash + locals, angles[i], inputs.tick, drawn);
     }
-    DrawNeedle(ctx, frame, dash + part, camera, drawn, world, lr);
+    DrawNeedle(ctx, frame, dash + part, camera, drawn, world, lr, on_dash, inputs);
   }
   if (check) {
     g_check.MaybeLog();
