@@ -188,6 +188,38 @@ struct Constants {
 // words), from the guest's `data`.
 void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data);
 const Constants& ShaderConstants();
+
+// The tick replay (docs/tick-replay.md, "How interpolation feeds the kept
+// draws"): for each float register of each stage (vertex 0, pixel 1), the
+// interpolation source that last filled it on a kept frame (1-based, an
+// index into interpolation's kept sources), or 0. Any other write to a
+// register (an upload not blended, a shader's literals) clears it. Render
+// thread.
+void SetConstantSource(uint32_t stage, uint32_t reg, uint32_t source);
+void ClearConstantSources(uint32_t stage, uint32_t first, uint32_t count);
+void ResetConstantSources();
+// Whether any register in [first, first + count) has a source.
+bool AnyConstantSource(uint32_t stage, uint32_t first, uint32_t count);
+uint32_t ConstantSource(uint32_t stage, uint32_t reg);
+inline bool g_constant_sources_used = false;
+// Diagnostics (--tick_replay=check): the float registers written since
+// ResetWrittenConstants (a frame's replay start), a bit each.
+inline uint64_t g_written_constants[2][4] = {};
+inline void ResetWrittenConstants() {
+  for (auto& stage : g_written_constants) {
+    for (uint64_t& word : stage) {
+      word = 0;
+    }
+  }
+}
+inline void MarkConstantsWritten(uint32_t stage, uint32_t first, uint32_t count) {
+  for (uint32_t r = first; r < first + count && r < 256; r++) {
+    g_written_constants[stage][r >> 6] |= uint64_t(1) << (r & 63);
+  }
+}
+inline bool ConstantWritten(uint32_t stage, uint32_t reg) {
+  return reg < 256 && (g_written_constants[stage][reg >> 6] >> (reg & 63)) & 1;
+}
 // Moves whenever the bool and loop constants may change (SetConstants' loops
 // and bools, a literal record's words): the renderer compares the block
 // with its last copy only then.

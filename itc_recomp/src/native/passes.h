@@ -17,6 +17,8 @@
 
 namespace native {
 
+class KeepingBackend;
+
 class Passes {
  public:
   Passes();
@@ -27,6 +29,10 @@ class Passes {
   // in docs/native-renderer.md).
   bool Init(gpu::Backend& backend, uint32_t frames_in_flight,
             float resolution_scale);
+
+  // The tick replay (native/kept_frame.h): the backend wrapper keeping
+  // frames, told the constant blocks' interpolated registers and bytes.
+  void SetKeeper(KeepingBackend* keeper);
 
   // Render thread. Before a frame's first command.
   void BeginFrame(uint32_t frame_index);

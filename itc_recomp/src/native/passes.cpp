@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <optional>
 #include "vertex_arena.h"
+#include "kept_frame.h"
 #include "shader_ports.h"
 #include "graphics/shader_patch.h"
 #include "render/state.h"
@@ -729,6 +730,8 @@ class ShaderLookupTable {
 
 struct Passes::State {
   gpu::Backend* backend = nullptr;
+  KeepingBackend* keeper = nullptr;  // --tick_replay
+  std::vector<KeptPatch> kept_patches;
   uint32_t frames_in_flight = 0;
 
   // Resolution scaling (see "Resolution" in docs/native-renderer.md): every
@@ -2154,6 +2157,15 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   return true;
 }
 
+void Passes::SetKeeper(KeepingBackend* keeper) {
+  State& s = *state_;
+  s.keeper = keeper;
+  if (keeper) {
+    keeper->SetInlineRegion(s.arena.object(), s.arena.inline_start(),
+                            VertexArena::inline_slot_bytes());
+  }
+}
+
 void Passes::BeginFrame(uint32_t frame_index) {
   State& s = *state_;
   s.frame = frame_index;
@@ -2669,11 +2681,31 @@ void Passes::State::Draw(uint32_t device,
         same = false;
       }
     }
+    const uint64_t reused_before = s.stats.constants_reused[1 + stage];
     if (!s.PlaceConstants(1 + stage, copy, 16 * packed, kFloatConstantsRange,
                           offsets[1 + stage], true, same)) {
       s.stats.failed++;
       s.stats.failed_by[4]++;
       return;
+    }
+    // A kept frame (the tick replay): the registers interpolation blended
+    // in a block placed anew, as patches.
+    // Registers not written yet this frame (what an earlier frame left) are
+    // noted too, for the check's counts.
+    if (s.keeper && packed && s.stats.constants_reused[1 + stage] == reused_before &&
+        s.keeper->keeping()) [[unlikely]] {
+      s.kept_patches.clear();
+      for (uint32_t r = 0; r < packed; r++) {
+        const uint32_t reg = shader->float_first + r;
+        if (uint32_t source = render::ConstantSource(stage, reg)) {
+          s.kept_patches.push_back({16 * r, source});
+        } else if (!render::ConstantWritten(stage, reg)) {
+          s.kept_patches.push_back({16 * r, kKeptLeftover});
+        }
+      }
+      if (!s.kept_patches.empty()) {
+        s.keeper->NotePatches(s.constant_block().object, offsets[1 + stage], s.kept_patches);
+      }
     }
   }
   // The draw's vertex streams and indices in the vertex arena: each stream
@@ -3083,6 +3115,9 @@ void Passes::State::Draw(uint32_t device,
     const uint8_t* constant_sources[kConstantBlocks];
     for (uint32_t b = 0; b < kConstantBlocks; b++) {
       constant_sources[b] = s.last_constants.bytes[b];
+    }
+    if (s.keeper && s.keeper->keeping()) [[unlikely]] {
+      s.keeper->NoteBlockBytes(constant_sources);
     }
     debug::phases::Scope resources_phase(debug::phases::kRenderBackendResources);
     backend.BindResources(pipeline_object, vertex_textures, pixel_textures,

@@ -692,6 +692,9 @@ gpu::Buffer* VertexArena::object() const {
   return state_->object;
 }
 
+uint64_t VertexArena::inline_start() const { return state_->inline_start; }
+uint64_t VertexArena::inline_slot_bytes() { return kInlineSlotBytes; }
+
 void VertexArena::EndUploads() {
   state_->recording = false;
 }

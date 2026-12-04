@@ -12,6 +12,8 @@
 #include "state.h"
 
 #include "passes.h"
+#include "kept_frame.h"
+#include "interpolation/blend_state.h"
 #include "shaders.h"
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
 #if defined(_WIN32)
@@ -59,6 +61,11 @@ ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
               "D3D11: make the context's calls (state, draws, uploads, the present) on a "
               "thread of their own, recorded by the render thread (frees about a quarter of "
               "the render thread on old CPUs; the GPU's work starts up to a frame later)");
+ITC_FLAG_DECLARE(bool, interpolate_draw_state);
+ITC_FLAG_STRING(tick_replay, "off", "ITC",
+                "The tick replay (docs/tick-replay.md): off; check (each tick's frame kept, "
+                "and every render-only frame compared with what it would give, logged every "
+                "5 s); on");
 ITC_FLAG_INT32(native_renderer_show_resolve, -1, "ITC",
                "Show the frame's nth resolve destination in the native renderer's window "
                "instead of the main view (a debugging aid; -1 for the main view)");
@@ -260,6 +267,9 @@ class Renderer {
     passes().DrawMovie(device, planes);
   }
   void EndFrame();
+  // At a list's replay (before its first command): whether a logic pass
+  // recorded it.
+  void OnReplayStart(bool logic_list);
 
  private:
   bool OpenWindow();
@@ -271,6 +281,8 @@ class Renderer {
   SDL_Window* window_ = nullptr;
   gpu::Extent2D display_{};  // the window's screen, in pixels
   std::unique_ptr<gpu::Backend> backend_;
+  KeepingBackend* keeper_ = nullptr;  // in backend_, with --tick_replay
+  bool keeping_logic_ = false;        // the frame being recorded is kept as a tick's
   uint32_t frame_index_ = 0;  // the frame's slot
   Passes passes_;
   bool recording_ = false;  // this frame's command buffer is open
@@ -370,6 +382,12 @@ bool Renderer::Init() {
     options.requested_size = {WindowSize().width, WindowSize().height};
     backend_ = std::make_unique<gpu::vulkan::Backend>(options);
   }
+  if (ITC_FLAG(tick_replay) != "off") {
+    auto keeper = std::make_unique<KeepingBackend>(std::move(backend_));
+    keeper_ = keeper.get();
+    backend_ = std::move(keeper);
+    ITC_LOG_INFO("native renderer: tick replay {}", ITC_FLAG(tick_replay));
+  }
   if (!OpenWindow() || !backend_->Init()) {
     return false;
   }
@@ -386,7 +404,23 @@ bool Renderer::Init() {
                     ResolutionScale({output.width, output.height}))) {
     return false;
   }
+  passes_.SetKeeper(keeper_);
   return true;
+}
+
+void Renderer::OnReplayStart(bool logic_list) {
+  if (!keeper_) {
+    return;
+  }
+  const bool interpolating = ITC_FLAG(interpolate_draw_state);
+  keeping_logic_ = logic_list && interpolating;
+  render::ResetWrittenConstants();
+  interpolation::BlendState_KeepSources(keeping_logic_);
+  keeper_->PrepareFrame(keeping_logic_                ? KeepingBackend::Keep::kTick
+                        : interpolating && !logic_list ? KeepingBackend::Keep::kCandidate
+                                                       : KeepingBackend::Keep::kNone,
+                        interpolation::BlendState_ReplayAmount(),
+                        interpolation::BlendState_ReplayTick());
 }
 
 void Renderer::OnCommand(uint32_t id, uint32_t arg1) {
@@ -519,6 +553,10 @@ void Renderer::EndFrame() {
   end_phase.emplace(debug::phases::kRenderPresent);
   const bool presented = backend_->EndFrame(passes_.shown(), {source.width, source.height});
   end_phase.reset();
+  if (keeper_) {
+    keeper_->FinishFrame(keeping_logic_ ? interpolation::BlendState_TakeKeptSources() : nullptr);
+    keeping_logic_ = false;
+  }
   if (presented) {
     frames_presented_++;
     // A frame much longer than usual (a hitch the per-second fps hides),
@@ -848,16 +886,21 @@ void Renderer_OnListHandedOver(bool logic_pass) {
 }
 
 void Renderer_OnReplayStart() {
-  std::lock_guard lock(g_lists_mutex);
-  g_lists_queued_most = std::max<uint64_t>(g_lists_queued_most, g_lists.size());
-  if (g_lists.empty()) {
-    // Not handed over by WaitForFrame: taken as a logic pass's.
-    g_lists_missing++;
-    g_replaying_logic_list = true;
-    return;
+  {
+    std::lock_guard lock(g_lists_mutex);
+    g_lists_queued_most = std::max<uint64_t>(g_lists_queued_most, g_lists.size());
+    if (g_lists.empty()) {
+      // Not handed over by WaitForFrame: taken as a logic pass's.
+      g_lists_missing++;
+      g_replaying_logic_list = true;
+    } else {
+      g_replaying_logic_list = g_lists.front();
+      g_lists.pop_front();
+    }
   }
-  g_replaying_logic_list = g_lists.front();
-  g_lists.pop_front();
+  if (g_renderer) {  // made by the first command (GetRenderer)
+    g_renderer->OnReplayStart(g_replaying_logic_list);
+  }
 }
 
 bool Renderer_ReplayingLogicList() {

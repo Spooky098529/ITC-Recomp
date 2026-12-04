@@ -12,6 +12,8 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <vector>
 
 #include "base/function_ref.h"
 
@@ -89,6 +91,36 @@ void BlendState_OnReplayTick();
 // `upload` runs once, before it returns.
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                 base::FunctionRef<void()> upload);
+
+// The tick replay (docs/tick-replay.md, "How interpolation feeds the kept
+// draws"), render thread. What an in-between frame writes into a register a
+// kept frame's upload filled with a blend: the components in `mask`.
+enum KeptSourceKind : uint8_t {
+  kKeptProduct,         // c0-c3 of a camera product
+  kKeptWorld,           // the per-object upload's world matrix (c4-c7)
+  kKeptEye,             // its camera position (c8.xyz)
+  kKeptPixel,           // a blended pixel register
+  kKeptPixelLightSlot,  // one of a lighting upload's light slots
+};
+struct KeptSourceValue {
+  float v[4];
+  uint8_t mask;
+  KeptSourceKind kind;
+};
+class KeptSources;
+// A kept frame starts (true) or none is kept (false): its uploads' blends
+// are noted as sources, and the registers they fill marked
+// (render::SetConstantSource).
+void BlendState_KeepSources(bool keep);
+// At the kept frame's end: its sources (null if none were kept).
+std::shared_ptr<const KeptSources> BlendState_TakeKeptSources();
+uint32_t BlendState_KeptSourceCount(const KeptSources& sources);
+// Each source's value at `amount` (out[source - 1]).
+void BlendState_EvaluateKeptSources(const KeptSources& sources, float amount,
+                                    std::vector<KeptSourceValue>& out);
+// The frame being replayed: its amount and tick.
+float BlendState_ReplayAmount();
+uint64_t BlendState_ReplayTick();
 
 // Diagnostics (--log_frame_times): render thread time spent replaying
 // constant uploads since the last call, in ours (blending) and in the
