@@ -278,10 +278,38 @@ void SubmitThread::Run() {
   }
 }
 
+// The stream region's uploads (the vertex arena's inline vertices, ~100-200
+// a frame) are written in one map of the stream buffer for each frame's
+// commands in a chunk instead of one call each: before them, as nothing in
+// between reads their bytes (each upload's are new to the frame; the frame's
+// slot is free once its BeginFrame ran).
+void SubmitThread::WriteStream(const uint8_t* p, const uint8_t* end) {
+  d3d11::Backend& b = *inner_;
+  streamed_.clear();
+  streamed_next_ = 0;
+  while (p < end) {
+    Header header;
+    std::memcpy(&header, p, sizeof(header));
+    const uint8_t* args = p + sizeof(Header);
+    p = args + header.size;
+    if (header.op == Op::kBeginFrame || header.op == Op::kEndFrame) {
+      break;
+    }
+    if (header.op == Op::kUploadBuffer) {
+      const auto& a = *reinterpret_cast<const UploadBufferArgs*>(args);
+      if (b.WriteStream(a.staging, a.buffer, a.region)) {
+        streamed_.push_back(args);
+      }
+    }
+  }
+  b.EndStreamWrites();
+}
+
 void SubmitThread::Execute(const Chunk& chunk) {
   const uint8_t* p = chunk.data.get();
   const uint8_t* const end = p + chunk.used;
   d3d11::Backend& b = *inner_;
+  WriteStream(p, end);
   while (p < end) {
     Header header;
     std::memcpy(&header, p, sizeof(header));
@@ -292,10 +320,12 @@ void SubmitThread::Execute(const Chunk& chunk) {
     switch (header.op) {
       case Op::kBeginFrame:
         b.BeginFrame();
+        WriteStream(p, end);
         break;
       case Op::kEndFrame: {
         const auto& a = ITC_ARGS(EndFrameArgs);
         b.EndFrame(a.shown, a.size);
+        WriteStream(p, end);
         // Counted as each frame ends, for BeginFrame's wait.
         std::lock_guard lock(mutex_);
         frames_done_++;
@@ -319,7 +349,11 @@ void SubmitThread::Execute(const Chunk& chunk) {
       }
       case Op::kUploadBuffer: {
         const auto& a = ITC_ARGS(UploadBufferArgs);
-        b.UploadBuffer(a.staging, a.buffer, a.region);
+        if (streamed_next_ < streamed_.size() && streamed_[streamed_next_] == args) {
+          streamed_next_++;  // written already
+        } else {
+          b.UploadBuffer(a.staging, a.buffer, a.region);
+        }
         break;
       }
       case Op::kBindResources: {

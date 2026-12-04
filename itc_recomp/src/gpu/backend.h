@@ -54,6 +54,12 @@ class Backend {
   // (`sources`) rather than the shaders reading the buffer: then the buffer's
   // bytes needn't be written for it (D3D11 without constant buffer offsets).
   virtual bool CopiesConstantsAtBind() const { return false; }
+  // A region of `buffer` written anew every frame: `slots` slots of
+  // `slot_bytes` from `start`, one a frame in flight (the slot of the frame
+  // BeginFrame began), bound as vertices and indices only. A backend may keep
+  // it in memory of its own for such uploads (D3D11: a dynamic buffer).
+  virtual void SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_bytes,
+                               uint32_t slots) {}
   virtual bool CanFilter(Format format) const = 0;
 
   // A sampler, kept for the backend's life (null if it can't be made).

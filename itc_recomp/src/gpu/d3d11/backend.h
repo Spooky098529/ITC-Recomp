@@ -147,6 +147,14 @@ class Backend final : public gpu::Backend {
   void UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
+  void SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_bytes,
+                       uint32_t slots) override;
+  // An upload into the stream region written into the stream buffer (mapped
+  // at the first, kept mapped until EndStreamWrites): false if it's to go
+  // through UploadBuffer instead. For the submit thread, which writes a
+  // frame's uploads in a chunk at once.
+  bool WriteStream(Buffer* staging, Buffer* buffer, const BufferUpload& region);
+  void EndStreamWrites();
   Shader* CreateShader(const ShaderDesc& desc) override;
   Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) override;
   TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
@@ -333,6 +341,34 @@ class Backend final : public gpu::Backend {
   BufferObject* index_buffer_ = nullptr;
   uint64_t index_offset_ = 0;
   bool index_32bit_ = false;
+  // The stream region (SetStreamRegion: the vertex arena's inline slots,
+  // ~100-200 uploads of a few hundred bytes a frame, D3D11's
+  // UpdateSubresource each before): the first kStreamSlotBytes of each slot
+  // also in a dynamic buffer, written by Map(WRITE_NO_OVERWRITE) (DISCARD the
+  // first time) and bound in the arena's place. A slot's bytes there are free
+  // again once BeginFrame has waited for its last frame, as the arena's are.
+  // An upload past them, or into another slot than the frame's, goes to the
+  // arena, and the slot's offsets from it on are bound from there this frame.
+  static constexpr uint64_t kStreamSlotBytes = 2u << 20;
+  struct Stream {
+    const BufferObject* arena = nullptr;
+    uint64_t start = 0, slot_bytes = 0;
+    uint32_t slots = 0;
+    ComPtr<ID3D11Buffer> buffer;
+    uint8_t* mapped = nullptr;
+    bool mapped_once = false;
+    std::vector<uint64_t> limit;  // each slot's: offsets in it below are in the buffer
+  } stream_;
+  // Where an arena offset's bytes are in the stream buffer, or UINT64_MAX.
+  uint64_t StreamOffset(const BufferObject* buffer, uint64_t offset) const {
+    if (buffer != stream_.arena || offset < stream_.start) {
+      return UINT64_MAX;
+    }
+    const uint64_t slot = (offset - stream_.start) / stream_.slot_bytes;
+    const uint64_t in = (offset - stream_.start) % stream_.slot_bytes;
+    return slot < stream_.slots && in < stream_.limit[slot] ? slot * kStreamSlotBytes + in
+                                                            : UINT64_MAX;
+  }
   // Each stage's bound textures (as BindResources gave them).
   TextureSetObject* stage_sets_[2] = {};
   // Each stage's view slots from this one on hold nothing (in bound_.views:
@@ -392,6 +428,7 @@ class Backend final : public gpu::Backend {
   // they renamed (without offsets), the stages' constant buffer binds.
   struct Counts {
     uint64_t block_maps = 0, block_bytes = 0, block_binds = 0;
+    uint64_t stream_maps = 0, stream_writes = 0, stream_spills = 0;  // the stream buffer's
     uint32_t frames = 0;
   } counts_;
   void LogCounts();

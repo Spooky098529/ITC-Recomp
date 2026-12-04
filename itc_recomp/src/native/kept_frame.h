@@ -108,6 +108,10 @@ class KeepingBackend final : public gpu::Backend {
   void WaitIdle() override { inner_->WaitIdle(); }
   uint32_t ConstantsAlignment() const override { return inner_->ConstantsAlignment(); }
   bool CopiesConstantsAtBind() const override { return inner_->CopiesConstantsAtBind(); }
+  void SetStreamRegion(gpu::Buffer* buffer, uint64_t start, uint64_t slot_bytes,
+                       uint32_t slots) override {
+    inner_->SetStreamRegion(buffer, start, slot_bytes, slots);
+  }
   bool CanFilter(gpu::Format format) const override { return inner_->CanFilter(format); }
   gpu::Sampler* CreateSampler(const gpu::SamplerDesc& desc) override {
     return inner_->CreateSampler(desc);

@@ -768,6 +768,10 @@ uint32_t Backend::BeginFrame() {
   for (BlockSource& held : block_sources_) {
     held = {};
   }
+  // The slot's stream bytes are free again (its last frame is done).
+  if (frame_index_ < stream_.slots) {
+    stream_.limit[frame_index_] = kStreamSlotBytes;
+  }
   // The sets bound now may be this slot's old ones: unbound with them.
   stage_sets_[0] = stage_sets_[1] = nullptr;
   ApplyStageResources(true);
@@ -1212,6 +1216,10 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
 }
 
 void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
+  if (WriteStream(staging, buffer, region)) {
+    EndStreamWrites();
+    return;
+  }
   BufferObject& to = Object(buffer);
   if (!to.buffer) {
     std::memcpy(to.memory.get() + region.dest_offset,
@@ -1221,6 +1229,74 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
   D3D11_BOX box{UINT(region.dest_offset), 0, 0, UINT(region.dest_offset + region.size), 1, 1};
   context_->UpdateSubresource(to.buffer.Get(), 0, &box,
                               Object(staging).memory.get() + region.source_offset, 0, 0);
+}
+
+void Backend::SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_bytes,
+                              uint32_t slots) {
+  stream_ = {};
+  if (!buffer || !slot_bytes || !slots) {
+    return;
+  }
+  D3D11_BUFFER_DESC info{};
+  info.ByteWidth = UINT(slots * kStreamSlotBytes);
+  info.Usage = D3D11_USAGE_DYNAMIC;
+  info.BindFlags = D3D11_BIND_VERTEX_BUFFER | D3D11_BIND_INDEX_BUFFER;
+  info.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+  HRESULT hr = device_->CreateBuffer(&info, nullptr, &stream_.buffer);
+  if (FAILED(hr)) {
+    // The arena alone then, as before.
+    ITC_LOG_ERROR("D3D11: the stream buffer ({} bytes) couldn't be made: {:08X}", info.ByteWidth,
+                  uint32_t(hr));
+    stream_ = {};
+    return;
+  }
+  stream_.arena = &Object(buffer);
+  stream_.start = start;
+  stream_.slot_bytes = slot_bytes;
+  stream_.slots = slots;
+  stream_.limit.assign(slots, 0);  // nothing there until a slot's frame begins
+}
+
+bool Backend::WriteStream(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
+  const BufferObject& to = Object(buffer);
+  if (&to != stream_.arena || region.dest_offset < stream_.start) {
+    return false;
+  }
+  const uint64_t slot = (region.dest_offset - stream_.start) / stream_.slot_bytes;
+  if (slot >= stream_.slots) {
+    return false;
+  }
+  const uint64_t in = (region.dest_offset - stream_.start) % stream_.slot_bytes;
+  uint64_t& limit = stream_.limit[slot];
+  if (slot != frame_index_ || in >= limit || in + region.size > kStreamSlotBytes) {
+    limit = std::min(limit, in);
+    counts_.stream_spills++;
+    return false;
+  }
+  if (!stream_.mapped) {
+    const D3D11_MAP map = stream_.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE
+                                              : D3D11_MAP_WRITE_DISCARD;
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context_->Map(stream_.buffer.Get(), 0, map, 0, &mapped))) {
+      limit = std::min(limit, in);
+      counts_.stream_spills++;
+      return false;
+    }
+    stream_.mapped = static_cast<uint8_t*>(mapped.pData);
+    stream_.mapped_once = true;
+    counts_.stream_maps++;
+  }
+  std::memcpy(stream_.mapped + slot * kStreamSlotBytes + in,
+              Object(staging).memory.get() + region.source_offset, region.size);
+  counts_.stream_writes++;
+  return true;
+}
+
+void Backend::EndStreamWrites() {
+  if (stream_.mapped) {
+    context_->Unmap(stream_.buffer.Get(), 0);
+    stream_.mapped = nullptr;
+  }
 }
 
 Shader* Backend::CreateShader(const ShaderDesc& desc) {
@@ -1662,9 +1738,10 @@ void Backend::LogCounts() {
   }
   const double frames = counts_.frames;
   ITC_LOG_INFO("D3D11: a frame {:.0f} constant block maps ({:.0f} KB renamed), {:.0f} constant "
-               "buffer binds",
+               "buffer binds; {:.1f} stream buffer maps for {:.1f} uploads, {:.1f} to the arena",
                counts_.block_maps / frames, counts_.block_bytes / frames / 1024.0,
-               counts_.block_binds / frames);
+               counts_.block_binds / frames, counts_.stream_maps / frames,
+               counts_.stream_writes / frames, counts_.stream_spills / frames);
   counts_ = {};
 }
 
@@ -1861,9 +1938,11 @@ bool Backend::FlushDraw() {
     UINT strides[32], offsets[32];
     bool same = true;
     for (uint32_t i = 0; i < vertex_buffer_count_; i++) {
-      buffers[i] = vertex_buffer_->buffer.Get();
+      const uint64_t streamed = StreamOffset(vertex_buffer_, vertex_offsets_[i]);
+      const bool in_stream = streamed != UINT64_MAX;
+      buffers[i] = in_stream ? stream_.buffer.Get() : vertex_buffer_->buffer.Get();
       strides[i] = p->strides[i];
-      offsets[i] = UINT(vertex_offsets_[i]);
+      offsets[i] = UINT(in_stream ? streamed : vertex_offsets_[i]);
       same &= bound_.vertex_buffers[i] == buffers[i] && bound_.strides[i] == strides[i] &&
               bound_.offsets[i] == offsets[i];
     }
@@ -1877,9 +1956,11 @@ bool Backend::FlushDraw() {
     vertex_buffers_dirty_ = false;
   }
   if (index_dirty_ && index_buffer_ && index_buffer_->buffer) {
-    ID3D11Buffer* buffer = index_buffer_->buffer.Get();
+    const uint64_t streamed = StreamOffset(index_buffer_, index_offset_);
+    const bool in_stream = streamed != UINT64_MAX;
+    ID3D11Buffer* buffer = in_stream ? stream_.buffer.Get() : index_buffer_->buffer.Get();
     const DXGI_FORMAT format = index_32bit_ ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
-    const UINT offset = UINT(index_offset_);
+    const UINT offset = UINT(in_stream ? streamed : index_offset_);
     if (bound_.index != buffer || bound_.index_format != format || bound_.index_offset != offset) {
       context_->IASetIndexBuffer(buffer, format, offset);
       bound_.index = buffer;

@@ -282,6 +282,9 @@ bool VertexArena::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
                   s.size >> 20);
     return false;
   }
+  // The inline slots are written anew every frame (D3D11 keeps them in a
+  // dynamic buffer: docs/windows.md, round fifteen).
+  backend.SetStreamRegion(s.object, s.inline_start, kInlineSlotBytes, frames_in_flight);
   gpu_memory::Allocated(gpu_memory::Kind::kMirror, s.size);
   s.free_space.emplace(s.range_start, kRangeBytes);
 

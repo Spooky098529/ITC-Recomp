@@ -49,6 +49,11 @@ class SubmitThread final : public gpu::Backend {
   void WaitIdle() override;
   uint32_t ConstantsAlignment() const override { return inner_->ConstantsAlignment(); }
   bool CopiesConstantsAtBind() const override { return inner_->CopiesConstantsAtBind(); }
+  // (Before any frame is recorded.)
+  void SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_bytes,
+                       uint32_t slots) override {
+    inner_->SetStreamRegion(buffer, start, slot_bytes, slots);
+  }
   bool CanFilter(Format format) const override { return inner_->CanFilter(format); }
   Sampler* CreateSampler(const SamplerDesc& desc) override { return inner_->CreateSampler(desc); }
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
@@ -142,6 +147,12 @@ class SubmitThread final : public gpu::Backend {
   void Drain();         // until the submit thread has run everything recorded
   void Run();           // the submit thread
   void Execute(const Chunk& chunk);
+  // A frame's uploads to the stream region in a chunk, from `from` to the
+  // next BeginFrame or EndFrame, written in one map before its commands run; the ones
+  // written kept in `streamed_` (their payloads, in order) for Execute to skip.
+  void WriteStream(const uint8_t* from, const uint8_t* end);
+  std::vector<const void*> streamed_;
+  size_t streamed_next_ = 0;
 
   std::unique_ptr<d3d11::Backend> inner_;
   std::thread thread_;
