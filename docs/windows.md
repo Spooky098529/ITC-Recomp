@@ -920,7 +920,21 @@ Now the hash is mixed into the low bits (`base::MixBits`), and the texture
 sets' map uses `base::IntHash` rather than MSVC's byte-at-a-time pointer hash.
 Under Wine (`itc-compat.exe`, D3D11, `--tick_replay=on`, uncapped attract
 races, `--log_render_phases`): backend resources 2,437 -> 731 cycles a bind.
-For the Athlon: `itc-block-hash-b0adc797-win-amd64.zip`.
+For the Athlon: `itc-block-hash-e4836870-win-amd64.zip` (with tick replay on
+by default).
+
+On the Athlon (`itc_070`, a different race, so roughly): late ticks 9.1 ->
+3.8 a second, seconds under 29 ticks/s 27% -> 10%, the race's mean 58.2 ->
+62.2 fps (p10 52 -> 53). `KeepingBackend::BindResources` 17.5% -> 3.4% of the
+render thread, and "backend resources" at the same binds a frame (~900)
+11.9 -> 6.4 M cycles a frame. But in the slow seconds (64-82) the render
+thread's frame stayed ~55 M cycles: "begin frame" went 1.0 -> 4.2, its wait
+for the submit thread (`SubmitThread::BeginFrame`). The submit thread waits
+in `Present` in 43% of its samples, and NVIDIA's driver thread (82% of a
+core) waits in only 15%. So the limit there is now the driver or the GPU (a
+GeForce GTX 550 Ti, which draws the whole scene again on every in-between
+frame). Next: `--log_gpu_frame_time` on the Athlon (`itc-gpu-time.bat`) to
+tell which.
 
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
