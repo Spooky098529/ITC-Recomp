@@ -1,6 +1,7 @@
 #include <format>
 #include "passes.h"
 #include "base/int_hash.h"
+#include "base/round.h"
 #include "debug/render_phases.h"
 #include <cstdlib>
 #include <optional>
@@ -644,8 +645,14 @@ class ShaderLookupTable {
  public:
   struct Key {
     uint32_t words[16];
+    // By words, inline (clang-cl called the C runtime's memcmp for this,
+    // twice a draw).
     bool operator==(const Key& other) const {
-      return std::memcmp(words, other.words, sizeof(words)) == 0;
+      uint32_t differ = 0;
+      for (int i = 0; i < 16; i++) {
+        differ |= words[i] ^ other.words[i];
+      }
+      return differ == 0;
     }
   };
 
@@ -735,9 +742,9 @@ struct Passes::State {
   // by the game) is drawn 1.25 times larger again, as are the textures it's
   // resolved into, so the game's upscale becomes a copy one to one.
   float main_view_scale = 1.0f;
-  static int32_t ScaledBy(int32_t guest, float by) { return int32_t(std::lround(guest * by)); }
+  static int32_t ScaledBy(int32_t guest, float by) { return int32_t(base::LRound(guest * by)); }
   static uint32_t ScaledBy(uint32_t guest, float by) {
-    return uint32_t(std::lround(guest * by));
+    return uint32_t(base::LRound(guest * by));
   }
   static gpu::Extent2D ScaledBy(gpu::Extent2D guest, float by) {
     return {std::max(ScaledBy(guest.width, by), 1u), std::max(ScaledBy(guest.height, by), 1u)};

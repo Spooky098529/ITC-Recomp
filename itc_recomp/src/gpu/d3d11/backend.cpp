@@ -15,6 +15,7 @@
 
 #include "base/hash.h"
 #include "base/log.h"
+#include "base/round.h"
 #include "gpu/frame_time_log.h"
 #include "native/generated_blit_frag_hlsl.h"
 #include "native/generated_gamma_comp_hlsl.h"
@@ -1744,7 +1745,7 @@ bool Backend::FlushDraw() {
   if (raster_dirty_) {
     // Depth bias only with a depth target (as Vulkan's pipelines enable
     // it); D3D's constant is a whole number of the depth format's units.
-    const int32_t bias = p->desc.depth ? int32_t(std::lround(bias_constant_)) : 0;
+    const int32_t bias = p->desc.depth ? int32_t(base::LRound(bias_constant_)) : 0;
     const float slope = p->desc.depth ? bias_slope_ : 0.0f;
     const uint64_t key = (uint64_t(uint32_t(bias)) << 32) ^ std::bit_cast<uint32_t>(slope) ^
                          (uint64_t(p->desc.cull_mode & 3) << 61) ^
