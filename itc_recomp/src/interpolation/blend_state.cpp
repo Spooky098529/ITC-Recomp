@@ -23,6 +23,8 @@
 // (amount 0) and the frames after it move towards the current one.
 
 #include <format>
+#include "base/int_hash.h"
+#include "debug/render_phases.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "blend_state.h"
@@ -425,7 +427,9 @@ struct TickProduct {
   uint32_t handler = 0;   // the numbering context it was made in
   int32_t plan = -1;      // into the frame's TickPlans::products, if paired
   ProductInputs now;
-  std::optional<ProductInputs> before;  // the previous tick's, if paired
+  // The previous tick's, if paired, kept only for the diagnostics reading it
+  // (--log_moving_products, --log_pixel_outcomes): plan >= 0 says paired.
+  std::optional<ProductInputs> before;
 };
 struct TickPlans {
   std::vector<ProductPlan> products;
@@ -703,12 +707,21 @@ struct CameraPairKeyHash {
     return size_t(h ^ (h >> 29));
   }
 };
-ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b, TickPlans& plans,
+// The world matrices' decompositions (`wa`, `wb`) come with them: the
+// caller keeps each tick's for the next (a product's tick now is its next
+// tick's before). Products in a row mostly share their camera pair:
+// `last_camera` keeps the last one looked up, so it isn't hashed again.
+struct LastCameraPair {
+  const ProductInputs* a = nullptr;
+  const ProductInputs* b = nullptr;
+  int32_t result = -1;
+};
+ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b,
+                        const std::optional<ScaledTransform>& wa,
+                        const std::optional<ScaledTransform>& wb, TickPlans& plans,
                         std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash>& cameras,
-                        ProductSource source) {
+                        LastCameraPair& last_camera, ProductSource source) {
   ProductPlan plan;
-  std::optional<ScaledTransform> wa = ScaledTransformFromWorldMatrix(a.world);
-  std::optional<ScaledTransform> wb = ScaledTransformFromWorldMatrix(b.world);
   if (wa && wb) {
     plan.wa = *wa;
     plan.wb = *wb;
@@ -723,6 +736,16 @@ ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b, TickPlan
   }
   plan.world_differs = a.world != b.world;
   if (a.view_projection != b.view_projection) {
+    // The same bits as the last pair's: the same entry.
+    if (last_camera.a &&
+        std::memcmp(last_camera.a->view_projection.data(), a.view_projection.data(),
+                    sizeof(Matrix4)) == 0 &&
+        std::memcmp(last_camera.b->view_projection.data(), b.view_projection.data(),
+                    sizeof(Matrix4)) == 0) {
+      plan.camera = std::max(last_camera.result, int32_t(-1));
+      plan.camera_rejected = last_camera.result == -2;
+      return plan;
+    }
     CameraPairKey key;
     std::memcpy(key.data(), a.view_projection.data(), sizeof(Matrix4));
     std::memcpy(key.data() + 16, b.view_projection.data(), sizeof(Matrix4));
@@ -743,6 +766,7 @@ ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b, TickPlan
     }
     plan.camera = std::max(it->second, int32_t(-1));
     plan.camera_rejected = it->second == -2;
+    last_camera = {&a, &b, it->second};
   }
   return plan;
 }
@@ -1109,10 +1133,11 @@ class DrawState {
   };
   struct ProductKeyHash {
     size_t operator()(const ProductKey& key) const {
-      return std::hash<uint64_t>()(((uint64_t(key.world) << 32) | key.camera) ^
-                                   (uint64_t(key.occurrence) << 7) ^ (key.signature * 31) ^
-                                   (uint64_t(key.handler) * 0x9E3779B97F4A7C15ull) ^
-                                   (key.object * 0xC2B2AE3D27D4EB4Full));
+      // Unmixed: the tables mix it (and an unpaired product's identity is
+      // this value, as before on Linux).
+      return size_t(((uint64_t(key.world) << 32) | key.camera) ^ (uint64_t(key.occurrence) << 7) ^
+                    (key.signature * 31) ^ (uint64_t(key.handler) * 0x9E3779B97F4A7C15ull) ^
+                    (key.object * 0xC2B2AE3D27D4EB4Full));
     }
   };
 
@@ -1285,8 +1310,9 @@ class DrawState {
     }
     int32_t tick_product = -1;
     if (!render_only) {
-      collecting_[key] = inputs;
-      collecting_order_.push_back(key);
+      const size_t place = collecting_.IndexOf(key);
+      collecting_.begin()[place].second = inputs;
+      collecting_order_.push_back(int32_t(place));
     } else if (!enabled_) {
       // A render-only pass draws the same state as the logic pass, so the
       // same multiply should have the same inputs; if not, the pairing
@@ -1402,13 +1428,16 @@ class DrawState {
       return;
     }
     if (logic_pass_) {
+      debug::phases::Scope tick_phase(debug::phases::kMainTickPlans);
       ticks_++;
       if (ticks_ % 90 == 0 || ticks_ % 90 == 1) {
         overlay_keys_logged_ = 0;  // log two consecutive ticks every 3 s
       }
       // This tick's products are complete (its Update and Draw).
-      previous_tick_ = std::move(current_tick_);
-      current_tick_ = std::move(collecting_);
+      // (Swapped round, so each table keeps its memory: no node allocated
+      // or freed for a product, ~thousands a tick.)
+      std::swap(previous_tick_, current_tick_);
+      std::swap(current_tick_, collecting_);
       collecting_.clear();
       current_order_ = std::move(collecting_order_);
       collecting_order_.clear();
@@ -1417,6 +1446,7 @@ class DrawState {
         LogCameraCopies();
       }
       by_tick_ = ITC_FLAG(publish_by_tick);
+      keep_before_ = ITC_FLAG(log_moving_products) || ITC_FLAG(log_pixel_outcomes);
       PlanTick();
       overlay_keys_ = std::move(overlay_keys_this_tick_);
       overlay_keys_this_tick_.clear();
@@ -1543,12 +1573,13 @@ class DrawState {
   // address and handler (another camera number, or another occurrence).
   void LogCameraCopies() {
     camera_copies_.ticks++;
-    for (const auto& [key, inputs] : current_tick_) {
+    for (const auto& entry : current_tick_) {
+      const auto& [key, inputs] = entry;
       if (key.world != 0) {
         continue;
       }
       camera_copies_.copies++;
-      if (paired_.count(key)) {
+      if (pair_of_[size_t(&entry - current_tick_.begin())] >= 0) {
         continue;
       }
       camera_copies_.unpaired++;
@@ -1770,7 +1801,7 @@ class DrawState {
   };
   struct ObjectKeyHash {
     size_t operator()(const ObjectKey& key) const {
-      return std::hash<uint64_t>()(uint64_t(key.address) << 20 ^ uint64_t(key.occurrence));
+      return base::IntHash()(uint64_t(key.address) << 20 ^ uint64_t(key.occurrence));
     }
   };
 
@@ -1908,7 +1939,7 @@ class DrawState {
           if (now == current_tick_.end()) {
             continue;
           }
-          frame->own_products.push_back(TickProductOf(output.key, now->second));
+          frame->own_products.push_back(TickProductOf(size_t(now - current_tick_.begin())));
           bool tick_output = outputs == &tick_outputs_;
           if (output.live >= 0 && (!tick_output || logic_pass_)) {
             frame->own_products.back().now.world =
@@ -1951,23 +1982,27 @@ class DrawState {
   // else reads it.
   void Recycle(std::shared_ptr<const ReplayFrame> frame) {
     if (frame && frame.use_count() == 1 && spare_frames_.size() < 4) {
+      // Its tick's plans let go, so they can be reused (SparePlans).
+      std::const_pointer_cast<ReplayFrame>(frame)->plans.reset();
       spare_frames_.push_back(std::const_pointer_cast<ReplayFrame>(std::move(frame)));
     }
   }
 
   // What the render thread needs of one of the tick's products.
-  TickProduct TickProductOf(const ProductKey& key, const ProductInputs& now) const {
-    auto paired = paired_.find(key);
-    auto before = paired != paired_.end() ? previous_tick_.find(paired->second)
-                                          : previous_tick_.end();
-    auto identity = identities_.find(key);
+  // (By its place in current_tick_, after MatchTick and PlanTick.)
+  TickProduct TickProductOf(size_t i) const {
+    const auto& [key, now] = current_tick_.begin()[i];
     TickProduct product;
-    product.identity = identity != identities_.end() ? identity->second : ProductKeyHash()(key);
+    product.identity = i < identities_.size() ? identities_[i] : ProductKeyHash()(key);
     product.handler = key.handler;
     product.now = now;
-    if (before != previous_tick_.end()) {
-      product.before = before->second;
-      product.plan = plan_of_.find(key)->second;
+    if (const int32_t j = pair_of_[i]; j >= 0) {
+      // The previous tick's inputs only for the diagnostics that read them
+      // (the blend has them in its plan): ~2,500 copies of 176 bytes a tick.
+      if (keep_before_) [[unlikely]] {
+        product.before = previous_tick_.begin()[j].second;
+      }
+      product.plan = plan_of_[i];
     }
     return product;
   }
@@ -2040,28 +2075,49 @@ class DrawState {
 
   std::unordered_map<ObjectKey, ScaledTransform, ObjectKeyHash> objects_last_tick_;
   std::unordered_map<ObjectKey, ScaledTransform, ObjectKeyHash> objects_this_tick_;
-  std::unordered_map<uint32_t, int> recorded_;
+  std::unordered_map<uint32_t, int, base::IntHash> recorded_;
   // Exchanged with g_retired_replay_frames, so the render thread's list keeps
   // its capacity.
   std::vector<std::shared_ptr<const ReplayFrame>> retired_frames_;
 
-  using ProductInputsByKey = std::unordered_map<ProductKey, ProductInputs, ProductKeyHash>;
+  using ProductInputsByKey = FlatMap<ProductKey, ProductInputs, ProductKeyHash>;
   ProductInputsByKey collecting_;  // this logic pass's
   // The keys in the order noted (render-only passes note them in the same
-  // order), this logic pass's and the current tick's.
-  std::vector<ProductKey> collecting_order_, current_order_;
+  // order), this logic pass's and the current tick's, as places in
+  // collecting_ and current_tick_.
+  std::vector<int32_t> collecting_order_, current_order_;
   ProductInputsByKey current_tick_;
   ProductInputsByKey previous_tick_;
   FlatMap<ProductKey, int, ProductKeyHash> product_occurrences_;
-  // Each of this tick's products' previous-tick counterpart, and a number
-  // that stays with an object from tick to tick (carried along the pairing),
-  // which the pixel constants are paired by.
-  std::unordered_map<ProductKey, ProductKey, ProductKeyHash> paired_;
-  std::unordered_map<ProductKey, uint64_t, ProductKeyHash> identities_;
+  // Each of this tick's products' previous-tick counterpart (its place in
+  // previous_tick_, or -1), and a number that stays with an object from tick
+  // to tick (carried along the pairing), which the pixel constants are
+  // paired by: by place in current_tick_ (previous_identities_ by place in
+  // previous_tick_). By place rather than key, so the once-a-tick work
+  // doesn't look products up again in tables bigger than an Athlon II's
+  // cache (~2,500 entries of 216 bytes a tick, each lookup a miss).
+  std::vector<int32_t> pair_of_;
+  std::vector<uint64_t> identities_, previous_identities_;
+  // MatchTick's groups (the per-object products by key but for their
+  // occurrence): their numbers, and each number's entries in this tick and
+  // the previous one, kept between ticks so their memory is reused.
+  FlatMap<ProductKey, uint32_t, ProductKeyHash> group_numbers_;
+  std::vector<std::vector<const std::pair<ProductKey, ProductInputs>*>> now_groups_,
+      before_groups_;
+  std::vector<uint8_t> used_;  // by previous_tick_ entry
   uint64_t next_identity_ = 1;
   // How each paired product of the tick blends (see PlanProduct).
   std::shared_ptr<const TickPlans> plans_;
-  std::unordered_map<ProductKey, int32_t, ProductKeyHash> plan_of_;  // into plans_->products
+  std::vector<int32_t> plan_of_;  // into plans_->products, by place in current_tick_
+  std::vector<uint8_t> added_;    // PlanTick: by place in current_tick_
+  // Each paired product's world matrix decomposed (PlanTick), by place in
+  // current_tick_, and the previous tick's by place in previous_tick_: a
+  // product's matrix now is its next tick's before, decomposed once.
+  struct WorldTransform {
+    bool known = false;
+    std::optional<ScaledTransform> transform;
+  };
+  std::vector<WorldTransform> world_transforms_, previous_world_transforms_;
   std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash> camera_pairs_;
 
   // The tick's products by key, as indexes into plans_->tick_products: an
@@ -2098,6 +2154,7 @@ class DrawState {
     uint32_t shift_ = 60;
   };
   bool by_tick_ = false;  // --publish_by_tick, for this tick
+  bool keep_before_ = false;  // TickProduct::before kept, for the diagnostics reading it
   ProductIndex tick_index_;
   std::vector<ProductKey> tick_product_keys_;  // each of plans_->tick_products'
   size_t tick_cursor_ = 0;  // the tick product after the last one Note found
@@ -2111,45 +2168,92 @@ class DrawState {
   std::vector<std::shared_ptr<ReplayFrame>> spare_frames_;
 
   // Once a tick, after MatchTick: plans the blend of each paired product.
+  // An earlier tick's plans no frame holds any more, emptied with their
+  // memory kept, else new ones. A tick's plans are ~1 MB (a TickProduct is
+  // ~370 bytes, ~2,500 a tick): made and freed every tick, Windows' heap
+  // took them from and gave them back to the system each time (blocks that
+  // size go straight to VirtualAlloc), faulting fresh pages in every tick.
+  std::shared_ptr<TickPlans> SparePlans() {
+    for (auto& spare : old_plans_) {
+      if (spare && spare.use_count() == 1) {
+        std::shared_ptr<TickPlans> plans = std::const_pointer_cast<TickPlans>(std::move(spare));
+        spare.reset();
+        plans->products.clear();
+        plans->cameras.clear();
+        plans->tick_products.clear();
+        return plans;
+      }
+    }
+    return std::make_shared<TickPlans>();
+  }
+  // The tick's plans replaced: kept for reuse once their frames let go.
+  void RetirePlans(std::shared_ptr<const TickPlans> plans) {
+    if (!plans) {
+      return;
+    }
+    for (auto& spare : old_plans_) {
+      if (!spare) {
+        spare = std::move(plans);
+        return;
+      }
+    }
+    // All held: the oldest given up (freed when its last frame goes).
+    std::move(old_plans_.begin() + 1, old_plans_.end(), old_plans_.begin());
+    old_plans_.back() = std::move(plans);
+  }
+  std::array<std::shared_ptr<const TickPlans>, 4> old_plans_;
+
   void PlanTick() {
-    auto plans = std::make_shared<TickPlans>();
-    plans->products.reserve(paired_.size());
-    plan_of_.clear();
+    std::shared_ptr<TickPlans> plans = SparePlans();
+    const size_t count = current_tick_.size();
+    plans->products.reserve(count);
+    plan_of_.assign(count, -1);
     camera_pairs_.clear();
-    for (const auto& [key, before_key] : paired_) {
-      auto now = current_tick_.find(key);
-      auto before = previous_tick_.find(before_key);
-      if (now == current_tick_.end() || before == previous_tick_.end()) {
+    LastCameraPair last_camera;
+    for (size_t i = 0; i < count; i++) {
+      const int32_t j = pair_of_[i];
+      if (j < 0) {
         continue;
       }
-      plan_of_[key] = int32_t(plans->products.size());
-      plans->products.push_back(PlanProduct(before->second, now->second, *plans, camera_pairs_,
+      const auto& [key, now] = current_tick_.begin()[i];
+      const ProductInputs& before = previous_tick_.begin()[j].second;
+      // Each decomposition once: this tick's kept for the next.
+      WorldTransform& wb = world_transforms_[i];
+      wb = {true, ScaledTransformFromWorldMatrix(now.world)};
+      WorldTransform& wa = previous_world_transforms_[size_t(j)];
+      if (!wa.known) {
+        wa = {true, ScaledTransformFromWorldMatrix(before.world)};
+      }
+      plan_of_[i] = int32_t(plans->products.size());
+      plans->products.push_back(PlanProduct(before, now, wa.transform, wb.transform, *plans,
+                                            camera_pairs_, last_camera,
                                             {key.camera, key.world, key.handler}));
     }
     tick_product_keys_.clear();
     if (by_tick_) {
       // In the order noted, so a render-only pass finds each the next along
       // (Note), reading them in order.
-      plans->tick_products.reserve(current_tick_.size());
-      tick_index_.Reset(current_tick_.size());
-      auto add = [&](const ProductKey& key, const ProductInputs& now) {
-        if (tick_index_.Find(key) < 0) {
+      plans->tick_products.reserve(count);
+      tick_index_.Reset(count);
+      added_.assign(count, 0);
+      auto add = [&](size_t i) {
+        if (!added_[i]) {
+          added_[i] = 1;
+          const ProductKey& key = current_tick_.begin()[i].first;
           tick_index_.Insert(key, int32_t(plans->tick_products.size()));
-          plans->tick_products.push_back(TickProductOf(key, now));
+          plans->tick_products.push_back(TickProductOf(i));
           tick_product_keys_.push_back(key);
         }
       };
-      for (const ProductKey& key : current_order_) {
-        auto now = current_tick_.find(key);
-        if (now != current_tick_.end()) {
-          add(key, now->second);
-        }
+      for (int32_t i : current_order_) {
+        add(size_t(i));
       }
-      for (const auto& [key, now] : current_tick_) {
-        add(key, now);
+      for (size_t i = 0; i < count; i++) {
+        add(i);
       }
     }
     tick_published_stale_ = true;
+    RetirePlans(std::move(plans_));
     plans_ = std::move(plans);
   }
 
@@ -2163,10 +2267,13 @@ class DrawState {
   // whose movement then predicts the rest (its wheels, matched to the
   // previous tick's nearest after moving back by it). Others pair by key.
   void MatchTick() {
-    paired_.clear();
-    auto previous_identities = std::move(identities_);
-    identities_.clear();
-    using Entry = std::pair<const ProductKey, ProductInputs>;
+    pair_of_.assign(current_tick_.size(), -1);
+    std::swap(previous_identities_, identities_);
+    identities_.resize(current_tick_.size());
+    std::swap(previous_world_transforms_, world_transforms_);
+    previous_world_transforms_.resize(previous_tick_.size());
+    world_transforms_.assign(current_tick_.size(), {});
+    using Entry = std::pair<ProductKey, ProductInputs>;
     auto group_of = [](ProductKey key) {
       key.occurrence = 0;
       return key;
@@ -2174,20 +2281,44 @@ class DrawState {
     auto position = [](const ProductInputs& inputs) {
       return Vec3{inputs.world[12], inputs.world[13], inputs.world[14]};
     };
-    std::unordered_map<ProductKey, std::vector<const Entry*>, ProductKeyHash> now_groups,
-        before_groups;
+    // The groups, numbered as first met (this tick's first): a group's entries
+    // in now_groups_ and before_groups_ under its number.
+    group_numbers_.clear();
+    auto group_number = [&](const ProductKey& key) {
+      const size_t known = group_numbers_.size();
+      const size_t place = group_numbers_.IndexOf(group_of(key));
+      if (place == known) {
+        // A new number: its lists emptied (they hold an earlier tick's).
+        if (place == now_groups_.size()) {
+          now_groups_.emplace_back();
+          before_groups_.emplace_back();
+        }
+        now_groups_[place].clear();
+        before_groups_[place].clear();
+      }
+      return place;
+    };
+    const Entry* const now_first = current_tick_.begin();
+    const Entry* const before_first = previous_tick_.begin();
     for (const Entry& entry : current_tick_) {
       if (entry.first.object != 0) {
-        now_groups[group_of(entry.first)].push_back(&entry);
-      } else if (previous_tick_.count(entry.first)) {
-        paired_[entry.first] = entry.first;
+        now_groups_[group_number(entry.first)].push_back(&entry);
+      } else if (const Entry* before = previous_tick_.find(entry.first);
+                 before != previous_tick_.end()) {
+        pair_of_[size_t(&entry - now_first)] = int32_t(before - before_first);
       }
     }
     for (const Entry& entry : previous_tick_) {
       if (entry.first.object != 0) {
-        before_groups[group_of(entry.first)].push_back(&entry);
+        // Only groups this tick has: the others have nothing to pair with.
+        auto group = group_numbers_.find(group_of(entry.first));
+        if (group != group_numbers_.end()) {
+          before_groups_[size_t(group - group_numbers_.begin())].push_back(&entry);
+        }
       }
     }
+    const size_t groups = group_numbers_.size();
+    used_.assign(previous_tick_.size(), 0);
     auto has_sibling = [&](const std::vector<const Entry*>& group, const Entry* entry) {
       for (const Entry* other : group) {
         if (other != entry &&
@@ -2198,14 +2329,12 @@ class DrawState {
       return false;
     };
     // Anchors: alone in their group within kCutDistance in both ticks.
-    struct Anchor {
-      Vec3 now, moved;
-    };
-    std::vector<Anchor> anchors;
-    std::unordered_set<const Entry*> used;
-    for (const auto& [group, now] : now_groups) {
-      auto before = before_groups.find(group);
-      if (before == before_groups.end()) {
+    std::vector<Anchor>& anchors = anchors_;
+    anchors.clear();
+    for (size_t g = 0; g < groups; g++) {
+      const std::vector<const Entry*>& now = now_groups_[g];
+      const std::vector<const Entry*>& before = before_groups_[g];
+      if (before.empty()) {
         continue;
       }
       for (const Entry* n : now) {
@@ -2214,34 +2343,31 @@ class DrawState {
         }
         const Entry* match = nullptr;
         int candidates = 0;
-        for (const Entry* b : before->second) {
+        for (const Entry* b : before) {
           if (Distance(position(b->second), position(n->second)) <= kCutDistance) {
             match = b;
             candidates++;
           }
         }
-        if (candidates == 1 && !has_sibling(before->second, match)) {
-          paired_[n->first] = match->first;
-          used.insert(match);
+        if (candidates == 1 && !has_sibling(before, match)) {
+          pair_of_[size_t(n - now_first)] = int32_t(match - before_first);
+          used_[size_t(match - before_first)] = 1;
           Vec3 p = position(n->second), q = position(match->second);
           anchors.push_back({p, {p[0] - q[0], p[1] - q[1], p[2] - q[2]}});
         }
       }
     }
     // The rest: nearest after moving back by the nearest anchor's movement.
-    for (const auto& [group, now] : now_groups) {
-      auto before = before_groups.find(group);
-      if (before == before_groups.end()) {
+    for (size_t g = 0; g < groups; g++) {
+      const std::vector<const Entry*>& now = now_groups_[g];
+      const std::vector<const Entry*>& before = before_groups_[g];
+      if (before.empty()) {
         continue;
       }
-      struct Candidate {
-        float cost;
-        const Entry* n;
-        const Entry* b;
-      };
-      std::vector<Candidate> candidates;
+      std::vector<Candidate>& candidates = candidates_;
+      candidates.clear();
       for (const Entry* n : now) {
-        if (paired_.count(n->first)) {
+        if (pair_of_[size_t(n - now_first)] >= 0) {
           continue;
         }
         Vec3 p = position(n->second);
@@ -2255,8 +2381,8 @@ class DrawState {
           }
         }
         Vec3 predicted{p[0] - moved[0], p[1] - moved[1], p[2] - moved[2]};
-        for (const Entry* b : before->second) {
-          if (used.count(b)) {
+        for (const Entry* b : before) {
+          if (used_[size_t(b - before_first)]) {
             continue;
           }
           float cost = Distance(position(b->second), predicted);
@@ -2270,21 +2396,31 @@ class DrawState {
       std::sort(candidates.begin(), candidates.end(),
                 [](const Candidate& x, const Candidate& y) { return x.cost < y.cost; });
       for (const Candidate& c : candidates) {
-        if (paired_.count(c.n->first) || used.count(c.b)) {
+        if (used_[size_t(c.b - before_first)] || pair_of_[size_t(c.n - now_first)] >= 0) {
           continue;
         }
-        paired_[c.n->first] = c.b->first;
-        used.insert(c.b);
+        pair_of_[size_t(c.n - now_first)] = int32_t(c.b - before_first);
+        used_[size_t(c.b - before_first)] = 1;
       }
     }
-    for (const Entry& entry : current_tick_) {
-      auto paired = paired_.find(entry.first);
-      auto identity = paired != paired_.end() ? previous_identities.find(paired->second)
-                                              : previous_identities.end();
-      identities_[entry.first] =
-          identity != previous_identities.end() ? identity->second : next_identity_++;
+    for (size_t i = 0; i < pair_of_.size(); i++) {
+      const int32_t j = pair_of_[i];
+      identities_[i] = j >= 0 && size_t(j) < previous_identities_.size()
+                           ? previous_identities_[size_t(j)]
+                           : next_identity_++;
     }
   }
+  // MatchTick's lists, kept for their memory.
+  struct Candidate {
+    float cost;
+    const std::pair<ProductKey, ProductInputs>* n;
+    const std::pair<ProductKey, ProductInputs>* b;
+  };
+  std::vector<Candidate> candidates_;
+  struct Anchor {
+    Vec3 now, moved;
+  };
+  std::vector<Anchor> anchors_;
   struct {
     int ticks = 0, keyed = 0, shared = 0;
     std::chrono::steady_clock::time_point last_log{};
@@ -2353,8 +2489,8 @@ class DrawState {
     // the logic pass's frame, tick_live_worlds_).
     int32_t live = -1;
   };
-  FlatMap<uint32_t, Output, std::hash<uint32_t>> tick_outputs_;  // by address, from the logic pass
-  FlatMap<uint32_t, Output, std::hash<uint32_t>> pass_outputs_;  // from this render-only pass
+  FlatMap<uint32_t, Output, base::IdentityHash> tick_outputs_;  // by address, from the logic pass
+  FlatMap<uint32_t, Output, base::IdentityHash> pass_outputs_;  // from this render-only pass
   std::vector<Matrix4> pass_live_worlds_, tick_live_worlds_;  // see Output::live
   // The race overlays' products on the logic pass, by value (see Note).
   std::unordered_map<uint64_t, ProductKey> overlay_keys_this_tick_, overlay_keys_;
@@ -2782,7 +2918,7 @@ class ReplayCameras {
     const Matrix4& w = product.written;
     ITC_LOG_INFO("overlay: tick {} amount {:.2f} payload {:08X} paired {} written row3 ({:.4g} {:.4g} "
                  "{:.4g} {:.4g}) now ({:.4g} {:.4g} {:.4g} {:.4g}) result ({:.4g} {:.4g} {:.4g} {:.4g})",
-                 frame_->tick, frame_->amount, payload, product.tick->before.has_value(), w[12], w[13],
+                 frame_->tick, frame_->amount, payload, product.tick->plan >= 0, w[12], w[13],
                  w[14], w[15], product.tick->now.world[12], product.tick->now.world[13], product.tick->now.world[14],
                  product.tick->now.world[15], result[12], result[13], result[14], result[15]);
   }
@@ -2828,7 +2964,7 @@ class ReplayCameras {
     if (product->written != m) {
       return "published, value differs";
     }
-    return product->tick->before ? "substituted" : "published, unpaired";
+    return product->tick->plan >= 0 ? "substituted" : "published, unpaired";
   }
 
   // Render thread, for each vertex constant upload of 4+ registers.
@@ -3164,6 +3300,32 @@ class PixelConstantBlender {
     const float* previous = entry.previous.data();
     const float* recorded = now.data();
     const uint32_t size = uint32_t(now.size());
+    // The components that differ, as bits (four compared at once): the loops
+    // below visit only those. Most of an upload is the same as last tick's,
+    // and a branch on each of its 252 components mispredicted often (~1% of
+    // the render thread on this PC).
+    std::array<uint64_t, 16> differ{};  // size is at most 255 * 4
+    for (uint32_t i = 0; i < size; i += 4) {
+      int bits;
+      if (i + 4 <= size) {
+        bits = _mm_movemask_ps(_mm_cmpneq_ps(_mm_loadu_ps(previous + i), _mm_loadu_ps(recorded + i)));
+      } else {
+        bits = 0;
+        for (uint32_t k = i; k < size; k++) {
+          bits |= int(!(previous[k] == recorded[k])) << (k - i);
+        }
+      }
+      differ[i / 64] |= uint64_t(bits) << (i % 64);
+    }
+    // Their indexes, in order (a member: 2 KB more on the stack of the
+    // replay's caller, which inlines this, would need probing on Windows).
+    uint16_t* differing = differing_at_.data();
+    uint32_t differing_count = 0;
+    for (uint32_t word = 0; word < (size + 63) / 64; word++) {
+      for (uint64_t bits = differ[word]; bits; bits &= bits - 1) {
+        differing[differing_count++] = uint16_t(word * 64 + uint32_t(std::countr_zero(bits)));
+      }
+    }
     auto is_switch = [&](uint32_t i) {
       // Register * 4 + component, from the start of the upload (the same
       // layout is uploaded at c0 and at c63).
@@ -3194,8 +3356,11 @@ class PixelConstantBlender {
         Vec3 after{recorded[p], recorded[p + 1], recorded[p + 2]};
         slot_switched[k] = !(Distance(before, after) <= kSlotLightMove);
         for (uint32_t r : {8u, 16u, 24u, 32u, 47u, 55u}) {
-          for (uint32_t c = 0; c < 4; c++) {
-            slot_switched[k] = slot_switched[k] || jumped((r + k) * 4 + c);
+          const uint32_t first = (r + k) * 4;  // a register's 4 bits, in one word
+          if ((differ[first / 64] >> (first % 64)) & 0xF) {
+            for (uint32_t c = 0; c < 4; c++) {
+              slot_switched[k] = slot_switched[k] || jumped(first + c);
+            }
           }
         }
       }
@@ -3242,11 +3407,9 @@ class PixelConstantBlender {
     uint8_t* jumps = jumps_.data();
     int switch_jumps = 0;
     bool changed = false;
-    for (uint32_t i = 0; i < size; i++) {
+    for (uint32_t n = 0; n < differing_count; n++) {
+      const uint32_t i = differing[n];
       float a = previous[i], b = recorded[i];
-      if (a == b) {
-        continue;
-      }
       if (!blends(i)) {
         jumps[i] = true;  // as recorded
         continue;
@@ -3337,6 +3500,7 @@ class PixelConstantBlender {
   std::vector<float> now_;
   const std::vector<float>* recorded_ = &now_;  // now_ or an entry's current
   std::vector<uint8_t> jumps_;
+  std::array<uint16_t, 1024> differing_at_;  // Apply's differing components
   std::vector<uint32_t> blended_;  // the upload as blended, the floats' bits
   std::vector<float> last_blended_;
   bool keep_blended_ = false;
@@ -3899,6 +4063,7 @@ void BlendState_LogOverlayAllocations() {
 }
 
 void BlendState_BeforeDraw(bool render_only_pass) {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().BeforeDraw(!render_only_pass);
 }
 
@@ -3908,10 +4073,12 @@ void BlendState_OnLogicPassStart() {
 
 void BlendState_OnMultiply(uint32_t out, uint32_t a, uint32_t b,
                            uint32_t caller) {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().OnMultiply(out, a, b, caller);
 }
 
 void BlendState_OnCopy(uint32_t dst, uint32_t src, uint32_t caller) {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().OnCopy(dst, src, caller);
 }
 
@@ -3920,6 +4087,7 @@ void BlendState_SetHandler(uint32_t handler) {
 }
 
 void BlendState_AfterDraw() {
+  debug::phases::Scope phase(debug::phases::kMainInterpolation);
   GetDrawState().AfterDraw();
 }
 
@@ -4027,6 +4195,7 @@ void BlendState_SetRecordContext(const std::array<uint32_t, 9>& context) {
 }
 
 void BlendState_OnReplayFrameStart() {
+  debug::phases::Scope phase(debug::phases::kRenderConstants);
   if (ITC_FLAG(log_object_extras)) {
     GetObjectExtrasLog().OnFrameStart();
   }
@@ -4175,6 +4344,7 @@ void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src) {
 
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                 base::FunctionRef<void()> upload) {
+  debug::phases::Scope phase(debug::phases::kRenderConstants);
   uint32_t stage = packed >> 24, count = packed & 0xFF;
   std::optional<Matrix4> original;
   if (ITC_FLAG(interpolate_draw_state) && stage == 0 && count >= 4) {

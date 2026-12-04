@@ -3274,6 +3274,11 @@ the largest left; main thread ~6.1 million cycles a frame):
 
 ### The render queue replay (`speedup-2`, 2026-11-30)
 
+(Since `d3d11-speedup`, 2026-12-04, the direct path is
+`hooks::DirectReplayCommands`: one call runs a whole run of direct commands,
+the replay's registers written once a run; `docs/windows.md`, "Round
+eleven".)
+
 The replay (`src/graphics/render_queue.cpp`'s `RunCommands`, the direct
 path `hooks::DirectReplayCommand`) was ~15% of the render thread (uncapped
 attract race, ~9.4 M cycles a frame on this PC). Two changes, with no

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/frame_time_log.h"
 #include "gpu/vulkan/device_context.h"
 #include "gpu/vulkan/functions.h"
 
@@ -127,7 +128,8 @@ class Backend final : public gpu::Backend {
   static VkDescriptorSet Handle(TextureSet* set) { return reinterpret_cast<VkDescriptorSet>(set); }
   bool DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) override;
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
-                     const uint32_t offsets[4]) override;
+                     const uint32_t offsets[4], const uint32_t sizes[4],
+                     const uint8_t* const sources[4]) override;
   void BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) override;
   void SetViewport(const Viewport& viewport) override;
   void SetScissor(const Rect& scissor) override;
@@ -230,10 +232,18 @@ class Backend final : public gpu::Backend {
     bool sets_stale = false;
     // The resolve and movie passes' sets.
     VkDescriptorPool pass_pool = VK_NULL_HANDLE;
+    // --log_gpu_frame_time: its two timestamps written (timestamps_).
+    bool timed = false;
   };
   bool AddTexturePool(Frame& frame);
   std::vector<Frame> frames_;
   uint32_t frame_index_ = 0;
+  // --log_gpu_frame_time: two timestamps a frame slot, around its command
+  // buffer (not the uploads submitted before it).
+  VkQueryPool timestamps_ = VK_NULL_HANDLE;
+  uint64_t timestamp_mask_ = 0;
+  double timestamp_ns_ = 0.0;
+  gpu::GpuFrameTimes gpu_times_;
 
   native::DeviceContext context_{};
   VkPhysicalDeviceMemoryProperties memory_properties_{};

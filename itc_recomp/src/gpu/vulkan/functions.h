@@ -63,6 +63,10 @@
   X(vkDestroyFence)                   \
   X(vkWaitForFences)                  \
   X(vkResetFences)                    \
+  X(vkCreateQueryPool)                \
+  X(vkCmdResetQueryPool)              \
+  X(vkCmdWriteTimestamp)              \
+  X(vkGetQueryPoolResults)            \
   X(vkCreateSemaphore)                \
   X(vkDestroySemaphore)                \
   X(vkCreateBuffer)                    \

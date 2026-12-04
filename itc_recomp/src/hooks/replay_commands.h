@@ -18,7 +18,7 @@ namespace hooks {
 // given), r1 put back and the flush mode turned off again after each.
 graphics::replay_commands::GuestCall ReplayCall(lifted::Regs& ctx);
 
-// The replay's direct path (graphics::render_queue::DirectCommand, set by
+// The replay's direct path (graphics::render_queue::DirectCommands, set by
 // hooks::NativeRenderQueueReplay with the replay's registers as `context`):
 // the command handlers that make no guest calls (render states, sampler
 // states, blend controls, textures, shader constants, pixel shaders, vertex
@@ -26,16 +26,17 @@ graphics::replay_commands::GuestCall ReplayCall(lifted::Regs& ctx);
 // (command 8: D3DDevice_SetVertexShader by SetVertexShaderDirect), run as their
 // entries run them (the stats and renderer hooks, the current command, the
 // scalar float mode, the plain C++) without the dispatch table and the
-// registers' round trip. Taken when `function` is the handler the table
-// 0x8265EDE0 holds for `id` in the original; false otherwise, or with
-// --native_replay_commands off (the originals, through the call). Leaves
-// r3 (also in `*result`), r4, r5, lr and ctr in the replay's registers as
-// the call would, f1 as it was (but as command 8's guest calls leave it).
-// `scalar`: the scalar float mode known to be set (RunCommands: after a
-// command), so the entry's step that sets it is left out (MXCSR not read).
-bool DirectReplayCommand(void* context, uint32_t id, uint32_t function, uint32_t sp,
-                         uint32_t return_address, uint64_t r3, uint64_t r4, uint64_t r5,
-                         bool scalar, uint64_t* result);
+// registers' round trip, one command after another from `*command` while
+// each is one it takes: its handler in the table is the one 0x8265EDE0 holds
+// for its id in the original, and --native_replay_commands is on (else the
+// originals, through the call). Stops before id 36 or a command it doesn't
+// take, `*command` left there; false when it takes none. Leaves r3, r4, r5,
+// lr and ctr in the replay's registers as the last command's call would, f1
+// as it was (but as command 8's guest calls leave it). `scalar`: the scalar
+// float mode known to be set (RunCommands: after a command), so the first
+// command's step that sets it is left out (MXCSR not read).
+bool DirectReplayCommands(void* context, uint32_t* command, uint32_t sp,
+                          uint32_t return_address, bool scalar);
 
 // D3DDevice_SetVertexShader (sub_822A8958) as command 8's guest call to it
 // runs it (src/hooks/device_shaders.cpp): its plain C++ with Release's

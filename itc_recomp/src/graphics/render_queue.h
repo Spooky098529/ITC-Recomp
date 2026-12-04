@@ -12,7 +12,10 @@
 
 #pragma once
 
+#include "guest.h"
+
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <optional>
 
@@ -30,21 +33,62 @@ struct CallResult {
 using GuestCall = std::function<CallResult(uint32_t function, uint32_t sp, uint32_t return_address,
                                            int count, uint64_t r3, uint64_t r4, uint64_t r5)>;
 
+// The render command handlers' table, by command id, and the id ending a
+// run of commands.
+constexpr uint32_t kCommandTable = 0x8265EDE0;
+constexpr uint32_t kEndCommand = 36;
+
+// A command's id and arguments, its first 12 bytes: translated once where
+// the command is in plain memory (the command buffer is), else word by word
+// (ReadCommandSlow).
+struct CommandWords {
+  uint32_t id, arg0, arg1;
+};
+CommandWords ReadCommandSlow(uint32_t at);
+inline CommandWords ReadCommand(uint32_t at) {
+  if (const uint8_t* p = guest::PlainRange(at, 12)) [[likely]] {
+    uint32_t w[3];
+    std::memcpy(w, p, 12);
+    return {__builtin_bswap32(w[0]), __builtin_bswap32(w[1]), __builtin_bswap32(w[2])};
+  }
+  return ReadCommandSlow(at);
+}
+
+// The handler of command `id` from the table (the image): translated once
+// where the table is in plain memory, else word by word.
+class CommandHandlers {
+ public:
+  uint32_t operator()(uint32_t id) const {
+    if (table_ && id < kEndCommand + 2) [[likely]] {
+      uint32_t v;
+      std::memcpy(&v, table_ + id * 4, 4);
+      return __builtin_bswap32(v);
+    }
+    return guest::LoadU32((id << 2) + kCommandTable);
+  }
+
+ private:
+  const uint8_t* table_ = guest::PlainRange(kCommandTable, (kEndCommand + 2) * 4);
+};
+
 // A direct path for command handlers the replay calls (set by the adapters,
-// hooks::DirectReplayCommand): runs `function`, the handler of command `id`,
-// with r3..r5 as `call` would and leaves the same registers in `context`
-// (the replay's), its r3 in `*result`; false for a handler it doesn't take
-// (then `call`). `scalar`: the scalar float mode known to be set (after a
-// command: the direct ones leave it, and the replay's `call` puts it back),
-// so the handler's step setting it isn't needed. Saves the std::function
-// call per command (~17,500 a frame).
-using DirectCommand = bool (*)(void* context, uint32_t id, uint32_t function, uint32_t sp,
-                               uint32_t return_address, uint64_t r3, uint64_t r4,
-                               uint64_t r5, bool scalar, uint64_t* result);
+// hooks::DirectReplayCommands): runs the commands from `*command` (r3 the
+// payload at +16, r4 and r5 its +4 and +8 words, as `call` would) one after
+// another for as long as each is one it takes, stopping before id 36 or a
+// command it doesn't take; leaves `*command` at that command and the
+// registers the last one's call would have left in `context` (the
+// replay's). False when it takes none (`*command` unchanged: then `call`).
+// `scalar`: the scalar float mode known to be set (after a command: the
+// direct ones leave it, and the replay's `call` puts it back), so the first
+// handler's step setting it isn't needed. Saves the std::function call per
+// command (~17,500 a frame), and the call into the direct path and the
+// registers' writes per command.
+using DirectCommands = bool (*)(void* context, uint32_t* command, uint32_t sp,
+                                uint32_t return_address, bool scalar);
 // The replay running on this thread: its direct path and registers (null
 // when none: RunCommands calls `call` for everything).
 struct DirectReplay {
-  DirectCommand command = nullptr;
+  DirectCommands commands = nullptr;
   void* context = nullptr;
 };
 inline thread_local DirectReplay t_direct_replay;

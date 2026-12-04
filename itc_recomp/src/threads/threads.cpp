@@ -22,6 +22,7 @@
 #include "imports/native_imports.h"
 
 #include "base/crash_log.h"
+#include "debug/profile_samples.h"
 #include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
@@ -30,10 +31,12 @@
 #include <algorithm>
 #include <bit>
 #include <condition_variable>
+#include <format>
 #include <functional>
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
@@ -193,9 +196,10 @@ Made Make(uint32_t stack_size, uint32_t flags) {
 
 // The host thread: once resumed, `body` with r1 at the stack's top and r13
 // the per-thread block.
-std::thread Run(const Made& made, std::function<void(lifted::Args)> body) {
-  return std::thread([made, body = std::move(body)] {
+std::thread Run(const Made& made, std::string name, std::function<void(lifted::Args)> body) {
+  return std::thread([made, name = std::move(name), body = std::move(body)] {
     base::InstallThreadCrashHooks();
+    debug::NameCurrentThread(name);
     {
       Threads& threads = All();
       std::unique_lock lock(threads.mutex);
@@ -249,7 +253,7 @@ lifted::Result CreateThread(const lifted::Args& args) {
   ITC_LOG_INFO("threads: thread {:08X} (ID {:X}) made: start {:08X}, context {:08X}{}, CPU {}",
                made.thread->handle, made.id, start, context,
                startup ? " through the XAPI start-up" : "", made.thread->cpu);
-  Run(made, [startup, start, context](lifted::Args call) {
+  Run(made, std::format("game thread {:08X}", start), [startup, start, context](lifted::Args call) {
     if (startup) {
       call.r[0] = start;
       call.r[1] = context;
@@ -420,7 +424,7 @@ std::thread StartThread(uint32_t stack_size, const char* name,
   const Made made = Make(stack_size, 0);
   ITC_LOG_INFO("threads: {} {:08X} (ID {:X}) made, CPU {}", name, made.thread->handle, made.id,
                made.thread->cpu);
-  return Run(made, std::move(body));
+  return Run(made, name, std::move(body));
 }
 
 std::thread StartMainThread(uint32_t stack_size, lifted::Entry entry) {

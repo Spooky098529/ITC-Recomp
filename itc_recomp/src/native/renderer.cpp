@@ -1,5 +1,7 @@
 #include <format>
 #include "renderer.h"
+#include "debug/render_phases.h"
+#include <optional>
 #include "render/state.h"
 #include "frame_costs.h"
 #include "base/log.h"
@@ -14,6 +16,7 @@
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
 #if defined(_WIN32)
 #include "gpu/d3d11/backend.h"
+#include "gpu/d3d11/submit_thread.h"
 #endif
 
 #include "guest.h"
@@ -52,6 +55,10 @@ ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
               "D3D11: leave out what Windows 7 lacks even where it's there (Direct3D 11.1: "
               "ClearView and constant buffer offsets; the flip model swap chain), to test "
               "those paths");
+ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
+              "D3D11: make the context's calls (state, draws, uploads, the present) on a "
+              "thread of their own, recorded by the render thread (frees about a quarter of "
+              "the render thread on old CPUs; the GPU's work starts up to a frame later)");
 ITC_FLAG_INT32(native_renderer_show_resolve, -1, "ITC",
                "Show the frame's nth resolve destination in the native renderer's window "
                "instead of the main view (a debugging aid; -1 for the main view)");
@@ -345,7 +352,12 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.debug = ITC_FLAG(native_renderer_validation);
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
-    backend_ = std::make_unique<gpu::d3d11::Backend>(options);
+    auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
+    if (ITC_FLAG(d3d11_submit_thread)) {
+      backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));
+    } else {
+      backend_ = std::move(d3d11);
+    }
   }
 #endif
   if (!backend_) {
@@ -386,11 +398,14 @@ void Renderer::OnCommand(uint32_t id, uint32_t arg1) {
 
 void Renderer::BeginFrame() {
   if (!recording_) {
-    frame_index_ = backend_->BeginFrame();
-    if (ITC_FLAG(native_renderer_serialize)) {
-      backend_->WaitIdle();
+    {
+      debug::phases::Scope phase(debug::phases::kRenderBeginFrame);
+      frame_index_ = backend_->BeginFrame();
+      if (ITC_FLAG(native_renderer_serialize)) {
+        backend_->WaitIdle();
+      }
+      passes_.BeginFrame(frame_index_);
     }
-    passes_.BeginFrame(frame_index_);
     // A dump starts 10 s into a race, or when asked for.
     const std::string& dump_root = ITC_FLAG(native_renderer_dump);
     if (!dump_root.empty() && !dumping_) {
@@ -483,6 +498,7 @@ void Renderer::EndFrame() {
   bool dump = dumping_;
   // The cycle saves a frame 2 s into each step (the pause after it is over
   // by the next).
+  std::optional<debug::phases::Scope> end_phase(std::in_place, debug::phases::kRenderEndPasses);
   bool cycle_capture = !cycle_steps_.empty() && !cycle_captured_ &&
                        Clock::now() - cycle_step_start_ >= std::chrono::seconds(2);
   gpu::Extent2D source =
@@ -500,7 +516,10 @@ void Renderer::EndFrame() {
   }
   passes_.EndUploads();
   recording_ = false;
-  if (backend_->EndFrame(passes_.shown(), {source.width, source.height})) {
+  end_phase.emplace(debug::phases::kRenderPresent);
+  const bool presented = backend_->EndFrame(passes_.shown(), {source.width, source.height});
+  end_phase.reset();
+  if (presented) {
     frames_presented_++;
     // A frame much longer than usual (a hitch the per-second fps hides),
     // with what it spent on work that comes and goes (frame_costs.h).

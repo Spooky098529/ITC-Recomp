@@ -867,6 +867,9 @@ don't): working draws out once a
 tick (the game's Draw step, our replay and `Passes::State::Draw`, which
 still run on every frame after the PC renderer) and replaying our own list
 on in-between frames.
+`docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
+the hot paths without byte swapping: the game's objects they touch as
+host-order structs, swapped only at file loads (part of E5's step 10).
 `docs/pause-menu-fix.md` is the pause menu's too-fast input repeat: fixed
 (the action mappers updated once a tick, `--input_mappers_by_tick`), and a
 native Input::Update for later. Its last section, "The sub-menus' arrow",

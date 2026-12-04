@@ -25,6 +25,7 @@
 #include "base/crash_log.h"
 #include "base/flags.h"
 #include "base/log.h"
+#include "debug/profile_samples.h"
 #include "debug/thread_cpu.h"
 #include "game_data/game_data.h"
 #include "guest_code.h"
@@ -253,6 +254,8 @@ int main(int argc, char* argv[]) {
     return EXIT_FAILURE;
   }
   debug::ThreadCpu_Start();
+  debug::NameCurrentThread("host main (window, input)");
+  debug::ProfileSamples_Start();
   input::Gamepads_Start([](std::function<void()> function) {
     app::RunOnMainThread(std::move(function));
   });
@@ -275,5 +278,6 @@ int main(int argc, char* argv[]) {
   });
   waiter.detach();
   app::RunLoop();
+  debug::ProfileSamples_Stop();
   return EXIT_SUCCESS;
 }

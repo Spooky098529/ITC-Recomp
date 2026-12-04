@@ -828,6 +828,8 @@ set(ITC_SOURCES
     src/hooks/movies.cpp
     src/movies/movie.cpp
     src/debug/replay_stats.cpp
+    src/debug/profile_samples.cpp
+    src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
@@ -839,6 +841,7 @@ set(ITC_SOURCES
     src/native/port_spirv.cpp
     src/native/refcount.cpp
     src/native/renderer.cpp
+    src/gpu/frame_time_log.cpp
     src/gpu/vulkan/backend.cpp
     src/hooks/replay_commands.cpp
     src/native/shaders.cpp
@@ -1052,7 +1055,7 @@ endfunction()
 
 if(WIN32)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5).
-    list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp)
+    list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp src/gpu/d3d11/submit_thread.cpp)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})

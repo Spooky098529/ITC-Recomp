@@ -5,6 +5,7 @@
 // and would run it several times faster. Each function here skips its logic
 // on render-only passes. Found with --find_per_frame_state.
 
+#include "base/int_hash.h"
 #include "game_messages.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
@@ -277,7 +278,7 @@ class ReplayFromLogicPass {
   std::map<std::pair<std::string, int>, int> counts_;
   std::chrono::steady_clock::time_point last_log_{};
   std::unordered_map<Key, States, KeyHash> states_;
-  std::unordered_map<uint32_t, int> occurrences_;
+  std::unordered_map<uint32_t, int, base::IntHash> occurrences_;
   std::vector<uint8_t> current_;
 };
 
@@ -335,7 +336,7 @@ std::deque<std::vector<AddedTarget>> g_added_by_depth;
 size_t g_update_depth = 0;
 std::vector<AddedTarget>* g_added = nullptr;
 // Targets of adding tracks the last logic pass's update put back.
-std::unordered_set<uint32_t> g_put_back_targets;
+std::unordered_set<uint32_t, base::IntHash> g_put_back_targets;
 
 uint32_t TrackTarget(uint32_t node, uint32_t track, uint32_t descriptor) {
   uint32_t target = node + guest::LoadU32(descriptor);
@@ -592,7 +593,7 @@ struct SpriteListKeyHash {
 };
 std::unordered_map<SpriteListKey, SpriteList, SpriteListKeyHash> g_sprite_lists;
 uint64_t g_sprite_pass = ~0ull;
-std::unordered_map<uint32_t, int> g_sprite_occurrences;
+std::unordered_map<uint32_t, int, base::IntHash> g_sprite_occurrences;
 }  // namespace
 
 ITC_FLAG_BOOL(blend_world_sprites, true, "ITC",

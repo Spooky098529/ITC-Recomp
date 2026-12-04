@@ -1,5 +1,7 @@
 #include <format>
 #include "textures.h"
+#include "base/int_hash.h"
+#include "debug/render_phases.h"
 #include "frame_costs.h"
 
 #include "buffers.h"
@@ -602,7 +604,7 @@ struct TextureCache::State {
     uint64_t loaded_frame = 0;
     // The guest memory it's read from: base and mips (address, size).
     std::array<std::pair<uint32_t, uint32_t>, 2> ranges{};
-    std::unordered_map<uint32_t, gpu::View*> views;  // by swizzle
+    std::unordered_map<uint32_t, gpu::View*, base::IntHash> views;  // by swizzle
     // A resolve destination: drawn into, never loaded.
     bool resolved = false;
     uint32_t guest_format = 0;
@@ -632,12 +634,20 @@ struct TextureCache::State {
   // drawn at (ResolveKey): one image per scale, for an address resolved
   // into from targets of different scales (the menus' frame and the race's
   // 3D view share one); draws sample the one written last (`current`).
-  std::unordered_map<uint64_t, Texture> resolved;
-  std::unordered_map<uint32_t, Texture*> current;
+  std::unordered_map<uint64_t, Texture, base::IntHash> resolved;
+  std::unordered_map<uint32_t, Texture*, base::IntHash> current;
   static uint64_t ResolveKey(uint32_t page, float scale) {
     return uint64_t(std::bit_cast<uint32_t>(scale)) << 32 | page;
   }
-  std::unordered_map<uint64_t, gpu::Sampler*> samplers;
+  // By SamplerFor's key; hashed with one multiply, mixed down (the standard
+  // library's on Windows hashes a byte at a time).
+  struct SamplerKeyHash {
+    size_t operator()(uint64_t key) const noexcept {
+      const uint64_t h = key * 0x9E3779B97F4A7C15ull;
+      return size_t(h ^ (h >> 32));
+    }
+  };
+  std::unordered_map<uint64_t, gpu::Sampler*, SamplerKeyHash> samplers;
   // GetSampler's last answer for each stage sampler's state, with the fetch
   // words and base_level_only_ it came from: a
   // texture set rebuilt (a draw changing shaders, ~40% of them) asks again
@@ -915,6 +925,7 @@ bool TextureCache::State::Upload(Texture& t) {
     return false;
   }
   ScopedCost cost(g_frame_costs.texture_ns);
+  debug::phases::Scope phase(debug::phases::kRenderTextureLoads);
   g_frame_costs.textures++;
   g_frame_costs.texture_bytes += needed;
 

@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -30,6 +31,7 @@
 #include <wrl/client.h>
 
 #include "gpu/backend.h"
+#include "gpu/frame_time_log.h"
 
 namespace gpu::d3d11 {
 
@@ -102,6 +104,9 @@ struct PipelineObject {
 struct TextureSetObject {
   std::vector<ViewObject*> views;
   std::vector<ID3D11SamplerState*> samplers;
+  ShaderStage stage = ShaderStage::kVertex;
+  bool swizzled_views = false;  // a view among them is a swizzled copy
+  TextureSetObject* next = nullptr;  // another of the frame's sets with the same hash
 };
 
 class Backend final : public gpu::Backend {
@@ -120,7 +125,7 @@ class Backend final : public gpu::Backend {
   std::string AttachWindow(SDL_Window* window) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
-  Extent2D OutputSize() const override { return output_size_; }
+  Extent2D OutputSize() const override { return shared_output_size_.load(); }
   void WindowResized() override { window_resized_ = true; }
   uint32_t BeginFrame() override;
   bool EndFrame(Image* shown, Extent2D size) override;
@@ -152,7 +157,9 @@ class Backend final : public gpu::Backend {
     return Object(pipeline).resource_layout;
   }
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
-                     const uint32_t offsets[4]) override;
+                     const uint32_t offsets[4], const uint32_t sizes[4],
+                     const uint8_t* const sources[4]) override;
+  bool CopiesConstantsAtBind() const override { return !constant_offsets_; }
   void BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) override;
   void EndPass() override;
   void SetViewport(const Viewport& viewport) override;
@@ -184,6 +191,14 @@ class Backend final : public gpu::Backend {
   bool ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) override;
   Pipeline* GetIdPipeline(const PipelineDesc& desc) override;
   void SetDrawId(uint32_t id) override;
+
+  // With the submit thread (d3d11/submit_thread.h): the context's calls on
+  // that thread, and BeginRecording, there on the render thread, for the
+  // texture sets of the frame being recorded (`slot`, its sets started
+  // over: the submit thread is done with the slot's last frame).
+  void SetSplit() { split_ = true; }
+  uint32_t FramesInFlight() const { return options_.frames_in_flight; }
+  void BeginRecording(uint32_t slot);
 
   static ImageObject& Object(Image* image) { return *reinterpret_cast<ImageObject*>(image); }
   static const ImageObject& Object(const Image* image) {
@@ -218,8 +233,28 @@ class Backend final : public gpu::Backend {
   struct Frame {
     ComPtr<ID3D11Query> done;
     bool submitted = false;
+    // --log_gpu_frame_time: timestamps at the frame's start and after its
+    // Present, read when the slot comes round again.
+    ComPtr<ID3D11Query> disjoint, started, ended;
+    bool timed = false;
+    // The frame's sets: the first sets_used, the rest kept from earlier
+    // frames for their memory (a set and its two vectors were allocated for
+    // each new set, and freed with the frame: ~2% of an Athlon II's render
+    // thread).
     std::vector<std::unique_ptr<TextureSetObject>> sets;
-    std::unordered_map<std::string, TextureSetObject*> set_cache;
+    size_t sets_used = 0;
+    // By the hash of a set's stage, views and samplers (MakeTextureSet),
+    // sets of the same hash chained by their `next`: an open-addressed table
+    // (at most half full) with the slots used this frame listed, so clearing
+    // it touches only those.
+    struct SetSlot {
+      uint64_t hash = 0;
+      TextureSetObject* head = nullptr;  // null: empty
+    };
+    std::vector<SetSlot> set_slots;
+    std::vector<uint32_t> set_slots_used;
+    // The slot for `hash`: its sets, or an empty slot to put them in.
+    SetSlot& FindSetSlot(uint64_t hash);
     std::vector<Readback> readbacks;
   };
 
@@ -255,6 +290,7 @@ class Backend final : public gpu::Backend {
   ComPtr<IDXGISwapChain> swapchain_;
   ComPtr<ID3D11RenderTargetView> back_buffer_;
   Extent2D output_size_;
+  std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
   bool tearing_ = false;
   std::filesystem::path cache_directory_;
@@ -262,10 +298,14 @@ class Backend final : public gpu::Backend {
                                      ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**,
                                      ID3DBlob**);
   CompileFn compile_ = nullptr;
+  std::mutex compile_mutex_;
   std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
 
   std::vector<Frame> frames_;
+  gpu::GpuFrameTimes gpu_times_;
   uint32_t frame_index_ = 0;
+  uint32_t record_frame_ = 0;  // MakeTextureSet's slot (BeginRecording)
+  bool split_ = false;
 
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> pipelines_;
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> id_pipelines_;
@@ -295,7 +335,41 @@ class Backend final : public gpu::Backend {
   bool index_32bit_ = false;
   // Each stage's bound textures (as BindResources gave them).
   TextureSetObject* stage_sets_[2] = {};
+  // Each stage's view slots from this one on hold nothing (in bound_.views:
+  // null); below it, what bound_.views says.
   uint32_t stage_view_counts_[2] = {};
+  // What the context has bound, so calls that would bind the same again are
+  // skipped. A pointer that's kStale is unknown (set again by the next call).
+  // D3D11 holds a reference to what's bound, so a bound object's address
+  // can't be freed and reused while bound; where D3D11 unbinds something
+  // itself (a view's image bound as a target or UAV), it's made stale.
+  struct Bound {
+    ID3D11InputLayout* layout;
+    D3D11_PRIMITIVE_TOPOLOGY topology;
+    ID3D11VertexShader* vertex_shader;
+    ID3D11PixelShader* pixel_shader;
+    ID3D11DepthStencilState* depth;
+    ID3D11BlendState* blend;
+    float blend_factor[4];
+    ID3D11RasterizerState* raster;
+    ID3D11Buffer* vertex_info;  // the vertex stage's b4
+    ID3D11Buffer* vertex_buffers[32];
+    UINT strides[32], offsets[32];
+    ID3D11Buffer* index;
+    DXGI_FORMAT index_format;
+    UINT index_offset;
+    // Each stage's (vertex, pixel) b0-b3; first and number with offsets.
+    ID3D11Buffer* constants[2][4];
+    UINT first[2][4], number[2][4];
+    ID3D11ShaderResourceView* views[2][32];
+    ID3D11SamplerState* samplers[2][16];
+  };
+  Bound bound_{};
+  void ForgetBound();
+  void ForgetViews();
+  void SetBlocks(int stage, ID3D11Buffer* const buffers[4], const UINT* first,
+                 const UINT* number);
+  void SetVertexInfo();
   // The draws' pixel constant blocks (put back after the backend's own passes).
   ID3D11Buffer* pixel_constants_[4] = {};
   UINT pixel_first_[4] = {}, pixel_number_[4] = {};
@@ -312,7 +386,8 @@ class Backend final : public gpu::Backend {
   };
   BlockSource block_sources_[4];
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
-                                ID3D11Buffer* buffers[4]);
+                                const uint8_t* const sources[4],
+                                const uint32_t sizes[4], ID3D11Buffer* buffers[4]);
   int32_t vertex_info_[2] = {INT32_MIN, INT32_MIN};  // base vertex, first instance (b4)
   ComPtr<ID3D11Buffer> vertex_info_buffer_;
 
