@@ -12,6 +12,9 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <span>
+#include <vector>
 
 #include "base/function_ref.h"
 
@@ -66,6 +69,10 @@ void BlendState_AfterDraw();
 // frame being drawn. The products it records are replayed with that world
 // matrix and the frame's camera. nullptr after the draw.
 void BlendState_SetLivePose(const float* world);
+// With --tick_replay=on, beside the live pose: how it was made (16 floats
+// each: the part on the car, and the car's world at the last two ticks), so a
+// kept frame poses it on the car blended to its own amount. nullptr after.
+void BlendState_SetLiveCar(const float* on_car, const float* car_before, const float* car_now);
 // Main thread, during Draw: how far between its two ticks the frame being
 // drawn is (what its products are blended by; 1 without interpolation).
 float BlendState_Amount();
@@ -89,6 +96,48 @@ void BlendState_OnReplayTick();
 // `upload` runs once, before it returns.
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                 base::FunctionRef<void()> upload);
+
+// The tick replay (docs/tick-replay.md, "How interpolation feeds the kept
+// draws"), render thread. What an in-between frame writes into a register a
+// kept frame's upload filled with a blend: the components in `mask`.
+enum KeptSourceKind : uint8_t {
+  kKeptProduct,         // c0-c3 of a camera product
+  kKeptWorld,           // the per-object upload's world matrix (c4-c7)
+  kKeptEye,             // its camera position (c8.xyz)
+  kKeptPixel,           // a blended pixel register
+  kKeptPixelLightSlot,  // one of a lighting upload's light slots
+};
+struct KeptSourceValue {
+  float v[4];
+  uint8_t mask;
+  KeptSourceKind kind;
+};
+class KeptSources;
+// A kept frame starts (true) or none is kept (false): its uploads' blends
+// are noted as sources, and the registers they fill marked
+// (render::SetConstantSource).
+void BlendState_KeepSources(bool keep);
+// At the kept frame's end: its sources (null if none were kept).
+std::shared_ptr<const KeptSources> BlendState_TakeKeptSources();
+uint32_t BlendState_KeptSourceCount(const KeptSources& sources);
+// Each source's value at `amount` (out[source - 1]).
+void BlendState_EvaluateKeptSources(const KeptSources& sources, float amount,
+                                    std::vector<KeptSourceValue>& out);
+// --tick_replay=on, main thread, while a world sprite records on a logic
+// pass: one of its corners as recorded (`at`, blended by the pass's amount)
+// and at its last two ticks, so the kept frame's in-between frames can put
+// it at their own amount (the inline vertices that carry it are found by
+// its value).
+void BlendState_NoteSpriteCorner(const float at[3], const float before[3], const float now[3]);
+struct KeptSpriteCorner {
+  uint32_t at[3];  // the recorded value's bits
+  float before[3], now[3];
+};
+// The kept frame's sprite corners. Render thread.
+std::span<const KeptSpriteCorner> BlendState_KeptSpriteCorners(const KeptSources& sources);
+// The frame being replayed: its amount and tick.
+float BlendState_ReplayAmount();
+uint64_t BlendState_ReplayTick();
 
 // Diagnostics (--log_frame_times): render thread time spent replaying
 // constant uploads since the last call, in ours (blending) and in the

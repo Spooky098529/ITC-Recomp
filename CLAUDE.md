@@ -861,12 +861,14 @@ game through a virtual pad (`pad_record.py`, `scripted_run.sh`), for test
 runs past the title screen, and (since 2026-11-22) by tick with a state
 digest (`tick_replay.sh`: the same game tick for tick, compared with a
 baseline).
-`docs/tick-replay.md` is a lead (its first step measured 2026-11-30,
-`--log_tick_repeats`: the draws repeat the tick, their vertex constants
-don't): working draws out once a
-tick (the game's Draw step, our replay and `Passes::State::Draw`, which
-still run on every frame after the PC renderer) and replaying our own list
-on in-between frames.
+`docs/tick-replay.md` is the tick replay (on `tick-replay`, 2026-12-04;
+`--tick_replay=on`, off by default, for 60 fps on the user's Athlon): in
+races the main thread runs only logic passes, and the render thread draws
+each tick's frame once, keeps it at the `gpu::Backend` boundary
+(`native/kept_frame.*`), and draws the in-between frames from it alone,
+with interpolation's blends, the glow's weight, the needles' poses and the
+sprites' corners patched in at each frame's amount (`check` compares
+instead).
 `docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
 the hot paths without byte swapping: the game's objects they touch as
 host-order structs, swapped only at file loads (part of E5's step 10).

@@ -76,6 +76,10 @@ void SleepUntil(FramePacer::Clock::time_point until) {
 
 }  // namespace
 
+void FramePacer::SleepUntil(Clock::time_point until) {
+  frame_pacing::SleepUntil(until);
+}
+
 void FramePacer::OnFrameStarted() {
   last_frame_ = Clock::now();
   frames_since_log_++;
@@ -144,8 +148,17 @@ void FramePacer::LogRates(Clock::time_point now) {
   if (now - last_log_ < std::chrono::seconds(1)) {
     return;
   }
-  ITC_LOG_INFO("fps {} ticks/s {} (late {}, grid restarts {})", frames_since_log_,
-               ticks_since_log_, late_ticks_since_log_, dropped_ticks_since_log_);
+  // Frames the render thread drew alone (the tick replay's in-between
+  // frames) count as frames.
+  const int render_thread = render_thread_frames_.exchange(0, std::memory_order_relaxed);
+  if (render_thread) {
+    ITC_LOG_INFO("fps {} ticks/s {} (late {}, grid restarts {}; in-between frames {})",
+                 frames_since_log_ + render_thread, ticks_since_log_, late_ticks_since_log_,
+                 dropped_ticks_since_log_, render_thread);
+  } else {
+    ITC_LOG_INFO("fps {} ticks/s {} (late {}, grid restarts {})", frames_since_log_,
+                 ticks_since_log_, late_ticks_since_log_, dropped_ticks_since_log_);
+  }
   last_log_ = now;
   frames_since_log_ = 0;
   ticks_since_log_ = 0;

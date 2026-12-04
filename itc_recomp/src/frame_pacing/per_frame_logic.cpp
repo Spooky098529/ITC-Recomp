@@ -13,6 +13,7 @@
 #include "hooks/native_entry.h"
 #include "guest.h"
 #include "frame_pacer.h"
+#include "native/renderer.h"
 #include "course_scenery/course_scenery.h"
 #include "debug/frame_state_diff.h"
 #include "debug/pause_movie_log.h"
@@ -592,6 +593,21 @@ struct SpriteListKeyHash {
   }
 };
 std::unordered_map<SpriteListKey, SpriteList, SpriteListKeyHash> g_sprite_lists;
+
+// --tick_replay=on: a blended sprite's four corners, as written at `at` (16
+// floats, the pad words skipped), with their last two ticks', for the kept
+// frame (interpolation::BlendState_NoteSpriteCorner).
+void NoteCorners(uint32_t at, const float* before, const float* now) {
+  for (uint32_t c = 0; c < 4; c++) {
+    float written[3];
+    for (uint32_t k = 0; k < 3; k++) {
+      written[k] = guest::LoadFloat(at + 4 * (4 * c + k));
+    }
+    if (std::memcmp(before + 4 * c, now + 4 * c, 12) != 0) {
+      interpolation::BlendState_NoteSpriteCorner(written, before + 4 * c, now + 4 * c);
+    }
+  }
+}
 uint64_t g_sprite_pass = ~0ull;
 std::unordered_map<uint32_t, int, base::IntHash> g_sprite_occurrences;
 }  // namespace
@@ -654,6 +670,8 @@ void PerFrameLogic_RecordWorldSprites(uint32_t list,
     }
   }
   float amount = frame_pacing::GetFramePacer().TickProgress();
+  const bool note_corners =
+      native::Renderer_TickReplayOn() && !frame_pacing::GameMessages_IsRenderOnlyPass();
   std::vector<std::pair<uint32_t, float>> saved;
   uint32_t paired = std::min<uint32_t>(
       count, uint32_t(std::min(sprites.before.size(), sprites.now.size()) / 16));
@@ -675,6 +693,9 @@ void PerFrameLogic_RecordWorldSprites(uint32_t list,
       }
       saved.push_back({corner(i, k), b[k]});
       guest::StoreFloat(corner(i, k), a[k] + (b[k] - a[k]) * amount);
+    }
+    if (note_corners) {
+      NoteCorners(list + kSpriteCornersOffset + kSpriteStride * i, a, b);
     }
   }
   if (ITC_FLAG(log_world_sprites) && !saved.empty()) {
@@ -867,6 +888,9 @@ ITC_NATIVE_ENTRY_ALWAYS(821281A8) {
       guest::StoreFloat(sprite + kSpriteCornersOffset + 4 * k,
                         state.before[k] + (state.now[k] - state.before[k]) * amount);
     }
+  }
+  if (native::Renderer_TickReplayOn() && !render_only) {
+    NoteCorners(sprite + kSpriteCornersOffset, state.before.data(), state.now.data());
   }
   RecordSprite(ctx);
   for (uint32_t k = 0; k < 16; k++) {

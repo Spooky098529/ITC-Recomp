@@ -41,6 +41,7 @@
 #include "hooks/guest_call.h"
 #include "hooks/scenery_lists.h"
 #include "matrix_math/matrix_math.h"
+#include "render/state.h"
 #include "sprites/billboards.h"
 #include "schema/scene_models.h"
 #include "transform.h"
@@ -404,6 +405,11 @@ std::array<uint32_t, 9> g_record_context{};
 // this frame (BlendState_SetLivePose).
 bool g_live_pose = false;
 Matrix4 g_live_world{};
+// BlendState_SetLiveCar's.
+struct LiveCar {
+  Matrix4 on_car, before, now;
+};
+std::optional<LiveCar> g_live_car;
 
 // How a paired product blends, worked out once a tick from its two ticks'
 // inputs: the decompositions and camera splits don't depend on the frame's
@@ -599,6 +605,11 @@ struct ReplayFrame {
   // --publish_by_tick=false (otherwise they're the plans').
   std::vector<TickProduct> own_products;
   std::shared_ptr<const TickPlans> plans;  // the tick's, shared by its frames
+  // The logic pass's live poses made on a car (BlendState_SetLiveCar), by
+  // their own_products entry.
+  std::vector<std::pair<const TickProduct*, LiveCar>> live_cars;
+  // The logic pass's world sprites' corners (BlendState_NoteSpriteCorner).
+  std::vector<KeptSpriteCorner> sprite_corners;
   float amount = 1;
   uint64_t tick = 0;  // which tick the frame draws
 };
@@ -1360,6 +1371,9 @@ class DrawState {
       auto& worlds = render_only ? pass_live_worlds_ : tick_live_worlds_;
       live = int32_t(worlds.size());
       worlds.push_back(g_live_world);
+      if (!render_only) {
+        tick_live_cars_.push_back(g_live_car);
+      }
     }
     outputs[out] = {key, LoadMatrix(out), tick_product, live};
     tick_published_stale_ |= !render_only;
@@ -1769,6 +1783,8 @@ class DrawState {
   void OnLogicPassStart() {
     tick_outputs_.clear();
     tick_live_worlds_.clear();
+    tick_live_cars_.clear();
+    sprite_corners_.clear();
     tick_published_stale_ = true;
   }
 
@@ -1873,6 +1889,11 @@ class DrawState {
     frame->plans = plans_;
     const size_t product_count = tick_outputs_.size() + pass_outputs_.size();
     frame->own_products.clear();
+    frame->live_cars.clear();
+    frame->sprite_corners.clear();
+    if (logic_pass_) {
+      frame->sprite_corners.assign(sprite_corners_.begin(), sprite_corners_.end());
+    }
     if (by_tick_) {
       // The tick's products are worked out once a tick (PlanTick), and the
       // logic pass's outputs, which don't change until the next one, once.
@@ -1914,9 +1935,12 @@ class DrawState {
         for (const auto& [out, output] : tick_outputs_) {
           int32_t i = output.live >= 0 ? tick_index_.Find(output.key) : -1;
           if (i >= 0) {
-            frame->products.Set(out, {output.written,
-                                      live_copy(plans_->tick_products[size_t(i)],
-                                                tick_live_worlds_[size_t(output.live)])});
+            const TickProduct* copy = live_copy(plans_->tick_products[size_t(i)],
+                                                tick_live_worlds_[size_t(output.live)]);
+            frame->products.Set(out, {output.written, copy});
+            if (size_t(output.live) < tick_live_cars_.size() && tick_live_cars_[size_t(output.live)]) {
+              frame->live_cars.emplace_back(copy, *tick_live_cars_[size_t(output.live)]);
+            }
           }
         }
       }
@@ -2492,6 +2516,12 @@ class DrawState {
   FlatMap<uint32_t, Output, base::IdentityHash> tick_outputs_;  // by address, from the logic pass
   FlatMap<uint32_t, Output, base::IdentityHash> pass_outputs_;  // from this render-only pass
   std::vector<Matrix4> pass_live_worlds_, tick_live_worlds_;  // see Output::live
+  std::vector<std::optional<LiveCar>> tick_live_cars_;          // beside tick_live_worlds_
+
+ public:
+  std::vector<KeptSpriteCorner> sprite_corners_;  // the logic pass's, for its frame
+
+ private:
   // The race overlays' products on the logic pass, by value (see Note).
   std::unordered_map<uint64_t, ProductKey> overlay_keys_this_tick_, overlay_keys_;
 
@@ -2951,6 +2981,8 @@ class ReplayCameras {
   const ProductBlendParts& last_parts() const { return last_parts_; }
   ProductBlendParts last_parts_;
   float amount() const { return frame_ ? frame_->amount : 1.0f; }
+  // The frame being replayed (the tick replay keeps its tick's).
+  const std::shared_ptr<const ReplayFrame>& frame() const { return frame_; }
 
   // Render thread diagnostics: why an upload was or wasn't substituted.
   std::string Status(uint32_t payload, const Matrix4& m) const {
@@ -3300,6 +3332,7 @@ class PixelConstantBlender {
     const float* previous = entry.previous.data();
     const float* recorded = now.data();
     const uint32_t size = uint32_t(now.size());
+    last_previous_ = previous;
     // The components that differ, as bits (four compared at once): the loops
     // below visit only those. Most of an upload is the same as last tick's,
     // and a branch on each of its 252 components mispredicted often (~1% of
@@ -3470,6 +3503,11 @@ class PixelConstantBlender {
 
   // The last upload as recorded (what Apply blended over).
   const std::vector<float>& recorded() const { return *recorded_; }
+  // After Apply returned true: the previous tick's values it blended from,
+  // and which components kept the recording (nonzero) rather than blending
+  // (the tick replay keeps them, to blend again at other amounts).
+  const float* last_previous() const { return last_previous_; }
+  const std::vector<uint8_t>& last_jumps() const { return jumps_; }
 
   // What the last Apply did, for --log_pixel_outcomes.
   enum class Outcome { kNoObject, kUnpaired, kNotAsRecorded, kRejected, kUnchanged, kBlended };
@@ -3500,6 +3538,7 @@ class PixelConstantBlender {
   std::vector<float> now_;
   const std::vector<float>* recorded_ = &now_;  // now_ or an entry's current
   std::vector<uint8_t> jumps_;
+  const float* last_previous_ = nullptr;
   std::array<uint16_t, 1024> differing_at_;  // Apply's differing components
   std::vector<uint32_t> blended_;  // the upload as blended, the floats' bits
   std::vector<float> last_blended_;
@@ -4091,6 +4130,26 @@ void BlendState_AfterDraw() {
   GetDrawState().AfterDraw();
 }
 
+void BlendState_NoteSpriteCorner(const float at[3], const float before[3], const float now[3]) {
+  KeptSpriteCorner corner;
+  std::memcpy(corner.at, at, sizeof(corner.at));
+  std::memcpy(corner.before, before, sizeof(corner.before));
+  std::memcpy(corner.now, now, sizeof(corner.now));
+  GetDrawState().sprite_corners_.push_back(corner);
+}
+
+void BlendState_SetLiveCar(const float* on_car, const float* car_before, const float* car_now) {
+  if (!on_car) {
+    g_live_car.reset();
+    return;
+  }
+  LiveCar car;
+  std::memcpy(car.on_car.data(), on_car, sizeof(Matrix4));
+  std::memcpy(car.before.data(), car_before, sizeof(Matrix4));
+  std::memcpy(car.now.data(), car_now, sizeof(Matrix4));
+  g_live_car = car;
+}
+
 void BlendState_SetLivePose(const float* world) {
   g_live_pose = world != nullptr;
   if (world) {
@@ -4342,6 +4401,202 @@ void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src) {
   GetDrawState().OnCopy(dst, noted, 0x8213653C);
 }
 
+// The tick replay (docs/tick-replay.md, "How interpolation feeds the kept
+// draws"): on a kept frame, each register an upload filled with a blend is
+// noted as a source, with what blending it again at another amount takes.
+// Render thread.
+class KeptSources {
+ public:
+  struct Source {
+    KeptSourceKind kind;
+    uint8_t row = 0;   // the matrix's row (products, world matrices)
+    uint8_t mask = 0;  // the components written
+    uint8_t blend = 0; // pixel registers: the components that blend
+    uint32_t product = 0;  // into products
+    float previous[4] = {}, recorded[4] = {};  // pixel registers
+  };
+  std::shared_ptr<const ReplayFrame> frame;
+  std::vector<const ReplayedProduct*> products;
+  std::vector<Source> sources;
+  // Evaluation's own (a frame counter, the cameras blended once each).
+  mutable CameraBlends cameras;
+  mutable BlendStats stats;
+  mutable std::vector<Matrix4> results, worlds;
+  mutable std::vector<std::optional<Vec3>> eyes;
+};
+
+namespace {
+bool g_keeping_sources = false;
+std::shared_ptr<KeptSources> g_kept_sources;
+
+uint32_t AddKeptSource(const KeptSources::Source& source) {
+  g_kept_sources->sources.push_back(source);
+  return uint32_t(g_kept_sources->sources.size());
+}
+
+// After a kept frame's upload: its registers' sources.
+void KeepUpload(uint32_t packed, bool substituted, bool world, bool eye, bool pixel_blended) {
+  const uint32_t stage = packed >> 24, type = (packed >> 16) & 0xFF;
+  const uint32_t start = (packed >> 8) & 0xFF, count = packed & 0xFF;
+  if (type != 1 || !g_kept_sources) {
+    return;
+  }
+  KeptSources& kept = *g_kept_sources;
+  if (stage == 0 && substituted) {
+    const ReplayedProduct* product = GetReplayCameras().last_parts().product;
+    if (!product) {
+      return;
+    }
+    if (!kept.frame) {
+      kept.frame = GetReplayCameras().frame();
+    }
+    kept.products.push_back(product);
+    const uint32_t index = uint32_t(kept.products.size() - 1);
+    for (uint8_t row = 0; row < 4; row++) {
+      render::SetConstantSource(0, start + row,
+                                AddKeptSource({kKeptProduct, row, 0xF, 0, index}));
+    }
+    if (world) {
+      for (uint8_t row = 0; row < 4; row++) {
+        render::SetConstantSource(0, start + 4 + row,
+                                  AddKeptSource({kKeptWorld, row, 0xF, 0, index}));
+      }
+    }
+    if (eye) {
+      render::SetConstantSource(0, start + 8, AddKeptSource({kKeptEye, 0, 0x7, 0, index}));
+    }
+    return;
+  }
+  if (stage == 1 && pixel_blended) {
+    const PixelConstantBlender& blender = GetPixelConstantBlender();
+    const float* previous = blender.last_previous();
+    const std::vector<float>& recorded = blender.recorded();
+    const std::vector<uint8_t>& jumps = blender.last_jumps();
+    if (!previous || recorded.size() < count * 4 || jumps.size() < count * 4) {
+      return;
+    }
+    for (uint32_t r = 0; r < count; r++) {
+      KeptSources::Source source{};
+      const bool slot = count == 63 && ((r >= 8 && r < 40) || (r >= 47 && r < 63));
+      source.kind = slot ? kKeptPixelLightSlot : kKeptPixel;
+      source.mask = 0xF;
+      for (uint32_t c = 0; c < 4; c++) {
+        const uint32_t i = r * 4 + c;
+        source.previous[c] = previous[i];
+        source.recorded[c] = recorded[i];
+        source.blend |= uint8_t(((previous[i] != recorded[i]) && jumps[i] == 0) << c);
+      }
+      if (!source.blend) {
+        continue;  // as recorded: nothing to blend again
+      }
+      render::SetConstantSource(1, start + r, AddKeptSource(source));
+    }
+  }
+}
+}  // namespace
+
+void BlendState_KeepSources(bool keep) {
+  g_keeping_sources = keep && ITC_FLAG(interpolate_draw_state);
+  render::ResetConstantSources();
+  g_kept_sources = g_keeping_sources ? std::make_shared<KeptSources>() : nullptr;
+}
+
+std::shared_ptr<const KeptSources> BlendState_TakeKeptSources() {
+  g_keeping_sources = false;
+  render::ResetConstantSources();
+  if (g_kept_sources && !g_kept_sources->frame) {
+    g_kept_sources->frame = GetReplayCameras().frame();
+  }
+  return std::move(g_kept_sources);
+}
+
+std::span<const KeptSpriteCorner> BlendState_KeptSpriteCorners(const KeptSources& sources) {
+  if (!sources.frame) {
+    return {};
+  }
+  return sources.frame->sprite_corners;
+}
+
+uint32_t BlendState_KeptSourceCount(const KeptSources& sources) {
+  return uint32_t(sources.sources.size());
+}
+
+float BlendState_ReplayAmount() { return GetReplayCameras().amount(); }
+uint64_t BlendState_ReplayTick() { return GetReplayCameras().tick(); }
+
+void BlendState_EvaluateKeptSources(const KeptSources& kept, float amount,
+                                    std::vector<KeptSourceValue>& out) {
+  out.resize(kept.sources.size());
+  if (!kept.frame) {
+    // Only pixel sources: no products.
+  }
+  kept.cameras.OnFrameStart();
+  const size_t n = kept.products.size();
+  kept.results.resize(n);
+  kept.worlds.resize(n);
+  kept.eyes.resize(n);
+  for (size_t i = 0; i < n; i++) {
+    ProductBlendParts parts;
+    const ReplayedProduct* product = kept.products[i];
+    // A live pose made on a car (the cockpit's needles): on the car blended
+    // to this amount, as InputsFor blends it.
+    ReplayedProduct posed;
+    TickProduct posed_tick;
+    if (product->tick->now.live && kept.frame) {
+      for (const auto& [tick, car] : kept.frame->live_cars) {
+        if (tick != product->tick) {
+          continue;
+        }
+        auto a = ScaledTransformFromWorldMatrix(car.before);
+        auto b = ScaledTransformFromWorldMatrix(car.now);
+        if (a && b && Distance(a->transform.position, b->transform.position) <= kCutDistance) {
+          posed_tick = *product->tick;
+          posed_tick.now.world =
+              Multiply(car.on_car, WorldMatrixFromScaledTransform(Blend(*a, *b, amount)));
+          posed = {product->written, &posed_tick};
+          product = &posed;
+        }
+        break;
+      }
+    }
+    kept.results[i] = BlendProduct(*product, kept.frame ? kept.frame->plans.get() : nullptr,
+                                   amount, kept.stats, kept.cameras, &parts);
+    kept.worlds[i] = parts.world;
+    kept.eyes[i] = parts.eye;
+  }
+  for (size_t i = 0; i < kept.sources.size(); i++) {
+    const KeptSources::Source& source = kept.sources[i];
+    KeptSourceValue& value = out[i];
+    value.kind = source.kind;
+    value.mask = source.mask;
+    switch (source.kind) {
+      case kKeptProduct:
+        std::memcpy(value.v, &kept.results[source.product][4 * source.row], 16);
+        break;
+      case kKeptWorld:
+        std::memcpy(value.v, &kept.worlds[source.product][4 * source.row], 16);
+        break;
+      case kKeptEye:
+        if (const std::optional<Vec3>& eye = kept.eyes[source.product]) {
+          value.v[0] = (*eye)[0];
+          value.v[1] = (*eye)[1];
+          value.v[2] = (*eye)[2];
+          value.v[3] = 0;
+        } else {
+          value.mask = 0;
+        }
+        break;
+      case kKeptPixel:
+      case kKeptPixelLightSlot:
+        for (int c = 0; c < 4; c++) {
+          const float a = source.previous[c], b = source.recorded[c];
+          value.v[c] = (source.blend >> c) & 1 ? a + (b - a) * amount : b;
+        }
+        break;
+    }
+  }
+}
+
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                 base::FunctionRef<void()> upload) {
   debug::phases::Scope phase(debug::phases::kRenderConstants);
@@ -4360,6 +4615,7 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
   // reflections use: give them the same blend as c0-c3, when they hold
   // what the product was made from.
   std::array<float, 20> original_extras;
+  bool kept_world = false, kept_eye = false;
   bool extras = original && count >= 9 && ITC_FLAG(blend_object_extras);
   if (extras) {
     const ProductBlendParts& parts = GetReplayCameras().last_parts();
@@ -4369,6 +4625,7 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
     bool world = LoadMatrix(payload + 64) == parts.world_now;
     if (world) {
       StoreMatrix(payload + 64, parts.world);
+      kept_world = true;
     }
     float eye_distance = -1;
     if (parts.eye_now && parts.eye) {
@@ -4378,6 +4635,7 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
         for (uint32_t i = 0; i < 3; i++) {
           guest::StoreFloat(payload + 128 + 4 * i, (*parts.eye)[i]);
         }
+        kept_eye = true;
       }
     }
     if (ITC_FLAG(log_object_extras)) {
@@ -4476,6 +4734,9 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
   GetOverlayUploadsLog().OnUpload(payload, packed,
                                   original.has_value() || pixel_blended, original);
   upload();
+  if (g_keeping_sources) [[unlikely]] {
+    KeepUpload(packed, original.has_value(), kept_world, kept_eye, pixel_blended);
+  }
   for (uint32_t i = 0; i < zeroed.size(); i++) {
     guest::StoreU32(payload + 4 * i, zeroed[i]);
   }

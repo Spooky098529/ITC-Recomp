@@ -837,6 +837,7 @@ set(ITC_SOURCES
     src/hooks/draw_packets.cpp
     src/native/passes.cpp
     src/native/vertex_arena.cpp
+    src/native/kept_frame.cpp
     src/native/shader_ports.cpp
     src/native/port_spirv.cpp
     src/native/refcount.cpp
