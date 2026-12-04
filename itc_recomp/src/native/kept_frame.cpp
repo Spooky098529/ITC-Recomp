@@ -10,6 +10,7 @@
 #include <map>
 #include <type_traits>
 
+#include "base/int_hash.h"
 #include "base/log.h"
 #include "debug/render_phases.h"
 #include "interpolation/blend_state.h"
@@ -142,10 +143,15 @@ struct BlockKey {
   uint32_t offset;
   bool operator==(const BlockKey&) const = default;
 };
+// Mixed down to the low bits: MSVC's unordered_map picks a bucket by the
+// hash's low bits (a power-of-two count), and the blocks' offsets are
+// multiples of the constants' alignment (256 on D3D11). Unmixed, a frame's
+// ~7,000 blocks in the one ring shared 1/256 of the buckets (chains of
+// ~230; ~17% of the Athlon's render thread, docs/windows.md).
 struct BlockKeyHash {
   size_t operator()(const BlockKey& key) const {
-    uint64_t h = reinterpret_cast<uintptr_t>(key.buffer) * 0x9E3779B97F4A7C15ull ^ key.offset;
-    return size_t(h ^ (h >> 29));
+    return size_t(base::MixBits(reinterpret_cast<uintptr_t>(key.buffer) * 0x9E3779B97F4A7C15ull ^
+                                key.offset));
   }
 };
 
@@ -174,7 +180,7 @@ struct KeptFrame {
   std::vector<Set> sets;
   std::vector<gpu::View*> views;
   std::vector<gpu::Sampler*> samplers;
-  std::unordered_map<const gpu::TextureSet*, uint32_t> set_index;
+  std::unordered_map<const gpu::TextureSet*, uint32_t, base::IntHash> set_index;
   std::unordered_map<BlockKey, uint32_t, BlockKeyHash> block_index;
   std::unordered_map<BlockKey, std::vector<KeptPatch>, BlockKeyHash> pending_patches;
   std::shared_ptr<const interpolation::KeptSources> sources;
