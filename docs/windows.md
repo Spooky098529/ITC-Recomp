@@ -672,6 +672,24 @@ a full core, as the player saw (each core at ~75%): the main thread and the
 render thread take turns at their hand-off, so the next gains need cuts on
 both.
 
+The next cuts, one on each (`itc-two-threads-win-amd64.zip`, for the Athlon
+to measure):
+
+- **Main thread:** the 3.6% in a hash map's code was `MatchTick`'s groups
+  (a `std::unordered_map` of vectors made and freed every tick), and the tick's
+  product tables (`collecting_`, `current_tick_`, `previous_tick_`) and
+  pairing maps allocated a node per product. All are `FlatMap`s now (cleared,
+  not freed; the tick tables swapped round), and the groups are lists kept
+  between ticks. Pairing unchanged: in two attract races (old and new code,
+  `--log_moving_products`) 5,165 unpaired and 161 unlike their neighbors in
+  both, not blended and jumps within ~2%.
+- **Render thread:** on D3D11 without constant buffer offsets the backend
+  copies each block from `Passes::State`'s last copy as it binds
+  (`CopiesConstantsAtBind`), so the constants aren't written into the ring
+  too; the ring is still written while the draw ID pass records (a dump's
+  first frame) or `--watch_draws` reads it. Frames dumped under Wine on the
+  Windows 7 path draw as before, on the frames with and without the ring.
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself

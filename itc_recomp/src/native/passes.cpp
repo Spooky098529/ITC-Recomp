@@ -1135,8 +1135,12 @@ struct Passes::State {
   // Whether placed constants are written into the ring: not when the backend
   // copies them from last_constants as it binds (CopiesConstantsAtBind, D3D11
   // on Windows 7) and nothing reads the ring later (the draw ID pass,
-  // --watch_draws). Set at each frame's start.
+  // --watch_draws). Set at each frame's start and by their setters, which
+  // the renderer calls after BeginFrame but before the frame's draws.
   bool write_ring = true;
+  void UpdateWriteRing() {
+    write_ring = !(backend && backend->CopiesConstantsAtBind()) || record_draws || watch_draws;
+  }
   bool log_constant_changes = false;
   // ReadState's last copy: the render state's fetch generation then, and
   // whether a draw has written regs.fetch since (an inline draw's fetch
@@ -2157,7 +2161,7 @@ void Passes::BeginFrame(uint32_t frame_index) {
   }
   s.id_draws.clear();
   s.id_drawn = false;
-  s.write_ring = !s.backend->CopiesConstantsAtBind() || s.record_draws || s.watch_draws;
+  s.UpdateWriteRing();
   s.watched_this_frame.clear();
   s.frame_pixel_shaders.clear();
   s.listed_pixel_shader_valid = false;
@@ -3440,6 +3444,7 @@ void Passes::set_skip_motion_blur(bool skip) {
 
 void Passes::set_record_draws(bool record) {
   state_->record_draws = record;
+  state_->UpdateWriteRing();
 }
 
 std::vector<uint64_t> Passes::main_view_pixel_shaders() const {
@@ -3636,6 +3641,7 @@ void Passes::set_hide_cubes(bool hide) {
 void Passes::set_watch_draws(bool watch, uint64_t pixel_shader) {
   state_->watch_draws = watch;
   state_->watch_pixel_shader = pixel_shader;
+  state_->UpdateWriteRing();
 }
 
 std::vector<std::string> Passes::TakeWatchLines(uint64_t& changes, uint64_t& draws) {
