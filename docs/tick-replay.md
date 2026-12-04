@@ -564,3 +564,59 @@ So a tick on the Athlon would cost the main thread about 62 Mcycles of
 (60 fps), with room for about three more before it reaches 100. The submit
 thread, NVIDIA's driver thread and the GPU then set the limit, which these
 measurements don't cover.
+
+### Step 1 measured (2026-12-04): `--tick_replay=check`
+
+The check, built (`native/kept_frame.*`): attract races of 30 s, on Linux
+with Vulkan (144 fps cap) and under Wine with `itc-compat.exe`, D3D11's
+Windows 7 path and DXVK. Each line below is one 5 s window (about 150 ticks
+and 600 render-only frames); the two platforms agree.
+
+- **Every tick's frame was kept** (no movies or readbacks in a race). A
+  kept frame here: about 5,600 operations, 2,360 draws, 2,120 distinct
+  constant blocks (1.2 MB), 430 texture sets, 4,150 interpolation sources
+  and 14,000 patches.
+- **Its constants at another amount cost about 50 to 75 µs a frame on this
+  PC**: the sources about 25, the blocks patched about 30 to 50. That's
+  under 0.4 M cycles at 4.7 GHz. On the Athlon, at the 8 to 9 times a unit
+  measured in round thirteen, it's about 2 to 3 M cycles.
+- **Draws by place.** Each draw's state is compared as the operations leave
+  it, so an op that one frame repeats and the other skips doesn't count:
+  - 97 to 98.5% of render-only frames have the tick's draw count;
+  - 94% of draws match the tick's structure (pipeline, texture sets,
+    buffers, viewport, pass);
+  - about 113 draws a frame differ only in their texture sets: resolve
+    destinations whose images swap between frames (hand-overs). A kept
+    frame names its own images throughout, so drawing it again does the
+    same GPU work;
+  - about 25 draws a frame are inline draws whose vertex count or offset
+    differs: the sprites.
+- **The blends.** Of the registers interpolation filled on the tick's
+  frame, given again at the render-only frame's amount, 99.9% equal what
+  the render-only frame uploaded, bit for bit. That covers products,
+  world matrices, eyes, pixel registers and light slots. The rest are
+  draws compared by place after a frame whose draw count differs, and
+  probably the cockpit needles' live poses (not measured apart).
+- **Registers left from an earlier frame** (read by a draw before any
+  upload that frame) were all equal.
+- **The registers that differ and aren't blended** are mostly the vertex
+  blocks' +9 to +12:
+  - the tick's frame has values such as `(1 1 1 1)` and `(0 1 0 0)`
+    there, the render-only frames zeros;
+  - about 1,000 registers a frame;
+  - probably registers inside a shader's range that it doesn't read, or
+    flags only a logic pass sets. In-between frames would carry the tick's
+    values, which the game recorded for that state.
+- **Pixel registers that differ:** about 8 a frame, the light slots
+  (+8, +10, +24, +26) where the tick's frame recorded nothing to blend.
+  This is the light slots' case above. With `on` there are no render-only
+  recordings to compare with, so it is judged with `on` itself.
+- **Inline uploads:** 18 to 22% equal. The sprites, billboards and screen
+  rectangles are re-made on every pass, as expected.
+
+So the design holds:
+
+- the tick's frame can be kept as a whole;
+- its blends can be given again at any amount, cheaply and exactly;
+- what differs is the expected list: the sprites, the light slots, the
+  images swapped by hand-overs, and the unblended registers above.
