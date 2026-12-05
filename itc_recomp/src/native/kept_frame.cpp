@@ -2,6 +2,8 @@
 
 #include "native/kept_frame.h"
 
+#include "base/flat_map.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -155,6 +157,35 @@ struct BlockKeyHash {
   }
 };
 
+// A pending patch list's place in the frame's pool (NotePatches, taken by
+// the block's BindResources).
+struct PatchRange {
+  uint32_t first = 0, count = 0;
+};
+
+// An allocator whose resize leaves new bytes as they are: the kept frame's
+// byte buffers are written over at once (std::vector's zeroing cost a call
+// to memset per command recorded).
+template <typename T>
+struct NoInitAllocator : std::allocator<T> {
+  template <typename U>
+  struct rebind {
+    using other = NoInitAllocator<U>;
+  };
+  NoInitAllocator() = default;
+  template <typename U>
+  NoInitAllocator(const NoInitAllocator<U>&) noexcept {}
+  template <typename U>
+  void construct(U* p) noexcept {
+    ::new (static_cast<void*>(p)) U;
+  }
+  template <typename U, typename... Args>
+  void construct(U* p, Args&&... args) {
+    ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+  }
+};
+using ByteBuffer = std::vector<uint8_t, NoInitAllocator<uint8_t>>;
+
 }  // namespace
 
 struct KeptFrame {
@@ -173,16 +204,21 @@ struct KeptFrame {
     uint32_t views_at, view_count, samplers_at, sampler_count;
   };
   std::vector<Entry> entries;
-  std::vector<uint8_t> args;
-  std::vector<uint8_t> bytes;
+  ByteBuffer args;
+  ByteBuffer bytes;
   std::vector<Block> blocks;
   std::vector<KeptPatch> patches;
   std::vector<Set> sets;
   std::vector<gpu::View*> views;
   std::vector<gpu::Sampler*> samplers;
-  std::unordered_map<const gpu::TextureSet*, uint32_t, base::IntHash> set_index;
-  std::unordered_map<BlockKey, uint32_t, BlockKeyHash> block_index;
-  std::unordered_map<BlockKey, std::vector<KeptPatch>, BlockKeyHash> pending_patches;
+  // Flat maps and a pool (cleared each frame, keeping their memory): a tick
+  // frame's thousands of blocks and sets allocated a node each, and each
+  // patched block a vector, freed again at the next (the Athlon's render
+  // thread waits on memory: docs/windows.md, round sixteen).
+  base::FlatMap<const gpu::TextureSet*, uint32_t, base::IntHash> set_index;
+  base::FlatMap<BlockKey, uint32_t, BlockKeyHash> block_index;
+  base::FlatMap<BlockKey, PatchRange, BlockKeyHash> pending_patches;
+  std::vector<KeptPatch> pending_pool;
   std::shared_ptr<const interpolation::KeptSources> sources;
   // World sprites' corners in the inline vertices (bytes offset, into the
   // sources' sprite corners), found by value once the frame is done.
@@ -211,6 +247,7 @@ struct KeptFrame {
     set_index.clear();
     block_index.clear();
     pending_patches.clear();
+    pending_pool.clear();
     sources.reset();
     not_kept = nullptr;
     draws = lasting_uploads = destroys = 0;
@@ -222,6 +259,9 @@ struct KeptFrame {
     const uint32_t at = uint32_t((args.size() + 7) & ~size_t(7));
     args.resize(at + sizeof(T));
     entries.push_back({op, at});
+    // Zeroed first (a constant size, inlined), so padding compares equal
+    // (Compare's memcmp).
+    std::memset(args.data() + at, 0, sizeof(T));
     return *new (args.data() + at) T{};
   }
   template <typename T>
@@ -455,7 +495,10 @@ void KeepingBackend::NotePatches(gpu::Buffer* buffer, uint32_t offset,
   if (!recording_) {
     return;
   }
-  recording_->pending_patches[{buffer, offset}].assign(patches.begin(), patches.end());
+  KeptFrame& f = *recording_;
+  f.pending_patches[{buffer, offset}] = {uint32_t(f.pending_pool.size()),
+                                         uint32_t(patches.size())};
+  f.pending_pool.insert(f.pending_pool.end(), patches.begin(), patches.end());
 }
 
 void KeepingBackend::NoteBlockBytes(const uint8_t* const bytes[4]) {
@@ -572,8 +615,10 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
       const uint32_t size = sizes ? sizes[b] : range != constant_ranges_.end() ? range->second[b] : 0;
       a.sizes[b] = sizes ? sizes[b] : 0;
       BlockKey key{constants, offsets[b]};
-      auto [it, added] = f.block_index.try_emplace(key, uint32_t(f.blocks.size()));
-      if (added) {
+      const size_t known = f.block_index.size();
+      uint32_t& index = f.block_index[key];
+      if (f.block_index.size() != known) {
+        index = uint32_t(f.blocks.size());
         const uint8_t* bytes = sources            ? sources[b]
                                : have_block_bytes_ ? block_bytes_[b]
                                                    : nullptr;
@@ -587,14 +632,16 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
         } else {
           NotKept("constant block not readable");
         }
-        if (auto p = f.pending_patches.find(key); p != f.pending_patches.end()) {
-          f.patches.insert(f.patches.end(), p->second.begin(), p->second.end());
-          block.patch_count = uint32_t(p->second.size());
-          f.pending_patches.erase(p);
+        if (auto p = f.pending_patches.find(key);
+            p != f.pending_patches.end() && p->second.count) {
+          const auto from = f.pending_pool.begin() + p->second.first;
+          f.patches.insert(f.patches.end(), from, from + p->second.count);
+          block.patch_count = p->second.count;
+          p->second.count = 0;  // taken (FlatMap has no erase)
         }
         f.blocks.push_back(block);
       }
-      a.blocks[b] = it->second;
+      a.blocks[b] = index;
     }
     a.has_sizes = sizes != nullptr;
     a.has_sources = sources != nullptr;
@@ -1155,7 +1202,7 @@ void KeepingBackend::Compare(const KeptFrame& tick, const KeptFrame& frame) {
   interpolation::BlendState_EvaluateKeptSources(*tick.sources, frame.amount, values);
   auto t1 = Clock::now();
   static std::vector<uint8_t> patched;
-  patched = tick.bytes;
+  patched.assign(tick.bytes.begin(), tick.bytes.end());
   for (const KeptFrame::Block& block : tick.blocks) {
     for (uint32_t p = 0; p < block.patch_count; p++) {
       const KeptPatch& patch = tick.patches[block.patch_first + p];
