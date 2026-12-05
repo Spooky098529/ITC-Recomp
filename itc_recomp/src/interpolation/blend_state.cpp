@@ -4336,17 +4336,22 @@ void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src) {
 // Render thread.
 class KeptSources {
  public:
+  // 8 bytes: an in-between frame reads them all (~4,000 a tick frame);
+  // a pixel register's values are apart, in `pixels` (40 bytes each before).
   struct Source {
     KeptSourceKind kind;
     uint8_t row = 0;   // the matrix's row (products, world matrices)
     uint8_t mask = 0;  // the components written
     uint8_t blend = 0; // pixel registers: the components that blend
-    uint32_t product = 0;  // into products
-    float previous[4] = {}, recorded[4] = {};  // pixel registers
+    uint32_t index = 0;  // into products, or pixels (pixel registers)
+  };
+  struct Pixel {
+    float previous[4], recorded[4];
   };
   std::shared_ptr<const ReplayFrame> frame;
   std::vector<const ReplayedProduct*> products;
   std::vector<Source> sources;
+  std::vector<Pixel> pixels;
   // Evaluation's own (a frame counter, the cameras blended once each).
   mutable CameraBlends cameras;
   mutable BlendStats stats;
@@ -4359,6 +4364,7 @@ class KeptSources {
     frame.reset();
     products.clear();
     sources.clear();
+    pixels.clear();
     stats = {};
     results.clear();
     worlds.clear();
@@ -4439,15 +4445,18 @@ void KeepUpload(uint32_t packed, bool substituted, bool world, bool eye, bool pi
       const bool slot = count == 63 && ((r >= 8 && r < 40) || (r >= 47 && r < 63));
       source.kind = slot ? kKeptPixelLightSlot : kKeptPixel;
       source.mask = 0xF;
+      KeptSources::Pixel pixel;
       for (uint32_t c = 0; c < 4; c++) {
         const uint32_t i = r * 4 + c;
-        source.previous[c] = previous[i];
-        source.recorded[c] = recorded[i];
+        pixel.previous[c] = previous[i];
+        pixel.recorded[c] = recorded[i];
         source.blend |= uint8_t(((previous[i] != recorded[i]) && jumps[i] == 0) << c);
       }
       if (!source.blend) {
         continue;  // as recorded: nothing to blend again
       }
+      source.index = uint32_t(kept.pixels.size());
+      kept.pixels.push_back(pixel);
       render::SetConstantSource(1, start + r, AddKeptSource(source));
     }
   }
@@ -4530,13 +4539,13 @@ void BlendState_EvaluateKeptSources(const KeptSources& kept, float amount,
     value.mask = source.mask;
     switch (source.kind) {
       case kKeptProduct:
-        std::memcpy(value.v, &kept.results[source.product][4 * source.row], 16);
+        std::memcpy(value.v, &kept.results[source.index][4 * source.row], 16);
         break;
       case kKeptWorld:
-        std::memcpy(value.v, &kept.worlds[source.product][4 * source.row], 16);
+        std::memcpy(value.v, &kept.worlds[source.index][4 * source.row], 16);
         break;
       case kKeptEye:
-        if (const std::optional<Vec3>& eye = kept.eyes[source.product]) {
+        if (const std::optional<Vec3>& eye = kept.eyes[source.index]) {
           value.v[0] = (*eye)[0];
           value.v[1] = (*eye)[1];
           value.v[2] = (*eye)[2];
@@ -4547,8 +4556,9 @@ void BlendState_EvaluateKeptSources(const KeptSources& kept, float amount,
         break;
       case kKeptPixel:
       case kKeptPixelLightSlot:
+        const KeptSources::Pixel& pixel = kept.pixels[source.index];
         for (int c = 0; c < 4; c++) {
-          const float a = source.previous[c], b = source.recorded[c];
+          const float a = pixel.previous[c], b = pixel.recorded[c];
           value.v[c] = (source.blend >> c) & 1 ? a + (b - a) * amount : b;
         }
         break;
