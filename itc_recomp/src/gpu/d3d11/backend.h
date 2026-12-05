@@ -101,12 +101,21 @@ struct PipelineObject {
   const void* resource_layout = nullptr;
 };
 
+// Flat: a draw reads only the set (what it binds is in it, a view's image
+// and shader view taken when made), not two vectors' blocks and each view's
+// object (the Athlon's render thread waits on memory: docs/windows.md, round
+// sixteen). A swizzled view's copy is still read from the view (it's made
+// when drawn).
 struct TextureSetObject {
-  std::vector<ViewObject*> views;
-  std::vector<ID3D11SamplerState*> samplers;
+  static constexpr uint32_t kMaxViews = 32, kMaxSamplers = 32;
   ShaderStage stage = ShaderStage::kVertex;
   bool swizzled_views = false;  // a view among them is a swizzled copy
+  uint8_t view_count = 0, sampler_count = 0;
   TextureSetObject* next = nullptr;  // another of the frame's sets with the same hash
+  ViewObject* views[kMaxViews];
+  ID3D11SamplerState* samplers[kMaxSamplers];
+  ImageObject* images[kMaxViews];             // each view's image (null: none)
+  ID3D11ShaderResourceView* srvs[kMaxViews];  // each view's own (null: none, or swizzled)
 };
 
 class Backend final : public gpu::Backend {

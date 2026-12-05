@@ -10,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <span>
 #include <thread>
 
 #include <d3dcompiler.h>
@@ -1425,6 +1426,13 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
                                     uint32_t view_count, Sampler* const* samplers,
                                     uint32_t sampler_count, bool* found) {
   Frame& frame = frames_[record_frame_];
+  if (view_count > TextureSetObject::kMaxViews || sampler_count > TextureSetObject::kMaxSamplers) {
+    ITC_LOG_ERROR("D3D11: a texture set of {} views and {} samplers (at most {} and {})",
+                  view_count, sampler_count, TextureSetObject::kMaxViews,
+                  TextureSetObject::kMaxSamplers);
+    view_count = std::min(view_count, TextureSetObject::kMaxViews);
+    sampler_count = std::min(sampler_count, TextureSetObject::kMaxSamplers);
+  }
   // Keyed by a hash of the stage, views and samplers (no allocation a
   // lookup); sets of the same hash compared in full.
   uint64_t hash = base::Hash64(views, sizeof(void*) * view_count,
@@ -1432,11 +1440,10 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
   hash = base::Hash64(samplers, sizeof(void*) * sampler_count, hash);
   Frame::SetSlot& slot = frame.FindSetSlot(hash);
   for (TextureSetObject* held = slot.head; held; held = held->next) {
-    if (held->stage == stage && held->views.size() == view_count &&
-        held->samplers.size() == sampler_count &&
-        (!view_count || !std::memcmp(held->views.data(), views, sizeof(void*) * view_count)) &&
-        (!sampler_count ||
-         !std::memcmp(held->samplers.data(), samplers, sizeof(void*) * sampler_count))) {
+    if (held->stage == stage && held->view_count == view_count &&
+        held->sampler_count == sampler_count &&
+        (!view_count || !std::memcmp(held->views, views, sizeof(void*) * view_count)) &&
+        (!sampler_count || !std::memcmp(held->samplers, samplers, sizeof(void*) * sampler_count))) {
       if (found) {
         *found = true;
       }
@@ -1449,15 +1456,17 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
   TextureSetObject* set = frame.sets[frame.sets_used++].get();
   set->stage = stage;
   set->swizzled_views = false;
-  set->views.clear();
+  set->view_count = uint8_t(view_count);
+  set->sampler_count = uint8_t(sampler_count);
   for (uint32_t i = 0; i < view_count; i++) {
     ViewObject* view = reinterpret_cast<ViewObject*>(views[i]);
-    set->views.push_back(view);
+    set->views[i] = view;
+    set->images[i] = view ? view->image : nullptr;
+    set->srvs[i] = view && !view->swizzled ? view->srv.Get() : nullptr;
     set->swizzled_views |= view && view->swizzled;
   }
-  set->samplers.clear();
   for (uint32_t i = 0; i < sampler_count; i++) {
-    set->samplers.push_back(reinterpret_cast<ID3D11SamplerState*>(samplers[i]));
+    set->samplers[i] = reinterpret_cast<ID3D11SamplerState*>(samplers[i]);
   }
   if (!slot.head) {
     slot.hash = hash;
@@ -1510,15 +1519,20 @@ void Backend::ApplyStageResources(bool vertex_stage) {
   ID3D11SamplerState* const* samplers = nullptr;
   uint32_t count = 0, sampler_count = 0;
   if (TextureSetObject* set = stage_sets_[s]) {
-    count = std::min<uint32_t>(uint32_t(set->views.size()), 32);
+    count = set->view_count;
     for (uint32_t i = 0; i < count; i++) {
-      ViewObject* view = set->views[i];
-      views[i] = !view || view->image == color_image_ || view->image == depth_image_ ? nullptr
-                 : view->swizzled && view->copy ? view->copy->srv.Get()
-                                                : view->srv.Get();
+      const ImageObject* image = set->images[i];
+      if (!image || image == color_image_ || image == depth_image_) {
+        views[i] = nullptr;
+      } else if (ID3D11ShaderResourceView* srv = set->srvs[i]) {
+        views[i] = srv;
+      } else {  // swizzled: its copy's, where made
+        const ViewObject* view = set->views[i];
+        views[i] = view->copy ? view->copy->srv.Get() : view->srv.Get();
+      }
     }
-    sampler_count = std::min<uint32_t>(uint32_t(set->samplers.size()), 16 - std::min(count, 16u));
-    samplers = set->samplers.data();
+    sampler_count = std::min<uint32_t>(set->sampler_count, 16 - std::min(count, 16u));
+    samplers = set->samplers;
   }
   // The slots up to the last set's count (none past this set's), set where
   // they differ from what's bound (a view left out as a target is null
@@ -1598,7 +1612,8 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   // before the constants are bound), then the constants and textures.
   for (TextureSet* set : {vertex, pixel}) {
     if (set && reinterpret_cast<TextureSetObject*>(set)->swizzled_views) {
-      for (ViewObject* view : reinterpret_cast<TextureSetObject*>(set)->views) {
+      const TextureSetObject& held = *reinterpret_cast<TextureSetObject*>(set);
+      for (ViewObject* view : std::span(held.views, held.view_count)) {
         if (view && view->swizzled && view->copied != view->image->generation) {
           RefreshSwizzle(*view);
         }
