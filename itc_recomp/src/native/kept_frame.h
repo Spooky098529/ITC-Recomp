@@ -215,9 +215,15 @@ class KeepingBackend final : public gpu::Backend {
   struct Placed {
     gpu::Buffer* buffer;
     uint32_t offset;
-    uint8_t* data;
+    uint8_t* data;            // in the ring, or null: the bytes are elsewhere
+    const uint8_t* kept;      // or the kept frame's own (unpatched, bytes given at bind)
+    uint32_t scratch_at;      // or patched_ at this (UINT32_MAX: not there)
   };
   std::vector<Placed> placed_;
+  // Where patched blocks go when the backend copies blocks at bind (D3D11
+  // without offsets): one dense buffer a frame instead of the ring's 4 KB
+  // strides, which nothing reads then (docs/windows.md, round sixteen).
+  std::vector<uint8_t> patched_;
 };
 
 }  // namespace native

@@ -270,7 +270,9 @@ struct KeptFrame {
   }
   uint32_t Bytes(const void* data, uint32_t size) {
     const uint32_t at = uint32_t((bytes.size() + 15) & ~size_t(15));
-    bytes.resize(at + size);
+    // Whole 16-byte units: a block's bytes may be read as such (the D3D11
+    // backend copies a block's size rounded up to 16 at bind).
+    bytes.resize(at + ((size + 15) & ~15u));
     if (size) {
       std::memcpy(bytes.data() + at, data, size);
     }
@@ -902,7 +904,14 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
     }
   }
   made_sets_.assign(k.sets.size(), nullptr);
-  placed_.assign(k.blocks.size(), Placed{nullptr, 0, nullptr});
+  placed_.assign(k.blocks.size(), Placed{nullptr, 0, nullptr, nullptr, UINT32_MAX});
+  patched_.clear();
+  // The blocks given by their bytes at bind (D3D11 without offsets: the
+  // backend copies them then and never reads the ring): the ring's offsets
+  // still taken, so each block keeps its own place as the backend tells
+  // blocks apart, but nothing written there. An unpatched block's bytes
+  // are the kept frame's; a patched one's are patched in patched_.
+  const bool by_bytes = inner_->CopiesConstantsAtBind();
   const uint64_t old_start = inline_start_ + uint64_t(k.slot) * inline_slot_bytes_;
   const uint64_t new_start = inline_start_ + uint64_t(slot) * inline_slot_bytes_;
   auto rebase = [&](const gpu::Buffer* buffer, uint64_t offset) {
@@ -935,7 +944,19 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
                                      placed.data)) {
       return false;
     }
-    if (block.size) {
+    uint8_t* to_patch = placed.data;
+    if (by_bytes) {
+      placed.data = nullptr;
+      placed.scratch_at = UINT32_MAX;
+      placed.kept = k.bytes.data() + block.bytes_at;
+      if (block.patch_count) {
+        placed.kept = nullptr;
+        placed.scratch_at = uint32_t(patched_.size());
+        patched_.resize(patched_.size() + ((block.size + 15) & ~15u));
+        to_patch = patched_.data() + placed.scratch_at;
+        std::memcpy(to_patch, k.bytes.data() + block.bytes_at, (block.size + 15) & ~15u);
+      }
+    } else if (block.size) {
       std::memcpy(placed.data, k.bytes.data() + block.bytes_at, block.size);
     }
     for (uint32_t p = 0; p < block.patch_count; p++) {
@@ -946,7 +967,7 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
       }
       g_draw_kept.patched++;
       const interpolation::KeptSourceValue& v = values[patch.source - 1];
-      float* to = reinterpret_cast<float*>(placed.data + patch.offset);
+      float* to = reinterpret_cast<float*>(to_patch + patch.offset);
       for (int c = 0; c < 4; c++) {
         if ((v.mask >> c) & 1) {
           to[c] = v.v[c];
@@ -1002,11 +1023,15 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
         uint32_t offsets[4];
         const uint8_t* sources[4];
         for (int b = 0; b < 4; b++) {
-          offsets[b] = placed_[a.blocks[b]].offset;
-          sources[b] = placed_[a.blocks[b]].data;
+          const Placed& p = placed_[a.blocks[b]];
+          offsets[b] = p.offset;
+          sources[b] = p.data                       ? p.data
+                       : p.scratch_at != UINT32_MAX ? patched_.data() + p.scratch_at
+                                                    : p.kept;
         }
         inner_->BindResources(a.pipeline, set(a.sets[0]), set(a.sets[1]), ring, offsets,
-                              a.has_sizes ? a.sizes : nullptr, a.has_sources ? sources : nullptr);
+                              a.has_sizes ? a.sizes : nullptr,
+                              a.has_sources || by_bytes ? sources : nullptr);
         break;
       }
       case Op::kBeginPass: {
