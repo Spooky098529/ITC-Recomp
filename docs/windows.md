@@ -998,6 +998,60 @@ Athlon's driver gains is for its run to show). For the Athlon:
 `itc-driver-calls-114f410e-win-amd64.zip` with `itc-driver-calls.bat`
 (`--log_gpu_frame_time` added to round fourteen's logging).
 
+### Round sixteen: the render thread waits on memory (2026-12-05, `d3d11-driver-calls`)
+
+Round fifteen's Athlon run (`itc-driver-calls-114f410e`, `itc_071`, a
+different race, so roughly): 62.8 fps mean against 62.2, p10 54 against 53,
+late ticks 4.0 a second against 3.8. The submit thread's wait at the frame's
+start fell (slow seconds 6.0 -> 4.1 M cycles a frame), the driver thread
+barely moved (75-81% of a core). `--log_gpu_frame_time` read no timestamps
+in races (every frame "not read"), but the GPU isn't the limit: all four
+cores are 84-90% busy (driver ~78%, render ~77%, main ~46-63%, XAudio up to
+46%, submit ~33%).
+
+In the slow seconds (236-251) the render thread is the limit: it waits in 12%
+of its samples (most of that for the submit thread), and the main thread
+waits for it in 75%. Its tick frame has ~2,800 draws at ~19,000 cycles each
+(draws 7,400, constants ~4,000, binds ~3,800, texture sets 2,700, the rest
+~1,350), ~54 M cycles, plus ~15 M of the game's commands between them: ~23
+ms of the 33 ms tick, with in-between frames ~15 M and the frame-start wait
+~4-8 M; in good seconds the same adds to ~82 M, so a scene ~8% heavier
+tips it over. The main thread's work is the same in slow and good seconds
+(~55 M cycles a tick: logic 23, the draw step 19, tick plans 6.5,
+interpolation 6); it waits ~32 M for the render thread in the slow ones.
+
+The Athlon takes 4-8 times this PC's cycles for the same phases (here ~1,900
+a draw, ~600 a texture set, ~500 a constant upload). On this PC (96 MB of
+L3), the render thread at 60 fps has ~63,000 L2 misses a frame (~60 a draw)
+and ~270,000 L1 fills; the Athlon has 512 KB of L2 a core and no L3, so each
+such miss there goes to memory. Its share of them, by sampled L2 misses: our
+code ~50% (constant blending, `KeepingBackend::DrawKept` and
+`BindResources`, `Passes::State::Draw`, texture sets), libc ~23% (`malloc`
+and `free`, `memcpy`, `memset`), the Vulkan driver ~24% (on Windows the
+submit thread's). By branch sampling of calls, the allocations were the kept
+frame's: its `std::unordered_map`s of texture sets and constant blocks
+allocated a node for each of a tick frame's thousands, its pending patches a
+vector per patched block, and `KeptFrame::Clear` freed them all; every
+command recorded also called `memset` to zero its bytes (`vector::resize`).
+
+Done (de77eb9e): the kept frame's maps are `base::FlatMap` (moved from
+`blend_state.cpp` to `base/flat_map.h`), its pending patches one pool
+with a range per block, its byte buffers grown without zeroing (a command's
+bytes zeroed by a constant-size `memset`, inlined). Nothing in it allocates
+once grown. Same frames kept (every tick, 0 binds left out, the same
+patches), the same frame at race tick 600 under Wine (the difference from
+before, 2.7%, is less than two runs of one build, 4.0%). On this PC, two
+alternating 60 fps races each (`itc_recomp/tools/render_thread_stat.sh`):
+the render thread 7.65 -> 7.2 M cycles a frame (-6%), 20.0 -> 19.3 M
+instructions, a bind through the kept frame ~1,120 -> ~710 cycles; L2
+misses unchanged (~63,000 a frame), so the rest of them are elsewhere. For
+the Athlon: `itc-kept-frame-de77eb9e-win-amd64.zip` with `itc-kept-frame.bat`.
+
+The tools for this, in `itc_recomp/tools/`: `wine_race.sh` (an attract race
+under Wine on D3D11's Windows 7 paths), `compare_pfm.py` (two frame dumps'
+difference) and `render_thread_stat.sh` (the render thread's cycles,
+instructions, L2 misses and L1 fills a frame with the phases' cycles a draw).
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
