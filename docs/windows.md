@@ -1047,6 +1047,35 @@ instructions, a bind through the kept frame ~1,120 -> ~710 cycles; L2
 misses unchanged (~63,000 a frame), so the rest of them are elsewhere. For
 the Athlon: `itc-kept-frame-de77eb9e-win-amd64.zip` with `itc-kept-frame.bat`.
 
+Then a survey of the render thread's per-draw code for memory misses (six
+agents reading one area each with `perf annotate` on L2-miss samples, one
+ranking; 26 findings, the report kept outside the repo). Its top five, one
+at a time, each checked by frame dumps (`--tick_replay_dump_frames`: an
+in-between frame against its tick frame at the same amount, and against the
+previous build):
+
+1. **The Windows 7 path's in-between frames** (c47c32ea): each kept block was
+   copied into the ring (4 KB strides) and then again by the submit thread;
+   now the ring's offsets are still taken (the backend tells blocks apart by
+   them) but nothing is written there: an unpatched block's bytes are the
+   kept frame's, a patched one's go to one dense buffer. Under Wine: the
+   process's L2 misses ~10,000 a frame fewer (~5%), the render thread ~2%.
+2. **Kept sources reused** (90fa1c99) once no kept frame holds them, instead
+   of a new object (and its vectors grown again) each tick: L2 misses ~3%,
+   cycles ~1.5% fewer here.
+3. **The kept frame's block lookups**: a last-block-per-slot cache and a
+   cached ranges lookup gave nothing here (stashed); the rest of the
+   proposal (no hashing at all) wasn't done.
+4. **Flat D3D11 texture sets** (de1387a5): views, samplers and each view's
+   image and shader view in the set, so a draw reads the set alone.
+5. **Kept sources 8 bytes each** (dfac2ecb), a pixel register's values apart
+   (40 bytes each before; an in-between frame reads them all).
+
+4 and 5 change nothing measurable here: their data fits this PC's 1 MB of
+L2 a core, not the Athlon's 512 KB, which this PC can't show. For the
+Athlon, all of it: `itc-memory-de1387a5-win-amd64.zip` with
+`itc-memory.bat`.
+
 The tools for this, in `itc_recomp/tools/`: `wine_race.sh` (an attract race
 under Wine on D3D11's Windows 7 paths), `compare_pfm.py` (two frame dumps'
 difference) and `render_thread_stat.sh` (the render thread's cycles,
