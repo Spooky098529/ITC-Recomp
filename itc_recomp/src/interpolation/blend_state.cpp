@@ -4352,11 +4352,41 @@ class KeptSources {
   mutable BlendStats stats;
   mutable std::vector<Matrix4> results, worlds;
   mutable std::vector<std::optional<Vec3>> eyes;
+
+  // For the next kept frame, keeping the vectors' memory (the cameras' too:
+  // their entries are blended again for each evaluation's frame number).
+  void Reset() {
+    frame.reset();
+    products.clear();
+    sources.clear();
+    stats = {};
+    results.clear();
+    worlds.clear();
+    eyes.clear();
+  }
 };
 
 namespace {
 bool g_keeping_sources = false;
 std::shared_ptr<KeptSources> g_kept_sources;
+// Kept sources no kept frame holds any more, reused: a new one each tick
+// grew its vectors again (most of KeepUpload's cache misses,
+// docs/windows.md, round sixteen). Render thread only.
+std::vector<std::shared_ptr<KeptSources>> g_spare_sources;
+
+std::shared_ptr<KeptSources> NewKeptSources() {
+  for (std::shared_ptr<KeptSources>& spare : g_spare_sources) {
+    if (spare.use_count() == 1) {
+      spare->Reset();
+      return spare;
+    }
+  }
+  auto made = std::make_shared<KeptSources>();
+  if (g_spare_sources.size() < 4) {
+    g_spare_sources.push_back(made);
+  }
+  return made;
+}
 
 uint32_t AddKeptSource(const KeptSources::Source& source) {
   g_kept_sources->sources.push_back(source);
@@ -4427,7 +4457,7 @@ void KeepUpload(uint32_t packed, bool substituted, bool world, bool eye, bool pi
 void BlendState_KeepSources(bool keep) {
   g_keeping_sources = keep && ITC_FLAG(interpolate_draw_state);
   render::ResetConstantSources();
-  g_kept_sources = g_keeping_sources ? std::make_shared<KeptSources>() : nullptr;
+  g_kept_sources = g_keeping_sources ? NewKeptSources() : nullptr;
 }
 
 std::shared_ptr<const KeptSources> BlendState_TakeKeptSources() {
