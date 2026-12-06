@@ -109,9 +109,13 @@ ITC_NATIVE_ENTRY_ALWAYS(821379D8) {
     }
     glow.write_history = guest::LoadU32(object + kWriteHistory);
   }
-  std::vector<std::pair<uint32_t, uint32_t>> saved;
+  // The words replaced (offset, value before), put back in reverse: at most
+  // the six blended, +48 and the weight again (a fixed array, not a heap
+  // vector each call).
+  std::array<std::pair<uint32_t, uint32_t>, kBlended.size() + 2> saved;
+  size_t saved_count = 0;
   auto replace = [&](uint32_t offset, uint32_t value) {
-    saved.emplace_back(offset, guest::LoadU32(object + offset));
+    saved[saved_count++] = {offset, guest::LoadU32(object + offset)};
     guest::StoreU32(object + offset, value);
   };
   auto replace_float = [&](uint32_t offset, float value) {
@@ -176,7 +180,7 @@ ITC_NATIVE_ENTRY_ALWAYS(821379D8) {
 
   hooks::PostEffectsGlowRecord(ctx);
 
-  for (auto it = saved.rbegin(); it != saved.rend(); ++it) {
-    guest::StoreU32(object + it->first, it->second);
+  for (size_t i = saved_count; i-- > 0;) {
+    guest::StoreU32(object + saved[i].first, saved[i].second);
   }
 }

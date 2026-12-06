@@ -13,6 +13,7 @@
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "file_layer/file_layer.h"
+#include "frame_pacing/per_frame_logic.h"
 #include "graphics/resources.h"
 #include "models/xpr.h"
 #include "native/buffers.h"
@@ -643,12 +644,12 @@ ITC_NATIVE_ENTRY_ALWAYS(8211D280) {
 // UiMovie::Run (sub_8211E1B8): a jump to the update (r3 = movie, r4 = 0 to
 // advance, else draw only), its override (the frame pacing's); lr kept, so
 // the update sees the caller's return address as the original's jump leaves
-// it.
+// it. The update's entry body run on these registers (they are the call's,
+// and only r3 and f1 are read after it), not through lifted::Enter's copy.
 ITC_NATIVE_ENTRY_ALWAYS(8211E1B8) {
-  
   NATIVE_OR_ORIGINAL(8211E1B8);
   ITC_NATIVE_RUNNING("sub_8211E1B8 UiMovie::Run");
-  lifted::Enter(ctx, game::UiMovie::Update);
+  frame_pacing::UiMovieUpdate(ctx);
 }
 
 // UiMovie::FinishAll (sub_8211DFF8): r3 = movie. Every looping slot moved

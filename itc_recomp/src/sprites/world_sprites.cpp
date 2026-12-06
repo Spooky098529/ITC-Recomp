@@ -10,7 +10,11 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "command_list/command_list.h"
 #include "hooks/lifted_call.h"
+#include "interpolation/blend_state.h"
+#include "lifted/originals.h"
+#include "matrix_math/matrix_math.h"
 #include "sprites/slot_run.h"
 
 #include <bit>
@@ -23,18 +27,18 @@ ITC_FLAG_DECLARE(bool, native_allocate_slots);
 ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
+// The command list's and the matrix multiply's entries' (src/hooks/
+// command_list.cpp, src/interpolation/blend_state.cpp): called directly
+// below with their entries' checks.
+ITC_FLAG_DECLARE(bool, native_command_list);
+ITC_FLAG_DECLARE(bool, native_matrix_math);
 
 namespace sprites {
 
 namespace {
 
 using G = schema::SpritesGlobals;
-constexpr uint32_t kOpenChunk = 0x8258C9D0;
 constexpr uint32_t kAllocateSlots = 0x8258CAA0;
-constexpr uint32_t kAllocateConstants = 0x8258CB98;
-constexpr uint32_t kAllocateVertices = 0x8258CB08;
-constexpr uint32_t kCloseChunk = 0x8258CA50;
-constexpr uint32_t kMultiply = 0x8209BD50;  // the 4x4 product into the constants
 
 constexpr uint32_t kListCount = 0x109F0;
 constexpr uint32_t kListState = 0x109F4;
@@ -62,6 +66,83 @@ class Recorder {
   uint32_t List() const { return G::command_list(); }
   uint64_t Call(uint32_t function, std::initializer_list<uint64_t> args, double f1 = 0.0) const {
     return lifted_call::Call(function, frame_, r13_, args, f1).r3;
+  }
+
+  // The calls below by their constant addresses, done as their entries do
+  // them, without the call's registers (lifted::Args, the dispatch table,
+  // the entry's lifted::Regs): the same checks, the originals (on the
+  // registers the call by address passed: no return address) where the
+  // entries run them.
+  //
+  // CommandList::OpenChunk (sub_8258C9D0's entry, src/hooks/command_list.cpp):
+  // the original with --native_command_list off or for a nested chunk.
+  void OpenChunk(uint32_t list) const {
+    if (!ITC_FLAG(native_command_list) ||
+        command_list::OpenChunk(list) == command_list::OpenResult::kNested) {
+      lifted::original::e8258C9D0(lifted_call::Args(frame_, r13_, {list}));
+    }
+  }
+  // CommandList::AllocateBytes (sub_8258CB98) with no header: the original
+  // with --native_command_list off or a full list (0).
+  uint32_t AllocateBytes(uint32_t list, uint32_t bytes) const {
+    uint32_t first = 0;
+    if (ITC_FLAG(native_command_list)) {
+      first = command_list::AllocateBytes(list, bytes, false);
+    }
+    if (first == 0) {
+      return uint32_t(
+          lifted::original::e8258CB98(lifted_call::Args(frame_, r13_, {list, bytes, 0})).r3);
+    }
+    return first;
+  }
+  // CommandList::AllocateVertices (sub_8258CB08) with no header: as
+  // AllocateBytes.
+  uint32_t AllocateVertices(uint32_t list, uint32_t count) const {
+    uint32_t first = 0;
+    if (ITC_FLAG(native_command_list)) {
+      first = command_list::AllocateVertices(list, count, false);
+    }
+    if (first == 0) {
+      return uint32_t(
+          lifted::original::e8258CB08(lifted_call::Args(frame_, r13_, {list, count, 0})).r3);
+    }
+    return first;
+  }
+  // CommandList::CloseChunk (sub_8258CA50): its entry runs the plain C++
+  // whatever the flag (an entry's flag isn't read since the rewiring's
+  // stage 4).
+  static void CloseChunk(uint32_t list) { command_list::CloseChunk(list); }
+  // Matrix::Multiply (sub_8209BD50's entry, src/interpolation/
+  // blend_state.cpp): natively with --native_matrix_math, leaving
+  // flush-to-zero on as the entry does (the vertices' float conversions
+  // after it run in that mode), else the original; then noted for frame
+  // interpolation with the return address the entry saw (0: a call by
+  // address passes none).
+  void Multiply(uint32_t out, uint32_t a, uint32_t b) const {
+    if (ITC_FLAG(native_matrix_math)) {
+      matrix_math::Multiply(out, a, b);
+      lifted::VectorFloatMode();
+    } else {
+      lifted::original::e8209BD50(lifted_call::Args(frame_, r13_, {out, a, b}));
+    }
+    interpolation::BlendState_OnMultiply(out, a, b, 0);
+  }
+  // RenderQueue::Add's call by address (the queue's slot 4): straight from
+  // the registers where lifted::TryDirect answers it as the entry would,
+  // else through the dispatch table as before.
+  uint64_t Submit(uint32_t function, uint32_t queue, uint32_t chunk, uint32_t layer,
+                  double key) const {
+    lifted::Regs regs;
+    regs.r1.u64 = frame_;
+    regs.r13.u64 = r13_;
+    regs.r3.u64 = queue;
+    regs.r4.u64 = chunk;
+    regs.r5.u64 = layer;
+    regs.f1.f64 = key;
+    if (lifted::TryDirect(regs, function)) {
+      return regs.r3.u64;
+    }
+    return Call(function, {queue, chunk, layer}, key);
   }
   // The next `count` Slot calls' slots taken at once where AllocateSlots'
   // entry would have given each natively (else one by one, as before).
@@ -121,7 +202,7 @@ struct Opened {
 // list's +0x109F4) in the third slot, and c0 to c3.
 Opened OpenAndRecordStates(Recorder& r, uint32_t object, uint32_t state,
                            uint32_t camera) {
-  r.Call(kOpenChunk, {r.List()});
+  r.OpenChunk(r.List());
   // The object (a sprite or a sprite list) is laid out as race-overlays'
   // OverlaySprite up to its corners.
   const schema::OverlaySprite o(object);
@@ -169,9 +250,8 @@ Opened OpenAndRecordStates(Recorder& r, uint32_t object, uint32_t state,
   r.Put(0, 20, 1);
   r.Put(0, 16, 1);
   r.Put(7, 4, 0x10004);
-  const uint32_t constants = uint32_t(r.Call(kAllocateConstants, {r.List(), 64, 0}));
-  r.Call(kMultiply,
-         {constants, object, schema::CameraPass(camera).view_projection_address()});
+  const uint32_t constants = r.AllocateBytes(r.List(), 64);
+  r.Multiply(constants, object, schema::CameraPass(camera).view_projection_address());
   return {header, constants};
 }
 
@@ -183,7 +263,7 @@ uint32_t QuadStates(Recorder& r) {
   r.Put(13, 1, 0);
   r.Put(6, 0, 2);
   r.Put(5, 4, 0);
-  return uint32_t(r.Call(kAllocateVertices, {r.List(), 4, 0}));
+  return r.AllocateVertices(r.List(), 4);
 }
 
 // A quad's draw after its vertices (and a slot left unwritten, as the
@@ -205,11 +285,11 @@ uint64_t CloseAndSubmit(Recorder& r, const Opened& opened, uint32_t layer) {
   r.Put(36, 0, 0);
   r.Put(1, 1, 0);
   r.Put(48, 1);
-  r.Call(kCloseChunk, {r.List()});
+  r.CloseChunk(r.List());
   const uint32_t queue = G::render_queue();
   const uint32_t submit = schema::RenderQueue(queue).vtable().add();
   const double key = -double(guest::LoadFloat(opened.constants + 56));
-  return r.Call(submit, {queue, opened.header, layer}, key);
+  return r.Submit(submit, queue, opened.header, layer, key);
 }
 
 // A vertex: x, y, z from `position`, the packed color, u and v.

@@ -7,6 +7,7 @@
 
 #include "base/int_hash.h"
 #include "game_messages.h"
+#include "frame_pacing/per_frame_logic.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "lifted/originals.h"
@@ -27,6 +28,8 @@
 #include "hooks/ui_movies.h"
 #include "interpolation/blend_state.h"
 #include "memory/handles.h"
+#include "race_overlays/race_overlays.h"
+#include "race_overlays/updates.h"
 #include "sprites/world_sprites.h"
 
 #include "base/flags.h"
@@ -35,6 +38,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -403,8 +407,7 @@ ITC_NATIVE_ENTRY_ALWAYS(825A0548) {
   }
 }
 
-ITC_NATIVE_ENTRY_ALWAYS(8211D2F8) {
-  
+void frame_pacing::UiMovieUpdate(lifted::Regs& ctx) {
   if (ui_movies_hooks::UpdateCalleeStoodIn(0x8211D2F8, ctx)) {
     return;
   }
@@ -440,6 +443,10 @@ ITC_NATIVE_ENTRY_ALWAYS(8211D2F8) {
   g_ui_movie = movie_before;
 }
 
+ITC_NATIVE_ENTRY_ALWAYS(8211D2F8) {
+  frame_pacing::UiMovieUpdate(ctx);
+}
+
 // Race overlays (sub_8215DEA0, from Update handler sub_8215E150; r3 = a list
 // of 25 objects): updates each (vtable slot 4), then records its drawing
 // (slot 5). The marker above opponent cars is one, recorded only during
@@ -457,6 +464,41 @@ namespace {
 constexpr uint32_t kCameraPasses = 0x826BAC00;
 constexpr uint32_t kCameraPassesBytes = 21 * 592;
 std::vector<uint8_t> g_overlay_cameras;  // as of the logic pass's overlays
+// A render-only pass's own camera passes, put back after the recording
+// (kept from pass to pass rather than allocated on each).
+std::vector<uint8_t> g_overlay_cameras_current;
+
+// An overlay's slot 4 or 5 by its address: the car overlays' update and
+// recording (CarOverlays::Update sub_82126220, CarOverlays::Record
+// sub_82122958) straight to their plain C++ as their entries
+// (src/hooks/race_overlay_updates.cpp, src/hooks/race_overlays.cpp) run it,
+// on the registers the call by address would pass them; anything else
+// through the dispatch table as before.
+void CallOverlaySlot(lifted::Regs& ctx, uint32_t function) {
+  switch (function) {
+    case 0x82126220: {
+      ctx.ctr.u64 = function;
+      const lifted::Result o = race_overlays::updates::Update(
+          ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r5.u64, ctx.r6.u64, ctx.r7.u64, ctx.r8.u64,
+          ctx.f1.f64);
+      ctx.Apply(o);
+      return;
+    }
+    case 0x82122958: {
+      ctx.ctr.u64 = function;
+      const uint64_t r5_to_r10[6] = {ctx.r5.u64, ctx.r6.u64, ctx.r7.u64,
+                                     ctx.r8.u64, ctx.r9.u64, ctx.r10.u64};
+      double f1 = ctx.f1.f64;
+      ctx.r3.u64 = race_overlays::CarOverlaysRecord(ctx.r1.u32, ctx.r13.u64, ctx.r3.u32,
+                                                    r5_to_r10, &f1);
+      ctx.f1.f64 = f1;
+      return;
+    }
+    default:
+      lifted::CallFromContext(ctx, function);
+      return;
+  }
+}
 }  // namespace
 
 ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
@@ -472,7 +514,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
   uint32_t list = ctx.r3.u32;
   bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
   uint8_t* cameras = guest::Pointer(kCameraPasses);
-  std::vector<uint8_t> current;
+  std::vector<uint8_t>& current = g_overlay_cameras_current;
   if (!render_only) {
     g_overlay_cameras.assign(cameras, cameras + kCameraPassesBytes);
   } else {
@@ -494,7 +536,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
       ctx.r3.u64 = overlay;
       // The car overlays are host objects since E5 step 4: their vtable
       // word through the handle.
-      lifted::CallFromContext(ctx, guest::LoadU32(guest::VtableWord(overlay) + slot));
+      CallOverlaySlot(ctx, guest::LoadU32(guest::VtableWord(overlay) + slot));
     }
   };
   if (!render_only) {
@@ -596,20 +638,49 @@ std::unordered_map<SpriteListKey, SpriteList, SpriteListKeyHash> g_sprite_lists;
 
 // --tick_replay=on: a blended sprite's four corners, as written at `at` (16
 // floats, the pad words skipped), with their last two ticks', for the kept
-// frame (interpolation::BlendState_NoteSpriteCorner).
+// frame (interpolation::BlendState_NoteSpriteCorner). The 16 words read at
+// once (guest::LoadWords: each as LoadFloat gives it).
 void NoteCorners(uint32_t at, const float* before, const float* now) {
+  uint32_t words[16];
+  guest::LoadWords(at, 16, words);
   for (uint32_t c = 0; c < 4; c++) {
     float written[3];
     for (uint32_t k = 0; k < 3; k++) {
-      written[k] = guest::LoadFloat(at + 4 * (4 * c + k));
+      written[k] = std::bit_cast<float>(words[4 * c + k]);
     }
     if (std::memcmp(before + 4 * c, now + 4 * c, 12) != 0) {
       interpolation::BlendState_NoteSpriteCorner(written, before + 4 * c, now + 4 * c);
     }
   }
 }
+
+// How many times each key was met in the current pass, in the order first
+// met: a few keys a pass, searched in place (it was a hash map, cleared and
+// refilled every pass). operator[] as the map's: a new key starts at 0.
+template <typename Key>
+class PassCounts {
+ public:
+  int& operator[](const Key& key) {
+    for (auto& [k, n] : counts_) {
+      if (k == key) {
+        return n;
+      }
+    }
+    return counts_.emplace_back(key, 0).second;
+  }
+  void clear() { counts_.clear(); }
+
+ private:
+  std::vector<std::pair<Key, int>> counts_;
+};
+
 uint64_t g_sprite_pass = ~0ull;
-std::unordered_map<uint32_t, int, base::IntHash> g_sprite_occurrences;
+PassCounts<uint32_t> g_sprite_occurrences;
+
+// The blend's put-back list ((address, the tick's value) in the order
+// written), reused from call to call; a recording inside another (never
+// seen) takes an empty one.
+std::vector<std::pair<uint32_t, float>> g_sprite_saved;
 }  // namespace
 
 ITC_FLAG_BOOL(blend_world_sprites, true, "ITC",
@@ -618,8 +689,13 @@ ITC_FLAG_BOOL(blend_world_sprites, true, "ITC",
 ITC_FLAG_BOOL(log_world_sprites, false, "ITC",
               "Log the world-space sprite lists as recorded, every 2 s");
 
-void PerFrameLogic_RecordWorldSprites(uint32_t list,
-                                      const std::function<void()>& record) {
+namespace {
+// The list's corners blended around `record` (a call, not a std::function:
+// ~150 a pass). The corners' bytes are translated once where the list is
+// plain memory (it is on its overlay's stack), else word by word as before;
+// the same loads, compares, stores and put-backs in the same order.
+template <typename Record>
+void RecordWorldSprites(uint32_t list, Record&& record) {
   if (ITC_FLAG(log_world_sprites)) {
     static std::chrono::steady_clock::time_point last{};
     static int lines = 0;
@@ -651,8 +727,26 @@ void PerFrameLogic_RecordWorldSprites(uint32_t list,
     return;
   }
   uint32_t count = std::min(guest::LoadU32(list + kSpriteCountOffset), kMaxSprites);
+  const uint32_t corners = list + kSpriteCornersOffset;
   auto corner = [&](uint32_t i, uint32_t k) {
-    return list + kSpriteCornersOffset + kSpriteStride * i + 4 * k;  // k: 16 floats
+    return corners + kSpriteStride * i + 4 * k;  // k: 16 floats
+  };
+  // The corners' bytes (nullptr where not plain: then through guest::).
+  uint8_t* const bytes = count != 0 ? guest::PlainRange(corners, kSpriteStride * count) : nullptr;
+  auto load = [&](uint32_t i, uint32_t k) {
+    if (bytes != nullptr) [[likely]] {
+      uint32_t v;
+      std::memcpy(&v, bytes + kSpriteStride * i + 4 * k, 4);
+      return std::bit_cast<float>(__builtin_bswap32(v));
+    }
+    return guest::LoadFloat(corner(i, k));
+  };
+  auto store = [&](uint32_t i, uint32_t k, float value) {
+    if (bytes != nullptr) [[likely]] {
+      guest::StoreU32At(bytes + kSpriteStride * i + 4 * k, std::bit_cast<uint32_t>(value));
+      return;
+    }
+    guest::StoreFloat(corner(i, k), value);
   };
   uint64_t pass = frame_pacing::GameMessages_PassNumber();
   if (pass != g_sprite_pass) {
@@ -661,18 +755,21 @@ void PerFrameLogic_RecordWorldSprites(uint32_t list,
   }
   SpriteList& sprites = g_sprite_lists[{list, g_sprite_occurrences[list]++}];
   if (!frame_pacing::GameMessages_IsRenderOnlyPass()) {
-    sprites.before = std::move(sprites.now);
+    // The last tick's corners become the one before (their storage swapped,
+    // kept for the next tick's), then this tick's read.
+    std::swap(sprites.before, sprites.now);
     sprites.now.resize(count * 16);
     for (uint32_t i = 0; i < count; i++) {
       for (uint32_t k = 0; k < 16; k++) {
-        sprites.now[i * 16 + k] = guest::LoadFloat(corner(i, k));
+        sprites.now[i * 16 + k] = load(i, k);
       }
     }
   }
   float amount = frame_pacing::GetFramePacer().TickProgress();
   const bool note_corners =
       native::Renderer_TickReplayOn() && !frame_pacing::GameMessages_IsRenderOnlyPass();
-  std::vector<std::pair<uint32_t, float>> saved;
+  std::vector<std::pair<uint32_t, float>> saved = std::move(g_sprite_saved);
+  saved.clear();
   uint32_t paired = std::min<uint32_t>(
       count, uint32_t(std::min(sprites.before.size(), sprites.now.size()) / 16));
   for (uint32_t i = 0; i < paired; i++) {
@@ -681,7 +778,7 @@ void PerFrameLogic_RecordWorldSprites(uint32_t list,
     bool same = true, near = true;
     for (uint32_t k = 0; k < 16; k++) {
       // Only while the list holds this tick's corners.
-      same = same && guest::LoadFloat(corner(i, k)) == b[k];
+      same = same && load(i, k) == b[k];
       near = near && std::isfinite(a[k]) && std::abs(b[k] - a[k]) <= kMaxSpriteStep;
     }
     if (!same || !near) {
@@ -692,10 +789,10 @@ void PerFrameLogic_RecordWorldSprites(uint32_t list,
         continue;
       }
       saved.push_back({corner(i, k), b[k]});
-      guest::StoreFloat(corner(i, k), a[k] + (b[k] - a[k]) * amount);
+      store(i, k, a[k] + (b[k] - a[k]) * amount);
     }
     if (note_corners) {
-      NoteCorners(list + kSpriteCornersOffset + kSpriteStride * i, a, b);
+      NoteCorners(corners + kSpriteStride * i, a, b);
     }
   }
   if (ITC_FLAG(log_world_sprites) && !saved.empty()) {
@@ -719,46 +816,77 @@ void PerFrameLogic_RecordWorldSprites(uint32_t list,
     }
   }
   record();
-  for (const auto& [address, value] : saved) {
-    guest::StoreFloat(address, value);
+  // Put back, in the order blended (the bytes found again: the recording
+  // ran in between).
+  if (!saved.empty()) {
+    uint8_t* const after = guest::PlainRange(corners, kSpriteStride * count);
+    for (const auto& [address, value] : saved) {
+      if (after != nullptr) [[likely]] {
+        guest::StoreU32At(after + (address - corners), std::bit_cast<uint32_t>(value));
+      } else {
+        guest::StoreFloat(address, value);
+      }
+    }
   }
+  g_sprite_saved = std::move(saved);
+}
+
+// The registers the recorders' originals take (r3 to r9 and f1: the rest
+// of a call's, which they don't read, left 0).
+lifted::Args RecorderArgs(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
+                          uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
+  lifted::Args args;
+  args.r1 = r1;
+  args.r13 = r13;
+  const uint64_t r[7] = {r3, r4, r5, r6, r7, r8, r9};
+  for (int i = 0; i < 7; i++) {
+    args.r[i] = r[i];
+  }
+  args.f[0] = f1;
+  return args;
 }
 
 // The recorders' work: their plain C++ (src/sprites/world_sprites.h) with
-// --native_world_sprites, else the originals.
-namespace {
-ITC_REGS_STEP(RecordSpriteList) {
+// --native_world_sprites, else the originals (on the registers the entry
+// was called with: r3 to r9 and f1 are all they take). r3 and f1 as the
+// entries leave them.
+lifted::Result RecordSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
+                                uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   if (!ITC_FLAG(native_world_sprites)) {
-    lifted::original::c82128750(ctx);
-    return;
+    return lifted::original::e82128750(RecorderArgs(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1));
   }
-  lifted::Enter(ctx, [](const lifted::Args& a) -> lifted::Result {
-    return {sprites::SpriteListRecord(uint32_t(a.r1), a.r13, uint32_t(a.r[0]),
-                                      uint32_t(a.r[1]), uint32_t(a.r[2])),
-            a.f[0]};
-  });
+  return {sprites::SpriteListRecord(uint32_t(r1), r13, uint32_t(r3), uint32_t(r4), uint32_t(r5)),
+          f1};
 }
-ITC_REGS_STEP(RecordSprite) {
+lifted::Result RecordSprite(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
+                            uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   if (!ITC_FLAG(native_world_sprites)) {
-    lifted::original::c821281A8(ctx);
-    return;
+    return lifted::original::e821281A8(RecorderArgs(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1));
   }
-  lifted::Enter(ctx, [](const lifted::Args& a) -> lifted::Result {
-    return {sprites::SpriteRecord(uint32_t(a.r1), a.r13, uint32_t(a.r[0]),
-                                  uint32_t(a.r[1]), uint32_t(a.r[2])),
-            a.f[0]};
+  return {sprites::SpriteRecord(uint32_t(r1), r13, uint32_t(r3), uint32_t(r4), uint32_t(r5)), f1};
+}
+
+// SpriteList::Record's entry without its registers: the recorder inside the
+// corners' blend, unless hidden (--debug_hide: {r3, f1} as they came).
+lifted::Result SpriteListRecordWrapped(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
+                                       uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8,
+                                       uint64_t r9, double f1) {
+  if (debug::IsHidden(0x82128750)) {
+    return {r3, f1};
+  }
+  lifted::Result result{r3, f1};
+  RecordWorldSprites(uint32_t(r3), [&] {
+    result = RecordSpriteList(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1);
   });
+  return result;
 }
 }  // namespace
 
 // World-space sprite recorder (sub_82128750: r3 = sprite list, r4 = camera;
 // the light trails): blends the corners around the original.
 ITC_NATIVE_ENTRY_ALWAYS(82128750) {
-  
-  if (debug::IsHidden(0x82128750)) {
-    return;
-  }
-  PerFrameLogic_RecordWorldSprites(ctx.r3.u32, [&] { RecordSpriteList(ctx); });
+  ctx.Apply(SpriteListRecordWrapped(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r5.u64,
+                                    ctx.r6.u64, ctx.r7.u64, ctx.r8.u64, ctx.r9.u64, ctx.f1.f64));
 }
 
 // Diagnostics (--log_camera_pass_records): which camera passes are recorded
@@ -828,12 +956,16 @@ struct SingleSprite {
 };
 std::unordered_map<SingleSpriteKey, SingleSprite, SingleSpriteKeyHash> g_single_sprites;
 uint64_t g_single_sprite_pass = ~0ull;
-std::map<std::pair<uint32_t, uint32_t>, int> g_single_sprite_occurrences;
-}  // namespace
+PassCounts<std::pair<uint32_t, uint32_t>> g_single_sprite_occurrences;
 
-ITC_NATIVE_ENTRY_ALWAYS(821281A8) {
-  
-  uint32_t sprite = ctx.r3.u32, caller = uint32_t(ctx.lr);
+// Sprite::Record's entry without its registers (`lr` its return address,
+// the pairing key's caller). The corners read and put back 16 words at once
+// (guest::LoadWords and StoreWords: each as LoadFloat and StoreFloat would);
+// the blended ones written one by one as before (the pad words untouched).
+lifted::Result SpriteRecordWrapped(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
+                                   uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8,
+                                   uint64_t r9, double f1, uint32_t lr) {
+  uint32_t sprite = uint32_t(r3), caller = lr;
   bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
   uint64_t pass = frame_pacing::GameMessages_PassNumber();
   if (pass != g_single_sprite_pass) {
@@ -841,9 +973,11 @@ ITC_NATIVE_ENTRY_ALWAYS(821281A8) {
     g_single_sprite_occurrences.clear();
   }
   SingleSpriteKey key{sprite, caller, g_single_sprite_occurrences[{sprite, caller}]++};
+  uint32_t words[16];
+  guest::LoadWords(sprite + kSpriteCornersOffset, 16, words);
   std::array<float, 16> corners;
   for (uint32_t k = 0; k < 16; k++) {
-    corners[k] = guest::LoadFloat(sprite + kSpriteCornersOffset + 4 * k);
+    corners[k] = std::bit_cast<float>(words[k]);
   }
   SingleSprite& state = g_single_sprites[key];
   if (!render_only) {
@@ -874,14 +1008,13 @@ ITC_NATIVE_ENTRY_ALWAYS(821281A8) {
                    "{:08X} message {} camera {:08X} matrix row3 ({:.5g} {:.5g} {:.5g}) corner0 "
                    "({:.5g} {:.5g} {:.5g}) before ({:.5g} {:.5g} {:.5g}) blend {}",
                    pass, render_only ? "render-only" : "logic", amount, sprite, caller,
-                   key.occurrence, handler, int32_t(message), ctx.r4.u32, f(48), f(52), f(56),
+                   key.occurrence, handler, int32_t(message), uint32_t(r4), f(48), f(52), f(56),
                    corners[0], corners[1], corners[2], state.before[0], state.before[1],
                    state.before[2], blend);
     }
   }
   if (!blend) {
-    RecordSprite(ctx);
-    return;
+    return RecordSprite(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1);
   }
   for (uint32_t k = 0; k < 16; k++) {
     if (k % 4 != 3) {
@@ -892,8 +1025,38 @@ ITC_NATIVE_ENTRY_ALWAYS(821281A8) {
   if (native::Renderer_TickReplayOn() && !render_only) {
     NoteCorners(sprite + kSpriteCornersOffset, state.before.data(), state.now.data());
   }
-  RecordSprite(ctx);
+  const lifted::Result result = RecordSprite(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1);
   for (uint32_t k = 0; k < 16; k++) {
-    guest::StoreFloat(sprite + kSpriteCornersOffset + 4 * k, corners[k]);
+    words[k] = std::bit_cast<uint32_t>(corners[k]);
   }
+  guest::StoreWords(sprite + kSpriteCornersOffset, 16, words);
+  return result;
+}
+}  // namespace
+
+ITC_NATIVE_ENTRY_ALWAYS(821281A8) {
+  ctx.Apply(SpriteRecordWrapped(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r5.u64,
+                                ctx.r6.u64, ctx.r7.u64, ctx.r8.u64, ctx.r9.u64, ctx.f1.f64,
+                                uint32_t(ctx.lr)));
+}
+
+// SpriteList::Draw (sub_821292B0) and Sprite::Draw (sub_82129298): a
+// recording when the object's +64 word is 0, as their lifted forms (a tail
+// jump to the recorder, the return address passed on), from plain C++.
+lifted::Result sprites::DrawSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
+                                       uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8,
+                                       uint64_t r9, double f1) {
+  if (guest::LoadU32(uint32_t(r3) + 64) != 0) {
+    return {r3, f1};
+  }
+  return SpriteListRecordWrapped(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1);
+}
+
+lifted::Result sprites::DrawSprite(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
+                                   uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8,
+                                   uint64_t r9, double f1, uint32_t lr) {
+  if (guest::LoadU32(uint32_t(r3) + 64) != 0) {
+    return {r3, f1};
+  }
+  return SpriteRecordWrapped(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1, lr);
 }

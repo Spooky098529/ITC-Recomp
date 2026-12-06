@@ -2,14 +2,18 @@
 // C++: a single sprite (the marker above opponents) and a sprite list (the
 // light trails), each recorded as quads into the command list at
 // [0x826C5D60] and handed to the render queue at [0x826C5D5C]. Their command
-// list calls (OpenChunk, AllocateSlots, the constants and vertices'
-// allocations, CloseChunk), the matrix product and the queue go through
-// the dispatch table (hooks/lifted_call.h), so their overrides and wraps
-// (frame interpolation's AllocateSlots) still run. Render-path code:
-// checked by frame dumps. Their wraps in src/frame_pacing/per_frame_logic.cpp
-// (the corners blended between ticks) stay.
+// list calls (OpenChunk, the constants and vertices' allocations,
+// CloseChunk) and the matrix product call the plain C++ directly, with
+// their entries' checks, fallbacks and frame interpolation's note; the
+// single slots' fallback (frame interpolation's AllocateSlots wrap) and
+// the queue go by address (the queue's Add straight from the registers
+// where lifted::TryDirect answers it). Render-path code: checked by frame
+// dumps. Their wraps in src/frame_pacing/per_frame_logic.cpp (the corners
+// blended between ticks) stay.
 
 #pragma once
+
+#include "lifted/lifted.h"
 
 #include <cstdint>
 
@@ -30,5 +34,20 @@ uint64_t SpriteRecord(uint32_t sp, uint64_t r13, uint32_t sprite, uint32_t camer
 // frame below `sp`; returns the queue call's r3.
 uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
                           uint32_t camera, uint32_t layer);
+
+// SpriteList::Draw (sub_821292B0) and Sprite::Draw (sub_82129298), the
+// lifted callers' entry points, without their registers: when the object's
+// +64 word is 0, its recorder's entry (sub_82128750's, sub_821281A8's, in
+// src/frame_pacing/per_frame_logic.cpp: the corners blended around the
+// recording, --debug_hide, the originals with --native_world_sprites off),
+// else nothing ({r3, f1} as they came). The registers are the lifted
+// Draws' (r6 to r9 reach the originals as they would); `lr` the return
+// address the Draw was called with (Sprite::Record's wrap pairs sprites by
+// it). r3 and f1 as the recorder's entry leaves them.
+lifted::Result DrawSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
+                              uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1);
+lifted::Result DrawSprite(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
+                          uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1,
+                          uint32_t lr);
 
 }  // namespace sprites
