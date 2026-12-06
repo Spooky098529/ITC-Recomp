@@ -731,7 +731,7 @@ class ShaderLookupTable {
 struct Passes::State {
   gpu::Backend* backend = nullptr;
   KeepingBackend* keeper = nullptr;  // --tick_replay
-  std::vector<KeptPatch> kept_patches;
+  std::array<KeptPatch, 256> kept_patches;  // a block's, the first kept_patch_count
   uint32_t frames_in_flight = 0;
 
   // Resolution scaling (see "Resolution" in docs/native-renderer.md): every
@@ -2728,17 +2728,33 @@ void Passes::State::Draw(uint32_t device,
     // noted too, for the check's counts.
     if (s.keeper && packed && s.stats.constants_reused[1 + stage] == reused_before &&
         s.keeper->keeping()) [[unlikely]] {
-      s.kept_patches.clear();
-      for (uint32_t r = 0; r < packed; r++) {
-        const uint32_t reg = shader->float_first + r;
-        if (uint32_t source = render::ConstantSource(stage, reg)) {
-          s.kept_patches.push_back({16 * r, source});
-        } else if (!render::ConstantWritten(stage, reg)) {
-          s.kept_patches.push_back({16 * r, kKeptLeftover});
+      // The registers with a source, or not written (a word of registers'
+      // bits at a time: most have neither), from the lowest.
+      const uint32_t first = shader->float_first;
+      uint32_t count = 0;
+      if (first + packed <= 256) [[likely]] {
+        render::ForEachConstantWord(first, packed, [&](uint32_t word, uint64_t mask) {
+          const uint64_t bits = (render::g_constant_source_any[stage][word] |
+                                 ~render::g_written_constants[stage][word]) & mask;
+          for (uint64_t b = bits; b; b &= b - 1) {
+            const uint32_t reg = 64 * word + uint32_t(std::countr_zero(b));
+            const uint32_t source = render::ConstantSource(stage, reg);
+            s.kept_patches[count++] = {16 * (reg - first), source ? source : kKeptLeftover};
+          }
+        });
+      } else {
+        for (uint32_t r = 0; r < packed && count < s.kept_patches.size(); r++) {
+          const uint32_t reg = first + r;
+          if (uint32_t source = render::ConstantSource(stage, reg)) {
+            s.kept_patches[count++] = {16 * r, source};
+          } else if (!render::ConstantWritten(stage, reg)) {
+            s.kept_patches[count++] = {16 * r, kKeptLeftover};
+          }
         }
       }
-      if (!s.kept_patches.empty()) {
-        s.keeper->NotePatches(s.constant_block().object, offsets[1 + stage], s.kept_patches);
+      if (count) {
+        s.keeper->NotePatches(s.constant_block().object, offsets[1 + stage],
+                              std::span<const KeptPatch>(s.kept_patches.data(), count));
       }
     }
   }

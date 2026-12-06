@@ -202,6 +202,21 @@ void ResetConstantSources();
 bool AnyConstantSource(uint32_t stage, uint32_t first, uint32_t count);
 uint32_t ConstantSource(uint32_t stage, uint32_t reg);
 inline bool g_constant_sources_used = false;
+// A bit a register: a source is set (SetConstantSource keeps it).
+inline uint64_t g_constant_source_any[2][4] = {};
+// Calls fn(word, mask) for each 64-register word [first, first + count)
+// covers (clamped at 256), mask its registers' bits in the word.
+template <typename Fn>
+inline void ForEachConstantWord(uint32_t first, uint32_t count, Fn&& fn) {
+  const uint32_t end = first + count < 256 ? first + count : 256;
+  for (uint32_t r = first; r < end;) {
+    const uint32_t word = r >> 6, bit = r & 63;
+    const uint32_t n = end - r < 64 - bit ? end - r : 64 - bit;
+    const uint64_t mask = (n == 64 ? ~uint64_t(0) : ((uint64_t(1) << n) - 1)) << bit;
+    fn(word, mask);
+    r += n;
+  }
+}
 // Diagnostics (--tick_replay=check): the float registers written since
 // ResetWrittenConstants (a frame's replay start), a bit each.
 inline uint64_t g_written_constants[2][4] = {};
@@ -213,9 +228,8 @@ inline void ResetWrittenConstants() {
   }
 }
 inline void MarkConstantsWritten(uint32_t stage, uint32_t first, uint32_t count) {
-  for (uint32_t r = first; r < first + count && r < 256; r++) {
-    g_written_constants[stage][r >> 6] |= uint64_t(1) << (r & 63);
-  }
+  ForEachConstantWord(first, count,
+                      [&](uint32_t word, uint64_t mask) { g_written_constants[stage][word] |= mask; });
 }
 inline bool ConstantWritten(uint32_t stage, uint32_t reg) {
   return reg < 256 && (g_written_constants[stage][reg >> 6] >> (reg & 63)) & 1;

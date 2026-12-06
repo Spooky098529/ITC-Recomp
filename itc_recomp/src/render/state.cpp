@@ -396,23 +396,20 @@ const uint32_t* TextureDescriptor(uint32_t stage) {
 }
 
 namespace {
-struct ConstantSources {
-  uint32_t source[2][256] = {};
-  uint64_t any[2][4] = {};  // a bit a register: a source is set
-};
-ConstantSources g_sources;
+// Each register's source; which are set is g_constant_source_any (state.h).
+uint32_t g_source[2][256] = {};
 }  // namespace
 
 void SetConstantSource(uint32_t stage, uint32_t reg, uint32_t source) {
   if (stage > 1 || reg >= 256) {
     return;
   }
-  g_sources.source[stage][reg] = source;
+  g_source[stage][reg] = source;
   if (source) {
-    g_sources.any[stage][reg >> 6] |= uint64_t(1) << (reg & 63);
+    g_constant_source_any[stage][reg >> 6] |= uint64_t(1) << (reg & 63);
     g_constant_sources_used = true;
   } else {
-    g_sources.any[stage][reg >> 6] &= ~(uint64_t(1) << (reg & 63));
+    g_constant_source_any[stage][reg >> 6] &= ~(uint64_t(1) << (reg & 63));
   }
 }
 
@@ -420,38 +417,37 @@ bool AnyConstantSource(uint32_t stage, uint32_t first, uint32_t count) {
   if (!g_constant_sources_used || stage > 1 || first >= 256) {
     return false;
   }
-  const uint32_t end = std::min(first + count, 256u);
-  for (uint32_t r = first; r < end;) {
-    const uint32_t word = r >> 6, bit = r & 63;
-    const uint32_t n = std::min(end - r, 64 - bit);
-    const uint64_t mask = n == 64 ? ~uint64_t(0) : ((uint64_t(1) << n) - 1) << bit;
-    if (g_sources.any[stage][word] & mask) {
-      return true;
-    }
-    r += n;
-  }
-  return false;
+  bool any = false;
+  ForEachConstantWord(first, count, [&](uint32_t word, uint64_t mask) {
+    any |= (g_constant_source_any[stage][word] & mask) != 0;
+  });
+  return any;
 }
 
+// The sources set in the range cleared, a word of registers at a time.
 void ClearConstantSources(uint32_t stage, uint32_t first, uint32_t count) {
-  if (!AnyConstantSource(stage, first, count)) {
+  if (!g_constant_sources_used || stage > 1 || first >= 256) {
     return;
   }
-  const uint32_t end = std::min(first + count, 256u);
-  for (uint32_t r = first; r < end; r++) {
-    SetConstantSource(stage, r, 0);
-  }
+  ForEachConstantWord(first, count, [&](uint32_t word, uint64_t mask) {
+    uint64_t& any = g_constant_source_any[stage][word];
+    for (uint64_t bits = any & mask; bits; bits &= bits - 1) {
+      g_source[stage][64 * word + uint32_t(std::countr_zero(bits))] = 0;
+    }
+    any &= ~mask;
+  });
 }
 
 void ResetConstantSources() {
   if (g_constant_sources_used) {
-    g_sources = {};
+    std::memset(g_source, 0, sizeof(g_source));
+    std::memset(g_constant_source_any, 0, sizeof(g_constant_source_any));
     g_constant_sources_used = false;
   }
 }
 
 uint32_t ConstantSource(uint32_t stage, uint32_t reg) {
-  return stage < 2 && reg < 256 ? g_sources.source[stage][reg] : 0;
+  return stage < 2 && reg < 256 ? g_source[stage][reg] : 0;
 }
 
 void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data) {
