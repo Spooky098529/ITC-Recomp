@@ -3,6 +3,7 @@
 
 #include "race_hud_object/race_hud_object.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "camera_modes/steps.h"
 #include "guest.h"
@@ -13,6 +14,8 @@
 #include "schema/camera_modes.h"
 #include "ui_movies/game.h"
 #include "vehicle_accessors/vehicle_accessors.h"
+
+ITC_FLAG_DECLARE(bool, hud_mirror);
 
 namespace race_hud_object {
 
@@ -257,7 +260,9 @@ uint32_t ApplyOptions(uint32_t hud, uint32_t sp) {
   h.set_option_node3(options.hud_option_0());
   h.set_option_node1(options.hud_option_1());
   h.set_option_gauges(options.hud_option_2());
-  h.set_option_mirror(options.hud_option_3());
+  // --hud_mirror=false (its camera pass off, src/cameras/cameras.cpp) as the
+  // game's own mirror option off: the panel hidden, the mirror not drawn.
+  h.set_option_mirror(ITC_FLAG(hud_mirror) ? options.hud_option_3() : 0);
   if (mirror) {
     const uint32_t node = ui_movies::FindNode(Dashboard(hud), kNone, 4);
     guest::StoreU32(node + 80, h.option_mirror());
