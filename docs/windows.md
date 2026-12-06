@@ -1081,6 +1081,43 @@ under Wine on D3D11's Windows 7 paths), `compare_pfm.py` (two frame dumps'
 difference) and `render_thread_stat.sh` (the render thread's cycles,
 instructions, L2 misses and L1 fills a frame with the phases' cycles a draw).
 
+### Round seventeen: locked operations and yields (2026-12-06, `d3d11-driver-calls`)
+
+Profiles on this PC only (Linux and Wine, 60 fps attract races), every
+thread. Threads are named on Linux too now (`debug::NameCurrentThread`
+calls `pthread_setname_np`, but for the process's first thread, whose name
+is the process's), the render thread "render thread": the scripts pick the
+render and main threads by name (`ITC_THREAD=main` had found none since the
+main thread's name changed); `render_thread_stat.sh` takes `ITC_ARGS`.
+
+1. **Constant bookkeeping a word of registers at a time** (44b58c17): the registers written, the sources cleared and a placed
+   block's patches by 64-bit masks (most registers have neither a source
+   nor are unwritten), into a fixed array (the vector's out-of-line
+   `push_back` alone was 1.5% of the render thread). `--tick_replay=check`
+   counts the same patches, leftovers and equal blocks as before;
+   instructions 19.3 -> 18.6 M a frame (-3.6%), cycles ~-2.5%.
+2. **Shader references settled once a replay** (`--defer_shader_refs`, on):
+   SetVertexShader's AddRef and Release, a locked compare-and-swap each,
+   ~1,400 a tick and 3.5% of the render thread here, all at the `lock
+   cmpxchg`. In the render queue's replay the pair is left out where a
+   shader with a count above 0 replaces another, and the replay's end
+   settles the difference (graphics/device_shaders.h). `--log_shader_ref_threads`
+   showed no other thread ever AddRefs or Releases a shader the replay binds
+   (90 s, a second race loaded), and the bound shaders' summed counts match
+   with the deferral off (less the one bound mid-replay). Three alternating
+   pairs: 7.13 -> 6.93 M render thread cycles a frame, the same instructions.
+3. **Waits without yield loops.** XAudio's voice lock was taken ~60,000
+   times a second, found taken 28% of the time, and the game's spin locks
+   yielded at once (~22,000 yields a second); its barrier spun 64 times and
+   then yielded ~55 times a wait (~42,000 a second). With a core free a
+   yield returns at once; on the Athlon, with every core busy, each is a
+   context switch. Now a spin lock is read until free with a pause (128
+   times) before a yield (~20 yields a second), and the barrier sleeps on a
+   condition variable each arrival notifies (when someone sleeps; ~440
+   sleeps a second). `--log_xaudio_waits` counts them. Here the audio
+   threads' CPU is the same (~2% of a core: system time -0.5, user +0.3),
+   no silence fills; the gain is for a machine with no core free.
+
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
 To find where the Athlon's render thread spends its time on the Athlon itself
