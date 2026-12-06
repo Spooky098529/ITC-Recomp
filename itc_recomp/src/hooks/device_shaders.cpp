@@ -72,7 +72,7 @@ ITC_REGS_STEP(RecompiledSetVertexShader) {
   }
   const uint32_t shader = ctx.r4.u32;
   const bool same = shader && shader == schema::Device(ctx.r3.u32).vertex_shader();
-  refcount::NoteSetVertexShader(same);
+  refcount::NoteSetVertexShader(same, shader);
   if (same) refcount::SetUnchangedShader(shader);
   lifted::original::c822A8808(ctx);
   refcount::SetUnchangedShader(0);

@@ -38,16 +38,70 @@
 #include "base/flags.h"
 #include "base/log.h"
 
+#include <atomic>
 #include <chrono>
+#include <mutex>
+#include <thread>
+#include <unordered_set>
 #include "lifted/sdk.h"
 
 ITC_FLAG_BOOL(refcount_global_lock, false, "ITC",
               "Let the graphics library's AddRef and Release take the recompiler's "
               "global lock as before (they're lock-free otherwise)");
 
+ITC_FLAG_BOOL(log_shader_ref_threads, false, "ITC",
+              "Diagnostics: count AddRef and Release on vertex shaders the binding thread "
+              "(SetVertexShader's, the render thread) has bound, made by other threads, "
+              "logged with SetVertexShader's counts");
+
 namespace {
 
 constexpr uint32_t kCount = 4;
+
+// --log_shader_ref_threads: the shaders the binding thread has bound, and
+// the other threads' calls on them.
+struct OtherThreads {
+  std::mutex mutex;
+  std::unordered_set<uint32_t> bound;
+  std::atomic<std::thread::id> binder{};
+  std::atomic<uint64_t> add_refs{0}, releases{0}, to_zero{0}, binder_to_zero{0};
+};
+OtherThreads& Others() {
+  static OtherThreads others;
+  return others;
+}
+thread_local std::unordered_set<uint32_t> t_bound_seen;
+
+void NoteBound(uint32_t shader) {
+  OtherThreads& o = Others();
+  o.binder.store(std::this_thread::get_id(), std::memory_order_relaxed);
+  if (shader && t_bound_seen.insert(shader).second) {
+    std::lock_guard lock(o.mutex);
+    o.bound.insert(shader);
+  }
+}
+
+// A call on `object` from a thread other than the binder, on a shader it
+// has bound: counted. `count` the count left (releases).
+void NoteOther(uint32_t object, bool release, uint32_t count) {
+  OtherThreads& o = Others();
+  if (std::this_thread::get_id() == o.binder.load(std::memory_order_relaxed)) {
+    if (release && count == 0) {
+      o.binder_to_zero.fetch_add(1, std::memory_order_relaxed);
+    }
+    return;
+  }
+  {
+    std::lock_guard lock(o.mutex);
+    if (!o.bound.contains(object)) {
+      return;
+    }
+  }
+  (release ? o.releases : o.add_refs).fetch_add(1, std::memory_order_relaxed);
+  if (release && count == 0) {
+    o.to_zero.fetch_add(1, std::memory_order_relaxed);
+  }
+}
 constexpr uint32_t kChild = 24;
 
 // The object whose AddRef and Release SetVertexShader makes no-ops.
@@ -86,6 +140,9 @@ uint32_t AddRef(uint32_t object) {
     return guest::LoadU32(object + kCount);  // unused by the caller
   }
   uint32_t count = AddToCount(object + kCount, 1);
+  if (ITC_FLAG(log_shader_ref_threads)) [[unlikely]] {
+    NoteOther(object, false, count);
+  }
   if (count == 1 && HoldsChild(object)) {
     AddRef(guest::LoadU32(object + kChild));
   }
@@ -110,12 +167,18 @@ std::optional<uint32_t> TryRelease(uint32_t object) {
     }
   } while (!__atomic_compare_exchange_n(word, &old_raw, __builtin_bswap32(value), false,
                                         __ATOMIC_SEQ_CST, __ATOMIC_RELAXED));
+  if (ITC_FLAG(log_shader_ref_threads)) [[unlikely]] {
+    NoteOther(object, true, value);
+  }
   return value;
 }
 
 void SetUnchangedShader(uint32_t object) { g_unchanged_shader = object; }
 
-void NoteSetVertexShader(bool same) {
+void NoteSetVertexShader(bool same, uint32_t shader) {
+  if (ITC_FLAG(log_shader_ref_threads)) [[unlikely]] {
+    NoteBound(shader);
+  }
   g_set_calls++;
   g_set_same += same;
   if (g_set_calls % 65536 == 0) {
@@ -125,6 +188,23 @@ void NoteSetVertexShader(bool same) {
       ITC_LOG_INFO("refcount: SetVertexShader: {} calls on this thread, {} binding the shader "
                    "already bound (AddRef and Release skipped)",
                    g_set_calls, g_set_same);
+      if (ITC_FLAG(log_shader_ref_threads)) {
+        OtherThreads& o = Others();
+        size_t bound;
+        uint64_t counts = 0;
+        {
+          std::lock_guard lock(o.mutex);
+          bound = o.bound.size();
+          for (const uint32_t shader : o.bound) {
+            counts += guest::LoadU32(shader + kCount);
+          }
+        }
+        ITC_LOG_INFO("refcount: of {} vertex shaders bound (their counts summed {}), other "
+                     "threads' AddRefs {}, Releases {} ({} to 0); the binding thread's "
+                     "Releases to 0 {}",
+                     bound, counts, o.add_refs.load(), o.releases.load(), o.to_zero.load(),
+                     o.binder_to_zero.load());
+      }
     }
   }
 }
@@ -152,6 +232,9 @@ ITC_NATIVE_ENTRY_ALWAYS(822A67B0) {
     return;
   }
   uint32_t count = AddToCount(object + kCount, -1);
+  if (ITC_FLAG(log_shader_ref_threads)) [[unlikely]] {
+    NoteOther(object, true, count);
+  }
   if (count != 0) {
     ctx.r3.u64 = count;
     return;

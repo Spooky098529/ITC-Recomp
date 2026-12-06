@@ -7,13 +7,17 @@
 #include "hooks/render_queue.h"
 #include "hooks/replay_commands.h"
 #include "lifted/originals.h"
+#include "lifted/names.h"
+#include "lifted/entries.h"
 #include "hooks/native_entry.h"
 
 #include "guest.h"
 
 #include "base/flags.h"
 #include "debug/menu_selection_scan.h"
+#include "graphics/device_shaders.h"
 #include "graphics/render_queue.h"
+#include "native/refcount.h"
 #include "hooks/models.h"
 #include "hooks/single_commands.h"
 #include "lifted/sdk.h"
@@ -126,8 +130,22 @@ ITC_NATIVE_ENTRY_ALWAYS(82591540) {
 void hooks::NativeRenderQueueReplay(lifted::Regs& ctx) {
   const rq::DirectReplay outer = rq::t_direct_replay;
   rq::t_direct_replay = {&hooks::DirectReplayCommands, &ctx};
+  graphics::device_shaders::BeginDeferredShaderRefs();
   rq::Replay(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32, RenderQueueCall(ctx),
              SingleCommands(ctx));
+  // The shader references the replay left out, settled: Release's common
+  // path lock-free, its path to 0 (never seen) through its entry on a copy
+  // of the replay's registers (its frame done).
+  graphics::device_shaders::EndDeferredShaderRefs([&ctx](uint32_t resource) -> uint32_t {
+    if (const std::optional<uint32_t> count = refcount::TryRelease(resource)) {
+      return *count;
+    }
+    lifted::Regs regs = ctx;
+    regs.r3.u64 = resource;
+    regs.lr = 0x822A883C;
+    lifted::Enter(regs, game::Resource::Release);
+    return regs.r3.u32;
+  });
   rq::t_direct_replay = outer;
 }
 

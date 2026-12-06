@@ -18,6 +18,12 @@
 
 #include <cstdint>
 
+#include "base/flags.h"
+
+ITC_FLAG_BOOL(defer_shader_refs, true, "ITC",
+              "In the render queue's replay, leave out SetVertexShader's AddRef and Release "
+              "pairs and settle the difference once at its end (graphics/device_shaders.h)");
+
 namespace graphics::device_shaders {
 
 namespace {
@@ -97,7 +103,46 @@ void ApplyPatches(const Device& d, uint32_t p, uint32_t mask, uint32_t at,
   }
 }
 
+// BeginDeferredShaderRefs' state, per thread.
+struct Deferred {
+  bool active = false;    // between Begin and End
+  bool pending = false;   // a pair left out since the last settling
+  uint32_t device = 0;
+  uint32_t held = 0;      // the shader the device holds its reference on
+};
+thread_local Deferred t_deferred;
+
+// The pairs left out made good: AddRef on the shader bound, Release on the
+// one held (in the original's order: AddRef first).
+template <typename Release>
+void Settle(Release&& release) {
+  Deferred& t = t_deferred;
+  if (!t.pending) {
+    return;
+  }
+  t.pending = false;
+  const uint32_t bound = Device(t.device).vertex_shader();
+  if (bound == t.held) {
+    return;
+  }
+  if (bound != 0) {
+    refcount::AddRef(bound);
+  }
+  if (t.held != 0) {
+    release(t.held);
+  }
+}
+
 }  // namespace
+
+void BeginDeferredShaderRefs() {
+  t_deferred.active = ITC_FLAG(defer_shader_refs);
+}
+
+void EndDeferredShaderRefs(const std::function<uint32_t(uint32_t resource)>& release) {
+  Settle(release);
+  t_deferred.active = false;
+}
 
 uint32_t SetVertexShader(uint32_t device, uint32_t shader,
                          const ShaderCalls& calls) {
@@ -106,12 +151,24 @@ uint32_t SetVertexShader(uint32_t device, uint32_t shader,
   uint32_t r3 = device;
   const uint32_t bound = d.vertex_shader();
   const bool same = shader != 0 && shader == bound;
-  refcount::NoteSetVertexShader(same);
+  refcount::NoteSetVertexShader(same, shader);
   if (same) {
     // The rebind skip: AddRef and Release would leave the count as it is;
     // Release's r3 would be that count.
     r3 = schema::VertexShader(shader).reference_count();
+  } else if (Deferred& t = t_deferred;
+             t.active && shader != 0 && (!t.pending || t.device == device) &&
+             schema::VertexShader(shader).reference_count() != 0) {
+    // The pair left out (see BeginDeferredShaderRefs); r3 as the rebind
+    // skip's.
+    if (!t.pending) {
+      t.pending = true;
+      t.device = device;
+      t.held = bound;
+    }
+    r3 = schema::VertexShader(shader).reference_count();
   } else {
+    Settle(calls.release);
     if (shader != 0) {
       r3 = refcount::AddRef(shader);
     }

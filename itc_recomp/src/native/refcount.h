@@ -26,7 +26,8 @@ std::optional<uint32_t> TryRelease(uint32_t object);
 // leave this object's count alone while it's set (0: none). Per thread.
 void SetUnchangedShader(uint32_t object);
 // Counts SetVertexShader's calls and those binding the shader already bound
-// (on this thread), logged every 5 s.
-void NoteSetVertexShader(bool same);
+// (on this thread), logged every 5 s; `shader` the one bound
+// (--log_shader_ref_threads).
+void NoteSetVertexShader(bool same, uint32_t shader);
 
 }  // namespace refcount

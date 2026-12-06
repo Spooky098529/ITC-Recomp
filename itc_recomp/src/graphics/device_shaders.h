@@ -35,6 +35,20 @@ struct ShaderCalls {
 // Release's or the last memcpy's).
 uint32_t SetVertexShader(uint32_t device, uint32_t shader,
                          const ShaderCalls& calls);
+// The render queue's replay (--defer_shader_refs): between Begin and End on
+// one thread, SetVertexShader leaves the pair out where a shader replaces
+// another and the new one's count isn't 0 (no count crosses 0 meanwhile),
+// and End (or anything else SetVertexShader meets: no shader, a count of 0,
+// another device) settles the difference: AddRef on the shader bound then,
+// Release on the one the device held before (`release` as ShaderCalls').
+// The counts are the original's after End; in between, the shaders bound
+// meanwhile are one lower, which only this thread looks at (other threads
+// never AddRef or Release a shader the replay binds:
+// --log_shader_ref_threads, 2026-12-06). Two locked operations a replay
+// instead of ~1,400 a tick (3.5% of the render thread on this PC).
+void BeginDeferredShaderRefs();
+void EndDeferredShaderRefs(const std::function<uint32_t(uint32_t resource)>& release);
+
 // sub_822A8958 (D3DDevice_SetVertexShader): device +13156 = the shader, then
 // SetVertexShader (the original's tail call).
 uint32_t SetVertexShaderEntry(uint32_t device, uint32_t shader,
