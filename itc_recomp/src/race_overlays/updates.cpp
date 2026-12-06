@@ -12,18 +12,29 @@
 // else goes through guest.h as before. One exception to the loads' order: a
 // quad's color, read four times in a row by the original with nothing able
 // to change it between, is read once where that's sure (Memory::CopyColorFour).
+// Calls to hand ports run what their entries run, in place (direct::), and
+// the children's updates called by address go straight to the known
+// classes' (direct::CallSlot), without building each call's Args.
 
 #include "race_overlays/updates.h"
 
 #include "guest.h"
+#include "base/flags.h"
 #include "base/fmadds.h"
 #include "base/log.h"
+#include "debug/frame_state_diff.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"
+#include "lifted/originals.h"
 #include "lifted/sdk.h"
+#include "matrix_math/matrix_math.h"
 #include "memory/host_copy.h"
+#include "race_overlays/race_overlays.h"
 #include "schema/race_overlays.h"
+#include "sprites/sprites.h"
+#include "vehicle_accessors/vectors.h"
+#include "vehicle_accessors/vehicle_accessors.h"
 
 #include <simde/x86/sse4.1.h>
 
@@ -39,6 +50,9 @@
   lifted::Args { r1, r13, {r3, r4, r5, r6, r7, r8, r9, r10}, \
                  {f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13}, {}, uint32_t(lr), \
                  uint32_t(r31) }
+
+// Vec4::Transform's entry reads it (src/debug/frame_state_diff.cpp).
+ITC_FLAG_DECLARE(bool, native_matrix_math);
 
 namespace race_overlays::updates {
 
@@ -308,6 +322,370 @@ struct Memory {
   }
 };
 
+// The hand ports this file calls, run as their entries run them
+// (src/hooks/race_overlays.cpp, vehicle_accessors.cpp and sprites.cpp;
+// Vec4::Transform's in src/debug/frame_state_diff.cpp): the same plain C++
+// with the same arguments, the float mode set where the entry sets it, r3
+// and f1 left as the entry leaves them (else as they were), and the same
+// fallback to the original where a port declines, with the call's
+// registers (`args`, built only then). Saves building each call's Args and
+// the entry's register view (~100 calls a car a tick). The entries' flags
+// aren't read by the dispatch table (lifted::RegisterEntry), and those
+// these files call by name never were; an entry that reads its own flag
+// (Vec4::Transform's --native_matrix_math) is followed here too.
+namespace direct {
+
+using lifted::ScalarFloatMode;
+
+// CarOverlays::View (sub_82126550): r3 = the overlays, r4 = a slot.
+[[gnu::always_inline]] inline void View(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::View(uint32_t(r3), uint32_t(r4)));
+}
+// CarOverlays::ViewportEntry (sub_821264A8): r4 = an index.
+[[gnu::always_inline]] inline void ViewportEntry(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::ViewportEntry(uint32_t(r4)));
+}
+// OverlayView::SpeedKmh (sub_821268C0): r3 = a view; f1 the speed. The
+// entry also leaves the view's vehicle in r3 (the original's tail call
+// leaves it there), but every call here sets r3 again before reading it, so
+// that load (a host object's field) is left out and r3 kept.
+[[gnu::always_inline]] inline void SpeedKmh(uint64_t r3, double& f1) {
+  ScalarFloatMode();
+  f1 = double(race_overlays::SpeedKmh(uint32_t(r3)));
+}
+// OverlayView::RacerFlags (sub_82127178), RacerId (sub_82126AE0, sign
+// extended), VehicleWord340 (sub_82126AB0): r3 = a view.
+[[gnu::always_inline]] inline void RacerFlags(uint64_t& r3) {
+  r3 = uint32_t(race_overlays::RacerFlags(uint32_t(r3)));
+}
+[[gnu::always_inline]] inline void RacerId(uint64_t& r3) {
+  r3 = uint64_t(int64_t(race_overlays::RacerId(uint32_t(r3))));
+}
+[[gnu::always_inline]] inline void VehicleWord340(uint64_t& r3) {
+  r3 = uint32_t(race_overlays::VehicleWord340(uint32_t(r3)));
+}
+// RaceOverlays::RaceMode (sub_82126D18).
+[[gnu::always_inline]] inline void RaceMode(uint64_t& r3) {
+  r3 = uint32_t(race_overlays::RaceMode());
+}
+// OverlayView::BodyPosition and BodyMatrixCopy (sub_82126F80,
+// sub_82126FF0): r3 = out, r4 = the view; return out.
+[[gnu::always_inline]] inline void BodyPosition(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::BodyPosition(uint32_t(r3), uint32_t(r4)));
+}
+[[gnu::always_inline]] inline void BodyMatrixCopy(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::BodyMatrixCopy(uint32_t(r3), uint32_t(r4)));
+}
+// OverlayView::ModelPoint (sub_82126ED0): r3 = out, r4 = the view, r5 = a
+// point index; returns out, f1 as the original leaves it, the scalar float
+// mode after.
+[[gnu::always_inline]] inline void ModelPoint(uint64_t r1, uint64_t r13, uint64_t& r3,
+                                              uint64_t r4, uint64_t r5, double& f1) {
+  double f = f1;
+  const uint32_t out =
+      race_overlays::ModelPoint(uint32_t(r1), r13, uint32_t(r3), uint32_t(r4), r5, &f);
+  ScalarFloatMode();
+  r3 = out;
+  f1 = f;
+}
+// OverlayView::ModelMatrix (sub_821270E8): r3 = out, r4 = the view; the
+// original where the port declines.
+template <class MakeArgs>
+[[gnu::always_inline]] inline void ModelMatrix(uint64_t& r3, uint64_t r4, double& f1,
+                                               MakeArgs&& args) {
+  ScalarFloatMode();
+  if (!race_overlays::ModelMatrix(uint32_t(r3), uint32_t(r4))) {
+    const lifted::Result o = lifted::original::e821270E8(args());
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+}
+// ModelSprite::PlaceHidden (sub_82121560): r3 = the sprite, r4 = a position.
+[[gnu::always_inline]] inline void ModelSpritePlaceHidden(uint64_t r3, uint64_t r4) {
+  ScalarFloatMode();
+  race_overlays::ModelSpritePlaceHidden(uint32_t(r3), uint32_t(r4));
+}
+// ModelSprite::Entry (sub_8211F300): r4 = a kind, r5 = an index.
+[[gnu::always_inline]] inline void ModelSpriteEntry(uint64_t& r3, uint64_t r4, uint64_t r5) {
+  r3 = uint32_t(race_overlays::ModelSpriteEntry(uint32_t(r4), uint32_t(r5)));
+}
+// CarOverlays::ModelSpriteKind (sub_82123188): r4 = a racer id.
+[[gnu::always_inline]] inline void ModelSpriteKind(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::ModelSpriteKind(int32_t(uint32_t(r4))));
+}
+// Sparks::SetPosition (sub_8212DF90): r3 = the sparks, r4 = a position.
+[[gnu::always_inline]] inline void SparksSetPosition(uint64_t r3, uint64_t r4) {
+  ScalarFloatMode();
+  race_overlays::SparksSetPosition(uint32_t(r3), uint32_t(r4));
+}
+// Sparks::UpdateStreak (sub_8212E660): r3 = the sparks, f1 = speed, r4 and
+// r5 = a position by value, r6 = streaking, r8 = a mode; r3 and f1 the last
+// rand() and RandomRange results.
+[[gnu::always_inline]] inline void SparksUpdateStreak(uint64_t& r3, uint64_t r4, uint64_t r5,
+                                                      uint64_t r6, uint64_t r8, double& f1) {
+  ScalarFloatMode();
+  const uint32_t position[4] = {uint32_t(r4 >> 32), uint32_t(r4), uint32_t(r5 >> 32),
+                                uint32_t(r5)};
+  uint32_t drawn = uint32_t(r3);
+  double value = f1;
+  race_overlays::SparksUpdateStreak(uint32_t(r3), f1, position, uint32_t(r6), uint32_t(r8),
+                                    &drawn, &value);
+  r3 = drawn;
+  f1 = value;
+}
+// Sparks::Emit (sub_8212D818): r3 = the sparks, r4 = a position, r6 and r7 =
+// a vector by value, f2 = strength; returns 1 or 0, f1 as the original
+// leaves it; the original where the port declines.
+template <class MakeArgs>
+[[gnu::always_inline]] inline void SparksEmit(uint64_t& r3, uint64_t r4, uint64_t r6,
+                                              uint64_t r7, double& f1, double f2,
+                                              MakeArgs&& args) {
+  ScalarFloatMode();
+  const uint32_t vector[4] = {uint32_t(r6 >> 32), uint32_t(r6), uint32_t(r7 >> 32),
+                              uint32_t(r7)};
+  uint32_t result = 0;
+  double last = f1;
+  if (!race_overlays::SparksEmit(uint32_t(r3), uint32_t(r4), f2, vector, &result, &last)) {
+    const lifted::Result o = lifted::original::e8212D818(args());
+    r3 = o.r3;
+    f1 = o.f1;
+    return;
+  }
+  r3 = result;
+  f1 = last;
+}
+// The racers' save flags and stages (sub_82126BB0, sub_82126CB0,
+// sub_82126B50): r4 = a racer id.
+[[gnu::always_inline]] inline void SaveFlag199FA(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::SaveFlag199FA(uint32_t(r4)));
+}
+[[gnu::always_inline]] inline void SaveFlag199F8Or199FC(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::SaveFlag199F8Or199FC(uint32_t(r4)));
+}
+[[gnu::always_inline]] inline void RacerInCurrentStage(uint64_t& r3, uint64_t r4) {
+  r3 = uint32_t(race_overlays::RacerInCurrentStage(uint32_t(r4)));
+}
+// CarOverlays::MarkerKind (sub_82122EA8): r3 = the overlays, r4 = a racer
+// id, r5 = a fallback.
+[[gnu::always_inline]] inline void MarkerKind(uint64_t& r3, uint64_t r4, uint64_t r5) {
+  r3 = uint32_t(race_overlays::MarkerKind(uint32_t(r3), int32_t(uint32_t(r4)), uint32_t(r5)));
+}
+// Marker::SetCameraPosition (sub_8212CE18): r3 = the marker, r4 = a
+// position.
+[[gnu::always_inline]] inline void MarkerSetCameraPosition(uint64_t r3, uint64_t r4) {
+  ScalarFloatMode();
+  race_overlays::MarkerSetCameraPosition(uint32_t(r3), uint32_t(r4));
+}
+// Marker::Set (sub_8212CCE0): r3 = the marker, r4 = a position, f1 = a
+// distance, r6 = a view mode, r7 = a kind; returns 1.
+[[gnu::always_inline]] inline void MarkerSet(uint64_t& r3, uint64_t r4, double f1, uint64_t r6,
+                                             uint64_t r7) {
+  ScalarFloatMode();
+  r3 = race_overlays::MarkerSet(uint32_t(r3), uint32_t(r4), f1, uint32_t(r6), uint32_t(r7));
+}
+// The effects' updates (sub_82124EE0, sub_82125B60, sub_821251C0,
+// sub_821252D0, sub_82125798): r3 = the overlays; their points in the
+// originals' own stack frames below r1; the original where a port declines.
+template <class MakeArgs>
+[[gnu::always_inline]] inline void UpdateTrails(uint64_t r1, uint64_t& r3, double& f1,
+                                                MakeArgs&& args) {
+  ScalarFloatMode();
+  if (!race_overlays::UpdateTrails(uint32_t(r3), uint32_t(r1) - 336 + 112)) {
+    const lifted::Result o = lifted::original::e82124EE0(args());
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+}
+template <class MakeArgs>
+[[gnu::always_inline]] inline void UpdateSmoke(uint64_t r1, uint64_t& r3, double& f1,
+                                               MakeArgs&& args) {
+  ScalarFloatMode();
+  if (!race_overlays::UpdateSmoke(uint32_t(r3), uint32_t(r1) - 400)) {
+    const lifted::Result o = lifted::original::e82125B60(args());
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+}
+[[gnu::always_inline]] inline void UpdateLightSprites(uint64_t r1, uint64_t r3) {
+  ScalarFloatMode();
+  race_overlays::UpdateLightSprites(uint32_t(r3), uint32_t(r1) - 256);
+}
+template <class MakeArgs>
+[[gnu::always_inline]] inline void UpdateParticlesB(uint64_t r1, uint64_t& r3, double& f1,
+                                                    MakeArgs&& args) {
+  ScalarFloatMode();
+  if (!race_overlays::UpdateParticlesB(uint32_t(r3), uint32_t(r1) - 256)) {
+    const lifted::Result o = lifted::original::e821252D0(args());
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+}
+[[gnu::always_inline]] inline void UpdateParticlesC(uint64_t r1, uint64_t r3) {
+  ScalarFloatMode();
+  race_overlays::UpdateParticlesC(uint32_t(r3), uint32_t(r1) - 240);
+}
+// Contact::Object, Position and Strength (sub_820B8CC0, sub_820B8D00,
+// sub_820B8D08): r3 = a contact.
+[[gnu::always_inline]] inline void ContactObject(uint64_t& r3) {
+  r3 = uint32_t(vehicle_accessors::ContactObject(uint32_t(r3)));
+}
+[[gnu::always_inline]] inline void ContactPosition(uint64_t& r3) {
+  r3 = uint32_t(vehicle_accessors::ContactPosition(uint32_t(r3)));
+}
+[[gnu::always_inline]] inline void ContactStrength(uint64_t r3, double& f1) {
+  ScalarFloatMode();
+  f1 = double(vehicle_accessors::ContactStrength(uint32_t(r3)));
+}
+// DebugSwitchOff (sub_825C8388).
+[[gnu::always_inline]] inline void DebugSwitchOff(uint64_t& r3) {
+  r3 = uint32_t(vehicle_accessors::DebugSwitchOff());
+}
+// ScenePools::FindModel (sub_820C5D70): r3 = the scene's pools, r4 = a
+// kind, r5 = an index.
+[[gnu::always_inline]] inline void ScenePoolsFindModel(uint64_t& r3, uint64_t r4, uint64_t r5) {
+  r3 = uint32_t(vehicle_accessors::ScenePoolsFindModel(uint32_t(r3), uint32_t(r4), uint32_t(r5)));
+}
+// Vec4::Copy (sub_822940E0): r3 = out, r4 = a vector.
+[[gnu::always_inline]] inline void Vec4Copy(uint64_t r3, uint64_t r4) {
+  ScalarFloatMode();
+  vector_library::Vec4Copy(uint32_t(r3), uint32_t(r4));
+}
+// Vec4::Equal (sub_82123300): r3, r4 = two vectors; 1 when equal, else 0.
+[[gnu::always_inline]] inline void Vec4Equal(uint64_t& r3, uint64_t r4) {
+  ScalarFloatMode();
+  float a[4], b[4];
+  for (int i = 0; i < 4; i++) {
+    a[i] = guest::LoadFloat(uint32_t(r3) + 4 * i);
+    b[i] = guest::LoadFloat(uint32_t(r4) + 4 * i);
+  }
+  r3 = sprites::Equal4(a, b) ? 1 : 0;
+}
+// Vec4::Transform (sub_820AB560): r3 = out, r4 = a matrix, r5 = a vector;
+// inside its diagnostics' wrap (--debug_hide, the frame state diff), the
+// vector float mode after the native work, or the original without
+// --native_matrix_math.
+template <class MakeArgs>
+[[gnu::always_inline]] inline void Vec4Transform(uint64_t& r3, uint64_t r4, uint64_t r5,
+                                                 double& f1, MakeArgs&& args) {
+  if (debug::IsHidden(0x820AB560)) {
+    return;
+  }
+  debug::FrameStateDiff_Before();
+  if (ITC_FLAG(native_matrix_math)) {
+    matrix_math::Vec4Transform(uint32_t(r3), uint32_t(r4), uint32_t(r5));
+    lifted::VectorFloatMode();
+  } else {
+    const lifted::Result o = lifted::original::e820AB560(args());
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+  debug::FrameStateDiff_After("draw step part", 0x820AB560);
+}
+// SpriteList::Reset (sub_821298C0): r3 = a sprite list (500 sprites).
+[[gnu::always_inline]] inline void SpriteListReset(uint64_t r3) {
+  ScalarFloatMode();
+  sprites::ResetSprites(uint32_t(r3), sprites::kListCorners);
+}
+// Overlay::LayerFor (sub_82126630): r4 = a camera pass index.
+[[gnu::always_inline]] inline void LayerFor(uint64_t& r3, uint64_t r4) {
+  r3 = sprites::LayerFor(uint32_t(r4));
+}
+
+// A call by address to a child's slot 3 or 4 (its reset or update) or the
+// car overlays' slot 3 (CarOverlays::Reset): the entries the dispatch
+// table holds at the children's known update addresses and at
+// CarOverlays::Reset run as above, the lifted LightSprite::Update and
+// ModelSprite::Update (the table's thunks for them pass these registers)
+// called by name, and any other address through the table as before.
+template <class MakeArgs>
+[[gnu::always_inline]] inline void CallSlot(uint32_t target, uint64_t r1, uint64_t r13,
+                                            uint64_t& r3, uint64_t r4, uint64_t r5,
+                                            uint64_t r6, uint64_t r7, double& f1,
+                                            MakeArgs&& args) {
+  switch (target) {
+    case 0x821292E8:  // Trail::Update
+      ScalarFloatMode();
+      if (!race_overlays::TrailUpdate(uint32_t(r3))) {
+        const lifted::Result o = lifted::original::e821292E8(args());
+        r3 = o.r3;
+        f1 = o.f1;
+      }
+      return;
+    case 0x8212AA78: {  // Smoke::Update
+      ScalarFloatMode();
+      uint32_t out = uint32_t(r3);
+      if (!race_overlays::SmokeUpdate(uint32_t(r3), &out)) {
+        const lifted::Result o = lifted::original::e8212AA78(args());
+        r3 = o.r3;
+        f1 = o.f1;
+        return;
+      }
+      r3 = out;
+      return;
+    }
+    case 0x8212B748:  // ParticlesB::Update
+      ScalarFloatMode();
+      if (!race_overlays::ParticlesBUpdate(uint32_t(r3))) {
+        const lifted::Result o = lifted::original::e8212B748(args());
+        r3 = o.r3;
+        f1 = o.f1;
+      }
+      return;
+    case 0x8212C2F0: {  // ParticlesC::Update
+      ScalarFloatMode();
+      uint32_t out = uint32_t(r3);
+      if (!race_overlays::ParticlesCUpdate(uint32_t(r3), &out)) {
+        const lifted::Result o = lifted::original::e8212C2F0(args());
+        r3 = o.r3;
+        f1 = o.f1;
+        return;
+      }
+      r3 = out;
+      return;
+    }
+    case 0x8212DDC8:  // Sparks::Update
+      ScalarFloatMode();
+      if (!race_overlays::SparksUpdate(uint32_t(r3))) {
+        const lifted::Result o = lifted::original::e8212DDC8(args());
+        r3 = o.r3;
+        f1 = o.f1;
+      }
+      return;
+    case 0x8212CBE0:  // Marker::Update
+      ScalarFloatMode();
+      race_overlays::MarkerUpdate(uint32_t(r3));
+      return;
+    case 0x8211E8C0: {  // LightSprite::Update (lifted)
+      const lifted::Result o = lifted::f8211E8C0(r1, r13, r3, r4, r5, r6, r7, f1);
+      r3 = o.r3;
+      f1 = o.f1;
+      return;
+    }
+    case 0x82121CC0: {  // ModelSprite::Update (lifted)
+      const lifted::Result o = lifted::f82121CC0(r1, r13, r3, f1);
+      r3 = o.r3;
+      f1 = o.f1;
+      return;
+    }
+    case 0x82123880: {  // CarOverlays::Reset
+      double f = 0.0;
+      const uint64_t out = race_overlays::CarOverlaysReset(uint32_t(r1), r13, uint32_t(r3), &f);
+      ScalarFloatMode();
+      r3 = out;
+      f1 = f;
+      return;
+    }
+    default: {
+      const lifted::Result o = lifted::Call(target, args());
+      r3 = o.r3;
+      f1 = o.f1;
+      return;
+    }
+  }
+}
+
+}  // namespace direct
+
 }  // namespace
 
 
@@ -331,7 +709,7 @@ lifted::Result UpdateModelSprites(uint64_t r1, uint64_t r13, uint64_t r3, uint64
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   r26 = r3;
   r4 = m.LoadU32(uint32_t(r26) + 128);
-  { const lifted::Result o = game::CarOverlays::View(LIFTED_ARGS(0x82123E68, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::View(r3, r4);
   r9 = uint64_t(int64_t(-2113929216));
   r31 = r3;
   r11 = uint64_t(int64_t(8));
@@ -349,7 +727,7 @@ loc_82123E7C:
   r10 = uint64_t(int64_t(int64_t(r10) + 16));
   if (!cr0.lt) goto loc_82123E7C;
   r3 = r31;
-  { const lifted::Result o = lifted::entry::e825C8388(LIFTED_ARGS(0x82123E94, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::DebugSwitchOff(r3);
   cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
   if (!cr0.eq) goto loc_82124620;
   r9 = uint64_t(int64_t(-2113929216));
@@ -376,12 +754,12 @@ loc_82123EAC:
   r5 = uint64_t(int64_t(2));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123ED8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r5 = uint64_t(int64_t(6));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123EEC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r30) + 0);
@@ -402,12 +780,12 @@ loc_82123EAC:
   f0 = double(temp.f32);
   f24 = double(float(f10 - f13));
   f23 = double(float(f0 - f12));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F24, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r5 = uint64_t(int64_t(0));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F38, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r30) + 0);
@@ -428,12 +806,12 @@ loc_82123EAC:
   f0 = double(temp.f32);
   f27 = double(float(f10 - f13));
   f26 = double(float(f0 - f12));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F70, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r5 = uint64_t(int64_t(3));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123F84, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r30) + 0);
@@ -453,11 +831,11 @@ loc_82123EAC:
   f0 = double(temp.f32);
   f21 = double(float(f10 - f13));
   f20 = double(float(f0 - f12));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x82123FB8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r5 = uint64_t(int64_t(6));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82123FC8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r10 = uint64_t(int64_t(-2113929216));
   lifted::ScalarFloatMode();
@@ -482,7 +860,7 @@ loc_82123EAC:
   f0 = double(float(f13 + f30));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124008, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124008, r31); });
   r11 = uint64_t(int64_t(-2113929216));
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r11) + 7140);
@@ -493,7 +871,7 @@ loc_82123EAC:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   f24 = double(float(f24 * f29));
   f23 = double(float(f23 * f29));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212402C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r5 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::ScalarFloatMode();
@@ -517,11 +895,11 @@ loc_82123EAC:
   f13 = double(float(f13 + f25));
   temp.f32 = float(f13);
   m.StoreU32(uint32_t(r1) + 80, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x8212406C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x8212406C, r31); });
   r5 = uint64_t(int64_t(2));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212407C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r5 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::ScalarFloatMode();
@@ -543,11 +921,11 @@ loc_82123EAC:
   f0 = double(float(f13 - f30));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x821240B4, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x821240B4, r31); });
   r5 = uint64_t(int64_t(7));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821240C4, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r5 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::ScalarFloatMode();
@@ -569,11 +947,11 @@ loc_82123EAC:
   f0 = double(float(f13 + f30));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x821240FC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x821240FC, r31); });
   r5 = uint64_t(int64_t(3));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212410C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r5 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::ScalarFloatMode();
@@ -597,11 +975,11 @@ loc_82123EAC:
   f13 = double(float(f13 + f25));
   temp.f32 = float(f13);
   m.StoreU32(uint32_t(r1) + 80, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x8212414C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x8212414C, r31); });
   r5 = uint64_t(int64_t(3));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x8212415C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r3) + 0);
   f0 = double(temp.f32);
@@ -622,7 +1000,7 @@ loc_82123EAC:
   m.StoreU32(uint32_t(r1) + 92, temp.u32);
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124190, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124190, r31); });
   r5 = uint64_t(int64_t(6));
   lifted::ScalarFloatMode();
   f22 = double(float(f22 * f29));
@@ -630,7 +1008,7 @@ loc_82123EAC:
   f21 = double(float(f21 * f29));
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   f29 = double(float(f20 * f29));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821241AC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r5 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::ScalarFloatMode();
@@ -654,11 +1032,11 @@ loc_82123EAC:
   f0 = double(float(f13 + f29));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x821241EC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x821241EC, r31); });
   r5 = uint64_t(int64_t(2));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821241FC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r5 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::ScalarFloatMode();
@@ -684,11 +1062,11 @@ loc_82123EAC:
   f0 = double(float(f12 + f29));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124244, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124244, r31); });
   r5 = uint64_t(int64_t(2));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124254, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r11 = r3;
   r5 = uint64_t(int64_t(int64_t(r1) + 80));
   lifted::ScalarFloatMode();
@@ -712,7 +1090,7 @@ loc_82123EAC:
   f0 = double(float(f13 + f29));
   temp.f32 = float(f0);
   m.StoreU32(uint32_t(r1) + 88, temp.u32);
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124294, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124294, r31); });
   r9 = uint64_t(int64_t(int64_t(r1) + 160));
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
@@ -985,10 +1363,10 @@ loc_82124528:
   if (cr0.eq) goto loc_8212460C;
   r3 = r26;
   r4 = m.LoadU32(uint32_t(r26) + 836);
-  { const lifted::Result o = game::CarOverlays::ModelSpriteKind(LIFTED_ARGS(0x82124540, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelSpriteKind(r3, r4);
   r30 = r3;
   r3 = r31;
-  { const lifted::Result o = game::OverlayView::RacerFlags(LIFTED_ARGS(0x8212454C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::RacerFlags(r3);
   r11 = __builtin_rotateleft64(uint32_t(r3) | (r3 << 32), 0) & 0x2;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   r11 = m.LoadU32(uint32_t(r26) + 820);
@@ -1001,7 +1379,7 @@ loc_82124528:
 loc_8212456C:
   r3 = r31;
   r4 = m.LoadU32(uint32_t(r26) + 836);
-  { const lifted::Result o = game::RacerInCurrentStage(LIFTED_ARGS(0x82124578, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::RacerInCurrentStage(r3, r4);
   cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
   if (!cr0.eq) goto loc_82124598;
   goto loc_82124594;
@@ -1017,7 +1395,7 @@ loc_82124598:
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
   if (cr6.lt) goto loc_821245B8;
   r3 = r31;
-  { const lifted::Result o = game::OverlayView::RacerFlags(LIFTED_ARGS(0x821245AC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::RacerFlags(r3);
   r11 = uint32_t(r3) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   if (cr0.eq) goto loc_821245B8;
@@ -1026,7 +1404,7 @@ loc_821245B8:
   r5 = r29;
   r4 = r30;
   r3 = r28;
-  { const lifted::Result o = game::ModelSprite::Entry(LIFTED_ARGS(0x821245C8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelSpriteEntry(r3, r4, r5);
   cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
   if (cr0.eq) goto loc_82124600;
   r3 = r31;
@@ -1044,7 +1422,7 @@ loc_821245B8:
 loc_82124600:
   r4 = r27;
   r3 = r28;
-  { const lifted::Result o = game::ModelSprite::PlaceHidden(LIFTED_ARGS(0x8212460C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelSpritePlaceHidden(r3, r4);
 loc_8212460C:
   r29 = uint64_t(int64_t(int64_t(r29) + 1));
   r25 = uint64_t(int64_t(int64_t(r25) + 4));
@@ -1059,11 +1437,521 @@ loc_82124620:
 
 namespace {
 
+// sub_82123A80 CarOverlays::UpdateMarker: the lifted original's body (the
+// car overlays in r31, its view in slot +128 in r30, the view in slot 0 in
+// r25, the marker (+376) in r26), with its calls to hand ports made
+// directly. Its only caller in play is UpdateEffects, once a car a tick.
+lifted::Result UpdateMarker(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
+  ITC_NATIVE_RUNNING("sub_82123A80 CarOverlays::UpdateMarker");
+  uint64_t r4 = 0, r5 = 0, r10 = 0, r11 = 0, r12 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
+  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
+  lifted::Vec v0{}, v9{}, v10{}, v11{}, v12{}, v13{};
+  lifted::Cr cr0, cr6;
+  uint8_t so = 0;
+  lifted::Temp temp{};
+  uint32_t ea{};
+  // The frame (256 bytes below the caller's stack pointer) translated once.
+  Memory m(r1, 256);
+  m.SetOverlays(uint32_t(r3));
+  r12 = 0;
+  r12 = uint64_t(int64_t(int64_t(r1) + -64));
+  ea = -256 + uint32_t(r1);
+  m.StoreU32(ea, uint32_t(r1));
+  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
+  r31 = r3;
+  r4 = m.LoadU32(uint32_t(r31) + 128);
+  direct::View(r3, r4);
+  r30 = r3;
+  m.SetView(uint32_t(r30));
+  r4 = uint64_t(int64_t(0));
+  r3 = r31;
+  direct::View(r3, r4);
+  r11 = uint64_t(int64_t(-2113929216));
+  r27 = uint64_t(int64_t(0));
+  r25 = r3;
+  r3 = r30;
+  r28 = r27;
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r11) + 2608);
+  f31 = double(temp.f32);
+  r11 = uint64_t(int64_t(-2113929216));
+  temp.f32 = float(f31);
+  m.StoreU32(uint32_t(r1) + 124, temp.u32);
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r27));
+  temp.u32 = m.LoadU32(uint32_t(r11) + 2612);
+  f28 = double(temp.f32);
+  direct::DebugSwitchOff(r3);
+  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
+  if (!cr0.eq) goto loc_82123E38;
+  r11 = m.LoadU32(uint32_t(r31) + 784);
+  lifted::ScalarFloatMode();
+  temp.f32 = float(f31);
+  m.StoreU32(uint32_t(r1) + 108, temp.u32);
+  r26 = m.LoadU32(uint32_t(r31) + 376);
+  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (!cr6.eq) goto loc_82123BEC;
+  r4 = r30;
+  r3 = uint64_t(int64_t(int64_t(r1) + 128));
+  direct::BodyPosition(r3, r4);
+  r11 = uint64_t(int64_t(-2106851328));
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r3) + 0);
+  f13 = double(temp.f32);
+  r29 = uint64_t(int64_t(int64_t(r11) + -21504));
+  temp.u32 = m.LoadU32(uint32_t(r3) + 4);
+  f12 = double(temp.f32);
+  r11 = uint64_t(int64_t(464));
+  temp.f32 = float(f31);
+  m.StoreU32(uint32_t(r1) + 92, temp.u32);
+  temp.u32 = m.LoadU32(uint32_t(r29) + 400);
+  f0 = double(temp.f32);
+  f0 = double(float(f13 - f0));
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 80, temp.u32);
+  temp.u32 = m.LoadU32(uint32_t(r29) + 404);
+  f0 = double(temp.f32);
+  f0 = double(float(f12 - f0));
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 84, temp.u32);
+  temp.u32 = m.LoadU32(uint32_t(r3) + 8);
+  f13 = double(temp.f32);
+  temp.u32 = m.LoadU32(uint32_t(r29) + 408);
+  f0 = double(temp.f32);
+  f0 = double(float(f13 - f0));
+  ea = (uint32_t(r11) + uint32_t(r29)) & ~0xF;
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 88, temp.u32);
+  r11 = uint64_t(int64_t(int64_t(r1) + 80));
+  ea = (uint32_t(r11)) & ~0xF;
+  simde_mm_store_si128((simde__m128i*)v13.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
+  r11 = uint64_t(int64_t(int64_t(r1) + 80));
+  lifted::VectorFloatMode();
+  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v0.f32), 0xEF));
+  ea = (uint32_t(r11)) & ~0xF;
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v0.u8)));
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r1) + 80);
+  f0 = double(temp.f32);
+  cr6 = lifted::CompareFloat(f0, f28);
+  if (!cr6.lt) goto loc_82123BEC;
+  r4 = r30;
+  r3 = uint64_t(int64_t(int64_t(r1) + 128));
+  direct::BodyPosition(r3, r4);
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r3) + 0);
+  f13 = double(temp.f32);
+  temp.u32 = m.LoadU32(uint32_t(r29) + 400);
+  f0 = double(temp.f32);
+  simde_mm_store_si128((simde__m128i*)v13.u32, simde_mm_set1_epi32(int(0x1)));
+  f0 = double(float(f13 - f0));
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 80, temp.u32);
+  temp.u32 = m.LoadU32(uint32_t(r3) + 4);
+  f12 = double(temp.f32);
+  simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_set1_epi32(int(0x0)));
+  temp.u32 = m.LoadU32(uint32_t(r29) + 404);
+  f0 = double(temp.f32);
+  f0 = double(float(f12 - f0));
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 84, temp.u32);
+  temp.u32 = m.LoadU32(uint32_t(r3) + 8);
+  f13 = double(temp.f32);
+  lifted::VectorFloatMode();
+  simde_mm_store_ps(v11.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v13.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r29) + 408);
+  f0 = double(temp.f32);
+  f0 = double(float(f13 - f0));
+  temp.f32 = float(f31);
+  m.StoreU32(uint32_t(r1) + 92, temp.u32);
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 88, temp.u32);
+  r11 = uint64_t(int64_t(int64_t(r1) + 80));
+  ea = (uint32_t(r11)) & ~0xF;
+  simde_mm_store_si128((simde__m128i*)v0.u8, ReverseBytes16(simde_mm_load_si128((simde__m128i*)m.Pointer(ea))));
+  r11 = uint64_t(int64_t(int64_t(r1) + 80));
+  lifted::VectorFloatMode();
+  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v0.f32), 0xEF));
+  simde_mm_store_ps(v13.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v0.f32))));
+  simde_mm_store_ps(v10.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v11.f32)));
+  simde_mm_store_ps(v12.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v12.f32)));
+  simde_mm_store_ps(v9.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v13.f32)));
+  simde_mm_store_ps(v11.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v10.f32), simde_mm_load_ps(v9.f32)), simde_mm_load_ps(v11.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
+  simde_mm_store_ps(v13.f32, simde_mm_add_ps(simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v11.f32)), simde_mm_load_ps(v13.f32)));
+  simde_mm_store_ps(v13.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v13.f32)));
+  simde_mm_store_si128((simde__m128i*)v12.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)v13.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
+  ea = (uint32_t(r11)) & ~0xF;
+  simde_mm_store_si128((simde__m128i*)m.Pointer(ea), ReverseBytes16(simde_mm_load_si128((simde__m128i*)v12.u8)));
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r1) + 80);
+  f28 = double(temp.f32);
+loc_82123BEC:
+  r5 = uint64_t(int64_t(2));
+  r4 = r30;
+  r3 = uint64_t(int64_t(int64_t(r1) + 128));
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
+  r29 = r3;
+  r5 = uint64_t(int64_t(0));
+  r4 = r30;
+  r3 = uint64_t(int64_t(int64_t(r1) + 80));
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
+  r11 = r3;
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r29) + 0);
+  f0 = double(temp.f32);
+  r4 = r30;
+  temp.u32 = m.LoadU32(uint32_t(r29) + 4);
+  f13 = double(temp.f32);
+  r3 = uint64_t(int64_t(int64_t(r1) + 144));
+  temp.u32 = m.LoadU32(uint32_t(r29) + 8);
+  f12 = double(temp.f32);
+  temp.u32 = m.LoadU32(uint32_t(r11) + 0);
+  f11 = double(temp.f32);
+  f31 = double(float(f11 - f0));
+  temp.u32 = m.LoadU32(uint32_t(r11) + 4);
+  f10 = double(temp.f32);
+  temp.u32 = m.LoadU32(uint32_t(r11) + 8);
+  f0 = double(temp.f32);
+  f30 = double(float(f10 - f13));
+  f29 = double(float(f0 - f12));
+  direct::BodyPosition(r3, r4);
+  r11 = r3;
+  r10 = uint64_t(int64_t(int64_t(r1) + 96));
+  r9 = uint64_t(int64_t(int64_t(r1) + 112));
+  r3 = r30;
+  lifted::ScalarFloatMode();
+  temp.u32 = m.LoadU32(uint32_t(r11) + 4);
+  f13 = double(temp.f32);
+  f13 = double(float(f13 + f30));
+  temp.u32 = m.LoadU32(uint32_t(r11) + 0);
+  f0 = double(temp.f32);
+  temp.u32 = m.LoadU32(uint32_t(r11) + 8);
+  f12 = double(temp.f32);
+  r11 = uint64_t(int64_t(-2113929216));
+  f0 = double(float(f0 + f31));
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 96, temp.u32);
+  f12 = double(float(f12 + f29));
+  temp.f32 = float(f12);
+  m.StoreU32(uint32_t(r1) + 104, temp.u32);
+  temp.u32 = m.LoadU32(uint32_t(r11) + 10768);
+  f0 = double(temp.f32);
+  f0 = double(float(f13 + f0));
+  temp.f32 = float(f0);
+  m.StoreU32(uint32_t(r1) + 100, temp.u32);
+  r11 = m.LoadU64(uint32_t(r10) + 0);
+  r10 = m.LoadU64(uint32_t(r10) + 8);
+  m.StoreU64(uint32_t(r9) + 0, r11);
+  m.StoreU64(uint32_t(r9) + 8, r10);
+  direct::RacerFlags(r3);
+  r11 = __builtin_rotateleft64(uint32_t(r3) | (r3 << 32), 0) & 0x2;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr0.eq) goto loc_82123CD4;
+  r3 = r30;
+  r4 = m.LoadU32(uint32_t(r31) + 836);
+  direct::SaveFlag199FA(r3, r4);
+  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
+  if (cr0.eq) goto loc_82123CBC;
+  r28 = uint64_t(int64_t(2));
+  goto loc_82123CD4;
+loc_82123CBC:
+  r3 = r30;
+  r4 = m.LoadU32(uint32_t(r31) + 836);
+  direct::SaveFlag199F8Or199FC(r3, r4);
+  r11 = uint32_t(r3) == 0 ? 32 : __builtin_clz(uint32_t(r3));
+  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
+  r28 = r11 ^ 1;
+loc_82123CD4:
+  r5 = r28;
+  r4 = m.LoadU32(uint32_t(r31) + 836);
+  r3 = r31;
+  direct::MarkerKind(r3, r4, r5);
+  r11 = m.LoadU32(uint32_t(r31) + 820);
+  r28 = r3;
+  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr6.eq) goto loc_82123D28;
+  r3 = r30;
+  r4 = m.LoadU32(uint32_t(r31) + 836);
+  direct::RacerInCurrentStage(r3, r4);
+  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
+  if (!cr0.eq) goto loc_82123D24;
+  r3 = r30;
+  direct::RacerFlags(r3);
+  r11 = __builtin_rotateleft64(uint32_t(r3) | (r3 << 32), 0) & 0x2;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr0.eq) goto loc_82123D28;
+  r11 = m.LoadU32(uint32_t(r31) + 836);
+  cr6 = lifted::Compare<int32_t>(int32_t(r11), -1, so);
+  if (!cr6.eq) goto loc_82123D28;
+loc_82123D24:
+  r28 = uint64_t(int64_t(3));
+loc_82123D28:
+  r3 = r30;
+  direct::RacerFlags(r3);
+  r29 = uint64_t(int64_t(1));
+  r11 = __builtin_rotateleft64(uint32_t(r3) | (r3 << 32), 0) & 0x2;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr0.eq) goto loc_82123D40;
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r29));
+loc_82123D40:
+  r11 = uint64_t(int64_t(-2106851328));
+  r11 = m.LoadU32(uint32_t(r11) + 11496);
+  r11 = m.LoadU32(uint32_t(r11) + 8);
+  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr6.eq) goto loc_82123D84;
+  r3 = r30;
+  direct::RacerFlags(r3);
+  r11 = uint32_t(r3) & 0x1;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (!cr0.eq) goto loc_82123D7C;
+  r3 = r30;
+  direct::RacerFlags(r3);
+  r11 = __builtin_rotateleft64(uint32_t(r3) | (r3 << 32), 0) & 0x80;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (!cr0.eq) goto loc_82123D7C;
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r27));
+  goto loc_82123D84;
+loc_82123D7C:
+  r28 = uint64_t(int64_t(3));
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r29));
+loc_82123D84:
+  r3 = r30;
+  direct::RaceMode(r3);
+  cr6 = lifted::Compare<int32_t>(int32_t(r3), 8, so);
+  if (!cr6.eq) goto loc_82123DB4;
+  r3 = r30;
+  direct::RacerFlags(r3);
+  r11 = __builtin_rotateleft64(uint32_t(r3) | (r3 << 32), 0) & 0x400;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr0.eq) goto loc_82123DB0;
+  r28 = uint64_t(int64_t(3));
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r29));
+  goto loc_82123DB4;
+loc_82123DB0:
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r27));
+loc_82123DB4:
+  r11 = m.LoadU32(uint32_t(r31) + 828);
+  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (!cr6.eq) goto loc_82123DCC;
+  r11 = m.LoadU32(uint32_t(r31) + 824);
+  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr6.eq) goto loc_82123DD0;
+loc_82123DCC:
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r27));
+loc_82123DD0:
+  r5 = uint64_t(int64_t(2));
+  r4 = r30;
+  r3 = uint64_t(int64_t(int64_t(r1) + 144));
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
+  r29 = r3;
+  r5 = uint64_t(int64_t(6));
+  r4 = r30;
+  r3 = uint64_t(int64_t(int64_t(r1) + 128));
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
+  r4 = r29;
+  direct::Vec4Equal(r3, r4);
+  r11 = uint32_t(r3) & 0xFF;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (cr0.eq) goto loc_82123E08;
+  m.StoreU32(uint32_t(r31) + 816, uint32_t(r27));
+loc_82123E08:
+  r4 = r25;
+  r3 = uint64_t(int64_t(int64_t(r1) + 144));
+  direct::BodyPosition(r3, r4);
+  r4 = r3;
+  r3 = r26;
+  direct::MarkerSetCameraPosition(r3, r4);
+  r7 = r28;
+  r4 = uint64_t(int64_t(int64_t(r1) + 112));
+  r6 = m.LoadU32(uint32_t(r31) + 784);
+  r3 = r26;
+  lifted::ScalarFloatMode();
+  f1 = f28;
+  direct::MarkerSet(r3, r4, f1, r6, r7);
+loc_82123E38:
+  r1 = uint64_t(int64_t(int64_t(r1) + 256));
+  r12 = uint64_t(int64_t(int64_t(r1) + -64));
+  return {r3, f1};
+}
+
+// sub_821253F0 CarOverlays::FindModel: the lifted original's body (the car
+// overlays in r27, its view in slot +128 in r26), with its calls to hand
+// ports made directly and its last call (the overlays' slot 3, their
+// reset) through direct::CallSlot. Run by Update when the model matrix
+// differs from the body's or the racer or vehicle changed.
+lifted::Result FindModel(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, uint64_t r8) {
+  ITC_NATIVE_RUNNING("sub_821253F0 CarOverlays::FindModel");
+  uint64_t r4 = 0, r5 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
+  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
+  lifted::Cr cr0, cr6;
+  uint8_t so = 0;
+  uint32_t ea{};
+  // The frame (416 bytes below the caller's stack pointer) translated once.
+  Memory m(r1, 416);
+  m.SetOverlays(uint32_t(r3));
+  r12 = 0;
+  ea = -416 + uint32_t(r1);
+  m.StoreU32(ea, uint32_t(r1));
+  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
+  r27 = r3;
+  r4 = m.LoadU32(uint32_t(r27) + 128);
+  direct::View(r3, r4);
+  r26 = r3;
+  m.SetView(uint32_t(r26));
+  r29 = uint64_t(int64_t(0));
+  r10 = uint64_t(int64_t(int64_t(r1) + 80));
+  r9 = uint64_t(int64_t(0));
+  r11 = uint64_t(int64_t(50));
+  ctr = r11;
+loc_82125420:
+  m.StoreU32(uint32_t(r10) + 0, uint32_t(r9));
+  r10 = uint64_t(int64_t(int64_t(r10) + 4));
+  --ctr;
+  if (uint32_t(ctr) != 0) goto loc_82125420;
+  r31 = uint64_t(int64_t(-2106851328));
+  r5 = uint64_t(int64_t(0));
+  r4 = uint64_t(int64_t(2));
+  r30 = uint64_t(int64_t(0));
+  r3 = m.LoadU32(uint32_t(r31) + 11844);
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
+  if (cr0.eq) goto loc_8212548C;
+  r28 = uint64_t(int64_t(int64_t(r1) + 80));
+loc_82125450:
+  r5 = r30;
+  r3 = m.LoadU32(uint32_t(r31) + 11844);
+  r4 = uint64_t(int64_t(2));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  r11 = m.LoadU32(uint32_t(r31) + 11844);
+  r30 = uint64_t(int64_t(int64_t(r30) + 1));
+  m.StoreU32(uint32_t(r28) + 0, uint32_t(r3));
+  r4 = uint64_t(int64_t(2));
+  r3 = r11;
+  r5 = r30;
+  r29 = uint64_t(int64_t(int64_t(r29) + 1));
+  r28 = uint64_t(int64_t(int64_t(r28) + 4));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
+  if (!cr0.eq) goto loc_82125450;
+loc_8212548C:
+  r5 = uint64_t(int64_t(0));
+  r3 = m.LoadU32(uint32_t(r31) + 11844);
+  r4 = uint64_t(int64_t(1));
+  r30 = uint64_t(int64_t(0));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
+  if (cr0.eq) goto loc_821254F0;
+  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
+  r10 = uint64_t(int64_t(int64_t(r1) + 80));
+  r28 = r11 + r10;
+loc_821254B4:
+  r5 = r30;
+  r3 = m.LoadU32(uint32_t(r31) + 11844);
+  r4 = uint64_t(int64_t(1));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  r11 = m.LoadU32(uint32_t(r31) + 11844);
+  r30 = uint64_t(int64_t(int64_t(r30) + 1));
+  m.StoreU32(uint32_t(r28) + 0, uint32_t(r3));
+  r4 = uint64_t(int64_t(1));
+  r3 = r11;
+  r5 = r30;
+  r29 = uint64_t(int64_t(int64_t(r29) + 1));
+  r28 = uint64_t(int64_t(int64_t(r28) + 4));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
+  if (!cr0.eq) goto loc_821254B4;
+loc_821254F0:
+  r5 = uint64_t(int64_t(0));
+  r3 = m.LoadU32(uint32_t(r31) + 11844);
+  r4 = uint64_t(int64_t(3));
+  r30 = uint64_t(int64_t(0));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
+  if (cr0.eq) goto loc_82125550;
+  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
+  r10 = uint64_t(int64_t(int64_t(r1) + 80));
+  r29 = r11 + r10;
+loc_82125518:
+  r5 = r30;
+  r3 = m.LoadU32(uint32_t(r31) + 11844);
+  r4 = uint64_t(int64_t(3));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  r11 = m.LoadU32(uint32_t(r31) + 11844);
+  r30 = uint64_t(int64_t(int64_t(r30) + 1));
+  m.StoreU32(uint32_t(r29) + 0, uint32_t(r3));
+  r4 = uint64_t(int64_t(3));
+  r3 = r11;
+  r5 = r30;
+  r29 = uint64_t(int64_t(int64_t(r29) + 4));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
+  if (!cr0.eq) goto loc_82125518;
+loc_82125550:
+  r11 = m.LoadU32(uint32_t(r1) + 80);
+  r29 = uint64_t(int64_t(0));
+  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
+  if (cr6.eq) goto loc_821255CC;
+  r30 = uint64_t(int64_t(int64_t(r1) + 80));
+loc_82125564:
+  r4 = r26;
+  r3 = uint64_t(int64_t(int64_t(r1) + 288));
+  direct::BodyMatrixCopy(r3, r4);
+  r10 = m.LoadU32(uint32_t(r30) + 0);
+  r11 = r3;
+  r10 = uint64_t(int64_t(int64_t(r10) + 4304));
+  r9 = uint64_t(int64_t(int64_t(r11) + 64));
+loc_82125580:
+  r8 = m.LoadU8(uint32_t(r11) + 0);
+  r7 = m.LoadU8(uint32_t(r10) + 0);
+  r8 = r8 - r7;
+  cr0 = lifted::Compare<int32_t>(int32_t(r8), 0, so);
+  if (!cr0.eq) goto loc_821255A0;
+  r11 = uint64_t(int64_t(int64_t(r11) + 1));
+  r10 = uint64_t(int64_t(int64_t(r10) + 1));
+  cr6 = lifted::Compare<int32_t>(int32_t(r11), int32_t(r9), so);
+  if (!cr6.eq) goto loc_82125580;
+loc_821255A0:
+  r11 = uint64_t(int64_t(int64_t(r8) + 0));
+  r10 = uint64_t(int64_t(int64_t(r1) + 80));
+  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
+  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
+  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
+  if (!cr0.eq) goto loc_821255E4;
+  r29 = uint64_t(int64_t(int64_t(r29) + 1));
+  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
+  r30 = r11 + r10;
+  r11 = m.LoadU32(uint32_t(r30) + 0);
+  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
+  if (!cr6.eq) goto loc_82125564;
+loc_821255CC:
+  r5 = uint64_t(int64_t(0));
+  r3 = m.LoadU32(uint32_t(r31) + 11844);
+  r4 = uint64_t(int64_t(2));
+  direct::ScenePoolsFindModel(r3, r4, r5);
+  r11 = r3;
+  goto loc_821255EC;
+loc_821255E4:
+  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
+  r11 = m.LoadU32(uint32_t(r11) + uint32_t(r10));
+loc_821255EC:
+  m.StoreU32(uint32_t(r26) + 8, uint32_t(r11));
+  r3 = r27;
+  r11 = lifted::VtableWord(uint32_t(r27));
+  r11 = m.LoadU32(uint32_t(r11) + 12);
+  ctr = r11;
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82125604, r31); });
+  r1 = uint64_t(int64_t(int64_t(r1) + 416));
+  return {r3, f1};
+}
+
 // sub_82126158 CarOverlays::UpdateEffects: the lifted original's body, its
 // only caller being Update (both of its call sites). The lifted original
-// calls the lifted UpdateSparks and UpdateModelSprites by name, never
-// through the dispatch table, so Update calls this copy to reach the ports
-// above. Its three frame words go through guest.h as the original's do.
+// calls the lifted UpdateSparks, UpdateModelSprites and UpdateMarker by
+// name, never through the dispatch table, so Update calls this copy to
+// reach the ports above; the five effects' updates are their entries run
+// in place (direct::). Its three frame words go through guest.h as the
+// original's do.
 lifted::Result UpdateEffects(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   ITC_NATIVE_RUNNING("sub_82126158 CarOverlays::UpdateEffects");
   uint64_t r4 = 0, r5 = 0, r10 = 0, r12 = 0, r31 = 0;
@@ -1076,21 +1964,21 @@ lifted::Result UpdateEffects(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6
   guest::StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   r31 = r3;
-  { const lifted::Result o = game::CarOverlays::UpdateTrails(LIFTED_ARGS(0x82126170, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::UpdateTrails(r1, r3, f1, [&] { return LIFTED_ARGS(0x82126170, r31); });
   r3 = r31;
-  { const lifted::Result o = game::CarOverlays::UpdateSmoke(LIFTED_ARGS(0x82126178, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::UpdateSmoke(r1, r3, f1, [&] { return LIFTED_ARGS(0x82126178, r31); });
   r3 = r31;
-  { const lifted::Result o = game::CarOverlays::UpdateLightSprites(LIFTED_ARGS(0x82126180, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::UpdateLightSprites(r1, r3);
   r3 = r31;
-  { const lifted::Result o = game::CarOverlays::UpdateParticlesB(LIFTED_ARGS(0x82126188, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::UpdateParticlesB(r1, r3, f1, [&] { return LIFTED_ARGS(0x82126188, r31); });
   r3 = r31;
   { const lifted::Result o = UpdateSparks(r1, r13, r3, r6, r7, r8, r9); r3 = o.r3; f1 = o.f1; }
   r3 = r31;
   { const lifted::Result o = UpdateModelSprites(r1, r13, r3, r6, r7, r8, f1); r3 = o.r3; f1 = o.f1; }
   r3 = r31;
-  { const lifted::Result o = game::CarOverlays::UpdateMarker(r1, r13, r3, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = UpdateMarker(r1, r13, r3, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
   r3 = r31;
-  { const lifted::Result o = game::CarOverlays::UpdateParticlesC(LIFTED_ARGS(0x821261A8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::UpdateParticlesC(r1, r3);
   r1 = uint64_t(int64_t(int64_t(r1) + 96));
   r12 = guest::LoadU32(uint32_t(r1) + -8);
   r31 = guest::LoadU64(uint32_t(r1) + -16);
@@ -1119,12 +2007,12 @@ lifted::Result Update(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, uint6
   r28 = uint64_t(int64_t(0));
   r4 = m.LoadU32(uint32_t(r31) + 128);
   m.StoreU32(uint32_t(r1) + 80, uint32_t(r28));
-  { const lifted::Result o = game::CarOverlays::View(LIFTED_ARGS(0x82126240, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::View(r3, r4);
   r30 = r3;
   m.SetView(uint32_t(r30));
   r4 = m.LoadU32(uint32_t(r31) + 116);
   r3 = r31;
-  { const lifted::Result o = game::CarOverlays::ViewportEntry(LIFTED_ARGS(0x82126250, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ViewportEntry(r3, r4);
   r11 = m.LoadU32(uint32_t(r3) + 0);
   r10 = m.LoadU32(uint32_t(r30) + 4);
   r9 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
@@ -1141,7 +2029,7 @@ lifted::Result Update(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, uint6
   m.StoreU32(uint32_t(r31) + 832, uint32_t(r28));
   r11 = m.LoadU32(uint32_t(r11) + 12);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82126294, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82126294, r31); });
 loc_82126294:
   r11 = m.LoadU32(uint32_t(r30) + 4);
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
@@ -1151,11 +2039,11 @@ loc_82126294:
   if (cr6.eq) goto loc_82126490;
   r4 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x821262B8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r29 = r3;
   r4 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 160));
-  { const lifted::Result o = game::OverlayView::ModelMatrix(LIFTED_ARGS(0x821262C8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelMatrix(r3, r4, f1, [&] { return LIFTED_ARGS(0x821262C8, r31); });
   r11 = r3;
   r10 = r29;
   r9 = uint64_t(int64_t(int64_t(r11) + 64));
@@ -1177,7 +2065,7 @@ loc_821262F4:
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   if (!cr0.eq) goto loc_82126334;
   r3 = r30;
-  { const lifted::Result o = game::OverlayView::RacerId(LIFTED_ARGS(0x82126314, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::RacerId(r3);
   r11 = m.LoadU32(uint32_t(r31) + 836);
   cr6 = lifted::Compare<int32_t>(int32_t(r3), int32_t(r11), so);
   if (!cr6.eq) goto loc_82126334;
@@ -1193,12 +2081,12 @@ loc_82126338:
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   if (cr0.eq) goto loc_82126350;
   r3 = r31;
-  { const lifted::Result o = game::CarOverlays::FindModel(r1, r13, r3, r6, r7, r8); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = FindModel(r1, r13, r3, r6, r7, r8); r3 = o.r3; f1 = o.f1; }
   r11 = m.LoadU32(uint32_t(r30) + 4);
   m.StoreU32(uint32_t(r31) + 832, uint32_t(r11));
 loc_82126350:
   r3 = r30;
-  { const lifted::Result o = game::OverlayView::RacerId(LIFTED_ARGS(0x82126358, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::RacerId(r3);
   m.StoreU32(uint32_t(r31) + 836, uint32_t(r3));
   r10 = m.LoadU32(uint32_t(r27) + 1860);
   r11 = m.LoadU32(uint32_t(r31) + 136);
@@ -1221,12 +2109,12 @@ loc_82126394:
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x821263A8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x821263A8, r31); });
   r3 = m.LoadU32(uint32_t(r30) + 0);
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x821263BC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x821263BC, r31); });
   ca = uint32_t(r29) > 0;
   r29 = uint64_t(int64_t(int64_t(r29) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r29), 0, so);
@@ -1239,12 +2127,12 @@ loc_821263D0:
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x821263E4, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x821263E4, r31); });
   r3 = m.LoadU32(uint32_t(r30) + 0);
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x821263F8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x821263F8, r31); });
   ca = uint32_t(r29) > 0;
   r29 = uint64_t(int64_t(int64_t(r29) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r29), 0, so);
@@ -1257,7 +2145,7 @@ loc_8212640C:
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82126420, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82126420, r31); });
   ca = uint32_t(r30) > 0;
   r30 = uint64_t(int64_t(int64_t(r30) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r30), 0, so);
@@ -1270,7 +2158,7 @@ loc_82126434:
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82126448, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82126448, r31); });
   ca = uint32_t(r30) > 0;
   r30 = uint64_t(int64_t(int64_t(r30) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r30), 0, so);
@@ -1280,7 +2168,7 @@ loc_82126434:
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82126468, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82126468, r31); });
   r30 = uint64_t(int64_t(int64_t(r31) + 380));
   r31 = uint64_t(int64_t(4));
 loc_82126470:
@@ -1288,7 +2176,7 @@ loc_82126470:
   r11 = lifted::VtableWord(uint32_t(r3));
   r11 = m.LoadU32(uint32_t(r11) + 16);
   ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82126484, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82126484, r31); });
   ca = uint32_t(r31) > 0;
   r31 = uint64_t(int64_t(int64_t(r31) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
@@ -1326,15 +2214,15 @@ lifted::Result UpdateSparks(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6,
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   r29 = r3;
   r4 = m.LoadU32(uint32_t(r29) + 128);
-  { const lifted::Result o = game::CarOverlays::View(LIFTED_ARGS(0x82124758, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::View(r3, r4);
   r31 = r3;
-  { const lifted::Result o = game::OverlayView::SpeedKmh(LIFTED_ARGS(0x82124760, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SpeedKmh(r3, f1);
   r3 = r29;
   r4 = m.LoadU32(uint32_t(r29) + 116);
-  { const lifted::Result o = game::CarOverlays::ViewportEntry(LIFTED_ARGS(0x8212476C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ViewportEntry(r3, r4);
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 272));
-  { const lifted::Result o = game::OverlayView::BodyPosition(LIFTED_ARGS(0x82124778, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyPosition(r3, r4);
   r11 = uint64_t(int64_t(-2113929216));
   r5 = uint64_t(int64_t(0));
   r4 = r31;
@@ -1358,99 +2246,99 @@ lifted::Result UpdateSparks(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6,
   m.StoreU32(uint32_t(r1) + 348, temp.u32);
   temp.f32 = float(f29);
   m.StoreU32(uint32_t(r1) + 332, temp.u32);
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821247B0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 576));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x821247C0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 240));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x821247D0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x821247D0, r31); });
   r5 = uint64_t(int64_t(1));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821247E0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 448));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x821247F0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 192));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124800, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124800, r31); });
   r5 = uint64_t(int64_t(2));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124810, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 832));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x82124820, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 288));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124830, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124830, r31); });
   r5 = uint64_t(int64_t(3));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124840, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 704));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x82124850, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 352));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124860, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124860, r31); });
   r5 = uint64_t(int64_t(4));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124870, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 512));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x82124880, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 208));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124890, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124890, r31); });
   r5 = uint64_t(int64_t(5));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821248A0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 640));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x821248B0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 304));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x821248C0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x821248C0, r31); });
   r5 = uint64_t(int64_t(6));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x821248D0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 768));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x821248E0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 336));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x821248F0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x821248F0, r31); });
   r5 = uint64_t(int64_t(7));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124900, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 896));
-  { const lifted::Result o = game::OverlayView::BodyMatrixCopy(LIFTED_ARGS(0x82124910, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyMatrixCopy(r3, r4);
   r4 = r3;
   r5 = r30;
   r3 = uint64_t(int64_t(int64_t(r1) + 320));
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x82124920, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Transform(r3, r4, r5, f1, [&] { return LIFTED_ARGS(0x82124920, r31); });
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 240);
   f0 = double(temp.f32);
@@ -1495,11 +2383,11 @@ lifted::Result UpdateSparks(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6,
   m.StoreU32(uint32_t(r1) + 104, temp.u32);
   temp.f32 = float(f29);
   m.StoreU32(uint32_t(r1) + 108, temp.u32);
-  { const lifted::Result o = lifted::entry::e825C8388(LIFTED_ARGS(0x8212498C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::DebugSwitchOff(r3);
   cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
   if (!cr0.eq) goto loc_82124EBC;
   r3 = r31;
-  { const lifted::Result o = game::OverlayView::VehicleWord340(LIFTED_ARGS(0x8212499C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::VehicleWord340(r3);
   r21 = uint64_t(int64_t(0));
   r20 = uint64_t(int64_t(0));
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
@@ -1565,10 +2453,10 @@ loc_82124A44:
   cr6 = lifted::Compare<uint32_t>(uint32_t(r27), 0, so);
   if (cr6.eq) goto loc_82124E58;
   r3 = r27;
-  { const lifted::Result o = game::Contact::Position(LIFTED_ARGS(0x82124A54, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactPosition(r3);
   r4 = r3;
   r3 = uint64_t(int64_t(int64_t(r1) + 256));
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x82124A60, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::Vec4Copy(r3, r4);
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 256);
   f11 = double(temp.f32);
@@ -1691,14 +2579,14 @@ loc_82124B84:
   if (!cr6.gt) goto loc_82124E58;
 loc_82124B90:
   r3 = r27;
-  { const lifted::Result o = game::Contact::Strength(LIFTED_ARGS(0x82124B98, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactStrength(r3, f1);
   lifted::ScalarFloatMode();
   cr6 = lifted::CompareFloat(f1, f24);
   if (!cr6.gt) goto loc_82124E58;
   r3 = r27;
   r23 = uint64_t(int64_t(1));
   r28 = uint64_t(int64_t(1));
-  { const lifted::Result o = game::Contact::Object(LIFTED_ARGS(0x82124BB0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactObject(r3);
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   if (cr0.eq) goto loc_82124CC0;
   lifted::ScalarFloatMode();
@@ -1796,12 +2684,12 @@ loc_82124CC0:
   r5 = uint64_t(int64_t(4));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 432));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124CD0, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   r30 = r3;
   r5 = uint64_t(int64_t(6));
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 416));
-  { const lifted::Result o = game::OverlayView::ModelPoint(LIFTED_ARGS(0x82124CE4, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ModelPoint(r1, r13, r3, r4, r5, f1);
   lifted::ScalarFloatMode();
   temp.u32 = m.LoadU32(uint32_t(r1) + 148);
   f12 = double(temp.f32);
@@ -1826,7 +2714,7 @@ loc_82124D10:
   r28 = uint64_t(int64_t(0));
 loc_82124D20:
   r3 = r27;
-  { const lifted::Result o = game::Contact::Strength(LIFTED_ARGS(0x82124D28, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactStrength(r3, f1);
   lifted::ScalarFloatMode();
   f0 = double(float(f1 * f25));
   r11 = uint64_t(int64_t(int64_t(r1) + 80));
@@ -1840,7 +2728,7 @@ loc_82124D20:
   goto loc_82124D6C;
 loc_82124D50:
   r3 = r27;
-  { const lifted::Result o = game::Contact::Strength(LIFTED_ARGS(0x82124D58, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactStrength(r3, f1);
   lifted::ScalarFloatMode();
   f0 = double(float(f1 * f25));
   r11 = uint64_t(int64_t(int64_t(r1) + 160));
@@ -1855,33 +2743,33 @@ loc_82124D6C:
 loc_82124D7C:
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 384));
-  { const lifted::Result o = game::OverlayView::BodyPosition(LIFTED_ARGS(0x82124D88, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyPosition(r3, r4);
   r28 = r3;
   r3 = r31;
-  { const lifted::Result o = game::OverlayView::SpeedKmh(LIFTED_ARGS(0x82124D94, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SpeedKmh(r3, f1);
   r4 = uint64_t(int64_t(int64_t(r1) + 144));
   r3 = r25;
   r6 = m.LoadU64(uint32_t(r28) + 0);
   r7 = m.LoadU64(uint32_t(r28) + 8);
   lifted::ScalarFloatMode();
   f2 = f31;
-  { const lifted::Result o = game::Sparks::Emit(LIFTED_ARGS(0x82124DAC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SparksEmit(r3, r4, r6, r7, f1, f2, [&] { return LIFTED_ARGS(0x82124DAC, r31); });
   ca = uint32_t(r30) > 0;
   r30 = uint64_t(int64_t(int64_t(r30) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r30), 0, so);
   if (!cr0.eq) goto loc_82124D7C;
 loc_82124DB4:
   r3 = r27;
-  { const lifted::Result o = game::Contact::Strength(LIFTED_ARGS(0x82124DBC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactStrength(r3, f1);
   lifted::ScalarFloatMode();
   cr6 = lifted::CompareFloat(f1, f23);
   if (!cr6.gt) goto loc_82124E58;
   r3 = r27;
-  { const lifted::Result o = game::Contact::Object(LIFTED_ARGS(0x82124DCC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactObject(r3);
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   if (cr0.eq) goto loc_82124E58;
   r3 = r27;
-  { const lifted::Result o = game::Contact::Strength(LIFTED_ARGS(0x82124DDC, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactStrength(r3, f1);
   lifted::ScalarFloatMode();
   f0 = ((base::Fmadds(f1, f28, f27)));
   cr6 = lifted::CompareFloat(f0, f26);
@@ -1890,7 +2778,7 @@ loc_82124DB4:
   goto loc_82124DFC;
 loc_82124DF0:
   r3 = r27;
-  { const lifted::Result o = game::Contact::Strength(LIFTED_ARGS(0x82124DF8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactStrength(r3, f1);
   lifted::ScalarFloatMode();
   f0 = ((base::Fmadds(f1, f28, f27)));
 loc_82124DFC:
@@ -1903,41 +2791,41 @@ loc_82124DFC:
   if (!cr6.gt) goto loc_82124E58;
 loc_82124E14:
   r3 = r27;
-  { const lifted::Result o = game::Contact::Strength(LIFTED_ARGS(0x82124E1C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::ContactStrength(r3, f1);
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 400));
   lifted::ScalarFloatMode();
   f30 = f1;
-  { const lifted::Result o = game::OverlayView::BodyPosition(LIFTED_ARGS(0x82124E2C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyPosition(r3, r4);
   r28 = r3;
   r3 = r31;
-  { const lifted::Result o = game::OverlayView::SpeedKmh(LIFTED_ARGS(0x82124E38, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SpeedKmh(r3, f1);
   r4 = uint64_t(int64_t(int64_t(r1) + 144));
   r3 = r25;
   r6 = m.LoadU64(uint32_t(r28) + 0);
   r7 = m.LoadU64(uint32_t(r28) + 8);
   lifted::ScalarFloatMode();
   f2 = f30;
-  { const lifted::Result o = game::Sparks::Emit(LIFTED_ARGS(0x82124E50, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SparksEmit(r3, r4, r6, r7, f1, f2, [&] { return LIFTED_ARGS(0x82124E50, r31); });
   ca = uint32_t(r30) > 0;
   r30 = uint64_t(int64_t(int64_t(r30) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r30), 0, so);
   if (!cr0.eq) goto loc_82124E14;
 loc_82124E58:
   r3 = r31;
-  { const lifted::Result o = game::OverlayView::SpeedKmh(LIFTED_ARGS(0x82124E60, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SpeedKmh(r3, f1);
   r8 = r26;
   r6 = r23;
   r4 = m.LoadU64(uint32_t(r1) + 144);
   r3 = r25;
   r5 = m.LoadU64(uint32_t(r1) + 152);
-  { const lifted::Result o = game::Sparks::UpdateStreak(LIFTED_ARGS(0x82124E78, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SparksUpdateStreak(r3, r4, r5, r6, r8, f1);
   r4 = r31;
   r3 = uint64_t(int64_t(int64_t(r1) + 368));
-  { const lifted::Result o = game::OverlayView::BodyPosition(LIFTED_ARGS(0x82124E84, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::BodyPosition(r3, r4);
   r4 = r3;
   r3 = r25;
-  { const lifted::Result o = game::Sparks::SetPosition(LIFTED_ARGS(0x82124E90, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SparksSetPosition(r3, r4);
   r24 = uint64_t(int64_t(int64_t(r24) + 1));
   r22 = uint64_t(int64_t(int64_t(r22) + 4));
   cr6 = lifted::Compare<uint32_t>(uint32_t(r24), 8, so);
@@ -1994,7 +2882,7 @@ lifted::Result SmokeRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
   r31 = uint64_t(int64_t(int64_t(r10) + 128));
   r28 = r9 + r11;
   r29 = uint64_t(int64_t(0));
-  { const lifted::Result o = game::SpriteList::Reset(LIFTED_ARGS(0x8212AD44, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SpriteListReset(r3);
   r11 = m.LoadU32(uint32_t(r30) + 108);
   r6 = uint64_t(int64_t(0));
   r11 = m.LoadU32(uint32_t(r11) + 0);
@@ -2340,7 +3228,7 @@ loc_8212B174:
   r12 = r12 | 2752;
   m.StoreU32(uint32_t(r1) + uint32_t(r12), uint32_t(r29));
   r3 = r30;
-  { const lifted::Result o = game::Overlay::LayerFor(LIFTED_ARGS(0x8212B18C, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::LayerFor(r3, r4);
   r5 = r3;
   r4 = r28;
   r3 = uint64_t(int64_t(int64_t(r1) + 208));
@@ -2383,7 +3271,7 @@ lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t
   r26 = r9 + r11;
   r31 = uint64_t(int64_t(int64_t(r10) + 112));
   r29 = r27;
-  { const lifted::Result o = game::SpriteList::Reset(LIFTED_ARGS(0x8212C728, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::SpriteListReset(r3);
   r11 = m.LoadU32(uint32_t(r30) + 104);
   r6 = r27;
   r11 = m.LoadU32(uint32_t(r11) + 0);
@@ -2672,7 +3560,7 @@ loc_8212CAC0:
   r12 = r12 | 2720;
   m.StoreU32(uint32_t(r1) + uint32_t(r12), uint32_t(r29));
   r3 = r30;
-  { const lifted::Result o = game::Overlay::LayerFor(LIFTED_ARGS(0x8212CAD8, r31)); r3 = o.r3; f1 = o.f1; }
+  direct::LayerFor(r3, r4);
   r5 = r3;
   r4 = r26;
   r3 = uint64_t(int64_t(int64_t(r1) + 176));
