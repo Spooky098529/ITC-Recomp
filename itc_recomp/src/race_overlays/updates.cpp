@@ -31,7 +31,10 @@
 #include "matrix_math/matrix_math.h"
 #include "memory/host_copy.h"
 #include "race_overlays/race_overlays.h"
+#include "schema/camera_modes.h"
+#include "schema/car_physics.h"
 #include "schema/race_overlays.h"
+#include "schema/scene_models.h"
 #include "sprites/sprites.h"
 #include "sprites/world_sprites.h"
 #include "vehicle_accessors/vectors.h"
@@ -270,6 +273,18 @@ struct Memory {
       uint32_t v;
       std::memcpy(&v, p, 4);
       return host_order ? v : __builtin_bswap32(v);
+    }
+    // The lone host-order words read by address from other host objects:
+    // the viewports' (the current view's entries, the split) and the
+    // vehicle's collision object's first contact (+240, inside the host
+    // collision object block). One lookup gives what RawHandleLoad's overlay
+    // would for such a word; anything else through guest.h as before.
+    if (memory::IsHandle(address)) {
+      uint32_t v;
+      if (memory::LoadLoneWord(address, schema::kViewportsLayout,
+                               &schema::kCollisionObjectBlockLayout, &v)) {
+        return v;
+      }
     }
     return guest::LoadU32(address);
   }
@@ -1776,6 +1791,16 @@ loc_82123E38:
   return {r3, f1};
 }
 
+// The car overlays' vtable word for their slot calls: from the host struct
+// when the handle is its own (the lone host-order word VtableWord's owner
+// load gives), else through VtableWord as before.
+uint32_t OverlaysVtable(uint32_t overlays) {
+  if (const schema::CarOverlaysData* d = schema::CarOverlays(overlays).direct()) [[likely]] {
+    return d->vtable;
+  }
+  return lifted::VtableWord(overlays);
+}
+
 // sub_821253F0 CarOverlays::FindModel: the lifted original's body (the car
 // overlays in r27, its view in slot +128 in r26), with its calls to hand
 // ports made directly and its last call (the overlays' slot 3, their
@@ -1788,6 +1813,11 @@ lifted::Result FindModel(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   lifted::Cr cr0, cr6;
   uint8_t so = 0;
   uint32_t ea{};
+  // The candidate model's world matrix (its +4304, a bytes field in the
+  // guest's order): on the model's own handle, its bytes read from the host
+  // struct (what each byte load gives there); else byte by byte as before.
+  const schema::SceneModelData* model = nullptr;
+  uint32_t model_matrix = 0;
   // The frame (416 bytes below the caller's stack pointer) translated once.
   Memory m(r1, 416);
   m.SetOverlays(uint32_t(r3));
@@ -1899,12 +1929,15 @@ loc_82125564:
   r3 = uint64_t(int64_t(int64_t(r1) + 288));
   direct::BodyMatrixCopy(r3, r4);
   r10 = m.LoadU32(uint32_t(r30) + 0);
+  model = schema::SceneModel(uint32_t(r10)).direct();
+  model_matrix = uint32_t(r10) + 4304;
   r11 = r3;
   r10 = uint64_t(int64_t(int64_t(r10) + 4304));
   r9 = uint64_t(int64_t(int64_t(r11) + 64));
 loc_82125580:
   r8 = m.LoadU8(uint32_t(r11) + 0);
-  r7 = m.LoadU8(uint32_t(r10) + 0);
+  r7 = model != nullptr ? model->matrix[uint32_t(r10) - model_matrix]
+                        : m.LoadU8(uint32_t(r10) + 0);
   r8 = r8 - r7;
   cr0 = lifted::Compare<int32_t>(int32_t(r8), 0, so);
   if (!cr0.eq) goto loc_821255A0;
@@ -1938,7 +1971,7 @@ loc_821255E4:
 loc_821255EC:
   m.StoreU32(uint32_t(r26) + 8, uint32_t(r11));
   r3 = r27;
-  r11 = lifted::VtableWord(uint32_t(r27));
+  r11 = OverlaysVtable(uint32_t(r27));
   r11 = m.LoadU32(uint32_t(r11) + 12);
   ctr = r11;
   direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82125604, r31); });
@@ -2025,7 +2058,7 @@ lifted::Result Update(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, uint6
   r11 = m.LoadU32(uint32_t(r31) + 832);
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   if (cr6.eq) goto loc_82126294;
-  r11 = lifted::VtableWord(uint32_t(r31));
+  r11 = OverlaysVtable(uint32_t(r31));
   r3 = r31;
   m.StoreU32(uint32_t(r31) + 832, uint32_t(r28));
   r11 = m.LoadU32(uint32_t(r11) + 12);

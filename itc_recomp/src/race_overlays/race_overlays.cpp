@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <bit>
 #include <climits>
+#include <cstddef>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -94,6 +95,75 @@ schema::CarData CarData(uint32_t view) {
 // The vehicle's status (embedded at its +6160).
 schema::VehicleStatus Status(uint32_t view) {
   return schema::VehicleStatus(schema::Vehicle(Vehicle(view)).status_address());
+}
+
+// `count` words stored at `out` as StoreWords would: the out buffers of the
+// body and model point copies are their callers' stack frames (heap pages),
+// translated inline here so the hot calls from the overlays' updates skip
+// the out-of-line StoreWords; anything else through StoreWords as before.
+[[gnu::always_inline]] inline void StoreOut(uint32_t out, uint32_t count,
+                                            const uint32_t* words) {
+  if (uint8_t* p = guest::PlainRange(out, 4 * count)) [[likely]] {
+    for (uint32_t i = 0; i < count; i++) {
+      guest::StoreU32At(p + 4 * i, words[i]);
+    }
+    return;
+  }
+  guest::StoreWords(out, count, words);
+}
+
+// A wheel's counters (the car overlays' +432 + 12 x wheel, embedded, so the
+// wheel view's own direct() fails and each access goes through the owner's
+// layout out of line): with the car overlays' host struct at hand, read and
+// written there, which is what the owner's layout does for these lone
+// host-order words; else through the view as before. Each access still reads
+// or writes the struct, so the order of the stores is the same.
+struct WheelCounters {
+  schema::CarOverlaysWheel view;
+  uint8_t* w;  // the wheel's 12 bytes in the host struct, or nullptr
+  uint32_t Get(uint32_t offset) const {
+    uint32_t v;
+    std::memcpy(&v, w + offset, 4);
+    return v;
+  }
+  void Set(uint32_t offset, uint32_t v) const { std::memcpy(w + offset, &v, 4); }
+  uint32_t trail_counter() const {
+    return w ? Get(offsetof(schema::CarOverlaysWheelData, trail_counter))
+             : view.trail_counter();
+  }
+  void set_trail_counter(uint32_t v) const {
+    if (w) {
+      Set(offsetof(schema::CarOverlaysWheelData, trail_counter), v);
+    } else {
+      view.set_trail_counter(v);
+    }
+  }
+  uint32_t trail_added() const {
+    return w ? Get(offsetof(schema::CarOverlaysWheelData, trail_added)) : view.trail_added();
+  }
+  void set_trail_added(uint32_t v) const {
+    if (w) {
+      Set(offsetof(schema::CarOverlaysWheelData, trail_added), v);
+    } else {
+      view.set_trail_added(v);
+    }
+  }
+  uint32_t smoke_counter() const {
+    return w ? Get(offsetof(schema::CarOverlaysWheelData, smoke_counter))
+             : view.smoke_counter();
+  }
+  void set_smoke_counter(uint32_t v) const {
+    if (w) {
+      Set(offsetof(schema::CarOverlaysWheelData, smoke_counter), v);
+    } else {
+      view.set_smoke_counter(v);
+    }
+  }
+};
+WheelCounters Counters(const schema::CarOverlays& self, schema::CarOverlaysData* own,
+                       uint32_t wheel) {
+  return {self.wheels(wheel),
+          own ? own->wheels + schema::CarOverlaysWheel::kSize * wheel : nullptr};
 }
 
 }  // namespace
@@ -1975,6 +2045,33 @@ bool SameBytes(const uint8_t* a, const uint8_t* b, uint32_t size) {
   return std::memcmp(a + i, b + i, size - i) == 0;
 }
 
+// Whether the `size` bytes (16 or more) at `a` and `b` are the same: 16 at
+// a time, the last 16 overlapping the one before, every compare joined
+// before one test (no tail left to memcmp).
+bool SameRun(const uint8_t* a, const uint8_t* b, uint32_t size) {
+  auto eq = [&](uint32_t i) {
+    return simde_mm_cmpeq_epi8(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(a + i)),
+                               simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(b + i)));
+  };
+  simde__m128i all = eq(size - 16);
+  for (uint32_t i = 0; i + 16 < size; i += 16) {
+    all = simde_mm_and_si128(all, eq(i));
+  }
+  return simde_mm_movemask_epi8(all) == 0xFFFF;
+}
+
+// The `size` bytes (16 or more) from `from` to `to` (not overlapping): 16 at
+// a time, the last 16 overlapping the one before (writing some bytes twice
+// with the same values), never past `size`.
+void CopyRun(uint8_t* to, const uint8_t* from, uint32_t size) {
+  for (uint32_t i = 0; i + 16 < size; i += 16) {
+    simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(to + i),
+                          simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(from + i)));
+  }
+  simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(to + size - 16),
+                        simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(from + size - 16)));
+}
+
 // How many of the `count` elements `stride` bytes apart from `base` hold
 // `pattern`'s bytes before the first that doesn't (SameBytes on each in
 // turn). A trail's 128-byte points, compared every tick: the pattern held
@@ -2084,6 +2181,23 @@ uint32_t CountSameElements(const uint8_t* base, const uint8_t* pattern, uint32_t
             const size_t n = std::min(filled, rest_total - filled);
             std::memcpy(rest + filled, rest, n);
             filled += n;
+          }
+          return;
+        }
+        if (fits && run_count == 1 && runs[0].at == 0 && runs[0].size >= 16 &&
+            runs[0].size < stride) {
+          // One run at each element's start, short of the stride (the
+          // sparks: bytes 0 to 139 of 144, 140 to 143 never written). As
+          // above, an element already holding the run's bytes is left as it
+          // is (writing them again changes nothing); one that differs gets
+          // the run copied 16 bytes at a time, the last 16 overlapping, all
+          // inside the run, rather than a libc memcpy of a runtime size.
+          const uint32_t size = runs[0].size;
+          for (uint32_t i = 0; i < count; i++) {
+            uint8_t* element = base + size_t(stride) * i;
+            if (!SameRun(element, pattern, size)) {
+              CopyRun(element, pattern, size);
+            }
           }
           return;
         }
@@ -3092,7 +3206,7 @@ uint32_t BodyPosition(uint32_t out, uint32_t view) {
   } else {
     guest::LoadWords(from, 4, words);
   }
-  guest::StoreWords(out, 4, words);
+  StoreOut(out, 4, words);
   return out;
 }
 
@@ -3105,7 +3219,7 @@ uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint
     // lfs of the game's 0.0, then four stfs: the word's bits.
     const uint32_t zero = guest::LoadU32(G::zero_address());
     words[0] = words[1] = words[2] = words[3] = zero;
-    guest::StoreWords(out, 4, words);
+    StoreOut(out, 4, words);
     return out;
   }
   // The corner's 16 bytes (the original copies them to its stack with two
@@ -3142,7 +3256,7 @@ uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint
   words[1] = corner[1];
   words[2] = corner[2];
   words[3] = guest::LoadU32(G::one_address());
-  guest::StoreWords(out, 4, words);
+  StoreOut(out, 4, words);
   return out;
 }
 
@@ -4150,8 +4264,15 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
 uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126FF0 OverlayView::BodyMatrixCopy");
   const uint32_t one = guest::LoadU32(G::one_address());
+  // The out matrix is the caller's stack frame (heap pages): translated once
+  // for the w column's stores and the matrix's, else word by word as before.
+  uint8_t* const p = guest::PlainRange(out, 64);
   for (uint32_t row = 0; row < 4; row++) {
-    guest::StoreU32(out + 16 * row + 12, one);
+    if (p) [[likely]] {
+      guest::StoreU32At(p + 16 * row + 12, one);
+    } else {
+      guest::StoreU32(out + 16 * row + 12, one);
+    }
   }
   // The original reads the matrix after those stores, into its stack, then
   // writes it out.
@@ -4170,7 +4291,13 @@ uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   } else {
     guest::LoadWords(from, 16, words);
   }
-  guest::StoreWords(out, 16, words);
+  if (p) [[likely]] {
+    for (uint32_t i = 0; i < 16; i++) {
+      guest::StoreU32At(p + 4 * i, words[i]);
+    }
+  } else {
+    guest::StoreWords(out, 16, words);
+  }
   return out;
 }
 
@@ -4189,10 +4316,24 @@ uint32_t IsBehindCamera(uint32_t overlays, uint32_t point) {
       VectorOf(bits(Difference(px, schema::CameraPass(pass).eye_x())),
                bits(Difference(py, schema::CameraPass(pass).eye_y())),
                bits(Difference(pz, schema::CameraPass(pass).eye_z())), one);
-  const simde__m128 from_car =
-      VectorOf(bits(Difference(px, schema::VectorLibMatrix(matrix).m30())),
-               bits(Difference(py, schema::VectorLibMatrix(matrix).m31())),
-               bits(Difference(pz, schema::VectorLibMatrix(matrix).m32())), one);
+  // The car's position (the body matrix's row 3): on the body's own handle,
+  // its guest-order bytes read from the host struct (what each LoadFloat
+  // gives there, as BodyMatrixCopy reads them); else through the view.
+  float car[3];
+  if (const schema::RigidBodyData* d = schema::RigidBody(Body(view)).direct()) [[likely]] {
+    for (uint32_t i = 0; i < 3; i++) {
+      uint32_t word;
+      std::memcpy(&word, d->matrix + 48 + 4 * i, 4);
+      car[i] = std::bit_cast<float>(__builtin_bswap32(word));
+    }
+  } else {
+    car[0] = schema::VectorLibMatrix(matrix).m30();
+    car[1] = schema::VectorLibMatrix(matrix).m31();
+    car[2] = schema::VectorLibMatrix(matrix).m32();
+  }
+  const simde__m128 from_car = VectorOf(bits(Difference(px, car[0])),
+                                        bits(Difference(py, car[1])),
+                                        bits(Difference(pz, car[2])), one);
   const uint32_t csr = Fpscr::getcsr();
   const simde__m128 dot =
       Flushing(csr, csr | uint32_t(Fpscr::FlushMask), Dot3, from_car, from_eye);
@@ -4271,9 +4412,11 @@ bool UpdateTrails(uint32_t overlays, uint32_t scratch) {
   const int32_t mode = int32_t(self.view_mode());
   uint32_t value = (mode == 1 || mode == 2) ? 0 : 1;
   const double width_scale = G::frame_scale();
+  // The car overlays' host struct, for the wheels' counters (it stays put).
+  schema::CarOverlaysData* const own = self.direct();
   for (uint32_t wheel = 0; wheel < 4; wheel++) {
     const uint32_t trail = LoadWord(self, self.trails_address() + 4 * wheel);
-    const schema::CarOverlaysWheel counter = self.wheels(wheel);
+    const WheelCounters counter = Counters(self, own, wheel);
     uint32_t due = 0;
     const float axle = AxleValue3384(view, wheel);
     if (WheelOnGround(view, wheel) != 0 && WheelSurfaceMarks(view, wheel) != 0 &&
@@ -4727,8 +4870,10 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame) {
     StoreIdentityRow(frame + 112 + 16 * row, row);
   }
 
+  // The car overlays' host struct, for the wheels' counters (it stays put).
+  schema::CarOverlaysData* const own = self.direct();
   for (uint32_t wheel = 0; wheel < 4; wheel++) {
-    const schema::CarOverlaysWheel counter = self.wheels(wheel);
+    const WheelCounters counter = Counters(self, own, wheel);
     const double slip = ClampedScaled(
         WheelSlip(view, wheel, table.smoke_slip_threshold()), slip_most, slip_scale,
         zero);
