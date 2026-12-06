@@ -203,12 +203,13 @@ void RigidBodyUpdateOrientation(uint32_t body, uint32_t frame) {
 
 void RigidBodySetOrientation(uint32_t body, uint32_t quaternion, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B71E8 RigidBody::SetOrientation");
-  // ld and std of the two doublewords.
+  // ld and std of the two doublewords, written in place in a host body.
+  const BodyWords words(body);
   for (uint32_t at : {0u, 8u}) {
     const uint32_t hi = guest::LoadU32(quaternion + at);
     const uint32_t lo = guest::LoadU32(quaternion + at + 4);
-    guest::StoreU32(schema::RigidBody(body).orientation_address() + at, hi);
-    guest::StoreU32(schema::RigidBody(body).orientation_address() + 4 + at, lo);
+    words.Store(kBodyOrientation + at, hi);
+    words.Store(kBodyOrientation + 4 + at, lo);
   }
   mm::QuaternionNormalizeSelf(schema::RigidBody(body).orientation_address());
   RigidBodyUpdateOrientation(body, frame - 320);

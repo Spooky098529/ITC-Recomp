@@ -85,14 +85,17 @@ bool ShapeCopyConstruct(uint32_t shape, uint32_t from) {
     return false;
   }
   s.set_vtable(kShapeVtable);
-  CopyWord(source.car_float_16_address(), s.car_float_16_address());
-  CopyWord(source.car_float_20_address(), s.car_float_20_address());
-  CopyWord(source.car_float_24_address(), s.car_float_24_address());
-  CopyWord(source.friction_address(), s.friction_address());
-  CopyWord(source.radius_address(), s.radius_address());
+  // The source's words (a host template box's runs of lone fields) found
+  // once a run and read word by word where they were read before.
+  const vl::GuestWords floats(source.car_float_16_address(), 20);
+  vl::StoreWord(s.car_float_16_address(), floats.U(0));
+  vl::StoreWord(s.car_float_20_address(), floats.U(4));
+  vl::StoreWord(s.car_float_24_address(), floats.U(8));
+  vl::StoreWord(s.friction_address(), floats.U(12));
+  vl::StoreWord(s.radius_address(), floats.U(16));
+  const vl::GuestWords center(source.center_x_address(), 16);
   for (uint32_t k = 0; k < 4; k++) {
-    guest::StoreU32(s.center_x_address() + 4 * k,
-                    guest::LoadU32(source.center_x_address() + 4 * k));
+    guest::StoreU32(s.center_x_address() + 4 * k, center.U(4 * k));
   }
   c_runtime::Memcpy(s.axis0_x_address(), source.axis0_x_address(), 48);
   s.set_unknown_112(source.unknown_112());
@@ -115,9 +118,9 @@ bool BoxCopyConstruct(uint32_t box, uint32_t from) {
   const Box b(box), source(from);
   ShapeCopyConstruct(box, from);
   b.set_vtable(kBoxVtable);
+  const vl::GuestWords extents(source.half_extent_x_address(), 32);
   for (uint32_t k = 0; k < 8; k++) {
-    guest::StoreU32(b.half_extent_x_address() + 4 * k,
-                    guest::LoadU32(source.half_extent_x_address() + 4 * k));
+    guest::StoreU32(b.half_extent_x_address() + 4 * k, extents.U(4 * k));
   }
   b.set_lower_corner_position_0(source.lower_corner_position_0());
   b.set_lower_corner_position_1(source.lower_corner_position_1());

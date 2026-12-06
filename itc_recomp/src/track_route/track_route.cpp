@@ -80,6 +80,14 @@ struct Slice : schema::TrackRouteSlice {
 using Pos = schema::TrackRoutePosition;
 using Branch = schema::TrackRouteBranch;
 using Vec = schema::TrackRoutePoint;
+// A point in the route file's point tables (after the slice records), read
+// in place as the records above.
+struct FilePoint : schema::TrackRoutePoint {
+  explicit FilePoint(uint32_t a) : schema::TrackRoutePoint(a) {}
+  float x() const { return plain::LoadFloat(address + 0); }
+  float y() const { return plain::LoadFloat(address + 4); }
+  float z() const { return plain::LoadFloat(address + 8); }
+};
 using Word = schema::TrackRouteWord;
 using MaskList = schema::TrackRouteMaskList;
 using Half = schema::TrackRouteHalfword;
@@ -1728,8 +1736,8 @@ bool SlicePoint(uint32_t out, uint32_t which, uint32_t section, uint32_t slice) 
   const double cz = double(record.center_z());
   const uint32_t count = uint32_t(int16_t(Sec(s).slice_count()));
   // The two point tables after the records (probably the road's edges).
-  const Vec first(slices + count * 84 + slice * 12);
-  const Vec second(slices + count * 96 + slice * 12);
+  const FilePoint first(slices + count * 84 + slice * 12);
+  const FilePoint second(slices + count * 96 + slice * 12);
   const double ax = double(first.x());
   const double ay = double(first.y());
   const double az = double(first.z());

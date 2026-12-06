@@ -1440,10 +1440,10 @@ uint32_t VehicleApplyForces(uint32_t vehicle, uint32_t frame) {
   const uint32_t body = schema::Vehicle(v).body().address;
   vl::Vec4Copy(schema::Vehicle(v).body_force_address(), va::RigidBodyForce(body));
   va::RigidBodyAddForce(schema::Vehicle(v).body().address, schema::Vehicle(v).body_accumulator_address());
-  const uint32_t force = va::RigidBodyForce(schema::Vehicle(v).body().address);
-  for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(f + 112 + i, guest::LoadU32(force + i));
-  }
+  // The force's words read in place in a host body.
+  const uint32_t body_after = schema::Vehicle(v).body().address;
+  const uint32_t force = va::RigidBodyForce(body_after);
+  BodyWords(body_after).CopyOut(f + 112, force - body_after);
   if (schema::Vehicle(v).at_rest() != 0) {
     // fneg between an lfs and an stfs: the sign bit flipped.
     guest::StoreU32(f + 96, guest::LoadU32(f + 112) ^ 0x80000000u);

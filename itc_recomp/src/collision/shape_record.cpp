@@ -149,10 +149,12 @@ void CollisionShapeUpdateMotion(uint32_t record, uint32_t frame) {
 
 bool CollisionShapePlace(uint32_t record, uint32_t matrix, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820BB758 CollisionShape::Place");
-  const Record r(record);
-  const uint32_t previous = r.previous().address;
-  const uint32_t current = r.current().address;
-  const uint32_t source = r.template_shape().address;
+  // The record's words found once, each still read where the view read it.
+  const vl::GuestWords r(record, kRecordWords);
+  constexpr uint32_t kTemplate = 0;
+  const uint32_t previous = r.U(kPrevious);
+  const uint32_t current = r.U(kCurrent);
+  const uint32_t source = r.U(kTemplate);
   // The copy to place (the previous one) answers 2 to its type when it's a
   // box; with +112 not 0.0 (fcmpu: NaN isn't equal) the template is copied
   // onto the stack (+80) and lowered.
@@ -160,27 +162,31 @@ bool CollisionShapePlace(uint32_t record, uint32_t matrix, uint32_t frame) {
   if (!IsBox(previous) || !IsBox(source)) {
     return false;
   }
-  const bool lowered = double(r.bottom_lowering()) != Lfs(kZero);
+  // +112 (the collision object's lowest travel, a host field past the
+  // record's guest-order words) read once: until its second use only the
+  // stack copy and the record's +4 and +8 are written.
+  const double bottom_lowering =
+      double(std::bit_cast<float>(vl::LoadWord(Record(record).bottom_lowering_address())));
+  const bool lowered = bottom_lowering != Lfs(kZero);
   if (lowered && !BoxCopyFits(copy, source)) {
     return false;
   }
-  r.set_previous(current);
-  r.set_current(previous);
+  r.SetU(kPrevious, current);
+  r.SetU(kCurrent, previous);
   if (lowered) {
     // The stack copy (a box at `copy`): its min corner (corner 7)'s y
     // lowered, then its corners set again from the min and the max.
     const schema::BoxShape stack_copy(copy);
-    BoxCopyConstruct(copy, r.template_shape().address);
+    BoxCopyConstruct(copy, r.U(kTemplate));
     const uint32_t min_corner = stack_copy.corner_x_address() + 7 * 16;
-    Stfs(min_corner + 4,
-         Fsubs(Lfs(min_corner + 4), double(r.bottom_lowering())));
+    Stfs(min_corner + 4, Fsubs(Lfs(min_corner + 4), bottom_lowering));
     BoxSetCorners(copy, min_corner, stack_copy.corner_x_address(), frame - 224);
-    BoxPlace(r.current().address, matrix, copy, frame - 288);
+    BoxPlace(r.U(kCurrent), matrix, copy, frame - 288);
     stack_copy.set_vtable(kShapeVtable);
   } else {
-    BoxPlace(r.current().address, matrix, r.template_shape().address, frame - 288);
+    BoxPlace(r.U(kCurrent), matrix, r.U(kTemplate), frame - 288);
   }
-  BoxCopyCache(r.current().address, r.previous().address);
+  BoxCopyCache(r.U(kCurrent), r.U(kPrevious));
   CollisionShapeUpdateMotion(record, frame - 240);
   CollisionShapeUpdateBounds(record);
   return true;

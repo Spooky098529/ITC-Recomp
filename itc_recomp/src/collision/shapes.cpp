@@ -64,12 +64,40 @@ uint32_t BoxEdgesEnd(uint32_t edge) {
   return guest::LoadU32(G::edge_ends_address() + (edge << 2));
 }
 
+// The four cache words are consecutive host-order members of a host box
+// (+160..+172, lone 4-byte fields: what the handle's raw access reads and
+// writes there), so a host box's are reached in place instead of through the
+// overlay per call; any other box, or a word past the four, goes through
+// guest.h as before.
+static uint32_t* HostCacheWord(uint32_t box, uint32_t i) {
+  static_assert(offsetof(schema::BoxShapeData, lower_corner_position_1) ==
+                    offsetof(schema::BoxShapeData, lower_corner_position_0) + 4 &&
+                offsetof(schema::BoxShapeData, lower_corner_position_3) ==
+                    offsetof(schema::BoxShapeData, lower_corner_position_0) + 12);
+  if (i < 4) {
+    if (schema::BoxShapeData* d = Box(box).direct()) {
+      return reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(d) +
+                                         offsetof(schema::BoxShapeData,
+                                                  lower_corner_position_0)) +
+             i;
+    }
+  }
+  return nullptr;
+}
+
 void BoxSetCacheWord(uint32_t box, uint32_t i, uint32_t value) {
   ITC_NATIVE_RUNNING("sub_820BA668 BoxShape::SetCacheWord");
+  if (uint32_t* w = HostCacheWord(box, i)) {
+    *w = value;
+    return;
+  }
   guest::StoreU32(Box(box).lower_corner_position_0_address() + (i << 2), value);
 }
 uint32_t BoxCacheWord(uint32_t box, uint32_t i) {
   ITC_NATIVE_RUNNING("sub_820BA678 BoxShape::CacheWord");
+  if (const uint32_t* w = HostCacheWord(box, i)) {
+    return *w;
+  }
   return guest::LoadU32(Box(box).lower_corner_position_0_address() + (i << 2));
 }
 void BoxCopyCache(uint32_t box, uint32_t from) {

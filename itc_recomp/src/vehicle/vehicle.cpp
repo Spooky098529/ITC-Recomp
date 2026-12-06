@@ -83,6 +83,25 @@ void MatrixFromRows(uint32_t out, uint32_t a, uint32_t b, uint32_t c,
 
 void TrackPositionCopy(uint32_t out, uint32_t from) {
   ITC_NATIVE_RUNNING("sub_820C2150 TrackPosition::Copy");
+  // Both positions found once: in one guest-order piece each (guest memory,
+  // a blob, a host object's bytes field such as a camera mode's tracker),
+  // not overlapping, the fields below are bytes 0 to 7 and 16 to 83 at the
+  // same offsets on both sides, so copying those bytes writes what the
+  // field copies write (each field's bytes as they are; 8 to 15 untouched).
+  // Anything else goes field by field as before.
+  constexpr uint32_t kSize = 84;
+  bool out_host_order = false, from_host_order = false;
+  uint8_t* const d = vl::ObjectBytes(out, kSize, &out_host_order);
+  const uint8_t* const s = d && !out_host_order ? vl::ObjectBytes(from, kSize, &from_host_order)
+                                                : nullptr;
+  if (s && !from_host_order) {
+    const uintptr_t di = reinterpret_cast<uintptr_t>(d), si = reinterpret_cast<uintptr_t>(s);
+    if (di + kSize <= si || si + kSize <= di) {
+      std::memcpy(d, s, 8);
+      std::memcpy(d + 16, s + 16, kSize - 16);
+      return;
+    }
+  }
   const schema::VehicleTrackPositionSource src(from);
   const schema::TrackPosition to(out);
   to.set_section(src.section());

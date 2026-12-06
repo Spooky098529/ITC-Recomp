@@ -340,6 +340,81 @@ uint32_t World() {
   return schema::CarPhysicsGlobals::collision_world().address;
 }
 
+// The world's objects lie embedded in its host object block (block + 16, 320
+// bytes apart, 50 of them), so an object's address is never its own handle
+// and each field read through schema::CollisionWorldObject went through the
+// block's overlay (OwnerLoad, LoadOverlay). The block's layout over each
+// object is the object's own shifted by 16 (its lone 4-byte fields host
+// order, the rest guest order), so the object's bytes there are a
+// CollisionWorldObjectData: its members are what the views read and write.
+// Found once per function and again after anything that may run game code
+// (the guest calls); only the place is kept, every field is still read and
+// written where the views did it. An object outside the block (or no host
+// block) goes through the views as before.
+class Objects {
+ public:
+  Objects() {
+    const uint32_t world = World();
+    if (world == 0) {
+      return;
+    }
+    first_ = schema::CollisionWorld(world).objects().address;
+    if (auto* b = schema::CollisionObjectBlock(first_ - 16).direct()) {
+      bytes_ = b->objects;
+    }
+  }
+  schema::CollisionWorldObjectData* At(uint32_t o) const {
+    constexpr uint32_t kStride = schema::CollisionWorldObject::kSize;
+    static_assert(sizeof(schema::CollisionWorldObjectData) == kStride);
+    const uint32_t at = o - first_;
+    if (bytes_ && at < sizeof(schema::CollisionObjectBlockData::objects) && at % kStride == 0) {
+      return reinterpret_cast<schema::CollisionWorldObjectData*>(bytes_ + at);
+    }
+    return nullptr;
+  }
+
+ private:
+  uint32_t first_ = 0;
+  uint8_t* bytes_ = nullptr;
+};
+
+// One object's fields through its bytes in the block, or its view.
+struct Obj {
+  uint32_t o;
+  schema::CollisionWorldObjectData* d;
+  Obj(const Objects& objects, uint32_t o_) : o(o_), d(objects.At(o_)) {}
+  schema::CollisionWorldObject view() const { return schema::CollisionWorldObject(o); }
+  uint32_t next() const { return d ? d->next : view().next().address; }
+  uint32_t body() const { return d ? d->body : view().body().address; }
+  uint32_t unmoved() const { return d ? d->unmoved : view().unmoved(); }
+  uint32_t moved() const { return d ? d->moved : view().moved(); }
+  uint32_t no_queries() const { return d ? d->no_queries : view().no_queries(); }
+  uint32_t collides_with() const { return d ? d->collides_with : view().collides_with(); }
+  uint32_t first_contact() const { return d ? d->first_contact : view().first_contact().address; }
+  uint32_t push_count() const { return d ? d->push_count : view().push_count(); }
+  void set_first_contact(uint32_t v) const {
+    if (d) {
+      d->first_contact = v;
+    } else {
+      view().set_first_contact(v);
+    }
+  }
+  void set_push_count(uint32_t v) const {
+    if (d) {
+      d->push_count = v;
+    } else {
+      view().set_push_count(v);
+    }
+  }
+  void set_moved(uint32_t v) const {
+    if (d) {
+      d->moved = v;
+    } else {
+      view().set_moved(v);
+    }
+  }
+};
+
 // The pair's last in an object's list (+0/+8 on the side where the pair's
 // +16 is the object, +4/+12 on the other), from the head +264; 0 for none.
 uint32_t ListTail(uint32_t object) {
@@ -1109,14 +1184,15 @@ uint32_t CollisionObjectCollide(uint32_t object, uint32_t frame,
     return r3;
   };
   uint32_t count = Query(schema::CarPhysicsGlobals::query_walls(), hits, record,
-                         schema::CollisionWorldObject(object).collides_with(), f, 0x820B857C, guest);
+                         Obj(Objects(), object).collides_with(), f, 0x820B857C, guest);
   if (count != 0) {
     guest::StoreU32(f + 80, 1);
     respond(count, 0x820B859C);
   }
   const uint32_t copy = collision::WordAt8(record);
+  // Found again: the first query and response may have run game code.
   count = Query(schema::CarPhysicsGlobals::query_ground(), hits, copy,
-                schema::CollisionWorldObject(object).collides_with(), f, 0x820B85C0, guest);
+                Obj(Objects(), object).collides_with(), f, 0x820B85C0, guest);
   if (count == 0) {
     return 0;
   }
@@ -1127,10 +1203,13 @@ uint32_t CollisionObjectCollide(uint32_t object, uint32_t frame,
 uint32_t CollisionWorldCollideAll(uint32_t frame, uint32_t r3,
                                   const CollisionGuestCall& guest) {
   ITC_NATIVE_RUNNING("sub_820B89F0 CollisionWorld::CollideAll");
+  // Found again after each collide (it may run game code).
+  Objects objects;
   for (uint32_t o = schema::CollisionWorld(World()).active().address; o != 0;
-       o = schema::CollisionWorldObject(o).next().address) {
-    if (schema::CollisionWorldObject(o).no_queries() == 0) {
+       o = Obj(objects, o).next()) {
+    if (Obj(objects, o).no_queries() == 0) {
       r3 = CollisionObjectCollide(o, frame - 128, guest);
+      objects = Objects();
     }
   }
   return r3;
@@ -1161,8 +1240,9 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
   const double zero = Lfs(kZero);  // f31
   for (uint32_t pass = 0; pass < 2; pass++) {
     uint32_t o = schema::CollisionWorld(world).active().address;
+    Objects objects;
     if (o != 0) {
-      for (; o != 0; o = schema::CollisionWorldObject(o).next().address) {
+      for (; o != 0; o = Obj(objects, o).next()) {
         vl::Vec4Copy(schema::CollisionWorldObject(o).push_out_address(), ops::kZeroVector);
         r3 = schema::CollisionWorldObject(o).push_out_address();
       }
@@ -1175,8 +1255,8 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
       return r3;
     }
     do {
-      const bool due = schema::CollisionPair(pair).a().moved() != 0 ||
-                       schema::CollisionPair(pair).b().moved() != 0 ||
+      const bool due = Obj(objects, schema::CollisionPair(pair).a().address).moved() != 0 ||
+                       Obj(objects, schema::CollisionPair(pair).b().address).moved() != 0 ||
                        !(double(schema::CollisionPair(pair).next_check()) > Lfs(schema::CarPhysicsGlobals::pair_clock_address()));
       if (!due) {
         continue;
@@ -1189,12 +1269,13 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
       Stfs(f + 92, zero);
       Stfs(f + 108, zero);
       vl::Vec4Copy(f + 80,
-                   va::ContactPosition(schema::CollisionPair(pair).a().body().address));
+                   va::ContactPosition(Obj(objects, schema::CollisionPair(pair).a().address).body()));
       vl::Vec4Copy(f + 96,
-                   va::ContactPosition(schema::CollisionPair(pair).b().body().address));
+                   va::ContactPosition(Obj(objects, schema::CollisionPair(pair).b().address).body()));
       uint32_t hit = 0;
       if (!collision::CollisionPairSolve(pair, f - 1632, &hit)) {
         hit = guest(kSolve, pair, 0, 0, 0, f, 0x820B890C);
+        objects = Objects();
       }
       r3 = hit;
       if (hit == 0) {
@@ -1203,8 +1284,9 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
       moved++;
       r3 = CollisionObjectCollide(schema::CollisionPair(pair).a().address, f - 128, guest);
       r3 = CollisionObjectCollide(schema::CollisionPair(pair).b().address, f - 128, guest);
-      RigidBodySetCenterOfMassPosition(schema::CollisionPair(pair).a().body().address, f + 80, f - 96);
-      const uint32_t body_b = schema::CollisionPair(pair).b().body().address;
+      objects = Objects();  // the collides may have run game code
+      RigidBodySetCenterOfMassPosition(Obj(objects, schema::CollisionPair(pair).a().address).body(), f + 80, f - 96);
+      const uint32_t body_b = Obj(objects, schema::CollisionPair(pair).b().address).body();
       RigidBodySetCenterOfMassPosition(body_b, f + 96, f - 96);
       r3 = schema::RigidBody(body_b).matrix_address() + 48;
     } while (pair += 32, --n != 0);
@@ -1214,7 +1296,7 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
     world = World();
     o = schema::CollisionWorld(world).active().address;
     if (o != 0) {
-      for (; o != 0; o = schema::CollisionWorldObject(o).next().address) {
+      for (; o != 0; o = Obj(objects, o).next()) {
         const uint32_t push = schema::CollisionWorldObject(o).push_out_address();  // r30
         const double sx = Lfs(schema::CollisionWorldObject(o).push_scale_address());
         const double py = Lfs(schema::CollisionWorldObject(o).push_out_address() + 4);
@@ -1225,10 +1307,10 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
         const double z = Fmuls(sz, Lfs(schema::CollisionWorldObject(o).push_out_address() + 8));
         Stfs(push, x);
         Stfs(schema::CollisionWorldObject(o).push_out_address() + 8, z);
-        const uint32_t body = schema::CollisionWorldObject(o).body().address;
+        const uint32_t body = Obj(objects, o).body();
         vl::Vec3Sum(f + 112, va::ContactPosition(body), push);
-        RigidBodySetCenterOfMassPosition(schema::CollisionWorldObject(o).body().address, f + 112, f - 96);
-        r3 = schema::CollisionWorldObject(o).body().address + 336;
+        RigidBodySetCenterOfMassPosition(Obj(objects, o).body(), f + 112, f - 96);
+        r3 = Obj(objects, o).body() + 336;
       }
       world = World();
     }
@@ -1242,17 +1324,19 @@ uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
   const uint32_t f = frame;
   schema::CollisionWorld(World()).set_contacts_used(uint32_t(0));
   schema::CollisionWorld(World()).set_updating(uint32_t(1));
+  Objects objects;
   for (uint32_t o = schema::CollisionWorld(World()).active().address; o != 0;
-       o = schema::CollisionWorldObject(o).next().address) {
-    if (schema::CollisionWorldObject(o).unmoved() == 0) {
-      const uint32_t matrix = va::RigidBodyMatrix(schema::CollisionWorldObject(o).body().address);
+       o = Obj(objects, o).next()) {
+    if (Obj(objects, o).unmoved() == 0) {
+      const uint32_t matrix = va::RigidBodyMatrix(Obj(objects, o).body());
       if (collision::CollisionShapePlace(schema::CollisionWorldObject(o).shape_record_address(), matrix, f - 608)) {
         r3 = schema::CollisionWorldObject(o).shape_record_address();
       } else {
         r3 = guest(kPlace, schema::CollisionWorldObject(o).shape_record_address(), matrix, 0, 0, f, 0x820B9324);
+        objects = Objects();
       }
     }
-    schema::CollisionWorldObject(o).set_first_contact(uint32_t(0));
+    Obj(objects, o).set_first_contact(uint32_t(0));
   }
   // fcmpu then beq: a NaN step isn't equal to 0.0.
   if (!(dt == Lfs(kZero))) {
@@ -1261,34 +1345,35 @@ uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
   r3 = CollisionWorldCollideAll(f - 96, r3, guest);
   uint32_t world = World();
   uint32_t o = schema::CollisionWorld(world).active().address;
+  objects = Objects();  // the solve and the collides may have run game code
   if (o != 0) {
     const double one = Lfs(kOne);  // f31
-    for (; o != 0; o = schema::CollisionWorldObject(o).next().address) {
-      if (schema::CollisionWorldObject(o).first_contact().address == 0 || schema::CollisionWorldObject(o).push_count() == 0) {
+    for (; o != 0; o = Obj(objects, o).next()) {
+      if (Obj(objects, o).first_contact() == 0 || Obj(objects, o).push_count() == 0) {
         continue;
       }
-      va::RigidBodyAddForce(schema::CollisionWorldObject(o).body().address, schema::CollisionWorldObject(o).push_address());
+      va::RigidBodyAddForce(Obj(objects, o).body(), schema::CollisionWorldObject(o).push_address());
       // The count through the stack (std, lfd, fcfid, frsp).
-      const uint32_t pushes = schema::CollisionWorldObject(o).push_count();
+      const uint32_t pushes = Obj(objects, o).push_count();
       guest::StoreU32(f + 80, 0);
       guest::StoreU32(f + 84, pushes);
       const double share = Fdivs(one, double(float(double(int64_t(pushes)))));
       vl::Vec4Scaled(f + 96, schema::CollisionWorldObject(o).pair_torque_address(), share);
       vl::Vec4Scaled(f + 112, f + 96, Lfs(schema::CollisionWorldObject(o).torque_scale_address()));
-      va::RigidBodyAddTorque(schema::CollisionWorldObject(o).body().address, f + 112);
-      r3 = RigidBodyApplyImpulses(schema::CollisionWorldObject(o).body().address, one, f - 144);
+      va::RigidBodyAddTorque(Obj(objects, o).body(), f + 112);
+      r3 = RigidBodyApplyImpulses(Obj(objects, o).body(), one, f - 144);
     }
     world = World();
   }
   o = schema::CollisionWorld(world).active().address;
   if (o != 0) {
-    for (; o != 0; o = schema::CollisionWorldObject(o).next().address) {
-      const uint32_t pushes = schema::CollisionWorldObject(o).push_count();
-      schema::CollisionWorldObject(o).set_moved(uint32_t(0));
+    for (; o != 0; o = Obj(objects, o).next()) {
+      const uint32_t pushes = Obj(objects, o).push_count();
+      Obj(objects, o).set_moved(uint32_t(0));
       if (pushes != 0) {
         vl::Vec4Copy(schema::CollisionWorldObject(o).push_address(), ops::kZeroVector);
         vl::Vec4Copy(schema::CollisionWorldObject(o).pair_torque_address(), ops::kZeroVector);
-        schema::CollisionWorldObject(o).set_push_count(uint32_t(0));
+        Obj(objects, o).set_push_count(uint32_t(0));
         r3 = schema::CollisionWorldObject(o).pair_torque_address();
       }
     }

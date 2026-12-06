@@ -16,6 +16,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace car_physics::ops {
 
@@ -33,9 +34,38 @@ inline double Lfs(uint32_t address) {
 inline void Stfs(uint32_t address, double value) {
   vector_library::StoreWord(address, std::bit_cast<uint32_t>(float(value)));
 }
-// An lfs then stfs of one word: its bits.
-inline void CopyWord(uint32_t from, uint32_t to) {
-  vector_library::StoreWord(to, vector_library::LoadWord(from));
+// The host bytes of the word at a blob's address (a file's records), through
+// the blob table read inline, or nullptr: memory::BlobBytes' check, which the
+// compiler keeps out of line when vector_library::LoadWord and StoreWord are
+// inlined (2026-12-06: CopyWord's two calls to it were among the main
+// thread's busiest address translations, nearly all hits).
+[[gnu::always_inline]] inline uint8_t* BlobWordAt(uint32_t address) {
+  if (memory::IsHandle(address) && memory::g_blob_spans) {
+    const memory::BlobSpan& b =
+        memory::g_blob_spans[(address - memory::kHandlesStart) / memory::kHandleGranule];
+    const uint32_t offset = address - b.start;
+    if (b.bytes && offset < b.size && b.size - offset >= 4) [[likely]] {
+      return b.bytes + offset;
+    }
+  }
+  return nullptr;
+}
+// An lfs then stfs of one word: its bits. Out of line, so the blob checks
+// inlined here don't grow its many callers; anything not a blob goes through
+// LoadWord and StoreWord as before.
+[[gnu::noinline]] inline void CopyWord(uint32_t from, uint32_t to) {
+  uint32_t v;
+  if (const uint8_t* s = BlobWordAt(from)) {
+    std::memcpy(&v, s, 4);
+    v = __builtin_bswap32(v);
+  } else {
+    v = vector_library::LoadWord(from);
+  }
+  if (uint8_t* d = BlobWordAt(to)) {
+    guest::StoreU32At(d, v);
+  } else {
+    vector_library::StoreWord(to, v);
+  }
 }
 inline double Fmuls(double a, double b) {
   return double(float(a * b));
