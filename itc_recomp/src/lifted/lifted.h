@@ -39,7 +39,10 @@ union alignas(16) Vec {
 };
 
 // A call's argument registers, for a call by address: the stack pointer,
-// r13 (the thread's block), r3 to r10, f1 to f13 and v1 to v13; and its
+// r13 (the thread's block), r3 to r10, f1 to f13 and v1 (no caller sets a
+// vector register: v1 is zero, as v2 to v13 were, and the six entries that
+// take a vector read only v1; one kept, more-native, to cut the 208 bytes
+// every call by address zeroed to 16); and its
 // return address (the link register the original's call sets: a tail call
 // passes on its caller's), which wraps acting on their caller read (0 when
 // a caller doesn't know it); and the caller's r31, which the per-object
@@ -50,7 +53,7 @@ struct Args {
   uint64_t r13 = 0;
   uint64_t r[8] = {};
   double f[13] = {};
-  Vec v[13] = {};
+  Vec v[1] = {};
   uint32_t lr = 0;
   uint32_t r31 = 0;
 };

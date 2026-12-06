@@ -1062,7 +1062,9 @@ def emit_entry(info):
         elif p.startswith("r"):
             args.append(f"a.r[{int(p[1:]) - 3}]")
         elif p.startswith("v"):
-            args.append(f"a.v[{int(p[1:]) - 1}]" if 1 <= int(p[1:]) <= 13 else "lifted::Vec{}")
+            # Args keeps v1 only (no caller sets a vector register): v2
+            # onward are zero, as they always were.
+            args.append("a.v[0]" if int(p[1:]) == 1 else "lifted::Vec{}")
         else:
             args.append(f"a.f[{int(p[1:]) - 1}]")
     if getattr(info, "needs_lr", False):
