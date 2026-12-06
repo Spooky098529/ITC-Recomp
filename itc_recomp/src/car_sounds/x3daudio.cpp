@@ -8,12 +8,14 @@
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "guest.h"
+#include "memory/owner_fields.h"
 #include "schema/car_sounds.h"
 
 #include "base/float_mode.h"
 
 #include <bit>
 #include <cmath>
+#include <optional>
 
 namespace x3daudio {
 
@@ -145,30 +147,52 @@ void VecCross(uint32_t a, uint32_t b, uint32_t out) {
 
 float EvaluateCurve(uint32_t curve, double scaler, double distance) {
   ITC_NATIVE_RUNNING("sub_82480818 X3DAudio::EvaluateCurve");
-  const uint32_t count = Curve(curve).count();
+  // The curve's header and points each translated once (owner_fields::
+  // Fields): a car sound's volume curve is embedded in the host
+  // CarSoundArray's element, where each lfs went out of line (the points'
+  // bytes, in no field, in the guest's order either way), and the default
+  // curve is in the stack frame. Nothing here writes or runs game code, so
+  // the header's words are read once. A point outside [points, points +
+  // count * 8) is read as before.
+  const owner_fields::Fields header(curve, 8);
+  const uint32_t count = header.U32(Curve(curve).count_address());
+  const uint32_t points = header.U32(Curve(curve).points_address());
+  const uint64_t point_bytes = uint64_t(count) * 8;
+  std::optional<owner_fields::Fields> pf;
+  if (point_bytes != 0 && point_bytes <= 0x10000) {
+    pf.emplace(points, uint32_t(point_bytes));
+  }
+  const auto point = [&](uint32_t address) -> float {
+    const uint32_t offset = address - points;
+    if (pf && offset < point_bytes && point_bytes - offset >= 4) {
+      return pf->F32(address);
+    }
+    return guest::LoadFloat(address);
+  };
+  const auto lfs = [&](uint32_t address) { return double(point(address)); };
   const double at = Single(distance / scaler);
   uint32_t i = 1;
   bool searched = false;  // the point found (or none past `at`)
   // Four points at a time while at least four are left (a signed check on
   // count - 1, then an unsigned one on count - 3, as the original's).
   if (int32_t(count - 1) >= 4) {
-    uint32_t p = Curve(curve).points() + 24;
+    uint32_t p = points + 24;
     for (;;) {
-      if (Lfs(p - 16) > at) {
+      if (lfs(p - 16) > at) {
         searched = true;
         break;
       }
-      if (Lfs(p - 8) > at) {
+      if (lfs(p - 8) > at) {
         i += 1;
         searched = true;
         break;
       }
-      if (Lfs(p + 0) > at) {
+      if (lfs(p + 0) > at) {
         i += 2;
         searched = true;
         break;
       }
-      if (Lfs(p + 8) > at) {
+      if (lfs(p + 8) > at) {
         i += 3;
         searched = true;
         break;
@@ -181,9 +205,9 @@ float EvaluateCurve(uint32_t curve, double scaler, double distance) {
     }
   }
   if (!searched && i < count) {
-    uint32_t p = Curve(curve).points() + (i << 3);
+    uint32_t p = points + (i << 3);
     for (;;) {
-      if (Lfs(p) > at) {
+      if (lfs(p) > at) {
         break;
       }
       i += 1;
@@ -194,19 +218,19 @@ float EvaluateCurve(uint32_t curve, double scaler, double distance) {
     }
   }
   if (i < count) {
-    const uint32_t p = Curve(curve).points() + (i << 3);
-    double f13 = Lfs(p - 8);
-    double f12 = Lfs(p + 0);
+    const uint32_t p = points + (i << 3);
+    double f13 = lfs(p - 8);
+    double f12 = lfs(p + 0);
     const double f0 = Single(at - f13);
-    const double f10 = Lfs(p - 4);
+    const double f10 = lfs(p - 4);
     f13 = Single(f12 - f13);
-    const double f11 = Lfs(p + 4);
+    const double f11 = lfs(p + 4);
     f12 = Single(f11 - f10);
     f13 = Single(f12 / f13);
     return float(base::Fma(f13, f0, f10));
   }
-  const uint32_t p = Curve(curve).points() + (count << 3);
-  return guest::LoadFloat(p - 4);
+  const uint32_t p = points + (count << 3);
+  return point(p - 4);
 }
 
 uint32_t Curves(uint32_t emitter, uint32_t flags, uint32_t dsp, uint32_t frame) {

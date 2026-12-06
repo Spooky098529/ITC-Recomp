@@ -12,6 +12,7 @@
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
 #include "guest.h"
+#include "memory/owner_fields.h"
 #include "helpers/clock.h"
 #include "schema/car_sounds.h"
 #include "schema/xaudio_engine.h"
@@ -1390,6 +1391,29 @@ bool MembersOverKept(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
   return k.over;
 }
 
+// `width` bytes at `o` in `element` as memory::LoadOverlay reads them, classed
+// inline the way owner_fields::Fields::Load does (a lone field of that width
+// in the host's order, bytes no field covers in the guest's order, anything
+// else through LoadOverlay itself): the overlay's call and table lookup went
+// out of line twice per MatrixSetLevels.
+uint64_t LoadClassed(const uint8_t* element, const memory::Layout& layout, uint32_t o,
+                     uint32_t width) {
+  const owner_fields::Classes& c = owner_fields::ClassesFor(layout);
+  if (c.At(o) == width) {
+    uint64_t v = 0;
+    std::memcpy(&v, element + o, width);  // the host's order
+    return v;
+  }
+  bool guest_bytes = true;
+  for (uint32_t i = 0; i < width; i++) {
+    guest_bytes = guest_bytes && c.At(o + i) == 0;
+  }
+  if (guest_bytes) {
+    return owner_fields::LoadBig(element + o, width);
+  }
+  return memory::LoadOverlay(element, layout, o, width);
+}
+
 CarSoundLevels CarSoundLevelsAt(uint32_t levels) {
   memory::HandleInfo info;
   if (!memory::IsHandle(levels) || !memory::DescribeHandle(levels, &info) || !info.layout) {
@@ -1414,8 +1438,8 @@ CarSoundLevels CarSoundLevelsAt(uint32_t levels) {
   const memory::Layout& layout = *info.layout;
   const uint32_t sound = inside - field;  // the sound's offset in the element
   const uint32_t owner = levels - field;
-  const uint32_t count = uint32_t(memory::LoadOverlay(element, layout, inside, 1));
-  const uint32_t table = uint32_t(memory::LoadOverlay(element, layout, inside + 4, 4));
+  const uint32_t count = uint32_t(LoadClassed(element, layout, inside, 1));
+  const uint32_t table = uint32_t(LoadClassed(element, layout, inside + 4, 4));
   if (count > 6) {
     return {};
   }

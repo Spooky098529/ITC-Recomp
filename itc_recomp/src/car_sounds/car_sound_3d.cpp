@@ -279,13 +279,25 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
       StoreU8In(g, cs.output_map_address() + 8 * i, uint8_t(i));
     }
   } else {
+    // The matrix (operator new[]'s, in the heap) translated once while its
+    // pointer stays the same: its six coefficients read in place in the
+    // guest's order, the bytes guest::LoadU32 reads, without Fields' out-of-
+    // line fallback per coefficient. Anything else the views' own way.
+    uint32_t plain_matrix = 0;
+    const uint8_t* mp = nullptr;
     for (uint32_t i = 0; i < 6; i++) {
       StoreU8In(g, cs.output_map_address() + 8 * i, uint8_t(i));
       const uint32_t matrix = g.U32(dsp.matrix_address());
+      if (matrix != plain_matrix || !mp) {
+        plain_matrix = matrix;
+        mp = memory::IsHandle(matrix) ? nullptr : guest::PlainRange(matrix, 24);
+      }
       // lfs: the coefficient as guest::LoadFloat reads it (the matrix
       // outside the sound: the views' own way).
-      StfsIn(g, cs.output_map_address() + 8 * i + 4,
-             Fmuls(double(g.F32(matrix + 4 * i)), volume));
+      const float coefficient =
+          mp ? std::bit_cast<float>(uint32_t(owner_fields::LoadBig(mp + 4 * i, 4)))
+             : g.F32(matrix + 4 * i);
+      StfsIn(g, cs.output_map_address() + 8 * i + 4, Fmuls(double(coefficient), volume));
     }
   }
   g.SetU32(cs.output_map_pointer_address(), cs.output_map_address());

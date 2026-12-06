@@ -13,12 +13,13 @@
 // adapter for any recompiled caller.
 //
 // The manager is in host memory (E5 step 4), its pads and processors
-// embedded objects reached through interior handles. Each pad and processor
-// is translated once (owner_fields::Fields, action_mappers/action_mappers.h)
-// and its fields read and written through that, the same bytes as the views'
-// loads and stores by offset, which went out of line per field (the owner's
-// layout found again each time). See "Input::Update" in
-// docs/pause-menu-fix.md for the layout.
+// embedded objects reached through interior handles. The whole manager is
+// translated once an update (owner_fields::Fields, memory/owner_fields.h)
+// and every pad's, processor's, device's and listener list's fields read and
+// written through that, the same bytes as the views' loads and stores by
+// offset, which went out of line per field (the owner's layout found again
+// each time); a Fields per pad and processor still cost ~25 lookups a tick.
+// See "Input::Update" in docs/pause-menu-fix.md for the layout.
 
 #include "input_update.h"
 #include "action_mappers/action_mappers.h"
@@ -43,6 +44,30 @@ namespace input_hooks {
 namespace {
 
 using owner_fields::Fields;
+
+// The manager's bytes translated once (or, for sub_82592188's adapter, the
+// processor's), translated again after anything that may run game code (a
+// device's or listener's slot called). An object outside the range gets a
+// Fields of its own, as each object had before.
+struct Scope {
+  uint32_t start;
+  uint32_t size;
+  Fields f;
+  Scope(uint32_t start_, uint32_t size_) : start(start_), size(size_), f(start_, size_) {}
+  void Rebuild() { f = Fields(start, size); }
+  bool Holds(uint32_t address, uint32_t bytes) const {
+    return address - start < size && bytes <= size - (address - start);
+  }
+  Fields For(uint32_t address, uint32_t bytes) const {
+    return Holds(address, bytes) ? f : Fields(address, bytes);
+  }
+  // An object's vtable word: through the range's Fields inside it (the same
+  // bytes guest::VtableWord reads: the guest's order in a plain block or a
+  // blob, the owner's layout's in a host owner), else VtableWord itself.
+  uint32_t Vtable(uint32_t object) const {
+    return Holds(object, 4) ? f.U32(object) : guest::VtableWord(object);
+  }
+};
 
 // The devices' vtable slot 1 (their values' address) for the two kinds bound
 // in every race (see "Step 0 results" in docs/pause-menu-fix.md), done here;
@@ -86,8 +111,8 @@ void StoreGamepad(const Fields& f, uint32_t at, const input::XInputGamepad& game
 
 // The first `count` of a device's 40 values at `values` (guest memory, or
 // a host pad's: ActionPadValues is dual), into `out`.
-void LoadValues(uint32_t values, float* out, int count) {
-  const Fields f(values, schema::ActionPadValues::kSize);
+void LoadValues(const Scope& s, uint32_t values, float* out, int count) {
+  const Fields f = s.For(values, schema::ActionPadValues::kSize);
   for (int i = 0; i < count; i++) {
     out[i] = f.F32(values + 4 * i);
   }
@@ -95,9 +120,9 @@ void LoadValues(uint32_t values, float* out, int count) {
 
 // A physical pad (212 bytes): the fields PhysicalPad_Read touches, in and out
 // (the read is plain C++ over the struct: no game code runs in it).
-void ReadPhysicalPad(uint32_t address, uint32_t user) {
+void ReadPhysicalPad(const Scope& s, uint32_t address, uint32_t user) {
   const schema::PhysicalPad g(address);
-  const Fields f(address, schema::PhysicalPad::kSize);
+  const Fields f = s.For(address, schema::PhysicalPad::kSize);
   input::PhysicalPad pad;
   pad.flags = f.U32(g.unknown_4_address());
   LoadMotor(f, g.record_a().address, pad.motors[0]);
@@ -123,10 +148,11 @@ void ReadPhysicalPad(uint32_t address, uint32_t user) {
 }
 
 // A device's values' address: its vtable slot 1 (r3 = device). `called`,
-// when given, is set when the slot was called (game code ran).
-uint32_t DeviceValues(lifted::Regs& ctx, uint32_t device, bool* called = nullptr) {
+// when given, is set when the slot was called (game code ran); the scope is
+// translated again then.
+uint32_t DeviceValues(lifted::Regs& ctx, Scope& s, uint32_t device, bool* called = nullptr) {
   // Its vtable: its first word (a logical or a physical pad's).
-  uint32_t function = schema::InputDeviceVtable(guest::VtableWord(device)).values();
+  uint32_t function = schema::InputDeviceVtable(s.Vtable(device)).values();
   if (function == kPhysicalPadValues) {
     return schema::PhysicalPad(device).values().address;
   }
@@ -139,17 +165,18 @@ uint32_t DeviceValues(lifted::Regs& ctx, uint32_t device, bool* called = nullptr
     *called = true;
   }
   lifted::CallFromContext(ctx, function);
+  s.Rebuild();
   return ctx.r3.u32;
 }
 
 // A logical pad (196 bytes): four bindings {u8 enabled at +4 + 8k, device at
 // +8 + 8k}, values at +36.
-void BuildLogicalPad(lifted::Regs& ctx, uint32_t pad) {
+void BuildLogicalPad(lifted::Regs& ctx, Scope& s, uint32_t pad) {
   const schema::LogicalPad logical(pad);
   // Translated again after a device's slot runs game code (never in play:
   // both kinds of device bound in a race are done here).
   std::optional<Fields> f;
-  f.emplace(pad, schema::LogicalPad::kSize);
+  f.emplace(s.For(pad, schema::LogicalPad::kSize));
   float values[input::kPadValues] = {};
   for (uint32_t k = 0; k < 4; k++) {
     const schema::InputPadBinding binding = logical.binding(k);
@@ -159,11 +186,11 @@ void BuildLogicalPad(lifted::Regs& ctx, uint32_t pad) {
     }
     float device_values[input::kPadValues];
     bool called = false;
-    const uint32_t device_values_address = DeviceValues(ctx, device, &called);
+    const uint32_t device_values_address = DeviceValues(ctx, s, device, &called);
     if (called) {
-      f.emplace(pad, schema::LogicalPad::kSize);
+      f.emplace(s.For(pad, schema::LogicalPad::kSize));
     }
-    LoadValues(device_values_address, device_values, input::kPadValues);
+    LoadValues(s, device_values_address, device_values, input::kPadValues);
     input::LogicalPad_Add(values, device_values);
   }
   input::LogicalPad_Clamp(values);
@@ -225,16 +252,17 @@ void StoreProcessor(const Fields& f, uint32_t object, const input::InputProcesso
 // pad's values' address, which the original leaves in r3. The original
 // stores the directions with stvx, which drops the address's low 4 bits;
 // objects are 16-byte aligned, and any that isn't is left to the original.
-bool UpdateProcessor(lifted::Regs& ctx, uint32_t object, uint32_t pad,
+bool UpdateProcessor(lifted::Regs& ctx, Scope& s, uint32_t object, uint32_t pad,
                      uint32_t* values_address) {
   if (object & 0xF) {
     return false;
   }
-  *values_address = DeviceValues(ctx, pad);
+  *values_address = DeviceValues(ctx, s, pad);
   float values[input::kPadValues];
-  LoadValues(*values_address, values, input::kPadValues);
-  // After the device's slot (which may run game code).
-  const Fields f(object, schema::InputProcessor::kSize);
+  LoadValues(s, *values_address, values, input::kPadValues);
+  // After the device's slot (which may run game code: the scope is
+  // translated again then).
+  const Fields f = s.For(object, schema::InputProcessor::kSize);
   input::InputProcessor processor;
   LoadProcessor(f, object, processor);
   input::InputProcessor_Update(processor, values);
@@ -243,18 +271,19 @@ bool UpdateProcessor(lifted::Regs& ctx, uint32_t object, uint32_t pad,
 }
 
 // Calls `object`'s vtable slot 1 with r4 = its logical pad.
-void UpdateWithPad(lifted::Regs& ctx, uint32_t object, uint32_t pad,
+void UpdateWithPad(lifted::Regs& ctx, Scope& s, uint32_t object, uint32_t pad,
                    uint32_t return_address) {
   // Its vtable word (a listener may be any object: read from either shape).
-  uint32_t function = schema::InputProcessorVtable(guest::VtableWord(object)).update();
+  uint32_t function = schema::InputProcessorVtable(s.Vtable(object)).update();
   uint32_t values_address;
-  if (function == kProcessorUpdate && UpdateProcessor(ctx, object, pad, &values_address)) {
+  if (function == kProcessorUpdate && UpdateProcessor(ctx, s, object, pad, &values_address)) {
     return;
   }
   ctx.r3.u64 = object;
   ctx.r4.u64 = pad;
   ctx.lr = return_address;
   lifted::CallFromContext(ctx, function);
+  s.Rebuild();
 }
 
 }  // namespace
@@ -267,31 +296,33 @@ ITC_REGS_STEP(InputUpdate_Run) {
   guest::StackFrame frame(ctx, 144);
 
   const schema::InputManager m(manager);
+  Scope s(manager, schema::InputManager::kSize);
   for (uint32_t i = 0; i < 4; i++) {
-    ReadPhysicalPad(m.physical_pad(i).address, i);
+    ReadPhysicalPad(s, m.physical_pad(i).address, i);
   }
   for (uint32_t j = 0; j < 5; j++) {
-    BuildLogicalPad(ctx, m.logical_pad(j).address);
+    BuildLogicalPad(ctx, s, m.logical_pad(j).address);
   }
   for (uint32_t j = 0; j < 5; j++) {
-    UpdateWithPad(ctx, m.processor(j).address, m.logical_pad(j).address,
+    UpdateWithPad(ctx, s, m.processor(j).address, m.logical_pad(j).address,
                   kReturnFromProcessor);
   }
   for (uint32_t j = 0; j < 5; j++) {
     // A PtrList (app-states.toml's); only the head's previous node's object
     // is updated (the last listener, the only one in play).
     const schema::PtrList list = m.listener_list(j);
-    if (!list.size()) {
+    const Fields lf = s.For(list.address, schema::PtrList::kSize);
+    if (!lf.U32(list.size_address())) {
       continue;
     }
-    const auto head = list.head<schema::PtrListNode>();
+    const schema::PtrListNode head(lf.U32(list.head_address()));
     const schema::PtrListNode node = head.previous();
     if (node.address == head.address) {
       // An empty list with a count; the game traps here (twi 31).
       ITC_LOG_ERROR("Input::Update: listener slot {} has a count but no node", j);
       continue;
     }
-    UpdateWithPad(ctx, node.value(), m.logical_pad(j).address, kReturnFromListener);
+    UpdateWithPad(ctx, s, node.value(), m.logical_pad(j).address, kReturnFromListener);
   }
   ctx.lr = saved_lr;
 }
@@ -301,7 +332,8 @@ ITC_REGS_STEP(InputUpdate_Run) {
 ITC_NATIVE_ENTRY_ALWAYS(82592188) {
   
   uint32_t values_address;
-  if (input_hooks::UpdateProcessor(ctx, ctx.r3.u32, ctx.r4.u32, &values_address)) {
+  input_hooks::Scope s(ctx.r3.u32, schema::InputProcessor::kSize);
+  if (input_hooks::UpdateProcessor(ctx, s, ctx.r3.u32, ctx.r4.u32, &values_address)) {
     ctx.r3.u64 = values_address;
   } else {
     lifted::original::c82592188(ctx);

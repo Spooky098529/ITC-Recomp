@@ -15,6 +15,7 @@
 #include "c_runtime/math.h"
 #include "guest.h"
 #include "memory/host_copy.h"
+#include "memory/owner_fields.h"
 #include "hooks/vehicle.h"
 #include "schema/camera_modes.h"
 #include "schema/car_physics.h"
@@ -31,6 +32,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 
 namespace car_sounds {
 
@@ -1239,7 +1241,29 @@ uint64_t CarSoundUpdate(uint64_t sound64, const Update3DSaves& s,
   Store64(sp - 16, s.r31);
   Store(sp - 8, s.lr);
   Store(frame, sp);
-  const uint32_t vehicle = cs.vehicle<schema::View>().address;
+  // The sound's words read through one translation (owner_fields::Fields)
+  // per stretch between calls, made again after each call that may run game
+  // code (Update3D, the submix's reverb, each part's update): in a race the
+  // sounds are the CarSoundArray's elements, where the views' direct() fails
+  // and each read went out of line (memory::OwnerLoad), ~7 times a sound for
+  // the vehicle alone. A sound on its own handle keeps the views (their
+  // direct() reads it in place), as before.
+  const bool own = cs.direct() != nullptr;
+  std::optional<owner_fields::Fields> sf;
+  const auto words = [&]() -> const owner_fields::Fields& {
+    if (!sf) {
+      sf.emplace(sound, schema::CarSound::kSize);
+    }
+    return *sf;
+  };
+  const auto ran_game_code = [&] { sf.reset(); };
+  const auto vehicle_now = [&] {
+    return own ? cs.vehicle<schema::View>().address : words().U32(cs.vehicle_address());
+  };
+  const auto doppler_now = [&] {
+    return own ? dsp.doppler_factor() : words().F32(dsp.doppler_factor_address());
+  };
+  const uint32_t vehicle = vehicle_now();
   if (vehicle == 0) {
     return sound64;
   }
@@ -1252,73 +1276,84 @@ uint64_t CarSoundUpdate(uint64_t sound64, const Update3DSaves& s,
   saves.r31 = sound64;
   SetRegs(call, Args({sound64, players, vehicle}));
   uint64_t r3 = Update3D(sound64, players, vehicle, frame, saves, tan);
+  ran_game_code();
 
   // The Doppler factor (+204) clamped (each bound's word stored as is).
   const double max = LoadF(kDopplerMax);
-  if (double(dsp.doppler_factor()) > max) {
+  if (double(doppler_now()) > max) {
     dsp.set_doppler_factor(float(max));
   }
   const double min = LoadF(kDopplerMin);
-  if (double(dsp.doppler_factor()) < min) {
+  if (double(doppler_now()) < min) {
     dsp.set_doppler_factor(float(min));
   }
 
   // For the players' cars, the submix's effect switched with the vehicle's
   // half-word +5314 bit 1 (+0 the state: 1 inside, 0 outside).
   if (players != 0) {
-    const uint32_t state = cs.tunnel_reverb();
-    const bool inside = (schema::TrackPosition(cs.vehicle().own_track_position_address()).flags() & 2) != 0;
+    const uint32_t state = own ? cs.tunnel_reverb() : words().U32(cs.tunnel_reverb_address());
+    const bool inside = (schema::TrackPosition(schema::Vehicle(vehicle_now()).own_track_position_address()).flags() & 2) != 0;
     if (state == 0) {
       if (inside) {
         r3 = SetReverb(G::reverb_tunnel_address(), 80, frame, call);
+        ran_game_code();
         cs.set_tunnel_reverb(1);
       }
     } else if (state == 1 && !inside) {
       r3 = SetReverb(G::reverb_off_address(), 88, frame, call);
+      ran_game_code();
       cs.set_tunnel_reverb(0);
     }
   }
-  if (cs.live() == 0) {
+  if ((own ? cs.live() : words().U32(cs.live_address())) == 0) {
     return r3;
   }
 
   // The parts, each with r4 the vehicle (+400) and r5 the DSP output (+352,
-  // 8 bytes), read again for each.
-  const auto car = [&] { return cs.vehicle<schema::View>().address; };
-  const auto output = [&] { return cs.output(); };
+  // 8 bytes), read again for each (and the translation made again after
+  // each, which may run game code).
+  const auto car = [&] { return vehicle_now(); };
+  const auto output = [&] {
+    return own ? cs.output() : words().Load(cs.output_address(), 8);
+  };
   const auto below = [&](uint32_t bytes) { return xa::FrameBelow(frame, bytes); };
   {
-    const double f2 = double(cs.engine_gain());
-    const double f1 = double(dsp.doppler_factor());
+    const double f2 = own ? double(cs.engine_gain()) : double(words().F32(cs.engine_gain_address()));
+    const double f1 = double(doppler_now());
     const uint32_t v = car();
     const uint64_t out = output();
     SetRegs(call, ArgsF1({sound64 + (cs.engine_address() - sound), v, out}, f1));
     r3 = EngineSoundUpdate(cs.engine_address(), v, out, f1, f2, voices, below(160), call);
+    ran_game_code();
   }
   {
     const uint64_t out = output();
     const uint32_t v = car();
     SetRegs(call, Args({sound64 + (cs.tires_address() - sound), v, out}));
     r3 = TireSoundUpdate(cs.tires_address(), v, out, voices, below(160), call);
+    ran_game_code();
   }
   {
     const uint64_t out = output();
     const uint32_t v = car();
     SetRegs(call, Args({sound64 + (cs.hits_address() - sound), v, out}));
     r3 = HitSoundsUpdate(cs.hits_address(), v, out, voices, below(112), call);
+    ran_game_code();
   }
   {
-    const uint32_t passed = cs.passed_close();
+    const uint32_t passed = own ? cs.passed_close() : words().U32(cs.passed_close_address());
     const uint64_t out = output();
     const uint32_t v = car();
     SetRegs(call, Args({sound64 + (cs.pass_by_address() - sound), v, out, passed}));
     r3 = PassBySoundUpdate(cs.pass_by_address(), v, out, passed, voices, below(112), call);
+    ran_game_code();
   }
   {
     const uint64_t out = output();
     const uint32_t v = car();
     SetRegs(call, Args({sound64 + (cs.turbo_address() - sound), v, out}));
     r3 = TurboSoundUpdate(cs.turbo_address(), v, out, voices, below(144), call);
+    ran_game_code();
   }
   if (players == 0) {
     return r3;
@@ -1338,8 +1373,9 @@ uint64_t CarSoundUpdate(uint64_t sound64, const Update3DSaves& s,
     const uint32_t v = car();
     SetRegs(call, Args({sound64 + (p.at - sound), v, out}));
     r3 = p.fn(p.at, v, out, voices, below(p.frame_bytes), call);
+    ran_game_code();
   }
-  const double f1 = double(dsp.doppler_factor());
+  const double f1 = double(doppler_now());
   const uint64_t out = output();
   const uint32_t v = car();
   SetRegs(call, ArgsF1({sound64 + (cs.horn_address() - sound), v, out}, f1));

@@ -431,9 +431,28 @@ uint32_t SetOutputMatrices(uint32_t voice, uint32_t matrices,
   std::optional<Fields> list_fields;
   std::optional<Fields> entry_fields;  // over the entries array at `entries_at`
   uint32_t entries_at = 0;
+  // A car sound's entries (its +336, two of them) lie just below its list
+  // (+352) in the same host element: then one translation from 16 bytes
+  // below the list serves both, the second lookup saved. Taken only where
+  // that span lies inside the list's own element (as Fields' lookup needs);
+  // anything else is translated alone as before. The same bytes either way.
+  constexpr uint32_t kBelow = 16;
+  bool wide = false;
   const auto list_view = [&]() -> const Fields& {
     if (!list_fields) {
-      list_fields.emplace(matrices, schema::XAudioOutputMatrices::kSize);
+      memory::HandleInfo info;
+      wide = false;
+      if (memory::DescribeHandle(matrices, &info) && info.layout && info.element) {
+        const uint32_t inside =
+            info.offset < info.element ? info.offset : info.offset % info.element;
+        wide = inside >= kBelow &&
+               uint64_t(inside) + schema::XAudioOutputMatrices::kSize <= info.element;
+      }
+      if (wide) {
+        list_fields.emplace(matrices - kBelow, kBelow + schema::XAudioOutputMatrices::kSize);
+      } else {
+        list_fields.emplace(matrices, schema::XAudioOutputMatrices::kSize);
+      }
     }
     return *list_fields;
   };
@@ -447,7 +466,12 @@ uint32_t SetOutputMatrices(uint32_t voice, uint32_t matrices,
     if (!entry_fields || entries != entries_at) {
       // The array as far as the count read first gives it; an entry past
       // that is read the views' own way (the same bytes).
-      entry_fields.emplace(entries, schema::XAudioOutputMatrixEntry::kSize * first_count);
+      if (wide && entries == matrices - kBelow &&
+          schema::XAudioOutputMatrixEntry::kSize * first_count <= kBelow) {
+        entry_fields = list_fields;  // [entries, entries + kBelow) is in it
+      } else {
+        entry_fields.emplace(entries, schema::XAudioOutputMatrixEntry::kSize * first_count);
+      }
       entries_at = entries;
     }
     const schema::XAudioOutputMatrixEntry entry(entries + 8 * i);

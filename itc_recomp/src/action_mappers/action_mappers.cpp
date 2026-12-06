@@ -284,6 +284,20 @@ uint32_t ClientListFind(uint32_t type, uint32_t n) {
   // Each node (a mapper in play, in host memory) read through one
   // translation: its guest-shaped view's loads each went the raw way.
   for (ClientNode node = list.first(); node;) {
+    // A mapper (its own handle) read in place: its client_type and
+    // next_client are lone fields, the host's order, as the Fields below
+    // reads them, without its out-of-line lookup per node (UpdateAll's
+    // Find(2, i) for each i walks the list again each time).
+    if (const schema::ActionMapperData* d = Mapper(node.address).direct()) {
+      if (int32_t(type) == int32_t(d->client_type)) {
+        if (n == 0) {
+          return node.address;
+        }
+        n--;
+      }
+      node = ClientNode(d->next_client);
+      continue;
+    }
     const Fields f(node.address, ClientNode::kSize);
     if (int32_t(type) == int32_t(f.U32(node.type_address()))) {
       if (n == 0) {
@@ -618,42 +632,44 @@ uint32_t UpdateAll(uint32_t list, uint32_t stack_word, double* f1) {
 
 namespace {
 
-// Bit `IndexOf(id)` of the word at `word`, 0 for an id out of range.
-uint32_t WordBit(uint32_t id, uint32_t word) {
+// Bit `IndexOf(id)` of the word `read` gives, 0 for an id out of range.
+// The word through the mapper's view: in place on its own handle
+// (direct(), a lone field in the host's order, as a Fields over it read
+// it), without the out-of-line lookup a Fields made per call.
+template <typename Read>
+uint32_t WordBit(uint32_t id, Read read) {
   const uint32_t index = IndexOf(id);
   if (index == 30) {
     return 0;
   }
-  // One translation of the word (a view's load went out of line twice:
-  // the word's own type checked, then the owner's layout).
-  return Bit(Fields(word, 4).U32(word), index);
+  return Bit(read(), index);
 }
 
 }  // namespace
 
 uint32_t Held(uint32_t mapper, uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8210BE70 ActionMapper::Held");
-  return WordBit(id, Mapper(mapper).held_address());
+  return WordBit(id, [mapper] { return Mapper(mapper).held(); });
 }
 
 uint32_t Pressed(uint32_t mapper, uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8210BF40 ActionMapper::Pressed");
-  return WordBit(id, Mapper(mapper).pressed_address());
+  return WordBit(id, [mapper] { return Mapper(mapper).pressed(); });
 }
 
 uint32_t Fired(uint32_t mapper, uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8210C010 ActionMapper::Fired");
-  return WordBit(id, Mapper(mapper).fired_address());
+  return WordBit(id, [mapper] { return Mapper(mapper).fired(); });
 }
 
 uint32_t HeldBefore(uint32_t mapper, uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8210BED8 ActionMapper::HeldBefore");
-  return WordBit(id, Mapper(mapper).held_before_address());
+  return WordBit(id, [mapper] { return Mapper(mapper).held_before(); });
 }
 
 uint32_t Released(uint32_t mapper, uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8210BFA8 ActionMapper::Released");
-  return WordBit(id, Mapper(mapper).released_address());
+  return WordBit(id, [mapper] { return Mapper(mapper).released(); });
 }
 
 uint32_t AnalogValue(uint32_t mapper, uint32_t id, double* f1) {
