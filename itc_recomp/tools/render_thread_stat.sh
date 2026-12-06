@@ -10,13 +10,14 @@
 #   itc_recomp/tools/render_thread_stat.sh <executable in the build folder> <name>
 #
 # Run from the repo root; the counts go to itc_recomp/out/profiles/<name>.stat.
+# ITC_ARGS adds flags (to compare one build with an option on and off).
 set -u
 EXE=${1:?usage: render_thread_stat.sh <executable> <name>}; NAME=${2:?name}
 B=itc_recomp/out/build/linux-amd64-release; G="$PWD/itc/Import Tuner Challenge (USA)"
 mkdir -p itc_recomp/out/profiles; O=itc_recomp/out/profiles/$NAME
 XDG_DATA_DIRS=/usr/local/share:/usr/share timeout 32 "$B/$EXE" --native_audio=true \
   --game_data_root="$G" --max_fps=60 --log_fps=true --log_level=info --interpolate_draw_state=true \
-  --skip_intro --attract_after_s=1 --fullscreen=false --log_render_phases=true >/dev/null 2>&1 &
+  --skip_intro --attract_after_s=1 --fullscreen=false --log_render_phases=true ${ITC_ARGS:-} >/dev/null 2>&1 &
 sleep 14
 P=$(pgrep -n -x "$EXE")
 # The render thread, by the name we give it (debug::NameCurrentThread).
