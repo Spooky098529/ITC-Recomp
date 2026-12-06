@@ -113,6 +113,9 @@ class KeepingBackend final : public gpu::Backend {
     inner_->SetStreamRegion(buffer, start, slot_bytes, slots);
   }
   bool CanFilter(gpu::Format format) const override { return inner_->CanFilter(format); }
+  uint32_t MaxSamples(gpu::Format format, uint32_t wanted) const override {
+    return inner_->MaxSamples(format, wanted);
+  }
   gpu::Sampler* CreateSampler(const gpu::SamplerDesc& desc) override {
     return inner_->CreateSampler(desc);
   }

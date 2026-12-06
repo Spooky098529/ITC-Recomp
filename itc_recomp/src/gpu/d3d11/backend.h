@@ -141,6 +141,7 @@ class Backend final : public gpu::Backend {
   void WaitIdle() override;
   uint32_t ConstantsAlignment() const override { return 256; }
   bool CanFilter(Format format) const override;
+  uint32_t MaxSamples(Format format, uint32_t wanted) const override;
   Sampler* CreateSampler(const SamplerDesc& desc) override;
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
   void DestroyImage(Image* image) override;

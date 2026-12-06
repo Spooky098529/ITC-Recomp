@@ -55,6 +55,9 @@ class SubmitThread final : public gpu::Backend {
     inner_->SetStreamRegion(buffer, start, slot_bytes, slots);
   }
   bool CanFilter(Format format) const override { return inner_->CanFilter(format); }
+  uint32_t MaxSamples(Format format, uint32_t wanted) const override {
+    return inner_->MaxSamples(format, wanted);
+  }
   Sampler* CreateSampler(const SamplerDesc& desc) override { return inner_->CreateSampler(desc); }
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
   void DestroyImage(Image* image) override;

@@ -875,6 +875,18 @@ bool Backend::CanFilter(Format format) const {
          (support & D3D11_FORMAT_SUPPORT_SHADER_SAMPLE);
 }
 
+uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
+  const DXGI_FORMAT dxgi = IsDepth(format) ? kDepthView : TexelFormat(format);
+  uint32_t samples = wanted;
+  for (; samples > 1; samples >>= 1) {
+    UINT levels = 0;
+    if (SUCCEEDED(device_->CheckMultisampleQualityLevels(dxgi, samples, &levels)) && levels > 0) {
+      break;
+    }
+  }
+  return samples ? samples : 1;
+}
+
 Sampler* Backend::CreateSampler(const SamplerDesc& desc) {
   D3D11_SAMPLER_DESC info{};
   const bool anisotropic = desc.max_anisotropy >= 1.0f;

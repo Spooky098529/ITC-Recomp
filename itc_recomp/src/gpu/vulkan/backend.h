@@ -92,6 +92,7 @@ class Backend final : public gpu::Backend {
     return uint32_t(context_.min_uniform_buffer_offset_alignment);
   }
   bool CanFilter(Format format) const override;
+  uint32_t MaxSamples(Format format, uint32_t wanted) const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }

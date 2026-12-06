@@ -54,6 +54,10 @@ ITC_FLAG_BOOL(log_tick_repeats, false, "ITC",
               "Log every 5 s how far a race's render-only frames repeat their tick's first "
               "frame, draw by draw (docs/tick-replay.md: the shaders, pipeline, targets and "
               "draw; the render states; the textures and streams; each constant block)");
+ITC_FLAG_STRING(msaa, "game", "ITC",
+                "Multisampling for the targets the game draws with MSAA: game (its own: 2x "
+                "for the 3D view, 4x for the mirror, reflections, minimap and menus), off, 2x, "
+                "4x or 8x (as far as the GPU goes); targets without MSAA stay as they are");
 ITC_FLAG_STRING(xbox_gamma, "off", "ITC",
                 "Show the frame through the display gamma table the game sets for a kind "
                 "of display, as the Xbox 360's video output does (native renderer): off "
@@ -315,6 +319,18 @@ bool IsUnorm(gpu::Format format) {
 
 uint32_t SampleCount(uint32_t msaa) {
   return msaa == 2 ? 4 : msaa == 1 ? 2 : 1;
+}
+
+// --msaa's samples for a surface the game draws with MSAA (`msaa` its
+// RB_SURFACE_INFO value, not 0): the game's own, or the player's choice;
+// 0 for a value the flag doesn't know (then the game's).
+uint32_t PlayerSamples(uint32_t msaa) {
+  const std::string& setting = ITC_FLAG(msaa);
+  if (setting == "off") return 1;
+  if (setting == "2x") return 2;
+  if (setting == "4x") return 4;
+  if (setting == "8x") return 8;
+  return SampleCount(msaa);
 }
 
 // What of a target a clear takes (bits).
@@ -947,6 +963,14 @@ struct Passes::State {
   uint32_t logged_new_target_images = 0;
   std::unordered_set<uint64_t> logged_copy_backs;
   bool CreateTargetImage(Target& t);
+  // A target's samples: 1 without MSAA, else --msaa's as far as the GPU
+  // goes (TargetSamples' answers kept by format and wanted count).
+  uint32_t TargetSamples(uint32_t msaa, gpu::Format format);
+  struct MaxSamplesEntry {
+    gpu::Format format;
+    uint32_t wanted, samples;
+  };
+  std::vector<MaxSamplesEntry> max_samples;
   void RestoreContents(Target& t);
   bool record_draws = false;
   // With log_glow: per frame, the glow history's cross-fade draws (pixel
@@ -1758,7 +1782,7 @@ Target* Passes::State::GetTarget(uint32_t object,
   t.depth = depth;
   t.surface = surface;
   t.format = format;
-  t.samples = SampleCount(surface.msaa);
+  t.samples = TargetSamples(surface.msaa, format);
   t.guest_extent = {std::clamp(surface.width, 1u, 8192u), std::clamp(surface.height, 1u, 8192u)};
   if (tiling) {
     t.guest_extent = {std::max(t.guest_extent.width, tiling_extent.width),
@@ -1773,15 +1797,37 @@ Target* Passes::State::GetTarget(uint32_t object,
     return nullptr;
   }
   ITC_LOG_INFO("native renderer: {} target: surface {:08X}, pitch {}, MSAA {}, format {}; {}x{}{} "
-               "({}x{} drawn)",
+               "({}x{} drawn, {} samples)",
                depth ? "depth" : "color", object, surface.pitch, surface.msaa,
                surface.format, t.guest_extent.width, t.guest_extent.height,
-               tiling ? " (tiled)" : "", t.extent.width, t.extent.height);
+               tiling ? " (tiled)" : "", t.extent.width, t.extent.height, t.samples);
   stats.targets++;
   ClearValue initial;
   initial.depth = 1.0f;
   ClearTarget(t, initial);
   return &t;
+}
+
+uint32_t Passes::State::TargetSamples(uint32_t msaa, gpu::Format format) {
+  if (msaa == 0) {
+    return 1;
+  }
+  const uint32_t wanted = PlayerSamples(msaa);
+  // What the GPU takes for this format and for depth alike (a target's
+  // color and depth must match), by format, once.
+  for (const auto& [f, w, samples] : max_samples) {
+    if (f == format && w == wanted) {
+      return samples;
+    }
+  }
+  const uint32_t samples =
+      std::min(backend->MaxSamples(format, wanted), backend->MaxSamples(kDepthFormat, wanted));
+  if (samples != wanted) {
+    ITC_LOG_WARN("native renderer: {}x MSAA isn't available for format {}; {}x instead",
+                    wanted, uint32_t(format), samples);
+  }
+  max_samples.push_back({format, wanted, samples});
+  return samples;
 }
 
 bool Passes::State::CreateTargetImage(Target& t) {
@@ -2453,7 +2499,7 @@ void Passes::State::Draw(uint32_t device,
     return;
   }
   bool main_view_draw = color && color->surface.pitch == kMainViewPitch &&
-                        color->samples == 2;
+                        color->surface.msaa == 1;
   if (pixel) {
     if (main_view_draw && !(listed_pixel_shader_valid && listed_pixel_shader == pixel->hash)) {
       if (std::find(frame_pixel_shaders.begin(), frame_pixel_shaders.end(), pixel->hash) ==
@@ -3005,7 +3051,7 @@ void Passes::State::Draw(uint32_t device,
 
   // Draw.
   s.BeginRendering(color, depth);
-  if (color && color->surface.pitch == kMainViewPitch && color->samples == 2 &&
+  if (color && color->surface.pitch == kMainViewPitch && color->surface.msaa == 1 &&
       color->format == gpu::Format::kR16G16B16A16Float) {
     s.main_view = color;
   }

@@ -56,6 +56,26 @@ cockpit view).
   150-151 fps at the 144 cap (two seconds at 138-139), the render thread at
   ~48-57% of a core (waiting on the cap); "looks sick".
 
+## Anti-aliasing (`msaa`, 2026-12-06)
+
+The game picks MSAA per surface: 2x for the 3D view (pitch 1040), 4x for
+the rear-view mirror, the paint's reflection map, the minimap's outline
+and the menus' tiled 3D pictures; the rest has none
+(`conventional-renderer.md`'s table of passes). `msaa` in `itc.toml`
+(`--msaa`): `game` (the default, those counts), `off`, `2x`, `4x` or `8x`
+for every surface the game draws with MSAA; surfaces without stay at one
+sample. `native/passes.cpp`'s `TargetSamples` gives a target the count,
+capped at what the GPU takes for both the target's format and depth
+(`gpu::Backend::MaxSamples`: Vulkan's image format properties, D3D11's
+`CheckMultisampleQualityLevels`; a warning in the log when it caps), so a
+target's color and depth always match. The resolves average any count
+(`resolve.frag`), and the main view is told apart by the game's MSAA value,
+not the count. Checked in attract races with each value on Linux (Vulkan)
+and `off` and `8x` under Wine (D3D11): the targets' logged counts, no
+errors, and the shown frame (`off` stair-stepped on the lane markings,
+`8x` smoother than the game's 2x). The menus' tiled targets weren't seen
+with another value yet.
+
 ## Still open
 
 - The bloom and motion blur at high scales, judged while driving (nothing

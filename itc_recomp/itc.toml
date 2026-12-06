@@ -44,6 +44,14 @@ renderer = "vulkan"
 # picture. The glow around lights is always drawn.
 motion_blur = true
 
+# Anti-aliasing (MSAA) for what the game draws with it: the 3D view, the
+# mirror, the car's reflections, the minimap and the menus' 3D pictures.
+#   "game"  as the game does it: 2x for the 3D view, 4x for the rest
+#   "off"   none (sharper, more jagged; lightest on the GPU)
+#   "2x", "4x", "8x"  that many samples everywhere it's used (as far as
+#           the GPU goes; more costs more GPU time and memory)
+msaa = "game"
+
 # Xbox 360 gamma: the console sends its picture through a gamma table made
 # for the kind of display it's connected to, so on a TV it looks darker
 # than here.

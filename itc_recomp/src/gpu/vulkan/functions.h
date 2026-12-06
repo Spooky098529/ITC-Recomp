@@ -32,6 +32,7 @@
   X(vkGetPhysicalDeviceProperties2)            \
   X(vkGetPhysicalDeviceMemoryProperties)       \
   X(vkGetPhysicalDeviceFormatProperties)       \
+  X(vkGetPhysicalDeviceImageFormatProperties)  \
   X(vkEnumerateDeviceExtensionProperties)
 
 #define NATIVE_VK_DEVICE_FUNCTIONS(X) \

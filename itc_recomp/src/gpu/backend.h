@@ -61,6 +61,9 @@ class Backend {
   virtual void SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_bytes,
                                uint32_t slots) {}
   virtual bool CanFilter(Format format) const = 0;
+  // The most samples, up to `wanted` (a power of 2), an image of `format`
+  // can have as a target that is sampled and copied (1 at least).
+  virtual uint32_t MaxSamples(Format format, uint32_t wanted) const = 0;
 
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;

@@ -1671,6 +1671,24 @@ bool Backend::CanFilter(Format format) const {
   return properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 }
 
+uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
+  const bool depth = format == Format::kD32FloatS8Uint;
+  VkImageFormatProperties properties{};
+  const VkImageUsageFlags usage =
+      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+      (depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+  if (vk::vkGetPhysicalDeviceImageFormatProperties(physical_device_, vk_types::Format(format),
+                                                   VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+                                                   usage, 0, &properties) != VK_SUCCESS) {
+    return 1;
+  }
+  uint32_t samples = wanted;
+  while (samples > 1 && !(properties.sampleCounts & samples)) {
+    samples >>= 1;
+  }
+  return samples ? samples : 1;
+}
+
 Sampler* Backend::CreateSampler(const SamplerDesc& desc) {
   VkSamplerCreateInfo info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
   info.magFilter = vk_types::Filter(desc.mag_filter);
