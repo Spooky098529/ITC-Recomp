@@ -9,6 +9,7 @@
 #include "base/fmadds.h"
 
 #include "guest.h"
+#include "vehicle_accessors/vectors.h"
 
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
@@ -22,12 +23,13 @@ namespace camera_modes::steps {
 
 using Fpscr = ::base::FloatMode;
 
-// lfs and stfs.
+// lfs and stfs (vector_library's words: guest.h's values, a host object's
+// word found without the owner's raw access).
 inline double Lfs(uint32_t address) {
-  return double(guest::LoadFloat(address));
+  return double(std::bit_cast<float>(::vector_library::LoadWord(address)));
 }
 inline void Stfs(uint32_t address, double value) {
-  guest::StoreFloat(address, float(value));
+  ::vector_library::StoreWord(address, std::bit_cast<uint32_t>(float(value)));
 }
 inline uint32_t Bits(double value) { return std::bit_cast<uint32_t>(float(value)); }
 
@@ -74,11 +76,12 @@ inline uint32_t WordOf(simde__m128 v, int i) {
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), simde_mm_castps_si128(v));
   return lanes[3 - i];
 }
-// stvx: to the aligned 16 bytes holding `address`.
+// stvx: to the aligned 16 bytes holding `address`, found once (the words
+// each guest::StoreU32 would write, in order).
 inline void Stvx(uint32_t address, simde__m128 v) {
-  const uint32_t at = address & ~0xFu;
+  const ::vector_library::GuestWords w(address & ~0xFu, 16);
   for (int i = 0; i < 4; i++) {
-    guest::StoreU32(at + 4 * i, WordOf(v, i));
+    w.SetU(4 * uint32_t(i), WordOf(v, i));
   }
 }
 

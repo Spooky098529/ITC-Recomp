@@ -10,6 +10,7 @@
 #include "camera_modes/camera_modes.h"
 
 #include "camera_modes/steps.h"
+#include "camera_modes/words.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -45,34 +46,24 @@ using G = schema::CameraModesGlobals;
 constexpr uint32_t kOne = G::one_address();    // 1.0
 constexpr uint32_t kZero = G::zero_address();  // 0.0
 
-uint32_t Load(uint32_t a) { return guest::LoadU32(a); }
-uint64_t Load64(uint32_t a) {
-  return (uint64_t(guest::LoadU32(a)) << 32) | guest::LoadU32(a + 4);
-}
-void Store(uint32_t a, uint32_t v) { guest::StoreU32(a, v); }
-void Store64(uint32_t a, uint64_t v) {
-  guest::StoreU32(a, uint32_t(v >> 32));
-  guest::StoreU32(a + 4, uint32_t(v));
-}
+// The cameras' words with their address found once (words.h: the same
+// values, in the same order).
+uint32_t Load(uint32_t a) { return words::Load(a); }
+uint64_t Load64(uint32_t a) { return words::Load64(a); }
+void Store(uint32_t a, uint32_t v) { words::Store(a, v); }
+void Store64(uint32_t a, uint64_t v) { words::Store64(a, v); }
 // lfs then stfs: the bits as the translated code keeps them.
-void CopyWords(uint32_t to, uint32_t from, uint32_t words) {
-  for (uint32_t i = 0; i < words; i++) {
-    Store(to + 4 * i, Load(from + 4 * i));
-  }
+void CopyWords(uint32_t to, uint32_t from, uint32_t count) {
+  words::CopyWords(to, from, count);
 }
 // ld/std copies of `doublewords`.
 void CopyDoublewords(uint32_t to, uint32_t from, uint32_t doublewords) {
-  for (uint32_t i = 0; i < doublewords; i++) {
-    Store64(to + 8 * i, Load64(from + 8 * i));
-  }
+  words::CopyDoublewords(to, from, doublewords);
 }
 
 // --- The vector unit, as the translated code does it (word 0 in the top lane) ---
 
-simde__m128 Lvx(uint32_t address) {
-  const uint32_t at = address & ~0xFu;
-  return VectorOf(Load(at), Load(at + 4), Load(at + 8), Load(at + 12));
-}
+simde__m128 Lvx(uint32_t address) { return words::Lvx(address); }
 simde__m128 Mul(simde__m128 a, simde__m128 b) { return simde_mm_mul_ps(a, b); }
 // vmaddfp: a b + c (not fused, as the translation).
 simde__m128 MulAdd(simde__m128 a, simde__m128 b, simde__m128 c) {
@@ -127,9 +118,10 @@ void NormalizeQuat(uint32_t at) {
 // vpermwi128s): rows (1, 0, 0, 0) to (0, 0, 0, 1).
 void StoreIdentity(uint32_t at) {
   constexpr uint32_t kOneBits = 0x3F800000;
+  const vector_library::GuestWords m(at & ~0xFu, 64);
   for (uint32_t row = 0; row < 4; row++) {
     for (uint32_t i = 0; i < 4; i++) {
-      Store((at & ~0xFu) + 16 * row + 4 * i, row == i ? kOneBits : 0);
+      m.SetU(16 * row + 4 * i, row == i ? kOneBits : 0);
     }
   }
 }

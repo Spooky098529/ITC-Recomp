@@ -9,6 +9,7 @@
 #include "camera_modes/camera_modes.h"
 
 #include "camera_modes/steps.h"
+#include "camera_modes/words.h"
 
 #include "base/log.h"
 #include "cameras/cameras.h"
@@ -42,8 +43,10 @@ constexpr uint32_t kDegrees = G::chase_degrees_address();  // the zoom's angle (
 constexpr uint32_t kVtable = schema::Cutscene::kVtable;    // slot 0 Cutscene::Update, 1 OnPad
 constexpr uint32_t kRacersManager = G::racers_manager_address();  // the racers' manager (a pointer)
 
-uint32_t Load(uint32_t a) { return guest::LoadU32(a); }
-void Store(uint32_t a, uint32_t v) { guest::StoreU32(a, v); }
+// The cutscene's words with their address found once (words.h: the same
+// values, in the same order).
+uint32_t Load(uint32_t a) { return words::Load(a); }
+void Store(uint32_t a, uint32_t v) { words::Store(a, v); }
 
 // A 16-slot list's reset (List16::Reset, inlined in the original).
 void ResetList16(uint32_t list) {

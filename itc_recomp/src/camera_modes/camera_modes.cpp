@@ -15,6 +15,7 @@
 #include "mode_tick/mode_tick.h"
 #include "post_effects/post_effects.h"
 #include "track_zones/track_zones.h"
+#include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 #include "schema/camera_modes.h"
 #include "schema/race_hud_machine.h"
@@ -178,7 +179,10 @@ void MatrixFromQuat(uint32_t out, const uint32_t q[4], uint32_t scratch) {
   const double z = double(std::bit_cast<float>(q[2]));
   const double x = double(std::bit_cast<float>(q[0]));
   const double w = double(std::bit_cast<float>(q[3]));
-  const schema::CameraMatrix m(out);
+  // The matrix (the tracker's turn, in the host RaceMode, in the guest's
+  // order) found once; CameraMatrix's offsets (mRC at 16 R + 4 C), its
+  // stores in the same order.
+  const vector_library::GuestWords m(out, schema::CameraMatrix::kSize);
   simde__m128 dot;
   {
     FlushToZero ftz;
@@ -186,14 +190,14 @@ void MatrixFromQuat(uint32_t out, const uint32_t q[4], uint32_t scratch) {
     dot = simde_mm_dp_ps(v, v, 0xFF);
   }
   const double zero = Lfs(kZero);
-  m.set_m03(float(zero));
-  m.set_m13(float(zero));
-  m.set_m23(float(zero));
-  m.set_m30(float(zero));
+  m.SetF(12, float(zero));
+  m.SetF(28, float(zero));
+  m.SetF(44, float(zero));
+  m.SetF(48, float(zero));
   const double one = Lfs(kOne);
-  m.set_m31(float(zero));
-  m.set_m32(float(zero));
-  m.set_m33(float(one));
+  m.SetF(52, float(zero));
+  m.SetF(56, float(zero));
+  m.SetF(60, float(one));
   Stvx(scratch, dot);
   const double s = Fdivs(Lfs(kTwo), Lfs(scratch));
   const double zs = Fmuls(z, s);
@@ -211,15 +215,15 @@ void MatrixFromQuat(uint32_t out, const uint32_t q[4], uint32_t scratch) {
   const double f9 = Fadds(zz, yy);
   const double f8 = Fadds(zz, xx);
   const double f7 = Fadds(yy, xx);
-  m.set_m01(float(Fadds(xy, wz)));
-  m.set_m10(float(Fsubs(xy, wz)));
-  m.set_m12(float(Fadds(yz, wx)));
-  m.set_m20(float(Fadds(xz, wy)));
-  m.set_m21(float(Fsubs(yz, wx)));
-  m.set_m00(float(Fsubs(one, f9)));
-  m.set_m02(float(Fsubs(xz, wy)));
-  m.set_m11(float(Fsubs(one, f8)));
-  m.set_m22(float(Fsubs(one, f7)));
+  m.SetF(4, float(Fadds(xy, wz)));
+  m.SetF(16, float(Fsubs(xy, wz)));
+  m.SetF(24, float(Fadds(yz, wx)));
+  m.SetF(32, float(Fadds(xz, wy)));
+  m.SetF(36, float(Fsubs(yz, wx)));
+  m.SetF(0, float(Fsubs(one, f9)));
+  m.SetF(8, float(Fsubs(xz, wy)));
+  m.SetF(20, float(Fsubs(one, f8)));
+  m.SetF(40, float(Fsubs(one, f7)));
 }
 
 void MatrixFromFloats(uint32_t out, const uint32_t from[16]) {

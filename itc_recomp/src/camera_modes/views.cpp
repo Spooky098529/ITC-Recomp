@@ -11,6 +11,7 @@
 #include "camera_modes/camera_modes.h"
 
 #include "camera_modes/steps.h"
+#include "camera_modes/words.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -45,65 +46,29 @@ using G = schema::CameraModesGlobals;
 constexpr uint32_t kOne = G::one_address();    // 1.0
 constexpr uint32_t kZero = G::zero_address();  // 0.0
 
-uint32_t Load(uint32_t a) { return guest::LoadU32(a); }
-uint64_t Load64(uint32_t a) {
-  return (uint64_t(guest::LoadU32(a)) << 32) | guest::LoadU32(a + 4);
-}
-void Store64(uint32_t a, uint64_t v) {
-  guest::StoreU32(a, uint32_t(v >> 32));
-  guest::StoreU32(a + 4, uint32_t(v));
-}
-void Store(uint32_t a, uint32_t v) { guest::StoreU32(a, v); }
+// The cameras' words with their address found once (words.h: the same
+// values, in the same order).
+uint32_t Load(uint32_t a) { return words::Load(a); }
+uint64_t Load64(uint32_t a) { return words::Load64(a); }
+void Store64(uint32_t a, uint64_t v) { words::Store64(a, v); }
+void Store(uint32_t a, uint32_t v) { words::Store(a, v); }
 int32_t LoadS16(uint32_t a) { return int16_t(guest::LoadU16(a)); }
 // lfs then stfs: the bits as the translated code keeps them (its
 // conversions there are folded away; Matrix::FromFloats' note).
 void CopyWord(uint32_t to, uint32_t from) { Store(to, Load(from)); }
-void CopyWords(uint32_t to, uint32_t from, uint32_t words) {
-  for (uint32_t i = 0; i < words; i++) {
-    CopyWord(to + 4 * i, from + 4 * i);
-  }
+void CopyWords(uint32_t to, uint32_t from, uint32_t count) {
+  words::CopyWords(to, from, count);
 }
 // ld/std copies of `doublewords`.
 void CopyDoublewords(uint32_t to, uint32_t from, uint32_t doublewords) {
-  for (uint32_t i = 0; i < doublewords; i++) {
-    Store64(to + 8 * i, Load64(from + 8 * i));
-  }
+  words::CopyDoublewords(to, from, doublewords);
 }
 // std of a 64-bit integer (the fcfid conversions' stack slot).
 void StoreDoubleword(uint32_t a, uint64_t v) { Store64(a, v); }
 
 // --- The vector unit, as the translated code does it (word 0 in the top lane) ---
 
-// The aligned 16 bytes at `at` as one host range in the guest's order where
-// they are in one block (a blob, a stack among them, the heap or the
-// image): the bytes each word's guest::LoadU32 and StoreU32 would reach.
-// nullptr elsewhere (the physical memory, a typed host object's handle, a
-// block's edge): each word by address.
-uint8_t* VectorBytes(uint32_t at) {
-  if (memory::IsPhysical(at)) {
-    return nullptr;
-  }
-  if (memory::IsHandle(at)) {
-    return memory::BlobBytes(at, 16);
-  }
-  if (at - memory::kHeapStart <= memory::kHeapBytes - 16) {
-    return memory::g_heap + (at - memory::kHeapStart);
-  }
-  if (at - memory::kImageStart <= memory::kImageBytes - 16) {
-    return memory::g_image + (at - memory::kImageStart);
-  }
-  return nullptr;
-}
-simde__m128 Lvx(uint32_t address) {
-  const uint32_t at = address & ~0xFu;
-  if (const uint8_t* p = VectorBytes(at)) {
-    uint32_t w[4];
-    std::memcpy(w, p, 16);
-    return VectorOf(__builtin_bswap32(w[0]), __builtin_bswap32(w[1]), __builtin_bswap32(w[2]),
-                    __builtin_bswap32(w[3]));
-  }
-  return VectorOf(Load(at), Load(at + 4), Load(at + 8), Load(at + 12));
-}
+simde__m128 Lvx(uint32_t address) { return words::Lvx(address); }
 template <int kImm>
 simde__m128 Shuffle(simde__m128 v) {
   return simde_mm_castsi128_ps(simde_mm_shuffle_epi32(simde_mm_castps_si128(v), kImm));
@@ -140,12 +105,18 @@ simde__m128 Half() {
 
 // The identity matrix as the originals store it (vupkd3d128 of 0 and four
 // vpermwi128s, the translation's lanes), four stvx from `at`.
+// The 64 bytes found once (the tracker's turn is in the host RaceMode), the
+// rows stored in order, each word as stvx's.
 void StoreIdentity(uint32_t at) {
   const simde__m128 v = simde_mm_set_ps(3.0f, 3.0f, 0.0f, 1.0f);  // lanes 3..0
-  Stvx(at + 0, Shuffle<0x15>(v));
-  Stvx(at + 16, Shuffle<0x45>(v));
-  Stvx(at + 32, Shuffle<0x51>(v));
-  Stvx(at + 48, Shuffle<0x54>(v));
+  const simde__m128 rows[4] = {Shuffle<0x15>(v), Shuffle<0x45>(v), Shuffle<0x51>(v),
+                               Shuffle<0x54>(v)};
+  const vector_library::GuestWords m(at & ~0xFu, 64);
+  for (uint32_t row = 0; row < 4; row++) {
+    for (int i = 0; i < 4; i++) {
+      m.SetU(16 * row + 4 * uint32_t(i), WordOf(rows[row], i));
+    }
+  }
 }
 
 // The node `steps` steps from a 16-slot list's head (+68), as the originals

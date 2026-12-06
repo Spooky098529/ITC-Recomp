@@ -13,6 +13,7 @@
 #include "camera_modes/camera_modes.h"
 
 #include "camera_modes/steps.h"
+#include "camera_modes/words.h"
 
 #include "base/log.h"
 #include "c_runtime/exit.h"
@@ -49,11 +50,13 @@ constexpr uint32_t kSplineAtexit = 0x825DAE08;
 
 namespace plain = track_collision::plain;
 
-// guest.h's loads, a blob's (the route file's, the stack's) read in place
-// (plain::: the blob table inline, where guest.h calls HandleBytes out of
-// line; the same values).
-uint32_t Load(uint32_t a) { return plain::LoadU32(a); }
-void Store(uint32_t a, uint32_t v) { guest::StoreU32(a, v); }
+// guest.h's loads, a blob's (the route file's, the path files') read in
+// place (plain::: the blob table inline, where guest.h calls HandleBytes out
+// of line; the same values). Words go through words.h, which also reads a
+// blob inline and finds a host object's word (the TV camera's, in the host
+// RaceMode) without the owner's raw access: the same values.
+uint32_t Load(uint32_t a) { return words::Load(a); }
+void Store(uint32_t a, uint32_t v) { words::Store(a, v); }
 uint32_t LoadU16(uint32_t a) { return plain::LoadU16(a); }
 int32_t LoadS16(uint32_t a) { return int16_t(plain::LoadU16(a)); }
 void StoreU16(uint32_t a, uint32_t v) { guest::StoreU16(a, uint16_t(v)); }
@@ -434,36 +437,43 @@ void HermiteBasis(uint32_t out, uint32_t a, uint32_t b, double t) {
   to.set_b(float(f0));
 }
 
+// A curve key's float at `offset` (CameraCurveKey: +0 time, +4 value, +8
+// leave, +12 tangent_in, +16 tangent; +20 kind a word) through Load: the
+// path file's blob read in place, the getters' values.
+namespace {
+float KeyFloat(uint32_t key, uint32_t offset) { return std::bit_cast<float>(Load(key + offset)); }
+}  // namespace
+
 double CurveEvaluate(uint32_t curve, double t, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_820AC060 Curve::Evaluate");
   const uint32_t f = sp - 144;
   uint32_t prev = curve;
   uint32_t next = curve + 24;
   uint32_t end = next;
-  while (schema::CameraCurveKey(end).kind() != 3) {
+  while (Load(end + 20) != 3) {
     end += 24;
   }
-  const double at = Fmuls(double(schema::CameraCurveKey(end).time()), t);
+  const double at = Fmuls(double(KeyFloat(end, 0)), t);
   double time;
   for (;;) {
-    time = double(schema::CameraCurveKey(next).time());
+    time = double(KeyFloat(next, 0));
     if (!(time < at)) {
       break;
     }
     next += 24;
     prev += 24;
   }
-  const uint32_t kind = schema::CameraCurveKey(prev).kind();
+  const uint32_t kind = Load(prev + 20);
   if (kind < 1) {
-    return double(schema::CameraCurveKey(prev).leave());
+    return double(KeyFloat(prev, 8));
   }
   if (kind == 1) {
-    double f0 = double(schema::CameraCurveKey(prev).time());
-    const double f13 = double(schema::CameraCurveKey(next).time());
+    double f0 = double(KeyFloat(prev, 0));
+    const double f13 = double(KeyFloat(next, 0));
     const double f11 = Fsubs(at, f0);
     f0 = Fsubs(f13, f0);
-    const double f12 = double(schema::CameraCurveKey(next).value());
-    const double f10 = double(schema::CameraCurveKey(prev).leave());
+    const double f12 = double(KeyFloat(next, 4));
+    const double f10 = double(KeyFloat(prev, 8));
     f0 = Fdivs(f11, f0);
     const double weight = Fsubs(Lfs(kOne), f0);
     f0 = Fmuls(f12, f0);
@@ -473,14 +483,14 @@ double CurveEvaluate(uint32_t curve, double t, uint32_t sp) {
     // The two keys as (value, tangent) pairs on the stack (+96, +112), the
     // tangents scaled by the segment's length, Hermite::Basis into +80.
     const double f12 = time;
-    CopyWord(f + 100, schema::CameraCurveKey(prev).leave_address());
-    const double f13 = double(schema::CameraCurveKey(prev).time());
-    CopyWord(f + 116, schema::CameraCurveKey(next).value_address());
+    CopyWord(f + 100, prev + 8);
+    const double f13 = double(KeyFloat(prev, 0));
+    CopyWord(f + 116, next + 4);
     const double f11 = Fsubs(at, f13);
-    const double f10 = double(schema::CameraCurveKey(prev).tangent());
-    CopyWord(f + 96, schema::CameraCurveKey(prev).time_address());
-    const double f9 = double(schema::CameraCurveKey(next).tangent_in());
-    CopyWord(f + 112, schema::CameraCurveKey(next).time_address());
+    const double f10 = double(KeyFloat(prev, 16));
+    CopyWord(f + 96, prev + 0);
+    const double f9 = double(KeyFloat(next, 12));
+    CopyWord(f + 112, next + 0);
     const double length = Fsubs(f12, f13);
     Stfs(f + 104, length);
     Stfs(f + 120, length);
@@ -1001,44 +1011,40 @@ void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform
 
 namespace {
 
-uint64_t Load64(uint32_t a) {
-  return (uint64_t(Load(a)) << 32) | Load(a + 4);
-}
-void Store64(uint32_t a, uint64_t v) {
-  Store(a, uint32_t(v >> 32));
-  Store(a + 4, uint32_t(v));
-}
-void CopyWords(uint32_t to, uint32_t from, uint32_t words) {
-  for (uint32_t i = 0; i < words; i++) {
-    CopyWord(to + 4 * i, from + 4 * i);
-  }
+uint64_t Load64(uint32_t a) { return words::Load64(a); }
+void Store64(uint32_t a, uint64_t v) { words::Store64(a, v); }
+void CopyWords(uint32_t to, uint32_t from, uint32_t count) {
+  words::CopyWords(to, from, count);
 }
 
 // Whether a camera path's record (+0 and +4 the two ends of its slices, in
 // either order) covers the slice `x`, as TvCamera::Step's two walks test it
 // (unsigned compares).
+// The record's near (+0) and far (+4) through Load (the path file's blob
+// read in place), as CameraPathRecord's getters give them.
 bool Covers(uint32_t record, uint32_t x) {
-  const schema::CameraPathRecord r(record);
-  const uint32_t a = r.near();
+  const uint32_t a = Load(record + 0);  // near
   if (!(x < a)) {
-    if (r.far() > x) {
+    if (Load(record + 4) > x) {  // far
       return true;
     }
     if (x > a) {
       return false;
     }
   }
-  return r.far() < x;
+  return Load(record + 4) < x;  // far
 }
 
 // The first record from the buffer's +4 to its +8 (20 bytes apart; the
-// first one tested whatever +8 holds) covering `x`, or 0.
+// first one tested whatever +8 holds) covering `x`, or 0. The buffer (in the
+// TV camera, in the host RaceMode) found once; +8 still read each step, as
+// the original does.
 uint32_t CoveringRecord(uint32_t buffer, uint32_t x) {
-  const schema::CameraPathBuffer b(buffer);
-  uint32_t record = b.first_path();
+  const vector_library::GuestWords b(buffer, schema::CameraPathBuffer::kSize);
+  uint32_t record = b.U(4);  // first_path
   while (!Covers(record, x)) {
     record += 20;
-    if (record > b.last_path()) {
+    if (record > b.U(8)) {  // last_path
       return 0;
     }
   }
@@ -1051,12 +1057,18 @@ uint32_t CoveringRecord(uint32_t buffer, uint32_t x) {
 void RequestFree(uint32_t camera, int32_t spot, uint32_t index, uint32_t back,
                  const TvStepCalls& calls) {
   const schema::TvCamera c(camera);
+  // The four buffers' words found once (in the host RaceMode, the guest's
+  // order), and again after each request (game code may run there).
+  constexpr uint32_t kBuffers = 4 * schema::CameraPathBuffer::kSize;
+  vector_library::GuestWords buffers(c.buffers_address(), kBuffers);
   for (uint32_t k = 0; k < 4; k++) {
-    const uint32_t buffer = c.buffers_address() + schema::CameraPathBuffer::kSize * k;
-    const int32_t state = int32_t(schema::CameraPathBuffer(buffer).state());
+    const uint32_t at = schema::CameraPathBuffer::kSize * k;
+    const uint32_t buffer = c.buffers_address() + at;
+    const int32_t state = int32_t(buffers.U(at + 24));  // state
     if (state == 0 || state == 3) {
-      if (spot != int32_t(schema::CameraPathBuffer(buffer).index())) {
+      if (spot != int32_t(buffers.U(at + 12))) {  // index
         calls.request(buffer, index, back);
+        buffers = vector_library::GuestWords(c.buffers_address(), kBuffers);
       }
     }
   }
@@ -1082,6 +1094,11 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   if (!c_runtime::Memcpy(f + 192, target.turn_address(), 64)) {
     calls.copy(f + 192, target.turn_address(), 64);
   }
+  // The camera's words (inside the host RaceMode, in the guest's order)
+  // found once from here, read and written in place at the views' offsets
+  // (the same values); found again after the calls that could run game code.
+  vector_library::GuestWords cam(camera, schema::TvCamera::kSize);
+  const auto in = [camera](uint32_t address) { return address - camera; };
   // The ranges the position is on, listed (a 40-slot list at f + 256;
   // List40::'s layout, its data words at f + 428).
   const uint32_t list = f + 256;
@@ -1089,7 +1106,7 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
     StoreU16(list + 4 * i + 2, i);
     StoreU16(list + 4 * i + 0, i + 1);
   }
-  uint32_t ranges = c.range_count();
+  uint32_t ranges = cam.U(in(c.range_count_address()));
   StoreU16(f + 416, 0);
   StoreU16(f + 412, 0xFFFF);
   StoreU16(f + 422, 0xFFFF);
@@ -1109,7 +1126,7 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
         count = LoadU16(f + 424);
       }
       i++;
-      ranges = c.range_count();
+      ranges = cam.U(in(c.range_count_address()));
       Store(f + 88, i);
     } while (i < ranges);
     head = LoadU16(f + 420);
@@ -1133,7 +1150,7 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   bool kept = false;
   int32_t spot = 0;
   if (listed > 1) {
-    const uint32_t current = c.spot();
+    const uint32_t current = cam.U(in(c.spot_address()));
     for (uint32_t j = 0; j < listed; j++) {
       if (current == data_of(node_at(j))) {
         spot = int32_t(current);
@@ -1145,7 +1162,7 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   if (!kept) {
     spot = int32_t(data_of(node_at(0)));
   }
-  c.set_spot(uint32_t(spot));
+  cam.SetU(in(c.spot_address()), uint32_t(spot));
   const uint32_t range = c.ranges_address() + uint32_t(spot) * 1064;
   const uint32_t slice = uint32_t(RangeCameraAt(range, f + 80));
   // The path buffer holding the spot's path.
@@ -1153,7 +1170,7 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   bool held = false;
   for (uint32_t k = 0; k < 4; k++) {
     const schema::CameraPathBuffer held_buffer(c.buffers_address() + schema::CameraPathBuffer::kSize * k);
-    if (int32_t(held_buffer.index()) == spot) {
+    if (int32_t(cam.U(in(held_buffer.index_address()))) == spot) {
       buffer = held_buffer.address;
       held = true;
       break;
@@ -1171,7 +1188,7 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
     }
     return;
   }
-  if (int32_t(schema::CameraPathBuffer(buffer).state()) != 3) {
+  if (int32_t(cam.U(in(schema::CameraPathBuffer(buffer).state_address()))) != 3) {
     return;
   }
   const uint32_t record = CoveringRecord(buffer, slice);
@@ -1180,8 +1197,8 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   }
   // t: the slice's fraction plus its place between the record's ends, over
   // their span, clamped to 0-1.
-  const uint32_t a = schema::CameraPathRecord(record).near();
-  const uint32_t b = schema::CameraPathRecord(record).far();
+  const uint32_t a = Load(record + 0);  // near
+  const uint32_t b = Load(record + 4);  // far
   uint32_t low, high;
   if (b > a) {
     low = a;
@@ -1209,68 +1226,72 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   }
   // The path's state (+43520): 0 to 1; 1 to 2 near the far end; 2 to 0 back
   // at the near end.
-  const uint32_t state_at = c.filter_state_address();
-  const uint32_t state = Load(state_at);
+  const uint32_t state_at = in(c.filter_state_address());
+  const uint32_t state = cam.U(state_at);
   if (state < 1) {
-    Store(state_at, 1);
+    cam.SetU(state_at, 1);
   } else if (state == 1) {
     if (!(int32_t(high - 1) > int32_t(slice))) {
-      Store(state_at, 2);
+      cam.SetU(state_at, 2);
     }
   } else if (state < 3) {
     if (!(int32_t(low) < int32_t(slice))) {
-      Store(state_at, 0);
+      cam.SetU(state_at, 0);
     }
   }
-  PathEvaluate(schema::CameraPathRecord(record).keys(), c.path_out_address(), range,
-               f + 176, t, f, atexit);
-  cameras::ViewportSetZoom(c.viewport().address, double(c.zoom()));
+  PathEvaluate(Load(record + 16) /* keys */, c.path_out_address(), range, f + 176, t, f,
+               atexit);
+  cam = vector_library::GuestWords(camera, schema::TvCamera::kSize);
+  const uint32_t viewport_at = in(c.viewport_address());
+  const uint32_t zoom_at = in(c.zoom_address());
+  cameras::ViewportSetZoom(cam.U(viewport_at), double(cam.F(zoom_at)));
   {
-    const uint32_t viewport = c.viewport().address;
-    const double zoom = double(c.zoom());
+    const uint32_t viewport = cam.U(viewport_at);
+    const double zoom = double(cam.F(zoom_at));
     const double ratio = Fdivs(double(schema::Viewport(viewport).near()),
                                double(schema::Viewport(viewport).zoom()));
     cameras::SetNear(Fmuls(ratio, zoom));
   }
-  cameras::ViewportSetRoll(c.viewport().address, double(c.roll()));
-  CopyWords(c.viewport().eye_address(), c.eye_address(), 4);
-  CopyWords(c.viewport().target_address(), c.target_address(), 4);
+  cameras::ViewportSetRoll(cam.U(viewport_at), double(cam.F(in(c.roll_address()))));
+  CopyWords(schema::Viewport(cam.U(viewport_at)).eye_address(), c.eye_address(), 4);
+  CopyWords(schema::Viewport(cam.U(viewport_at)).target_address(), c.target_address(), 4);
   {
-    const uint32_t viewport = c.viewport().address;
+    const uint32_t viewport = cam.U(viewport_at);
     CopyWords(schema::Viewport(viewport).up_address(),
               schema::Viewport(viewport).base_up_address(), 4);
   }
-  CopyWords(c.viewport().look_address(), tracker, 4);
+  CopyWords(schema::Viewport(cam.U(viewport_at)).look_address(), tracker, 4);
   // The slice changed since +352: the next record's (+356 past this
   // record's end, the way the slice moved).
-  const int32_t last = int32_t(c.slice());
+  const int32_t last = int32_t(cam.U(in(c.slice_address())));
   if (int32_t(slice) == last) {
     return;
   }
   if (int32_t(slice) > last) {
-    uint32_t end = schema::CameraPathRecord(record).near();
-    const uint32_t other = schema::CameraPathRecord(record).far();
+    uint32_t end = Load(record + 0);         // near
+    const uint32_t other = Load(record + 4);  // far
     if (!(end > other)) {
       end = other;
     }
-    c.set_next(end + 1);
+    cam.SetU(in(c.next_address()), end + 1);
   } else if (int32_t(slice) < last) {
-    uint32_t end = schema::CameraPathRecord(record).near();
-    const uint32_t other = schema::CameraPathRecord(record).far();
+    uint32_t end = Load(record + 0);         // near
+    const uint32_t other = Load(record + 4);  // far
     if (!(end < other)) {
       end = other;
     }
-    c.set_next(end - 1);
+    cam.SetU(in(c.next_address()), end - 1);
   }
-  const uint32_t next = CoveringRecord(buffer, c.next());
+  const uint32_t next = CoveringRecord(buffer, cam.U(in(c.next_address())));
   if (next != 0) {
     Stfs(f + 124, one);
     Stfs(f + 140, one);
     Stfs(f + 156, one);
     const double at = next < record ? one : zero;
-    PathEvaluate(schema::CameraPathRecord(next).keys(), f + 96, range, f + 176, at, f, atexit);
-    CopyWords(c.viewport().next_eye_address(), f + 112, 4);
-    c.set_slice(slice);
+    PathEvaluate(Load(next + 16) /* keys */, f + 96, range, f + 176, at, f, atexit);
+    cam = vector_library::GuestWords(camera, schema::TvCamera::kSize);
+    CopyWords(schema::Viewport(cam.U(viewport_at)).next_eye_address(), f + 112, 4);
+    cam.SetU(in(c.slice_address()), slice);
     return;
   }
   // None: the position's section's twelve links, each on a range a path
@@ -1288,7 +1309,7 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
       continue;
     }
     uint32_t r = 0;
-    if (c.range_count() > 0) {
+    if (cam.U(in(c.range_count_address())) > 0) {
       uint32_t at = c.ranges_address();
       do {
         const track_zones::Position p{uint16_t(LoadU16(f + 88)),
@@ -1299,11 +1320,11 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
         }
         r++;
         at += 1064;
-      } while (r < c.range_count());
+      } while (r < cam.U(in(c.range_count_address())));
     }
     bool has = false;
     for (uint32_t k = 0; k < 4; k++) {
-      if (pick == int32_t(Load(c.buffers_address() + 12 + 28 * k))) {
+      if (pick == int32_t(cam.U(in(c.buffers_address()) + 12 + 28 * k))) {
         has = true;
         break;
       }
@@ -1312,9 +1333,10 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
       continue;
     }
     RequestFree(camera, spot, uint32_t(pick), 0x821568D8, calls);
+    cam = vector_library::GuestWords(camera, schema::TvCamera::kSize);
   }
-  CopyWords(c.viewport().next_eye_address(), c.eye_address(), 4);
-  c.set_slice(slice);
+  CopyWords(schema::Viewport(cam.U(viewport_at)).next_eye_address(), c.eye_address(), 4);
+  cam.SetU(in(c.slice_address()), slice);
 }
 
 void TvUpdate(uint32_t camera, uint32_t frame, const TvUpdateCalls& calls,
