@@ -185,14 +185,16 @@ struct VertexArena::State {
   // same few hundred), good while held_generation hasn't moved (any change
   // to `held`).
   // The answer's fields kept in the entry (not a pointer to the map's node:
-  // one memory access fewer a lookup).
+  // one memory access fewer a lookup). 4,096 entries: ~1,200 objects hold
+  // buffers in a race, which 1,024 left colliding (HeldBuffer's cycles
+  // about halved, 2026-12-06).
   struct HeldCached {
     uint32_t object = 0;
     bool holds = false;  // false: the object holds nothing
     uint64_t generation = UINT64_MAX;
     uint32_t offset = 0, address = 0, size = 0, endian = 0;
   };
-  static constexpr uint32_t kHeldCacheBits = 10;
+  static constexpr uint32_t kHeldCacheBits = 12;
   mutable HeldCached held_cache[1u << kHeldCacheBits];
   uint64_t held_generation = 0;
   struct HeldBlock {
