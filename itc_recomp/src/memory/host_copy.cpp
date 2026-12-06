@@ -766,6 +766,42 @@ bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words) {
   return true;
 }
 
+namespace {
+
+// Whether SwapFields over `size` bytes of this span would leave them as they
+// are and log nothing: no layout, or a range inside one element with no byte
+// of a scalar field in it (a bytes field such as SceneModel's matrices, or
+// padding). Eight of the table's classes tested at a time, rather than the
+// layout's search and walk.
+bool SwapsNothing(const Span& span, uint32_t size) {
+  if (!span.layout || !span.element) {
+    return true;
+  }
+  const uint32_t inside = span.offset % span.element;
+  if (uint64_t(inside) + size > span.element) {
+    return false;
+  }
+  const std::vector<uint8_t>& classes = TableFor(*span.layout).classes;
+  if (inside >= classes.size()) {
+    return true;  // past the last field
+  }
+  const uint8_t* c = classes.data() + inside;
+  const size_t n = std::min<size_t>(size, classes.size() - inside);
+  uint64_t any = 0;
+  size_t i = 0;
+  for (; i + 8 <= n; i += 8) {
+    uint64_t w;
+    std::memcpy(&w, c + i, 8);
+    any |= w;
+  }
+  for (; i < n; i++) {
+    any |= c[i];
+  }
+  return any == 0;
+}
+
+}  // namespace
+
 bool CopyWithHandles(uint32_t destination, uint32_t source, uint32_t size) {
   const bool to_host = IsHandle(destination), from_host = IsHandle(source);
   if (!to_host && !from_host) {
@@ -806,11 +842,17 @@ bool CopyWithHandles(uint32_t destination, uint32_t source, uint32_t size) {
     }
     // Else through the guest's order: the source's fields swapped by its
     // layout, then the destination's by its own (a record kept as bytes in
-    // one owner and as members in another).
-    std::vector<uint8_t> bytes(from.bytes, from.bytes + size);
-    SwapFields(bytes.data(), from.layout, from.offset, size, from.type, from.element);
-    SwapFields(bytes.data(), to.layout, to.offset, size, to.type, to.element);
-    std::memcpy(to.bytes, bytes.data(), size);
+    // one owner and as members in another). Copied first and swapped in the
+    // destination: the swaps touch only the copied bytes, so this is the
+    // copy to a scratch buffer, its two swaps and the copy back, overlapping
+    // ranges in one object included, without the buffer's allocation.
+    std::memmove(to.bytes, from.bytes, size);
+    if (!SwapsNothing(from, size)) {
+      SwapFields(to.bytes, from.layout, from.offset, size, from.type, from.element);
+    }
+    if (!SwapsNothing(to, size)) {
+      SwapFields(to.bytes, to.layout, to.offset, size, to.type, to.element);
+    }
     return true;
   }
   if (to_host) {
@@ -818,7 +860,9 @@ bool CopyWithHandles(uint32_t destination, uint32_t source, uint32_t size) {
     guest::ForEachHostPart(source, size, [&](uint8_t* host, uint32_t at, uint32_t n) {
       std::memmove(to.bytes + at, host, n);
     });
-    SwapFields(to.bytes, to.layout, to.offset, size, to.type, to.element);
+    if (!SwapsNothing(to, size)) {
+      SwapFields(to.bytes, to.layout, to.offset, size, to.type, to.element);
+    }
     return true;
   }
   const Span from = SpanOf(source, size);
@@ -827,8 +871,10 @@ bool CopyWithHandles(uint32_t destination, uint32_t source, uint32_t size) {
   });
   // Swapped in place in guest memory, field by field (a field split across
   // the 0xE0000000 views' change isn't handled: no host object copies there).
-  SwapFields(guest::Pointer(destination), from.layout, from.offset, size, from.type,
-             from.element);
+  if (!SwapsNothing(from, size)) {
+    SwapFields(guest::Pointer(destination), from.layout, from.offset, size, from.type,
+               from.element);
+  }
   return true;
 }
 

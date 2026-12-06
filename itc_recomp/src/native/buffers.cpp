@@ -704,6 +704,15 @@ bool Buffers_NativeMemcpy() {
 
 bool Buffers_Memcpy(uint32_t destination, uint32_t source, uint32_t size,
                     uint32_t caller) {
+  // Neither range a handle, the destination outside the physical views and
+  // no logging: CopyWithRecords does nothing around the copy, and
+  // c_runtime::Memcpy refuses exactly the copies MayShare does (it walks the
+  // same views, and a size of 0 copies nothing either way), so its answer is
+  // this function's. One handle check and one view walk, not two each.
+  if (!memory::IsHandle(destination) && !memory::IsHandle(source) &&
+      destination < 0xA0000000u && ITC_FLAG(native_memcpy) && !Buffers_Logging()) [[likely]] {
+    return c_runtime::Memcpy(destination, source, size);
+  }
   // From a blob (E5 step 5: a file's data in PC memory) or a host object
   // into guest memory, the physical views included (XPR::Create's textures,
   // Model::Load's vertices, the shaders' microcode): recorded for the
@@ -734,6 +743,15 @@ bool Buffers_Memcpy(uint32_t destination, uint32_t source, uint32_t size,
 // ranges don't share memory; r3 stays the destination either way, and the
 // other registers the original changes are read by no caller.
 ITC_NATIVE_ENTRY_ALWAYS(825A7410) {
+  if (!memory::IsHandle(ctx.r3.u32) && !memory::IsHandle(ctx.r4.u32) &&
+      ctx.r3.u32 < 0xA0000000u && !native::Buffers_Logging()) [[likely]] {
+    // CopyWithHandles would decline it and CopyWithRecords does nothing
+    // around it (as in Buffers_Memcpy).
+    if (!ITC_FLAG(native_memcpy) || !c_runtime::Memcpy(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32)) {
+      lifted::original::c825A7410(ctx);
+    }
+    return;
+  }
   if (memory::IsHandle(ctx.r4.u32) && !memory::IsHandle(ctx.r3.u32)) {
     // From a blob into guest memory: recorded as Buffers_Memcpy's.
     native::CopyWithRecords(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, uint32_t(ctx.lr), [&] {

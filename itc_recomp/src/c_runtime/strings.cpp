@@ -371,7 +371,35 @@ bool MayShare(uint32_t a, uint32_t a_size, uint32_t b, uint32_t b_size) {
   return from_a < from_b + b_size && from_b < from_a + a_size;
 }
 
+// The bytes of [address, address + size) in the heap or the image, or
+// nullptr. Their guest addresses are the memory behind them (views 0 and 3
+// above), so two such ranges share memory exactly when their host bytes
+// overlap, and neither is a handle.
+namespace {
+inline uint8_t* HeapOrImage(uint32_t address, uint32_t size) {
+  const uint32_t heap = address - memory::kHeapStart;
+  if (heap < memory::kHeapBytes && memory::kHeapBytes - heap >= size) [[likely]] {
+    return memory::g_heap + heap;
+  }
+  const uint32_t image = address - memory::kImageStart;
+  if (image < memory::kImageBytes && memory::kImageBytes - image >= size) {
+    return memory::g_image + image;
+  }
+  return nullptr;
+}
+}  // namespace
+
 bool Memcpy(uint32_t destination, uint32_t source, uint32_t size) {
+  // The commonest copy by far (the camera passes' and scenes' matrices into
+  // frames on the heap): both ranges in the heap or the image and apart,
+  // copied as the path below would (no handle, the same disjoint check),
+  // without CopyWithHandles' call and the views' walks.
+  uint8_t* const to_bytes = HeapOrImage(destination, size);
+  const uint8_t* const from_bytes = to_bytes ? HeapOrImage(source, size) : nullptr;
+  if (from_bytes && !(to_bytes < from_bytes + size && from_bytes < to_bytes + size)) [[likely]] {
+    std::memcpy(to_bytes, from_bytes, size);
+    return true;
+  }
   if (memory::CopyWithHandles(destination, source, size)) {
     return true;  // a host object on either side
   }
