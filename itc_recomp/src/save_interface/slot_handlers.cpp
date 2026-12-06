@@ -12,6 +12,7 @@
 #include "schema/c_runtime_core.h"
 #include "schema/files_and_saves.h"
 #include "schema/save_interface.h"
+#include "vehicle_accessors/vectors.h"
 
 namespace save_interface {
 
@@ -32,6 +33,48 @@ void Store64(uint32_t address, uint64_t value) {
   Store(address + 4, uint32_t(value));
 }
 
+// A save slot's words (its 1,000 bytes in the slots' blob, guest order)
+// found once and read and written in place (vector_library::GuestWords),
+// instead of each through guest.h's out-of-line handle lookup: the same
+// words, in the caller's order (a slot not in one piece goes word by word as
+// before). For the per-tick paths (SaveDevices::Update and the states it
+// runs in play); reads stay live, so a store through anything else is seen.
+class SlotWords {
+ public:
+  explicit SlotWords(uint32_t slot) : words_(slot, SaveSlot::kSize) {}
+  uint32_t user() const { return words_.U(At(&SaveSlot::user_address)); }
+  void set_user(uint32_t v) const { words_.SetU(At(&SaveSlot::user_address), v); }
+  uint32_t state() const { return words_.U(At(&SaveSlot::state_address)); }
+  void set_state(uint32_t v) const { words_.SetU(At(&SaveSlot::state_address), v); }
+  uint32_t device() const { return words_.U(At(&SaveSlot::device_address)); }
+  uint32_t request_device_selector() const {
+    return words_.U(At(&SaveSlot::request_device_selector_address));
+  }
+  uint32_t request_enumeration() const {
+    return words_.U(At(&SaveSlot::request_enumeration_address));
+  }
+  void set_request_enumeration(uint32_t v) const {
+    words_.SetU(At(&SaveSlot::request_enumeration_address), v);
+  }
+  uint32_t request_save() const { return words_.U(At(&SaveSlot::request_save_address)); }
+  void set_request_save(uint32_t v) const { words_.SetU(At(&SaveSlot::request_save_address), v); }
+  uint32_t request_load() const { return words_.U(At(&SaveSlot::request_load_address)); }
+  void set_request_load(uint32_t v) const { words_.SetU(At(&SaveSlot::request_load_address), v); }
+  uint32_t request_delete() const { return words_.U(At(&SaveSlot::request_delete_address)); }
+  void set_request_delete(uint32_t v) const {
+    words_.SetU(At(&SaveSlot::request_delete_address), v);
+  }
+  void set_enumeration_step(uint32_t v) const {
+    words_.SetU(At(&SaveSlot::enumeration_step_address), v);
+  }
+  void set_step(uint32_t v) const { words_.SetU(At(&SaveSlot::step_address), v); }
+
+ private:
+  // A field's offset in the slot, from the view's address of it.
+  static uint32_t At(uint32_t (SaveSlot::*field)() const) { return (SaveSlot(0).*field)(); }
+  vector_library::GuestWords words_;
+};
+
 }  // namespace
 
 uint32_t WritePrologue(const CallSite& at, uint32_t frame_bytes, int first) {
@@ -46,7 +89,7 @@ uint32_t WritePrologue(const CallSite& at, uint32_t frame_bytes, int first) {
 
 uint32_t SlotWaitForUser(uint32_t slot) {
   ITC_NATIVE_RUNNING("sub_820A4870 SaveSlot::WaitForUser");
-  const int32_t user = int32_t(SaveSlot(slot).user());
+  const int32_t user = int32_t(SlotWords(slot).user());
   return user >= 0 && user <= 3 ? 3 : 0;
 }
 
@@ -63,39 +106,41 @@ uint32_t SlotFailed(uint32_t slot) {
 uint32_t SlotWaitForDevice(uint32_t slot, const CallSite& at) {
   ITC_NATIVE_RUNNING("sub_820A5878 SaveSlot::WaitForDevice");
   WritePrologue(at, 96, 31);
-  if (SaveSlot(slot).request_device_selector() != 0) {
+  const SlotWords words(slot);
+  if (words.request_device_selector() != 0) {
     return saves::slot::ShowDeviceSelector(slot) == 1 ? 4 : 1;
   }
-  return SaveSlot(slot).device() != 0 ? 3 : 1;
+  return words.device() != 0 ? 3 : 1;
 }
 
 uint32_t SlotReady(uint32_t slot, const CallSite& at) {
   ITC_NATIVE_RUNNING("sub_820A58D8 SaveSlot::Ready");
   WritePrologue(at, 96, 31);
-  if (SaveSlot(slot).device() == 0) {
+  const SlotWords words(slot);
+  if (words.device() == 0) {
     return 1;
   }
-  if (SaveSlot(slot).request_device_selector() != 0) {
+  if (words.request_device_selector() != 0) {
     return saves::slot::ShowDeviceSelector(slot) == 1 ? 4 : 3;
   }
-  if (SaveSlot(slot).request_enumeration() != 0) {
-    SaveSlot(slot).set_enumeration_step(1);
-    SaveSlot(slot).set_request_enumeration(0);
+  if (words.request_enumeration() != 0) {
+    words.set_enumeration_step(1);
+    words.set_request_enumeration(0);
     return 5;
   }
-  if (SaveSlot(slot).request_save() != 0) {
-    SaveSlot(slot).set_step(1);
-    SaveSlot(slot).set_request_save(0);
+  if (words.request_save() != 0) {
+    words.set_step(1);
+    words.set_request_save(0);
     return 7;
   }
-  if (SaveSlot(slot).request_load() != 0) {
-    SaveSlot(slot).set_step(1);
-    SaveSlot(slot).set_request_load(0);
+  if (words.request_load() != 0) {
+    words.set_step(1);
+    words.set_request_load(0);
     return 8;
   }
-  if (SaveSlot(slot).request_delete() != 0) {
-    SaveSlot(slot).set_step(9);
-    SaveSlot(slot).set_request_delete(0);
+  if (words.request_delete() != 0) {
+    words.set_step(9);
+    words.set_request_delete(0);
     return 9;
   }
   return 3;
@@ -682,7 +727,7 @@ uint64_t DevicesUpdate(uint64_t self, uint64_t r4, const CallSite& at,
       const uint32_t slot = schema::SaveDevices(devices).slots<schema::View>().address + uint32_t(r27);
       r28++;
       r27 += 1000;
-      SaveSlot(slot).set_user(user);
+      SlotWords(slot).set_user(user);
     } while (int32_t(r28) < int32_t(schema::SaveDevices(devices).slot_count()));
   }
   // XNotifyGetNext (r1 + 80 and + 84 its outputs) left out: no notification
@@ -697,9 +742,13 @@ uint64_t DevicesUpdate(uint64_t self, uint64_t r4, const CallSite& at,
     const uint32_t index = uint32_t(r28);
     const uint32_t offset = uint32_t(r30);
     const int32_t user =
-        int32_t(SaveSlot(schema::SaveDevices(devices).slots<schema::View>().address + offset).user());
+        int32_t(SlotWords(schema::SaveDevices(devices).slots<schema::View>().address + offset).user());
     if (user < 0 || user > 3) {
-      const uint32_t function = method(devices, 28);
+      // The save devices' own vtable word (host memory) read in place: the
+      // value guest::VtableWord's out-of-line OwnerLoad gives.
+      const auto* own = schema::SaveDevices(devices).direct();
+      const uint32_t function =
+          own ? Load(own->vtable + 28) : method(devices, 28);
       r3 = function == kSlotState ? SlotState(devices, index)
                                   : call(function, devices, index, site(0x820A4758));
       if (uint32_t(r3) < 5) {
@@ -722,7 +771,7 @@ uint64_t DevicesUpdate(uint64_t self, uint64_t r4, const CallSite& at,
     // host memory: read through their layout).
     const schema::SaveDevices owner(devices);
     const uint32_t function = uint32_t(owner.load_at(
-        owner.wait_for_user_address() - owner.address + SaveSlot(slot).state() * 4, 4));
+        owner.wait_for_user_address() - owner.address + SlotWords(slot).state() * 4, 4));
     const CallSite handler_site = site(0x820A47D8);
     switch (function) {
       case kSlotWaitForUser: r3 = SlotWaitForUser(slot); break;
@@ -742,7 +791,7 @@ uint64_t DevicesUpdate(uint64_t self, uint64_t r4, const CallSite& at,
     const uint32_t stored = schema::SaveDevices(devices).slots<schema::View>().address + offset;
     r28++;
     r30 += 1000;
-    SaveSlot(stored).set_state(uint32_t(r3));
+    SlotWords(stored).set_state(uint32_t(r3));
   } while (int32_t(r28) < int32_t(schema::SaveDevices(devices).slot_count()));
   return r3;
 }

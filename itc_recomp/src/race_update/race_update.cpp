@@ -70,6 +70,32 @@ void EntryCopy16Interleaved(uint32_t to, const schema::RaceLightEntry& entry,
   }
 }
 
+// A lone 4-byte field of a view embedded in the host RaceScene (a light
+// entry's kind, a car slot's model) read through the scene's own handle:
+// the scene's layout lists each alone (+30080 + 96i, +32 + 4288i), so the
+// scene's bytes hold it in the host's order, what the embedded view's
+// OwnerLoad gives, without that out-of-line lookup. `scene` is the
+// RaceScene's own handle; anything else reads through the view.
+const uint8_t* SceneBytes(uint32_t scene) {
+  return reinterpret_cast<const uint8_t*>(schema::RaceScene(scene).direct());
+}
+uint32_t SceneLoneWord(const uint8_t* bytes, uint32_t offset) {
+  uint32_t v;
+  std::memcpy(&v, bytes + offset, 4);
+  return v;
+}
+// A car slot's model (slot `v` of the scene `scene`).
+uint32_t SlotModel(uint32_t scene, uint32_t v) {
+  constexpr uint32_t kSlots = sizeof(schema::RaceSceneData::car_slots) / schema::RaceCarSlot::kSize;
+  if (v < kSlots) {
+    if (const uint8_t* bytes = SceneBytes(scene)) [[likely]] {
+      const schema::RaceCarSlot slot = schema::RaceScene(0).car_slots(v);
+      return SceneLoneWord(bytes, slot.model_address());
+    }
+  }
+  return schema::RaceScene(scene).car_slots(v).model().address;
+}
+
 }  // namespace
 
 void VaryCar(uint32_t car, int32_t racer, int32_t vehicle, int32_t pick) {
@@ -140,10 +166,18 @@ uint32_t LightsUpdate(uint32_t set, uint32_t frame) {
   ops::Store(G::light_origin_address() + 8, zero);
   ops::Store(G::light_origin_address() + 12, one);
   const schema::RaceLights lights(set);
+  // The light set is the race scene's (its +30064) when its kinds can be
+  // read through the scene's bytes.
+  const uint32_t lights_at = schema::RaceScene(0).lights().address;
+  const uint8_t* scene_bytes = set >= lights_at ? SceneBytes(set - lights_at) : nullptr;
   uint32_t n = 0;
   for (uint32_t i = 0; i < 11; i++) {
     const schema::RaceLightEntry entry = lights.entries(i);
-    if (entry.kind() == 1) {
+    // (UploadDirectional writes only the shader constants, never a kind.)
+    const uint32_t kind =
+        scene_bytes ? SceneLoneWord(scene_bytes, lights_at + schema::RaceLights(0).entries(i).kind_address())
+                    : entry.kind();
+    if (kind == 1) {
       UploadDirectional(entry.address, n, frame);
       n++;
     }
@@ -306,7 +340,7 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   vector_library::Vec3Direction(f + 96, f + 96, f + 112);
   // The slots' seen flags and their blocks' +8 and +12.
   for (int32_t v = 0; v < int32_t(race_scene.car_slot_count()); v++) {
-    const schema::SceneModel model = slot_at(uint32_t(v)).model();
+    const schema::SceneModel model(SlotModel(race_scene.address, uint32_t(v)));
     set_seen(uint32_t(v), 0);
     if (model.address != 0) {
       model.set_draw_enabled(0);
@@ -342,9 +376,24 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
           racer.set_flags(racer.flags() & ~0x200u);
         }
       }
-      const uint32_t model = schema::RaceCarSlot(slot).model().address;
+      const uint32_t model = SlotModel(race_scene.address, v);
       if (model != 0) {
-        const schema::CarDrawBlock block(schema::SceneModel(model).draw_block_address());
+        const schema::SceneModel scene_model(model);
+        const schema::CarDrawBlock block(scene_model.draw_block_address());
+        // The block's guest-order words (its head, the rims' looks and the
+        // brakes' alphas, +696 to +723) found once a stretch and written in
+        // place, in the same order (vector_library::GuestWords); its +8 and
+        // +12 are the scene model's own fields, written through its view.
+        // Each is found again after a Memcpy64, which may run the guest's.
+        const auto head_words = [&] { return vector_library::GuestWords(block.head_address(), 8); };
+        // The head as one doubleword (big-endian: its high word at +0).
+        const auto set_head = [](const vector_library::GuestWords& head, uint64_t v) {
+          head.SetU(0, uint32_t(v >> 32));
+          head.SetU(4, uint32_t(v));
+        };
+        const auto get_head = [](const vector_library::GuestWords& head) {
+          return (uint64_t(head.U(0)) << 32) | head.U(4);
+        };
         // The view: hidden (mode 2), the cockpit (mode 1) or drawn.
         bool hidden = false, cockpit = false;
         if (G::viewports().split() == 0) {
@@ -384,40 +433,47 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
           }
         }
         if (hidden) {
-          block.set_drawn(0);
+          scene_model.set_draw_enabled(0);  // the block's drawn
           Memcpy64(call, f, block.world_address(),
                    va::RigidBodyMatrix(vehicle.body<schema::View>().address), 0x8215CABC);
-          block.set_head(1);
+          const vector_library::GuestWords head = head_words();
+          set_head(head, 1);
           const schema::CarInput input(guest::LoadU32(kInputs + ((v << 2) & 0x3FC)));
           if ((input.flags() & 0x100) != 0) {
-            block.set_head(65);
+            set_head(head, 65);
           }
         } else {
           if (cockpit) {
-            block.set_cockpit_only(1);
+            scene_model.set_cockpit_only(1);  // the block's cockpit_only
           }
-          block.set_drawn(1);
+          scene_model.set_draw_enabled(1);  // the block's drawn
           const schema::CarInput input(guest::LoadU32(kInputs + ((v << 2) & 0x3FC)));
-          block.set_head(1);
+          const vector_library::GuestWords head = head_words();
+          set_head(head, 1);
           if ((input.flags() & 0x8) != 0) {
-            block.set_head(9);
+            set_head(head, 9);
           }
           if (vehicle.gear() == -1) {
-            block.set_head(block.head() | 16);
+            set_head(head, get_head(head) | 16);
           }
           if ((input.flags() & 0x100) != 0) {
-            block.set_head(block.head() | 64);
+            set_head(head, get_head(head) | 64);
           }
-          block.set_speed(float(Vehicle_GetSpeedKmh(vehicle.address)));
-          block.set_unknown_700(float(va::VehicleFloat2224(vehicle.address)));
-          block.set_boost(vehicle.boost());
-          // +712 to +720 and the vehicle's +6252 to +6260: in neither type yet.
-          Stfs(block.address + 712, Lfs(vehicle.address + 6260));
-          Stfs(block.address + 716, Lfs(vehicle.address + 6256));
-          Stfs(block.address + 720, Lfs(vehicle.address + 6252));
+          // +696 the speed, +700, +704 the boost; +712 to +720 and the
+          // vehicle's +6252 to +6260: in neither type yet.
+          const vector_library::GuestWords tail(block.speed_address(), 28);
+          tail.SetF(0, float(Vehicle_GetSpeedKmh(vehicle.address)));
+          tail.SetF(4, float(va::VehicleFloat2224(vehicle.address)));
+          tail.SetF(8, vehicle.boost());
+          tail.SetF(16, float(Lfs(vehicle.address + 6260)));  // Stfs
+          tail.SetF(20, float(Lfs(vehicle.address + 6256)));
+          tail.SetF(24, float(Lfs(vehicle.address + 6252)));
           Memcpy64(call, f, block.world_address(),
                    va::RigidBodyMatrix(vehicle.body<schema::View>().address), 0x8215CB90);
           Stfs(f + 140, one);
+          // The rims' looks (+596) and the brakes' alphas (+612); nothing in
+          // the loop runs the guest's.
+          const vector_library::GuestWords wheel_words(block.rim_looks_address(), 32);
           for (uint32_t k = 0; k < 4; k++) {
             const schema::VehicleWheel wheel(vehicle.wheels_address() + schema::VehicleWheel::kSize * k);
             Identity(f + 528);
@@ -426,13 +482,13 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
             // The wheel's slip level and its load's square.
             const double slip = ops::Fabs(double(wheel.spin()));
             const uint32_t level = slip > high ? 2 : slip > low ? 1 : 0;
-            guest::StoreU32(block.rim_looks_address() + 4 * k, level);
+            wheel_words.SetU(4 * k, level);  // the rim's look
             const schema::CarData data = vehicle.car_data();
             double t = ops::Fdivs(double(wheel.brake_heat()), double(data.brake_heat_limit()));
             t = ops::Fmadds(t, scale, -one);
             t = t < zero ? zero : ops::Fmuls(t, t);
             Identity(f + 464);
-            Stfs(block.brake_alphas_address() + 4 * k, t);
+            wheel_words.SetF(16 + 4 * k, float(t));  // Stfs to the brake's alpha
             // The wheel's spin: identity x RotateZ by its +0.
             matrix_math::RotateZ(f + 464, f + 464, wheel.angle_address(), f - 80);
             Multiply(block.wheel_spins_address() + 64 * k, f + 528, f + 464, 0x8215CD18);
@@ -475,7 +531,7 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
     if (was_seen(uint32_t(v)) != 0) {
       continue;
     }
-    r3 = slot.model().address;
+    r3 = SlotModel(race_scene.address, uint32_t(v));
     if (uint32_t(r3) != 0) {
       r3 = call(kPollLoad, {r3}, f, 0x8215CF1C);
       if (int32_t(r3) == 0) {

@@ -10,6 +10,7 @@
 #include "strings_and_font/steps.h"
 #include "track_collision/track_collision.h"
 #include "track_route/track_route.h"
+#include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include "base/log.h"
@@ -72,6 +73,24 @@ void StoreConstant(uint32_t address, uint32_t constant) {
 }
 double Fsqrts(double a) {
   return double(float(std::sqrt(a)));
+}
+
+// A route slice record (84 bytes in the route file's blob) found once and
+// read in place (vector_library::GuestWords), instead of per word through
+// Lfs's out-of-line blob lookup: the same words in the same order (a record
+// the blob doesn't hold whole goes word by word as before). The file is
+// written only at load, and the reads stay live, so a record held across
+// other calls reads what they would.
+using SliceWords = vector_library::GuestWords;
+SliceWords Slice(uint32_t record) {
+  return SliceWords(record, RouteSlice::kSize);
+}
+// Lfs and CopyWord's source through a record's words.
+double SliceLfs(const SliceWords& slice, uint32_t at) {
+  return double(slice.F(at));
+}
+void SliceCopyWord(const SliceWords& slice, uint32_t at, uint32_t to) {
+  vector_library::StoreWord(to, slice.U(at));
 }
 
 }  // namespace
@@ -577,14 +596,13 @@ void RefreshPoints(uint32_t path) {
   for (int32_t i = 1; i < LoadS16(AiPath(path).plan_count_address()); i++) {
     const uint32_t entry = RingEntry(path, LoadS16(AiPath(path).first_address()) + i);
     const uint32_t record = Load(entry + 68);
+    const SliceWords slice = Slice(record);
     const double offset = Lfs(entry + 40);
-    const double cx = Lfs(RouteSlice(record).center_x_address());
-    Stfs(entry + 16,
-         Fmadds(Lfs(RouteSlice(record).side_x_address()), offset, cx));
-    CopyWord(RouteSlice(record).center_y_address(), entry + 20);
-    const double dz = Lfs(RouteSlice(record).side_z_address());
-    Stfs(entry + 24,
-         Fmadds(dz, offset, Lfs(RouteSlice(record).center_z_address())));
+    const double cx = SliceLfs(slice, 0);  // center x
+    Stfs(entry + 16, Fmadds(SliceLfs(slice, 36), offset, cx));  // side x
+    SliceCopyWord(slice, 4, entry + 20);  // center y
+    const double dz = SliceLfs(slice, 40);  // side z
+    Stfs(entry + 24, Fmadds(dz, offset, SliceLfs(slice, 8)));  // center z
   }
 }
 
@@ -5228,16 +5246,17 @@ uint64_t ReadVehicle(uint32_t driver, uint32_t slice) {
   CopyWord(own + 320, AiDriver(driver).steer_limit_a_address());
   Stfs(AiDriver(driver).steer_limit_b_address(), Fneg(Lfs(own + 316)));
   if (slice != 0) {
+    const SliceWords words = Slice(slice);
     const double dx = Fsubs(Lfs(AiDriver(driver).point_x_address()),
-                            Lfs(RouteSlice(slice).center_x_address()));
+                            SliceLfs(words, 0));  // center x
     const double dz = Fsubs(Lfs(AiDriver(driver).point_z_address()),
-                            Lfs(RouteSlice(slice).center_z_address()));
-    const double across = Fmuls(dx, Lfs(RouteSlice(slice).side_x_address()));
+                            SliceLfs(words, 8));  // center z
+    const double across = Fmuls(dx, SliceLfs(words, 36));  // side x
     Stfs(AiDriver(driver).road_offset_address(),
-         Fmadds(dz, Lfs(RouteSlice(slice).side_z_address()), across));
-    const double side = Lfs(RouteSlice(slice).side_x_address());
-    const double direction = double(
-        float(c_runtime::Atan2(Lfs(RouteSlice(slice).side_z_address()), Fneg(side))));
+         Fmadds(dz, SliceLfs(words, 40), across));  // side z
+    const double side = SliceLfs(words, 36);
+    const double direction =
+        double(float(c_runtime::Atan2(SliceLfs(words, 40), Fneg(side))));
     Stfs(AiDriver(driver).road_angle_address(),
          Fsubs(direction, Lfs(AiDriver(driver).heading_address())));
     WrapAngle(driver + 148);
@@ -5248,13 +5267,14 @@ uint64_t ReadVehicle(uint32_t driver, uint32_t slice) {
   const uint32_t record =
       SliceRecordAt(TrackPosition(identity).route_position_address());
   if (record != 0) {
+    const SliceWords words = Slice(record);
     const double dx = Fsubs(Lfs(AiDriver(driver).point_x_address()),
-                            Lfs(RouteSlice(record).center_x_address()));
+                            SliceLfs(words, 0));  // center x
     const double dz = Fsubs(Lfs(AiDriver(driver).point_z_address()),
-                            Lfs(RouteSlice(record).center_z_address()));
-    const double along = Fmuls(dx, Lfs(RouteSlice(record).forward_x_address()));
+                            SliceLfs(words, 8));  // center z
+    const double along = Fmuls(dx, SliceLfs(words, 44));  // forward x
     Stfs(AiDriver(driver).slice_offset_address(),
-         Fmadds(dz, Lfs(RouteSlice(record).forward_z_address()), along));
+         Fmadds(dz, SliceLfs(words, 48), along));  // forward z
   } else {
     Stfs(AiDriver(driver).slice_offset_address(), zero);
   }
@@ -5474,20 +5494,18 @@ bool DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3) {
   DropPassedSections(path);
   *r3 = path;
   const uint32_t record = AiPathEntry(entry).slice_record().address;
-  const double dx =
-      Fsubs(Lfs(point + 0), Lfs(RouteSlice(record).center_x_address()));
-  const double dz =
-      Fsubs(Lfs(point + 8), Lfs(RouteSlice(record).center_z_address()));
-  const double offset = Fmadds(dz, Lfs(RouteSlice(record).side_z_address()),
-                               Fmuls(dx, Lfs(RouteSlice(record).side_x_address())));
+  const SliceWords slice = Slice(record);
+  // center x and z, side x and z at +0, +8, +36, +40; center y at +4
+  const double dx = Fsubs(Lfs(point + 0), SliceLfs(slice, 0));
+  const double dz = Fsubs(Lfs(point + 8), SliceLfs(slice, 8));
+  const double offset =
+      Fmadds(dz, SliceLfs(slice, 40), Fmuls(dx, SliceLfs(slice, 36)));
   Stfs(AiPathEntry(entry).offset_address(), offset);
   Stfs(AiPathEntry(entry).x_address(),
-       Fmadds(Lfs(RouteSlice(record).side_x_address()), offset,
-              Lfs(RouteSlice(record).center_x_address())));
-  CopyWord(RouteSlice(record).center_y_address(), AiPathEntry(entry).y_address());
+       Fmadds(SliceLfs(slice, 36), offset, SliceLfs(slice, 0)));
+  SliceCopyWord(slice, 4, AiPathEntry(entry).y_address());
   Stfs(AiPathEntry(entry).z_address(),
-       Fmadds(Lfs(RouteSlice(record).side_z_address()), offset,
-              Lfs(RouteSlice(record).center_z_address())));
+       Fmadds(SliceLfs(slice, 40), offset, SliceLfs(slice, 8)));
   return true;
 }
 
@@ -5584,39 +5602,43 @@ uint64_t Extend(uint32_t path, uint32_t point, uint32_t frame,
           Stfs(shift, zero);
         } else {
           const uint32_t before = AiPathEntry(previous).slice_record().address;
-          const double dx =
-              Fsubs(Lfs(RouteSlice(before).center_x_address()), Lfs(record + 0));
-          const double dz =
-              Fsubs(Lfs(RouteSlice(before).center_z_address()), Lfs(record + 8));
-          Stfs(shift, Fmadds(dz, Lfs(record + 40), Fmuls(dx, Lfs(record + 36))));
+          const SliceWords before_words = Slice(before);
+          const SliceWords words = Slice(record);
+          const double dx = Fsubs(SliceLfs(before_words, 0), SliceLfs(words, 0));
+          const double dz = Fsubs(SliceLfs(before_words, 8), SliceLfs(words, 8));
+          Stfs(shift,
+               Fmadds(dz, SliceLfs(words, 40), Fmuls(dx, SliceLfs(words, 36))));
           add_section(AiPathEntry(entry).section());
           record = AiPathEntry(entry).slice_record().address;
         }
-        CopyWord(record + 24, AiPathEntry(entry).range_low_address());
-        CopyWord(record + 28, AiPathEntry(entry).range_high_address());
-        CopyWord(record + 28, AiPathEntry(entry).room_high_address());
+        const SliceWords words = Slice(record);  // read again after add_section
+        SliceCopyWord(words, 24, AiPathEntry(entry).range_low_address());
+        SliceCopyWord(words, 28, AiPathEntry(entry).range_high_address());
+        SliceCopyWord(words, 28, AiPathEntry(entry).room_high_address());
         CopyWord(AiPathEntry(entry).range_low_address(),
                  AiPathEntry(entry).room_low_address());
         NarrowToOther(entry, previous, frame + 92, shift);
         r3 = NarrowBehind(path, entry, previous, frame + 92, frame + 96, frame - 128);
       } else if (AiPath(path).entry_count() == 0) {
         const uint32_t record = AiPathEntry(entry).slice_record().address;
+        const SliceWords words = Slice(record);
         const uint16_t section = AiPathEntry(entry).section();
-        CopyWord(record + 24, AiPathEntry(entry).range_low_address());
-        CopyWord(record + 28, AiPathEntry(entry).range_high_address());
+        SliceCopyWord(words, 24, AiPathEntry(entry).range_low_address());
+        SliceCopyWord(words, 28, AiPathEntry(entry).range_high_address());
         CopyWord(AiPathEntry(entry).range_low_address(),
                  AiPathEntry(entry).room_low_address());
         CopyWord(AiPathEntry(entry).range_high_address(),
                  AiPathEntry(entry).room_high_address());
-        const double dx = Fsubs(Lfs(point + 0), Lfs(record + 0));
-        const double dz = Fsubs(Lfs(point + 8), Lfs(record + 8));
-        const double offset = Fmadds(dz, Lfs(record + 40), Fmuls(dx, Lfs(record + 36)));
+        const double dx = Fsubs(Lfs(point + 0), SliceLfs(words, 0));
+        const double dz = Fsubs(Lfs(point + 8), SliceLfs(words, 8));
+        const double offset =
+            Fmadds(dz, SliceLfs(words, 40), Fmuls(dx, SliceLfs(words, 36)));
         Stfs(AiPathEntry(entry).offset_address(), offset);
         Stfs(AiPathEntry(entry).x_address(),
-             Fmadds(Lfs(record + 36), offset, Lfs(record + 0)));
-        CopyWord(record + 4, AiPathEntry(entry).y_address());
+             Fmadds(SliceLfs(words, 36), offset, SliceLfs(words, 0)));
+        SliceCopyWord(words, 4, AiPathEntry(entry).y_address());
         Stfs(AiPathEntry(entry).z_address(),
-             Fmadds(Lfs(record + 40), offset, Lfs(record + 8)));
+             Fmadds(SliceLfs(words, 40), offset, SliceLfs(words, 8)));
         add_section(section);
       }
       uint32_t corners_r3 = 0;
