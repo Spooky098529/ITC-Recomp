@@ -1117,6 +1117,9 @@ main thread's name changed); `render_thread_stat.sh` takes `ITC_ARGS`.
    sleeps a second). `--log_xaudio_waits` counts them. Here the audio
    threads' CPU is the same (~2% of a core: system time -0.5, user +0.3),
    no silence fills; the gain is for a machine with no core free.
+4. **The vertex arena's held-buffer cache** (4f0f443a): 4,096 entries
+   instead of 1,024, which ~1,200 objects left colliding into the map:
+   `HeldBuffer`'s cycles about halved (under 1% of the render thread).
 
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
