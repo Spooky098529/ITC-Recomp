@@ -73,3 +73,47 @@ categories 2.0 -> 1.5 million. The render thread is unchanged.
 - The largest remaining callbacks, `CarSceneDrawRootCalls`' and XAudio's
   `Caller` (~0.5% each), now reach their targets directly; what's left is
   their register bookkeeping.
+
+## Round 2: address translation in the hand ports
+
+The main thread's remaining boundary cost turned out not to be lifted code
+(lifted bodies ~0.7% of its samples) but hand ports reaching objects that
+live in host memory by their 360 address: each word read or written that way
+goes out of line (`memory::HandleBytes`/`BlobBytes` failing, then
+`RawHandleLoad`/`Store`, `OwnerLoad`, `LoadOverlay`, `CopyWithHandles`),
+~6.2% of the main thread in an attract race. Heap and image addresses
+(thread stacks included: heap pages since 2026-11-29) are reached inline and
+cheaply.
+
+A survey (call branch stacks attributing the translation calls to their
+callers; seven area agents and a merge that read the top items) listed 58
+items; group 1 (47, low risk, no blockers) was done by a swarm of nine units:
+translate once and read through that (`memory::ObjectWords`, moved to
+`memory/object_words.h`; `owner_fields::Fields`, moved to
+`memory/owner_fields.h` with `ClassesFor` inline; `vl::GuestWords`, a
+type's own `direct()`, `memory::LoadLoneWord`, `guest::PlainRange`): the
+game's memcpy and `Buffers_Memcpy` (heap and image copies straight to
+`memcpy`, `CopyWithHandles` skipping swaps that change nothing), the state
+machines, the delegate calls, `Deliver`, the camera modes and quaternion
+math, the car draw's cursors, car physics and collision, the race update,
+the AI drivers' route records, input, XAudio's matrices, the car sounds.
+Interpolation was left out (the user's call).
+
+Measured against the build before (attract race, main thread, 25 s):
+instructions a tick 24.12 -> 23.64 million (-2.0%; runs of one build agree
+within ~0.05 million), the translation symbols 6.4% -> 5.0% of the main
+thread's samples. Cycles a tick varied ±3% between runs of one build that
+day (the PC busy), so instructions were the measure. The attract race's state
+digest matched the build before (860 ticks).
+
+Profiled and reverted: `CopyWord` made out of line with inline blob checks
+(cost more than it saved: it had been inlined into the tire forces), the
+sparks reset skipping elements already reset (its compare cost what the
+memset did). `ObjectWords`' constructor must stay inline (its handle path is
+out of line).
+
+Left (group 2 of the survey): X3DAudio's call tree with one context of
+`Fields` (~2% of the translation calls, a wide edit of a strict-FP file); a
+schema option for embedded objects' own `direct()`; a cheaper core path in
+`OwnerLoad`/`RawHandleLoad`; the AI drivers' avoidance and the track wall
+query, whose remaining blob reads need logging to find.

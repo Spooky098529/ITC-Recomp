@@ -68,8 +68,9 @@ order, `memory::NewBlob`, `storage = "blob"`), a pilot and one swarm of 17
 units (2026-11-24, `docs/loops/e5-loop.md` "Step 5 as one swarm", reports in
 `docs/loops/e5-step5-reports.md`); what the renderer reads stays in guest
 memory until step 7. Step 6 (2026-11-24, "Step 6 as one swarm"): every
-thread's stack, thread object, per-thread block and TLS slots are blobs
-(the calling thread's stack found first in `guest.h`); 16 agents took the
+thread's thread object, per-thread block and TLS slots are blobs (its
+stack too at first; since 2026-11-29 the stacks are pages of the heap's
+block, `memory::AllocPages`, reached inline); 16 agents took the
 hand ports' frames, import calls and float modes off guest shape; lifted
 import calls go straight to our answers (`lifted::ImportAt`). Step 7
 (2026-11-24, "Step 7 as one swarm"): the physical memory (the GPU's) is
