@@ -26,6 +26,7 @@
 #include "hooks/guest_call.h"
 #include "hooks/heap.h"
 #include "schema/app_start_up.h"
+#include "schema/app_states.h"
 #include "schema/cameras.h"
 
 #include "base/float_mode.h"
@@ -499,9 +500,21 @@ using AppG = schema::AppStartUpGlobals;
 // A call through slot `slot` of r3's vtable, returning to `return_address`.
 // The render manager's slots 8 and 7 by their plain C++ where they're the
 // game's (hooks::DirectSlotCall).
+// r3's vtable word: the render manager's (the app's +16, its vtable_16) from
+// the app's own host struct, found inline (no other layout's +16 is
+// kAppLayout's), else as guest::VtableWord reads it (one out-of-line lookup
+// on a host object, where guest::LoadU32 took two), the same word either way.
+uint32_t VtableOf(uint32_t object) {
+  if (const auto* app = static_cast<const schema::AppData*>(
+          memory::HandleOwn(object - 16, &schema::kAppLayout))) {
+    return app->vtable_16;
+  }
+  return guest::VtableWord(object);
+}
+
 void VtableCall(lifted::Regs& ctx, uint32_t slot, uint32_t return_address) {
   ctx.lr = return_address;
-  const uint32_t function = guest::LoadU32(guest::LoadU32(ctx.r3.u32) + 4 * slot);
+  const uint32_t function = guest::LoadU32(VtableOf(ctx.r3.u32) + 4 * slot);
   if (hooks::DirectSlotCall(ctx, function)) {
     return;
   }

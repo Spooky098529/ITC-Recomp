@@ -1159,11 +1159,15 @@ void SetIdentity(uint32_t out) {
 void FromQuaternion(uint32_t out, uint32_t q) {
   ITC_NATIVE_RUNNING("sub_822936F0 Matrix::FromQuaternion");
   const double length_squared = double(QuaternionLengthSquared(q));
-  const Quaternion quaternion(q);
-  const double y = double(quaternion.y());
-  const double z = double(quaternion.z());
-  const double x = double(quaternion.x());
-  const double w = double(quaternion.w());
+  // q's and out's memory found once (a rigid body's orientation and its
+  // matrix, bytes fields of a host owner, are its callers' most), read and
+  // written word by word in place in the same order: all of q's loads come
+  // before out's first store, so an out over q sees what it did before.
+  const vector_library::GuestWords quaternion(q, 16);
+  const double y = double(quaternion.F(4));
+  const double z = double(quaternion.F(8));
+  const double x = double(quaternion.F(0));
+  const double w = double(quaternion.F(12));
   const double s = Fdivs(double(G::two()), length_squared);
   const double ys = Fmuls(y, s);
   const double zs = Fmuls(z, s);
@@ -1180,21 +1184,22 @@ void FromQuaternion(uint32_t out, uint32_t q) {
   const double yy_zz = Fadds(zzs, yys);
   const double xx_zz = Fadds(zzs, xxs);
   const double xx_yy = Fadds(yys, xxs);
-  const Matrix matrix(out);
-  matrix.set_m01(float(Fadds(xys, wzs)));
-  matrix.set_m02(float(Fsubs(xzs, wys)));
-  matrix.set_m20(float(Fadds(xzs, wys)));
+  // The nine words written run to m22 (+40).
+  const vector_library::GuestWords matrix(out, 44);
+  matrix.SetF(4, float(Fadds(xys, wzs)));    // m01
+  matrix.SetF(8, float(Fsubs(xzs, wys)));    // m02
+  matrix.SetF(32, float(Fadds(xzs, wys)));   // m20
   const double one = double(G::one());
-  matrix.set_m10(float(Fsubs(xys, wzs)));
+  matrix.SetF(16, float(Fsubs(xys, wzs)));   // m10
   const double yz_wx = Fadds(yzs, wxs);
-  matrix.set_m00(float(Fsubs(one, yy_zz)));
+  matrix.SetF(0, float(Fsubs(one, yy_zz)));  // m00
   const double m11 = Fsubs(one, xx_zz);
-  matrix.set_m12(float(yz_wx));
+  matrix.SetF(24, float(yz_wx));             // m12
   const double yz_minus_wx = Fsubs(yzs, wxs);
-  matrix.set_m11(float(m11));
+  matrix.SetF(20, float(m11));               // m11
   const double m22 = Fsubs(one, xx_yy);
-  matrix.set_m21(float(yz_minus_wx));
-  matrix.set_m22(float(m22));
+  matrix.SetF(36, float(yz_minus_wx));       // m21
+  matrix.SetF(40, float(m22));               // m22
 }
 
 void FromQuaternionAndRow(uint32_t out, uint32_t q) {
@@ -1219,12 +1224,13 @@ void QuaternionXAxis(uint32_t out, uint32_t q, uint32_t scratch) {
 
 float QuaternionLengthSquared(uint32_t q) {
   ITC_NATIVE_RUNNING("sub_82293CB0 Quaternion::LengthSquared");
-  const Quaternion quaternion(q);
-  const double y = double(quaternion.y());
+  // Found once, as FromQuaternion's (a read only).
+  const vector_library::GuestWords quaternion(q, 16);
+  const double y = double(quaternion.F(4));
   const double yy = Fmuls(y, y);
-  const double x = double(quaternion.x());
-  const double z = double(quaternion.z());
-  const double w = double(quaternion.w());
+  const double x = double(quaternion.F(0));
+  const double z = double(quaternion.F(8));
+  const double w = double(quaternion.F(12));
   const double sum = Fmadds(z, z, Fmadds(x, x, yy));
   return float(Fmadds(w, w, sum));
 }
@@ -1344,21 +1350,25 @@ void QuaternionFromMatrix(uint32_t out, uint32_t m) {
 
 void QuaternionMultiply(uint32_t out, uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_82293D78 Quaternion::Multiply");
-  const Quaternion qa(a);
-  const Quaternion qb(b);
-  const Quaternion product(out);
-  const double aw = double(qa.w());
-  const double by = double(qb.y());
-  const double bw = double(qb.w());
+  // Each operand's memory found once (b is most often a rigid body's
+  // orientation, a host owner's bytes field), read and written in place in
+  // the same order: every load comes before the first store, so an out over
+  // a or b sees what it did before.
+  const vector_library::GuestWords qa(a, 16);
+  const vector_library::GuestWords qb(b, 16);
+  const vector_library::GuestWords product(out, 16);
+  const double aw = double(qa.F(12));
+  const double by = double(qb.F(4));
+  const double bw = double(qb.F(12));
   double f5 = Fmuls(by, aw);
-  const double az = double(qa.z());
-  const double ax = double(qa.x());
+  const double az = double(qa.F(8));
+  const double ax = double(qa.F(0));
   double f4 = Fmuls(az, bw);
-  const double bx = double(qb.x());
+  const double bx = double(qb.F(0));
   double f6 = Fmuls(ax, bw);
   double f3 = Fmuls(bx, ax);
-  const double ay = double(qa.y());
-  const double bz = double(qb.z());
+  const double ay = double(qa.F(4));
+  const double bz = double(qb.F(8));
   f5 = Fmadds(az, bx, f5);
   f4 = Fmadds(by, ax, f4);
   f6 = Fmadds(bx, aw, f6);
@@ -1367,10 +1377,10 @@ void QuaternionMultiply(uint32_t out, uint32_t a, uint32_t b) {
   const double f12 = Fmadds(aw, bz, f4);
   f6 = Fmadds(bz, ay, f6);
   f5 = Fnmsubs(by, ay, f3);
-  product.set_y(float(Fnmsubs(ax, bz, f0)));
-  product.set_z(float(Fnmsubs(bx, ay, f12)));
-  product.set_x(float(Fnmsubs(by, az, f6)));
-  product.set_w(float(Fnmsubs(az, bz, f5)));
+  product.SetF(4, float(Fnmsubs(ax, bz, f0)));
+  product.SetF(8, float(Fnmsubs(bx, ay, f12)));
+  product.SetF(0, float(Fnmsubs(by, az, f6)));
+  product.SetF(12, float(Fnmsubs(az, bz, f5)));
 }
 
 double QuaternionFromAxisAngle(uint32_t out, uint32_t axis, double angle,
@@ -1400,19 +1410,21 @@ double QuaternionFromAxisAngle(uint32_t out, uint32_t axis, double angle,
 
 void QuaternionNormalizeSelf(uint32_t q) {
   ITC_NATIVE_RUNNING("sub_82293F10 Quaternion::NormalizeSelf");
-  const Quaternion quaternion(q);
-  const double y = double(quaternion.y());
+  // q's memory found once (a rigid body's orientation, its callers' most),
+  // read and written in place in the same order.
+  const vector_library::GuestWords quaternion(q, 16);
+  const double y = double(quaternion.F(4));
   const double yy = Fmuls(y, y);
-  const double x = double(quaternion.x());
-  const double z = double(quaternion.z());
-  const double w = double(quaternion.w());
+  const double x = double(quaternion.F(0));
+  const double z = double(quaternion.F(8));
+  const double w = double(quaternion.F(12));
   const double sum = Fmadds(w, w, Fmadds(z, z, Fmadds(x, x, yy)));
   const double length = double(float(std::sqrt(sum)));
   const double inverse = Fdivs(double(G::one()), length);
-  quaternion.set_x(float(Fmuls(x, inverse)));
-  quaternion.set_w(float(Fmuls(w, inverse)));
-  quaternion.set_y(float(Fmuls(y, inverse)));
-  quaternion.set_z(float(Fmuls(z, inverse)));
+  quaternion.SetF(0, float(Fmuls(x, inverse)));
+  quaternion.SetF(12, float(Fmuls(w, inverse)));
+  quaternion.SetF(4, float(Fmuls(y, inverse)));
+  quaternion.SetF(8, float(Fmuls(z, inverse)));
 }
 
 double SinCos(double angle, uint32_t sine, uint32_t cosine) {

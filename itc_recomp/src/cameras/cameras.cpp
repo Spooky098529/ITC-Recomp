@@ -19,6 +19,7 @@
 #include "schema/command_list.h"
 #include "schema/post_effects.h"
 #include "schema/video_output.h"
+#include "vehicle_accessors/vectors.h"
 
 #include "base/float_mode.h"
 #include <simde/x86/avx.h>
@@ -119,17 +120,26 @@ simde__m128 VectorOf(uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3) {
   return simde_mm_castsi128_ps(
       simde_mm_set_epi32(int32_t(w0), int32_t(w1), int32_t(w2), int32_t(w3)));
 }
-// The aligned 16 bytes at `at` as one host range in the guest's order where
-// they are in one block (a blob, a stack among them, the heap or the
-// image): the bytes each word's guest::LoadU32 and StoreU32 would reach.
-// nullptr elsewhere (the physical memory, a typed host object's handle, a
-// block's edge): each word by address.
-uint8_t* VectorBytes(uint32_t at) {
+// The aligned 16 bytes at `at` as one host range where they are in one
+// block (a blob, a stack among them, the heap or the image: the guest's
+// order) or in one typed host object's bytes as vector_library::ObjectBytes
+// finds them (an app camera's matrices, a bytes field in the guest's order;
+// a run of lone 4-byte fields in the host's, `*host_order`): the bytes each
+// word's guest::LoadU32 and StoreU32 would reach. nullptr elsewhere (the
+// physical memory, an overlay, a block's edge): each word by address.
+uint8_t* VectorBytes(uint32_t at, bool* host_order) {
+  *host_order = false;
   if (memory::IsPhysical(at)) {
     return nullptr;
   }
   if (memory::IsHandle(at)) {
-    return memory::BlobBytes(at, 16);
+    if (uint8_t* p = memory::BlobBytes(at, 16)) [[likely]] {
+      return p;
+    }
+    // Before, each of the four words went out of line twice (HandleBytes
+    // failing, then RawHandleLoad or Store): the camera's matrices are
+    // written this way every pass.
+    return vector_library::HostObjectBytes(at, 16, host_order);
   }
   if (at - memory::kHeapStart <= memory::kHeapBytes - 16) {
     return memory::g_heap + (at - memory::kHeapStart);
@@ -139,18 +149,23 @@ uint8_t* VectorBytes(uint32_t at) {
   }
   return nullptr;
 }
-// The 16 guest-order bytes at `p` as the vector (word 0 in the top lane).
-simde__m128 VectorAt(const uint8_t* p) {
+// The 16 bytes at `p` as the vector (word 0 in the top lane), in the
+// guest's order or (`host_order`) the host's.
+simde__m128 VectorAt(const uint8_t* p, bool host_order) {
   uint32_t w[4];
   std::memcpy(w, p, 16);
+  if (host_order) [[unlikely]] {
+    return VectorOf(w[0], w[1], w[2], w[3]);
+  }
   return VectorOf(__builtin_bswap32(w[0]), __builtin_bswap32(w[1]), __builtin_bswap32(w[2]),
                   __builtin_bswap32(w[3]));
 }
 // lvx: the aligned 16 bytes holding `address`.
 simde__m128 Lvx(uint32_t address) {
   const uint32_t at = address & ~0xFu;
-  if (const uint8_t* p = VectorBytes(at)) {
-    return VectorAt(p);
+  bool host_order;
+  if (const uint8_t* p = VectorBytes(at, &host_order)) {
+    return VectorAt(p, host_order);
   }
   return VectorOf(guest::LoadU32(at + 0), guest::LoadU32(at + 4),
                   guest::LoadU32(at + 8), guest::LoadU32(at + 12));
@@ -167,10 +182,11 @@ double Word0(simde__m128 v) {
 // stvx: to the aligned 16 bytes holding `address`.
 void Stvx(uint32_t address, simde__m128 v) {
   const uint32_t at = address & ~0xFu;
-  if (uint8_t* p = VectorBytes(at)) {
+  bool host_order;
+  if (uint8_t* p = VectorBytes(at, &host_order)) {
     uint32_t w[4];
     for (int i = 0; i < 4; i++) {
-      w[i] = __builtin_bswap32(WordOf(v, i));
+      w[i] = host_order ? WordOf(v, i) : __builtin_bswap32(WordOf(v, i));
     }
     std::memcpy(p, w, 16);
     return;
