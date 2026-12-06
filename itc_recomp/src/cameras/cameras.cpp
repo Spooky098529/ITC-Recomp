@@ -3,6 +3,7 @@
 
 #include "guest.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "c_runtime/exit.h"
 #include "c_runtime/math.h"
@@ -26,6 +27,14 @@
 #include <bit>
 #include <climits>
 #include <cmath>
+
+ITC_FLAG_BOOL(car_reflections, true, "ITC",
+              "Draw the cars' reflections: camera pass 4 (and its cube map's faces, 5 to 9), "
+              "the scene drawn again into the map every car's paint, windows, wheels and "
+              "trim and the wing mirrors' glass reflect (~400 draws a frame)");
+ITC_FLAG_BOOL(hud_mirror, true, "ITC",
+              "Draw the rear-view mirror in the in-car views' HUD: camera pass 3, the scene "
+              "drawn again behind the car");
 
 namespace cameras {
 
@@ -721,7 +730,7 @@ uint32_t EnableForView() {
       Enable(Pass(i));
     }
     const uint32_t view_mode = G::viewports().first().view_mode();
-    if (view_mode == 2 || view_mode == 1) {
+    if ((view_mode == 2 || view_mode == 1) && ITC_FLAG(hud_mirror)) {
       Enable(Pass(3));
     }
   } else {
@@ -729,13 +738,16 @@ uint32_t EnableForView() {
       Enable(Pass(i));
     }
   }
+  // r3 as the original leaves it (the last pass it enables) either way.
   if (Mode(1) == 1) {
-    for (uint32_t i = 4; i <= 9; i++) {
+    for (uint32_t i = 4; i <= 9 && ITC_FLAG(car_reflections); i++) {
       Enable(Pass(i));
     }
     return Pass(9);
   }
-  Enable(Pass(4));
+  if (ITC_FLAG(car_reflections)) {
+    Enable(Pass(4));
+  }
   return Pass(4);
 }
 

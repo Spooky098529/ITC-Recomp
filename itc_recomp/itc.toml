@@ -52,6 +52,14 @@ motion_blur = true
 #           the GPU goes; more costs more GPU time and memory)
 msaa = "game"
 
+# Reflections and mirrors. Each draws the scene a second time, a large
+# part of the CPU's work per frame; turn them off on slower PCs.
+#   car_reflections  the reflections on every car's paint, windows and
+#                    wheels, and the picture in the wing mirrors
+#   hud_mirror       the rear-view mirror in the in-car views
+car_reflections = true
+hud_mirror = true
+
 # Xbox 360 gamma: the console sends its picture through a gamma table made
 # for the kind of display it's connected to, so on a TV it looks darker
 # than here.
