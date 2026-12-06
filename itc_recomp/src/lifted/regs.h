@@ -74,10 +74,20 @@ struct Regs {
   Result result() const { return {r3.u64, f1.f64}; }
 };
 
+// A hand port called straight from a caller's registers, where the dispatch
+// table holds that port's entry (src/hooks/direct_calls.cpp): true when it
+// ran, leaving r3 and f1 in `regs` as the entry would and nothing else
+// changed; false where the call goes through the dispatch table. It saves
+// the hot callers building Args, the table's lookup and the entry's Regs.
+bool TryDirect(Regs& regs, uint32_t address);
+
 // A call by address with these registers through the dispatch table; its r3
 // and f1 back in them. The counterpart of CallFromContext (sdk.h).
 inline void CallFromContext(Regs& regs, uint32_t address) {
   regs.ctr.u64 = address;
+  if (TryDirect(regs, address)) {
+    return;
+  }
   regs.Apply(Call(address, regs.ToArgs()));
 }
 

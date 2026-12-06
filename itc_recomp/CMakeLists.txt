@@ -401,6 +401,7 @@ set(ITC_SOURCES
     src/hooks/device_shaders.cpp
     src/graphics/device_shaders.cpp
     src/hooks/render_queue.cpp
+    src/hooks/direct_calls.cpp
     src/graphics/render_queue.cpp
     src/hooks/single_commands.cpp
     src/graphics/single_commands.cpp

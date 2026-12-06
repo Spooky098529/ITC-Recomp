@@ -208,25 +208,8 @@ car_scene_draw::SceneDrawCalls CarSceneDrawRootCalls(lifted::Regs& ctx) {
                             const double* fregs, int fcount, uint32_t sp,
                             uint32_t lr) -> uint64_t {
     const uint64_t stack = ctx.r1.u64;
-    // The call's arguments are built here from the values themselves, as
-    // CallFromContext's ToArgs would read them back from ctx: reading the
-    // registers just stored, 16 bytes at a time, stalled on the stores
-    // (no store-to-load forwarding across two 8-byte stores). The same
-    // Args reach the same Call, and ctx is left as before.
-    lifted::Args args;
-    args.r1 = sp;
-    args.r13 = ctx.r13.u64;
     lifted::Temp* gprs[8] = {&ctx.r3, &ctx.r4, &ctx.r5, &ctx.r6,
                             &ctx.r7, &ctx.r8, &ctx.r9, &ctx.r10};
-    for (int i = 0; i < 8; i++) {
-      args.r[i] = i < count ? regs[i] : gprs[i]->u64;
-    }
-    const lifted::Temp* fprs = &ctx.f1;
-    for (int i = 0; i < 13; i++) {
-      args.f[i] = i < fcount ? fregs[i] : fprs[i].f64;
-    }
-    args.lr = uint32_t(lr);
-    args.r31 = ctx.caller_r31;
     ctx.r1.u64 = sp;
     ctx.lr = lr;
     for (int i = 0; i < count; i++) {
@@ -240,6 +223,30 @@ car_scene_draw::SceneDrawCalls CarSceneDrawRootCalls(lifted::Regs& ctx) {
       fprs_out[i]->f64 = fregs[i];
     }
     ctx.ctr.u64 = function;
+    // A hand port taken straight from the registers (lifted::TryDirect),
+    // where they hold every argument (f1 to f5 at most).
+    if (fcount <= 5 && lifted::TryDirect(ctx, function)) {
+      ctx.r1.u64 = stack;
+      ctx.fpscr.disableFlushMode();
+      return ctx.r3.u64;
+    }
+    // The call's arguments are built here from the values themselves, not
+    // read back from ctx as CallFromContext's ToArgs would: reading the
+    // registers just stored, 16 bytes at a time, stalled on the stores (no
+    // store-to-load forwarding across two 8-byte stores). The same Args
+    // reach the same Call, and ctx is left as before.
+    lifted::Args args;
+    args.r1 = sp;
+    args.r13 = ctx.r13.u64;
+    for (int i = 0; i < 8; i++) {
+      args.r[i] = i < count ? regs[i] : gprs[i]->u64;
+    }
+    const lifted::Temp* fprs = &ctx.f1;
+    for (int i = 0; i < 13; i++) {
+      args.f[i] = i < fcount ? fregs[i] : fprs[i].f64;
+    }
+    args.lr = uint32_t(lr);
+    args.r31 = ctx.caller_r31;
     ctx.Apply(lifted::Call(function, args));
     ctx.r1.u64 = stack;
     ctx.fpscr.disableFlushMode();
