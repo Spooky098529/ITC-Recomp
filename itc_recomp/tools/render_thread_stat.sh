@@ -1,7 +1,7 @@
 #!/bin/bash
 # The render thread's hardware counts a frame in a 60 fps attract race:
-# cycles, instructions, L2 misses and L1 fills (perf stat on the busiest
-# thread but the main one, 10 s from 14 s in), with --log_render_phases'
+# cycles, instructions, L2 misses and L1 fills (perf stat on the thread
+# named "render thread", 10 s from 14 s in), with --log_render_phases'
 # cycles a draw, a constant upload, a texture set and a bind. For changes
 # aimed at the Athlon, whose render thread waits on memory (no L3): this
 # PC's L2 misses stand in for its trips to memory (docs/windows.md, round
