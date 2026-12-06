@@ -14,8 +14,12 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 #if defined(__x86_64__) || defined(_M_X64)
+#include <algorithm>
 #include <immintrin.h>  // _mm_pause
 #endif
 
@@ -181,6 +185,36 @@ void DeleteObject(uint32_t object, uint32_t* function) {
   *function = object != 0 ? schema::XAudioDeletable(object).vtable().delete_object() : 0;
 }
 
+namespace {
+// Moved by each arrival at a barrier and each clearing of one: a waiting
+// processor sleeps until it moves (a condition variable, notified only
+// when one sleeps; its 2 ms timeout a safety net only).
+struct BarrierMoves {
+  std::atomic<uint32_t> moves{0};
+  std::atomic<uint32_t> sleepers{0};
+  std::mutex mutex;
+  std::condition_variable moved;
+};
+BarrierMoves g_barrier;
+
+void BarrierArrived() {
+  g_barrier.moves.fetch_add(1);
+  if (g_barrier.sleepers.load() != 0) {
+    std::lock_guard lock(g_barrier.mutex);
+    g_barrier.moved.notify_all();
+  }
+}
+
+// Sleeps until the count moves from `moves` (or 2 ms pass).
+void BarrierSleep(uint32_t moves) {
+  std::unique_lock lock(g_barrier.mutex);
+  g_barrier.sleepers.fetch_add(1);
+  g_barrier.moved.wait_for(lock, std::chrono::milliseconds(2),
+                           [&] { return g_barrier.moves.load() != moves; });
+  g_barrier.sleepers.fetch_sub(1);
+}
+}  // namespace
+
 void Barrier(uint32_t engine, uint32_t barrier, uint32_t processor) {
   ITC_NATIVE_RUNNING("sub_8245A940 XAudioEngine::Barrier");
   const Engine object(engine);
@@ -188,6 +222,7 @@ void Barrier(uint32_t engine, uint32_t barrier, uint32_t processor) {
     return;
   }
   guest::StoreU8(barrier + processor, 1);
+  BarrierArrived();
   // Each processor's byte, processor 0 the most significant (the word is
   // big-endian, byte i at +i), read from the last thread to the first as the
   // original does.
@@ -201,26 +236,45 @@ void Barrier(uint32_t engine, uint32_t barrier, uint32_t processor) {
   // had its own hardware thread; here, with every core busy (an Athlon II,
   // 2026-11-29: both XAudio threads at 54-68% of a core, half the sound
   // frames missing), the first to arrive spun its core away while the other
-  // waited for one. So a short spin with pause, then the core given up
-  // between reads (the same wait, scheduled better).
+  // waited for one. So a short spin with pause, then the thread asleep until
+  // another arrives or clears the word (g_barrier; before
+  // 2026-12-06 it yielded between reads, ~55 times a wait and ~42,000 a
+  // second, a core kept busy while the other processor mixed).
   uint64_t word = guest::LoadU64(barrier);
   if (word == 0) {
+    NoteBarrierWait(0, 0);
     return;
   }
-  for (uint32_t spins = 0; word != all; spins++) {
+  uint32_t spins = 0, sleeps = 0;
+  while (word != all) {
     if (spins < 64) {
+      spins++;
 #if defined(__x86_64__) || defined(_M_X64)
       _mm_pause();
 #endif
     } else {
-      std::this_thread::yield();
+      // The count read before the word: an arrival or clearing after it
+      // moves the count, and the wait returns at once.
+      const uint32_t moves = g_barrier.moves.load();
+      word = guest::LoadU64(barrier);
+      if (word == 0 || word == all) {
+        break;
+      }
+      sleeps++;
+      BarrierSleep(moves);
     }
     word = guest::LoadU64(barrier);
     if (word == 0) {
+      NoteBarrierWait(spins, sleeps);
       return;
     }
   }
+  NoteBarrierWait(spins, sleeps);
+  if (word == 0) {
+    return;
+  }
   guest::StoreU64(barrier, uint64_t(0));
+  BarrierArrived();
 }
 
 // --- The engine's making ---

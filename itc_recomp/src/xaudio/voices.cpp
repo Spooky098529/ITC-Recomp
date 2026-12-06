@@ -14,7 +14,14 @@
 #include "schema/xaudio_objects.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstring>
+
+#include "base/flags.h"
+
+ITC_FLAG_BOOL(log_xaudio_waits, false, "ITC",
+              "Diagnostics: count the XAudio voice lock's takes and yields and the barrier's "
+              "waits, spins and yields, logged every 5 s");
 #include <iterator>
 
 namespace xaudio {
@@ -1174,6 +1181,43 @@ uint32_t SubmixPass(uint32_t voice, uint32_t frame, const GuestCall& call) {
 // (threads/spin_locks.cpp: raising the IRQL answers 0, lowering it does
 // nothing, the lock a compare-and-swap on its word with r13 as the owner),
 // else through `call` at the imports' thunks.
+namespace {
+struct Waits {
+  std::atomic<uint64_t> takes{0}, take_waits{0}, take_yields{0};
+  std::atomic<uint64_t> barriers{0}, barrier_waits{0}, barrier_spins{0}, barrier_yields{0};
+  std::atomic<int64_t> last_log{0};
+};
+Waits g_waits;
+
+void MaybeLogWaits() {
+  const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now().time_since_epoch()).count();
+  int64_t last = g_waits.last_log.load(std::memory_order_relaxed);
+  if (now - last < 5000 || !g_waits.last_log.compare_exchange_strong(last, now)) {
+    return;
+  }
+  ITC_LOG_INFO("xaudio waits: voice lock taken {} times, {} waited, {} yields; barrier {} "
+               "times, {} waited, {} spins, {} yields",
+               g_waits.takes.exchange(0), g_waits.take_waits.exchange(0),
+               g_waits.take_yields.exchange(0), g_waits.barriers.exchange(0),
+               g_waits.barrier_waits.exchange(0), g_waits.barrier_spins.exchange(0),
+               g_waits.barrier_yields.exchange(0));
+}
+}  // namespace
+
+void NoteBarrierWait(uint32_t spins, uint32_t yields) {
+  if (!ITC_FLAG(log_xaudio_waits)) {
+    return;
+  }
+  g_waits.barriers.fetch_add(1, std::memory_order_relaxed);
+  if (spins || yields) {
+    g_waits.barrier_waits.fetch_add(1, std::memory_order_relaxed);
+    g_waits.barrier_spins.fetch_add(spins, std::memory_order_relaxed);
+    g_waits.barrier_yields.fetch_add(yields, std::memory_order_relaxed);
+  }
+  MaybeLogWaits();
+}
+
 void SpinTake(uint32_t thread, const GuestCall& call) {
   const bool direct = threads::Enabled();
   uint32_t irql = 0;
@@ -1185,7 +1229,15 @@ void SpinTake(uint32_t thread, const GuestCall& call) {
   uint32_t depth = G::spin_depth();
   if (depth == 0 || thread != G::spin_owner()) {
     if (direct) {
-      threads::AcquireSpinLock(G::spin_lock_address(), thread);
+      const uint32_t yields = threads::AcquireSpinLock(G::spin_lock_address(), thread);
+      if (ITC_FLAG(log_xaudio_waits)) [[unlikely]] {
+        g_waits.takes.fetch_add(1, std::memory_order_relaxed);
+        if (yields) {
+          g_waits.take_waits.fetch_add(1, std::memory_order_relaxed);
+          g_waits.take_yields.fetch_add(yields, std::memory_order_relaxed);
+        }
+        MaybeLogWaits();
+      }
     } else {
       call(kKeAcquireSpinLockAtRaisedIrql, 0, Args({G::spin_lock_address()}));
     }

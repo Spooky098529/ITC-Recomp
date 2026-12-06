@@ -453,6 +453,8 @@ constexpr uint32_t kRtlLeaveCriticalSection = 0x825DB8D4;
 // owns it, the kernel's spin lock acquired and the owner and saved IRQL
 // set; the depth up by one.
 void SpinTake(uint32_t thread, const GuestCall& call);
+// --log_xaudio_waits: one barrier wait's spins and yields (engine.cpp).
+void NoteBarrierWait(uint32_t spins, uint32_t yields);
 // One level released when `thread` owns it: the depth down by one; at 0,
 // the owner and saved IRQL cleared, the kernel's spin lock released and the
 // IRQL lowered to the saved one.

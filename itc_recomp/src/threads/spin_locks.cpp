@@ -15,6 +15,7 @@
 #include "base/log.h"
 
 #include <atomic>
+#include <immintrin.h>
 #include <bit>
 #include <iterator>
 #include <thread>
@@ -22,6 +23,14 @@
 namespace threads {
 
 namespace {
+
+constexpr uint32_t kSpinsBeforeYield = 128;
+
+inline void Pause() {
+#if defined(__x86_64__) || defined(_M_X64)
+  _mm_pause();
+#endif
+}
 
 std::atomic_ref<uint32_t> LockWord(uint64_t address) {
   return std::atomic_ref<uint32_t>(*reinterpret_cast<uint32_t*>(guest::Pointer(uint32_t(address))));
@@ -31,12 +40,21 @@ uint32_t Owner(const lifted::Args& args) {
   return std::byteswap(uint32_t(args.r13));
 }
 
-void AcquireWord(uint32_t lock, uint32_t self) {
+// Returns the times the thread yielded before taking it. A taken lock is
+// read until free (no locked operation meanwhile), with a pause, for a
+// short while before the thread yields: the game holds its spin locks for
+// a few list operations (XAudio's voice lock, ~60,000 takes a second, 28%
+// of them found taken: 2026-12-06), and a yield is a system call each.
+uint32_t AcquireWord(uint32_t lock, uint32_t self) {
   auto word = LockWord(lock);
-  for (;;) {
-    uint32_t expected = 0;
-    if (word.compare_exchange_weak(expected, self, std::memory_order_acquire)) {
-      return;
+  for (uint32_t yields = 0;; yields++) {
+    for (uint32_t spins = 0; spins < kSpinsBeforeYield; spins++) {
+      uint32_t expected = 0;
+      if (word.load(std::memory_order_relaxed) == 0 &&
+          word.compare_exchange_weak(expected, self, std::memory_order_acquire)) {
+        return yields;
+      }
+      Pause();
     }
     std::this_thread::yield();
   }
@@ -111,7 +129,7 @@ const bool kRegistered = imports::RegisterNativeImports(kEntries, std::size(kEnt
 
 }  // namespace
 
-void AcquireSpinLock(uint32_t lock, uint32_t pcr) { AcquireWord(lock, std::byteswap(pcr)); }
+uint32_t AcquireSpinLock(uint32_t lock, uint32_t pcr) { return AcquireWord(lock, std::byteswap(pcr)); }
 
 void ReleaseSpinLock(uint32_t lock) { LockWord(lock).store(0, std::memory_order_release); }
 
