@@ -7,12 +7,15 @@
 #include "base/log.h"
 #include "framework/framework.h"
 #include "guest.h"
+#include "memory/handles.h"
 #include "memory/c_runtime_heap.h"
 #include "schema/app_start_up.h"
 #include "schema/app_states.h"
 #include "schema/framework.h"
 #include "schema/cameras.h"
 #include "schema/movies.h"
+
+#include <cstring>
 
 ITC_FLAG_DECLARE(bool, native_app_start_up);
 ITC_FLAG_DECLARE(bool, native_framework);
@@ -152,17 +155,112 @@ uint32_t AppConstruct(uint32_t app, uint32_t block, uint32_t frame,
   return app;
 }
 
+namespace {
+
+// The render manager's scene (its slot 8) kept (more-native; ~24,000 calls
+// a second, each four host words found through their handles and two
+// vtable slots). The answer is a function of the flags and of four words
+// of the host App and Framework: the manager's vtable (manager + 0), the
+// App's framework interface (manager + 8), that interface's vtable (object
+// + 0) and the framework's scene (object + 44, Word60 of object - 16); and
+// of the two vtables' slots, in the image's read-only data (.rdata, which
+// the 360 maps read-only: never written). Kept only where all four are host
+// words (framework::HostWord) and the manager's slot 8 is the App's
+// SceneFromInterface16, with each word's handle entry and host pointer;
+// reused while every entry still holds the same object and every word its
+// value: the same answer as working it out again.
+struct SceneWord {
+  const memory::HandleEntry* entry = nullptr;
+  void* object = nullptr;
+  uint32_t start = 0;
+  const uint8_t* bytes = nullptr;
+  uint32_t value = 0;
+
+  bool Set(uint32_t address, const memory::Layout& layout, const memory::Layout* other) {
+    uint32_t word;
+    memory::HandleInfo info;
+    if (!framework::HostWord(address, layout, &word, other) ||
+        !memory::DescribeHandle(address, &info)) {
+      return false;
+    }
+    entry = &memory::g_handle_entries[(address - memory::kHandlesStart) / memory::kHandleGranule];
+    object = entry->object;
+    start = entry->start;
+    bytes = static_cast<const uint8_t*>(info.object) + info.offset;
+    value = word;
+    return true;
+  }
+
+  bool Same() const {
+    uint32_t now;
+    std::memcpy(&now, bytes, 4);
+    return entry->object == object && entry->start == start && now == value;
+  }
+};
+
+struct SceneMemo {
+  uint32_t manager = 0;  // 0: nothing kept
+  SceneWord words[4];
+  uint32_t scene = 0;
+};
+
+thread_local SceneMemo g_scene_memo;
+
+constexpr uint32_t kSceneFrom36 = 0x82090908;
+
+// The kept scene for `manager`, if it still holds (the flags checked by the
+// caller).
+bool KeptScene(uint32_t manager, uint32_t* scene) {
+  const SceneMemo& m = g_scene_memo;
+  if (m.manager == manager && manager != 0 && m.words[0].Same() && m.words[1].Same() &&
+      m.words[2].Same() && m.words[3].Same()) {
+    *scene = m.scene;
+    return true;
+  }
+  return false;
+}
+
+// Keeps `scene`, just worked out for `manager`, reading the four words as
+// the working out did (ManagerVtable, SceneSlot's OwnedWord,
+// InterfaceVtable, Word60's GetterWord).
+void KeepScene(uint32_t manager, uint32_t scene) {
+  SceneMemo next;
+  g_scene_memo.manager = 0;
+  if (!next.words[0].Set(manager, schema::kAppLayout, &schema::kFrameworkLayout) ||
+      Load(next.words[0].value + 32) != kRenderManagerScene ||
+      !next.words[1].Set(manager + 8, schema::kAppLayout, &schema::kFrameworkLayout)) {
+    return;
+  }
+  const uint32_t object = next.words[1].value;
+  if (!next.words[2].Set(object, schema::kAppLayout, &schema::kFrameworkLayout) ||
+      !next.words[3].Set(object - 16 + 60, schema::kFrameworkLayout, nullptr) ||
+      next.words[3].value != scene) {
+    return;
+  }
+  next.manager = manager;
+  next.scene = scene;
+  g_scene_memo = next;
+}
+
+}  // namespace
+
 std::optional<DirectSlot> RenderManagerCall(uint32_t function, uint32_t manager) {
-  constexpr uint32_t kSceneFrom36 = 0x82090908, kRendererFrom36 = 0x820908E0;
+  constexpr uint32_t kRendererFrom36 = 0x820908E0;
   if (!ITC_FLAG(native_app_start_up) || !ITC_FLAG(native_framework)) {
     return std::nullopt;
   }
   if (function == kRenderManagerScene) {
+    uint32_t kept;
+    if (KeptScene(manager, &kept)) {
+      return DirectSlot{kept, kSceneFrom36};
+    }
     const SlotCall call = SceneSlotFromInterface16(manager);
     if (call.target != kSceneFrom36) {
       return std::nullopt;
     }
-    return DirectSlot{framework::SceneFrom36(call.object), call.target};
+    const uint32_t scene = framework::SceneFrom36(call.object);
+    KeepScene(manager, scene);
+    return DirectSlot{scene, call.target};
   }
   if (function == kRenderManagerFrameDriver) {
     const SlotCall call = FrameDriverSlotFromInterface16(manager);
@@ -175,6 +273,13 @@ std::optional<DirectSlot> RenderManagerCall(uint32_t function, uint32_t manager)
 }
 
 std::optional<uint32_t> RenderManagerScene(uint32_t manager) {
+  // The kept scene first: it holds only where slot 8 is the game's
+  // (KeepScene), skipping the vtable's read.
+  uint32_t kept;
+  if (ITC_FLAG(native_app_start_up) && ITC_FLAG(native_framework) &&
+      KeptScene(manager, &kept)) {
+    return kept;
+  }
   const auto slot = RenderManagerCall(Load(ManagerVtable(manager) + 32), manager);
   if (!slot) {
     return std::nullopt;
