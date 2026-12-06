@@ -19,6 +19,7 @@
 #include "lifted/entries.h"
 #include "lifted/lifted.h"
 #include "lifted/regs.h"
+#include "memory/object_words.h"
 
 #include <cstdint>
 
@@ -63,9 +64,12 @@ inline bool IsDelegateInvoke(uint32_t address) {
   return address == kDelegateInvoke || address == kMemberDelegateInvoke;
 }
 
-// The thunk `method` on ctx (r3 = the delegate), its function `function`
-// (the delegate's +8, read by the caller) called.
-inline void InvokeDelegate(lifted::Regs& ctx, uint32_t method, uint32_t function) {
+namespace detail {
+
+// InvokeDelegate's work, the delegate's words read through `words` (its +`at`
+// the delegate, found once by the caller) or, null, by address.
+inline void InvokeDelegateWith(lifted::Regs& ctx, uint32_t method, uint32_t function,
+                               const memory::ObjectWords* words, uint32_t at) {
   ctx.ctr.u64 = method;
   const uint32_t delegate = ctx.r3.u32;
   lifted::Args args;
@@ -77,12 +81,13 @@ inline void InvokeDelegate(lifted::Regs& ctx, uint32_t method, uint32_t function
   args.r[4] = ctx.r7.u64;
   args.r[5] = ctx.r8.u64;
   if (method == kMemberDelegateInvoke) {
-    const MemberDelegateCall call = MemberDelegateInvokeCall(delegate);
+    const MemberDelegateCall call =
+        words ? MemberDelegateInvokeCall(*words, at) : MemberDelegateInvokeCall(delegate);
     args.r[0] = call.r3;
     args.r[6] = call.function;
     args.r[7] = call.object;
   } else {
-    args.r[0] = DelegateInvokeObject(delegate);
+    args.r[0] = words ? DelegateInvokeObject(*words, at) : DelegateInvokeObject(delegate);
     args.r[6] = ctx.r9.u64;
     args.r[7] = ctx.r10.u64;
   }
@@ -91,11 +96,37 @@ inline void InvokeDelegate(lifted::Regs& ctx, uint32_t method, uint32_t function
   ctx.Apply(CallKnown(function, args));
 }
 
+}  // namespace detail
+
+// The thunk `method` on ctx (r3 = the delegate), its function `function`
+// (the delegate's +8, read by the caller) called.
+inline void InvokeDelegate(lifted::Regs& ctx, uint32_t method, uint32_t function) {
+  detail::InvokeDelegateWith(ctx, method, function, nullptr, 0);
+}
+
+// The same with the delegate's words found once by the caller (`words`, the
+// delegate at their +`at`: 12 bytes for kDelegateInvoke, 16 for
+// kMemberDelegateInvoke): each word read where it was, from that one lookup
+// (a delegate in a host owner had each word go through its handle).
+inline void InvokeDelegate(lifted::Regs& ctx, uint32_t method, uint32_t function,
+                           const memory::ObjectWords& words, uint32_t at) {
+  detail::InvokeDelegateWith(ctx, method, function, &words, at);
+}
+
+// The delegate's bytes the thunk `method` reads (+4 and +8, and the member
+// delegate's +12).
+inline uint32_t DelegateBytes(uint32_t method) {
+  return method == kMemberDelegateInvoke ? 16 : 12;
+}
+
 // lifted::CallFromContext(ctx, address), the thunks done as above and the
 // known entries called directly.
 inline void CallFromContextThroughDelegates(lifted::Regs& ctx, uint32_t address) {
   if (IsDelegateInvoke(address)) {
-    InvokeDelegate(ctx, address, guest::LoadU32(ctx.r3.u32 + 8));
+    // The delegate found once for its function (+8, read first, as before)
+    // and the thunk's words.
+    const memory::ObjectWords delegate(ctx.r3.u32, DelegateBytes(address));
+    InvokeDelegate(ctx, address, delegate.U32(8), delegate, 0);
     return;
   }
   ctx.ctr.u64 = address;

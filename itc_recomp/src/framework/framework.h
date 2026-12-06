@@ -11,6 +11,7 @@
 
 namespace memory {
 struct Layout;
+class ObjectWords;
 }
 
 namespace framework {
@@ -91,6 +92,9 @@ uint32_t DelegateSlot1Target(uint32_t object);
 // sub_82099A98 TickHandler::Invoke: the delegate (the map node's low word)
 // and its slot 1, called with r3 = the delegate, r4 = the run loop.
 uint32_t TickHandlerTarget(uint32_t delegate);
+// The same from the delegate's words found once (memory/object_words.h,
+// the delegate at their +0), which its caller reads again.
+uint32_t TickHandlerTarget(const memory::ObjectWords& delegate);
 // sub_820902B0 Framework::Start: the app (+120) and its slot +36 (a tail
 // call): {object, target}.
 struct VirtualCall {
@@ -104,6 +108,9 @@ VirtualCall FrameworkStartCall(uint32_t framework);
 // sub_8223A3F0 Delegate::Invoke: r3 = the delegate's object (+4).
 inline constexpr uint32_t kDelegateInvoke = 0x8223A3F0;
 uint32_t DelegateInvokeObject(uint32_t delegate);
+// The same from the delegate's words found once (memory/object_words.h,
+// the delegate at their +`at`): the words in the same order.
+uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at);
 // sub_82233460 MemberDelegate::Invoke: r3 = the object (+4) plus the
 // member's offset (+12), added as 64-bit registers (no wrap at 32 bits);
 // it also leaves the function in r9 and the object in r10.
@@ -114,6 +121,7 @@ struct MemberDelegateCall {
   uint32_t function;  // r9 and ctr
 };
 MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate);
+MemberDelegateCall MemberDelegateInvokeCall(const memory::ObjectWords& words, uint32_t at);
 // sub_82094350: the app's input source: the word at self + 20 (the
 // framework's +36 interface) and its slot 1 (a tail call; in play
 // InputManagerFrom36, sub_82090830).

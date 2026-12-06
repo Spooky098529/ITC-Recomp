@@ -9,6 +9,7 @@
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
 #include "memory/host_copy.h"
+#include "memory/object_words.h"
 #include "models/memory_blocks.h"
 #include "models/xpr.h"
 #include "race_overlays/race_overlays.h"
@@ -129,11 +130,29 @@ class MachineWords {
     // Where no member covers any of the table's bytes (the usual case), its
     // words need no check each: found once here.
     table_raw_ = !Overlaps(inside_, inside_ + kTableBytes);
+    // The count and the state (+9600, +9604), read on every message: classed
+    // once, as LoadOverlay's table classes them (a lone member in the host's
+    // order, bytes no member covers in the guest's), so neither goes through
+    // the layout or out of line (Handle's state went the slow way through
+    // its handle, RawHandleLoad, on each call).
+    if (info.layout) {
+      tail_modes_ =
+          memory::object_words_detail::ModesFor(info.layout, inside_ + kTableBytes, 8);
+    }
     return true;
   }
 
   // The word at the machine's offset `at`, as guest::LoadU32 gives it.
   uint32_t Word(uint32_t at) const {
+    if (tail_modes_ && (at == kTableBytes || at == kTableBytes + 4)) {
+      const uint8_t mode = tail_modes_[(at - kTableBytes) / 4];
+      if (mode != memory::object_words_detail::kOverlay) {
+        uint32_t v;
+        std::memcpy(&v, base_ + inside_ + at, 4);
+        return mode == memory::object_words_detail::kHostWord ? v : __builtin_bswap32(v);
+      }
+      return uint32_t(memory::LoadOverlay(base_, layout_, inside_ + at, 4));
+    }
     if (raw_ || (table_raw_ && at + 4 <= kTableBytes) ||
         !Overlaps(inside_ + at, inside_ + at + 4)) {
       uint32_t v;
@@ -164,14 +183,16 @@ class MachineWords {
   memory::Layout layout_{nullptr, 0};
   bool raw_ = false;               // a blob: all of it the guest's bytes
   bool table_raw_ = false;         // the table (before +9600): the guest's bytes
+  // The classes of +9600 and +9604 in a host owner (null: as any word).
+  const uint8_t* tail_modes_ = nullptr;
 };
 
-}  // namespace
-
-int32_t StateMachineIndexOf(uint32_t machine, const StateKey& key) {
+// StateMachine::IndexOf with the machine opened by the caller (`words`, null
+// where Open failed: word by word).
+int32_t IndexOfOpened(uint32_t machine, const StateKey& key, const MachineWords* opened) {
   ITC_NATIVE_RUNNING("sub_821060A0 StateMachine::IndexOf");
-  MachineWords words;
-  if (words.Open(machine)) {
+  if (opened) {
+    const MachineWords& words = *opened;
     // The same walk and comparison as below (StateKey::Equals's order: a
     // word read only while the earlier ones matched).
     const uint32_t count = words.Word(9600);
@@ -204,6 +225,14 @@ int32_t StateMachineIndexOf(uint32_t machine, const StateKey& key) {
     }
   }
   return -1;
+}
+
+}  // namespace
+
+int32_t StateMachineIndexOf(uint32_t machine, const StateKey& key) {
+  MachineWords words;
+  const bool opened = words.Open(machine);
+  return IndexOfOpened(machine, key, opened ? &words : nullptr);
 }
 
 uint32_t StateMachineAdd(uint32_t machine, uint32_t key, uint32_t functor,
@@ -249,7 +278,12 @@ uint32_t StateMachineAdd(uint32_t machine, uint32_t key, uint32_t functor,
   return t.address;
 }
 
-uint32_t StateMachineFind(uint32_t machine, const StateKey& key, bool* found) {
+namespace {
+
+// StateMachine::Find with the machine opened by the caller (as
+// IndexOfOpened); the transition's index in `*index` (-1: the default).
+uint32_t FindOpened(uint32_t machine, const StateKey& key, bool* found,
+                    const MachineWords* opened, int32_t* index_out) {
   ITC_NATIVE_RUNNING("sub_821061F0 StateMachine::Find");
   const uint32_t guard = G::default_guard();
   if ((guard & 1) == 0) {
@@ -259,7 +293,8 @@ uint32_t StateMachineFind(uint32_t machine, const StateKey& key, bool* found) {
     d.set_functor(d.storage_address());
     d.set_next_state(0);
   }
-  const int32_t index = StateMachineIndexOf(machine, key);
+  const int32_t index = IndexOfOpened(machine, key, opened);
+  *index_out = index;
   *found = index != -1;
   if (index == -1) {
     return G::default_transition_address();
@@ -268,19 +303,40 @@ uint32_t StateMachineFind(uint32_t machine, const StateKey& key, bool* found) {
       .functor_address();
 }
 
+}  // namespace
+
+uint32_t StateMachineFind(uint32_t machine, const StateKey& key, bool* found) {
+  // Opened before the default's guard is set (it was after): Open only looks
+  // the machine up, and the guard and default are the image's.
+  MachineWords words;
+  const bool opened = words.Open(machine);
+  int32_t index;
+  return FindOpened(machine, key, found, opened ? &words : nullptr, &index);
+}
+
 uint32_t StateMachineHandle(uint32_t machine, uint32_t message, bool* found) {
   ITC_NATIVE_RUNNING("sub_82106280 StateMachine::Handle");
   // The key as the original builds it on its stack: the message's words,
   // then the state.
+  // The machine is looked up once for the state, the walk and the found
+  // transition's next state (each was a lookup through its handle).
   const schema::ModeMessage m(message);
   const schema::StateMachine sm(machine);
+  MachineWords words;
+  const bool opened = words.Open(machine);
   StateKey key;
   key.words[1] = m.id();
   key.words[2] = m.arg0();
   key.words[3] = m.arg1();
-  key.words[0] = sm.state();
-  const uint32_t part = StateMachineFind(machine, key, found);
-  const uint32_t next = schema::StateFunctorPart(part).next_state();
+  key.words[0] = opened ? words.Word(MachineWords::kTableBytes + 4) : sm.state();
+  int32_t index = -1;
+  const uint32_t part = FindOpened(machine, key, found, opened ? &words : nullptr, &index);
+  // A found transition in the table: its next state (the part's +28, the
+  // transition's +44) from the opened machine; else through the part.
+  const uint32_t next_at = uint32_t(index) * schema::StateTransition::kSize + 44;
+  const uint32_t next = opened && index >= 0 && next_at + 4 <= MachineWords::kTableBytes
+                            ? words.Word(next_at)
+                            : schema::StateFunctorPart(part).next_state();
   if (next != 0) {
     sm.set_state(next);
   }

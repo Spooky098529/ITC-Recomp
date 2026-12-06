@@ -41,6 +41,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <optional>
 #include <tuple>
 #include <thread>
 #include "lifted/sdk.h"
@@ -393,14 +394,27 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
     bool found = false;
     const uint32_t part = game_modes::StateMachineHandle(
         schema::host::LoadU32(d.handlers() + 4 * i), message, &found);
-    uint32_t object = guest::LoadU32(part);
-    uint32_t method = guest::LoadU32(guest::LoadU32(object));
+    // The part (the functor pointer at +0, and its storage at +4 where
+    // StateMachine::Add points it) found once, rather than each word through
+    // its handle (a found part is in its machine's table, in a host owner).
+    // The functor's words are read from it where the functor is the part's
+    // storage, else from the functor found once; each word where it was.
+    const memory::ObjectWords part_words(part, 20);
+    uint32_t object = part_words.U32(0);
+    const bool in_part = object == part + 4;
+    std::optional<memory::ObjectWords> functor_words;
+    if (!in_part) {
+      functor_words.emplace(object, 16);
+    }
+    const memory::ObjectWords& words = in_part ? part_words : *functor_words;
+    const uint32_t at = in_part ? 4 : 0;
+    uint32_t method = guest::LoadU32(words.U32(at));
     ctx.r3.u64 = object;
     ctx.r4.u64 = dispatcher;
     ctx.lr = 0x82106388;
     // Delegates (sub_8223A3F0, sub_82233460) keep their real target at +8.
     uint32_t target = (method == 0x8223A3F0 || method == 0x82233460)
-                          ? guest::LoadU32(object + 8)
+                          ? words.U32(at + 8)
                           : method;
     if (g_render_only_pass && SkipOnRenderOnlyPass(target)) {
       continue;
@@ -435,7 +449,7 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
     } else if (framework::IsDelegateInvoke(method)) {
       // The delegate thunks' work here, their function (`target`, read
       // above) called directly.
-      framework::InvokeDelegate(ctx, method, target);
+      framework::InvokeDelegate(ctx, method, target, words, at);
     } else {
       framework::CallFromContextThroughDelegates(ctx, method);
     }

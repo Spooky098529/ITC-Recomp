@@ -14,6 +14,8 @@
 #include "schema/screen_objects.h"
 #include "schema/video_output.h"
 
+#include <cstring>
+
 ITC_FLAG_DECLARE(bool, native_app_start_up);
 
 namespace app_start_up {
@@ -305,6 +307,16 @@ uint32_t SlotOf(uint32_t object, uint32_t offset) {
   return guest::LoadU32(lifted::VtableWord(object) + offset);
 }
 
+// The AppCamera's own fields (a host type since E5 step 4; its lone members
+// in the host's order, as its handle's loads give them) read in place, the
+// object found inline at each read (calls by address run between reads);
+// through the handle where `self` isn't one.
+const schema::AppCameraData* Own(uint32_t self) { return schema::AppCamera(self).direct(); }
+uint32_t SelfSlot(uint32_t self, uint32_t offset) {
+  const schema::AppCameraData* d = Own(self);
+  return d ? guest::LoadU32(d->vtable + offset) : SlotOf(self, offset);
+}
+
 // stwu r1,-bytes(r1): the back chain written, r1's high word kept.
 uint64_t PushFrame(uint64_t r1, uint32_t bytes) {
   const uint32_t ea = uint32_t(r1) - bytes;
@@ -318,10 +330,24 @@ uint64_t PushFrame(uint64_t r1, uint32_t bytes) {
 // done, where a range check would fail (the original's error paths: the
 // caller calls it by address instead).
 std::optional<lifted::Result> ListLast(uint64_t r1, uint32_t list, double f1) {
-  const uint32_t vector = guest::LoadU32(schema::StdWordVectorOwner(list).vector_address());
+  // The list (an AppCameraList, host) and its vector (12 bytes, a blob or
+  // the heap: the guest's order) each found once, rather than each word
+  // through its handle; through the handle where they aren't.
+  const schema::AppCameraListData* own = schema::AppCameraList(list).direct();
+  const uint32_t vector =
+      own ? own->vector : guest::LoadU32(schema::StdWordVectorOwner(list).vector_address());
   const schema::StdWordVector v(vector);
-  const uint32_t first = guest::LoadU32(v.first_address());
-  const uint32_t last = first == 0 ? 0 : guest::LoadU32(v.last_address());
+  const uint8_t* plain = guest::PlainRange(vector, schema::StdWordVector::kSize);
+  const auto word = [&](uint32_t address) {
+    if (plain) {
+      uint32_t w;
+      std::memcpy(&w, plain + (address - vector), 4);
+      return __builtin_bswap32(w);
+    }
+    return guest::LoadU32(address);
+  };
+  const uint32_t first = word(v.first_address());
+  const uint32_t last = first == 0 ? 0 : word(v.last_address());
   const int32_t count = first == 0 ? 0 : int32_t(last - first) >> 2;
   if (count < 0 || first > last) {
     return std::nullopt;
@@ -357,7 +383,8 @@ lifted::Result EntryUpdate(uint64_t r1, uint64_t r13, const uint64_t (&in)[8]) {
   r1 = PushFrame(r1, 112);
   const uint32_t self = uint32_t(in[0]);
   const uint64_t entry = in[1];
-  const uint32_t camera = guest::LoadU32(self + 28);
+  const schema::AppCameraData* own = Own(self);
+  const uint32_t camera = own ? own->camera : guest::LoadU32(self + 28);
   uint64_t r[8];
   for (int i = 0; i < 8; i++) {
     r[i] = in[i];
@@ -396,16 +423,18 @@ lifted::Result EntryUpdate(uint64_t r1, uint64_t r13, const uint64_t (&in)[8]) {
   };
   bool update = uint32_t(entry) != 0;
   if (update) {
-    const uint32_t has_camera = SlotOf(self, 132);
+    const uint32_t has_camera = SelfSlot(self, 132);
     if (has_camera == kHasCamera) {
-      r[0] = guest::LoadU32(self + 324) != 0 ? 1 : 0;
+      const schema::AppCameraData* d = Own(self);
+      r[0] = (d ? d->unknown_324 : guest::LoadU32(self + 324)) != 0 ? 1 : 0;
     } else {
       call(has_camera, 0x820A8538);
     }
     update = (r[0] & 0xFF) != 0;
   }
   if (update) {
-    const uint32_t service = guest::LoadU32(self + 16);
+    const schema::AppCameraData* d = Own(self);
+    const uint32_t service = d ? d->service : guest::LoadU32(self + 16);
     r[0] = service;
     call(SlotOf(service, 8), 0x820A8554);
     r[1] = r[0];
@@ -426,7 +455,7 @@ lifted::Result EntryUpdate(uint64_t r1, uint64_t r13, const uint64_t (&in)[8]) {
     entry_slot(56, 0x820A8640);
     if ((r[0] & 0xFF) != 0) {
       r[0] = self;
-      call(SlotOf(self, 56), 0x820A865C);
+      call(SelfSlot(self, 56), 0x820A865C);
     }
   }
   // The camera's slots 2 (Camera::Update, sub_82593568) and 5.
@@ -453,12 +482,15 @@ lifted::Result TickHandler(uint64_t r1, uint64_t r13, const uint64_t (&in)[8]) {
   // Slot 15: the list's last entry.
   lifted::Result o;
   bool done = false;
-  const uint32_t last_entry = SlotOf(self, 60);
+  const uint32_t last_entry = SelfSlot(self, 60);
   if (last_entry == kSlot15LastEntry) {
     // sub_820A8408: the list's (+32) slot 3, by tail call (its return
     // address 0x820A86D4, r31 0, f1 0).
-    const uint32_t list = guest::LoadU32(self + 32);
-    const uint32_t list_last = SlotOf(list, 12);
+    const schema::AppCameraData* d = Own(self);
+    const uint32_t list = d ? d->list : guest::LoadU32(self + 32);
+    const schema::AppCameraListData* list_own = schema::AppCameraList(list).direct();
+    const uint32_t list_last =
+        list_own ? guest::LoadU32(list_own->vtable + 12) : SlotOf(list, 12);
     if (list_last == kListLast) {
       if (const auto last = ListLast(r1, list, 0.0)) {
         o = *last;
@@ -483,7 +515,7 @@ lifted::Result TickHandler(uint64_t r1, uint64_t r13, const uint64_t (&in)[8]) {
   // Slot 43 with the entry.
   r[0] = self;
   r[1] = o.r3;
-  const uint32_t update = SlotOf(self, 172);
+  const uint32_t update = SelfSlot(self, 172);
   if (update == kSlot43EntryUpdate) {
     return EntryUpdate(r1, r13, r);
   }
@@ -527,7 +559,7 @@ lifted::Result MessageHandler(uint64_t r1, uint64_t r13, const uint64_t (&in)[8]
 // seen in play.
 template <uint32_t kOffset>
 lifted::Result Thunk(const lifted::Args& a) {
-  const uint32_t function = SlotOf(uint32_t(a.r[0]), kOffset);
+  const uint32_t function = SelfSlot(uint32_t(a.r[0]), kOffset);
   if (ITC_FLAG(native_app_start_up)) {
     if (kOffset != 188 && function == kTickHandler) {
       return TickHandler(a.r1, a.r13, a.r);

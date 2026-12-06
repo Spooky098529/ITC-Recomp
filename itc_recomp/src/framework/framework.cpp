@@ -11,6 +11,7 @@
 #include "memory/c_runtime_heap.h"
 #include "memory/handles.h"
 #include "memory/host_copy.h"
+#include "memory/object_words.h"
 #include "schema/app_states.h"
 #include "schema/framework.h"
 
@@ -280,17 +281,39 @@ uint32_t VirtualTarget(uint32_t object, uint32_t offset) {
   return guest::LoadU32(guest::VtableWord(object) + offset);
 }
 
+namespace {
+
+// Each thunk's "native running" line, once whichever form ran it.
+void NoteDelegateInvoke() { ITC_NATIVE_RUNNING("sub_8223A3F0 Delegate::Invoke"); }
+void NoteMemberDelegateInvoke() { ITC_NATIVE_RUNNING("sub_82233460 MemberDelegate::Invoke"); }
+void NoteTickHandlerInvoke() { ITC_NATIVE_RUNNING("sub_82099A98 TickHandler::Invoke"); }
+
+}  // namespace
+
 uint32_t DelegateInvokeObject(uint32_t delegate) {
-  ITC_NATIVE_RUNNING("sub_8223A3F0 Delegate::Invoke");
+  NoteDelegateInvoke();
   return guest::LoadU32(delegate + 4);
 }
 
+uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at) {
+  NoteDelegateInvoke();
+  return words.U32(at + 4);
+}
+
 MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate) {
-  ITC_NATIVE_RUNNING("sub_82233460 MemberDelegate::Invoke");
+  NoteMemberDelegateInvoke();
   // The original's order: +12, +4, +8.
   const uint32_t offset = guest::LoadU32(delegate + 12);
   const uint32_t object = guest::LoadU32(delegate + 4);
   const uint32_t function = guest::LoadU32(delegate + 8);
+  return {uint64_t(offset) + uint64_t(object), object, function};
+}
+
+MemberDelegateCall MemberDelegateInvokeCall(const memory::ObjectWords& words, uint32_t at) {
+  NoteMemberDelegateInvoke();
+  const uint32_t offset = words.U32(at + 12);
+  const uint32_t object = words.U32(at + 4);
+  const uint32_t function = words.U32(at + 8);
   return {uint64_t(offset) + uint64_t(object), object, function};
 }
 
@@ -305,8 +328,13 @@ uint32_t DelegateSlot1Target(uint32_t object) {
 }
 
 uint32_t TickHandlerTarget(uint32_t delegate) {
-  ITC_NATIVE_RUNNING("sub_82099A98 TickHandler::Invoke");
+  NoteTickHandlerInvoke();
   return schema::RunLoopDelegate(delegate).vtable().invoke();
+}
+
+uint32_t TickHandlerTarget(const memory::ObjectWords& delegate) {
+  NoteTickHandlerInvoke();
+  return schema::RunLoopDelegateVtable(delegate.U32(0)).invoke();
 }
 
 VirtualCall FrameworkStartCall(uint32_t framework) {

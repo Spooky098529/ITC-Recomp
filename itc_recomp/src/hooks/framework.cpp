@@ -240,11 +240,20 @@ void hooks::TickHandlerInvoke(lifted::Regs& ctx) {
   const uint32_t loop = ctx.r3.u32;
   const uint32_t delegate = ctx.r4.u32;
   guest::StoreU64(ctx.r1.u32 + 24, ctx.r4.u64);
-  const uint32_t target = fw::TickHandlerTarget(delegate);
+  // The delegate (a RunLoopDelegate, 12 bytes) found once for its vtable and,
+  // when its slot is the plain delegate's thunk, the thunk's words (each was
+  // a lookup through its handle); the member thunk reads 16 bytes and finds
+  // them itself.
+  const memory::ObjectWords words(delegate, fw::DelegateBytes(fw::kDelegateInvoke));
+  const uint32_t target = fw::TickHandlerTarget(words);
   guest_call::InFrame(ctx, 96, 0x82099AC4, [&](uint32_t) {
     ctx.r3.u64 = delegate;
     ctx.r4.u64 = loop;
-    fw::CallFromContextThroughDelegates(ctx, target);
+    if (target == fw::kDelegateInvoke) {
+      fw::InvokeDelegate(ctx, target, words.U32(8), words, 0);
+    } else {
+      fw::CallFromContextThroughDelegates(ctx, target);
+    }
   });
 }
 

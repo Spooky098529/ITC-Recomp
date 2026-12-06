@@ -30,6 +30,8 @@
 #include "memory/handles.h"
 #include "race_overlays/race_overlays.h"
 #include "race_overlays/updates.h"
+#include "schema/game_modes.h"
+#include "schema/race_overlays.h"
 #include "sprites/world_sprites.h"
 
 #include "base/flags.h"
@@ -41,6 +43,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <deque>
 #include <functional>
@@ -511,6 +514,9 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
   // update loop ran before it, so they pair with the logic pass's.
   constexpr uint32_t kUpdateContext = 0x8215E151;
   constexpr uint32_t kRecordContext = 0x8215E150;
+  // RaceModeData::overlays' offset: the list's place in play.
+  constexpr uint32_t kRaceModeOverlays = 157552;
+  static_assert(offsetof(schema::RaceModeData, overlays) == kRaceModeOverlays);
   uint32_t list = ctx.r3.u32;
   bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
   uint8_t* cameras = guest::Pointer(kCameraPasses);
@@ -529,14 +535,29 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
   guest::StackFrame frame(ctx, 112);
   auto for_each_overlay = [&](uint32_t slot) {
     for (uint32_t i = 0; i < kOverlayCount; i++) {
-      uint32_t overlay = guest::LoadU32(list + 4 * i);
+      // The list is RaceMode's +157552 (bytes kept in the guest's order) in
+      // play: read in place, the race mode found inline each time (an update
+      // could change the list, so it's read again each time, as the
+      // original does); else through the handle as before.
+      uint32_t overlay;
+      if (const auto* rm = static_cast<const schema::RaceModeData*>(
+              memory::HandleOwn(list - kRaceModeOverlays, &schema::kRaceModeLayout))) {
+        std::memcpy(&overlay, rm->overlays + 4 * i, 4);
+        overlay = __builtin_bswap32(overlay);
+      } else {
+        overlay = guest::LoadU32(list + 4 * i);
+      }
       if (overlay == 0) {
         continue;
       }
       ctx.r3.u64 = overlay;
       // The car overlays are host objects since E5 step 4: their vtable
-      // word through the handle.
-      CallOverlaySlot(ctx, guest::LoadU32(guest::VtableWord(overlay) + slot));
+      // word their own (a lone member, the host's order), else through the
+      // handle.
+      const auto* car = static_cast<const schema::CarOverlaysData*>(
+          memory::HandleOwn(overlay, &schema::kCarOverlaysLayout));
+      const uint32_t vtable = car ? car->vtable : guest::VtableWord(overlay);
+      CallOverlaySlot(ctx, guest::LoadU32(vtable + slot));
     }
   };
   if (!render_only) {
