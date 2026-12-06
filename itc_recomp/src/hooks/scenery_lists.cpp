@@ -353,6 +353,23 @@ struct DrawContext {
                        uint32_t frame, uint32_t lr) {
     auto& d = *static_cast<SceneryDrawGuest*>(self);
     lifted::Regs& ctx = d.ctx;
+    if (function == scenery_lists::kEmptyFunction) {
+      // The empty function (sub_82106540: blr; the scenery models' and
+      // parts' per-draw hook, once a material): nothing runs, so only r3,
+      // what it returns (its first argument), is set (since 2026-12-06;
+      // before, r4 on, lr and ctr were written too and left behind:
+      // volatile registers no caller reads after a call, lr put back by
+      // every adapter). Its entry's "native running" line as the dispatch
+      // would log it.
+      if (count > 0) {
+        ctx.r3.u64 = args[0];
+      }
+      if (ITC_FLAG(native_c_runtime)) {
+        c_runtime::EmptyDestructor();
+      }
+      ctx.fpscr.disableFlushMode();
+      return ctx.r3.u32;
+    }
     const uint64_t stack = ctx.r1.u64;
     ctx.r1.u64 = frame;
     ctx.lr = lr;
@@ -362,20 +379,7 @@ struct DrawContext {
     for (int i = 0; i < count; i++) {
       registers[i].u64 = args[i];
     }
-    if (function == scenery_lists::kEmptyFunction) {
-      // The empty function (sub_82106540: blr; the scenery models' per-draw
-      // hook, once a material): what the call through the dispatch table
-      // leaves (its target in ctr, every other register as set here: its
-      // entry, c_runtime::EmptyDestructor, or the lifted original, does
-      // nothing) without building its arguments and looking it up. Its
-      // entry's "native running" line as the dispatch would log it.
-      ctx.ctr.u64 = function;
-      if (ITC_FLAG(native_c_runtime)) {
-        c_runtime::EmptyDestructor();
-      }
-    } else {
-      lifted::CallFromContext(ctx, function);
-    }
+    lifted::CallFromContext(ctx, function);
     ctx.r1.u64 = stack;
     // The plain C++'s scalar float work expects flush-to-zero off (the
     // originals set it before each float instruction).

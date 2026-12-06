@@ -29,14 +29,15 @@ using Fpscr = ::base::FloatMode;
 
 using G = schema::CollisionWorldGlobals;
 using Point = schema::TrackQueryPoint;
-using Section = schema::TrackMeshSection;
+using Section = plain::MeshSection;  // the mesh's records read in place
 using Triangle = schema::TrackMeshTriangle;
 using Position = schema::TrackPosition;
 using Result = schema::TrackGroundResult;
 
 // Section `index` of the mesh's file (the table at [[mesh + 4] + 4]).
+// The file's words read in place (plain::LoadU32: the blob table inline).
 uint32_t SectionOf(uint32_t mesh, uint32_t index) {
-  return guest::LoadU32(index * 4 + schema::TrackMesh(mesh).file().sections());
+  return plain::LoadU32(index * 4 + plain::MeshSectionTable(mesh));
 }
 
 }  // namespace
@@ -320,6 +321,9 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
   ITC_NATIVE_RUNNING("sub_820F7818 TrackMesh::FindTriangle");
   const Position pos(position);
   const schema::TrackFoundSection out_section(section_out);
+  // The section found so far (out_section's word, the caller's frame: a
+  // stack blob) read in place.
+  auto found_section = [section_out] { return Section(plain::LoadU32(section_out)); };
   uint32_t slice_found = pos.slice();
   const uint32_t section_index = uint32_t(int32_t(int16_t(pos.section())));
   if (int32_t(section_index) == -1 || int32_t(int16_t(pos.slice())) == -1) {
@@ -327,9 +331,9 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
   }
   out_section.set_section(SectionOf(mesh, section_index));
   const uint32_t slice = uint32_t(int32_t(int16_t(pos.slice())));
-  uint32_t found = TrackMeshTriangleInSlice(out_section.section().address, slice, point, 0);
+  uint32_t found = TrackMeshTriangleInSlice(found_section().address, slice, point, 0);
   auto done = [&](uint32_t triangle) {
-    const Section section = out_section.section();
+    const Section section = found_section();
     schema::TrackFoundTriangle(triangle_out)
         .set_triangle(triangle * 12 + section.triangles() + section.address);
     return slice_found;
@@ -342,7 +346,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
     const uint32_t offsets = G::slice_offsets_address() + 4 * i;
     const uint32_t s =
         uint32_t(int32_t(int16_t(guest::LoadU32(offsets) + slice)));
-    if (int32_t(s) < 0 || int32_t(s) >= int32_t(int16_t(out_section.section().slice_count()))) {
+    if (int32_t(s) < 0 || int32_t(s) >= int32_t(int16_t(found_section().slice_count()))) {
       continue;
     }
     const uint32_t section = SectionOf(mesh, uint32_t(int32_t(int16_t(pos.section()))));
@@ -355,9 +359,9 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
   }
   // The cells the section's links lead to from this slice.
   {
-    const uint32_t links = out_section.section().links_address();
+    const uint32_t links = found_section().links_address();
     for (uint32_t i = 0; i < 6; i++) {
-      const schema::TrackMeshLink link(links + 6 * i);
+      const plain::MeshLink link(links + 6 * i);
       const int32_t from = int32_t(int16_t(link.from_slice()));
       if (from == -1 || from != int32_t(int16_t(pos.slice()))) {
         continue;
@@ -377,7 +381,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
   // The links leaving from within 2 slices of it: their cell and the
   // slices offset from it.
   for (uint32_t offset = 0; offset < 36; offset += 6) {
-    const schema::TrackMeshLink link(out_section.section().links_address() + offset);
+    const plain::MeshLink link(found_section().links_address() + offset);
     const int32_t from = int32_t(int16_t(link.from_slice()));
     if (from == -1) {
       continue;
@@ -391,7 +395,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
       continue;
     }
     const uint32_t target_slice =
-        schema::TrackMeshLink(out_section.section().links_address() + offset).slice();
+        plain::MeshLink(found_section().links_address() + offset).slice();
     const uint32_t section = SectionOf(mesh, uint32_t(target_index));
     if (from != here) {
       found = TrackMeshTriangleInSlice(section, uint32_t(int32_t(int16_t(target_slice))),

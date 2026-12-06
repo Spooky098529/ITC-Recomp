@@ -74,6 +74,101 @@ inline void StoreU16At(uint8_t* p, uint16_t value) {
   std::memcpy(p, &v, 2);
 }
 
+// The host bytes of `width` bytes at a blob's address (the mesh's and the
+// route's files), through the blob table read inline, or nullptr (not a
+// blob, or past its end). memory::BlobBytes' check, written here so it is
+// inlined at these hot reads (guest.h's HandleBytes is left out of line on
+// purpose, as inlining it into every load grew the code; 2026-12-06).
+[[gnu::always_inline]] inline const uint8_t* BlobAt(uint32_t address, uint32_t width) {
+  if (memory::IsHandle(address) && memory::g_blob_spans) {
+    const memory::BlobSpan& b =
+        memory::g_blob_spans[(address - memory::kHandlesStart) / memory::kHandleGranule];
+    const uint32_t offset = address - b.start;
+    if (b.bytes && offset < b.size && b.size - offset >= width) [[likely]] {
+      return b.bytes + offset;
+    }
+  }
+  return nullptr;
+}
+// A word, halfword or float as guest::LoadU32, LoadU16 and LoadFloat give
+// it: a blob's read in place (BlobAt; the bytes guest.h's handle path reads
+// through HandleBytes), anything else through guest.h.
+[[gnu::always_inline]] inline uint32_t LoadU32(uint32_t address) {
+  if (const uint8_t* p = BlobAt(address, 4)) [[likely]] {
+    return U32At(p);
+  }
+  return guest::LoadU32(address);
+}
+[[gnu::always_inline]] inline uint16_t LoadU16(uint32_t address) {
+  if (const uint8_t* p = BlobAt(address, 2)) [[likely]] {
+    return U16At(p);
+  }
+  return guest::LoadU16(address);
+}
+[[gnu::always_inline]] inline uint8_t LoadU8(uint32_t address) {
+  if (const uint8_t* p = BlobAt(address, 1)) [[likely]] {
+    return *p;
+  }
+  return guest::LoadU8(address);
+}
+[[gnu::always_inline]] inline float LoadFloat(uint32_t address) {
+  return std::bit_cast<float>(LoadU32(address));
+}
+
+// The mesh file's records as the hot reads take them: schema's
+// TrackMeshSection, TrackMeshLink, TrackMeshSlice and TrackOutlinePoint
+// getters (the same offsets and values) through the loads above. Reads only.
+struct MeshSection {
+  static constexpr uint32_t kSize = 84;
+  uint32_t address;
+  explicit MeshSection(uint32_t a) : address(a) {}
+  uint16_t slice_count() const { return LoadU16(address + 0); }
+  uint16_t outline() const { return LoadU16(address + 2); }
+  uint32_t links_address() const { return address + 4; }
+  float half_height() const { return LoadFloat(address + 40); }
+  float center_y() const { return LoadFloat(address + 44); }
+  float min_x() const { return LoadFloat(address + 48); }
+  float min_z() const { return LoadFloat(address + 52); }
+  float max_x() const { return LoadFloat(address + 56); }
+  float max_z() const { return LoadFloat(address + 60); }
+  uint32_t vertices() const { return LoadU32(address + 64); }
+  uint32_t colors() const { return LoadU32(address + 68); }
+  uint32_t slices() const { return LoadU32(address + 72); }
+  uint32_t triangles() const { return LoadU32(address + 76); }
+  uint32_t walls() const { return LoadU32(address + 80); }
+};
+struct MeshLink {
+  static constexpr uint32_t kSize = 6;
+  uint32_t address;
+  explicit MeshLink(uint32_t a) : address(a) {}
+  uint16_t from_slice() const { return LoadU16(address + 0); }
+  uint16_t section() const { return LoadU16(address + 2); }
+  uint16_t slice() const { return LoadU16(address + 4); }
+};
+struct MeshSlice {
+  static constexpr uint32_t kSize = 28;
+  uint32_t address;
+  explicit MeshSlice(uint32_t a) : address(a) {}
+  uint16_t triangle_count() const { return LoadU16(address + 0); }
+  uint16_t first_triangle() const { return LoadU16(address + 2); }
+  uint32_t corners_address() const { return address + 12; }
+  uint16_t corner_3() const { return LoadU16(address + 18); }
+  float height() const { return LoadFloat(address + 20); }
+  uint16_t kind() const { return LoadU16(address + 24); }
+};
+struct MeshOutlinePoint {
+  static constexpr uint32_t kSize = 8;
+  uint32_t address;
+  explicit MeshOutlinePoint(uint32_t a) : address(a) {}
+  float x() const { return LoadFloat(address + 0); }
+  float z() const { return LoadFloat(address + 4); }
+};
+// The mesh's section table ([[mesh + 4] + 4]): the mesh (the image's word
+// at 0x826C5B1C on) through guest.h, its file's word through LoadU32.
+inline uint32_t MeshSectionTable(uint32_t mesh) {
+  return LoadU32(guest::LoadU32(mesh + 4) + 4);
+}
+
 // The whole plain block holding an address (a blob, the heap or the image;
 // nothing for other memory): addresses anywhere in it are then translated
 // with a subtraction and a compare (At), the mesh's sections, slices,

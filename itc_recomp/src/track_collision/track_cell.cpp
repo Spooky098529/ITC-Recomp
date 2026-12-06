@@ -18,10 +18,10 @@ namespace {
 
 using G = schema::CollisionWorldGlobals;
 using Point = schema::TrackQueryPoint;
-using Section = schema::TrackMeshSection;
-using Slice = schema::TrackMeshSlice;
-using Link = schema::TrackMeshLink;
-using OutlinePoint = schema::TrackOutlinePoint;
+using Section = plain::MeshSection;  // the mesh's records read in place
+using Slice = plain::MeshSlice;
+using Link = plain::MeshLink;
+using OutlinePoint = plain::MeshOutlinePoint;
 using Position = schema::TrackPosition;
 
 uint32_t LoadS16(uint32_t address) {
@@ -35,7 +35,7 @@ uint32_t S16(uint32_t value) {
 }
 // The mesh file's section table ([[mesh + 4] + 4]).
 uint32_t SectionTable(uint32_t mesh) {
-  return schema::TrackMesh(mesh).file().sections();
+  return plain::MeshSectionTable(mesh);
 }
 uint32_t Slices(uint32_t section) {
   return Section(section).slices() + section;
@@ -46,7 +46,7 @@ uint32_t Outline(uint32_t section) {
 // Corner `i` of the slice's outline (a point's index in the section's
 // outline).
 uint32_t Corner(uint32_t slice, uint32_t i) {
-  return guest::LoadU16(Slice(slice).corners_address() + 2 * i);
+  return plain::LoadU16(Slice(slice).corners_address() + 2 * i);
 }
 // An outline's corner count: 3 when its +18 is 0xFFFF, else 4.
 int32_t Corners(uint32_t slice) {
@@ -154,7 +154,7 @@ uint32_t TrackPositionCrossSection(uint32_t position, uint32_t mesh,
   uint32_t found = 0;
   uint32_t section_index = Position(position).section();
   const uint32_t table = SectionTable(mesh);
-  uint32_t section = guest::LoadU32(S16(section_index) * 4 + table);
+  uint32_t section = plain::LoadU32(S16(section_index) * 4 + table);
   uint32_t start = Position(position).slice();
   uint32_t slice = start;
   if (int32_t(S16(start)) < 0) {
@@ -175,7 +175,7 @@ uint32_t TrackPositionCrossSection(uint32_t position, uint32_t mesh,
       }
       const uint32_t target_index = link.section();
       const uint32_t target_slice = S16(link.slice());
-      const uint32_t target = guest::LoadU32(S16(target_index) * 4 + table);
+      const uint32_t target = plain::LoadU32(S16(target_index) * 4 + table);
       last = S16(TrackMeshFindSlice(target, target_slice, point));
       if (int32_t(last) != -1) {
         section_index = target_index;
@@ -206,7 +206,7 @@ uint32_t TrackPositionCrossSection(uint32_t position, uint32_t mesh,
 
 uint32_t TrackMeshSectionOutcode(uint32_t mesh, uint32_t point, uint32_t section) {
   ITC_NATIVE_RUNNING("sub_820F7D70 TrackMesh::SectionOutcode");
-  const uint32_t s = guest::LoadU32(S16(section) * 4 + SectionTable(mesh));
+  const uint32_t s = plain::LoadU32(S16(section) * 4 + SectionTable(mesh));
   const double margin = double(G::bounds_margin());
   uint32_t code = 0;
   const double x = double(Point(point).x());
@@ -288,7 +288,7 @@ uint32_t TrackPositionSearchLinked(uint32_t position, uint32_t point, uint32_t m
   const int32_t own = int32_t(S16(Position(position).section()));
   if (own != -1) {
     const uint32_t section =
-        guest::LoadU32(uint32_t(own) * 4 + SectionTable(mesh));
+        plain::LoadU32(uint32_t(own) * 4 + SectionTable(mesh));
     bool found = false;
     for (uint32_t i = 0; i < 6; i++) {
       const Link link(Section(section).links_address() + 6 * i);
@@ -299,7 +299,7 @@ uint32_t TrackPositionSearchLinked(uint32_t position, uint32_t point, uint32_t m
       if (TrackMeshSectionOutcode(mesh, point, target) != 0) {
         continue;
       }
-      const uint32_t slice = TrackMeshFindSlice(guest::LoadU32(target * 4 + SectionTable(mesh)), uint32_t(-1), point);
+      const uint32_t slice = TrackMeshFindSlice(plain::LoadU32(target * 4 + SectionTable(mesh)), uint32_t(-1), point);
       if (int32_t(slice) != -1) {
         Position(position).set_slice(uint16_t(slice));
         Position(position).set_section(uint16_t(target));
@@ -326,7 +326,7 @@ uint32_t TrackPositionSearchLinked(uint32_t position, uint32_t point, uint32_t m
     if (skip || TrackMeshSectionOutcode(mesh, point, S16(uint32_t(i))) != 0) {
       continue;
     }
-    const uint32_t slice = TrackMeshFindSlice(guest::LoadU32(file.sections() + 4 * uint32_t(i)), uint32_t(-1),
+    const uint32_t slice = TrackMeshFindSlice(plain::LoadU32(file.sections() + 4 * uint32_t(i)), uint32_t(-1),
         point);
     if (int32_t(slice) != -1) {
       Position(position).set_slice(uint16_t(slice));
@@ -353,7 +353,7 @@ uint32_t TrackPositionSearchAll(uint32_t position, uint32_t point, uint32_t mesh
     if (TrackMeshSectionOutcode(mesh, point, index) != 0) {
       continue;
     }
-    const uint32_t section = guest::LoadU32(file.sections() + 4 * uint32_t(i));
+    const uint32_t section = plain::LoadU32(file.sections() + 4 * uint32_t(i));
     const uint32_t slice = TrackMeshNearestSlice(section, point, frame + 80);
     if (int32_t(slice) == -1) {
       continue;
@@ -380,7 +380,7 @@ uint32_t TrackPositionFindCell(uint32_t mesh, uint32_t position, uint32_t point,
   }
   const uint32_t table = SectionTable(mesh);
   const uint32_t section =
-      guest::LoadU32(S16(Position(position).section()) * 4 + table);
+      plain::LoadU32(S16(Position(position).section()) * 4 + table);
   const uint32_t slices = Slices(section);
   const uint32_t outline = Outline(section);
   const int32_t here = int32_t(S16(original_slice));
@@ -438,7 +438,7 @@ uint32_t TrackPositionFindCell(uint32_t mesh, uint32_t position, uint32_t point,
       }
       const uint32_t target_index = link.section();
       const uint32_t target_slice = link.slice();
-      const uint32_t target = guest::LoadU32(S16(target_index) * 4 + table);
+      const uint32_t target = plain::LoadU32(S16(target_index) * 4 + table);
       if (TrackMeshSliceContains(S16(target_slice) * 28 + Slices(target),
                                  Outline(target), point) == 1) {
         Position(position).set_section(uint16_t(target_index));
@@ -454,7 +454,7 @@ uint32_t TrackPositionFindCell(uint32_t mesh, uint32_t position, uint32_t point,
   // link's, or any, containing the point.
   if (int32_t(S16(Position(position).section())) != -1) {
     const uint32_t table2 = SectionTable(mesh);
-    const uint32_t own = guest::LoadU32(S16(Position(position).section()) * 4 + table2);
+    const uint32_t own = plain::LoadU32(S16(Position(position).section()) * 4 + table2);
     for (uint32_t i = 0; i < 6; i++) {
       const Link link(Section(own).links_address() + 6 * i);
       if (link.from_slice() == 0xFFFF) {
@@ -462,7 +462,7 @@ uint32_t TrackPositionFindCell(uint32_t mesh, uint32_t position, uint32_t point,
       }
       const uint32_t target_index = link.section();
       const uint32_t target_slice = S16(link.slice());
-      const uint32_t target = guest::LoadU32(S16(target_index) * 4 + table2);
+      const uint32_t target = plain::LoadU32(S16(target_index) * 4 + table2);
       const uint32_t target_slices = Slices(target);
       const uint32_t target_outline = Outline(target);
       uint32_t s = S16(TrackMeshFindSlice(target, target_slice, point));

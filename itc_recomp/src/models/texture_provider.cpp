@@ -320,7 +320,7 @@ namespace {
 // The provider's slot 3 with `slot`, as slots 5 to 10 call it (from their
 // frame, the return address `lr`).
 uint64_t SlotGet(uint32_t provider, uint32_t slot, uint32_t frame, uint32_t lr,
-                 const ProviderCall& call) {
+                 ProviderCallRef call) {
   // The vtable word read through the provider's memory found once, and
   // the same words kept for TextureProvider::Get.
   const ObjectWords words(provider, Provider::kSize);
@@ -334,7 +334,7 @@ uint64_t SlotGet(uint32_t provider, uint32_t slot, uint32_t frame, uint32_t lr,
 }  // namespace
 
 uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
-                                   uint32_t index, uint32_t sp, const ProviderCall& call) {
+                                   uint32_t index, uint32_t sp, ProviderCallRef call) {
   ITC_NATIVE_RUNNING("sub_825941D0 TextureProvider::GetXprTexture");
   const uint32_t frame = sp - 96;
   const uint64_t xpr = SlotGet(provider, slot, frame, 0x825941F4, call);
@@ -345,7 +345,7 @@ uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
 }
 
 uint64_t TextureProviderFindXprTexture(uint32_t provider, uint32_t slot,
-                                       uint32_t name, uint32_t sp, const ProviderCall& call) {
+                                       uint32_t name, uint32_t sp, ProviderCallRef call) {
   ITC_NATIVE_RUNNING("sub_82594230 TextureProvider::FindXprTexture");
   constexpr uint32_t kXprFindTexture = 0x82596E88;
   const uint32_t frame = sp - 96;
@@ -369,7 +369,7 @@ std::optional<uint32_t> CallGet(uint32_t provider, uint32_t slot) {
 
 std::optional<uint64_t> CallXprTexture(uint32_t function, uint32_t provider,
                                        uint32_t slot, uint32_t index, uint32_t sp,
-                                       const ProviderCall& call) {
+                                       ProviderCallRef call) {
   if (!ITC_FLAG(native_models) || function != kTextureProviderXprTexture) {
     return std::nullopt;
   }

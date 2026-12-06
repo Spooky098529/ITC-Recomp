@@ -24,10 +24,59 @@ namespace {
 
 using G = schema::TrackRouteGlobals;
 using Route = schema::TrackRoute;
-using File = schema::TrackRouteFile;
-using Sec = schema::TrackRouteSection;
-using RLink = schema::TrackRouteLink;
-using Slice = schema::TrackRouteSlice;
+// The route file's records with their getters reading in place
+// (track_collision::plain's loads: the blob table inline, where guest.h's
+// calls HandleBytes out of line on every field; 2026-12-06): schema's views
+// with the same offsets and values; their setters and addresses as
+// schema's. `Route(route).file<File>()` gives the file's.
+struct File : schema::TrackRouteFile {
+  File() = default;
+  explicit File(uint32_t a) : schema::TrackRouteFile(a) {}
+  uint32_t section_count() const { return plain::LoadU32(address + 0); }
+  float slice_length() const { return plain::LoadFloat(address + 8); }
+  uint32_t sections() const { return plain::LoadU32(address + 12); }
+};
+struct Sec : schema::TrackRouteSection {
+  Sec() = default;
+  explicit Sec(uint32_t a) : schema::TrackRouteSection(a) {}
+  uint16_t slice_count() const { return plain::LoadU16(address + 0); }
+  uint8_t kind() const { return plain::LoadU8(address + 2); }
+  uint8_t branch() const { return plain::LoadU8(address + 3); }
+  float min_x() const { return plain::LoadFloat(address + 4); }
+  float min_y() const { return plain::LoadFloat(address + 8); }
+  float min_z() const { return plain::LoadFloat(address + 12); }
+  float max_x() const { return plain::LoadFloat(address + 16); }
+  float max_y() const { return plain::LoadFloat(address + 20); }
+  float max_z() const { return plain::LoadFloat(address + 24); }
+};
+struct RLink : schema::TrackRouteLink {
+  RLink() = default;
+  explicit RLink(uint32_t a) : schema::TrackRouteLink(a) {}
+  uint16_t section() const { return plain::LoadU16(address + 0); }
+  uint16_t slice() const { return plain::LoadU16(address + 2); }
+};
+struct Slice : schema::TrackRouteSlice {
+  Slice() = default;
+  explicit Slice(uint32_t a) : schema::TrackRouteSlice(a) {}
+  float center_x() const { return plain::LoadFloat(address + 0); }
+  float center_y() const { return plain::LoadFloat(address + 4); }
+  float center_z() const { return plain::LoadFloat(address + 8); }
+  float width() const { return plain::LoadFloat(address + 12); }
+  float left_margin() const { return plain::LoadFloat(address + 16); }
+  float right_margin() const { return plain::LoadFloat(address + 20); }
+  float raised() const { return plain::LoadFloat(address + 24); }
+  float lowered() const { return plain::LoadFloat(address + 28); }
+  uint32_t mesh_cell() const { return plain::LoadU32(address + 32); }
+  uint16_t mesh_section() const { return plain::LoadU16(address + 32); }
+  uint16_t mesh_slice() const { return plain::LoadU16(address + 34); }
+  float side_x() const { return plain::LoadFloat(address + 36); }
+  float side_z() const { return plain::LoadFloat(address + 40); }
+  float forward_x() const { return plain::LoadFloat(address + 44); }
+  float forward_z() const { return plain::LoadFloat(address + 48); }
+  uint8_t lanes() const { return plain::LoadU8(address + 56); }
+  uint8_t kind() const { return plain::LoadU8(address + 57); }
+  uint16_t corner_count() const { return plain::LoadU16(address + 58); }
+};
 using Pos = schema::TrackRoutePosition;
 using Branch = schema::TrackRouteBranch;
 using Vec = schema::TrackRoutePoint;
@@ -37,17 +86,19 @@ using Half = schema::TrackRouteHalfword;
 using Flt = schema::TrackRouteFloat;
 using Path = schema::TrackRoutePath;
 
+// guest.h's loads, a blob's (the route file's, the stack's) read in place
+// (plain::: the blob table inline; the same values).
 uint32_t Load(uint32_t address) {
-  return guest::LoadU32(address);
+  return plain::LoadU32(address);
 }
 uint32_t LoadU16(uint32_t address) {
-  return guest::LoadU16(address);
+  return plain::LoadU16(address);
 }
 int32_t LoadS16(uint32_t address) {
-  return int16_t(guest::LoadU16(address));
+  return int16_t(plain::LoadU16(address));
 }
 uint32_t LoadU8(uint32_t address) {
-  return guest::LoadU8(address);
+  return plain::LoadU8(address);
 }
 
 // The table's section `number` (its low 16 bits).
@@ -91,7 +142,7 @@ auto WordAt(uint32_t address) {
 template <typename Slices>
 uint32_t StepForwardWith(uint32_t route, uint32_t position, Slices slices) {
   ITC_NATIVE_RUNNING("sub_820F8B48 TrackRoute::StepForward");
-  const uint32_t table = Route(route).file().sections();
+  const uint32_t table = Route(route).file<File>().sections();
   const uint32_t section = SectionIn(table, Pos(position).section());
   for (int32_t i = 2; i >= 0; i--) {
     const uint32_t link = Sec(section).links_address() + 4 * uint32_t(i);
@@ -121,7 +172,7 @@ uint32_t BranchesMatchingWith(uint32_t route, uint32_t section, uint32_t mask,
     if (to == 0xFFFF) {
       continue;
     }
-    const uint32_t s = Section(Route(route).file().address, to);
+    const uint32_t s = Section(Route(route).file<File>().address, to);
     const uint32_t kind = Kind(s);
     if (kind == 2 || kind == 4) {
       continue;
@@ -162,7 +213,7 @@ FirstBranch FirstBranchMatching(uint32_t route, uint32_t section, uint32_t mask)
 int32_t LinkLaneWith(uint32_t route, uint32_t position, int32_t link,
                      uint32_t lane_address) {
   ITC_NATIVE_RUNNING("sub_820F8CE8 TrackRoute::LinkLane");
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   const uint32_t number = Pos(position).section();
   const uint32_t section = Section(file, number);
   if (RLink(Sec(section).links_address() + uint32_t(link) * 4).section() == 0xFFFF) {
@@ -190,7 +241,7 @@ template <typename Slices>
 uint32_t StepForwardMaskedWith(uint32_t route, uint32_t position, Slices slices,
                                uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_820F93A0 TrackRoute::StepForwardMasked");
-  const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+  const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   if (MaskList(masks).first() != 0) {
     uint32_t mask = masks;
     for (uint32_t m = 0;;) {
@@ -224,7 +275,7 @@ uint32_t TakeLane(uint32_t route, uint32_t position, uint32_t lane_address,
   const int32_t carried = LinkLaneWith(route, position, link, lane_address);
   Half(lane_address).set_value(uint16_t(carried));
   const int32_t lanes =
-      int32_t(FirstSliceLanes(Section(Route(route).file().address, Pos(position).section())) & 0xF);
+      int32_t(FirstSliceLanes(Section(Route(route).file<File>().address, Pos(position).section())) & 0xF);
   const int32_t lane = int16_t(carried);
   if (lane < 0) {
     Half(lane_address).set_value(uint16_t(link == 0 ? lanes - 1 : 0));
@@ -239,7 +290,7 @@ template <typename Slices>
 uint32_t StepForwardLaneWith(uint32_t route, uint32_t position,
                              uint32_t lane_address, Slices slices) {
   ITC_NATIVE_RUNNING("sub_820F9448 TrackRoute::StepForwardLane");
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   const uint32_t table = File(file).sections();
   const uint32_t section = SectionIn(table, Pos(position).section());
   // The forward links whose lanes, added up in link order, hold the lane
@@ -276,7 +327,7 @@ uint32_t StepForwardLaneWith(uint32_t route, uint32_t position,
     const uint32_t next = RLink(link).section();
     TakeForward(position, link, slices);
     const int32_t last = int16_t(
-        int32_t(FirstSliceLanes(Section(Route(route).file().address, next)) & 0xF) - 1);
+        int32_t(FirstSliceLanes(Section(Route(route).file<File>().address, next)) & 0xF) - 1);
     Half(lane_address).set_value(uint16_t(last));
     if (last < 0) {
       Half(lane_address).set_value(0);
@@ -291,7 +342,7 @@ template <typename Slices>
 uint32_t StepAlongPathWith(uint32_t route, uint32_t position, Slices slices,
                            uint32_t path) {
   ITC_NATIVE_RUNNING("sub_820F8C58 TrackRoute::StepAlongPath");
-  const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+  const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   while (Path(path).first() < 0x8000) {
     for (uint32_t i = 0; i <= 2; i++) {
       const uint32_t link = Sec(section).links_address() + 4 * i;
@@ -313,7 +364,7 @@ bool OnRoute(uint32_t route, uint32_t position) {
   if (section < 0) {
     return false;
   }
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   if (!(int32_t(File(file).section_count()) > section)) {
     return false;
   }
@@ -333,7 +384,7 @@ uint32_t NormalizeWith(uint32_t route, uint32_t position, Forward forward) {
     return 1;
   }
   const int32_t section = int16_t(Pos(position).section());
-  if (section >= 0 && section < int32_t(Route(route).file().section_count())) {
+  if (section >= 0 && section < int32_t(Route(route).file<File>().section_count())) {
     if (NormalizeBack(route, position) != 0 && forward() != 0) {
       return 1;
     }
@@ -350,7 +401,7 @@ template <typename Slices>
 uint32_t StepForwardLaneMaskedWith(uint32_t route, uint32_t position,
                                    uint32_t lane, Slices slices, uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_820F9600 TrackRoute::StepForwardLaneMasked");
-  const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+  const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   if (MaskList(masks).first() == 0) {
     return 0;
   }
@@ -366,7 +417,7 @@ uint32_t StepForwardLaneMaskedWith(uint32_t route, uint32_t position,
         if (int16_t(to) < 0) {
           continue;
         }
-        lanes += int32_t(FirstSliceLanes(Section(Route(route).file().address, to)) & 0xF);
+        lanes += int32_t(FirstSliceLanes(Section(Route(route).file<File>().address, to)) & 0xF);
         if (i != int32_t(int16_t(first.link))) {
           continue;
         }
@@ -390,7 +441,7 @@ template <typename Step, typename Otherwise>
 uint32_t ForwardByLane(uint32_t route, uint32_t position, Step step,
                        Otherwise otherwise) {
   for (;;) {
-    const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+    const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
     const int32_t slice = int16_t(Pos(position).slice());
     const int32_t slices = int16_t(Sec(section).slice_count());
     if (slice < slices) {
@@ -436,7 +487,7 @@ Across AcrossRoad(uint32_t point, uint32_t record) {
 
 void LanePoint(uint32_t route, uint32_t out, uint32_t position, int32_t lane) {
   ITC_NATIVE_RUNNING("sub_820F8668 TrackRoute::LanePoint");
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   const uint32_t section = Section(file, Pos(position).section());
   const uint32_t record = Record(section, int16_t(Pos(position).slice()));
   const int32_t lanes = int32_t(Slice(record).lanes() & 0xF);
@@ -462,7 +513,7 @@ void LanePoint(uint32_t route, uint32_t out, uint32_t position, int32_t lane) {
 
 uint32_t LaneAt(uint32_t route, uint32_t point, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820F8920 TrackRoute::LaneAt");
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   const uint32_t section = Section(file, Pos(position).section());
   const uint32_t record = Record(section, int16_t(Pos(position).slice()));
   const int32_t lanes = int32_t(Slice(record).lanes() & 0xF);
@@ -485,7 +536,7 @@ uint32_t LaneAt(uint32_t route, uint32_t point, uint32_t position) {
 
 int32_t Link(uint32_t route, uint32_t section, uint32_t link) {
   ITC_NATIVE_RUNNING("sub_820F89F0 TrackRoute::Link");
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   const uint32_t number = section & 0xFFFF;
   const uint32_t index = link & 0xFFFF;
   const uint32_t fallback = index >= 3 ? 3 : 0;
@@ -534,7 +585,7 @@ int32_t SpecialSection(uint32_t route, uint32_t position) {
     default:
       return -1;
   }
-  const uint32_t section = Section(Route(route).file().address, number);
+  const uint32_t section = Section(Route(route).file<File>().address, number);
   if (Kind(section) != 4) {
     return -1;
   }
@@ -544,7 +595,7 @@ int32_t SpecialSection(uint32_t route, uint32_t position) {
 
 uint32_t SliceTest(uint32_t route, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820F8DE8 TrackRoute::SliceTest");
-  const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+  const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   const int32_t kind = int32_t(Kind(section));
   if (kind <= 0) {
     return 0;
@@ -564,7 +615,7 @@ uint32_t SliceTest(uint32_t route, uint32_t position) {
 
 uint32_t IsMainRoad(uint32_t route, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820F8E98 TrackRoute::IsMainRoad");
-  const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+  const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   if (Kind(section) - 1 <= 3) {
     return 0;
   }
@@ -580,7 +631,7 @@ uint32_t IsMainRoad(uint32_t route, uint32_t position) {
 
 uint32_t SectionOutcode(uint32_t route, uint32_t point, uint32_t section) {
   ITC_NATIVE_RUNNING("sub_820F8EF0 TrackRoute::SectionOutcode");
-  const uint32_t s = Section(Route(route).file().address, section);
+  const uint32_t s = Section(Route(route).file<File>().address, section);
   const double margin = double(G::bounds_margin());
   uint32_t code = 0;
   const double x = double(Vec(point).x());
@@ -632,7 +683,7 @@ uint32_t StepForwardMasked(uint32_t route, uint32_t position, uint32_t count,
 uint32_t NormalizeForward(uint32_t route, uint32_t position, uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_820F9EA8 TrackRoute::NormalizeForward");
   for (;;) {
-    const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+    const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
     const int32_t slice = int16_t(Pos(position).slice());
     const int32_t slices = int16_t(Sec(section).slice_count());
     if (slice < slices) {
@@ -665,7 +716,7 @@ uint32_t StepForwardLaneMasked(uint32_t route, uint32_t position, uint32_t lane,
 
 uint32_t StepBack(uint32_t route, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820F8A58 TrackRoute::StepBack");
-  const uint32_t table = Route(route).file().sections();
+  const uint32_t table = Route(route).file<File>().sections();
   const uint32_t section = SectionIn(table, Pos(position).section());
   for (int32_t i = 5; i >= 3; i--) {
     const uint32_t link = Sec(section).links_address() + 4 * uint32_t(i);
@@ -694,7 +745,7 @@ uint32_t StepBack(uint32_t route, uint32_t position) {
       }
     }
     Pos(position).set_section(uint16_t(RLink(link).section()));
-    const uint32_t s = Section(Route(route).file().address, RLink(link).section());
+    const uint32_t s = Section(Route(route).file<File>().address, RLink(link).section());
     const uint32_t slice = Pos(position).slice();
     Pos(position).set_slice(uint16_t(Sec(s).slice_count() + slice));
     return 1;
@@ -728,7 +779,7 @@ uint32_t NormalizeForwardPath(uint32_t route, uint32_t position, uint32_t path,
   ITC_NATIVE_RUNNING("sub_820F9F58 TrackRoute::NormalizeForwardPath");
   if (path != 0) {
     for (;;) {
-      const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+      const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
       const int32_t slice = int16_t(Pos(position).slice());
       const int32_t slices = int16_t(Sec(section).slice_count());
       if (slice < slices) {
@@ -772,7 +823,7 @@ uint32_t NormalizeLaneMasked(uint32_t route, uint32_t position, uint32_t lane,
     return 1;
   }
   const int32_t section = int16_t(Pos(position).section());
-  if (section < 0 || !(section < int32_t(Route(route).file().section_count()))) {
+  if (section < 0 || !(section < int32_t(Route(route).file<File>().section_count()))) {
     Pos(position).set_packed(0);
     return 0;
   }
@@ -795,7 +846,7 @@ uint32_t Point(uint32_t route, uint32_t out, uint32_t position, uint32_t frame) 
   if (valid != 0) {
     const double one = Lfs(kOne);
     const int32_t slice = LoadS16(copy + 2);
-    const uint32_t record = Record(Section(Route(route).file().address, section), slice);
+    const uint32_t record = Record(Section(Route(route).file<File>().address, section), slice);
     Vec(out).set_x(float(double(Slice(record).center_x())));
     Vec(out).set_y(float(double(Slice(record).center_y())));
     Vec(out).set_z(float(double(Slice(record).center_z())));
@@ -810,7 +861,7 @@ uint32_t AlongSlice(uint32_t route, uint32_t point, uint32_t position,
   const double across_x = Fsubs(double(Vec(point).x()), double(Slice(record).center_x()));
   const double forward_x = double(Slice(record).forward_x());
   const double z = double(Vec(point).z());
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   const double forward_z = double(Slice(record).forward_z());
   const double along_x = Fmuls(across_x, forward_x);
   const double across_z = Fsubs(z, double(Slice(record).center_z()));
@@ -831,7 +882,7 @@ uint32_t AlongSlice(uint32_t route, uint32_t point, uint32_t position,
   if (Normalize(route, copy, 0) == 0) {
     return 1;
   }
-  const uint32_t next = Record(Section(Route(route).file().address, LoadU16(copy)),
+  const uint32_t next = Record(Section(Route(route).file<File>().address, LoadU16(copy)),
                                LoadS16(copy + 2));
   if (next != 0) {
     return 1;
@@ -889,7 +940,7 @@ uint32_t LocateShoulder(uint32_t route, uint32_t point, uint32_t position,
 uint32_t LocateAt(uint32_t route, uint32_t point, uint32_t position,
                   uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820FB888 TrackRoute::LocateAt");
-  const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+  const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   const uint32_t record = Record(section, int16_t(Pos(position).slice()));
   return LocateShoulder(route, point, position, record, frame);
 }
@@ -913,7 +964,7 @@ uint32_t ToMainRoad(uint32_t route, uint32_t position, uint32_t flag,
     }
     const int32_t slice = LoadS16(copy + 2);
     const uint32_t slices =
-        Sec(Section(Route(route).file().address, LoadU16(copy))).slice_count();
+        Sec(Section(Route(route).file<File>().address, LoadU16(copy))).slice_count();
     guest::StoreU16(copy + 2, uint16_t(slices));
     moved += int32_t(int16_t(slices)) - slice;
     if (Normalize(route, copy, G::default_branch_mask_address()) == 0) {
@@ -949,7 +1000,7 @@ uint32_t ToMainRoad(uint32_t route, uint32_t position, uint32_t flag,
 uint32_t NoteShoulder(uint32_t route, uint32_t point, uint32_t position,
                       uint32_t best, uint32_t distance, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820FB100 TrackRoute::NoteShoulder");
-  const uint32_t section = Section(Route(route).file().address, Pos(position).section());
+  const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   const uint32_t record = Record(section, int16_t(Pos(position).slice()));
   const uint32_t where = LocateShoulder(route, point, position, record, frame - 112);
   if (where < 3 || where > 4) {
@@ -973,7 +1024,7 @@ uint32_t TakeBranch(uint32_t route, uint32_t position, uint32_t which) {
   if (OnRoute(route, position)) {
     return 1;
   }
-  const uint32_t table = Route(route).file().sections();
+  const uint32_t table = Route(route).file<File>().sections();
   const int32_t slice = int16_t(Pos(position).slice());
   const uint32_t section = SectionIn(table, Pos(position).section());
   int32_t counted = 0;
@@ -1030,7 +1081,7 @@ uint32_t TakeBranch(uint32_t route, uint32_t position, uint32_t which) {
   // slice plus the new section's count.
   const auto take = [&](uint32_t link) {
     Pos(position).set_section(uint16_t(RLink(link).section()));
-    const uint32_t to = Section(Route(route).file().address, RLink(link).section());
+    const uint32_t to = Section(Route(route).file<File>().address, RLink(link).section());
     Pos(position).set_slice(uint16_t(Sec(to).slice_count() + uint32_t(slice)));
     return Normalize(route, position, 0);
   };
@@ -1089,7 +1140,7 @@ void FullSearch(uint32_t route, uint32_t out, uint32_t point, uint32_t section,
   guest::StoreU16(best + 0, 0xFFFF);
   const double reach = double(G::reach_squared());
   const int32_t given = int16_t(section);
-  const auto table = [&] { return Route(route).file().sections(); };
+  const auto table = [&] { return Route(route).file<File>().sections(); };
   // Every slice of the section `s` (its number at `position`), the nearest
   // on it kept (OnSlice's score).
   const auto slices = [&](uint32_t s) {
@@ -1147,14 +1198,14 @@ void FullSearch(uint32_t route, uint32_t out, uint32_t point, uint32_t section,
   }
   if (!done) {
     // Every section of kind 0x30 and up (the whole byte) within its bounds.
-    uint32_t file = Route(route).file().address;
+    uint32_t file = Route(route).file<File>().address;
     guest::StoreU16(position, 0);
     for (int32_t i = 0; i < int32_t(File(file).section_count());) {
       const uint32_t s = SectionIn(File(file).sections(), uint32_t(i));
       if (!(Sec(s).kind() < 48) && SectionOutcode(route, point, uint32_t(i)) == 0) {
         slices(s);
       }
-      file = Route(route).file().address;
+      file = Route(route).file<File>().address;
       i = int16_t(i + 1);
       guest::StoreU16(position, uint16_t(i));
     }
@@ -1212,7 +1263,7 @@ void Follow(uint32_t route, uint32_t position, uint32_t point, uint32_t before,
           if (int16_t(section) == int16_t(first)) {
             // Beside the road in the first section: the section beside it
             // (link 6 on the left, 8 on the right).
-            const uint32_t s = SectionIn(Route(route).file().sections(), section);
+            const uint32_t s = SectionIn(Route(route).file<File>().sections(), section);
             const uint32_t link = (where == 3 || where == 5) ? 6 : 8;
             const uint32_t to = RLink(Sec(s).links_address() + link * 4).section();
             if (to == 0xFFFF) {
@@ -1261,7 +1312,7 @@ void Follow(uint32_t route, uint32_t position, uint32_t point, uint32_t before,
   if (slice < 0) {
     return;
   }
-  const uint32_t record = Record(Section(Route(route).file().address, found), slice);
+  const uint32_t record = Record(Section(Route(route).file<File>().address, found), slice);
   if (record == 0) {
     return;
   }
@@ -1280,7 +1331,7 @@ uint32_t OnSlice(uint32_t route, uint32_t point, uint32_t position, uint32_t sco
     return 0;
   }
   const int32_t slice = int16_t(Pos(position).slice());
-  const uint32_t section = Section(Route(route).file().address, number);
+  const uint32_t section = Section(Route(route).file<File>().address, number);
   const uint32_t record = Record(section, slice);
   if (Locate(route, point, position, record, frame - 112) != 0) {
     return 0;
@@ -1426,7 +1477,7 @@ void ClampPosition(uint32_t out, uint32_t packed) {
 bool LinkDistance(uint32_t route, uint32_t a, uint32_t b, float& distance,
                   int32_t depth) {
   ITC_NATIVE_RUNNING("sub_820F8720 TrackRoute::LinkDistance");
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   const uint32_t table = File(file).sections();
   const uint32_t from = SectionIn(table, Pos(b).section());
   const int32_t target = int16_t(Pos(a).section());
@@ -1458,7 +1509,7 @@ bool LinkDistance(uint32_t route, uint32_t a, uint32_t b, float& distance,
       continue;
     }
     const int32_t back = int16_t(Pos(b).section());
-    const uint32_t f = Route(route).file().address;
+    const uint32_t f = Route(route).file<File>().address;
     const double so_far = double(distance);
     const int32_t slices = int16_t(RLink(link).slice());
     const uint32_t next = Section(f, via);
@@ -1483,11 +1534,11 @@ double Distance(uint32_t route, uint32_t a, uint32_t b, bool* linked) {
   if (Pos(a).section() == Pos(b).section()) {
     const int32_t from = int16_t(Pos(a).slice());
     const int32_t to = int16_t(Pos(b).slice());
-    const uint32_t file = Route(route).file().address;
+    const uint32_t file = Route(route).file<File>().address;
     return Fmuls(steps::ToSingle(int32_t(uint32_t(to) - uint32_t(from))), double(File(file).slice_length()));
   }
   const int32_t to = int16_t(Pos(b).slice());
-  const uint32_t file = Route(route).file().address;
+  const uint32_t file = Route(route).file<File>().address;
   float distance = float(Fmuls(steps::ToSingle(to), double(File(file).slice_length())));
   const bool found = LinkDistance(route, a, b, distance, 2);
   if (linked != nullptr) {
@@ -1552,7 +1603,7 @@ double PathDistance(uint32_t route, uint32_t a, uint32_t b, uint32_t path,
       break;
     }
   }
-  const auto table = [&] { return Route(route).file().sections(); };
+  const auto table = [&] { return Route(route).file<File>().sections(); };
   // One slice along: the slice at `position` + 2 moved by `step`,
   // normalized; the distance from P to its center added (`dot_at` the
   // original's temporary), and P = the center. Returns the slice; `section`

@@ -21,6 +21,7 @@
 #include "guest.h"
 #include "matrix_math/matrix_math.h"
 #include "race_overlays/race_overlays.h"
+#include "track_collision/track_collision.h"
 #include "track_route/track_route.h"
 #include "track_zones/track_zones.h"
 #include "schema/camera_modes.h"
@@ -46,10 +47,15 @@ constexpr uint32_t kSplineMatrix = G::spline_matrix_address();
 constexpr uint32_t kSplineGuard = G::spline_guard_address();
 constexpr uint32_t kSplineAtexit = 0x825DAE08;
 
-uint32_t Load(uint32_t a) { return guest::LoadU32(a); }
+namespace plain = track_collision::plain;
+
+// guest.h's loads, a blob's (the route file's, the stack's) read in place
+// (plain::: the blob table inline, where guest.h calls HandleBytes out of
+// line; the same values).
+uint32_t Load(uint32_t a) { return plain::LoadU32(a); }
 void Store(uint32_t a, uint32_t v) { guest::StoreU32(a, v); }
-uint32_t LoadU16(uint32_t a) { return guest::LoadU16(a); }
-int32_t LoadS16(uint32_t a) { return int16_t(guest::LoadU16(a)); }
+uint32_t LoadU16(uint32_t a) { return plain::LoadU16(a); }
+int32_t LoadS16(uint32_t a) { return int16_t(plain::LoadU16(a)); }
 void StoreU16(uint32_t a, uint32_t v) { guest::StoreU16(a, uint16_t(v)); }
 // lfs then stfs: the bits as the translated code keeps them (Matrix::FromFloats' note).
 void CopyWord(uint32_t to, uint32_t from) { Store(to, Load(from)); }
@@ -82,23 +88,42 @@ uint32_t SectionOf(uint32_t table, uint32_t number) {
   return Load(table + ((number << 2) & 0x3FFFC));
 }
 
+// The route file's records with the getters used here reading in place
+// (schema's offsets and values, through Load and LoadU16).
+struct RouteLink : schema::TrackRouteLink {
+  explicit RouteLink(uint32_t a) : schema::TrackRouteLink(a) {}
+  uint16_t section() const { return LoadU16(address + 0); }
+  uint16_t slice() const { return LoadU16(address + 2); }
+};
+struct RouteSlice : schema::TrackRouteSlice {
+  explicit RouteSlice(uint32_t a) : schema::TrackRouteSlice(a) {}
+  float center_x() const { return std::bit_cast<float>(Load(address + 0)); }
+  float center_y() const { return std::bit_cast<float>(Load(address + 4)); }
+  float center_z() const { return std::bit_cast<float>(Load(address + 8)); }
+};
+struct RouteEdgePoint : schema::TrackRoutePoint {
+  explicit RouteEdgePoint(uint32_t a) : schema::TrackRoutePoint(a) {}
+  float x() const { return std::bit_cast<float>(Load(address + 0)); }
+  float y() const { return std::bit_cast<float>(Load(address + 4)); }
+  float z() const { return std::bit_cast<float>(Load(address + 8)); }
+};
+
 // A section's link `i` (0 to 2 forward, 3 to 5 back).
-schema::TrackRouteLink LinkOf(uint32_t section, uint32_t i) {
-  return schema::TrackRouteLink(schema::TrackRouteSection(section).links_address() + schema::TrackRouteLink::kSize * i);
+RouteLink LinkOf(uint32_t section, uint32_t i) {
+  return RouteLink(schema::TrackRouteSection(section).links_address() + schema::TrackRouteLink::kSize * i);
 }
 // A section's slice count (signed).
 int32_t SliceCount(uint32_t section) {
-  return int16_t(schema::TrackRouteSection(section).slice_count());
+  return int16_t(LoadU16(schema::TrackRouteSection(section).slice_count_address()));
 }
 // A slice's record in a section.
-schema::TrackRouteSlice SliceOf(uint32_t section, uint32_t slice) {
-  return schema::TrackRouteSlice(schema::TrackRouteSection(section).slices_address() + slice * schema::TrackRouteSlice::kSize);
+RouteSlice SliceOf(uint32_t section, uint32_t slice) {
+  return RouteSlice(schema::TrackRouteSection(section).slices_address() + slice * schema::TrackRouteSlice::kSize);
 }
 // A slice's point in the section's first (`table` 84) or second (96) edge
 // table after the slice records: 12 bytes a slice (x, y, z).
-schema::TrackRoutePoint EdgeOf(uint32_t section, uint32_t count, uint32_t table,
-                               uint32_t slice) {
-  return schema::TrackRoutePoint(schema::TrackRouteSection(section).slices_address() + count * table + slice * 12);
+RouteEdgePoint EdgeOf(uint32_t section, uint32_t count, uint32_t table, uint32_t slice) {
+  return RouteEdgePoint(schema::TrackRouteSection(section).slices_address() + count * table + slice * 12);
 }
 
 }  // namespace
@@ -129,7 +154,7 @@ void RangeAdvance(uint32_t out, uint32_t range, int32_t distance) {
   StoreU16(out + 0, 0);
   StoreU16(out + 2, 0);
   if (end != section) {
-    const uint32_t table = schema::TrackRouteFile(Load(kRoute)).sections();
+    const uint32_t table = Load(schema::TrackRouteFile(Load(kRoute)).sections_address());
     do {
       const uint32_t s = SectionOf(table, uint32_t(section));
       const int32_t length = SliceCount(s);
@@ -199,12 +224,12 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
   const int32_t slice = LoadS16(f + 82);
   CopyWord(f + 124, kOne);
   CopyWord(f + 108, kOne);
-  const uint32_t s = Load(schema::TrackRouteFile(file).sections() + (section << 2));
+  const uint32_t s = Load(Load(schema::TrackRouteFile(file).sections_address()) + (section << 2));
   const int32_t next = slice + 1;
   const bool within = SliceCount(s) > next;
   const int32_t n = SliceCount(s);
-  const schema::TrackRoutePoint a = EdgeOf(s, uint32_t(n), 84, uint32_t(slice));
-  const schema::TrackRoutePoint b = EdgeOf(s, uint32_t(n), 96, uint32_t(slice));
+  const RouteEdgePoint a = EdgeOf(s, uint32_t(n), 84, uint32_t(slice));
+  const RouteEdgePoint b = EdgeOf(s, uint32_t(n), 96, uint32_t(slice));
   // The point's foot on the line through the slice's two edge points.
   const double ax = double(a.x());
   Stfs(f + 96, Fsubs(px, ax));
@@ -243,10 +268,10 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
     next_section = uint32_t(track_route::Link(kRoute, section, 0));
     next_slice = 0;
   }
-  const uint32_t s2 = SectionOf(schema::TrackRouteFile(file).sections(), next_section);
+  const uint32_t s2 = SectionOf(Load(schema::TrackRouteFile(file).sections_address()), next_section);
   const int32_t n2 = SliceCount(s2);
-  const schema::TrackRoutePoint a2 = EdgeOf(s2, uint32_t(n2), 84, uint32_t(next_slice));
-  const schema::TrackRoutePoint b2 = EdgeOf(s2, uint32_t(n2), 96, uint32_t(next_slice));
+  const RouteEdgePoint a2 = EdgeOf(s2, uint32_t(n2), 84, uint32_t(next_slice));
+  const RouteEdgePoint b2 = EdgeOf(s2, uint32_t(n2), 96, uint32_t(next_slice));
   const double ax2 = double(a2.x());
   Stfs(f + 96, Fsubs(px, ax2));
   const double ay2 = double(a2.y());
@@ -552,7 +577,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // section's first), the position and the two after it, forks taken at the
   // first link that isn't the point's section yet.
   if (before < 0) {
-    const uint32_t s = SectionOf(schema::TrackRouteFile(file).sections(), section);
+    const uint32_t s = SectionOf(Load(schema::TrackRouteFile(file).sections_address()), section);
     for (uint32_t k = 3; k < 6; k++) {
       if (LinkOf(s, k).section() != 0xFFFF) {
         StoreU16(f + 160, LinkOf(s, k).section());
@@ -561,7 +586,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
       }
     }
   }
-  const uint32_t table = schema::TrackRouteFile(file).sections();
+  const uint32_t table = Load(schema::TrackRouteFile(file).sections_address());
   int32_t stored;
   do {
     int32_t current = LoadS16(f + 160);
@@ -614,18 +639,18 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // The points' centers (each slice's record +124) and the two edge points
   // (after the records: +124 + n x 84 and + n x 96, 12 bytes a slice) at the
   // second and third.
-  const uint32_t table2 = schema::TrackRouteFile(file).sections();
+  const uint32_t table2 = Load(schema::TrackRouteFile(file).sections_address());
   auto section_at = [&](uint32_t e) { return Load(table2 + (LoadU16(e) << 2)); };
   const uint32_t s0 = section_at(f + 160), s1 = section_at(f + 164);
   const uint32_t s2 = section_at(f + 168), s3 = section_at(f + 172);
   const uint32_t sl0 = uint32_t(LoadS16(f + 162)), sl1 = uint32_t(LoadS16(f + 166));
   const uint32_t sl2 = uint32_t(LoadS16(f + 170)), sl3 = uint32_t(LoadS16(f + 174));
-  const schema::TrackRouteSlice p0 = SliceOf(s0, sl0), p1 = SliceOf(s1, sl1),
+  const RouteSlice p0 = SliceOf(s0, sl0), p1 = SliceOf(s1, sl1),
                                 p2 = SliceOf(s2, sl2), p3 = SliceOf(s3, sl3);
   const uint32_t n1 = uint32_t(SliceCount(s1));
   const uint32_t n2 = uint32_t(SliceCount(s2));
-  const schema::TrackRoutePoint e1a = EdgeOf(s1, n1, 84, sl1), e1b = EdgeOf(s1, n1, 96, sl1);
-  const schema::TrackRoutePoint e2a = EdgeOf(s2, n2, 84, sl2), e2b = EdgeOf(s2, n2, 96, sl2);
+  const RouteEdgePoint e1a = EdgeOf(s1, n1, 84, sl1), e1b = EdgeOf(s1, n1, 96, sl1);
+  const RouteEdgePoint e2a = EdgeOf(s2, n2, 84, sl2), e2b = EdgeOf(s2, n2, 96, sl2);
   const double f29 = double(p0.center_x()), f28 = double(p0.center_y()), f27 = double(p0.center_z());
   const double f26 = double(p3.center_x()), f25 = double(p3.center_y()), f24 = double(p3.center_z());
   const double f20 = double(p2.center_x()), f19 = double(p2.center_y()), f18 = double(p2.center_z());

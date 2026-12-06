@@ -54,20 +54,18 @@ template <typename Flush>
 uint32_t ProviderSlotCall(const DrawCalls& calls, uint32_t function,
                           const uint32_t (&args)[3], uint32_t frame, uint32_t lr,
                           Flush&& flush) {
-  // One pointer captured (the std::function keeps it without allocating).
-  struct Inner {
-    const DrawCalls* calls;
-    uint32_t frame;
-    Flush* flush;
-  } inner_state{&calls, frame, &flush};
-  const auto direct = models::CallXprTexture(function, args[0], args[1], args[2], frame,
-      [state = &inner_state](uint32_t target, uint32_t inner, uint32_t inner_lr, uint64_t r3,
-                             uint64_t r4) -> uint64_t {
-        (*state->flush)();
-        guest::StoreU32(inner, state->frame);
-        const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
-        return state->calls->call(state->calls->user, target, inner_args, 2, inner, inner_lr);
-      });
+  // The inner guest call, passed by reference (models::ProviderCallRef: no
+  // std::function built per texture).
+  const auto inner_call = [&calls, frame, &flush](uint32_t target, uint32_t inner,
+                                                  uint32_t inner_lr, uint64_t r3,
+                                                  uint64_t r4) -> uint64_t {
+    flush();
+    guest::StoreU32(inner, frame);
+    const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
+    return calls.call(calls.user, target, inner_args, 2, inner, inner_lr);
+  };
+  const auto direct =
+      models::CallXprTexture(function, args[0], args[1], args[2], frame, inner_call);
   if (direct) {
     return uint32_t(*direct);
   }
@@ -80,31 +78,27 @@ uint32_t ProviderSlotCall(const DrawCalls& calls, uint32_t function,
 }
 
 // ProviderSlotCall for one recording's calls from one frame, its inner guest
-// call (the models::ProviderCall CallXprTexture takes) built once rather
-// than a std::function made and destroyed per texture; CallXprTexture left
-// out where `function` isn't its slot (it answers nullopt there). `flush()`
-// as ProviderSlotCall's: before any guest call.
+// call (the models::ProviderCallRef CallXprTexture takes) a reference to
+// this object's Inner, no std::function made (2026-12-06: it was built once
+// a recording); CallXprTexture left out where `function` isn't its slot (it
+// answers nullopt there). `flush()` as ProviderSlotCall's: before any guest
+// call.
 template <typename Flush>
 class ProviderSlots {
  public:
   ProviderSlots(const DrawCalls& calls, uint32_t frame, Flush flush)
-      : calls_(calls),
-        frame_(frame),
-        flush_(flush),
-        inner_([this](uint32_t target, uint32_t inner, uint32_t inner_lr, uint64_t r3,
-                      uint64_t r4) -> uint64_t {
-          flush_();
-          guest::StoreU32(inner, frame_);
-          const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
-          return calls_.call(calls_.user, target, inner_args, 2, inner, inner_lr);
-        }) {}
+      : calls_(calls), frame_(frame), flush_(flush) {}
   ProviderSlots(const ProviderSlots&) = delete;
   ProviderSlots& operator=(const ProviderSlots&) = delete;
 
   uint32_t Call(uint32_t function, const uint32_t (&args)[3], uint32_t lr) {
     if (function == models::kTextureProviderXprTexture) {
+      const auto inner = [this](uint32_t target, uint32_t frame, uint32_t inner_lr,
+                                uint64_t r3, uint64_t r4) -> uint64_t {
+        return Inner(target, frame, inner_lr, r3, r4);
+      };
       const auto direct =
-          models::CallXprTexture(function, args[0], args[1], args[2], frame_, inner_);
+          models::CallXprTexture(function, args[0], args[1], args[2], frame_, inner);
       if (direct) {
         return uint32_t(*direct);
       }
@@ -114,10 +108,18 @@ class ProviderSlots {
   }
 
  private:
+  // The provider's inner guest call (r3, r4) from `inner` with `inner_lr`.
+  uint64_t Inner(uint32_t target, uint32_t inner, uint32_t inner_lr, uint64_t r3,
+                 uint64_t r4) {
+    flush_();
+    guest::StoreU32(inner, frame_);
+    const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
+    return calls_.call(calls_.user, target, inner_args, 2, inner, inner_lr);
+  }
+
   const DrawCalls& calls_;
   uint32_t frame_;
   Flush flush_;
-  models::ProviderCall inner_;  // last: it calls through the members above
 };
 
 // A texture provider's vtable word (its +0) as the view reads it, read again
@@ -282,11 +284,89 @@ uint8_t* FrameRange(uint32_t address, uint32_t size) {
 // memory::LoadHandleWords at once, without LoadWords' out-of-line plain
 // range search and stack check first (the stack is a blob: BlobBytes finds
 // it); anything else, or a range LoadHandleWords declines, as LoadWords.
+//
+// A typed host object's range LoadHandleWords reads directly (each word a
+// lone 4-byte field, in the host's order, or four bytes no field covers, in
+// the guest's) is read here in place, from what the first LoadHandleWords of
+// the same (type, offset, count) left in RangeWordsEntry (2026-12-06): the
+// same words, without its second blob lookup, the raw access's note, the
+// layout's table and the per-word checks on each of the part models' reads.
+// The first read of each goes through LoadHandleWords, which notes the raw
+// access (logged once per type and offset) as before; with
+// --log_raw_accesses (counted on every access) every read does.
+struct RangeWordsEntry {
+  const char* type = nullptr;
+  const memory::Layout* layout = nullptr;
+  uint32_t offset = 0;  // into the object (the raw access's note's)
+  uint32_t inside = 0;  // into its element (an array's: the layout's offset)
+  uint32_t count = 0;   // 0: an empty entry
+  bool direct = false;  // false: LoadHandleWords' overlay or word-by-word path
+  uint32_t host = 0;    // the words in the host's order (bit i: word i)
+};
+constexpr uint32_t kRangeWordsBits = 8;
+thread_local RangeWordsEntry t_range_words[1u << kRangeWordsBits];
+
+// How LoadHandleWords reads [inside, inside + 4 x count) of an element of
+// `layout` (memory::host_copy.cpp's ExactTable, from the layout's fields):
+// directly when each word is covered by no field or by one 4-byte field
+// alone starting at it; `*host` marks the latter.
+bool RangeWordsDirect(const memory::Layout& layout, uint32_t inside, uint32_t count,
+                      uint32_t* host) {
+  *host = 0;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t b = inside + 4 * i;
+    uint32_t n = 0;
+    bool lone = false;
+    for (uint32_t k = 0; k < layout.count; k++) {
+      const memory::LayoutField& f = layout.fields[k];
+      if (f.offset < b + 4 && f.offset + f.width > b) {
+        n++;
+        lone = f.offset == b && f.width == 4;
+      }
+    }
+    if (n == 1 && lone) {
+      *host |= 1u << i;
+    } else if (n != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void ObjectWordsAt(uint32_t address, uint32_t count, uint32_t* out) {
   if (memory::IsHandle(address)) {
     if (const uint8_t* p = memory::BlobBytes(address, 4 * count)) {
       LoadRunAt(p, count, out);
       return;
+    }
+    static const bool raw_logging = memory::RawAccessLogging();
+    memory::HandleInfo info;
+    if (!raw_logging && count != 0 && count <= 32 && memory::DescribeHandle(address, &info) &&
+        info.layout && uint64_t(info.offset) + 4 * count <= info.size) [[likely]] {
+      const uint32_t inside =
+          info.offset < info.element ? info.offset : info.offset % info.element;
+      if (inside + 4 * count <= info.element) {
+        const uint64_t key = (uint64_t(reinterpret_cast<uintptr_t>(info.layout)) ^
+                              (uint64_t(info.offset) << 32) ^ (uint64_t(count) << 26)) *
+                             0x9E3779B97F4A7C15ull;
+        RangeWordsEntry& e = t_range_words[key >> (64 - kRangeWordsBits)];
+        if (e.count == count && e.offset == info.offset && e.inside == inside &&
+            e.layout == info.layout && e.type == info.type) [[likely]] {
+          if (e.direct) {
+            const uint8_t* q = static_cast<const uint8_t*>(info.object) + info.offset;
+            for (uint32_t i = 0; i < count; i++) {
+              uint32_t v;
+              std::memcpy(&v, q + 4 * i, 4);
+              out[i] = (e.host >> i) & 1 ? v : __builtin_bswap32(v);
+            }
+            return;
+          }
+        } else {
+          uint32_t host = 0;
+          const bool direct = RangeWordsDirect(*info.layout, inside, count, &host);
+          e = {info.type, info.layout, info.offset, inside, count, direct, host};
+        }
+      }
     }
     if (memory::LoadHandleWords(address, count, out)) {
       return;

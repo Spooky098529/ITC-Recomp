@@ -99,7 +99,7 @@ inline void StoreWord(uint32_t address, uint32_t value) {
 // word read or written through it.
 class GuestWords {
  public:
-  GuestWords(uint32_t address, uint32_t size)
+  [[gnu::always_inline]] GuestWords(uint32_t address, uint32_t size)
       : address_(address), p_(ObjectBytes(address, size, &host_order_)) {}
   uint32_t U(uint32_t at) const {
     if (p_) [[likely]] {

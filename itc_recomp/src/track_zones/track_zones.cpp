@@ -40,8 +40,10 @@ namespace {
 using schema::TrackZonesGlobals;
 namespace plain = track_collision::plain;
 
+// guest::LoadU32's word, a blob's (the route file's) read in place
+// (track_collision::plain: the blob table inline; the same values).
 uint32_t Load32(uint32_t address) {
-  return guest::LoadU32(address);
+  return plain::LoadU32(address);
 }
 
 void Store32(uint32_t address, uint32_t value) {
@@ -151,13 +153,20 @@ void Insert(uint32_t list, uint32_t word, uint32_t position,
 
 // The route's section `section` (its record, from the sections table).
 schema::TrackRouteSection Section(uint32_t section) {
-  return schema::TrackRouteSection(Load32(TrackZonesGlobals::route().sections() + 4 * (section & 0xFFFF)));
+  return schema::TrackRouteSection(
+      Load32(Load32(TrackZonesGlobals::route().sections_address()) + 4 * (section & 0xFFFF)));
 }
 
 // A section's link `i` (twelve TrackRouteLinks at its +28: 0 to 2 forward,
 // 6 to 9 the sections beside it).
-schema::TrackRouteLink Link(const schema::TrackRouteSection& section, uint32_t i) {
-  return schema::TrackRouteLink(section.links_address() + schema::TrackRouteLink::kSize * i);
+// Its halfwords read in place (plain::LoadU16; schema's offsets and values).
+struct RouteLink : schema::TrackRouteLink {
+  explicit RouteLink(uint32_t a) : schema::TrackRouteLink(a) {}
+  uint16_t section() const { return plain::LoadU16(address + 0); }
+  uint16_t slice() const { return plain::LoadU16(address + 2); }
+};
+RouteLink Link(const schema::TrackRouteSection& section, uint32_t i) {
+  return RouteLink(section.links_address() + schema::TrackRouteLink::kSize * i);
 }
 
 // The zones' owner (schema::TrackZones, host memory) holds its 70 zones
@@ -634,7 +643,7 @@ uint32_t RangeOnPath(uint32_t range, Position position) {
     }
     // The section's record (the route file's blob) translated once: its
     // slice count and forward links read through it, where they were read.
-    const plain::View record(Load32(route.sections() + 4 * (uint32_t(at) & 0xFFFF)),
+    const plain::View record(Load32(Load32(route.sections_address()) + 4 * (uint32_t(at) & 0xFFFF)),
                              schema::TrackRouteSection::kSize);
     auto link_section = [&](uint32_t i) {
       return record.U16(28 + schema::TrackRouteLink::kSize * i);

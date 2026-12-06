@@ -66,30 +66,6 @@ const memory::LayoutField* Overlapping(const memory::Layout& layout, uint32_t in
   return first;
 }
 
-// A word of a typed host object: its bytes and whether they're in the
-// host's order (a 4-byte field no other field overlaps: LoadOverlay's
-// memcpy) or the guest's (no field: LoadOverlay's big-endian read), or
-// nullptr (an overlay, or not a host object's word).
-uint8_t* HostWord(uint32_t address, bool* host_order) {
-  uint32_t inside = 0;
-  const memory::Layout* layout = nullptr;
-  uint8_t* p = HostElement(address, 4, &inside, &layout);
-  if (!p) {
-    return nullptr;
-  }
-  uint32_t count = 0;
-  const memory::LayoutField* f = Overlapping(*layout, inside, 4, &count);
-  if (count == 0) {
-    *host_order = false;
-    return p;
-  }
-  if (count == 1 && f->offset == inside && f->width == 4) {
-    *host_order = true;
-    return p;
-  }
-  return nullptr;
-}
-
 }  // namespace
 
 namespace {
@@ -106,8 +82,19 @@ struct RangeKindEntry {
   uint32_t size = 0;
   RangeKind kind = RangeKind::kNone;
 };
-constexpr uint32_t kRangeKindEntries = 64;
+// 1,024 entries (24 KB a thread): with 64, neighboring fields of one
+// layout (inside 4 apart) collided and were searched again (2026-12-06).
+constexpr uint32_t kRangeKindBits = 10;
+constexpr uint32_t kRangeKindEntries = 1u << kRangeKindBits;
 thread_local RangeKindEntry t_range_kinds[kRangeKindEntries];
+
+// The entry's slot: the layout's address, the offset and the size mixed by
+// one multiply (Fibonacci hashing), its top bits taken.
+inline uint32_t RangeKindSlot(const memory::Layout* layout, uint32_t inside, uint32_t size) {
+  const uint64_t key = uint64_t(reinterpret_cast<uintptr_t>(layout)) ^
+                       (uint64_t(inside) << 40) ^ (uint64_t(size) << 26);
+  return uint32_t((key * 0x9E3779B97F4A7C15ull) >> (64 - kRangeKindBits));
+}
 
 RangeKind RangeKindOf(const memory::Layout& layout, uint32_t inside, uint32_t size) {
   uint32_t count = 0;
@@ -137,10 +124,7 @@ uint8_t* HostObjectBytes(uint32_t address, uint32_t size, bool* host_order) {
   if (!p) {
     return nullptr;
   }
-  const uint32_t slot =
-      uint32_t((reinterpret_cast<uintptr_t>(layout) >> 4) ^ (inside >> 2) ^ (size << 3)) &
-      (kRangeKindEntries - 1);
-  RangeKindEntry& e = t_range_kinds[slot];
+  RangeKindEntry& e = t_range_kinds[RangeKindSlot(layout, inside, size)];
   if (e.layout != layout || e.inside != inside || e.size != size) [[unlikely]] {
     e = {layout, inside, size, RangeKindOf(*layout, inside, size)};
   }
@@ -151,9 +135,13 @@ uint8_t* HostObjectBytes(uint32_t address, uint32_t size, bool* host_order) {
   return p;
 }
 
+// A word of a typed host object (HostWord before 2026-12-06, the fields
+// searched on every call): HostObjectBytes over 4 bytes gives the same
+// answer (no field: the guest's order; one 4-byte field at the word: the
+// host's; else nullptr), from its kept answers.
 uint32_t LoadHandleWord(uint32_t address) {
   bool host_order = false;
-  if (const uint8_t* p = HostWord(address, &host_order)) {
+  if (const uint8_t* p = HostObjectBytes(address, 4, &host_order)) {
     uint32_t v;
     std::memcpy(&v, p, 4);
     return host_order ? v : __builtin_bswap32(v);
@@ -163,7 +151,7 @@ uint32_t LoadHandleWord(uint32_t address) {
 
 void StoreHandleWord(uint32_t address, uint32_t value) {
   bool host_order = false;
-  if (uint8_t* p = HostWord(address, &host_order)) {
+  if (uint8_t* p = HostObjectBytes(address, 4, &host_order)) {
     if (host_order) {
       std::memcpy(p, &value, 4);
     } else {
@@ -188,14 +176,14 @@ using G = schema::VehicleAccessorsGlobals;  // one (1.0), zero (0.0)
   uint32_t name##_bits() const { return U(at); }                       \
   void set_##name##_bits(uint32_t v) const { SetU(at, v); }
 struct V : GuestWords {
-  explicit V(uint32_t address) : GuestWords(address, 16) {}
+  [[gnu::always_inline]] explicit V(uint32_t address) : GuestWords(address, 16) {}
   ITC_VL_WORD(x, 0)
   ITC_VL_WORD(y, 4)
   ITC_VL_WORD(z, 8)
   ITC_VL_WORD(w, 12)
 };
 struct M : GuestWords {
-  explicit M(uint32_t address) : GuestWords(address, 64) {}
+  [[gnu::always_inline]] explicit M(uint32_t address) : GuestWords(address, 64) {}
   ITC_VL_WORD(m00, 0)
   ITC_VL_WORD(m01, 4)
   ITC_VL_WORD(m02, 8)

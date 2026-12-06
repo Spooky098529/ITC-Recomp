@@ -22,7 +22,9 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <type_traits>
 
 namespace models {
 
@@ -103,19 +105,46 @@ uint32_t TextureProviderGet(uint32_t provider, uint32_t slot);
 using ProviderCall = std::function<uint64_t(uint32_t function, uint32_t frame, uint32_t lr,
                                             uint64_t r3, uint64_t r4)>;
 
+// The same call as the functions below take it: a reference to any callable
+// of that shape (a ProviderCall, a lambda), not a copy, so a native caller
+// passes its lambda without building a std::function per recording or
+// texture. The callable must outlive the call it's passed to (a temporary
+// lives to the end of its full expression, as ProviderGuestCall's).
+class ProviderCallRef {
+ public:
+  template <typename F, typename = std::enable_if_t<
+                            !std::is_same_v<std::remove_cvref_t<F>, ProviderCallRef>>>
+  ProviderCallRef(F&& f)  // NOLINT: converts as `const ProviderCall&` did
+      : object_(const_cast<void*>(static_cast<const void*>(std::addressof(f)))),
+        invoke_(&Invoke<std::remove_reference_t<F>>) {}
+  uint64_t operator()(uint32_t function, uint32_t frame, uint32_t lr, uint64_t r3,
+                      uint64_t r4) const {
+    return invoke_(object_, function, frame, lr, r3, r4);
+  }
+
+ private:
+  template <typename F>
+  static uint64_t Invoke(void* object, uint32_t function, uint32_t frame, uint32_t lr,
+                         uint64_t r3, uint64_t r4) {
+    return (*static_cast<F*>(object))(function, frame, lr, r3, r4);
+  }
+  void* object_;
+  uint64_t (*invoke_)(void*, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t);
+};
+
 // sub_825941D0 TextureProvider::GetXprTexture (slots 5 to 7): the provider's
 // slot 3 with `slot` (TextureProviderGet when it's the game's, else through
 // `call`); 0 gives 0, else XPR::GetTexture(it, `index`) (models::XprGetTexture;
 // its diagnostics' wrap left out: a leaf). `sp` is the caller's r1 (the
 // original's frame is 96 bytes below it).
 uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
-                                   uint32_t index, uint32_t sp, const ProviderCall& call);
+                                   uint32_t index, uint32_t sp, ProviderCallRef call);
 
 // sub_82594230 TextureProvider::FindXprTexture (slots 8 to 10, never seen in
 // play): the same with XPR::FindTexture(it, `name`) (sub_82596E88, recompiled,
 // through `call`).
 uint64_t TextureProviderFindXprTexture(uint32_t provider, uint32_t slot,
-                                       uint32_t name, uint32_t sp, const ProviderCall& call);
+                                       uint32_t name, uint32_t sp, ProviderCallRef call);
 
 // Native callers of the provider's slot 3 and slots 5 to 7, calling the
 // plain C++ above directly instead of through a guest call of the slot:
@@ -129,6 +158,6 @@ std::optional<uint32_t> CallGet(uint32_t provider, uint32_t slot);
 constexpr uint32_t kTextureProviderXprTexture = 0x825941D0;  // slots 5 to 7
 std::optional<uint64_t> CallXprTexture(uint32_t function, uint32_t provider,
                                        uint32_t slot, uint32_t index, uint32_t sp,
-                                       const ProviderCall& call);
+                                       ProviderCallRef call);
 
 }  // namespace models

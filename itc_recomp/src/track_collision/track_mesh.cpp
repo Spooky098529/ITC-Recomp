@@ -103,13 +103,14 @@ void TrackMeshOnLoaded(uint32_t mesh) {
 
 uint32_t TrackMeshSliceKind(uint32_t mesh, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820F6A08 TrackMesh::SliceKind");
-  const schema::TrackMeshFile file = Mesh(mesh).file();
+  // The mesh file's words read in place (plain::: the blob table inline).
+  const uint32_t file = Mesh(mesh).file().address;
   const schema::TrackPosition p(position);
   const int32_t section_index = int16_t(p.section());
   const int32_t slice = int16_t(p.slice());
-  const uint32_t section = guest::LoadU32(uint32_t(section_index) * 4 + file.sections());
-  return schema::TrackMeshSlice(uint32_t(slice) * 28 +
-                                          schema::TrackMeshSection(section).slices() + section)
+  const uint32_t section =
+      plain::LoadU32(uint32_t(section_index) * 4 + plain::LoadU32(file + 4));
+  return plain::MeshSlice(uint32_t(slice) * 28 + plain::MeshSection(section).slices() + section)
       .kind();
 }
 
