@@ -220,19 +220,22 @@ MenuSelectionScan& Get() {
 void MenuSelectionScan_OnPassStart(bool render_only, bool paused,
                                    uint32_t listener) {
   Get().OnPassStart(render_only, paused, listener);
+  detail::g_menu_selection_scan_on = Get().Active();
 }
 
-bool MenuSelectionScan_Active() {
-  return Get().Active();
-}
+namespace detail {
 
-void MenuSelectionScan_Before() {
+bool g_menu_selection_scan_on = false;
+
+void MenuSelectionScanBefore() {
   Get().Before();
 }
 
-void MenuSelectionScan_After(const char* kind, uint32_t id) {
+void MenuSelectionScanAfter(const char* kind, uint32_t id) {
   Get().After(kind, id);
 }
+
+}  // namespace detail
 
 }  // namespace debug
 

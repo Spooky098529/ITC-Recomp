@@ -160,6 +160,7 @@ class FrameStateDiff {
       snapshot_taken_ = false;
     }
     render_only_ = render_only;
+    detail::g_frame_state_diff_on = render_only;
     before_.clear();
     auto now = std::chrono::steady_clock::now();
     if (render_only && now - last_snapshot_ >= std::chrono::milliseconds(
@@ -365,11 +366,20 @@ void FrameStateDiff_OnPassStart(bool render_only) {
   Get().OnPassStart(render_only);
 }
 
-void FrameStateDiff_Before() {
+namespace detail {
+
+bool g_frame_state_diff_on = false;
+std::atomic<int8_t> g_nothing_hidden{-1};
+
+void FrameStateDiffBefore() {
   Get().Before();
 }
 
-bool IsHidden(uint32_t function) {
+bool IsHiddenSlow(uint32_t function) {
+  if (g_nothing_hidden.load(std::memory_order_relaxed) == -1) {
+    // The flags are set before the game runs and not changed after.
+    g_nothing_hidden.store(ITC_FLAG(debug_hide).empty() ? 1 : 0, std::memory_order_relaxed);
+  }
   std::string list = ITC_FLAG(debug_hide);
   size_t start = 0;
   while (start < list.size()) {
@@ -386,9 +396,11 @@ bool IsHidden(uint32_t function) {
   return false;
 }
 
-void FrameStateDiff_After(const char* kind, uint32_t id) {
+void FrameStateDiffAfter(const char* kind, uint32_t id) {
   Get().After(kind, id);
 }
+
+}  // namespace detail
 
 void FrameStateDiff_Watch(uint32_t address) {
   Get().Watch(address);

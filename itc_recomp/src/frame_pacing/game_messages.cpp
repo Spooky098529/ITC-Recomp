@@ -1,4 +1,5 @@
 #include <format>
+#include "c_runtime/arrays.h"
 #include "debug/render_phases.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
@@ -17,6 +18,8 @@
 #ifndef ITC_NO_HARNESSES
 #include "harnesses/harness.h"
 #endif
+#include "framework/delegate_call.h"
+#include "game_modes/game_modes.h"
 #include "hooks/framework.h"
 #include "hooks/input_update.h"
 #include "hooks/lifted_call.h"
@@ -115,6 +118,12 @@ bool InTargetList(const std::string& list, uint32_t target) {
 }
 
 bool SkipOnRenderOnlyPass(uint32_t target) {
+  // The flags don't change after start-up: an empty list (the default)
+  // skips nothing, answered without copying it.
+  static const bool none = ITC_FLAG(render_only_skip).empty();
+  if (none) {
+    return false;
+  }
   static std::string parsed_from;
   static std::vector<uint32_t> targets;
   std::string list = ITC_FLAG(render_only_skip);
@@ -183,9 +192,13 @@ std::map<std::tuple<int, int, uint32_t, uint32_t>, int> g_input_log_runs;
 uint64_t g_input_log_passes[16] = {};
 std::chrono::steady_clock::time_point g_input_log_last{};
 
-void InputLog_Run(int kind, uint32_t id, uint32_t target) {
+[[gnu::noinline]] void InputLog_Count(int kind, uint32_t id, uint32_t target) {
+  g_input_log_runs[{InputLogCombo(), kind, id, target}]++;
+}
+
+inline void InputLog_Run(int kind, uint32_t id, uint32_t target) {
   if (ITC_FLAG(log_input)) {
-    g_input_log_runs[{InputLogCombo(), kind, id, target}]++;
+    InputLog_Count(kind, id, target);
   }
 }
 
@@ -212,7 +225,7 @@ void InputWatch_SetRanges(std::vector<InputRange> ranges) {
   g_input_ranges = std::move(ranges);
 }
 
-void InputWatch_Copy(std::vector<uint32_t>& out) {
+[[gnu::noinline]] void InputWatch_Copy(std::vector<uint32_t>& out) {
   size_t words = 0;
   for (const InputRange& r : g_input_ranges) {
     words += r.words;
@@ -225,16 +238,13 @@ void InputWatch_Copy(std::vector<uint32_t>& out) {
   }
 }
 
-void InputWatch_Before() {
+inline void InputWatch_Before() {
   if (ITC_FLAG(log_input_writes) && !g_input_ranges.empty()) {
     InputWatch_Copy(g_input_before);
   }
 }
 
-void InputWatch_After(int kind, uint32_t target) {
-  if (!ITC_FLAG(log_input_writes) || g_input_ranges.empty() || g_input_before.empty()) {
-    return;
-  }
+[[gnu::noinline]] void InputWatch_Compare(int kind, uint32_t target) {
   InputWatch_Copy(g_input_after);
   if (g_input_after.size() != g_input_before.size()) {
     return;
@@ -251,6 +261,13 @@ void InputWatch_After(int kind, uint32_t target) {
       }
     }
   }
+}
+
+inline void InputWatch_After(int kind, uint32_t target) {
+  if (!ITC_FLAG(log_input_writes) || g_input_ranges.empty() || g_input_before.empty()) {
+    return;
+  }
+  InputWatch_Compare(kind, target);
 }
 
 void InputWatch_Flush() {
@@ -370,11 +387,13 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
   for (uint32_t i = 0; i < handler_count; i++) {
     // sub_82106280 picks the object that handles this message for handler i;
     // its first virtual method takes it.
-    ctx.r3.u64 = schema::host::LoadU32(d.handlers() + 4 * i);
-    ctx.r4.u64 = message;
-    ctx.lr = 0x82106370;
-    lifted::Enter(ctx, game::StateMachine::Handle);
-    uint32_t object = guest::LoadU32(ctx.r3.u32);
+    // Its plain C++ called directly (its entry, which the original's call
+    // reaches, runs it whatever --native_game_modes says): the r3 the entry
+    // leaves has the part in its low word, all that's read of it.
+    bool found = false;
+    const uint32_t part = game_modes::StateMachineHandle(
+        schema::host::LoadU32(d.handlers() + 4 * i), message, &found);
+    uint32_t object = guest::LoadU32(part);
     uint32_t method = guest::LoadU32(guest::LoadU32(object));
     ctx.r3.u64 = object;
     ctx.r4.u64 = dispatcher;
@@ -408,7 +427,18 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
       g_pause_drawn_this_pass = true;
     }
     InputWatch_Before();
-    lifted::CallFromContext(ctx, method);
+    if (method == 0x82106540) {
+      // The empty destructor (blr) shared by handlers with nothing to do:
+      // its entry's work (every register left) without the call.
+      ctx.ctr.u64 = method;
+      c_runtime::EmptyDestructor();
+    } else if (framework::IsDelegateInvoke(method)) {
+      // The delegate thunks' work here, their function (`target`, read
+      // above) called directly.
+      framework::InvokeDelegate(ctx, method, target);
+    } else {
+      framework::CallFromContextThroughDelegates(ctx, method);
+    }
     InputWatch_After(kMessageRun, target);
     g_current_handler = 0;
     g_current_message = ~0u;
@@ -450,16 +480,20 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
         // The race overlays' Update handler (sub_8215E150) records the
         // marker above opponent cars; on render-only passes it only records
         // (per_frame_logic.cpp).
-        std::string only = ITC_FLAG(render_only_update_handlers);
-        if (ITC_FLAG(redraw_race_overlays)) {
-          only += only.empty() ? "8215E150" : ",8215E150";
-        }
         // The rival intro cutscene's handler (82159948, sub_821594B8): on
         // render-only passes it only draws the rival's logo
-        // (per_frame_logic.cpp).
-        if (ITC_FLAG(redraw_rival_logo)) {
-          only += only.empty() ? "82159948" : ",82159948";
-        }
+        // (per_frame_logic.cpp). Built once: the flags don't change after
+        // start-up.
+        static const std::string only = [] {
+          std::string list = ITC_FLAG(render_only_update_handlers);
+          if (ITC_FLAG(redraw_race_overlays)) {
+            list += list.empty() ? "8215E150" : ",8215E150";
+          }
+          if (ITC_FLAG(redraw_rival_logo)) {
+            list += list.empty() ? "82159948" : ",82159948";
+          }
+          return list;
+        }();
         if (!only.empty()) {
           Deliver(ctx, dispatcher, message, &only);
         }
@@ -803,8 +837,10 @@ ITC_NATIVE_ENTRY_ALWAYS(82099A98) {
     }
   }
   uint32_t target = guest::LoadU32(ctx.r4.u32 + 8);
-  frame_pacing::InputLog_Run(frame_pacing::kTickRun,
-                             guest::LoadU32(guest::LoadU32(ctx.r4.u32) + 4), target);
+  if (ITC_FLAG(log_input)) {
+    frame_pacing::InputLog_Run(frame_pacing::kTickRun,
+                               guest::LoadU32(guest::LoadU32(ctx.r4.u32) + 4), target);
+  }
   debug::FrameStateDiff_Before();
   debug::IdleTimerScan_Before();
   debug::MenuSelectionScan_Before();

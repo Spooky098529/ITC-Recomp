@@ -206,22 +206,33 @@ IdleTimerScan& Get() {
 
 }  // namespace
 
+namespace detail {
+bool g_idle_timer_before = false;
+bool g_idle_timer_after = true;
+}  // namespace detail
+
 void IdleTimerScan_OnPassStart(bool render_only, bool in_race) {
   g_logic_pass = false;
+  // The inline checks: g_logic_pass is set only with --find_idle_timer on,
+  // and the flags don't change after start-up.
+  detail::g_idle_timer_before = false;
+  detail::g_idle_timer_after = ITC_FLAG(log_boot_modes);
   if (!ITC_FLAG(find_idle_timer) || render_only) {
     return;
   }
   g_logic_pass = !render_only;
+  detail::g_idle_timer_before = g_logic_pass;
+  detail::g_idle_timer_after = ITC_FLAG(log_boot_modes) || g_logic_pass;
   Get().OnLogicPass(in_race);
 }
 
-void IdleTimerScan_Before() {
+void detail::IdleTimerScanBefore() {
   if (ITC_FLAG(find_idle_timer) && g_logic_pass) {
     Get().Before();
   }
 }
 
-void IdleTimerScan_After(const char* kind, uint32_t id) {
+void detail::IdleTimerScanAfter(const char* kind, uint32_t id) {
   if (ITC_FLAG(log_boot_modes)) {
     // Each handler the first time it runs, to see what runs when in the boot.
     static std::set<std::pair<std::string, uint32_t>> seen;

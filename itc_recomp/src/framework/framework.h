@@ -98,6 +98,22 @@ struct VirtualCall {
   uint32_t target;
 };
 VirtualCall FrameworkStartCall(uint32_t framework);
+
+// The delegates' Invoke thunks, tail calls (bctr: lr and r4 to r8 left)
+// through the delegate's function at +8, which their callers read too.
+// sub_8223A3F0 Delegate::Invoke: r3 = the delegate's object (+4).
+inline constexpr uint32_t kDelegateInvoke = 0x8223A3F0;
+uint32_t DelegateInvokeObject(uint32_t delegate);
+// sub_82233460 MemberDelegate::Invoke: r3 = the object (+4) plus the
+// member's offset (+12), added as 64-bit registers (no wrap at 32 bits);
+// it also leaves the function in r9 and the object in r10.
+inline constexpr uint32_t kMemberDelegateInvoke = 0x82233460;
+struct MemberDelegateCall {
+  uint64_t r3;
+  uint32_t object;    // r10
+  uint32_t function;  // r9 and ctr
+};
+MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate);
 // sub_82094350: the app's input source: the word at self + 20 (the
 // framework's +36 interface) and its slot 1 (a tail call; in play
 // InputManagerFrom36, sub_82090830).

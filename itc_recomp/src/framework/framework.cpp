@@ -280,6 +280,20 @@ uint32_t VirtualTarget(uint32_t object, uint32_t offset) {
   return guest::LoadU32(guest::VtableWord(object) + offset);
 }
 
+uint32_t DelegateInvokeObject(uint32_t delegate) {
+  ITC_NATIVE_RUNNING("sub_8223A3F0 Delegate::Invoke");
+  return guest::LoadU32(delegate + 4);
+}
+
+MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate) {
+  ITC_NATIVE_RUNNING("sub_82233460 MemberDelegate::Invoke");
+  // The original's order: +12, +4, +8.
+  const uint32_t offset = guest::LoadU32(delegate + 12);
+  const uint32_t object = guest::LoadU32(delegate + 4);
+  const uint32_t function = guest::LoadU32(delegate + 8);
+  return {uint64_t(offset) + uint64_t(object), object, function};
+}
+
 uint32_t DelegateSlot0Target(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82096330 Delegate slot 0 thunk");
   return schema::DelegateTarget(object).vtable().slot_0();

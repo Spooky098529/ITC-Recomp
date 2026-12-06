@@ -90,6 +90,9 @@ namespace {
 // up once, rather than each key word read through its handle.
 class MachineWords {
  public:
+  // The transitions' table: 200 of 48 bytes, the count after it.
+  static constexpr uint32_t kTableBytes = 9600;
+
   // False for a machine in guest memory, or one whose table this can't take
   // at once (the caller reads it word by word, as before).
   bool Open(uint32_t machine) {
@@ -105,6 +108,7 @@ class MachineWords {
       base_ = p;
       inside_ = 0;
       raw_ = true;
+      table_raw_ = true;
       return true;
     }
     memory::HandleInfo info;
@@ -122,12 +126,16 @@ class MachineWords {
     // scalar member over it) is the guest's bytes, read as they are, while
     // the count after it may be a member in host order.
     raw_ = false;
+    // Where no member covers any of the table's bytes (the usual case), its
+    // words need no check each: found once here.
+    table_raw_ = !Overlaps(inside_, inside_ + kTableBytes);
     return true;
   }
 
   // The word at the machine's offset `at`, as guest::LoadU32 gives it.
   uint32_t Word(uint32_t at) const {
-    if (raw_ || !Overlaps(inside_ + at, inside_ + at + 4)) {
+    if (raw_ || (table_raw_ && at + 4 <= kTableBytes) ||
+        !Overlaps(inside_ + at, inside_ + at + 4)) {
       uint32_t v;
       std::memcpy(&v, base_ + inside_ + at, 4);
       return __builtin_bswap32(v);
@@ -155,6 +163,7 @@ class MachineWords {
   uint32_t inside_ = 0;            // the machine's offset in it
   memory::Layout layout_{nullptr, 0};
   bool raw_ = false;               // a blob: all of it the guest's bytes
+  bool table_raw_ = false;         // the table (before +9600): the guest's bytes
 };
 
 }  // namespace

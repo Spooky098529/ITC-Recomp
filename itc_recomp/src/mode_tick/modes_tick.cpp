@@ -6,6 +6,8 @@
 
 #include "base/log.h"
 #include "hooks/lifted_call.h"
+#include "lifted/entries.h"
+#include "mode_tick/mode_tick.h"
 #include "schema/boot_mode.h"
 #include "schema/game_modes.h"
 #include "schema/mode_tick.h"
@@ -26,11 +28,6 @@ constexpr uint32_t kSetChecks = 0x82106868;
 constexpr uint32_t kSetSceneTargetMode = 0x82106740;
 constexpr uint32_t kPresenceSetForMode = 0x822934B8;
 constexpr uint32_t kMusicPlay = 0x821063B0;
-constexpr uint32_t kActionMappersUpdate = 0x8210B018;
-constexpr uint32_t kNetworkUpdate = 0x8214E268;
-constexpr uint32_t kSignInWatchUpdate = 0x8209EEC8;
-constexpr uint32_t kFlipRing = 0x8209BD18;
-constexpr uint32_t kScreenFadesUpdate = 0x8209D130;
 constexpr uint32_t kOnModeChange = 0x8209E7E8;
 constexpr uint32_t kSetBlocked = 0x8209F318;
 
@@ -45,6 +42,12 @@ uint64_t ModesTick(uint32_t sp, uint64_t r13, uint32_t holder, uint32_t layer) {
   const uint32_t frame = lifted_call::PushFrame(sp, 208);
   auto call = [&](uint32_t function, std::initializer_list<uint64_t> args) {
     return lifted_call::Call(function, frame, r13, args).r3;
+  };
+  // The once-a-tick callees by their entries (the ones the dispatch table
+  // holds for their addresses, every one registered) called directly: the
+  // same calls without the table's lookup.
+  auto call_entry = [&](lifted::Entry entry, std::initializer_list<uint64_t> args) {
+    return entry(lifted_call::Args(frame, r13, args)).r3;
   };
   uint64_t r3 = 0;
   const schema::ModeHolder modes(holder);
@@ -72,18 +75,22 @@ uint64_t ModesTick(uint32_t sp, uint64_t r13, uint32_t holder, uint32_t layer) {
     call(kMusicPlay, {frame + 88, kMenuMusic, frame + 80});
     G::set_music_started(1);
   }
-  call(kActionMappersUpdate, {G::mapper_clients()});
+  // The action mappers' update (sub_8210B018, src/hooks/input.cpp's entry).
+  call_entry(lifted::entry::e8210B018, {G::mapper_clients()});
   G::set_network_counter(G::network_counter() - 1);
-  call(kNetworkUpdate, {G::mode_type()});
-  call(kSignInWatchUpdate, {kSignInWatch, modes.mode().address});
-  call(kFlipRing, {});
+  // Network::Update (sub_8214E268) and SignInWatch::Update (sub_8209EEC8).
+  call_entry(lifted::entry::e8214E268, {G::mode_type()});
+  call_entry(lifted::entry::e8209EEC8, {kSignInWatch, modes.mode().address});
+  // Billboards::FlipRing (sub_8209BD18): its entry runs only this (its r3,
+  // not read here, left).
+  BillboardsFlipRing();
   // The mode's delegate (+4, slot 0): an 8-byte answer, a byte (change the
   // mode) and the new type.
   const uint32_t delegate = modes.mode().delegate_ptr().address;
   call(Slot(delegate, 0), {frame + 104, delegate});
   guest::StoreU32(frame + 88, guest::LoadU32(frame + 104));
   guest::StoreU32(frame + 92, guest::LoadU32(frame + 108));
-  r3 = call(kScreenFadesUpdate, {0});
+  r3 = call_entry(lifted::entry::e8209D130, {0});  // ScreenFades::Update (sub_8209D130)
   if (guest::LoadU8(frame + 88) != 0) {
     // The mode changes: the old one's slot 1 and slot 7 (deleted), the
     // next pass makes the new one.

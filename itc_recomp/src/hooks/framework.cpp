@@ -12,6 +12,7 @@
 #include "lifted/originals.h"
 
 #include "base/flags.h"
+#include "framework/delegate_call.h"
 #include "framework/framework.h"
 #include "framework/main_loop.h"
 #include "framework/run_loop.h"
@@ -228,8 +229,7 @@ namespace {
 // A tail call: r3 = the object, the target through ctr, lr left.
 void TailCall(lifted::Regs& ctx, fw::VirtualCall call) {
   ctx.r3.u64 = call.object;
-  ctx.ctr.u64 = call.target;
-  lifted::CallFromContext(ctx, ctx.ctr.u32);
+  fw::CallFromContextThroughDelegates(ctx, call.target);
 }
 
 }  // namespace
@@ -244,8 +244,7 @@ void hooks::TickHandlerInvoke(lifted::Regs& ctx) {
   guest_call::InFrame(ctx, 96, 0x82099AC4, [&](uint32_t) {
     ctx.r3.u64 = delegate;
     ctx.r4.u64 = loop;
-    ctx.ctr.u64 = target;
-    lifted::CallFromContext(ctx, ctx.ctr.u32);
+    fw::CallFromContextThroughDelegates(ctx, target);
   });
 }
 
@@ -553,9 +552,9 @@ fw::MainLoopCalls hooks::MainLoopCalls(lifted::Regs& ctx) {
     if (r5) {
       ctx.r5.u64 = *r5;
     }
-    ctx.ctr.u64 = target;
     ctx.lr = return_address;
-    lifted::CallFromContext(ctx, ctx.ctr.u32);
+    // ForEachTickHandler's TickHandler::Invoke (82099A98) by its entry.
+    fw::CallFromContextThroughDelegates(ctx, target);
     return ctx.r3.u32;
   };
   calls.in_frame = [&ctx](uint32_t bytes, const std::function<void(uint32_t)>& body) {

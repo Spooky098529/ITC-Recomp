@@ -12,6 +12,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "debug/menu_selection_scan.h"
+#include "framework/delegate_call.h"
 #include "framework/run_loop.h"
 #include "hooks/app_start_up.h"
 #include "hooks/guest_call.h"
@@ -176,11 +177,12 @@ as::AppCalls AppStatesCalls(lifted::Regs& ctx) {
     if (r5) {
       ctx.r5.u64 = *r5;
     }
-    ctx.ctr.u64 = target;
     if (return_address != 0) {
       ctx.lr = return_address;
     }
-    lifted::CallFromContext(ctx, ctx.ctr.u32);
+    // A delegate's Invoke thunk (App::RunHandler's slot 1 call) done there,
+    // its function called directly (framework/delegate_call.h).
+    framework::CallFromContextThroughDelegates(ctx, target);
     return ctx.r3.u32;
   };
   calls.in_frame = [&ctx](uint32_t bytes, uint32_t return_address,

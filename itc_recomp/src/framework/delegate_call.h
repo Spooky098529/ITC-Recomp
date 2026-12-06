@@ -1,0 +1,108 @@
+// Calls by address from our register view (lifted::Regs) on the main
+// loop's tick handler and message paths. The delegates' Invoke thunks
+// (sub_8223A3F0, sub_82233460; framework/framework.h) have their work done
+// here and the delegate's function called directly, instead of the thunk's
+// lifted body through the dispatch table; and the hand ports those paths
+// reach in play are called through their entries directly (CallKnown), not
+// looked up in the table. The function gets the registers the lifted thunk passes it (its
+// LIFTED_ARGS: r4 to r8 and lr the caller's, r9 and r10 the caller's or the
+// member delegate's, the floats and the caller's r31 zero), and r3 and f1
+// come back as the thunk returns them; ctr holds the thunk's address, as
+// lifted::CallFromContext leaves it. Included only by the message and tick
+// dispatchers' files (src/frame_pacing/game_messages.cpp,
+// src/hooks/framework.cpp, src/hooks/app_states.cpp).
+
+#pragma once
+
+#include "framework/framework.h"
+#include "guest.h"
+#include "lifted/entries.h"
+#include "lifted/lifted.h"
+#include "lifted/regs.h"
+
+#include <cstdint>
+
+namespace framework {
+
+// lifted::Call(address, args), the entry the dispatch table holds for each
+// of these addresses (every one registered, none a fallback) called
+// directly: the same entry, without the table's lookup.
+inline lifted::Result CallKnown(uint32_t address, const lifted::Args& args) {
+  switch (address) {
+    case 0x82099A98:  // TickHandler::Invoke (frame_pacing/game_messages.cpp)
+      return lifted::entry::e82099A98(args);
+    case 0x820902C8:  // Framework::OnTick (hooks/framework.cpp)
+      return lifted::entry::e820902C8(args);
+    case 0x82096330:  // the delegate slot 0 thunk (hooks/framework.cpp)
+      return lifted::entry::e82096330(args);
+    case 0x82096340:  // the delegate slot 1 thunk (debug/frame_state_diff.cpp's wrap)
+      return lifted::entry::e82096340(args);
+    case 0x8215FC38:  // a racer controller's state 34 (hooks/racer_controllers.cpp)
+      return lifted::entry::e8215FC38(args);
+    // App::Update's (app_states/app.cpp) and Scene::Update's calls through
+    // AppStatesCalls (hooks/app_states.cpp):
+    case 0x82094350:  // the app's input source (hooks/framework.cpp)
+      return lifted::entry::e82094350(args);
+    case 0x820944C8:  // the same from app + 16 (hooks/framework.cpp)
+      return lifted::entry::e820944C8(args);
+    case 0x8258CEB0:  // InputProcessor::TestPressed's wrapper (hooks/input_manager.cpp)
+      return lifted::entry::e8258CEB0(args);
+    case 0x8258CEE0:  // InputProcessor::TestRepeat's wrapper (hooks/input_manager.cpp)
+      return lifted::entry::e8258CEE0(args);
+    case 0x8258E5E0:  // the render queue's slot 6 (hooks/render_queue.cpp)
+      return lifted::entry::e8258E5E0(args);
+    case 0x8258ED78:  // the render queue's slot 2 (hooks/render_queue.cpp)
+      return lifted::entry::e8258ED78(args);
+    default:
+      return lifted::Call(address, args);
+  }
+}
+
+// Whether `address` is one of the two thunks.
+inline bool IsDelegateInvoke(uint32_t address) {
+  return address == kDelegateInvoke || address == kMemberDelegateInvoke;
+}
+
+// The thunk `method` on ctx (r3 = the delegate), its function `function`
+// (the delegate's +8, read by the caller) called.
+inline void InvokeDelegate(lifted::Regs& ctx, uint32_t method, uint32_t function) {
+  ctx.ctr.u64 = method;
+  const uint32_t delegate = ctx.r3.u32;
+  lifted::Args args;
+  args.r1 = ctx.r1.u64;
+  args.r13 = ctx.r13.u64;
+  args.r[1] = ctx.r4.u64;
+  args.r[2] = ctx.r5.u64;
+  args.r[3] = ctx.r6.u64;
+  args.r[4] = ctx.r7.u64;
+  args.r[5] = ctx.r8.u64;
+  if (method == kMemberDelegateInvoke) {
+    const MemberDelegateCall call = MemberDelegateInvokeCall(delegate);
+    args.r[0] = call.r3;
+    args.r[6] = call.function;
+    args.r[7] = call.object;
+  } else {
+    args.r[0] = DelegateInvokeObject(delegate);
+    args.r[6] = ctx.r9.u64;
+    args.r[7] = ctx.r10.u64;
+  }
+  args.lr = uint32_t(ctx.lr);
+  args.r31 = 0;
+  ctx.Apply(CallKnown(function, args));
+}
+
+// lifted::CallFromContext(ctx, address), the thunks done as above and the
+// known entries called directly.
+inline void CallFromContextThroughDelegates(lifted::Regs& ctx, uint32_t address) {
+  if (IsDelegateInvoke(address)) {
+    InvokeDelegate(ctx, address, guest::LoadU32(ctx.r3.u32 + 8));
+    return;
+  }
+  ctx.ctr.u64 = address;
+  if (lifted::TryDirect(ctx, address)) {
+    return;
+  }
+  ctx.Apply(CallKnown(address, ctx.ToArgs()));
+}
+
+}  // namespace framework
