@@ -37,8 +37,9 @@ void RawHandleStore(uint32_t address, uint32_t width, uint64_t value);
 uint64_t OwnerLoad(uint32_t address, uint32_t width);
 // `count` words at a handle's value (a host object's or a blob's), each as
 // RawHandleLoad would give it, the handle looked up and the range put in the
-// guest's order once (guest::LoadWords); false, nothing done, when the range
-// isn't inside one object (or array element) or is too big to take at once.
+// guest's order once (guest::LoadWords); false, nothing stored (LoadHandleWords
+// may have filled part of `out`), when the range isn't inside one object (or
+// array element) or is too big to take at once.
 bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out);
 bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words);
 // --log_raw_accesses: whether it's on, and a helper taking an address (a
@@ -150,6 +151,12 @@ inline uint8_t* Pointer(uint32_t address) {
   }
   if (memory::IsHandle(address)) [[unlikely]] {
     if (uint8_t* bytes = memory::StackBytes(address, 1)) {
+      return bytes;
+    }
+    // Inside a blob, through the inline blob table; BlobPointer (out of
+    // line) only for what that misses: a blob's end (one past its last byte,
+    // which BlobPointer gives too) and a typed host object's handle.
+    if (uint8_t* bytes = memory::BlobBytes(address, 1)) {
       return bytes;
     }
     if (uint8_t* bytes = memory::BlobPointer(address)) {
@@ -541,9 +548,14 @@ inline void StoreWords(uint32_t address, uint32_t count, const uint32_t* words) 
 inline uint32_t VtableWord(uint32_t object) {
   if (memory::IsHandle(object)) {
     // An object inside a blob (E5 step 5: the save slots in their operator
-    // new[] block) keeps the guest's byte order.
-    if (memory::BlobPointer(object)) [[unlikely]] {
-      return guest::LoadU32(object);
+    // new[] block) keeps the guest's byte order: its word read in place
+    // through the inline blob table, as guest::LoadU32 does. A word running
+    // past a blob's end goes to OwnerLoad, which stops the program with the
+    // message LoadU32's RawHandleLoad gave (the same RawObject check).
+    if (const uint8_t* p = memory::BlobBytes(object, 4)) [[unlikely]] {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      return __builtin_bswap32(v);
     }
     // A host object, or one inside a host owner: the word as the owner's
     // layout orders it (memory::OwnerLoad).

@@ -158,9 +158,16 @@ uint8_t* PlainRangeOther(uint32_t address, uint32_t size) {
     if (uint8_t* p = memory::StackBytes(address, size)) {
       return p;
     }
-    uint32_t left = 0;
-    uint8_t* p = memory::BlobPointer(address, &left);
-    return p && left >= size ? p : nullptr;
+    // Through the inline blob table (inside one blob, as BlobPointer's
+    // left >= size); BlobPointer only for an empty range, which it also gives
+    // at a blob's very end.
+    if (uint8_t* p = memory::BlobBytes(address, size)) {
+      return p;
+    }
+    if (size == 0) [[unlikely]] {
+      return memory::BlobPointer(address);
+    }
+    return nullptr;
   }
   // The physical memory's first 16 MB at 0x7F000000, contiguous.
   const uint32_t low = address - 0x7F000000u;

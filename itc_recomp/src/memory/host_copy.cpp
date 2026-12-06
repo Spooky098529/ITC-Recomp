@@ -224,22 +224,126 @@ bool ExactField(const Layout& layout, uint32_t offset, uint32_t width) {
   return TableFor(layout).At(offset) == width;
 }
 
+// A field's bytes as they lie (the host's order, little-endian) or in the
+// guest's (big-endian), `width` bytes at `p`. The widths accesses use (1, 2,
+// 4, 8) as constant-size loads and stores: a copy of a runtime width went out
+// of line to libc's memcpy on every overlay access (~1% of the main thread,
+// 2026-12-06); other widths as before.
+inline uint64_t LoadHostOrder(const uint8_t* p, uint32_t width) {
+  switch (width) {
+    case 1:
+      return *p;
+    case 2: {
+      uint16_t v;
+      std::memcpy(&v, p, 2);
+      return v;
+    }
+    case 4: {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      return v;
+    }
+    case 8: {
+      uint64_t v;
+      std::memcpy(&v, p, 8);
+      return v;
+    }
+    default: {
+      uint64_t v = 0;
+      std::memcpy(&v, p, width);
+      return v;
+    }
+  }
+}
+inline uint64_t LoadGuestOrder(const uint8_t* p, uint32_t width) {
+  switch (width) {
+    case 1:
+      return *p;
+    case 2: {
+      uint16_t v;
+      std::memcpy(&v, p, 2);
+      return __builtin_bswap16(v);
+    }
+    case 4: {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      return __builtin_bswap32(v);
+    }
+    case 8: {
+      uint64_t v;
+      std::memcpy(&v, p, 8);
+      return __builtin_bswap64(v);
+    }
+    default: {
+      uint64_t v = 0;
+      for (uint32_t i = 0; i < width; i++) {
+        v = v << 8 | p[i];
+      }
+      return v;
+    }
+  }
+}
+inline void StoreHostOrder(uint8_t* p, uint32_t width, uint64_t value) {
+  switch (width) {
+    case 1:
+      *p = uint8_t(value);
+      return;
+    case 2: {
+      const uint16_t v = uint16_t(value);
+      std::memcpy(p, &v, 2);
+      return;
+    }
+    case 4: {
+      const uint32_t v = uint32_t(value);
+      std::memcpy(p, &v, 4);
+      return;
+    }
+    case 8:
+      std::memcpy(p, &value, 8);
+      return;
+    default:
+      std::memcpy(p, &value, width);
+      return;
+  }
+}
+inline void StoreGuestOrder(uint8_t* p, uint32_t width, uint64_t value) {
+  switch (width) {
+    case 1:
+      *p = uint8_t(value);
+      return;
+    case 2: {
+      const uint16_t v = __builtin_bswap16(uint16_t(value));
+      std::memcpy(p, &v, 2);
+      return;
+    }
+    case 4: {
+      const uint32_t v = __builtin_bswap32(uint32_t(value));
+      std::memcpy(p, &v, 4);
+      return;
+    }
+    case 8: {
+      const uint64_t v = __builtin_bswap64(value);
+      std::memcpy(p, &v, 8);
+      return;
+    }
+    default:
+      for (uint32_t i = 0; i < width; i++) {
+        p[width - 1 - i] = uint8_t(value >> (8 * i));
+      }
+      return;
+  }
+}
+
 }  // namespace
 
 uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width) {
   if (width <= 8) {
     const ExactTable& t = TableFor(layout);
     if (t.At(offset) == width) {
-      uint64_t v = 0;
-      std::memcpy(&v, object + offset, width);  // the host's order: little-endian
-      return v;
+      return LoadHostOrder(object + offset, width);
     }
     if (t.Plain(offset, width)) {  // the guest's order: big-endian
-      uint64_t v = 0;
-      for (uint32_t i = 0; i < width; i++) {
-        v = v << 8 | object[offset + i];
-      }
-      return v;
+      return LoadGuestOrder(object + offset, width);
     }
   }
   uint32_t lo, hi;
@@ -262,13 +366,11 @@ void StoreOverlay(uint8_t* object, const Layout& layout, uint32_t offset, uint32
   if (width <= 8) {
     const ExactTable& t = TableFor(layout);
     if (t.At(offset) == width) {
-      std::memcpy(object + offset, &value, width);
+      StoreHostOrder(object + offset, width, value);
       return;
     }
     if (t.Plain(offset, width)) {
-      for (uint32_t i = 0; i < width; i++) {
-        object[offset + width - 1 - i] = uint8_t(value >> (8 * i));
-      }
+      StoreGuestOrder(object + offset, width, value);
       return;
     }
   }
@@ -453,8 +555,11 @@ void NoteHelperCaller(uint32_t address, bool store, uintptr_t caller) {
 
 uint64_t RawHandleLoad(uint32_t address, uint32_t width) {
   // A blob: its bytes in the guest's order, read as guest memory would be.
-  uint32_t left = 0;
-  if (const uint8_t* p = BlobPointer(address, &left); p && left >= width) {
+  // Through the inline blob table (the bytes there when the whole access is
+  // inside one blob, as BlobPointer's left >= width): guest.h's loads have
+  // just asked it the same (HandleBytes), so the line is in the cache and
+  // this is no second out-of-line lookup.
+  if (const uint8_t* p = BlobBytes(address, width)) [[unlikely]] {
     uint64_t v = 0;
     for (uint32_t i = 0; i < width; i++) {
       v = v << 8 | p[i];
@@ -468,8 +573,7 @@ uint64_t RawHandleLoad(uint32_t address, uint32_t width) {
 }
 
 void RawHandleStore(uint32_t address, uint32_t width, uint64_t value) {
-  uint32_t left = 0;
-  if (uint8_t* p = BlobPointer(address, &left); p && left >= width) {
+  if (uint8_t* p = BlobBytes(address, width)) [[unlikely]] {
     for (uint32_t i = 0; i < width; i++) {
       p[width - 1 - i] = uint8_t(value >> (8 * i));
     }
@@ -546,11 +650,15 @@ bool WordsDirect(const ExactTable& t, uint32_t offset, uint32_t count) {
 
 bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out) {
   const uint32_t size = 4 * count;
-  uint32_t left = 0;
-  if (const uint8_t* p = BlobPointer(address, &left)) {
-    if (left < size) {
-      return false;
-    }
+  // A blob holding the whole range, through the inline blob table. A range
+  // running past a blob's end is refused below as before (RangeObject: past
+  // the object's end); only an empty range at a blob's very end needs
+  // BlobPointer (accepted, as it was).
+  const uint8_t* p = BlobBytes(address, size);
+  if (!p && size == 0) [[unlikely]] {
+    p = BlobPointer(address);
+  }
+  if (p) {
     for (uint32_t i = 0; i < count; i++) {
       uint32_t v;
       std::memcpy(&v, p + 4 * i, 4);
@@ -565,15 +673,31 @@ bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out) {
     return false;
   }
   const Layout& layout = info.layout ? *info.layout : kNoLayout;
-  if (WordsDirect(TableFor(layout), info.offset, count)) {
-    const uint8_t* p = object + info.offset;
+  {
+    // Each word a whole 4-byte field alone (the host's order) or four
+    // guest-order bytes (WordsDirect), checked and read in one pass with the
+    // layout's table found once. A word that's neither leaves the words read
+    // so far in `out` and goes to the overlay below, which writes every word
+    // again (or returns false, and guest::LoadWords reads them one by one).
     const ExactTable& t = TableFor(layout);
-    for (uint32_t i = 0; i < count; i++) {
+    const uint8_t* q = object + info.offset;
+    uint32_t i = 0;
+    for (; i < count; i++) {
+      const uint32_t b = info.offset + 4 * i;
+      const uint8_t c = t.At(b);
       uint32_t v;
-      std::memcpy(&v, p + 4 * i, 4);
-      out[i] = t.At(info.offset + 4 * i) == 4 ? v : __builtin_bswap32(v);
+      std::memcpy(&v, q + 4 * i, 4);
+      if (c == 4) {
+        out[i] = v;
+      } else if (c == 0 && t.Plain(b + 1, 3)) {
+        out[i] = __builtin_bswap32(v);
+      } else {
+        break;
+      }
     }
-    return true;
+    if (i == count) {
+      return true;
+    }
   }
   uint32_t lo, hi;
   OverlayWindow(layout, info.offset, size, &lo, &hi);
@@ -593,11 +717,13 @@ bool LoadHandleWords(uint32_t address, uint32_t count, uint32_t* out) {
 
 bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words) {
   const uint32_t size = 4 * count;
-  uint32_t left = 0;
-  if (uint8_t* p = BlobPointer(address, &left)) {
-    if (left < size) {
-      return false;
-    }
+  // As LoadHandleWords: the blob table inline, BlobPointer only for an empty
+  // range at a blob's end.
+  uint8_t* p = BlobBytes(address, size);
+  if (!p && size == 0) [[unlikely]] {
+    p = BlobPointer(address);
+  }
+  if (p) {
     for (uint32_t i = 0; i < count; i++) {
       const uint32_t v = __builtin_bswap32(words[i]);
       std::memcpy(p + 4 * i, &v, 4);
@@ -611,9 +737,11 @@ bool StoreHandleWords(uint32_t address, uint32_t count, const uint32_t* words) {
     return false;
   }
   const Layout& layout = info.layout ? *info.layout : kNoLayout;
-  if (WordsDirect(TableFor(layout), info.offset, count)) {
+  // The layout's table found once (it was twice). Checked whole before any
+  // word is written: a store that falls back writes nothing here.
+  const ExactTable& t = TableFor(layout);
+  if (WordsDirect(t, info.offset, count)) {
     uint8_t* p = object + info.offset;
-    const ExactTable& t = TableFor(layout);
     for (uint32_t i = 0; i < count; i++) {
       const uint32_t v =
           t.At(info.offset + 4 * i) == 4 ? words[i] : __builtin_bswap32(words[i]);
@@ -644,6 +772,28 @@ bool CopyWithHandles(uint32_t destination, uint32_t source, uint32_t size) {
     return false;
   }
   if (size == 0) {
+    return true;
+  }
+  // Blobs (every thread's stack among them, files' data) have no fields and
+  // keep the guest's order: a copy touching only blobs and plain memory is the
+  // bytes as they are, which is what the paths below come to for them (their
+  // layout has no fields to swap), without the handles' lookup, the span's
+  // checks and the swaps' walk. A range not inside one blob (past its end, or
+  // a typed host object's) goes below as before.
+  uint8_t* const to_blob = to_host ? BlobBytes(destination, size) : nullptr;
+  const uint8_t* const from_blob = from_host ? BlobBytes(source, size) : nullptr;
+  if ((to_blob || !to_host) && (from_blob || !from_host)) {
+    if (to_blob && from_blob) {
+      std::memmove(to_blob, from_blob, size);
+    } else if (to_blob) {
+      guest::ForEachHostPart(source, size, [&](uint8_t* host, uint32_t at, uint32_t n) {
+        std::memmove(to_blob + at, host, n);
+      });
+    } else {
+      guest::ForEachHostPart(destination, size, [&](uint8_t* host, uint32_t at, uint32_t n) {
+        std::memmove(host, from_blob + at, n);
+      });
+    }
     return true;
   }
   if (to_host && from_host) {
