@@ -33,6 +33,7 @@
 #include "race_overlays/race_overlays.h"
 #include "schema/race_overlays.h"
 #include "sprites/sprites.h"
+#include "sprites/world_sprites.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -3232,7 +3233,7 @@ loc_8212B174:
   r5 = r3;
   r4 = r28;
   r3 = uint64_t(int64_t(int64_t(r1) + 208));
-  { const lifted::Result o = game::SpriteList::Draw(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1, 0x8212B19C); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = sprites::DrawSpriteList(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
   r1 = m.LoadU32(uint32_t(r1) + 0);
   r12 = uint64_t(int64_t(int64_t(r1) + -48));
   return {r3, f1};
@@ -3564,7 +3565,7 @@ loc_8212CAC0:
   r5 = r3;
   r4 = r26;
   r3 = uint64_t(int64_t(int64_t(r1) + 176));
-  { const lifted::Result o = game::SpriteList::Draw(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1, 0x8212CAE8); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = sprites::DrawSpriteList(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
   r1 = m.LoadU32(uint32_t(r1) + 0);
   r12 = uint64_t(int64_t(int64_t(r1) + -56));
   return {r3, f1};

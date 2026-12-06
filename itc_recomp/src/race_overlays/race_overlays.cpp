@@ -17,6 +17,7 @@
 #include "memory/heap.h"
 #include "race_overlays/updates.h"
 #include "sprites/sprites.h"
+#include "sprites/world_sprites.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
 #include "schema/car_models.h"
@@ -4136,11 +4137,9 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
   r4 = r27;
   r3 = uint64_t(int64_t(int64_t(r1) + 176));
   {
-    // SpriteList::Draw, its lifted form called directly (what the dispatch
-    // table holds at 0x821292B0; it reads r3 to r9, f1 and the return
-    // address).
-    const lifted::Result o =
-        lifted::f821292B0(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1, 0x8212BF74);
+    // SpriteList::Draw (sub_821292B0): its native form, the recorder's
+    // entry's work where the list isn't hidden (+64 = 0), called directly.
+    const lifted::Result o = sprites::DrawSpriteList(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1);
     r3 = o.r3;
     f1 = o.f1;
   }
