@@ -219,7 +219,6 @@ Status:
 | `sub_820A6D28` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_002.cpp`, `--native_lifted_002`). Calls `sub_825A6B18`. Not seen in play. Not read. |
 | `sub_820A6E00` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_002.cpp`, `--native_lifted_002`). Calls `sub_820A6D28`. Not seen in play. Not read. |
 | `sub_820A6E60` | | Lifted | Lifted by `lift.py` (2026-11-16, `src/lifted/batch_036.cpp`, `--native_lifted_036`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_82091540`, `sub_820A6E60`, `sub_825A6A20`, `sub_825A6B18`, `sub_825A7270`. Not seen in play. Not read. |
-| `sub_820A70A8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A70B0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_825A70E8`. Not seen in play. Not read. |
 | `sub_820A70F8` | `FloatPairItem::FloatPairItem` (probably) | Lifted | r3 = the item, r4 = an argument: vtable `0x82002518`, +4 = 0, +8 = r4, +12 = a 12-byte `FloatPair` (`operator new`): +0 = 1, +4 and +8 = the float at `0x82000A34`. From `sub_820A81C0`. Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Not seen in play. Read in full. Since E5 step 3 (2026-11-22) the `FloatPair` is a host object (`FloatPair::New` in place of the `operator new` returning at `0x820A7130`, `host_alloc` in `heap.toml`). |
 | `sub_820A7178` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
@@ -248,22 +247,15 @@ Status:
 | `sub_820A82E8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A8340` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A83C8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
-| `sub_820A8408` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A8420` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8438` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8460` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8490` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A84C0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A84E8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
-| `sub_820A8508` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A8690` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
-| `sub_820A86B0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
-| `sub_820A8708` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A87A0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A87F0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
-| `sub_820A8840` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
-| `sub_820A8850` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
-| `sub_820A8860` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A8870` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A87A0`, `sub_820A87F0`. Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A88F8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8910` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
@@ -271,7 +263,6 @@ Status:
 | `sub_820A8940` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8948` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8950` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
-| `sub_820A8960` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8978` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8990` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
 | `sub_820A8998` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls nothing. Not seen in play. Not read. |
@@ -297,11 +288,8 @@ Status:
 | `sub_820A9078` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A8EC8`, `sub_820A8F20`. Calls through a function pointer or vtable. Not seen in play. Not read. |
 | `sub_820A9200` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A9198`. Not seen in play. Not read. |
 | `sub_820A9208` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A9010`, `sub_825A70E8`. Not seen in play. Not read. |
-| `sub_820A9270` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_82091200`, `sub_82091328`, `sub_820915F8`, `sub_820919B8`, `sub_825931D0`. Not seen in play. Not read. |
 | `sub_820A92D0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_82091200`, `sub_82091328`, `sub_820915F8`, `sub_820919B8`, `sub_825931D0`. Not seen in play. Not read. |
-| `sub_820A9330` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A9270`. Not seen in play. Not read. |
 | `sub_820A93E8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_82092B78`, `sub_820A92D0`, `sub_825A70E8`, `sub_825A7348`. Not seen in play. Not read. |
-| `sub_820A96D0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A9330`. Not seen in play. Not read. |
 | `sub_820A9738` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A93E8`. Not seen in play. Not read. |
 | `sub_820A9818` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_820A9738`. Not seen in play. Not read. |
 | `sub_820A9960` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_003.cpp`, `--native_lifted_003`). Calls `sub_825A7410`. Not seen in play. Not read. |
@@ -345,7 +333,6 @@ Status:
 | `sub_820B0098` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_004.cpp`, `--native_lifted_004`). Calls nothing. Not seen in play. Not read. |
 | `sub_820B00A8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_004.cpp`, `--native_lifted_004`). Calls nothing. Not seen in play. Not read. |
 | `sub_820B00B8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_004.cpp`, `--native_lifted_004`). Calls nothing. Not seen in play. Not read. |
-| `sub_820B0340` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_029.cpp`, `--native_lifted_029`). Calls nothing. Not seen in play. Not read. |
 | `sub_820B03E0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_004.cpp`, `--native_lifted_004`). Calls nothing. Not seen in play. Not read. |
 | `sub_820B0428` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_004.cpp`, `--native_lifted_004`). Calls nothing. Not seen in play. Not read. |
 | `sub_820B6170` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_031.cpp`, `--native_lifted_031`). Calls `sub_820B0668`, `sub_820B3E98`. Not seen in play. Not read. |
