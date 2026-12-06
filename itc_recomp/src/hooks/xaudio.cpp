@@ -11,6 +11,8 @@
 #include "base/log.h"
 #include "hooks/guest_call.h"
 #include "hooks/heap.h"
+#include "hooks/xaudio_objects.h"
+#include "threads/threads.h"
 #include "xaudio/engine.h"
 #include "xaudio/voices.h"
 
@@ -164,6 +166,65 @@ uint32_t ImportCall(lifted::Regs& ctx, const lifted::Args& args) {
   return uint32_t(result.r3);
 }
 
+// A kernel critical section import (RtlEnterCriticalSection or
+// RtlLeaveCriticalSection: XAudio's API and mixer locks, XACT's engine lock,
+// taken on every API call by the main and audio threads) answered straight
+// from the view's registers where ImportCall would reach our answer
+// (threads/critical_sections.cpp, while --native_threads, unless
+// --log_imports notes each import): the same section entered or left on the
+// same thread (r13), r3 0 and f1 0 back in the view as the answer leaves
+// them, without the call's arguments.
+bool DirectLocks() { return threads::Enabled() && !lifted::LoggingImports(); }
+
+uint32_t LockAnswered(lifted::Regs& ctx) {
+  ctx.Apply(lifted::Result{0, 0.0});
+  xa::LastCallR3() = 0;
+  return 0;
+}
+
+// A hand port's entry in the dispatch table whose register step is known
+// here (the voices' and codecs' methods the car sounds and XACT's voices call
+// on every tick), run on the adapter's own registers instead of through
+// lifted::Call: what lifted::Call's entry would do (its view made from the
+// call's arguments, the step, its r3 and f1 back) without building the
+// arguments or a second view. The step sees the registers the entry's view
+// would hold (the view's, with this call's set above, the stack pointer as
+// below and lr's low word, as lifted::Args carries it), and runs the same
+// code; afterwards the view is as the call through the table leaves it:
+// r3 and f1 the step's, r4 to r10, lr, ctr and the stack pointer put back
+// (the step's own calls set them on this view, where the entry's were
+// thrown away; f2 to f13 no call sets).
+template <void (*Step)(lifted::Regs&)>
+uint32_t DirectStep(lifted::Regs& ctx, uint32_t function, const xa::Regs& regs) {
+  const uint64_t sp = ctx.r1.u64;
+  const uint32_t floor = xa::StackFloor();
+  uint64_t r1 = sp;
+  if (regs.sp != 0) {
+    r1 = regs.sp;
+  } else if (floor != 0 && floor < uint32_t(sp)) {
+    r1 = floor;
+  }
+  const uint64_t lr = ctx.lr;
+  lifted::Temp saved[7];  // r4 to r10
+  const lifted::Temp* const r = &ctx.r4;
+  for (int i = 0; i < 7; i++) {
+    saved[i] = r[i];
+  }
+  ctx.r1.u64 = r1;
+  ctx.ctr.u64 = function;
+  ctx.lr = uint32_t(lr);
+  Step(ctx);
+  lifted::Temp* const w = &ctx.r4;
+  for (int i = 0; i < 7; i++) {
+    w[i] = saved[i];
+  }
+  ctx.lr = lr;
+  ctx.ctr.u64 = function;
+  ctx.r1.u64 = sp;
+  xa::LastCallR3() = ctx.r3.u64;
+  return ctx.r3.u32;
+}
+
 // A call from plain C++ (xa::GuestCall) on the adapter's registers.
 uint32_t CallOn(lifted::Regs& ctx, uint32_t function, uint32_t return_address,
                 const xa::Regs& regs) {
@@ -184,6 +245,43 @@ uint32_t CallOn(lifted::Regs& ctx, uint32_t function, uint32_t return_address,
     // Only the registers, as the original sets them before calling a
     // function whose plain C++ the caller runs itself.
     return count != 0 ? uint32_t(regs.r[0]) : uint32_t(LoadOne(ctx.r3));
+  }
+  // The calls answered without lifted::Args (see DirectLocks, DirectStep).
+  // Each method's address is the one the caller read from the object's
+  // vtable, so these are the entries lifted::Call would run.
+  switch (function) {
+    case xa::kRtlEnterCriticalSection:
+      if (DirectLocks()) {
+        threads::EnterCriticalSectionAt(ctx.r3.u32, ctx.r13.u32);
+        return LockAnswered(ctx);
+      }
+      break;
+    case xa::kRtlLeaveCriticalSection:
+      if (DirectLocks()) {
+        threads::LeaveCriticalSectionAt(ctx.r3.u32);
+        return LockAnswered(ctx);
+      }
+      break;
+    case 0x8245DFC0:  // XAudioSourceVoice::ApplyVolume (slot +92)
+      return DirectStep<XAudioApplyVolume>(ctx, function, regs);
+    case 0x82460AB8:  // XAudioVoice::SetOutputMatrices (slot +40)
+      return DirectStep<XAudioSetOutputMatrices>(ctx, function, regs);
+    case 0x8245DDC8:  // XAudioSourceVoice::GetState (slot +48)
+      return DirectStep<XAudioSourceGetState>(ctx, function, regs);
+    case 0x82466188:  // XAudioMatrix::SetLevels (slot +56)
+      return DirectStep<XAudioMatrixSetLevels>(ctx, function, regs);
+    case 0x8246A920:  // XAudioCodec::GetState (the codecs' slot +44)
+      return DirectStep<XAudioCodecGetState>(ctx, function, regs);
+    case 0x8246D008:  // PcmCodec::SetVolume (slot +88)
+      return DirectStep<XAudioPcmCodecSetVolume>(ctx, function, regs);
+    case 0x8246AB48:  // XmaCodec::SetVolume (slot +88)
+      return DirectStep<XAudioXmaCodecSetVolume>(ctx, function, regs);
+    case 0x8246D0C8:  // PcmCodec::SetPitch (slot +96)
+      return DirectStep<XAudioPcmCodecSetPitch>(ctx, function, regs);
+    case 0x8246AC40:  // XmaCodec::SetPitch (slot +96)
+      return DirectStep<XAudioXmaCodecSetPitch>(ctx, function, regs);
+    default:
+      break;
   }
   lifted::Args args = ArgsAfterSet(ctx, regs, count);
   // The kernel imports of XAudio's two locks, at their thunks' guest
@@ -563,50 +661,50 @@ xa::GuestCall XAudioCaller(lifted::Regs& ctx) { return Caller(ctx); }
 xa::Thread XAudioThreadOf(lifted::Regs& ctx) { return ThreadOf(ctx); }
 
 ITC_REGS_STEP(XAudioSpinTake) {
-  const xa::Thread th = ThreadOf(ctx);
-  xa::SpinTake(th.r13, Caller(ctx));
+  const uint32_t r13 = ctx.r13.u32;  // only r13 read: no ThreadOf
+  xa::SpinTake(r13, Caller(ctx));
 }
 
 ITC_REGS_STEP(XAudioSpinRelease) {
-  const xa::Thread th = ThreadOf(ctx);
-  xa::SpinRelease(th.r13, Caller(ctx));
+  const uint32_t r13 = ctx.r13.u32;  // only r13 read: no ThreadOf
+  xa::SpinRelease(r13, Caller(ctx));
 }
 
 ITC_REGS_STEP(XAudioSourceGetState) {
   const uint32_t voice = ctx.r3.u32, out = ctx.r4.u32;
-  const xa::Thread th = ThreadOf(ctx);
+  const uint32_t r13 = ctx.r13.u32;  // only r13 read: no ThreadOf
   Framed(ctx, 144, [&](const xa::GuestCall& call, uint32_t frame) {
-    return xa::SourceGetState(voice, out, th.r13, frame, call);
+    return xa::SourceGetState(voice, out, r13, frame, call);
   });
 }
 
 ITC_REGS_STEP(XAudioPlay) {
   const uint32_t voice = ctx.r3.u32;
-  const xa::Thread th = ThreadOf(ctx);
+  const uint32_t r13 = ctx.r13.u32;  // only r13 read: no ThreadOf
   Framed(ctx, 128,
-         [&](const xa::GuestCall& call) { return xa::Play(voice, th.r13, call); });
+         [&](const xa::GuestCall& call) { return xa::Play(voice, r13, call); });
 }
 
 ITC_REGS_STEP(XAudioActivate) {
   const uint32_t voice = ctx.r3.u32;
-  const xa::Thread th = ThreadOf(ctx);
+  const uint32_t r13 = ctx.r13.u32;  // only r13 read: no ThreadOf
   Framed(ctx, 144, [&](const xa::GuestCall& call, uint32_t frame) {
-    return xa::Activate(voice, th.r13, frame, call);
+    return xa::Activate(voice, r13, frame, call);
   });
 }
 
 ITC_REGS_STEP(XAudioDeactivate) {
   const uint32_t voice = ctx.r3.u32;
-  const xa::Thread th = ThreadOf(ctx);
+  const uint32_t r13 = ctx.r13.u32;  // only r13 read: no ThreadOf
   Framed(ctx, 128,
-         [&](const xa::GuestCall& call) { return xa::Deactivate(voice, th.r13, call); });
+         [&](const xa::GuestCall& call) { return xa::Deactivate(voice, r13, call); });
 }
 
 ITC_REGS_STEP(XAudioStartLater) {
   const uint32_t voice = ctx.r3.u32;
-  const xa::Thread th = ThreadOf(ctx);
+  const uint32_t r13 = ctx.r13.u32;  // only r13 read: no ThreadOf
   Framed(ctx, 144,
-         [&](const xa::GuestCall& call) { return xa::StartLater(voice, th.r13, call); });
+         [&](const xa::GuestCall& call) { return xa::StartLater(voice, r13, call); });
 }
 
 ITC_REGS_STEP(XAudioWaitForVoice) {
@@ -840,7 +938,7 @@ ITC_REGS_STEP(XAudioApiSetFrequencyRatio) {
 
 ITC_REGS_STEP(XAudioApiRegisterCallback) {
   const uint64_t r3 = ctx.r3.u64, r4 = ctx.r4.u64, r5 = ctx.r5.u64, r6 = ctx.r6.u64;
-  const uint32_t thread = ThreadOf(ctx).r13;
+  const uint32_t thread = ctx.r13.u32;  // only r13 read: no ThreadOf
   Framed(ctx, 128, [&](const xa::GuestCall& call) {
     return uint32_t(xa::ApiRegisterCallback(r3, r4, r5, r6, thread, call));
   });

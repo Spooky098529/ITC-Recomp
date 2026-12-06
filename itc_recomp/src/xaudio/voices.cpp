@@ -23,6 +23,7 @@ ITC_FLAG_BOOL(log_xaudio_waits, false, "ITC",
               "Diagnostics: count the XAudio voice lock's takes and yields and the barrier's "
               "waits, spins and yields, logged every 5 s");
 #include <iterator>
+#include <optional>
 
 namespace xaudio {
 
@@ -420,23 +421,46 @@ uint32_t SetOutputMatrices(uint32_t voice, uint32_t matrices,
   // The list and its entries are a car sound's in a race (its +352 and
   // +336, in host memory), where each of the views' guest loads went the raw
   // way: each is translated once where it's read (owner_fields::Fields, the
-  // same bytes), and again after each call (game code).
+  // same bytes), and again after a call that may run game code. A call to
+  // XAudioMatrix::SetLevels (sub_82466188, the matrices' slot +56 in play)
+  // only takes the voice lists' spin lock and writes the matrix's entries:
+  // it frees nothing and writes neither the list nor its entries, so the
+  // translations made before it stay good after it (the same bytes read).
   using owner_fields::Fields;
-  const auto count = [&] {
-    return Fields(matrices, schema::XAudioOutputMatrices::kSize).U8(list.count_address());
+  constexpr uint32_t kMatrixSetLevels = 0x82466188;
+  std::optional<Fields> list_fields;
+  std::optional<Fields> entry_fields;  // over the entries array at `entries_at`
+  uint32_t entries_at = 0;
+  const auto list_view = [&]() -> const Fields& {
+    if (!list_fields) {
+      list_fields.emplace(matrices, schema::XAudioOutputMatrices::kSize);
+    }
+    return *list_fields;
   };
-  if (count() == 0) {
+  const auto count = [&] { return list_view().U8(list.count_address()); };
+  const uint32_t first_count = count();
+  if (first_count == 0) {
     return r3;
   }
   for (uint32_t i = 0; int32_t(r3) >= 0; ) {
-    const uint32_t entries =
-        Fields(matrices, schema::XAudioOutputMatrices::kSize).U32(list.entries_address());
+    const uint32_t entries = list_view().U32(list.entries_address());
+    if (!entry_fields || entries != entries_at) {
+      // The array as far as the count read first gives it; an entry past
+      // that is read the views' own way (the same bytes).
+      entry_fields.emplace(entries, schema::XAudioOutputMatrixEntry::kSize * first_count);
+      entries_at = entries;
+    }
     const schema::XAudioOutputMatrixEntry entry(entries + 8 * i);
-    const Fields e(entry.address, schema::XAudioOutputMatrixEntry::kSize);
+    const Fields& e = *entry_fields;
     const uint32_t output = e.U8(entry.output_address());
     const uint32_t matrix = e.U32(entry.levels_address());
     const uint32_t object = OutputSlot(v, output).matrix().address;
-    r3 = call(Method(object, 56), 0x82460B34, Args({object, matrix, not_playing}));
+    const uint32_t method = Method(object, 56);
+    r3 = call(method, 0x82460B34, Args({object, matrix, not_playing}));
+    if (method != kMatrixSetLevels) {
+      list_fields.reset();
+      entry_fields.reset();
+    }
     if (++i >= count()) {
       break;
     }

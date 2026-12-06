@@ -233,7 +233,9 @@ ITC_REGS_STEP(XAudioXmaCodecConstruct) {
 
 namespace {
 
-uint32_t Thread(lifted::Regs& ctx) { return XAudioThreadOf(ctx).r13; }
+// The thread's r13 (the spin lock's owner), all these steps read of it:
+// XAudioThreadOf's other two words (its +256 and +268) aren't loaded.
+uint32_t Thread(lifted::Regs& ctx) { return ctx.r13.u32; }
 
 // A body whose plain C++ refuses where the original traps: run with the
 // original's registers when `refuses`, else framed.

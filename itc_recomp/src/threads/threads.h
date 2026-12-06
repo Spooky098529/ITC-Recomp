@@ -38,6 +38,14 @@ uint32_t CurrentPcr();
 uint32_t AcquireSpinLock(uint32_t lock, uint32_t pcr);
 void ReleaseSpinLock(uint32_t lock);
 
+// A game critical section (the struct at `address`) entered and left as our
+// RtlEnterCriticalSection and RtlLeaveCriticalSection answer
+// (threads/critical_sections.cpp; both answer r3 0), for native code that
+// takes the game's locks itself without building a call's arguments: `pcr`
+// is the entering thread's r13 (its [+256] the owner). Only while Enabled().
+void EnterCriticalSectionAt(uint32_t address, uint32_t pcr);
+void LeaveCriticalSectionAt(uint32_t address);
+
 // The thread ID game code reads ([[r13 + 256] + 0x14C]) of the calling
 // thread when it's ours; 0 otherwise.
 uint32_t CurrentThreadIdIfOurs();

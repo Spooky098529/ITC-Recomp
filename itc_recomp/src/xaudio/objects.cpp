@@ -1368,6 +1368,28 @@ bool MembersOver(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
   return false;
 }
 
+// MembersOver, remembered: a layout is a constant table, so its answer for
+// one range never changes. The car sounds ask it for the same few ranges
+// (each sound's two maps) on every call of MatrixSetLevels, and each answer
+// walked the layout's fields from its start (the car sound's 153 fields up
+// to +272); kept per thread by (layout, lo, hi), the same answer.
+bool MembersOverKept(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
+  struct Kept {
+    const memory::Layout* layout = nullptr;
+    uint32_t lo = 0;
+    uint32_t hi = 0;
+    bool over = false;
+  };
+  constexpr uint32_t kSlots = 32;
+  thread_local Kept kept[kSlots];
+  Kept& k = kept[((lo >> 4) ^ (lo >> 9)) % kSlots];
+  if (k.layout == &layout && k.lo == lo && k.hi == hi) [[likely]] {
+    return k.over;
+  }
+  k = {&layout, lo, hi, MembersOver(layout, lo, hi)};
+  return k.over;
+}
+
 CarSoundLevels CarSoundLevelsAt(uint32_t levels) {
   memory::HandleInfo info;
   if (!memory::IsHandle(levels) || !memory::DescribeHandle(levels, &info) || !info.layout) {
@@ -1399,7 +1421,7 @@ CarSoundLevels CarSoundLevelsAt(uint32_t levels) {
   }
   for (const uint32_t map : {224u, 272u}) {
     if (table == owner + map) {
-      if (MembersOver(layout, sound + map, sound + map + 48)) {
+      if (MembersOverKept(layout, sound + map, sound + map + 48)) {
         return {};
       }
       return {count, element + sound + map};

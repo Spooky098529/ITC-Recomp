@@ -102,8 +102,22 @@ HostSection& Find(uint32_t address) {
   return section;
 }
 
-uint32_t CurrentThread(const lifted::Args& args) {
-  const uint32_t thread = guest::LoadU32(uint32_t(args.r13) + kPcrCurrentThread);
+uint32_t CurrentThread(uint32_t pcr) {
+  // The thread object kept per host thread with the r13 it was read from: a
+  // PCR's +256 is written once, when its thread is made (threads.cpp's Make),
+  // before the thread runs, and nothing writes it after (the game's code
+  // never stores there), so the word read once is the word read each time.
+  // 0 isn't kept (read again, and logged, each time).
+  thread_local uint32_t t_pcr = 0;
+  thread_local uint32_t t_thread = 0;
+  if (pcr == t_pcr && t_thread != 0) [[likely]] {
+    return t_thread;
+  }
+  const uint32_t thread = guest::LoadU32(pcr + kPcrCurrentThread);
+  if (thread != 0) {
+    t_pcr = pcr;
+    t_thread = thread;
+  }
   if (thread == 0) {
     // 0 would read as free: the PCR's address stands in (logged once).
     static bool logged = false;
@@ -111,9 +125,9 @@ uint32_t CurrentThread(const lifted::Args& args) {
       logged = true;
       ITC_LOG_ERROR("threads: a critical section entered on a thread without a thread object "
                     "(r13 {:08X})",
-                    uint32_t(args.r13));
+                    pcr);
     }
-    return uint32_t(args.r13);
+    return pcr;
   }
   return thread;
 }
@@ -154,11 +168,12 @@ lifted::Result InitializeCriticalSection(const lifted::Args& args) {
   return {0, 0.0};
 }
 
-// RtlEnterCriticalSection(cs).
-lifted::Result EnterCriticalSection(const lifted::Args& args) {
+}  // namespace
+
+// RtlEnterCriticalSection(cs) on r13 `pcr`'s thread.
+void EnterCriticalSectionAt(uint32_t address, uint32_t pcr) {
   ITC_NATIVE_RUNNING("import RtlEnterCriticalSection");
-  const uint32_t address = uint32_t(args.r[0]);
-  const uint32_t self = CurrentThread(args);
+  const uint32_t self = CurrentThread(pcr);
   HostSection& section = Find(address);
   std::unique_lock lock(section.mutex);
   section.lock_count++;
@@ -168,6 +183,35 @@ lifted::Result EnterCriticalSection(const lifted::Args& args) {
   }
   section.depth++;
   Publish(address, section);
+}
+
+// RtlLeaveCriticalSection(cs).
+void LeaveCriticalSectionAt(uint32_t address) {
+  ITC_NATIVE_RUNNING("import RtlLeaveCriticalSection");
+  HostSection& section = Find(address);
+  bool wake = false;
+  {
+    std::lock_guard lock(section.mutex);
+    if (section.depth <= 0) {
+      ITC_LOG_ERROR("threads: critical section {:08X} left while not entered", address);
+      return;
+    }
+    section.lock_count--;
+    if (--section.depth == 0) {
+      section.owner = 0;
+      wake = section.lock_count != -1;
+    }
+    Publish(address, section);
+  }
+  if (wake) {
+    section.released.notify_one();
+  }
+}
+
+namespace {
+
+lifted::Result EnterCriticalSection(const lifted::Args& args) {
+  EnterCriticalSectionAt(uint32_t(args.r[0]), uint32_t(args.r13));
   return {0, 0.0};
 }
 
@@ -175,7 +219,7 @@ lifted::Result EnterCriticalSection(const lifted::Args& args) {
 lifted::Result TryEnterCriticalSection(const lifted::Args& args) {
   ITC_NATIVE_RUNNING("import RtlTryEnterCriticalSection");
   const uint32_t address = uint32_t(args.r[0]);
-  const uint32_t self = CurrentThread(args);
+  const uint32_t self = CurrentThread(uint32_t(args.r13));
   HostSection& section = Find(address);
   std::lock_guard lock(section.mutex);
   if (section.owner != 0 && section.owner != self) {
@@ -188,28 +232,8 @@ lifted::Result TryEnterCriticalSection(const lifted::Args& args) {
   return {1, 0.0};
 }
 
-// RtlLeaveCriticalSection(cs).
 lifted::Result LeaveCriticalSection(const lifted::Args& args) {
-  ITC_NATIVE_RUNNING("import RtlLeaveCriticalSection");
-  const uint32_t address = uint32_t(args.r[0]);
-  HostSection& section = Find(address);
-  bool wake = false;
-  {
-    std::lock_guard lock(section.mutex);
-    if (section.depth <= 0) {
-      ITC_LOG_ERROR("threads: critical section {:08X} left while not entered", address);
-      return {0, 0.0};
-    }
-    section.lock_count--;
-    if (--section.depth == 0) {
-      section.owner = 0;
-      wake = section.lock_count != -1;
-    }
-    Publish(address, section);
-  }
-  if (wake) {
-    section.released.notify_one();
-  }
+  LeaveCriticalSectionAt(uint32_t(args.r[0]));
   return {0, 0.0};
 }
 
