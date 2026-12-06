@@ -96,6 +96,9 @@ inline constexpr auto& SetUnhandledExceptionFilter = lifted::entry::e82297870;  
 inline constexpr auto& SinCos = lifted::entry::e820B0E10;  // sub_820B0E10
 inline constexpr auto& Sleep = lifted::f82295500;  // sub_82295500
 inline constexpr auto& SrgbCurve = lifted::f822B07B0;  // sub_822B07B0
+inline constexpr auto& Stopwatch_8258D030 = lifted::f8258D030;  // sub_8258D030
+inline constexpr auto& Stopwatch_8258D090 = lifted::f8258D090;  // sub_8258D090
+inline constexpr auto& Stopwatch_8258D0D8 = lifted::f8258D0D8;  // sub_8258D0D8
 inline constexpr auto& SwapWord = lifted::entry::e820C97D8;  // sub_820C97D8
 inline constexpr auto& SystemTimeToFileTime = lifted::entry::e8229B680;  // sub_8229B680
 inline constexpr auto& UnhandledExceptionFilter = lifted::entry::e82297940;  // sub_82297940
@@ -701,6 +704,11 @@ inline constexpr auto& Update = lifted::entry::e82093DC0;  // sub_82093DC0
 
 namespace game::AppCamera {
 inline constexpr auto& Ctor = lifted::entry::e820A8B88;  // sub_820A8B88
+inline constexpr auto& HasCamera = lifted::f820A8960;  // sub_820A8960
+inline constexpr auto& LastEntry = lifted::f820A8408;  // sub_820A8408
+inline constexpr auto& OnMessage = lifted::f820A8708;  // sub_820A8708
+inline constexpr auto& Tick = lifted::f820A86B0;  // sub_820A86B0
+inline constexpr auto& UpdateEntry = lifted::f820A8508;  // sub_820A8508
 }  // namespace game::AppCamera
 
 namespace game::AppCamera::Camera {
@@ -709,11 +717,13 @@ inline constexpr auto& Ctor = lifted::entry::e820A9E28;  // sub_820A9E28
 
 namespace game::AppCameraEntry {
 inline constexpr auto& Ctor = lifted::entry::e820A75E8;  // sub_820A75E8
+inline constexpr auto& Set = lifted::f820A70A8;  // sub_820A70A8
 }  // namespace game::AppCameraEntry
 
 namespace game::AppCameraList {
 inline constexpr auto& Add = lifted::f820A9928;  // sub_820A9928
 inline constexpr auto& Ctor = lifted::entry::e820A98C0;  // sub_820A98C0
+inline constexpr auto& Last = lifted::f820A96D0;  // sub_820A96D0
 }  // namespace game::AppCameraList
 
 namespace game::AppStates {
@@ -4045,6 +4055,7 @@ namespace game::ParticlesC {
 inline constexpr auto& Ctor = lifted::entry::e8212CAF8;  // sub_8212CAF8
 inline constexpr auto& Dtor = lifted::f8212CB70;  // sub_8212CB70
 inline constexpr auto& Init = lifted::f8212C0C0;  // sub_8212C0C0
+inline constexpr auto& Record = lifted::entry::e8212C6D0;  // sub_8212C6D0
 inline constexpr auto& Reset = lifted::entry::e8212C0E8;  // sub_8212C0E8
 inline constexpr auto& Update = lifted::entry::e8212C2F0;  // sub_8212C2F0
 }  // namespace game::ParticlesC
@@ -5737,6 +5748,7 @@ inline constexpr auto& Dtor_8212B358 = lifted::entry::e8212B358;  // sub_8212B35
 inline constexpr auto& Emit = lifted::entry::e8212A350;  // sub_8212A350
 inline constexpr auto& InRegion = lifted::entry::e8212A868;  // sub_8212A868
 inline constexpr auto& Init = lifted::f8212B3A8;  // sub_8212B3A8
+inline constexpr auto& Record = lifted::entry::e8212ACF0;  // sub_8212ACF0
 inline constexpr auto& Reset = lifted::entry::e8212A9E0;  // sub_8212A9E0
 inline constexpr auto& SetFrame = lifted::entry::e8212B1B0;  // sub_8212B1B0
 inline constexpr auto& SetRegion = lifted::entry::e8212A998;  // sub_8212A998
@@ -7181,6 +7193,7 @@ inline constexpr auto& AntiLock = lifted::entry::e820B0718;  // sub_820B0718
 inline constexpr auto& ApplyForces = lifted::entry::e820B2CC0;  // sub_820B2CC0
 inline constexpr auto& ApplyTuning = lifted::entry::e820C0D28;  // sub_820C0D28
 inline constexpr auto& AxleReactionTorque = lifted::entry::e820B3130;  // sub_820B3130
+inline constexpr auto& AxleTableShare = lifted::f820B0340;  // sub_820B0340
 inline constexpr auto& BeginStep = lifted::entry::e820AFAE8;  // sub_820AFAE8
 inline constexpr auto& BrakeTorques = lifted::entry::e820B0838;  // sub_820B0838
 inline constexpr auto& Construct = lifted::entry::e820C30D8;  // sub_820C30D8
@@ -7416,6 +7429,7 @@ inline constexpr auto& Reset = lifted::entry::e820D8AA8;  // sub_820D8AA8
 
 namespace game::WordVector {
 inline constexpr auto& Allocate = lifted::entry::e821193C0;  // sub_821193C0
+inline constexpr auto& At = lifted::f820A9330;  // sub_820A9330
 inline constexpr auto& Fill = lifted::entry::e821194A0;  // sub_821194A0
 }  // namespace game::WordVector
 

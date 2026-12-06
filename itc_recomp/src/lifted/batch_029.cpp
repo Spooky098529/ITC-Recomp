@@ -494,7 +494,7 @@ lifted::Result f820A9CF8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   return {r3, f1};
 }
 
-// sub_820B0340: lifted from generated/ by lift.py.
+// sub_820B0340 game::Vehicle::AxleTableShare: lifted from generated/ by lift.py.
 double f820B0340(uint64_t r1, uint64_t r3, double f1) {
   ITC_NATIVE_RUNNING("sub_820B0340 (lifted)");
   uint64_t r8 = 0, r9 = 0, r10 = 0, r11 = 0;

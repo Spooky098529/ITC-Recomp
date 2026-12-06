@@ -2255,7 +2255,7 @@ void f8258D020(uint64_t r3) {
   return;
 }
 
-// sub_8258D030: lifted from generated/ by lift.py.
+// sub_8258D030 game::Stopwatch_8258D030: lifted from generated/ by lift.py.
 uint64_t f8258D030(uint64_t r1, uint64_t r13, uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_8258D030 (lifted)");
   uint64_t r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
@@ -2318,7 +2318,7 @@ loc_8258D07C:
   return r3;
 }
 
-// sub_8258D090: lifted from generated/ by lift.py.
+// sub_8258D090 game::Stopwatch_8258D090: lifted from generated/ by lift.py.
 uint64_t f8258D090(uint64_t r1, uint64_t r13, uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_8258D090 (lifted)");
   uint64_t r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
@@ -2366,7 +2366,7 @@ loc_8258D0BC:
   return r3;
 }
 
-// sub_8258D0D8: lifted from generated/ by lift.py.
+// sub_8258D0D8 game::Stopwatch_8258D0D8: lifted from generated/ by lift.py.
 lifted::Result f8258D0D8(uint64_t r1, uint64_t r13, uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_8258D0D8 (lifted)");
   uint64_t r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;

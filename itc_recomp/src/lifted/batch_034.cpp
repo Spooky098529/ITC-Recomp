@@ -262,7 +262,7 @@ loc_82095C34:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x8258d0d8
   // (left out: dead in C++)
-  { const lifted::Result o = f8258D0D8(r1, r13, r3); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Stopwatch_8258D0D8(r1, r13, r3); r3 = o.r3; f1 = o.f1; }
   // mr r3,r28
   r3 = r28;
   // fmr f31,f1
@@ -360,7 +360,7 @@ loc_82095CC8:
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
   // bl 0x8258d090
   // (left out: dead in C++)
-  r3 = f8258D090(r1, r13, r3);
+  r3 = game::Stopwatch_8258D090(r1, r13, r3);
 loc_82095D00:
   // mfmsr r10
   std::atomic_thread_fence(std::memory_order_seq_cst);

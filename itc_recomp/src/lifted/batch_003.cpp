@@ -9,7 +9,7 @@
 #include "schema/cameras.h"
 #include "schema/heap.h"
 #include "schema/movies.h"
-#include "schema/screen_objects.h"
+#include "schema/sound_cues.h"
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -32,11 +32,11 @@ ITC_FLAG_BOOL(native_lifted_003, true, "ITC",
 
 namespace lifted {
 
-// sub_820A70A8: lifted from generated/ by lift.py.
+// sub_820A70A8 game::AppCameraEntry::Set: lifted from generated/ by lift.py.
 void f820A70A8(uint64_t r3, uint64_t r4) {
   ITC_NATIVE_RUNNING("sub_820A70A8 (lifted)");
   // stw r4,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r4));
+  schema::AppCameraEntry(uint32_t(r3)).set_unknown_4_bits(uint32_t(r4));
   // blr
   return;
 }
@@ -1323,13 +1323,13 @@ lifted::Result f820A83C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   return {r3, f1};
 }
 
-// sub_820A8408: lifted from generated/ by lift.py.
+// sub_820A8408 game::AppCamera::LastEntry: lifted from generated/ by lift.py.
 lifted::Result f820A8408(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
   ITC_NATIVE_RUNNING("sub_820A8408 (lifted)");
   uint64_t r11 = 0, r31 = 0, ctr = 0;
   double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   // lwz r3,32(r3)
-  r3 = guest::LoadU32(uint32_t(r3) + 32);
+  r3 = schema::AppCamera(uint32_t(r3)).list_bits();
   // lwz r11,0(r3)
   r11 = lifted::VtableWord(uint32_t(r3));
   // lwz r11,12(r11)
@@ -1518,7 +1518,7 @@ loc_820A8500:
   return r3;
 }
 
-// sub_820A8508: lifted from generated/ by lift.py.
+// sub_820A8508 game::AppCamera::UpdateEntry: lifted from generated/ by lift.py.
 lifted::Result f820A8508(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10) {
   ITC_NATIVE_RUNNING("sub_820A8508 (lifted)");
   uint64_t r11 = 0, r12 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
@@ -1542,7 +1542,7 @@ lifted::Result f820A8508(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // cmplwi cr6,r31,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r31), 0, so);
   // lwz r30,28(r29)
-  r30 = guest::LoadU32(uint32_t(r29) + 28);
+  r30 = schema::AppCamera(uint32_t(r29)).camera_bits();
   // beq cr6,0x820a865c
   if (cr6.eq) goto loc_820A865C;
   // lwz r11,0(r29)
@@ -1560,7 +1560,7 @@ lifted::Result f820A8508(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // beq 0x820a865c
   if (cr0.eq) goto loc_820A865C;
   // lwz r3,16(r29)
-  r3 = guest::LoadU32(uint32_t(r29) + 16);
+  r3 = schema::AppCamera(uint32_t(r29)).service_bits();
   // lwz r11,0(r3)
   r11 = lifted::VtableWord(uint32_t(r3));
   // lwz r11,8(r11)
@@ -1722,7 +1722,7 @@ loc_820A865C:
   // mr r3,r30
   r3 = r30;
   // lwz r11,8(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 8);
+  r11 = guest::LoadU32(schema::CameraVtable(uint32_t(r11)).update_address());
   // mtctr r11
   ctr = r11;
   // bctrl
@@ -1768,7 +1768,7 @@ lifted::Result f820A8690(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   return {r3, f1};
 }
 
-// sub_820A86B0: lifted from generated/ by lift.py.
+// sub_820A86B0 game::AppCamera::Tick: lifted from generated/ by lift.py.
 lifted::Result f820A86B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10) {
   ITC_NATIVE_RUNNING("sub_820A86B0 (lifted)");
   uint64_t r11 = 0, r12 = 0, r31 = 0, ctr = 0;
@@ -1826,7 +1826,7 @@ loc_820A86F0:
   return {r3, f1};
 }
 
-// sub_820A8708: lifted from generated/ by lift.py.
+// sub_820A8708 game::AppCamera::OnMessage: lifted from generated/ by lift.py.
 lifted::Result f820A8708(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_820A8708 (lifted)");
   uint64_t r11 = 0, r12 = 0, r30 = 0, r31 = 0, ctr = 0;
@@ -2024,54 +2024,6 @@ loc_820A882C:
   return {r3, f1};
 }
 
-// sub_820A8840: lifted from generated/ by lift.py.
-lifted::Result f820A8840(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
-  ITC_NATIVE_RUNNING("sub_820A8840 (lifted)");
-  uint64_t r11 = 0, r12 = 0, r31 = 0, ctr = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // lwz r12,0(r3)
-  r12 = lifted::VtableWord(uint32_t(r3));
-  // lwz r11,184(r12)
-  r11 = guest::LoadU32(uint32_t(r12) + 184);
-  // mtctr r11
-  ctr = r11;
-  // bctr
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
-}
-
-// sub_820A8850: lifted from generated/ by lift.py.
-lifted::Result f820A8850(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
-  ITC_NATIVE_RUNNING("sub_820A8850 (lifted)");
-  uint64_t r11 = 0, r12 = 0, r31 = 0, ctr = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // lwz r12,0(r3)
-  r12 = lifted::VtableWord(uint32_t(r3));
-  // lwz r11,188(r12)
-  r11 = guest::LoadU32(uint32_t(r12) + 188);
-  // mtctr r11
-  ctr = r11;
-  // bctr
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
-}
-
-// sub_820A8860: lifted from generated/ by lift.py.
-lifted::Result f820A8860(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
-  ITC_NATIVE_RUNNING("sub_820A8860 (lifted)");
-  uint64_t r11 = 0, r12 = 0, r31 = 0, ctr = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // lwz r12,0(r3)
-  r12 = lifted::VtableWord(uint32_t(r3));
-  // lwz r11,180(r12)
-  r11 = guest::LoadU32(uint32_t(r12) + 180);
-  // mtctr r11
-  ctr = r11;
-  // bctr
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
-}
-
 // sub_820A8870: lifted from generated/ by lift.py.
 lifted::Result f820A8870(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8) {
   ITC_NATIVE_RUNNING("sub_820A8870 (lifted)");
@@ -2249,12 +2201,12 @@ void f820A8950(uint64_t r3, double f1) {
   return;
 }
 
-// sub_820A8960: lifted from generated/ by lift.py.
+// sub_820A8960 game::AppCamera::HasCamera: lifted from generated/ by lift.py.
 uint64_t f820A8960(uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_820A8960 (lifted)");
   uint64_t r11 = 0;
   // lwz r11,324(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 324);
+  r11 = schema::AppCamera(uint32_t(r3)).unknown_324_bits();
   // cntlzw r11,r11
   r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
   // rlwinm r11,r11,27,31,31
@@ -3294,7 +3246,7 @@ lifted::Result f820A92D0(uint64_t r1, uint64_t r13, uint64_t r5, uint64_t r6, ui
   return {r3, f1};
 }
 
-// sub_820A9330: lifted from generated/ by lift.py.
+// sub_820A9330 game::WordVector::At: lifted from generated/ by lift.py.
 lifted::Result f820A9330(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_820A9330 (lifted)");
   uint64_t r11 = 0, r12 = 0, r30 = 0, r31 = 0;
@@ -3318,13 +3270,13 @@ lifted::Result f820A9330(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // mr r30,r4
   r30 = r4;
   // lwz r11,4(r31)
-  r11 = guest::LoadU32(schema::StdWordVector(uint32_t(r31)).first_address());
+  r11 = schema::WordVector(uint32_t(r31)).first_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820a936c
   if (cr0.eq) goto loc_820A936C;
   // lwz r10,8(r31)
-  r10 = guest::LoadU32(schema::StdWordVector(uint32_t(r31)).last_address());
+  r10 = schema::WordVector(uint32_t(r31)).last_bits();
   // subf r11,r11,r10
   r11 = r10 - r11;
   // srawi r11,r11,2
@@ -3340,9 +3292,9 @@ loc_820A936C:
   { const lifted::Result o = f820A9270(r1, r13, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
 loc_820A9370:
   // lwz r11,4(r31)
-  r11 = guest::LoadU32(schema::StdWordVector(uint32_t(r31)).first_address());
+  r11 = schema::WordVector(uint32_t(r31)).first_bits();
   // lwz r10,8(r31)
-  r10 = guest::LoadU32(schema::StdWordVector(uint32_t(r31)).last_address());
+  r10 = schema::WordVector(uint32_t(r31)).last_bits();
   // cmplw cr6,r11,r10
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
   // ble cr6,0x820a9384
@@ -3361,7 +3313,7 @@ loc_820A9384:
   // ld r11,80(r1)
   r11 = guest::LoadU64(uint32_t(r1) + 80);
   // lwz r9,8(r31)
-  r9 = guest::LoadU32(schema::StdWordVector(uint32_t(r31)).last_address());
+  r9 = schema::WordVector(uint32_t(r31)).last_bits();
   // cmplw cr6,r3,r9
   cr6 = lifted::Compare<uint32_t>(uint32_t(r3), uint32_t(r9), so);
   // std r11,80(r1)
@@ -3369,7 +3321,7 @@ loc_820A9384:
   // bgt cr6,0x820a93b4
   if (cr6.gt) goto loc_820A93B4;
   // lwz r11,4(r31)
-  r11 = guest::LoadU32(schema::StdWordVector(uint32_t(r31)).first_address());
+  r11 = schema::WordVector(uint32_t(r31)).first_bits();
   // cmplw cr6,r3,r11
   cr6 = lifted::Compare<uint32_t>(uint32_t(r3), uint32_t(r11), so);
   // bge cr6,0x820a93b8
@@ -3429,7 +3381,7 @@ lifted::Result f820A93E8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // mr r27,r5
   r27 = r5;
   // lwz r10,4(r30)
-  r10 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).first_address());
+  r10 = schema::WordVector(uint32_t(r30)).first_bits();
   // cmplwi r10,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
   // bne 0x820a9418
@@ -3440,7 +3392,7 @@ lifted::Result f820A93E8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   goto loc_820A9424;
 loc_820A9418:
   // lwz r11,12(r30)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).end_address());
+  r11 = schema::WordVector(uint32_t(r30)).end_bits();
   // subf r11,r10,r11
   r11 = r11 - r10;
   // srawi r8,r11,2
@@ -3461,7 +3413,7 @@ loc_820A9424:
   goto loc_820A9448;
 loc_820A943C:
   // lwz r11,8(r30)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r11 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r11,r10,r11
   r11 = r11 - r10;
   // srawi r11,r11,2
@@ -3494,7 +3446,7 @@ loc_820A9464:
   goto loc_820A9480;
 loc_820A9474:
   // lwz r11,8(r30)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r11 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r11,r10,r11
   r11 = r11 - r10;
   // srawi r11,r11,2
@@ -3530,7 +3482,7 @@ loc_820A94A4:
   goto loc_820A94C0;
 loc_820A94B4:
   // lwz r11,8(r30)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r11 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r11,r10,r11
   r11 = r11 - r10;
   // srawi r11,r11,2
@@ -3553,7 +3505,7 @@ loc_820A94C0:
   goto loc_820A94E8;
 loc_820A94DC:
   // lwz r11,8(r30)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r11 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r11,r10,r11
   r11 = r11 - r10;
   // srawi r11,r11,2
@@ -3571,7 +3523,7 @@ loc_820A94EC:
   // (left out: dead in C++)
   { const lifted::Result o = game::MessageVector::Allocate(LIFTED_ARGS(0x820A94F8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r5,4(r30)
-  r5 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).first_address());
+  r5 = schema::WordVector(uint32_t(r30)).first_bits();
   // lwz r31,172(r1)
   r31 = guest::LoadU32(uint32_t(r1) + 172);
   // mr r29,r3
@@ -3616,7 +3568,7 @@ loc_820A9538:
   if (uint32_t(ctr) != 0) goto loc_820A9538;
 loc_820A9544:
   // lwz r11,8(r30)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r11 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r11,r31,r11
   r11 = r11 - r31;
   // srawi. r11,r11,2
@@ -3640,7 +3592,7 @@ loc_820A9544:
   { const lifted::Result o = game::memmove_s(LIFTED_ARGS(0x820A956C, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820A956C:
   // lwz r3,4(r30)
-  r3 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).first_address());
+  r3 = schema::WordVector(uint32_t(r30)).first_bits();
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // bne 0x820a9580
@@ -3651,7 +3603,7 @@ loc_820A956C:
   goto loc_820A958C;
 loc_820A9580:
   // lwz r11,8(r30)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r11 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r11,r3,r11
   r11 = r11 - r3;
   // srawi r11,r11,2
@@ -3671,7 +3623,7 @@ loc_820A959C:
   // rlwinm r10,r26,2,0,29
   r10 = __builtin_rotateleft64(uint32_t(r26) | (r26 << 32), 2) & 0xFFFFFFFC;
   // stw r29,4(r30)
-  guest::StoreU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).first_address(), uint32_t(r29));
+  schema::WordVector(uint32_t(r30)).set_first_bits(uint32_t(r29));
   // rlwinm r11,r31,2,0,29
   r11 = __builtin_rotateleft64(uint32_t(r31) | (r31 << 32), 2) & 0xFFFFFFFC;
   // add r10,r10,r29
@@ -3679,14 +3631,14 @@ loc_820A959C:
   // add r11,r11,r29
   r11 = r11 + r29;
   // stw r10,12(r30)
-  guest::StoreU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).end_address(), uint32_t(r10));
+  schema::WordVector(uint32_t(r30)).set_end_bits(uint32_t(r10));
   // stw r11,8(r30)
-  guest::StoreU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address(), uint32_t(r11));
+  schema::WordVector(uint32_t(r30)).set_last_bits(uint32_t(r11));
   // b 0x820a96c4
   goto loc_820A96C4;
 loc_820A95BC:
   // lwz r28,8(r30)
-  r28 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r28 = schema::WordVector(uint32_t(r30)).last_bits();
   // lwz r31,172(r1)
   r31 = guest::LoadU32(uint32_t(r1) + 172);
   // subf r11,r31,r28
@@ -3717,7 +3669,7 @@ loc_820A95BC:
   { const lifted::Result o = game::memmove_s(LIFTED_ARGS(0x820A95F4, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820A95F4:
   // lwz r10,8(r30)
-  r10 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r10 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r11,r31,r10
   r11 = r10 - r31;
   // srawi r11,r11,2
@@ -3736,7 +3688,7 @@ loc_820A95F4:
   ctr = r11;
 loc_820A9614:
   // stw r25,0(r10)
-  guest::StoreU32(schema::CameraListWord(uint32_t(r10)).value_address(), uint32_t(r25));
+  guest::StoreU32(uint32_t(r10) + 0, uint32_t(r25));
   // addi r10,r10,4
   r10 = uint64_t(int64_t(int64_t(r10) + 4));
   // bdnz 0x820a9614
@@ -3744,7 +3696,7 @@ loc_820A9614:
   if (uint32_t(ctr) != 0) goto loc_820A9614;
 loc_820A9620:
   // lwz r10,8(r30)
-  r10 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r10 = schema::WordVector(uint32_t(r30)).last_bits();
   // rlwinm r11,r27,2,0,29
   r11 = __builtin_rotateleft64(uint32_t(r27) | (r27 << 32), 2) & 0xFFFFFFFC;
   // mr r9,r31
@@ -3756,7 +3708,7 @@ loc_820A9620:
   // cmplw cr6,r31,r11
   cr6 = lifted::Compare<uint32_t>(uint32_t(r31), uint32_t(r11), so);
   // stw r10,8(r30)
-  guest::StoreU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address(), uint32_t(r10));
+  schema::WordVector(uint32_t(r30)).set_last_bits(uint32_t(r10));
   // beq cr6,0x820a96c4
   if (cr6.eq) goto loc_820A96C4;
 loc_820A9640:
@@ -3774,7 +3726,7 @@ loc_820A9654:
   // rlwinm r26,r27,2,0,29
   r26 = __builtin_rotateleft64(uint32_t(r27) | (r27 << 32), 2) & 0xFFFFFFFC;
   // lwz r3,8(r30)
-  r3 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address());
+  r3 = schema::WordVector(uint32_t(r30)).last_bits();
   // subf r29,r26,r28
   r29 = r28 - r26;
   // subf r11,r29,r28
@@ -3800,7 +3752,7 @@ loc_820A9680:
   // subf r11,r31,r29
   r11 = r29 - r31;
   // stw r27,8(r30)
-  guest::StoreU32(schema::NewAny_MessageVector_Allocate(uint32_t(r30)).last_address(), uint32_t(r27));
+  schema::WordVector(uint32_t(r30)).set_last_bits(uint32_t(r27));
   // srawi. r11,r11,2
   ca = (int32_t(r11) < 0) & ((uint32_t(r11) & 0x3) != 0);
   r11 = uint64_t(int64_t(int32_t(r11) >> 2));
@@ -3844,7 +3796,7 @@ loc_820A96C4:
   return {r3, f1};
 }
 
-// sub_820A96D0: lifted from generated/ by lift.py.
+// sub_820A96D0 game::AppCameraList::Last: lifted from generated/ by lift.py.
 lifted::Result f820A96D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   ITC_NATIVE_RUNNING("sub_820A96D0 (lifted)");
   uint64_t r4 = 0, r10 = 0, r11 = 0, r12 = 0;
@@ -3860,15 +3812,15 @@ lifted::Result f820A96D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   guest::StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   // lwz r3,4(r3)
-  r3 = guest::LoadU32(schema::StdWordVectorOwner(uint32_t(r3)).vector_address());
+  r3 = schema::AppCameraList(uint32_t(r3)).vector_bits();
   // lwz r11,4(r3)
-  r11 = guest::LoadU32(schema::StdWordVector(uint32_t(r3)).first_address());
+  r11 = schema::WordVector(uint32_t(r3)).first_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820a9724
   if (cr0.eq) goto loc_820A9724;
   // lwz r10,8(r3)
-  r10 = guest::LoadU32(schema::StdWordVector(uint32_t(r3)).last_address());
+  r10 = schema::WordVector(uint32_t(r3)).last_bits();
   // subf r11,r11,r10
   r11 = r10 - r11;
   // srawi. r11,r11,2
@@ -3878,13 +3830,13 @@ lifted::Result f820A96D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   // beq 0x820a9724
   if (cr0.eq) goto loc_820A9724;
   // lwz r11,4(r3)
-  r11 = guest::LoadU32(schema::StdWordVector(uint32_t(r3)).first_address());
+  r11 = schema::WordVector(uint32_t(r3)).first_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820a9714
   if (cr0.eq) goto loc_820A9714;
   // lwz r10,8(r3)
-  r10 = guest::LoadU32(schema::StdWordVector(uint32_t(r3)).last_address());
+  r10 = schema::WordVector(uint32_t(r3)).last_bits();
   // subf r11,r11,r10
   r11 = r10 - r11;
   // srawi r11,r11,2
@@ -3895,9 +3847,9 @@ loc_820A9714:
   r4 = uint64_t(int64_t(int64_t(r11) + -1));
   // bl 0x820a9330
   // (left out: dead in C++)
-  { const lifted::Result o = f820A9330(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::WordVector::At(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
   // lwz r3,0(r3)
-  r3 = guest::LoadU32(schema::StdWordVectorElement(uint32_t(r3)).value_address());
+  r3 = guest::LoadU32(uint32_t(r3) + 0);
   // b 0x820a9728
   goto loc_820A9728;
 loc_820A9724:
@@ -3937,7 +3889,7 @@ lifted::Result f820A9738(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // mr r29,r3
   r29 = r3;
   // lwz r11,4(r31)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r31)).first_address());
+  r11 = schema::WordVector(uint32_t(r31)).first_bits();
   // std r4,160(r1)
   guest::StoreU64(uint32_t(r1) + 160, r4);
   // cmplwi r11,0
@@ -3945,7 +3897,7 @@ lifted::Result f820A9738(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // beq 0x820a9770
   if (cr0.eq) goto loc_820A9770;
   // lwz r10,8(r31)
-  r10 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r31)).last_address());
+  r10 = schema::WordVector(uint32_t(r31)).last_bits();
   // subf r9,r11,r10
   r9 = r10 - r11;
   // srawi. r9,r9,2
@@ -3997,9 +3949,9 @@ loc_820A97A8:
   // (left out: dead in C++)
   { const lifted::Result o = f820A93E8(r1, r13, r3, r4, r5, r6, r7, f1); r3 = o.r3; f1 = o.f1; }
   // lwz r11,4(r31)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r31)).first_address());
+  r11 = schema::WordVector(uint32_t(r31)).first_bits();
   // lwz r10,8(r31)
-  r10 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r31)).last_address());
+  r10 = schema::WordVector(uint32_t(r31)).last_bits();
   // cmplw cr6,r11,r10
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
   // ble cr6,0x820a97c8
@@ -4018,7 +3970,7 @@ loc_820A97C8:
   // ld r11,80(r1)
   r11 = guest::LoadU64(uint32_t(r1) + 80);
   // lwz r9,8(r31)
-  r9 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r31)).last_address());
+  r9 = schema::WordVector(uint32_t(r31)).last_bits();
   // cmplw cr6,r10,r9
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r9), so);
   // std r11,80(r1)
@@ -4026,7 +3978,7 @@ loc_820A97C8:
   // bgt cr6,0x820a97f8
   if (cr6.gt) goto loc_820A97F8;
   // lwz r11,4(r31)
-  r11 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r31)).first_address());
+  r11 = schema::WordVector(uint32_t(r31)).first_bits();
   // cmplw cr6,r10,r11
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r11), so);
   // bge cr6,0x820a97fc
@@ -4070,7 +4022,7 @@ lifted::Result f820A9818(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // mr r6,r4
   r6 = r4;
   // lwz r10,4(r11)
-  r10 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r11)).first_address());
+  r10 = schema::WordVector(uint32_t(r11)).first_bits();
   // cmplwi r10,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
   // bne 0x820a9840
@@ -4081,7 +4033,7 @@ lifted::Result f820A9818(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   goto loc_820A984C;
 loc_820A9840:
   // lwz r9,8(r11)
-  r9 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r11)).last_address());
+  r9 = schema::WordVector(uint32_t(r11)).last_bits();
   // subf r9,r10,r9
   r9 = r9 - r10;
   // srawi r8,r9,2
@@ -4093,7 +4045,7 @@ loc_820A984C:
   // beq cr6,0x820a9880
   if (cr6.eq) goto loc_820A9880;
   // lwz r9,12(r11)
-  r9 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r11)).end_address());
+  r9 = schema::WordVector(uint32_t(r11)).end_bits();
   // subf r9,r10,r9
   r9 = r9 - r10;
   // srawi r9,r9,2
@@ -4104,20 +4056,20 @@ loc_820A984C:
   // bge cr6,0x820a9880
   if (!cr6.lt) goto loc_820A9880;
   // lwz r10,8(r11)
-  r10 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r11)).last_address());
+  r10 = schema::WordVector(uint32_t(r11)).last_bits();
   // lwz r9,0(r6)
   r9 = guest::LoadU32(schema::CameraListWord(uint32_t(r6)).value_address());
   // addi r8,r10,4
   r8 = uint64_t(int64_t(int64_t(r10) + 4));
   // stw r9,0(r10)
-  guest::StoreU32(schema::CameraListWord(uint32_t(r10)).value_address(), uint32_t(r9));
+  guest::StoreU32(uint32_t(r10) + 0, uint32_t(r9));
   // stw r8,8(r11)
-  guest::StoreU32(schema::NewAny_MessageVector_Allocate(uint32_t(r11)).last_address(), uint32_t(r8));
+  schema::WordVector(uint32_t(r11)).set_last_bits(uint32_t(r8));
   // b 0x820a98ac
   goto loc_820A98AC;
 loc_820A9880:
   // lwz r9,8(r11)
-  r9 = guest::LoadU32(schema::NewAny_MessageVector_Allocate(uint32_t(r11)).last_address());
+  r9 = schema::WordVector(uint32_t(r11)).last_bits();
   // cmplw cr6,r10,r9
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r9), so);
   // ble cr6,0x820a9890
@@ -4958,18 +4910,6 @@ lifted::Result e820A87F0(const lifted::Args& a) {
   return f820A87F0(a.r1, a.r13, a.r[0], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
 
-lifted::Result e820A8840(const lifted::Args& a) {
-  return f820A8840(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.lr);
-}
-
-lifted::Result e820A8850(const lifted::Args& a) {
-  return f820A8850(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.lr);
-}
-
-lifted::Result e820A8860(const lifted::Args& a) {
-  return f820A8860(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.lr);
-}
-
 lifted::Result e820A8870(const lifted::Args& a) {
   return f820A8870(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5]);
 }
@@ -5251,9 +5191,6 @@ const Registration kEntries[] = {
     {0x820A8708, e820A8708},
     {0x820A87A0, e820A87A0},
     {0x820A87F0, e820A87F0},
-    {0x820A8840, e820A8840},
-    {0x820A8850, e820A8850},
-    {0x820A8860, e820A8860},
     {0x820A8870, e820A8870},
     {0x820A88F8, e820A88F8},
     {0x820A8910, e820A8910},
