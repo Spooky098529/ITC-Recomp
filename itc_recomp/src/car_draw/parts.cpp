@@ -13,6 +13,7 @@
 #include "guest.h"
 #include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
+#include "memory/owner_fields.h"
 #include "matrix_math/matrix_math.h"
 #include "models/xpr.h"
 #include "native/buffers.h"
@@ -79,14 +80,35 @@ Left Part(const Calls& calls, uint32_t frame, uint32_t part,
 // `alpha`) from `frame`.
 void WindowAlpha(uint32_t record, uint32_t alpha, uint32_t frame) {
   const schema::CarPart part(record);
-  const uint32_t shape = part.shape();
+  const OwnedWords words(record);  // the record's owner looked up once
+  const uint32_t shape = words.Load(part.shape_address());
   const double f1 = Lfs(alpha);
-  material_passes::SetPair1002Alpha(part.model(), shape, f1, frame);
+  material_passes::SetPair1002Alpha(words.Load(part.model_address()), shape, f1, frame);
 }
 
 constexpr uint32_t Record(uint32_t index) {
   return 240 * index;
 }
+
+// The points' tail words (the scene model record, the car record and the
+// parts record, in SceneParts' point block) and the parts record's (in the
+// parts object's bytes): each read by address went out of line through
+// memory::RawHandleLoad. owner_fields::Fields finds each owner once and
+// gives the words as that load did; built afresh after every draw (game
+// code may run there).
+struct PointsTail {
+  explicit PointsTail(const Points& points)
+      : points(points), words(points.scene_model_record_address(), 12) {}
+  uint32_t scene_model_record() const { return words.U32(points.scene_model_record_address()); }
+  uint32_t car_record() const { return words.U32(points.car_record_address()); }
+  schema::PartsRecord parts_record() const {
+    return schema::PartsRecord(words.U32(points.parts_record_address()));
+  }
+  // The parts record's word at `field` (its address).
+  static uint32_t RecordWord(uint32_t field) { return owner_fields::Fields(field, 4).U32(field); }
+  Points points;
+  owner_fields::Fields words;
+};
 
 }  // namespace
 
@@ -822,7 +844,7 @@ Left PartsDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   }
   // r6 for the shadows (1 for kind 2; not read there).
   const Points block_points(points);
-  (void)Load(block_points.scene_model_record());
+  (void)Load(PointsTail(block_points).scene_model_record());
   PartsDrawShadows(calls, frame, points + kShadows, block);
   const uint32_t world = block + 16;
   uint32_t r24 = caller_r24;
@@ -851,18 +873,24 @@ Left PartsDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   PartsDrawCabinWindow02(calls, frame, points + kCabin, block, pass, r24);
   PartsDrawCabinWindow01(calls, frame, points + kCabin, block, pass, r24);
   PartsDrawDoorsWindows(calls, frame, points + kDoors, block, pass, r24);
-  PartsDrawFenderLights(calls, frame, points + kFenders, block, pass,
-                        block_points.parts_record().unknown_56(), r24);
+  PartsDrawFenderLights(
+      calls, frame, points + kFenders, block, pass,
+      PointsTail::RecordWord(PointsTail(block_points).parts_record().unknown_56_address()), r24);
   if (Bits(block) & 0x8) {
     part(kSpoilerLight, 0x820E29A8);
   }
   // The headlights before the front bumper's lights here: r7 the parts
   // record's +32, r6 the car record's +0.
-  const uint64_t sub = block_points.parts_record().headlight_color();
-  const uint64_t color = Load(block_points.car_record());
+  uint64_t sub, color;
+  {
+    const PointsTail tail(block_points);
+    sub = PointsTail::RecordWord(tail.parts_record().headlight_color_address());
+    color = Load(tail.car_record());
+  }
   PartsDrawHeadlights(calls, frame, points + kHeadlights, block, pass, color, sub, r24);
-  PartsDrawFrontBumperLights(calls, frame, points + kFrontBumper, block, pass,
-                             block_points.parts_record().unknown_56(), r24);
+  PartsDrawFrontBumperLights(
+      calls, frame, points + kFrontBumper, block, pass,
+      PointsTail::RecordWord(PointsTail(block_points).parts_record().unknown_56_address()), r24);
   PartsDrawTailLights(calls, frame, points + kTailLights, block, pass, r24, world);
   return PartsDrawRearBumperLights(calls, frame, points + kRearBumper, block, pass, r24);
 }

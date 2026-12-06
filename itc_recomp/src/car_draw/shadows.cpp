@@ -10,6 +10,7 @@
 #include "guest.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
+#include "memory/owner_fields.h"
 #include "native/buffers.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
@@ -127,8 +128,12 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
   }
   const Scene d = G::scene();  // the pass description at its +5072
   const schema::PartsPoints points(group);
-  const uint32_t model = points.record0_model();
-  if (model == 0 || points.record3_model() == 0) {
+  // The group's words through its owner (SceneParts' point block), looked
+  // up once here and again for each shape below (after the draws, which may
+  // run game code), not out of line per word.
+  const OwnedWords words(group);
+  const uint32_t model = words.Load(points.record0_model_address());
+  if (model == 0 || words.Load(points.record3_model_address()) == 0) {
     return left;
   }
   left = Memcpy(calls, frame + 80, block + 16, 64, frame, 0x820E1E1C);
@@ -143,7 +148,9 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
     G::set_depth_key(key);
     G::set_other_key(key);
     for (uint32_t i = 0; i < 4; i++) {
-      const uint32_t shape = i < 2 ? points.record0_shape() : points.record3_shape();
+      const uint32_t shape_at =
+          i < 2 ? points.record0_shape_address() : points.record3_shape_address();
+      const uint32_t shape = owner_fields::Fields(shape_at, 4).U32(shape_at);
       uint32_t drawn = world;
       if (light != 0) {
         // The products at +592, +336, +720, +464 (light 0), +912, +208,

@@ -16,6 +16,7 @@
 #include "material_passes/material_passes.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/handles.h"
+#include "memory/owner_fields.h"
 #include "native/buffers.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
@@ -307,8 +308,9 @@ void Memcpy(const Calls& calls, uint32_t to, uint32_t from, uint32_t bytes,
 Left CoverAlpha(uint32_t record, uint32_t block, uint32_t frame) {
   const double f1 = double(BlockFloat(block, 636));
   const schema::CarPart part(record);
-  const uint32_t shape = part.shape();
-  const uint32_t model = part.model();
+  const OwnedWords words(record);  // the record's owner looked up once
+  const uint32_t shape = words.Load(part.shape_address());
+  const uint32_t model = words.Load(part.model_address());
   return Left{false, material_passes::SetPair1002Alpha(model, shape, f1, frame)};
 }
 
@@ -503,12 +505,16 @@ Left TailGlows(const Calls& calls, uint32_t frame, uint32_t group, uint32_t bloc
   const BlockMatrices blk(block);  // the world read typed
   for (uint32_t node = 0; node < 4; node++) {
     const schema::CarPart record(group + 240 * node);
-    if (record.model() == 0) {
+    // The record's words with its owner (a point block) found once per
+    // node: the draws below may run game code.
+    const owner_fields::Fields words(record.address, schema::CarPart::kSize);
+    if (words.U32(record.model_address()) == 0) {
       continue;
     }
     // The node's position through the block's world, at +384 and +448.
     FreshIdentity(frame + 336, frame + 208);
-    const uint64_t p0 = record.position_lo(), p1 = record.position_hi();
+    const uint64_t p0 = words.Load(record.position_lo_address(), 8),
+                   p1 = words.Load(record.position_hi_address(), 8);
     Stfs(frame + 732, one);
     Stfs(frame + 748, one);
     Stfs(frame + 764, one);
@@ -632,7 +638,7 @@ Left PartsDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
   Left left;
   left.r3 = group;
   const schema::PartsPoints points(group);
-  if (points.record0_model() == 0) {
+  if (OwnedWords(group).Load(points.record0_model_address()) == 0) {
     return left;
   }
   // The lamps with the pop-up's matrix (+3120): low, high, the winkers; the
@@ -702,14 +708,17 @@ Left PartsDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
   const BlockMatrices blk(block);  // the world read typed
   for (uint32_t node = 1; node < 7; node++) {
     const schema::CarPart record(group + 240 * node);
-    if (record.model() == 0) {
+    // The record's words with its owner found once per node (as TailGlows).
+    const owner_fields::Fields words(record.address, schema::CarPart::kSize);
+    if (words.U32(record.model_address()) == 0) {
       continue;
     }
     if (node >= 5 && (Bits(block) & 0x40) == 0) {
       continue;
     }
     FreshIdentity(frame + 336, frame + 192);
-    const uint64_t p0 = record.position_lo(), p1 = record.position_hi();
+    const uint64_t p0 = words.Load(record.position_lo_address(), 8),
+                   p1 = words.Load(record.position_hi_address(), 8);
     Stfs(frame + 732, one);
     Stfs(frame + 748, one);
     Stfs(frame + 764, one);

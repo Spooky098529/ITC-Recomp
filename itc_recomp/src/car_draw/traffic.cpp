@@ -9,6 +9,7 @@
 #include "base/log.h"
 #include "guest.h"
 #include "material_passes/material_passes.h"
+#include "memory/owner_fields.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
 
@@ -45,17 +46,30 @@ Left TrafficDrawBody(const Calls& calls, uint32_t stack, uint32_t records,
     }
     // The plates: their texture (+456) and the override (+432) on around
     // the draw, off after it (the model word read again each time).
+    // The records' words through their owner (SceneTraffic's point block)
+    // and the part model's through its own, each looked up once rather than
+    // out of line per word; found again after the draw, which may run game
+    // code.
     const schema::CarPart record(records + 240 * k);
-    if (record.model() == 0) {
+    const OwnedWords words(records);
+    if (words.Load(record.model_address()) == 0) {
       continue;
     }
     const schema::TrafficPoints body(records);
-    const uint32_t texture = k == 2 ? body.front_plate_texture() : body.rear_plate_texture();
-    Store(record.model() + 456, texture);
-    Store(record.model() + 432, 1);
+    const uint32_t texture = words.Load(k == 2 ? body.front_plate_texture_address()
+                                               : body.rear_plate_texture_address());
+    {
+      const uint32_t model = words.Load(record.model_address());
+      const owner_fields::Fields plate(model + 432, 28);  // +432 to +459
+      plate.SetU32(model + 456, texture);
+      plate.SetU32(words.Load(record.model_address()) + 432, 1);
+    }
     left = PartsDrawRecord(calls, frame, record.address, vp, world, 0, caller_r24, pass,
                            0x820E5628);
-    Store(record.model() + 432, 0);
+    {
+      const uint32_t model = OwnedWords(records).Load(record.model_address());
+      owner_fields::Fields(model + 432, 4).SetU32(model + 432, 0);
+    }
   }
   return left;
 }
@@ -66,9 +80,10 @@ Left TrafficDrawWindow(const Calls& calls, uint32_t stack, uint32_t records,
   const uint32_t frame = Frame(stack, kTrafficWindowFrame);
   // window01's alpha (record 5's model and shape, the block's +632).
   const schema::TrafficPoints body(records);
-  const uint32_t shape = body.record5_shape();
+  const OwnedWords words(records);  // the records' owner looked up once
+  const uint32_t shape = words.Load(body.record5_shape_address());
   const double alpha = double(BlockFloat(block, 632));
-  const uint32_t model = body.record5_model();
+  const uint32_t model = words.Load(body.record5_model_address());
   material_passes::SetPair1002Alpha(model, shape, alpha, frame);
   const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
   Left left;

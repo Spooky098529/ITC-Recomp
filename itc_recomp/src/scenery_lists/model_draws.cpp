@@ -13,6 +13,7 @@
 #include "c_runtime/strings.h"
 #include "car_physics/car_physics.h"
 #include "matrix_math/matrix_math.h"
+#include "memory/owner_fields.h"
 #include "models/model.h"
 #include "models/texture_provider.h"
 #include "schema/command_list.h"
@@ -936,10 +937,15 @@ class ModelWords {
   }
   // The texture provider's (+48's) vtable: its +0 word (guest::VtableWord, as
   // the view's load gives it; a provider inside a host owner read through
-  // the owner's layout without the raw access's note).
+  // the owner's layout without the raw access's note). Through
+  // owner_fields::Fields, which gives what VtableWord does (a blob's bytes,
+  // the owner's layout, guest::LoadU32 otherwise) with the owner's classes
+  // read inline instead of VtableWord's out-of-line OwnerLoad and its
+  // LoadOverlay, once per model drawn.
   schema::TextureProviderVtable provider_vtable() {
     if (!has_vtable_) {
-      vtable_ = guest::VtableWord(texture_provider());
+      const uint32_t provider = texture_provider();
+      vtable_ = owner_fields::Fields(provider, 4).U32(provider);
       has_vtable_ = true;
     }
     return schema::TextureProviderVtable(vtable_);
@@ -1450,7 +1456,7 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
   s.Command(7, 1, 0x01012B01);
   {
     uint32_t w[4];
-    guest::LoadWords(G::depth_constant_address(), 4, w);
+    LoadDataWords(G::depth_constant_address(), 4, w);  // the image's: inline
     s.Words(s.Take(), w, 4);
   }
   if (sh.skinned() == 1) {

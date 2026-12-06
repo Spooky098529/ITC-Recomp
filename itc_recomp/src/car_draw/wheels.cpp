@@ -18,6 +18,7 @@
 #include "guest.h"
 #include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
+#include "memory/owner_fields.h"
 #include "matrix_math/matrix_math.h"
 #include "native/buffers.h"
 #include "schema/cameras.h"
@@ -55,6 +56,32 @@ void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
 
+// The wheels' groups (schema::SecondSetWheelPoints) lie in SceneWheels'
+// point block (guest order) and their wheels records in SceneWheels' own
+// fields (host order): each word read by address went out of line
+// (memory::RawHandleLoad: the handle's table, then the owner's layout),
+// over a dozen times a draw. owner_fields::Fields finds the owner once per
+// run of reads and gives each word as that load did; one is never kept
+// across a draw (PartsDrawRecord, the morphs), which may run game code.
+using owner_fields::Fields;
+using WheelsRecordView = schema::SceneModelsWheelsRecord;
+constexpr uint32_t kRimSpan = 1744;     // to the rim's rows' end
+constexpr uint32_t kBrakesSpan = 2944;  // to the brakes' rows' end
+
+// The group's wheels record (its +8), as the view reads it.
+uint32_t WheelsRecordOf(uint32_t group) {
+  const uint32_t at = schema::SecondSetWheelPoints(group).wheels_record_address();
+  return Fields(at, 4).U32(at);
+}
+// A group's wheels record and its words.
+struct WheelsRecord {
+  explicit WheelsRecord(uint32_t group)
+      : view(WheelsRecordOf(group)), words(view.address, WheelsRecordView::kSize) {}
+  int32_t I32(uint32_t at) const { return int32_t(words.U32(at)); }
+  WheelsRecordView view;
+  Fields words;
+};
+
 // The frame `bytes` below `stack`, its back chain written (stwu's).
 uint32_t Frame(uint32_t stack, uint32_t bytes) {
   const uint32_t frame = stack - bytes;
@@ -62,9 +89,12 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
   return frame;
 }
 
+// The four words as Load gives them, the block found once (a group's rows
+// lie in SceneWheels' bytes).
 simde__m128 Lvx(uint32_t address) {
   const uint32_t at = address & ~0xFu;
-  return VectorOf(Load(at), Load(at + 4), Load(at + 8), Load(at + 12));
+  const Fields v(at, 16);
+  return VectorOf(v.U32(at), v.U32(at + 4), v.U32(at + 8), v.U32(at + 12));
 }
 
 // memcpy (sub_825A7410) from the frame at `sp` returning to `lr`: natively,
@@ -133,9 +163,10 @@ void NotedCopy(const BlockMatrices& block, uint32_t to, uint32_t from, uint32_t 
 // nothing read but the fcfid: a value, E5 step 6).
 void ShiftX([[maybe_unused]] uint32_t frame, uint32_t group, uint32_t x,
             double shift, double three, double milli) {
-  const uint32_t wheels = schema::SecondSetWheelPoints(group).wheels_record().address;
+  const uint32_t wheels = WheelsRecordOf(group);
   const double f13 = Lfs(x);
-  const int64_t count = int64_t(int32_t(schema::SceneModelsWheelsRecord(wheels).rear_size_index()));
+  const uint32_t size_at = WheelsRecordView(wheels).rear_size_index_address();
+  const int64_t count = int64_t(int32_t(Fields(size_at, 4).U32(size_at)));
   double f0 = Single(double(count));
   f0 = Fmuls(f0, shift);
   f0 = Fmuls(f0, three);
@@ -168,7 +199,7 @@ Left TireDepth(const Calls& calls, uint32_t frame, uint32_t group,
                uint32_t main_vp, uint64_t r24, uint64_t r28, const DepthSites& sites,
                Left left) {
   const schema::CarScene description = G::scene();  // its pass description
-  if (int32_t(schema::SecondSetWheelPoints(group).wheels_record().kind()) == 2) {
+  if (const WheelsRecord w(group); w.I32(w.view.kind_address()) == 2) {
     return left;
   }
   const uint32_t camera = EnabledPass(description);
@@ -609,7 +640,7 @@ struct RimBSites {
 Left RimBDraws(const Calls& calls, uint32_t frame, uint32_t group,
                uint32_t camera, uint32_t block, uint32_t look, uint32_t main, uint64_t r24,
                uint64_t r28, bool look_in_r28, const RimBSites& sites) {
-  const uint32_t which = Load(look);
+  const uint32_t which = BlockWord(block, look - block);  // the block's guest-order bytes
   const int site = which == 1 ? 1 : which == 2 ? 2 : 0;
   const uint32_t chosen = group + (which == 1 ? 512 : which == 2 ? 992 : 32);
   const uint32_t vp = schema::CameraPass(camera).view_projection_address(), record6 = group + 1472, second = frame + 352;
@@ -652,14 +683,16 @@ Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
   FreshIdentity(frame + 96, second);
   const double zero = Lfs(kZero), one = Lfs(kOne);
   RimBRow(frame, block, schema::SecondSetWheelPoints(group).rim_rows_address(), zero, one);
+  const schema::SecondSetWheelPoints points(group);
+  const Fields g(group, kRimSpan);  // until side 1's draws
   {
-    const double z = Lfs(t + 56), add = double(schema::SecondSetWheelPoints(group).float_20());
+    const double z = Lfs(t + 56), add = double(g.F32(points.float_20_address()));
     Stfs(t + 56, Fadds(z, add));
   }
   const double milli = Lfs(kMilli), three = Lfs(kThree), shift = Lfs(kShift);
   // r24: 0 for the front (+12 set), 1 for the rear, through both sides.
   uint64_t r24;
-  if (int32_t(schema::SecondSetWheelPoints(group).word_12()) != 0) {
+  if (int32_t(g.U32(points.word_12_address())) != 0) {
     r24 = 0;
     static constexpr uint32_t kLrs[] = {0x820EAB3C, 0x820EAB5C, 0x820EAB80};
     const uint32_t outs[] = {frame + 1248, frame + 1888, frame + 608};
@@ -699,14 +732,15 @@ Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
   FreshIdentity(frame + 160, turned);
   Stfs(frame + 80, Lfs(kPi));
   matrix_math::RotateY(turned, turned, frame + 80, frame - 80);
-  RimBRow(frame, block, schema::SecondSetWheelPoints(group).rim_rows_address() + 16, zero, one);
+  RimBRow(frame, block, points.rim_rows_address() + 16, zero, one);
+  const Fields g2(group, kRimSpan);  // found again after side 1's draws
   {
-    const double z = Lfs(t + 56), add = double(schema::SecondSetWheelPoints(group).float_20());
+    const double z = Lfs(t + 56), add = double(g2.F32(points.float_20_address()));
     Stfs(t + 56, Fsubs(z, add));
   }
   // The mirrored product goes into side 1's world (+288), never drawn.
   uint32_t s;
-  if (int32_t(schema::SecondSetWheelPoints(group).word_12()) != 0) {
+  if (int32_t(g2.U32(points.word_12_address())) != 0) {
     s = block + 400;
     const uint32_t r = block + 144;
     static constexpr uint32_t kMirrorLrs[] = {0x820EAF50, 0x820EAF74, 0x820EAF94, 0x820EAFB4};
@@ -869,11 +903,19 @@ void BrakesMatrices(uint32_t frame, uint32_t group, uint32_t block,
   const simde__m128 w = VectorOf(0, 0, 0, kOneBits);
   Translate(block, t + 48, w, schema::SecondSetWheelPoints(group).brake_rows_address());
   Translate(block, t2 + 48, w, schema::SecondSetWheelPoints(group).brake_rows_address() + 16);
-  const bool front = int32_t(schema::SecondSetWheelPoints(group).word_12()) != 0;
+  // Only matrix math runs below (no game code): one group cursor throughout,
+  // the record and its angle read again where the original reads them.
+  const schema::SecondSetWheelPoints points(group);
+  const Fields g(group, kBrakesSpan);
+  const auto angle_word = [&g, &points](uint32_t angle_at) {
+    const uint32_t at = g.U32(points.wheels_record_address()) + angle_at;
+    return double(Fields(at, 4).F32(at));  // as Lfs reads it
+  };
+  const bool front = int32_t(g.U32(points.word_12_address())) != 0;
   const uint32_t angle_at = front ? 100 : 104;
   const uint32_t z = frame + 96, angle = frame + 80, turn = frame - 80;
   const double degrees = Lfs(kDegrees);
-  Stfs(angle, Fmuls(Lfs(schema::SecondSetWheelPoints(group).wheels_record().address + angle_at), degrees));
+  Stfs(angle, Fmuls(angle_word(angle_at), degrees));
   matrix_math::RotateZ(z, z, angle, turn);
   const double one = Lfs(kOne);
   if (front) {
@@ -885,7 +927,7 @@ void BrakesMatrices(uint32_t frame, uint32_t group, uint32_t block,
   Stfs(angle, Lfs(kPi));
   matrix_math::RotateY(z, z, angle, turn);
   {
-    const double f13 = Lfs(schema::SecondSetWheelPoints(group).wheels_record().address + angle_at);
+    const double f13 = angle_word(angle_at);
     Stfs(angle, Fmuls(Fsubs(f13, Lfs(kHalfTurn)), degrees));
   }
   matrix_math::RotateZ(z, z, angle, turn);
@@ -904,16 +946,22 @@ void BrakesMatrices(uint32_t frame, uint32_t group, uint32_t block,
 Left BrakesDraws(const Calls& calls, uint32_t frame, uint32_t group,
                  uint32_t vp, uint32_t spin, uint32_t still, uint64_t r24, uint64_t r28,
                  const uint32_t lrs[3]) {
-  const auto wheels = [&] { return schema::SecondSetWheelPoints(group).wheels_record(); };
-  const uint32_t first = int32_t(wheels().brake_kind()) < 4 ? 992 : 1472;
+  // The record found again after each draw (game code may run there).
+  uint32_t first;
+  {
+    const WheelsRecord w(group);
+    first = w.I32(w.view.brake_kind_address()) < 4 ? 992 : 1472;
+  }
   PartsDrawRecord(calls, frame, group + first, vp, spin, 0, r24, r28, lrs[0]);
   uint32_t second = 512;
-  if (int32_t(wheels().brake_kind()) == 0 && int32_t(wheels().caliper_a()) == 0) {
+  if (const WheelsRecord w(group);
+      w.I32(w.view.brake_kind_address()) == 0 && w.I32(w.view.caliper_a_address()) == 0) {
     second = 32;
   }
   Left left =
       PartsDrawRecord(calls, frame, group + second, vp, still, 0, r24, r28, lrs[1]);
-  if (int32_t(wheels().brake_kind()) == 0 && int32_t(wheels().caliper_texture()) != 1) {
+  if (const WheelsRecord w(group); w.I32(w.view.brake_kind_address()) == 0 &&
+                                   w.I32(w.view.caliper_texture_address()) != 1) {
     left = PartsDrawRecord(calls, frame, group + 1952, vp, still, 0, r24, r28, lrs[2]);
   }
   return left;
@@ -946,7 +994,7 @@ Left WheelsDrawBrakes(const Calls& calls, uint32_t stack, uint32_t group,
   // The morphs when the wheels record's +8 is set (never in play: its caller
   // runs only when it's 0), all on record 0's model, the weight the group's
   // +16 (to the frame's +160 once).
-  if (int32_t(schema::SecondSetWheelPoints(group).wheels_record().morph_each_draw()) != 0) {
+  if (const WheelsRecord w(group); w.I32(w.view.morph_each_draw_address()) != 0) {
     const uint32_t model = schema::CarPart(group + 32).model();
     Stfs(frame + 160, double(schema::SecondSetWheelPoints(group).weight()));
     BrakesMorph(calls, frame, group, model, 32, 272, 0x820EBC38);
@@ -958,24 +1006,27 @@ Left WheelsDrawBrakes(const Calls& calls, uint32_t stack, uint32_t group,
   // r24 the caller's, r28 the block at every draw; record 10's materials'
   // alpha by the block's +612 + 8 x rear (side 2 +616) before it's drawn.
   const uint32_t vp = schema::CameraPass(camera).view_projection_address();
-  const uint32_t rear = int32_t(schema::SecondSetWheelPoints(group).word_12()) != 0 ? 0 : 8;
+  const schema::SecondSetWheelPoints points(group);
+  const uint32_t rear =
+      int32_t(Fields(group, kBrakesSpan).U32(points.word_12_address())) != 0 ? 0 : 8;
+  // Record 10's model and shape, the group found again after each side's
+  // draws.
+  const auto set_alpha = [&](double alpha) {
+    const Fields g(group, kBrakesSpan);
+    material_passes::SetAlpha(g.U32(points.brake_record10_model_address()),
+                              g.U32(points.brake_record10_shape_address()), alpha, frame);
+  };
   const uint64_t r24 = caller_r24, r28 = block;
   static constexpr uint32_t kSide1[] = {0x820EBD38, 0x820EBD70, 0x820EBDA4};
   static constexpr uint32_t kSide2[] = {0x820EBE04, 0x820EBE3C, 0x820EBE70};
   BrakesDraws(calls, frame, group, vp, frame + kBrakes.spin1, frame + kBrakes.still1, r24,
               r28, kSide1);
-  material_passes::SetAlpha(schema::SecondSetWheelPoints(group).brake_record10_model(), schema::SecondSetWheelPoints(group).brake_record10_shape(),
-                            double(rear != 0 ? BlockFloat(block, 620)
-                                             : BlockFloat(block, 612)),
-                            frame);
+  set_alpha(double(rear != 0 ? BlockFloat(block, 620) : BlockFloat(block, 612)));
   PartsDrawRecord(calls, frame, group + 2432, vp, frame + kBrakes.spin1, 0, r24, r28,
                   0x820EBDD8);
   BrakesDraws(calls, frame, group, vp, frame + kBrakes.spin2, frame + kBrakes.still2, r24,
               r28, kSide2);
-  material_passes::SetAlpha(schema::SecondSetWheelPoints(group).brake_record10_model(), schema::SecondSetWheelPoints(group).brake_record10_shape(),
-                            double(rear != 0 ? BlockFloat(block, 624)
-                                             : BlockFloat(block, 616)),
-                            frame);
+  set_alpha(double(rear != 0 ? BlockFloat(block, 624) : BlockFloat(block, 616)));
   return PartsDrawRecord(calls, frame, group + 2432, vp, frame + kBrakes.spin2, 0, r24,
                          r28, 0x820EBEA0);
 }

@@ -16,6 +16,7 @@
 #include "accessories/accessories.h"
 #include "material_passes/material_passes.h"
 #include "matrix_math/matrix_math.h"
+#include "memory/owner_fields.h"
 #include "scene_models/scene_models.h"
 #include "schema/accessories.h"
 #include "schema/cameras.h"
@@ -52,6 +53,17 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
   const uint32_t frame = stack - bytes;
   Store(frame, stack);
   return frame;
+}
+
+// The interior's groups lie in SceneInterior's point block (guest order),
+// their record and part models in host owners too: each word read or
+// written by address went out of line (memory::RawHandleLoad and Store).
+// owner_fields::Fields finds an owner once per run of accesses and gives
+// each word as those did; one is never kept across a draw (game code may
+// run there).
+using owner_fields::Fields;
+uint32_t OwnerWord(uint32_t address) {
+  return Fields(address, 4).U32(address);
 }
 
 // The interior's records: 240 bytes each, from the group's +16.
@@ -171,19 +183,21 @@ Left InteriorDrawMeterFaces(const Calls& calls, uint32_t stack, uint64_t group64
   uint32_t r28 = 0;
   for (uint32_t i = 0; i < 7; i++) {
     const Gauge& g = kGauges[i];
+    const Fields words(group, 5328);  // to the turbo's provider; again after each draw
     uint32_t provider;
-    if (i == 1 && int32_t(Load(group + 4)) == 5) {
+    if (i == 1 && int32_t(words.U32(group + 4)) == 5) {
       // The turbo gauge: no checks (with no model, the store goes to guest
       // word 48, as the original).
-      provider = Load(group + 5324);
+      provider = words.U32(group + 5324);
     } else {
-      if (int32_t(Load(Load(group) + g.entry)) == 0 ||
-          Load(group + g.model) == 0) {
+      if (int32_t(OwnerWord(words.U32(group) + g.entry)) == 0 ||
+          words.U32(group + g.model) == 0) {
         continue;
       }
-      provider = Load(group + g.provider);
+      provider = words.U32(group + g.provider);
     }
-    Store(Load(group + g.model) + 48, provider);
+    const uint32_t model = words.U32(group + g.model);
+    Fields(model + 48, 4).SetU32(model + 48, provider);
     left = Part(calls, frame, group + g.record, vp, world, caller_r24, r28, g.lr);
     if (i >= 4) {
       r28 = 1;
@@ -203,13 +217,14 @@ Left InteriorDrawRollCage(const Calls& calls, uint32_t stack, uint32_t group,
   ITC_NATIVE_RUNNING("sub_820E3548 InteriorPoints::DrawRollCage");
   const uint32_t frame = Frame(stack, kInteriorSmallFrame);
   const uint32_t world = block + 16, vp = schema::CameraPass(pass).view_projection_address();
-  const int32_t cage = int32_t(schema::InteriorRecord(Load(group)).roll_cage());
+  const schema::InteriorRecord first(OwnerWord(group));
+  const int32_t cage = int32_t(OwnerWord(first.roll_cage_address()));
   if (cage == 1 || cage == 2) {
     Part(calls, frame, group + Record(cage - 1), vp, world, caller_r24, caller_r28,
          0x820E35A0);
   }
-  const uint32_t tower =
-      schema::InteriorRecord(Load(group)).strut_bar() == 0 ? Record(2) : Record(3);
+  const schema::InteriorRecord again(OwnerWord(group));  // after the draw
+  const uint32_t tower = OwnerWord(again.strut_bar_address()) == 0 ? Record(2) : Record(3);
   return Part(calls, frame, group + tower, vp, world, caller_r24, caller_r28, 0x820E35CC);
 }
 
@@ -217,9 +232,11 @@ Left InteriorDrawRollCage(const Calls& calls, uint32_t stack, uint32_t group,
 
 namespace {
 
+// The four words as Load gives them, their block found once.
 simde__m128 Lvx(uint32_t address) {
   const uint32_t at = address & ~0xFu;
-  return VectorOf(Load(at), Load(at + 4), Load(at + 8), Load(at + 12));
+  const Fields v(at, 16);
+  return VectorOf(v.U32(at), v.U32(at + 4), v.U32(at + 8), v.U32(at + 12));
 }
 
 // The identity's four rows (vupkd3d of zeros and its shuffles) stvx'd at
@@ -271,32 +288,42 @@ Left InteriorDrawSeats(const Calls& calls, uint32_t stack, uint32_t group,
     Stfs(frame + at, one);
   }
   const uint32_t world = block + 16;
-  SeatWorld(frame, frame + 208, frame + 272, Load(group + 4), world, one, 0x820E3DBC,
+  // The group's words (+0 the record, +4 the seats' positions, +8 the seat
+  // model): only matrix math runs until the first draw.
+  const Fields words(group, 12);
+  SeatWorld(frame, frame + 208, frame + 272, words.U32(group + 4), world, one, 0x820E3DBC,
             0x820E3DC8);
-  SeatWorld(frame, frame + 144, frame + 400, Load(group + 4) + 16, world, one,
+  SeatWorld(frame, frame + 144, frame + 400, words.U32(group + 4) + 16, world, one,
             0x820E3E58, 0x820E3E64);
   const uint32_t vp = schema::CameraPass(pass).view_projection_address();
-  if (int32_t(schema::InteriorRecord(Load(group)).seat_model()) == 0) {
+  if (const schema::InteriorRecord seats(words.U32(group));
+      int32_t(OwnerWord(seats.seat_model_address())) == 0) {
     // The stock seats, with the block's world (the seat worlds unused).
     Part(calls, frame, group + Record(2), vp, world, caller_r24, caller_r28, 0x820E404C);
     return Part(calls, frame, group + Record(3), vp, world, caller_r24, caller_r28,
                 0x820E4064);
   }
-  SeatWorld(frame, frame + 208, frame + 336, Load(group + 4), world, one, 0x820E3F00,
+  SeatWorld(frame, frame + 208, frame + 336, words.U32(group + 4), world, one, 0x820E3F00,
             0x820E3F0C);
-  SeatWorld(frame, frame + 144, frame + 464, Load(group + 4) + 16, world, one,
+  SeatWorld(frame, frame + 144, frame + 464, words.U32(group + 4) + 16, world, one,
             0x820E3F9C, 0x820E3FA8);
-  const schema::InteriorRecord record(Load(group));
+  const schema::InteriorRecord record(words.U32(group));
   uint32_t texture;
-  if (int32_t(record.seat_model()) == 3 && int32_t(record.seat_texture()) == 3) {
-    texture = 0;
-  } else {
-    texture = record.seat_texture();
+  {
+    const Fields r(record.address, schema::InteriorRecord::kSize);
+    if (int32_t(r.U32(record.seat_model_address())) == 3 &&
+        int32_t(r.U32(record.seat_texture_address())) == 3) {
+      texture = 0;
+    } else {
+      texture = r.U32(record.seat_texture_address());
+    }
   }
-  Left left{false, material_passes::SetTexture(Load(group + 8), texture, -1, frame)};
-  const int32_t shapes = int32_t(Load(Load(group + 8) + 412));
+  Left left{false, material_passes::SetTexture(words.U32(group + 8), texture, -1, frame)};
+  // Found again after SetTexture, which may run game code.
+  const uint32_t shapes_model = OwnerWord(group + 8);
+  const int32_t shapes = int32_t(OwnerWord(shapes_model + 412));
   auto draw = [&](uint32_t seat, uint32_t shape, uint32_t lr) {
-    const uint32_t model = Load(group + 8);
+    const uint32_t model = OwnerWord(group + 8);
     const auto drawn = ModelDraw(calls, frame, model, vp, seat, shape, 0, caller_r24);
     if (!drawn) {
       const uint64_t regs[5] = {model, vp, seat, shape, 0};

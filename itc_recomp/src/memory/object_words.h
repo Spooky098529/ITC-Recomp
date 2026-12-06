@@ -118,6 +118,17 @@ class ObjectWords {
   // `size`: the bytes of the object read through U32. A plain block (the
   // commonest) is found inline; a host owner out of line (Resolve).
   ObjectWords(uint32_t address, uint32_t size) : address_(address) {
+    if (memory::IsHandle(address)) {
+      // A blob inline; a typed host object's handle without PlainRange's
+      // out-of-line search, which gives none for one (stacks are heap
+      // pages, never handles), as owner_fields::Fields does.
+      if (uint8_t* p = memory::BlobBytes(address, size)) {
+        plain_ = p;
+        return;
+      }
+      Resolve(size);
+      return;
+    }
     if (uint8_t* p = guest::PlainRange(address, size)) [[likely]] {
       plain_ = p;  // guest memory, a blob or a stack: the guest's order
       return;
