@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "base/function_ref.h"
+
 #include <cstdint>
 #include <functional>
 
@@ -265,10 +267,12 @@ void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame);
 // path (an infinite or NaN steering, never in play): then the original runs.
 bool VehicleUpdateSteering(uint32_t vehicle, uint32_t frame);
 // Vehicle::UpdateTorqueSplit (sub_820B2100): the axles' torque shares
-// +1988 and +2116 by the four-wheel drive's mode +2376. False, with nothing
-// done, for mode 2 in a forward gear (sub_820B0340, never in play): then
-// the original runs.
-bool VehicleUpdateTorqueSplit(uint32_t vehicle);
+// +1988 and +2116 by the four-wheel drive's mode +2376; mode 2 in a
+// forward gear (seen in attract races) through the axle table
+// (sub_820B0340), with the words the lifted body writes in its frame
+// (96 bytes below `sp`, the caller's stack pointer). Always true (it once
+// refused that case for the original).
+bool VehicleUpdateTorqueSplit(uint32_t vehicle, uint32_t sp);
 // Vehicle::UpdateTurbo (sub_820B24A8): the boost +2944 toward its target,
 // the blow-off valve (+2964, byte +2960) or the wastegate (+2952, byte
 // +2948), and the torque factor +2956 with a turbo (engine byte +336).
@@ -731,14 +735,15 @@ uint32_t VehicleRefreshFromBody(uint32_t vehicle, uint32_t frame);
 // Unflip; +2520 = +2516, bytes +2444, +2445 = 0), each callee's plain C++
 // with the vehicle (the original passes it on in r3, which they leave as
 // it is) and its frame below `frame` (the original's 112 bytes) as the
-// original's. Where UpdateSteering or UpdateTorqueSplit would refuse (tan's
-// error path, mode 2: never in play), `original(address)` runs that
+// original's. Where UpdateSteering would refuse (tan's error path, never
+// in play; UpdateTorqueSplit no longer refuses), `original(address)` runs that
 // function's original instead (the adapter's guest call, with r3 the
 // vehicle and r1 `frame`), as the recompiled step's call to its adapter
 // would. Only where the callback is the ground's. Returns the original's
-// r3 (Unflip's).
+// r3 (Unflip's). `original` is a reference to the caller's callable (no
+// std::function made per step).
 uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
-                            const std::function<void(uint32_t address)>& original);
+                            base::FunctionRef<void(uint32_t address)> original);
 // Vehicle::SetUpPhysics (sub_820B5670) and Vehicle::ResetPhysics
 // (sub_820B5B08): the vehicle's physics set up from its car data (their
 // rows): Vehicle::Reset, the wheels cleared, the wheels' pointers, the

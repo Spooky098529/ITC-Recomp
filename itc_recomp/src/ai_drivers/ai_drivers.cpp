@@ -6,6 +6,7 @@
 #include "c_runtime/strings.h"
 #include "car_physics/float_ops.h"
 #include "hooks/vehicle.h"
+#include "lifted/functions.h"
 #include "strings_and_font/steps.h"
 #include "track_collision/track_collision.h"
 #include "track_route/track_route.h"
@@ -4723,6 +4724,81 @@ uint64_t UpdateAll(uint32_t frame, DriverUpdate update, void* user) {
       }
       r3 = CompareWith(driver, frame + 80, frame - 144);
     }
+  }
+  return r3;
+}
+
+namespace {
+// The lifted bodies' prologue: the saved link register and r31 (0 in the
+// lifted code, which doesn't keep them) and the back chain of a 96-byte
+// frame below `sp`, as f821398C0 and f8213A1B8 write them. Returns the frame.
+uint32_t Frame96(uint32_t sp) {
+  guest::StoreU32(sp - 8, 0);
+  guest::StoreU64(sp - 16, 0);
+  const uint32_t frame = sp - 96;
+  guest::StoreU32(frame, sp);
+  return frame;
+}
+}  // namespace
+
+uint64_t UpdateTrack(uint32_t driver, uint32_t sp, uint64_t r13, double* f1) {
+  ITC_NATIVE_RUNNING("sub_821398C0 AiDriver::UpdateTrack");
+  const uint32_t frame = Frame96(sp);
+  // The lifted body's f1 starts at 0 (it takes none) and is what its
+  // callees' entries hand back.
+  *f1 = 0;
+  // UpdateLane's entry (sub_82144EF8): r3 left at its clamped position.
+  lifted::ScalarFloatMode();
+  UpdateLane(driver, frame - 128);
+  uint64_t r3 = frame - 128 + 80;
+  // The path's entry after its first (+5650, a ring of 80 entries of 64
+  // bytes at +528) when it has more than one (+5648).
+  uint64_t entry = 0;
+  if (LoadS16(driver + 5648) > 1) {
+    const int32_t next = LoadS16(driver + 5650) + 1;
+    const uint32_t offset = uint32_t(next % 80) << 6;
+    entry = uint64_t(offset) + uint64_t(driver) + 512 + 16;
+  }
+  lifted::ScalarFloatMode();
+  if (uint32_t(entry) != 0) {
+    r3 = ReadVehicle(driver, Load(uint32_t(entry) + 52));
+  } else {
+    r3 = ReadVehicleOwnSlice(driver);
+  }
+  // AiSkill::Update's entry (sub_8213FCF8): f1 the last trigger's value
+  // when it sets one.
+  lifted::ScalarFloatMode();
+  bool f1_set = false;
+  double skill_f1 = 0;
+  r3 = UpdateSkill(driver + 6048, driver, &skill_f1, &f1_set);
+  if (f1_set) {
+    *f1 = skill_f1;
+  }
+  if (uint32_t(r3) != 0) {
+    const uint32_t vehicle = AiDriver(driver).vehicle().address;
+    if (vehicle != 0) {
+      lifted::ScalarFloatMode();
+      // The skill percentage (+6068) x [0x8200222C] into the vehicle's
+      // brake efficiency (+2432).
+      Stfs(Vehicle(vehicle).brake_efficiency_address(),
+           Fmuls(Lfs(AiDriver(driver).skill_percentage_address()), Lfs(0x8200222C)));
+    }
+  }
+  if ((Load(AiDriver(driver).vehicle().address + 6148) & 129) != 0) {
+    r3 = lifted::f8213C248(frame, r13, driver + 512);  // AiPath::NoteFixedSections
+  }
+  return r3;
+}
+
+uint64_t UpdateStarting(uint32_t driver, uint32_t sp, uint64_t r13, double* f1) {
+  ITC_NATIVE_RUNNING("sub_8213A1B8 AiDriver::UpdateStarting");
+  const uint32_t frame = Frame96(sp);
+  // ReadCar's entry (sub_82144F50).
+  lifted::ScalarFloatMode();
+  uint64_t r3 = ReadCar(driver);
+  if (int32_t(r3) != 0) {
+    r3 = UpdateTrack(driver, frame, r13, f1);
+    AiDriver(driver).set_update(kUpdateTrack);
   }
   return r3;
 }

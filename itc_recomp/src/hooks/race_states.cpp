@@ -14,6 +14,9 @@
 #include "race_states/race_states.h"
 #include "schema/race_states.h"
 #include "lifted/sdk.h"
+#include "lifted/entries.h"
+#include "action_mappers/action_mappers.h"
+#include "debug/pause_menu_log.h"
 
 ITC_FLAG_BOOL(native_race_states, true, "ITC",
               "Run the race's states and the race's progress (docs/functions/race-states.md: "
@@ -357,6 +360,98 @@ ITC_REGS_STEP(RaceStatesTimeAdd) {
 }
 
 }  // namespace hooks
+
+ITC_FLAG_DECLARE(bool, native_action_mappers);
+
+bool race_states::DemoTickDirect(lifted::Regs& regs) {
+  ITC_NATIVE_RUNNING("sub_82169030 RaceStates::DemoTick");
+  const uint64_t states = regs.r3.u64;
+  const uint64_t owner = regs.r4.u64;
+  // The lifted body's registers its calls pass (LIFTED_ARGS): r5 to r7 as
+  // they came, r8 to r10 the table's offsets, f2 to f13 0, r31 the first
+  // object's entry.
+  const uint64_t r1 = (regs.r1.u64 & 0xFFFFFFFF00000000ull) | uint32_t(regs.r1.u32 - 144);
+  guest::StoreU32(uint32_t(r1), regs.r1.u32);
+  uint64_t r3 = regs.r3.u64;
+  double f1 = regs.f1.f64;
+  const auto done = [&]() {
+    regs.r3.u64 = r3;
+    regs.f1.f64 = f1;
+    return true;
+  };
+  if ((guest::LoadU32(0x826A50E4) | guest::LoadU32(0x826A50DC)) != 0) {
+    return done();
+  }
+  constexpr uint64_t kObjects = uint64_t(int64_t(int32_t(0x826BAB80)));  // as lis/addi leave it
+  constexpr uint32_t kIndexes = 0x826BABA4;
+  const auto offset = [](uint32_t word) { return uint64_t(uint32_t(word << 3)); };
+  const uint64_t entries[4] = {
+      offset(guest::LoadU32(kIndexes + 0)) + kObjects,
+      offset(guest::LoadU32(kIndexes + 4)) + kObjects,
+      offset(guest::LoadU32(kIndexes + 8)) + kObjects,
+      offset(guest::LoadU32(kIndexes + 12)) + kObjects,
+  };
+  const uint64_t r8 = offset(guest::LoadU32(kIndexes + 4));
+  const uint64_t r9 = offset(guest::LoadU32(kIndexes + 8));
+  const uint64_t r10 = offset(guest::LoadU32(kIndexes + 12));
+  const auto args = [&](uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7,
+                        uint32_t lr) {
+    return lifted::Args{r1, regs.r13.u64, {a3, a4, a5, a6, a7, r8, r9, r10},
+                        {f1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {}, lr,
+                        uint32_t(entries[0])};
+  };
+  // Each object's two buttons, with the lifted body's return addresses.
+  static constexpr uint32_t kReturns[8] = {0x821690C0, 0x821690EC, 0x82169118, 0x82169144,
+                                           0x82169170, 0x8216919C, 0x821691C8, 0x821691F4};
+  bool end = false;
+  for (int i = 0; i < 8 && !end; i++) {
+    const uint32_t entry = uint32_t(entries[i / 2]);
+    if (int32_t(guest::LoadU32(entry + 4)) == 1) {
+      continue;
+    }
+    const uint32_t object = guest::LoadU32(entry);
+    const uint32_t id = (i & 1) == 0 ? 152 : 159;
+    const uint32_t function = guest::LoadU32(lifted::VtableWord(object) + 40);
+    if (function == 0x8210BF40 && ITC_FLAG(native_action_mappers)) {
+      // ActionMapper::Pressed's entry (src/hooks/action_mappers.cpp).
+      r3 = action_mappers::Pressed(object, id);
+      debug::PauseMenuLog_NoteSlotRead(10, object, id, kReturns[i], double(uint32_t(r3)));
+    } else {
+      const lifted::Result o = lifted::Call(
+          function, args(object, id, regs.r5.u64, regs.r6.u64, regs.r7.u64, kReturns[i]));
+      r3 = o.r3;
+      f1 = o.f1;
+    }
+    end = (uint32_t(r3) & 0xFF) != 0;
+  }
+  const uint32_t ticks_at = uint32_t(states) + 9616;
+  if (!end) {
+    const uint32_t ticks = guest::LoadU32(ticks_at);
+    if (ticks < 1800) {
+      guest::StoreU32(ticks_at, ticks + 1);
+      return done();
+    }
+  }
+  guest::StoreU32(ticks_at, 0);
+  {
+    // ScreenFades::FadeOut (sub_8209D0C8), through its entry.
+    const lifted::Result o =
+        lifted::entry::e8209D0C8(args(guest::LoadU32(0x82001BF0), 0, 0, 0, 0, 0x82169238));
+    r3 = o.r3;
+    f1 = o.f1;
+  }
+  // Message 48 at the ring's end.
+  const uint64_t ring = owner + 204;
+  const uint64_t count = uint64_t(guest::LoadU32(uint32_t(ring) + 600)) + 1;
+  const uint64_t last = uint64_t(guest::LoadU32(uint32_t(ring) + 604)) + count - 1;
+  guest::StoreU32(uint32_t(ring) + 600, uint32_t(count));
+  const uint64_t slot = last - uint64_t(uint32_t(last) / 50u) * 50;
+  const uint32_t message = uint32_t(slot * 12 + ring);
+  guest::StoreU32(message + 0, 48);
+  guest::StoreU32(message + 4, 0);
+  guest::StoreU32(message + 8, 0);
+  return done();
+}
 
 // Defines an adapter: the flag, else the original.
 #define ITC_RACE_STATES(address, step)    \

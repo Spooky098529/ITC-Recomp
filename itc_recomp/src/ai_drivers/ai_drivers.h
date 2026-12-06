@@ -796,6 +796,26 @@ using DriverUpdate = uint64_t (*)(void* user, uint64_t driver, uint32_t function
 // index at frame + 80: `frame` 176 bytes below the caller's stack pointer).
 // Returns the r3 the original leaves.
 uint64_t UpdateAll(uint32_t frame, DriverUpdate update, void* user);
+// The drivers' updates the game sets at +6148: AiDriver::UpdateTrack
+// (sub_821398C0) and AiDriver::UpdateStarting (sub_8213A1B8).
+inline constexpr uint32_t kUpdateTrack = 0x821398C0;
+inline constexpr uint32_t kUpdateStarting = 0x8213A1B8;
+// AiDriver::UpdateTrack (sub_821398C0), its lifted body in plain C++:
+// UpdateLane (its frame 128 bytes below this one's); ReadVehicle with the
+// +52 of the path's entry after its first (+5650 + 1 mod 80, 64 bytes each
+// from +528) when the path has more than one (+5648), else
+// ReadVehicleOwnSlice; AiSkill::Update (+6048) and, when it returns nonzero
+// with a vehicle (+160), the vehicle's brake efficiency (+2432) = the skill
+// percentage (+6068) x [0x8200222C]; with the vehicle's flags (+6148) &
+// 0x81, AiPath::NoteFixedSections (+512; lifted, called with `r13`). `sp`:
+// the caller's stack pointer (the frame is 96 bytes; its saved words
+// written as the lifted body writes them). Returns the r3 it leaves; `*f1`
+// is the f1 it leaves (0 unless AiSkill::Update sets it).
+uint64_t UpdateTrack(uint32_t driver, uint32_t sp, uint64_t r13, double* f1);
+// AiDriver::UpdateStarting (sub_8213A1B8): ReadCar; when it returns
+// nonzero, UpdateTrack (from its 96-byte frame) and +6148 = UpdateTrack.
+// The same returns as UpdateTrack's (r3 ReadCar's otherwise).
+uint64_t UpdateStarting(uint32_t driver, uint32_t sp, uint64_t r13, double* f1);
 
 // --- Reacting to the other racers ---
 

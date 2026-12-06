@@ -146,14 +146,18 @@ class Fields {
     SlowStore(address, width, value);
   }
 
-  uint8_t U8(uint32_t a) const { return uint8_t(Load(a, 1)); }
-  uint16_t U16(uint32_t a) const { return uint16_t(Load(a, 2)); }
-  uint32_t U32(uint32_t a) const { return uint32_t(Load(a, 4)); }
-  float F32(uint32_t a) const { return std::bit_cast<float>(U32(a)); }
-  void SetU8(uint32_t a, uint8_t v) const { Store(a, 1, v); }
-  void SetU16(uint32_t a, uint16_t v) const { Store(a, 2, v); }
-  void SetU32(uint32_t a, uint32_t v) const { Store(a, 4, v); }
-  void SetF32(uint32_t a, float v) const { Store(a, 4, std::bit_cast<uint32_t>(v)); }
+  // Inlined into their callers (Input::Update reads and writes ~600 words
+  // a tick through them; out of line, the calls cost more than the reads).
+  [[gnu::always_inline]] uint8_t U8(uint32_t a) const { return uint8_t(Load(a, 1)); }
+  [[gnu::always_inline]] uint16_t U16(uint32_t a) const { return uint16_t(Load(a, 2)); }
+  [[gnu::always_inline]] uint32_t U32(uint32_t a) const { return uint32_t(Load(a, 4)); }
+  [[gnu::always_inline]] float F32(uint32_t a) const { return std::bit_cast<float>(U32(a)); }
+  [[gnu::always_inline]] void SetU8(uint32_t a, uint8_t v) const { Store(a, 1, v); }
+  [[gnu::always_inline]] void SetU16(uint32_t a, uint16_t v) const { Store(a, 2, v); }
+  [[gnu::always_inline]] void SetU32(uint32_t a, uint32_t v) const { Store(a, 4, v); }
+  [[gnu::always_inline]] void SetF32(uint32_t a, float v) const {
+    Store(a, 4, std::bit_cast<uint32_t>(v));
+  }
 
  private:
   bool GuestBytes(uint32_t o, uint32_t width) const {

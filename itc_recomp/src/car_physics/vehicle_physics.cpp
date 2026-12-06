@@ -393,7 +393,7 @@ constexpr uint32_t kTravelLimit = 0x82001BDC;  // the collision object's +144, a
 }  // namespace
 
 uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
-                            const std::function<void(uint32_t address)>& original) {
+                            base::FunctionRef<void(uint32_t address)> original) {
   ITC_NATIVE_RUNNING("sub_820B6498 Vehicle::PhysicsStep");
   const uint32_t v = vehicle, f = frame;
   double f1 = 0.0;
@@ -421,7 +421,7 @@ uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
   VehicleSuspensionTorques(v, f - 256);
   VehicleWheelLoads(v);
   VehicleUpdateTireGrip(v);
-  if (!VehicleUpdateTorqueSplit(v)) {
+  if (!VehicleUpdateTorqueSplit(v, f)) {
     original(0x820B2100);
   }
   VehicleUpdateEngineTorque(v, f - 96);

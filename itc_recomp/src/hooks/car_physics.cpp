@@ -652,10 +652,11 @@ ITC_DIRECT_ENTRY(820B18B8) {
 ITC_CAR_PHYSICS_DIRECT(820B1B00,
                        ctx.r3.u64 = VehicleUpdateWheelAxes(ctx.r3.u32, ctx.r1.u32 - 256))
 ITC_CAR_PHYSICS_DIRECT(820B1FB8, VehicleUpdateTireGrip(ctx.r3.u32))
-// Mode 2 in a forward gear (sub_820B0340, never in play): the original.
+// Mode 2 in a forward gear through sub_820B0340 natively too; the original
+// kept for a refusal (none since).
 ITC_DIRECT_ENTRY(820B2100) {
   ctx.fpscr.disableFlushMode();
-  if (!VehicleUpdateTorqueSplit(ctx.r3.u32)) {
+  if (!VehicleUpdateTorqueSplit(ctx.r3.u32, ctx.r1.u32)) {
     lifted::original::c820B2100(ctx);
   }
 }

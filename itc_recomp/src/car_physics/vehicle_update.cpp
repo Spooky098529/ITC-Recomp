@@ -10,6 +10,7 @@
 #include "c_runtime/math.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
+#include "strings_and_font/steps.h"
 #include "schema/car_physics.h"
 #include "schema/vehicle_accessors.h"
 #include "vehicle_accessors/vectors.h"
@@ -641,7 +642,45 @@ bool VehicleUpdateSteering(uint32_t vehicle, uint32_t frame) {
   return true;
 }
 
-bool VehicleUpdateTorqueSplit(uint32_t vehicle) {
+namespace {
+
+// sub_820B0340 (its lifted body): the forward gear's share from the car
+// data's axle table (+184: +0 a divisor, +4 a scale, +8 on 16 floats):
+// x = min([+184] / the vehicle's +52 x `f1`, 1.0) x [0x820029D0]; its
+// integer part (fctidz, stored to and read back from `frame` - 16 as a
+// word, `frame` the caller's stack pointer); 15: the last float (+68), else
+// the floats at +8 + 4 x i and +12 + 4 x i blended by x's fraction (fmadds).
+// Returns +4 x that (f1).
+double AxleTableShare(uint32_t vehicle, double f1, uint32_t frame) {
+  ITC_NATIVE_RUNNING("sub_820B0340 Vehicle::AxleTableShare");
+  const uint32_t table = schema::Vehicle(vehicle).car_data().address + 184;
+  double x = Fdivs(Lfs(table), Lfs(vehicle + 52));
+  const double one = Lfs(kOne);
+  x = Fmuls(x, f1);
+  if (x > one) {
+    x = one;
+  }
+  x = Fmuls(x, Lfs(0x820029D0));
+  guest::StoreU32(frame - 16, uint32_t(uint64_t(strings_and_font::steps::Fctidz(x))));
+  const uint32_t index = guest::LoadU32(frame - 16);
+  double share;
+  if (index == 15) {
+    share = Lfs(table + 68);
+  } else {
+    guest::StoreU64(frame - 16, index);
+    const double whole = double(float(double(int64_t(index))));
+    const double above = Lfs(table + (uint32_t(index + 3) << 2));
+    const double below = Lfs(table + (uint32_t(index + 2) << 2));
+    const double fraction = Fsubs(x, whole);
+    const double rest = Fsubs(one, fraction);
+    share = Fmadds(below, rest, Fmuls(above, fraction));
+  }
+  return Fmuls(Lfs(table + 4), share);
+}
+
+}  // namespace
+
+bool VehicleUpdateTorqueSplit(uint32_t vehicle, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_820B2100 Vehicle::UpdateTorqueSplit");
   const uint32_t data = CarData(vehicle);
   const double one = Lfs(kOne);
@@ -650,9 +689,6 @@ bool VehicleUpdateTorqueSplit(uint32_t vehicle) {
   const double zero = Lfs(kZero);
   const bool split = !(front == zero) && !(rear == zero);
   const uint32_t mode = schema::Vehicle(vehicle).drive_type();
-  if (split && mode == 2 && schema::Vehicle(vehicle).gear() > 0) {
-    return false;
-  }
   CopyWord(schema::CarData(data).front_torque_share_address(), schema::VehicleAxle(schema::Vehicle(vehicle).front_axle_address()).torque_share_address());
   schema::VehicleAxle(schema::Vehicle(vehicle).rear_axle_address()).set_torque_share(float(rear));
   if (!split) {
@@ -661,8 +697,36 @@ bool VehicleUpdateTorqueSplit(uint32_t vehicle) {
   const double half = Lfs(0x82001BE4);
   // The wheels' loads (+280).
   auto load = [&](uint32_t w) { return double(schema::VehicleWheel(Wheel(vehicle, w)).load()); };
+  if (mode == 2 && schema::Vehicle(vehicle).gear() > 0) {
+    // A forward gear: the words its lifted body writes in its frame (96
+    // bytes below `sp`), then the front share moved by the axle table's
+    // share (sub_820B0340, from the vehicle's +80) of the difference in the
+    // wheels' +248 between the axles; the front's at most the constant
+    // 0x82001BE4, the rear's at least it.
+    guest::StoreU32(sp - 8, 0);
+    guest::StoreU32(sp - 96, sp);
+    const double share = double(schema::CarData(data).front_torque_share());
+    double front_share = share;
+    double rear_share = Fsubs(one, share);
+    const double rear_sum = Fadds(Lfs(Wheel(vehicle, 3) + 248), Lfs(Wheel(vehicle, 2) + 248));
+    const double front_sum = Fadds(Lfs(Wheel(vehicle, 1) + 248), Lfs(Wheel(vehicle, 0) + 248));
+    const double difference = Fabs(Fsubs(rear_sum, front_sum));
+    const double axle = AxleTableShare(vehicle, Fabs(Lfs(vehicle + 80)), sp - 96);
+    const double moved = Fmuls(axle, Fmuls(difference, half));
+    front_share = Fadds(moved, front_share);
+    rear_share = Fsubs(rear_share, moved);
+    if (front_share > half) {
+      front_share = half;
+    }
+    if (rear_share < half) {
+      rear_share = half;
+    }
+    schema::VehicleAxle(schema::Vehicle(vehicle).front_axle_address()).set_torque_share(float(front_share));
+    schema::VehicleAxle(schema::Vehicle(vehicle).rear_axle_address()).set_torque_share(float(rear_share));
+    return true;
+  }
   if (mode == 2) {
-    // Not in a forward gear (the forward one is the original's).
+    // Not in a forward gear.
     schema::VehicleAxle(schema::Vehicle(vehicle).front_axle_address()).set_torque_share(float(double(schema::CarData(data).front_torque_share())));
     schema::VehicleAxle(schema::Vehicle(vehicle).rear_axle_address()).set_torque_share(float(Fsubs(one, double(schema::CarData(data).front_torque_share()))));
     return true;

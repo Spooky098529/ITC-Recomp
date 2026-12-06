@@ -24,6 +24,10 @@
 
 #include "race_world/race_world.h"
 
+namespace lifted {
+struct Regs;
+}
+
 namespace race_states {
 
 // --- The race's progress (src/race_states/race_progress.cpp) ---
@@ -364,5 +368,22 @@ void CourseRecordsSave(uint32_t records, uint32_t race, uint32_t sp,
 // a replay, else Replay::Keep's).
 uint64_t OnRaceEnd(uint64_t machine_r3, uint32_t frame, const GuestCall& call,
                    bool keep_native);
+
+// RaceStates::DemoTick (sub_82169030, the attract and demo races' state
+// (34, 0) tick; its lifted body in C++, on the caller's registers, for
+// lifted::TryDirect: r3 = the race states, r4 = the dispatcher's owner).
+// Unless [0x826A50E4] | [0x826A50DC]: the four input objects of the table
+// at 0x826BAB80 (8 bytes each: the object, its type; indexed by the words
+// at 0x826BABA4) asked in turn for buttons 152 and 159 through their slot
+// +40 (skipped for type 1; ActionMapper::Pressed, sub_8210BF40, natively
+// when it's that, with --log_pause_menu's line, else by address with the
+// lifted body's registers); the first nonzero low byte ends the demo: +9616
+// = 0, ScreenFades::FadeOut([0x82001BF0]) and message 48 into the
+// dispatcher's ring (+804 the count, +808 the start, 50 entries of 12 bytes
+// from +204); else +9616 counts up to 1800, then the same. Leaves r3 and f1
+// in `regs` as the lifted body's entry leaves them, nothing else changed
+// (the frame's back chain written 144 bytes down, as the lifted body).
+// Always true.
+bool DemoTickDirect(lifted::Regs& regs);
 
 }  // namespace race_states

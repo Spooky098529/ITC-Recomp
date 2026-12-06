@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "base/function_ref.h"
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -105,9 +107,10 @@ bool VehiclesDestroyAll(uint32_t block);
 // --- The vehicle's input and queries ---
 
 // Vehicle::SteerTowards' original (sub_820B5FD8) in the caller's frame,
-// with f1 to f3 and r4, r5 as given, where its plain C++ refuses.
+// with f1 to f3 and r4, r5 as given, where its plain C++ refuses. A
+// reference to the caller's callable (no std::function made per call).
 using SteerOriginal =
-    std::function<void(double target, double dt, double f3, uint32_t left, uint32_t right)>;
+    base::FunctionRef<void(double target, double dt, double f3, uint32_t left, uint32_t right)>;
 // Vehicle::ApplyInput (sub_820BFD30): the car input record's steering (by
 // its kind, byte +17: the pad's through SteerTowards, an AI driver's
 // through SetSteering), brake, throttle and handbrake (their curves), the

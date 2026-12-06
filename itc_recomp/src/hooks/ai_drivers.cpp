@@ -340,6 +340,22 @@ struct UpdateCall {
 uint64_t CallDriverUpdate(void* user, uint64_t driver, uint32_t function) {
   auto& call = *static_cast<UpdateCall*>(user);
   lifted::Regs& ctx = *call.ctx;
+  // The two updates the game sets (UpdateStarting, then UpdateTrack) are
+  // plain C++: called straight, with the registers the call by address
+  // leaves (the frame's back chain, lr, ctr, r3 and f1).
+  if (function == kUpdateTrack || function == kUpdateStarting) {
+    const uint32_t frame = ctx.r1.u32 - 176;
+    guest::StoreU32(frame, ctx.r1.u32);
+    ctx.lr = 0x82139684;
+    ctx.ctr.u64 = function;
+    double f1 = ctx.f1.f64;
+    ctx.r3.u64 = function == kUpdateTrack
+                     ? UpdateTrack(uint32_t(driver), frame, ctx.r13.u64, &f1)
+                     : UpdateStarting(uint32_t(driver), frame, ctx.r13.u64, &f1);
+    ctx.f1.f64 = f1;
+    ctx.fpscr.disableFlushMode();
+    return ctx.r3.u64;
+  }
   guest_call::InFrame(ctx, 176, 0x82139684, [&](uint32_t) {
     ctx.r3.u64 = driver;
     lifted::CallFromContext(ctx, function);
