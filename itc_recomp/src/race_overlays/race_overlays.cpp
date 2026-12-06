@@ -11,9 +11,12 @@
 #include "hooks/lifted_call.h"
 #include "hooks/vehicle.h"
 #include "lifted/entries.h"
+#include "lifted/functions.h"
 #include "lifted/lifted.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
+#include "race_overlays/updates.h"
+#include "sprites/sprites.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
 #include "schema/car_models.h"
@@ -3150,20 +3153,48 @@ uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* 
   // read at each call, as the original loads them (the arrays are bytes in
   // the guest's order, the marker a named word: the layout's overlay).
   schema::CarOverlaysData* d = self.direct();
+  // (What memory::LoadOverlay gives at these offsets, without its layout
+  // table: the marker's named word, else the array's guest-order bytes.)
   auto child = [&](uint32_t offset) -> uint32_t {
     if (d) {
-      return uint32_t(memory::LoadOverlay(reinterpret_cast<const uint8_t*>(d),
-                                          schema::kCarOverlaysLayout, offset, 4));
+      if (offset == 376) {
+        return d->marker;
+      }
+      uint32_t word;
+      std::memcpy(&word, reinterpret_cast<const uint8_t*>(d) + offset, 4);
+      return __builtin_bswap32(word);
     }
     return uint32_t(self.load_at(offset, 4));
   };
   // Each child's slot 3 (+12, its reset), r3 the child; f1 passed on from
-  // call to call as the original's register (0.0 before the first).
+  // call to call as the original's register (0.0 before the first). The
+  // slots with a hand port's entry (src/hooks/race_overlays.cpp, each an
+  // ITC_OVERLAY_SET: the scalar float mode, the plain reset, r3 and f1 left
+  // as they came) run its plain C++ directly, without the dispatch table;
+  // any other slot as before, through lifted::Call.
   uint64_t r3 = 0;
   double f = 0.0;
   auto reset = [&](uint32_t offset) {
     const uint32_t object = child(offset);
     const uint32_t slot = guest::LoadU32(guest::VtableWord(object) + 12);
+    void (*plain)(uint32_t) = nullptr;
+    switch (slot) {
+      case 0x8211E9F0: plain = &LightSpriteReset; break;
+      case 0x8211F430: plain = &ModelSpriteReset; break;
+      case 0x82123A00: plain = &SpriteResetStyle2; break;
+      case 0x82129498: plain = &TrailReset; break;
+      case 0x8212A9E0: plain = &SmokeReset; break;
+      case 0x8212BA98: plain = &ParticlesBReset; break;
+      case 0x8212C0E8: plain = &ParticlesCReset; break;
+      case 0x8212CC38: plain = &MarkerReset; break;
+      case 0x8212D6E0: plain = &SparksReset; break;
+    }
+    if (plain != nullptr) [[likely]] {
+      lifted::ScalarFloatMode();
+      plain(object);
+      r3 = object;
+      return;
+    }
     const lifted::Result o = lifted_call::Call(slot, frame, r13, {object}, f);
     r3 = o.r3;
     f = o.f1;
@@ -3290,7 +3321,68 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
   // from call to call (f2 to f13 0), the call's return address and r31 (the
   // per-object recorder's pairing key reads them).
   uint64_t r10 = r5_to_r10[5];
+  // The slots called directly, without Args, the dispatch table and an
+  // entry's registers: the hand ports' plain C++ (their entries in
+  // src/hooks/race_overlays.cpp and race_overlay_updates.cpp pass on r1,
+  // r13, r3, r4, r6 to r8 and f1 and nothing else) and the lifted bodies
+  // (their entries take the same registers; neither reads lr or r31). Any
+  // other slot goes through lifted::Call with every register, as before.
+  const uint64_t r6 = r5_to_r10[1];
+  const uint64_t r7 = r5_to_r10[2];
+  const uint64_t r8 = r5_to_r10[3];
+  auto record_direct = [&](uint32_t slot7, uint32_t object, uint64_t pass) -> bool {
+    lifted::Result o;
+    switch (slot7) {
+      case 0x821225D8: {  // ModelSprite::Record
+        double f1_out = f;
+        o.r3 = ModelSpriteRecord(frame, r13, object, pass, r6, r7, r8, &f1_out);
+        o.f1 = f1_out;
+        break;
+      }
+      case 0x8212BB20: {  // ParticlesB::Record
+        double f1_out = f;
+        o.r3 = ParticlesBRecord(frame, r13, object, pass, r6, r7, r8, &f1_out);
+        o.f1 = f1_out;
+        break;
+      }
+      case 0x8212ACF0:  // Smoke::Record
+        o = updates::SmokeRecord(frame, r13, object, pass, r7, r8, f);
+        break;
+      case 0x8212C6D0:  // ParticlesC::Record
+        o = updates::ParticlesCRecord(frame, r13, object, pass, r7, r8, f);
+        break;
+      case 0x82129A08:  // Trail::Record (lifted)
+        o = lifted::f82129A08(frame, r13, object, pass, r6, r7, f);
+        break;
+      case 0x8212DFB8:  // Sparks::Record (lifted)
+        o = lifted::f8212DFB8(frame, r13, object, pass, r6, r8, f);
+        break;
+      case 0x8211EC18:  // LightSprite::Record (lifted)
+        // Its sprite (+144) not visible (+96 0): the original makes its
+        // 432-byte frame (the back chain) and returns at once, r3 and f1 as
+        // they came, the float mode untouched.
+        if (guest::LoadU32(uint32_t(object + 144) + 96) == 0) {
+          guest::StoreU32(frame - 432, frame);
+          o = {object, f};
+          break;
+        }
+        o = lifted::f8211EC18(frame, r13, object, pass, r6, r7, r8, f);
+        break;
+      case 0x8212CE40:  // the marker's slot 7 (lifted; probably Marker::Record)
+        o = lifted::f8212CE40(frame, r13, object, pass, r6, r7, r8, f);
+        break;
+      default:
+        return false;
+    }
+    r3 = o.r3;
+    f = o.f1;
+    return true;
+  };
   auto record = [&](uint32_t object, uint64_t pass, uint32_t lr, uint32_t r31) {
+    const uint32_t slot7 = guest::LoadU32(guest::VtableWord(object) + 28);
+    if (record_direct(slot7, object, pass)) [[likely]] {
+      return;
+    }
     lifted::Args args;
     args.r1 = frame;
     args.r13 = r13;
@@ -3303,7 +3395,6 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
     args.f[0] = f;
     args.lr = lr;
     args.r31 = r31;
-    const uint32_t slot7 = guest::LoadU32(guest::VtableWord(object) + 28);
     const lifted::Result o = lifted::Call(slot7, args);
     r3 = o.r3;
     f = o.f1;
@@ -3774,11 +3865,6 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
          f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f21 = 0.0, f22 = 0.0,
          f23 = 0.0, f24 = 0.0, f25 = 0.0, f26 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0,
          f30 = 0.0, f31 = 0.0;
-  auto args = [&](uint32_t lr) {
-    const uint64_t r[8] = {r3, r4, r5, r6, r7, r8, r9, r10};
-    const double f[13] = {f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13};
-    return CallArgs(r1, r13, r, f, lr, r31);
-  };
   // The 68,416-byte frame (the stack probe and the register saves are left
   // out in C++), its back chain; the sprite list at +176.
   r12 = uint64_t(int64_t(-131072)) | 62656;
@@ -3800,11 +3886,10 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
   r31 = uint64_t(int64_t(int64_t(r10) + 128));
   r27 = r9 + r11;
   r29 = 0;
-  {
-    const lifted::Result o = lifted::entry::e821298C0(args(0x8212BB74));
-    r3 = o.r3;
-    f1 = o.f1;
-  }
+  // SpriteList::Reset (sub_821298C0) as its entry (src/hooks/sprites.cpp)
+  // runs it: the scalar float mode, the list reset, r3 and f1 as they were.
+  lifted::ScalarFloatMode();
+  sprites::ResetSprites(uint32_t(r3), sprites::kListCorners);
   // The texture (the holder's first), the list's +68 = 1 and its count 0.
   r11 = self.U32(self_at + 108);
   r4 = 0;
@@ -4044,18 +4129,18 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
   r12 = uint64_t(int64_t(65536)) | 2720;
   stack.SetU32(uint32_t(r1) + uint32_t(r12), uint32_t(r29));
   r3 = r30;
-  {
-    const lifted::Result o = lifted::entry::e82126630(args(0x8212BF64));
-    r3 = o.r3;
-    f1 = o.f1;
-  }
+  // Overlay::LayerFor (sub_82126630) as its entry runs it: r3 the layer
+  // for the pass in r4, f1 as it was.
+  r3 = sprites::LayerFor(uint32_t(r4));
   r5 = r3;
   r4 = r27;
   r3 = uint64_t(int64_t(int64_t(r1) + 176));
   {
-    // SpriteList::Draw (its lifted form reads r3 to r9, f1 and the return
-    // address; the rest passed as a call by address would).
-    const lifted::Result o = lifted::Call(0x821292B0, args(0x8212BF74));
+    // SpriteList::Draw, its lifted form called directly (what the dispatch
+    // table holds at 0x821292B0; it reads r3 to r9, f1 and the return
+    // address).
+    const lifted::Result o =
+        lifted::f821292B0(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1, 0x8212BF74);
     r3 = o.r3;
     f1 = o.f1;
   }
