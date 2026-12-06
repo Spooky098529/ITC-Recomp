@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include "base/function_ref.h"
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -113,17 +115,19 @@ constexpr uint32_t kRecordFrame = 320;
 
 // FramePasses::Record's guest calls, made by the adapter from its frame.
 struct RecordCalls {
+  // (Callables by reference, base::FunctionRef: Record runs them before it
+  // returns, and the adapter's lambdas outlive it.)
   // `object`'s vtable slot at `byte` (r3 = the object), returning to `lr`;
   // its r3.
-  std::function<uint32_t(uint32_t object, uint32_t byte, uint32_t lr)> vcall;
+  base::FunctionRef<uint32_t(uint32_t object, uint32_t byte, uint32_t lr)> vcall;
   // The render queue's slot 4 (r3 = `queue`, r4 = `chunk`, r5 = `bucket`,
   // f1 = 0.0), returning to `lr`.
-  std::function<void(uint32_t queue, uint32_t chunk, uint32_t bucket, uint32_t lr)> add;
+  base::FunctionRef<void(uint32_t queue, uint32_t chunk, uint32_t bucket, uint32_t lr)> add;
   // SceneTarget::RecordPasses (r3 = [0x8266D08C], r4 = `list`, r5 to r7 150,
   // 602, 121), returning to 0x82098620.
-  std::function<void(uint32_t list)> record_passes;
+  base::FunctionRef<void(uint32_t list)> record_passes;
   // FramePasses::RecordPrimitiveReset, returning to 0x82098624.
-  std::function<void()> primitive_reset;
+  base::FunctionRef<void()> primitive_reset;
 };
 
 // sub_82096418 FramePasses::Record (slot 1, tick handler 3): r3 = it, its

@@ -145,6 +145,30 @@ bool CarDrawCalleesNative() {
          CarDrawHeightCalleesNative();
 }
 
+namespace {
+
+// Calls::call's body: any guest function by address from the frame at `sp`
+// with `lr`, r3 on from `regs`; its r3.
+uint64_t CarDrawGuestCall(SceneryDrawGuest* guest, uint32_t function, const uint64_t* regs,
+                          int count, uint32_t sp, uint32_t lr) {
+  lifted::Regs& ctx = guest->ctx;
+  const uint64_t stack = ctx.r1.u64;
+  ctx.r1.u64 = sp;
+  ctx.lr = lr;
+  lifted::Temp* registers[8] = {&ctx.r3, &ctx.r4, &ctx.r5, &ctx.r6,
+                               &ctx.r7, &ctx.r8, &ctx.r9, &ctx.r10};
+  for (int i = 0; i < count; i++) {
+    registers[i]->u64 = regs[i];
+  }
+  ctx.fpscr.disableFlushMode();
+  lifted::CallFromContext(ctx, function);
+  ctx.r1.u64 = stack;
+  ctx.fpscr.disableFlushMode();
+  return ctx.r3.u64;
+}
+
+}  // namespace
+
 car_draw::Calls CarDrawCalls(SceneryDrawGuest* guest) {
   car_draw::Calls calls;
   calls.draw = SceneryListsDrawCalls(guest);
@@ -190,36 +214,23 @@ car_draw::Calls CarDrawCalls(SceneryDrawGuest* guest) {
     };
   }
   calls.call = [guest](uint32_t function, const uint64_t* regs, int count, uint32_t sp,
-                       uint32_t lr) {
-    lifted::Regs& ctx = guest->ctx;
-    const uint64_t stack = ctx.r1.u64;
-    ctx.r1.u64 = sp;
-    ctx.lr = lr;
-    lifted::Temp* registers[8] = {&ctx.r3, &ctx.r4, &ctx.r5, &ctx.r6,
-                                 &ctx.r7, &ctx.r8, &ctx.r9, &ctx.r10};
-    for (int i = 0; i < count; i++) {
-      registers[i]->u64 = regs[i];
-    }
-    ctx.fpscr.disableFlushMode();
-    lifted::CallFromContext(ctx, function);
-    ctx.r1.u64 = stack;
-    ctx.fpscr.disableFlushMode();
-    return ctx.r3.u64;
-  };
+                       uint32_t lr) { return CarDrawGuestCall(guest, function, regs, count, sp, lr); };
   // r24 and r28 aren't carried (the rewiring, stage 3): the callees only
   // put them in their recorder's context's diagnostic words, so these are
-  // `call`.
-  calls.call_r28 = [call = calls.call](uint32_t function, const uint64_t* regs, int count,
-                                       uint32_t sp, uint32_t lr, uint64_t) {
-    return call(function, regs, count, sp, lr);
+  // `call`. Each captures `guest` alone, as `call` does (a captured copy of
+  // `call` itself would outgrow std::function's inline buffer and be
+  // allocated on every CarDrawCalls).
+  calls.call_r28 = [guest](uint32_t function, const uint64_t* regs, int count, uint32_t sp,
+                           uint32_t lr, uint64_t) {
+    return CarDrawGuestCall(guest, function, regs, count, sp, lr);
   };
-  calls.call_r24 = [call = calls.call](uint32_t function, const uint64_t* regs, int count,
-                                       uint32_t sp, uint32_t lr, uint64_t) {
-    return call(function, regs, count, sp, lr);
+  calls.call_r24 = [guest](uint32_t function, const uint64_t* regs, int count, uint32_t sp,
+                           uint32_t lr, uint64_t) {
+    return CarDrawGuestCall(guest, function, regs, count, sp, lr);
   };
-  calls.call_r24_r28 = [call = calls.call](uint32_t function, const uint64_t* regs, int count,
-                                           uint32_t sp, uint32_t lr, uint64_t, uint64_t) {
-    return call(function, regs, count, sp, lr);
+  calls.call_r24_r28 = [guest](uint32_t function, const uint64_t* regs, int count, uint32_t sp,
+                               uint32_t lr, uint64_t, uint64_t) {
+    return CarDrawGuestCall(guest, function, regs, count, sp, lr);
   };
   return calls;
 }

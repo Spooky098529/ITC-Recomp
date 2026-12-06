@@ -32,6 +32,8 @@
 #include "schema/race_states.h"
 #include "schema/race_world.h"
 
+#include <cstring>
+
 namespace camera_modes {
 
 using namespace steps;
@@ -72,8 +74,34 @@ void StoreDoubleword(uint32_t a, uint64_t v) { Store64(a, v); }
 
 // --- The vector unit, as the translated code does it (word 0 in the top lane) ---
 
+// The aligned 16 bytes at `at` as one host range in the guest's order where
+// they are in one block (a blob, a stack among them, the heap or the
+// image): the bytes each word's guest::LoadU32 and StoreU32 would reach.
+// nullptr elsewhere (the physical memory, a typed host object's handle, a
+// block's edge): each word by address.
+uint8_t* VectorBytes(uint32_t at) {
+  if (memory::IsPhysical(at)) {
+    return nullptr;
+  }
+  if (memory::IsHandle(at)) {
+    return memory::BlobBytes(at, 16);
+  }
+  if (at - memory::kHeapStart <= memory::kHeapBytes - 16) {
+    return memory::g_heap + (at - memory::kHeapStart);
+  }
+  if (at - memory::kImageStart <= memory::kImageBytes - 16) {
+    return memory::g_image + (at - memory::kImageStart);
+  }
+  return nullptr;
+}
 simde__m128 Lvx(uint32_t address) {
   const uint32_t at = address & ~0xFu;
+  if (const uint8_t* p = VectorBytes(at)) {
+    uint32_t w[4];
+    std::memcpy(w, p, 16);
+    return VectorOf(__builtin_bswap32(w[0]), __builtin_bswap32(w[1]), __builtin_bswap32(w[2]),
+                    __builtin_bswap32(w[3]));
+  }
   return VectorOf(Load(at), Load(at + 4), Load(at + 8), Load(at + 12));
 }
 template <int kImm>

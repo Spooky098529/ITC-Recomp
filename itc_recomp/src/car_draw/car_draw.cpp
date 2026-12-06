@@ -3,6 +3,7 @@
 
 #include "car_draw/car_draw.h"
 
+#include "action_mappers/action_mappers.h"
 #include "base/log.h"
 #include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
@@ -84,6 +85,9 @@ OwnedWords::OwnedWords(uint32_t record) : record_(record) {
   size_ = info.element;
   element_ = static_cast<const uint8_t*>(info.object) + (info.offset - inside_);
   layout_ = info.layout;
+  // The layout's bytes classed once (as LoadOverlay's own table classes
+  // them), so a word is one class check, not a search of the fields.
+  classes_ = &owner_fields::ClassesFor(*info.layout);
 }
 
 uint32_t OwnedWords::Load(uint32_t address) const {
@@ -91,21 +95,20 @@ uint32_t OwnedWords::Load(uint32_t address) const {
   if (!element_ || address < record_ || uint64_t(at) + 4 > size_) {
     return guest::LoadU32(address);
   }
-  // Whether a scalar member of the layout (sorted by offset, at most 8
-  // bytes wide) covers any of the word's bytes.
-  const memory::Layout& layout = *layout_;
-  const uint32_t from = at >= 8 ? at - 8 : 0;
-  const memory::LayoutField* f = std::lower_bound(
-      layout.fields, layout.fields + layout.count, from,
-      [](const memory::LayoutField& a, uint32_t o) { return a.offset < o; });
-  for (; f != layout.fields + layout.count && f->offset < at + 4; ++f) {
-    if (f->offset + f->width > at) {
-      return uint32_t(memory::LoadOverlay(element_, layout, at, 4));
-    }
+  const owner_fields::Classes& c = *classes_;
+  if (c.At(at) == 4) {
+    uint32_t v;
+    std::memcpy(&v, element_ + at, 4);  // a lone word field: the host's order
+    return v;
   }
-  uint32_t v;
-  std::memcpy(&v, element_ + at, 4);  // guest order
-  return __builtin_bswap32(v);
+  // No field covers any of the word's bytes (every layout field is at most
+  // 8 bytes wide): the guest's order.
+  if ((c.At(at) | c.At(at + 1) | c.At(at + 2) | c.At(at + 3)) == 0) {
+    uint32_t v;
+    std::memcpy(&v, element_ + at, 4);
+    return __builtin_bswap32(v);
+  }
+  return uint32_t(memory::LoadOverlay(element_, *layout_, at, 4));
 }
 
 // --- Model::Draw ---

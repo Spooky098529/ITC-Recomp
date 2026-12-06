@@ -27,6 +27,7 @@
 #include <bit>
 #include <climits>
 #include <cmath>
+#include <cstring>
 
 ITC_FLAG_BOOL(car_reflections, true, "ITC",
               "Draw the cars' reflections: camera pass 4 (and its cube map's faces, 5 to 9), "
@@ -118,9 +119,39 @@ simde__m128 VectorOf(uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3) {
   return simde_mm_castsi128_ps(
       simde_mm_set_epi32(int32_t(w0), int32_t(w1), int32_t(w2), int32_t(w3)));
 }
+// The aligned 16 bytes at `at` as one host range in the guest's order where
+// they are in one block (a blob, a stack among them, the heap or the
+// image): the bytes each word's guest::LoadU32 and StoreU32 would reach.
+// nullptr elsewhere (the physical memory, a typed host object's handle, a
+// block's edge): each word by address.
+uint8_t* VectorBytes(uint32_t at) {
+  if (memory::IsPhysical(at)) {
+    return nullptr;
+  }
+  if (memory::IsHandle(at)) {
+    return memory::BlobBytes(at, 16);
+  }
+  if (at - memory::kHeapStart <= memory::kHeapBytes - 16) {
+    return memory::g_heap + (at - memory::kHeapStart);
+  }
+  if (at - memory::kImageStart <= memory::kImageBytes - 16) {
+    return memory::g_image + (at - memory::kImageStart);
+  }
+  return nullptr;
+}
+// The 16 guest-order bytes at `p` as the vector (word 0 in the top lane).
+simde__m128 VectorAt(const uint8_t* p) {
+  uint32_t w[4];
+  std::memcpy(w, p, 16);
+  return VectorOf(__builtin_bswap32(w[0]), __builtin_bswap32(w[1]), __builtin_bswap32(w[2]),
+                  __builtin_bswap32(w[3]));
+}
 // lvx: the aligned 16 bytes holding `address`.
 simde__m128 Lvx(uint32_t address) {
   const uint32_t at = address & ~0xFu;
+  if (const uint8_t* p = VectorBytes(at)) {
+    return VectorAt(p);
+  }
   return VectorOf(guest::LoadU32(at + 0), guest::LoadU32(at + 4),
                   guest::LoadU32(at + 8), guest::LoadU32(at + 12));
 }
@@ -136,6 +167,14 @@ double Word0(simde__m128 v) {
 // stvx: to the aligned 16 bytes holding `address`.
 void Stvx(uint32_t address, simde__m128 v) {
   const uint32_t at = address & ~0xFu;
+  if (uint8_t* p = VectorBytes(at)) {
+    uint32_t w[4];
+    for (int i = 0; i < 4; i++) {
+      w[i] = __builtin_bswap32(WordOf(v, i));
+    }
+    std::memcpy(p, w, 16);
+    return;
+  }
   for (int i = 0; i < 4; i++) {
     guest::StoreU32(at + 4 * i, WordOf(v, i));
   }
@@ -1222,7 +1261,7 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
 }
 
 std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
-                                     const std::function<uint32_t(uint32_t id)>& render_target) {
+                                     base::FunctionRef<uint32_t(uint32_t id)> render_target) {
   ITC_NATIVE_RUNNING("sub_820A1C30 CameraPass::RecordEnd");
   const uint32_t type = Cam(pass).type();
   if (type < 3 || type > 20) {
@@ -1291,7 +1330,7 @@ std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
   return out;
 }
 
-void RecordBegins(const std::function<void(uint32_t pass)>& record) {
+void RecordBegins(base::FunctionRef<void(uint32_t pass)> record) {
   ITC_NATIVE_RUNNING("sub_8209F8A0 CameraPasses::RecordBegins");
   for (uint32_t i = 0; i < kPassCount; i++) {
     if (Cam(Pass(i)).enabled() != 0) {
@@ -1300,7 +1339,7 @@ void RecordBegins(const std::function<void(uint32_t pass)>& record) {
   }
 }
 
-void RecordEnds(const std::function<void(uint32_t pass)>& record) {
+void RecordEnds(base::FunctionRef<void(uint32_t pass)> record) {
   ITC_NATIVE_RUNNING("sub_8209F900 CameraPasses::RecordEnds");
   for (uint32_t i = 0; i < kPassCount; i++) {
     if (Cam(Pass(i)).enabled() != 0) {
@@ -1310,7 +1349,7 @@ void RecordEnds(const std::function<void(uint32_t pass)>& record) {
 }
 
 bool PassUpdate(uint32_t pass, uint32_t frame,
-                const std::function<void(uint32_t key)>& record_viewport) {
+                base::FunctionRef<void(uint32_t key)> record_viewport) {
   ITC_NATIVE_RUNNING("sub_820A3978 CameraPass::Update");
   const Cam p(pass);
   if (p.vtable().set_viewport_size() != 0x82593500) {

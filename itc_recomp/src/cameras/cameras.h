@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "base/function_ref.h"
 #include "c_runtime/exit.h"
 #include "schema/cameras.h"
 
@@ -296,13 +297,13 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass);
 // 9, 105 for 19; 20, 12, 15 (then 603) for types 10 to 15, 45, 37, 40 (then
 // 603) for 16 to 18, 24 (then 603) for 20. Nullopt as RecordBegin's.
 std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
-                                     const std::function<uint32_t(uint32_t id)>& render_target);
+                                     base::FunctionRef<uint32_t(uint32_t id)> render_target);
 
 // CameraPasses::RecordBegins (sub_8209F8A0) and RecordEnds (sub_8209F900):
 // `record(pass)` (RecordBegin or RecordEnd, the adapter's) for each enabled
 // pass (+588 not 0) of the 21, in order.
-void RecordBegins(const std::function<void(uint32_t pass)>& record);
-void RecordEnds(const std::function<void(uint32_t pass)>& record);
+void RecordBegins(base::FunctionRef<void(uint32_t pass)> record);
+void RecordEnds(base::FunctionRef<void(uint32_t pass)> record);
 
 // CameraPass::Update (sub_820A3978): types 0 to 2 (+584, unsigned) first
 // have their viewport recorded (`record_viewport(key)`: RecordViewport with
@@ -324,7 +325,7 @@ void RecordEnds(const std::function<void(uint32_t pass)>& record);
 // False, with nothing done, where slot 0 isn't Camera::SetViewportSize
 // (never so in play).
 bool PassUpdate(uint32_t pass, uint32_t frame,
-                const std::function<void(uint32_t key)>& record_viewport);
+                base::FunctionRef<void(uint32_t key)> record_viewport);
 
 // CameraPass::FromViewport (sub_820AA4A8)'s work before its tail:
 // viewport `player`'s ([[kViewports] + 4 x player]) entry `entry` (80

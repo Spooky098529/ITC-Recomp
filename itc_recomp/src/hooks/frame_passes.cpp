@@ -264,28 +264,28 @@ void hooks::FramePassesRecord(lifted::Regs& ctx) {
       lifted::CallFromContext(ctx, function);
       return ctx.r3.u32;
     };
-    const fp::RecordCalls calls{
-        vcall,
-        [&](uint32_t queue, uint32_t chunk, uint32_t bucket, uint32_t return_address) {
-          ctx.fpscr.disableFlushMode();
-          ctx.f1.f64 = double(schema::FramePassesGlobals::zero());
-          ctx.r5.u64 = bucket;
-          ctx.r4.u64 = chunk;
-          vcall(queue, 16, return_address);
-        },
-        [&](uint32_t list) {
-          ctx.r7.u64 = 121;
-          ctx.r6.u64 = 602;
-          ctx.r5.u64 = 150;
-          ctx.r4.u64 = list;
-          ctx.r3.u64 = schema::FramePassesGlobals::scene_target();
-          ctx.lr = 0x82098620;
-          hooks::SceneTargetRecordPassesOrOriginal(ctx);
-        },
-        [&]() {
-          ctx.lr = 0x82098624;
-          hooks::FramePassesRecordPrimitiveReset(ctx);
-        }};
+    // Named, as the calls hold them by reference.
+    auto add = [&](uint32_t queue, uint32_t chunk, uint32_t bucket, uint32_t return_address) {
+      ctx.fpscr.disableFlushMode();
+      ctx.f1.f64 = double(schema::FramePassesGlobals::zero());
+      ctx.r5.u64 = bucket;
+      ctx.r4.u64 = chunk;
+      vcall(queue, 16, return_address);
+    };
+    auto record_passes = [&](uint32_t list) {
+      ctx.r7.u64 = 121;
+      ctx.r6.u64 = 602;
+      ctx.r5.u64 = 150;
+      ctx.r4.u64 = list;
+      ctx.r3.u64 = schema::FramePassesGlobals::scene_target();
+      ctx.lr = 0x82098620;
+      hooks::SceneTargetRecordPassesOrOriginal(ctx);
+    };
+    auto primitive_reset = [&]() {
+      ctx.lr = 0x82098624;
+      hooks::FramePassesRecordPrimitiveReset(ctx);
+    };
+    const fp::RecordCalls calls{vcall, add, record_passes, primitive_reset};
     done = fp::Record(passes, frame, calls);
   });
   ctx.lr = lr;

@@ -520,7 +520,7 @@ void VtableCall(lifted::Regs& ctx, uint32_t slot, uint32_t return_address) {
 // original would, never seen in play).
 bool RecordAndSubmit(lifted::Regs& ctx, uint32_t frame_bytes,
                      const uint32_t (&returns)[5], uint32_t key,
-                     const std::function<std::optional<uint32_t>(uint32_t list)>& record) {
+                     base::FunctionRef<std::optional<uint32_t>(uint32_t list)> record) {
   if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     return false;
@@ -590,7 +590,7 @@ void Submit(lifted::Regs& ctx, const cameras::Submissions& subs, const Route& ro
 // have been called once more than the original would, never seen in play).
 bool RecordPass(lifted::Regs& ctx, const uint32_t (&list_returns)[2],
                 const Route& route,
-                const std::function<std::optional<cameras::Submissions>(uint32_t list)>& record) {
+                base::FunctionRef<std::optional<cameras::Submissions>(uint32_t list)> record) {
   if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     return false;

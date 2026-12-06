@@ -35,6 +35,9 @@ struct Calls;
 namespace memory {
 struct Layout;  // memory/host_copy.h
 }
+namespace owner_fields {
+struct Classes;  // action_mappers/action_mappers.h
+}
 namespace second_set {
 struct ReleaseCalls;
 }
@@ -144,10 +147,12 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 // A guest-shaped record's words read through its host owner (car_draw.cpp):
 // a point record (schema::CarPart) kept in a host owner's bytes (SceneParts'
 // point block, SceneInterior's, SceneTraffic's) or a part model inside one.
-// The owner is looked up once (memory::DescribeHandle); each word is then
-// read from the owner's host bytes, byte-swapped where no scalar member of
-// the owner's layout covers it (those bytes are in guest order), else
-// through the layout (memory::LoadOverlay), as a raw load gives it. A record
+// The owner is looked up once (memory::DescribeHandle) with its layout's
+// byte classes (owner_fields::ClassesFor); each word is then read from the
+// owner's host bytes: a lone word field in the host's order, byte-swapped
+// where no scalar member of the owner's layout covers it (those bytes are
+// in guest order), else through the layout (memory::LoadOverlay), as a raw
+// load gives it. A record
 // in guest memory, in a blob or not inside one host object or array element
 // is read by address (guest::LoadU32), as before.
 class OwnedWords {
@@ -160,6 +165,7 @@ class OwnedWords {
   uint32_t record_ = 0;
   const uint8_t* element_ = nullptr;  // the owner's (or its array element's) bytes
   const memory::Layout* layout_ = nullptr;  // its layout
+  const owner_fields::Classes* classes_ = nullptr;  // its bytes' classes
   uint32_t inside_ = 0;               // the record's offset in the element
   uint32_t size_ = 0;                 // the element's size
 };
