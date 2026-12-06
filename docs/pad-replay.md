@@ -145,6 +145,17 @@ with the load times before. With that and `--game_rand_by_tick`
 from E5 step 4's pilot build, `ae77718d`, with both; batch 1 matched it in
 both races, twice).
 
+By 2026-12-04 the recording no longer plays the game it was made from:
+race 1 is entered with 1,482 reads skipped, lasts 234 ticks instead of
+1,183, and a third short segment follows (some change since 2026-11-22
+moved the menus' path). Playbacks of one build still match each other
+(digests the same but the last segment's pad field, after the recording
+ends), so it still works as a check against a baseline made from the build
+before a change (`docs/more-native.md`); `race_test.digest` doesn't match
+any build since. Attract races repeat exactly too (two runs of one build,
+`attract_race.sh 30 --state_digest=true --log_level=info`: the same 860
+ticks), a second check covering the attract-only code.
+
 ## Recordings
 
 - `race_test.jsonl` (2026-10-22, 121 s): the title, the menus, a race.

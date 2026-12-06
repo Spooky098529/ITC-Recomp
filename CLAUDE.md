@@ -883,6 +883,11 @@ workaround for frame rates above 30).
 `docs/cockpit-dial-interpolation.md` is the cockpit dials: native dial
 updates, the needles' angles from the tick and their position on the
 blended car (`--native_cockpit_dials`), and the TODO for smooth needles.
+`docs/more-native.md` is the logic thread's register boundary (on
+`more-native`, 2026-12-06): the survey of calls between native and lifted
+code, `lifted::TryDirect`, what a swarm made direct (main thread -4.4%
+cycles a tick), and the two checks (the tick replay and an attract race's
+state digest, both against a baseline from the build before a change).
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 
