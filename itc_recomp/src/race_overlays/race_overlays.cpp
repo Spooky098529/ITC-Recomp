@@ -2045,33 +2045,6 @@ bool SameBytes(const uint8_t* a, const uint8_t* b, uint32_t size) {
   return std::memcmp(a + i, b + i, size - i) == 0;
 }
 
-// Whether the `size` bytes (16 or more) at `a` and `b` are the same: 16 at
-// a time, the last 16 overlapping the one before, every compare joined
-// before one test (no tail left to memcmp).
-bool SameRun(const uint8_t* a, const uint8_t* b, uint32_t size) {
-  auto eq = [&](uint32_t i) {
-    return simde_mm_cmpeq_epi8(simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(a + i)),
-                               simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(b + i)));
-  };
-  simde__m128i all = eq(size - 16);
-  for (uint32_t i = 0; i + 16 < size; i += 16) {
-    all = simde_mm_and_si128(all, eq(i));
-  }
-  return simde_mm_movemask_epi8(all) == 0xFFFF;
-}
-
-// The `size` bytes (16 or more) from `from` to `to` (not overlapping): 16 at
-// a time, the last 16 overlapping the one before (writing some bytes twice
-// with the same values), never past `size`.
-void CopyRun(uint8_t* to, const uint8_t* from, uint32_t size) {
-  for (uint32_t i = 0; i + 16 < size; i += 16) {
-    simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(to + i),
-                          simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(from + i)));
-  }
-  simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(to + size - 16),
-                        simde_mm_loadu_si128(reinterpret_cast<const simde__m128i*>(from + size - 16)));
-}
-
 // How many of the `count` elements `stride` bytes apart from `base` hold
 // `pattern`'s bytes before the first that doesn't (SameBytes on each in
 // turn). A trail's 128-byte points, compared every tick: the pattern held
@@ -2181,23 +2154,6 @@ uint32_t CountSameElements(const uint8_t* base, const uint8_t* pattern, uint32_t
             const size_t n = std::min(filled, rest_total - filled);
             std::memcpy(rest + filled, rest, n);
             filled += n;
-          }
-          return;
-        }
-        if (fits && run_count == 1 && runs[0].at == 0 && runs[0].size >= 16 &&
-            runs[0].size < stride) {
-          // One run at each element's start, short of the stride (the
-          // sparks: bytes 0 to 139 of 144, 140 to 143 never written). As
-          // above, an element already holding the run's bytes is left as it
-          // is (writing them again changes nothing); one that differs gets
-          // the run copied 16 bytes at a time, the last 16 overlapping, all
-          // inside the run, rather than a libc memcpy of a runtime size.
-          const uint32_t size = runs[0].size;
-          for (uint32_t i = 0; i < count; i++) {
-            uint8_t* element = base + size_t(stride) * i;
-            if (!SameRun(element, pattern, size)) {
-              CopyRun(element, pattern, size);
-            }
           }
           return;
         }

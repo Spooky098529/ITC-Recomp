@@ -117,16 +117,13 @@ class ObjectWords {
  public:
   // `size`: the bytes of the object read through U32. A plain block (the
   // commonest) is found inline; a host owner out of line (Resolve).
-  ObjectWords(uint32_t address, uint32_t size) : address_(address) {
+  [[gnu::always_inline]] ObjectWords(uint32_t address, uint32_t size) : address_(address) {
     if (memory::IsHandle(address)) {
-      // A blob inline; a typed host object's handle without PlainRange's
+      // A blob, or a typed host object's handle, without PlainRange's
       // out-of-line search, which gives none for one (stacks are heap
-      // pages, never handles), as owner_fields::Fields does.
-      if (uint8_t* p = memory::BlobBytes(address, size)) {
-        plain_ = p;
-        return;
-      }
-      Resolve(size);
+      // pages, never handles), as owner_fields::Fields does. Out of line,
+      // so this constructor stays inline in its callers.
+      OpenHandle(size);
       return;
     }
     if (uint8_t* p = guest::PlainRange(address, size)) [[likely]] {
@@ -162,7 +159,15 @@ class ObjectWords {
   bool Pure() const { return plain_ != nullptr || owner_ != nullptr; }
 
  private:
-  [[gnu::noinline]] void Resolve(uint32_t size) {
+  [[gnu::noinline]] void OpenHandle(uint32_t size) {
+    if (uint8_t* p = memory::BlobBytes(address_, size)) {
+      plain_ = p;
+      return;
+    }
+    Resolve(size);
+  }
+
+  void Resolve(uint32_t size) {
     memory::HandleInfo info;
     if (!memory::IsHandle(address_) || !memory::DescribeHandle(address_, &info) || !info.layout ||
         uint64_t(info.offset) + size > info.size) {
