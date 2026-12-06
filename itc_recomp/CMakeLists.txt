@@ -86,6 +86,7 @@ set(ITC_SOURCES
     src/memory/mapping.cpp
     src/memory/handles.cpp
     src/memory/host_copy.cpp
+    src/memory/owner_fields.cpp
     src/hooks/c_runtime_heap.cpp
     src/memory/c_runtime_heap.cpp
     src/memory/memory_imports.cpp
