@@ -22,6 +22,7 @@
 #include "debug/idle_timer_scan.h"
 #include "debug/image_dump.h"
 #include "debug/menu_selection_scan.h"
+#include "debug/profile_samples.h"
 #include "debug/render_phases.h"
 #include "debug/replay_stats.h"
 #include "debug/state_capture.h"
@@ -217,6 +218,9 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_betwe
 // Render thread: one frame per request from the main thread, and with
 // --tick_replay=on in a race, in-between frames of its own until the next.
 void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
+  // The game starts all its threads through 8258DE50 ("game thread
+  // 8258DE50"): this one named apart, for --profile_samples and perf.
+  debug::NameCurrentThread("render thread");
   debug::phases::RegisterThread(debug::phases::Thread::kRender);
   using Clock = FrameTimes::Clock;
   InBetween in_between;

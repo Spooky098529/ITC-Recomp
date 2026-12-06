@@ -27,6 +27,7 @@ ITC_FLAG_INT32(profile_samples_rate, 1000, "ITC",
 #include <tlhelp32.h>
 #pragma comment(lib, "winmm")  // timeBeginPeriod
 #else
+#include <pthread.h>
 #include <unistd.h>
 #endif
 
@@ -76,6 +77,27 @@ void NameCurrentThread(std::string_view name) {
   std::memcpy(t.name, name.data(), n);
   t.name[n] = 0;
   t.id.store(CurrentThreadId(), std::memory_order_release);
+#ifndef _WIN32
+  // The system's name too, for perf and ps (15 characters at most): "game
+  // thread 8258DE50" as "game 8258DE50", so the scripts in
+  // itc_recomp/tools/ can tell the game's threads apart. Not the process's
+  // first thread: its name is the process's (pgrep -x itc).
+  if (gettid() == getpid()) {
+    return;
+  }
+  constexpr std::string_view kGame = "game thread ";
+  char os_name[16] = {};
+  std::string_view shown = name;
+  size_t at = 0;
+  if (shown.starts_with(kGame)) {
+    std::memcpy(os_name, "game ", 5);
+    at = 5;
+    shown.remove_prefix(kGame.size());
+  }
+  const size_t m = std::min(shown.size(), sizeof(os_name) - 1 - at);
+  std::memcpy(os_name + at, shown.data(), m);
+  pthread_setname_np(pthread_self(), os_name);
+#endif
 }
 
 }  // namespace debug

@@ -19,8 +19,8 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share timeout 32 "$B/$EXE" --native_audio=tr
   --skip_intro --attract_after_s=1 --fullscreen=false --log_render_phases=true >/dev/null 2>&1 &
 sleep 14
 P=$(pgrep -n -x "$EXE")
-T=$(ps -L -o tid=,pcpu=,comm= -p "$P" | grep -v "Main XThread" | sort -k2 -nr | head -1 |
-  awk '{print $1}')
+# The render thread, by the name we give it (debug::NameCurrentThread).
+T=$(ps -L -o tid=,comm= -p "$P" | grep "render thread" | awk '{print $1}')
 perf stat -x, -e cycles:u,instructions:u,l2_cache_req_stat.ic_dc_miss_in_l2:u,ls_any_fills_from_sys.all:u \
   -t "$T" -o "$O.stat" -- sleep 10 2>/dev/null
 wait
