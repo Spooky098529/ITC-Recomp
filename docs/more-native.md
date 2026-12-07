@@ -112,7 +112,23 @@ sparks reset skipping elements already reset (its compare cost what the
 memset did). `ObjectWords`' constructor must stay inline (its handle path is
 out of line).
 
-Left (group 2 of the survey): X3DAudio's call tree with one context of
+Then (2026-12-07), the shared path itself. A fresh profile put the
+out-of-line translation at 4.7% of the main thread, spread over many
+callers, the largest single cost `RawHandleLoad`'s path
+(`RawObject`, `LoadOverlay`). Counted in an attract race (temporary
+counters): of `LoadOverlay`'s loads about half are exact fields and half
+bytes no field covers; ~7% take the overlay's copy and swaps, every one of
+them part of a field or across fields no other field overlaps (none of
+overlapping fields). Those now read and write the mirrored bytes in place
+(`GuestBytes` in `memory/host_copy.cpp`: what the copy, `Swap` and the read
+give). `ObjectWords`' window table had 64 slots and a plain xor: windows
+evicted each other into `MakeModes`' lock and search (~0.1%); now 1,024
+slots and a mixed key. Together -0.3% instructions a tick (23.66 -> 23.60
+million, two pairs), the attract digest the same. The scenery's
+`ObjectWordsAt` cache was counted too: 94% direct hits, 2% hits needing the
+overlay, 4.5% misses, so it was left as it is.
+
+Left (group 2 of the survey; each now ~0.1-0.2% of the main thread): X3DAudio's call tree with one context of
 `Fields` (~2% of the translation calls, a wide edit of a strict-FP file); a
 schema option for embedded objects' own `direct()`; a cheaper core path in
 `OwnerLoad`/`RawHandleLoad`; the AI drivers' avoidance and the track wall
