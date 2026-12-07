@@ -336,6 +336,42 @@ inline void StoreGuestOrder(uint8_t* p, uint32_t width, uint64_t value) {
 
 }  // namespace
 
+// Where the guest's byte at `p` is in a host object: a byte in no field is
+// itself (the guest's order); a byte of a field no other field overlaps (8
+// bytes or narrower) is its field's mirror (the field in the host's order:
+// Swap's reversal, as SwapFieldsOne makes the guest's bytes); false for a
+// byte of overlapping fields (the overlay's own way).
+inline bool GuestByteAt(const ExactTable& t, uint32_t p, uint32_t* at) {
+  uint8_t c = t.At(p);
+  if (c == 0) {
+    *at = p;
+    return true;
+  }
+  uint32_t start = p;
+  while (c == kInside) {
+    c = t.At(--start);
+  }
+  if (c == kMixed) {
+    return false;
+  }
+  *at = start + (c - 1) - (p - start);
+  return true;
+}
+
+// The guest's bytes of [offset, offset + width) as positions in the host
+// object, when every byte is in no field or in a field alone: the overlay's
+// window copied, swapped and read (or written and swapped back) without the
+// copy (2026-12-07: all of an attract race's overlay accesses, ~7% of the
+// loads through here, are of this kind: part of a field, or across fields).
+inline bool GuestBytes(const ExactTable& t, uint32_t offset, uint32_t width, uint32_t* at) {
+  for (uint32_t i = 0; i < width; i++) {
+    if (!GuestByteAt(t, offset + i, &at[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offset, uint32_t width) {
   if (width <= 8) {
     const ExactTable& t = TableFor(layout);
@@ -344,6 +380,14 @@ uint64_t LoadOverlay(const uint8_t* object, const Layout& layout, uint32_t offse
     }
     if (t.Plain(offset, width)) {  // the guest's order: big-endian
       return LoadGuestOrder(object + offset, width);
+    }
+    uint32_t at[8];
+    if (GuestBytes(t, offset, width, at)) {
+      uint64_t v = 0;
+      for (uint32_t i = 0; i < width; i++) {
+        v = v << 8 | object[at[i]];
+      }
+      return v;
     }
   }
   uint32_t lo, hi;
@@ -371,6 +415,13 @@ void StoreOverlay(uint8_t* object, const Layout& layout, uint32_t offset, uint32
     }
     if (t.Plain(offset, width)) {
       StoreGuestOrder(object + offset, width, value);
+      return;
+    }
+    uint32_t at[8];
+    if (GuestBytes(t, offset, width, at)) {
+      for (uint32_t i = 0; i < width; i++) {
+        object[at[i]] = uint8_t(value >> (8 * (width - 1 - i)));
+      }
       return;
     }
   }

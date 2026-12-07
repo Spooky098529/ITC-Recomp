@@ -99,10 +99,16 @@ inline const uint8_t* ModesFor(const memory::Layout* layout, uint32_t inside, ui
   if (size > kMaxWords * 4 || size % 4 != 0) {
     return nullptr;
   }
-  constexpr uint32_t kSlots = 64;
+  // 1,024 slots, the key mixed: with 64 and a plain xor, the windows read in
+  // a tick (the state machines', the delegates', the providers') shared
+  // slots and kept evicting each other into MakeModes' lock and search
+  // (2026-12-07, ~0.1% of the main thread).
+  constexpr uint32_t kSlots = 1024;
   static std::atomic<const Modes*> slots[kSlots];
-  std::atomic<const Modes*>& slot =
-      slots[((reinterpret_cast<uintptr_t>(layout) >> 4) ^ inside ^ (size << 3)) & (kSlots - 1)];
+  const uint64_t key = (uint64_t(reinterpret_cast<uintptr_t>(layout)) ^
+                        (uint64_t(inside) << 32) ^ (uint64_t(size) << 52)) *
+                       0x9E3779B97F4A7C15ull;
+  std::atomic<const Modes*>& slot = slots[key >> 54];
   const Modes* m = slot.load(std::memory_order_acquire);
   if (!m || m->layout != layout || m->inside != inside || m->size != size) [[unlikely]] {
     m = MakeModes(layout, inside, size);
