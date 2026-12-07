@@ -1,4 +1,4 @@
-# Hot paths in host byte order (a plan, not started)
+# Hot paths in host byte order (a plan; step 1 done)
 
 Written 2026-12-04 on `d3d11-speedup`, after the Athlon II's runs
 (`docs/windows.md`, round thirteen). For the user's review.
@@ -94,3 +94,146 @@ before; an Athlon zip at the end.
   function).
 - Whether the command list's payload is hot enough to be worth its ~50
   recorders.
+
+## Step 1: the list (2026-12-07, done)
+
+A read-only survey of seven units (one per hot path) and a merge that
+spot-checked the largest claims; the profiles were of this PC, an uncapped
+attract race. For the user's call (step 2).
+
+### 1. Summary
+
+Profiles: this PC, uncapped attract race, 25 s (`hot_main`, `hot_render`, `br.tsv`). Nothing was run or changed for this merge.
+
+- **Main thread.** Swaps plus address translation on the hot paths come to about **12–15% of the thread**. Each unit's estimate, with the overlap between units removed:
+
+  | Area | Share of main thread |
+  |---|---|
+  | Draw step: scenery and models | ~3.4% |
+  | Draw step: car draw, sprites, overlays | ~1.4% |
+  | Physics and track | ~4.5% |
+  | Race, AI and cameras, plus vector_library and matrix_math | ~5.0% |
+  | Audio, input and framework | ~1.5% |
+  | Overlap removed (library share counted twice) | −0.4% |
+
+  The blob unit cuts across the others, so it is not added on top.
+  - About 4.7% of the thread is out-of-line translation (memory::, guest::, owner_fields::, schema::). The rest is inline range checks and bswaps.
+  - Of the total, about 1.6% is blocked by interpolation (its noted matrices, CameraPass, CarDrawBlock) and about 0.6% is command-list stores (step 5's).
+- **Render thread.** About **0.5%** (0.3–0.8%), all of it once per tick in the tick's frame. DrawKept and the kept frame already work on host-order data. The thread's time goes to the Vulkan driver (53%), the kept frame's memcmp and memcpy (~25%) and interpolation (~6%).
+- **How sure.** Per-type figures are ±30% (about 12 samples per 0.1%), and unit totals ±25%. Two units estimated their inline share by reading the code, not by annotation. Skid moves samples between neighboring functions. All of it was measured on this PC; on the Athlon, which is latency-bound, the translation lookups (table chases) probably weigh more, but that isn't measured. The gains below are the cost each change addresses, so they are upper bounds.
+
+### Spot-checks
+
+I checked the three biggest claimed gains and the three biggest "movable-now" types against the code and the profile.
+
+- **vector_library (claimed 2.2%).** The cost is real. Vec4ScaleTo does two ObjectBytes/HostObjectBytes lookups and 8 conditional swaps against 4 multiplies (`vehicle_accessors/vectors.cpp:424`).
+  - Correction: it isn't a gain of its own. `GuestWords` already reads host-order ranges through a flag. Turning an operand's bytes fields host-order only flips that flag, and the HostElement lookup stays.
+  - The cost only goes once callers pass host values to new overloads. About 2.6 of the library's 7.85% self time comes from car_physics. I count it under wave A2, at about 0.5% realized.
+- **Vehicle (1.3%).** Confirmed: guest storage (embedded in the heap block, read inline with guest::LoadFloat).
+  - Also confirmed: `debug/state_digest.cpp:92-93` memcpys the vehicle's +3312 and +2440 as guest bytes. A host-order Vehicle needs those swapped back for the digest, or a new baseline.
+- **Model/PartModel (1.2%) and TextureProvider/XPR (1.1%).** Confirmed as translation. `XprGetTexture` (0.70% self) is an ObjectWords window plus 3 loads (`models/xpr.cpp:74`).
+  - Correction: the blob unit's "model files 1.2%" counts the same functions again (scenery_lists and models swap samples, with command-list stores among them). Merged, it is about 2.3% translation for part models, providers and XPRs, about 0.25% header-block swaps, and about 0.4% command-list stores.
+- **WallQuery frames (0.4%, movable).** Confirmed. DotTo and the wall tests read and write the query's stack frame (`track_wall_query.cpp:143`, `:413`).
+  - The lifted WallHits only runs as a fallback (`hooks/collision_world.cpp:169-177`), so the frame stays on that path only.
+  - Caveat: the track mesh, box and frame rows together claim 1.5%, but the blob unit counted only 0.47% of swap samples in track_collision. The real total is probably about 1.0%.
+- **Car draw records (0.35%, movable).** Corrected. The records' named word fields are already host-order lone fields of host owners (SceneWheels' `kind`, `front_wheel` and so on; `OwnedWords::Load`'s class-4 path, `car_draw.cpp:93`).
+  - The cost is DescribeHandle per record plus a class check per word. That makes it a translation-only change: carry typed owners (`direct()`), with no storage move.
+  - Revised to about 0.3%.
+- **RigidBody (0.35%, movable).** Corrected. Declaring its bytes fields as host-order f32 only flips GuestWords' flag, because the vector library still finds the body through HostObjectBytes.
+  - On its own it is worth about 0.1–0.15%; more with the library overloads and typed callers (wave A2).
+
+### 2. Types, deduplicated, ranked by gain per line
+
+Gains are % of the main thread (M) unless marked R (render thread). "Lifted" counts lifted users or the lifted originals the hand ports fall back to. Seen-in-play marks come from `coverage/seen_in_play.txt`, which predates the lift; the draw unit used the attract logs instead.
+
+| Type | Storage | Threads and paths | Est. gain % | Lifted blockers (count, seen) | Other blockers | Class | Lines |
+|---|---|---|---|---|---|---|---|
+| OverlayView (resolve once per update) | host | M, race_overlays updates | 0.22 | 0 (Bind 8215E2E0 builds the views only) | none | movable (translation only) | 150 |
+| Model/PartModel + TextureProvider/XPR (owner resolved once, host structs) | bytes in host owners, guest order | M, car and scenery draws | 2.3 | 1+1 lifted users (not seen); 25 lifted originals as fallbacks | guest calls get the model's and provider's addresses; owners in 8 areas; TextureHeaders read by address by the renderer | blocked-other | 1,600 (likely low) |
+| AnimationSet (course texture animations) | blob, one entry of ObjectPoolsBlock | M, FindAnimationByTexture | 0.14 | 0 | the swap must cover exactly this entry's extent | movable | 150 |
+| TrackMeshFile and its records | blob | M, ground and walls | 0.75 | 4 (0 seen): 820F6C88, 820F7D70, 820F7E30, 820F7EE8 | loader lifted, but OnLoaded (sub_820F69B0) is a hand port; inner handles kept | blocked-by-lifted (small) | 850 |
+| StateMachine table | bytes in 28 owners | M, game_modes dispatch | 0.15 (0.1–0.9: the two profiles differ 8x) | 0 | check that no owner reads the table bytes | movable | 200 |
+| Delegates (RunLoop, App, FrameDriver) | guest/dual | M, tick handlers | 0.15 | 0 | goes best with HandlerMap | movable | 200 |
+| X3DAudio structs | dual embeds of CarSound | M, car sounds | 0.27 | 2 (0 seen): 82481708, 82480780 | default curves are .rdata (host copy); DSP matrix goes to XAudio | blocked-by-lifted (small) | 400 |
+| WallQuery / ground query frames | stack | M, track_collision | 0.4 (track_collision total likely ~1.0) | 0 (WallHits original as fallback) | hits go into CollisionHit (dual) | movable | 600 |
+| Billboard light file (LightGroup, BillboardLight) | blob, file data in place | M, BuildBillboardVertices | 0.08 | 0 | other entries of the blob stay guest; the vertex ring output stays | movable | 120 |
+| Render queue (queue, pass lists, sort array) | guest | M Add/PassListAdd (~0.2 of 0.7 self, unverified); R 0.08 | 0.2 M + 0.08 R | 3 (0 seen): 82590C48, 82590DE0, 820EF790 | embedded in the scene and font; guest frames | blocked-by-lifted (small) | 450 |
+| Input + action mappers | host, guest-order bytes members | M, input update | 0.3 | 1 (0 seen): 8209F138 | none | blocked-by-lifted (small) | 500 |
+| CarScenePoint / Vector16 | dual/guest | M, car_scene_draw | 0.15 | 0 | output matrices noted by interpolation stay | movable | 250 |
+| Physics frames + vector_library/matrix_math host overloads | stack | M, vehicle step, rigid body, collision world | 0.85 (0.35 frames + ~0.5 library) | 0 in play (2 fallbacks never seen) | library address entry points kept for 33 lifted callers | movable | 1,650 |
+| Car draw records (typed owners) | host owners; named words already host order | M, car_draw | 0.3 | 0 | matrices beside them stay guest (interpolation) | movable (translation only) | 600 |
+| App states and lists | host/dual | M, app update | 0.25 | 8 (1 seen: 82118850) | states are other areas' objects behind guest vtables | blocked-by-lifted | 550 |
+| BoxShape | dual | M, wall and box queries | 0.35 | 7 (0 seen): 820B9C30, 820BA1D0, 820BC560, 820BDA48, 820BDE40, 820BE4F0, 820BE8A8 | Place's 608-byte stack copy; replay snapshots | blocked-by-lifted (small) | 800 |
+| CarSound family | host; bytes members guest order | M, car sounds | 0.25 | 1 (0 seen): 8210CDE8 | XAudio reads the send lists by address | blocked-by-lifted (small) | 600 |
+| SceneryListItem + pointer arrays | physical memory, guest order | M, SortFast, ListAddNoting | 0.12 | 0 | list headers stay in Scenery | movable | 300 |
+| Camera path files | blob | M, camera_modes paths | 0.12 | 0 (821540B0 is a false join in the measure) | attract race overweights TV cameras | movable | 300 |
+| HandlerMap / RequestVector / RunLoop | dual/guest | M, tick loop | 0.17 | 10 (2 seen: 820925F8 FrameStart::OnTick, 82090A08 Framework::Init) | none | blocked-by-lifted | 450 |
+| Image constants used by physics (constexpr) | image | M, tire forces and the step | 0.15 | 0 (lifted code keeps the image) | check each word is .rdata (kZeroVector may be .data) | movable | 400 |
+| Vehicle (one host struct for 7 cars) | guest heap | M, physics + ~45 reader files | 1.3 | ~12 (0 seen) + 4 originals (820BFD30, 820ADE68, 82101FD0, 82211AB0) | breadth (150 hand ports); state digest; addresses passed to the libraries | blocked-other | 4,000 |
+| RigidBody (host f32 fields) | dual | M, physics | 0.15 alone (more with A2) | 0 | RigidBody::Mass is shared with the render queue's sort | movable | 500 |
+| Hand ports' frames (cameras, race_update) | stack | M | 0.2 (part noted by interpolation) | 0 | needs the library overloads | movable | 800 |
+| TrackRouteFile | blob | M, route, AI, zones, cameras | 0.35 | 4 (0 seen): 820FB2B0, 8213AB40, 8213BDF0, 8213BE80 | readers in ~12 areas, all changed at once | blocked-by-lifted (wide) | 1,500 |
+| RaceMode camera block (director, cameras, viewports) | bytes in host RaceMode | M, camera_modes | 0.35 | 9 (5 seen: 82166B40, 822282E8, 8215E2E0, 82151D20, 82107518) | Viewport read by 9 areas | blocked-by-lifted | 1,500 |
+| AI driver table | guest heap | M, ai_drivers | 0.4 | 1 seen (8213C248 AiPath::NoteFixedSections) + 13 lifted copies | reads Vehicle and the route | blocked-by-lifted | 1,800 |
+| Overlay effects without lifted readers (Smoke, Particles B and C) | guest heap | M, race_overlays | 0.12 | 0 (host_alloc in 82123450) | records write guest sprite lists | movable | 900 |
+| Overlay effects with lifted readers (Trail, Sparks, LightSprite, ModelSprite, Marker) | guest heap | M | 0.08 | 5 seen (82129A08, 8212DFB8, 8211EC18, 8211E8C0, 82121CC0) + ~7 not seen | big costs are resets that don't swap | blocked-by-lifted | 1,100 |
+| XAudio objects | guest (bump allocator) | M + audio thread | 0.25 | 16 (0 seen) | audio thread shares them; guest frames and calls | blocked-other | 3,000 |
+| Shader objects | guest | R, ApplyLiterals, Draw | 0.05 R | 0 | microcode stays; caching literals per object is cheaper | movable | 300 |
+
+**Not proposed: interpolation reads these by address.** matrix_math's noted operands (~1.1), CameraPass (0.25), the car draw's matrix blocks (0.15), CarDrawBlock (0.1), AppCamera (0.08).
+
+**Not worth it.** The scenery lump (0.15), Collision* small types (0.25 together), RaceManager/RaceData (0.05), the audio lump (0.15), device resources (0.06 R), image tables (0.02 R), sprite lists (0.08: ResetSprites is store bandwidth), other blobs (0.05).
+
+### 3. Proposed waves
+
+**Wave A1: movable now, cheap.** About **1.8% of the main thread, about 2,900 lines.**
+- OverlayView, AnimationSet, StateMachine table, Delegates, WallQuery frames, billboard light file, CarScenePoint/Vector16, car draw records, camera path files, scenery list items.
+- No lifted rewrites.
+- Two of them (OverlayView, car draw records) change no storage: they pass typed owners instead of addresses.
+
+**Wave A2: physics typed pass.** About **1.3% of the main thread, about 3,350 lines.**
+- First the host-order overloads of vector_library and matrix_math (about 450 lines). The address entry points stay for lifted code and interpolation's noted operands.
+- Then the physics frames as host locals, RigidBody's fields as host f32, the image constants as constexpr, and the camera and race_update frames that nothing notes.
+
+**Wave B: small lifted rewrites.** About **3.3% of the main thread plus 0.08% of the render thread, about 7,900 lines, 58 lifted functions** (all but 4 unseen).
+- Track mesh: 820F6C88, 820F7D70, 820F7E30, 820F7EE8.
+- BoxShape: 820B9C30, 820BA1D0, 820BC560, 820BDA48, 820BDE40, 820BE4F0, 820BE8A8.
+- Track route: 820FB2B0, 8213AB40, 8213BDF0, 8213BE80.
+- Input: 8209F138.
+- X3DAudio and CarSound: 82481708, 82480780, 8210CDE8.
+- HandlerMap: 82093638, 82093850, 82099BA8, 82099CF8, 8209A008, 8209A6E0, 82090350, 820905E0, **820925F8 (seen, every tick)**, **82090A08 (seen, at boot)**.
+- App states: 820AD190, 820AD5B0, 820AD8D0, 820ADA70, 820ADB28, 820ADB80, 82118790, **82118850 (seen)**.
+- Render queue: 82590C48, 82590DE0, 820EF790.
+- AI drivers: **8213C248 (seen)**, plus 13 lifted copies: 821398C0, 8213A1B8, 82138FA8, 821392D8, 82139A08, 8213A200, 8213AB40, 8213BDF0, 8213BE80, 8213D898, 8213F7E0, 8213F868, 821462A0.
+- The route's readers in about 12 areas make it the widest item. It could move to wave C.
+
+**Wave C: big or blocked.** About **4.3% of the main thread, about 11,200 lines,** plus the command list.
+- **Part models with providers and XPRs:** 2.3%, 25 lifted originals, guest calls that get the model's address, 8 owner areas.
+- **Vehicle:** 1.3%, about 4,000 lines.
+- **Model header blocks and the scenery and light files in ObjectPoolsBlock:** they share a blob with objects. Net about zero before step 5.
+- **The rest:** the RaceMode camera block (5 seen lifted users), overlay effects with lifted readers, and XAudio.
+- **Excluded:** interpolation's readers (about 1.6%).
+
+### 4. The command list (step 5): not worth it
+
+- **Render side:** the read side is at most 0.2–0.4% of the render thread (SetSamplerStates, SetConstants' SwapWords, Partition).
+- **Main side:** the slot stores are about 0.6% (about 0.4% in scenery_lists, about 0.25% in sprites and car_draw).
+- **What it takes:** about 75 recorders (57 hand ports and 2 lifted on CommandList +48, plus AllocateBytes' and AllocateVertices' users) and 24 lifted single-command handlers.
+- **Interpolation:** its constant replay reads and writes command 7's matrices by address (LoadMatrix/StoreMatrix at the payload, +64 and +128), which is interpolation's own blocker.
+- **What stays big-endian anyway:** inline vertices are GPU data.
+
+Recommendation: drop step 5. The only thing it would unlock is a host-order model header block, which is worth about 0.25%.
+
+Two small wins need no storage change:
+- Read the render queue sort's key directly instead of through RigidBody::mass_bits (0.03% R).
+- Cache ApplyLiterals' records per shader object.
+
+### 5. Open questions for the user
+
+1. **Scope:** A1 only (about 1.8%), A1 plus A2 (about 3.1%), or through wave B (about 6.4%, plus 58 lifted rewrites)?
+2. **Lifted originals the hand ports fall back to** (25 for models and providers, 4 for Vehicle, WallHits and others): delete them, rewrite them as typed C++, or show by logging that they never run, and then let the layout change?
+3. **Vehicle and the tick-replay digest:** keep the digest's input the same (swap the 68 bytes back when hashing), or accept a new baseline?
+4. **Interpolation-blocked types** (about 1.6% of the main thread: the noted matrices, CameraPass, CarDrawBlock): confirm they stay as they are.
+5. **XAudio** (a rewrite of about 3,000 lines for 0.25%, shared with the audio thread): leave it?
+6. **Athlon:** measure wave A1 on the Athlon (or under Wine with `--log_render_phases`) before committing to A2 and B? All of these figures are from this PC, where the latency-bound lookups weigh less.
+
