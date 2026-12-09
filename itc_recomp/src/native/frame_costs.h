@@ -1,5 +1,5 @@
 // Diagnostics: what a frame spent on work that comes and goes (texture
-// loads, shader translations, pipeline creations), timed only when that
+// loads, shader objects and pipelines made), timed only when that
 // work happens, so a slow frame can say what made it slow. Render thread
 // only; the renderer logs and resets it each present.
 
@@ -18,8 +18,10 @@ struct FrameCosts {
   uint64_t texture_bytes = 0;
   int64_t hash_ns = 0;  // hashing textures' memory (first loads and rechecks)
   int64_t mark_ns = 0;  // marking textures memcpy wrote
-  int64_t shader_ns = 0;
+  int64_t shader_ns = 0;  // shader objects made (the backend's CreateShader)
   uint32_t shaders = 0;
+  int64_t compile_ns = 0;  // Direct3D 11: HLSL compiled (in neither cache), part of shader_ns
+  uint32_t compiles = 0;
   int64_t pipeline_ns = 0;
   uint32_t pipelines = 0;
 };

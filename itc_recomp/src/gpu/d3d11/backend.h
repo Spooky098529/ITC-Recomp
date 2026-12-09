@@ -126,6 +126,21 @@ class Backend final : public gpu::Backend {
     // Without D3D11.1 and the flip model even where they're there, as on
     // Windows 7 (to test those paths).
     bool as_windows_7 = false;
+    // Without offsets: each draw's constant blocks in a buffer sized to what
+    // the draw wrote (256 bytes to 64 KB, by powers of two) instead of one
+    // buffer per slot as big as the largest block ever bound, so each
+    // discard renames less of the driver's memory.
+    bool sized_constant_blocks = true;
+    // Frame waits poll the GPU without flushing after the first poll, and
+    // sleep instead of yielding after a millisecond.
+    bool wait_without_flush = true;
+    // Presents with a sync interval of 1: each frame shown for at least one
+    // refresh, none replaced by the next before the screen took it (and at
+    // most one frame queued ahead).
+    bool vsync = false;
+    // Once a second: which refreshes our presents landed in (from the
+    // compositor's timing), frames never shown and refreshes with no new frame.
+    bool log_present_timing = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -279,8 +294,11 @@ class Backend final : public gpu::Backend {
   bool CreateDeviceAndSwapchain(HWND window);
   bool CreateOwnResources();
   bool UpdateBackBuffer();
+  // `compiled`, when given, is set if the HLSL was compiled (in neither the
+  // memory nor the disk cache).
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,
-                               const std::vector<std::pair<std::string, std::string>>& defines);
+                               const std::vector<std::pair<std::string, std::string>>& defines,
+                               bool* compiled = nullptr);
   bool MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size);
   void BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, OwnPass& pass,
                     const void* constants);
@@ -294,6 +312,10 @@ class Backend final : public gpu::Backend {
   bool FlushDraw();
   void FinishReadbacks(Frame& frame);
   void WaitFrame(Frame& frame);
+  // Until the event query is done (Options::wait_without_flush).
+  void WaitQuery(ID3D11Query* query);
+  // Options::log_present_timing: after each present.
+  void NotePresent(int64_t present_start_qpc);
 
   Options options_;
   SDL_Window* window_ = nullptr;
@@ -311,6 +333,16 @@ class Backend final : public gpu::Backend {
   std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
   bool tearing_ = false;
+  // Options::log_present_timing (the submit thread's or the render thread's).
+  struct PresentTiming {
+    int64_t last_log_qpc = 0;
+    uint64_t last_refresh = 0;  // the refresh the last present was shown at
+    int presents = 0, collisions = 0, refreshes_skipped = 0;
+    double phase_min = 1e9, phase_max = -1e9, phase_sum = 0;
+    double present_ms_max = 0;
+    uint64_t frames_displayed = 0, frames_dropped = 0, frames_missed = 0;
+    bool dwm_error_logged = false;
+  } present_timing_;
   std::filesystem::path cache_directory_;
   using CompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*,
                                      ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**,
@@ -423,12 +455,17 @@ class Backend final : public gpu::Backend {
   // (discarded) every draw, made bigger when a block outgrows it.
   ComPtr<ID3D11Buffer> block_buffers_[4];
   uint32_t block_sizes_[4] = {};
+  // Options::sized_constant_blocks: each slot's buffers by size, 256 << n
+  // bytes.
+  static constexpr int kBlockSizeClasses = 9;  // 256 bytes to 64 KB
+  ComPtr<ID3D11Buffer> sized_block_buffers_[4][kBlockSizeClasses];
   // What each holds: its last upload's buffer and offset (the renderer's
   // ring only appends within a frame, and a reused block keeps its offset:
   // the same pair is the same bytes). Cleared at each frame's start.
   struct BlockSource {
     const BufferObject* buffer = nullptr;
     uint32_t offset = 0, size = 0;
+    int size_class = -1;  // Options::sized_constant_blocks: the buffer it's in
   };
   BlockSource block_sources_[4];
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],

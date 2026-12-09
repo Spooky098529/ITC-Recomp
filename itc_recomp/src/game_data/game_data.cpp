@@ -1,6 +1,7 @@
 #include "game_data.h"
 
 #include <array>
+#include <chrono>
 #include <cctype>
 #include <cstdio>
 #include <memory>
@@ -9,6 +10,8 @@
 #include <system_error>
 #include <unordered_map>
 #include <vector>
+
+#include "debug/slow_frames.h"
 
 namespace game_data {
 
@@ -209,7 +212,14 @@ std::optional<uint32_t> Read(uint32_t handle, uint8_t* out, uint32_t size) {
   if (!SeekFile(file->file, file->position)) {
     return std::nullopt;
   }
+  const bool timed = debug::SlowFrames_On();
+  const auto start = timed ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
   size_t read = std::fread(out, 1, size, file->file);
+  if (timed) {
+    debug::SlowFrames_AddFileRead(
+        read, std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start)
+                  .count());
+  }
   if (read < size && std::ferror(file->file)) {
     std::clearerr(file->file);
     return std::nullopt;
@@ -227,7 +237,14 @@ std::optional<uint32_t> ReadAt(uint32_t handle, uint64_t offset, uint8_t* out, u
   if (!SeekFile(file->file, offset)) {
     return std::nullopt;
   }
+  const bool timed = debug::SlowFrames_On();
+  const auto start = timed ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
   size_t read = std::fread(out, 1, size, file->file);
+  if (timed) {
+    debug::SlowFrames_AddFileRead(
+        read, std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start)
+                  .count());
+  }
   if (read < size && std::ferror(file->file)) {
     std::clearerr(file->file);
     return std::nullopt;

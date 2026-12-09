@@ -833,6 +833,7 @@ set(ITC_SOURCES
     src/debug/profile_samples.cpp
     src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
+    src/debug/slow_frames.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
     src/native/disk_cache.cpp

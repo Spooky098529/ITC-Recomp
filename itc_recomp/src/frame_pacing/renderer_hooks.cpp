@@ -25,6 +25,7 @@
 #include "debug/profile_samples.h"
 #include "debug/render_phases.h"
 #include "debug/replay_stats.h"
+#include "debug/slow_frames.h"
 #include "debug/state_capture.h"
 #include "frame_pacer.h"
 #include "game_messages.h"
@@ -48,6 +49,14 @@
 ITC_FLAG_BOOL(log_frame_times, false, "ITC",
               "Log where frame time goes (main thread work, waits, render thread "
               "drawing and presenting, blending), every 2 s");
+ITC_FLAG_BOOL(force_even_frame_pace, false, "ITC",
+              "With --tick_replay=on in races: time in-between frames from the last frame's "
+              "present (less their own draw time) and blend them for when they'll be "
+              "presented, so frames come evenly however long the tick frame takes to draw "
+              "(docs/known-issues.md, \"Microstutter while driving\"); false: from the last "
+              "frame's start, blended at their own start, as before");
+
+ITC_FLAG_DECLARE(bool, log_present_timing);
 
 namespace {
 
@@ -163,7 +172,34 @@ void Event_Signal(lifted::Regs& ctx, uint32_t event) {
   lifted::Enter(ctx, lifted::e8258DD78);
 }
 
+// --log_slow_frames: main thread, when the last tick was released, and its
+// wait for the render thread since.
+FrameTimes::Clock::time_point g_tick_release{};
+FrameTimes::Clock::duration g_tick_wait_for_render{};
+
+// Main thread: the wait for the next tick starts, ending the last's work.
+void SlowFrames_TickWaitStarts(FrameTimes::Clock::time_point now) {
+  if (!debug::SlowFrames_On() || g_tick_release == FrameTimes::Clock::time_point{}) {
+    return;
+  }
+  using std::chrono::duration_cast;
+  using std::chrono::nanoseconds;
+  debug::SlowFrames_AddTickWork(duration_cast<nanoseconds>(now - g_tick_release).count(),
+                                duration_cast<nanoseconds>(g_tick_wait_for_render).count());
+  g_tick_release = {};
+  g_tick_wait_for_render = {};
+}
+
+void SlowFrames_TickReleased() {
+  if (debug::SlowFrames_On()) {
+    g_tick_release = FrameTimes::Clock::now();
+  }
+}
+
 void Renderer_DrawFrame(lifted::Regs& ctx, uint32_t renderer) {
+  if (debug::SlowFrames_On()) {
+    debug::SlowFrames_FrameStart();
+  }
   bool timing = ITC_FLAG(log_frame_times);
   auto start = FrameTimes::Clock::now();
   auto cpu_start = timing ? ThreadCpuTime() : FrameTimes::Clock::duration{};
@@ -198,9 +234,59 @@ std::atomic<int> g_frames_per_tick{1};
 // frames take (to not start one that would hold up the next list).
 struct InBetween {
   FrameTimes::Clock::time_point list_start{}, frame_start{};
+  // --force_even_frame_pace: when the list's frame and the last frame were
+  // presented.
+  FrameTimes::Clock::time_point list_shown{}, last_shown{};
   float list_amount = 1;
   FrameTimes::Clock::duration cost{};
+  // --log_present_timing: each frame's moment of the game (ticks since the
+  // first list plus its amount), and the steps between frames once a second.
+  int64_t lists = 0;
+  double last_moment = -1;
+  int steps = 0, short_steps = 0, long_steps = 0;
+  double step_min = 1e9, step_max = 0;
+  FrameTimes::Clock::time_point steps_logged{};
 };
+
+// --log_present_timing: a frame shown at `amount` past list `in_between.lists`.
+// At an even pace each step is a tick's share of a frame (0.5 at 60 fps);
+// steps far shorter or longer show frames blended for the wrong moment.
+void NoteBlendStep(InBetween& in_between, float amount) {
+  if (!ITC_FLAG(log_present_timing)) {
+    return;
+  }
+  if (!native::Renderer_TickReplayOn() || !frame_pacing::GameMessages_InRace()) {
+    in_between.last_moment = -1;  // only races' frames
+    return;
+  }
+  const double moment = double(in_between.lists) + double(amount);
+  const auto now = FrameTimes::Clock::now();
+  if (in_between.last_moment >= 0) {
+    const double step = moment - in_between.last_moment;
+    const auto period = GetFramePacer().FramePeriod();
+    const double even = period.count() ? std::chrono::duration<double>(period).count() * 30.0 : 0;
+    in_between.steps++;
+    in_between.step_min = std::min(in_between.step_min, step);
+    in_between.step_max = std::max(in_between.step_max, step);
+    if (even > 0 && step < even * 0.6) {
+      in_between.short_steps++;
+    } else if (even > 0 && step > even * 1.4) {
+      in_between.long_steps++;
+    }
+  }
+  in_between.last_moment = moment;
+  if (now - in_between.steps_logged >= std::chrono::seconds(1)) {
+    if (in_between.steps > 0) {
+      ITC_LOG_INFO("blend steps: {} frames, steps of {:.2f} to {:.2f} ticks, {} short, {} long",
+                   in_between.steps, in_between.step_min, in_between.step_max,
+                   in_between.short_steps, in_between.long_steps);
+    }
+    in_between.steps_logged = now;
+    in_between.steps = in_between.short_steps = in_between.long_steps = 0;
+    in_between.step_min = 1e9;
+    in_between.step_max = 0;
+  }
+}
 
 void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between) {
   debug::StateCapture_OnTickDone();
@@ -208,9 +294,19 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_betwe
     g_frames_per_tick.store(g_frames_since_list, std::memory_order_relaxed);
   }
   g_frames_since_list = 1;
+  const FrameTimes::Clock::time_point last_list = in_between.list_start;
   in_between.list_start = in_between.frame_start = FrameTimes::Clock::now();
+  if (debug::SlowFrames_On() && last_list != FrameTimes::Clock::time_point{}) {
+    debug::SlowFrames_ListArrived(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                      in_between.list_start -
+                                      (last_list + frame_pacing::FramePacer::kTickPeriod))
+                                      .count());
+  }
   Renderer_DrawFrame(ctx, renderer);
+  in_between.list_shown = in_between.last_shown = FrameTimes::Clock::now();
   in_between.list_amount = interpolation::BlendState_ReplayAmount();
+  in_between.lists++;
+  NoteBlendStep(in_between, in_between.list_amount);
   Event_Signal(ctx, renderer + kRendererFrameDoneEventOffset);
   debug::phases::FrameDone();
 }
@@ -242,13 +338,26 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
     // from the game's state to the screen as the list's frame). None once
     // the newer tick is reached, nor one that would end after the next list
     // is due (a tick after the last).
-    const Clock::time_point slot = in_between.frame_start + pacer.FramePeriod();
-    auto amount_at = [&](Clock::time_point when) {
+    // --force_even_frame_pace: the slot and the amounts by presents instead: it
+    // starts a frame period after the last present less its own draw time,
+    // and is blended as far past the list's amount as its present (its
+    // start plus its draw time) is past the list frame's present. The list
+    // frame takes longer to draw (the whole replay) than one from the kept
+    // frame, so timing by starts put the in-between frames early on screen
+    // and blended for the wrong moment (on a slow CPU, 12.7 and 20.6 ms
+    // apart at 60 fps instead of 16.7 and 16.7).
+    const bool by_present = ITC_FLAG(force_even_frame_pace);
+    const Clock::time_point next_list = in_between.list_start + frame_pacing::FramePacer::kTickPeriod;
+    const Clock::time_point slot =
+        by_present ? in_between.last_shown + pacer.FramePeriod() - in_between.cost
+                   : in_between.frame_start + pacer.FramePeriod();
+    const Clock::time_point amount_origin = by_present ? in_between.list_shown : in_between.list_start;
+    const Clock::duration show_delay = by_present ? in_between.cost : Clock::duration{};
+    auto amount_at = [&](Clock::time_point start) {
       return in_between.list_amount +
-             std::chrono::duration<float>(when - in_between.list_start).count() /
+             std::chrono::duration<float>(start + show_delay - amount_origin).count() /
                  std::chrono::duration<float>(frame_pacing::FramePacer::kTickPeriod).count();
     };
-    const Clock::time_point next_list = in_between.list_start + frame_pacing::FramePacer::kTickPeriod;
     if (amount_at(slot) >= 1.0f || slot + in_between.cost > next_list) {
       {
         debug::phases::Scope phase(debug::phases::kRenderWaitTick);
@@ -282,10 +391,17 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
     }
     const Clock::time_point start = Clock::now();
     in_between.frame_start = start;
-    if (native::Renderer_DrawInBetween(std::min(amount_at(start), 1.0f))) {
+    if (debug::SlowFrames_On()) {
+      debug::SlowFrames_FrameStart();
+    }
+    const float amount = std::min(amount_at(start), 1.0f);
+    if (native::Renderer_DrawInBetween(amount)) {
+      NoteBlendStep(in_between, amount);
       pacer.OnRenderThreadFrame();
       g_frames_since_list++;
-      const Clock::duration took = Clock::now() - start;
+      const Clock::time_point shown = Clock::now();
+      in_between.last_shown = shown;
+      const Clock::duration took = shown - start;
       in_between.cost = in_between.cost == Clock::duration{} ? took : (in_between.cost * 7 + took) / 8;
     }
     debug::phases::FrameDone();
@@ -315,6 +431,7 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
     lifted::original::c820920D8(ctx);
   }
   auto pacing_start = FrameTimes::Clock::now();
+  g_tick_wait_for_render += pacing_start - wait_start;
 
   auto& pacer = GetFramePacer();
   frame_pacing::GameMessages_OnPassFinished();
@@ -322,6 +439,9 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
   // --tick_replay=on: this pass's tick already waited for and released,
   // after the kick (Renderer_AfterStartFrame).
   const bool tick_waited = std::exchange(g_tick_waited, false);
+  if (!tick_waited) {
+    SlowFrames_TickWaitStarts(pacing_start);
+  }
   std::optional<debug::phases::Scope> pacing_phase(std::in_place, debug::phases::kMainPacing);
   if (frame_pacing::GameMessages_InRace()) {
     hooks::TitleScreen_SkipTickWait(true);
@@ -354,6 +474,7 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
       interpolation::BlendState_OnReplayTick();
     }
     pacer.OnTickReleased();
+    SlowFrames_TickReleased();
   }
   if (!tick_waited) {
     pacer.OnFrameStarted();
@@ -389,6 +510,7 @@ void frame_pacing::Renderer_AfterStartFrame() {
   }
   g_deferred_tick = false;
   auto& pacer = GetFramePacer();
+  SlowFrames_TickWaitStarts(FrameTimes::Clock::now());
   {
     debug::phases::Scope phase(debug::phases::kMainPacing);
     pacer.WaitForNextTick();
@@ -399,6 +521,7 @@ void frame_pacing::Renderer_AfterStartFrame() {
     interpolation::BlendState_OnReplayTick();
   }
   pacer.OnTickReleased();
+  SlowFrames_TickReleased();
   pacer.OnFrameStarted();
   g_tick_waited = true;
 }

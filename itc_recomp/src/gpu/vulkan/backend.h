@@ -75,6 +75,10 @@ class Backend final : public gpu::Backend {
     // The window's size asked for, where the window system leaves the
     // swapchain's size to us (Wayland) and the window can't say.
     Extent2D requested_size;
+    // FIFO presents: each frame shown on a refresh of its own, none replaced
+    // by a newer one (mailbox) or torn (immediate), and one frame queued
+    // ahead at most.
+    bool vsync = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;

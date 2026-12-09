@@ -1,6 +1,7 @@
 #include <format>
 #include "renderer.h"
 #include "debug/render_phases.h"
+#include "debug/slow_frames.h"
 #include <optional>
 #include "render/state.h"
 #include "frame_costs.h"
@@ -58,6 +59,20 @@ ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
               "D3D11: leave out what Windows 7 lacks even where it's there (Direct3D 11.1: "
               "ClearView and constant buffer offsets; the flip model swap chain), to test "
               "those paths");
+ITC_FLAG_BOOL(d3d11_sized_constant_blocks, true, "ITC",
+              "D3D11 without constant buffer offsets (Windows 7): each draw's constant blocks "
+              "in a buffer sized to what it wrote (256 bytes to 64 KB) rather than one as big "
+              "as the largest block, so each discard renames less of the driver's memory");
+ITC_FLAG_BOOL(d3d11_wait_without_flush, true, "ITC",
+              "D3D11: wait for frames polling the GPU without flushing after the first poll, "
+              "sleeping after a millisecond, rather than flushing and yielding on every poll");
+ITC_FLAG_BOOL(vsync, false, "ITC",
+              "Each frame waits for its own screen refresh, none replaced by the next before "
+              "it was shown (Direct3D 11: a sync interval of 1; Vulkan: FIFO presents)");
+ITC_FLAG_BOOL(log_present_timing, false, "ITC",
+              "Direct3D 11 with Aero: log once a second where presents landed against the "
+              "screen's refreshes, frames never shown and refreshes with no new frame (needs "
+              "--log_level=info)");
 ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
               "D3D11: make the context's calls (state, draws, uploads, the present) on a "
               "thread of their own, recorded by the render thread (frees about a quarter of "
@@ -388,6 +403,10 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.debug = ITC_FLAG(native_renderer_validation);
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
+    options.sized_constant_blocks = ITC_FLAG(d3d11_sized_constant_blocks);
+    options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
+    options.vsync = ITC_FLAG(vsync);
+    options.log_present_timing = ITC_FLAG(log_present_timing);
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));
@@ -404,6 +423,7 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.validation = ITC_FLAG(native_renderer_validation);
     options.requested_size = {WindowSize().width, WindowSize().height};
+    options.vsync = ITC_FLAG(vsync);
     backend_ = std::make_unique<gpu::vulkan::Backend>(options);
   }
   if (ITC_FLAG(tick_replay) != "off") {
@@ -451,6 +471,9 @@ bool Renderer::DrawInBetween(float amount) {
   if (presented) {
     frames_presented_++;
     last_present_ = Clock::now();
+    if (debug::SlowFrames_On()) {
+      debug::SlowFrames_OnPresent(nullptr, -1);
+    }
   } else {
     frames_skipped_++;
   }
@@ -621,7 +644,9 @@ void Renderer::EndFrame() {
   passes_.EndUploads();
   recording_ = false;
   end_phase.emplace(debug::phases::kRenderPresent);
+  const auto present_start = Clock::now();
   const bool presented = backend_->EndFrame(passes_.shown(), {source.width, source.height});
+  const auto present_end = Clock::now();
   end_phase.reset();
   if (keeper_) {
     keeper_->FinishFrame(keeping_logic_ ? interpolation::BlendState_TakeKeptSources() : nullptr);
@@ -638,10 +663,16 @@ void Renderer::EndFrame() {
       ITC_LOG_INFO(
           "native renderer: long frame: {:.0f} ms since the last present ({} draws): "
           "{} textures loaded ({:.1f} MB) in {:.1f} ms (hashing {:.1f} ms), {} shaders "
-          "translated in {:.1f} ms, {} pipelines made in {:.1f} ms",
+          "made in {:.1f} ms, {} pipelines made in {:.1f} ms",
           ms, frame_draws, c.textures, c.texture_bytes / 1048576.0, c.texture_ns / 1e6,
           c.hash_ns / 1e6,
           c.shaders, c.shader_ns / 1e6, c.pipelines, c.pipeline_ns / 1e6);
+    }
+    if (debug::SlowFrames_On()) {
+      debug::SlowFrames_OnPresent(
+          &g_frame_costs,
+          std::chrono::duration_cast<std::chrono::nanoseconds>(present_end - present_start)
+              .count());
     }
     texture_ns_ += g_frame_costs.texture_ns + g_frame_costs.hash_ns;
     mark_ns_ += g_frame_costs.mark_ns;

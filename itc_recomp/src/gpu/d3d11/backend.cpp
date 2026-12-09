@@ -14,11 +14,14 @@
 #include <thread>
 
 #include <d3dcompiler.h>
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi")  // DwmGetCompositionTimingInfo
 
 #include "base/hash.h"
 #include "base/log.h"
 #include "base/round.h"
 #include "gpu/frame_time_log.h"
+#include "native/frame_costs.h"
 #include "native/generated_blit_frag_hlsl.h"
 #include "native/generated_gamma_comp_hlsl.h"
 #include "native/generated_id_frag_hlsl.h"
@@ -508,11 +511,21 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
     }
   }
   factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);  // SDL handles fullscreen
+  if (options_.vsync) {
+    // One frame queued ahead at most: with a sync interval of 1 and a frame
+    // cap a little faster than the screen (60 against 59.94 Hz), the queue
+    // would otherwise fill and hold every frame three refreshes late.
+    tearing_ = false;
+    ComPtr<IDXGIDevice1> dxgi_device1;
+    if (SUCCEEDED(device_.As(&dxgi_device1))) {
+      dxgi_device1->SetMaximumFrameLatency(1);
+    }
+  }
   ITC_LOG_INFO("D3D11: {} (feature level {:X}; D3D11.1 {}; constant buffer offsets {}; {} swap "
-               "chain{})",
+               "chain{}{})",
                name, uint32_t(level), context1_ ? "there" : "not there",
                constant_offsets_ ? "used" : "not used", model,
-               tearing_ ? ", tearing" : "");
+               tearing_ ? ", tearing" : "", options_.vsync ? ", vsync" : "");
   output_size_ = {swap_width, swap_height};
   shared_output_size_.store(output_size_);
   return UpdateBackBuffer();
@@ -562,7 +575,7 @@ void Backend::OpenDiskCache(const std::filesystem::path& directory) {
 // disk by the hash of all of it.
 std::vector<uint8_t> Backend::Compile(
     const char* hlsl, const char* profile,
-    const std::vector<std::pair<std::string, std::string>>& defines) {
+    const std::vector<std::pair<std::string, std::string>>& defines, bool* compiled) {
   // The render thread's pipelines and, with the submit thread, its own
   // passes' (the gamma pass, made at its first use).
   std::lock_guard lock(compile_mutex_);
@@ -592,6 +605,9 @@ std::vector<uint8_t> Backend::Compile(
     macros.push_back({name.c_str(), value.c_str()});
   }
   macros.push_back({nullptr, nullptr});
+  if (compiled) {
+    *compiled = true;
+  }
   ComPtr<ID3DBlob> code, errors;
   HRESULT hr = compile_(hlsl, std::strlen(hlsl), nullptr, macros.data(), nullptr, "main", profile,
                         0, 0, &code, &errors);
@@ -711,10 +727,32 @@ void Backend::WaitFrame(Frame& frame) {
   if (!frame.submitted) {
     return;
   }
-  while (context_->GetData(frame.done.Get(), nullptr, 0, 0) == S_FALSE) {
-    std::this_thread::yield();
-  }
+  WaitQuery(frame.done.Get());
   frame.submitted = false;
+}
+
+void Backend::WaitQuery(ID3D11Query* query) {
+  if (!options_.wait_without_flush) {
+    while (context_->GetData(query, nullptr, 0, 0) == S_FALSE) {
+      std::this_thread::yield();
+    }
+    return;
+  }
+  // One flushing poll (the query's commands submitted), then polls that
+  // don't flush: each flushing one made the driver submit what was queued.
+  // A yield for the first millisecond, then a sleep, rather than keeping a
+  // core busy.
+  if (context_->GetData(query, nullptr, 0, 0) != S_FALSE) {
+    return;
+  }
+  const auto start = std::chrono::steady_clock::now();
+  while (context_->GetData(query, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_FALSE) {
+    if (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1)) {
+      std::this_thread::yield();
+    } else {
+      ::Sleep(1);
+    }
+  }
 }
 
 void Backend::FinishReadbacks(Frame& frame) {
@@ -834,10 +872,19 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     context_->OMSetRenderTargets(0, nullptr, nullptr);
     shown_ok = true;
   }
-  HRESULT hr = swapchain_->Present(0, tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+  LARGE_INTEGER present_start{};
+  if (options_.log_present_timing) {
+    QueryPerformanceCounter(&present_start);
+  }
+  HRESULT hr = options_.vsync
+                   ? swapchain_->Present(1, 0)
+                   : swapchain_->Present(0, tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D11: Present: {:08X}", uint32_t(hr));
     shown_ok = false;
+  }
+  if (options_.log_present_timing) {
+    NotePresent(present_start.QuadPart);
   }
   if (frame.timed) {
     context_->End(frame.ended.Get());
@@ -850,6 +897,77 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   return shown_ok;
 }
 
+void Backend::NotePresent(int64_t present_start_qpc) {
+  PresentTiming& t = present_timing_;
+  LARGE_INTEGER now_li, frequency_li;
+  QueryPerformanceCounter(&now_li);
+  QueryPerformanceFrequency(&frequency_li);
+  const int64_t now = now_li.QuadPart;
+  const double frequency = double(frequency_li.QuadPart);
+  if (t.last_log_qpc == 0) {
+    t.last_log_qpc = now;
+  }
+  t.present_ms_max = std::max(t.present_ms_max, double(now - present_start_qpc) * 1000.0 / frequency);
+  // The compositor's timing (Aero): its last refresh, the refresh period and
+  // its own counts. Without it (Aero off, or no compositor) nothing to say.
+  DWM_TIMING_INFO info{};
+  info.cbSize = sizeof(info);
+  const HRESULT hr = DwmGetCompositionTimingInfo(nullptr, &info);
+  if (FAILED(hr) || info.qpcRefreshPeriod == 0) {
+    if (!t.dwm_error_logged) {
+      t.dwm_error_logged = true;
+      ITC_LOG_INFO("present timing: no compositor timing ({:08X}; Aero off?)", uint32_t(hr));
+    }
+    return;
+  }
+  // The refresh the frame is shown at: the first after its present started.
+  const int64_t period = int64_t(info.qpcRefreshPeriod);
+  const int64_t since = present_start_qpc - int64_t(info.qpcVBlank);
+  const int64_t whole = since >= 0 ? since / period : -((-since + period - 1) / period);
+  // Wine's compositor timing has no refresh count (0): counted from the
+  // refresh's time instead.
+  const int64_t vblank_count =
+      info.cRefresh ? int64_t(info.cRefresh) : int64_t(info.qpcVBlank) / period;
+  const uint64_t refresh = uint64_t(vblank_count + whole + 1);
+  const double phase_ms = double(since - whole * period) * 1000.0 / frequency;
+  if (t.last_refresh != 0) {
+    if (refresh <= t.last_refresh) {
+      t.collisions++;  // the frame before it replaced before the screen took it
+    } else {
+      t.refreshes_skipped += int(refresh - t.last_refresh - 1);
+    }
+  }
+  t.last_refresh = std::max(t.last_refresh, refresh);
+  t.presents++;
+  t.phase_min = std::min(t.phase_min, phase_ms);
+  t.phase_max = std::max(t.phase_max, phase_ms);
+  t.phase_sum += phase_ms;
+  if (now - t.last_log_qpc < int64_t(frequency)) {
+    return;
+  }
+  const double hz = info.rateRefresh.uiDenominator
+                        ? double(info.rateRefresh.uiNumerator) / info.rateRefresh.uiDenominator
+                        : frequency / double(period);
+  ITC_LOG_INFO(
+      "present timing: {} presents, screen {:.3f} Hz; started {:.1f} to {:.1f} ms after a "
+      "refresh (mean {:.1f}); frames never shown {}, refreshes with no new frame {}; present "
+      "call up to {:.1f} ms; compositor: {} frames composed, {} missed, {} dropped",
+      t.presents, hz, t.phase_min, t.phase_max, t.phase_sum / std::max(t.presents, 1),
+      t.collisions, t.refreshes_skipped, t.present_ms_max,
+      t.frames_displayed ? info.cFrame - t.frames_displayed : 0,
+      t.frames_missed ? info.cFramesMissed - t.frames_missed : 0,
+      t.frames_dropped ? info.cFramesDropped - t.frames_dropped : 0);
+  t.frames_displayed = info.cFrame;
+  t.frames_missed = info.cFramesMissed;
+  t.frames_dropped = info.cFramesDropped;
+  t.last_log_qpc = now;
+  t.presents = t.collisions = t.refreshes_skipped = 0;
+  t.phase_min = 1e9;
+  t.phase_max = -1e9;
+  t.phase_sum = 0;
+  t.present_ms_max = 0;
+}
+
 void Backend::WaitIdle() {
   if (!context_) {
     return;
@@ -858,9 +976,7 @@ void Backend::WaitIdle() {
   D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
   if (SUCCEEDED(device_->CreateQuery(&desc, &query))) {
     context_->End(query.Get());
-    while (context_->GetData(query.Get(), nullptr, 0, 0) == S_FALSE) {
-      std::this_thread::yield();
-    }
+    WaitQuery(query.Get());
   }
   for (Frame& frame : frames_) {
     frame.submitted = false;
@@ -1318,7 +1434,16 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
     return nullptr;
   }
   const bool vertex = desc.stage == ShaderStage::kVertex;
-  std::vector<uint8_t> code = Compile(desc.hlsl, vertex ? "vs_5_0" : "ps_5_0", desc.defines);
+  bool compiled = false;
+  const auto compile_start = std::chrono::steady_clock::now();
+  std::vector<uint8_t> code =
+      Compile(desc.hlsl, vertex ? "vs_5_0" : "ps_5_0", desc.defines, &compiled);
+  if (compiled) {  // the render thread's (Passes::State's), as g_frame_costs
+    native::g_frame_costs.compiles++;
+    native::g_frame_costs.compile_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                            std::chrono::steady_clock::now() - compile_start)
+                                            .count();
+  }
   if (code.empty()) {
     return nullptr;
   }
@@ -1348,6 +1473,8 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
   if (made) {
     *made = true;
   }
+  native::ScopedCost cost(native::g_frame_costs.pipeline_ns);
+  native::g_frame_costs.pipelines++;
   auto object = std::make_unique<PipelineObject>();
   PipelineObject& o = *object;
   o.desc = desc;
@@ -1711,6 +1838,51 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
     const uint32_t size =
         uint32_t(std::min<uint64_t>((written + 15) & ~15u, c.desc.size - offsets[i]));
     const uint32_t bound = std::min<uint32_t>((c.ranges[i] + 255) & ~255u, 65536);
+    if (options_.sized_constant_blocks) {
+      // The smallest size class holding what this draw wrote; the shader's
+      // reads past it return 0 (D3D11 defines out-of-bounds constant reads
+      // as 0), where the bytes were stale before (only what was written is
+      // copied).
+      const uint32_t want = std::min<uint32_t>(std::max<uint32_t>(std::bit_ceil(size), 256), 65536);
+      const int size_class = std::countr_zero(want / 256);
+      ComPtr<ID3D11Buffer>& buffer = sized_block_buffers_[i][size_class];
+      if (!buffer) {
+        D3D11_BUFFER_DESC desc{};
+        desc.ByteWidth = want;
+        desc.Usage = D3D11_USAGE_DYNAMIC;
+        desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        HRESULT hr = device_->CreateBuffer(&desc, nullptr, &buffer);
+        if (FAILED(hr)) {
+          ITC_LOG_ERROR("D3D11: a constant block of {} bytes couldn't be made: {:08X}", want,
+                        uint32_t(hr));
+          return false;
+        }
+      }
+      const uint8_t* source = sources ? sources[i] : c.memory.get() + offsets[i];
+      const uint32_t copied = std::min(size, want);
+      BlockSource& held = block_sources_[i];
+      // (A null source: the submit thread found it the same buffer, offset
+      // and size as the slot's last upload, so in this size class's buffer.)
+      if ((held.buffer == &c && held.offset == offsets[i] && held.size == copied &&
+           held.size_class == size_class) ||
+          !source) {
+        buffers[i] = buffer.Get();
+        continue;
+      }
+      held = {&c, offsets[i], copied, size_class};
+      D3D11_MAPPED_SUBRESOURCE mapped{};
+      if (FAILED(context_->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        held = {};
+        return false;
+      }
+      std::memcpy(mapped.pData, source, copied);
+      context_->Unmap(buffer.Get(), 0);
+      buffers[i] = buffer.Get();
+      counts_.block_maps++;
+      counts_.block_bytes += want;
+      continue;
+    }
     if (block_sizes_[i] < bound) {
       D3D11_BUFFER_DESC desc{};
       desc.ByteWidth = bound;

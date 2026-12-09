@@ -114,3 +114,100 @@ through lifted `sub_82150960` and `sub_82150300`, after lifted
 `sub_8222E1A0`, `sub_8222CD60`, `sub_8222A150` and `sub_8222BFE8`). Game code,
 not the renderer's; seen once; whether Vulkan or Linux hit it too isn't
 known. Not looked into yet (log `itc_092.log` of that run).
+
+## Microstutter while driving (found 2026-12-09)
+
+On the user's Windows 7 machine (Direct3D 11), races are smooth but have
+spells of microstutter while driving, possibly from the game streaming in
+the course. Not yet explained. `--log_slow_frames` (with
+`--log_level=info`; `src/debug/slow_frames.*`, on `stutter`) logs every race
+frame over 1.5 times the median of the last 64 (and 4 ms over it) with what
+happened since the frame before it: the frame's draw and present times;
+textures loaded; shader objects made (Direct3D 11's HLSL compiles apart)
+and pipelines made; how late the tick's list came and the logic's work for
+it (less its wait for the render thread); and the game's file reads. Every
+10 s, a count of the slow frames by kind ("none of these" points away from
+streaming: the present, the GPU, other processes). On Linux at the 144
+cap, a 40 s attract race had one slow frame (11.5 ms against 7.0, with 53
+textures loaded). Run it beside `--log_gpu_frame_time` and
+`--log_thread_cpu`.
+
+The user's first log (2026-12-09, `itc_072.log`; Windows 7, Athlon II X4
+640, GTX 550 Ti on D3D11, bitblt discard swap chain, the user's
+`max_fps = 60`): **not streaming**. Most slow frames (19 to 47 of every
+10 s in the bad spells) are "none of these": no textures, shaders,
+pipelines or file reads, the list on time, the logic ~9 ms. They come in
+a steady alternation, two frames a tick: an in-between frame ~12.7 ms
+after the tick frame, then the next tick frame ~22 ms after that,
+instead of 16.7 and 16.7. That's the draw times: the tick frame takes ~8
+ms to draw (the full replay), an in-between frame ~4 ms (the kept
+frame), and the render thread loop (`Renderer_ThreadLoop`,
+`src/frame_pacing/renderer_hooks.cpp`) times both from their starts: the
+in-between frame starts a frame period after the tick frame started, so
+it's presented 16.7 - 8 + 4 ≈ 12.7 ms after the tick frame's present,
+and the next tick frame 33.3 - 12.7 ≈ 20.6 ms after it. The blend amounts
+are also taken at the frames' starts, so motion follows the starts while
+the screen follows the presents: judder. Its spells are where the tick
+frame is heaviest (the most draws, the largest gap between the two draw
+times); on fast PCs both draws are short and the gap hides. The texture
+loads are a few slow frames in 10 s at most, ~30-40 ms. The GPU's
+timestamps were never read on this machine (every frame "not read").
+With Aero on (the user's PC), the compositor shows a new picture once a
+refresh, so the in-between frame's 4 ms early arrival also lets both of
+a tick's frames land on the same refresh while the game's tick clock
+drifts through that window against the display's: one never shown, the
+last held twice, in spells.
+
+Tried (2026-12-09, `force_even_frame_pace`, off by default, players turn
+it on in `itc.toml`): in-between frames timed by presents, each started a frame
+period (from `max_fps`) after the last present less its own expected draw
+time (`in_between.cost`), and blended as far past the tick frame's amount
+as its expected present is past the tick frame's present. One that would
+end after the next list is due is still skipped, as before. Not yet driven on the Windows 7 PC.
+It helped little: the steady alternation went (median 12.7 -> 16.7 ms,
+"none of these" 19-47 -> 0-7 a 10 s), but spells of 16-26 ms tick frames
+remained (`itc_073.log`). A read-only swarm (2026-12-09) found three
+causes: XPR texture batches (40-60 textures, 4-6 MB, an area of the
+course) all loaded in one tick frame by `ProcessXprs`; four threads not
+the game's (probably NVIDIA's driver workers) bursting every 20-30 s
+with the main and render threads slowing together; and rarer long stalls
+behind the D3D11 submit thread. Against usual D3D11 practice, the backend
+renamed 3-4.5 MB of constant buffers a frame (~1,100 `WRITE_DISCARD` maps
+of buffers as big as the largest block ever bound) and its frame wait
+flushed on every poll. Three fixes (2026-12-09, each a setting, on by
+default): `d3d11_sized_constant_blocks` (each draw's blocks in a buffer
+of 256 bytes to 64 KB by what it wrote; out-of-bounds constant reads are
+0 in D3D11; under Wine with `--d3d11_as_windows_7` the renamed bytes went
+from ~6.5 to ~1.5 MB a frame, the constant buffer binds from 36 to ~350,
+the frame dump looked right), `d3d11_wait_without_flush` (one flushing
+poll, then `DONOTFLUSH`, a yield for 1 ms, then `Sleep(1)`), and
+`xpr_preload_kb_per_frame` (1024: an XPR's textures preloaded at most 1 MB
+a frame; on Linux the most texture work in a frame went from 0.6-0.9 to
+0.3-0.6 ms). Driven on the Windows 7 PC: no felt change.
+
+The burst threads (`itc_075.log`, `--log_thread_cpu` naming threads by
+the module they started in) are `nvwgf2umx.dll`'s, NVIDIA's D3D11
+driver: 6-8 workers, 20-45% of a core each in bursts, besides its steady
+submission thread (~40%). In that log the race held 56-62 fps every
+second (longest run below 60: 2 s), the slow frames single (a texture
+batch of 40-65 textures every 2-5 s, or a long tick with a driver
+burst). Yet the user sees spells of several seconds that look like
+30 fps: our timing stops at the present, so either the compositor shows
+only every other frame (presents on the refresh's edge while the 60 Hz
+frame cap drifts against the screen), or the in-between frames are
+blended for the wrong moment. `--log_present_timing` (D3D11) logs both
+once a second: where presents start against the compositor's refreshes
+(`DwmGetCompositionTimingInfo`; Wine has no refresh count, counted from
+the refresh's time there), frames replaced before shown and refreshes
+with no new frame; and `blend steps`, each frame's moment of the game
+less the last's (0.5 ticks at 60 fps). `vsync` (`itc.toml`, off by
+default): on D3D11 a sync interval of 1 and a frame latency of 1, on
+Vulkan FIFO presents with two images (uncapped on this PC's 240 Hz
+screen: ~245 fps against ~1,250 without), so no frame is replaced before the screen took it. Driven on the
+Windows 7 PC with `vsync` on (`itc_076.log`, 2026-12-09): the user saw the
+30 fps spells gone. The screen is 59.940 Hz against the cap's 60.000; the
+presents' start within a refresh drifted through it (mean 3.6 -> 12 ms
+over ~20 s); in the race most seconds had 60 presents and 0 refreshes
+with no new frame, the rest a few around single slow frames; the
+compositor never missed or dropped one; blend steps were even in 161 of
+237 seconds, 1-2 long in most others.

@@ -60,7 +60,49 @@ std::string NameOf(HANDLE thread) {
   return name;
 }
 
+// Where a thread started, as "module+offset" (e.g. a driver's DLL), for
+// threads with no description (all of them on Windows 7): looked up once
+// per thread through ntdll's NtQueryInformationThread (class 9, the
+// Win32 start address).
+std::string StartOf(DWORD tid) {
+  using QueryThread = LONG(WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+  static const auto query = reinterpret_cast<QueryThread>(reinterpret_cast<void*>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread")));
+  if (!query) {
+    return {};
+  }
+  HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, tid);
+  if (!thread) {
+    return {};
+  }
+  void* start = nullptr;
+  const LONG status = query(thread, 9, &start, sizeof(start), nullptr);
+  CloseHandle(thread);
+  if (status < 0 || !start) {
+    return {};
+  }
+  HMODULE module = nullptr;
+  wchar_t path[MAX_PATH] = {};
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          static_cast<LPCWSTR>(start), &module) ||
+      !GetModuleFileNameW(module, path, MAX_PATH)) {
+    return std::format("start {:X}", reinterpret_cast<uintptr_t>(start));
+  }
+  const wchar_t* base = path;
+  for (const wchar_t* c = path; *c; c++) {
+    if (*c == L'\\' || *c == L'/') {
+      base = c + 1;
+    }
+  }
+  char utf8[MAX_PATH] = {};
+  WideCharToMultiByte(CP_UTF8, 0, base, -1, utf8, sizeof(utf8) - 1, nullptr, nullptr);
+  return std::format("{}+{:X}", utf8,
+                     reinterpret_cast<uintptr_t>(start) - reinterpret_cast<uintptr_t>(module));
+}
+
 std::map<DWORD, ThreadSample> SampleThreads() {
+  static std::map<DWORD, std::string> starts;  // the sampler's thread only
   std::map<DWORD, ThreadSample> samples;
   const DWORD process = GetCurrentProcessId();
   HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -83,6 +125,13 @@ std::map<DWORD, ThreadSample> SampleThreads() {
       s.user = Units(user);
       s.system = Units(kernel);
       s.name = NameOf(thread);
+      if (s.name.empty()) {
+        auto [it, added] = starts.try_emplace(entry.th32ThreadID);
+        if (added) {
+          it->second = StartOf(entry.th32ThreadID);
+        }
+        s.name = it->second;
+      }
     }
     CloseHandle(thread);
   }
