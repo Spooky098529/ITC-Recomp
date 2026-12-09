@@ -1,30 +1,36 @@
 # Import Tuner Challenge Static Recompilation
 
-A native Linux and Windows port of *Import Tuner Challenge* (Xbox 360, 2006), made by
-statically recompiling the game's PowerPC code to x86-64 with
-[ReXGlue](https://github.com/rexglue/rexglue-sdk).
+A native Linux and Windows port of *Import Tuner Challenge* (Xbox 360, 2006).
+It started as a static recompilation of the game's PowerPC code to x86-64 with
+[ReXGlue](https://github.com/rexglue/rexglue-sdk); since v0.9.0 the whole game
+is native C++, and neither recompiled code nor the ReXGlue SDK is part of it.
 
 Built with AI assistance (Claude Code).
 
 ## Features
 
-- **Native Vulkan renderer.** The game's Direct3D calls are drawn directly
-  with Vulkan, this avoids relying on the xenia GPU backend of rexglue and should run faster
-  
+- **PC-style renderer.** The game is drawn with Vulkan, or with Direct3D 11
+  on Windows (`renderer = "d3d11"` in `itc.toml`, for GPUs and drivers where
+  Vulkan doesn't work well). Its shaders are GLSL (and HLSL for Direct3D 11),
+  derived from [SBX-Recomp](https://github.com/ludusregard/SBX-Recomp)'s.
 - **Frame interpolation in races.** Game logic still runs at its original
   30 Hz, and frames are blended between ticks, so races play smoothly at an uncapped FPS (`--max_fps=0`), or with a cap set in `itc.toml` (`max_fps`). `interpolate_draw_state = false` and `max_fps = 30` there give the original
   30 fps game. Be aware that the internal game logic is still expecting a consistent 30hz update rate, if your machine cannot keep up, the game will run in slow motion.
 
 ## Requirements
 
-- Linux, or Windows 10 or 11 (experimental, see below), on a 64-bit x86
-  CPU with SSE4.2 (most CPUs from 2009 on).
+- Linux, or Windows 7 or newer (experimental, see below), on a 64-bit x86
+  CPU. Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
+  without it (such as AMD's Phenom and Athlon II) run `itc-compat.exe`,
+  started automatically.
 - A GPU and driver supporting Vulkan 1.3 or newer with up-to-date drivers, that should include for example:
   - NVIDIA GeForce GTX 750 Ti, GTX 900 series or newer
   - AMD Radeon RX 400 series or newer
   - Intel Iris Xe (11th-gen Core laptops) or Arc
   - Steam Deck
 
+  On Windows, Direct3D 11 (`renderer = "d3d11"`) also runs on older GPUs
+  without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series.
   Only the Steam Deck and a Radeon RX 7900 XT have been tested so far.
 - Your own copy of the game, extracted from a backup.
 
@@ -48,7 +54,11 @@ Edit it and start the game again.
 | `max_fps` | The frame cap (144 by default); `0` is unlimited. |
 | `width`, `height` | A bigger window, drawn at that resolution instead of the game's 1280x720. |
 | `fullscreen` | Fills the screen, drawn at the screen's resolution. With `width`/`height`, drawn at that resolution and scaled to the screen. |
+| `renderer` | `"vulkan"` (the default), or `"d3d11"` on Windows. |
 | `motion_blur` | The game's blur of the picture at speed (`true` by default). |
+| `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
+| `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
+| `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
 | `xbox_gamma` | `"off"`, or the Xbox 360's gamma for an HDTV (`"hdtv"`) or a set gamma power (`"power"`). |
 | `log_level` | `"off"`, or `"info"` to write logs to `logs/`. |
 
@@ -66,10 +76,11 @@ game hangs at startup with it; if it does, close it and start it again.
 
 - Only races are interpolated; menus run at 30 fps, and HUD animations
   advance at 30 Hz (including cockpit elements such as the tachometer).
-- Tested on Linux on my PC (9800x3d, 7900XT) and the Steam Deck.
-- The game probably uses more RAM than necessary, currently it maintains several copies of the xbox 360 memory pool for performance reasons. This is going to be an issue until the rexglue runtime is removed (see "In progress: removing ReXGlue" above). RAM usage can hit about 1gb in races.
+- Tested on Linux on my PC (9800x3d, 7900XT) and the Steam Deck; the
+  Windows build is tested only under Wine.
 - Some 2d elements flicker when races are paused when unlocking the framerate, like logos above cars or smoke trails
 - Some timing issues remain, menu music sometimes doesn't play after finishing races that end with a load to the garage/parking area
+
 ## Reporting problems
 
 Set `log_level = "info"` in `itc.toml`, play, then open an
@@ -78,7 +89,10 @@ you saw, and attach the newest file from the `logs` folder.
 
 ## Building from source
 
-You need clang, lld, CMake (3.25 or newer), Ninja and the Vulkan SDK.
+You need clang, lld, CMake (3.25 or newer), Ninja, Python 3 and the Vulkan
+SDK, and on Linux the development packages SDL needs (X11, Wayland, ALSA,
+PulseAudio, PipeWire). The third-party libraries (SDL, FFmpeg, xxHash, simde,
+Vulkan-Headers) are submodules in `itc_recomp/thirdparty/`.
 
 ```sh
 git clone --recursive https://github.com/Spooky098529/ITC-Recomp.git
@@ -87,9 +101,8 @@ cmake --preset linux-amd64-release
 cmake --build out/build/linux-amd64-release
 ```
 
-This builds `itc_recomp/out/build/linux-amd64-release/itc` and
-`rexglue-sdk/out/linux-amd64/librexruntime.so`. Put both in the game folder
-with `itc_recomp/itc.toml`.
+This builds `itc_recomp/out/build/linux-amd64-release/itc`. Put it in the
+game folder with `itc_recomp/itc.toml`.
 
 The Windows version is cross-compiled on Linux (clang and Microsoft's
 libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
@@ -108,12 +121,17 @@ libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
   GPU.
 - [docs/native-renderer.md](docs/native-renderer.md): the native renderer's
   design and progress.
+- [docs/pc-renderer.md](docs/pc-renderer.md): the PC-style renderer that
+  followed it, and [docs/shaders.md](docs/shaders.md) its shaders.
+- [docs/d3d11-backend.md](docs/d3d11-backend.md): the Direct3D 11 renderer,
+  Windows 7 and older GPUs.
 - [docs/native-audio.md](docs/native-audio.md): how the game's audio works
-  and the plan to replace the emulated audio.
+  and how it was made native.
 - [docs/unlocked-res.md](docs/unlocked-res.md): drawing at other
   resolutions.
 - [docs/windows.md](docs/windows.md): the Windows build, how it's made and
   tested.
-- [docs/rexglue-removal.md](https://github.com/Spooky098529/ITC-Recomp/blob/rexglue-removal-project/docs/rexglue-removal.md): the plan for a native port without ReXGlue, and its progress
-  (on the `rexglue-removal-project` branch; the copy on `main` is out of
-  date).
+- [docs/rexglue-removal.md](docs/rexglue-removal.md): how the port was
+  made native without ReXGlue.
+- [docs/e5-native.md](docs/e5-native.md): the game's objects and memory
+  made native, the last step.
