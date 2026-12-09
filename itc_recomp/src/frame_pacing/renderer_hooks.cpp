@@ -49,6 +49,12 @@
 ITC_FLAG_BOOL(log_frame_times, false, "ITC",
               "Log where frame time goes (main thread work, waits, render thread "
               "drawing and presenting, blending), every 2 s");
+ITC_FLAG_BOOL(force_even_frame_pace, true, "ITC",
+              "With --tick_replay=on in races: time in-between frames from the last frame's "
+              "present (less their own draw time) and blend them for when they'll be "
+              "presented, so frames come evenly however long the tick frame takes to draw "
+              "(docs/known-issues.md, \"Microstutter while driving\"); false: from the last "
+              "frame's start, blended at their own start, as before");
 
 namespace {
 
@@ -226,6 +232,9 @@ std::atomic<int> g_frames_per_tick{1};
 // frames take (to not start one that would hold up the next list).
 struct InBetween {
   FrameTimes::Clock::time_point list_start{}, frame_start{};
+  // --force_even_frame_pace: when the list's frame and the last frame were
+  // presented.
+  FrameTimes::Clock::time_point list_shown{}, last_shown{};
   float list_amount = 1;
   FrameTimes::Clock::duration cost{};
 };
@@ -245,6 +254,7 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_betwe
                                       .count());
   }
   Renderer_DrawFrame(ctx, renderer);
+  in_between.list_shown = in_between.last_shown = FrameTimes::Clock::now();
   in_between.list_amount = interpolation::BlendState_ReplayAmount();
   Event_Signal(ctx, renderer + kRendererFrameDoneEventOffset);
   debug::phases::FrameDone();
@@ -277,13 +287,26 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
     // from the game's state to the screen as the list's frame). None once
     // the newer tick is reached, nor one that would end after the next list
     // is due (a tick after the last).
-    const Clock::time_point slot = in_between.frame_start + pacer.FramePeriod();
-    auto amount_at = [&](Clock::time_point when) {
+    // --force_even_frame_pace: the slot and the amounts by presents instead: it
+    // starts a frame period after the last present less its own draw time,
+    // and is blended as far past the list's amount as its present (its
+    // start plus its draw time) is past the list frame's present. The list
+    // frame takes longer to draw (the whole replay) than one from the kept
+    // frame, so timing by starts put the in-between frames early on screen
+    // and blended for the wrong moment (on a slow CPU, 12.7 and 20.6 ms
+    // apart at 60 fps instead of 16.7 and 16.7).
+    const bool by_present = ITC_FLAG(force_even_frame_pace);
+    const Clock::time_point next_list = in_between.list_start + frame_pacing::FramePacer::kTickPeriod;
+    const Clock::time_point slot =
+        by_present ? in_between.last_shown + pacer.FramePeriod() - in_between.cost
+                   : in_between.frame_start + pacer.FramePeriod();
+    const Clock::time_point amount_origin = by_present ? in_between.list_shown : in_between.list_start;
+    const Clock::duration show_delay = by_present ? in_between.cost : Clock::duration{};
+    auto amount_at = [&](Clock::time_point start) {
       return in_between.list_amount +
-             std::chrono::duration<float>(when - in_between.list_start).count() /
+             std::chrono::duration<float>(start + show_delay - amount_origin).count() /
                  std::chrono::duration<float>(frame_pacing::FramePacer::kTickPeriod).count();
     };
-    const Clock::time_point next_list = in_between.list_start + frame_pacing::FramePacer::kTickPeriod;
     if (amount_at(slot) >= 1.0f || slot + in_between.cost > next_list) {
       {
         debug::phases::Scope phase(debug::phases::kRenderWaitTick);
@@ -323,7 +346,9 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
     if (native::Renderer_DrawInBetween(std::min(amount_at(start), 1.0f))) {
       pacer.OnRenderThreadFrame();
       g_frames_since_list++;
-      const Clock::duration took = Clock::now() - start;
+      const Clock::time_point shown = Clock::now();
+      in_between.last_shown = shown;
+      const Clock::duration took = shown - start;
       in_between.cost = in_between.cost == Clock::duration{} ? took : (in_between.cost * 7 + took) / 8;
     }
     debug::phases::FrameDone();

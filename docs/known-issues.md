@@ -152,6 +152,16 @@ frame is heaviest (the most draws, the largest gap between the two draw
 times); on fast PCs both draws are short and the gap hides. The texture
 loads are a few slow frames in 10 s at most, ~30-40 ms. The GPU's
 timestamps were never read on this machine (every frame "not read").
-Fix to try: time in-between frames by their presents (start each one a
-frame period after the last present, less its own expected draw time)
-and take each frame's blend amount at its expected present.
+With Aero on (the user's PC), the compositor shows a new picture once a
+refresh, so the in-between frame's 4 ms early arrival also lets both of
+a tick's frames land on the same refresh while the game's tick clock
+drifts through that window against the display's: one never shown, the
+last held twice, in spells.
+
+Tried (2026-12-09, `force_even_frame_pace`, on by default, in
+`itc.toml`): in-between frames timed by presents, each started a frame
+period (from `max_fps`) after the last present less its own expected draw
+time (`in_between.cost`), and blended as far past the tick frame's amount
+as its expected present is past the tick frame's present. One that would
+end after the next list is due is still skipped, as before. `false`
+gives the old timing. Not yet driven on the Windows 7 PC.
