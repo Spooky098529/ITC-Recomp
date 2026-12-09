@@ -1640,6 +1640,8 @@ gpu::Shader* Passes::State::GetShader(const TranslatedShader* shader) {
       }
     }
     // (A cache of the shader's: kept with it.)
+    ScopedCost cost(g_frame_costs.shader_ns);
+    g_frame_costs.shaders++;
     const_cast<TranslatedShader*>(shader)->gpu = backend->CreateShader(desc);
   }
   return shader->gpu;

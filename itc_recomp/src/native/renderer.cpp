@@ -1,6 +1,7 @@
 #include <format>
 #include "renderer.h"
 #include "debug/render_phases.h"
+#include "debug/slow_frames.h"
 #include <optional>
 #include "render/state.h"
 #include "frame_costs.h"
@@ -451,6 +452,9 @@ bool Renderer::DrawInBetween(float amount) {
   if (presented) {
     frames_presented_++;
     last_present_ = Clock::now();
+    if (debug::SlowFrames_On()) {
+      debug::SlowFrames_OnPresent(nullptr, -1);
+    }
   } else {
     frames_skipped_++;
   }
@@ -621,7 +625,9 @@ void Renderer::EndFrame() {
   passes_.EndUploads();
   recording_ = false;
   end_phase.emplace(debug::phases::kRenderPresent);
+  const auto present_start = Clock::now();
   const bool presented = backend_->EndFrame(passes_.shown(), {source.width, source.height});
+  const auto present_end = Clock::now();
   end_phase.reset();
   if (keeper_) {
     keeper_->FinishFrame(keeping_logic_ ? interpolation::BlendState_TakeKeptSources() : nullptr);
@@ -638,10 +644,16 @@ void Renderer::EndFrame() {
       ITC_LOG_INFO(
           "native renderer: long frame: {:.0f} ms since the last present ({} draws): "
           "{} textures loaded ({:.1f} MB) in {:.1f} ms (hashing {:.1f} ms), {} shaders "
-          "translated in {:.1f} ms, {} pipelines made in {:.1f} ms",
+          "made in {:.1f} ms, {} pipelines made in {:.1f} ms",
           ms, frame_draws, c.textures, c.texture_bytes / 1048576.0, c.texture_ns / 1e6,
           c.hash_ns / 1e6,
           c.shaders, c.shader_ns / 1e6, c.pipelines, c.pipeline_ns / 1e6);
+    }
+    if (debug::SlowFrames_On()) {
+      debug::SlowFrames_OnPresent(
+          &g_frame_costs,
+          std::chrono::duration_cast<std::chrono::nanoseconds>(present_end - present_start)
+              .count());
     }
     texture_ns_ += g_frame_costs.texture_ns + g_frame_costs.hash_ns;
     mark_ns_ += g_frame_costs.mark_ns;

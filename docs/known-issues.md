@@ -114,3 +114,20 @@ through lifted `sub_82150960` and `sub_82150300`, after lifted
 `sub_8222E1A0`, `sub_8222CD60`, `sub_8222A150` and `sub_8222BFE8`). Game code,
 not the renderer's; seen once; whether Vulkan or Linux hit it too isn't
 known. Not looked into yet (log `itc_092.log` of that run).
+
+## Microstutter while driving (found 2026-12-09)
+
+On the user's Windows 7 machine (Direct3D 11), races are smooth but have
+spells of microstutter while driving, possibly from the game streaming in
+the course. Not yet explained. `--log_slow_frames` (with
+`--log_level=info`; `src/debug/slow_frames.*`, on `stutter`) logs every race
+frame over 1.5 times the median of the last 64 (and 4 ms over it) with what
+happened since the frame before it: the frame's draw and present times;
+textures loaded; shader objects made (Direct3D 11's HLSL compiles apart)
+and pipelines made; how late the tick's list came and the logic's work for
+it (less its wait for the render thread); and the game's file reads. Every
+10 s, a count of the slow frames by kind ("none of these" points away from
+streaming: the present, the GPU, other processes). On Linux at the 144
+cap, a 40 s attract race had one slow frame (11.5 ms against 7.0, with 53
+textures loaded). Run it beside `--log_gpu_frame_time` and
+`--log_thread_cpu`.

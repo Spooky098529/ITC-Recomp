@@ -19,6 +19,7 @@
 #include "base/log.h"
 #include "base/round.h"
 #include "gpu/frame_time_log.h"
+#include "native/frame_costs.h"
 #include "native/generated_blit_frag_hlsl.h"
 #include "native/generated_gamma_comp_hlsl.h"
 #include "native/generated_id_frag_hlsl.h"
@@ -562,7 +563,7 @@ void Backend::OpenDiskCache(const std::filesystem::path& directory) {
 // disk by the hash of all of it.
 std::vector<uint8_t> Backend::Compile(
     const char* hlsl, const char* profile,
-    const std::vector<std::pair<std::string, std::string>>& defines) {
+    const std::vector<std::pair<std::string, std::string>>& defines, bool* compiled) {
   // The render thread's pipelines and, with the submit thread, its own
   // passes' (the gamma pass, made at its first use).
   std::lock_guard lock(compile_mutex_);
@@ -592,6 +593,9 @@ std::vector<uint8_t> Backend::Compile(
     macros.push_back({name.c_str(), value.c_str()});
   }
   macros.push_back({nullptr, nullptr});
+  if (compiled) {
+    *compiled = true;
+  }
   ComPtr<ID3DBlob> code, errors;
   HRESULT hr = compile_(hlsl, std::strlen(hlsl), nullptr, macros.data(), nullptr, "main", profile,
                         0, 0, &code, &errors);
@@ -1318,7 +1322,16 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
     return nullptr;
   }
   const bool vertex = desc.stage == ShaderStage::kVertex;
-  std::vector<uint8_t> code = Compile(desc.hlsl, vertex ? "vs_5_0" : "ps_5_0", desc.defines);
+  bool compiled = false;
+  const auto compile_start = std::chrono::steady_clock::now();
+  std::vector<uint8_t> code =
+      Compile(desc.hlsl, vertex ? "vs_5_0" : "ps_5_0", desc.defines, &compiled);
+  if (compiled) {  // the render thread's (Passes::State's), as g_frame_costs
+    native::g_frame_costs.compiles++;
+    native::g_frame_costs.compile_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                            std::chrono::steady_clock::now() - compile_start)
+                                            .count();
+  }
   if (code.empty()) {
     return nullptr;
   }
@@ -1348,6 +1361,8 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
   if (made) {
     *made = true;
   }
+  native::ScopedCost cost(native::g_frame_costs.pipeline_ns);
+  native::g_frame_costs.pipelines++;
   auto object = std::make_unique<PipelineObject>();
   PipelineObject& o = *object;
   o.desc = desc;

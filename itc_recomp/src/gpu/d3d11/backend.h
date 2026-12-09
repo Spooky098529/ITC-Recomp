@@ -279,8 +279,11 @@ class Backend final : public gpu::Backend {
   bool CreateDeviceAndSwapchain(HWND window);
   bool CreateOwnResources();
   bool UpdateBackBuffer();
+  // `compiled`, when given, is set if the HLSL was compiled (in neither the
+  // memory nor the disk cache).
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,
-                               const std::vector<std::pair<std::string, std::string>>& defines);
+                               const std::vector<std::pair<std::string, std::string>>& defines,
+                               bool* compiled = nullptr);
   bool MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size);
   void BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, OwnPass& pass,
                     const void* constants);
