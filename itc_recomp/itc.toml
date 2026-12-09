@@ -11,11 +11,6 @@
 # interpolate_draw_state = false and max_fps = 30.
 interpolate_draw_state = true
 
-# In races, draw the frames between ticks from the tick's own frame, the
-# game logic running once a tick (much lighter on the CPU). "off" runs a
-# pass of the game for every frame, as before.
-tick_replay = "on"
-
 # Frame rate cap; 0 for unlimited.
 max_fps = 144
 
