@@ -17,7 +17,7 @@ Uses AI assistance (Claude Code).
 
 ## Requirements
 
-- Linux, or Windows 7 or newer (experimental, see below), on a 64-bit x86
+- Linux, or Windows 7 or newer on a 64-bit x86
   CPU. Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
   without it run `itc-compat.exe`,
   started automatically.
