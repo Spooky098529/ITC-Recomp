@@ -9,9 +9,9 @@ Built with AI assistance (Claude Code).
 
 ## Features
 
-- **PC-style renderer.** The game is drawn with Vulkan, or with Direct3D 11
-  on Windows (`renderer = "d3d11"` in `itc.toml`, for GPUs and drivers where
-  Vulkan doesn't work well). Its shaders are GLSL (and HLSL for Direct3D 11),
+- **Native Vulkan and Direct3D 11 renderers.** The game is drawn with
+  Vulkan, or with Direct3D 11 on Windows (`renderer = "d3d11"` in `itc.toml`,
+  for GPUs and drivers where Vulkan doesn't work well). Its shaders are GLSL (and HLSL for Direct3D 11),
   derived from [SBX-Recomp](https://github.com/ludusregard/SBX-Recomp)'s.
 - **Frame interpolation in races.** Game logic still runs at its original
   30 Hz, and frames are blended between ticks, so races play smoothly at an uncapped FPS (`--max_fps=0`), or with a cap set in `itc.toml` (`max_fps`). `interpolate_draw_state = false` and `max_fps = 30` there give the original
@@ -31,7 +31,6 @@ Built with AI assistance (Claude Code).
 
   On Windows, Direct3D 11 (`renderer = "d3d11"`) also runs on older GPUs
   without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series.
-  Only the Steam Deck and a Radeon RX 7900 XT have been tested so far.
 - Your own copy of the game, extracted from a backup.
 
 ## Install
@@ -121,8 +120,8 @@ libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
   GPU.
 - [docs/native-renderer.md](docs/native-renderer.md): the native renderer's
   design and progress.
-- [docs/pc-renderer.md](docs/pc-renderer.md): the PC-style renderer that
-  followed it, and [docs/shaders.md](docs/shaders.md) its shaders.
+- [docs/pc-renderer.md](docs/pc-renderer.md): the renderer that replaced
+  it, and [docs/shaders.md](docs/shaders.md) its shaders.
 - [docs/d3d11-backend.md](docs/d3d11-backend.md): the Direct3D 11 renderer,
   Windows 7 and older GPUs.
 - [docs/native-audio.md](docs/native-audio.md): how the game's audio works
