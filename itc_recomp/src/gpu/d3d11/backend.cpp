@@ -14,6 +14,8 @@
 #include <thread>
 
 #include <d3dcompiler.h>
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi")  // DwmGetCompositionTimingInfo
 
 #include "base/hash.h"
 #include "base/log.h"
@@ -509,11 +511,21 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
     }
   }
   factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);  // SDL handles fullscreen
+  if (options_.vsync) {
+    // One frame queued ahead at most: with a sync interval of 1 and a frame
+    // cap a little faster than the screen (60 against 59.94 Hz), the queue
+    // would otherwise fill and hold every frame three refreshes late.
+    tearing_ = false;
+    ComPtr<IDXGIDevice1> dxgi_device1;
+    if (SUCCEEDED(device_.As(&dxgi_device1))) {
+      dxgi_device1->SetMaximumFrameLatency(1);
+    }
+  }
   ITC_LOG_INFO("D3D11: {} (feature level {:X}; D3D11.1 {}; constant buffer offsets {}; {} swap "
-               "chain{})",
+               "chain{}{})",
                name, uint32_t(level), context1_ ? "there" : "not there",
                constant_offsets_ ? "used" : "not used", model,
-               tearing_ ? ", tearing" : "");
+               tearing_ ? ", tearing" : "", options_.vsync ? ", vsync" : "");
   output_size_ = {swap_width, swap_height};
   shared_output_size_.store(output_size_);
   return UpdateBackBuffer();
@@ -860,10 +872,19 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     context_->OMSetRenderTargets(0, nullptr, nullptr);
     shown_ok = true;
   }
-  HRESULT hr = swapchain_->Present(0, tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+  LARGE_INTEGER present_start{};
+  if (options_.log_present_timing) {
+    QueryPerformanceCounter(&present_start);
+  }
+  HRESULT hr = options_.vsync
+                   ? swapchain_->Present(1, 0)
+                   : swapchain_->Present(0, tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D11: Present: {:08X}", uint32_t(hr));
     shown_ok = false;
+  }
+  if (options_.log_present_timing) {
+    NotePresent(present_start.QuadPart);
   }
   if (frame.timed) {
     context_->End(frame.ended.Get());
@@ -874,6 +895,77 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
   LogCounts();
   return shown_ok;
+}
+
+void Backend::NotePresent(int64_t present_start_qpc) {
+  PresentTiming& t = present_timing_;
+  LARGE_INTEGER now_li, frequency_li;
+  QueryPerformanceCounter(&now_li);
+  QueryPerformanceFrequency(&frequency_li);
+  const int64_t now = now_li.QuadPart;
+  const double frequency = double(frequency_li.QuadPart);
+  if (t.last_log_qpc == 0) {
+    t.last_log_qpc = now;
+  }
+  t.present_ms_max = std::max(t.present_ms_max, double(now - present_start_qpc) * 1000.0 / frequency);
+  // The compositor's timing (Aero): its last refresh, the refresh period and
+  // its own counts. Without it (Aero off, or no compositor) nothing to say.
+  DWM_TIMING_INFO info{};
+  info.cbSize = sizeof(info);
+  const HRESULT hr = DwmGetCompositionTimingInfo(nullptr, &info);
+  if (FAILED(hr) || info.qpcRefreshPeriod == 0) {
+    if (!t.dwm_error_logged) {
+      t.dwm_error_logged = true;
+      ITC_LOG_INFO("present timing: no compositor timing ({:08X}; Aero off?)", uint32_t(hr));
+    }
+    return;
+  }
+  // The refresh the frame is shown at: the first after its present started.
+  const int64_t period = int64_t(info.qpcRefreshPeriod);
+  const int64_t since = present_start_qpc - int64_t(info.qpcVBlank);
+  const int64_t whole = since >= 0 ? since / period : -((-since + period - 1) / period);
+  // Wine's compositor timing has no refresh count (0): counted from the
+  // refresh's time instead.
+  const int64_t vblank_count =
+      info.cRefresh ? int64_t(info.cRefresh) : int64_t(info.qpcVBlank) / period;
+  const uint64_t refresh = uint64_t(vblank_count + whole + 1);
+  const double phase_ms = double(since - whole * period) * 1000.0 / frequency;
+  if (t.last_refresh != 0) {
+    if (refresh <= t.last_refresh) {
+      t.collisions++;  // the frame before it replaced before the screen took it
+    } else {
+      t.refreshes_skipped += int(refresh - t.last_refresh - 1);
+    }
+  }
+  t.last_refresh = std::max(t.last_refresh, refresh);
+  t.presents++;
+  t.phase_min = std::min(t.phase_min, phase_ms);
+  t.phase_max = std::max(t.phase_max, phase_ms);
+  t.phase_sum += phase_ms;
+  if (now - t.last_log_qpc < int64_t(frequency)) {
+    return;
+  }
+  const double hz = info.rateRefresh.uiDenominator
+                        ? double(info.rateRefresh.uiNumerator) / info.rateRefresh.uiDenominator
+                        : frequency / double(period);
+  ITC_LOG_INFO(
+      "present timing: {} presents, screen {:.3f} Hz; started {:.1f} to {:.1f} ms after a "
+      "refresh (mean {:.1f}); frames never shown {}, refreshes with no new frame {}; present "
+      "call up to {:.1f} ms; compositor: {} frames composed, {} missed, {} dropped",
+      t.presents, hz, t.phase_min, t.phase_max, t.phase_sum / std::max(t.presents, 1),
+      t.collisions, t.refreshes_skipped, t.present_ms_max,
+      t.frames_displayed ? info.cFrame - t.frames_displayed : 0,
+      t.frames_missed ? info.cFramesMissed - t.frames_missed : 0,
+      t.frames_dropped ? info.cFramesDropped - t.frames_dropped : 0);
+  t.frames_displayed = info.cFrame;
+  t.frames_missed = info.cFramesMissed;
+  t.frames_dropped = info.cFramesDropped;
+  t.last_log_qpc = now;
+  t.presents = t.collisions = t.refreshes_skipped = 0;
+  t.phase_min = 1e9;
+  t.phase_max = -1e9;
+  t.phase_sum = 0;
+  t.present_ms_max = 0;
 }
 
 void Backend::WaitIdle() {

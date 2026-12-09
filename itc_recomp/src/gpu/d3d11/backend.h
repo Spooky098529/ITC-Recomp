@@ -134,6 +134,13 @@ class Backend final : public gpu::Backend {
     // Frame waits poll the GPU without flushing after the first poll, and
     // sleep instead of yielding after a millisecond.
     bool wait_without_flush = true;
+    // Presents with a sync interval of 1: each frame shown for at least one
+    // refresh, none replaced by the next before the screen took it (and at
+    // most one frame queued ahead).
+    bool vsync = false;
+    // Once a second: which refreshes our presents landed in (from the
+    // compositor's timing), frames never shown and refreshes with no new frame.
+    bool log_present_timing = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -307,6 +314,8 @@ class Backend final : public gpu::Backend {
   void WaitFrame(Frame& frame);
   // Until the event query is done (Options::wait_without_flush).
   void WaitQuery(ID3D11Query* query);
+  // Options::log_present_timing: after each present.
+  void NotePresent(int64_t present_start_qpc);
 
   Options options_;
   SDL_Window* window_ = nullptr;
@@ -324,6 +333,16 @@ class Backend final : public gpu::Backend {
   std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
   bool tearing_ = false;
+  // Options::log_present_timing (the submit thread's or the render thread's).
+  struct PresentTiming {
+    int64_t last_log_qpc = 0;
+    uint64_t last_refresh = 0;  // the refresh the last present was shown at
+    int presents = 0, collisions = 0, refreshes_skipped = 0;
+    double phase_min = 1e9, phase_max = -1e9, phase_sum = 0;
+    double present_ms_max = 0;
+    uint64_t frames_displayed = 0, frames_dropped = 0, frames_missed = 0;
+    bool dwm_error_logged = false;
+  } present_timing_;
   std::filesystem::path cache_directory_;
   using CompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*,
                                      ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**,

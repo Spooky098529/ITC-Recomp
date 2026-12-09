@@ -56,6 +56,8 @@ ITC_FLAG_BOOL(force_even_frame_pace, false, "ITC",
               "(docs/known-issues.md, \"Microstutter while driving\"); false: from the last "
               "frame's start, blended at their own start, as before");
 
+ITC_FLAG_DECLARE(bool, log_present_timing);
+
 namespace {
 
 using frame_pacing::GetFramePacer;
@@ -237,7 +239,54 @@ struct InBetween {
   FrameTimes::Clock::time_point list_shown{}, last_shown{};
   float list_amount = 1;
   FrameTimes::Clock::duration cost{};
+  // --log_present_timing: each frame's moment of the game (ticks since the
+  // first list plus its amount), and the steps between frames once a second.
+  int64_t lists = 0;
+  double last_moment = -1;
+  int steps = 0, short_steps = 0, long_steps = 0;
+  double step_min = 1e9, step_max = 0;
+  FrameTimes::Clock::time_point steps_logged{};
 };
+
+// --log_present_timing: a frame shown at `amount` past list `in_between.lists`.
+// At an even pace each step is a tick's share of a frame (0.5 at 60 fps);
+// steps far shorter or longer show frames blended for the wrong moment.
+void NoteBlendStep(InBetween& in_between, float amount) {
+  if (!ITC_FLAG(log_present_timing)) {
+    return;
+  }
+  if (!native::Renderer_TickReplayOn() || !frame_pacing::GameMessages_InRace()) {
+    in_between.last_moment = -1;  // only races' frames
+    return;
+  }
+  const double moment = double(in_between.lists) + double(amount);
+  const auto now = FrameTimes::Clock::now();
+  if (in_between.last_moment >= 0) {
+    const double step = moment - in_between.last_moment;
+    const auto period = GetFramePacer().FramePeriod();
+    const double even = period.count() ? std::chrono::duration<double>(period).count() * 30.0 : 0;
+    in_between.steps++;
+    in_between.step_min = std::min(in_between.step_min, step);
+    in_between.step_max = std::max(in_between.step_max, step);
+    if (even > 0 && step < even * 0.6) {
+      in_between.short_steps++;
+    } else if (even > 0 && step > even * 1.4) {
+      in_between.long_steps++;
+    }
+  }
+  in_between.last_moment = moment;
+  if (now - in_between.steps_logged >= std::chrono::seconds(1)) {
+    if (in_between.steps > 0) {
+      ITC_LOG_INFO("blend steps: {} frames, steps of {:.2f} to {:.2f} ticks, {} short, {} long",
+                   in_between.steps, in_between.step_min, in_between.step_max,
+                   in_between.short_steps, in_between.long_steps);
+    }
+    in_between.steps_logged = now;
+    in_between.steps = in_between.short_steps = in_between.long_steps = 0;
+    in_between.step_min = 1e9;
+    in_between.step_max = 0;
+  }
+}
 
 void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between) {
   debug::StateCapture_OnTickDone();
@@ -256,6 +305,8 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_betwe
   Renderer_DrawFrame(ctx, renderer);
   in_between.list_shown = in_between.last_shown = FrameTimes::Clock::now();
   in_between.list_amount = interpolation::BlendState_ReplayAmount();
+  in_between.lists++;
+  NoteBlendStep(in_between, in_between.list_amount);
   Event_Signal(ctx, renderer + kRendererFrameDoneEventOffset);
   debug::phases::FrameDone();
 }
@@ -343,7 +394,9 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
     if (debug::SlowFrames_On()) {
       debug::SlowFrames_FrameStart();
     }
-    if (native::Renderer_DrawInBetween(std::min(amount_at(start), 1.0f))) {
+    const float amount = std::min(amount_at(start), 1.0f);
+    if (native::Renderer_DrawInBetween(amount)) {
+      NoteBlendStep(in_between, amount);
       pacer.OnRenderThreadFrame();
       g_frames_since_list++;
       const Clock::time_point shown = Clock::now();

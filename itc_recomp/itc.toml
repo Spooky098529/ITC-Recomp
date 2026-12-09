@@ -20,6 +20,11 @@ max_fps = 144
 # slower CPU.
 force_even_frame_pace = false
 
+# Each frame waits for its own screen refresh, so none is lost (Direct3D 11
+# only for now). Try true if races look like they drop to 30 fps for a few
+# seconds at a time.
+vsync = false
+
 # Resolution. With width and height at 0, the game runs in a 1280x720
 # window at its own resolution, its 3D view drawn at 1024x576 and upscaled,
 # as on the console.

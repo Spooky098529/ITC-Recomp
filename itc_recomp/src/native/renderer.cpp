@@ -66,6 +66,13 @@ ITC_FLAG_BOOL(d3d11_sized_constant_blocks, true, "ITC",
 ITC_FLAG_BOOL(d3d11_wait_without_flush, true, "ITC",
               "D3D11: wait for frames polling the GPU without flushing after the first poll, "
               "sleeping after a millisecond, rather than flushing and yielding on every poll");
+ITC_FLAG_BOOL(vsync, false, "ITC",
+              "Direct3D 11 only for now: each frame waits for its own screen refresh "
+              "(none replaced by the next before it was shown)");
+ITC_FLAG_BOOL(log_present_timing, false, "ITC",
+              "Direct3D 11 with Aero: log once a second where presents landed against the "
+              "screen's refreshes, frames never shown and refreshes with no new frame (needs "
+              "--log_level=info)");
 ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
               "D3D11: make the context's calls (state, draws, uploads, the present) on a "
               "thread of their own, recorded by the render thread (frees about a quarter of "
@@ -398,6 +405,8 @@ bool Renderer::Init() {
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
     options.sized_constant_blocks = ITC_FLAG(d3d11_sized_constant_blocks);
     options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
+    options.vsync = ITC_FLAG(vsync);
+    options.log_present_timing = ITC_FLAG(log_present_timing);
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));

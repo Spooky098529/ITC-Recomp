@@ -183,4 +183,24 @@ the frame dump looked right), `d3d11_wait_without_flush` (one flushing
 poll, then `DONOTFLUSH`, a yield for 1 ms, then `Sleep(1)`), and
 `xpr_preload_kb_per_frame` (1024: an XPR's textures preloaded at most 1 MB
 a frame; on Linux the most texture work in a frame went from 0.6-0.9 to
-0.3-0.6 ms). Not yet driven on the Windows 7 PC.
+0.3-0.6 ms). Driven on the Windows 7 PC: no felt change.
+
+The burst threads (`itc_075.log`, `--log_thread_cpu` naming threads by
+the module they started in) are `nvwgf2umx.dll`'s, NVIDIA's D3D11
+driver: 6-8 workers, 20-45% of a core each in bursts, besides its steady
+submission thread (~40%). In that log the race held 56-62 fps every
+second (longest run below 60: 2 s), the slow frames single (a texture
+batch of 40-65 textures every 2-5 s, or a long tick with a driver
+burst). Yet the user sees spells of several seconds that look like
+30 fps: our timing stops at the present, so either the compositor shows
+only every other frame (presents on the refresh's edge while the 60 Hz
+frame cap drifts against the screen), or the in-between frames are
+blended for the wrong moment. `--log_present_timing` (D3D11) logs both
+once a second: where presents start against the compositor's refreshes
+(`DwmGetCompositionTimingInfo`; Wine has no refresh count, counted from
+the refresh's time there), frames replaced before shown and refreshes
+with no new frame; and `blend steps`, each frame's moment of the game
+less the last's (0.5 ticks at 60 fps). `vsync` (`itc.toml`, off by
+default, D3D11 only for now): a sync interval of 1 and a frame latency
+of 1, so no frame is replaced before the screen took it. Not yet driven
+on the Windows 7 PC.
