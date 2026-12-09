@@ -158,10 +158,9 @@ a tick's frames land on the same refresh while the game's tick clock
 drifts through that window against the display's: one never shown, the
 last held twice, in spells.
 
-Tried (2026-12-09, `force_even_frame_pace`, on by default, in
-`itc.toml`): in-between frames timed by presents, each started a frame
+Tried (2026-12-09, `force_even_frame_pace`, off by default, players turn
+it on in `itc.toml`): in-between frames timed by presents, each started a frame
 period (from `max_fps`) after the last present less its own expected draw
 time (`in_between.cost`), and blended as far past the tick frame's amount
 as its expected present is past the tick frame's present. One that would
-end after the next list is due is still skipped, as before. `false`
-gives the old timing. Not yet driven on the Windows 7 PC.
+end after the next list is due is still skipped, as before. Not yet driven on the Windows 7 PC.

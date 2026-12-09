@@ -49,7 +49,7 @@
 ITC_FLAG_BOOL(log_frame_times, false, "ITC",
               "Log where frame time goes (main thread work, waits, render thread "
               "drawing and presenting, blending), every 2 s");
-ITC_FLAG_BOOL(force_even_frame_pace, true, "ITC",
+ITC_FLAG_BOOL(force_even_frame_pace, false, "ITC",
               "With --tick_replay=on in races: time in-between frames from the last frame's "
               "present (less their own draw time) and blend them for when they'll be "
               "presented, so frames come evenly however long the tick frame takes to draw "
