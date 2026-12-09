@@ -131,3 +131,23 @@ streaming: the present, the GPU, other processes). On Linux at the 144
 cap, a 40 s attract race had one slow frame (11.5 ms against 7.0, with 53
 textures loaded). Run it beside `--log_gpu_frame_time` and
 `--log_thread_cpu`.
+
+The user's first log (2026-12-09, `itc_072.log`; Windows 7, Athlon II X4
+640, GTX 550 Ti on D3D11, bitblt discard swap chain, `max_fps = 144`,
+presenting 60 frames/s, so synced to a 60 Hz display): **not streaming**.
+Most slow frames (19 to 47 of every 10 s in the bad spells) are "none of
+these": no textures, shaders, pipelines or file reads, the list on time,
+the logic ~9 ms. They come in a steady alternation, two frames a tick:
+an in-between frame ~12.7 ms after the tick frame, then the next tick
+frame ~22 ms after that, instead of 16.7 and 16.7. The tick frame is
+"drawn in" ~8 ms though the render thread uses ~8% of a core (~1.3 ms a
+frame), so most of that is waiting in the driver's frame queue (the
+present itself returns at once). The in-between frames are timed by the
+pacer's 144 fps slot and the blend amount from when they're drawn, not
+from when the display shows them, so with the queue holding frames back,
+the motion is uneven: judder. Its spells are where the tick frame is
+heaviest (the most draws). The texture loads are a few slow frames in
+10 s at most, ~30-40 ms. The GPU's timestamps were never read on this
+machine (every frame "not read"). Next: a run with `--max_fps=60` (the
+pacer's slot the display's); if smooth, pace in-between frames to the
+display's refresh when it's synced.
