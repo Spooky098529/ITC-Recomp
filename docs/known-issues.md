@@ -133,21 +133,25 @@ textures loaded). Run it beside `--log_gpu_frame_time` and
 `--log_thread_cpu`.
 
 The user's first log (2026-12-09, `itc_072.log`; Windows 7, Athlon II X4
-640, GTX 550 Ti on D3D11, bitblt discard swap chain, `max_fps = 144`,
-presenting 60 frames/s, so synced to a 60 Hz display): **not streaming**.
-Most slow frames (19 to 47 of every 10 s in the bad spells) are "none of
-these": no textures, shaders, pipelines or file reads, the list on time,
-the logic ~9 ms. They come in a steady alternation, two frames a tick:
-an in-between frame ~12.7 ms after the tick frame, then the next tick
-frame ~22 ms after that, instead of 16.7 and 16.7. The tick frame is
-"drawn in" ~8 ms though the render thread uses ~8% of a core (~1.3 ms a
-frame), so most of that is waiting in the driver's frame queue (the
-present itself returns at once). The in-between frames are timed by the
-pacer's 144 fps slot and the blend amount from when they're drawn, not
-from when the display shows them, so with the queue holding frames back,
-the motion is uneven: judder. Its spells are where the tick frame is
-heaviest (the most draws). The texture loads are a few slow frames in
-10 s at most, ~30-40 ms. The GPU's timestamps were never read on this
-machine (every frame "not read"). Next: a run with `--max_fps=60` (the
-pacer's slot the display's); if smooth, pace in-between frames to the
-display's refresh when it's synced.
+640, GTX 550 Ti on D3D11, bitblt discard swap chain, the user's
+`max_fps = 60`): **not streaming**. Most slow frames (19 to 47 of every
+10 s in the bad spells) are "none of these": no textures, shaders,
+pipelines or file reads, the list on time, the logic ~9 ms. They come in
+a steady alternation, two frames a tick: an in-between frame ~12.7 ms
+after the tick frame, then the next tick frame ~22 ms after that,
+instead of 16.7 and 16.7. That's the draw times: the tick frame takes ~8
+ms to draw (the full replay), an in-between frame ~4 ms (the kept
+frame), and the render thread loop (`Renderer_ThreadLoop`,
+`src/frame_pacing/renderer_hooks.cpp`) times both from their starts: the
+in-between frame starts a frame period after the tick frame started, so
+it's presented 16.7 - 8 + 4 ≈ 12.7 ms after the tick frame's present,
+and the next tick frame 33.3 - 12.7 ≈ 20.6 ms after it. The blend amounts
+are also taken at the frames' starts, so motion follows the starts while
+the screen follows the presents: judder. Its spells are where the tick
+frame is heaviest (the most draws, the largest gap between the two draw
+times); on fast PCs both draws are short and the gap hides. The texture
+loads are a few slow frames in 10 s at most, ~30-40 ms. The GPU's
+timestamps were never read on this machine (every frame "not read").
+Fix to try: time in-between frames by their presents (start each one a
+frame period after the last present, less its own expected draw time)
+and take each frame's blend amount at its expected present.
