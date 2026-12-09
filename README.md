@@ -11,8 +11,7 @@ Built with AI assistance (Claude Code).
 
 - **Native Vulkan and Direct3D 11 renderers.** The game is drawn with
   Vulkan, or with Direct3D 11 on Windows (`renderer = "d3d11"` in `itc.toml`,
-  for GPUs and drivers where Vulkan doesn't work well). Its shaders are GLSL (and HLSL for Direct3D 11),
-  derived from [SBX-Recomp](https://github.com/ludusregard/SBX-Recomp)'s.
+  for GPUs and drivers where Vulkan doesn't work well).
 - **Frame interpolation in races.** Game logic still runs at its original
   30 Hz, and frames are blended between ticks, so races play smoothly at an uncapped FPS (`--max_fps=0`), or with a cap set in `itc.toml` (`max_fps`). `interpolate_draw_state = false` and `max_fps = 30` there give the original
   30 fps game. Be aware that the internal game logic is still expecting a consistent 30hz update rate, if your machine cannot keep up, the game will run in slow motion.
@@ -21,7 +20,7 @@ Built with AI assistance (Claude Code).
 
 - Linux, or Windows 7 or newer (experimental, see below), on a 64-bit x86
   CPU. Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
-  without it (such as AMD's Phenom and Athlon II) run `itc-compat.exe`,
+  without it run `itc-compat.exe`,
   started automatically.
 - A GPU and driver supporting Vulkan 1.3 or newer with up-to-date drivers, that should include for example:
   - NVIDIA GeForce GTX 750 Ti, GTX 900 series or newer
@@ -75,8 +74,6 @@ game hangs at startup with it; if it does, close it and start it again.
 
 - Only races are interpolated; menus run at 30 fps, and HUD animations
   advance at 30 Hz (including cockpit elements such as the tachometer).
-- Tested on Linux on my PC (9800x3d, 7900XT) and the Steam Deck; the
-  Windows build is tested only under Wine.
 - Some 2d elements flicker when races are paused when unlocking the framerate, like logos above cars or smoke trails
 - Some timing issues remain, menu music sometimes doesn't play after finishing races that end with a load to the garage/parking area
 
