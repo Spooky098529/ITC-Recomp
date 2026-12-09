@@ -201,8 +201,9 @@ once a second: where presents start against the compositor's refreshes
 the refresh's time there), frames replaced before shown and refreshes
 with no new frame; and `blend steps`, each frame's moment of the game
 less the last's (0.5 ticks at 60 fps). `vsync` (`itc.toml`, off by
-default, D3D11 only for now): a sync interval of 1 and a frame latency
-of 1, so no frame is replaced before the screen took it. Driven on the
+default): on D3D11 a sync interval of 1 and a frame latency of 1, on
+Vulkan FIFO presents with two images (uncapped on this PC's 240 Hz
+screen: ~245 fps against ~1,250 without), so no frame is replaced before the screen took it. Driven on the
 Windows 7 PC with `vsync` on (`itc_076.log`, 2026-12-09): the user saw the
 30 fps spells gone. The screen is 59.940 Hz against the cap's 60.000; the
 presents' start within a refresh drifted through it (mean 3.6 -> 12 ms

@@ -436,13 +436,17 @@ bool Backend::CreateSwapchain() {
       break;
     }
   }
-  // Never wait for vblank: the render thread is the game's, and the frame
-  // rate is paced elsewhere.
+  // Never wait for vblank (the render thread is the game's, and the frame
+  // rate is paced elsewhere), unless Options::vsync: FIFO, which every
+  // device has, with two images so one frame waits at most.
   vk::vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &count, nullptr);
   std::vector<VkPresentModeKHR> modes(count);
   vk::vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &count, modes.data());
   VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
   for (VkPresentModeKHR wanted : {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR}) {
+    if (options_.vsync) {
+      break;
+    }
     if (std::find(modes.begin(), modes.end(), wanted) != modes.end()) {
       mode = wanted;
       break;
@@ -451,7 +455,7 @@ bool Backend::CreateSwapchain() {
 
   VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
   info.surface = surface_;
-  info.minImageCount = std::max(caps.minImageCount, 3u);
+  info.minImageCount = std::max(caps.minImageCount, options_.vsync ? 2u : 3u);
   if (caps.maxImageCount) {
     info.minImageCount = std::min(info.minImageCount, caps.maxImageCount);
   }

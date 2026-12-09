@@ -67,8 +67,8 @@ ITC_FLAG_BOOL(d3d11_wait_without_flush, true, "ITC",
               "D3D11: wait for frames polling the GPU without flushing after the first poll, "
               "sleeping after a millisecond, rather than flushing and yielding on every poll");
 ITC_FLAG_BOOL(vsync, false, "ITC",
-              "Direct3D 11 only for now: each frame waits for its own screen refresh "
-              "(none replaced by the next before it was shown)");
+              "Each frame waits for its own screen refresh, none replaced by the next before "
+              "it was shown (Direct3D 11: a sync interval of 1; Vulkan: FIFO presents)");
 ITC_FLAG_BOOL(log_present_timing, false, "ITC",
               "Direct3D 11 with Aero: log once a second where presents landed against the "
               "screen's refreshes, frames never shown and refreshes with no new frame (needs "
@@ -423,6 +423,7 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.validation = ITC_FLAG(native_renderer_validation);
     options.requested_size = {WindowSize().width, WindowSize().height};
+    options.vsync = ITC_FLAG(vsync);
     backend_ = std::make_unique<gpu::vulkan::Backend>(options);
   }
   if (ITC_FLAG(tick_replay) != "off") {
