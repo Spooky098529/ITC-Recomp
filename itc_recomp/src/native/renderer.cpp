@@ -59,6 +59,13 @@ ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
               "D3D11: leave out what Windows 7 lacks even where it's there (Direct3D 11.1: "
               "ClearView and constant buffer offsets; the flip model swap chain), to test "
               "those paths");
+ITC_FLAG_BOOL(d3d11_sized_constant_blocks, true, "ITC",
+              "D3D11 without constant buffer offsets (Windows 7): each draw's constant blocks "
+              "in a buffer sized to what it wrote (256 bytes to 64 KB) rather than one as big "
+              "as the largest block, so each discard renames less of the driver's memory");
+ITC_FLAG_BOOL(d3d11_wait_without_flush, true, "ITC",
+              "D3D11: wait for frames polling the GPU without flushing after the first poll, "
+              "sleeping after a millisecond, rather than flushing and yielding on every poll");
 ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
               "D3D11: make the context's calls (state, draws, uploads, the present) on a "
               "thread of their own, recorded by the render thread (frees about a quarter of "
@@ -389,6 +396,8 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.debug = ITC_FLAG(native_renderer_validation);
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
+    options.sized_constant_blocks = ITC_FLAG(d3d11_sized_constant_blocks);
+    options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));

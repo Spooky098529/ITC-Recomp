@@ -715,10 +715,32 @@ void Backend::WaitFrame(Frame& frame) {
   if (!frame.submitted) {
     return;
   }
-  while (context_->GetData(frame.done.Get(), nullptr, 0, 0) == S_FALSE) {
-    std::this_thread::yield();
-  }
+  WaitQuery(frame.done.Get());
   frame.submitted = false;
+}
+
+void Backend::WaitQuery(ID3D11Query* query) {
+  if (!options_.wait_without_flush) {
+    while (context_->GetData(query, nullptr, 0, 0) == S_FALSE) {
+      std::this_thread::yield();
+    }
+    return;
+  }
+  // One flushing poll (the query's commands submitted), then polls that
+  // don't flush: each flushing one made the driver submit what was queued.
+  // A yield for the first millisecond, then a sleep, rather than keeping a
+  // core busy.
+  if (context_->GetData(query, nullptr, 0, 0) != S_FALSE) {
+    return;
+  }
+  const auto start = std::chrono::steady_clock::now();
+  while (context_->GetData(query, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_FALSE) {
+    if (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1)) {
+      std::this_thread::yield();
+    } else {
+      ::Sleep(1);
+    }
+  }
 }
 
 void Backend::FinishReadbacks(Frame& frame) {
@@ -862,9 +884,7 @@ void Backend::WaitIdle() {
   D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
   if (SUCCEEDED(device_->CreateQuery(&desc, &query))) {
     context_->End(query.Get());
-    while (context_->GetData(query.Get(), nullptr, 0, 0) == S_FALSE) {
-      std::this_thread::yield();
-    }
+    WaitQuery(query.Get());
   }
   for (Frame& frame : frames_) {
     frame.submitted = false;
@@ -1726,6 +1746,51 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
     const uint32_t size =
         uint32_t(std::min<uint64_t>((written + 15) & ~15u, c.desc.size - offsets[i]));
     const uint32_t bound = std::min<uint32_t>((c.ranges[i] + 255) & ~255u, 65536);
+    if (options_.sized_constant_blocks) {
+      // The smallest size class holding what this draw wrote; the shader's
+      // reads past it return 0 (D3D11 defines out-of-bounds constant reads
+      // as 0), where the bytes were stale before (only what was written is
+      // copied).
+      const uint32_t want = std::min<uint32_t>(std::max<uint32_t>(std::bit_ceil(size), 256), 65536);
+      const int size_class = std::countr_zero(want / 256);
+      ComPtr<ID3D11Buffer>& buffer = sized_block_buffers_[i][size_class];
+      if (!buffer) {
+        D3D11_BUFFER_DESC desc{};
+        desc.ByteWidth = want;
+        desc.Usage = D3D11_USAGE_DYNAMIC;
+        desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        HRESULT hr = device_->CreateBuffer(&desc, nullptr, &buffer);
+        if (FAILED(hr)) {
+          ITC_LOG_ERROR("D3D11: a constant block of {} bytes couldn't be made: {:08X}", want,
+                        uint32_t(hr));
+          return false;
+        }
+      }
+      const uint8_t* source = sources ? sources[i] : c.memory.get() + offsets[i];
+      const uint32_t copied = std::min(size, want);
+      BlockSource& held = block_sources_[i];
+      // (A null source: the submit thread found it the same buffer, offset
+      // and size as the slot's last upload, so in this size class's buffer.)
+      if ((held.buffer == &c && held.offset == offsets[i] && held.size == copied &&
+           held.size_class == size_class) ||
+          !source) {
+        buffers[i] = buffer.Get();
+        continue;
+      }
+      held = {&c, offsets[i], copied, size_class};
+      D3D11_MAPPED_SUBRESOURCE mapped{};
+      if (FAILED(context_->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        held = {};
+        return false;
+      }
+      std::memcpy(mapped.pData, source, copied);
+      context_->Unmap(buffer.Get(), 0);
+      buffers[i] = buffer.Get();
+      counts_.block_maps++;
+      counts_.block_bytes += want;
+      continue;
+    }
     if (block_sizes_[i] < bound) {
       D3D11_BUFFER_DESC desc{};
       desc.ByteWidth = bound;

@@ -164,3 +164,23 @@ period (from `max_fps`) after the last present less its own expected draw
 time (`in_between.cost`), and blended as far past the tick frame's amount
 as its expected present is past the tick frame's present. One that would
 end after the next list is due is still skipped, as before. Not yet driven on the Windows 7 PC.
+It helped little: the steady alternation went (median 12.7 -> 16.7 ms,
+"none of these" 19-47 -> 0-7 a 10 s), but spells of 16-26 ms tick frames
+remained (`itc_073.log`). A read-only swarm (2026-12-09) found three
+causes: XPR texture batches (40-60 textures, 4-6 MB, an area of the
+course) all loaded in one tick frame by `ProcessXprs`; four threads not
+the game's (probably NVIDIA's driver workers) bursting every 20-30 s
+with the main and render threads slowing together; and rarer long stalls
+behind the D3D11 submit thread. Against usual D3D11 practice, the backend
+renamed 3-4.5 MB of constant buffers a frame (~1,100 `WRITE_DISCARD` maps
+of buffers as big as the largest block ever bound) and its frame wait
+flushed on every poll. Three fixes (2026-12-09, each a setting, on by
+default): `d3d11_sized_constant_blocks` (each draw's blocks in a buffer
+of 256 bytes to 64 KB by what it wrote; out-of-bounds constant reads are
+0 in D3D11; under Wine with `--d3d11_as_windows_7` the renamed bytes went
+from ~6.5 to ~1.5 MB a frame, the constant buffer binds from 36 to ~350,
+the frame dump looked right), `d3d11_wait_without_flush` (one flushing
+poll, then `DONOTFLUSH`, a yield for 1 ms, then `Sleep(1)`), and
+`xpr_preload_kb_per_frame` (1024: an XPR's textures preloaded at most 1 MB
+a frame; on Linux the most texture work in a frame went from 0.6-0.9 to
+0.3-0.6 ms). Not yet driven on the Windows 7 PC.

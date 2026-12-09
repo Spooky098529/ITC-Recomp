@@ -126,6 +126,14 @@ class Backend final : public gpu::Backend {
     // Without D3D11.1 and the flip model even where they're there, as on
     // Windows 7 (to test those paths).
     bool as_windows_7 = false;
+    // Without offsets: each draw's constant blocks in a buffer sized to what
+    // the draw wrote (256 bytes to 64 KB, by powers of two) instead of one
+    // buffer per slot as big as the largest block ever bound, so each
+    // discard renames less of the driver's memory.
+    bool sized_constant_blocks = true;
+    // Frame waits poll the GPU without flushing after the first poll, and
+    // sleep instead of yielding after a millisecond.
+    bool wait_without_flush = true;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -297,6 +305,8 @@ class Backend final : public gpu::Backend {
   bool FlushDraw();
   void FinishReadbacks(Frame& frame);
   void WaitFrame(Frame& frame);
+  // Until the event query is done (Options::wait_without_flush).
+  void WaitQuery(ID3D11Query* query);
 
   Options options_;
   SDL_Window* window_ = nullptr;
@@ -426,12 +436,17 @@ class Backend final : public gpu::Backend {
   // (discarded) every draw, made bigger when a block outgrows it.
   ComPtr<ID3D11Buffer> block_buffers_[4];
   uint32_t block_sizes_[4] = {};
+  // Options::sized_constant_blocks: each slot's buffers by size, 256 << n
+  // bytes.
+  static constexpr int kBlockSizeClasses = 9;  // 256 bytes to 64 KB
+  ComPtr<ID3D11Buffer> sized_block_buffers_[4][kBlockSizeClasses];
   // What each holds: its last upload's buffer and offset (the renderer's
   // ring only appends within a frame, and a reused block keeps its offset:
   // the same pair is the same bytes). Cleared at each frame's start.
   struct BlockSource {
     const BufferObject* buffer = nullptr;
     uint32_t offset = 0, size = 0;
+    int size_class = -1;  // Options::sized_constant_blocks: the buffer it's in
   };
   BlockSource block_sources_[4];
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],

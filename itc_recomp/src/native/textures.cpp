@@ -33,6 +33,10 @@
 #include <tmmintrin.h>
 #endif
 
+ITC_FLAG_INT32(xpr_preload_kb_per_frame, 1024, "ITC",
+               "At most this many KB of a newly loaded XPR's textures loaded ahead of their "
+               "draws a frame (to give back its data), the rest in the next frames; 0: all in "
+               "one frame. Draws still load what they use at once");
 ITC_FLAG_BOOL(give_back_xpr_data, true, "ITC",
               "Upload XPR files' textures at load and give their data's pages back to the "
               "system (docs/pc-renderer.md, step 2b)");
@@ -1100,13 +1104,24 @@ void TextureCache::ProcessXprs() {
   }
   // Each XPR not yet given back: its textures uploaded (as a draw would;
   // one that doesn't fit this frame's staging waits for the next), then its
-  // pages given back.
+  // pages given back. At most --xpr_preload_kb_per_frame of them a frame:
+  // an area of the course brings 40-60 textures (4-6 MB) at once, which on
+  // a slow CPU made that frame 5-8 ms longer (docs/known-issues.md,
+  // "Microstutter while driving"); the rest wait for the next frames (draws
+  // still load what they use themselves).
+  const uint64_t budget = uint64_t(std::max(ITC_FLAG(xpr_preload_kb_per_frame), 0)) * 1024;
+  const uint64_t bytes_before = g_frame_costs.texture_bytes;
   for (auto& [data, x] : s.xprs) {
     if (x.dropped) {
       continue;
     }
     bool all = true;
+    bool over_budget = false;
     for (const auto& fetch : x.fetches) {
+      if (budget && g_frame_costs.texture_bytes - bytes_before >= budget) {
+        over_budget = true;
+        break;
+      }
       xenos::xe_gpu_texture_fetch_t f = ToFetch(fetch.data());
       gpu::ImageType natural = f.dimension == xenos::DataDimension::kCube
                                    ? gpu::ImageType::kCube
@@ -1120,6 +1135,9 @@ void TextureCache::ProcessXprs() {
       if (!t->second.loaded) {
         all = false;
       }
+    }
+    if (over_budget) {
+      continue;  // not a frame of trying: its next textures this frame's budget left out
     }
     if (!all && ++x.frames_waited < 600) {
       continue;
