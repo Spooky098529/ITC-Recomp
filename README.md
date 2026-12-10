@@ -38,12 +38,17 @@ Uses AI assistance (Claude Code).
    [Releases](https://github.com/Spooky098529/ITC-Recomp/releases)
    (`linux-amd64` or `win-amd64`) and extract its files into that folder,
    next to its `DATA` folder.
-3. Run `./itc` on Linux, or `itc.exe` on Windows.
+3. Run `./itc` on Linux, or `itc.exe` on Windows. The first time, the
+   settings window opens; **Save config and launch** starts the game.
 
 ## Settings
 
 Settings are in `itc.toml`, next to `itc`; each is explained in the file.
-Edit it and start the game again.
+The settings window, `itcconfig` (`itcconfig.exe` on Windows), edits the
+video, input and key binding settings for you: it opens the first time
+you start the game, and you can run it again any time. On Linux it needs
+Qt 6 (`qt6-base` on most distros). Or edit the file and start the game
+again.
 
 | Setting | What it does |
 |---|---|
@@ -103,8 +108,9 @@ cmake --preset linux-amd64-release
 cmake --build out/build/linux-amd64-release
 ```
 
-This builds `itc_recomp/out/build/linux-amd64-release/itc`. Put it in the
-game folder with `itc_recomp/itc.toml`.
+This builds `itc_recomp/out/build/linux-amd64-release/itc` (and the settings
+window, `itcconfig`, when Qt 6 is installed). Put them in the game folder
+with `itc_recomp/itc.toml`.
 
 The Windows version is cross-compiled on Linux (clang and Microsoft's
 libraries fetched with xwin); see [docs/windows.md](docs/windows.md).

@@ -121,15 +121,21 @@ bool ConfigFile::Load(const std::filesystem::path& path, std::string* error) {
   if (!std::filesystem::exists(path, exists_error)) {
     return true;
   }
-  std::ifstream file(path);
+  std::ifstream file(path, std::ios::binary);
   if (!file) {
     *error = "can't open " + path.string();
     return false;
   }
   std::string line;
+  bool first = true;
   while (std::getline(file, line)) {
-    if (!line.empty() && line.back() == '\r') {
+    const bool cr = !line.empty() && line.back() == '\r';
+    if (cr) {
       line.pop_back();
+    }
+    if (first) {
+      crlf_ = cr;
+      first = false;
     }
     lines_.push_back(line);
   }
@@ -147,7 +153,7 @@ bool ConfigFile::Save(const std::filesystem::path& path, std::string* error) con
       return false;
     }
     for (const std::string& line : lines_) {
-      file << line << '\n';
+      file << line << (crlf_ ? "\r\n" : "\n");
     }
     if (!file.flush()) {
       *error = "can't write " + temp.string();

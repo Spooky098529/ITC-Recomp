@@ -38,6 +38,13 @@ class ConfigFile {
   void Set(const std::string& table, const std::string& key, const std::string& value);
 
   std::vector<std::string> lines_;
+  // The file's line endings, kept (the Windows zip's itc.toml has CRLF, so
+  // older Notepads show its lines); a new file gets the system's.
+#ifdef _WIN32
+  bool crlf_ = true;
+#else
+  bool crlf_ = false;
+#endif
 };
 
 }  // namespace launcher

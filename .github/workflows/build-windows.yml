@@ -102,6 +102,8 @@ jobs:
           D="dist/${name}"
           mkdir -p "$D"
           cp $B/itc.exe itc_recomp/out/build/win-amd64-cross-release-compat/itc-compat.exe "$D/"
+          # The settings window (docs/launcher.md; plain Win32, Windows 7 on).
+          cp $B/itcconfig.exe "$D/"
           # Windows line endings: older Notepads show LF-only files as one line.
           sed 's/$/\r/' itc_recomp/itc.toml > "$D/itc.toml"
 
