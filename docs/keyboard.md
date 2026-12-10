@@ -86,6 +86,6 @@ it again: page 0 waits for actions 158 (back) or 163 (LT) with its data's
 +96 at 0. In the stuck run it opened and reached page 1 (its close)
 within a second, drew nothing, and nothing new ran after it. The user
 couldn't make it happen again; the retry (`--log_menu_presses`, added
-for it) showed the screen opening on LT and closing on LT and on back as
-it should. Not known: whether a gamepad can do the same (the game's own
+for it) showed the screen opening on LT (the graph drawn, the user saw it) and
+closing on LT and on back as it should. Not known: whether a gamepad can do the same (the game's own
 behavior) or the keyboard's instant trigger presses and releases matter.
