@@ -65,6 +65,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <unordered_set>
 #include <vector>
 
@@ -153,6 +154,11 @@ ITC_FLAG_BOOL(log_camera_copies, false, "ITC",
               "Log copies of cameras (the headlight projector's among them) left unpaired "
               "between ticks, what the previous tick held under the same camera address, "
               "and how many camera numbers exist, every 2 s");
+ITC_FLAG_BOOL(log_in_car_blend, false, "ITC",
+              "Log, every tick, how the in-car model's products (the interior and the "
+              "cockpit's body, drawn by our car draw) were paired and planned: unpaired, "
+              "world blended or cut, camera blended, refused or the same; for the in-car "
+              "view's flicker in replays (docs/known-issues.md)");
 ITC_FLAG_BOOL(sticky_camera_ids, true, "ITC",
               "A camera address keeps the camera number it used while its projection stays "
               "within the tolerance of the last one there, so a projection that drifts "
@@ -406,6 +412,9 @@ std::array<uint32_t, 9> g_record_context{};
 // this frame (BlendState_SetLivePose).
 bool g_live_pose = false;
 Matrix4 g_live_world{};
+// Main thread (--log_in_car_blend): the draw whose products are being noted
+// (BlendState_SetDiagnosticTag), 0 for none.
+uint32_t g_diagnostic_tag = 0;
 // BlendState_SetLiveCar's.
 struct LiveCar {
   Matrix4 on_car, before, now;
@@ -1253,6 +1262,9 @@ class DrawState {
       const size_t place = collecting_.IndexOf(key);
       collecting_.begin()[place].second = inputs;
       collecting_order_.push_back(int32_t(place));
+      if (g_diagnostic_tag != 0 && ITC_FLAG(log_in_car_blend)) [[unlikely]] {
+        tagged_collecting_.push_back({int32_t(place), g_diagnostic_tag});
+      }
     } else if (!enabled_) {
       // A render-only pass draws the same state as the logic pass, so the
       // same multiply should have the same inputs; if not, the pairing
@@ -1391,6 +1403,10 @@ class DrawState {
       by_tick_ = ITC_FLAG(publish_by_tick);
       keep_before_ = ITC_FLAG(log_moving_products) || ITC_FLAG(log_pixel_outcomes);
       PlanTick();
+      if (ITC_FLAG(log_in_car_blend)) [[unlikely]] {
+        LogInCarBlend();
+      }
+      tagged_collecting_.clear();
       overlay_keys_ = std::move(overlay_keys_this_tick_);
       overlay_keys_this_tick_.clear();
     }
@@ -2009,6 +2025,103 @@ class DrawState {
     }
     counts_.Reset();
     counts_.last_log = now;
+  }
+
+  // --log_in_car_blend: the tagged products noted this logic pass (their
+  // places in collecting_, then current_tick_, and their tags), and the
+  // tick's and the previous tick's keys with their tags.
+  std::vector<std::pair<int32_t, uint32_t>> tagged_collecting_;
+  std::vector<std::pair<ProductKey, uint32_t>> tagged_keys_now_, tagged_keys_before_;
+
+  static std::string DescribeKey(const ProductKey& key) {
+    return std::format("world {:08X} camera {:08X} id {} handler {:08X} object {:016X} #{}",
+                       key.world, key.camera, key.signature, key.handler, key.object,
+                       key.occurrence);
+  }
+
+  // Once a tick, after PlanTick: per tag, how its products were paired and
+  // planned. An unpaired product is compared with the previous tick's tagged
+  // keys: the same but for the camera's number (renumbered), or the same
+  // world and camera but another object or occurrence.
+  void LogInCarBlend() {
+    std::swap(tagged_keys_before_, tagged_keys_now_);
+    tagged_keys_now_.clear();
+    struct Tally {
+      int products = 0, unpaired = 0, renumbered = 0, other_object = 0;
+      int world_blended = 0, world_spinning = 0, world_cut = 0, world_still = 0;
+      int camera_blended = 0, camera_refused = 0, camera_same = 0, camera_unsplit = 0;
+      float moved = 0, camera_moved = 0;
+      std::string unpaired_example;
+    };
+    std::map<uint32_t, Tally> tallies;
+    for (const auto& [place, tag] : tagged_collecting_) {
+      Tally& t = tallies[tag];
+      t.products++;
+      const auto& [key, now] = current_tick_.begin()[size_t(place)];
+      tagged_keys_now_.push_back({key, tag});
+      const int32_t j = pair_of_[size_t(place)];
+      if (j < 0) {
+        t.unpaired++;
+        const char* why = "no like key";
+        for (const auto& [before, before_tag] : tagged_keys_before_) {
+          if (before.world == key.world && before.camera == key.camera &&
+              before.handler == key.handler && before.object == key.object &&
+              before.occurrence == key.occurrence && before.signature != key.signature) {
+            t.renumbered++;
+            why = "camera renumbered";
+            break;
+          }
+          if (before.world == key.world && before.camera == key.camera &&
+              before.signature == key.signature &&
+              (before.object != key.object || before.occurrence != key.occurrence)) {
+            t.other_object++;
+            why = "another object or occurrence";
+            break;
+          }
+        }
+        if (t.unpaired_example.empty()) {
+          t.unpaired_example = std::format("{} ({})", DescribeKey(key), why);
+        }
+        continue;
+      }
+      const ProductPlan& plan = plans_->products[size_t(plan_of_[size_t(place)])];
+      switch (plan.world) {
+        case ProductPlan::World::kBlend: t.world_blended++; break;
+        case ProductPlan::World::kSpinning: t.world_spinning++; break;
+        default: (plan.world_differs ? t.world_cut : t.world_still)++; break;
+      }
+      if (plan.world != ProductPlan::World::kNone || plan.world_differs) {
+        t.moved = std::max(t.moved, Distance(plan.wa.transform.position,
+                                             plan.wb.transform.position));
+      }
+      const ProductInputs& before = previous_tick_.begin()[size_t(j)].second;
+      if (plan.camera_rejected) {
+        t.camera_refused++;
+      } else if (plan.camera >= 0) {
+        t.camera_blended++;
+        const CameraPair& pair = plans_->cameras[size_t(plan.camera)];
+        t.camera_moved = std::max(t.camera_moved, Distance(pair.a.camera.position,
+                                                           pair.b.camera.position));
+      } else if (before.view_projection == now.view_projection) {
+        t.camera_same++;
+      } else {
+        t.camera_unsplit++;
+      }
+    }
+    for (const auto& [key, tag] : tagged_keys_before_) {
+      tallies.try_emplace(tag);  // drawn last tick, not this one: logged with 0
+    }
+    for (const auto& [tag, t] : tallies) {
+      ITC_LOG_INFO("in-car blend: tick {} draw {:08X}: {} products; unpaired {} ({} renumbered, "
+                   "{} another object); world blended {}, spinning {}, cut {}, still {} (moved "
+                   "up to {:.3f} m); camera blended {}, refused {}, same {}, not split {} (eye "
+                   "moved up to {:.3f} m){}{}",
+                   ticks_, tag, t.products, t.unpaired, t.renumbered, t.other_object,
+                   t.world_blended, t.world_spinning, t.world_cut, t.world_still, t.moved,
+                   t.camera_blended, t.camera_refused, t.camera_same, t.camera_unsplit,
+                   t.camera_moved, t.unpaired_example.empty() ? "" : "; e.g. ",
+                   t.unpaired_example);
+    }
   }
 
   std::thread::id main_thread_;
@@ -4077,6 +4190,10 @@ void BlendState_SetLiveCar(const float* on_car, const float* car_before, const f
   std::memcpy(car.before.data(), car_before, sizeof(Matrix4));
   std::memcpy(car.now.data(), car_now, sizeof(Matrix4));
   g_live_car = car;
+}
+
+uint32_t BlendState_SetDiagnosticTag(uint32_t tag) {
+  return std::exchange(g_diagnostic_tag, tag);
 }
 
 void BlendState_SetLivePose(const float* world) {

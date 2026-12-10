@@ -11,6 +11,7 @@
 
 #include "base/log.h"
 #include "guest.h"
+#include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
@@ -105,6 +106,7 @@ Left CockpitDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
 Left CockpitPointsDraw(const Calls& calls, uint32_t stack, uint32_t points,
                        uint32_t block, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DBD38 CockpitPoints::Draw");
+  const interpolation::DiagnosticTagScope tag(0x820DBD38);  // --log_in_car_blend
   const uint32_t frame = Frame(stack, kCockpitPointsFrame);
   // Camera pass 0 whatever the scene's pass.
   const uint32_t pass = kCameraPasses, r24 = caller_r24;
@@ -122,6 +124,7 @@ Left CockpitPointsDraw(const Calls& calls, uint32_t stack, uint32_t points,
 Left SceneCockpitDrawBody(const Calls& calls, uint32_t stack, uint32_t cockpit,
                           uint32_t block, uint32_t caller_r24, uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820DC350 SceneCockpit::DrawBody");
+  const interpolation::DiagnosticTagScope tag(0x820DC350);  // --log_in_car_blend
   const uint32_t frame = Frame(stack, kCockpitBodyFrame);
   if (int32_t(schema::SceneCockpit(cockpit).scene().model_set()) == 1) {
     // The record's ten matrices' w words 1.0 (from the frame's +128 + 64i),

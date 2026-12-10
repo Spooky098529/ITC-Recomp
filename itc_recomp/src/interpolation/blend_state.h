@@ -69,6 +69,17 @@ void BlendState_AfterDraw();
 // frame being drawn. The products it records are replayed with that world
 // matrix and the frame's camera. nullptr after the draw.
 void BlendState_SetLivePose(const float* world);
+// Diagnostics (--log_in_car_blend), main thread: the draw whose products are
+// noted now (the draw function's address; 0 after), reported apart once a
+// tick. Returns the tag before, to put back.
+uint32_t BlendState_SetDiagnosticTag(uint32_t tag);
+struct DiagnosticTagScope {
+  explicit DiagnosticTagScope(uint32_t tag) : before(BlendState_SetDiagnosticTag(tag)) {}
+  ~DiagnosticTagScope() { BlendState_SetDiagnosticTag(before); }
+  DiagnosticTagScope(const DiagnosticTagScope&) = delete;
+  DiagnosticTagScope& operator=(const DiagnosticTagScope&) = delete;
+  uint32_t before;
+};
 // With --tick_replay=on, beside the live pose: how it was made (16 floats
 // each: the part on the car, and the car's world at the last two ticks), so a
 // kept frame poses it on the car blended to its own amount. nullptr after.

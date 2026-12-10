@@ -433,6 +433,7 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
 Left SceneInteriorDraw(const Calls& calls, uint32_t stack, uint64_t interior64,
                        uint32_t block, uint32_t caller_r24, uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820E53F0 SceneInterior::Draw");
+  const interpolation::DiagnosticTagScope tag(0x820E53F0);  // --log_in_car_blend
   const uint32_t frame = Frame(stack, kInteriorSmallFrame);
   const uint32_t interior = uint32_t(interior64);
   const schema::SceneInterior object(interior);
