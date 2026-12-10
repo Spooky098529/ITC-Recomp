@@ -1,8 +1,8 @@
 // The keyboard as player 1's pad. Keys press pad controls (buttons,
 // triggers, stick directions) by two sets of bindings from itc.toml: the
 // menu set ([keyboard_menu]) in every menu, the pause menu included, and the
-// race set ([keyboard_race]) while racing. What the keys press is added to a
-// gamepad in slot 1, so both can be used at once (xinput.cpp).
+// race set ([keyboard_race]) while racing. Only with input_type = "keyboard",
+// and then in place of slot 1's gamepad, which isn't read (xinput.cpp).
 //
 // A key held when the set changes (Escape pausing the race, say) presses
 // nothing until it's let go, so it doesn't also act in the new set.
@@ -28,7 +28,8 @@ struct KeyboardPad {
 // reads the bindings and starts watching key events.
 void Keyboard_Start();
 
-// Whether the keyboard plays (--keyboard, on by default).
+// Whether the keyboard is player 1 (--input_type=keyboard; "gamepad" by
+// default).
 bool Keyboard_Enabled();
 
 // The game's main thread (the input update's): the controls the keys hold

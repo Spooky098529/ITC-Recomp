@@ -18,9 +18,9 @@
 #include <string_view>
 #include <vector>
 
-ITC_FLAG_BOOL(keyboard, true, "ITC",
-              "Play with the keyboard as player 1's pad, by the bindings in itc.toml's "
-              "[keyboard_menu] and [keyboard_race] (src/input/keyboard.cpp)");
+ITC_FLAG_STRING(input_type, "gamepad", "ITC",
+                "Player 1's controls: \"gamepad\", or \"keyboard\" (by the bindings in "
+                "itc.toml's [keyboard_menu] and [keyboard_race]; src/input/keyboard.cpp)");
 ITC_FLAG_BOOL(log_keyboard, false, "ITC",
               "Log the keyboard's key presses, the pad controls they press and the "
               "bindings set in use (src/input/keyboard.cpp)");
@@ -238,8 +238,12 @@ bool OnEvent(void*, SDL_Event* event) {
 }  // namespace
 
 void Keyboard_Start() {
-  if (!ITC_FLAG(keyboard)) {
-    ITC_LOG_INFO("keyboard: off (--keyboard=false)");
+  const std::string& type = ITC_FLAG(input_type);
+  if (type != "keyboard") {
+    if (type != "gamepad") {
+      ITC_LOG_WARN("keyboard: input_type \"{}\" isn't \"gamepad\" or \"keyboard\": gamepad",
+                   type);
+    }
     return;
   }
   const BindingText& text = Text();

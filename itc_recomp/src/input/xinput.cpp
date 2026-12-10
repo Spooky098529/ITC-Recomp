@@ -71,22 +71,13 @@ bool Connected(uint32_t user) {
   if (PadTicks_Playing()) {
     return user == 0;
   }
+  if (user == 0 && Keyboard_Enabled()) {
+    return true;
+  }
   GamepadState pad;
-  return (user == 0 && Keyboard_Enabled()) ||
-         (user < kGamepadSlots && Gamepads_Read(int(user), &pad));
+  return user < kGamepadSlots && Gamepads_Read(int(user), &pad);
 }
 
-// Adds what the keys press to a pad's state: buttons and triggers held by
-// either, a stick at the keys' deflection where a key holds it.
-void AddKeyboard(const KeyboardPad& keys, XInputGamepad& g) {
-  g.buttons |= keys.buttons;
-  g.left_trigger |= keys.left_trigger;
-  g.right_trigger |= keys.right_trigger;
-  if (keys.thumb_lx) g.thumb_lx = keys.thumb_lx;
-  if (keys.thumb_ly) g.thumb_ly = keys.thumb_ly;
-  if (keys.thumb_rx) g.thumb_rx = keys.thumb_rx;
-  if (keys.thumb_ry) g.thumb_ry = keys.thumb_ry;
-}
 
 // The keys' last state, to count a change as a packet.
 KeyboardPad g_last_keys = {};
@@ -114,16 +105,16 @@ uint32_t XInput_GetState(uint32_t user, XInputState* state) {
 namespace {
 uint32_t GetStateLive(uint32_t user, XInputState* state) {
   GamepadState pad;
-  // Player 1 is the keyboard too: connected with no gamepad in slot 1.
+  // input_type = "keyboard": player 1 is the keyboard alone (always
+  // connected), and slot 1's gamepad isn't read.
   KeyboardPad keys{};
   const bool keyboard = user == 0 && Keyboard_Read(&keys);
-  bool have_pad = user < kGamepadSlots && Gamepads_Read(int(user), &pad);
-  if (!have_pad && keyboard) {
+  if (keyboard) {
+    // A change only at the first read (packet 1), as a pad just plugged in.
     pad = {};
-    pad.changes = g_packets[user].changes;
-    have_pad = true;
+    pad.changes = g_packets[user].changes + (g_packets[user].number ? 0 : 1);
   }
-  if (!have_pad) {
+  if (!keyboard && (user >= kGamepadSlots || !Gamepads_Read(int(user), &pad))) {
     if (user < kGamepadSlots && g_packets[user].number) {
       g_packets[user] = {};
       ITC_LOG_INFO("xinput: user {} disconnected", user);
@@ -161,7 +152,8 @@ uint32_t GetStateLive(uint32_t user, XInputState* state) {
         int16_t(~pad.axes[SDL_GAMEPAD_AXIS_RIGHTY]),
     };
     if (keyboard) {
-      AddKeyboard(keys, state->gamepad);
+      state->gamepad = {keys.buttons,  keys.left_trigger, keys.right_trigger, keys.thumb_lx,
+                        keys.thumb_ly, keys.thumb_rx,     keys.thumb_ry};
     }
   }
   return kXInputSuccess;
@@ -197,13 +189,11 @@ uint32_t XInput_SetState(uint32_t user, uint16_t left_motor, uint16_t right_moto
   if (!Connected(user)) {
     return kXInputDeviceNotConnected;
   }
-  if (Gamepads_Rumble(int(user), left_motor, right_motor)) {
-    return kXInputSuccess;
+  if (user == 0 && Keyboard_Enabled()) {
+    return kXInputSuccess;  // the keyboard has no motors; nothing failed
   }
-  // The keyboard alone has no motors, and the game is told nothing failed.
-  GamepadState pad;
-  return user == 0 && Keyboard_Enabled() && !Gamepads_Read(0, &pad) ? kXInputSuccess
-                                                                     : kXInputFunctionFailed;
+  return Gamepads_Rumble(int(user), left_motor, right_motor) ? kXInputSuccess
+                                                             : kXInputFunctionFailed;
 }
 
 }  // namespace input

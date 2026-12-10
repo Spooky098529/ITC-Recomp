@@ -78,14 +78,14 @@ xbox_gamma = "off"
 # for reporting problems.
 log_level = "off"
 
-# Keyboard: plays as player 1's controller, alongside a gamepad. Each line
-# below is a controller control and the keys that press it: key names as
-# SDL names them ("Return", "Space", "Left Shift", "Up", "F1", "Keypad 8"),
-# several separated by commas, "" for none. Menu keys work in every menu
-# (the pause menu too), race keys while racing; a key held when one changes
-# to the other does nothing until it's let go. keyboard = false turns the
-# keyboard off.
-keyboard = true
+# Controls: "gamepad", or "keyboard" (player 1 plays with the keyboard alone,
+# by the keys below). In [keyboard_menu] and [keyboard_race], each line is a
+# controller control and the keys that press it: key names as SDL names them
+# ("Return", "Space", "Left Shift", "Up", "F1", "Keypad 8"), several
+# separated by commas, "" for none. Menu keys work in every menu (the pause
+# menu too), race keys while racing; a key held when one changes to the
+# other does nothing until it's let go.
+input_type = "gamepad"
 
 [keyboard_menu]
 a = "Return, Space"
