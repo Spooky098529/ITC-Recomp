@@ -29,6 +29,13 @@ constexpr uint64_t kFreeBytes = 3221225472;
 constexpr uint32_t kSavedGame = 1;  // the content type
 constexpr const char* kContentName = "SystemData.bin";
 constexpr const char* kSaveFile = "TXR_DATA_1";
+// Each saved replay is a content of its own (Replays::Save: "rep_" and twelve
+// numbers), kept in a file of that name beside the game data's, with its
+// display name (UTF-16, as the game wrote it) in "<name>.title".
+constexpr const char* kReplayPrefix = "rep";
+constexpr const char* kTitleSuffix = ".title";
+constexpr uint32_t kContentFileNameBytes = 42;
+constexpr uint32_t kDisplayNameChars = 128;
 constexpr uint32_t kContentDataBytes = XContentData::kSize;
 // The XOVERLAPPED (achievements.toml's AchievementOverlapped) the content
 // steps finish, and the Win32 OVERLAPPED (c-runtime-core.toml's CrtOverlapped)
@@ -111,21 +118,80 @@ void BuildContentData(const SaveSlot& slot) {
   data.set_content_type(kSavedGame);
 }
 
-// The one save, as an enumerated XCONTENT_DATA at `address`: the device, the
-// type, "GAME DATA   " and the file's date (the display name the game writes),
-// and SystemData.bin.
-void StoreSaveContentData(uint32_t address) {
+// An enumerated XCONTENT_DATA at `address`: the device, the type, the display
+// name and the content's file name.
+void StoreContentData(uint32_t address, const std::u16string& display, const std::string& name) {
   const XContentData data(address);
   Clear(address, kContentDataBytes);
   data.set_device(kDevice);
   data.set_content_type(kSavedGame);
+  for (uint32_t i = 0; i < display.size() && i < kDisplayNameChars - 1; i++) {
+    guest::StoreU16(data.display_name_address() + 2 * i, display[i]);
+  }
+  for (uint32_t i = 0; i < name.size() && i < kContentFileNameBytes - 1; i++) {
+    guest::StoreU8(data.file_name_address() + i, uint8_t(name[i]));
+  }
+}
+
+// The game data's save: "GAME DATA   " and the file's date (the display name
+// the game writes), and SystemData.bin.
+void StoreSaveContentData(uint32_t address) {
   std::string display = "GAME DATA   " + saves::WrittenAt(kSaveFile).value_or("");
-  for (uint32_t i = 0; i < display.size() && i < 127; i++) {
-    guest::StoreU16(data.display_name_address() + 2 * i, uint8_t(display[i]));
+  StoreContentData(address, std::u16string(display.begin(), display.end()), kContentName);
+}
+
+// The host file holding a content's one file (its `inner` name, TXR_DATA_1):
+// the game data's (SystemData.bin, or no name) is the inner name itself, as
+// before; any other content (the replays) is its own content name. Empty when
+// the name isn't a plain file name.
+std::string ContentFile(const std::string& content, const std::string& inner) {
+  if (content.empty() || content == kContentName) {
+    return inner;
   }
-  for (uint32_t i = 0; kContentName[i]; i++) {
-    guest::StoreU8(data.file_name_address() + i, uint8_t(kContentName[i]));
+  auto name = saves::FileName(content);
+  if (!name) {
+    ITC_LOG_WARN("saves: not a save content name: \"{}\"", content);
+    return {};
   }
+  return *name;
+}
+
+// The content's file name the save, load and delete requests leave at +760.
+std::string SlotContent(const SaveSlot& slot) {
+  return GuestString(slot.file_name_address(), kContentFileNameBytes);
+}
+
+bool IsGameData(const std::string& content) {
+  return content.empty() || content == kContentName;
+}
+
+// A replay's display name, kept beside it.
+void WriteTitle(const std::string& file, uint32_t display_name) {
+  std::vector<uint8_t> bytes;
+  for (uint32_t i = 0; i < kDisplayNameChars; i++) {
+    const uint16_t c = guest::LoadU16(display_name + 2 * i);
+    if (!c) {
+      break;
+    }
+    bytes.push_back(uint8_t(c));
+    bytes.push_back(uint8_t(c >> 8));
+  }
+  if (!saves::Write(file + kTitleSuffix, bytes.data(), uint32_t(bytes.size()))) {
+    ITC_LOG_WARN("saves: can't write the title of \"{}\"", file);
+  }
+}
+
+std::u16string ReadTitle(const std::string& file) {
+  std::u16string title;
+  if (auto bytes = saves::Read(file + kTitleSuffix, 2 * kDisplayNameChars)) {
+    for (size_t i = 0; i + 1 < bytes->size(); i += 2) {
+      title += char16_t((*bytes)[i] | (*bytes)[i + 1] << 8);
+    }
+  }
+  if (title.empty()) {
+    title.assign(file.begin(), file.end());
+  }
+  return title;
 }
 
 // The file a read or write step opens: the path at +802 ("TXR360:\TXR_DATA_1").
@@ -212,10 +278,22 @@ int32_t Enumerate(uint32_t owner, uint32_t address) {
   slot.set_enumeration_buffer_size(count * kContentDataBytes);
   slot.set_enumerator(0);
   Clear(slot.enumeration_address(), kOverlappedBytes);
+  // The game data's save first, then the replays' (each its own content).
   uint32_t found = 0;
   if (count && saves::Exists(kSaveFile)) {
     StoreSaveContentData(slot.enumeration_buffer());
     found = 1;
+  }
+  for (const std::string& replay : saves::List(kReplayPrefix)) {
+    if (found >= count) {
+      break;
+    }
+    if (replay.ends_with(kTitleSuffix)) {
+      continue;
+    }
+    StoreContentData(slot.enumeration_buffer() + found * kContentDataBytes, ReadTitle(replay),
+                     replay);
+    found++;
   }
   Finish(slot.enumeration_address(), 0, found);
   return 1;
@@ -247,7 +325,9 @@ int32_t OpenItem(uint32_t address, uint32_t item_index) {
   if (!item.device()) {
     return -5;
   }
-  Finish(slot.open_address(), saves::Exists(kSaveFile) ? 0 : kFileNotFound);
+  const std::string file =
+      ContentFile(GuestString(item.file_name_address(), kContentFileNameBytes), kSaveFile);
+  Finish(slot.open_address(), !file.empty() && saves::Exists(file) ? 0 : kFileNotFound);
   return 1;
 }
 
@@ -276,7 +356,9 @@ int32_t Create(uint32_t owner, uint32_t address, uint32_t mode) {
   Clear(slot.content_op_address(), kOverlappedBytes);
   BuildContentData(slot);
   const bool create_always = mode == 1;
-  Finish(slot.content_op_address(), create_always || saves::Exists(kSaveFile) ? 0 : kFileNotFound);
+  const std::string file = ContentFile(SlotContent(slot), kSaveFile);
+  Finish(slot.content_op_address(),
+         create_always || (!file.empty() && saves::Exists(file)) ? 0 : kFileNotFound);
   return 1;
 }
 
@@ -287,7 +369,11 @@ int32_t WriteFile(uint32_t address) {
     return waited;
   }
   const uint32_t data = slot.data(), size = slot.data_size();
+  const std::string content = SlotContent(slot);
   std::string name = SlotFileName(slot);
+  if (!name.empty()) {
+    name = ContentFile(content, name);
+  }
   std::vector<uint8_t> bytes(size);
   for (uint32_t i = 0; i < size; i++) {
     bytes[i] = guest::LoadU8(data + i);
@@ -297,6 +383,9 @@ int32_t WriteFile(uint32_t address) {
     slot.set_file_event(0);
     slot.set_file_handle(0xFFFFFFFF);
     return -3;
+  }
+  if (!IsGameData(content)) {
+    WriteTitle(name, slot.display_name_address());
   }
   FinishFileStep(slot, size);
   return 1;
@@ -310,6 +399,9 @@ int32_t ReadFile(uint32_t address) {
   }
   const uint32_t data = slot.data(), size = slot.data_size();
   std::string name = SlotFileName(slot);
+  if (!name.empty()) {
+    name = ContentFile(SlotContent(slot), name);
+  }
   auto bytes = name.empty() ? std::nullopt : saves::Read(name, size);
   if (!bytes) {
     ITC_LOG_WARN("saves: can't read the save \"{}\"", name);
@@ -343,7 +435,12 @@ int32_t Delete(uint32_t address) {
   }
   Clear(slot.content_op_address(), kOverlappedBytes);
   BuildContentData(slot);
-  bool deleted = saves::Delete(kSaveFile);
+  const std::string content = SlotContent(slot);
+  const std::string file = ContentFile(content, kSaveFile);
+  bool deleted = !file.empty() && saves::Delete(file);
+  if (deleted && !IsGameData(content)) {
+    saves::Delete(file + kTitleSuffix);
+  }
   Finish(slot.content_op_address(), deleted ? 0 : kFileNotFound);
   return 1;
 }

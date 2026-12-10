@@ -2,6 +2,7 @@
 
 #include "helpers/executable.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -98,6 +99,24 @@ bool Write(const std::string& name, const uint8_t* bytes, uint32_t size) {
     return false;
   }
   return true;
+}
+
+std::vector<std::string> List(std::string_view prefix) {
+  std::vector<std::string> names;
+  if (Folder().empty()) {
+    return names;
+  }
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(Folder(), error), end; !error && it != end;
+       it.increment(error)) {
+    std::string name = it->path().filename().string();
+    if (name.starts_with(prefix) && !name.ends_with(".tmp") && FileName(name) &&
+        it->is_regular_file(error)) {
+      names.push_back(std::move(name));
+    }
+  }
+  std::sort(names.begin(), names.end());
+  return names;
 }
 
 bool Delete(const std::string& name) {
