@@ -335,6 +335,9 @@ set(ITC_SOURCES
     src/race_screens/menu_list.cpp
     src/race_screens/screens.cpp
     src/race_screens/pages.cpp
+    src/race_screens/after_race_save.cpp
+    src/race_screens/after_race_list.cpp
+    src/race_screens/race_dialog_pages.cpp
     src/race_screens/transitions.cpp
     src/race_screens/options.cpp
     src/race_screens/after_race.cpp

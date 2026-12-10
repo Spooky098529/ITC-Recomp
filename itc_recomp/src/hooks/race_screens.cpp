@@ -9,6 +9,9 @@
 #include "base/flags.h"
 #include "hooks/heap.h"
 #include "race_screens/race_screens.h"
+#include "race_screens/after_race_list.h"
+#include "race_screens/after_race_save.h"
+#include "race_screens/race_dialog_pages.h"
 #include "lifted/sdk.h"
 
 ITC_FLAG_BOOL(native_race_screens, true, "ITC",
@@ -704,3 +707,115 @@ ITC_DIRECT_ENTRY(8221F390) { hooks::RaceScreensRaceResultsCreate(ctx); }
 ITC_DIRECT_ENTRY(8221F3C8) { hooks::RaceScreensRaceResultsDestroy(ctx); }
 ITC_DIRECT_ENTRY(8221FA30) { hooks::RaceScreensSplitResultsCreate(ctx); }
 ITC_DIRECT_ENTRY(8221FA68) { hooks::RaceScreensSplitResultsDestroy(ctx); }
+
+// The replay save path (2026-12-10, timing-fixes): ports of functions never
+// seen in play that had no dispatch entry (saving the replay stopped the game).
+
+// Inside namespace hooks (GuestCalls is this file's): the menu after the
+// race's replay save pages (never seen in play, src/race_screens/after_race_save.cpp).
+namespace hooks {
+
+ITC_REGS_STEP(RaceScreensAfterRaceMenuSavePage) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::AfterRaceMenuSavePage(ctx.r4.u64, ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensAfterRaceMenuSlotPage) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::AfterRaceMenuSlotPage(ctx.r4.u64, ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensAfterRaceMenuOverwritePage) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 =
+      race_screens::AfterRaceMenuOverwritePage(ctx.r4.u64, ctx.r1.u32, guest.calls());
+}
+
+}  // namespace hooks
+
+// No lifted original: registered always.
+ITC_NATIVE_ENTRY_ALWAYS(8221A610) { hooks::RaceScreensAfterRaceMenuSavePage(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(8221B8A8) { hooks::RaceScreensAfterRaceMenuSlotPage(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(8221A680) { hooks::RaceScreensAfterRaceMenuOverwritePage(ctx); }
+
+namespace hooks {
+// AfterRaceMenu::ListPage and SaveReplay (never seen in play; no lifted
+// original): ListPage is reached by address from AfterRaceMenu::Update's
+// page table, SaveReplay from ListPage (its plain C++).
+ITC_REGS_STEP(RaceScreensAfterRaceMenuListPage) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::AfterRaceMenuListPage(ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensAfterRaceMenuSaveReplay) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::AfterRaceMenuSaveReplay(ctx.r1.u32, guest.calls());
+}
+
+}  // namespace hooks
+
+
+// AfterRaceMenu::ListPage (page 5) and SaveReplay: no lifted original, so
+// always registered (the after-race menu's page table reaches ListPage by
+// address).
+ITC_NATIVE_ENTRY_ALWAYS(8221B298) { hooks::RaceScreensAfterRaceMenuListPage(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(8221B0C0) { hooks::RaceScreensAfterRaceMenuSaveReplay(ctx); }
+
+// The confirm dialog's save pages (RaceDialog::Update's pages 0, 2, 3 and
+// 4, reached by address) and the replay save functions only they call,
+// never seen in play, with no lifted original: registered always
+// (src/race_screens/race_dialog_pages.cpp).
+namespace hooks {
+namespace {
+
+ITC_REGS_STEP(RaceScreensRaceDialogNotice) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::RaceDialogNotice(ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensRaceDialogWaitDevice) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::RaceDialogWaitDevice(ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensRaceDialogWaitSlot) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::RaceDialogWaitSlot(ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensRaceDialogCheckRoom) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::RaceDialogCheckRoom(ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensReplaysCheckRoom) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::ReplaysCheckRoom(ctx.r3.u32, ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensReplaysSave) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::ReplaysSave(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensReplaysSaveNew) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::ReplaysSaveNew(ctx.r1.u32, guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensReplaysSaveAs) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 = race_screens::ReplaysSaveAs(ctx.r3.u32, ctx.r1.u32, guest.calls());
+}
+
+}  // namespace
+}  // namespace hooks
+
+ITC_NATIVE_ENTRY_ALWAYS(82217E20) { hooks::RaceScreensRaceDialogNotice(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(82218168) { hooks::RaceScreensRaceDialogWaitDevice(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(822183A8) { hooks::RaceScreensRaceDialogWaitSlot(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(82218478) { hooks::RaceScreensRaceDialogCheckRoom(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(82290040) { hooks::RaceScreensReplaysCheckRoom(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(8228FE40) { hooks::RaceScreensReplaysSave(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(82290530) { hooks::RaceScreensReplaysSaveNew(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(822905A0) { hooks::RaceScreensReplaysSaveAs(ctx); }
