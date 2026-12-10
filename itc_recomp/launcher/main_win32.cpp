@@ -248,8 +248,8 @@ class Window {
 
     tab_ = Make(WC_TABCONTROLW, L"", WS_CLIPSIBLINGS | WS_TABSTOP, kMargin, kMargin,
                 kClientWidth - 2 * kMargin, kClientHeight - 2 * kMargin - 44, hwnd_);
-    const wchar_t* names[] = {L"Video", L"Input", L"Keybinding"};
-    for (int i = 0; i < 3; i++) {
+    const wchar_t* names[] = {L"Video", L"Input", L"Keybinding", L"Game options"};
+    for (int i = 0; i < 4; i++) {
       TCITEMW item = {};
       item.mask = TCIF_TEXT;
       item.pszText = const_cast<wchar_t*>(names[i]);
@@ -270,6 +270,7 @@ class Window {
     VideoPage(pages_[0]);
     InputPage(pages_[1]);
     KeybindingPage(pages_[2]);
+    GameOptionsPage(pages_[3]);
     for (HWND page : pages_) {
       SetUpScroll(page);
     }
@@ -407,7 +408,7 @@ class Window {
   }
 
   void ShowPage(int index) {
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       ShowWindow(pages_[i], i == index ? SW_SHOW : SW_HIDE);
     }
   }
@@ -606,6 +607,14 @@ class Window {
     Check(page, "hud_mirror", "Rear-view mirror", true, field, y);
   }
 
+  void GameOptionsPage(HWND page) {
+    const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
+    int y = kMargin;
+    Group(page, L"Camera", x, y, width, kRow + 28);
+    y += 22;
+    Check(page, "smooth_chase_camera", "Smooth chase camera", false, x + 150, y);
+  }
+
   void InputPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
@@ -706,7 +715,7 @@ class Window {
   ConfigFile config_;
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
-  HWND pages_[3] = {};
+  HWND pages_[4] = {};
   int next_id_ = 1000;
   // Each control's command handler, by id.
   std::map<int, std::function<void(int)>> handlers_;

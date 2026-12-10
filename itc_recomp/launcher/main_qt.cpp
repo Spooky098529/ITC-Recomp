@@ -154,6 +154,7 @@ class Window : public QWidget {
     tabs->addTab(VideoTab(), "Video");
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
+    tabs->addTab(GameOptionsTab(), "Game options");
 
     auto* save = new QPushButton("Save config and launch");
     save->setDefault(true);
@@ -305,6 +306,17 @@ class Window : public QWidget {
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
     layout->addWidget(picture);
+    layout->addStretch();
+    return page;
+  }
+
+  QWidget* GameOptionsTab() {
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    auto* group = new QGroupBox("Camera");
+    auto* form = new QFormLayout(group);
+    form->addRow("", Check("smooth_chase_camera", "Smooth chase camera", false));
+    layout->addWidget(group);
     layout->addStretch();
     return page;
   }
