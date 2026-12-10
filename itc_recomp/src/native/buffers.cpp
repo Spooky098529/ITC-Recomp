@@ -702,6 +702,10 @@ bool Buffers_NativeMemcpy() {
   return ITC_FLAG(native_memcpy);
 }
 
+void Buffers_NoteWrite(uint32_t destination, uint32_t size, uint32_t caller) {
+  CopyWithRecords(destination, destination, size, caller, [] {});
+}
+
 bool Buffers_Memcpy(uint32_t destination, uint32_t source, uint32_t size,
                     uint32_t caller) {
   // Neither range a handle, the destination outside the physical views and

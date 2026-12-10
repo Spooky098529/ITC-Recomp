@@ -30,19 +30,11 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <initializer_list>
-#include <unordered_set>
 #include <vector>
 
 ITC_FLAG_DECLARE(bool, log_stand_decals);
 
 namespace car_makers {
-
-namespace {
-// The stands whose SetCar found the model still loading (their holders);
-// the main thread only.
-std::unordered_set<uint32_t> g_pending_decals;
-}  // namespace
-
 
 namespace {
 
@@ -246,32 +238,7 @@ uint64_t GarageStageSetCar(const front_end_car_draw::Calls& calls,
   FlushOff();
   const uint64_t r3 = GarageStageReapplyRecord(calls, apply, holder, frame, true);
   FlushOff();
-  // ReloadDecals skipped (the model still loading): done once it's ready.
-  const schema::SceneModel m(model);
-  if (m.ready() == 0 && int32_t(m.kind()) != 3) {
-    g_pending_decals.insert(holder);
-  } else {
-    g_pending_decals.erase(holder);
-  }
   return r3;
-}
-
-void GarageStageReloadPendingDecals(const scene_models::ApplyCall& apply, uint32_t holder,
-                                    uint32_t stack) {
-  if (!g_pending_decals.contains(holder)) {
-    return;
-  }
-  const uint32_t model =
-      vehicle_accessors::ScenePoolsGetB(Scene(), 7, StageOf(holder).model_index());
-  if (schema::SceneModel(model).ready() == 0) {
-    return;
-  }
-  g_pending_decals.erase(holder);
-  if (ITC_FLAG(log_stand_decals)) {
-    ITC_LOG_INFO("stand decals: holder {:08X} model {:08X} ready, decals reloaded now", holder,
-                 model);
-  }
-  scene_models::SceneModelReloadDecals(apply, model, stack);
 }
 
 uint64_t GarageStageSetCarClass(const front_end_car_draw::Calls& calls,
@@ -293,7 +260,6 @@ uint64_t GarageStageSetCarClass(const front_end_car_draw::Calls& calls,
       .set_parts_class(which == 1 || which == 2 || which == 4 ? 1u : 0u);
   GarageStageCopyRecord(calls, holder, record, frame);
   FlushOff();
-  g_pending_decals.erase(holder);
   const uint64_t r3 = GarageStageReapplyRecord(calls, apply, holder, frame, false);
   FlushOff();
   return r3;
@@ -400,7 +366,6 @@ uint64_t GarageStageReloadModel(const front_end_car_draw::Calls& calls,
                  "block {:08X}",
                  holder, model, StageOf(holder).model_index(), StageOf(holder).pending_block());
   }
-  g_pending_decals.erase(holder);
   if (StageOf(holder).model_claimed() != 0) {
     call(kReleaseB, {scene, 7, StageOf(holder).model_index()}, 0x8217F94C);
     StageOf(holder).set_model_claimed(0);

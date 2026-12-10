@@ -24,6 +24,11 @@ bool Buffers_Memcpy(uint32_t destination, uint32_t source, uint32_t size,
 // Whether Buffers_Memcpy copies at all (--native_memcpy): for native callers
 // checking before they change anything.
 bool Buffers_NativeMemcpy();
+// Native code that wrote [destination, destination + size) in place of the
+// library's memcpy (XGCompressSurface's output, say): recorded as a memcpy's
+// write, so the renderer's texture cache reloads the textures over it. Any
+// thread.
+void Buffers_NoteWrite(uint32_t destination, uint32_t size, uint32_t caller);
 
 // Render thread, before a command handler runs: the buffer objects commands
 // 11 and 12 bind.

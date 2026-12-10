@@ -3,6 +3,7 @@
 
 #include "car_models/decals.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "car_models/load_slots.h"
@@ -16,6 +17,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+
+ITC_FLAG_DECLARE(bool, log_stand_decals);
 
 namespace car_models {
 
@@ -257,8 +260,14 @@ uint32_t OnDecalLoaded(uint32_t request, uint32_t car, uint32_t stack,
     return r3;
   }
   ClearCorner(car);
+  const uint32_t sheet_before = c.vinyl_sheet(), data_before = c.vinyl_sheet_data();
   r3 = compress(G::vinyl_sheet_width(), G::vinyl_sheet_height(), c.vinyl_sheet_address(),
                 c.vinyl_sheet_data_address());
+  if (ITC_FLAG(log_stand_decals)) {
+    ITC_LOG_INFO("stand decals: Vinyl::Compress car model {:08X} sheet {:08X} data {:08X} -> "
+                 "DXT5 {:08X} data {:08X}",
+                 car, sheet_before, data_before, c.vinyl_sheet(), c.vinyl_sheet_data());
+  }
   c.set_decals_state(3);
   return r3;
 }
