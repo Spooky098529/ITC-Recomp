@@ -8,7 +8,6 @@
 #include "guest.h"
 #include "memory/heap.h"
 #include "models/xpr.h"
-#include "native/buffers.h"
 #include "schema/car_models.h"
 #include "texture_compression/compress_surface.h"
 
@@ -134,12 +133,6 @@ std::optional<uint32_t> VinylCompress(uint32_t width, uint32_t height,
           "XGCompressSurface");
   graphics::UnlockSurface(made);
   graphics::UnlockSurface(sheet);
-  // Not the game's: XGCompressSurface wrote the new texture's pixels (DXT5,
-  // a byte a pixel) without the library's memcpy, so the renderer's texture
-  // cache is told here. Each car's sheet is compressed into the same memory
-  // (the rival list's stand), and the cache, keyed by address, kept drawing
-  // the first car's decals.
-  native::Buffers_NoteWrite(Load(f + 116), width * height, 0x820ED090);
   calls.release(made, 0);
   calls.release(sheet, 1);
   const uint32_t r3 = TextureFree(header_in, data_in);

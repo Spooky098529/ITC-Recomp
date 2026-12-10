@@ -9,13 +9,18 @@
 #include "base/log.h"
 #include "memory/c_runtime_heap.h"
 #include "c_runtime/strings.h"
+#include "native/buffers.h"
 #include "native/refcount.h"
 #include "schema/device_state.h"
 #include "schema/graphics_resources.h"
 
 #include <array>
 #include <bit>
+#include <mutex>
 #include <optional>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace graphics {
 
@@ -1200,6 +1205,38 @@ uint32_t UnlockResource(uint32_t resource, uint32_t data, uint32_t mip_data) {
   return r3;
 }
 
+namespace {
+// Not the game's: the texture memory each texture's locks handed out (its
+// address, as locked, and size), recorded for the renderer when the texture
+// is unlocked (UnlockTexture, UnlockSurface). The renderer's texture cache
+// notices only the library's memcpy; pixels the game writes itself through
+// a lock (the vinyl sheet's compression, the license plate) were never
+// reloaded. Any thread (the loader thread compresses the vinyl sheet).
+std::mutex g_locked_mutex;
+std::unordered_map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> g_locked;
+
+void NoteLocked(uint32_t texture, uint32_t address, uint32_t size) {
+  std::lock_guard lock(g_locked_mutex);
+  g_locked[texture].emplace_back(address, size);
+}
+
+void NoteUnlocked(uint32_t texture, uint32_t caller) {
+  std::vector<std::pair<uint32_t, uint32_t>> ranges;
+  {
+    std::lock_guard lock(g_locked_mutex);
+    const auto it = g_locked.find(texture);
+    if (it == g_locked.end()) {
+      return;
+    }
+    ranges = std::move(it->second);
+    g_locked.erase(it);
+  }
+  for (const auto& [address, size] : ranges) {
+    native::Buffers_NoteWrite(address, size, caller);
+  }
+}
+}  // namespace
+
 LevelLock LockTextureLevel(uint32_t texture, uint32_t face, uint32_t level,
                            uint32_t flags) {
   ITC_NATIVE_RUNNING("sub_822A54B0 Texture::LockLevel");
@@ -1214,6 +1251,7 @@ LevelLock LockTextureLevel(uint32_t texture, uint32_t face, uint32_t level,
                          t.fetch_mips() & 0xFFFFF000, place.offset - place.tail,
                          place.size, flags);
   lock.address = place.tail + lock.r3;
+  NoteLocked(texture, lock.address, place.size);
   return lock;
 }
 
@@ -1242,6 +1280,7 @@ uint32_t LockTextureRectLevel(uint32_t texture, uint32_t level, uint32_t locked,
 
 uint32_t UnlockTexture(uint32_t texture) {
   ITC_NATIVE_RUNNING("sub_822A43E0 Texture::Unlock");
+  NoteUnlocked(texture, 0x822A43E0);
   const TextureHeader t(texture);
   return UnlockResource(texture, t.fetch_format() & 0xFFFFF000, t.fetch_mips() & 0xFFFFF000);
 }
@@ -1249,6 +1288,7 @@ uint32_t UnlockTexture(uint32_t texture) {
 uint32_t UnlockSurface(uint32_t surface) {
   ITC_NATIVE_RUNNING("sub_822A43F8 Surface::Unlock");
   const TextureHeader t = SurfaceHeader(surface).parent();
+  NoteUnlocked(t.address, 0x822A43F8);
   return UnlockResource(t.address, t.fetch_format() & 0xFFFFF000,
                         t.fetch_mips() & 0xFFFFF000);
 }
