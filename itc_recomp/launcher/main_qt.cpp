@@ -1,4 +1,5 @@
-// itcconfig: the settings window (docs/launcher.md). It edits itc.toml next
+// itcconfig: the settings window (docs/launcher.md), Linux's, in Qt (the
+// Win32 one is main_win32.cpp). It edits itc.toml next
 // to it (video, input and key bindings), and its "Save config and launch"
 // button writes the file, with first_time_launch = false, and starts itc.
 // itc starts it in its own place while itc.toml has first_time_launch = true
@@ -6,6 +7,7 @@
 
 #include "config_file.h"
 #include "key_names.h"
+#include "settings.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -35,103 +37,6 @@
 
 namespace launcher {
 namespace {
-
-// ---- The settings ----
-
-// A key binding setting: [table] key, its label and its default (as the
-// game's own tables have it: src/input/keyboard.cpp, src/app/hotkeys.cpp).
-struct BindingSpec {
-  const char* key;
-  const char* label;
-  const char* keys;
-};
-
-constexpr BindingSpec kMenuBindings[] = {
-    {"up", "Up", "Up, W"},
-    {"down", "Down", "Down, S"},
-    {"left", "Left", "Left, A"},
-    {"right", "Right", "Right, D"},
-    {"confirm", "Confirm (A)", "Return, Space"},
-    {"back", "Back (B)", "Escape, Backspace"},
-    {"option_1", "Option 1 (X)", "X"},
-    {"option_2", "Option 2 (Y)", "Y"},
-    {"previous_page", "Previous page (LB)", "Q"},
-    {"next_page", "Next page (RB)", "E"},
-    {"jump_first", "Jump to first (LT)", "Home, Z"},
-    {"jump_last", "Jump to last (RT)", "End, C"},
-    {"pause", "Pause (Start)", "Tab"},
-    {"move_up", "Move up", "I"},
-    {"move_down", "Move down", "K"},
-    {"move_left", "Move left", "J"},
-    {"move_right", "Move right", "L"},
-};
-
-constexpr BindingSpec kRaceBindings[] = {
-    {"steer_left", "Steer left", "A, Left"},
-    {"steer_right", "Steer right", "D, Right"},
-    {"accel", "Accelerate", "W, Up"},
-    {"brake", "Brake", "S, Down"},
-    {"hand_brake", "Hand brake", "Space"},
-    {"nitro", "Nitro", "Left Shift"},
-    {"shift_up", "Shift up", "E"},
-    {"shift_down", "Shift down", "Q"},
-    {"view_change", "Change view", "V"},
-    {"back_view", "Look back", "B"},
-    {"swing_left", "Look left", "Z"},
-    {"swing_right", "Look right", "X"},
-    {"horn", "Horn", "H"},
-    {"passing", "Flash headlights", "F"},
-    {"pause", "Pause", "Escape, P"},
-};
-
-constexpr BindingSpec kHotkeyBindings[] = {
-    {"toggle_fullscreen", "Toggle fullscreen", "F11, Alt+Return"},
-    {"quit", "Quit", "Ctrl+Q"},
-};
-
-// Each binding shows this many keys (the file may list more: kept).
-constexpr int kSlots = 2;
-
-struct Resolution {
-  int width;
-  int height;
-};
-constexpr Resolution kResolutions[] = {
-    {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160},
-};
-
-std::vector<std::string> SplitKeys(const std::string& text) {
-  std::vector<std::string> keys;
-  size_t begin = 0;
-  while (begin <= text.size()) {
-    size_t end = text.find(',', begin);
-    if (end == std::string::npos) {
-      end = text.size();
-    }
-    size_t a = begin, b = end;
-    while (a < b && text[a] == ' ') a++;
-    while (b > a && text[b - 1] == ' ') b--;
-    if (b > a) {
-      keys.push_back(text.substr(a, b - a));
-    }
-    begin = end + 1;
-  }
-  return keys;
-}
-
-std::string JoinKeys(const std::vector<std::string>& keys) {
-  std::string text;
-  for (const std::string& key : keys) {
-    if (key.empty()) {
-      continue;
-    }
-    if (!text.empty()) {
-      text += ", ";
-    }
-    text += key;
-  }
-  return text;
-}
 
 QString FromStd(const std::string& text) {
   return QString::fromStdString(text);
@@ -294,8 +199,7 @@ class Window : public QWidget {
   }
 
   // A list of choices for a top-level string: {value, text} pairs.
-  QComboBox* Choice(const char* key, const char* fallback,
-                    std::initializer_list<std::pair<const char*, const char*>> choices) {
+  QComboBox* Choice(const char* key, const char* fallback, std::span<const ChoiceSpec> choices) {
     auto* box = new QComboBox;
     const std::string current = GetString("", key, fallback);
     for (const auto& [value, text] : choices) {
@@ -391,21 +295,12 @@ class Window : public QWidget {
     auto* picture = new QGroupBox("Picture");
     form = new QFormLayout(picture);
 #ifdef _WIN32
-    form->addRow("Renderer", Choice("renderer", "vulkan",
-                                    {{"vulkan", "Vulkan"}, {"d3d11", "Direct3D 11"}}));
+    form->addRow("Renderer", Choice("renderer", "vulkan", kRendererChoices));
 #endif
     form->addRow("Anti-aliasing",
-                 Choice("msaa", "game",
-                        {{"game", "Game default"},
-                         {"off", "Off"},
-                         {"2x", "2x"},
-                         {"4x", "4x"},
-                         {"8x", "8x"}}));
+                 Choice("msaa", "game", kMsaaChoices));
     form->addRow("Xbox 360 gamma",
-                 Choice("xbox_gamma", "off",
-                        {{"off", "Off"},
-                         {"hdtv", "HDTV"},
-                         {"power", "Power"}}));
+                 Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
@@ -419,8 +314,7 @@ class Window : public QWidget {
     auto* layout = new QVBoxLayout(page);
     auto* group = new QGroupBox("Player 1");
     auto* form = new QFormLayout(group);
-    form->addRow("Controls", Choice("input_type", "gamepad",
-                                    {{"gamepad", "Gamepad"}, {"keyboard", "Keyboard"}}));
+    form->addRow("Controls", Choice("input_type", "gamepad", kInputChoices));
     layout->addWidget(group);
     layout->addStretch();
     return page;

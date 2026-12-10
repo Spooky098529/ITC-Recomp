@@ -1,14 +1,17 @@
 # The settings window (itcconfig)
 
 On `launcher` (2026-12-10). `itcconfig` is a separate program next to `itc`
-(Linux only for now; Qt 6 Widgets, `itc_recomp/launcher/`). All it does is
-edit `itc.toml` in its own folder for the player, in three tabs:
+(`itc_recomp/launcher/`): on Linux in Qt 6 Widgets (`main_qt.cpp`), on
+Windows in plain Win32 (`main_win32.cpp`, `itcconfig.exe`, Windows 7 and
+later). The two share the `itc.toml` editor, the key names and the lists of
+settings, labels and default keys (`settings.h`). All it does is edit
+`itc.toml` in its own folder for the player, in three tabs:
 
 - **Video**: resolution (the default 1280x720 window, common 16:9 sizes or
   custom `width`/`height`), `fullscreen`, `vsync`, `max_fps` (0 unlimited),
   `interpolate_draw_state`, `force_even_frame_pace`, `msaa`, `xbox_gamma`,
-  `motion_blur`, `car_reflections`, `hud_mirror` (and `renderer`, in a
-  Windows build).
+  `motion_blur`, `car_reflections`, `hud_mirror` (and `renderer`, on
+  Windows).
 - **Input**: `input_type` (gamepad or keyboard).
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`. Each
   action shows two keys; clicking one opens a prompt that waits for a key
@@ -23,13 +26,13 @@ nothing and starts nothing.
 ## The first launch
 
 `first_time_launch` (a flag, off by default; the shipped `itc.toml` sets it
-`true`): while it's on, `itc` replaces itself with `itcconfig` right after
-reading `itc.toml` (`RunLauncher` in `src/app/main.cpp`, `execv`), passing its
-own arguments after `--`; `itcconfig` passes them back to `itc` with
+`true`): while it's on, `itc` starts `itcconfig` right after reading
+`itc.toml` (`src/app/launcher_start.cpp`), passing its own arguments after
+`--`: on Linux in its own place (`execv`), on Windows beside it
+(`CreateProcessW`, then `itc.exe` exits); `itcconfig` passes them back to `itc` with
 `--first_time_launch=false` last, so a `--first_time_launch=true` given on
-the command line doesn't bring the window back. Without an executable
-`itcconfig` next to `itc`, the game starts as usual. Not on Windows yet
-(the flag is read and ignored there). Test runs and the build folder's own
+the command line doesn't bring the window back. Without `itcconfig` next to
+`itc`, the game starts as usual. Test runs and the build folder's own
 `itc.toml` don't set it.
 
 ## Editing itc.toml
@@ -44,17 +47,35 @@ is written beside itself and renamed over it.
 ## Key names
 
 Bindings are SDL scancode names, which the game reads back with
-`SDL_GetScancodeFromName`. The prompt takes the physical key: Qt's
-`nativeScanCode()` (on Linux, X11 and Wayland, the kernel's key code + 8)
-through SDL's own Linux table (`thirdparty/SDL/src/events/scancodes_linux.h`,
-included with a shim for its internal header) to `SDL_GetScancodeName`. So
+`SDL_GetScancodeFromName`. The prompt takes the physical key through SDL's own
+tables (`thirdparty/SDL/src/events/scancodes_*.h`, included with a shim for
+their internal header) to `SDL_GetScancodeName`: on Linux, Qt's
+`nativeScanCode()` (X11 and Wayland alike: the kernel's key code + 8); on
+Windows, the `WM_KEYDOWN`'s scan code and extended bit, indexed as SDL's
+`WindowsScanCodeToSDLScanCode` does (Pause's unextended 0x45 to 0xC6). So
 the names are exactly SDL's ("Left Shift", "Keypad 8"), whatever the
 keyboard layout. Keys SDL has no name for, and keys whose names hold a
 comma (the list separator), are refused in the prompt.
 
+## The Win32 window
+
+The same tabs and labels as the Qt one. Differences: the key bindings are in
+two columns (the menus; the race and the hotkeys), so the tab needs no
+scrolling; the frame rate cap reads "0: unlimited" beside its box. The key
+prompt is a window with its own message loop that takes every key message
+before it's dispatched (Escape, Tab, Alt and F10 included; their key-ups and
+characters swallowed, so Alt opens no menu). A manifest
+(`launcher/itcconfig.manifest`, merged into the one CMake embeds) gives the
+themed controls (common controls 6), dpi awareness (sizes scaled by the
+screen's dpi) and Windows 7 to 11 as supported. Windows 7: every function
+it imports beyond `itc.exe`'s is from Windows 95 or 2000 (2026-12-10, by
+`llvm-objdump -p`), all from system DLLs; the C runtime is linked in. Not
+run on a real Windows 7.
+
 ## Building and shipping
 
-CMake builds `itcconfig` when it finds Qt 6 Widgets (any Qt 6; CI's Ubuntu
+On Windows `itcconfig.exe` is always built (one file, 2.7 MB; nothing else
+to ship). On Linux CMake builds `itcconfig` when it finds Qt 6 Widgets (any Qt 6; CI's Ubuntu
 22.04 has 6.2), else skips it with a status line. It links the system's Qt
 dynamically: players need Qt 6 installed to run it (the game itself
 doesn't). Not yet in CI's zips: that needs `qt6-base-dev` in the build

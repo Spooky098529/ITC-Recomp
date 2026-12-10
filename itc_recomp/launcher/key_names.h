@@ -10,12 +10,15 @@
 
 namespace launcher {
 
-// The name of the key with this native scan code (a Qt key event's
-// nativeScanCode(): on Linux, X11 and Wayland alike, the kernel's key code
-// + 8); empty for keys SDL has no name for.
-std::string KeyName(uint32_t native_scan_code);
+// A key's native code:
+//   Linux: a Qt key event's nativeScanCode() (X11 and Wayland alike: the
+//          kernel's key code + 8).
+//   Windows: a WM_KEYDOWN's scan code (lParam bits 16-23), with 0x100 added
+//          for an extended key (lParam bit 24).
+// Its name, empty for keys SDL has no name for.
+std::string KeyName(uint32_t native_code);
 
 // Whether it's Ctrl, Alt or Shift (left or right).
-bool IsModifier(uint32_t native_scan_code);
+bool IsModifier(uint32_t native_code);
 
 }  // namespace launcher

@@ -1,0 +1,722 @@
+// itcconfig: the settings window (docs/launcher.md), Windows', in plain
+// Win32 (Windows 7 and later; the Qt one, main_qt.cpp, is Linux's). It
+// edits itc.toml next to it (video, input and key bindings), and its "Save
+// config and launch" button writes the file, with first_time_launch = false,
+// and starts itc.exe. itc.exe starts it while itc.toml has first_time_launch
+// = true (src/app/main.cpp). Arguments after "--" are passed on to itc.exe.
+
+#include "config_file.h"
+#include "key_names.h"
+#include "settings.h"
+
+#include <windows.h>
+#include <commctrl.h>
+#include <shellapi.h>
+
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace launcher {
+namespace {
+
+std::wstring Widen(const std::string& text) {
+  if (text.empty()) {
+    return {};
+  }
+  const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0);
+  std::wstring out(size_t(size), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), out.data(), size);
+  return out;
+}
+
+// One argument quoted for a command line, as the C runtime's parser reads it.
+std::wstring QuoteArgument(const std::wstring& argument) {
+  if (!argument.empty() && argument.find_first_of(L" \t\"") == std::wstring::npos) {
+    return argument;
+  }
+  std::wstring out = L"\"";
+  size_t backslashes = 0;
+  for (const wchar_t c : argument) {
+    if (c == L'\\') {
+      backslashes++;
+      continue;
+    }
+    if (c == L'"') {
+      out.append(backslashes * 2 + 1, L'\\');
+    } else {
+      out.append(backslashes, L'\\');
+    }
+    backslashes = 0;
+    out += c;
+  }
+  out.append(backslashes * 2, L'\\');
+  return out + L"\"";
+}
+
+const wchar_t kWindowClass[] = L"ItcConfigWindow";
+const wchar_t kPageClass[] = L"ItcConfigPage";
+const wchar_t kPromptClass[] = L"ItcConfigPrompt";
+const wchar_t kTitle[] = L"Import Tuner Challenge: settings";
+
+// Sizes at 96 dpi, scaled to the screen's.
+constexpr int kClientWidth = 760;
+constexpr int kClientHeight = 600;
+constexpr int kMargin = 10;
+constexpr int kRow = 27;
+
+HINSTANCE g_instance;
+HFONT g_font;
+int g_dpi = 96;
+
+int Scale(int value) {
+  return MulDiv(value, g_dpi, 96);
+}
+
+HWND Make(const wchar_t* window_class, const std::wstring& text, DWORD style, int x, int y,
+          int width, int height, HWND parent, int id = 0, DWORD ex_style = 0) {
+  HWND hwnd = CreateWindowExW(ex_style, window_class, text.c_str(), WS_CHILD | WS_VISIBLE | style,
+                              Scale(x), Scale(y), Scale(width), Scale(height), parent,
+                              reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_instance,
+                              nullptr);
+  SendMessageW(hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
+  return hwnd;
+}
+
+// ---- The key prompt ----
+
+struct PromptState {
+  bool with_modifiers = false;
+  bool done = false;
+  bool accepted = false;
+  std::string key;
+  HWND status = nullptr;
+};
+
+constexpr int kPromptClear = 1;
+constexpr int kPromptCancel = 2;
+
+LRESULT CALLBACK PromptProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+  auto* state = reinterpret_cast<PromptState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  switch (message) {
+    case WM_COMMAND:
+      if (state && LOWORD(wparam) == kPromptClear) {
+        state->key.clear();
+        state->accepted = true;
+        state->done = true;
+      } else if (state && LOWORD(wparam) == kPromptCancel) {
+        state->done = true;
+      }
+      return 0;
+    case WM_CLOSE:
+      if (state) {
+        state->done = true;
+      }
+      return 0;
+    case WM_CTLCOLORSTATIC:
+      SetBkMode(reinterpret_cast<HDC>(wparam), TRANSPARENT);
+      return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+  }
+  return DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+void OnPromptKey(PromptState& state, const MSG& msg) {
+  if (msg.lParam & (1 << 30)) {
+    return;  // held down: a repeat
+  }
+  uint32_t scan = (uint32_t(msg.lParam) >> 16) & 0xFF;
+  if (scan == 0) {
+    scan = MapVirtualKeyW(UINT(msg.wParam), MAPVK_VK_TO_VSC);
+  }
+  const uint32_t code = scan | ((msg.lParam & (1 << 24)) ? 0x100 : 0);
+  // A hotkey's Ctrl, Alt or Shift waits for the key it goes with.
+  if (state.with_modifiers && IsModifier(code)) {
+    return;
+  }
+  const std::string name = KeyName(code);
+  if (name.empty()) {
+    SetWindowTextW(state.status, L"Unknown key");
+    return;
+  }
+  // Commas separate keys in itc.toml, so a key named with one can't be listed.
+  if (name.find(',') != std::string::npos) {
+    SetWindowTextW(state.status, L"That key can't be bound");
+    return;
+  }
+  std::string prefix;
+  if (state.with_modifiers) {
+    if (GetKeyState(VK_CONTROL) < 0) prefix += "Ctrl+";
+    if (GetKeyState(VK_MENU) < 0) prefix += "Alt+";
+    if (GetKeyState(VK_SHIFT) < 0) prefix += "Shift+";
+  }
+  state.key = prefix + name;
+  state.accepted = true;
+  state.done = true;
+}
+
+// Asks for a key and waits for it: its name ("Left Shift", "Alt+Return"),
+// empty when cleared, nullopt when cancelled. Every key is taken (Escape,
+// Tab and Alt too, which bindings use), so its buttons are mouse only.
+std::optional<std::string> PromptKey(HWND owner, const std::string& action, bool with_modifiers) {
+  PromptState state;
+  state.with_modifiers = with_modifiers;
+  const int width = 320, height = 130;
+  RECT frame = {0, 0, Scale(width), Scale(height)};
+  AdjustWindowRectEx(&frame, WS_POPUP | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME);
+  RECT owner_rect;
+  GetWindowRect(owner, &owner_rect);
+  const int frame_width = frame.right - frame.left, frame_height = frame.bottom - frame.top;
+  HWND hwnd = CreateWindowExW(
+      WS_EX_DLGMODALFRAME, kPromptClass, L"Press a key", WS_POPUP | WS_CAPTION | WS_SYSMENU,
+      (owner_rect.left + owner_rect.right - frame_width) / 2,
+      (owner_rect.top + owner_rect.bottom - frame_height) / 2, frame_width, frame_height, owner,
+      nullptr, g_instance, nullptr);
+  SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&state));
+  std::wstring text = L"Press a key for " + Widen(action);
+  if (with_modifiers) {
+    text += L"\n(Ctrl, Alt, Shift combinations work)";
+  }
+  Make(L"STATIC", text, SS_CENTER, kMargin, 12, width - 2 * kMargin, 36, hwnd);
+  state.status = Make(L"STATIC", L"", SS_CENTER, kMargin, 52, width - 2 * kMargin, 20, hwnd);
+  Make(L"BUTTON", L"Clear", BS_PUSHBUTTON, width / 2 - 110, 88, 100, 28, hwnd, kPromptClear);
+  Make(L"BUTTON", L"Cancel", BS_PUSHBUTTON, width / 2 + 10, 88, 100, 28, hwnd, kPromptCancel);
+
+  EnableWindow(owner, FALSE);
+  ShowWindow(hwnd, SW_SHOW);
+  SetFocus(hwnd);
+  MSG msg;
+  while (!state.done) {
+    const BOOL got = GetMessageW(&msg, nullptr, 0, 0);
+    if (got <= 0) {
+      if (got == 0) {
+        PostQuitMessage(int(msg.wParam));
+      }
+      break;
+    }
+    switch (msg.message) {
+      case WM_KEYDOWN:
+      case WM_SYSKEYDOWN:
+        OnPromptKey(state, msg);
+        continue;
+      case WM_KEYUP:
+      case WM_SYSKEYUP:
+      case WM_CHAR:
+      case WM_SYSCHAR:
+      case WM_DEADCHAR:
+      case WM_SYSDEADCHAR:
+        continue;  // none reach the windows (no menu on Alt, no beeps)
+    }
+    DispatchMessageW(&msg);
+  }
+  // The owner first, so the focus goes back to it and not to another program.
+  EnableWindow(owner, TRUE);
+  DestroyWindow(hwnd);
+  SetForegroundWindow(owner);
+  if (!state.accepted) {
+    return std::nullopt;
+  }
+  return state.key;
+}
+
+// ---- The window ----
+
+class Window {
+ public:
+  Window(std::filesystem::path folder, std::vector<std::wstring> itc_arguments)
+      : folder_(std::move(folder)), itc_arguments_(std::move(itc_arguments)) {}
+
+  bool Create() {
+    RECT frame = {0, 0, Scale(kClientWidth), Scale(kClientHeight)};
+    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    AdjustWindowRectEx(&frame, style, FALSE, 0);
+    hwnd_ = CreateWindowExW(0, kWindowClass, kTitle, style, CW_USEDEFAULT, CW_USEDEFAULT,
+                            frame.right - frame.left, frame.bottom - frame.top, nullptr, nullptr,
+                            g_instance, this);
+    if (!hwnd_) {
+      return false;
+    }
+    std::string error;
+    if (!config_.Load(folder_ / "itc.toml", &error)) {
+      MessageBoxW(hwnd_, Widen(error).c_str(), L"itcconfig", MB_ICONWARNING);
+    }
+
+    tab_ = Make(WC_TABCONTROLW, L"", WS_CLIPSIBLINGS | WS_TABSTOP, kMargin, kMargin,
+                kClientWidth - 2 * kMargin, kClientHeight - 2 * kMargin - 44, hwnd_);
+    const wchar_t* names[] = {L"Video", L"Input", L"Keybinding"};
+    for (int i = 0; i < 3; i++) {
+      TCITEMW item = {};
+      item.mask = TCIF_TEXT;
+      item.pszText = const_cast<wchar_t*>(names[i]);
+      SendMessageW(tab_, TCM_INSERTITEMW, i, reinterpret_cast<LPARAM>(&item));
+    }
+    // The pages over the tab control's display area.
+    RECT area;
+    GetClientRect(tab_, &area);
+    SendMessageW(tab_, TCM_ADJUSTRECT, FALSE, reinterpret_cast<LPARAM>(&area));
+    MapWindowPoints(tab_, hwnd_, reinterpret_cast<POINT*>(&area), 2);
+    for (HWND& page : pages_) {
+      page = CreateWindowExW(WS_EX_CONTROLPARENT, kPageClass, L"", WS_CHILD, area.left, area.top,
+                             area.right - area.left, area.bottom - area.top, hwnd_, nullptr,
+                             g_instance, this);
+      SetWindowPos(page, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    }
+    VideoPage(pages_[0]);
+    InputPage(pages_[1]);
+    KeybindingPage(pages_[2]);
+    ShowPage(0);
+
+    const int button_width = 190;
+    HWND save = Make(L"BUTTON", L"Save config and launch", BS_DEFPUSHBUTTON | WS_TABSTOP,
+                     kClientWidth - kMargin - button_width, kClientHeight - kMargin - 30,
+                     button_width, 30, hwnd_, IDOK);
+    (void)save;
+    ShowWindow(hwnd_, SW_SHOW);
+    return true;
+  }
+
+  HWND hwnd() const { return hwnd_; }
+
+  static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_NCCREATE) {
+      const auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+      SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+    }
+    auto* self = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (message) {
+      case WM_COMMAND:
+        if (self) {
+          if (LOWORD(wparam) == IDOK) {
+            self->SaveAndLaunch();
+          } else {
+            self->OnCommand(LOWORD(wparam), HIWORD(wparam));
+          }
+        }
+        return 0;
+      case WM_NOTIFY: {
+        const auto* header = reinterpret_cast<NMHDR*>(lparam);
+        if (self && header->hwndFrom == self->tab_ && header->code == TCN_SELCHANGE) {
+          self->ShowPage(int(SendMessageW(self->tab_, TCM_GETCURSEL, 0, 0)));
+        }
+        return 0;
+      }
+      case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+
+  // The pages pass their controls' commands up, and paint them on their own
+  // background (the tab control's area).
+  static LRESULT CALLBACK PageProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_NCCREATE) {
+      const auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+      SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+    }
+    auto* self = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (message) {
+      case WM_COMMAND:
+        if (self) {
+          self->OnCommand(LOWORD(wparam), HIWORD(wparam));
+        }
+        return 0;
+      case WM_CTLCOLORSTATIC:
+      case WM_CTLCOLORBTN:
+        SetBkMode(reinterpret_cast<HDC>(wparam), TRANSPARENT);
+        return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+    }
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+
+ private:
+  void ShowPage(int index) {
+    for (int i = 0; i < 3; i++) {
+      ShowWindow(pages_[i], i == index ? SW_SHOW : SW_HIDE);
+    }
+  }
+
+  int NextId() { return next_id_++; }
+
+  void OnCommand(int id, int code) {
+    if (auto it = handlers_.find(id); it != handlers_.end()) {
+      it->second(code);
+    }
+  }
+
+  std::string GetString(const char* table, const char* key, const char* fallback) const {
+    return config_.Get(table, key).value_or(fallback);
+  }
+  bool GetBool(const char* key, bool fallback) const {
+    const auto value = config_.Get("", key);
+    return value ? *value == "true" : fallback;
+  }
+  int GetInt(const char* key, int fallback) const {
+    const auto value = config_.Get("", key);
+    if (!value) {
+      return fallback;
+    }
+    try {
+      return std::stoi(*value);
+    } catch (...) {
+      return fallback;
+    }
+  }
+
+  // A group box behind the controls in its rectangle.
+  void Group(HWND page, const wchar_t* title, int x, int y, int width, int height) {
+    HWND box = Make(L"BUTTON", title, BS_GROUPBOX | WS_CLIPSIBLINGS, x, y, width, height, page);
+    SetWindowPos(box, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+  }
+
+  void Label(HWND page, const char* text, int x, int y, int width = 130) {
+    Make(L"STATIC", Widen(text), SS_LEFT, x, y + 4, width, 20, page);
+  }
+
+  void Check(HWND page, const char* key, const char* text, bool fallback, int x, int y) {
+    HWND box = Make(L"BUTTON", Widen(text), BS_AUTOCHECKBOX | WS_TABSTOP, x, y, 300, 22, page,
+                    NextId());
+    SendMessageW(box, BM_SETCHECK, GetBool(key, fallback) ? BST_CHECKED : BST_UNCHECKED, 0);
+    saves_.push_back([this, key, box] {
+      config_.SetBool("", key, SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    });
+  }
+
+  HWND Combo(HWND page, int x, int y, int width) {
+    return Make(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x, y, width, 200,
+                page, NextId());
+  }
+
+  void Choice(HWND page, const char* key, const char* fallback,
+              std::span<const ChoiceSpec> choices, int x, int y) {
+    HWND box = Combo(page, x, y, 200);
+    // The values, by item; one the list doesn't have stays as it is.
+    auto values = std::make_shared<std::vector<std::string>>();
+    const std::string current = GetString("", key, fallback);
+    int selected = -1;
+    for (const ChoiceSpec& choice : choices) {
+      SendMessageW(box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Widen(choice.label).c_str()));
+      if (current == choice.value) {
+        selected = int(values->size());
+      }
+      values->push_back(choice.value);
+    }
+    if (selected < 0) {
+      SendMessageW(box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Widen(current).c_str()));
+      selected = int(values->size());
+      values->push_back(current);
+    }
+    SendMessageW(box, CB_SETCURSEL, selected, 0);
+    saves_.push_back([this, key, box, values] {
+      const LRESULT index = SendMessageW(box, CB_GETCURSEL, 0, 0);
+      if (index >= 0 && size_t(index) < values->size()) {
+        config_.SetString("", key, (*values)[size_t(index)]);
+      }
+    });
+  }
+
+  // A number box: an edit with arrows. Returns the arrows (UDM_GETPOS32).
+  HWND Number(HWND page, int x, int y, int width, int low, int high, int value) {
+    HWND edit = Make(L"EDIT", L"", ES_NUMBER | ES_LEFT | WS_TABSTOP, x, y, width, 23, page,
+                     NextId(), WS_EX_CLIENTEDGE);
+    HWND arrows = Make(UPDOWN_CLASSW, L"",
+                       UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 0, 0,
+                       0, 0, page, NextId());
+    SendMessageW(arrows, UDM_SETBUDDY, reinterpret_cast<WPARAM>(edit), 0);
+    SendMessageW(arrows, UDM_SETRANGE32, low, high);
+    SendMessageW(arrows, UDM_SETPOS32, 0, value);
+    return arrows;
+  }
+
+  static int NumberValue(HWND arrows) {
+    return int(SendMessageW(arrows, UDM_GETPOS32, 0, 0));
+  }
+
+  void VideoPage(HWND page) {
+    const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
+    const int field = x + 150;  // the fields' column
+    int y = kMargin;
+
+    // Display.
+    Group(page, L"Display", x, y, width, 4 * kRow + 28);
+    y += 22;
+    Label(page, "Resolution", x + 12, y);
+    HWND resolution = Combo(page, field, y, 200);
+    SendMessageW(resolution, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Default (1280x720)"));
+    for (const Resolution& r : kResolutions) {
+      SendMessageW(resolution, CB_ADDSTRING, 0,
+                   reinterpret_cast<LPARAM>(
+                       (std::to_wstring(r.width) + L"x" + std::to_wstring(r.height)).c_str()));
+    }
+    SendMessageW(resolution, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Custom"));
+    const int custom_index = int(std::size(kResolutions)) + 1;
+    const int width_value = GetInt("width", 0), height_value = GetInt("height", 0);
+    int index = custom_index;
+    if (width_value == 0 && height_value == 0) {
+      index = 0;
+    }
+    for (int i = 0; i < int(std::size(kResolutions)); i++) {
+      if (width_value == kResolutions[i].width && height_value == kResolutions[i].height) {
+        index = i + 1;
+      }
+    }
+    SendMessageW(resolution, CB_SETCURSEL, index, 0);
+    y += kRow;
+    HWND width_box = Number(page, field, y, 80, 0, 16384, width_value);
+    HWND x_label = Make(L"STATIC", L"x", SS_CENTER, field + 82, y + 4, 16, 20, page);
+    HWND height_box = Number(page, field + 100, y, 80, 0, 16384, height_value);
+    const auto show_custom = [=](bool show) {
+      const int command = show ? SW_SHOW : SW_HIDE;
+      for (HWND arrows : {width_box, height_box}) {
+        ShowWindow(arrows, command);
+        ShowWindow(reinterpret_cast<HWND>(SendMessageW(arrows, UDM_GETBUDDY, 0, 0)), command);
+      }
+      ShowWindow(x_label, command);
+    };
+    show_custom(index == custom_index);
+    handlers_[GetDlgCtrlID(resolution)] = [=](int code) {
+      if (code != CBN_SELCHANGE) {
+        return;
+      }
+      const int i = int(SendMessageW(resolution, CB_GETCURSEL, 0, 0));
+      show_custom(i == custom_index);
+      if (i == 0) {
+        SendMessageW(width_box, UDM_SETPOS32, 0, 0);
+        SendMessageW(height_box, UDM_SETPOS32, 0, 0);
+      } else if (i != custom_index) {
+        SendMessageW(width_box, UDM_SETPOS32, 0, kResolutions[i - 1].width);
+        SendMessageW(height_box, UDM_SETPOS32, 0, kResolutions[i - 1].height);
+      }
+    };
+    saves_.push_back([this, width_box, height_box] {
+      config_.SetInt("", "width", NumberValue(width_box));
+      config_.SetInt("", "height", NumberValue(height_box));
+    });
+    y += kRow;
+    Check(page, "fullscreen", "Fullscreen", false, field, y);
+    y += kRow;
+    Check(page, "vsync", "Vsync", false, field, y);
+    y += kRow + 20;
+
+    // Frame rate.
+    Group(page, L"Frame rate", x, y, width, 3 * kRow + 28);
+    y += 22;
+    Label(page, "Frame rate cap", x + 12, y);
+    HWND max_fps = Number(page, field, y, 80, 0, 1000, GetInt("max_fps", 144));
+    Make(L"STATIC", L"0: unlimited", SS_LEFT, field + 90, y + 4, 120, 20, page);
+    saves_.push_back([this, max_fps] { config_.SetInt("", "max_fps", NumberValue(max_fps)); });
+    y += kRow;
+    Check(page, "interpolate_draw_state", "Frame interpolation", true, field, y);
+    y += kRow;
+    Check(page, "force_even_frame_pace", "Even frame pacing", false, field, y);
+    y += kRow + 20;
+
+    // Picture.
+    Group(page, L"Picture", x, y, width, 6 * kRow + 28);
+    y += 22;
+    Label(page, "Renderer", x + 12, y);
+    Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
+    y += kRow;
+    Label(page, "Anti-aliasing", x + 12, y);
+    Choice(page, "msaa", "game", kMsaaChoices, field, y);
+    y += kRow;
+    Label(page, "Xbox 360 gamma", x + 12, y);
+    Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
+    y += kRow;
+    Check(page, "motion_blur", "Motion blur", true, field, y);
+    y += kRow;
+    Check(page, "car_reflections", "Car reflections", true, field, y);
+    y += kRow;
+    Check(page, "hud_mirror", "Rear-view mirror", true, field, y);
+  }
+
+  void InputPage(HWND page) {
+    const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
+    int y = kMargin;
+    Group(page, L"Player 1", x, y, width, kRow + 28);
+    y += 22;
+    Label(page, "Controls", x + 12, y);
+    Choice(page, "input_type", "gamepad", kInputChoices, x + 150, y);
+  }
+
+  // A group of bindings; returns the y below it.
+  int BindingGroup(HWND page, const wchar_t* title, const char* table,
+                   std::span<const BindingSpec> specs, bool with_modifiers, int x, int y) {
+    const int label_width = 130, button_width = 100;
+    const int width = 12 + label_width + kSlots * (button_width + 6) + 6;
+    Group(page, title, x, y, width, int(specs.size()) * kRow + 28);
+    y += 22;
+    for (const BindingSpec& spec : specs) {
+      // The keys, the slots' and any the file lists beyond them.
+      auto keys = std::make_shared<std::vector<std::string>>(
+          SplitKeys(GetString(table, spec.key, spec.keys)));
+      if (keys->size() < size_t(kSlots)) {
+        keys->resize(kSlots);
+      }
+      Label(page, spec.label, x + 12, y, label_width);
+      for (int slot = 0; slot < kSlots; slot++) {
+        const std::string& key = (*keys)[size_t(slot)];
+        HWND button = Make(L"BUTTON", key.empty() ? L"(none)" : Widen(key),
+                           BS_PUSHBUTTON | WS_TABSTOP,
+                           x + 12 + label_width + slot * (button_width + 6), y, button_width, 24,
+                           page, NextId());
+        const std::string label = spec.label;
+        handlers_[GetDlgCtrlID(button)] = [this, button, keys, slot, label,
+                                           with_modifiers](int code) {
+          if (code != BN_CLICKED) {
+            return;
+          }
+          if (auto key = PromptKey(hwnd_, label, with_modifiers)) {
+            (*keys)[size_t(slot)] = *key;
+            SetWindowTextW(button, key->empty() ? L"(none)" : Widen(*key).c_str());
+          }
+        };
+      }
+      saves_.push_back([this, table, key = spec.key, keys] {
+        config_.SetString(table, key, JoinKeys(*keys));
+      });
+      y += kRow;
+    }
+    return y + 16;
+  }
+
+  void KeybindingPage(HWND page) {
+    const int x = kMargin;
+    int y = kMargin;
+    Make(L"STATIC", L"Click a key, then press the new one.", SS_LEFT, x, y, 400, 20, page);
+    y += 26;
+    // Two columns: the menus, then the race and the hotkeys.
+    BindingGroup(page, L"Menus", "keyboard_menu", kMenuBindings, false, x, y);
+    const int right = x + 370;
+    const int below = BindingGroup(page, L"Racing", "keyboard_race", kRaceBindings, false, right, y);
+    BindingGroup(page, L"Hotkeys", "hotkeys", kHotkeyBindings, true, right, below);
+  }
+
+  void SaveAndLaunch() {
+    for (const auto& save : saves_) {
+      save();
+    }
+    config_.SetBool("", "first_time_launch", false);
+    std::string error;
+    if (!config_.Save(folder_ / "itc.toml", &error)) {
+      MessageBoxW(hwnd_, (L"The settings weren't saved: " + Widen(error)).c_str(), L"itcconfig",
+                  MB_ICONERROR);
+      return;
+    }
+    const std::wstring itc = (folder_ / "itc.exe").wstring();
+    std::wstring command = QuoteArgument(itc);
+    for (const std::wstring& argument : itc_arguments_) {
+      command += L" " + QuoteArgument(argument);
+    }
+    // Last, so it wins over a --first_time_launch=true passed on from
+    // itc.exe's command line (which would bring this window back).
+    command += L" --first_time_launch=false";
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(itc.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                        folder_.wstring().c_str(), &startup, &process)) {
+      MessageBoxW(hwnd_, (L"The settings were saved, but " + itc + L" didn't start.").c_str(),
+                  L"itcconfig", MB_ICONERROR);
+      return;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    DestroyWindow(hwnd_);
+  }
+
+  std::filesystem::path folder_;
+  std::vector<std::wstring> itc_arguments_;
+  ConfigFile config_;
+  HWND hwnd_ = nullptr;
+  HWND tab_ = nullptr;
+  HWND pages_[3] = {};
+  int next_id_ = 1000;
+  // Each control's command handler, by id.
+  std::map<int, std::function<void(int)>> handlers_;
+  // Each setting's write into config_, run by SaveAndLaunch.
+  std::vector<std::function<void()>> saves_;
+};
+
+void RegisterClasses() {
+  WNDCLASSEXW window = {};
+  window.cbSize = sizeof(window);
+  window.lpfnWndProc = Window::WindowProc;
+  window.hInstance = g_instance;
+  window.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512))  /* IDC_ARROW */;
+  window.hIcon = LoadIconW(nullptr, MAKEINTRESOURCEW(32512))  /* IDI_APPLICATION */;
+  window.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
+  window.lpszClassName = kWindowClass;
+  RegisterClassExW(&window);
+
+  WNDCLASSEXW page = window;
+  page.lpfnWndProc = Window::PageProc;
+  page.hIcon = nullptr;
+  page.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+  page.lpszClassName = kPageClass;
+  RegisterClassExW(&page);
+
+  WNDCLASSEXW prompt = window;
+  prompt.lpfnWndProc = PromptProc;
+  prompt.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+  prompt.lpszClassName = kPromptClass;
+  RegisterClassExW(&prompt);
+}
+
+}  // namespace
+}  // namespace launcher
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+  using namespace launcher;
+  g_instance = instance;
+  INITCOMMONCONTROLSEX controls = {sizeof(controls),
+                                   ICC_TAB_CLASSES | ICC_UPDOWN_CLASS | ICC_STANDARD_CLASSES};
+  InitCommonControlsEx(&controls);
+
+  // The screen's dpi (the manifest declares the program dpi-aware) and the
+  // system's dialog font.
+  HDC screen = GetDC(nullptr);
+  g_dpi = GetDeviceCaps(screen, LOGPIXELSY);
+  ReleaseDC(nullptr, screen);
+  NONCLIENTMETRICSW metrics = {};
+  metrics.cbSize = sizeof(metrics);
+  SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
+  g_font = CreateFontIndirectW(&metrics.lfMessageFont);
+
+  // What follows "--" is itc.exe's (itc.exe passes its own arguments on that way).
+  std::vector<std::wstring> itc_arguments;
+  int count = 0;
+  if (wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &count)) {
+    bool after = false;
+    for (int i = 1; i < count; i++) {
+      if (after) {
+        itc_arguments.emplace_back(arguments[i]);
+      } else if (std::wstring_view(arguments[i]) == L"--") {
+        after = true;
+      }
+    }
+    LocalFree(arguments);
+  }
+
+  wchar_t module[MAX_PATH * 4];
+  const DWORD length = GetModuleFileNameW(nullptr, module, DWORD(std::size(module)));
+  const std::filesystem::path folder = std::filesystem::path(std::wstring(module, length)).parent_path();
+
+  RegisterClasses();
+  Window window(folder, std::move(itc_arguments));
+  if (!window.Create()) {
+    return 1;
+  }
+  MSG msg;
+  while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    if (IsDialogMessageW(window.hwnd(), &msg)) {
+      continue;
+    }
+    TranslateMessage(&msg);
+    DispatchMessageW(&msg);
+  }
+  return int(msg.wParam);
+}
