@@ -94,6 +94,8 @@ of step 10 is the lifted code made typed C++, so `guest.h`'s addresses,
 `lifted::Call` and the dispatch table can go ("What's left of step 10"). A row's
 new name can change the measure's type names: after renaming, run
 `tools/function_names.py`, re-emit, and read the lifted diff.
+`docs/keyboard.md` is the keyboard as player 1's controller (on
+`keyboard`, 2026-12-10): menu and race bindings in `itc.toml`.
 `docs/old-hardware.md` is the plan (not started) for running below
 Vulkan 1.3, and why not OpenGL.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on
