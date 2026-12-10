@@ -10,6 +10,7 @@
 #include "data_tables/data_tables.h"
 #include "debug/pause_menu_log.h"
 #include "hooks/vehicle.h"
+#include "input/keyboard.h"
 #include "memory/c_runtime_heap.h"
 #include "hooks/heap.h"
 #include "memory/handles.h"
@@ -553,6 +554,16 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   const auto control = [&](uint32_t which, uint32_t kind, const Out& out) {
     return ControlTo(player, which, kind, out, frame, calls, &regs);
   };
+  // input_type = "keyboard": player 1's actions from the keys, in place of
+  // the values the pad gives the control map's controls (each control still
+  // read, for its answer and flags).
+  using input::RaceAction;
+  input::RaceKeys keys;
+  const bool kb = player == 0 && input::Keyboard_ReadRace(&keys);
+  const auto full = [&](RaceAction a) { return keys.Held(a) ? uint32_t(32767) : 0u; };
+  const auto axis = [&](RaceAction negative, RaceAction positive) {
+    return uint32_t(int32_t(keys.Held(positive) ? 32767 : 0) - (keys.Held(negative) ? 32767 : 0));
+  };
   const uint32_t race = Globals::race_data();
   const bool by_stage =
       int32_t(schema::RaceData(race).kind()) == 6 && int32_t(CurrentStageWord0(race)) != 1;
@@ -570,6 +581,9 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   }
   // The throttle (+4).
   uint32_t answer = control(Load(map + 4), 3, word);
+  if (kb) {
+    word_value = full(RaceAction::kAccel);
+  }
   OrFlags(record, answer != 0 ? 0x08000000 : 0x04000000);
   int32_t v = Pedal(word_value);
   input.set_throttle(uint16_t(v));
@@ -579,6 +593,9 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   input.set_throttle_rate(guest::LoadU8(settings + 1));
   // The brake (+6), then the reverse and the speed's checks.
   answer = control(Load(map + 8), 3, word);
+  if (kb) {
+    word_value = full(RaceAction::kBrake);
+  }
   OrFlags(record, answer != 0 ? 0x20000000 : 0x10000000);
   const int16_t brake = int16_t(Pedal(word_value));
   input.set_brake(uint16_t(brake));
@@ -616,11 +633,15 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   const int32_t scale = wheel ? -130 : -110;
   word_value = 0;
   control(1, 3, word);
-  if (word_value != 0) {
+  if (word_value != 0 && !kb) {
     OrFlags(record, 0x02000000);
   } else {
     answer = control(Load(map + 0), 3, word);
     OrFlags(record, answer != 0 ? 0x02000000 : 0x01000000);
+  }
+  if (kb) {
+    // As the left stick's x: left negative.
+    word_value = axis(RaceAction::kSteerLeft, RaceAction::kSteerRight);
   }
   v = Mul(scale, int32_t(word_value)) / 100;
   if (v > 32767) {
@@ -654,6 +675,9 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   input.set_steering_rate(guest::LoadU8(settings + 0));
   // +10 (as the throttle).
   answer = control(Load(map + 12), 3, word);
+  if (kb) {
+    word_value = full(RaceAction::kBackView);
+  }
   OrFlags(record, answer != 0 ? 0x80000000 : 0x40000000);
   v = Pedal(word_value);
   input.set_handbrake(uint16_t(v));
@@ -663,6 +687,9 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   // +12: x -110 / 100, within ±32,767, a dead zone of 7,500, x 32,767 /
   // 25,267, within ±32,767.
   answer = control(Load(map + 48), 3, word);
+  if (kb) {
+    word_value = axis(RaceAction::kSwingLeft, RaceAction::kSwingRight);
+  }
   OrFlags(record, answer != 0 ? 0x02000000 : 0x01000000);
   v = Mul(int32_t(word_value), -110) / 100;
   bool positive;
@@ -702,14 +729,29 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
       {24, 1, 0x1},   {28, 1, 0x2},   {16, 0, 0x200},   {20, 1, 0x40},
       {32, 0, 0x80},  {36, 0, 0x100}, {40, 0, 0x20000}, {52, 1, 0x10000},
   };
-  for (const auto& b : kButtons) {
+  // The keys' actions for those words (word 4, +16, isn't on the controller
+  // options page and has none).
+  static constexpr RaceAction kButtonActions[8] = {
+      RaceAction::kShiftUp,   RaceAction::kShiftDown, RaceAction::kCount,
+      RaceAction::kViewChange, RaceAction::kHandBrake, RaceAction::kPassing,
+      RaceAction::kHorn,      RaceAction::kNitro,
+  };
+  for (int i = 0; i < 8; i++) {
+    const auto& b = kButtons[i];
     control(Load(map + b[0]), b[1], button);
+    if (kb) {
+      const RaceAction a = kButtonActions[i];
+      button_value = a != RaceAction::kCount && (b[1] == 1 ? keys.Pressed(a) : keys.Held(a));
+    }
     if (button_value != 0) {
       OrFlags(record, b[2]);
     }
   }
   uint32_t result = 0;
   control(Load(map + 56), 1, button);
+  if (kb) {
+    button_value = keys.Pressed(RaceAction::kPause);
+  }
   if (button_value != 0 && may_pause != 0) {
     PostPause(record, player, owner);
     result = 1;
@@ -810,12 +852,23 @@ void DriveByAiWithPad(uint32_t index, uint32_t hold, uint32_t player,
   // since E5 step 6).
   uint32_t pressed = 0, camera = 0;
   ControlTo(player, Load(map + 20), 1, Out{0, &pressed}, frame, calls, &inner);
+  // input_type = "keyboard": View Change and Swing from the keys (ReadPad's).
+  input::RaceKeys keys;
+  const bool kb = player == 0 && input::Keyboard_ReadRace(&keys);
+  if (kb) {
+    pressed = keys.Pressed(input::RaceAction::kViewChange);
+  }
   uint32_t flags = copy_word();
   if (pressed != 0) {
     flags |= 0x40;
   }
   const uint32_t answer = ControlTo(player, Load(map + 48), 3,
                                     Out{0, &camera}, frame, calls, &inner);
+  if (kb) {
+    using input::RaceAction;
+    camera = uint32_t(int32_t(keys.Held(RaceAction::kSwingRight) ? 32767 : 0) -
+                      (keys.Held(RaceAction::kSwingLeft) ? 32767 : 0));
+  }
   flags |= answer != 0 ? 0x02000000 : 0x01000000;
   copy[0] = uint8_t(flags >> 24);
   copy[1] = uint8_t(flags >> 16);

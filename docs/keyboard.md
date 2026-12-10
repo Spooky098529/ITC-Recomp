@@ -2,31 +2,71 @@
 
 On `keyboard` (2026-12-10). `input_type` in `itc.toml` picks player 1's
 controls, one or the other (the user's call): `"gamepad"` (the default) or
-`"keyboard"`. With `"keyboard"`, our XInput answers
-(`src/input/xinput.cpp`) give player 1 the keyboard alone
-(`src/input/keyboard.*`), always connected, and don't read slot 1's
-gamepad; a stick is at full deflection where a key holds it, and rumble is
-a no-op that succeeds.
+`"keyboard"`. With `"keyboard"`, slot 1's gamepad isn't read, and player 1
+is the keyboard (`src/input/keyboard.*`), always connected; rumble is a
+no-op that succeeds.
 
-Keys press controller controls (`a`, `b`, `x`, `y`, `start`, `back`, the
-shoulders, triggers, stick presses, d-pad and the eight stick directions),
-by two sets of bindings in `itc.toml`:
-
-- `[keyboard_menu]`: in every menu, the pause menu included.
-- `[keyboard_race]`: while racing.
-
-Each is a flag named `keyboard_menu.<control>` or `keyboard_race.<control>`
-(so `--keyboard_race.a="Space"` works on the command line too); values are
-SDL key names (`SDL_GetScancodeFromName`), several separated by commas;
+The keys are bound to the game's actions, not to controller buttons (the
+user's call), in two tables of `itc.toml`. Each action is a flag named
+`keyboard_menu.<action>` or `keyboard_race.<action>` (so
+`--keyboard_race.nitro="Left Shift"` works on the command line too); values
+are SDL key names (`SDL_GetScancodeFromName`), several separated by commas;
 unknown names are warned about in the log. The defaults are in
-`keyboard.cpp` and the shipped `itc.toml`. `--log_keyboard` logs the keys and each change of set.
+`keyboard.cpp` and the shipped `itc.toml`. `--log_keyboard` logs the keys
+and the race actions pressed.
 
-Racing means the race's draw step ran on the last logic pass and the pause
-screen's Draw handler didn't (`GameMessages_InRace`,
-`GameMessages_Paused`). Screens drawn over a race that aren't the pause
-menu (the race's end, results) may count as racing; the race set binds
-`a` to Return too, so they can be confirmed either way. A key held when
-the set changes presses nothing until it's let go (Escape, start in a
-race, would otherwise be the pause menu's back at once).
+## Menus: `[keyboard_menu]`
 
-Not checked yet: the user's drive through the menus, pause menu and a race.
+The menus read the pad through the action mappers, so menu actions press
+pad controls, given to the game as player 1's pad by our XInput answers
+(`src/input/xinput.cpp`): `up`, `down`, `left`, `right` (the d-pad),
+`confirm` (A), `back` (B). The other buttons do different things on
+different screens (the help texts: LB and RB jump categories, teams or 100
+ranks; LT and RT jump to the first and last, or zoom the paint shop's
+camera; Y searches again or jumps to your rank), so they get general names
+from their most common use (the user's pick): `option_1` (X), `option_2`
+(Y), `previous_page` (LB), `next_page` (RB), `jump_first` (LT),
+`jump_last` (RT), `pause` (START), `move_*` (the left stick). Menu keys
+press the pad in races too (the race's end screens read it), where the
+race's actions don't come from the pad (below).
+
+## Races: `[keyboard_race]`
+
+The race reads the player's actions in `PlayerControl::ReadPad`
+(`racer_controllers.cpp`; `RacerControl::DriveByAiWithPad` after the
+finish) through the player's control map (save data +0x1F888, 15 words, a
+control code each), which the controller options page edits. That page's
+labels (string table ids 348-359) name the actions, and `Settings::Read`
+(`options-screen.md`) fills its slots from the map's words in this order:
+
+| Label | Word | ReadPad's use | Key action |
+| --- | --- | --- | --- |
+| Handle | 0 (+0) | steering +8 | `steer_left`, `steer_right` |
+| Accel | 1 (+4) | throttle +4 | `accel` |
+| Brake | 2 (+8) | brake +6 (reverse when stopped) | `brake` |
+| View Change | 5 (+20) | pressed: flags 0x40 | `view_change` |
+| Shift Up | 6 (+24) | pressed: 0x1 | `shift_up` |
+| Shift Down | 7 (+28) | pressed: 0x2 | `shift_down` |
+| Hand Brake | 8 (+32) | held: 0x80 | `hand_brake` |
+| Passing | 9 (+36) | held: 0x100 | `passing` |
+| Horn | 10 (+40) | held: 0x20000 | `horn` |
+| Back View | 3 (+12) | analog: +10 (and 0x8000) | `back_view` |
+| Swing | 12 (+48) | analog: +12 | `swing_left`, `swing_right` |
+| Nitro | 13 (+52) | pressed: 0x10000 | `nitro` |
+| (pause) | 14 (+56) | pressed: the pause | `pause` |
+
+Word 4 (+16, held: 0x200) and word 11 aren't on the page and have no key.
+This corrects two guesses in `known-data.md` ("car input record"): +10 is
+Back View, not the handbrake, and the handbrake is flag 0x80 (both from
+the page's order, not yet seen in play).
+
+With the keyboard, `ReadPad` still reads each control (for its answer,
+which picks flags), then takes the value from the keys: analog actions at
+full (32,767), steering and Swing as a stick's x (left negative), buttons
+held or pressed (pressed: held now and not at the last read, once a tick).
+So the keys follow the action whatever buttons the player's options give
+it.
+
+Not checked yet: the user's drive through the menus, the pause menu and a
+race (attract races don't reach `ReadPad`); the steering's and Swing's
+direction.

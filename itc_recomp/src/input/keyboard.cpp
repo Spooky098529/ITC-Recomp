@@ -1,14 +1,13 @@
-// The keyboard as player 1's pad (see keyboard.h).
+// The keyboard as player 1 (see keyboard.h).
 //
 // Threads: SDL calls the event watch on the UI thread, which pumps events
 // (SDL_WaitEvent in app::RunLoop); it only updates the held keys under our
-// mutex. The game's main thread reads them in Keyboard_Read.
+// mutex. The game's main thread reads them.
 
 #include "keyboard.h"
 
 #include "base/flags.h"
 #include "base/log.h"
-#include "frame_pacing/game_messages.h"
 
 #include <SDL3/SDL.h>
 
@@ -22,124 +21,86 @@ ITC_FLAG_STRING(input_type, "gamepad", "ITC",
                 "Player 1's controls: \"gamepad\", or \"keyboard\" (by the bindings in "
                 "itc.toml's [keyboard_menu] and [keyboard_race]; src/input/keyboard.cpp)");
 ITC_FLAG_BOOL(log_keyboard, false, "ITC",
-              "Log the keyboard's key presses, the pad controls they press and the "
-              "bindings set in use (src/input/keyboard.cpp)");
+              "Log the keyboard's key presses and the race actions they press "
+              "(src/input/keyboard.cpp)");
 
 namespace input {
 namespace {
 
+// A menu action: the pad control it presses.
 enum class Kind { kButton, kLeftTrigger, kRightTrigger, kStick };
 
-// A pad control a key can press, by its name in itc.toml.
-struct Control {
+struct MenuAction {
   const char* name;
+  const char* keys;  // the default, as SDL names keys, comma-separated
   Kind kind;
   uint16_t button;  // kButton: its XInput bit
-  int stick;        // kStick: 0 left x, 1 left y, 2 right x, 3 right y
+  int stick;        // kStick: 0 left x, 1 left y
   int direction;    // kStick: -1 or 1 (y positive up)
 };
 
-constexpr Control kControls[] = {
-    {"a", Kind::kButton, 0x1000, 0, 0},
-    {"b", Kind::kButton, 0x2000, 0, 0},
-    {"x", Kind::kButton, 0x4000, 0, 0},
-    {"y", Kind::kButton, 0x8000, 0, 0},
-    {"start", Kind::kButton, 0x0010, 0, 0},
-    {"back", Kind::kButton, 0x0020, 0, 0},
-    {"left_shoulder", Kind::kButton, 0x0100, 0, 0},
-    {"right_shoulder", Kind::kButton, 0x0200, 0, 0},
-    {"left_trigger", Kind::kLeftTrigger, 0, 0, 0},
-    {"right_trigger", Kind::kRightTrigger, 0, 0, 0},
-    {"left_stick_press", Kind::kButton, 0x0040, 0, 0},
-    {"right_stick_press", Kind::kButton, 0x0080, 0, 0},
-    {"dpad_up", Kind::kButton, 0x0001, 0, 0},
-    {"dpad_down", Kind::kButton, 0x0002, 0, 0},
-    {"dpad_left", Kind::kButton, 0x0004, 0, 0},
-    {"dpad_right", Kind::kButton, 0x0008, 0, 0},
-    {"left_stick_up", Kind::kStick, 0, 1, 1},
-    {"left_stick_down", Kind::kStick, 0, 1, -1},
-    {"left_stick_left", Kind::kStick, 0, 0, -1},
-    {"left_stick_right", Kind::kStick, 0, 0, 1},
-    {"right_stick_up", Kind::kStick, 0, 3, 1},
-    {"right_stick_down", Kind::kStick, 0, 3, -1},
-    {"right_stick_left", Kind::kStick, 0, 2, -1},
-    {"right_stick_right", Kind::kStick, 0, 2, 1},
+constexpr MenuAction kMenuActions[] = {
+    {"up", "Up, W", Kind::kButton, 0x0001, 0, 0},                // d-pad up
+    {"down", "Down, S", Kind::kButton, 0x0002, 0, 0},            // d-pad down
+    {"left", "Left, A", Kind::kButton, 0x0004, 0, 0},            // d-pad left
+    {"right", "Right, D", Kind::kButton, 0x0008, 0, 0},          // d-pad right
+    {"confirm", "Return, Space", Kind::kButton, 0x1000, 0, 0},   // A
+    {"back", "Escape, Backspace", Kind::kButton, 0x2000, 0, 0},  // B
+    {"option_1", "X", Kind::kButton, 0x4000, 0, 0},              // X
+    {"option_2", "Y", Kind::kButton, 0x8000, 0, 0},              // Y
+    {"previous_page", "Q", Kind::kButton, 0x0100, 0, 0},         // LB
+    {"next_page", "E", Kind::kButton, 0x0200, 0, 0},             // RB
+    {"jump_first", "Home, Z", Kind::kLeftTrigger, 0, 0, 0},      // LT
+    {"jump_last", "End, C", Kind::kRightTrigger, 0, 0, 0},       // RT
+    {"pause", "Tab", Kind::kButton, 0x0010, 0, 0},               // Start
+    {"move_up", "I", Kind::kStick, 0, 1, 1},                     // left stick
+    {"move_down", "K", Kind::kStick, 0, 1, -1},
+    {"move_left", "J", Kind::kStick, 0, 0, -1},
+    {"move_right", "L", Kind::kStick, 0, 0, 1},
 };
-constexpr int kControlCount = int(std::size(kControls));
+constexpr int kMenuCount = int(std::size(kMenuActions));
 
-// The defaults, by control (kControls' order); key names as SDL names them
-// (SDL_GetScancodeName), several separated by commas, "" for none.
-constexpr const char* kMenuDefaults[kControlCount] = {
-    "Return, Space",      // a
-    "Escape, Backspace",  // b
-    "X",                  // x
-    "Y",                  // y
-    "Tab",                // start
-    "Q",                  // back
-    "PageUp",             // left_shoulder
-    "PageDown",           // right_shoulder
-    "Home",               // left_trigger
-    "End",                // right_trigger
-    "",                   // left_stick_press
-    "",                   // right_stick_press
-    "Up, W",              // dpad_up
-    "Down, S",            // dpad_down
-    "Left, A",            // dpad_left
-    "Right, D",           // dpad_right
-    "",                   // left_stick_up
-    "",                   // left_stick_down
-    "",                   // left_stick_left
-    "",                   // left_stick_right
-    "",                   // right_stick_up
-    "",                   // right_stick_down
-    "",                   // right_stick_left
-    "",                   // right_stick_right
-};
-constexpr const char* kRaceDefaults[kControlCount] = {
-    "Space, Return",  // a
-    "Left Shift",     // b
-    "Left Ctrl",      // x
-    "C",              // y
-    "Escape",         // start
-    "Tab",            // back
-    "Q",              // left_shoulder
-    "E",              // right_shoulder
-    "S, Down",        // left_trigger
-    "W, Up",          // right_trigger
-    "",               // left_stick_press
-    "",               // right_stick_press
-    "1",              // dpad_up
-    "2",              // dpad_down
-    "3",              // dpad_left
-    "4",              // dpad_right
-    "",               // left_stick_up
-    "",               // left_stick_down
-    "A, Left",        // left_stick_left
-    "D, Right",       // left_stick_right
-    "I",              // right_stick_up
-    "K",              // right_stick_down
-    "J",              // right_stick_left
-    "L",              // right_stick_right
+struct RaceActionName {
+  const char* name;
+  const char* keys;
 };
 
-// The bindings' text, as flags named "keyboard_menu.<control>" and
-// "keyboard_race.<control>" (itc.toml's tables, or --keyboard_race.a=...).
+// In RaceAction's order.
+constexpr RaceActionName kRaceActions[] = {
+    {"steer_left", "A, Left"},
+    {"steer_right", "D, Right"},
+    {"accel", "W, Up"},
+    {"brake", "S, Down"},
+    {"back_view", "B"},
+    {"view_change", "V"},
+    {"shift_up", "E"},
+    {"shift_down", "Q"},
+    {"hand_brake", "Space"},
+    {"passing", "F"},
+    {"horn", "H"},
+    {"swing_left", "Z"},
+    {"swing_right", "X"},
+    {"nitro", "Left Shift"},
+    {"pause", "Escape, P"},
+};
+constexpr int kRaceCount = int(RaceAction::kCount);
+static_assert(std::size(kRaceActions) == kRaceCount);
+
+// The bindings' text, as flags named "keyboard_menu.<action>" and
+// "keyboard_race.<action>" (itc.toml's tables, or --keyboard_race.nitro=...).
 struct BindingText {
-  std::string menu[kControlCount];
-  std::string race[kControlCount];
+  std::string menu[kMenuCount];
+  std::string race[kRaceCount];
 };
-
-std::vector<std::string>& FlagNames() {
-  static std::vector<std::string> names;
-  return names;
-}
 
 BindingText& Text() {
   static BindingText text = [] {
     BindingText t;
-    for (int i = 0; i < kControlCount; i++) {
-      t.menu[i] = kMenuDefaults[i];
-      t.race[i] = kRaceDefaults[i];
+    for (int i = 0; i < kMenuCount; i++) {
+      t.menu[i] = kMenuActions[i].keys;
+    }
+    for (int i = 0; i < kRaceCount; i++) {
+      t.race[i] = kRaceActions[i].keys;
     }
     return t;
   }();
@@ -148,34 +109,30 @@ BindingText& Text() {
 
 [[maybe_unused]] const bool g_registered = [] {
   BindingText& text = Text();
-  // The registry keeps the name's pointer: the strings must stay put.
-  FlagNames().reserve(2 * kControlCount);
-  for (int set = 0; set < 2; set++) {
-    for (int i = 0; i < kControlCount; i++) {
-      FlagNames().push_back(std::string(set ? "keyboard_race." : "keyboard_menu.") +
-                            kControls[i].name);
-      base::flags::Register(FlagNames().back().c_str(), base::flags::Type::kString,
-                            set ? &text.race[i] : &text.menu[i],
-                            set ? "Keys for this pad control while racing (itc.toml)"
-                                : "Keys for this pad control in menus (itc.toml)");
-    }
+  // The registry copies the name.
+  for (int i = 0; i < kMenuCount; i++) {
+    const std::string name = std::string("keyboard_menu.") + kMenuActions[i].name;
+    base::flags::Register(name.c_str(), base::flags::Type::kString, &text.menu[i],
+                          "Keys for this menu action (itc.toml)");
+  }
+  for (int i = 0; i < kRaceCount; i++) {
+    const std::string name = std::string("keyboard_race.") + kRaceActions[i].name;
+    base::flags::Register(name.c_str(), base::flags::Type::kString, &text.race[i],
+                          "Keys for this race action (itc.toml)");
   }
   return true;
 }();
 
-// The bindings: for each key, the controls it presses in each set.
-struct Bindings {
-  std::vector<int> controls[2][SDL_SCANCODE_COUNT];  // [0] menus, [1] races
-};
-Bindings g_bindings;
+// For each key, the actions it presses: menu ones, race ones.
+std::vector<int> g_menu_keys[SDL_SCANCODE_COUNT];
+std::vector<int> g_race_keys[SDL_SCANCODE_COUNT];
 bool g_enabled = false;
 
 std::mutex g_mutex;
 std::bitset<SDL_SCANCODE_COUNT> g_held;
 
-// Main thread: the set in use, and the keys held when it last changed.
-int g_set = 0;
-std::bitset<SDL_SCANCODE_COUNT> g_ignored;
+// Main thread: the race actions held at the last Keyboard_ReadRace.
+bool g_race_held[kRaceCount] = {};
 
 std::string_view Trim(std::string_view text) {
   while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
@@ -187,7 +144,8 @@ std::string_view Trim(std::string_view text) {
   return text;
 }
 
-void Bind(int set, int control, const std::string& text) {
+void Bind(std::vector<int>* keys, const char* set, const char* action, int index,
+          const std::string& text) {
   std::string_view rest = text;
   while (!rest.empty()) {
     const size_t comma = rest.find(',');
@@ -198,11 +156,10 @@ void Bind(int set, int control, const std::string& text) {
     }
     const SDL_Scancode code = SDL_GetScancodeFromName(name.c_str());
     if (code == SDL_SCANCODE_UNKNOWN) {
-      ITC_LOG_WARN("keyboard: keyboard_{}.{}: no key named \"{}\"", set ? "race" : "menu",
-                   kControls[control].name, name);
+      ITC_LOG_WARN("keyboard: keyboard_{}.{}: no key named \"{}\"", set, action, name);
       continue;
     }
-    g_bindings.controls[set][code].push_back(control);
+    keys[code].push_back(index);
   }
 }
 
@@ -235,6 +192,11 @@ bool OnEvent(void*, SDL_Event* event) {
   return true;
 }
 
+std::bitset<SDL_SCANCODE_COUNT> Held() {
+  std::lock_guard lock(g_mutex);
+  return g_held;
+}
+
 }  // namespace
 
 void Keyboard_Start() {
@@ -247,9 +209,11 @@ void Keyboard_Start() {
     return;
   }
   const BindingText& text = Text();
-  for (int i = 0; i < kControlCount; i++) {
-    Bind(0, i, text.menu[i]);
-    Bind(1, i, text.race[i]);
+  for (int i = 0; i < kMenuCount; i++) {
+    Bind(g_menu_keys, "menu", kMenuActions[i].name, i, text.menu[i]);
+  }
+  for (int i = 0; i < kRaceCount; i++) {
+    Bind(g_race_keys, "race", kRaceActions[i].name, i, text.race[i]);
   }
   SDL_AddEventWatch(OnEvent, nullptr);
   g_enabled = true;
@@ -264,35 +228,18 @@ bool Keyboard_Read(KeyboardPad* pad) {
   if (!g_enabled) {
     return false;
   }
-  std::bitset<SDL_SCANCODE_COUNT> held;
-  {
-    std::lock_guard lock(g_mutex);
-    held = g_held;
-  }
-  // Racing: the race's draw step ran and the pause screen didn't.
-  const int set =
-      frame_pacing::GameMessages_InRace() && !frame_pacing::GameMessages_Paused() ? 1 : 0;
-  if (set != g_set) {
-    g_set = set;
-    g_ignored = held;
-    if (ITC_FLAG(log_keyboard)) {
-      ITC_LOG_INFO("keyboard: {} bindings", set ? "race" : "menu");
-    }
-  }
-  g_ignored &= held;
-  held &= ~g_ignored;
-
+  const std::bitset<SDL_SCANCODE_COUNT> held = Held();
   *pad = {};
-  int stick[4][2] = {};  // per axis: held toward -1, toward 1
+  int stick[2][2] = {};  // per axis: held toward -1, toward 1
   for (size_t code = 0; code < held.size(); code++) {
     if (!held[code]) {
       continue;
     }
-    for (int control : g_bindings.controls[set][code]) {
-      const Control& c = kControls[control];
-      switch (c.kind) {
+    for (int index : g_menu_keys[code]) {
+      const MenuAction& a = kMenuActions[index];
+      switch (a.kind) {
         case Kind::kButton:
-          pad->buttons |= c.button;
+          pad->buttons |= a.button;
           break;
         case Kind::kLeftTrigger:
           pad->left_trigger = 0xFF;
@@ -301,17 +248,40 @@ bool Keyboard_Read(KeyboardPad* pad) {
           pad->right_trigger = 0xFF;
           break;
         case Kind::kStick:
-          stick[c.stick][c.direction > 0] = 1;
+          stick[a.stick][a.direction > 0] = 1;
           break;
       }
     }
   }
   // Both directions held: centered.
-  int16_t* axes[4] = {&pad->thumb_lx, &pad->thumb_ly, &pad->thumb_rx, &pad->thumb_ry};
-  for (int i = 0; i < 4; i++) {
+  int16_t* axes[2] = {&pad->thumb_lx, &pad->thumb_ly};
+  for (int i = 0; i < 2; i++) {
     if (stick[i][0] != stick[i][1]) {
       *axes[i] = stick[i][1] ? int16_t(32767) : int16_t(-32768);
     }
+  }
+  return true;
+}
+
+bool Keyboard_ReadRace(RaceKeys* keys) {
+  if (!g_enabled) {
+    return false;
+  }
+  const std::bitset<SDL_SCANCODE_COUNT> held = Held();
+  *keys = {};
+  for (size_t code = 0; code < held.size(); code++) {
+    if (held[code]) {
+      for (int index : g_race_keys[code]) {
+        keys->held[index] = true;
+      }
+    }
+  }
+  for (int i = 0; i < kRaceCount; i++) {
+    keys->pressed[i] = keys->held[i] && !g_race_held[i];
+    if (keys->pressed[i] && ITC_FLAG(log_keyboard)) {
+      ITC_LOG_INFO("keyboard: race action {}", kRaceActions[i].name);
+    }
+    g_race_held[i] = keys->held[i];
   }
   return true;
 }

@@ -78,63 +78,51 @@ xbox_gamma = "off"
 # for reporting problems.
 log_level = "off"
 
-# Controls: "gamepad", or "keyboard" (player 1 plays with the keyboard alone,
-# by the keys below). In [keyboard_menu] and [keyboard_race], each line is a
-# controller control and the keys that press it: key names as SDL names them
-# ("Return", "Space", "Left Shift", "Up", "F1", "Keypad 8"), several
-# separated by commas, "" for none. Menu keys work in every menu (the pause
-# menu too), race keys while racing; a key held when one changes to the
-# other does nothing until it's let go.
+# Controls: "gamepad", or "keyboard" (player 1 plays with the keyboard
+# alone, by the keys below). Each line is one of the game's actions and the
+# keys that do it: key names as SDL names them ("Return", "Space",
+# "Left Shift", "Up", "F1", "Keypad 8"), several separated by commas, ""
+# for none. Menu keys work in every menu (the pause menu too), race keys
+# while racing.
 input_type = "gamepad"
 
+# In menus. Beyond moving, confirm and back, the buttons do different
+# things on different screens; the names are their most common use, and the
+# controller button the game's help texts name is in each comment.
 [keyboard_menu]
-a = "Return, Space"
-b = "Escape, Backspace"
-x = "X"
-y = "Y"
-start = "Tab"
-back = "Q"
-left_shoulder = "PageUp"
-right_shoulder = "PageDown"
-left_trigger = "Home"
-right_trigger = "End"
-left_stick_press = ""
-right_stick_press = ""
-dpad_up = "Up, W"
-dpad_down = "Down, S"
-dpad_left = "Left, A"
-dpad_right = "Right, D"
-left_stick_up = ""
-left_stick_down = ""
-left_stick_left = ""
-left_stick_right = ""
-right_stick_up = ""
-right_stick_down = ""
-right_stick_left = ""
-right_stick_right = ""
+up = "Up, W"
+down = "Down, S"
+left = "Left, A"
+right = "Right, D"
+confirm = "Return, Space"      # A
+back = "Escape, Backspace"     # B
+option_1 = "X"                 # X: a screen's extra action
+option_2 = "Y"                 # Y: a screen's extra action
+previous_page = "Q"            # LB: previous category, page or team
+next_page = "E"                # RB: next category, page or team
+jump_first = "Home, Z"         # LT: jump to the first (or zoom in)
+jump_last = "End, C"           # RT: jump to the last (or zoom out, hide others)
+pause = "Tab"                  # START
+move_up = "I"                  # left stick: move, turn the camera
+move_down = "K"
+move_left = "J"
+move_right = "L"
 
+# While racing: the actions as the game's controller options name them.
+# They follow the action, whichever buttons the options give it.
 [keyboard_race]
-a = "Space, Return"
-b = "Left Shift"
-x = "Left Ctrl"
-y = "C"
-start = "Escape"
-back = "Tab"
-left_shoulder = "Q"
-right_shoulder = "E"
-left_trigger = "S, Down"
-right_trigger = "W, Up"
-left_stick_press = ""
-right_stick_press = ""
-dpad_up = "1"
-dpad_down = "2"
-dpad_left = "3"
-dpad_right = "4"
-left_stick_up = ""
-left_stick_down = ""
-left_stick_left = "A, Left"
-left_stick_right = "D, Right"
-right_stick_up = "I"
-right_stick_down = "K"
-right_stick_left = "J"
-right_stick_right = "L"
+steer_left = "A, Left"
+steer_right = "D, Right"
+accel = "W, Up"
+brake = "S, Down"
+hand_brake = "Space"
+nitro = "Left Shift"
+shift_up = "E"
+shift_down = "Q"
+view_change = "V"
+back_view = "B"
+swing_left = "Z"               # turn the camera to look aside
+swing_right = "X"
+horn = "H"
+passing = "F"                  # flash the headlights
+pause = "Escape, P"
