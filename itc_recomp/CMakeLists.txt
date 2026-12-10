@@ -654,6 +654,15 @@ set(ITC_SOURCES
     src/network_mode/machines.cpp
     src/network_mode/mode.cpp
     src/network_mode/mode_select.cpp
+    src/network_mode/screens_1.cpp
+    src/network_mode/screens_2.cpp
+    src/network_mode/screens_3.cpp
+    src/network_mode/screens_4.cpp
+    src/network_mode/screens_5.cpp
+    src/network_mode/screens_6.cpp
+    src/network/manager_a.cpp
+    src/network/manager_b.cpp
+    src/network/session.cpp
     src/hooks/garage_screen.cpp
     src/garage_screen/helpers.cpp
     src/garage_screen/transitions.cpp
