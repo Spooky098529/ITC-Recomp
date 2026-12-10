@@ -613,10 +613,10 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
   const double speed = double(Vehicle_GetSpeedKmh(c.vehicle()));
   double change = Fsubs(speed, Lfs(kSpeed));
   if (ITC_FLAG(smooth_chase_camera)) {
-    // --smooth_chase_camera: an exponential average, a quarter of the way to
-    // each tick's change (about four ticks' memory).
+    // --smooth_chase_camera: an exponential average, 15% of the way to each
+    // tick's change (about seven ticks' memory).
     static double smoothed = 0;
-    smoothed += (change - smoothed) * 0.25;
+    smoothed += (change - smoothed) * 0.15;
     change = smoothed;
   }
   const double pull_before = Lfs(kPull);
