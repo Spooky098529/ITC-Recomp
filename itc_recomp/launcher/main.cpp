@@ -60,10 +60,10 @@ constexpr BindingSpec kMenuBindings[] = {
     {"jump_first", "Jump to first (LT)", "Home, Z"},
     {"jump_last", "Jump to last (RT)", "End, C"},
     {"pause", "Pause (Start)", "Tab"},
-    {"move_up", "Move up (left stick)", "I"},
-    {"move_down", "Move down (left stick)", "K"},
-    {"move_left", "Move left (left stick)", "J"},
-    {"move_right", "Move right (left stick)", "L"},
+    {"move_up", "Move up", "I"},
+    {"move_down", "Move down", "K"},
+    {"move_left", "Move left", "J"},
+    {"move_right", "Move right", "L"},
 };
 
 constexpr BindingSpec kRaceBindings[] = {
@@ -148,8 +148,8 @@ class KeyPrompt : public QDialog {
     setWindowTitle("Press a key");
     auto* layout = new QVBoxLayout(this);
     auto* text = new QLabel(
-        QString("Press a key for <b>%1</b>.").arg(action.toHtmlEscaped()) +
-        (with_modifiers ? "<br>Hold Ctrl, Alt or Shift with it for a combination." : ""));
+        QString("Press a key for <b>%1</b>").arg(action.toHtmlEscaped()) +
+        (with_modifiers ? "<br>(Ctrl, Alt, Shift combinations work)" : ""));
     text->setAlignment(Qt::AlignCenter);
     layout->addWidget(text);
     status_ = new QLabel;
@@ -209,12 +209,12 @@ class KeyPrompt : public QDialog {
     }
     const std::string name = KeyName(code);
     if (name.empty()) {
-      status_->setText("That key has no name the game knows; try another.");
+      status_->setText("Unknown key");
       return;
     }
     // Commas separate keys in itc.toml, so a key named with one can't be listed.
     if (name.find(',') != std::string::npos) {
-      status_->setText("That key can't be bound; try another.");
+      status_->setText("That key can't be bound");
       return;
     }
     std::string prefix;
@@ -324,7 +324,7 @@ class Window : public QWidget {
     auto* display = new QGroupBox("Display");
     auto* form = new QFormLayout(display);
     auto* resolution = new QComboBox;
-    resolution->addItem("Default (1280x720 window, as on the console)");
+    resolution->addItem("Default (1280x720)");
     for (const Resolution& r : kResolutions) {
       resolution->addItem(QString("%1x%2").arg(r.width).arg(r.height));
     }
@@ -391,7 +391,7 @@ class Window : public QWidget {
     max_fps->setValue(GetInt("max_fps", 144));
     saves_.push_back([this, max_fps] { config_.SetInt("", "max_fps", max_fps->value()); });
     form->addRow("Frame rate cap", max_fps);
-    form->addRow("", Check("interpolate_draw_state", "Frame interpolation (experimental)", true,
+    form->addRow("", Check("interpolate_draw_state", "Frame interpolation", true,
                            "Races are drawn up to the frame rate cap, each frame blended "
                            "between the game's 30 Hz ticks. Off (with a cap of 30) for the "
                            "original 30 fps. Menus stay at 30 fps."));
@@ -409,16 +409,16 @@ class Window : public QWidget {
 #endif
     form->addRow("Anti-aliasing",
                  Choice("msaa", "game",
-                        {{"game", "As the game does it (2x 3D view, 4x the rest)"},
+                        {{"game", "Game default"},
                          {"off", "Off"},
-                         {"2x", "2x MSAA"},
-                         {"4x", "4x MSAA"},
-                         {"8x", "8x MSAA"}}));
+                         {"2x", "2x"},
+                         {"4x", "4x"},
+                         {"8x", "8x"}}));
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off",
-                        {{"off", "Off (as made for a PC monitor)"},
-                         {"hdtv", "HDTV (darker mid-tones and shadows)"},
-                         {"power", "Power (lighter shadows)"}}));
+                        {{"off", "Off"},
+                         {"hdtv", "HDTV"},
+                         {"power", "Power"}}));
     form->addRow("", Check("motion_blur", "Motion blur", true,
                            "The game's blur of the picture at speed."));
     form->addRow("", Check("car_reflections", "Car reflections", true,
@@ -438,13 +438,6 @@ class Window : public QWidget {
     auto* form = new QFormLayout(group);
     form->addRow("Controls", Choice("input_type", "gamepad",
                                     {{"gamepad", "Gamepad"}, {"keyboard", "Keyboard"}}));
-    auto* note = new QLabel(
-        "Gamepad: player 1 plays with a controller.\n"
-        "Keyboard: player 1 plays with the keyboard alone, by the keys on the "
-        "Keybinding tab; controllers aren't read for player 1.\n\n"
-        "The hotkeys work either way.");
-    note->setWordWrap(true);
-    form->addRow(note);
     layout->addWidget(group);
     layout->addStretch();
     return page;
@@ -496,15 +489,14 @@ class Window : public QWidget {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
     auto* note = new QLabel(
-        "Click a key, then press the key to use for it. Menu and race keys are used "
-        "with Controls set to Keyboard on the Input tab.");
+        "Click a key, then press the new one.");
     note->setWordWrap(true);
     layout->addWidget(note);
     layout->addWidget(BindingGroup("Menus", "keyboard_menu", kMenuBindings,
                                    int(std::size(kMenuBindings)), false));
     layout->addWidget(BindingGroup("Racing", "keyboard_race", kRaceBindings,
                                    int(std::size(kRaceBindings)), false));
-    layout->addWidget(BindingGroup("Hotkeys (keyboard or gamepad)", "hotkeys", kHotkeyBindings,
+    layout->addWidget(BindingGroup("Hotkeys", "hotkeys", kHotkeyBindings,
                                    int(std::size(kHotkeyBindings)), true));
     layout->addStretch();
     auto* scroll = new QScrollArea;
