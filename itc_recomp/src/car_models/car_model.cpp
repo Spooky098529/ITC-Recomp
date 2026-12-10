@@ -3,6 +3,7 @@
 
 #include "car_models/car_model.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "car_models/load_slots.h"
 #include "guest.h"
@@ -18,6 +19,8 @@
 #include "scene_models/scene_models.h"
 
 #include <cstdlib>
+
+ITC_FLAG_DECLARE(bool, log_stand_decals);
 
 namespace car_models {
 
@@ -174,6 +177,18 @@ uint32_t CarModelLoadDecals(uint32_t car_model, const archive::LoadCall& load) {
   if (!asked) {
     car.set_decals_state(3);
   }
+  if (ITC_FLAG(log_stand_decals)) {
+    int layers = 0, stickers = 0;
+    for (uint32_t i = 0; i < 6; i++) {
+      layers += schema::LoadSlot(car.layer_slots_address() + 48 * i).state() != 1;
+    }
+    for (uint32_t j = 0; j < 48; j++) {
+      stickers += schema::LoadSlot(car.sticker_slots_address() + 48 * j).state() != 1;
+    }
+    ITC_LOG_INFO("stand decals: CarModel::LoadDecals car model {:08X} block {} layers {} "
+                 "stickers {} state {}",
+                 car_model, int32_t(car.block()), layers, stickers, car.decals_state());
+  }
   return 1;
 }
 
@@ -182,6 +197,10 @@ std::optional<uint32_t> CarModelLoadExterior(uint32_t car_model, uint32_t setup,
                                              const archive::LoadCall& load) {
   ITC_NATIVE_RUNNING("sub_820D5EC8 CarModel::LoadExterior");
   const CarModel car(car_model);
+  if (ITC_FLAG(log_stand_decals)) {
+    ITC_LOG_INFO("stand decals: CarModel::LoadExterior car model {:08X} from record {:08X}",
+                 car_model, setup);
+  }
   if (!native::Buffers_Memcpy(car.record_address(), setup, 3696, 0x820D5EF0)) {
     return std::nullopt;
   }

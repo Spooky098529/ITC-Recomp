@@ -7,7 +7,9 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "car_makers/car_makers.h"
 #include "hooks/load_poll.h"
+#include "hooks/stand_models.h"
 #include "hooks/scenery_lists.h"
 #include "load_poll/load_poll.h"
 #include "native/buffers.h"
@@ -276,7 +278,13 @@ void FrontEndCarDrawDraw(lifted::Regs& ctx, uint32_t caller_r24) {
   calls.poll = &poll;
   calls.draw = SceneryListsDrawCalls(&guest);
   const fe::DrawCallees callees = FrontEndCarDrawDrawCallees(caller_r24);
-  ctx.r3.u64 = fe::GarageStageDraw(calls, ctx.r3.u64, ctx.r5.u32, callees, ctx.r1.u32);
+  // Draw's arguments read first: the pending decals' reload goes through
+  // ctx's registers (its last call leaves r3 = 1).
+  const uint64_t holder = ctx.r3.u64;
+  const uint32_t turn = ctx.r5.u32, sp = ctx.r1.u32;
+  car_makers::GarageStageReloadPendingDecals(StandModelsGuestCall(ctx), uint32_t(holder), sp);
+  ctx.r1.u64 = sp;
+  ctx.r3.u64 = fe::GarageStageDraw(calls, holder, turn, callees, sp);
   ctx.lr = lr;
   ctx.fpscr.disableFlushMode();
 }

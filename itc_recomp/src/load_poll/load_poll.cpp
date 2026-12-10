@@ -3,6 +3,7 @@
 
 #include "load_poll/load_poll.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "camera_modes/steps.h"
 #include "guest.h"
@@ -22,6 +23,8 @@
 #include "scene_loaders/file_loaded.h"
 #include "scene_loaders/pools.h"
 #include "second_set/blocks.h"
+
+ITC_FLAG_DECLARE(bool, log_stand_decals);
 
 namespace load_poll {
 
@@ -851,6 +854,18 @@ uint64_t SceneModelApplyPalettes(uint32_t model, uint64_t r3, uint32_t stack,
   return r3;
 }
 
+namespace {
+void LogStandReady(const SceneModel& m, const char* where) {
+  if (!ITC_FLAG(log_stand_decals) || int32_t(m.kind()) == 3) {
+    return;
+  }
+  ITC_LOG_INFO("stand decals: PollLoad model {:08X} ready set ({}); car_model {} parts {} "
+               "interior {} decals_reloaded {} wheels {} light_kit {}",
+               m.address, where, m.car_model_ready(), m.parts_ready(), m.interior_ready(),
+               m.decals_reloaded(), m.wheels_ready(), m.light_kit_ready());
+}
+}  // namespace
+
 uint64_t SceneModelPollLoad(uint32_t model, uint32_t stack, Calls& calls) {
   ITC_NATIVE_RUNNING("sub_820DA318 SceneModel::PollLoad");
   const uint32_t sp = Frame(stack, 96);
@@ -920,11 +935,15 @@ uint64_t SceneModelPollLoad(uint32_t model, uint32_t stack, Calls& calls) {
     ready = set(m.cockpit_ready());
   }
   if (ready && set(m.wheels_ready()) && set(m.light_kit_ready())) {
+    if (!set(m.ready())) {
+      LogStandReady(m, "all parts finished");
+    }
     m.set_ready(1);
   }
   if (set(m.ready())) {
     return 1;
   }
+  LogStandReady(m, "forced, all words set");
   m.set_ready(1);
   m.set_light_kit_ready(1);
   m.set_cockpit_ready(1);

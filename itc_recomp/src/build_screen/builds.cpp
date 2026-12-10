@@ -6,6 +6,7 @@
 
 #include "build_screen/build_screen.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "car_makers/car_makers.h"
 #include "guest.h"
@@ -16,6 +17,8 @@
 #include "schema/type2_screens.h"
 #include "ui_movies/game.h"
 #include "ui_movies/ui_movies.h"
+
+ITC_FLAG_DECLARE(bool, log_stand_decals);
 
 namespace build_screen {
 
@@ -391,6 +394,10 @@ uint32_t PutOnStand(uint32_t sp, uint32_t index, uint32_t flag,
   const uint32_t id = Load(car_build + 2788);
   screen.set_stand_model(0);
   const uint32_t block = car_makers::BlockOf(id);
+  if (ITC_FLAG(log_stand_decals)) {
+    ITC_LOG_INFO("stand decals: PutOnStand build {} car build {:08X} model id {} block {:08X}",
+                 index, car_build, id, block);
+  }
   reload(G::stand_holder().stage_block_0(), block, frame, 0x8219D778);
   const uint32_t dark = flag == 0 ? 1 : 0;
   SetDark(frame, G::stand_holder().stage_block_0(), dark);

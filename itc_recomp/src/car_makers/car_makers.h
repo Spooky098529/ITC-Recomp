@@ -161,6 +161,17 @@ uint64_t GarageStageSetCar(const front_end_car_draw::Calls& calls,
 uint64_t GarageStageSetCarClass(const front_end_car_draw::Calls& calls,
                                 const scene_models::ApplyCall& apply, uint32_t holder,
                                 uint32_t car, uint64_t pick, uint32_t stack);
+
+// Not the game's (a fix of ours): GarageStage::SetCar runs ReloadDecals
+// while the stand's model may still be loading (the build screen, the
+// "rival list", sets each car right after GarageStage::ReloadModel remakes
+// the model), and ReloadDecals does nothing then, so the car's decals were
+// never drawn. SetCar marks the stand when that happens; this, from
+// GarageStage::Draw's adapter each frame, reloads the decals once the
+// model is ready (SceneModel::ReloadDecals' plain C++). ReloadModel and
+// SetCarClass clear the mark.
+void GarageStageReloadPendingDecals(const scene_models::ApplyCall& apply, uint32_t holder,
+                                    uint32_t stack);
 // GarageStage::ShowCarById (sub_82182C90) and ShowCarByIdWithClass
 // (sub_82182D30, `with_class`): r3 = the paint pick (all 64 bits). Their
 // 4,016-byte frame below `stack`: ScenePools::GetB on the stage's index

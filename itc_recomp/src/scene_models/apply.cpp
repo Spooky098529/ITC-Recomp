@@ -3,6 +3,7 @@
 
 #include "scene_models/apply.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
 #include "native/buffers.h"
@@ -15,6 +16,11 @@
 #include "schema/second_set.h"
 #include "scene_models/scene_models.h"
 #include "vehicle_accessors/vehicle_accessors.h"
+
+// Diagnostics for the rival list's decals (the build screen's stand kept the
+// first car's decals): the stand model's ready words at each step.
+ITC_FLAG_BOOL(log_stand_decals, false, "Debug",
+              "Log the front-end stand's model reloads, SetCar and decal reloads");
 
 namespace scene_models {
 
@@ -120,6 +126,11 @@ uint64_t SceneModelReloadDecals(const ApplyCall& call, uint32_t model,
                                 uint32_t stack) {
   ITC_NATIVE_RUNNING("sub_820D9D48 SceneModel::ReloadDecals");
   const schema::SceneModel m(model);
+  if (ITC_FLAG(log_stand_decals)) {
+    ITC_LOG_INFO("stand decals: ReloadDecals model {:08X} ready {} decals_reloaded {} kind {} -> {}",
+                 model, m.ready(), m.decals_reloaded(), int32_t(m.kind()),
+                 (m.ready() == 0 || int32_t(m.kind()) == 3) ? "skipped" : "rebuilt");
+  }
   if (m.ready() == 0 || int32_t(m.kind()) == 3) {
     return model;
   }
