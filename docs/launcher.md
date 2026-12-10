@@ -13,8 +13,7 @@ edit `itc.toml` in its own folder for the player, in three tabs:
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`. Each
   action shows two keys; clicking one opens a prompt that waits for a key
   and binds the key pressed (Clear and Cancel are mouse only, so Escape and
-  Tab can be bound). Labels are kept short; the longer explanations are
-  hover tooltips. Hotkeys take Ctrl, Alt and Shift held with the key
+  Tab can be bound). Labels are kept short, with no tooltips. Hotkeys take Ctrl, Alt and Shift held with the key
   ("Alt+Return"). Keys past the second that the file lists are kept.
 
 At the bottom, **Save config and launch** writes the file with

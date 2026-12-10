@@ -286,10 +286,9 @@ class Window : public QWidget {
   }
 
   // A check box for a top-level boolean.
-  QCheckBox* Check(const char* key, const char* text, bool fallback, const char* tip) {
+  QCheckBox* Check(const char* key, const char* text, bool fallback) {
     auto* box = new QCheckBox(text);
     box->setChecked(GetBool(key, fallback));
-    box->setToolTip(tip);
     saves_.push_back([this, key, box] { config_.SetBool("", key, box->isChecked()); });
     return box;
   }
@@ -365,21 +364,14 @@ class Window : public QWidget {
         height->setValue(kResolutions[i - 1].height);
       }
     });
-    resolution->setToolTip(
-        "The window's size (or, fullscreen, the resolution drawn and scaled to the screen). "
-        "The game is drawn at the largest 16:9 size that fits; other shapes get black bars.");
     saves_.push_back([this, width, height] {
       config_.SetInt("", "width", width->value());
       config_.SetInt("", "height", height->value());
     });
     form->addRow("Resolution", resolution);
     form->addRow("", custom);
-    form->addRow("", Check("fullscreen", "Fullscreen", false,
-                           "Fill the screen (borderless). With the default resolution, drawn "
-                           "at the screen's resolution."));
-    form->addRow("", Check("vsync", "Vsync", false,
-                           "Each frame waits for its own screen refresh. Try it if races look "
-                           "like they drop to 30 fps for a few seconds at a time."));
+    form->addRow("", Check("fullscreen", "Fullscreen", false));
+    form->addRow("", Check("vsync", "Vsync", false));
     layout->addWidget(display);
 
     // Frame rate.
@@ -391,13 +383,8 @@ class Window : public QWidget {
     max_fps->setValue(GetInt("max_fps", 144));
     saves_.push_back([this, max_fps] { config_.SetInt("", "max_fps", max_fps->value()); });
     form->addRow("Frame rate cap", max_fps);
-    form->addRow("", Check("interpolate_draw_state", "Frame interpolation", true,
-                           "Races are drawn up to the frame rate cap, each frame blended "
-                           "between the game's 30 Hz ticks. Off (with a cap of 30) for the "
-                           "original 30 fps. Menus stay at 30 fps."));
-    form->addRow("", Check("force_even_frame_pace", "Even frame pacing", false,
-                           "Times the frames between ticks from when the last was shown. Try "
-                           "it if races microstutter on a slower CPU."));
+    form->addRow("", Check("interpolate_draw_state", "Frame interpolation", true));
+    form->addRow("", Check("force_even_frame_pace", "Even frame pacing", false));
     layout->addWidget(rate);
 
     // Picture.
@@ -419,13 +406,9 @@ class Window : public QWidget {
                         {{"off", "Off"},
                          {"hdtv", "HDTV"},
                          {"power", "Power"}}));
-    form->addRow("", Check("motion_blur", "Motion blur", true,
-                           "The game's blur of the picture at speed."));
-    form->addRow("", Check("car_reflections", "Car reflections", true,
-                           "Reflections on every car's paint, windows and wheels, and the "
-                           "wing mirrors. Off on slower PCs."));
-    form->addRow("", Check("hud_mirror", "Rear-view mirror", true,
-                           "The rear-view mirror in the in-car views. Off on slower PCs."));
+    form->addRow("", Check("motion_blur", "Motion blur", true));
+    form->addRow("", Check("car_reflections", "Car reflections", true));
+    form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
     layout->addWidget(picture);
     layout->addStretch();
     return page;
