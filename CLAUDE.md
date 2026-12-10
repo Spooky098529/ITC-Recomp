@@ -96,6 +96,8 @@ new name can change the measure's type names: after renaming, run
 `tools/function_names.py`, re-emit, and read the lifted diff.
 `docs/keyboard.md` is the keyboard as player 1's controller (on
 `keyboard`, 2026-12-10): menu and race bindings in `itc.toml`.
+`docs/hotkeys.md` is the PC hotkeys (on `hotkeys`, 2026-12-10):
+`[hotkeys]` in `itc.toml`, toggling fullscreen and quitting.
 `docs/old-hardware.md` is the plan (not started) for running below
 Vulkan 1.3, and why not OpenGL.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on

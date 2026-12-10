@@ -126,3 +126,10 @@ swing_right = "X"
 horn = "H"
 passing = "F"                  # flash the headlights
 pause = "Escape, P"
+
+# PC hotkeys, with a gamepad or the keyboard. Keys as above; a key may
+# take Ctrl, Alt or Shift in front ("Alt+Return"), and then works only with
+# exactly those held.
+[hotkeys]
+toggle_fullscreen = "F11, Alt+Return"
+quit = "Ctrl+Q"
