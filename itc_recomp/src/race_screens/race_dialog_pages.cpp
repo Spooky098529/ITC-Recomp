@@ -57,8 +57,7 @@ constexpr uint32_t kNameFormat = 0x82011F28;
 constexpr uint32_t kNameTitle = 0x82011F6C;
 constexpr uint32_t kModeNames = 0x826380F8;
 // A replay's save size as Replays::CheckRoom and Save pass it (lis 19, ori
-// 0xC8F0: 1,296,624 bytes; save_layer.h's kReplayBytes, 0x12C8F0, isn't the
-// originals' value).
+// 0xC8F0: 1,296,624 bytes, save_layer.h's kReplayBytes).
 constexpr uint32_t kReplaySaveBytes = 0x13C8F0;
 
 uint32_t Frame(uint32_t sp, uint32_t bytes) {

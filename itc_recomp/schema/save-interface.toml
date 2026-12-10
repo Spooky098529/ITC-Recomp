@@ -120,7 +120,7 @@ storage = "host"
 host_alloc = [0x8228F6E4]
 fields = [
   { name = "game_data", offset = 0, type = "u32", note = "the game data's buffer (129,400 bytes, the save data's layout: career.toml's CareerSave; options-load-save.toml's OptionsLoadedGameData)" },
-  { name = "replay", offset = 4, type = "u32", note = "a replay's buffer (1,231,088 bytes)" },
+  { name = "replay", offset = 4, type = "u32", note = "a replay's buffer (1,296,624 bytes)" },
   { name = "replay_record", offset = 8, type = "ptr", to = "SaveReplayRecord", note = "the 36-byte replay record being saved" },
   { name = "records", offset = 12, type = "ptr", to = "SaveReplayRecord", note = "the replays' records, 36 bytes each (Replays::BuildList; VirtualFree'd)" },
   { name = "entries", offset = 16, type = "ptr", to = "SaveReplayEntry", note = "their list entries, 304 bytes each" },
@@ -176,11 +176,11 @@ fields = [
 
 # A replay's buffer (the save buffers' +4): a kept replay's layout
 # (type10-mode.toml's KeptReplay), saved to and loaded from a rep_... file
-# (1,231,088 bytes). A blob (E5 step 5, 2026-11-24) made by SaveBuffers::Create
-# (src/save_interface/save_layer.cpp) with KeptReplay's 1,296,624 bytes, not
-# the original's 1,231,088: Replay::CopyFrom (race_screens/dialog.cpp) copies
-# a whole kept replay into it and out of it, past the original's buffer (into
-# the pages after it on the 360), which a blob of the asked size refuses. Its
+# (1,296,624 bytes, 0x13C8F0). A blob (E5 step 5, 2026-11-24) made by
+# SaveBuffers::Create (src/save_interface/save_layer.cpp) with KeptReplay's
+# 1,296,624 bytes, the original's size too (read as 1,231,088 until
+# 2026-12-10): Replay::CopyFrom (race_screens/dialog.cpp) copies a whole kept
+# replay into it and out of it. Its
 # lifted original's VirtualAlloc (0x8228F744, without the native heap) isn't
 # listed: it would ask for the original's size. Freed by SaveBuffers::Destroy.
 [SaveReplayData]

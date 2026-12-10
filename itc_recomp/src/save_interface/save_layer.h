@@ -21,7 +21,7 @@ constexpr uint32_t kControllers = 0x826BABA4;
 // their list entries, +20 their count).
 constexpr uint32_t kSaveBuffers = 0x828161F0;
 constexpr uint32_t kGameDataBytes = 0x1F978;   // 129,400
-constexpr uint32_t kReplayBytes = 0x12C8F0;    // 1,231,088
+constexpr uint32_t kReplayBytes = 0x13C8F0;    // 1,296,624 (SaveBuffers::Create: lis 19, ori 0xC8F0)
 constexpr uint32_t kReplayRecordBytes = 36;
 // The play time's frame counter.
 constexpr uint32_t kPlayTimeFrames = 0x826C5B90;

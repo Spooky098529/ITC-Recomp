@@ -143,11 +143,9 @@ std::optional<uint32_t> SaveBuffersCreate() {
   header.set_count(0);
   const uint32_t game_data = schema::OptionsLoadedGameData::New(kGameDataBytes).address;
   G::save_buffers().set_game_data(game_data);
-  // A kept replay's size, not the original's kReplayBytes: Replay::CopyFrom
-  // copies a whole kept replay (KeptReplay::kSize) into and out of it, past
-  // the original's buffer, which a blob of that size would refuse
-  // (save-interface.toml's SaveReplayData). The saves still write and read
-  // kReplayBytes.
+  // A kept replay's size (KeptReplay::kSize), the original's kReplayBytes
+  // too: Replay::CopyFrom copies a whole kept replay into and out of it
+  // (save-interface.toml's SaveReplayData).
   const uint32_t replay = schema::SaveReplayData::New(kKeptReplayBytes).address;
   G::save_buffers().set_replay(replay);
   const uint32_t record = schema::SaveReplayRecord::New(kReplayRecordBytes).address;

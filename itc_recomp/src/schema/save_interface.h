@@ -293,7 +293,7 @@ struct SaveBuffers : View {
   void set_game_data_bits(uint32_t v) const { if (auto* d = direct()) { d->game_data = v; return; } if (memory::IsHandle(address + 0)) memory::OwnerStore(address + 0, 4, v); else guest::StoreU32(address + 0, v); }
   uint32_t game_data() const { if (auto* d = direct()) return d->game_data; return uint32_t((memory::IsHandle(address + 0) ? uint32_t(memory::OwnerLoad(address + 0, 4)) : guest::LoadU32(address + 0))); }
   void set_game_data(uint32_t v) const { if (auto* d = direct()) { d->game_data = v; return; } if (memory::IsHandle(address + 0)) memory::OwnerStore(address + 0, 4, v); else guest::StoreU32(address + 0, v); }
-  // a replay's buffer (1,231,088 bytes)
+  // a replay's buffer (1,296,624 bytes)
   uint32_t replay_address() const { return address + 4; }
   uint32_t replay_bits() const { if (auto* d = direct()) return d->replay; return uint32_t((memory::IsHandle(address + 4) ? uint32_t(memory::OwnerLoad(address + 4, 4)) : guest::LoadU32(address + 4))); }
   void set_replay_bits(uint32_t v) const { if (auto* d = direct()) { d->replay = v; return; } if (memory::IsHandle(address + 4)) memory::OwnerStore(address + 4, 4, v); else guest::StoreU32(address + 4, v); }
