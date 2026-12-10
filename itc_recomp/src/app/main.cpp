@@ -212,6 +212,39 @@ void RequestQuit() {
 
 }  // namespace app
 
+ITC_FLAG_BOOL(first_time_launch, false, "UI",
+              "Start itcconfig (the settings window, next to the executable) instead of "
+              "the game; it sets this back to false in itc.toml when it saves "
+              "(docs/launcher.md)");
+
+#if !defined(_WIN32)
+#include <unistd.h>
+
+namespace app {
+namespace {
+
+// itc.toml's first_time_launch: itcconfig in this process's place, given our
+// arguments after "--" to pass on when it starts the game. Returns only when
+// it isn't there or doesn't start (then the game starts as usual).
+void RunLauncher(const std::filesystem::path& exe_dir, int argc, char* argv[]) {
+  const std::string launcher = (exe_dir / "itcconfig").string();
+  if (access(launcher.c_str(), X_OK) != 0) {
+    return;
+  }
+  std::vector<char*> args;
+  args.push_back(const_cast<char*>(launcher.c_str()));
+  args.push_back(const_cast<char*>("--"));
+  for (int i = 1; i < argc; i++) {
+    args.push_back(argv[i]);
+  }
+  args.push_back(nullptr);
+  execv(launcher.c_str(), args.data());
+}
+
+}  // namespace
+}  // namespace app
+#endif
+
 ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "A file of addresses (hex, a line each; itc_recomp/tools/call_targets.py "
                 "writes it): log those with no entry in the dispatch table, and exit");
@@ -222,6 +255,11 @@ int main(int argc, char* argv[]) {
   const std::vector<std::string> others = base::flags::ParseCommandLine(argc, argv);
   const std::filesystem::path exe_dir = app::ExecutableFolder();
   base::flags::LoadConfig(exe_dir / "itc.toml");
+#if !defined(_WIN32)
+  if (ITC_FLAG(first_time_launch)) {
+    app::RunLauncher(exe_dir, argc, argv);
+  }
+#endif
   const app::Paths paths = app::ResolvePaths(exe_dir);
   app::SetUpLogging(exe_dir, paths, others);
   // --check_call_targets: every address our code calls by a constant, as

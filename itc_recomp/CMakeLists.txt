@@ -1087,6 +1087,23 @@ if(WIN32)
     endif()
 endif()
 
+# itcconfig, the settings window (docs/launcher.md): Qt 6 Widgets, built
+# when Qt 6 is found (Linux only for now). SDL only for its key names.
+if(NOT WIN32)
+    find_package(Qt6 QUIET COMPONENTS Widgets)
+    if(Qt6_FOUND)
+        add_executable(itcconfig launcher/main.cpp launcher/config_file.cpp
+            launcher/key_names.cpp)
+        target_link_libraries(itcconfig PRIVATE Qt6::Widgets SDL3::SDL3-static)
+        # key_names.cpp includes SDL's table of Linux key codes; the shim
+        # stands in for the internal header it needs.
+        target_include_directories(itcconfig PRIVATE launcher/sdl_shim
+            ${ITC_THIRDPARTY}/SDL/src)
+    else()
+        message(STATUS "Qt 6 Widgets not found: itcconfig (the settings window) not built")
+    endif()
+endif()
+
 # The coverage build (itc_coverage: which recompiled functions ran in play,
 # docs/coverage.md) instrumented the recompiled code, which isn't built since
 # the rewiring's stage 5: no recompiled function runs. Its last list stays in
