@@ -12,6 +12,7 @@
 #include "camera_modes/steps.h"
 #include "camera_modes/words.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "cameras/cameras.h"
@@ -34,6 +35,10 @@
 #include "schema/scene_models.h"
 #include "schema/type6_type7_modes.h"
 #include "schema/video_output.h"
+
+ITC_FLAG_BOOL(log_chase_camera, false, "Debug",
+              "Log the chase camera's pull back every tick: the speed, its change from "
+              "the last tick, the pull back and the eye's distance from the target");
 
 namespace camera_modes {
 
@@ -602,6 +607,7 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
   // The pull back follows the speed's change, clamped.
   const double speed = double(Vehicle_GetSpeedKmh(c.vehicle()));
   const double change = Fsubs(speed, Lfs(kSpeed));
+  const double pull_before = Lfs(kPull);
   Stfs(kSpeed, speed);
   const double gain = Lfs(0x820029F8);
   double pull;
@@ -644,6 +650,14 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
   Stfs(f + 100, zero);
   Stfs(f + 108, one);
   ViewportPullBack(c.viewport().address, one, f + 96, f);
+  if (ITC_FLAG(log_chase_camera)) [[unlikely]] {
+    const schema::Viewport v(c.viewport().address);
+    const double dx = double(v.eye_x()) - double(v.target_x());
+    const double dy = double(v.eye_y()) - double(v.target_y());
+    const double dz = double(v.eye_z()) - double(v.target_z());
+    ITC_LOG_INFO("chase camera: speed {:.3f} change {:+.3f} pull {:+.3f} -> {:+.3f} eye to target {:.3f}",
+                 speed, change, pull_before, amount, std::sqrt(dx * dx + dy * dy + dz * dz));
+  }
   // A state (+380): the eye moved once off the view's line, then cleared.
   if (c.state() != 0) {
     const uint32_t viewport = c.viewport().address;
