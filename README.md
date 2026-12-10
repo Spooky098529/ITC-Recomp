@@ -49,6 +49,8 @@ Edit it and start the game again.
 |---|---|
 | `interpolate_draw_state` | Frame interpolation in races (`true` by default). |
 | `max_fps` | The frame cap (144 by default); `0` is unlimited. |
+| `vsync` | Each frame waits for the screen's refresh (`false` by default); try it if races look like they drop to 30 fps for a few seconds. |
+| `force_even_frame_pace` | Even frame pacing in races (`false` by default); try it if races microstutter on a slower CPU. |
 | `width`, `height` | A bigger window, drawn at that resolution instead of the game's 1280x720. |
 | `fullscreen` | Fills the screen, drawn at the screen's resolution. With `width`/`height`, drawn at that resolution and scaled to the screen. |
 | `renderer` | `"vulkan"` (the default), or `"d3d11"` on Windows. |
@@ -56,8 +58,13 @@ Edit it and start the game again.
 | `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
 | `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
 | `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
+| `input_type` | `"gamepad"` (the default) or `"keyboard"`. |
 | `xbox_gamma` | `"off"`, or the Xbox 360's gamma for an HDTV (`"hdtv"`) or a set gamma power (`"power"`). |
 | `log_level` | `"off"`, or `"info"` to write logs to `logs/`. |
+
+The keyboard's key bindings are in the file's `[keyboard_menu]` (menus)
+and `[keyboard_race]` (racing) sections, named for the game's actions, and
+the hotkeys (fullscreen, quit) in `[hotkeys]`.
 
 For the original 30 fps game, set `interpolate_draw_state = false` and
 `max_fps = 30`. By default the game runs in a 1280x720 window at its own
