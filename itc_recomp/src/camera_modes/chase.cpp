@@ -39,6 +39,11 @@
 ITC_FLAG_BOOL(log_chase_camera, false, "Debug",
               "Log the chase camera's pull back every tick: the speed, its change from "
               "the last tick, the pull back and the eye's distance from the target");
+ITC_FLAG_BOOL(smooth_chase_camera, false, "ITC",
+              "Average the speed's change over a few ticks before the chase camera's pull "
+              "back compares it with its thresholds, so the speed's small tick-to-tick "
+              "wobble at high speed doesn't move the camera in and out every tick. Off: "
+              "the game's own camera");
 
 namespace camera_modes {
 
@@ -606,7 +611,14 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
   Shake(camera, f - 96);
   // The pull back follows the speed's change, clamped.
   const double speed = double(Vehicle_GetSpeedKmh(c.vehicle()));
-  const double change = Fsubs(speed, Lfs(kSpeed));
+  double change = Fsubs(speed, Lfs(kSpeed));
+  if (ITC_FLAG(smooth_chase_camera)) {
+    // --smooth_chase_camera: an exponential average, a quarter of the way to
+    // each tick's change (about four ticks' memory).
+    static double smoothed = 0;
+    smoothed += (change - smoothed) * 0.25;
+    change = smoothed;
+  }
   const double pull_before = Lfs(kPull);
   Stfs(kSpeed, speed);
   const double gain = Lfs(0x820029F8);

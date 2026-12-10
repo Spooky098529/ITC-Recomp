@@ -54,6 +54,12 @@ renderer = "vulkan"
 # picture. The glow around lights is always drawn.
 motion_blur = true
 
+# The chase camera moves in and out with the car's speed changes. At high
+# speed the speed wobbles a little every tick, and the game's camera moves in
+# and out with it (the game's own behavior). true smooths that wobble out;
+# real braking and accelerating still move the camera.
+smooth_chase_camera = false
+
 # Anti-aliasing (MSAA) for what the game draws with it: the 3D view, the
 # mirror, the car's reflections, the minimap and the menus' 3D pictures.
 #   "game"  as the game does it: 2x for the 3D view, 4x for the rest
