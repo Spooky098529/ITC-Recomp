@@ -60,8 +60,9 @@ comma (the list separator), are refused in the prompt.
 ## The Win32 window
 
 The same tabs and labels as the Qt one. Differences: the key bindings are in
-two columns (the menus; the race and the hotkeys), so the tab needs no
-scrolling; the frame rate cap reads "0: unlimited" beside its box. The key
+two columns (the menus; the race and the hotkeys); a page whose controls
+don't fit gets a vertical scroll bar (the mouse wheel too; the Keybinding
+tab's at 96 dpi); the frame rate cap reads "0: unlimited" beside its box. The key
 prompt is a window with its own message loop that takes every key message
 before it's dispatched (Escape, Tab, Alt and F10 included; their key-ups and
 characters swallowed, so Alt opens no menu). A manifest

@@ -9,10 +9,12 @@
 #include "key_names.h"
 #include "settings.h"
 
+#define NOMINMAX
 #include <windows.h>
 #include <commctrl.h>
 #include <shellapi.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -259,7 +261,8 @@ class Window {
     SendMessageW(tab_, TCM_ADJUSTRECT, FALSE, reinterpret_cast<LPARAM>(&area));
     MapWindowPoints(tab_, hwnd_, reinterpret_cast<POINT*>(&area), 2);
     for (HWND& page : pages_) {
-      page = CreateWindowExW(WS_EX_CONTROLPARENT, kPageClass, L"", WS_CHILD, area.left, area.top,
+      page = CreateWindowExW(WS_EX_CONTROLPARENT, kPageClass, L"", WS_CHILD | WS_VSCROLL,
+                             area.left, area.top,
                              area.right - area.left, area.bottom - area.top, hwnd_, nullptr,
                              g_instance, this);
       SetWindowPos(page, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
@@ -267,6 +270,9 @@ class Window {
     VideoPage(pages_[0]);
     InputPage(pages_[1]);
     KeybindingPage(pages_[2]);
+    for (HWND page : pages_) {
+      SetUpScroll(page);
+    }
     ShowPage(0);
 
     const int button_width = 190;
@@ -328,11 +334,78 @@ class Window {
       case WM_CTLCOLORBTN:
         SetBkMode(reinterpret_cast<HDC>(wparam), TRANSPARENT);
         return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+      case WM_VSCROLL: {
+        SCROLLINFO info = {sizeof(info), SIF_ALL};
+        GetScrollInfo(hwnd, SB_VERT, &info);
+        int position = info.nPos;
+        switch (LOWORD(wparam)) {
+          case SB_LINEUP: position -= Scale(kRow); break;
+          case SB_LINEDOWN: position += Scale(kRow); break;
+          case SB_PAGEUP: position -= int(info.nPage); break;
+          case SB_PAGEDOWN: position += int(info.nPage); break;
+          case SB_THUMBTRACK:
+          case SB_THUMBPOSITION: position = info.nTrackPos; break;
+          case SB_TOP: position = 0; break;
+          case SB_BOTTOM: position = info.nMax; break;
+        }
+        ScrollTo(hwnd, position);
+        return 0;
+      }
+      case WM_MOUSEWHEEL: {
+        SCROLLINFO info = {sizeof(info), SIF_POS};
+        GetScrollInfo(hwnd, SB_VERT, &info);
+        const int delta = GET_WHEEL_DELTA_WPARAM(wparam);
+        ScrollTo(hwnd, info.nPos - delta * 3 * Scale(kRow) / WHEEL_DELTA);
+        return 0;
+      }
     }
     return DefWindowProcW(hwnd, message, wparam, lparam);
   }
 
  private:
+  // The scroll bar's range: the page's controls' lowest edge (the bar hides
+  // while they fit).
+  static void SetUpScroll(HWND page) {
+    RECT client;
+    GetClientRect(page, &client);
+    int bottom = 0;
+    for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+      RECT rect;
+      GetWindowRect(child, &rect);
+      MapWindowPoints(nullptr, page, reinterpret_cast<POINT*>(&rect), 2);
+      // A drop-down list's window is its open height; its box is ~23 high.
+      wchar_t name[32];
+      GetClassNameW(child, name, 32);
+      if (lstrcmpiW(name, WC_COMBOBOXW) == 0) {
+        rect.bottom = rect.top + Scale(23);
+      }
+      bottom = std::max(bottom, int(rect.bottom));
+    }
+    SCROLLINFO info = {sizeof(info), SIF_RANGE | SIF_PAGE | SIF_POS};
+    info.nMin = 0;
+    info.nMax = bottom + Scale(kMargin);
+    info.nPage = UINT(client.bottom);
+    info.nPos = 0;
+    SetScrollInfo(page, SB_VERT, &info, TRUE);
+  }
+
+  // Scrolls the page's controls to `position` (clamped to the range).
+  static void ScrollTo(HWND page, int position) {
+    SCROLLINFO info = {sizeof(info), SIF_ALL};
+    GetScrollInfo(page, SB_VERT, &info);
+    const int last = std::max(0, info.nMax - int(info.nPage) + 1);
+    position = std::clamp(position, 0, last);
+    const int dy = info.nPos - position;
+    if (dy == 0) {
+      return;
+    }
+    info.fMask = SIF_POS;
+    info.nPos = position;
+    SetScrollInfo(page, SB_VERT, &info, TRUE);
+    ScrollWindowEx(page, 0, dy, nullptr, nullptr, nullptr, nullptr,
+                   SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE);
+  }
+
   void ShowPage(int index) {
     for (int i = 0; i < 3; i++) {
       ShowWindow(pages_[i], i == index ? SW_SHOW : SW_HIDE);
@@ -545,7 +618,7 @@ class Window {
   // A group of bindings; returns the y below it.
   int BindingGroup(HWND page, const wchar_t* title, const char* table,
                    std::span<const BindingSpec> specs, bool with_modifiers, int x, int y) {
-    const int label_width = 130, button_width = 100;
+    const int label_width = 120, button_width = 95;
     const int width = 12 + label_width + kSlots * (button_width + 6) + 6;
     Group(page, title, x, y, width, int(specs.size()) * kRow + 28);
     y += 22;
@@ -590,7 +663,7 @@ class Window {
     y += 26;
     // Two columns: the menus, then the race and the hotkeys.
     BindingGroup(page, L"Menus", "keyboard_menu", kMenuBindings, false, x, y);
-    const int right = x + 370;
+    const int right = x + 352;
     const int below = BindingGroup(page, L"Racing", "keyboard_race", kRaceBindings, false, right, y);
     BindingGroup(page, L"Hotkeys", "hotkeys", kHotkeyBindings, true, right, below);
   }
