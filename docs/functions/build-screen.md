@@ -6,8 +6,9 @@ update runs, from a table it builds on its stack, with the transition
 machine `[0x826D843C]` + 24 (`../known-data.md`): a screen over the
 screen data `[0x826D8448]` and UI movie 6 that picks a car build in three
 steps and shows it on the front end's stand (the "garage stage",
-`front-end-car-draw.md`). Probably a car shop (a guess from its
-structure: no text was read). Its levels are the machine's states: 0 the
+`front-end-car-draw.md`). The career's rival list (the user's name for
+it, 2026-12-10): the groups, each one's builds, and a build's car on the
+stand. Its levels are the machine's states: 0 the
 groups (56 entries of 3,252 bytes at the screen's +36, each with its own
 list of builds, filtered by a category 0 to 4 that left and right step
 through; 11 rows shown), 1 the chosen group's builds (6 rows), 2 one
