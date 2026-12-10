@@ -676,7 +676,7 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   // +10 (as the throttle).
   answer = control(Load(map + 12), 3, word);
   if (kb) {
-    word_value = full(RaceAction::kBackView);
+    word_value = full(RaceAction::kHandBrake);
   }
   OrFlags(record, answer != 0 ? 0x80000000 : 0x40000000);
   v = Pedal(word_value);
@@ -733,7 +733,7 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   // options page and has none).
   static constexpr RaceAction kButtonActions[8] = {
       RaceAction::kShiftUp,   RaceAction::kShiftDown, RaceAction::kCount,
-      RaceAction::kViewChange, RaceAction::kHandBrake, RaceAction::kPassing,
+      RaceAction::kViewChange, RaceAction::kBackView, RaceAction::kPassing,
       RaceAction::kHorn,      RaceAction::kNitro,
   };
   for (int i = 0; i < 8; i++) {

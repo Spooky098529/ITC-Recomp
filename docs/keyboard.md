@@ -37,7 +37,12 @@ The race reads the player's actions in `PlayerControl::ReadPad`
 finish) through the player's control map (save data +0x1F888, 15 words, a
 control code each), which the controller options page edits. That page's
 labels (string table ids 348-359) name the actions, and `Settings::Read`
-(`options-screen.md`) fills its slots from the map's words in this order:
+(`options-screen.md`) fills its slots from the map's words 0, 1, 2, 5, 6,
+7, 8, 9, 10, 3, 12, 13. Taking the labels in that order was wrong for two:
+the user's drive (2026-12-10) found word 3 is the hand brake (as
+`Vehicle::ApplyInput` reads +10), so Hand Brake and Back View swap. The
+others agree with the code where it's known (shift flags, the nitrous
+toggle 0x10000, the horn's 0x20000 in the car sounds):
 
 | Label | Word | ReadPad's use | Key action |
 | --- | --- | --- | --- |
@@ -47,18 +52,17 @@ labels (string table ids 348-359) name the actions, and `Settings::Read`
 | View Change | 5 (+20) | pressed: flags 0x40 | `view_change` |
 | Shift Up | 6 (+24) | pressed: 0x1 | `shift_up` |
 | Shift Down | 7 (+28) | pressed: 0x2 | `shift_down` |
-| Hand Brake | 8 (+32) | held: 0x80 | `hand_brake` |
+| Back View | 8 (+32) | held: 0x80 | `back_view` |
 | Passing | 9 (+36) | held: 0x100 | `passing` |
 | Horn | 10 (+40) | held: 0x20000 | `horn` |
-| Back View | 3 (+12) | analog: +10 (and 0x8000) | `back_view` |
+| Hand Brake | 3 (+12) | analog: +10 (and 0x8000) | `hand_brake` |
 | Swing | 12 (+48) | analog: +12 | `swing_left`, `swing_right` |
 | Nitro | 13 (+52) | pressed: 0x10000 | `nitro` |
 | (pause) | 14 (+56) | pressed: the pause | `pause` |
 
 Word 4 (+16, held: 0x200) and word 11 aren't on the page and have no key.
-This corrects two guesses in `known-data.md` ("car input record"): +10 is
-Back View, not the handbrake, and the handbrake is flag 0x80 (both from
-the page's order, not yet seen in play).
+Word 8 as Back View (flag 0x80) is by elimination; the drive's Space
+(then bound to it) showed nothing.
 
 With the keyboard, `ReadPad` still reads each control (for its answer,
 which picks flags), then takes the value from the keys: analog actions at

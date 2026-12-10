@@ -28,18 +28,20 @@ struct KeyboardPad {
 };
 
 // The race's actions: the control map's words (save data +0x1F888, 120
-// bytes a player) the controller options page edits, by its labels
-// (strings 348-359; Settings::Read's slot order), and pause (word 14).
+// bytes a player) the controller options page edits, named by its labels
+// (strings 348-359), and pause (word 14). Which word is which action:
+// docs/keyboard.md (the page's slot order, corrected by a drive and the
+// code reading them).
 enum class RaceAction {
   kSteerLeft,   // Handle, word 0
   kSteerRight,  // Handle, word 0
   kAccel,       // word 1
   kBrake,       // word 2
-  kBackView,    // word 3
+  kBackView,    // word 8
   kViewChange,  // word 5
   kShiftUp,     // word 6
   kShiftDown,   // word 7
-  kHandBrake,   // word 8
+  kHandBrake,   // word 3
   kPassing,     // word 9
   kHorn,        // word 10
   kSwingLeft,   // Swing, word 12
