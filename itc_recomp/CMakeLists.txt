@@ -1116,6 +1116,27 @@ if(TARGET itcconfig)
     target_include_directories(itcconfig PRIVATE launcher/sdl_shim ${ITC_THIRDPARTY}/SDL/src)
 endif()
 
+# itc-server, the master server players' games find each other through
+# (docs/multiplayer.md). Standalone: our own flags and logger and the network
+# protocol, no game code.
+add_executable(itc-server server/main.cpp server/server.cpp
+    src/net/master_protocol.cpp src/net/udp_socket.cpp
+    src/base/flags.cpp src/base/log.cpp)
+target_include_directories(itc-server PRIVATE src)
+if(WIN32)
+    target_link_libraries(itc-server PRIVATE ws2_32)
+endif()
+
+# Checks a running itc-server: hosting, searching, joining and the relay, with
+# three clients on this machine (how to run it is at the top of the file).
+# Not built by default.
+add_executable(itc_server_check EXCLUDE_FROM_ALL tests/server_check.cpp
+    src/net/master_protocol.cpp src/net/udp_socket.cpp)
+target_include_directories(itc_server_check PRIVATE src)
+if(WIN32)
+    target_link_libraries(itc_server_check PRIVATE ws2_32)
+endif()
+
 # The coverage build (itc_coverage: which recompiled functions ran in play,
 # docs/coverage.md) instrumented the recompiled code, which isn't built since
 # the rewiring's stage 5: no recompiled function runs. Its last list stays in

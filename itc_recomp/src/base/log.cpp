@@ -92,7 +92,8 @@ void StartLogFile(const std::string& path, std::string_view level_name) {
     early.clear();
     return;
   }
-  file = std::fopen(path.c_str(), "ab");
+  // "-": standard output (itc-server's log).
+  file = path == "-" ? stdout : std::fopen(path.c_str(), "ab");
   if (!file) {
     std::fprintf(stderr, "Can't open the log file %s\n", path.c_str());
     early.clear();

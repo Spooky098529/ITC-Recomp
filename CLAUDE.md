@@ -101,6 +101,11 @@ new name can change the measure's type names: after renaming, run
 opens it in its place while `first_time_launch` is true.
 `docs/hotkeys.md` is the PC hotkeys (on `hotkeys`, 2026-12-10):
 `[hotkeys]` in `itc.toml`, toggling fullscreen and quitting.
+`docs/multiplayer.md` is multiplayer (on `multiplayer`, since 2026-12-10,
+the user's call reversing 2026-11-14's): the Xbox Live mode brought back
+with our own master server, `itc-server` (`itc_recomp/server/`, the
+protocol in `src/net/`), in Live's matchmaking place; what the game's
+network code does, and the plan.
 `docs/old-hardware.md` is the plan (not started) for running below
 Vulkan 1.3, and why not OpenGL.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on
@@ -914,7 +919,9 @@ date as you learn things.
   - Map Xbox features, don't port: voice (XHV), system link, Xbox Live,
     XMP and presence get rows in `docs/functions/`, but no C++ stand-ins
     imitating their interfaces; skip them at the highest safe game-level
-    point (Status Dropped, with the reason).
+    point (Status Dropped, with the reason). Exception (2026-12-10, the
+    user's call): Xbox Live's matchmaking, answered from our master server
+    (`docs/multiplayer.md`), with the game's own netcode between players.
   - Not emulating: play the game's data through host APIs and upstream
     libraries at the level the data needs (FFmpeg's `xma2` for XMA), not
     Xenia's forks or code imitating the hardware (contexts, registers).

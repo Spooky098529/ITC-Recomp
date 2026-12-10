@@ -1,0 +1,22 @@
+# itc-server's settings (docs/multiplayer.md). Put this file next to the
+# itc-server executable; command-line options (--name=value) win over it.
+
+# The UDP port players' games reach the server on (open it in your firewall
+# and forward it on your router).
+port = 28800
+
+# The name sent to players.
+server_name = "itc-server"
+
+# Relay packets between two players whose routers won't let them reach each
+# other directly. Costs a little bandwidth (a race is a few KB a second).
+relay = true
+relay_kbytes_per_second = 64
+
+# Limits.
+max_sessions = 1024
+max_sessions_per_address = 4
+requests_per_second = 50
+
+# debug, info, warn, error or off. The log goes to standard output.
+log_level = "info"

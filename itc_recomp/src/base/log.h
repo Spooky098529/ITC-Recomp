@@ -37,7 +37,7 @@ void WriteLogLine(LogLevel level, std::string_view category, std::string_view te
 // Opens the log file (appending) and sets the level from log_level's
 // spelling (trace and debug, info, warn, error, critical and off as the
 // SDK's), then writes the lines kept until now that pass it. Nothing is
-// opened with the level off.
+// opened with the level off. A path of "-" is standard output.
 void StartLogFile(const std::string& path, std::string_view level);
 
 // For the crash logger (src/base/crash_log_win.cpp): `text` (whole lines,
