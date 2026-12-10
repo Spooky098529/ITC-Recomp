@@ -1,0 +1,128 @@
+// What itcconfig's windows show (docs/launcher.md), shared by the Qt one
+// (main_qt.cpp, Linux) and the Win32 one (main_win32.cpp): the bindings'
+// actions with the game's defaults (src/input/keyboard.cpp,
+// src/app/hotkeys.cpp), the choices' values and labels, the resolutions.
+
+#pragma once
+
+#include <span>
+#include <string>
+#include <vector>
+
+namespace launcher {
+
+// A key binding setting: [table] key, its label and its default.
+struct BindingSpec {
+  const char* key;
+  const char* label;
+  const char* keys;
+};
+
+inline constexpr BindingSpec kMenuBindings[] = {
+    {"up", "Up", "Up, W"},
+    {"down", "Down", "Down, S"},
+    {"left", "Left", "Left, A"},
+    {"right", "Right", "Right, D"},
+    {"confirm", "Confirm (A)", "Return, Space"},
+    {"back", "Back (B)", "Escape, Backspace"},
+    {"option_1", "Option 1 (X)", "X"},
+    {"option_2", "Option 2 (Y)", "Y"},
+    {"previous_page", "Previous page (LB)", "Q"},
+    {"next_page", "Next page (RB)", "E"},
+    {"jump_first", "Jump to first (LT)", "Home, Z"},
+    {"jump_last", "Jump to last (RT)", "End, C"},
+    {"pause", "Pause (Start)", "Tab"},
+    {"move_up", "Move up", "I"},
+    {"move_down", "Move down", "K"},
+    {"move_left", "Move left", "J"},
+    {"move_right", "Move right", "L"},
+};
+
+inline constexpr BindingSpec kRaceBindings[] = {
+    {"steer_left", "Steer left", "A, Left"},
+    {"steer_right", "Steer right", "D, Right"},
+    {"accel", "Accelerate", "W, Up"},
+    {"brake", "Brake", "S, Down"},
+    {"hand_brake", "Hand brake", "Space"},
+    {"nitro", "Nitro", "Left Shift"},
+    {"shift_up", "Shift up", "E"},
+    {"shift_down", "Shift down", "Q"},
+    {"view_change", "Change view", "V"},
+    {"back_view", "Look back", "B"},
+    {"swing_left", "Look left", "Z"},
+    {"swing_right", "Look right", "X"},
+    {"horn", "Horn", "H"},
+    {"passing", "Flash headlights", "F"},
+    {"pause", "Pause", "Escape, P"},
+};
+
+inline constexpr BindingSpec kHotkeyBindings[] = {
+    {"toggle_fullscreen", "Toggle fullscreen", "F11, Alt+Return"},
+    {"quit", "Quit", "Ctrl+Q"},
+};
+
+// Each binding shows this many keys (the file may list more: kept).
+inline constexpr int kSlots = 2;
+
+struct Resolution {
+  int width;
+  int height;
+};
+inline constexpr Resolution kResolutions[] = {
+    {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160},
+};
+
+// A choice for a string setting: the value written, the label shown.
+struct ChoiceSpec {
+  const char* value;
+  const char* label;
+};
+
+inline constexpr ChoiceSpec kMsaaChoices[] = {
+    {"game", "Game default"}, {"off", "Off"}, {"2x", "2x"}, {"4x", "4x"}, {"8x", "8x"},
+};
+inline constexpr ChoiceSpec kGammaChoices[] = {
+    {"off", "Off"}, {"hdtv", "HDTV"}, {"power", "Power"},
+};
+inline constexpr ChoiceSpec kRendererChoices[] = {
+    {"vulkan", "Vulkan"}, {"d3d11", "Direct3D 11"},
+};
+inline constexpr ChoiceSpec kInputChoices[] = {
+    {"gamepad", "Gamepad"}, {"keyboard", "Keyboard"},
+};
+
+// A binding's keys: "Up, W" to {"Up", "W"}, and back (empty ones dropped).
+inline std::vector<std::string> SplitKeys(const std::string& text) {
+  std::vector<std::string> keys;
+  size_t begin = 0;
+  while (begin <= text.size()) {
+    size_t end = text.find(',', begin);
+    if (end == std::string::npos) {
+      end = text.size();
+    }
+    size_t a = begin, b = end;
+    while (a < b && text[a] == ' ') a++;
+    while (b > a && text[b - 1] == ' ') b--;
+    if (b > a) {
+      keys.push_back(text.substr(a, b - a));
+    }
+    begin = end + 1;
+  }
+  return keys;
+}
+
+inline std::string JoinKeys(const std::vector<std::string>& keys) {
+  std::string text;
+  for (const std::string& key : keys) {
+    if (key.empty()) {
+      continue;
+    }
+    if (!text.empty()) {
+      text += ", ";
+    }
+    text += key;
+  }
+  return text;
+}
+
+}  // namespace launcher

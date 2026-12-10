@@ -96,6 +96,9 @@ new name can change the measure's type names: after renaming, run
 `tools/function_names.py`, re-emit, and read the lifted diff.
 `docs/keyboard.md` is the keyboard as player 1's controller (on
 `keyboard`, 2026-12-10): menu and race bindings in `itc.toml`.
+`docs/launcher.md` is the settings window (on `launcher`, 2026-12-10):
+`itcconfig`, Qt 6, editing `itc.toml` (video, input, key bindings); `itc`
+opens it in its place while `first_time_launch` is true.
 `docs/hotkeys.md` is the PC hotkeys (on `hotkeys`, 2026-12-10):
 `[hotkeys]` in `itc.toml`, toggling fullscreen and quitting.
 `docs/old-hardware.md` is the plan (not started) for running below
@@ -1035,8 +1038,9 @@ Package them into `itc_recomp/out/dist` with Python's zipfile:
 name=itc-<label>-linux-amd64; D=itc_recomp/out/dist/$name
 rm -rf $D $D.zip; mkdir -p $D
 cp itc_recomp/out/build/linux-amd64-release/itc $D/
+cp itc_recomp/out/build/linux-amd64-release/itcconfig $D/
 cp itc_recomp/itc.toml $D/
-(cd $D && python3 -I -m zipfile -c ../$name.zip itc itc.toml)
+(cd $D && python3 -I -m zipfile -c ../$name.zip itc itcconfig itc.toml)
 ```
 
 Release and test zips ship `itc.toml` (the player settings, with comments;

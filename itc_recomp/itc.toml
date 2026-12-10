@@ -5,6 +5,11 @@
 # the game again for them to take effect. Options given on the command line
 # (for example ./itc --fullscreen=true) win over this file.
 
+# The settings window (itcconfig, next to itc): itc opens it in its place
+# while this is true. Its "Save config and launch" button sets it to false.
+# Run itcconfig yourself to change the settings again.
+first_time_launch = true
+
 # Frame interpolation (experimental): game logic stays at 30 Hz and races
 # are drawn up to max_fps, each frame blended between the last two ticks.
 # Menus stay at 30 fps. For the original 30 fps, set

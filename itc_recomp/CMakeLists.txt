@@ -39,6 +39,7 @@ include(cmake/ffmpeg.cmake)
 # Sources
 set(ITC_SOURCES
     src/app/main.cpp
+    src/app/launcher_start.cpp
     src/app/start_up.cpp
     src/base/flags.cpp
     src/base/log.cpp
@@ -1066,7 +1067,7 @@ endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
 if(WIN32)
-    target_link_libraries(itc PRIVATE d3d11 dxgi)
+    target_link_libraries(itc PRIVATE d3d11 dxgi shell32)
     # The CPU check before anything else runs (src/app/cpu_check_win.cpp),
     # compiled for the plain x86-64 baseline so it runs on any CPU.
     target_sources(itc PRIVATE src/app/cpu_check_win.cpp src/base/crash_log_win.cpp)
@@ -1085,6 +1086,31 @@ if(WIN32)
         target_compile_options(itc PRIVATE
             "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/src/base/simd_compat.h>")
     endif()
+endif()
+
+# itcconfig, the settings window (docs/launcher.md): on Linux in Qt 6
+# Widgets, built when Qt 6 is found; on Windows in plain Win32 (Windows 7
+# and later). SDL only for its key names.
+set(ITC_LAUNCHER_SOURCES launcher/config_file.cpp launcher/key_names.cpp)
+if(WIN32)
+    # The manifest (themed controls, dpi-aware, Windows 7 to 11) is merged
+    # into the one CMake has the linker embed.
+    add_executable(itcconfig WIN32 launcher/main_win32.cpp launcher/itcconfig.manifest
+        ${ITC_LAUNCHER_SOURCES})
+    target_link_libraries(itcconfig PRIVATE SDL3::SDL3-static comctl32 shell32)
+else()
+    find_package(Qt6 QUIET COMPONENTS Widgets)
+    if(Qt6_FOUND)
+        add_executable(itcconfig launcher/main_qt.cpp ${ITC_LAUNCHER_SOURCES})
+        target_link_libraries(itcconfig PRIVATE Qt6::Widgets SDL3::SDL3-static)
+    else()
+        message(STATUS "Qt 6 Widgets not found: itcconfig (the settings window) not built")
+    endif()
+endif()
+if(TARGET itcconfig)
+    # key_names.cpp includes SDL's tables of the system's key codes; the shim
+    # stands in for the internal header they need.
+    target_include_directories(itcconfig PRIVATE launcher/sdl_shim ${ITC_THIRDPARTY}/SDL/src)
 endif()
 
 # The coverage build (itc_coverage: which recompiled functions ran in play,

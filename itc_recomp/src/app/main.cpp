@@ -13,6 +13,7 @@
 // plugin) is left out.
 
 #include "helpers/executable.h"
+#include "app/launcher_start.h"
 #include "lifted/lifted.h"
 #include <fstream>
 #include "app/app.h"
@@ -212,6 +213,11 @@ void RequestQuit() {
 
 }  // namespace app
 
+ITC_FLAG_BOOL(first_time_launch, false, "UI",
+              "Start itcconfig (the settings window, next to the executable) instead of "
+              "the game; it sets this back to false in itc.toml when it saves "
+              "(docs/launcher.md)");
+
 ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "A file of addresses (hex, a line each; itc_recomp/tools/call_targets.py "
                 "writes it): log those with no entry in the dispatch table, and exit");
@@ -222,6 +228,9 @@ int main(int argc, char* argv[]) {
   const std::vector<std::string> others = base::flags::ParseCommandLine(argc, argv);
   const std::filesystem::path exe_dir = app::ExecutableFolder();
   base::flags::LoadConfig(exe_dir / "itc.toml");
+  if (ITC_FLAG(first_time_launch) && app::StartLauncher(exe_dir, argc, argv)) {
+    return 0;  // Windows: itcconfig runs beside us, and starts the game itself
+  }
   const app::Paths paths = app::ResolvePaths(exe_dir);
   app::SetUpLogging(exe_dir, paths, others);
   // --check_call_targets: every address our code calls by a constant, as
