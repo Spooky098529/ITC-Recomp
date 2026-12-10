@@ -5,6 +5,7 @@
 #include "xinput.h"
 
 #include "gamepads.h"
+#include "keyboard.h"
 #include "pad_ticks.h"
 
 #include "base/log.h"
@@ -12,6 +13,7 @@
 #include <SDL3/SDL.h>
 
 #include <array>
+#include <cstring>
 
 namespace input {
 namespace {
@@ -69,9 +71,16 @@ bool Connected(uint32_t user) {
   if (PadTicks_Playing()) {
     return user == 0;
   }
+  if (user == 0 && Keyboard_Enabled()) {
+    return true;
+  }
   GamepadState pad;
   return user < kGamepadSlots && Gamepads_Read(int(user), &pad);
 }
+
+
+// The keys' last state, to count a change as a packet.
+KeyboardPad g_last_keys = {};
 
 }  // namespace
 
@@ -96,7 +105,16 @@ uint32_t XInput_GetState(uint32_t user, XInputState* state) {
 namespace {
 uint32_t GetStateLive(uint32_t user, XInputState* state) {
   GamepadState pad;
-  if (user >= kGamepadSlots || !Gamepads_Read(int(user), &pad)) {
+  // input_type = "keyboard": player 1 is the keyboard alone (always
+  // connected), and slot 1's gamepad isn't read.
+  KeyboardPad keys{};
+  const bool keyboard = user == 0 && Keyboard_Read(&keys);
+  if (keyboard) {
+    // A change only at the first read (packet 1), as a pad just plugged in.
+    pad = {};
+    pad.changes = g_packets[user].changes + (g_packets[user].number ? 0 : 1);
+  }
+  if (!keyboard && (user >= kGamepadSlots || !Gamepads_Read(int(user), &pad))) {
     if (user < kGamepadSlots && g_packets[user].number) {
       g_packets[user] = {};
       ITC_LOG_INFO("xinput: user {} disconnected", user);
@@ -107,7 +125,12 @@ uint32_t GetStateLive(uint32_t user, XInputState* state) {
   if (!packets.number) {
     ITC_LOG_INFO("xinput: user {} connected", user);
   }
-  if (pad.changes != packets.changes) {
+  bool keys_changed = false;
+  if (keyboard) {
+    keys_changed = std::memcmp(&keys, &g_last_keys, sizeof(keys)) != 0;
+    g_last_keys = keys;
+  }
+  if (pad.changes != packets.changes || keys_changed) {
     packets.changes = pad.changes;
     packets.number++;
   }
@@ -128,6 +151,10 @@ uint32_t GetStateLive(uint32_t user, XInputState* state) {
         pad.axes[SDL_GAMEPAD_AXIS_RIGHTX],
         int16_t(~pad.axes[SDL_GAMEPAD_AXIS_RIGHTY]),
     };
+    if (keyboard) {
+      state->gamepad = {keys.buttons,  keys.left_trigger, keys.right_trigger, keys.thumb_lx,
+                        keys.thumb_ly, keys.thumb_rx,     keys.thumb_ry};
+    }
   }
   return kXInputSuccess;
 }
@@ -161,6 +188,9 @@ uint32_t XInput_SetState(uint32_t user, uint16_t left_motor, uint16_t right_moto
   }
   if (!Connected(user)) {
     return kXInputDeviceNotConnected;
+  }
+  if (user == 0 && Keyboard_Enabled()) {
+    return kXInputSuccess;  // the keyboard has no motors; nothing failed
   }
   return Gamepads_Rumble(int(user), left_motor, right_motor) ? kXInputSuccess
                                                              : kXInputFunctionFailed;

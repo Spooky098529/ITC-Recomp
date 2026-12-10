@@ -77,3 +77,52 @@ xbox_gamma = "off"
 # Logging: "off", or "info" to write logs (in the logs folder next to itc)
 # for reporting problems.
 log_level = "off"
+
+# Controls: "gamepad", or "keyboard" (player 1 plays with the keyboard
+# alone, by the keys below). Each line is one of the game's actions and the
+# keys that do it: key names as SDL names them ("Return", "Space",
+# "Left Shift", "Up", "F1", "Keypad 8"), several separated by commas, ""
+# for none. Menu keys work in every menu (the pause menu too), race keys
+# while racing.
+input_type = "gamepad"
+
+# In menus. Beyond moving, confirm and back, the buttons do different
+# things on different screens; the names are their most common use, and the
+# controller button the game's help texts name is in each comment.
+[keyboard_menu]
+up = "Up, W"
+down = "Down, S"
+left = "Left, A"
+right = "Right, D"
+confirm = "Return, Space"      # A
+back = "Escape, Backspace"     # B
+option_1 = "X"                 # X: a screen's extra action
+option_2 = "Y"                 # Y: a screen's extra action
+previous_page = "Q"            # LB: previous category, page or team
+next_page = "E"                # RB: next category, page or team
+jump_first = "Home, Z"         # LT: jump to the first (or zoom in)
+jump_last = "End, C"           # RT: jump to the last (or zoom out, hide others)
+pause = "Tab"                  # START
+move_up = "I"                  # left stick: move, turn the camera
+move_down = "K"
+move_left = "J"
+move_right = "L"
+
+# While racing: the actions as the game's controller options name them.
+# They follow the action, whichever buttons the options give it.
+[keyboard_race]
+steer_left = "A, Left"
+steer_right = "D, Right"
+accel = "W, Up"
+brake = "S, Down"
+hand_brake = "Space"
+nitro = "Left Shift"
+shift_up = "E"
+shift_down = "Q"
+view_change = "V"
+back_view = "B"
+swing_left = "Z"               # turn the camera to look aside
+swing_right = "X"
+horn = "H"
+passing = "F"                  # flash the headlights
+pause = "Escape, P"

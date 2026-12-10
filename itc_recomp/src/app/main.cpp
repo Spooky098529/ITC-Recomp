@@ -30,6 +30,7 @@
 #include "game_data/game_data.h"
 #include "guest_code.h"
 #include "input/gamepads.h"
+#include "input/keyboard.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -259,6 +260,7 @@ int main(int argc, char* argv[]) {
   input::Gamepads_Start([](std::function<void()> function) {
     app::RunOnMainThread(std::move(function));
   });
+  input::Keyboard_Start();
   // The image's data in guest memory (compiled in: src/image/image.h), the
   // kernel variables bound.
   image::CopyInto();

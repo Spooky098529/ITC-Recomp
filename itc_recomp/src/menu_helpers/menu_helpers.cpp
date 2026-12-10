@@ -4,11 +4,20 @@
 #include "menu_helpers/menu_helpers.h"
 
 #include "action_mappers/action_mappers.h"
+#include "base/flags.h"
 #include "base/log.h"
 #include "debug/pause_menu_log.h"
 #include "guest.h"
 #include "schema/menu_helpers.h"
 #include "schema/racer_controllers.h"
+
+#include <map>
+#include <tuple>
+
+ITC_FLAG_BOOL(log_menu_presses, false, "ITC",
+              "Log Menu::Pressed (sub_821864C8) when what it sees changes, by menu and "
+              "action: the menu moved (+8), a side asked for (+36), the answer; with the "
+              "power graph screen's data +96 (src/menu_helpers/menu_helpers.cpp)");
 
 namespace menu_helpers {
 
@@ -200,12 +209,29 @@ uint32_t Pressed(uint32_t menu, uint64_t action, uint32_t sp, bool native_slots,
   ITC_NATIVE_RUNNING("sub_821864C8 Menu::Pressed");
   const Menu m(menu);
   const GuestFrame frame{sp, sp - 96};
-  if (m.moved() != 0 || m.side() != 0) {
-    return 0;
+  uint32_t answer = 0;
+  if (m.moved() == 0 && m.side() == 0) {
+    const uint32_t player = m.player();
+    const uint32_t entry = EntryOf(player);
+    answer = Try(entry, kPressedOffset, action, frame, 0x82186540, native_slots, calls) ? 1 : 0;
   }
-  const uint32_t player = m.player();
-  const uint32_t entry = EntryOf(player);
-  return Try(entry, kPressedOffset, action, frame, 0x82186540, native_slots, calls) ? 1 : 0;
+  if (ITC_FLAG(log_menu_presses)) {
+    // The power graph screen's menu and data (PowerGraphScreen::Page0).
+    constexpr uint32_t kPowerGraphMenu = 0x826D8468, kPowerGraphData = 0x826D846C;
+    static std::map<std::pair<uint32_t, uint32_t>, std::tuple<uint32_t, uint32_t, uint32_t>> seen;
+    const auto now = std::make_tuple(uint32_t(m.moved()), uint32_t(m.side()), answer);
+    auto [it, added] = seen.try_emplace({menu, uint32_t(action)}, now);
+    if (added || it->second != now) {
+      it->second = now;
+      const uint32_t data = guest::LoadU32(kPowerGraphData);
+      ITC_LOG_INFO("menu presses: menu {:08X} action {}: moved {} side {} -> {}{}", menu,
+                   uint32_t(action), std::get<0>(now), std::get<1>(now), answer,
+                   menu == guest::LoadU32(kPowerGraphMenu) && data
+                       ? std::format(" (power graph data +96 = {})", guest::LoadU32(data + 96))
+                       : std::string());
+    }
+  }
+  return answer;
 }
 
 }  // namespace menu_helpers
