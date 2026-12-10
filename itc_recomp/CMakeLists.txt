@@ -810,6 +810,7 @@ set(ITC_SOURCES
     src/user/profile.cpp
     src/input/gamepads.cpp
     src/input/keyboard.cpp
+    src/app/hotkeys.cpp
     src/input/input_processor.cpp
     src/input/input_manager.cpp
     src/input/logical_pad.cpp

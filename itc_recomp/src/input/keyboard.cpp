@@ -7,6 +7,7 @@
 #include "keyboard.h"
 
 #include "base/flags.h"
+#include "app/hotkeys.h"
 #include "base/log.h"
 
 #include <SDL3/SDL.h>
@@ -168,6 +169,10 @@ bool OnEvent(void*, SDL_Event* event) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
       if (event->key.repeat || event->key.scancode >= SDL_SCANCODE_COUNT) {
+        break;
+      }
+      // A hotkey's press (Alt+Return, say) isn't also the game's.
+      if (event->key.down && app::Hotkeys_Match(event->key)) {
         break;
       }
       {

@@ -81,8 +81,9 @@ with another value yet.
 - The bloom and motion blur at high scales, judged while driving (nothing
   wrong seen yet).
 - The Steam Deck (fullscreen on its 1280x800 screen: 1x with bars).
-- The drawing scale following a resized window; toggling fullscreen while
-  running.
+- The drawing scale following a resized window, or fullscreen toggled
+  while running (the `toggle_fullscreen` hotkey, `hotkeys.md`, since
+  2026-12-10: the window switches, the scale stays the start's).
 - The README and release notes for players.
 
 ## Later: a more native approach
