@@ -653,6 +653,14 @@ uint64_t CareerResultsClose1(uint32_t step, uint32_t sp, const Calls& calls);
 // 159, 158 through player 0's mapper, slot 10; sound 0): +20 above 0 Go(2,
 // 2); else +24 above 0.0 Go(3, 3); else Go(4, 6). Returns 0.
 uint64_t CareerResultsPage1(uint32_t sp, bool native_slots, const Calls& calls);
+// sub_82219B60 CareerResults::Page2 (page 2, after the item bonus): on accept
+// or back as Page1 (sound 0): +24 above 0.0 Go(3, 4); else Go(4, 7).
+// Returns 0.
+uint64_t CareerResultsPage2(uint32_t sp, bool native_slots, const Calls& calls);
+// sub_82219C30 CareerResults::Page3 (page 3, the entries): on accept or back
+// as Page1 (sound 0): with entries left (+160, read before the input, above
+// +172) Go(3, 5), the next; else Go(4, 8). Returns 0.
+uint64_t CareerResultsPage3(uint32_t sp, bool native_slots, const Calls& calls);
 // sub_822197A8 CareerResults::SetTexts (r3 the screen), from a 128-byte
 // frame: the texts on the screen's movie (+180, read again before each
 // call) type-7 node 0's and 2's children (strings 1969 on, 2051), type-8

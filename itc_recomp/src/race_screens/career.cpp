@@ -91,15 +91,17 @@ uint64_t CareerResultsClose1(uint32_t step, uint32_t sp, const Calls& calls) {
   return uint32_t(Run(calls, frame, 0x82219484, Movie())) == 0 ? 1 : 0;
 }
 
-uint64_t CareerResultsPage1(uint32_t sp, bool native_slots, const Calls& calls) {
-  ITC_NATIVE_RUNNING("sub_82219A78 CareerResults::Page1");
-  const uint32_t frame = Frame(sp, 112);
+namespace {
+
+// The career results pages' input (Page1, Page2 and Page3 alike): accept
+// (159), then back (158) through player 0's mapper entry, each skipped
+// when the entry's +4 is 1, else the slot's low byte; `lrs` the two
+// calls' return addresses.
+bool AcceptedOrBack(uint32_t frame, const uint32_t (&lrs)[2], bool native_slots,
+                    const Calls& calls) {
   using Controllers = schema::RacerControllersGlobals;
   const schema::PlayerMapperEntry entry(guest::LoadU32(Controllers::player_entries_address()) * 8 +
                 Controllers::mapper_entries_address());
-  const schema::CareerResultsScreen screen = Screen();
-  // Accept, then back: each 0 when the entry's +4 is 1, else the slot's low
-  // byte.
   auto pressed = [&](uint32_t action, uint32_t lr) {
     if (int32_t(entry.unread()) == 1) {
       return false;
@@ -108,7 +110,16 @@ uint64_t CareerResultsPage1(uint32_t sp, bool native_slots, const Calls& calls) 
                           calls) &
             0xFF) != 0;
   };
-  if (!pressed(159, 0x82219AC8) && !pressed(158, 0x82219AF4)) {
+  return pressed(159, lrs[0]) || pressed(158, lrs[1]);
+}
+
+}  // namespace
+
+uint64_t CareerResultsPage1(uint32_t sp, bool native_slots, const Calls& calls) {
+  ITC_NATIVE_RUNNING("sub_82219A78 CareerResults::Page1");
+  const uint32_t frame = Frame(sp, 112);
+  const schema::CareerResultsScreen screen = Screen();
+  if (!AcceptedOrBack(frame, {0x82219AC8, 0x82219AF4}, native_slots, calls)) {
     return 0;
   }
   calls.Call(kMenuSoundPlay, frame, 0x82219B04, 0);
@@ -122,6 +133,38 @@ uint64_t CareerResultsPage1(uint32_t sp, bool native_slots, const Calls& calls) 
     transition = 3;
   }
   calls.Call(kPagesGo, frame, 0x82219B54, Screen().pages_page_address(), page, transition, kNone);
+  return 0;
+}
+
+uint64_t CareerResultsPage2(uint32_t sp, bool native_slots, const Calls& calls) {
+  ITC_NATIVE_RUNNING("sub_82219B60 CareerResults::Page2");
+  const uint32_t frame = Frame(sp, 112);
+  const schema::CareerResultsScreen screen = Screen();
+  if (!AcceptedOrBack(frame, {0x82219BB0, 0x82219BDC}, native_slots, calls)) {
+    return 0;
+  }
+  calls.Call(kMenuSoundPlay, frame, 0x82219BEC, 0);
+  // fcmpu: a NaN goes to page 4, as not above.
+  const bool more = double(screen.entry_value()) >
+                    double(guest::LoadFloat(race_hud_object::kZero));
+  calls.Call(kPagesGo, frame, 0x82219C24, Screen().pages_page_address(), more ? 3 : 4,
+             more ? 4 : 7, kNone);
+  return 0;
+}
+
+uint64_t CareerResultsPage3(uint32_t sp, bool native_slots, const Calls& calls) {
+  ITC_NATIVE_RUNNING("sub_82219C30 CareerResults::Page3");
+  const uint32_t frame = Frame(sp, 112);
+  // The pair count is read before the input, the entry after the sound.
+  const int32_t pairs = int32_t(Screen().pair_count());
+  if (!AcceptedOrBack(frame, {0x82219C84, 0x82219CB0}, native_slots, calls)) {
+    return 0;
+  }
+  calls.Call(kMenuSoundPlay, frame, 0x82219CC0, 0);
+  const schema::CareerResultsScreen screen = Screen();
+  const bool more = pairs > int32_t(screen.entry());
+  calls.Call(kPagesGo, frame, 0x82219CF0, screen.pages_page_address(), more ? 3 : 4,
+             more ? 5 : 8, kNone);
   return 0;
 }
 

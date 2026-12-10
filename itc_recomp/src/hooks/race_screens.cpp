@@ -522,6 +522,18 @@ ITC_REGS_STEP(RaceScreensCareerResultsPage1) {
       race_screens::CareerResultsPage1(ctx.r1.u32, NativeSlots(), guest.calls());
 }
 
+ITC_REGS_STEP(RaceScreensCareerResultsPage2) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 =
+      race_screens::CareerResultsPage2(ctx.r1.u32, NativeSlots(), guest.calls());
+}
+
+ITC_REGS_STEP(RaceScreensCareerResultsPage3) {
+  GuestCalls guest(ctx);
+  ctx.r3.u64 =
+      race_screens::CareerResultsPage3(ctx.r1.u32, NativeSlots(), guest.calls());
+}
+
 ITC_REGS_STEP(RaceScreensCareerResultsSetTexts) {
   ctx.fpscr.disableFlushMode();
   GuestCalls guest(ctx);
@@ -663,6 +675,10 @@ ITC_RACE_SCREENS(82219210, RaceScreensCareerResultsIntro)
 ITC_RACE_SCREENS(822192B0, RaceScreensCareerResultsShow)
 ITC_RACE_SCREENS(822193D8, RaceScreensCareerResultsClose1)
 ITC_RACE_SCREENS(82219A78, RaceScreensCareerResultsPage1)
+// Pages 2 and 3, never seen in play: CareerResults::Update reaches them by
+// address (issue #18: a stop after a career race's results, v0.9.1).
+ITC_RACE_SCREENS(82219B60, RaceScreensCareerResultsPage2)
+ITC_RACE_SCREENS(82219C30, RaceScreensCareerResultsPage3)
 // CareerResults::SetTexts and Open have no adapters (removed, 2026-11-08):
 // their only callers, Open and the race HUD machine's AwardPrize, are native
 // and call their plain C++; their steps are the harness's.

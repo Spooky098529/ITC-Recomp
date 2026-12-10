@@ -201,6 +201,8 @@ void RaceScreensCareerResultsIntro(lifted::Regs& ctx);
 void RaceScreensCareerResultsShow(lifted::Regs& ctx);
 void RaceScreensCareerResultsClose1(lifted::Regs& ctx);
 void RaceScreensCareerResultsPage1(lifted::Regs& ctx);
+void RaceScreensCareerResultsPage2(lifted::Regs& ctx);
+void RaceScreensCareerResultsPage3(lifted::Regs& ctx);
 // CareerResults::SetTexts sub_822197A8 (r3 the screen) and Open
 // sub_8221A1F0 (r3 the screen, r4 the 168-byte block).
 void RaceScreensCareerResultsSetTexts(lifted::Regs& ctx);
