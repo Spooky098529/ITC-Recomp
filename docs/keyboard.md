@@ -74,3 +74,18 @@ it.
 Not checked yet: the user's drive through the menus, the pause menu and a
 race (attract races don't reach `ReadPad`); the steering's and Swing's
 direction.
+
+## Seen once: the garage stuck after LT and RT
+
+In the user's second drive (2026-12-10), pressing Home and End (LT and RT)
+quickly in the garage left the screen ignoring every key, though the game
+ran on at 30 fps and the keys reached it (`--log_keyboard`). LT there
+opens the power graph screen (`PowerGraphScreen::Open`, its pages 0 and 1;
+never seen in play before that drive, lifted code), and LT or back closes
+it again: page 0 waits for actions 158 (back) or 163 (LT) with its data's
++96 at 0. In the stuck run it opened and reached page 1 (its close)
+within a second, drew nothing, and nothing new ran after it. The user
+couldn't make it happen again; the retry (`--log_menu_presses`, added
+for it) showed the screen opening on LT and closing on LT and on back as
+it should. Not known: whether a gamepad can do the same (the game's own
+behavior) or the keyboard's instant trigger presses and releases matter.
