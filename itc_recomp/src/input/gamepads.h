@@ -4,8 +4,8 @@
 //
 // Pads take the lowest free of four slots when they connect and keep it
 // until they're unplugged, as the SDK assigns them (unplugging pad 1 doesn't
-// make pad 2 player 1). Only gamepads: no keyboard (docs/rexglue-removal.md,
-// A0).
+// make pad 2 player 1). Only gamepads: the keyboard is keyboard.h, added
+// to slot 1's state by xinput.cpp.
 
 #pragma once
 

@@ -77,3 +77,64 @@ xbox_gamma = "off"
 # Logging: "off", or "info" to write logs (in the logs folder next to itc)
 # for reporting problems.
 log_level = "off"
+
+# Keyboard: plays as player 1's controller, alongside a gamepad. Each line
+# below is a controller control and the keys that press it: key names as
+# SDL names them ("Return", "Space", "Left Shift", "Up", "F1", "Keypad 8"),
+# several separated by commas, "" for none. Menu keys work in every menu
+# (the pause menu too), race keys while racing; a key held when one changes
+# to the other does nothing until it's let go. keyboard = false turns the
+# keyboard off.
+keyboard = true
+
+[keyboard_menu]
+a = "Return, Space"
+b = "Escape, Backspace"
+x = "X"
+y = "Y"
+start = "Tab"
+back = "Q"
+left_shoulder = "PageUp"
+right_shoulder = "PageDown"
+left_trigger = "Home"
+right_trigger = "End"
+left_stick_press = ""
+right_stick_press = ""
+dpad_up = "Up, W"
+dpad_down = "Down, S"
+dpad_left = "Left, A"
+dpad_right = "Right, D"
+left_stick_up = ""
+left_stick_down = ""
+left_stick_left = ""
+left_stick_right = ""
+right_stick_up = ""
+right_stick_down = ""
+right_stick_left = ""
+right_stick_right = ""
+
+[keyboard_race]
+a = "Space, Return"
+b = "Left Shift"
+x = "Left Ctrl"
+y = "C"
+start = "Escape"
+back = "Tab"
+left_shoulder = "Q"
+right_shoulder = "E"
+left_trigger = "S, Down"
+right_trigger = "W, Up"
+left_stick_press = ""
+right_stick_press = ""
+dpad_up = "1"
+dpad_down = "2"
+dpad_left = "3"
+dpad_right = "4"
+left_stick_up = ""
+left_stick_down = ""
+left_stick_left = "A, Left"
+left_stick_right = "D, Right"
+right_stick_up = "I"
+right_stick_down = "K"
+right_stick_left = "J"
+right_stick_right = "L"
