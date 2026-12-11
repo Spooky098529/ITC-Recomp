@@ -1197,10 +1197,11 @@ SDK's Audio Worker, whose polling took ~80% of a core. The SDK's XMA
 decoder is kept. See `docs/native-audio.md`.
 
 Releases are made by pushing a `v*` tag, `vX.Y`, `vX.Y.Z` or `vX.Y.Z.W`
-(a release without improvements gets a fourth number, like `v0.4.7.1`;
-on `main` the SDK's `cmake/rex_version.cmake` still parses it and fails to
-configure on anything else, like `v0.4.7b`; since E4 our build only takes
-`git describe` for the window title, `cmake/version.cmake`): CI builds the zip and publishes a
+(a release without improvements gets a fourth number, like `v0.4.7.1`,
+or a letter, like `v0.9.2b`, the user's call for a fix to a release: the
+SDK's `rex_version.cmake` that refused letters is gone, and our build only
+takes `git describe` for the window title, `cmake/version.cmake`, checked
+2026-12-11): CI builds the zip and publishes a
 GitHub release with generated notes, which are then replaced with notes
 written for players: title "vX.Y.Z: <summary>", and just a couple of
 bullet points naming the changes (not the long layout of v0.3.5 and
