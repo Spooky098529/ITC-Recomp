@@ -136,7 +136,11 @@ inline void Stvx(uint32_t address, Vec value) {
 // Each value passed through an empty asm so nothing moves across the
 // control word's changes.
 inline Vec Pin(Vec value) {
+#if defined(__aarch64__)
+  asm volatile("" : "+w"(value));
+#else
   asm volatile("" : "+x"(value));
+#endif
   return value;
 }
 inline simde__m128 F(Vec v) { return simde_mm_castsi128_ps(Pin(v)); }

@@ -10,7 +10,11 @@
 #include "input_processor.h"
 #include "base/fmadds.h"
 
+#if defined(__aarch64__)
+#include "base/neon_sse.h"
+#else
 #include <simde/x86/sse4.1.h>  // dpps where SSE4.1 is, else SSE2 (itc-compat)
+#endif
 
 #include <cmath>
 #include <cstring>
@@ -27,7 +31,11 @@ constexpr float kButtonThreshold = 0.5f;  // 0x82001BE4, 3F000000
 void InputProcessor_Update(InputProcessor& p, const float values[40]) {
   std::memcpy(p.raw, values, sizeof(p.raw));
 
+#if defined(__aarch64__)
+  const float32x4_t half = vdupq_n_f32(0.5f);  // vcfsx of 1, scale 1
+#else
   const __m128 half = _mm_set1_ps(0.5f);  // vcfsx of 1, scale 1
+#endif
   for (int stick = 0; stick < 2; stick++) {
     for (int i = 0; i < 4; i++) {
       float raw = p.raw[4 * stick + i];
@@ -56,6 +64,19 @@ void InputProcessor_Update(InputProcessor& p, const float values[40]) {
 
     // The translated code keeps AltiVec element 0 in SSE's top lane, so
     // (x, y, 0, 0) is lanes 3 to 0 (mask 0xEF sums lanes 3, 2 and 1).
+#if defined(__aarch64__)
+    const float32x4_t v = {kZero, kZero, y, x};
+    const float32x4_t dot = base::neon::DotPs<0xEF>(v, v);
+    float32x4_t estimate = vdivq_f32(vdupq_n_f32(1.0f), vsqrtq_f32(dot));
+    const float32x4_t half_dot = vmulq_f32(dot, half);
+    const float32x4_t squared = vmulq_f32(estimate, estimate);
+    const float32x4_t step = vnegq_f32(vsubq_f32(vmulq_f32(half_dot, squared), half));
+    estimate = vaddq_f32(vmulq_f32(estimate, step), estimate);
+    const float32x4_t normalized = vmulq_f32(v, estimate);
+    const uint32x4_t zero = vceqq_f32(dot, vdupq_n_f32(0.0f));
+    const float32x4_t result = vbslq_f32(zero, dot, normalized);
+    vst1q_f32(p.direction[stick], vrev64q_f32(vextq_f32(result, result, 2)));
+#else
     __m128 v = _mm_setr_ps(kZero, kZero, y, x);
     __m128 dot = simde_mm_dp_ps(v, v, 0xEF);
     __m128 estimate = _mm_div_ps(_mm_set1_ps(1.0f), _mm_sqrt_ps(dot));
@@ -68,6 +89,7 @@ void InputProcessor_Update(InputProcessor& p, const float values[40]) {
     __m128 zero = _mm_cmpeq_ps(dot, _mm_setzero_ps());
     __m128 result = _mm_or_ps(_mm_andnot_ps(zero, normalized), _mm_and_ps(zero, dot));
     _mm_storeu_ps(p.direction[stick], _mm_shuffle_ps(result, result, _MM_SHUFFLE(0, 1, 2, 3)));
+#endif
   }
 
   uint32_t was_held = p.held;

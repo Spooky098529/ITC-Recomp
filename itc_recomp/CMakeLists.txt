@@ -32,6 +32,14 @@ if(WIN32 AND ITC_WIN_LTO)
     add_link_options(-flto=thin "LINKER:/lldltocache:${CMAKE_BINARY_DIR}/thinlto-cache")
 endif()
 
+# ARM: no fused multiply-adds the source doesn't ask for. AArch64 always has
+# FMA, and clang fuses a * b + c by default (-ffp-contract=on), rounding once
+# where x86-64-v2 (no FMA) rounds twice: the game's float results would
+# differ from the x86 builds' (docs/arm-port.md).
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+    add_compile_options(-ffp-contract=off)
+endif()
+
 include(cmake/thirdparty.cmake)
 include(cmake/version.cmake)
 include(cmake/ffmpeg.cmake)

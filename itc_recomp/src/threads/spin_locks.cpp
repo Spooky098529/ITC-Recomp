@@ -15,7 +15,11 @@
 #include "base/log.h"
 
 #include <atomic>
+#if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#elif defined(__aarch64__)
+#include <arm_acle.h>
+#endif
 #include <bit>
 #include <iterator>
 #include <thread>
@@ -29,6 +33,8 @@ constexpr uint32_t kSpinsBeforeYield = 128;
 inline void Pause() {
 #if defined(__x86_64__) || defined(_M_X64)
   _mm_pause();
+#elif defined(__aarch64__)
+  __yield();
 #endif
 }
 

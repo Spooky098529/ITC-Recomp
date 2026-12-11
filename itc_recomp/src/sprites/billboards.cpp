@@ -208,7 +208,14 @@ float FloatAt(const uint8_t* p, uint32_t offset) {
 // Four words between the host's order and the guest's (guest::SwapVector:
 // pshufb, or with SSE2 alone 5 instructions where simde's stand-in for
 // pshufb came out as 7).
-simde__m128i Swap32(simde__m128i v) { return guest::SwapVector(v); }
+// On ARM, vrev32 (one instruction).
+simde__m128i Swap32(simde__m128i v) {
+#if defined(__aarch64__)
+  return vreinterpretq_s64_u8(vrev32q_u8(vreinterpretq_u8_s64(v)));  // simde__m128i: int64x2_t
+#else
+  return guest::SwapVector(v);
+#endif
+}
 
 bool Overlap(const uint8_t* a, size_t a_bytes, const uint8_t* b, size_t b_bytes) {
   const uintptr_t x = reinterpret_cast<uintptr_t>(a), y = reinterpret_cast<uintptr_t>(b);

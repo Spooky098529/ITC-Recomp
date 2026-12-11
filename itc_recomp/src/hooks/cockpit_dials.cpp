@@ -54,7 +54,11 @@
 #include "base/flags.h"
 #include "base/log.h"
 
+#if defined(__aarch64__)
+#include "base/neon_sse.h"
+#else
 #include <simde/x86/sse4.1.h>  // dpps where SSE4.1 is, else SSE2 (itc-compat)
+#endif
 
 #include <algorithm>
 #include <array>
@@ -120,6 +124,20 @@ void StoreMatrix(uint32_t address, const Matrix4& m) {
 // sub_8209BD50: a * b, each element a row of a dotted with a column of b
 // (vmsum4fp128, which the translation does with dpps).
 Matrix4 Multiply(const Matrix4& a, const Matrix4& b) {
+#if defined(__aarch64__)
+  float32x4_t columns[4];
+  for (int j = 0; j < 4; j++) {
+    columns[j] = float32x4_t{b[j], b[4 + j], b[8 + j], b[12 + j]};
+  }
+  Matrix4 out;
+  for (int i = 0; i < 4; i++) {
+    const float32x4_t row = vld1q_f32(&a[4 * i]);
+    for (int j = 0; j < 4; j++) {
+      out[4 * i + j] = vgetq_lane_f32(base::neon::DotPs<0xFF>(row, columns[j]), 0);
+    }
+  }
+  return out;
+#else
   __m128 columns[4];
   for (int j = 0; j < 4; j++) {
     columns[j] = _mm_setr_ps(b[j], b[4 + j], b[8 + j], b[12 + j]);
@@ -132,6 +150,7 @@ Matrix4 Multiply(const Matrix4& a, const Matrix4& b) {
     }
   }
   return out;
+#endif
 }
 
 // sub_820A2D30 turning the identity: a turn by `angle` about z.

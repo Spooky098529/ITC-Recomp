@@ -69,7 +69,11 @@
 #include <unordered_set>
 #include <vector>
 
+#if defined(__aarch64__)
+#include "base/neon_sse.h"  // SameMatrix
+#else
 #include <x86intrin.h>  // SameMatrix
+#endif
 
 ITC_FLAG_BOOL(interpolate_draw_state, true, "ITC",
               "Smooth motion between 30 Hz ticks in races by blending cameras and "
@@ -232,7 +236,7 @@ uint8_t* GuestOrderMatrix(uint32_t address) {
   return static_cast<uint8_t*>(info.object) + info.offset;
 }
 
-// Four words at a time (pshufb), rather than LoadFloat's volatile loads one
+// Four words at a time (pshufb, or vrev32 on ARM), rather than LoadFloat's volatile loads one
 // by one. Plain memory (the heap, the image, the physical memory) through
 // guest::PlainRange, its heap check inline, rather than guest::Pointer's
 // out-of-line block lookup; a handle's (stack, blob, SceneModel's matrix)
@@ -244,8 +248,12 @@ Matrix4 LoadMatrix(uint32_t address) {
                                                : guest::PlainRange(address, 64);
   if (p) [[likely]] {
     for (int i = 0; i < 4; i++) {
+#if defined(__aarch64__)
+      vst1q_u8(reinterpret_cast<uint8_t*>(&m[4 * i]), vrev32q_u8(vld1q_u8(p + 16 * i)));
+#else
       __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16 * i));
       _mm_storeu_si128(reinterpret_cast<__m128i*>(&m[4 * i]), guest::SwapVector(v));
+#endif
     }
     return m;
   }
@@ -262,8 +270,12 @@ void StoreMatrix(uint32_t address, const Matrix4& m) {
                                          : guest::PlainRange(address, 64);
   if (p) [[likely]] {
     for (int i = 0; i < 4; i++) {
+#if defined(__aarch64__)
+      vst1q_u8(p + 16 * i, vrev32q_u8(vld1q_u8(reinterpret_cast<const uint8_t*>(&m[4 * i]))));
+#else
       __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&m[4 * i]));
       _mm_storeu_si128(reinterpret_cast<__m128i*>(p + 16 * i), guest::SwapVector(v));
+#endif
     }
     return;
   }
@@ -287,24 +299,41 @@ uint64_t HashMatrix(const Matrix4& m) {
 
 // a == b, four floats at a time (the same per float: NaN unequal, -0 == 0).
 bool SameMatrix(const Matrix4& a, const Matrix4& b) {
+#if defined(__aarch64__)
+  const uint32x4_t eq =
+      vandq_u32(vandq_u32(vceqq_f32(vld1q_f32(&a[0]), vld1q_f32(&b[0])),
+                          vceqq_f32(vld1q_f32(&a[4]), vld1q_f32(&b[4]))),
+                vandq_u32(vceqq_f32(vld1q_f32(&a[8]), vld1q_f32(&b[8])),
+                          vceqq_f32(vld1q_f32(&a[12]), vld1q_f32(&b[12]))));
+  return vminvq_u32(eq) == 0xFFFFFFFFu;
+#else
   __m128 eq = _mm_and_ps(
       _mm_and_ps(_mm_cmpeq_ps(_mm_loadu_ps(&a[0]), _mm_loadu_ps(&b[0])),
                  _mm_cmpeq_ps(_mm_loadu_ps(&a[4]), _mm_loadu_ps(&b[4]))),
       _mm_and_ps(_mm_cmpeq_ps(_mm_loadu_ps(&a[8]), _mm_loadu_ps(&b[8])),
                  _mm_cmpeq_ps(_mm_loadu_ps(&a[12]), _mm_loadu_ps(&b[12]))));
   return _mm_movemask_ps(eq) == 0xF;
+#endif
 }
 
 // memcmp(a, b, 64) == 0, inline: the same bits (unlike SameMatrix, -0 != 0 and
 // equal NaNs match). CameraIds' cache compared ~6,000 matrices a frame through
 // libc's memcmp.
 inline bool SameBits(const Matrix4& a, const Matrix4& b) {
+#if defined(__aarch64__)
+  auto row = [&](int i) {
+    return vceqq_u32(vld1q_u32(reinterpret_cast<const uint32_t*>(&a[i])),
+                     vld1q_u32(reinterpret_cast<const uint32_t*>(&b[i])));
+  };
+  return vminvq_u32(vandq_u32(vandq_u32(row(0), row(4)), vandq_u32(row(8), row(12)))) == 0xFFFFFFFFu;
+#else
   auto row = [&](int i) {
     return _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(&a[i])),
                            _mm_loadu_si128(reinterpret_cast<const __m128i*>(&b[i])));
   };
   __m128i eq = _mm_and_si128(_mm_and_si128(row(0), row(4)), _mm_and_si128(row(8), row(12)));
   return _mm_movemask_epi8(eq) == 0xFFFF;
+#endif
 }
 
 bool IsFinite(const Matrix4& m) {
@@ -3383,7 +3412,12 @@ class PixelConstantBlender {
     for (uint32_t i = 0; i < size; i += 4) {
       int bits;
       if (i + 4 <= size) {
+#if defined(__aarch64__)
+        // cmpneqps (true for NaN), then movmskps.
+        bits = base::neon::MoveMaskPs(vmvnq_u32(vceqq_f32(vld1q_f32(previous + i), vld1q_f32(recorded + i))));
+#else
         bits = _mm_movemask_ps(_mm_cmpneq_ps(_mm_loadu_ps(previous + i), _mm_loadu_ps(recorded + i)));
+#endif
       } else {
         bits = 0;
         for (uint32_t k = i; k < size; k++) {

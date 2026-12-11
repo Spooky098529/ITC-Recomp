@@ -1,6 +1,7 @@
 // The action mappers as plain C++: see action_mappers.h.
 
 #include "action_mappers/action_mappers.h"
+#include "base/convert.h"
 #include "base/fmadds.h"
 
 #include "base/log.h"
@@ -14,7 +15,6 @@
 #include "schema/input.h"
 #include "std_list/ptr_list.h"
 
-#include <immintrin.h>
 
 #include <algorithm>
 #include <atomic>
@@ -76,7 +76,7 @@ inline double Fabs(double a) {
 inline uint16_t FctidzLow16(double a) {
   const int64_t value = std::isnan(a)                ? INT64_MIN
                         : a > double(INT64_MAX)      ? INT64_MAX
-                                                     : _mm_cvttsd_si64(_mm_set_sd(a));
+                                                     : base::TruncToI64(a);
   return uint16_t(value);
 }
 inline uint32_t Bit(uint32_t word, uint32_t i) {

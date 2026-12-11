@@ -18,13 +18,25 @@
 #include <atomic>
 #include <cstdint>
 
-#if defined(_WIN32)
+#if defined(__aarch64__)
+#include <arm_acle.h>
+#elif defined(_WIN32)
 #include <intrin.h>
 #else
 #include <x86intrin.h>
 #endif
 
 namespace debug::phases {
+
+// The time stamp counter (rdtsc). On ARM, the virtual counter (cntvct_el0):
+// a fixed rate, not the CPU's cycles, which still compares phases.
+inline uint64_t ReadTsc() {
+#if defined(__aarch64__)
+  return __arm_rsr64("cntvct_el0");
+#else
+  return __rdtsc();
+#endif
+}
 
 enum Phase : uint8_t {
   // The render thread (FrameDriver::ThreadLoop).
@@ -71,7 +83,7 @@ inline std::atomic<bool> g_on{false};
 extern thread_local ThreadPhases* t_phases;
 
 inline void Enter(ThreadPhases& s, Phase phase) {
-  const uint64_t now = __rdtsc();
+  const uint64_t now = ReadTsc();
   s.cycles[s.current] += now - s.last;
   s.intervals[s.current]++;
   s.last = now;
@@ -84,7 +96,7 @@ inline void Enter(ThreadPhases& s, Phase phase) {
 }
 
 inline void Leave(ThreadPhases& s) {
-  const uint64_t now = __rdtsc();
+  const uint64_t now = ReadTsc();
   s.cycles[s.current] += now - s.last;
   s.intervals[s.current]++;
   s.last = now;

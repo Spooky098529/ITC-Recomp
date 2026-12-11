@@ -22,7 +22,9 @@
 #include "hooks/single_commands.h"
 #include "lifted/sdk.h"
 
+#if defined(__SSE2__)
 #include <emmintrin.h>
+#endif
 
 ITC_FLAG_BOOL(native_render_queue, true, "ITC",
               "Run the render queue's methods (docs/functions/device-shaders.md: "
@@ -56,8 +58,13 @@ rq::GuestCall hooks::RenderQueueCall(lifted::Regs& ctx) {
     args.r1 = sp;
     args.r13 = ctx.r13.u64;
     auto pair = [](uint64_t* to, uint64_t low, uint64_t high) {
+#if defined(__SSE2__)
       _mm_storeu_si128(reinterpret_cast<__m128i*>(to),
                        _mm_set_epi64x(int64_t(high), int64_t(low)));
+#else
+      to[0] = low;
+      to[1] = high;
+#endif
     };
     pair(&args.r[0], a3, a4);
     pair(&args.r[2], a5, ctx.r6.u64);
@@ -66,6 +73,7 @@ rq::GuestCall hooks::RenderQueueCall(lifted::Regs& ctx) {
     // f1 (and f2 with it) read 8 bytes at a time: the last call's Apply has
     // just stored f1 alone. f3..f12 in 16-byte pairs, f13 alone.
     const lifted::Temp* f = &ctx.f1;
+#if defined(__SSE2__)
     __m128d f1;  // an 8-byte load the compiler can't widen into f1 and f2's
     __asm__("movsd %1, %0" : "=x"(f1) : "m"(ctx.f1.f64));
     _mm_storeu_pd(&args.f[0], _mm_loadh_pd(f1, &ctx.f2.f64));
@@ -73,6 +81,13 @@ rq::GuestCall hooks::RenderQueueCall(lifted::Regs& ctx) {
       _mm_storeu_pd(&args.f[i], _mm_loadu_pd(&f[i].f64));
     }
     args.f[12] = f[12].f64;
+#else
+    args.f[0] = ctx.f1.f64;
+    args.f[1] = ctx.f2.f64;
+    for (int i = 2; i < 13; i++) {
+      args.f[i] = f[i].f64;
+    }
+#endif
     args.lr = return_address;
     args.r31 = ctx.caller_r31;
     ctx.r1.u64 = sp;

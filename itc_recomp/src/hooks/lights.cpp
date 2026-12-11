@@ -18,7 +18,11 @@
 #include "base/flags.h"
 #include "base/log.h"
 
+#if defined(__aarch64__)
+#include "base/neon_sse.h"
+#else
 #include <simde/x86/sse4.1.h>  // blendvps where SSE4.1 is, else SSE2 (itc-compat)
+#endif
 
 #include <cstring>
 #include <iterator>
@@ -29,6 +33,44 @@ ITC_FLAG_BOOL(native_nearest_lights, true, "ITC",
               "tested at once, instead of through the translated code (same results)");
 
 namespace {
+
+// The scan's four-lane float operations, per CPU (docs/arm-port.md): the
+// same IEEE operations in the same order on both, so the same results.
+#if defined(__aarch64__)
+using V4 = float32x4_t;
+inline V4 Set1(float f) { return vdupq_n_f32(f); }
+inline V4 Zero() { return vdupq_n_f32(0.0f); }
+inline V4 Add(V4 a, V4 b) { return vaddq_f32(a, b); }
+inline V4 Sub(V4 a, V4 b) { return vsubq_f32(a, b); }
+inline V4 Mul(V4 a, V4 b) { return vmulq_f32(a, b); }
+inline V4 Div(V4 a, V4 b) { return vdivq_f32(a, b); }
+inline V4 Sqrt(V4 a) { return vsqrtq_f32(a); }
+inline V4 FlipSign(V4 a) {
+  return vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(a), vdupq_n_u32(0x80000000u)));
+}
+// cmpngtps and cmpnltps (true for NaN), then movmskps.
+inline int NotGreaterMask(V4 a, V4 b) { return base::neon::MoveMaskPs(vmvnq_u32(vcgtq_f32(a, b))); }
+inline int NotLessMask(V4 a, V4 b) { return base::neon::MoveMaskPs(vmvnq_u32(vcltq_f32(a, b))); }
+// blendvps with cmpeqps's mask: b where a lane of x equals y's, else a.
+inline V4 BlendWhereEqual(V4 a, V4 b, V4 x, V4 y) { return vbslq_f32(vceqq_f32(x, y), b, a); }
+inline void Store(float* out, V4 v) { vst1q_f32(out, v); }
+#else
+using V4 = __m128;
+inline V4 Set1(float f) { return _mm_set1_ps(f); }
+inline V4 Zero() { return _mm_setzero_ps(); }
+inline V4 Add(V4 a, V4 b) { return _mm_add_ps(a, b); }
+inline V4 Sub(V4 a, V4 b) { return _mm_sub_ps(a, b); }
+inline V4 Mul(V4 a, V4 b) { return _mm_mul_ps(a, b); }
+inline V4 Div(V4 a, V4 b) { return _mm_div_ps(a, b); }
+inline V4 Sqrt(V4 a) { return _mm_sqrt_ps(a); }
+inline V4 FlipSign(V4 a) { return _mm_xor_ps(a, _mm_castsi128_ps(_mm_set1_epi32(int(0x80000000)))); }
+inline int NotGreaterMask(V4 a, V4 b) { return _mm_movemask_ps(_mm_cmpngt_ps(a, b)); }
+inline int NotLessMask(V4 a, V4 b) { return _mm_movemask_ps(_mm_cmpnlt_ps(a, b)); }
+inline V4 BlendWhereEqual(V4 a, V4 b, V4 x, V4 y) {
+  return simde_mm_blendv_ps(a, b, _mm_cmpeq_ps(x, y));
+}
+inline void Store(float* out, V4 v) { _mm_store_ps(out, v); }
+#endif
 
 constexpr uint32_t kSetListOffset = 216;  // the owner's list of light sets
 constexpr uint32_t kSetEntryStride = 272;
@@ -49,10 +91,10 @@ struct Kept {
 
 struct Query {
   float px, py, pz;
-  __m128 dx, dy, dz;    // the direction, each component in every lane
+  V4 dx, dy, dz;        // the direction, each component in every lane
   float merge_squared;  // f1 * f1: a light this near one kept is merged with it
-  __m128 farthest;      // f2, squared
-  __m128 least_dot;     // f3
+  V4 farthest;          // f2, squared
+  V4 least_dot;         // f3
   int32_t most;         // r6
 };
 
@@ -82,8 +124,12 @@ uint32_t LoadLittleEndianU32(uint32_t address) {
 // bits: the scan transposes them first and swaps only x, y and z after, one
 // swap fewer per four lights than swapping each light's row (w is never
 // read). Moves only: the same bits either way.
-__m128 LoadRaw(const uint8_t* bytes) {
+V4 LoadRaw(const uint8_t* bytes) {
+#if defined(__aarch64__)
+  return vreinterpretq_f32_u8(vld1q_u8(bytes));
+#else
   return _mm_castsi128_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes)));
+#endif
 }
 
 // Each lane's bytes reversed, as guest::SwapVector. With SSE2 alone
@@ -91,8 +137,10 @@ __m128 LoadRaw(const uint8_t* bytes) {
 // can't see into: it took the shifts and the OR for a byte shuffle and
 // lowered them to unpacking to 16 bits and packing back (as matrix_math.cpp
 // found), about twice the instructions.
-__m128 SwapLanes(__m128 v) {
-#if defined(__SSSE3__)
+V4 SwapLanes(V4 v) {
+#if defined(__aarch64__)
+  return vreinterpretq_f32_u8(vrev32q_u8(vreinterpretq_u8_f32(v)));
+#elif defined(__SSSE3__)
   return _mm_castsi128_ps(guest::SwapVector(_mm_castps_si128(v)));
 #else
   __m128i i = _mm_castps_si128(v);
@@ -150,52 +198,59 @@ void ScanGroupIn(const Query& query, Search& search, uint32_t lights, const uint
       return guest::Pointer(lights + kLightStride * index);
     }
   };
-  const __m128 px = _mm_set1_ps(query.px), py = _mm_set1_ps(query.py),
-               pz = _mm_set1_ps(query.pz);
-  const __m128 zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f), half = _mm_set1_ps(0.5f);
-  const __m128 sign = _mm_castsi128_ps(_mm_set1_epi32(int(0x80000000)));
+  const V4 px = Set1(query.px), py = Set1(query.py), pz = Set1(query.pz);
+  const V4 zero = Zero(), one = Set1(1.0f), half = Set1(0.5f);
   // Four lights; in_group of them are the group's (a constant 4 in the
   // loop over whole fours below, so it carries no per-lane choice).
   auto four = [&](uint32_t first, uint32_t in_group) __attribute__((always_inline)) {
     // Lanes past the group's end repeat the first of these four lights, and
     // are ignored.
-    __m128 l0 = LoadRaw(light_bytes(first));
-    __m128 l1 = LoadRaw(light_bytes(first + (in_group > 1 ? 1 : 0)));
-    __m128 l2 = LoadRaw(light_bytes(first + (in_group > 2 ? 2 : 0)));
-    __m128 l3 = LoadRaw(light_bytes(first + (in_group > 3 ? 3 : 0)));
-    _MM_TRANSPOSE4_PS(l0, l1, l2, l3);  // now x, y, z, w of each light
+    V4 l0 = LoadRaw(light_bytes(first));
+    V4 l1 = LoadRaw(light_bytes(first + (in_group > 1 ? 1 : 0)));
+    V4 l2 = LoadRaw(light_bytes(first + (in_group > 2 ? 2 : 0)));
+    V4 l3 = LoadRaw(light_bytes(first + (in_group > 3 ? 3 : 0)));
+    // Transposed: now x, y, z, w of each light.
+#if defined(__aarch64__)
+    {
+      const float64x2_t t0 = vreinterpretq_f64_f32(vtrn1q_f32(l0, l1));
+      const float64x2_t t1 = vreinterpretq_f64_f32(vtrn2q_f32(l0, l1));
+      const float64x2_t t2 = vreinterpretq_f64_f32(vtrn1q_f32(l2, l3));
+      const float64x2_t t3 = vreinterpretq_f64_f32(vtrn2q_f32(l2, l3));
+      l0 = vreinterpretq_f32_f64(vzip1q_f64(t0, t2));
+      l1 = vreinterpretq_f32_f64(vzip1q_f64(t1, t3));
+      l2 = vreinterpretq_f32_f64(vzip2q_f64(t0, t2));
+    }
+#else
+    _MM_TRANSPOSE4_PS(l0, l1, l2, l3);
+#endif
     l0 = SwapLanes(l0);
     l1 = SwapLanes(l1);
     l2 = SwapLanes(l2);
-    __m128 dx = _mm_sub_ps(l0, px), dy = _mm_sub_ps(l1, py), dz = _mm_sub_ps(l2, pz);
-    __m128 distance =
-        _mm_add_ps(_mm_mul_ps(dz, dz), _mm_add_ps(_mm_mul_ps(dy, dy), _mm_mul_ps(dx, dx)));
+    V4 dx = Sub(l0, px), dy = Sub(l1, py), dz = Sub(l2, pz);
+    V4 distance = Add(Mul(dz, dz), Add(Mul(dy, dy), Mul(dx, dx)));
     int valid = (1 << in_group) - 1;
-    int near = _mm_movemask_ps(_mm_cmpngt_ps(distance, query.farthest)) & valid;
+    int near = NotGreaterMask(distance, query.farthest) & valid;
     if (near == 0) {
       return;
     }
     // The direction to each light (0 for one at the point), as the original:
     // 1/sqrt, then r + r * -((d / 2) * r² - 1/2).
-    __m128 r = _mm_div_ps(one, _mm_sqrt_ps(distance));
-    __m128 step = _mm_xor_ps(
-        _mm_sub_ps(_mm_mul_ps(_mm_mul_ps(distance, half), _mm_mul_ps(r, r)), half), sign);
-    r = _mm_add_ps(_mm_mul_ps(r, step), r);
-    __m128 at_point = _mm_cmpeq_ps(distance, zero);
-    __m128 nx = simde_mm_blendv_ps(_mm_mul_ps(dx, r), distance, at_point);
-    __m128 ny = simde_mm_blendv_ps(_mm_mul_ps(dy, r), distance, at_point);
-    __m128 nz = simde_mm_blendv_ps(_mm_mul_ps(dz, r), distance, at_point);
-    __m128 dot = _mm_add_ps(_mm_add_ps(zero, _mm_mul_ps(nz, query.dz)),
-                            _mm_add_ps(_mm_mul_ps(ny, query.dy), _mm_mul_ps(nx, query.dx)));
-    int passed = near & _mm_movemask_ps(_mm_cmpnlt_ps(dot, query.least_dot));
+    V4 r = Div(one, Sqrt(distance));
+    V4 step = FlipSign(Sub(Mul(Mul(distance, half), Mul(r, r)), half));
+    r = Add(Mul(r, step), r);
+    V4 nx = BlendWhereEqual(Mul(dx, r), distance, distance, zero);
+    V4 ny = BlendWhereEqual(Mul(dy, r), distance, distance, zero);
+    V4 nz = BlendWhereEqual(Mul(dz, r), distance, distance, zero);
+    V4 dot = Add(Add(zero, Mul(nz, query.dz)), Add(Mul(ny, query.dy), Mul(nx, query.dx)));
+    int passed = near & NotLessMask(dot, query.least_dot);
     if (passed == 0) {
       return;
     }
     alignas(16) float xs[4], ys[4], zs[4], distances[4];
-    _mm_store_ps(xs, l0);
-    _mm_store_ps(ys, l1);
-    _mm_store_ps(zs, l2);
-    _mm_store_ps(distances, distance);
+    Store(xs, l0);
+    Store(ys, l1);
+    Store(zs, l2);
+    Store(distances, distance);
     for (; passed; passed &= passed - 1) {
       int lane = __builtin_ctz(passed);
       const uint8_t* light = light_bytes(first + lane);
@@ -311,12 +366,12 @@ std::optional<uint32_t> FindNearest(uint32_t owner, uint32_t output,
   query.py = guest::LoadFloat(point + 4);
   query.pz = guest::LoadFloat(point + 8);
   direction &= ~0xFu;
-  query.dx = _mm_set1_ps(guest::LoadFloat(direction));
-  query.dy = _mm_set1_ps(guest::LoadFloat(direction + 4));
-  query.dz = _mm_set1_ps(guest::LoadFloat(direction + 8));
+  query.dx = Set1(guest::LoadFloat(direction));
+  query.dy = Set1(guest::LoadFloat(direction + 4));
+  query.dz = Set1(guest::LoadFloat(direction + 8));
   query.merge_squared = float(f1 * f1);
-  query.farthest = _mm_set1_ps(float(f2));
-  query.least_dot = _mm_set1_ps(float(f3));
+  query.farthest = Set1(float(f2));
+  query.least_dot = Set1(float(f3));
   query.most = most;
   Search search;
   FindNearest(owner, query, search);

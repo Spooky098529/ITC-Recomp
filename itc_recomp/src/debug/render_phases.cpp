@@ -51,11 +51,11 @@ PerThread g_render, g_main;
 
 // The time stamp counter's cost a read, in its own cycles.
 double RdtscCost() {
-  const uint64_t start = __rdtsc();
+  const uint64_t start = ReadTsc();
   for (int i = 0; i < 1000; i++) {
-    (void)__rdtsc();
+    (void)ReadTsc();
   }
-  return double(__rdtsc() - start) / 1001.0;
+  return double(ReadTsc() - start) / 1001.0;
 }
 
 }  // namespace
@@ -69,7 +69,7 @@ void RegisterThread(Thread thread) {
   p.first = thread == Thread::kRender ? kRenderOther : kMainOther;
   p.last = thread == Thread::kRender ? kRenderInBetween : kMainTickPlans;
   p.phases.current = p.first;
-  p.phases.last = __rdtsc();
+  p.phases.last = ReadTsc();
   p.interval_tsc = p.phases.last;
   p.interval_start = std::chrono::steady_clock::now();
   t_phases = &p.phases;
@@ -92,7 +92,7 @@ void FrameDone() {
     return;
   }
   PerThread& p = s == &g_render.phases ? g_render : g_main;
-  const uint64_t now = __rdtsc();
+  const uint64_t now = ReadTsc();
   s->cycles[s->current] += now - s->last;
   s->intervals[s->current]++;
   s->last = now;

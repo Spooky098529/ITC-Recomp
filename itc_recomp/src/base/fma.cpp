@@ -4,10 +4,13 @@
 #include "base/float_mode.h"
 
 #include <cstdint>
+#if defined(__aarch64__)
+// AArch64 always has fused multiply-add (fmadd).
+#elif defined(_MSC_VER)
 #include <immintrin.h>
-#if defined(_MSC_VER)
 #include <intrin.h>
 #else
+#include <immintrin.h>
 #include <cpuid.h>
 #endif
 
@@ -18,6 +21,9 @@ namespace {
 // the OS saves the AVX state it runs in (OSXSAVE, AVX, XCR0's SSE and AVX
 // bits).
 bool HasFma() {
+#if defined(__aarch64__)
+  return true;
+#else
   uint32_t ecx;
 #if defined(_MSC_VER)
   int info[4];
@@ -36,20 +42,25 @@ bool HasFma() {
   uint32_t lo, hi;
   __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
   return (lo & 6) == 6;
+#endif
 }
 
 const bool g_has_fma = HasFma();
 
+#if defined(__aarch64__)
+double Hardware(double a, double b, double c) { return __builtin_fma(a, b, c); }
+#else
 __attribute__((target("fma"))) double Hardware(double a, double b, double c) {
   return _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)));
 }
+#endif
 
 }  // namespace
 
 double Fma(double a, double b, double c) {
 #pragma clang fp contract(off)
-  // Rounding to nearest (MXCSR bits 13-14 clear, as FloatMode keeps it
-  // known without reading MXCSR), and each operand zero or
+  // Rounding to nearest (the float mode's rounding bits clear, as FloatMode keeps it
+  // known without reading it), and each operand zero or
   // in the emulation's range: no denormal anywhere, so flushing changes
   // nothing and both ways give std::fma's double.
   if (FloatMode::RoundsToNearest()) [[likely]] {

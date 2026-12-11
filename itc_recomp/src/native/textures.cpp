@@ -28,7 +28,11 @@
 #include "base/hash.h"
 #include "base/log.h"
 
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#else
 #include <emmintrin.h>
+#endif
 #if defined(__SSSE3__)
 #include <tmmintrin.h>
 #endif
@@ -375,6 +379,27 @@ void SwapEndian(uint8_t* data, size_t size, xenos::Endian endian) {
     }
     _mm_storeu_si128(reinterpret_cast<__m128i*>(data + i), v);
   }
+#elif defined(__aarch64__)
+  // 16 bytes a reversal; the scalar loops below finish the tail.
+  switch (endian) {
+    case xenos::Endian::k8in16:
+      for (; i + 16 <= size; i += 16) {
+        vst1q_u8(data + i, vrev16q_u8(vld1q_u8(data + i)));
+      }
+      break;
+    case xenos::Endian::k8in32:
+      for (; i + 16 <= size; i += 16) {
+        vst1q_u8(data + i, vrev32q_u8(vld1q_u8(data + i)));
+      }
+      break;
+    case xenos::Endian::k16in32:
+      for (; i + 16 <= size; i += 16) {
+        vst1q_u8(data + i, vreinterpretq_u8_u16(vrev32q_u16(vreinterpretq_u16_u8(vld1q_u8(data + i)))));
+      }
+      break;
+    default:
+      return;
+  }
 #endif
   switch (endian) {
     case xenos::Endian::k8in16:
@@ -450,6 +475,16 @@ TextureKey KeyOf(const uint32_t fetch[6]) {
 class BindingTable {
  public:
   struct Key {
+#if defined(__aarch64__)
+    uint32x4_t low, high;  // words 0-3; words 4-5, the extra word and 0
+
+    Key(const uint32_t words[6], uint32_t extra)
+        : low(vld1q_u32(words)), high(uint32x4_t{words[4], words[5], extra, 0}) {}
+    Key() : low(vdupq_n_u32(0)), high(vdupq_n_u32(0)) {}
+    bool operator==(const Key& other) const {
+      return vmaxvq_u32(vorrq_u32(veorq_u32(low, other.low), veorq_u32(high, other.high))) == 0;
+    }
+#else
     __m128i low, high;  // words 0-3; words 4-5, the extra word and 0
 
     Key(const uint32_t words[6], uint32_t extra)
@@ -462,6 +497,7 @@ class BindingTable {
       __m128i differ = _mm_or_si128(_mm_xor_si128(low, other.low), _mm_xor_si128(high, other.high));
       return _mm_movemask_epi8(_mm_cmpeq_epi8(differ, _mm_setzero_si128())) == 0xFFFF;
     }
+#endif
   };
   struct Entry {
     Key key;
@@ -492,10 +528,17 @@ class BindingTable {
 
  private:
   static size_t HashOf(const Key& key) {
+#if defined(__aarch64__)
+    uint64_t words[4] = {vgetq_lane_u64(vreinterpretq_u64_u32(key.low), 0),
+                         vgetq_lane_u64(vreinterpretq_u64_u32(key.low), 1),
+                         vgetq_lane_u64(vreinterpretq_u64_u32(key.high), 0),
+                         vgetq_lane_u64(vreinterpretq_u64_u32(key.high), 1)};
+#else
     uint64_t words[4] = {uint64_t(_mm_cvtsi128_si64(key.low)),
                          uint64_t(_mm_cvtsi128_si64(_mm_unpackhi_epi64(key.low, key.low))),
                          uint64_t(_mm_cvtsi128_si64(key.high)),
                          uint64_t(_mm_cvtsi128_si64(_mm_unpackhi_epi64(key.high, key.high)))};
+#endif
     uint64_t h = 0;
     for (uint64_t word : words) {
       h = (h ^ word) * 0x9E3779B97F4A7C15ull;

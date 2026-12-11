@@ -45,7 +45,9 @@
 #include "base/log.h"
 
 #if defined(_WIN32) && defined(__SSE2__)
+#if defined(__SSE2__)
 #include <emmintrin.h>
+#endif
 #endif
 
 ITC_FLAG_DECLARE(std::string, log_level);

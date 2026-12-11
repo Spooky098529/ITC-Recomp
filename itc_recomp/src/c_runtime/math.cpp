@@ -3,11 +3,11 @@
 // the comments name the PowerPC steps where they matter.
 
 #include "c_runtime/math.h"
+#include "base/convert.h"
 #include "base/fmadds.h"
 
 #include "base/log.h"
 
-#include <emmintrin.h>
 
 #include <bit>
 #include <cmath>
@@ -36,7 +36,7 @@ double Neg(double x) {  // fneg: the sign bit flipped
 // fsqrt, as the translated code's sqrt() gives it: the SSE2 instruction
 // (a negative argument gives the default NaN, 0xFFF8000000000000).
 double Sqrt(double x) {
-  return _mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd(x)));
+  return base::SqrtSd(x);
 }
 
 double Select(double a, double b, double c) {  // fsel: a NaN picks c
@@ -54,7 +54,7 @@ int64_t Fctid(double x) {
   if (x > double(INT64_MAX)) {
     return INT64_MAX;
   }
-  return _mm_cvtsd_si64(_mm_set_sd(x));
+  return base::RoundToI64(x);
 }
 
 int64_t Fctidz(double x) {
@@ -64,7 +64,7 @@ int64_t Fctidz(double x) {
   if (x > double(INT64_MAX)) {
     return INT64_MAX;
   }
-  return _mm_cvttsd_si64(_mm_set_sd(x));
+  return base::TruncToI64(x);
 }
 
 // The default NaN out-of-range sin and cos return (0x8266BC38).
@@ -276,7 +276,7 @@ int32_t Fctiwz(double x) {
   if (x >= double(INT32_MAX)) {
     return INT32_MAX;
   }
-  return _mm_cvttsd_si32(_mm_set_sd(x));
+  return base::TruncToI32(x);
 }
 
 uint32_t High16(double x) {

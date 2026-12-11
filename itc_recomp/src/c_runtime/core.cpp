@@ -2,6 +2,7 @@
 // step as the recompiled functions, the kernel imports guest calls.
 
 #include "c_runtime/core.h"
+#include "base/convert.h"
 #include "base/fmadds.h"
 
 #include "base/log.h"
@@ -18,7 +19,6 @@
 #include <bit>
 #include <climits>
 #include <cmath>
-#include <emmintrin.h>
 #include <cstring>
 #include <vector>
 
@@ -877,13 +877,13 @@ double Exp(uint32_t sp, double x) {
   // fctid (the current rounding) and fcfid.
   const int64_t rounded = std::isnan(f0) ? int64_t(0x8000000000000000ULL)
                           : f0 > double(LLONG_MAX) ? LLONG_MAX
-                                                   : _mm_cvtsd_si64(_mm_load_sd(&f0));
+                                                   : base::RoundToI64(f0);
   f0 = double(rounded);
   f13 = -base::Fma(f0, f13, -x);
   // fctiwz, stored as a word.
   const int32_t exponent = std::isnan(f0) ? int32_t(0x80000000U)
                            : f0 >= double(INT_MAX) ? INT_MAX
-                                                   : _mm_cvttsd_si32(_mm_load_sd(&f0));
+                                                   : base::TruncToI32(f0);
   Store(sp - 32, uint32_t(exponent));
   double f10 = LoadDouble(c + 56);
   f0 = f13 * f13;

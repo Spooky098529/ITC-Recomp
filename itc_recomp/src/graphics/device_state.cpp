@@ -5,6 +5,7 @@
 // temporaries (the float conversions' words below r1) aren't written.
 
 #include "graphics/device_state.h"
+#include "base/convert.h"
 
 #include "guest.h"
 
@@ -15,7 +16,6 @@
 #include "schema/device_state.h"
 #include "schema/graphics_resources.h"
 
-#include <emmintrin.h>
 
 #include <bit>
 #include <climits>
@@ -63,7 +63,7 @@ int32_t ToInt32(double d) {
   if (d >= double(INT_MAX)) {
     return INT_MAX;
   }
-  return _mm_cvttsd_si32(_mm_set_sd(d));
+  return base::TruncToI32(d);
 }
 int64_t ToInt64(double d) {
   if (std::isnan(d)) {
@@ -72,7 +72,7 @@ int64_t ToInt64(double d) {
   if (d > double(LLONG_MAX)) {
     return LLONG_MAX;
   }
-  return _mm_cvttsd_si64(_mm_set_sd(d));
+  return base::TruncToI64(d);
 }
 
 float Bits(uint32_t value) { return std::bit_cast<float>(value); }

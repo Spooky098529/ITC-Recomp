@@ -21,6 +21,8 @@
 #if defined(__x86_64__) || defined(_M_X64)
 #include <algorithm>
 #include <immintrin.h>  // _mm_pause
+#elif defined(__aarch64__)
+#include <arm_acle.h>  // __yield
 #endif
 
 namespace xaudio {
@@ -251,6 +253,8 @@ void Barrier(uint32_t engine, uint32_t barrier, uint32_t processor) {
       spins++;
 #if defined(__x86_64__) || defined(_M_X64)
       _mm_pause();
+#elif defined(__aarch64__)
+      __yield();
 #endif
     } else {
       // The count read before the word: an arrival or clearing after it

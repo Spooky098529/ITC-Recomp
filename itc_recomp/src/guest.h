@@ -19,6 +19,8 @@
 #include <tmmintrin.h>
 #elif defined(__SSE2__)
 #include <emmintrin.h>
+#elif defined(__aarch64__)
+#include <arm_neon.h>
 #endif
 
 // Our register view (lifted/regs.h), declared here for the steps' and
@@ -377,6 +379,10 @@ inline uint32_t SwapWords(const uint8_t* in, uint8_t* out, uint32_t count) {
     __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + 4 * size_t(i)));
     _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * size_t(i)), SwapVector(v));
   }
+#elif defined(__aarch64__)
+  for (; i + 4 <= count; i += 4) {
+    vst1q_u8(out + 4 * size_t(i), vrev32q_u8(vld1q_u8(in + 4 * size_t(i))));
+  }
 #endif
   return i;
 }
@@ -395,6 +401,14 @@ inline bool SwapU32s(const uint8_t* in, uint32_t* out, uint32_t count) {
     _mm_storeu_si128(o, v);
   }
   differ = uint32_t(_mm_movemask_epi8(_mm_cmpeq_epi8(differ_vector, _mm_setzero_si128())) != 0xFFFF);
+#elif defined(__aarch64__)
+  uint32x4_t differ_vector = vdupq_n_u32(0);
+  for (; i + 4 <= count; i += 4) {
+    const uint32x4_t v = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(in + 4 * size_t(i))));
+    differ_vector = vorrq_u32(differ_vector, veorq_u32(vld1q_u32(out + i), v));
+    vst1q_u32(out + i, v);
+  }
+  differ = vmaxvq_u32(differ_vector) != 0;
 #endif
   for (; i < count; i++) {
     uint32_t value;

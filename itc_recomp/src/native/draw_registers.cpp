@@ -2,7 +2,7 @@
 
 #include "render/state.h"
 
-#include <xmmintrin.h>
+#include "base/float_mode.h"
 
 #include <algorithm>
 #include <cmath>
@@ -133,7 +133,7 @@ DrawRegisters::Viewport HostViewport(const render::Viewport& viewport, bool view
   };
   static_assert(sizeof(render::Viewport) == 24, "compared as bytes: no padding");
   static Last last;
-  const uint32_t csr = _mm_getcsr() & 0xE040;  // rounding (13-14), flush (15), DAZ (6)
+  const uint32_t csr = base::FloatMode::getcsr() & base::FloatMode::GuestMask;  // rounding and flushing
   if (last.valid && last.viewport_enable == viewport_enable &&
       last.half_pixel_offset == half_pixel_offset && last.csr == csr &&
       !std::memcmp(&last.viewport, &viewport, sizeof(viewport))) {
