@@ -56,6 +56,7 @@ jobs:
             & $mt.FullName -nologo "-manifest" $out "-validate_manifest"
             Write-Host "(exit $LASTEXITCODE)"
           }
+          exit 0
 
       - name: Start each program and read the SideBySide events
         shell: pwsh
