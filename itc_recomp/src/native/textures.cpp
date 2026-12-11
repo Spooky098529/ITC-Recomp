@@ -1606,7 +1606,14 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
   State::Texture& t = it->second;
   gpu::ImageType natural = t.layout.cube ? gpu::ImageType::kCube : gpu::ImageType::k2DArray;
   if (view_type != natural) {
+    // Counted in mismatched_total too: the caller binds a transparent black
+    // texture for it, not the white placeholder for one not loaded yet. The
+    // car parts' cube-mapped trim (ps_08, 919CB09ADFA6FA77) is given a 2D
+    // texture at fetch constant 6 in the front end (asset 141's), and drew
+    // white without this (2026-12-11; races' resolve destination was
+    // already counted).
     s.stats.mismatched++;
+    s.mismatched_total++;
     if (s.stats.mismatched_sample == UINT32_MAX) {
       s.stats.mismatched_sample = uint32_t(view_type) << 16 | uint32_t(fetch.format) << 8 |
                                   uint32_t(fetch.dimension);
