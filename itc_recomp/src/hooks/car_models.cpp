@@ -9,6 +9,7 @@
 #include "lifted/originals.h"
 
 #include "base/flags.h"
+#include "base/log.h"
 #include "car_models/car_model.h"
 #include "car_models/decals.h"
 #include "car_models/file_loaded.h"
@@ -67,6 +68,7 @@ ITC_FLAG_BOOL(native_car_models, true, "ITC",
 
 ITC_FLAG_DECLARE(bool, native_vehicle_accessors);
 ITC_FLAG_DECLARE(bool, native_scene_models);
+ITC_FLAG_DECLARE(bool, log_stand_decals);
 
 namespace hooks {
 
@@ -111,14 +113,29 @@ ITC_REGS_STEP(CarModelsLoadExterior) {
   lifted::original::c820D5EC8(ctx);
 }
 
+// --log_stand_decals: the new sheet ReloadDecals made (its writes are
+// reported by Texture::Create and Vinyl::DrawDecal).
+static void LogNewSheet(uint32_t car_model) {
+  const schema::CarModel car(car_model);
+  if (ITC_FLAG(log_stand_decals)) {
+    ITC_LOG_INFO("stand decals: CarModel::ReloadDecals car model {:08X} carbon image {} "
+                 "new sheet {:08X} data {:08X}",
+                 car_model, int32_t(car.extra_image()), car.vinyl_sheet(),
+                 car.vinyl_sheet_data());
+  }
+}
+
 ITC_REGS_STEP(CarModelsReloadDecals) {
+  const uint32_t car_model = ctx.r3.u32;
   if (!hooks::NativeHeapActive() ||
-      int32_t(schema::CarModel(ctx.r3.u32).extra_image()) == 1) {
+      int32_t(schema::CarModel(car_model).extra_image()) == 1) {
     lifted::original::c820D5D20(ctx);
+    LogNewSheet(car_model);
     return;
   }
-  ctx.r3.u64 = cm::CarModelReloadDecals(ctx.r3.u32, ctx.r1.u32,
+  ctx.r3.u64 = cm::CarModelReloadDecals(car_model, ctx.r1.u32,
                                         hooks::NativeArchiveLoad());
+  LogNewSheet(car_model);
 }
 
 ITC_REGS_STEP(CarModelsSetVinylTextures) {
