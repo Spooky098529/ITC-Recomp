@@ -140,10 +140,19 @@ Before the E steps (SDK era):
 
 `itc.exe` is built for x86-64-v2 (SSSE3, SSE4.1, SSE4.2, POPCNT). For CPUs
 without SSSE3 and SSE4, such as AMD's K10 (Athlon II, Phenom II: SSE3 and
-SSE4a only), the zip also carries `itc-compat.exe`: the same game built for
-x86-64 with SSE3, POPCNT, CX16 and LAHF/SAHF (the
-`win-amd64-cross-release-compat` preset, `ITC_COMPAT_CPU`; Windows only,
-the user's call). Newer CPUs run `itc.exe` as before, unchanged.
+SSE4a only), there's a build for x86-64 with SSE3, POPCNT, CX16 and
+LAHF/SAHF (the `win-amd64-cross-release-compat` preset, `ITC_COMPAT_CPU`;
+Windows only, the user's call), built as `itc-compat.exe` (the tools tell
+the builds apart by it). Newer CPUs run `itc.exe` as before, unchanged.
+
+Since 2026-12-11 it's a zip of its own, `itc-<version>-win-amd64-compat.zip`:
+the compat build's game, shipped as `itc.exe`, and its `itcconfig.exe`.
+Before, the one zip carried `itc-compat.exe` beside `itc.exe`, which started
+it on such CPUs, but its `itcconfig.exe` was the x86-64-v2 build and stopped
+on an illegal instruction on an Athlon II under Windows 7 (Event Viewer:
+0xc000001d in `itcconfig.exe`). Players pick the zip for their CPU; the
+wrong one stops on an illegal instruction, with no message (the user's
+call).
 
 - **The SIMD code takes SSE2 paths there, still vectorized:** the lifted
   code's vector instructions already go through simde (`simde_mm_*`), which
@@ -153,14 +162,10 @@ the user's call). Newer CPUs run `itc.exe` as before, unchanged.
   simde too; the byte swaps that used `pshufb` (`guest.h`'s `SwapVector`,
   the texture endian swap) have SSE2 versions (16-bit shifts and word
   shuffles). The SDK-era `-msse4.1` is left out of the compat build.
-- **The start-up check** (`src/app/cpu_check_win.cpp`) runs before any
-  C++ initializer (from `.CRT$XCB`), compiled for plain x86-64. In
-  `itc.exe`, a CPU lacking only SSSE3/SSE4 starts `itc-compat.exe` from the
-  same folder with the same command line and exits with its exit code (or
-  says to run it, if it's missing); anything else missing is named in a
-  message box. `itc-compat.exe` checks its own baseline the same way.
-  `-DITC_CPU_CHECK_PRETEND_OLD=1` in a local build pretends a K10, to test
-  the start of `itc-compat.exe` on a newer CPU.
+- **No start-up check** (since 2026-12-11): `src/app/cpu_check_win.cpp`,
+  which named missing instructions and had `itc.exe` start `itc-compat.exe`
+  on CPUs without SSSE3 and SSE4, was removed with the split into two zips
+  (the user's call). The wrong zip stops on an illegal instruction.
 - **Not checked on a K10 itself** (the user has one: an Athlon II with a
   Fermi card, the target of `docs/d3d11-backend.md`'s part 2).
 
@@ -1308,7 +1313,11 @@ takes ~15 minutes: sccache is set up but caches nothing, as it takes
 `-Xmicrosoft-windows-sys-root`'s directory for a second input file
 ("multiple input files" for every compile; clang has no joined form of
 the option). Passing the CRT and SDK through `INCLUDE`/`LIB` instead might
-fix it; the user was fine with the longer builds (2026-10-16). First run
+fix it; the user was fine with the longer builds (2026-10-16).
+`.github/workflows/build-windows-compat.yml` (2026-12-11) is the same for
+the zip for older CPUs (the compat preset, `itc-compat.exe` renamed to
+`itc.exe` in the zip): a workflow of its own, run in parallel with
+`build-windows.yml` on the same triggers, its zip on the same release. First run
 checked 2026-10-16: its zip boots and races under Wine from an empty
 folder, the runtime DLLs loaded from it (`WINEDEBUG=+loaddll`).
 
