@@ -46,7 +46,7 @@ Uses AI assistance (Claude Code).
 
 Settings are in `itc.toml`, next to `itc`; each is explained in the file.
 The settings window, `itcconfig` (`itcconfig.exe` on Windows), edits the
-video, input and key binding settings for you: it opens the first time
+video, game tweaks, input and key binding settings for you: it opens the first time
 you start the game, and you can run it again any time. On Linux it needs
 Qt 6 (`qt6-base` on most distros). Or edit the file and start the game
 again.
@@ -64,6 +64,8 @@ again.
 | `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
 | `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
 | `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
+| `smooth_chase_camera` | Smooths out the chase camera moving in and out at high speed (`false` by default: the game's own camera). |
+| `apply_saved_volumes` | Sets your saved music and effects volumes as soon as the save loads (`false` by default: the original game only sets them once you open the options). |
 | `input_type` | `"gamepad"` (the default) or `"keyboard"`. |
 | `xbox_gamma` | `"off"`, or the Xbox 360's gamma for an HDTV (`"hdtv"`) or a set gamma power (`"power"`). |
 | `log_level` | `"off"`, or `"info"` to write logs to `logs/`. |
