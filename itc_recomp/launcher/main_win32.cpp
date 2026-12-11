@@ -613,6 +613,10 @@ class Window {
     Group(page, L"Camera", x, y, width, kRow + 28);
     y += 22;
     Check(page, "smooth_chase_camera", "Smooth chase camera", false, x + 150, y);
+    y += kRow + 20;
+    Group(page, L"Sound", x, y, width, kRow + 28);
+    y += 22;
+    Check(page, "apply_saved_volumes", "Apply saved volumes at start", false, x + 150, y);
   }
 
   void InputPage(HWND page) {

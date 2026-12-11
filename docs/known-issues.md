@@ -217,3 +217,28 @@ over ~20 s); in the race most seconds had 60 presents and 0 refreshes
 with no new frame, the rest a few around single slow frames; the
 compositor never missed or dropped one; blend steps were even in 161 of
 237 seconds, 1-2 long in most others.
+
+## The saved volumes after a boot (found 2026-12-11)
+
+The game's own bug: the music and effects volumes from the options are
+saved (the save data's options, `+0x1F85C`: byte `+28` the music, `+29` the
+effects), but after a boot the music plays at full volume until the
+options screen opens. In `generated/`, `SoundGlobals::Init` (`sub_82110258`)
+sets the gains to 1.0 at start-up and `sub_82118638` the "Music" category to
+1.0; `SoundOptions::SetMusicVolume` and `SetEffectsVolume` are called only
+by `Settings::Read` (`sub_821BBF00`, the options screen's Show and its load
+page's `Settings::Reload`), the options' sound page and the pause menus'
+volume pages; the title's load (`SaveScreen::Page7`, `StoreSettings`)
+doesn't. The other options in that block are read from the save where
+they're used (the controls and sliders by `PlayerControl::ReadPad` and
+`RacerControl::DriveByAiWithPad`, the HUD options by `RaceHud::ApplyOptions`
+and the pause menu, the camera view at the race start), so only the volumes
+wait.
+
+`--apply_saved_volumes` (`apply_saved_volumes` in `itc.toml`, "Apply saved
+volumes at start" in the launcher's game options; **off by default**, the
+original's behavior kept for preservation, as `smooth_chase_camera`): right
+after `Page7` copies a loaded save into player 0's save data, the effects
+and then the music volume set from it as `Settings::Read` sets them
+(`src/save_screen/pages_load.cpp`). Checked 2026-12-11 with a save holding
+the music at 0: silent from the load with the flag, full volume without.

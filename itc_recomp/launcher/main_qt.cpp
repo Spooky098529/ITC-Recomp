@@ -317,6 +317,10 @@ class Window : public QWidget {
     auto* form = new QFormLayout(group);
     form->addRow("", Check("smooth_chase_camera", "Smooth chase camera", false));
     layout->addWidget(group);
+    auto* sound = new QGroupBox("Sound");
+    auto* sound_form = new QFormLayout(sound);
+    sound_form->addRow("", Check("apply_saved_volumes", "Apply saved volumes at start", false));
+    layout->addWidget(sound);
     layout->addStretch();
     return page;
   }
