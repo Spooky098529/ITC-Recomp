@@ -1,7 +1,24 @@
 # ARM Linux builds
 
-Status: plan, not started (written 2026-12-11 on `arm`). Nothing here has
-been built or run on ARM yet.
+Status (2026-12-11, on `arm`): steps 1 and 3's cross-compile done. The ARM
+build compiles and links on this PC (`linux-arm64-cross-release`, "Building
+here" below); the x86 build is unchanged (the tick replay's three races and an
+attract race's 861 ticks match the build before, by state digest). Not yet
+run on ARM. Left: step 2 (the barriers), the CI job, step 4.
+
+## Building here
+
+```sh
+itc_recomp/tools/aarch64_sysroot.sh   # once: Docker, ~480 MB in itc_recomp/out/aarch64-sysroot
+cd itc_recomp
+cmake --preset linux-arm64-cross-release
+cmake --build out/build/linux-arm64-cross-release -j$(nproc)
+```
+
+The sysroot is Ubuntu 22.04's arm64 packages (glibc 2.35, libstdc++ 13 from
+the toolchain PPA, the CI's libraries, Qt 6.2 with its x86 tools), the same
+as the x86 zip needs. `cmake/linux-arm64-cross.cmake` builds with clang and
+lld against it.
 
 The goal is a `linux-arm64` build beside `linux-amd64`. It would be released
 as experimental, for ARM machines with a capable Vulkan driver: Apple Silicon
@@ -33,6 +50,25 @@ one real unknown: testing on real hardware.
   FFmpeg needs a new config (step 3).
 
 ## Step 1: raw x86 intrinsics get NEON beside them
+
+Done (2026-12-11). As planned, with these findings:
+
+- **Shared helpers.** `base/convert.h` (the conversions and `sqrtsd`, x86's
+  answers for NaN and out-of-range values on both CPUs, since a guard like
+  `x > double(INT64_MAX)` lets 2^63 through, where x86 gives the smallest
+  integer and AArch64 the largest), and `base/neon_sse.h` (`movmskps`, and
+  `dpps` summed as (t0 + t1) + (t2 + t3), as Intel defines it).
+- **simde files with x86 names.** `hooks/lights.cpp`,
+  `hooks/cockpit_dials.cpp` and `input/input_processor.cpp` used `__m128`
+  and `_mm_` names beside simde's: hand-written NEON too (lights' scan
+  through small per-CPU wrappers, the x86 ones the same instructions).
+- **Also:** `sprites/billboards.cpp`'s and `interpolation/blend_state.cpp`'s
+  matrix loads used `guest::SwapVector` (x86 only): `vrev32q_u8`.
+  `passes.cpp`'s SSE path is Windows only (its include guarded).
+- **`-ffp-contract=off` on AArch64** (`CMakeLists.txt`). ARMv8 always has
+  FMA, and clang fuses `a * b + c` by default, rounding once where the x86
+  builds (x86-64-v2, no FMA) round twice. Without it, plain C++ float math
+  all over the native code would give other results than x86.
 
 Files that use raw x86 intrinsics (not simde) keep their x86 code and get an
 `#if defined(__aarch64__)` branch with raw NEON. That's the user's call:
@@ -108,19 +144,17 @@ ARM: look for plain or `volatile` flags handed between threads.
 
 ## Step 3: FFmpeg, CMake, CI
 
-- **FFmpeg.** `cmake/ffmpeg.cmake` only knows `linux-x86_64` and
-  `windows-x86_64`. Generate `thirdparty/ffmpeg-config/linux-aarch64/`
-  with `tools/ffmpeg_config.sh` (configure run for aarch64, the same
-  decoders) and pick it by `CMAKE_SYSTEM_PROCESSOR`.
-- **CMake.** Check that nothing else assumes x86 (the PCH, the `itc_simde`
-  options, the launcher's Qt and SDL).
+- **FFmpeg.** Done: `thirdparty/ffmpeg-config/linux-aarch64/`, from
+  `tools/ffmpeg_config.sh` (cross-compiled against the sysroot, plain C:
+  `--disable-asm`, so FFmpeg's generic C, no `ARCH_` set), picked by
+  `CMAKE_SYSTEM_PROCESSOR`.
+- **CMake.** Done: nothing else assumed x86.
 - **CI.** Add an arm64 job to `build-linux.yml` on GitHub's arm64 runners
   (`ubuntu-24.04-arm`, free for public repos), building `linux-arm64-release`
   with ThinLTO. Name the zip `itc-<version>-linux-arm64` and add it to the
   release like the other two.
-- **Cross-compiling here.** clang with an aarch64 sysroot works as for
-  Windows, but the native runner is simpler and avoids sysroots for Qt
-  and Vulkan.
+- **Cross-compiling here.** Done ("Building here"). The CI job can build
+  natively on the arm64 runner instead.
 
 ## Step 4: running it
 
