@@ -113,26 +113,15 @@ ITC_REGS_STEP(CarModelsLoadExterior) {
   lifted::original::c820D5EC8(ctx);
 }
 
-// Not the game's: the new vinyl sheet ReloadDecals makes (blank, or with
-// the carbon bonnet's image drawn in by the CPU when +3724 is 1) is written
-// without the library's memcpy or a lock, and with no decals to load it's
-// never compressed (OnDecalLoaded's write report), so the renderer's texture
-// cache, keyed by address, kept an older sheet made at the same address: the
-// stand's bonnet stuck on carbon or normal. The whole A8R8G8B8 sheet is
-// reported written here.
-static void NoteNewSheet(uint32_t car_model) {
+// --log_stand_decals: the new sheet ReloadDecals made (its writes are
+// reported by Texture::Create and Vinyl::DrawDecal).
+static void LogNewSheet(uint32_t car_model) {
   const schema::CarModel car(car_model);
-  const uint32_t data = car.vinyl_sheet_data();
-  const uint32_t size = schema::CarModelsGlobals::vinyl_sheet_width() *
-                        schema::CarModelsGlobals::vinyl_sheet_height() * 4;
-  if (data != 0) {
-    native::Buffers_NoteWrite(data, size, 0x820D5D20);
-  }
   if (ITC_FLAG(log_stand_decals)) {
     ITC_LOG_INFO("stand decals: CarModel::ReloadDecals car model {:08X} carbon image {} "
-                 "new sheet {:08X} data {:08X} ({} bytes reported written)",
-                 car_model, int32_t(car.extra_image()), car.vinyl_sheet(), data,
-                 data != 0 ? size : 0);
+                 "new sheet {:08X} data {:08X}",
+                 car_model, int32_t(car.extra_image()), car.vinyl_sheet(),
+                 car.vinyl_sheet_data());
   }
 }
 
@@ -141,12 +130,12 @@ ITC_REGS_STEP(CarModelsReloadDecals) {
   if (!hooks::NativeHeapActive() ||
       int32_t(schema::CarModel(car_model).extra_image()) == 1) {
     lifted::original::c820D5D20(ctx);
-    NoteNewSheet(car_model);
+    LogNewSheet(car_model);
     return;
   }
   ctx.r3.u64 = cm::CarModelReloadDecals(car_model, ctx.r1.u32,
                                         hooks::NativeArchiveLoad());
-  NoteNewSheet(car_model);
+  LogNewSheet(car_model);
 }
 
 ITC_REGS_STEP(CarModelsSetVinylTextures) {
