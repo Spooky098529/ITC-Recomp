@@ -148,10 +148,6 @@ handheld. In order:
 4. **Players.** An experimental zip for players on ROCKNIX, Asahi or
    Snapdragon X laptops.
 
-Before the ARM build exists, the Thor can also run the Windows zip under
-DroidDeck's ARM64 Proton (x86 emulation): a baseline for how the game runs
-emulated.
-
 ## Hardware
 
 The renderer needs Vulkan 1.3 with dynamic rendering
@@ -178,3 +174,23 @@ likely cost in the lifted code. Its `SIMDE_FAST_*` options would skip that
 emulation, but the results could then differ from x86's, which breaks the
 no-behavior-change rule: leave them off. Profile on ARM, then hand-port the
 hot spots to NEON, as in step 1.
+
+## Later: Android
+
+An Android build is the user's goal after this one. This port is about half
+of it: steps 1 and 2 carry over unchanged (Android on the Thor is arm64,
+with the same CPU, NEON, FPCR and memory ordering), and the aarch64 FFmpeg
+config only needs a rebuild with the NDK. What Android adds:
+
+- **Toolchain and C library.** The NDK's clang, and bionic in place of
+  glibc. Our POSIX calls (`mmap`, `madvise`, `sysconf`, threads) are there;
+  a few may need small changes.
+- **Packaging.** An APK built with Gradle around SDL3's Android activity.
+  SDL gives the window, input and audio (AAudio).
+- **Vulkan.** Android's own loader, over Turnip or Qualcomm's driver. The
+  Thor's Adreno 740 has Vulkan 1.3 and BC textures.
+- **Game data.** Android's storage rules: the player picks the game's
+  folder (the storage access framework), or the data is copied into the
+  app's own folder.
+- **Settings.** The Qt launcher (`itcconfig`) doesn't fit: an Android
+  settings screen, or `itc.toml` and an in-game menu, in its place.
