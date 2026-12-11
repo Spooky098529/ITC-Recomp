@@ -2,10 +2,40 @@
 // profile's settings stored into the save data
 // (docs/functions/save-screen.md): see save_screen.h.
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "save_screen/internal.h"
 
+ITC_FLAG_BOOL(apply_saved_volumes, false, "ITC",
+              "Set the music and effects volumes from the save as soon as it loads. The "
+              "game keeps them in the save but only sets them when the options screen "
+              "opens or the pause menu's volume page changes them, so after a boot the "
+              "music plays at full volume until then. Off: the game's own behavior");
+
 namespace save_screen {
+
+namespace {
+
+constexpr uint32_t kSetEffectsVolume = 0x821B9C20;  // SoundOptions::SetEffectsVolume
+constexpr uint32_t kSetMusicVolume = 0x821B9CF0;    // SoundOptions::SetMusicVolume
+// The save data's options (Settings::Read's o'), and their volume bytes.
+constexpr uint32_t kOptions = 0x1F85C;
+constexpr uint32_t kMusicVolume = 28, kEffectsVolume = 29;
+
+// --apply_saved_volumes: the loaded save's volumes set as Settings::Read
+// sets them (effects, then music; the bytes sign-extended). r3 kept, so
+// Page7 answers as the original does.
+void ApplySavedVolumes(Fn& f, uint32_t save) {
+  const uint64_t r3 = f.r3;
+  auto setting = [&](uint32_t offset) {
+    return uint64_t(int64_t(int8_t(guest::LoadU8(save + kOptions + offset))));
+  };
+  f.Call(kSetEffectsVolume, 0x821A36C8, setting(kEffectsVolume));
+  f.Call(kSetMusicVolume, 0x821A36C8, setting(kMusicVolume));
+  f.r3 = r3;
+}
+
+}  // namespace
 
 uint64_t StoreSettings(uint32_t sp, const Calls& calls) {
   ITC_NATIVE_RUNNING("sub_821A24B0 SaveScreen::StoreSettings");
@@ -145,6 +175,9 @@ uint64_t Page7(uint64_t mode, uint32_t sp, const Calls& calls) {
       if (uint32_t(f.Call(kSlotPending, 0x821A36A4, 0)) == 0) {
         const uint64_t save = f.Call(kSaveDataOf, 0x821A36B0, f.r3);
         f.Call(kMemcpy, 0x821A36C8, save, G::save_buffers().game_data(), kGameDataBytes);
+        if (ITC_FLAG(apply_saved_volumes)) {
+          ApplySavedVolumes(f, uint32_t(save));
+        }
         Go(6, 2, 3);
         Message(6, 1);
       }

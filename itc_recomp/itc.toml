@@ -60,6 +60,13 @@ motion_blur = true
 # real braking and accelerating still move the camera.
 smooth_chase_camera = false
 
+# The music and effects volumes from the options are kept in the save, but
+# the game only sets them when the options screen opens (or the pause menu's
+# volume page changes them): after a boot the music plays at full volume
+# until then (the game's own behavior). true sets them as soon as the save
+# loads.
+apply_saved_volumes = false
+
 # Anti-aliasing (MSAA) for what the game draws with it: the 3D view, the
 # mirror, the car's reflections, the minimap and the menus' 3D pictures.
 #   "game"  as the game does it: 2x for the 3D view, 4x for the rest
