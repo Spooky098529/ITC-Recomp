@@ -13,8 +13,9 @@
 #
 #   itc_recomp/tools/ffmpeg_config.sh
 #
-# Run from the repo root. Needs clang, make, and for Windows the xwin SDK
-# (itc_recomp/out/xwin-sdk, docs/windows.md). Local paths in config.h's
+# Run from the repo root. Needs clang, make, for Windows the xwin SDK
+# (itc_recomp/out/xwin-sdk, docs/windows.md), and for ARM Linux an aarch64
+# sysroot (itc_recomp/out/aarch64-sysroot, docs/arm-port.md). Local paths in config.h's
 # FFMPEG_CONFIGURATION (the configure line) are replaced, as the repo is
 # public.
 set -eu
@@ -22,6 +23,7 @@ R=$PWD
 SRC=$R/itc_recomp/thirdparty/FFmpeg
 OUT=$R/itc_recomp/thirdparty/ffmpeg-config
 XWIN=$R/itc_recomp/out/xwin-sdk
+ARM_SYSROOT=$R/itc_recomp/out/aarch64-sysroot
 [ -f "$SRC/configure" ] || { echo "no $SRC/configure: git submodule update --init" >&2; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -50,7 +52,7 @@ generate() {  # <platform> <configure flags...>
   for f in config.h config_components.h libavutil/avconfig.h libavutil/ffversion.h \
            libavcodec/codec_list.c libavcodec/parser_list.c libavcodec/bsf_list.c \
            libavformat/demuxer_list.c libavformat/muxer_list.c libavformat/protocol_list.c; do
-    sed -e "s|$XWIN|<xwin-sdk>|g" -e "s|$R/||g" -e "s|$HOME|~|g" "$build/$f" >"$dest/$f"
+    sed -e "s|$XWIN|<xwin-sdk>|g" -e "s|$ARM_SYSROOT|<aarch64-sysroot>|g" -e "s|$R/||g" -e "s|$HOME|~|g" "$build/$f" >"$dest/$f"
   done
   grep -oE '\-o (libavcodec|libavutil|libavformat)/[^ ]+\.o' "$build/make.log" | sed -e 's/^-o //' -e 's/\.o$/.c/' |
     sort -u >"$dest/sources.txt"
@@ -63,6 +65,13 @@ WINCC="clang --target=x86_64-pc-windows-msvc -march=x86-64-v2 -Xmicrosoft-window
 generate windows-x86_64 --enable-cross-compile --target-os=win64 --arch=x86_64 \
   --cc="$WINCC" --ld="$WINCC -fuse-ld=lld" --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib \
   --disable-stripping --enable-w32threads
+
+# ARM Linux: plain C as on x86 (--disable-asm also leaves out NEON's .S files,
+# which sources.txt can't list).
+ARMCC="clang --target=aarch64-linux-gnu --sysroot=$ARM_SYSROOT"
+generate linux-aarch64 --enable-cross-compile --target-os=linux --arch=aarch64 \
+  --cc="$ARMCC" --ld="$ARMCC -fuse-ld=lld" --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib \
+  --enable-pthreads --disable-asm
 
 if grep -rn "/home/\|$WORK" "$OUT"; then
   echo "local paths left in $OUT" >&2

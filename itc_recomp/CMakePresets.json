@@ -170,7 +170,25 @@
             "name": "linux-arm64-release",
             "displayName": "Linux ARM64 Release",
             "inherits": "linux-arm64-base",
-            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "ITC_LTO": "ON" }
+        },
+        {
+            "name": "linux-arm64-cross-release",
+            "displayName": "Linux ARM64 Release, cross-compiled on x86 Linux",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "toolchainFile": "${sourceDir}/cmake/linux-arm64-cross.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_C_FLAGS": "-march=armv8-a",
+                "CMAKE_CXX_FLAGS": "-march=armv8-a",
+                "ITC_LTO": "ON"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
         },
         {
             "name": "linux-arm64-relwithdebinfo",
@@ -227,6 +245,7 @@
         { "name": "win-arm64-relwithdebinfo", "configurePreset": "win-arm64-relwithdebinfo" },
         { "name": "linux-arm64-debug", "configurePreset": "linux-arm64-debug" },
         { "name": "linux-arm64-release", "configurePreset": "linux-arm64-release" },
+        { "name": "linux-arm64-cross-release", "configurePreset": "linux-arm64-cross-release" },
         { "name": "linux-arm64-relwithdebinfo", "configurePreset": "linux-arm64-relwithdebinfo" },
         { "name": "mac-amd64-debug", "configurePreset": "mac-amd64-debug" },
         { "name": "mac-amd64-release", "configurePreset": "mac-amd64-release" },

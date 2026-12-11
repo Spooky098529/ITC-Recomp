@@ -6,7 +6,7 @@
 #define CONFIG_THIS_YEAR 2026
 #define FFMPEG_DATADIR "/usr/local/share/ffmpeg"
 #define AVCONV_DATADIR "/usr/local/share/ffmpeg"
-#define CC_IDENT "clang version 23.1.3"
+#define CC_IDENT "clang version 23.1.5"
 #define OS_NAME win64
 #define EXTERN_PREFIX ""
 #define EXTERN_ASM 
