@@ -313,14 +313,11 @@ class Window : public QWidget {
   QWidget* GameOptionsTab() {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
-    auto* group = new QGroupBox("Camera");
+    auto* group = new QGroupBox("Game tweaks");
     auto* form = new QFormLayout(group);
     form->addRow("", Check("smooth_chase_camera", "Smooth chase camera", false));
+    form->addRow("", Check("apply_saved_volumes", "Fix game volume loading", false));
     layout->addWidget(group);
-    auto* sound = new QGroupBox("Sound");
-    auto* sound_form = new QFormLayout(sound);
-    sound_form->addRow("", Check("apply_saved_volumes", "Apply saved volumes at start", false));
-    layout->addWidget(sound);
     layout->addStretch();
     return page;
   }

@@ -235,8 +235,8 @@ they're used (the controls and sliders by `PlayerControl::ReadPad` and
 and the pause menu, the camera view at the race start), so only the volumes
 wait.
 
-`--apply_saved_volumes` (`apply_saved_volumes` in `itc.toml`, "Apply saved
-volumes at start" in the launcher's game options; **off by default**, the
+`--apply_saved_volumes` (`apply_saved_volumes` in `itc.toml`, "Fix game
+volume loading" in the launcher's game options, under "Game tweaks"; **off by default**, the
 original's behavior kept for preservation, as `smooth_chase_camera`): right
 after `Page7` copies a loaded save into player 0's save data, the effects
 and then the music volume set from it as `Settings::Read` sets them
