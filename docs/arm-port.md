@@ -124,7 +124,8 @@ ARM: look for plain or `volatile` flags handed between threads.
 
 ## Step 4: running it
 
-Neither of us has an ARM machine. In order:
+The user has an AYN Thor (Snapdragon 8 Gen 2, Adreno 740), an Android
+handheld. In order:
 
 1. **CI smoke test.** On the arm64 runner, run an attract race on
    lavapipe (Mesa's software Vulkan driver) under `timeout`, and check the
@@ -134,8 +135,22 @@ Neither of us has an ARM machine. In order:
    Its digests come from x86 baselines and may differ in the last bit
    (host libm, NaN bit patterns), so compare an ARM run with another ARM
    run, and with the x86 baseline only to see how far apart they are.
-3. **A player.** A real check needs someone on Asahi or a Snapdragon X
-   laptop, playing an experimental zip.
+3. **The Thor, under DroidDeck** (the user's choice). DroidDeck is an
+   Android app with a Linux runtime, and it uses Mesa's Turnip driver, the
+   same one ROCKNIX and Snapdragon X laptops use. The `linux-arm64` zip runs
+   there unchanged. It needs Android's "child-process limit" turned off in
+   Developer Options, or wireless ADB if the setting isn't there (the game
+   starts several threads). Passing there should carry over to ROCKNIX and
+   the like. What can still differ is the distro's userspace: Qt 6 for
+   `itcconfig` (the game itself needs only SDL and Vulkan; `itc.toml` can
+   be edited by hand) and the glibc version (built on Ubuntu 22.04, as the
+   x86 zip is).
+4. **Players.** An experimental zip for players on ROCKNIX, Asahi or
+   Snapdragon X laptops.
+
+Before the ARM build exists, the Thor can also run the Windows zip under
+DroidDeck's ARM64 Proton (x86 emulation): a baseline for how the game runs
+emulated.
 
 ## Hardware
 
