@@ -34,7 +34,7 @@ jobs:
             gh run download $env:RUN_ID -R $env:GITHUB_REPOSITORY -D zip
             Get-ChildItem zip -Recurse -Filter *.zip | ForEach-Object { Move-Item $_.FullName zip/ }
           } else {
-            gh release download -R $env:GITHUB_REPOSITORY -p '*windows*.zip' -D zip
+            gh release download -R $env:GITHUB_REPOSITORY -p '*win-amd64*.zip' -D zip
           }
           $z = Get-ChildItem zip -Filter *.zip | Where-Object { $_.Name -notmatch 'compat' } | Select-Object -First 1
           Write-Host "Checking $($z.Name)"
