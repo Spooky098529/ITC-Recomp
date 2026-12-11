@@ -1,0 +1,81 @@
+name: Manifest check
+
+# Runs itcconfig.exe and itc.exe on a real Windows and reports what Windows'
+# side-by-side loader says about their embedded manifests (the SideBySide
+# events in the Application log), plus mt.exe's own validation of each.
+# Wine accepts manifests Windows rejects, so this is checked here.
+#
+# By default it checks the latest release's Windows zip; give run_id (a
+# Build Windows run) to check that run's artifact instead.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build Windows run id to take the zip from (empty = latest release)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - name: Download the zip
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          New-Item -ItemType Directory zip | Out-Null
+          if ($env:RUN_ID) {
+            gh run download $env:RUN_ID -R $env:GITHUB_REPOSITORY -D zip
+            Get-ChildItem zip -Recurse -Filter *.zip | ForEach-Object { Move-Item $_.FullName zip/ }
+          } else {
+            gh release download -R $env:GITHUB_REPOSITORY -p '*windows*.zip' -D zip
+          }
+          $z = Get-ChildItem zip -Filter *.zip | Where-Object { $_.Name -notmatch 'compat' } | Select-Object -First 1
+          Write-Host "Checking $($z.Name)"
+          Expand-Archive $z.FullName -DestinationPath game
+          Get-ChildItem game -Recurse -Filter *.exe | ForEach-Object { Write-Host $_.FullName }
+
+      - name: Validate the embedded manifests (mt.exe)
+        shell: pwsh
+        run: |
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          Write-Host "mt: $($mt.FullName)"
+          foreach ($exe in Get-ChildItem game -Recurse -Include itc.exe,itcconfig.exe) {
+            $out = "$($exe.BaseName).manifest"
+            & $mt.FullName -nologo "-inputresource:$($exe.FullName);#1" "-out:$out"
+            Write-Host "===== $($exe.Name): embedded manifest"
+            Get-Content $out | ForEach-Object -Begin { $n = 1 } -Process { "{0,3}: {1}" -f $n++, $_ }
+            Write-Host "===== $($exe.Name): mt -validate_manifest"
+            & $mt.FullName -nologo "-manifest" $out "-validate_manifest"
+            Write-Host "(exit $LASTEXITCODE)"
+          }
+
+      - name: Start each program and read the SideBySide events
+        shell: pwsh
+        run: |
+          $since = Get-Date
+          foreach ($exe in Get-ChildItem game -Recurse -Include itcconfig.exe,itc.exe) {
+            Write-Host "===== starting $($exe.Name)"
+            try {
+              $p = Start-Process $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru -ErrorAction Stop
+              Start-Sleep 5
+              if (-not $p.HasExited) { Stop-Process $p -Force; Write-Host "running after 5 s" }
+              else { Write-Host "exited, code $($p.ExitCode)" }
+            } catch { Write-Host "failed to start: $_" }
+          }
+          Start-Sleep 3
+          Write-Host "===== SideBySide events since the start"
+          $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'SideBySide'; StartTime = $since } -ErrorAction SilentlyContinue
+          if (-not $ev) { Write-Host "none" }
+          foreach ($e in $ev) {
+            Write-Host "--- Id $($e.Id), $($e.LevelDisplayName), $($e.TimeCreated)"
+            Write-Host $e.Message
+            Write-Host "values: $(($e.Properties | ForEach-Object { $_.Value }) -join ' | ')"
+          }
