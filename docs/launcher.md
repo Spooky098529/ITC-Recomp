@@ -66,9 +66,18 @@ tab's at 96 dpi); the frame rate cap reads "0: unlimited" beside its box. The ke
 prompt is a window with its own message loop that takes every key message
 before it's dispatched (Escape, Tab, Alt and F10 included; their key-ups and
 characters swallowed, so Alt opens no menu). A manifest
-(`launcher/itcconfig.manifest`, merged into the one CMake embeds) gives the
+(`launcher/itcconfig.manifest`, embedded as written by `launcher/itcconfig.rc`,
+the linker's own manifest off with `/MANIFEST:NO`) gives the
 themed controls (common controls 6), dpi awareness (sizes scaled by the
-screen's dpi) and Windows 7 to 11 as supported. Windows 7: every function
+screen's dpi) and Windows 7 to 11 as supported. Until 2026-12-11 (v0.9.2
+and before) it was merged into the linker's default manifest, and CI's
+lld-link rewrote the merged `trustInfo` with namespace prefixes
+(`ms_asmv1:level`): Windows refused to start `itcconfig.exe` (SideBySide
+event 62, "The required attribute level is missing from element
+requestedExecutionLevel", line 6), though Wine and a local lld were fine.
+`.github/workflows/manifest-check.yml` (run by hand) starts both programs
+on a Windows runner and prints their embedded manifests, mt.exe's
+validation and the SideBySide events. Windows 7: every function
 it imports beyond `itc.exe`'s is from Windows 95 or 2000 (2026-12-10, by
 `llvm-objdump -p`), all from system DLLs; the C runtime is linked in. Not
 run on a real Windows 7.

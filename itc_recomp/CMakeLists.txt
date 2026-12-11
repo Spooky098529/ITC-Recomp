@@ -1096,11 +1096,17 @@ endif()
 # and later). SDL only for its key names.
 set(ITC_LAUNCHER_SOURCES launcher/config_file.cpp launcher/key_names.cpp)
 if(WIN32)
-    # The manifest (themed controls, dpi-aware, Windows 7 to 11) is merged
-    # into the one CMake has the linker embed.
-    add_executable(itcconfig WIN32 launcher/main_win32.cpp launcher/itcconfig.manifest
+    # The manifest (themed controls, dpi-aware, Windows 7 to 11, no
+    # elevation) is embedded as written by itcconfig.rc, with the linker's
+    # own manifest off: lld-link's merge of the two broke trustInfo, and
+    # Windows refused to start the program (docs/launcher.md).
+    add_executable(itcconfig WIN32 launcher/main_win32.cpp launcher/itcconfig.rc
         ${ITC_LAUNCHER_SOURCES})
     target_link_libraries(itcconfig PRIVATE SDL3::SDL3-static comctl32 shell32)
+    # In the link libraries, not the link options: CMake's Windows-Clang rule
+    # puts its own /MANIFEST:EMBED after the options, and lld-link takes the
+    # last one.
+    target_link_libraries(itcconfig PRIVATE -Wl,/MANIFEST:NO)
 else()
     find_package(Qt6 QUIET COMPONENTS Widgets)
     if(Qt6_FOUND)

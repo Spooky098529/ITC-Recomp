@@ -1,0 +1,7 @@
+// itcconfig.exe's manifest, embedded as written (resource 1 of type 24,
+// RT_MANIFEST). The linker's own manifest is off (/MANIFEST:NO in
+// CMakeLists.txt): lld-link merging ours into its default rewrote trustInfo
+// with namespace prefixes (ms_asmv1:level), which Windows rejects (event 62,
+// SideBySide: "The required attribute level is missing"), and the program
+// didn't start (docs/launcher.md).
+1 24 "itcconfig.manifest"
