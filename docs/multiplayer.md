@@ -164,22 +164,55 @@ are passed as 0 (the 2026-10-30 precedent).
 
 ## Handoff: where the work stands (2026-12-11)
 
+**Next to do: step 3 below.** Start by reading the table under "How the
+ports call out", the network manager's states (`Network::SetState`
+`sub_8214B330` in `functions/network-manager.md`) and the matching flow
+(above, "Matching"), then `src/net/client.h`.
+
 For whoever picks this up. Branch `multiplayer`; read this file, then
 `CLAUDE.md`'s rules (the exception under "Map Xbox features, don't port"
 is what allows this work).
 
-**Done and committed:** `itc-server` and its check (`078aae07`); the empty
-unit files (`ccceef77`); `net::Client` and its check (`e23096ad`); the
-swarm's 505 ports (`4d0a2dc5`). **In the commit after it:** the lifted
-bodies taken out (each batch's `kEntries` table edited, then `lift.py
-reemit`; batches 038 to 040 deleted, empty), `entries.h` and `names.h`
-written again, the race sync's entry in `hooks/race_world.cpp` calling
-`network::session::RaceSyncRegs`, `hooks/network.cpp`'s profile read
-through `lifted::entry::e82149178`, `sub_8209F618` (the controller
-table lookup) inlined in `manager_b.cpp`, and the stale `blob_alloc` of
-`SysProfileResults` (`schema/system-services.toml`) removed. Check that
-commit's message for whether the build, attract race and tick replay
-passed.
+**Done and committed** (all pushed): `itc-server` and its check
+(`078aae07`); the empty unit files (`ccceef77`); `net::Client` and its
+check (`e23096ad`, not yet in the game's build); the swarm's 505 ports
+(`4d0a2dc5`); their lifted bodies taken out and the ports running
+(`31ee39d2`: the race sync's entry in `hooks/race_world.cpp` calls
+`network::session::RaceSyncRegs`, `hooks/network.cpp`'s profile read goes
+through `lifted::entry::e82149178`, `sub_8209F618` inlined in
+`manager_b.cpp`, `SysProfileResults`' stale `blob_alloc` gone from
+`schema/system-services.toml`); the rows (the commit after it:
+[`functions/network-manager.md`](functions/network-manager.md), new, and
+the last section of [`functions/network-mode.md`](functions/network-mode.md);
+479 rows out of `lifted.md`; status Overridden, as every hand port behind
+an `ITC_NATIVE_ENTRY` adapter; `check_function_statuses.py` clean).
+
+**Checked at `31ee39d2`:** the build; `attract_race.sh 60` (57 s raced, no
+error lines); `tick_replay.sh`'s digest identical to two runs from before
+the swarm (logs of 2026-12-10). The committed baseline
+(`pad_recordings/race_test.digest`) is stale since before this branch:
+race 1 lines up elsewhere (1,481 pad reads skipped) on the builds before
+the swarm too. Compare with a digest from the build before a change, not
+with it, until someone records it again (`docs/pad-replay.md`).
+
+**Taking ported functions out of the lift sweep's batches** (what
+`31ee39d2` did; for any later port):
+
+1. Build with the ports' entries beside the lifted bodies (they coexist).
+2. `python3 itc_recomp/tools/entry_list.py` (reads the build's symbols:
+   `lifted/entries.h`).
+3. Delete the addresses' lines from each `src/lifted/batch_*.cpp`'s
+   `kEntries` table *and* their keys from `src/lifted/signatures.json`
+   (the tools treat what's in it as lifted: left there, `originals.cpp`
+   keeps calling the removed bodies and the link fails).
+4. `python3 -I itc_recomp/tools/lift.py reemit` (stops, writing nothing,
+   if a schema `blob_alloc`/`host_alloc` site was in a removed body: move
+   or drop it), then `python3 -I itc_recomp/tools/lift_originals.py --all`.
+5. Delete batches left with an empty table (`std::size` of an empty
+   array doesn't compile; they're picked up by a glob).
+6. `python3 itc_recomp/tools/function_names.py`, build, and fix direct
+   calls to the removed `lifted::fXXXXXXXX` / `lifted::eXXXXXXXX` bodies
+   in `src/` (use `lifted::entry::eXXXXXXXX`).
 
 **How the ports call out:** every Live, XNet and socket call goes by
 address through `lifted::Call` (in `manager_a`/`manager_b`, a `CallAt`
@@ -210,10 +243,10 @@ Xbox Live item (`--multiplayer_menu_items`, `title-screen.md`);
 **Open from the swarm's reviews** (all accepted, none blocking):
 leftover registers passed as 0; a few calls with return address 0
 (`screens_1`); frame-built tables read as C++ arrays (a cursor out of
-range is out of bounds, never in play). The swarm's proposed
-`docs/functions/` rows (505, mostly `network-mode.md` and a new network
-manager file) are in the workflow's journal, not written: show them to
-the user before writing (`CLAUDE.md`).
+range is out of bounds, never in play). The swarm's rows are written
+(above), with the reviews' corrections; the reviews' fuller notes (fields
+each unit wants typed in the schema, `schema_wanted`) were not kept in
+the repo: the ports' comments carry the same offsets.
 
 **Checks:** build; `itc_recomp/tools/attract_race.sh 60` and
 `itc_recomp/tools/tick_replay.sh` against a baseline from the build

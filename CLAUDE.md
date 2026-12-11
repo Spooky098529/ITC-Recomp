@@ -105,7 +105,12 @@ opens it in its place while `first_time_launch` is true.
 the user's call reversing 2026-11-14's): the Xbox Live mode brought back
 with our own master server, `itc-server` (`itc_recomp/server/`, the
 protocol in `src/net/`), in Live's matchmaking place; what the game's
-network code does, and the plan.
+network code does, and the plan. The server and the game's client
+(`net::Client`) are written and checked, and the game's netcode (505
+functions: the network manager, the session, the Live mode's screens) is
+hand ports since 2026-12-11 (`docs/functions/network-manager.md`); next is
+answering its Live and socket calls from `net::Client`: start at the
+doc's "Handoff" section.
 `docs/old-hardware.md` is the plan (not started) for running below
 Vulkan 1.3, and why not OpenGL.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on
