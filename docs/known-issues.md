@@ -95,6 +95,12 @@ range out after minutes of menus and races, while nearly all of it was
 free. A new handle now takes the first span big enough, and freed spans
 merge. A 40-minute drive afterward had no stops, with the range flat.
 
+**The two sightings below are also fixed** (noted 2026-12-11): both were
+written before the fix above (56e18eaf, the same day, 20 minutes after the
+note that added the first; 070e79a2 then gave the other 937 hand ports their
+entries). Both are the same chain, lifted `LocationScreen::Transition10`
+reaching `CameraAnim::EvalCamera`'s stale original. Kept as history.
+
 **Seen again (2026-11-28, `missing-functions`, Linux and Vulkan):** in a new
 career (no save) at the parking area, not after a race. Right after
 `LocationScreen::ShowOpponentInfo`, `ShowOpponentPictures` and `ShowArrows`,

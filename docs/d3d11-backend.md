@@ -534,7 +534,7 @@ plan's: a new career stops in the car dealer (`docs/known-issues.md`).
   length 0 is tightly packed); a parking area against Vulkan and v0.5.0
   alike. Two stops met on the way are the game's, not the renderer's
   (`docs/known-issues.md`: the new career's car dealer; a null pointer in the
-  race-end camera). Left: one profile of each backend (no profiling until the
+  race-end camera, fixed since by 56e18eaf). Left: one profile of each backend (no profiling until the
   end, as planned) and a test on Windows itself.
 
 ## Part 2: Windows 7 and Fermi (on `d3d11-part2`, 2026-11-28)
