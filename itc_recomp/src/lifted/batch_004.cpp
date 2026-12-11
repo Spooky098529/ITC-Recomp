@@ -2488,7 +2488,7 @@ lifted::Result f820B9970(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   r5 = r31;
   // bl 0x82293f68
   // (left out: dead in C++)
-  { const lifted::Result o = f82293F68(r1, r13, r3, r4, r5); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82293F68(LIFTED_ARGS(0x820B9990, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r3
   r4 = r3;
   // mr r3,r31
@@ -3859,7 +3859,7 @@ lifted::Result f820BB450(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   r5 = r29;
   // bl 0x82293f68
   // (left out: dead in C++)
-  { const lifted::Result o = f82293F68(r1, r13, r3, r4, r5); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82293F68(LIFTED_ARGS(0x820BB478, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r3
   r4 = r3;
   // mr r3,r29
@@ -3896,7 +3896,7 @@ lifted::Result f820BB450(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   guest::StoreU32(uint32_t(r1) + 92, temp.u32);
   // bl 0x82293fd0
   // (left out: dead in C++)
-  { const lifted::Result o = f82293FD0(r1, r13, r3, r4, r5); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82293FD0(LIFTED_ARGS(0x820BB4B0, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r5,r1,96
   r5 = uint64_t(int64_t(int64_t(r1) + 96));
   // lfs f0,132(r31)
@@ -3921,7 +3921,7 @@ lifted::Result f820BB450(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   guest::StoreU32(uint32_t(r1) + 108, temp.u32);
   // bl 0x82293fd0
   // (left out: dead in C++)
-  { const lifted::Result o = f82293FD0(r1, r13, r3, r4, r5); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82293FD0(LIFTED_ARGS(0x820BB4D4, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r5,r1,112
   r5 = uint64_t(int64_t(int64_t(r1) + 112));
   // lfs f0,136(r31)
@@ -3946,7 +3946,7 @@ lifted::Result f820BB450(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   guest::StoreU32(uint32_t(r1) + 124, temp.u32);
   // bl 0x82293fd0
   // (left out: dead in C++)
-  { const lifted::Result o = f82293FD0(r1, r13, r3, r4, r5); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82293FD0(LIFTED_ARGS(0x820BB4F8, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,144(r1)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r1) + 144);

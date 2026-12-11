@@ -651,7 +651,15 @@ void NetworkEvent(uint32_t event, uint32_t sp, uint64_t r13) {
       if (int32_t(Load(kPickedFlag)) == 1) {
         const uint32_t picked = Load(kPickedUser);
         if (picked != Load(kControllerEntries)) {
-          player = uint32_t(CallAt(0x8209F618, frame, r13, 0x8214C4A8, {picked}).r3);
+          // sub_8209F618 (Controllers::IndexOf, probably): the picked user's
+          // slot among the four controller words (kControllerEntries), else 4.
+          player = 4;
+          for (uint32_t i = 0; i < 4; i++) {
+            if (int32_t(Load(kControllerEntries + 4 * i)) == int32_t(picked)) {
+              player = i;
+              break;
+            }
+          }
         }
       }
       const uint32_t slot = uint32_t(CallAt(0x8209F658, frame, r13, 0x8214C4B4, {player}).r3);

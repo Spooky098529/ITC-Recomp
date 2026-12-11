@@ -28,7 +28,7 @@ ITC_FLAG_BOOL(native_lifted_043, true, "ITC",
 
 namespace lifted {
 
-// sub_822905C0: lifted from generated/ by lift.py.
+// sub_822905C0 game::Replays::Delete: lifted from generated/ by lift.py.
 lifted::Result f822905C0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, double f1) {
   ITC_NATIVE_RUNNING("sub_822905C0 (lifted)");
   uint64_t r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
@@ -103,14 +103,14 @@ loc_82290620:
   r4 = uint64_t(int64_t(int64_t(r31) + 42));
   // bl 0x820a0580
   // (left out: dead in C++)
-  { const lifted::Result o = f820A0580(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::SaveInterface::Delete(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
   // li r3,1
   r3 = uint64_t(int64_t(1));
   // b 0x8229060c
   goto loc_8229060C;
 }
 
-// sub_820A0580: lifted from generated/ by lift.py.
+// sub_820A0580 game::SaveInterface::Delete: lifted from generated/ by lift.py.
 lifted::Result f820A0580(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10) {
   ITC_NATIVE_RUNNING("sub_820A0580 (lifted)");
   uint64_t r11 = 0, r12 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;

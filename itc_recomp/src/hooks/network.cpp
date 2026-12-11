@@ -5,6 +5,7 @@
 // data the game reads from it. See B5 in docs/rexglue-removal.md.
 
 #include "guest.h"
+#include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "hooks/native_entry.h"
 #include "guest_call.h"
@@ -163,7 +164,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8214E268) {
       const uint32_t profile_user = ProfileUser();
       InFrame(ctx, 512, 0x8214E4A8, [&](uint32_t) {
         ctx.r3.u64 = profile_user;
-        lifted::Enter(ctx, lifted::e82149178);  // the game's profile read
+        lifted::Enter(ctx, lifted::entry::e82149178);  // the game's profile read
       });
       G::set_profile_requested(0);
       G::set_profile_was_read(1);

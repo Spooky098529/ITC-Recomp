@@ -130,73 +130,6 @@ loc_821128D0:
   return;
 }
 
-// sub_8214B2C8: lifted from generated/ by lift.py.
-uint64_t f8214B2C8(uint64_t r1, uint64_t r13, uint64_t r3) {
-  ITC_NATIVE_RUNNING("sub_8214B2C8 (lifted)");
-  uint64_t r4 = 0, r5 = 0, r6 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0;
-  double f1 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r4,r3
-  r4 = r3;
-  // lwz r11,8(r4)
-  r11 = guest::LoadU32(schema::SysLinkIdSet(uint32_t(r4)).size_address());
-  // lwz r10,4(r4)
-  r10 = guest::LoadU32(schema::SysLinkIdSet(uint32_t(r4)).head_address());
-  // cmplw cr6,r10,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r11), so);
-  // ble cr6,0x8214b2ec
-  if (!cr6.gt) goto loc_8214B2EC;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_8214B2EC:
-  // stw r4,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r4));
-  // addi r9,r1,80
-  r9 = uint64_t(int64_t(int64_t(r1) + 80));
-  // stw r11,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r11));
-  // cmplw cr6,r10,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r11), so);
-  // ble cr6,0x8214b304
-  if (!cr6.gt) goto loc_8214B304;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_8214B304:
-  // addi r11,r1,80
-  r11 = uint64_t(int64_t(int64_t(r1) + 80));
-  // ld r6,0(r9)
-  r6 = guest::LoadU64(uint32_t(r9) + 0);
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // stw r4,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r4));
-  // stw r10,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r10));
-  // ld r5,0(r11)
-  r5 = guest::LoadU64(uint32_t(r11) + 0);
-  // bl 0x8214b188
-  // (left out: dead in C++)
-  r3 = f8214B188(r1, r13, r3, r4, r5, r6);
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // blr
-  return r3;
-}
-
 // sub_822ADA28: lifted from generated/ by lift.py.
 uint64_t f822ADA28(uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_822ADA28 (lifted)");
@@ -1133,10 +1066,6 @@ lifted::Result e821128A0(const lifted::Args& a) {
   return {a.r[0], a.f[0]};
 }
 
-lifted::Result e8214B2C8(const lifted::Args& a) {
-  return {f8214B2C8(a.r1, a.r13, a.r[0]), a.f[0]};
-}
-
 lifted::Result e822ADA28(const lifted::Args& a) {
   return {f822ADA28(a.r[0]), a.f[0]};
 }
@@ -1215,7 +1144,6 @@ const Registration kEntries[] = {
     {0x82090890, e82090890},
     {0x820951D8, e820951D8},
     {0x821128A0, e821128A0},
-    {0x8214B2C8, e8214B2C8},
     {0x822ADA28, e822ADA28},
     {0x822B43C0, e822B43C0},
     {0x822B6070, e822B6070},

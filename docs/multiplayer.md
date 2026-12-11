@@ -84,7 +84,7 @@ in the port).
 
 - **`itc-server`** (this repo, `itc_recomp/server/`): the master server,
   in Xbox Live's matchmaking place. One UDP port, everything in memory.
-- **The game's one UDP socket** (`src/net/`, to come) talks to the master
+- **The game's one UDP socket** (`net::Client`, `src/net/client.*`) talks to the master
   server, the other player and the relay: the address the server sees is
   the one the other player sends to, which is what hole punching needs.
   Over it, a reliable ordered stream stands in for the game's TCP channel
@@ -129,13 +129,104 @@ What it does, by message (all in the protocol header):
 Checked by `itc_server_check` (`tests/server_check.cpp`): 19 steps against a
 running server, all passing (2026-12-10).
 
+## The client (`net::Client`)
+
+`src/net/client.*`, the peer protocol in `src/net/peer_protocol.h`: the
+game's side of the master server and the other player, on one background
+thread and one UDP socket.
+
+- **Master server**: Hello until welcomed, then a keepalive every 5 s;
+  requests (host, search, join) retried every second, five times.
+- **Search**: with the probe, pings each host found at 0, 0.25 and 0.5 s
+  and gives the results sorted by ping after 0.8 s.
+- **Link**: after a join both sides punch to every address they were given
+  every 100 ms; after 3 s with no answer, the server's relay (if it allows
+  it). Closed after 20 s of silence.
+- **Stream** (for the game's TCP channel): go-back-N, a 16 KB window,
+  resent after 200 ms. **Datagrams** (its UDP channel): as they come.
+
+Checked by `itc_client_check` (`tests/client_check.cpp`): a host and a
+guest against a running server, direct and relayed, all passing
+(2026-12-10). Not yet in the game's build.
+
+## The netcode made native
+
+A swarm of nine units (2026-12-10, each port reviewed against its lifted
+body by a second agent) made the game's network code hand ports: 505
+functions, in `src/network/` (the network manager, `manager_a` and
+`manager_b`; the session, leaderboard and race sync, `session`) and
+`src/network_mode/screens_1` to `screens_6` (the type 12 mode's screens and
+dialogs). 488 came out of the lift sweep's batches (038 to 040 emptied and
+removed); 15 were never lifted and were ported from `generated/`. Their
+Live, XNet and socket calls are made as before, by address, for the next
+step to answer. Leftover registers the lifted bodies only passed along
+are passed as 0 (the 2026-10-30 precedent).
+
+## Handoff: where the work stands (2026-12-11)
+
+For whoever picks this up. Branch `multiplayer`; read this file, then
+`CLAUDE.md`'s rules (the exception under "Map Xbox features, don't port"
+is what allows this work).
+
+**Done and committed:** `itc-server` and its check (`078aae07`); the empty
+unit files (`ccceef77`); `net::Client` and its check (`e23096ad`); the
+swarm's 505 ports (`4d0a2dc5`). **In the commit after it:** the lifted
+bodies taken out (each batch's `kEntries` table edited, then `lift.py
+reemit`; batches 038 to 040 deleted, empty), `entries.h` and `names.h`
+written again, the race sync's entry in `hooks/race_world.cpp` calling
+`network::session::RaceSyncRegs`, `hooks/network.cpp`'s profile read
+through `lifted::entry::e82149178`, `sub_8209F618` (the controller
+table lookup) inlined in `manager_b.cpp`, and the stale `blob_alloc` of
+`SysProfileResults` (`schema/system-services.toml`) removed. Check that
+commit's message for whether the build, attract race and tick replay
+passed.
+
+**How the ports call out:** every Live, XNet and socket call goes by
+address through `lifted::Call` (in `manager_a`/`manager_b`, a `CallAt`
+helper with the original return address), to the game's wrappers, which
+are still lifted and reach the imports. That is the seam for step 3:
+answer at the wrappers (an `ITC_NATIVE_ENTRY` per address) or at the
+imports (`imports::RegisterNativeImports`, `src/imports/native_imports.h`;
+an import with no answer stops the program, `NoAnswer`). The wrappers
+the ports call:
+
+| Wrapper | What | Answer from |
+|---|---|---|
+| `sub_82459C20` socket, `C38` closesocket, `C48` ioctlsocket, `C60` bind, `C78` connect, `C90` listen, `CA0` accept, `CB8` select, `CD8` recvfrom, `D20` __WSAFDIsSet | the TCP (port 1006) and UDP (port 1000, VDP) sockets, `NetDll_*` | `net::Client`: the stream for TCP, datagrams for UDP; also the sends `sub_8214AB48` (TCP) and `sub_8214AA70` (UDP), whose `NetDll_send`/`sendto` aren't in the list above |
+| `sub_82459D28` XNetXnAddrToInAddr | the peer's address for `connect` | a placeholder address per session |
+| `sub_82575E50` XSessionCreate, `82575FE0` XSessionModify, `82576080` XSessionDelete, `825764A8` XSessionStart, `82576540` XSessionEnd, `825761D8`/`82576328` join/leave remote (probably), `82576130`/`82576280`/`825763D0` (other XSession messages, not read) | the session's life | `Client::Host`, `UpdateHost`, `CloseHost`, `Join`, `Leave` |
+| `sub_825765F0` XSessionSearchEx | the search (`Network::SearchSessions`, `sub_82148D00`; results at `[0x826C6AB0]`, 92 bytes each) | `Client::Search`, results written in the game's layout, nearest first |
+| `sub_82295700` overlapped result, `82294E20` CloseHandle | the game polls its overlapped `0x826C6080` | done when our request is |
+| `sub_82295018` XUserSetPropertyEx, `82294F70` XUserSetContextEx | the host's properties and contexts (`sub_82148B60`) | kept for `Host`'s settings |
+| `sub_825766E0` XSessionWriteStats, `822950C0` XUserReadStats, `82295208` stats enumerator, `82295D30` XEnumerate, `82576F30`/`82576FE8`/`82576900`/`82576BE0` (uploads, size queries) | leaderboards | plug in empty results (the leaderboards are optional, the user's call) |
+| `sub_82576E78` XUserReadProfileSettings, `82576EE0` mute list, `822952D0` XShowGamerCardUI, `822952C8` XShowFriendsUI, `82295268` XUserGetXUID, `82295020` XUserGetName, `82295028` sign-in state | the player | the player id and `player_name` from `itc.toml`; UIs do nothing |
+
+**Also for step 3:** the signed-in Live user (the mask `[0x826C795C]`),
+the multiplayer privilege (`sub_8214F620`), `SaveSlots`; the main menu's
+Xbox Live item (`--multiplayer_menu_items`, `title-screen.md`);
+`src/net/client.cpp` and `itc_client_check` into `CMakeLists.txt`;
+`master_server` and `player_name` (and a stable player id) in `itc.toml`.
+
+**Open from the swarm's reviews** (all accepted, none blocking):
+leftover registers passed as 0; a few calls with return address 0
+(`screens_1`); frame-built tables read as C++ arrays (a cursor out of
+range is out of bounds, never in play). The swarm's proposed
+`docs/functions/` rows (505, mostly `network-mode.md` and a new network
+manager file) are in the workflow's journal, not written: show them to
+the user before writing (`CLAUDE.md`).
+
+**Checks:** build; `itc_recomp/tools/attract_race.sh 60` and
+`itc_recomp/tools/tick_replay.sh` against a baseline from the build
+before (`docs/more-native.md`, the two checks): the ports must change
+nothing outside the Live mode. Then `itc-server` locally and two games on
+one PC.
+
 ## Next
 
-1. The game's network code made native (a swarm): the type 12 mode's
-   screens and the network manager, lifted today.
-2. The client layer in `src/net/`: the master server client, the peer
-   transport and the quick match ping.
+1. ~~The game's network code made native~~ (done, above).
+2. ~~The client layer in `src/net/`~~ (done, above); into the game's build.
 3. The game's Live calls answered from it, its socket calls routed through
    it, a signed-in Live user and the multiplayer privilege plugged in, the
-   main menu's Xbox Live item back.
+   main menu's Xbox Live item back; `master_server` and `player_name` in
+   `itc.toml`.
 4. Two games and a local server on one PC.

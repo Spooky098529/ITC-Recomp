@@ -16,6 +16,7 @@
 #include "hooks/heap.h"
 #include "hooks/vehicle_native.h"
 #include "race_world/race_world.h"
+#include "network/session.h"
 #include "lifted/sdk.h"
 
 ITC_FLAG_BOOL(native_race_world, true, "ITC",
@@ -576,7 +577,8 @@ ITC_RACE_WORLD(82171978, RaceWorldRefresh)
 // sub_8217437C (RaceManager::Stream's case 0, split off: a tail call to
 // StreamNear) has no adapter: its only caller is Stream, whose plain C++
 // does its work.
-// sub_821743A8 (never seen in play, from RaceWorld::Tick): the original, or
+// sub_821743A8 (never seen in play, from RaceWorld::Tick): its hand port
+// (network/session.cpp), or
 // the harness's stand-in while it's set (hooks::g_recorded_stand_in).
 ITC_NATIVE_ENTRY_ALWAYS(821743A8) {
   
@@ -584,7 +586,7 @@ ITC_NATIVE_ENTRY_ALWAYS(821743A8) {
     lifted::Sdk(ctx, hooks::g_recorded_stand_in);
     return;
   }
-  lifted::original::c821743A8(ctx);
+  network::session::RaceSyncRegs(ctx);
 }
 // RaceManager::GiveVehicle (sub_821706E8, never seen in play): the harness's
 // stand-in while it's set (hooks::g_give_vehicle_stand_in); else its plain
