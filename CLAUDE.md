@@ -103,6 +103,9 @@ opens it in its place while `first_time_launch` is true.
 `[hotkeys]` in `itc.toml`, toggling fullscreen and quitting.
 `docs/old-hardware.md` is the plan (not started) for running below
 Vulkan 1.3, and why not OpenGL.
+`docs/arm-port.md` is the plan (on `arm`, 2026-12-11, not started) for
+ARM Linux builds: NEON beside the raw x86 intrinsics, the dropped
+barriers, FFmpeg's config, CI and the hardware it can run on.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on
 `pc-renderer`, since 2026-11-26): no EDRAM, GPU data in GPU memory, the
 game's shaders as GLSL with PC inputs (from SBX-Recomp's tool, with its
