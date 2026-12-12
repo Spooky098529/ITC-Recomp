@@ -575,7 +575,7 @@ class Window {
     Check(page, "exclusive_fullscreen", "Exclusive fullscreen (changes the display mode)", false,
           field, y);
     y += kRow;
-    Check(page, "capture_mouse", "Capture the mouse (hide the cursor)", false, field, y);
+    Check(page, "capture_mouse", "Capture mouse", false, field, y);
     y += kRow;
     Check(page, "vsync", "Vsync", false, field, y);
     y += kRow + 20;
