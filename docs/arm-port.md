@@ -1,10 +1,15 @@
 # ARM Linux builds
 
-Status (2026-12-11, on `arm`): steps 1 and 3's cross-compile done. The ARM
-build compiles and links on this PC (`linux-arm64-cross-release`, "Building
-here" below); the x86 build is unchanged (the tick replay's three races and an
-attract race's 861 ticks match the build before, by state digest). Not yet
-run on ARM. Left: step 2 (the barriers), the CI job, step 4.
+Status (2026-12-12, on `arm`): it runs on ARM. The ARM build compiles and
+links on this PC (`linux-arm64-cross-release`, "Building here" below) and
+plays on the user's AYN Thor under DroidDeck: menus, the garage and races,
+interpolated at the screen's 60 Hz (~55-60 fps in races, down to ~50 in the
+busiest stretches; speed not looked at yet, by the user's call). A load
+race that left the game on a black screen there is fixed for every build
+("The load race" below; no hang since). The x86 build is unchanged (the tick
+replay's game state matches the build before, by state digest). Left: step
+2's audit (the barriers), the CI job, the speed, and Windows checked with the
+load fix before it's merged into `main`.
 
 ## Building here
 
@@ -137,10 +142,48 @@ read (registers, packets), which are Dropped now. Read each one: where the
 code still orders data another thread reads, put in a real fence
 (`std::atomic_thread_fence`). Elsewhere, note why none is needed.
 
+What's known so far (2026-12-12): of the 20 sites, only two run in play.
+`Device::ReleaseThreadOwnership` (`sub_8229DA10`) is native and already
+has a release fence for its `eieio`. `Resource::Unlock` (`sub_822A6630`) is
+native; its `sync` followed a data cache flush for the GPU, which the port
+dropped (the renderer doesn't read textures that way). The rest are in
+code that's replaced, dropped or never called. No fence has been added:
+nothing seen on the Thor pointed at them.
+
 Our own threads (main, render, audio) share data through `std::atomic`,
 which is correct on ARM as long as the memory orders are right. Code that
 only works because x86 keeps stores in order would show up as rare bugs on
 ARM: look for plain or `volatile` flags handed between threads.
+
+## The load race (found on the Thor, fixed 2026-12-12)
+
+Some loads into a race stopped on a black screen (the game kept ticking).
+The stall logging in `CarScene::LoadsDone` (`src/scene/scene.cpp`: after 5 s
+of "not done" it logs which check fails and the loader's state) showed the
+stand's car model never ready while the archive loader sat idle with an
+empty queue.
+
+The cause was the game's own order of steps, not ARM's memory ordering, so
+every build had it: the load sites queued a file (`Archive::Load`, then
+`Archive::Queue`), and only then wrote their slot's state (2, loading) and
+the request number the loader's callback matches by. When the loader
+finished the file before those writes, the callback found no request (or its
+"done" was written over by the late 2), and the slot said "loading" forever.
+The 360's DVD was never that fast; on a PC it's rare; on the Thor, whose main
+thread can be descheduled or sit on a slower core, it happened often enough
+to see.
+
+The fix: `archive::LoadCall` takes `LoadMarks`, the words its caller used to
+write after the call, and `Queue` writes them under the queue lock before the
+request goes on the queue, so the loader can't pick it first. Every load
+site was gone through by a swarm of 8 agents (marks where a callback or
+poller reads the words, `kNoMarks` elsewhere). Two more races of the same
+kind were fixed with it: `CarModel::LoadDecals` holds the loader's picks
+(`archive::HoldPicks`) until its decals state is written after its 54 loads,
+and the course scenery's `SetVisible` and `SetExpiring` skip storing a flags
+word that didn't change (the loader's `MarkLoaded` writes the same word).
+Not covered: the lifted fallbacks used with `--native_archive=false` (not
+the default).
 
 ## Step 3: FFmpeg, CMake, CI
 
@@ -169,7 +212,8 @@ handheld. In order:
    Its digests come from x86 baselines and may differ in the last bit
    (host libm, NaN bit patterns), so compare an ARM run with another ARM
    run, and with the x86 baseline only to see how far apart they are.
-3. **The Thor, under DroidDeck** (the user's choice). DroidDeck is an
+3. **The Thor, under DroidDeck** (the user's choice; done 2026-12-12: it
+   runs and plays, see the status at the top). DroidDeck is an
    Android app with a Linux runtime, and it uses Mesa's Turnip driver, the
    same one ROCKNIX and Snapdragon X laptops use. The `linux-arm64` zip runs
    there unchanged. It needs Android's "child-process limit" turned off in
