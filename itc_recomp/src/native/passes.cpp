@@ -50,6 +50,11 @@
 
 ITC_FLAG_DECLARE(std::string, log_level);
 
+ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
+              "sample the 2D shaders' textures (glsl/boot/sprite.frag: the HUD's and "
+              "menus' elements, the font) with linear filtering where the game asks for point, "
+              "so they scale smoothly above 1280x720 (the game's own sampling is point, "
+              "for 1:1 pixels at 720p)");
 ITC_FLAG_BOOL(log_tick_repeats, false, "ITC",
               "Log every 5 s how far a race's render-only frames repeat their tick's first "
               "frame, draw by draw (docs/tick-replay.md: the shaders, pipeline, targets and "
@@ -221,6 +226,21 @@ constexpr uint32_t kMainViewPitch = 1040;
 // texture) over this frame's downsample (see "The bloom" in
 // docs/native-renderer.md's known issues).
 constexpr uint64_t kGlowCrossFade = 0xE0D070FB58A4EA03ull;
+// The 2D shaders with a texture (glsl/boot/sprite.frag): the HUD's and
+// menus' elements, the billboards, the font.
+bool IsSpritePixelShader(uint64_t hash) {
+  switch (hash) {
+    case 0x9567C79307ACC6F5ull:  // texture times vertex color
+    case 0x800BAA981E59B832ull:  // texture
+    case 0xE2CEF62EAE21A6ABull:  // the font (a channel as the alpha)
+    case 0x95CDB2FE143FD9E7ull:
+    case 0xCA0FB1474BA9BB09ull:
+    case 0x958E44CCD28B2BE7ull:
+      return true;
+    default:
+      return false;
+  }
+}
 constexpr uint32_t kMainViewWidth = 1024, kMainViewHeight = 576;
 // What's shown is copied into an image of this size.
 constexpr uint32_t kShownWidth = 1280, kShownHeight = 720;
@@ -1324,6 +1344,8 @@ struct Passes::State {
   uint32_t texture_set_used[2] = {};  // the last one used (tried first)
   uint32_t texture_set_next[2] = {};  // the one replaced next
   bool reuse_texture_sets = true;
+  // --filter_ui_sprites.
+  bool filter_sprites = true;
   // Each texture fetch constant's reader scale (TextureCache::ReaderScale)
   // for its words while the texture cache's generation holds (the answer
   // changes only with a generation), kept only for words without signs or
@@ -1551,8 +1573,17 @@ gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, 
                            binding.aniso_filter};
       CountBinding(false, binding.fetch_constant, fetch, extra);
     }
-    gpu::Sampler* texture_sampler =
-        textures.GetSampler(render::StageSampler(binding.fetch_constant), fetch);
+    const render::SamplerState& stage_state = render::StageSampler(binding.fetch_constant);
+    gpu::Sampler* texture_sampler;
+    if (filter_sprites && IsSpritePixelShader(shader->hash) &&
+        (stage_state.mag_filter == gpu::Filter::kNearest ||
+         stage_state.min_filter == gpu::Filter::kNearest)) {
+      render::SamplerState linear = stage_state;
+      linear.mag_filter = linear.min_filter = gpu::Filter::kLinear;
+      texture_sampler = textures.GetSampler(linear, fetch);
+    } else {
+      texture_sampler = textures.GetSampler(stage_state, fetch);
+    }
     samplers[i] = texture_sampler ? texture_sampler : sampler;
   }
 
@@ -2242,6 +2273,7 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   // Debug only: a map lookup or two each draw, which the measuring runs (at
   // info) shouldn't pay where players (logging off) don't.
   s.collect_interfaces = log_level == "trace" || log_level == "debug";
+  s.filter_sprites = ITC_FLAG(filter_ui_sprites);
   if (!s.arena.Init(backend, frames_in_flight)) {
     return false;
   }

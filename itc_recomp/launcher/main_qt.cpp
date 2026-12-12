@@ -322,6 +322,9 @@ class Window : public QWidget {
     form->addRow("", Check("apply_saved_volumes", "Fix game volume loading", false));
     form->addRow("", Check("lift_pod_needles", "Fix gauge pod needle flicker", true));
     form->addRow("", Check("still_parked_rims", "Fix parked cars' blurred wheels", true));
+    form->addRow("", Check("filter_ui_sprites", "Filter all HUD and menu elements", true));
+    form->addRow("HUD and menu filter",
+                 Choice("ui_sprite_filter", "bilinear", kUiSpriteFilterChoices));
     layout->addWidget(group);
     layout->addStretch();
     return page;
