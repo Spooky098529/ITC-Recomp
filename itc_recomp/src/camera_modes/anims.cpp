@@ -190,7 +190,9 @@ int64_t AnimsLoad(uint32_t id, const archive::LoadCall& load) {
   // returning at 0x82150B54; CameraAnims::OnLoaded frees it.
   const uint32_t buffer = Blob<schema::CameraAnimsFile>(size);
   record.set_id(id);
-  return load(id, buffer, kAnimsOnLoaded, record.address);
+  // No marks: nothing is written after the load; the callback reads only the
+  // record's id, written above (archive::LoadMarks).
+  return load(id, buffer, kAnimsOnLoaded, record.address, archive::kNoMarks);
 }
 
 uint32_t AnimParseObject(uint32_t object, const GuestCopy& xmemcpy) {
@@ -551,10 +553,12 @@ int64_t PathLoad(uint32_t buffer, uint32_t id, const archive::LoadCall& load) {
   // 0x82152DC0; Buffer28::Free frees it.
   const uint32_t data = Blob<schema::CameraPathFile>(archive::AssetSize(id));
   b.set_block(data);
-  const int64_t serial = load(id, data, kPathOnLoaded, buffer);
-  b.set_serial(uint32_t(serial));
-  b.set_state(2);
-  return serial;
+  // The serial and the state (2, loading) written by Queue before the loader
+  // can see the request, in the original's order (archive::LoadMarks):
+  // CameraPath::OnLoaded's 3 can't be written over by a late 2.
+  return load(id, data, kPathOnLoaded, buffer,
+              {{archive::MarkSerial(b.serial_address()),
+                archive::Mark(b.state_address(), 2)}});
 }
 
 void PathOnLoaded(uint32_t data, uint32_t buffer) {

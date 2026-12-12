@@ -303,8 +303,8 @@ ITC_NATIVE_ENTRY_ALWAYS(8209DB20) {
 }
 
 archive::LoadCall hooks::NativeArchiveLoad() {
-  return [](uint32_t id, uint32_t destination, uint32_t callback,
-                uint32_t context) -> int64_t {
+  return [](uint32_t id, uint32_t destination, uint32_t callback, uint32_t context,
+            const archive::LoadMarks& marks) -> int64_t {
     // A harness's recorder takes the call first, as Archive::Load's adapter
     // hands it (so a harness running native callers never queues for real).
     if (hooks::g_start_up_recorder != nullptr) {
@@ -314,10 +314,11 @@ archive::LoadCall hooks::NativeArchiveLoad() {
       t.r5.u64 = callback;
       t.r6.u64 = context;
       if (hooks::g_start_up_recorder(t, 0x8209DE48)) {
+        // (Harnesses only, not built: the marks aren't written.)
         return t.r3.s64 < 0 ? -1 : int64_t(t.r3.u32);
       }
     }
-    return archive::Queue(archive::BuildLoad(id, destination, callback, context, 0, 0));
+    return archive::Queue(archive::BuildLoad(id, destination, callback, context, 0, 0), marks);
   };
 }
 

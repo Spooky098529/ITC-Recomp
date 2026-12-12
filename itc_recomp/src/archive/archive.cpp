@@ -13,6 +13,7 @@
 #include "schema/c_runtime.h"
 
 #include <format>
+#include <mutex>
 
 namespace archive {
 
@@ -252,7 +253,31 @@ LoadRequest BuildLoad(uint32_t id, uint32_t destination, uint32_t callback,
   return request;
 }
 
-int64_t Queue(const LoadRequest& request) {
+namespace {
+
+void WriteMarks(const LoadMarks& marks, int64_t serial) {
+  for (const LoadMark& mark : marks.marks) {
+    if (mark.address == 0) {
+      continue;
+    }
+    const uint32_t value = mark.serial ? uint32_t(serial) : mark.value;
+    switch (mark.bytes) {
+      case 1:
+        guest::StoreU8(mark.address, uint8_t(value));
+        break;
+      case 2:
+        guest::StoreU16(mark.address, uint16_t(value));
+        break;
+      default:
+        StoreU32(mark.address, value);
+        break;
+    }
+  }
+}
+
+}  // namespace
+
+int64_t Queue(const LoadRequest& request, const LoadMarks& marks) {
   ITC_NATIVE_RUNNING("sub_8209DC18 Archive::Queue");
   Semaphores& semaphores = CurrentSemaphores();
   semaphores.queue_lock.Wait();
@@ -274,7 +299,10 @@ int64_t Queue(const LoadRequest& request) {
     }
     const uint32_t after = G::serial() + 1;
     G::set_serial(int32_t(after) < 0x7FFFFFFF ? after : 0);
+    WriteMarks(marks, serial);
     ListAppend(G::queue_address(), slot.address);
+  } else {
+    WriteMarks(marks, serial);
   }
   semaphores.queue_lock.Signal();
   return serial;
@@ -360,9 +388,19 @@ uint32_t Cancel(uint32_t serial) {
   return r3;
 }
 
+namespace {
+std::mutex g_pick_hold;
+}  // namespace
+
+HoldPicks::HoldPicks() { g_pick_hold.lock(); }
+HoldPicks::~HoldPicks() { g_pick_hold.unlock(); }
+
 uint32_t PickNext(uint32_t current, uint32_t finished_chained,
                   uint32_t finished_current) {
   ITC_NATIVE_RUNNING("sub_8209D950 Archive::PickNext");
+  // Waits while a HoldPicks is alive (taken before the queue lock, so a
+  // holder queuing meanwhile can't deadlock with it).
+  { std::lock_guard<std::mutex> hold(g_pick_hold); }
   Semaphores& semaphores = CurrentSemaphores();
   semaphores.queue_lock.Wait();
   auto compressed = [&](uint32_t flags) { return (flags & 0x100) && !(flags & 0x8); };

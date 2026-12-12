@@ -174,7 +174,8 @@ uint32_t IsExpiring(uint32_t object) {
 
 void SetVisible(uint32_t object, uint32_t on) {
   ITC_NATIVE_RUNNING("sub_820FB938 PoolObject::SetVisible");
-  uint32_t flags = Object(object).flags();
+  const uint32_t old = Object(object).flags();
+  uint32_t flags = old;
   if (on != 0) {
     if ((flags & 0x9) != 0x9) {
       return;
@@ -183,12 +184,19 @@ void SetVisible(uint32_t object, uint32_t on) {
   } else {
     flags &= ~0x10u;
   }
-  Object(object).set_flags(flags);
+  // Not the game's: the store left out when nothing changes. The loader
+  // thread's MarkLoaded writes the same word; a store of the value read just
+  // before it ran would wipe out its loaded bit (docs/arm-port.md). Memory
+  // ends up the same.
+  if (flags != old) {
+    Object(object).set_flags(flags);
+  }
 }
 
 void SetExpiring(uint32_t object, uint32_t on) {
   ITC_NATIVE_RUNNING("sub_820FB968 PoolObject::SetExpiring");
-  uint32_t flags = Object(object).flags();
+  const uint32_t old = Object(object).flags();
+  uint32_t flags = old;
   if (on != 0) {
     if ((flags & 0x9) != 0x9) {
       return;
@@ -197,7 +205,13 @@ void SetExpiring(uint32_t object, uint32_t on) {
   } else {
     flags &= ~0x20u;
   }
-  Object(object).set_flags(flags);
+  // Not the game's: the store left out when nothing changes. The loader
+  // thread's MarkLoaded writes the same word; a store of the value read just
+  // before it ran would wipe out its loaded bit (docs/arm-port.md). Memory
+  // ends up the same.
+  if (flags != old) {
+    Object(object).set_flags(flags);
+  }
 }
 
 void ClearLoadFlags(uint32_t object) {
@@ -2053,8 +2067,11 @@ uint64_t CourseSetLoad(uint32_t set, const archive::LoadCall& load) {
     if (int32_t(assets[i]) < 0) {
       continue;
     }
+    // No marks: nothing is written after the load that the callback reads;
+    // the pool object's load flags are cleared before it (ClearLoadFlags) and
+    // set by the callback (MarkLoaded) alone (archive::LoadMarks).
     r3 = SerialR3(load(assets[i], Load(file(i)),
-                       i == last ? kCourseSetOnLoaded : 0, set));
+                       i == last ? kCourseSetOnLoaded : 0, set, archive::kNoMarks));
   }
   return r3;
 }
@@ -2068,7 +2085,10 @@ uint64_t AreaLightsLoad(uint32_t lights, const archive::LoadCall& load) {
   const uint32_t asset =
       TableAsset(m.list_a_table().address, m.list_a_capacity(), l.key_address());
   const uint32_t data = AllocData(l.data_address(), archive::AssetSize(asset));
-  return SerialR3(load(asset, data, kAreaLightsOnLoaded, lights));
+  // No marks: nothing is written after the load that the callback reads;
+  // the pool object's load flags are cleared before it (ClearLoadFlags) and
+  // set by the callback (MarkLoaded) alone (archive::LoadMarks).
+  return SerialR3(load(asset, data, kAreaLightsOnLoaded, lights, archive::kNoMarks));
 }
 
 uint64_t AreaModelLoad(uint32_t model, const archive::LoadCall& load) {
@@ -2080,7 +2100,10 @@ uint64_t AreaModelLoad(uint32_t model, const archive::LoadCall& load) {
   am.set_xpr(0u);
   const uint32_t asset =
       TableAsset(m.list_b_table().address, m.list_b_capacity(), am.key_address());
-  return SerialR3(load(asset, m.load_buffer(), kAreaModelOnLoaded, model));
+  // No marks: nothing is written after the load that the callback reads;
+  // the pool object's load flags are cleared before it (ClearLoadFlags) and
+  // set by the callback (MarkLoaded) alone (archive::LoadMarks).
+  return SerialR3(load(asset, m.load_buffer(), kAreaModelOnLoaded, model, archive::kNoMarks));
 }
 
 uint32_t CourseSetOnLoaded(const Calls& calls, uint32_t stack, uint32_t set) {

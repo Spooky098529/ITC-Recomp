@@ -7,6 +7,7 @@
 #include "base/log.h"
 #include "car_models/vinyl.h"
 #include "guest.h"
+#include "hooks/archive.h"
 #include "memory/handles.h"
 #include "schema/tuning_screen.h"
 #include "tuning_screen/tuning_screen.h"
@@ -32,6 +33,29 @@ constexpr uint32_t kArchiveLoad = 0x8209DE48;
 constexpr uint32_t kOnImageLoaded = 0x821FE608;  // the entry's load callback
 constexpr uint32_t kTextureFree = 0x820ECFC8;   // Texture::Free(header_in, data_in)
 
+// Archive::Load(id, buffer, the callback, e) with the entry's words the
+// original wrote once it returned: +4 the serial, +8 = +24 = 1 and +20 = 0
+// (OnImageLoaded matches +4 and writes +8 = 2 and +20 = 1). With the native
+// queue, the state and request written by Queue before the loader can see
+// the request (archive::LoadMarks), in the original's order; else the guest
+// call (the original queue) and the stores after it, as before.
+void QueueEntry(const tuning_screen::GuestCall& call, const schema::DecalImageEntry& entry,
+                uint64_t e, uint32_t id, uint64_t buffer, uint32_t frame, uint32_t load_lr) {
+  if (hooks::NativeArchiveQueue()) {
+    hooks::NativeArchiveLoad()(id, uint32_t(buffer), kOnImageLoaded, uint32_t(e),
+                               {{archive::MarkSerial(entry.handle_address()),
+                                 archive::Mark(entry.state_address(), 1),
+                                 archive::Mark(entry.requested_address(), 1),
+                                 archive::Mark(entry.to_make_address(), 0)}});
+    return;
+  }
+  const uint64_t serial = call(kArchiveLoad, {id, buffer, kOnImageLoaded, e, 0, 0}, frame, load_lr);
+  entry.set_handle(uint32_t(serial));
+  entry.set_state(1);
+  entry.set_requested(1);
+  entry.set_to_make(0);
+}
+
 // The load both functions end with, for the entry `e` (all 64 bits, as
 // Archive::Load's context) whose +0 holds the id (`size` its asset size
 // already asked): the file's pages (a blob, in place of VirtualAlloc(0, size,
@@ -50,14 +74,13 @@ uint64_t LoadEntry(const tuning_screen::GuestCall& call, uint64_t e, uint32_t si
   const uint64_t pages = memory::NewBlob(size, "DecalImageFile");
   const uint32_t id = entry.asset_id();
   entry.set_file(uint32_t(pages));
-  const uint64_t serial = call(kArchiveLoad, {id, pages, kOnImageLoaded, e, 0, 0}, frame, load_lr);
+  // The state and request written by Queue before the loader can see the
+  // request (archive::LoadMarks): see QueueEntry. +20 = 0 there too (the
+  // original's after the size; nothing between reads it).
+  QueueEntry(call, entry, e, id, pages, frame, load_lr);
   const uint32_t again = entry.asset_id();
-  entry.set_handle(uint32_t(serial));
-  entry.set_state(1);
-  entry.set_requested(1);
   const uint32_t asked = archive::AssetSize(again);
   entry.set_file_size(asked);
-  entry.set_to_make(0);
   return asked;
 }
 
@@ -186,15 +209,12 @@ uint64_t ReloadImage(const tuning_screen::GuestCall& call, uint64_t images,
   const schema::DecalImageEntry entry{uint32_t(e)};
   const uint32_t buffer = entry.file();
   const uint32_t asset = entry.asset_id();
-  const uint64_t serial =
-      call(kArchiveLoad, {asset, buffer, kOnImageLoaded, e, 0, 0}, frame, 0x821FEA2C);
+  // The state and request written by Queue before the loader can see the
+  // request (archive::LoadMarks): see QueueEntry.
+  QueueEntry(call, entry, e, asset, buffer, frame, 0x821FEA2C);
   const uint32_t again = entry.asset_id();
-  entry.set_handle(uint32_t(serial));
-  entry.set_state(1);
-  entry.set_requested(1);
   const uint32_t asked = archive::AssetSize(again);
   entry.set_file_size(asked);
-  entry.set_to_make(0);
   return asked;
 }
 

@@ -68,10 +68,12 @@ uint32_t LoadSlotLoadShared(uint32_t slot, uint32_t id, uint32_t context,
     return 0;
   }
   s.set_buffer(buffer);
-  const int64_t serial = load(s.id(), buffer, callback, context);
-  s.set_request(uint32_t(serial));
-  s.set_state(2);
-  s.set_shared(1);
+  // The request, state and shared flag written by Queue before the loader can
+  // see the request (archive::LoadMarks): the callback matches the request,
+  // writes the state 3, and OnDecalLoaded resets the slot (shared 0).
+  load(s.id(), buffer, callback, context,
+       {{archive::MarkSerial(s.request_address()), archive::Mark(s.state_address(), 2),
+         archive::Mark(s.shared_address(), 1)}});
   return 1;
 }
 
@@ -95,9 +97,11 @@ uint32_t LoadSlotLoad(uint32_t slot, uint32_t id, uint32_t context,
   if (pages == 0) {
     last_error::Get(pcr);  // as the original, its answer not read
   }
-  const int64_t serial = load(s.id(), s.buffer(), callback, context);
-  s.set_request(uint32_t(serial));
-  s.set_state(2);
+  // The request and state written by Queue before the loader can see the
+  // request (archive::LoadMarks): the callback matches the request and writes
+  // the state 3.
+  load(s.id(), s.buffer(), callback, context,
+       {{archive::MarkSerial(s.request_address()), archive::Mark(s.state_address(), 2)}});
   return 1;
 }
 

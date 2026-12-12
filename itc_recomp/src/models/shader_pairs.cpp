@@ -30,8 +30,10 @@ std::optional<int64_t> ShadersLoadPair(uint32_t asset, uint32_t pair,
   pair_load.set_vertex_file(vertex_file);
   pair_load.set_pixel_file(pixel_file);
   pair_load.set_pair(pair);
-  load(asset, vertex_file, 0, 0);
-  return load(asset + 1, pixel_file, kPairLoaded, pair_load.address);
+  // No marks: the vertex file has no callback, and Shaders::OnPairLoaded finds
+  // its pair by the context, all written before the loads.
+  load(asset, vertex_file, 0, 0, archive::kNoMarks);
+  return load(asset + 1, pixel_file, kPairLoaded, pair_load.address, archive::kNoMarks);
 }
 
 uint32_t ShadersLoadAll(const std::function<void(uint32_t asset, uint32_t pair)>& pair) {

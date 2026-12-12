@@ -100,17 +100,21 @@ int64_t CarModelLoadSetA(uint32_t car_model, const archive::LoadCall& load) {
   car.set_node_file_size(archive::AssetSize(car.node_file_id()));
   int64_t r3 = scene_models::AllocPages(car.node_file_buffer_address(), car.node_file_size());
   if (car.node_file_size() > 0) {
-    r3 = load(car.node_file_id(), car.node_file_buffer(), kOnFileLoaded, car_model);
-    car.set_node_file_state(2);
-    car.set_node_file_request(uint32_t(r3));
+    // The state and request written by Queue before the loader can see the
+    // request (archive::LoadMarks).
+    r3 = load(car.node_file_id(), car.node_file_buffer(), kOnFileLoaded, car_model,
+              {{archive::Mark(car.node_file_state_address(), 2),
+                archive::MarkSerial(car.node_file_request_address())}});
   }
   car.set_body_xpr_id(car.block() * 226 + 891);
   car.set_body_xpr_size(archive::AssetSize(car.body_xpr_id()));
   r3 = scene_models::AllocPages(car.body_xpr_buffer_address(), car.body_xpr_size());
   if (car.body_xpr_size() != 0) {
-    r3 = load(car.body_xpr_id(), car.body_xpr_buffer(), kOnFileLoaded, car_model);
-    car.set_body_xpr_state(2);
-    car.set_body_xpr_request(uint32_t(r3));
+    // The state and request written by Queue before the loader can see the
+    // request (archive::LoadMarks).
+    r3 = load(car.body_xpr_id(), car.body_xpr_buffer(), kOnFileLoaded, car_model,
+              {{archive::Mark(car.body_xpr_state_address(), 2),
+                archive::MarkSerial(car.body_xpr_request_address())}});
   } else {
     car.set_body_xpr_state(1);
   }
@@ -128,9 +132,12 @@ int64_t CarModelLoadSetB(uint32_t car_model, uint32_t pcr,
   const uint32_t id = block * 197 + 11061;
   car.set_body_xpr_id(id);
   car.set_body_xpr_size(archive::AssetSize(id));
-  const int64_t serial = load(id, buffer, kOnFileLoadedB, car_model);
-  car.set_body_xpr_request(uint32_t(serial));
-  car.set_body_xpr_state(2);
+  // The request and state written by Queue before the loader can see the
+  // request (archive::LoadMarks).
+  const int64_t serial =
+      load(id, buffer, kOnFileLoadedB, car_model,
+           {{archive::MarkSerial(car.body_xpr_request_address()),
+             archive::Mark(car.body_xpr_state_address(), 2)}});
   return serial;
 }
 
@@ -147,6 +154,13 @@ int32_t TeamEmblem(uint32_t block) {
 uint32_t CarModelLoadDecals(uint32_t car_model, const archive::LoadCall& load) {
   ITC_NATIVE_RUNNING("sub_820D5B50 CarModel::LoadDecals");
   const CarModel car(car_model);
+  // Not the game's: the loader picks none of these loads until the decals
+  // state below is written. The original queued up to 54 and only then wrote
+  // the state 2; loads finished before that had their callback's 3 written
+  // over (the car never ready), or one finished before the others were
+  // queued found none loading and finished the decals early. Never with the
+  // 360's DVD (docs/arm-port.md).
+  const archive::HoldPicks hold;
   bool asked = false;
   for (uint32_t i = 0; i < 6; i++) {
     const uint32_t slot = car.layer_slots_address() + 48 * i;

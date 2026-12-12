@@ -734,7 +734,9 @@ int64_t MovieLoad(uint32_t movie, uint32_t id, const archive::LoadCall& load) {
   // 2,048-byte sectors into it, past the asset's size.
   const uint32_t size = (archive::AssetSize(id) + 4095u) & ~4095u;
   const uint32_t file = schema::UiMovieArchiveFile::New(size).address;
-  return load(id, file, 0x8211E500, movie);
+  // No marks: UiMovie::OnLoaded finds the movie by the context, and its
+  // callers' later writes (the movie lists, the movie table) aren't read by it.
+  return load(id, file, 0x8211E500, movie, archive::kNoMarks);
 }
 
 }  // namespace ui_movies

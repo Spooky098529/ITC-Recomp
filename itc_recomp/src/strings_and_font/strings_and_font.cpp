@@ -500,8 +500,10 @@ FontLoadResult FontLoad(uint32_t font_address, uint32_t mask,
     // renderer (E5 step 7).
     font.store_at(file_slot, 4, memory::AllocPages(archive::AssetSize(asset), 4096));
     FontPage(FontWord(font, page_slot)).set_loaded(0);
+    // No marks: Font::OnPageLoaded reads only its page (the context), set up
+    // before the load.
     result.last = load(guest::LoadU32(id_slot), FontWord(font, file_slot),
-                       kFontPageLoaded, FontWord(font, page_slot));
+                       kFontPageLoaded, FontWord(font, page_slot), archive::kNoMarks);
   }
   return result;
 }
@@ -527,7 +529,9 @@ LastLoad StringsLoad(uint32_t table_address, uint32_t mask,
     const uint32_t size = archive::AssetSize(guest::LoadU32(id_slot));
     const uint32_t buffer = size != 0 ? schema::StringFile::New(size).address : 0;
     SetFile(table, i, buffer);
-    last = load(guest::LoadU32(id_slot), buffer, kStringsLoaded, flag);
+    // No marks: Strings::OnLoaded sets only its flag (the context), cleared
+    // before the load.
+    last = load(guest::LoadU32(id_slot), buffer, kStringsLoaded, flag, archive::kNoMarks);
   }
   return last;
 }

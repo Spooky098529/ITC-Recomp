@@ -54,9 +54,7 @@ bool SlotIsPages(uint32_t slot) {
 
 }  // namespace
 
-int64_t GarageCameraLoadPresets(uint32_t camera,
-                                const std::function<int64_t(uint32_t, uint32_t, uint32_t,
-                                                            uint32_t)>& load) {
+int64_t GarageCameraLoadPresets(uint32_t camera, const archive::LoadCall& load) {
   ITC_NATIVE_RUNNING("sub_821802D8 GarageCamera::LoadPresets");
   // The asset's entry: (22600 + 1) x 16 into the TOC.
   const schema::ArchiveTocEntry entry(archive::Toc(kPresetsAsset) + 0x60000 - 31600);
@@ -69,7 +67,9 @@ int64_t GarageCameraLoadPresets(uint32_t camera,
   // layer's pages gave); GarageCamera::OnPresetsLoaded frees it.
   const uint32_t block = size == 0 ? 0 : schema::GaragePresetsData::New(size).address;
   c_runtime::XMemSet(block, 0, size);
-  return load(kPresetsAsset, block, kOnPresetsLoaded, camera);
+  // No marks: nothing is written after the load, here or by the callers the
+  // serial is handed to (archive::LoadMarks).
+  return load(kPresetsAsset, block, kOnPresetsLoaded, camera, archive::kNoMarks);
 }
 
 int64_t GarageCameraInit(uint32_t camera, uint32_t sp, const LoadCall& load) {

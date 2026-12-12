@@ -165,8 +165,38 @@ LoadRequest BuildLoad(uint32_t id, uint32_t destination, uint32_t callback,
 // destination, r5 the callback, r6 its context; r7 and r8 0): the serial or
 // -1. The adapters give Queue(BuildLoad(...)) (hooks::NativeArchiveLoad), the
 // harnesses a recorder.
+//
+// Not the game's: `marks`, the words its caller writes once the request is
+// queued (its "loading" state, the serial it matches the callback's request
+// with, and any other word the callback reads). Queue writes them under the
+// queue lock, before the request goes on the queue, so the loader can't pick
+// the request, and its callback can't run, before they're written. The
+// original wrote them after Archive::Load returned: a load finished before
+// then left its slot "loading" for good (its callback found no request to
+// match, or its "done" was written over); never with the 360's DVD, seen on
+// ARM (docs/arm-port.md). Callers whose writes the callback doesn't read
+// pass kNoMarks.
+struct LoadMark {
+  uint32_t address = 0;  // 0: no mark
+  uint32_t value = 0;    // the value, unless `serial`
+  bool serial = false;   // write the serial (0xFFFFFFFF when none) instead
+  uint8_t bytes = 4;     // 4, 2 or 1 (a big-endian store of the low bytes)
+};
+struct LoadMarks {
+  std::array<LoadMark, 4> marks{};  // written in order
+};
+inline constexpr LoadMarks kNoMarks{};
+// A mark writing `value` (a state, say) to `address`.
+constexpr LoadMark Mark(uint32_t address, uint32_t value, uint8_t bytes = 4) {
+  return {address, value, false, bytes};
+}
+// A mark writing the serial to `address`.
+constexpr LoadMark MarkSerial(uint32_t address, uint8_t bytes = 4) {
+  return {address, 0, true, bytes};
+}
+
 using LoadCall = std::function<int64_t(uint32_t id, uint32_t destination, uint32_t callback,
-                                       uint32_t context)>;
+                                       uint32_t context, const LoadMarks& marks)>;
 
 // The queueing (sub_8209DC18), under the queue lock: a free slot
 // (FindSlot(-1)); none: -1. When the queue has no head and the work
@@ -174,7 +204,9 @@ using LoadCall = std::function<int64_t(uint32_t id, uint32_t destination, uint32
 // lock). The slot's +8 the serial (0x826A5104), the request copied to +12,
 // +52 to +88 cleared, the serial counter up by one (0 at 0x7FFFFFFF), the
 // slot appended to the queue. Returns the serial, or -1.
-int64_t Queue(const LoadRequest& request);
+// `marks` (see LoadCall) written under the lock before the slot is appended
+// (with a serial of 0xFFFFFFFF when there's no free slot).
+int64_t Queue(const LoadRequest& request, const LoadMarks& marks = kNoMarks);
 
 // Archive::WaitIdle (sub_8209D730): under the queue lock, 0x826A5108 = 1
 // when the queue has requests; then, when 0x826A5108 is set, the idle
@@ -195,6 +227,20 @@ void CancelQueued(bool wait);
 // (FindSlot): none, 1; still waiting (+52 0), taken off the queue and freed,
 // 1; else 0.
 uint32_t Cancel(uint32_t serial);
+
+// Not the game's: while one is alive, the loader picks no new request (it
+// waits at PickNext's start), so no request queued meanwhile can finish, nor
+// its callback run, before the holder is done. For a batch of loads whose
+// shared state the caller writes after the last of them (CarModel::LoadDecals'
+// decals state), where a load finished early wrote "done" before the caller's
+// "loading" (docs/arm-port.md). The loader's own thread never holds one.
+class HoldPicks {
+ public:
+  HoldPicks();
+  ~HoldPicks();
+  HoldPicks(const HoldPicks&) = delete;
+  HoldPicks& operator=(const HoldPicks&) = delete;
+};
 
 // The picker (sub_8209D950), on the loader thread, under the queue lock:
 // `current` kept as the chained one when it's compressed (0x100 without

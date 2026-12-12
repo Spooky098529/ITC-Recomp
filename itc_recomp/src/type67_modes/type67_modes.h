@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "archive/archive.h"
 #include "strings_and_font/strings_and_font.h"
 
 #include <cstdint>
@@ -372,10 +373,8 @@ constexpr uint32_t kOnPresetsLoaded = 0x8217FBE8;
 // from its TOC entry (+8, else +4), that many bytes allocated (the layer's
 // pages) and cleared (XMemSet), and Archive::Load(22600, the block,
 // OnPresetsLoaded, the camera) through `load`. Returns its serial.
-int64_t GarageCameraLoadPresets(uint32_t camera,
-                                const std::function<int64_t(uint32_t, uint32_t, uint32_t,
-                                                            uint32_t)>& load);
-using LoadCall = std::function<int64_t(uint32_t, uint32_t, uint32_t, uint32_t)>;
+int64_t GarageCameraLoadPresets(uint32_t camera, const archive::LoadCall& load);
+using LoadCall = archive::LoadCall;
 constexpr uint32_t kGarageCameraInitFrame = 96;
 constexpr uint32_t kGarageStageInitFrame = 144;
 constexpr uint32_t kStandSlotInitFrame = 112;

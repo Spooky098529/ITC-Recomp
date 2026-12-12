@@ -145,12 +145,13 @@ int64_t FileLoad(uint32_t file, uint32_t id, uint32_t buffer, uint32_t callback,
     f.set_owned(1);
   }
   const uint32_t asset = f.asset_id();
-  const int64_t serial = load(asset, f.data(), kFileOnArchiveDone, file);
-  f.set_state(1);
-  f.set_callback(callback);
-  f.set_callback_context(context);
-  f.set_serial(uint32_t(serial));
-  return serial;
+  // The state, callback, context and serial written by Queue before the
+  // loader can see the request (archive::LoadMarks): OnArchiveDone matches
+  // the serial and reads the callback and its context.
+  return load(asset, f.data(), kFileOnArchiveDone, file,
+              {{archive::Mark(f.state_address(), 1), archive::Mark(f.callback_address(), callback),
+                archive::Mark(f.callback_context_address(), context),
+                archive::MarkSerial(f.serial_address())}});
 }
 
 Callback FileOnArchiveDone(uint32_t serial, uint32_t file) {

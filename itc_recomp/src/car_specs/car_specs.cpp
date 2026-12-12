@@ -743,8 +743,10 @@ int64_t ParamsLoad(const archive::LoadCall& load) {
   int64_t serial = 0;
   for (uint32_t k = 0; k < 12; k++) {
     const CarParams params = G::params();
+    // No marks: nothing is written after the call, and the callbacks only
+    // count down the pending loads Init set.
     serial = load(72 + k, uint32_t(params.load_at(kAssets[k].slot, 4)), kAssets[k].callback,
-                  params.address);
+                  params.address, archive::kNoMarks);
   }
   return serial;
 }

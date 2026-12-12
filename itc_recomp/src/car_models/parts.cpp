@@ -153,9 +153,12 @@ std::optional<uint32_t> CockpitLoadSetC(uint32_t object, uint32_t setup,
   const uint32_t buffer = G::scene().load_buffer();
   cockpit.set_cockpit_body_id(body);
   cockpit.set_cockpit_body_size(archive::AssetSize(body));
-  const int64_t serial = load(body, buffer, kOnCockpitPartLoaded, object);
-  cockpit.set_cockpit_body_request(uint32_t(serial));
-  cockpit.set_cockpit_body_state(2);
+  // The request and state written by Queue before the loader can see the
+  // request (archive::LoadMarks): Cockpit::OnFileLoaded matches the request
+  // (its first XPR slot's) and writes the state 3.
+  load(body, buffer, kOnCockpitPartLoaded, object,
+       {{archive::MarkSerial(cockpit.cockpit_body_request_address()),
+         archive::Mark(cockpit.cockpit_body_state_address(), 2)}});
   uint32_t r3 = 0;
   for (uint32_t i = 0; i < 6; i++) {
     uint32_t id;
@@ -734,10 +737,13 @@ std::optional<uint32_t> SceneModelSetUp(uint32_t object, uint32_t record,
         Load(ids_a + (int32_t(m.block()) < 18 ? at << 2 : 0));
     Store(slot() + kSoundEntry, entry);
     Store(slot() + kSoundIndex, at);
+    // No marks: SceneModel::OnSoundLoaded counts arrivals in the slot's byte
+    // (cleared above, before the loads) and matches no request.
     setups.load(id_a, Load(slot() + kSoundBuffersA), kOnSoundLoaded,
-                slot() + kSoundContexts);
+                slot() + kSoundContexts, archive::kNoMarks);
     const int64_t serial = setups.load(id_b, Load(slot() + kSoundBuffersB),
-                                       kOnSoundLoaded, slot() + kSoundContexts);
+                                       kOnSoundLoaded, slot() + kSoundContexts,
+                                       archive::kNoMarks);
     r3 = uint32_t(serial);
   }
   if (m.build_delay() != 0) {

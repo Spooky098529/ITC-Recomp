@@ -244,7 +244,9 @@ int64_t Load(const LoadCall& load) {
   const auto one = [&](uint32_t id, uint32_t offset, uint32_t callback, bool table_context) {
     const schema::DataTables object = G::tables();
     const uint32_t table = uint32_t(object.load_at(offset, 4));
-    serial = load(id, table, callback, table_context ? table : object.address);
+    // No marks: the callbacks don't read the last serial (only the pending
+    // count Init set).
+    serial = load(id, table, callback, table_context ? table : object.address, archive::kNoMarks);
     G::tables().set_last_serial(uint32_t(serial));
   };
   one(94, 16, 0x821170D8, false);
