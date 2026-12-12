@@ -1196,9 +1196,6 @@ struct Passes::State {
   bool log_draw_lights = false;
   std::unordered_map<uint64_t, std::vector<uint64_t>> light_states;
   std::vector<uint64_t> light_resolves;
-  // --debug_no_proj_tex: the pixel shaders' bool 0 (UseProjTex) cleared in
-  // every draw's bool/loop block (a debugging aid: no shadow test).
-  bool no_proj_tex = false;
   std::vector<std::string> light_depth_states;
   void LogLightDepthState(const std::string& line) {
     if (light_depth_states.size() < 64 &&
@@ -3003,14 +3000,7 @@ void Passes::State::Draw(uint32_t device,
   }
   const uint64_t bool_loop_generation = render::BoolLoopGeneration();
   const bool bool_loop_same = s.bool_loop_placed_generation == bool_loop_generation;
-  render::BoolLoopConstants bool_loop_debug;
-  const render::BoolLoopConstants* bool_loop = &render::ShaderConstants().bool_loop;
-  if (s.no_proj_tex) [[unlikely]] {
-    bool_loop_debug = *bool_loop;
-    bool_loop_debug.bools[1][0] &= ~1u;
-    bool_loop = &bool_loop_debug;
-  }
-  if (!s.PlaceConstants(3, bool_loop,
+  if (!s.PlaceConstants(3, &render::ShaderConstants().bool_loop,
                         kBoolLoopConstantsRange, kBoolLoopConstantsRange, offsets[3],
                         bool_loop_same, bool_loop_same)) {
     s.bool_loop_placed_generation = UINT64_MAX;
@@ -3875,10 +3865,6 @@ void Passes::set_log_constant_changes(bool log) {
 
 void Passes::set_log_draw_lights(bool log) {
   state_->log_draw_lights = log;
-}
-
-void Passes::set_no_proj_tex(bool off) {
-  state_->no_proj_tex = off;
 }
 
 void Passes::set_reuse_texture_sets(bool reuse) {

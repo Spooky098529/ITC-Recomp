@@ -128,7 +128,6 @@ class Passes {
   // diagnostic, off by default).
   void set_log_constant_changes(bool log);
   void set_log_draw_lights(bool log);
-  void set_no_proj_tex(bool off);
   // A diagnostic: how much of texture binding repeats from draw to draw
   // (to judge caching it); TakeTextureBindings describes it since it was
   // last called.
