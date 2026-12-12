@@ -1013,6 +1013,11 @@ struct Passes::State {
     bool issued = false;
     gpu::Viewport viewport{};
     gpu::Rect scissor{};
+    // With record_draws, a main view draw's vertex constants c0-c7 (most
+    // model shaders' matWVPVS and matWorldVS, rows for v * M): to work out
+    // where surfaces are (a debugging aid).
+    bool has_vertex_constants = false;
+    std::array<float, 32> vertex_constants{};
   };
   std::vector<RecordedDraw> recorded_draws;
   bool log_draw_changes = false;
@@ -2648,6 +2653,12 @@ void Passes::State::Draw(uint32_t device,
     r.type = type;
     r.count = call.inline_vertices ? call.vertex_count : primitive_count;
     r.inline_vertices = call.inline_vertices;
+    if (record_draws && main_view_draw) {
+      r.has_vertex_constants = true;
+      for (uint32_t i = 0; i < 32; i++) {
+        r.vertex_constants[i] = guest::LoadFloat(device + kDeviceVertexFloatConstants + 4 * i);
+      }
+    }
     for (uint32_t k = 0; k < 96; k++) {
       if (vertex->vertex_fetch_constants[k >> 5] & (1u << (k & 31))) {
         r.vertex_fetches.push_back({k, regs.fetch[2 * k],
@@ -4399,6 +4410,12 @@ void Passes::WriteDump(const std::string& directory) {
               t.pixel ? "ps" : "vs", t.texture.fetch_constant,
               f[1] & 0xFFFFF000u, f[1] & 0x3F, (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1,
               (f[5] >> 9) & 3, int(t.texture.view_type), f[0], f[1], f[2], f[3], f[4], f[5]);
+        }
+        if (r.has_vertex_constants) {
+          line += "; vs c0-c7:";
+          for (float f : r.vertex_constants) {
+            line += std::format(" {:.9g}", f);
+          }
         }
         std::fprintf(file, "%s\n", line.c_str());
       }

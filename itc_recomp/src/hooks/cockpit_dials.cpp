@@ -62,6 +62,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <format>
+#include <string>
 #include <unordered_map>
 #include "lifted/sdk.h"
 
@@ -69,6 +71,10 @@ ITC_FLAG_BOOL(native_cockpit_dials, true, "ITC",
               "Pose the cockpit dials natively (sub_820E42E8, sub_820E45A8) from the "
               "tick's gauge values and the car's blended world matrix, instead of "
               "through the translated code with the needles' matrices blended");
+ITC_FLAG_BOOL(log_cockpit_needles, false, "ITC",
+              "--native_cockpit_dials: log every 2 s each dash needle drawn by "
+              "sub_820E45A8 (its slot, angle, local matrices A and B, its pose on the dash "
+              "and the car's world matrix), to find where the needles sit (a debugging aid)");
 ITC_FLAG_BOOL(check_native_cockpit_dials, false, "ITC",
               "--native_cockpit_dials: compare its angles and poses with the translated "
               "code's on logic passes, logged every 2 s");
@@ -422,6 +428,15 @@ constexpr std::array<std::array<uint32_t, 3>, 2> kTachNeedles = {{
 
 }  // namespace
 
+// --log_cockpit_needles: a matrix's 16 numbers.
+std::string MatrixText(const Matrix4& m) {
+  std::string text;
+  for (int i = 0; i < 16; i++) {
+    text += std::format("{}{:.9g}", i ? " " : "", m[i]);
+  }
+  return text;
+}
+
 // The dash's needles: r3 = the dash, r4 = the car, r5 = the camera passes.
 // In mode 5 ([dash + 4]) the second needle is the turbo gauge, from car + 704.
 ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
@@ -430,6 +445,17 @@ ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
   uint32_t frame = MakeFrame(ctx.r1.u32, kDialsFrame);
   PoseInputs inputs = InputsFor(car);
   bool check = g_check.Wanted();
+  static std::chrono::steady_clock::time_point last_needle_log;
+  bool log_needles = false;
+  if (ITC_FLAG(log_cockpit_needles)) [[unlikely]] {
+    auto now = std::chrono::steady_clock::now();
+    if (now - last_needle_log >= std::chrono::seconds(2)) {
+      last_needle_log = now;
+      log_needles = true;
+      ITC_LOG_INFO("cockpit needles: dash {:08X} mode {} car world {}", dash,
+                   guest::LoadU32(dash + kMode), MatrixText(inputs.tick));
+    }
+  }
   for (size_t k = 0; k < kNeedles.size(); k++) {
     const Needle& needle = kNeedles[k];
     uint32_t model = guest::LoadU32(dash + needle.model);
@@ -453,6 +479,12 @@ ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
     Matrix4 on_dash = OnDash(dash + needle.locals, angle);
     Matrix4 drawn = Multiply(on_dash, inputs.tick);
     Matrix4 world = Multiply(on_dash, inputs.world);
+    if (log_needles) [[unlikely]] {
+      ITC_LOG_INFO("cockpit needles: slot {} angle {:.9g} A {} B {} on dash {} drawn {}", k,
+                   angle, MatrixText(LoadMatrix(dash + needle.locals)),
+                   MatrixText(LoadMatrix(dash + needle.locals + 64)), MatrixText(on_dash),
+                   MatrixText(drawn));
+    }
     if (check) {
       g_check.Pose(ctx, frame, dash + needle.locals, angle, inputs.tick, drawn);
     }
