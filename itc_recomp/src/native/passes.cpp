@@ -1014,10 +1014,11 @@ struct Passes::State {
     gpu::Viewport viewport{};
     gpu::Rect scissor{};
     // With record_draws, a main view draw's vertex constants c0-c7 (most
-    // model shaders' matWVPVS and matWorldVS, rows for v * M): to work out
-    // where surfaces are (a debugging aid).
+    // model shaders' matWVPVS and matWorldVS, rows for v * M) and c100-c103
+    // (the velocity pass's matOldWVPVS): to work out where surfaces are and
+    // how they move (a debugging aid).
     bool has_vertex_constants = false;
-    std::array<float, 32> vertex_constants{};
+    std::array<float, 48> vertex_constants{};
   };
   std::vector<RecordedDraw> recorded_draws;
   bool log_draw_changes = false;
@@ -2656,8 +2657,9 @@ void Passes::State::Draw(uint32_t device,
     if (record_draws && main_view_draw) {
       r.has_vertex_constants = true;
       const render::Constants& constants = render::ShaderConstants();
-      for (uint32_t i = 0; i < 32; i++) {
-        r.vertex_constants[i] = constants.floats[0][i / 4][i % 4];
+      for (uint32_t i = 0; i < 48; i++) {
+        const uint32_t c = i < 32 ? i / 4 : 100 + (i - 32) / 4;
+        r.vertex_constants[i] = constants.floats[0][c][i % 4];
       }
     }
     for (uint32_t k = 0; k < 96; k++) {
@@ -4414,8 +4416,9 @@ void Passes::WriteDump(const std::string& directory) {
         }
         if (r.has_vertex_constants) {
           line += "; vs c0-c7:";
-          for (float f : r.vertex_constants) {
-            line += std::format(" {:.9g}", f);
+          for (size_t i = 0; i < r.vertex_constants.size(); i++) {
+            line += std::format("{}{:.9g}", i == 32 ? "; vs c100-c103: " : " ",
+                                r.vertex_constants[i]);
           }
         }
         std::fprintf(file, "%s\n", line.c_str());
