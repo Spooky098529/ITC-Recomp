@@ -90,6 +90,29 @@ errors, and the shown frame (`off` stair-stepped on the lane markings,
 `8x` smoother than the game's 2x). The menus' tiled targets weren't seen
 with another value yet.
 
+## The HUD's and menus' filtering (2026-12-12, `renderer-cleanup`)
+
+Many of the 2D elements are sampled with point filtering by the game's own
+sampler states (frame dumps' `draws.txt` now gives each texture's filters):
+on the title screen 30 draws of a 256x128 texture, 14 of a 48x48 and others;
+in a race the HUD's 176x80, 48x56, 464x96 and more, all through the 2D
+shaders (`glsl/boot/sprite.frag`), while their other sprites and the font are
+bilinear. Made for 1:1 pixels at 720p, they turn blocky when scaled up.
+Everything else point-sampled (the shadow depth maps, the post effects'
+reads) stays as the game has it.
+
+- `--filter_ui_sprites` (on; `filter_ui_sprites` in `itc.toml`, "Filter all
+  HUD and menu elements" in the launcher's Video tab): the 2D shaders'
+  point-sampled textures get a linear sampler (`passes.cpp`,
+  `IsSpritePixelShader`).
+- `--ui_sprite_filter` (`bilinear`, the default and the game's;
+  `sharp_bilinear`; `bicubic`; "HUD and menu filter"): how every filtered 2D
+  element is drawn, a specialization constant (12) of `sprite.frag`.
+  Sharp bilinear keeps each texel flat and blends only its edges over one
+  screen pixel (close to unfiltered, the user found); bicubic is Catmull-Rom
+  from nine bilinear fetches, colors kept non-negative and alpha capped at 1.
+  Checked at 2560x1440 on Vulkan and under Wine on D3D11 (DXVK) by the user.
+
 ## Still open
 
 - The bloom and motion blur at high scales, judged while driving (nothing
