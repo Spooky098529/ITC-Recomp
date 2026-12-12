@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -48,8 +49,10 @@ std::unordered_map<uint32_t, uint32_t> physical_sizes;
 // Who asked for each block (PhysicalTag; "other" when no tag was set).
 std::unordered_map<uint32_t, const char*> physical_tags;
 thread_local const char* g_physical_tag = "other";
-// SetPhysicalFreeListener's.
-std::atomic<void (*)(uint32_t, uint32_t)> g_physical_free_listener{nullptr};
+// AddPhysicalFreeListener's, in the order added (the first null ends them).
+constexpr size_t kMaxPhysicalFreeListeners = 4;
+std::array<std::atomic<void (*)(uint32_t, uint32_t)>, kMaxPhysicalFreeListeners>
+    g_physical_free_listeners{};
 std::set<uint64_t> seen;  // what's been logged once: kind << 32 | value
 
 enum Seen : uint64_t {
@@ -505,13 +508,24 @@ void FreePhysical(uint32_t address) {
     physical_sizes.erase(it);
     physical_tags.erase(address);
   }
-  if (auto listener = g_physical_free_listener.load(std::memory_order_acquire)) {
+  for (auto& slot : g_physical_free_listeners) {
+    auto listener = slot.load(std::memory_order_acquire);
+    if (!listener) {
+      break;
+    }
     listener(address, size);
   }
 }
 
-void SetPhysicalFreeListener(void (*listener)(uint32_t address, uint32_t size)) {
-  g_physical_free_listener.store(listener, std::memory_order_release);
+void AddPhysicalFreeListener(void (*listener)(uint32_t address, uint32_t size)) {
+  for (auto& slot : g_physical_free_listeners) {
+    void (*empty)(uint32_t, uint32_t) = nullptr;
+    if (slot.compare_exchange_strong(empty, listener, std::memory_order_acq_rel) ||
+        empty == listener) {
+      return;  // added, or already there
+    }
+  }
+  ITC_LOG_ERROR("native heap: more than {} physical free listeners", kMaxPhysicalFreeListeners);
 }
 
 PhysicalTag::PhysicalTag(const char* name, bool keep_outer) : previous_(g_physical_tag) {

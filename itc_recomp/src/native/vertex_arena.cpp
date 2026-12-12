@@ -324,7 +324,7 @@ bool VertexArena::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
                s.size >> 20, kRangeBytes >> 20, frames_in_flight, kInlineSlotBytes >> 20);
   // From here on memcpy keeps the writes into physical memory for us.
   Buffers_CollectMirrorWrites();
-  memory::SetPhysicalFreeListener(&OnPhysicalFreed);
+  memory::AddPhysicalFreeListener(&OnPhysicalFreed);
   return true;
 }
 
