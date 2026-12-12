@@ -620,7 +620,7 @@ class Window {
   void GameOptionsPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
-    Group(page, L"Game tweaks", x, y, width, 4 * kRow + 28);
+    Group(page, L"Game tweaks", x, y, width, 5 * kRow + 28);
     y += 22;
     Check(page, "smooth_chase_camera", "Smooth chase camera", false, x + 150, y);
     y += kRow;
@@ -629,6 +629,8 @@ class Window {
     Check(page, "lift_pod_needles", "Fix gauge pod needle flicker", true, x + 150, y);
     y += kRow;
     Check(page, "still_parked_rims", "Fix parked cars' blurred wheels", true, x + 150, y);
+    y += kRow;
+    Check(page, "hq_parking_area_cars", "Detailed parked cars in parking areas", false, x + 150, y);
   }
 
   void InputPage(HWND page) {

@@ -325,6 +325,7 @@ class Window : public QWidget {
     form->addRow("", Check("apply_saved_volumes", "Fix game volume loading", false));
     form->addRow("", Check("lift_pod_needles", "Fix gauge pod needle flicker", true));
     form->addRow("", Check("still_parked_rims", "Fix parked cars' blurred wheels", true));
+    form->addRow("", Check("hq_parking_area_cars", "Detailed parked cars in parking areas", false));
     layout->addWidget(group);
     layout->addStretch();
     return page;

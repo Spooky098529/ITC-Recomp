@@ -10,6 +10,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "guest.h"
 #include "car_models/car_model.h"
 #include "car_models/decals.h"
 #include "car_models/file_loaded.h"
@@ -65,6 +66,12 @@ ITC_FLAG_BOOL(native_car_models, true, "ITC",
               "set's fill) natively "
               "instead of through the translated code (the same writes; checked by "
               "--run_harnesses=car_models)");
+
+ITC_FLAG_BOOL(hq_parking_area_cars, false, "ITC",
+              "The parking areas' parked rivals drawn with the front end's detailed car "
+              "models (model set a, as the stands show) instead of the race's (set b, the "
+              "game's own choice): CarScene::SetUp sub_820C8DE8, called from "
+              "LocationScreen::Create, gets model set 0 in its set-up record");
 
 ITC_FLAG_DECLARE(bool, native_vehicle_accessors);
 ITC_FLAG_DECLARE(bool, native_scene_models);
@@ -368,7 +375,15 @@ bool CarModelsSceneSetUpNative() {
          hooks::ModelsNativeLifetime() && native::Buffers_NativeMemcpy();
 }
 
+// LocationScreen::Create's call to CarScene::SetUp returns here.
+constexpr uint32_t kLocationScreenSetUpReturn = 0x82227DEC;
+
 ITC_REGS_STEP(CarModelsSceneSetUp) {
+  // The set-up record's +0 is the model set: 0 the front end's detailed
+  // models, 1 the race's (the parking area's own).
+  if (ITC_FLAG(hq_parking_area_cars) && uint32_t(ctx.lr) == kLocationScreenSetUpReturn) {
+    guest::StoreU32(ctx.r4.u32, 0);
+  }
   if (!CarModelsSceneSetUpNative()) {
     lifted::original::c820C8DE8(ctx);
     return;

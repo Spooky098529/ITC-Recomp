@@ -86,6 +86,10 @@ lift_pod_needles = true
 # own behavior). true draws them still.
 still_parked_rims = true
 
+# The parking areas' parked rivals: the game loads the race's car models for
+# them. true loads the detailed models the menus show cars with instead.
+hq_parking_area_cars = false
+
 # The HUD's and menus' 2D elements: the game draws many of them unfiltered
 # (made for 1:1 pixels at 1280x720), so above 720p they look blocky. true
 # filters them all, as the game does its others.
