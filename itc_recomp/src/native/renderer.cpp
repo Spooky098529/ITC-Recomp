@@ -111,6 +111,9 @@ ITC_FLAG_BOOL(native_renderer_reuse_texture_sets, true, "ITC",
 ITC_FLAG_BOOL(native_renderer_watch_draws, false, "ITC",
               "Log what changes in the main view's draws' inputs between frames: with the "
               "camera still, only flickering draws should (a debugging aid)");
+ITC_FLAG_BOOL(native_renderer_log_draw_changes, false, "ITC",
+              "Log the draws that differ from the last frame's (shaders, states, viewport, "
+              "scissor, textures), each frame (a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
               "Hand a pass's image to its resolve's destination texture when the resolve is a "
               "whole-image copy from a single-sample target, instead of copying "
@@ -575,6 +578,7 @@ void Renderer::BeginFrame() {
     // Its first frame describes each draw (cheaply: the effect being looked
     // for went away while frames were recorded slowly).
     passes_.set_record_draws(dumping_ && dump_step_ == 0);
+    passes_.set_log_draw_changes(ITC_FLAG(native_renderer_log_draw_changes));
     passes_.set_skip_repeated_state(ITC_FLAG(native_renderer_skip_repeated_state));
     passes_.set_reuse_constants(ITC_FLAG(native_renderer_reuse_constants));
     passes_.set_log_constant_changes(ITC_FLAG(native_renderer_log_constant_changes));
@@ -637,6 +641,7 @@ void Renderer::EndFrame() {
                              std::format("{:02}_{}", cycle_step_, cycle_steps_[cycle_step_].name),
                              false)
           : passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), false);
+  passes_.LogDrawChanges();
   // Shown, after the frame's uploads.
   if (g_window_resized.exchange(false)) {
     backend_->WindowResized();

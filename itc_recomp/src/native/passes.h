@@ -111,6 +111,13 @@ class Passes {
   // For set_skip_pixel_shader: skip the draws without a pixel shader.
   static constexpr uint64_t kSkipNoPixelShader = 1;
   void set_record_draws(bool record);
+  // A diagnostic (--native_renderer_log_draw_changes): each frame's draws
+  // described (as draws.txt's lines, with the viewport and scissor), and the
+  // stretch that differs from the last frame's logged when they differ.
+  void set_log_draw_changes(bool log);
+  // Called once a frame after EndFrame: compares and logs, then clears the
+  // frame's recorded draws (unless a dump wants them).
+  void LogDrawChanges();
   // A diagnostic: log the glow history's cross-fades and write-backs once a
   // second, by logic and render-only frames.
   void set_log_glow(bool log);

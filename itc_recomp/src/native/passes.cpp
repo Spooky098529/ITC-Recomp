@@ -1008,8 +1008,18 @@ struct Passes::State {
       uint32_t fetch[6];
     };
     std::vector<Texture> textures;
+    // Set where the draw is issued (with log_draw_changes); not drawn when
+    // it stopped before (nothing visible, or skipped).
+    bool issued = false;
+    gpu::Viewport viewport{};
+    gpu::Rect scissor{};
   };
   std::vector<RecordedDraw> recorded_draws;
+  bool log_draw_changes = false;
+  std::vector<std::string> last_draw_lines;
+  uint64_t draw_change_frame = 0;
+  int draw_change_lines = 0;
+  std::chrono::steady_clock::time_point draw_change_second{};
   // The pixel shaders drawn into the main view this frame and the last.
   std::vector<uint64_t> frame_pixel_shaders, last_pixel_shaders;
 
@@ -2523,7 +2533,7 @@ void Passes::State::Draw(uint32_t device,
   } else if (skip_pixel_shader == kSkipNoPixelShader) {
     return;
   }
-  if (record_draws) {
+  if (record_draws || log_draw_changes) {
     // Raw, to keep recording at its usual speed (the effect being looked for
     // depends on timing); formatted with the dump.
     RecordedDraw& r = recorded_draws.emplace_back();
@@ -3115,6 +3125,12 @@ void Passes::State::Draw(uint32_t device,
   now.index_offset = 0;
   now.viewport = viewport;
   now.scissor = scissor_rect;
+  if ((s.record_draws || s.log_draw_changes) && !s.recorded_draws.empty()) {
+    State::RecordedDraw& r = s.recorded_draws.back();
+    r.issued = true;
+    r.viewport = viewport;
+    r.scissor = scissor_rect;
+  }
   now.bias[0] = constant;
   now.bias[1] = slope;
   std::memcpy(now.blend_constants, blend_constants, sizeof(blend_constants));
@@ -3632,6 +3648,89 @@ void Passes::set_skip_motion_blur(bool skip) {
 void Passes::set_record_draws(bool record) {
   state_->record_draws = record;
   state_->UpdateWriteRing();
+}
+
+void Passes::set_log_draw_changes(bool log) {
+  state_->log_draw_changes = log;
+}
+
+void Passes::LogDrawChanges() {
+  State& s = *state_;
+  if (!s.log_draw_changes) {
+    return;
+  }
+  const uint64_t frame = ++s.draw_change_frame;
+  std::vector<std::string> lines;
+  lines.reserve(s.recorded_draws.size());
+  for (const State::RecordedDraw& r : s.recorded_draws) {
+    std::string line = std::format(
+        "{} {} target pitch {} format {} color {} depth {}; vs {:016X} ps {:016X}; primitive {} "
+        "x{}{}; viewport {:g},{:g} {:g}x{:g} z {:g}-{:g}; scissor {},{} {}x{}",
+        r.issued ? "drawn" : "NOT DRAWN", r.main_view ? "main view" : "other", r.surface.pitch,
+        r.surface.format, r.has_color, r.has_depth, r.vertex, r.pixel, r.type, r.count,
+        r.inline_vertices ? " inline" : "", r.viewport.x, r.viewport.y, r.viewport.width,
+        r.viewport.height, r.viewport.min_depth, r.viewport.max_depth, r.scissor.x, r.scissor.y,
+        r.scissor.width, r.scissor.height);
+    const auto& rs = r.render_state;
+    line += std::format("; depth {:08X} blend {:08X} alpha test {:08X} mode {:08X} mask {:08X}",
+                        rs[0], rs[1], rs[2], rs[3], rs[4]);
+    for (const State::RecordedDraw::Texture& t : r.textures) {
+      const uint32_t* f = t.fetch;
+      line += std::format("; {} tex {}: {:08X} format {} {}x{}", t.pixel ? "ps" : "vs",
+                          t.texture.fetch_constant, f[1] & 0xFFFFF000u, f[1] & 0x3F,
+                          (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1);
+    }
+    if (!r.inline_vertices) {
+      for (const auto& v : r.vertex_fetches) {
+        line += std::format("; vfetch {} at {:08X}", v[0], v[1] & 0x1FFFFFFCu);
+      }
+    }
+    lines.push_back(std::move(line));
+  }
+  if (!s.record_draws) {
+    s.recorded_draws.clear();
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now - s.draw_change_second >= std::chrono::seconds(1)) {
+    s.draw_change_second = now;
+    s.draw_change_lines = 0;
+  }
+  const std::vector<std::string>& last = s.last_draw_lines;
+  if (!last.empty() && lines != last) {
+    size_t prefix = 0;
+    while (prefix < lines.size() && prefix < last.size() && lines[prefix] == last[prefix]) {
+      prefix++;
+    }
+    size_t suffix = 0;
+    while (suffix < lines.size() - prefix && suffix < last.size() - prefix &&
+           lines[lines.size() - 1 - suffix] == last[last.size() - 1 - suffix]) {
+      suffix++;
+    }
+    const size_t old_count = last.size() - prefix - suffix;
+    const size_t new_count = lines.size() - prefix - suffix;
+    if (s.draw_change_lines < 80) {
+      s.draw_change_lines++;
+      ITC_LOG_INFO(
+          "draw changes: frame {}: {} draws -> {}; draws {} to {} of the last frame became {} "
+          "to {}",
+          frame, last.size(), lines.size(), prefix, prefix + old_count, prefix,
+          prefix + new_count);
+      // The changed stretch, both sides, when short (a frame with many
+      // changes, such as a moving 3D view, is left at the summary).
+      if (old_count + new_count <= 24) {
+        for (size_t k = 0; k < old_count; k++) {
+          ITC_LOG_INFO("draw changes: frame {}: was draw {}: {}", frame, prefix + k,
+                       last[prefix + k]);
+        }
+        for (size_t k = 0; k < new_count; k++) {
+          ITC_LOG_INFO("draw changes: frame {}: now draw {}: {}", frame, prefix + k,
+                       lines[prefix + k]);
+        }
+        s.draw_change_lines += int(old_count + new_count);
+      }
+    }
+  }
+  s.last_draw_lines = std::move(lines);
 }
 
 std::vector<uint64_t> Passes::main_view_pixel_shaders() const {
