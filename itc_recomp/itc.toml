@@ -76,6 +76,16 @@ smooth_chase_camera = false
 # loads.
 apply_saved_volumes = false
 
+# The three small gauges left of the cockpit's dash: the game's needle model
+# touches its dial, so the needles flicker into them (the game's own
+# behavior). true draws those needles 0.3 mm off their dials.
+lift_pod_needles = true
+
+# The parking areas' parked cars: the game draws their rims with the blurred
+# look it uses for fast-spinning wheels while they stand still (the game's
+# own behavior). true draws them still.
+still_parked_rims = true
+
 # Anti-aliasing (MSAA) for what the game draws with it: the 3D view, the
 # mirror, the car's reflections, the minimap and the menus' 3D pictures.
 #   "game"  as the game does it: 2x for the 3D view, 4x for the rest

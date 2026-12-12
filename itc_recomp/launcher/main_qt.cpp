@@ -320,6 +320,8 @@ class Window : public QWidget {
     auto* form = new QFormLayout(group);
     form->addRow("", Check("smooth_chase_camera", "Smooth chase camera", false));
     form->addRow("", Check("apply_saved_volumes", "Fix game volume loading", false));
+    form->addRow("", Check("lift_pod_needles", "Fix gauge pod needle flicker", true));
+    form->addRow("", Check("still_parked_rims", "Fix parked cars' blurred wheels", true));
     layout->addWidget(group);
     layout->addStretch();
     return page;

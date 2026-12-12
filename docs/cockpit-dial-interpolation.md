@@ -84,7 +84,9 @@ depth (rounding these draws' depth to the 360's float24 or unorm24 in the
 shader changed nothing: the gaps are hundreds of float32 steps, more than
 24 bits round away).
 
-The fix, `--lift_pod_needles` (on by default): slots 4 to 6 drawn 0.3 mm
+The fix, `--lift_pod_needles` (on by default; `lift_pod_needles` in
+`itc.toml`, "Fix gauge pod needle flicker" in the launcher's game options,
+under "Game tweaks"): slots 4 to 6 drawn 0.3 mm
 along A's z (toward the driver), after `--check_native_cockpit_dials`'
 comparison, so the root clears the dial; the cap still covers the pivot.
 Checked on one car only (the user saw the flicker gone): slots 4 to 6 may
