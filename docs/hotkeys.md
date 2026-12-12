@@ -8,7 +8,7 @@ game, bound in `itc.toml`'s `[hotkeys]` (flags `hotkeys.<name>`, so
 
 | Hotkey | Default | Does |
 | --- | --- | --- |
-| `toggle_fullscreen` | F11, Alt+Return | The window to fullscreen (borderless, as `--fullscreen`) and back (`SDL_SetWindowFullscreen`) |
+| `toggle_fullscreen` | F11, Alt+Return | The window to fullscreen (as `--fullscreen`: borderless, or in a display mode with `--exclusive_fullscreen`) and back (`SDL_SetWindowFullscreen`) |
 | `quit` | Ctrl+Q | Ends the program as closing the window does (`app::RequestQuit`) |
 
 A binding is an SDL key name with any of `Ctrl+`, `Alt+`, `Shift+` in

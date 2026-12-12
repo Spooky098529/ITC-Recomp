@@ -39,12 +39,18 @@ vsync = false
 #                  drawn at the screen's resolution; with width/height,
 #                  drawn at that resolution and scaled to the screen (e.g.
 #                  to go easier on a weak GPU).
+#   exclusive_fullscreen  in fullscreen, switch the screen to a display mode
+#                  instead: width/height's resolution (the screen's own
+#                  without them) at its highest refresh rate. The
+#                  toggle_fullscreen hotkey uses it too. On Wayland the
+#                  compositor scales instead of changing the mode.
 # At any size but 1280x720 the 3D view is drawn at the full resolution too,
 # not upscaled. Screens and windows that aren't 16:9 get black bars. Higher
 # resolutions cost GPU time only.
 width = 0
 height = 0
 fullscreen = false
+exclusive_fullscreen = false
 
 # Graphics API: "vulkan", or "d3d11" (Windows only; for drivers where
 # Vulkan doesn't work well). Linux always uses Vulkan.
