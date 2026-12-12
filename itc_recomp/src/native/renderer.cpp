@@ -172,6 +172,13 @@ ITC_FLAG_INT32(height, 0, "ITC",
 // fullscreen); ours follows it.
 // The SDK's until A4, same name and default (itc.toml sets it false).
 ITC_FLAG_BOOL(fullscreen, true, "UI/Window", "Start the window in fullscreen mode");
+ITC_FLAG_BOOL(exclusive_fullscreen, false, "UI/Window",
+              "Fullscreen (at start and from the toggle_fullscreen hotkey) switches the "
+              "display mode: --width/--height's resolution, or the screen's own, at its "
+              "highest refresh rate; otherwise borderless at the desktop's mode");
+ITC_FLAG_BOOL(capture_mouse, false, "UI/Window",
+              "Hide the mouse cursor and keep it inside the window while it has focus (the "
+              "game doesn't use the mouse)");
 
 namespace native {
 namespace {
@@ -202,7 +209,8 @@ gpu::Extent2D WindowSize() {
 // swapchain's size).
 float ResolutionScale(gpu::Extent2D pixels) {
   bool sized = ITC_FLAG(width) > 0 || ITC_FLAG(height) > 0;
-  gpu::Extent2D size = (ITC_FLAG(fullscreen) && sized) || !pixels.width || !pixels.height
+  gpu::Extent2D size = (ITC_FLAG(fullscreen) && !ITC_FLAG(exclusive_fullscreen) && sized) ||
+                                !pixels.width || !pixels.height
                         ? WindowSize()
                         : pixels;
   return std::min(float(size.width) / kDefaultWidth, float(size.height) / kDefaultHeight);
@@ -219,6 +227,32 @@ bool SDLCALL WatchWindowEvents(void*, SDL_Event* event) {
     g_window_resized = true;
   }
   return true;
+}
+
+// --exclusive_fullscreen: the display mode of `display` at `size` in pixels
+// (the closest SDL finds if none matches), the highest refresh rate first.
+const SDL_DisplayMode* ExclusiveMode(SDL_DisplayID display, gpu::Extent2D size) {
+  int count = 0;
+  SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &count);
+  const SDL_DisplayMode* best = nullptr;
+  for (int i = 0; i < count; i++) {
+    const SDL_DisplayMode* mode = modes[i];
+    if (uint32_t(std::lround(mode->w * mode->pixel_density)) == size.width &&
+        uint32_t(std::lround(mode->h * mode->pixel_density)) == size.height &&
+        (!best || mode->refresh_rate > best->refresh_rate)) {
+      best = mode;  // SDL's own, valid after the list is freed
+    }
+  }
+  SDL_free(modes);
+  if (best) {
+    return best;
+  }
+  static SDL_DisplayMode closest;
+  if (SDL_GetClosestFullscreenDisplayMode(display, int(size.width), int(size.height), 0.0f,
+                                          true, &closest)) {
+    return &closest;
+  }
+  return nullptr;
 }
 
 // Draw commands (see docs/gpu-functions.md).
@@ -245,13 +279,16 @@ void SDLCALL CreateWindowOnMainThread(void* data) {
     delete static_cast<std::shared_ptr<WindowSetup>*>(data);
   };
   gpu::Extent2D size = WindowSize();
-  // Fullscreen: borderless, at the desktop's resolution (no mode change).
+  // Fullscreen: borderless, at the desktop's resolution (no mode change),
+  // or with --exclusive_fullscreen in a display mode set on the window
+  // below (so the window is made windowed, then made fullscreen).
   // High pixel density: real pixels under the desktop's scaling, not a
   // smaller surface the compositor stretches (2648x1490 for a 3840x2160
   // screen at 145%).
+  const bool exclusive = ITC_FLAG(exclusive_fullscreen);
   SDL_WindowFlags flags = setup->backend->WindowFlags() | SDL_WINDOW_RESIZABLE |
                           SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                          (ITC_FLAG(fullscreen) ? SDL_WINDOW_FULLSCREEN : 0);
+                          (ITC_FLAG(fullscreen) && !exclusive ? SDL_WINDOW_FULLSCREEN : 0);
   setup->window =
       SDL_CreateWindow("ITC native renderer", int(size.width), int(size.height), flags);
   if (!setup->window) {
@@ -265,10 +302,32 @@ void SDLCALL CreateWindowOnMainThread(void* data) {
   // The window's size is given in pixels: in the desktop's (scaled) units,
   // it's that over the pixel density.
   if (float density = SDL_GetWindowPixelDensity(setup->window);
-      density > 0.0f && density != 1.0f && !ITC_FLAG(fullscreen)) {
+      density > 0.0f && density != 1.0f && !(flags & SDL_WINDOW_FULLSCREEN)) {
     SDL_SetWindowSize(setup->window, int(std::lround(size.width / density)),
                       int(std::lround(size.height / density)));
     SDL_SyncWindow(setup->window);
+  }
+  // The mode stays on the window: the toggle_fullscreen hotkey uses it too.
+  if (exclusive) {
+    const bool sized = ITC_FLAG(width) > 0 || ITC_FLAG(height) > 0;
+    const SDL_DisplayMode* mode = ExclusiveMode(SDL_GetDisplayForWindow(setup->window),
+                                                sized || !setup->display.width ? size
+                                                                               : setup->display);
+    if (!mode || !SDL_SetWindowFullscreenMode(setup->window, mode)) {
+      ITC_LOG_WARN("native renderer: no exclusive fullscreen mode ({}); borderless instead",
+                   SDL_GetError());
+    } else {
+      ITC_LOG_INFO("native renderer: exclusive fullscreen mode {}x{} at {} Hz, density {}",
+                   mode->w, mode->h, mode->refresh_rate, mode->pixel_density);
+    }
+    if (ITC_FLAG(fullscreen)) {
+      SDL_SetWindowFullscreen(setup->window, true);
+      SDL_SyncWindow(setup->window);
+    }
+  }
+  // SDL's relative mode: no cursor, kept in the window, let go on focus loss.
+  if (ITC_FLAG(capture_mouse) && !SDL_SetWindowRelativeMouseMode(setup->window, true)) {
+    ITC_LOG_WARN("native renderer: capture_mouse: {}", SDL_GetError());
   }
   setup->density = SDL_GetWindowPixelDensity(setup->window);
   g_window_id = SDL_GetWindowID(setup->window);

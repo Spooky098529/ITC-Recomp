@@ -16,6 +16,20 @@ end of `native-renderer.md`; this file is the summary and what's next.
   command in `CLAUDE.md` set it to false): borderless at the
   desktop's resolution. With `--width`/`--height` the game draws at that
   resolution and the frame is scaled to the screen.
+- `--exclusive_fullscreen` (on `exclusive-fullscreen`, 2026-12-12; off by
+  default, in `itc.toml` and both launchers): fullscreen switches the
+  display mode instead, to `--width`/`--height`'s resolution (the screen's
+  own without them) at its highest refresh rate, or the closest mode SDL
+  finds (`ExclusiveMode` in `renderer.cpp`, `SDL_SetWindowFullscreenMode`).
+  The mode is set on the window once, so the `toggle_fullscreen` hotkey
+  uses it too. The game draws at the mode's size. The same for Vulkan and
+  D3D11 (the swapchain is made again as for any resize; D3D11 stays a flip
+  swapchain, not DXGI's own exclusive state). On Wayland the compositor
+  scales instead of changing the mode.
+- `--capture_mouse` (on `exclusive-fullscreen`, 2026-12-12; off by
+  default, in `itc.toml` and both launchers): SDL's relative mouse mode on
+  the window, so the cursor is hidden and kept inside it while it has
+  focus. The game doesn't use the mouse.
 - Screens and windows that aren't 16:9 get black bars (`FitOffsets` in
   `renderer.cpp`). The swapchain is made again when the window's size
   changes.
