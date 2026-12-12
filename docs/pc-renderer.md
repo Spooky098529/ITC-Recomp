@@ -847,6 +847,22 @@ resident set ~510-645 -> ~400-490 MB.**
   memory reused). Its textures were then stale; now such an XPR is taken
   as released (its kept textures retired), logged once a run at info.
 
+- **Resolve destinations left after their memory was freed (2026-12-12,
+  `resolve-fixes`).** A player saw a race's 3D view inside the parking
+  area's dialog buttons ("Leave PA and head for the course"). The cache
+  answers a texture's address with the resolve destination there before
+  looking at memory, and a destination was retired only by another resolve
+  over its memory: at each race's end the game frees its 8 resolve targets
+  (the 1024x576 3D view, a 512x288 and six 256x144, each a physical block of
+  its own) and they stayed held, so a texture loaded later into that memory
+  drew the old image. The physical free listener is now a list
+  (`memory::AddPhysicalFreeListener`); the texture cache queues freed blocks
+  and, at the render thread's frame start, retires the destinations in them
+  (not one resolved into since the free), logged at info. Lookups a
+  destination answers with another format or size than the fetch's are
+  logged (none seen). Checked: attract races (each race's 8 retired at its
+  end, the next race's frames right, 0 error lines).
+
 - **The course's and the scenery's model buffers held by object
   (2026-11-27).** `--log_memory_use` now names the model vertex blocks by
   loader; in a race the course's (CourseSet, AreaModel) held 10.7-16.8 MB

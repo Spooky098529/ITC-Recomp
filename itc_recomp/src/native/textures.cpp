@@ -73,14 +73,19 @@ std::mutex g_xpr_mutex;
 std::vector<XprEvent> g_xpr_events;
 
 // Physical blocks freed (memory::AddPhysicalFreeListener), as the GPU's
-// addresses and their sizes, from the freeing threads, for the render
-// thread's frame start: resolve destinations still held in them are logged
-// (State::CheckFreedBlocks).
+// addresses and their sizes, with when, from the freeing threads, for the
+// render thread's frame start: the resolve destinations in them are retired
+// (State::RetireFreedResolveDestinations).
+struct FreedBlock {
+  uint32_t start, size;
+  std::chrono::steady_clock::time_point when;
+};
 std::mutex g_freed_mutex;
-std::vector<std::pair<uint32_t, uint32_t>> g_freed_blocks;
+std::vector<FreedBlock> g_freed_blocks;
 void OnPhysicalFreed(uint32_t address, uint32_t size) {
+  const auto now = std::chrono::steady_clock::now();
   std::lock_guard lock(g_freed_mutex);
-  g_freed_blocks.emplace_back(GpuPhysicalAddress(address), size);
+  g_freed_blocks.push_back({GpuPhysicalAddress(address), size, now});
 }
 }  // namespace
 
@@ -682,9 +687,6 @@ struct TextureCache::State {
     bool depth = false;
     // A resolve destination's last resolve (GetResolveDestination).
     std::chrono::steady_clock::time_point last_resolved{};
-    // A resolve destination whose memory the game freed since its last
-    // resolve (CheckFreedBlocks): still held, and drawn for its address.
-    bool freed = false;
   };
   std::map<TextureKey, Texture> textures;
   // Loaded textures' ranges by start address (with the longest range's
@@ -783,11 +785,15 @@ struct TextureCache::State {
   static std::pair<uint32_t, uint32_t> ResolveRange(const Texture& t);
   void RetireLoaded();
   void DestroyRetired();
-  // Logs the resolve destinations in the physical blocks freed since the
-  // last frame (they stay held), and lookups a resolve destination answered
-  // with another format or size than the fetch's, or after its memory was
-  // freed (once each, up to 200 lines).
-  void CheckFreedBlocks();
+  // Retires the resolve destinations in the physical blocks freed since the
+  // last frame start, but those resolved into since the free (the memory
+  // given again and resolved into before this frame); returns how many.
+  // Left held, a texture the game later loads into the memory was drawn
+  // with the old image (a race's 3D view in the parking area's dialog
+  // buttons).
+  size_t RetireFreedResolveDestinations();
+  // Logs lookups a resolve destination answered with another format or size
+  // than the fetch's (once each, up to 200 lines).
   void LogResolvedLookup(const xenos::xe_gpu_texture_fetch_t& fetch, const Texture& t);
   std::unordered_set<uint64_t> logged_resolved_lookups;
 
@@ -1091,7 +1097,10 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
     s.LogWriteSummary();
   }
   s.DestroyRetired();
-  s.CheckFreedBlocks();
+  if (s.RetireFreedResolveDestinations()) {
+    generation_++;  // answers and last texture sets may hold their views
+    memory_generation_++;
+  }
   s.log_memory = ITC_FLAG(log_gpu_memory);
   if (s.log_memory) {
     s.now_s = uint32_t(std::chrono::duration_cast<std::chrono::seconds>(
@@ -1355,28 +1364,38 @@ void TextureCache::State::RetireResolveDestination(uint64_t key) {
   resolved.erase(it);
 }
 
-void TextureCache::State::CheckFreedBlocks() {
-  std::vector<std::pair<uint32_t, uint32_t>> blocks;
+size_t TextureCache::State::RetireFreedResolveDestinations() {
+  std::vector<FreedBlock> blocks;
   {
     std::lock_guard lock(g_freed_mutex);
     blocks.swap(g_freed_blocks);
   }
-  for (const auto& [start, size] : blocks) {
-    const uint64_t end = uint64_t(start) + size;
-    for (auto& [key, t] : resolved) {
+  std::vector<uint64_t> keys;
+  for (const FreedBlock& b : blocks) {
+    const uint64_t end = uint64_t(b.start) + b.size;
+    for (const auto& [key, t] : resolved) {
       const uint32_t base = t.layout.base_address;
-      if (t.freed || base < start || base >= end) {
+      if (base < b.start || base >= end) {
         continue;
       }
-      t.freed = true;
-      const auto c = current.find(base >> 12);
-      const bool drawn = c != current.end() && c->second == &t && t.loaded;
-      ITC_LOG_INFO("native renderer: resolve destination at {:08X} (format {} {}x{}, scale {}) "
-                   "still held after its memory was freed (block {:08X}, {} bytes){}",
-                   base, t.guest_format, t.layout.width, t.layout.height, t.scale, start, size,
-                   drawn ? "; draws at its address get it" : "");
+      if (t.last_resolved > b.when) {
+        ITC_LOG_INFO("native renderer: resolve destination at {:08X} (format {} {}x{}) kept: "
+                     "resolved into since its memory was freed",
+                     base, t.guest_format, t.layout.width, t.layout.height);
+        continue;
+      }
+      if (std::find(keys.begin(), keys.end(), key) == keys.end()) {
+        ITC_LOG_INFO("native renderer: resolve destination at {:08X} (format {} {}x{}, scale {}) "
+                     "retired: its memory was freed",
+                     base, t.guest_format, t.layout.width, t.layout.height, t.scale);
+        keys.push_back(key);
+      }
     }
   }
+  for (uint64_t key : keys) {
+    RetireResolveDestination(key);
+  }
+  return keys.size();
 }
 
 void TextureCache::State::LogResolvedLookup(const xenos::xe_gpu_texture_fetch_t& fetch,
@@ -1385,19 +1404,17 @@ void TextureCache::State::LogResolvedLookup(const xenos::xe_gpu_texture_fetch_t&
     return;
   }
   const uint32_t width = fetch.size_2d.width + 1u, height = fetch.size_2d.height + 1u;
-  // The page (17 bits), the format (6), the size (13 and 13) and whether freed.
-  const uint64_t key = uint64_t(fetch.base_address & 0x1FFFF) << 33 |
-                       uint64_t(uint32_t(fetch.format) & 0x3F) << 27 |
-                       uint64_t((width - 1) & 0x1FFF) << 14 | uint64_t((height - 1) & 0x1FFF) << 1 |
-                       uint64_t(t.freed);
+  // The page (17 bits), the format (6) and the size (13 and 13).
+  const uint64_t key = uint64_t(fetch.base_address & 0x1FFFF) << 32 |
+                       uint64_t(uint32_t(fetch.format) & 0x3F) << 26 |
+                       uint64_t((width - 1) & 0x1FFF) << 13 | uint64_t((height - 1) & 0x1FFF);
   if (!logged_resolved_lookups.insert(key).second) {
     return;
   }
   ITC_LOG_INFO("native renderer: texture at {:08X} (format {} {}x{}) answered with the resolve "
-               "destination there (format {} {}x{}){}",
+               "destination there (format {} {}x{})",
                (fetch.base_address & 0x1FFFF) << 12, uint32_t(fetch.format), width, height,
-               t.guest_format, t.layout.width, t.layout.height,
-               t.freed ? ", whose memory was freed since its last resolve" : "");
+               t.guest_format, t.layout.width, t.layout.height);
 }
 
 // The guest memory a resolve destination stands for: its size in 32x32
@@ -1631,7 +1648,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
     if (mismatched) {
       s.stats.resolved_mismatched++;
     }
-    if (mismatched || t.freed) {
+    if (mismatched) {
       s.LogResolvedLookup(fetch, t);
     }
     if (view_type != gpu::ImageType::k2DArray) {
@@ -1917,12 +1934,6 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
   }
   State::Texture& t = it->second;
   t.last_resolved = std::chrono::steady_clock::now();
-  if (t.freed) {
-    ITC_LOG_INFO("native renderer: resolve destination at {:08X} (format {} {}x{}) resolved into "
-                 "again after its memory was freed",
-                 page << 12, t.guest_format, t.layout.width, t.layout.height);
-    t.freed = false;
-  }
   if (State::Texture*& current = s.current[page]; current != &t || !t.loaded) {
     current = &t;
     generation_++;
