@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 
 namespace archive {
 
@@ -181,6 +182,11 @@ int64_t Queue(const LoadRequest& request);
 void WaitIdle();
 // Archive::QueueLength (sub_8209D7B0): the queue's count, under the lock.
 uint32_t QueueLength();
+// Not the game's: a line describing the loader's state for a stall's log
+// (the queue's length, every slot in use with its serial, id, flags and
+// state, the four semaphores' counts and waiters). Read without the lock, so
+// it can't block on a stuck loader; a diagnostic, not exact.
+std::string DescribeForStall();
 // Archive::CancelQueued (sub_8209DB90): under the lock, every queued request
 // still waiting (+52 0) with flag 0x4000 taken off the queue and its slot
 // freed (+8 = -1); then, with `wait`, Archive::WaitIdle.

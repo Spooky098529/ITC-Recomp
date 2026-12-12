@@ -4,6 +4,7 @@
 #include "scene/scene.h"
 
 #include "accessories/accessories.h"
+#include "archive/archive.h"
 #include "base/log.h"
 #include "car_models/load_slots.h"
 #include "car_models/tga.h"
@@ -32,6 +33,7 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <bit>
+#include <chrono>
 #include <cstdlib>
 #include <unordered_set>
 #include <vector>
@@ -121,6 +123,54 @@ std::optional<uint32_t> SetInteriorWord(uint32_t scene, uint32_t word) {
   return r3;
 }
 
+namespace {
+
+// Not the game's: a stall log for LoadsDone. Its callers poll it once a tick
+// until it answers 1; if it keeps answering 0 for kStallSeconds, what it
+// waits on (and the loader's state) is logged once, and again when it ends.
+// For a load that never finished seen on ARM (docs/arm-port.md). Main thread
+// only.
+constexpr double kStallSeconds = 5.0;
+struct LoadsDoneStall {
+  uint32_t scene = 0;
+  bool waiting = false;
+  bool logged = false;
+  std::chrono::steady_clock::time_point since;
+};
+LoadsDoneStall g_loads_done_stall;
+
+double StallSeconds() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                       g_loads_done_stall.since)
+      .count();
+}
+
+uint32_t LoadsDoneNotYet(uint32_t scene, const char* what, uint32_t a, uint32_t b,
+                         uint32_t c) {
+  LoadsDoneStall& stall = g_loads_done_stall;
+  if (!stall.waiting || stall.scene != scene) {
+    stall = {scene, true, false, std::chrono::steady_clock::now()};
+  } else if (!stall.logged && StallSeconds() >= kStallSeconds) {
+    stall.logged = true;
+    ITC_LOG_WARN("CarScene::LoadsDone: scene {:08X} not done for {:.1f} s: {} ({:08X}, {:08X}, "
+                 "{:08X}); loader: {}",
+                 scene, StallSeconds(), what, a, b, c, archive::DescribeForStall());
+  }
+  return 0;
+}
+
+void LoadsDoneDone(uint32_t scene) {
+  LoadsDoneStall& stall = g_loads_done_stall;
+  if (stall.waiting && stall.scene == scene && stall.logged) {
+    ITC_LOG_WARN("CarScene::LoadsDone: scene {:08X} done after {:.1f} s", scene, StallSeconds());
+  }
+  if (stall.scene == scene) {
+    stall.waiting = false;
+  }
+}
+
+}  // namespace
+
 uint32_t LoadsDone(uint32_t scene, uint32_t sp, const FinishCall& finish) {
   ITC_NATIVE_RUNNING("sub_820C5798 CarScene::LoadsDone");
   // The original's 128-byte frame (only its back chain) left out: the
@@ -134,7 +184,7 @@ uint32_t LoadsDone(uint32_t scene, uint32_t sp, const FinishCall& finish) {
       car_scene.asset109_state_address(),     car_scene.bundle3_state_address()};
   for (const uint32_t state : states) {
     if (int32_t(Load(state)) == 2) {
-      return 0;
+      return LoadsDoneNotYet(scene, "an asset's state is 2 (loading); its address", state, 0, 0);
     }
   }
   // Pools 1 to 6: the finisher and the return address after its call.
@@ -157,19 +207,26 @@ uint32_t LoadsDone(uint32_t scene, uint32_t sp, const FinishCall& finish) {
         if (int32_t(finish(kFinishers[0].function, frame, kFinishers[0].lr,
                            car.car_model().address, uint32_t(i))) == 0 ||
             int32_t(car.car_model<schema::CarModel>().decals_state()) == 2) {
-          return 0;
+          return LoadsDoneNotYet(scene,
+                                 "pool 0's car model not finished or its decals loading; the "
+                                 "object, index, decals state",
+                                 object, uint32_t(i),
+                                 car.car_model<schema::CarModel>().decals_state());
         }
       } else if (pool == 7) {
         if (schema::SceneModel(object).build_pending() != 0) {
-          return 0;
+          return LoadsDoneNotYet(scene, "pool 7's scene model build pending; the object, index",
+                                 object, uint32_t(i), 0);
         }
       } else if (int32_t(finish(kFinishers[pool].function, frame, kFinishers[pool].lr, object,
                                 uint32_t(i))) ==
                  0) {
-        return 0;
+        return LoadsDoneNotYet(scene, "a pool's finisher answered 0; the pool, object, index",
+                               pool, object, uint32_t(i));
       }
     }
   }
+  LoadsDoneDone(scene);
   return 1;
 }
 

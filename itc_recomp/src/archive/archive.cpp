@@ -12,6 +12,8 @@
 #include "schema/archive.h"
 #include "schema/c_runtime.h"
 
+#include <format>
+
 namespace archive {
 
 using guest::LoadU32;
@@ -289,6 +291,36 @@ void WaitIdle() {
   if (G::idle_wanted() != 0) {
     semaphores.idle.Wait();
   }
+}
+
+std::string DescribeForStall() {
+  Semaphores& semaphores = LiveSemaphores();
+  std::string text = std::format("queue length {}, slots in use:", QueueList().count());
+  int used = 0;
+  for (uint32_t i = 0; i < kSlotCount; i++) {
+    const Slot slot(G::slots_address() + i * Slot::kSize);
+    if (slot.serial() == 0xFFFFFFFFu) {
+      continue;
+    }
+    used++;
+    if (used <= 16) {
+      text += std::format(" [slot {} serial {} id {:#x} flags {:#x} state {} callback {:08X}]", i,
+                          slot.serial(), slot.id(), slot.flags(), slot.state(), slot.callback());
+    }
+  }
+  if (used > 16) {
+    text += std::format(" ... {} in all", used);
+  } else if (used == 0) {
+    text += " none";
+  }
+  auto describe = [](const char* name, const HostSemaphore& s) {
+    return std::format("; {} count {} waiters {}", name, s.Count(), s.Waiters());
+  };
+  text += describe("queue lock", semaphores.queue_lock);
+  text += describe("work", semaphores.work);
+  text += describe("request done", semaphores.request_done);
+  text += describe("idle", semaphores.idle);
+  return text;
 }
 
 uint32_t QueueLength() {
