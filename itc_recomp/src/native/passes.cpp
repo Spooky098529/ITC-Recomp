@@ -1006,6 +1006,9 @@ struct Passes::State {
       bool pixel;
       ShaderTexture texture;
       uint32_t fetch[6];
+      // The stage sampler's filters (the game's sampler states).
+      gpu::Filter mag, min;
+      gpu::MipMode mip;
     };
     std::vector<Texture> textures;
     // Set where the draw is issued (with log_draw_changes); not drawn when
@@ -2690,6 +2693,10 @@ void Passes::State::Draw(uint32_t device,
         std::memcpy(t.fetch,
                     &regs.fetch[6 * texture.fetch_constant],
                     sizeof(t.fetch));
+        const render::SamplerState& sampler_state = render::StageSampler(texture.fetch_constant);
+        t.mag = sampler_state.mag_filter;
+        t.min = sampler_state.min_filter;
+        t.mip = sampler_state.mip_mode;
       }
     }
   }
@@ -3808,6 +3815,10 @@ void Passes::LogDrawChanges() {
       line += std::format("; {} tex {}: {:08X} format {} {}x{}", t.pixel ? "ps" : "vs",
                           t.texture.fetch_constant, f[1] & 0xFFFFF000u, f[1] & 0x3F,
                           (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1);
+      const auto name = [](bool linear) { return linear ? "linear" : "point"; };
+      line += std::format(" mag {} min {} mip {}", name(t.mag == gpu::Filter::kLinear),
+                          name(t.min == gpu::Filter::kLinear),
+                          name(t.mip == gpu::MipMode::kLinear));
     }
     if (!r.inline_vertices) {
       for (const auto& v : r.vertex_fetches) {
