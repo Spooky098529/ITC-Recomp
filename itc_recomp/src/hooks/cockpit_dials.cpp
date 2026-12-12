@@ -62,6 +62,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <format>
+#include <string>
 #include <unordered_map>
 #include "lifted/sdk.h"
 
@@ -69,6 +71,15 @@ ITC_FLAG_BOOL(native_cockpit_dials, true, "ITC",
               "Pose the cockpit dials natively (sub_820E42E8, sub_820E45A8) from the "
               "tick's gauge values and the car's blended world matrix, instead of "
               "through the translated code with the needles' matrices blended");
+ITC_FLAG_BOOL(lift_pod_needles, true, "ITC",
+              "--native_cockpit_dials: draw the gauge pod's three needles (sub_820E45A8's "
+              "slots 4 to 6) 0.3 mm off their dials, along their spin axis: the game's "
+              "needle model grazes the dial at the shaft's root, and they flicker there "
+              "(the 360 too)");
+ITC_FLAG_BOOL(log_cockpit_needles, false, "ITC",
+              "--native_cockpit_dials: log every 2 s each dash needle drawn by "
+              "sub_820E45A8 (its slot, angle, local matrices A and B, its pose on the dash "
+              "and the car's world matrix), to find where the needles sit (a debugging aid)");
 ITC_FLAG_BOOL(check_native_cockpit_dials, false, "ITC",
               "--native_cockpit_dials: compare its angles and poses with the translated "
               "code's on logic passes, logged every 2 s");
@@ -422,6 +433,41 @@ constexpr std::array<std::array<uint32_t, 3>, 2> kTachNeedles = {{
 
 }  // namespace
 
+// --log_cockpit_needles: a matrix's 16 numbers.
+std::string MatrixText(const Matrix4& m) {
+  std::string text;
+  for (int i = 0; i < 16; i++) {
+    text += std::format("{}{:.9g}", i ? " " : "", m[i]);
+  }
+  return text;
+}
+
+// --lift_pod_needles: the gauge pod's needles (slots 4 to 6) and how far
+// they're lifted. Each needle turns about its A's z axis (on dash = A^-1 *
+// RotZ * A: B is A's inverse), which is square to its dial and points at the
+// driver; the needle model's shaft rises from 0 at its root (where it meets
+// the dial, beside the cap) to 0.3 mm at its tip, so the root grazes the dial
+// and flickers as the needle jitters at idle (measured from frame dumps,
+// 2026-12-12; the original game's own model, seen in 360 footage too).
+constexpr size_t kFirstPodNeedle = 4, kLastPodNeedle = 6;
+constexpr float kPodNeedleLift = 0.0003f;  // car space: meters
+
+// `on_dash` moved `distance` along the needle's spin axis (its local
+// matrix A's z row), toward the driver.
+Matrix4 LiftedAlongAxis(const Matrix4& on_dash, uint32_t locals, float distance) {
+  Matrix4 a = LoadMatrix(locals);
+  float x = a[8], y = a[9], z = a[10];
+  float length = std::sqrt(x * x + y * y + z * z);
+  if (!(length > 0.0f)) {
+    return on_dash;
+  }
+  Matrix4 lifted = on_dash;
+  lifted[12] += distance * x / length;
+  lifted[13] += distance * y / length;
+  lifted[14] += distance * z / length;
+  return lifted;
+}
+
 // The dash's needles: r3 = the dash, r4 = the car, r5 = the camera passes.
 // In mode 5 ([dash + 4]) the second needle is the turbo gauge, from car + 704.
 ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
@@ -430,6 +476,17 @@ ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
   uint32_t frame = MakeFrame(ctx.r1.u32, kDialsFrame);
   PoseInputs inputs = InputsFor(car);
   bool check = g_check.Wanted();
+  static std::chrono::steady_clock::time_point last_needle_log;
+  bool log_needles = false;
+  if (ITC_FLAG(log_cockpit_needles)) [[unlikely]] {
+    auto now = std::chrono::steady_clock::now();
+    if (now - last_needle_log >= std::chrono::seconds(2)) {
+      last_needle_log = now;
+      log_needles = true;
+      ITC_LOG_INFO("cockpit needles: dash {:08X} mode {} car world {}", dash,
+                   guest::LoadU32(dash + kMode), MatrixText(inputs.tick));
+    }
+  }
   for (size_t k = 0; k < kNeedles.size(); k++) {
     const Needle& needle = kNeedles[k];
     uint32_t model = guest::LoadU32(dash + needle.model);
@@ -453,8 +510,20 @@ ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
     Matrix4 on_dash = OnDash(dash + needle.locals, angle);
     Matrix4 drawn = Multiply(on_dash, inputs.tick);
     Matrix4 world = Multiply(on_dash, inputs.world);
+    if (log_needles) [[unlikely]] {
+      ITC_LOG_INFO("cockpit needles: slot {} angle {:.9g} A {} B {} on dash {} drawn {}", k,
+                   angle, MatrixText(LoadMatrix(dash + needle.locals)),
+                   MatrixText(LoadMatrix(dash + needle.locals + 64)), MatrixText(on_dash),
+                   MatrixText(drawn));
+    }
     if (check) {
       g_check.Pose(ctx, frame, dash + needle.locals, angle, inputs.tick, drawn);
+    }
+    if (k >= kFirstPodNeedle && k <= kLastPodNeedle && ITC_FLAG(lift_pod_needles)) {
+      // After the check, which compares the game's own pose.
+      on_dash = LiftedAlongAxis(on_dash, dash + needle.locals, kPodNeedleLift);
+      drawn = Multiply(on_dash, inputs.tick);
+      world = Multiply(on_dash, inputs.world);
     }
     DrawNeedle(ctx, frame, dash + needle.part, camera, drawn, world, needle.lr, on_dash, inputs);
   }

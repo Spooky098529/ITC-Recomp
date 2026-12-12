@@ -48,6 +48,51 @@ needle stays on its spindle while the dial moves with the car.
 `--log_blend_state` counts these live poses (unpaired, camera rejected,
 left as drawn).
 
+## The gauge pod's needles (2026-12-12, `renderer-cleanup`)
+
+On a car with a three-gauge pod on the dash, the pod's needles flickered
+against their dials, near the center cap, even with the car stopped. The
+main cluster's needles didn't. It isn't ours: the game's needle model
+grazes its dial, and the same flicker shows in 360 gameplay footage.
+
+What was measured:
+
+- `--log_cockpit_needles` (every 2 s, each needle `sub_820E45A8` draws):
+  the pod's needles are its slots 4 to 6. B is A's inverse, so a needle's
+  pose on the dash is `A^-1 * RotZ(angle) * A`: the model sits on the dash
+  at rest and turns about A's local z axis through A's origin. Their A turn
+  100°, 110° and 120° about y, fanning the three dials. The angles change
+  in the 4th decimal from frame to frame at idle (the gauge values'
+  jitter).
+- The frame dump now writes the depth that picked each pixel's draw
+  (`shown_depth.pfm`, the draw-ID pass's) and each main view draw's
+  vertex constants c0-c7 in `draws.txt` (`matWVPVS`, and `matWorldVS` for
+  the lit shaders). With the camera from a dial ring's two matrices, the
+  dials' pixels unprojected into car space: each dial is flat (residual
+  under 3e-7 m), square to its needle's spin axis (within 0.05°), with the
+  pivot on its plane (-0.04 to -0.23 mm).
+- The needles' pixels against their dials: the cap is ~2 mm high, and the
+  shaft rises from ~0.02 mm at its root (8-10 mm from the pivot) to
+  ~0.3 mm at its tip (~26 mm). Following the shaft in, its root dips into
+  the dial just before the cap, and where it's within hundredths of a
+  millimeter of the dial the frame's needle jitter picks the winner.
+
+Ruled out on the way: frame interpolation (it flickers at 30 fps without
+it), our dial port (`--native_cockpit_dials=false` flickers the same), the
+shaders (the needle and the dial's face part share one), and our 32-bit
+depth (rounding these draws' depth to the 360's float24 or unorm24 in the
+shader changed nothing: the gaps are hundreds of float32 steps, more than
+24 bits round away).
+
+The fix, `--lift_pod_needles` (on by default; `lift_pod_needles` in
+`itc.toml`, "Fix gauge pod needle flicker" in the launcher's game options,
+under "Game tweaks"): slots 4 to 6 drawn 0.3 mm
+along A's z (toward the driver), after `--check_native_cockpit_dials`'
+comparison, so the root clears the dial; the cap still covers the pivot.
+Checked on one car only (the user saw the flicker gone): slots 4 to 6 may
+hold other needles on other cars, and the direction of A's z there isn't
+checked.
+
 ## TODO
 
 The needles step at 30 Hz. Two ways to make them move smoothly:

@@ -50,6 +50,11 @@
 
 ITC_FLAG_DECLARE(std::string, log_level);
 
+ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
+              "sample the 2D shaders' textures (glsl/boot/sprite.frag: the HUD's and "
+              "menus' elements, the font) with linear filtering where the game asks for point, "
+              "so they scale smoothly above 1280x720 (the game's own sampling is point, "
+              "for 1:1 pixels at 720p)");
 ITC_FLAG_BOOL(log_tick_repeats, false, "ITC",
               "Log every 5 s how far a race's render-only frames repeat their tick's first "
               "frame, draw by draw (docs/tick-replay.md: the shaders, pipeline, targets and "
@@ -221,6 +226,21 @@ constexpr uint32_t kMainViewPitch = 1040;
 // texture) over this frame's downsample (see "The bloom" in
 // docs/native-renderer.md's known issues).
 constexpr uint64_t kGlowCrossFade = 0xE0D070FB58A4EA03ull;
+// The 2D shaders with a texture (glsl/boot/sprite.frag): the HUD's and
+// menus' elements, the billboards, the font.
+bool IsSpritePixelShader(uint64_t hash) {
+  switch (hash) {
+    case 0x9567C79307ACC6F5ull:  // texture times vertex color
+    case 0x800BAA981E59B832ull:  // texture
+    case 0xE2CEF62EAE21A6ABull:  // the font (a channel as the alpha)
+    case 0x95CDB2FE143FD9E7ull:
+    case 0xCA0FB1474BA9BB09ull:
+    case 0x958E44CCD28B2BE7ull:
+      return true;
+    default:
+      return false;
+  }
+}
 constexpr uint32_t kMainViewWidth = 1024, kMainViewHeight = 576;
 // What's shown is copied into an image of this size.
 constexpr uint32_t kShownWidth = 1280, kShownHeight = 720;
@@ -1006,6 +1026,9 @@ struct Passes::State {
       bool pixel;
       ShaderTexture texture;
       uint32_t fetch[6];
+      // The stage sampler's filters (the game's sampler states).
+      gpu::Filter mag, min;
+      gpu::MipMode mip;
     };
     std::vector<Texture> textures;
     // Set where the draw is issued (with log_draw_changes); not drawn when
@@ -1013,6 +1036,12 @@ struct Passes::State {
     bool issued = false;
     gpu::Viewport viewport{};
     gpu::Rect scissor{};
+    // With record_draws, a main view draw's vertex constants c0-c7 (most
+    // model shaders' matWVPVS and matWorldVS, rows for v * M) and c100-c103
+    // (the velocity pass's matOldWVPVS): to work out where surfaces are and
+    // how they move (a debugging aid).
+    bool has_vertex_constants = false;
+    std::array<float, 48> vertex_constants{};
   };
   std::vector<RecordedDraw> recorded_draws;
   bool log_draw_changes = false;
@@ -1315,6 +1344,8 @@ struct Passes::State {
   uint32_t texture_set_used[2] = {};  // the last one used (tried first)
   uint32_t texture_set_next[2] = {};  // the one replaced next
   bool reuse_texture_sets = true;
+  // --filter_ui_sprites.
+  bool filter_sprites = true;
   // Each texture fetch constant's reader scale (TextureCache::ReaderScale)
   // for its words while the texture cache's generation holds (the answer
   // changes only with a generation), kept only for words without signs or
@@ -1542,8 +1573,17 @@ gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, 
                            binding.aniso_filter};
       CountBinding(false, binding.fetch_constant, fetch, extra);
     }
-    gpu::Sampler* texture_sampler =
-        textures.GetSampler(render::StageSampler(binding.fetch_constant), fetch);
+    const render::SamplerState& stage_state = render::StageSampler(binding.fetch_constant);
+    gpu::Sampler* texture_sampler;
+    if (filter_sprites && IsSpritePixelShader(shader->hash) &&
+        (stage_state.mag_filter == gpu::Filter::kNearest ||
+         stage_state.min_filter == gpu::Filter::kNearest)) {
+      render::SamplerState linear = stage_state;
+      linear.mag_filter = linear.min_filter = gpu::Filter::kLinear;
+      texture_sampler = textures.GetSampler(linear, fetch);
+    } else {
+      texture_sampler = textures.GetSampler(stage_state, fetch);
+    }
     samplers[i] = texture_sampler ? texture_sampler : sampler;
   }
 
@@ -2233,6 +2273,7 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   // Debug only: a map lookup or two each draw, which the measuring runs (at
   // info) shouldn't pay where players (logging off) don't.
   s.collect_interfaces = log_level == "trace" || log_level == "debug";
+  s.filter_sprites = ITC_FLAG(filter_ui_sprites);
   if (!s.arena.Init(backend, frames_in_flight)) {
     return false;
   }
@@ -2648,6 +2689,14 @@ void Passes::State::Draw(uint32_t device,
     r.type = type;
     r.count = call.inline_vertices ? call.vertex_count : primitive_count;
     r.inline_vertices = call.inline_vertices;
+    if (record_draws && main_view_draw) {
+      r.has_vertex_constants = true;
+      const render::Constants& constants = render::ShaderConstants();
+      for (uint32_t i = 0; i < 48; i++) {
+        const uint32_t c = i < 32 ? i / 4 : 100 + (i - 32) / 4;
+        r.vertex_constants[i] = constants.floats[0][c][i % 4];
+      }
+    }
     for (uint32_t k = 0; k < 96; k++) {
       if (vertex->vertex_fetch_constants[k >> 5] & (1u << (k & 31))) {
         r.vertex_fetches.push_back({k, regs.fetch[2 * k],
@@ -2676,6 +2725,10 @@ void Passes::State::Draw(uint32_t device,
         std::memcpy(t.fetch,
                     &regs.fetch[6 * texture.fetch_constant],
                     sizeof(t.fetch));
+        const render::SamplerState& sampler_state = render::StageSampler(texture.fetch_constant);
+        t.mag = sampler_state.mag_filter;
+        t.min = sampler_state.min_filter;
+        t.mip = sampler_state.mip_mode;
       }
     }
   }
@@ -3419,7 +3472,7 @@ void Passes::State::DrawIds() {
     desc.usage = gpu::kImageColorTarget | gpu::kImageCopySource;
     id_image = NewImage(desc);
     desc.format = gpu::Format::kD32FloatS8Uint;
-    desc.usage = gpu::kImageDepthTarget;
+    desc.usage = gpu::kImageDepthTarget | gpu::kImageCopySource;  // the dump's depth
     id_depth = NewImage(desc);
     if (!id_image || !id_depth) {
       return;
@@ -3444,7 +3497,7 @@ void Passes::State::DrawIds() {
   color.clear_color[0] = UINT32_MAX;
   depth.image = id_depth;
   depth.load = gpu::LoadOp::kClear;
-  depth.store = gpu::StoreOp::kDontCare;
+  depth.store = gpu::StoreOp::kStore;  // the dump's depth (RecordDump)
   depth.clear_depth = reversed ? 0.0f : 1.0f;
   backend->BeginPass(color, depth, {0, 0, main_view_extent.width, main_view_extent.height});
   for (const IdDraw& draw : id_draws) {
@@ -3473,6 +3526,7 @@ void Passes::State::DrawIds() {
   backend->EndPass();
   recorded.valid = false;
   backend->Use(id_image, gpu::Usage::kCopySource);
+  backend->Use(id_depth, gpu::Usage::kCopySource);
   id_drawn = true;
 }
 
@@ -3793,6 +3847,10 @@ void Passes::LogDrawChanges() {
       line += std::format("; {} tex {}: {:08X} format {} {}x{}", t.pixel ? "ps" : "vs",
                           t.texture.fetch_constant, f[1] & 0xFFFFF000u, f[1] & 0x3F,
                           (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1);
+      const auto name = [](bool linear) { return linear ? "linear" : "point"; };
+      line += std::format(" mag {} min {} mip {}", name(t.mag == gpu::Filter::kLinear),
+                          name(t.min == gpu::Filter::kLinear),
+                          name(t.mip == gpu::MipMode::kLinear));
     }
     if (!r.inline_vertices) {
       for (const auto& v : r.vertex_fetches) {
@@ -4293,6 +4351,11 @@ void Passes::State::RecordDump(gpu::Extent2D shown_extent,
   if (id_drawn) {
     add("draw_ids", gpu::Format::kR32Uint, main_view_extent);
     images.push_back(id_image);
+    // The depth that picked each pixel's draw (the ID pass's, single-sample:
+    // the game's reversed depth, 1 near), named by the image it goes with
+    // (a frame with a pixel shader left out has its own).
+    add(prefix + "_depth", gpu::Format::kR32Float, main_view_extent);
+    images.push_back(id_depth);
   }
   dump_object = backend->CreateBuffer({size, gpu::kBufferCopyDest, true});
   if (!dump_object) {
@@ -4393,6 +4456,18 @@ void Passes::WriteDump(const std::string& directory) {
               t.pixel ? "ps" : "vs", t.texture.fetch_constant,
               f[1] & 0xFFFFF000u, f[1] & 0x3F, (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1,
               (f[5] >> 9) & 3, int(t.texture.view_type), f[0], f[1], f[2], f[3], f[4], f[5]);
+          const auto name = [](bool linear) { return linear ? "linear" : "point"; };
+          line += std::format(" sampler mag {} min {} mip {}",
+                              name(t.mag == gpu::Filter::kLinear),
+                              name(t.min == gpu::Filter::kLinear),
+                              name(t.mip == gpu::MipMode::kLinear));
+        }
+        if (r.has_vertex_constants) {
+          line += "; vs c0-c7:";
+          for (size_t i = 0; i < r.vertex_constants.size(); i++) {
+            line += std::format("{}{:.9g}", i == 32 ? "; vs c100-c103: " : " ",
+                                r.vertex_constants[i]);
+          }
         }
         std::fprintf(file, "%s\n", line.c_str());
       }

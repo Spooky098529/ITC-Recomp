@@ -76,6 +76,26 @@ smooth_chase_camera = false
 # loads.
 apply_saved_volumes = false
 
+# The three small gauges left of the cockpit's dash: the game's needle model
+# touches its dial, so the needles flicker into them (the game's own
+# behavior). true draws those needles 0.3 mm off their dials.
+lift_pod_needles = true
+
+# The parking areas' parked cars: the game draws their rims with the blurred
+# look it uses for fast-spinning wheels while they stand still (the game's
+# own behavior). true draws them still.
+still_parked_rims = true
+
+# The HUD's and menus' 2D elements: the game draws many of them unfiltered
+# (made for 1:1 pixels at 1280x720), so above 720p they look blocky. true
+# filters them all, as the game does its others.
+filter_ui_sprites = true
+
+# How the filtered 2D elements are drawn: "bilinear" (the game's),
+# "sharp_bilinear" (close to unfiltered, without the jagged edges) or
+# "bicubic" (sharper than bilinear when scaled up).
+ui_sprite_filter = "bilinear"
+
 # Anti-aliasing (MSAA) for what the game draws with it: the 3D view, the
 # mirror, the car's reflections, the minimap and the menus' 3D pictures.
 #   "game"  as the game does it: 2x for the 3D view, 4x for the rest

@@ -52264,6 +52264,11 @@ inline constexpr char k_hlsl_game_ps_46E16128D157D50B[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int UI_SPRITE_FILTER = SPIRV_CROSS_CONSTANT_ID_12;
+
 static const float2 _212[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
@@ -65314,22 +65319,29 @@ inline constexpr char k_hlsl_game_ps_800BAA981E59B832[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float2 _348[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int UI_SPRITE_FILTER = SPIRV_CROSS_CONSTANT_ID_12;
+static const bool _265 = (UI_SPRITE_FILTER == 0);
+static const bool _280 = (UI_SPRITE_FILTER == 1);
+
+static const float2 _600[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
 {
-    float4 _64_xe_draw[11] : packoffset(c0);
+    float4 _71_xe_draw[11] : packoffset(c0);
 };
 
 cbuffer XeFloatConstants : register(b2)
 {
-    float4 _288_xe_fc[1] : packoffset(c0);
+    float4 _540_xe_fc[1] : packoffset(c0);
 };
 
 cbuffer XeBoolLoopConstants : register(b3)
 {
-    uint4 _296_xe_bools[2] : packoffset(c0);
-    int4 _296_xe_loops[32] : packoffset(c2);
+    uint4 _548_xe_bools[2] : packoffset(c0);
+    int4 _548_xe_loops[32] : packoffset(c2);
 };
 
 Texture2DArray<float4> Texture_view : register(t0);
@@ -65372,7 +65384,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return _64_xe_draw[3u + (stage >> 2u)][stage & 3u];
+    return _71_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -65395,36 +65407,97 @@ float4 xe_texture_result(inout float4 texel, uint stage)
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1, float2 offset, float bias, bool computed_lod)
 {
-    uint _134_dummy_parameter;
-    precise float2 _138 = offset / float2(int3(spvTextureSize(view, uint(0), _134_dummy_parameter)).xy);
-    precise float2 _139 = uv_1 + _138;
-    float2 c = _139;
+    uint _141_dummy_parameter;
+    precise float2 _145 = offset / float2(int3(spvTextureSize(view, uint(0), _141_dummy_parameter)).xy);
+    precise float2 _146 = uv_1 + _145;
+    float2 c = _146;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _150 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _150;
-        precise float2 _155 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _155;
+        precise float2 _157 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _157;
+        precise float2 _162 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _162;
         float4 param = view.SampleGrad(s, float3(c, 0.0f), dx, dy);
         uint param_1 = stage;
-        float4 _170 = xe_texture_result(param, param_1);
-        return _170;
+        float4 _177 = xe_texture_result(param, param_1);
+        return _177;
     }
     float4 param_2 = view.SampleLevel(s, float3(c, 0.0f), bias);
     uint param_3 = stage;
-    float4 _184 = xe_texture_result(param_2, param_3);
-    return _184;
+    float4 _191 = xe_texture_result(param_2, param_3);
+    return _191;
+}
+
+float4 sprite_sample(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1)
+{
+    if (_265)
+    {
+        uint param = stage;
+        float2 param_1 = uv_1;
+        float2 param_2 = 0.00146484375f.xx;
+        float param_3 = 0.0f;
+        bool param_4 = true;
+        return xe_tfetch2d(view, s, param, param_1, param_2, param_3, param_4);
+    }
+    if (_280)
+    {
+        uint _288_dummy_parameter;
+        float2 size = float2(int3(spvTextureSize(view, uint(0), _288_dummy_parameter)).xy);
+        float2 p = uv_1 * size;
+        float2 seam = floor(p + 0.5f.xx);
+        float2 w = clamp(fwidth(p), 9.9999997473787516355514526367188e-06f.xx, 1.0f.xx);
+        p = seam + clamp((p - seam) / w, (-0.5f).xx, 0.5f.xx);
+        uint param_5 = stage;
+        float2 param_6 = p / size;
+        float2 param_7 = 0.00146484375f.xx;
+        float param_8 = 0.0f;
+        bool param_9 = true;
+        return xe_tfetch2d(view, s, param_5, param_6, param_7, param_8, param_9);
+    }
+    uint _335_dummy_parameter;
+    float2 size_1 = float2(int3(spvTextureSize(view, uint(0), _335_dummy_parameter)).xy);
+    float2 p_1 = uv_1 * size_1;
+    float2 p1 = floor(p_1 - 0.5f.xx) + 0.5f.xx;
+    float2 f = p_1 - p1;
+    float2 w0 = f * ((-0.5f).xx + (f * (1.0f.xx - (f * 0.5f))));
+    float2 w1 = 1.0f.xx + ((f * f) * ((-2.5f).xx + (f * 1.5f)));
+    float2 w2 = f * (0.5f.xx + (f * (2.0f.xx - (f * 1.5f))));
+    float2 w3 = (f * f) * ((-0.5f).xx + (f * 0.5f));
+    float2 w12 = w1 + w2;
+    float2 at0 = (p1 - 1.0f.xx) / size_1;
+    float2 at3 = (p1 + 2.0f.xx) / size_1;
+    float2 at12 = (p1 + (w2 / w12)) / size_1;
+    float2 _440[3] = { float2(at0.x, w0.x), float2(at12.x, w12.x), float2(at3.x, w3.x) };
+    float2 xs[3] = _440;
+    float2 _457[3] = { float2(at0.y, w0.y), float2(at12.y, w12.y), float2(at3.y, w3.y) };
+    float2 ys[3] = _457;
+    float4 sum = 0.0f.xxxx;
+    for (int y = 0; y < 3; y++)
+    {
+        for (int x = 0; x < 3; x++)
+        {
+            uint param_10 = stage;
+            float2 param_11 = float2(xs[x].x, ys[y].x);
+            float2 param_12 = 0.00146484375f.xx;
+            float param_13 = 0.0f;
+            bool param_14 = true;
+            sum += (xe_tfetch2d(view, s, param_10, param_11, param_12, param_13, param_14) * (xs[x].y * ys[y].y));
+        }
+    }
+    sum = max(sum, 0.0f.xxxx);
+    sum.w = min(sum.w, 1.0f);
+    return sum;
 }
 
 uint xe_draw_flags()
 {
-    return asuint(_64_xe_draw[0].x);
+    return asuint(_71_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return _64_xe_draw[0].y;
+    return _71_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -65439,67 +65512,67 @@ bool xe_alpha_test_passes(float alpha)
     {
         return !(alpha == reference);
     }
-    bool _212 = alpha < reference;
-    bool _218;
-    if (_212)
+    bool _219 = alpha < reference;
+    bool _225;
+    if (_219)
     {
-        _218 = (function & 1u) != 0u;
+        _225 = (function & 1u) != 0u;
     }
     else
     {
-        _218 = _212;
+        _225 = _219;
     }
-    bool _231;
-    if (!_218)
+    bool _238;
+    if (!_225)
     {
-        bool _224 = alpha == reference;
-        bool _230;
-        if (_224)
+        bool _231 = alpha == reference;
+        bool _237;
+        if (_231)
         {
-            _230 = (function & 2u) != 0u;
+            _237 = (function & 2u) != 0u;
         }
         else
         {
-            _230 = _224;
+            _237 = _231;
         }
-        _231 = _230;
+        _238 = _237;
     }
     else
     {
-        _231 = _218;
+        _238 = _225;
     }
-    bool _245;
-    if (!_231)
+    bool _252;
+    if (!_238)
     {
-        bool _237 = alpha > reference;
-        bool _244;
-        if (_237)
+        bool _244 = alpha > reference;
+        bool _251;
+        if (_244)
         {
-            _244 = (function & 4u) != 0u;
+            _251 = (function & 4u) != 0u;
         }
         else
         {
-            _244 = _237;
+            _251 = _244;
         }
-        _245 = _244;
+        _252 = _251;
     }
     else
     {
-        _245 = _231;
+        _252 = _238;
     }
-    return _245;
+    return _252;
 }
 
 float xe_draw_color_exp_bias(int target)
 {
-    return _64_xe_draw[2][target];
+    return _71_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
 {
     int param = target;
-    precise float4 _253 = color * xe_draw_color_exp_bias(param);
-    float4 c = _253;
+    precise float4 _260 = color * xe_draw_color_exp_bias(param);
+    float4 c = _260;
     return c;
 }
 
@@ -65507,18 +65580,15 @@ void frag_main()
 {
     uint param = 0u;
     float2 param_1 = uv.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 color = xe_tfetch2d(Texture_view, Texture_sampler, param, param_1, param_2, param_3, param_4);
-    float param_5 = color.w;
-    if (!xe_alpha_test_passes(param_5))
+    float4 color = sprite_sample(Texture_view, Texture_sampler, param, param_1);
+    float param_2 = color.w;
+    if (!xe_alpha_test_passes(param_2))
     {
         discard;
     }
-    float4 param_6 = color;
-    int param_7 = 0;
-    out_color = xe_color_output(param_6, param_7);
+    float4 param_3 = color;
+    int param_4 = 0;
+    out_color = xe_color_output(param_3, param_4);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
@@ -70535,22 +70605,29 @@ inline constexpr char k_hlsl_game_ps_9567C79307ACC6F5[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float2 _351[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int UI_SPRITE_FILTER = SPIRV_CROSS_CONSTANT_ID_12;
+static const bool _265 = (UI_SPRITE_FILTER == 0);
+static const bool _280 = (UI_SPRITE_FILTER == 1);
+
+static const float2 _603[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
 {
-    float4 _64_xe_draw[11] : packoffset(c0);
+    float4 _71_xe_draw[11] : packoffset(c0);
 };
 
 cbuffer XeFloatConstants : register(b2)
 {
-    float4 _291_xe_fc[1] : packoffset(c0);
+    float4 _543_xe_fc[1] : packoffset(c0);
 };
 
 cbuffer XeBoolLoopConstants : register(b3)
 {
-    uint4 _299_xe_bools[2] : packoffset(c0);
-    int4 _299_xe_loops[32] : packoffset(c2);
+    uint4 _551_xe_bools[2] : packoffset(c0);
+    int4 _551_xe_loops[32] : packoffset(c2);
 };
 
 Texture2DArray<float4> Texture_view : register(t0);
@@ -70594,7 +70671,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return _64_xe_draw[3u + (stage >> 2u)][stage & 3u];
+    return _71_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -70617,36 +70694,97 @@ float4 xe_texture_result(inout float4 texel, uint stage)
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1, float2 offset, float bias, bool computed_lod)
 {
-    uint _134_dummy_parameter;
-    precise float2 _138 = offset / float2(int3(spvTextureSize(view, uint(0), _134_dummy_parameter)).xy);
-    precise float2 _139 = uv_1 + _138;
-    float2 c = _139;
+    uint _141_dummy_parameter;
+    precise float2 _145 = offset / float2(int3(spvTextureSize(view, uint(0), _141_dummy_parameter)).xy);
+    precise float2 _146 = uv_1 + _145;
+    float2 c = _146;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _150 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _150;
-        precise float2 _155 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _155;
+        precise float2 _157 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _157;
+        precise float2 _162 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _162;
         float4 param = view.SampleGrad(s, float3(c, 0.0f), dx, dy);
         uint param_1 = stage;
-        float4 _170 = xe_texture_result(param, param_1);
-        return _170;
+        float4 _177 = xe_texture_result(param, param_1);
+        return _177;
     }
     float4 param_2 = view.SampleLevel(s, float3(c, 0.0f), bias);
     uint param_3 = stage;
-    float4 _184 = xe_texture_result(param_2, param_3);
-    return _184;
+    float4 _191 = xe_texture_result(param_2, param_3);
+    return _191;
+}
+
+float4 sprite_sample(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1)
+{
+    if (_265)
+    {
+        uint param = stage;
+        float2 param_1 = uv_1;
+        float2 param_2 = 0.00146484375f.xx;
+        float param_3 = 0.0f;
+        bool param_4 = true;
+        return xe_tfetch2d(view, s, param, param_1, param_2, param_3, param_4);
+    }
+    if (_280)
+    {
+        uint _288_dummy_parameter;
+        float2 size = float2(int3(spvTextureSize(view, uint(0), _288_dummy_parameter)).xy);
+        float2 p = uv_1 * size;
+        float2 seam = floor(p + 0.5f.xx);
+        float2 w = clamp(fwidth(p), 9.9999997473787516355514526367188e-06f.xx, 1.0f.xx);
+        p = seam + clamp((p - seam) / w, (-0.5f).xx, 0.5f.xx);
+        uint param_5 = stage;
+        float2 param_6 = p / size;
+        float2 param_7 = 0.00146484375f.xx;
+        float param_8 = 0.0f;
+        bool param_9 = true;
+        return xe_tfetch2d(view, s, param_5, param_6, param_7, param_8, param_9);
+    }
+    uint _335_dummy_parameter;
+    float2 size_1 = float2(int3(spvTextureSize(view, uint(0), _335_dummy_parameter)).xy);
+    float2 p_1 = uv_1 * size_1;
+    float2 p1 = floor(p_1 - 0.5f.xx) + 0.5f.xx;
+    float2 f = p_1 - p1;
+    float2 w0 = f * ((-0.5f).xx + (f * (1.0f.xx - (f * 0.5f))));
+    float2 w1 = 1.0f.xx + ((f * f) * ((-2.5f).xx + (f * 1.5f)));
+    float2 w2 = f * (0.5f.xx + (f * (2.0f.xx - (f * 1.5f))));
+    float2 w3 = (f * f) * ((-0.5f).xx + (f * 0.5f));
+    float2 w12 = w1 + w2;
+    float2 at0 = (p1 - 1.0f.xx) / size_1;
+    float2 at3 = (p1 + 2.0f.xx) / size_1;
+    float2 at12 = (p1 + (w2 / w12)) / size_1;
+    float2 _440[3] = { float2(at0.x, w0.x), float2(at12.x, w12.x), float2(at3.x, w3.x) };
+    float2 xs[3] = _440;
+    float2 _457[3] = { float2(at0.y, w0.y), float2(at12.y, w12.y), float2(at3.y, w3.y) };
+    float2 ys[3] = _457;
+    float4 sum = 0.0f.xxxx;
+    for (int y = 0; y < 3; y++)
+    {
+        for (int x = 0; x < 3; x++)
+        {
+            uint param_10 = stage;
+            float2 param_11 = float2(xs[x].x, ys[y].x);
+            float2 param_12 = 0.00146484375f.xx;
+            float param_13 = 0.0f;
+            bool param_14 = true;
+            sum += (xe_tfetch2d(view, s, param_10, param_11, param_12, param_13, param_14) * (xs[x].y * ys[y].y));
+        }
+    }
+    sum = max(sum, 0.0f.xxxx);
+    sum.w = min(sum.w, 1.0f);
+    return sum;
 }
 
 uint xe_draw_flags()
 {
-    return asuint(_64_xe_draw[0].x);
+    return asuint(_71_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return _64_xe_draw[0].y;
+    return _71_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -70661,67 +70799,67 @@ bool xe_alpha_test_passes(float alpha)
     {
         return !(alpha == reference);
     }
-    bool _212 = alpha < reference;
-    bool _218;
-    if (_212)
+    bool _219 = alpha < reference;
+    bool _225;
+    if (_219)
     {
-        _218 = (function & 1u) != 0u;
+        _225 = (function & 1u) != 0u;
     }
     else
     {
-        _218 = _212;
+        _225 = _219;
     }
-    bool _231;
-    if (!_218)
+    bool _238;
+    if (!_225)
     {
-        bool _224 = alpha == reference;
-        bool _230;
-        if (_224)
+        bool _231 = alpha == reference;
+        bool _237;
+        if (_231)
         {
-            _230 = (function & 2u) != 0u;
+            _237 = (function & 2u) != 0u;
         }
         else
         {
-            _230 = _224;
+            _237 = _231;
         }
-        _231 = _230;
+        _238 = _237;
     }
     else
     {
-        _231 = _218;
+        _238 = _225;
     }
-    bool _245;
-    if (!_231)
+    bool _252;
+    if (!_238)
     {
-        bool _237 = alpha > reference;
-        bool _244;
-        if (_237)
+        bool _244 = alpha > reference;
+        bool _251;
+        if (_244)
         {
-            _244 = (function & 4u) != 0u;
+            _251 = (function & 4u) != 0u;
         }
         else
         {
-            _244 = _237;
+            _251 = _244;
         }
-        _245 = _244;
+        _252 = _251;
     }
     else
     {
-        _245 = _231;
+        _252 = _238;
     }
-    return _245;
+    return _252;
 }
 
 float xe_draw_color_exp_bias(int target)
 {
-    return _64_xe_draw[2][target];
+    return _71_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
 {
     int param = target;
-    precise float4 _253 = color * xe_draw_color_exp_bias(param);
-    float4 c = _253;
+    precise float4 _260 = color * xe_draw_color_exp_bias(param);
+    float4 c = _260;
     return c;
 }
 
@@ -70729,18 +70867,15 @@ void frag_main()
 {
     uint param = 0u;
     float2 param_1 = uv.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 color = xe_tfetch2d(Texture_view, Texture_sampler, param, param_1, param_2, param_3, param_4) * v_color;
-    float param_5 = color.w;
-    if (!xe_alpha_test_passes(param_5))
+    float4 color = sprite_sample(Texture_view, Texture_sampler, param, param_1) * v_color;
+    float param_2 = color.w;
+    if (!xe_alpha_test_passes(param_2))
     {
         discard;
     }
-    float4 param_6 = color;
-    int param_7 = 0;
-    out_color = xe_color_output(param_6, param_7);
+    float4 param_3 = color;
+    int param_4 = 0;
+    out_color = xe_color_output(param_3, param_4);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
@@ -70827,22 +70962,29 @@ inline constexpr char k_hlsl_game_ps_958E44CCD28B2BE7[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float2 _362[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int UI_SPRITE_FILTER = SPIRV_CROSS_CONSTANT_ID_12;
+static const bool _265 = (UI_SPRITE_FILTER == 0);
+static const bool _280 = (UI_SPRITE_FILTER == 1);
+
+static const float2 _614[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
 {
-    float4 _64_xe_draw[11] : packoffset(c0);
+    float4 _71_xe_draw[11] : packoffset(c0);
 };
 
 cbuffer XeFloatConstants : register(b2)
 {
-    float4 _302_xe_fc[1] : packoffset(c0);
+    float4 _554_xe_fc[1] : packoffset(c0);
 };
 
 cbuffer XeBoolLoopConstants : register(b3)
 {
-    uint4 _310_xe_bools[2] : packoffset(c0);
-    int4 _310_xe_loops[32] : packoffset(c2);
+    uint4 _562_xe_bools[2] : packoffset(c0);
+    int4 _562_xe_loops[32] : packoffset(c2);
 };
 
 Texture2DArray<float4> Texture_view : register(t0);
@@ -70886,7 +71028,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return _64_xe_draw[3u + (stage >> 2u)][stage & 3u];
+    return _71_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -70909,36 +71051,97 @@ float4 xe_texture_result(inout float4 texel, uint stage)
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1, float2 offset, float bias, bool computed_lod)
 {
-    uint _134_dummy_parameter;
-    precise float2 _138 = offset / float2(int3(spvTextureSize(view, uint(0), _134_dummy_parameter)).xy);
-    precise float2 _139 = uv_1 + _138;
-    float2 c = _139;
+    uint _141_dummy_parameter;
+    precise float2 _145 = offset / float2(int3(spvTextureSize(view, uint(0), _141_dummy_parameter)).xy);
+    precise float2 _146 = uv_1 + _145;
+    float2 c = _146;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _150 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _150;
-        precise float2 _155 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _155;
+        precise float2 _157 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _157;
+        precise float2 _162 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _162;
         float4 param = view.SampleGrad(s, float3(c, 0.0f), dx, dy);
         uint param_1 = stage;
-        float4 _170 = xe_texture_result(param, param_1);
-        return _170;
+        float4 _177 = xe_texture_result(param, param_1);
+        return _177;
     }
     float4 param_2 = view.SampleLevel(s, float3(c, 0.0f), bias);
     uint param_3 = stage;
-    float4 _184 = xe_texture_result(param_2, param_3);
-    return _184;
+    float4 _191 = xe_texture_result(param_2, param_3);
+    return _191;
+}
+
+float4 sprite_sample(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1)
+{
+    if (_265)
+    {
+        uint param = stage;
+        float2 param_1 = uv_1;
+        float2 param_2 = 0.00146484375f.xx;
+        float param_3 = 0.0f;
+        bool param_4 = true;
+        return xe_tfetch2d(view, s, param, param_1, param_2, param_3, param_4);
+    }
+    if (_280)
+    {
+        uint _288_dummy_parameter;
+        float2 size = float2(int3(spvTextureSize(view, uint(0), _288_dummy_parameter)).xy);
+        float2 p = uv_1 * size;
+        float2 seam = floor(p + 0.5f.xx);
+        float2 w = clamp(fwidth(p), 9.9999997473787516355514526367188e-06f.xx, 1.0f.xx);
+        p = seam + clamp((p - seam) / w, (-0.5f).xx, 0.5f.xx);
+        uint param_5 = stage;
+        float2 param_6 = p / size;
+        float2 param_7 = 0.00146484375f.xx;
+        float param_8 = 0.0f;
+        bool param_9 = true;
+        return xe_tfetch2d(view, s, param_5, param_6, param_7, param_8, param_9);
+    }
+    uint _335_dummy_parameter;
+    float2 size_1 = float2(int3(spvTextureSize(view, uint(0), _335_dummy_parameter)).xy);
+    float2 p_1 = uv_1 * size_1;
+    float2 p1 = floor(p_1 - 0.5f.xx) + 0.5f.xx;
+    float2 f = p_1 - p1;
+    float2 w0 = f * ((-0.5f).xx + (f * (1.0f.xx - (f * 0.5f))));
+    float2 w1 = 1.0f.xx + ((f * f) * ((-2.5f).xx + (f * 1.5f)));
+    float2 w2 = f * (0.5f.xx + (f * (2.0f.xx - (f * 1.5f))));
+    float2 w3 = (f * f) * ((-0.5f).xx + (f * 0.5f));
+    float2 w12 = w1 + w2;
+    float2 at0 = (p1 - 1.0f.xx) / size_1;
+    float2 at3 = (p1 + 2.0f.xx) / size_1;
+    float2 at12 = (p1 + (w2 / w12)) / size_1;
+    float2 _440[3] = { float2(at0.x, w0.x), float2(at12.x, w12.x), float2(at3.x, w3.x) };
+    float2 xs[3] = _440;
+    float2 _457[3] = { float2(at0.y, w0.y), float2(at12.y, w12.y), float2(at3.y, w3.y) };
+    float2 ys[3] = _457;
+    float4 sum = 0.0f.xxxx;
+    for (int y = 0; y < 3; y++)
+    {
+        for (int x = 0; x < 3; x++)
+        {
+            uint param_10 = stage;
+            float2 param_11 = float2(xs[x].x, ys[y].x);
+            float2 param_12 = 0.00146484375f.xx;
+            float param_13 = 0.0f;
+            bool param_14 = true;
+            sum += (xe_tfetch2d(view, s, param_10, param_11, param_12, param_13, param_14) * (xs[x].y * ys[y].y));
+        }
+    }
+    sum = max(sum, 0.0f.xxxx);
+    sum.w = min(sum.w, 1.0f);
+    return sum;
 }
 
 uint xe_draw_flags()
 {
-    return asuint(_64_xe_draw[0].x);
+    return asuint(_71_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return _64_xe_draw[0].y;
+    return _71_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -70953,67 +71156,67 @@ bool xe_alpha_test_passes(float alpha)
     {
         return !(alpha == reference);
     }
-    bool _212 = alpha < reference;
-    bool _218;
-    if (_212)
+    bool _219 = alpha < reference;
+    bool _225;
+    if (_219)
     {
-        _218 = (function & 1u) != 0u;
+        _225 = (function & 1u) != 0u;
     }
     else
     {
-        _218 = _212;
+        _225 = _219;
     }
-    bool _231;
-    if (!_218)
+    bool _238;
+    if (!_225)
     {
-        bool _224 = alpha == reference;
-        bool _230;
-        if (_224)
+        bool _231 = alpha == reference;
+        bool _237;
+        if (_231)
         {
-            _230 = (function & 2u) != 0u;
+            _237 = (function & 2u) != 0u;
         }
         else
         {
-            _230 = _224;
+            _237 = _231;
         }
-        _231 = _230;
+        _238 = _237;
     }
     else
     {
-        _231 = _218;
+        _238 = _225;
     }
-    bool _245;
-    if (!_231)
+    bool _252;
+    if (!_238)
     {
-        bool _237 = alpha > reference;
-        bool _244;
-        if (_237)
+        bool _244 = alpha > reference;
+        bool _251;
+        if (_244)
         {
-            _244 = (function & 4u) != 0u;
+            _251 = (function & 4u) != 0u;
         }
         else
         {
-            _244 = _237;
+            _251 = _244;
         }
-        _245 = _244;
+        _252 = _251;
     }
     else
     {
-        _245 = _231;
+        _252 = _238;
     }
-    return _245;
+    return _252;
 }
 
 float xe_draw_color_exp_bias(int target)
 {
-    return _64_xe_draw[2][target];
+    return _71_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
 {
     int param = target;
-    precise float4 _253 = color * xe_draw_color_exp_bias(param);
-    float4 c = _253;
+    precise float4 _260 = color * xe_draw_color_exp_bias(param);
+    float4 c = _260;
     return c;
 }
 
@@ -71021,19 +71224,16 @@ void frag_main()
 {
     uint param = 0u;
     float2 param_1 = uv.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float coverage = xe_tfetch2d(Texture_view, Texture_sampler, param, param_1, param_2, param_3, param_4).x;
+    float coverage = sprite_sample(Texture_view, Texture_sampler, param, param_1).x;
     float4 color = float4(v_color.xyz, coverage * v_color.w);
-    float param_5 = color.w;
-    if (!xe_alpha_test_passes(param_5))
+    float param_2 = color.w;
+    if (!xe_alpha_test_passes(param_2))
     {
         discard;
     }
-    float4 param_6 = color;
-    int param_7 = 0;
-    out_color = xe_color_output(param_6, param_7);
+    float4 param_3 = color;
+    int param_4 = 0;
+    out_color = xe_color_output(param_3, param_4);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
@@ -71470,22 +71670,29 @@ inline constexpr char k_hlsl_game_ps_95CDB2FE143FD9E7[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float2 _362[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int UI_SPRITE_FILTER = SPIRV_CROSS_CONSTANT_ID_12;
+static const bool _265 = (UI_SPRITE_FILTER == 0);
+static const bool _280 = (UI_SPRITE_FILTER == 1);
+
+static const float2 _614[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
 {
-    float4 _64_xe_draw[11] : packoffset(c0);
+    float4 _71_xe_draw[11] : packoffset(c0);
 };
 
 cbuffer XeFloatConstants : register(b2)
 {
-    float4 _302_xe_fc[1] : packoffset(c0);
+    float4 _554_xe_fc[1] : packoffset(c0);
 };
 
 cbuffer XeBoolLoopConstants : register(b3)
 {
-    uint4 _310_xe_bools[2] : packoffset(c0);
-    int4 _310_xe_loops[32] : packoffset(c2);
+    uint4 _562_xe_bools[2] : packoffset(c0);
+    int4 _562_xe_loops[32] : packoffset(c2);
 };
 
 Texture2DArray<float4> Texture_view : register(t0);
@@ -71529,7 +71736,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return _64_xe_draw[3u + (stage >> 2u)][stage & 3u];
+    return _71_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -71552,36 +71759,97 @@ float4 xe_texture_result(inout float4 texel, uint stage)
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1, float2 offset, float bias, bool computed_lod)
 {
-    uint _134_dummy_parameter;
-    precise float2 _138 = offset / float2(int3(spvTextureSize(view, uint(0), _134_dummy_parameter)).xy);
-    precise float2 _139 = uv_1 + _138;
-    float2 c = _139;
+    uint _141_dummy_parameter;
+    precise float2 _145 = offset / float2(int3(spvTextureSize(view, uint(0), _141_dummy_parameter)).xy);
+    precise float2 _146 = uv_1 + _145;
+    float2 c = _146;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _150 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _150;
-        precise float2 _155 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _155;
+        precise float2 _157 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _157;
+        precise float2 _162 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _162;
         float4 param = view.SampleGrad(s, float3(c, 0.0f), dx, dy);
         uint param_1 = stage;
-        float4 _170 = xe_texture_result(param, param_1);
-        return _170;
+        float4 _177 = xe_texture_result(param, param_1);
+        return _177;
     }
     float4 param_2 = view.SampleLevel(s, float3(c, 0.0f), bias);
     uint param_3 = stage;
-    float4 _184 = xe_texture_result(param_2, param_3);
-    return _184;
+    float4 _191 = xe_texture_result(param_2, param_3);
+    return _191;
+}
+
+float4 sprite_sample(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1)
+{
+    if (_265)
+    {
+        uint param = stage;
+        float2 param_1 = uv_1;
+        float2 param_2 = 0.00146484375f.xx;
+        float param_3 = 0.0f;
+        bool param_4 = true;
+        return xe_tfetch2d(view, s, param, param_1, param_2, param_3, param_4);
+    }
+    if (_280)
+    {
+        uint _288_dummy_parameter;
+        float2 size = float2(int3(spvTextureSize(view, uint(0), _288_dummy_parameter)).xy);
+        float2 p = uv_1 * size;
+        float2 seam = floor(p + 0.5f.xx);
+        float2 w = clamp(fwidth(p), 9.9999997473787516355514526367188e-06f.xx, 1.0f.xx);
+        p = seam + clamp((p - seam) / w, (-0.5f).xx, 0.5f.xx);
+        uint param_5 = stage;
+        float2 param_6 = p / size;
+        float2 param_7 = 0.00146484375f.xx;
+        float param_8 = 0.0f;
+        bool param_9 = true;
+        return xe_tfetch2d(view, s, param_5, param_6, param_7, param_8, param_9);
+    }
+    uint _335_dummy_parameter;
+    float2 size_1 = float2(int3(spvTextureSize(view, uint(0), _335_dummy_parameter)).xy);
+    float2 p_1 = uv_1 * size_1;
+    float2 p1 = floor(p_1 - 0.5f.xx) + 0.5f.xx;
+    float2 f = p_1 - p1;
+    float2 w0 = f * ((-0.5f).xx + (f * (1.0f.xx - (f * 0.5f))));
+    float2 w1 = 1.0f.xx + ((f * f) * ((-2.5f).xx + (f * 1.5f)));
+    float2 w2 = f * (0.5f.xx + (f * (2.0f.xx - (f * 1.5f))));
+    float2 w3 = (f * f) * ((-0.5f).xx + (f * 0.5f));
+    float2 w12 = w1 + w2;
+    float2 at0 = (p1 - 1.0f.xx) / size_1;
+    float2 at3 = (p1 + 2.0f.xx) / size_1;
+    float2 at12 = (p1 + (w2 / w12)) / size_1;
+    float2 _440[3] = { float2(at0.x, w0.x), float2(at12.x, w12.x), float2(at3.x, w3.x) };
+    float2 xs[3] = _440;
+    float2 _457[3] = { float2(at0.y, w0.y), float2(at12.y, w12.y), float2(at3.y, w3.y) };
+    float2 ys[3] = _457;
+    float4 sum = 0.0f.xxxx;
+    for (int y = 0; y < 3; y++)
+    {
+        for (int x = 0; x < 3; x++)
+        {
+            uint param_10 = stage;
+            float2 param_11 = float2(xs[x].x, ys[y].x);
+            float2 param_12 = 0.00146484375f.xx;
+            float param_13 = 0.0f;
+            bool param_14 = true;
+            sum += (xe_tfetch2d(view, s, param_10, param_11, param_12, param_13, param_14) * (xs[x].y * ys[y].y));
+        }
+    }
+    sum = max(sum, 0.0f.xxxx);
+    sum.w = min(sum.w, 1.0f);
+    return sum;
 }
 
 uint xe_draw_flags()
 {
-    return asuint(_64_xe_draw[0].x);
+    return asuint(_71_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return _64_xe_draw[0].y;
+    return _71_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -71596,67 +71864,67 @@ bool xe_alpha_test_passes(float alpha)
     {
         return !(alpha == reference);
     }
-    bool _212 = alpha < reference;
-    bool _218;
-    if (_212)
+    bool _219 = alpha < reference;
+    bool _225;
+    if (_219)
     {
-        _218 = (function & 1u) != 0u;
+        _225 = (function & 1u) != 0u;
     }
     else
     {
-        _218 = _212;
+        _225 = _219;
     }
-    bool _231;
-    if (!_218)
+    bool _238;
+    if (!_225)
     {
-        bool _224 = alpha == reference;
-        bool _230;
-        if (_224)
+        bool _231 = alpha == reference;
+        bool _237;
+        if (_231)
         {
-            _230 = (function & 2u) != 0u;
+            _237 = (function & 2u) != 0u;
         }
         else
         {
-            _230 = _224;
+            _237 = _231;
         }
-        _231 = _230;
+        _238 = _237;
     }
     else
     {
-        _231 = _218;
+        _238 = _225;
     }
-    bool _245;
-    if (!_231)
+    bool _252;
+    if (!_238)
     {
-        bool _237 = alpha > reference;
-        bool _244;
-        if (_237)
+        bool _244 = alpha > reference;
+        bool _251;
+        if (_244)
         {
-            _244 = (function & 4u) != 0u;
+            _251 = (function & 4u) != 0u;
         }
         else
         {
-            _244 = _237;
+            _251 = _244;
         }
-        _245 = _244;
+        _252 = _251;
     }
     else
     {
-        _245 = _231;
+        _252 = _238;
     }
-    return _245;
+    return _252;
 }
 
 float xe_draw_color_exp_bias(int target)
 {
-    return _64_xe_draw[2][target];
+    return _71_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
 {
     int param = target;
-    precise float4 _253 = color * xe_draw_color_exp_bias(param);
-    float4 c = _253;
+    precise float4 _260 = color * xe_draw_color_exp_bias(param);
+    float4 c = _260;
     return c;
 }
 
@@ -71664,19 +71932,16 @@ void frag_main()
 {
     uint param = 0u;
     float2 param_1 = uv.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float coverage = xe_tfetch2d(Texture_view, Texture_sampler, param, param_1, param_2, param_3, param_4).z;
+    float coverage = sprite_sample(Texture_view, Texture_sampler, param, param_1).z;
     float4 color = float4(v_color.xyz, coverage * v_color.w);
-    float param_5 = color.w;
-    if (!xe_alpha_test_passes(param_5))
+    float param_2 = color.w;
+    if (!xe_alpha_test_passes(param_2))
     {
         discard;
     }
-    float4 param_6 = color;
-    int param_7 = 0;
-    out_color = xe_color_output(param_6, param_7);
+    float4 param_3 = color;
+    int param_4 = 0;
+    out_color = xe_color_output(param_3, param_4);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
@@ -87918,22 +88183,29 @@ inline constexpr char k_hlsl_game_ps_CA0FB1474BA9BB09[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float2 _362[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int UI_SPRITE_FILTER = SPIRV_CROSS_CONSTANT_ID_12;
+static const bool _265 = (UI_SPRITE_FILTER == 0);
+static const bool _280 = (UI_SPRITE_FILTER == 1);
+
+static const float2 _614[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
 {
-    float4 _64_xe_draw[11] : packoffset(c0);
+    float4 _71_xe_draw[11] : packoffset(c0);
 };
 
 cbuffer XeFloatConstants : register(b2)
 {
-    float4 _302_xe_fc[1] : packoffset(c0);
+    float4 _554_xe_fc[1] : packoffset(c0);
 };
 
 cbuffer XeBoolLoopConstants : register(b3)
 {
-    uint4 _310_xe_bools[2] : packoffset(c0);
-    int4 _310_xe_loops[32] : packoffset(c2);
+    uint4 _562_xe_bools[2] : packoffset(c0);
+    int4 _562_xe_loops[32] : packoffset(c2);
 };
 
 Texture2DArray<float4> Texture_view : register(t0);
@@ -87977,7 +88249,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return _64_xe_draw[3u + (stage >> 2u)][stage & 3u];
+    return _71_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -88000,36 +88272,97 @@ float4 xe_texture_result(inout float4 texel, uint stage)
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1, float2 offset, float bias, bool computed_lod)
 {
-    uint _134_dummy_parameter;
-    precise float2 _138 = offset / float2(int3(spvTextureSize(view, uint(0), _134_dummy_parameter)).xy);
-    precise float2 _139 = uv_1 + _138;
-    float2 c = _139;
+    uint _141_dummy_parameter;
+    precise float2 _145 = offset / float2(int3(spvTextureSize(view, uint(0), _141_dummy_parameter)).xy);
+    precise float2 _146 = uv_1 + _145;
+    float2 c = _146;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _150 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _150;
-        precise float2 _155 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _155;
+        precise float2 _157 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _157;
+        precise float2 _162 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _162;
         float4 param = view.SampleGrad(s, float3(c, 0.0f), dx, dy);
         uint param_1 = stage;
-        float4 _170 = xe_texture_result(param, param_1);
-        return _170;
+        float4 _177 = xe_texture_result(param, param_1);
+        return _177;
     }
     float4 param_2 = view.SampleLevel(s, float3(c, 0.0f), bias);
     uint param_3 = stage;
-    float4 _184 = xe_texture_result(param_2, param_3);
-    return _184;
+    float4 _191 = xe_texture_result(param_2, param_3);
+    return _191;
+}
+
+float4 sprite_sample(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1)
+{
+    if (_265)
+    {
+        uint param = stage;
+        float2 param_1 = uv_1;
+        float2 param_2 = 0.00146484375f.xx;
+        float param_3 = 0.0f;
+        bool param_4 = true;
+        return xe_tfetch2d(view, s, param, param_1, param_2, param_3, param_4);
+    }
+    if (_280)
+    {
+        uint _288_dummy_parameter;
+        float2 size = float2(int3(spvTextureSize(view, uint(0), _288_dummy_parameter)).xy);
+        float2 p = uv_1 * size;
+        float2 seam = floor(p + 0.5f.xx);
+        float2 w = clamp(fwidth(p), 9.9999997473787516355514526367188e-06f.xx, 1.0f.xx);
+        p = seam + clamp((p - seam) / w, (-0.5f).xx, 0.5f.xx);
+        uint param_5 = stage;
+        float2 param_6 = p / size;
+        float2 param_7 = 0.00146484375f.xx;
+        float param_8 = 0.0f;
+        bool param_9 = true;
+        return xe_tfetch2d(view, s, param_5, param_6, param_7, param_8, param_9);
+    }
+    uint _335_dummy_parameter;
+    float2 size_1 = float2(int3(spvTextureSize(view, uint(0), _335_dummy_parameter)).xy);
+    float2 p_1 = uv_1 * size_1;
+    float2 p1 = floor(p_1 - 0.5f.xx) + 0.5f.xx;
+    float2 f = p_1 - p1;
+    float2 w0 = f * ((-0.5f).xx + (f * (1.0f.xx - (f * 0.5f))));
+    float2 w1 = 1.0f.xx + ((f * f) * ((-2.5f).xx + (f * 1.5f)));
+    float2 w2 = f * (0.5f.xx + (f * (2.0f.xx - (f * 1.5f))));
+    float2 w3 = (f * f) * ((-0.5f).xx + (f * 0.5f));
+    float2 w12 = w1 + w2;
+    float2 at0 = (p1 - 1.0f.xx) / size_1;
+    float2 at3 = (p1 + 2.0f.xx) / size_1;
+    float2 at12 = (p1 + (w2 / w12)) / size_1;
+    float2 _440[3] = { float2(at0.x, w0.x), float2(at12.x, w12.x), float2(at3.x, w3.x) };
+    float2 xs[3] = _440;
+    float2 _457[3] = { float2(at0.y, w0.y), float2(at12.y, w12.y), float2(at3.y, w3.y) };
+    float2 ys[3] = _457;
+    float4 sum = 0.0f.xxxx;
+    for (int y = 0; y < 3; y++)
+    {
+        for (int x = 0; x < 3; x++)
+        {
+            uint param_10 = stage;
+            float2 param_11 = float2(xs[x].x, ys[y].x);
+            float2 param_12 = 0.00146484375f.xx;
+            float param_13 = 0.0f;
+            bool param_14 = true;
+            sum += (xe_tfetch2d(view, s, param_10, param_11, param_12, param_13, param_14) * (xs[x].y * ys[y].y));
+        }
+    }
+    sum = max(sum, 0.0f.xxxx);
+    sum.w = min(sum.w, 1.0f);
+    return sum;
 }
 
 uint xe_draw_flags()
 {
-    return asuint(_64_xe_draw[0].x);
+    return asuint(_71_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return _64_xe_draw[0].y;
+    return _71_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -88044,67 +88377,67 @@ bool xe_alpha_test_passes(float alpha)
     {
         return !(alpha == reference);
     }
-    bool _212 = alpha < reference;
-    bool _218;
-    if (_212)
+    bool _219 = alpha < reference;
+    bool _225;
+    if (_219)
     {
-        _218 = (function & 1u) != 0u;
+        _225 = (function & 1u) != 0u;
     }
     else
     {
-        _218 = _212;
+        _225 = _219;
     }
-    bool _231;
-    if (!_218)
+    bool _238;
+    if (!_225)
     {
-        bool _224 = alpha == reference;
-        bool _230;
-        if (_224)
+        bool _231 = alpha == reference;
+        bool _237;
+        if (_231)
         {
-            _230 = (function & 2u) != 0u;
+            _237 = (function & 2u) != 0u;
         }
         else
         {
-            _230 = _224;
+            _237 = _231;
         }
-        _231 = _230;
+        _238 = _237;
     }
     else
     {
-        _231 = _218;
+        _238 = _225;
     }
-    bool _245;
-    if (!_231)
+    bool _252;
+    if (!_238)
     {
-        bool _237 = alpha > reference;
-        bool _244;
-        if (_237)
+        bool _244 = alpha > reference;
+        bool _251;
+        if (_244)
         {
-            _244 = (function & 4u) != 0u;
+            _251 = (function & 4u) != 0u;
         }
         else
         {
-            _244 = _237;
+            _251 = _244;
         }
-        _245 = _244;
+        _252 = _251;
     }
     else
     {
-        _245 = _231;
+        _252 = _238;
     }
-    return _245;
+    return _252;
 }
 
 float xe_draw_color_exp_bias(int target)
 {
-    return _64_xe_draw[2][target];
+    return _71_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
 {
     int param = target;
-    precise float4 _253 = color * xe_draw_color_exp_bias(param);
-    float4 c = _253;
+    precise float4 _260 = color * xe_draw_color_exp_bias(param);
+    float4 c = _260;
     return c;
 }
 
@@ -88112,19 +88445,16 @@ void frag_main()
 {
     uint param = 0u;
     float2 param_1 = uv.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float coverage = xe_tfetch2d(Texture_view, Texture_sampler, param, param_1, param_2, param_3, param_4).y;
+    float coverage = sprite_sample(Texture_view, Texture_sampler, param, param_1).y;
     float4 color = float4(v_color.xyz, coverage * v_color.w);
-    float param_5 = color.w;
-    if (!xe_alpha_test_passes(param_5))
+    float param_2 = color.w;
+    if (!xe_alpha_test_passes(param_2))
     {
         discard;
     }
-    float4 param_6 = color;
-    int param_7 = 0;
-    out_color = xe_color_output(param_6, param_7);
+    float4 param_3 = color;
+    int param_4 = 0;
+    out_color = xe_color_output(param_3, param_4);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
@@ -91387,22 +91717,29 @@ inline constexpr char k_hlsl_game_ps_E2CEF62EAE21A6AB[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float2 _362[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int UI_SPRITE_FILTER = SPIRV_CROSS_CONSTANT_ID_12;
+static const bool _265 = (UI_SPRITE_FILTER == 0);
+static const bool _280 = (UI_SPRITE_FILTER == 1);
+
+static const float2 _614[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
 {
-    float4 _64_xe_draw[11] : packoffset(c0);
+    float4 _71_xe_draw[11] : packoffset(c0);
 };
 
 cbuffer XeFloatConstants : register(b2)
 {
-    float4 _302_xe_fc[1] : packoffset(c0);
+    float4 _554_xe_fc[1] : packoffset(c0);
 };
 
 cbuffer XeBoolLoopConstants : register(b3)
 {
-    uint4 _310_xe_bools[2] : packoffset(c0);
-    int4 _310_xe_loops[32] : packoffset(c2);
+    uint4 _562_xe_bools[2] : packoffset(c0);
+    int4 _562_xe_loops[32] : packoffset(c2);
 };
 
 Texture2DArray<float4> Texture_view : register(t0);
@@ -91446,7 +91783,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return _64_xe_draw[3u + (stage >> 2u)][stage & 3u];
+    return _71_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -91469,36 +91806,97 @@ float4 xe_texture_result(inout float4 texel, uint stage)
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1, float2 offset, float bias, bool computed_lod)
 {
-    uint _134_dummy_parameter;
-    precise float2 _138 = offset / float2(int3(spvTextureSize(view, uint(0), _134_dummy_parameter)).xy);
-    precise float2 _139 = uv_1 + _138;
-    float2 c = _139;
+    uint _141_dummy_parameter;
+    precise float2 _145 = offset / float2(int3(spvTextureSize(view, uint(0), _141_dummy_parameter)).xy);
+    precise float2 _146 = uv_1 + _145;
+    float2 c = _146;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _150 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _150;
-        precise float2 _155 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _155;
+        precise float2 _157 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _157;
+        precise float2 _162 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _162;
         float4 param = view.SampleGrad(s, float3(c, 0.0f), dx, dy);
         uint param_1 = stage;
-        float4 _170 = xe_texture_result(param, param_1);
-        return _170;
+        float4 _177 = xe_texture_result(param, param_1);
+        return _177;
     }
     float4 param_2 = view.SampleLevel(s, float3(c, 0.0f), bias);
     uint param_3 = stage;
-    float4 _184 = xe_texture_result(param_2, param_3);
-    return _184;
+    float4 _191 = xe_texture_result(param_2, param_3);
+    return _191;
+}
+
+float4 sprite_sample(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv_1)
+{
+    if (_265)
+    {
+        uint param = stage;
+        float2 param_1 = uv_1;
+        float2 param_2 = 0.00146484375f.xx;
+        float param_3 = 0.0f;
+        bool param_4 = true;
+        return xe_tfetch2d(view, s, param, param_1, param_2, param_3, param_4);
+    }
+    if (_280)
+    {
+        uint _288_dummy_parameter;
+        float2 size = float2(int3(spvTextureSize(view, uint(0), _288_dummy_parameter)).xy);
+        float2 p = uv_1 * size;
+        float2 seam = floor(p + 0.5f.xx);
+        float2 w = clamp(fwidth(p), 9.9999997473787516355514526367188e-06f.xx, 1.0f.xx);
+        p = seam + clamp((p - seam) / w, (-0.5f).xx, 0.5f.xx);
+        uint param_5 = stage;
+        float2 param_6 = p / size;
+        float2 param_7 = 0.00146484375f.xx;
+        float param_8 = 0.0f;
+        bool param_9 = true;
+        return xe_tfetch2d(view, s, param_5, param_6, param_7, param_8, param_9);
+    }
+    uint _335_dummy_parameter;
+    float2 size_1 = float2(int3(spvTextureSize(view, uint(0), _335_dummy_parameter)).xy);
+    float2 p_1 = uv_1 * size_1;
+    float2 p1 = floor(p_1 - 0.5f.xx) + 0.5f.xx;
+    float2 f = p_1 - p1;
+    float2 w0 = f * ((-0.5f).xx + (f * (1.0f.xx - (f * 0.5f))));
+    float2 w1 = 1.0f.xx + ((f * f) * ((-2.5f).xx + (f * 1.5f)));
+    float2 w2 = f * (0.5f.xx + (f * (2.0f.xx - (f * 1.5f))));
+    float2 w3 = (f * f) * ((-0.5f).xx + (f * 0.5f));
+    float2 w12 = w1 + w2;
+    float2 at0 = (p1 - 1.0f.xx) / size_1;
+    float2 at3 = (p1 + 2.0f.xx) / size_1;
+    float2 at12 = (p1 + (w2 / w12)) / size_1;
+    float2 _440[3] = { float2(at0.x, w0.x), float2(at12.x, w12.x), float2(at3.x, w3.x) };
+    float2 xs[3] = _440;
+    float2 _457[3] = { float2(at0.y, w0.y), float2(at12.y, w12.y), float2(at3.y, w3.y) };
+    float2 ys[3] = _457;
+    float4 sum = 0.0f.xxxx;
+    for (int y = 0; y < 3; y++)
+    {
+        for (int x = 0; x < 3; x++)
+        {
+            uint param_10 = stage;
+            float2 param_11 = float2(xs[x].x, ys[y].x);
+            float2 param_12 = 0.00146484375f.xx;
+            float param_13 = 0.0f;
+            bool param_14 = true;
+            sum += (xe_tfetch2d(view, s, param_10, param_11, param_12, param_13, param_14) * (xs[x].y * ys[y].y));
+        }
+    }
+    sum = max(sum, 0.0f.xxxx);
+    sum.w = min(sum.w, 1.0f);
+    return sum;
 }
 
 uint xe_draw_flags()
 {
-    return asuint(_64_xe_draw[0].x);
+    return asuint(_71_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return _64_xe_draw[0].y;
+    return _71_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -91513,67 +91911,67 @@ bool xe_alpha_test_passes(float alpha)
     {
         return !(alpha == reference);
     }
-    bool _212 = alpha < reference;
-    bool _218;
-    if (_212)
+    bool _219 = alpha < reference;
+    bool _225;
+    if (_219)
     {
-        _218 = (function & 1u) != 0u;
+        _225 = (function & 1u) != 0u;
     }
     else
     {
-        _218 = _212;
+        _225 = _219;
     }
-    bool _231;
-    if (!_218)
+    bool _238;
+    if (!_225)
     {
-        bool _224 = alpha == reference;
-        bool _230;
-        if (_224)
+        bool _231 = alpha == reference;
+        bool _237;
+        if (_231)
         {
-            _230 = (function & 2u) != 0u;
+            _237 = (function & 2u) != 0u;
         }
         else
         {
-            _230 = _224;
+            _237 = _231;
         }
-        _231 = _230;
+        _238 = _237;
     }
     else
     {
-        _231 = _218;
+        _238 = _225;
     }
-    bool _245;
-    if (!_231)
+    bool _252;
+    if (!_238)
     {
-        bool _237 = alpha > reference;
-        bool _244;
-        if (_237)
+        bool _244 = alpha > reference;
+        bool _251;
+        if (_244)
         {
-            _244 = (function & 4u) != 0u;
+            _251 = (function & 4u) != 0u;
         }
         else
         {
-            _244 = _237;
+            _251 = _244;
         }
-        _245 = _244;
+        _252 = _251;
     }
     else
     {
-        _245 = _231;
+        _252 = _238;
     }
-    return _245;
+    return _252;
 }
 
 float xe_draw_color_exp_bias(int target)
 {
-    return _64_xe_draw[2][target];
+    return _71_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
 {
     int param = target;
-    precise float4 _253 = color * xe_draw_color_exp_bias(param);
-    float4 c = _253;
+    precise float4 _260 = color * xe_draw_color_exp_bias(param);
+    float4 c = _260;
     return c;
 }
 
@@ -91581,19 +91979,16 @@ void frag_main()
 {
     uint param = 0u;
     float2 param_1 = uv.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float coverage = xe_tfetch2d(Texture_view, Texture_sampler, param, param_1, param_2, param_3, param_4).w;
+    float coverage = sprite_sample(Texture_view, Texture_sampler, param, param_1).w;
     float4 color = float4(v_color.xyz, coverage * v_color.w);
-    float param_5 = color.w;
-    if (!xe_alpha_test_passes(param_5))
+    float param_2 = color.w;
+    if (!xe_alpha_test_passes(param_2))
     {
         discard;
     }
-    float4 param_6 = color;
-    int param_7 = 0;
-    out_color = xe_color_output(param_6, param_7);
+    float4 param_3 = color;
+    int param_4 = 0;
+    out_color = xe_color_output(param_3, param_4);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
