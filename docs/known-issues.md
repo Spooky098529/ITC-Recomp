@@ -242,3 +242,36 @@ after `Page7` copies a loaded save into player 0's save data, the effects
 and then the music volume set from it as `Settings::Read` sets them
 (`src/save_screen/pages_load.cpp`). Checked 2026-12-11 with a save holding
 the music at 0: silent from the load with the flag, full volume without.
+
+## The parking areas' detailed cars have no shadows (found 2026-12-12)
+
+`--hq_parking_area_cars` (`hq_parking_area_cars` in `itc.toml`, "Detailed
+parked cars in parking areas" in the launcher's Game tweaks; **off by
+default**; on `high-quality-pa-models`) draws the parking areas' parked
+rivals with the front end's detailed models instead of the race's. The game
+picks them by the scene set-up record's model set (+0): `LocationScreen::Create`
+(`sub_82227A50`) passes 1 (set b, the race's: bodies 11061 + 197 × block),
+the front end's stands 0 (set a: bodies 891 + 226 × block). With the flag,
+`CarScene::SetUp`'s adapter (`src/hooks/car_models.cpp`) writes 0 into the
+record when called from `Create` (return address `0x82227DEC`). It works: the
+user saw the detailed cars load and draw in the parking area.
+
+But they cast no shadows. Set a has no shadow model: set b's parts load 17
+slots (`CarParts::LoadSetB`, `src/car_models/parts.cpp`), slot 16 the
+shadow mesh (asset 11061 + 197 × block + 189, the `shadow_a_00` to `_02`
+and `shadow_b_00` shapes, found by `PartsPoints::Find` only in set b);
+set a's 216 slots have no kind 16 (`CarParts::Part` returns 0 for it). And
+set a's parts draw, `PartsPoints::DrawFrontEnd` (`sub_820E2448`), draws no
+shadows: only the race's `PartsPoints::DrawRace` calls
+`PartsPoints::DrawShadows` (`sub_820E1D88`), which also gathers the nearby
+lights (`CarLighting::Gather`) only when the scene's model set is 1.
+
+To come back to (all behind the flag): load set b's shadow part for each
+parked car into one extra slot beside set a's 216, have the parts' loaded
+check wait for it, have `PartsPoints::Find` find the shadow shapes in it
+(the shadows group at the parts' point block's +36096, with the parts
+record set into its +960 as set b does), and have `DrawFrontEnd` call
+`DrawShadows` first, with the light gather run for this scene. Set b's mesh
+is shaped for the race model, but both are the same car, so it should line
+up closely. Not checked yet: whether set a's 216 parts hold a shadow mesh of
+their own that the game just never uses.
