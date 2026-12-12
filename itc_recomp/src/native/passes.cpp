@@ -2655,8 +2655,9 @@ void Passes::State::Draw(uint32_t device,
     r.inline_vertices = call.inline_vertices;
     if (record_draws && main_view_draw) {
       r.has_vertex_constants = true;
+      const render::Constants& constants = render::ShaderConstants();
       for (uint32_t i = 0; i < 32; i++) {
-        r.vertex_constants[i] = guest::LoadFloat(device + kDeviceVertexFloatConstants + 4 * i);
+        r.vertex_constants[i] = constants.floats[0][i / 4][i % 4];
       }
     }
     for (uint32_t k = 0; k < 96; k++) {
