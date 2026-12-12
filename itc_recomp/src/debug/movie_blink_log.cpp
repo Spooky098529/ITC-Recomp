@@ -30,6 +30,7 @@
 
 #include <bit>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <deque>
 #include <format>
@@ -261,6 +262,39 @@ void debug::MovieBlinkLog_BeforeDraw(uint32_t movie, bool draw_only) {
     m.history.pop_back();
   }
   const Snapshot& s0 = m.history[0];
+  // Nodes the draw skips (DrawNode: invisible, +80 = 0, or a scale, +28 or
+  // +32, near zero) this update and not the last, or the reverse.
+  if (m.history.size() >= 2 && m.history[1].words.size() == s0.words.size()) {
+    const Snapshot& s1 = m.history[1];
+    auto skipped = [](const Snapshot& s, size_t node_first_word) {
+      // +28, +32 and +80 are words 4, 5 and 17 of the node's +12..+80.
+      const float sx = std::bit_cast<float>(s.words[node_first_word + 4].value);
+      const float sy = std::bit_cast<float>(s.words[node_first_word + 5].value);
+      const uint32_t visible = s.words[node_first_word + 17].value;
+      return visible == 0 || std::fabs(sx) < 1e-4f || std::fabs(sy) < 1e-4f;
+    };
+    uint32_t last_node = ~0u;
+    for (size_t w = 0; w < s0.words.size(); w++) {
+      if (s0.words[w].node == last_node) {
+        continue;
+      }
+      last_node = s0.words[w].node;
+      if (s0.words[w].address != s0.nodes[last_node].address + 12) {
+        continue;
+      }
+      const bool now_skipped = skipped(s0, w), was_skipped = skipped(s1, w);
+      if (now_skipped != was_skipped && TakeLine(m)) {
+        const Node& node = s0.nodes[last_node];
+        ITC_LOG_INFO(
+            "movie blinks: movie {} update {}: node {} {} at {:08X} {} (scale {:g} {:g}, "
+            "visible {})",
+            m.id, n, node.path, TagName(node.tag), node.address,
+            now_skipped ? "now skipped" : "drawn again",
+            std::bit_cast<float>(s0.words[w + 4].value), std::bit_cast<float>(s0.words[w + 5].value),
+            s0.words[w + 17].value);
+      }
+    }
+  }
   auto same_shape = [&](const Snapshot& a) {
     if (a.words.size() != s0.words.size()) {
       return false;
@@ -367,6 +401,29 @@ void debug::MovieBlinkLog_AfterDraw(uint32_t movie) {
                    q2.size(), q1.size(), q0.size());
     }
     m.quad_blinks++;
+    // The quads this update drew fewer of than the last (or more): those
+    // with no equal quad in the other list, by texture, blend mode, first
+    // vertex and color.
+    const auto& more = q0.size() < q1.size() ? q1 : q0;
+    const auto& fewer = q0.size() < q1.size() ? q0 : q1;
+    std::vector<bool> used(fewer.size(), false);
+    for (const auto& quad : more) {
+      bool found = false;
+      for (size_t k = 0; k < fewer.size(); k++) {
+        if (!used[k] && fewer[k] == quad) {
+          used[k] = true;
+          found = true;
+          break;
+        }
+      }
+      if (!found && quad.size() >= 11 && TakeLine(m)) {
+        ITC_LOG_INFO(
+            "movie blinks: movie {} update {}: {} quad: texture {:08X}, blend mode {}, "
+            "first vertex ({:g}, {:g}) color {:08X}",
+            m.id, n, q0.size() < q1.size() ? "missing" : "added", quad[1], quad[2],
+            std::bit_cast<float>(quad[7]), std::bit_cast<float>(quad[8]), quad[10]);
+      }
+    }
     return;
   }
   const bool have_q3 = m.quad_history.size() >= 4 && m.quad_history[3].size() == q0.size();
