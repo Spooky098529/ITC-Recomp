@@ -3419,7 +3419,7 @@ void Passes::State::DrawIds() {
     desc.usage = gpu::kImageColorTarget | gpu::kImageCopySource;
     id_image = NewImage(desc);
     desc.format = gpu::Format::kD32FloatS8Uint;
-    desc.usage = gpu::kImageDepthTarget;
+    desc.usage = gpu::kImageDepthTarget | gpu::kImageCopySource;  // the dump's depth
     id_depth = NewImage(desc);
     if (!id_image || !id_depth) {
       return;
@@ -3444,7 +3444,7 @@ void Passes::State::DrawIds() {
   color.clear_color[0] = UINT32_MAX;
   depth.image = id_depth;
   depth.load = gpu::LoadOp::kClear;
-  depth.store = gpu::StoreOp::kDontCare;
+  depth.store = gpu::StoreOp::kStore;  // the dump's depth (RecordDump)
   depth.clear_depth = reversed ? 0.0f : 1.0f;
   backend->BeginPass(color, depth, {0, 0, main_view_extent.width, main_view_extent.height});
   for (const IdDraw& draw : id_draws) {
@@ -3473,6 +3473,7 @@ void Passes::State::DrawIds() {
   backend->EndPass();
   recorded.valid = false;
   backend->Use(id_image, gpu::Usage::kCopySource);
+  backend->Use(id_depth, gpu::Usage::kCopySource);
   id_drawn = true;
 }
 
@@ -4293,6 +4294,11 @@ void Passes::State::RecordDump(gpu::Extent2D shown_extent,
   if (id_drawn) {
     add("draw_ids", gpu::Format::kR32Uint, main_view_extent);
     images.push_back(id_image);
+    // The depth that picked each pixel's draw (the ID pass's, single-sample:
+    // the game's reversed depth, 1 near), named by the image it goes with
+    // (a frame with a pixel shader left out has its own).
+    add(prefix + "_depth", gpu::Format::kR32Float, main_view_extent);
+    images.push_back(id_depth);
   }
   dump_object = backend->CreateBuffer({size, gpu::kBufferCopyDest, true});
   if (!dump_object) {
