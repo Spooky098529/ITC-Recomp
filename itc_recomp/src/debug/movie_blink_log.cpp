@@ -10,7 +10,13 @@
 // +0..+28. A word that leaves a value and comes back to it within two
 // updates is logged as a blink, with its node's path and tag. Each looping
 // animation's wrap (its time going down) is logged with the update number,
-// so blinks can be matched to it. A summary line once a second.
+// so blinks can be matched to it. Then, during that update's draw, every
+// quad the movie hands to the renderer (RecordQuad: texture, blend mode,
+// clip, and the vertices' position, color and texture coordinate words) is
+// kept, and a quad that blinks the same way, or a change in the number
+// drawn, is logged: the tree steady and the quads blinking puts the fault
+// in the draw; both steady puts it in the renderer. A summary line once a
+// second.
 
 #include "debug/movie_blink_log.h"
 
@@ -66,11 +72,32 @@ struct MovieState {
   std::deque<Snapshot> history;  // newest first, at most 4
   std::unordered_map<uint32_t, float> loop_times;  // by slot address
   uint64_t blinks = 0, wraps = 0;
+  // The quads the movie's draw recorded (RecordQuad), newest first, at most 4.
+  std::deque<std::vector<std::vector<uint32_t>>> quad_history;
+  uint64_t quad_blinks = 0;
   int lines_this_second = 0;
   std::chrono::steady_clock::time_point second{};
 };
 
 std::unordered_map<uint32_t, MovieState> g_movies;  // by movie address
+// The watched movie drawing now (between BeforeDraw and AfterDraw), and the
+// quads recorded so far in its draw.
+MovieState* g_drawing = nullptr;
+uint64_t g_drawing_update = 0;
+std::vector<std::vector<uint32_t>> g_quads;
+
+// A recorded quad's words: 0 textured, 1 texture, 2 blend mode, 3 clipped,
+// 4 and 5 the clip rectangle, 6 the vertex count, then each vertex's x, y,
+// z, color, u, v.
+std::string QuadWordName(size_t i) {
+  static const char* kHead[] = {"textured", "texture", "blend mode", "clipped",
+                                "clip 0-1", "clip 2-3", "vertex count"};
+  if (i < 7) {
+    return kHead[i];
+  }
+  static const char* kVertex[] = {"x", "y", "z", "color", "u", "v"};
+  return std::format("vertex {} {}", (i - 7) / 6, kVertex[(i - 7) % 6]);
+}
 std::vector<uint32_t> g_ids;
 bool g_ids_read = false;
 
@@ -171,6 +198,7 @@ void ReadIds() {
 }  // namespace
 
 void debug::MovieBlinkLog_BeforeDraw(uint32_t movie, bool draw_only) {
+  g_drawing = nullptr;
   if (!g_ids_read) {
     ReadIds();
   }
@@ -281,9 +309,107 @@ void debug::MovieBlinkLog_BeforeDraw(uint32_t movie, bool draw_only) {
   if (now_time - m.second >= std::chrono::seconds(1)) {
     ITC_LOG_INFO(
         "movie blinks: movie {}: {} updates so far, {} nodes and {} words watched, {} looping; "
-        "{} blinks and {} wraps so far",
-        m.id, n, s0.nodes.size(), s0.words.size(), looping_count, m.blinks, m.wraps);
+        "{} blinks, {} quad blinks and {} wraps so far; {} quads drawn last update",
+        m.id, n, s0.nodes.size(), s0.words.size(), looping_count, m.blinks, m.quad_blinks,
+        m.wraps, m.quad_history.empty() ? 0 : m.quad_history.front().size());
     m.second = now_time;
     m.lines_this_second = 0;
+  }
+  g_drawing = &m;
+  g_drawing_update = n;
+  g_quads.clear();
+}
+
+void debug::MovieBlinkLog_Quad(uint32_t quad, uint32_t vertices, bool textured) {
+  if (g_drawing == nullptr) {
+    return;
+  }
+  const schema::UiMovieQuad q(quad);
+  std::vector<uint32_t> words = {textured ? 1u : 0u,
+                                 textured ? q.texture() : 0u,
+                                 q.blend_mode(),
+                                 q.clipped(),
+                                 q.clipped() != 0 ? (uint32_t(q.clip_0()) << 16) | q.clip_1() : 0u,
+                                 q.clipped() != 0 ? (uint32_t(q.clip_2()) << 16) | q.clip_3() : 0u,
+                                 q.vertex_count()};
+  for (uint32_t i = 0; i < q.vertex_count() && i < 64; i++) {
+    const uint32_t v = vertices + 24 * i;
+    // x, y, z at +0..+8, the color at +12, u and v at +16 and +20 (only
+    // written for textured quads).
+    for (uint32_t k = 0; k < 6; k++) {
+      words.push_back(k >= 4 && !textured ? 0u : guest::LoadU32(v + 4 * k));
+    }
+  }
+  g_quads.push_back(std::move(words));
+}
+
+void debug::MovieBlinkLog_AfterDraw(uint32_t movie) {
+  if (g_drawing == nullptr) {
+    return;
+  }
+  MovieState& m = *g_drawing;
+  g_drawing = nullptr;
+  const uint64_t n = g_drawing_update;
+  m.quad_history.push_front(std::move(g_quads));
+  g_quads.clear();
+  if (m.quad_history.size() > 4) {
+    m.quad_history.pop_back();
+  }
+  if (m.quad_history.size() < 3) {
+    return;
+  }
+  const auto& q0 = m.quad_history[0];
+  const auto& q1 = m.quad_history[1];
+  const auto& q2 = m.quad_history[2];
+  if (q0.size() != q1.size() || q1.size() != q2.size()) {
+    if (TakeLine(m)) {
+      ITC_LOG_INFO("movie blinks: movie {} update {}: quads drawn {} -> {} -> {}", m.id, n,
+                   q2.size(), q1.size(), q0.size());
+    }
+    m.quad_blinks++;
+    return;
+  }
+  const bool have_q3 = m.quad_history.size() >= 4 && m.quad_history[3].size() == q0.size();
+  for (size_t i = 0; i < q0.size(); i++) {
+    int length = 0;
+    const std::vector<uint32_t>* before = nullptr;
+    const std::vector<uint32_t>* blink = nullptr;
+    if (q1[i] != q2[i] && q0[i] == q2[i]) {
+      length = 1;
+      before = &q2[i];
+      blink = &q1[i];
+    } else if (have_q3) {
+      const auto& q3 = m.quad_history[3];
+      if (q2[i] != q3[i] && q1[i] == q2[i] && q0[i] == q3[i]) {
+        length = 2;
+        before = &q3[i];
+        blink = &q2[i];
+      }
+    }
+    if (length == 0) {
+      continue;
+    }
+    m.quad_blinks++;
+    if (!TakeLine(m)) {
+      continue;
+    }
+    std::string changes;
+    if (before->size() != blink->size()) {
+      changes = std::format(" {} words -> {}", before->size(), blink->size());
+    } else {
+      int listed = 0;
+      for (size_t w = 0; w < before->size() && listed < 12; w++) {
+        if ((*before)[w] != (*blink)[w]) {
+          changes += std::format("; {} {:08X} -> {:08X}", QuadWordName(w), (*before)[w],
+                                 (*blink)[w]);
+          listed++;
+        }
+      }
+    }
+    ITC_LOG_INFO(
+        "movie blinks: movie {} updates {}..{}: quad {} of {} (texture {:08X}, blend mode {}) "
+        "for {} update(s){}",
+        m.id, n - uint64_t(length), n - 1, i, q0.size(), (*before)[1], (*before)[2], length,
+        changes);
   }
 }
