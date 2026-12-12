@@ -94334,32 +94334,40 @@ inline constexpr char k_hlsl_game_ps_F3C0D4132DB33EFE[] = R"hlsl(// The interpol
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
+#ifndef SPIRV_CROSS_CONSTANT_ID_12
+#define SPIRV_CROSS_CONSTANT_ID_12 0
+#endif
+static const int ROUND_DEPTH_MODE = SPIRV_CROSS_CONSTANT_ID_12;
+static const bool _265 = (ROUND_DEPTH_MODE == 1);
+static const bool _274 = (ROUND_DEPTH_MODE == 2);
 #ifndef SPIRV_CROSS_CONSTANT_ID_901
 #define SPIRV_CROSS_CONSTANT_ID_901 2
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _375[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float2 _433[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer XeDrawConstants : register(b0)
 {
-    float4 _64_xe_draw[11] : packoffset(c0);
+    float4 _68_xe_draw[11] : packoffset(c0);
 };
 
 cbuffer XeFloatConstants : register(b2)
 {
-    float4 _291_xe_fc[1] : packoffset(c0);
+    float4 _349_xe_fc[1] : packoffset(c0);
 };
 
 cbuffer XeBoolLoopConstants : register(b3)
 {
-    uint4 _323_xe_bools[2] : packoffset(c0);
-    int4 _323_xe_loops[32] : packoffset(c2);
+    uint4 _381_xe_bools[2] : packoffset(c0);
+    int4 _381_xe_loops[32] : packoffset(c2);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
 SamplerState tx0_sampler : register(s1);
 
+static float4 gl_FragCoord;
+static float gl_FragDepth;
 static float4 v_color;
 static float4 uv0;
 static float4 out_color;
@@ -94382,11 +94390,13 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 gl_FragCoord : SV_Position;
 };
 
 struct SPIRV_Cross_Output
 {
     float4 out_color : SV_Target0;
+    float gl_FragDepth : SV_Depth;
 };
 
 uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
@@ -94396,9 +94406,29 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
     return ret;
 }
 
+float RoundedDepth(inout float z)
+{
+    z = clamp(z, 0.0f, 1.0f);
+    if (_265)
+    {
+        return round(z * 16777215.0f) / 16777215.0f;
+    }
+    if (_274)
+    {
+        if (z < 6.103515625e-05f)
+        {
+            return round(z * 17179869184.0f) * 5.82076609134674072265625e-11f;
+        }
+        uint bits = asuint(z);
+        bits = ((bits + 3u) + ((bits >> uint(3)) & 1u)) & 4294967288u;
+        return asfloat(bits);
+    }
+    return z;
+}
+
 float xe_draw_texture_scale(uint stage)
 {
-    return _64_xe_draw[3u + (stage >> 2u)][stage & 3u];
+    return _68_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -94421,36 +94451,36 @@ float4 xe_texture_result(inout float4 texel, uint stage)
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _134_dummy_parameter;
-    precise float2 _138 = offset / float2(int3(spvTextureSize(view, uint(0), _134_dummy_parameter)).xy);
-    precise float2 _139 = uv + _138;
-    float2 c = _139;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _150 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _150;
-        precise float2 _155 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _155;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         float4 param = view.SampleGrad(s, float3(c, 0.0f), dx, dy);
         uint param_1 = stage;
-        float4 _170 = xe_texture_result(param, param_1);
-        return _170;
+        float4 _174 = xe_texture_result(param, param_1);
+        return _174;
     }
     float4 param_2 = view.SampleLevel(s, float3(c, 0.0f), bias);
     uint param_3 = stage;
-    float4 _184 = xe_texture_result(param_2, param_3);
-    return _184;
+    float4 _188 = xe_texture_result(param_2, param_3);
+    return _188;
 }
 
 uint xe_draw_flags()
 {
-    return asuint(_64_xe_draw[0].x);
+    return asuint(_68_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return _64_xe_draw[0].y;
+    return _68_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -94465,98 +94495,103 @@ bool xe_alpha_test_passes(float alpha)
     {
         return !(alpha == reference);
     }
-    bool _212 = alpha < reference;
-    bool _218;
-    if (_212)
+    bool _216 = alpha < reference;
+    bool _222;
+    if (_216)
     {
-        _218 = (function & 1u) != 0u;
+        _222 = (function & 1u) != 0u;
     }
     else
     {
-        _218 = _212;
+        _222 = _216;
     }
-    bool _231;
-    if (!_218)
+    bool _235;
+    if (!_222)
     {
-        bool _224 = alpha == reference;
-        bool _230;
-        if (_224)
+        bool _228 = alpha == reference;
+        bool _234;
+        if (_228)
         {
-            _230 = (function & 2u) != 0u;
+            _234 = (function & 2u) != 0u;
         }
         else
         {
-            _230 = _224;
+            _234 = _228;
         }
-        _231 = _230;
+        _235 = _234;
     }
     else
     {
-        _231 = _218;
+        _235 = _222;
     }
-    bool _245;
-    if (!_231)
+    bool _249;
+    if (!_235)
     {
-        bool _237 = alpha > reference;
-        bool _244;
-        if (_237)
+        bool _241 = alpha > reference;
+        bool _248;
+        if (_241)
         {
-            _244 = (function & 4u) != 0u;
+            _248 = (function & 4u) != 0u;
         }
         else
         {
-            _244 = _237;
+            _248 = _241;
         }
-        _245 = _244;
+        _249 = _248;
     }
     else
     {
-        _245 = _231;
+        _249 = _235;
     }
-    return _245;
+    return _249;
 }
 
 float xe_draw_color_exp_bias(int target)
 {
-    return _64_xe_draw[2][target];
+    return _68_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
 {
     int param = target;
-    precise float4 _253 = color * xe_draw_color_exp_bias(param);
-    float4 c = _253;
+    precise float4 _257 = color * xe_draw_color_exp_bias(param);
+    float4 c = _257;
     return c;
 }
 
 void frag_main()
 {
+    float param = gl_FragCoord.z;
+    float _315 = RoundedDepth(param);
+    gl_FragDepth = _315;
     float4 color = v_color;
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 texel = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float4 _277 = color;
-    float3 _279 = _277.xyz * texel.xyz;
-    color.x = _279.x;
-    color.y = _279.y;
-    color.z = _279.z;
-    color.w *= (texel.w * _291_xe_fc[0].x);
+    uint param_1 = 0u;
+    float2 param_2 = uv0.xy;
+    float2 param_3 = 0.00146484375f.xx;
+    float param_4 = 0.0f;
+    bool param_5 = true;
+    float4 texel = xe_tfetch2d(tx0_view, tx0_sampler, param_1, param_2, param_3, param_4, param_5);
+    float4 _335 = color;
+    float3 _337 = _335.xyz * texel.xyz;
+    color.x = _337.x;
+    color.y = _337.y;
+    color.z = _337.z;
+    color.w *= (texel.w * _349_xe_fc[0].x);
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float param_5 = color.w;
-    if (!xe_alpha_test_passes(param_5))
+    float param_6 = color.w;
+    if (!xe_alpha_test_passes(param_6))
     {
         discard;
     }
-    float4 param_6 = color;
-    int param_7 = 0;
-    out_color = xe_color_output(param_6, param_7);
+    float4 param_7 = color;
+    int param_8 = 0;
+    out_color = xe_color_output(param_7, param_8);
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
+    gl_FragCoord = stage_input.gl_FragCoord;
+    gl_FragCoord.w = 1.0 / gl_FragCoord.w;
 #if XE_SLOT_1_ON
     v_color = stage_input.XE_SLOT_1;
 #else
@@ -94569,6 +94604,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 #endif
     frag_main();
     SPIRV_Cross_Output stage_output;
+    stage_output.gl_FragDepth = gl_FragDepth;
     stage_output.out_color = out_color;
     return stage_output;
 }

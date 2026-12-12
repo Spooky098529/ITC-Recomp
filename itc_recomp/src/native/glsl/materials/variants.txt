@@ -7,7 +7,7 @@
 
 # Unlit.
 ps_B0F0ACD4B7AFFEC8  unlit.frag  UV0_REG=0 COLOR_REG=1 TX0_UV=uv0
-ps_F3C0D4132DB33EFE  unlit.frag  UV0_REG=0 COLOR_REG=1 TX0_UV=uv0
+ps_F3C0D4132DB33EFE  unlit.frag  UV0_REG=0 COLOR_REG=1 TX0_UV=uv0 ROUND_DEPTH  # ROUND_DEPTH: a debugging aid (the pod gauges' needles)
 ps_806BEF915614FFDB  unlit.frag  COLOR_REG=0
 
 # Diffuse only.
