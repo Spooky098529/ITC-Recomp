@@ -9,18 +9,11 @@
 #include <cstring>
 #include <unordered_map>
 
-#include "base/flags.h"
-#include "base/log.h"
 #include "game_shader_ports.h"
 #include "port_spirv.h"
 #if defined(_WIN32)
 #include "generated_game_shaders_hlsl.h"  // the D3D11 backend's (Windows only)
 #endif
-
-ITC_FLAG_STRING(debug_round_depth, "off", "ITC",
-                "Round the pod gauges' needles' and hubs' depth (pixel shader "
-                "F3C0D4132DB33EFE) to the 360's 24-bit depth: off, unorm24 or float24 (a "
-                "debugging aid for their z-fighting; it writes the depth in the shader)");
 
 namespace native {
 
@@ -43,25 +36,6 @@ constexpr uint32_t kSpecVertexFetches = 100;    // vertex: 10 a fetch, from 100
 // The hand-written post effects' sample counts (glsl/post).
 constexpr uint32_t kSpecMotionBlurQuality = 10;  // pixel
 constexpr uint32_t kSpecBloomQuality = 11;       // pixel
-// --debug_round_depth (glsl/materials/unlit.frag, ROUND_DEPTH).
-constexpr uint32_t kSpecRoundDepth = 12;  // pixel
-
-// --debug_round_depth as the shader's mode: 0 off, 1 unorm24, 2 float24.
-uint32_t RoundDepthMode() {
-  static const uint32_t mode = [] {
-    const std::string& value = ITC_FLAG(debug_round_depth);
-    uint32_t m = value == "unorm24" ? 1u : value == "float24" ? 2u : 0u;
-    if (m == 0 && value != "off") {
-      ITC_LOG_WARN("--debug_round_depth={}: not off, unorm24 or float24; off", value);
-    }
-    if (m != 0) {
-      ITC_LOG_INFO("--debug_round_depth={}: the depth of pixel shader F3C0D4132DB33EFE rounded",
-                   value);
-    }
-    return m;
-  }();
-  return mode;
-}
 
 // The words a vertex format's element has (xe_vf_needed_words with every
 // component used).
@@ -251,7 +225,6 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                          param_gen_interpolator < 16 ? param_gen_interpolator : 0xFFFFFFFFu});
     constants.push_back({kSpecMotionBlurQuality, post_quality.motion_blur});
     constants.push_back({kSpecBloomQuality, post_quality.bloom});
-    constants.push_back({kSpecRoundDepth, RoundDepthMode()});
   }
   shader.spirv = SpecializePort(port.spirv, port.spirv_words, specialization);
   if (shader.spirv.empty()) {
