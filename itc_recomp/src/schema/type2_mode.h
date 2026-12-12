@@ -24,16 +24,15 @@ struct ModeType2Data {
   uint8_t pad_240[568] = {};
   uint32_t iface_ring_count = 0;  // +808
   uint32_t iface_ring_start = 0;  // +812
-  uint32_t iface_block = 0;  // +816
-  uint8_t pad_820[20] = {};
+  uint8_t pad_816[24] = {};
   uint32_t ring_count = 0;  // +840
   uint32_t ring_start = 0;  // +844
   uint32_t block = 0;  // +848
 };
 #pragma pack(pop)
 static_assert(sizeof(ModeType2Data) == 852);
-inline constexpr memory::LayoutField kModeType2Fields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {236, 4}, {808, 4}, {812, 4}, {816, 4}, {840, 4}, {844, 4}, {848, 4}};
-inline constexpr memory::Layout kModeType2Layout = {kModeType2Fields, 14};
+inline constexpr memory::LayoutField kModeType2Fields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {236, 4}, {808, 4}, {812, 4}, {840, 4}, {844, 4}, {848, 4}};
+inline constexpr memory::Layout kModeType2Layout = {kModeType2Fields, 13};
 
 struct ModeType2 : View {
   using View::View;
@@ -146,12 +145,6 @@ struct ModeType2 : View {
   void set_iface_ring_start_bits(uint32_t v) const { if (auto* d = direct()) { d->iface_ring_start = v; return; } if (memory::IsHandle(address + 812)) memory::OwnerStore(address + 812, 4, v); else guest::StoreU32(address + 812, v); }
   uint32_t iface_ring_start() const { if (auto* d = direct()) return d->iface_ring_start; return uint32_t((memory::IsHandle(address + 812) ? uint32_t(memory::OwnerLoad(address + 812, 4)) : guest::LoadU32(address + 812))); }
   void set_iface_ring_start(uint32_t v) const { if (auto* d = direct()) { d->iface_ring_start = v; return; } if (memory::IsHandle(address + 812)) memory::OwnerStore(address + 812, 4, v); else guest::StoreU32(address + 812, v); }
-  // measure fault: block (+848) through the +32 interface (Interrupt, ForceExit)
-  uint32_t iface_block_address() const { return address + 816; }
-  uint32_t iface_block_bits() const { if (auto* d = direct()) return d->iface_block; return uint32_t((memory::IsHandle(address + 816) ? uint32_t(memory::OwnerLoad(address + 816, 4)) : guest::LoadU32(address + 816))); }
-  void set_iface_block_bits(uint32_t v) const { if (auto* d = direct()) { d->iface_block = v; return; } if (memory::IsHandle(address + 816)) memory::OwnerStore(address + 816, 4, v); else guest::StoreU32(address + 816, v); }
-  uint32_t iface_block() const { if (auto* d = direct()) return d->iface_block; return uint32_t((memory::IsHandle(address + 816) ? uint32_t(memory::OwnerLoad(address + 816, 4)) : guest::LoadU32(address + 816))); }
-  void set_iface_block(uint32_t v) const { if (auto* d = direct()) { d->iface_block = v; return; } if (memory::IsHandle(address + 816)) memory::OwnerStore(address + 816, 4, v); else guest::StoreU32(address + 816, v); }
   // VirtualAlloc(0, 162688, 0x1000, 4) by Init, freed by ModeType2::Release
   uint32_t block_address() const { return address + 848; }
   uint32_t block_bits() const { if (auto* d = direct()) return d->block; return uint32_t((memory::IsHandle(address + 848) ? uint32_t(memory::OwnerLoad(address + 848, 4)) : guest::LoadU32(address + 848))); }

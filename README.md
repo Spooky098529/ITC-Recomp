@@ -19,8 +19,8 @@ Uses AI assistance (Claude Code).
 
 - Linux, or Windows 7 or newer on a 64-bit x86
   CPU. Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
-  without it run `itc-compat.exe`,
-  started automatically.
+  without it (such as AMD's Athlon II and Phenom II) need the
+  `win-amd64-compat` zip.
 - A GPU and driver supporting Vulkan 1.3 or newer with up-to-date drivers, that should include for example:
   - NVIDIA GeForce GTX 750 Ti, GTX 900 series or newer
   - AMD Radeon RX 400 series or newer
@@ -36,7 +36,8 @@ Uses AI assistance (Claude Code).
 1. Extract the game's files from your backup into a folder.
 2. Download the latest zip for your system from
    [Releases](https://github.com/Spooky098529/ITC-Recomp/releases)
-   (`linux-amd64` or `win-amd64`) and extract its files into that folder,
+   (`linux-amd64`, `win-amd64`, or `win-amd64-compat` for older CPUs) and
+   extract its files into that folder,
    next to its `DATA` folder.
 3. Run `./itc` on Linux, or `itc.exe` on Windows. The first time, the
    settings window opens; **Save config and launch** starts the game.
@@ -45,7 +46,7 @@ Uses AI assistance (Claude Code).
 
 Settings are in `itc.toml`, next to `itc`; each is explained in the file.
 The settings window, `itcconfig` (`itcconfig.exe` on Windows), edits the
-video, input and key binding settings for you: it opens the first time
+video, game tweaks, input and key binding settings for you: it opens the first time
 you start the game, and you can run it again any time. On Linux it needs
 Qt 6 (`qt6-base` on most distros). Or edit the file and start the game
 again.
@@ -63,6 +64,8 @@ again.
 | `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
 | `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
 | `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
+| `smooth_chase_camera` | Smooths out the chase camera moving in and out at high speed (`false` by default: the game's own camera). |
+| `apply_saved_volumes` | Sets your saved music and effects volumes as soon as the save loads (`false` by default: the original game only sets them once you open the options). |
 | `input_type` | `"gamepad"` (the default) or `"keyboard"`. |
 | `xbox_gamma` | `"off"`, or the Xbox 360's gamma for an HDTV (`"hdtv"`) or a set gamma power (`"power"`). |
 | `log_level` | `"off"`, or `"info"` to write logs to `logs/`. |

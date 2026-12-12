@@ -39,12 +39,21 @@ vsync = false
 #                  drawn at the screen's resolution; with width/height,
 #                  drawn at that resolution and scaled to the screen (e.g.
 #                  to go easier on a weak GPU).
+#   exclusive_fullscreen  in fullscreen, switch the screen to a display mode
+#                  instead: width/height's resolution (the screen's own
+#                  without them) at its highest refresh rate. The
+#                  toggle_fullscreen hotkey uses it too. On Wayland the
+#                  compositor scales instead of changing the mode.
 # At any size but 1280x720 the 3D view is drawn at the full resolution too,
 # not upscaled. Screens and windows that aren't 16:9 get black bars. Higher
 # resolutions cost GPU time only.
 width = 0
 height = 0
 fullscreen = false
+exclusive_fullscreen = false
+# Hide the mouse cursor and keep it inside the window while it has focus
+# (the game doesn't use the mouse).
+capture_mouse = false
 
 # Graphics API: "vulkan", or "d3d11" (Windows only; for drivers where
 # Vulkan doesn't work well). Linux always uses Vulkan.
@@ -59,6 +68,33 @@ motion_blur = true
 # and out with it (the game's own behavior). true smooths that wobble out;
 # real braking and accelerating still move the camera.
 smooth_chase_camera = false
+
+# The music and effects volumes from the options are kept in the save, but
+# the game only sets them when the options screen opens (or the pause menu's
+# volume page changes them): after a boot the music plays at full volume
+# until then (the game's own behavior). true sets them as soon as the save
+# loads.
+apply_saved_volumes = false
+
+# The three small gauges left of the cockpit's dash: the game's needle model
+# touches its dial, so the needles flicker into them (the game's own
+# behavior). true draws those needles 0.3 mm off their dials.
+lift_pod_needles = true
+
+# The parking areas' parked cars: the game draws their rims with the blurred
+# look it uses for fast-spinning wheels while they stand still (the game's
+# own behavior). true draws them still.
+still_parked_rims = true
+
+# The HUD's and menus' 2D elements: the game draws many of them unfiltered
+# (made for 1:1 pixels at 1280x720), so above 720p they look blocky. true
+# filters them all, as the game does its others.
+filter_ui_sprites = true
+
+# How the filtered 2D elements are drawn: "bilinear" (the game's),
+# "sharp_bilinear" (close to unfiltered, without the jagged edges) or
+# "bicubic" (sharper than bilinear when scaled up).
+ui_sprite_filter = "bilinear"
 
 # Anti-aliasing (MSAA) for what the game draws with it: the 3D view, the
 # mirror, the car's reflections, the minimap and the menus' 3D pictures.

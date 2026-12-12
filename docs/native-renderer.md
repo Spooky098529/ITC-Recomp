@@ -265,6 +265,17 @@ texture objects ("Resources"). The approach:
   in 14 snapshots of an attract race those draws wrote 37 pixels in one
   and 2 in another. The log names each shader and texture once
   ("dimension mismatch").
+  Fixed 2026-12-11 (`texture-issues`): only resolve destinations were
+  counted in `mismatched_total`, which `BuildTextureSet` watches to pick
+  the zero placeholder, so a texture from game memory of another
+  dimension got the white one. In the front end the cube-mapped trim
+  (`ps_08`, `919CB09ADFA6FA77`: the spoiler's uprights, the door's trim
+  line) gets asset 141's first texture there (`[0x8296B8F0]`, 2D DXT1
+  1024x1024, `functions/car-scene-draw.md`) and drew white; both paths
+  count now (as SBX-Recomp's `894d586`). The game binds a 2D texture to
+  this cube slot in races and the front end alike; 360 footage shows no
+  reflection on the trim (the user, 2026-12-11), so black matches. The counter is a workaround
+  (the lookup could return why it failed instead).
 - Render targets 1-3 and resolves to a level or slice other than 0: none
   in a race (the per-5 s log shows 0 draws with targets 1-3 bound to
   another surface than 0, and 0 resolves skipped; 2026-10-14), so nothing

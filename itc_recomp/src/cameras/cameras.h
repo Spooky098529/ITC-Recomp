@@ -274,7 +274,8 @@ struct Submissions {
 // command 36, keys 49, 55 and 103. Types 10 to 18 and 20 two chunks in one
 // open chunk: the first as that but its render targets 0 (types 10, 13, 16
 // and 20) or the surface, its clear flags 48 (10, 13, 16, 20) or 49 with
-// color 0 and depth 0.0 (type 20 only clears when pass 10 is disabled); the
+// color 0 and depth 0.0 (type 20 only clears when pass 10 is disabled in the
+// original; here always, the start pass 10's clear gave it on the 360); the
 // second a header, command 7 (arg2 0x01020001) with a 4-byte item (1) and
 // command 36; keys 16, 4 and 13 (then 161) by the pass's place in its set,
 // 41, 29 and 38 (then 382) for types 16 to 18, 22 (then 161) for type 20.

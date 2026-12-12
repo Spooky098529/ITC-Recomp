@@ -456,7 +456,15 @@ Step 4's approach:
   its 4 draws in an attract race write nothing. It now starts from its own
   image (cleared: all 1.0), as the no-EDRAM rule has it. The shown frame
   doesn't change (an attract race's dump: 0.30% of pixels off by more
-  than 0.02, as step 2's).
+  than 0.02, as step 2's). **Fixed 2026-12-12 (`parking-area`):** that start was
+  wrong. Pass 10's resolve clears the shared depth to 0 after (flag
+  `0x200`), so on the 360 type 20 starts from 0, and its draws (GREATER_EQUAL)
+  write the cars' depths; from 1.0 nothing passed, and its texture
+  (`1DC02000`) is the cars' shadow map (`dlshd00`): every car shadowed itself,
+  seen in the parking area, where their one light is the shadowed one (the
+  cars came out dark). `CameraPass::RecordBegin` now always records type 20's
+  clear (the original records it only when pass 10 is disabled): one clear a
+  frame, no EDRAM.
 - **What stayed after the first part:** the ~25 resolves a race frame were
   copies, because none was a plain copy: each changes format, averages
   MSAA samples or applies the exponent bias (the old table's "What a

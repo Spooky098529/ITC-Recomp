@@ -52,6 +52,11 @@
 
 ITC_FLAG_DECLARE(std::string, log_level);
 
+ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
+              "sample the 2D shaders' textures (glsl/boot/sprite.frag: the HUD's and "
+              "menus' elements, the font) with linear filtering where the game asks for point, "
+              "so they scale smoothly above 1280x720 (the game's own sampling is point, "
+              "for 1:1 pixels at 720p)");
 ITC_FLAG_BOOL(log_tick_repeats, false, "ITC",
               "Log every 5 s how far a race's render-only frames repeat their tick's first "
               "frame, draw by draw (docs/tick-replay.md: the shaders, pipeline, targets and "
@@ -223,6 +228,21 @@ constexpr uint32_t kMainViewPitch = 1040;
 // texture) over this frame's downsample (see "The bloom" in
 // docs/native-renderer.md's known issues).
 constexpr uint64_t kGlowCrossFade = 0xE0D070FB58A4EA03ull;
+// The 2D shaders with a texture (glsl/boot/sprite.frag): the HUD's and
+// menus' elements, the billboards, the font.
+bool IsSpritePixelShader(uint64_t hash) {
+  switch (hash) {
+    case 0x9567C79307ACC6F5ull:  // texture times vertex color
+    case 0x800BAA981E59B832ull:  // texture
+    case 0xE2CEF62EAE21A6ABull:  // the font (a channel as the alpha)
+    case 0x95CDB2FE143FD9E7ull:
+    case 0xCA0FB1474BA9BB09ull:
+    case 0x958E44CCD28B2BE7ull:
+      return true;
+    default:
+      return false;
+  }
+}
 constexpr uint32_t kMainViewWidth = 1024, kMainViewHeight = 576;
 // What's shown is copied into an image of this size.
 constexpr uint32_t kShownWidth = 1280, kShownHeight = 720;
@@ -1008,10 +1028,29 @@ struct Passes::State {
       bool pixel;
       ShaderTexture texture;
       uint32_t fetch[6];
+      // The stage sampler's filters (the game's sampler states).
+      gpu::Filter mag, min;
+      gpu::MipMode mip;
     };
     std::vector<Texture> textures;
+    // Set where the draw is issued (with log_draw_changes); not drawn when
+    // it stopped before (nothing visible, or skipped).
+    bool issued = false;
+    gpu::Viewport viewport{};
+    gpu::Rect scissor{};
+    // With record_draws, a main view draw's vertex constants c0-c7 (most
+    // model shaders' matWVPVS and matWorldVS, rows for v * M) and c100-c103
+    // (the velocity pass's matOldWVPVS): to work out where surfaces are and
+    // how they move (a debugging aid).
+    bool has_vertex_constants = false;
+    std::array<float, 48> vertex_constants{};
   };
   std::vector<RecordedDraw> recorded_draws;
+  bool log_draw_changes = false;
+  std::vector<std::string> last_draw_lines;
+  uint64_t draw_change_frame = 0;
+  int draw_change_lines = 0;
+  std::chrono::steady_clock::time_point draw_change_second{};
   // The pixel shaders drawn into the main view this frame and the last.
   std::vector<uint64_t> frame_pixel_shaders, last_pixel_shaders;
 
@@ -1182,6 +1221,25 @@ struct Passes::State {
     write_ring = !(backend && backend->CopiesConstantsAtBind()) || record_draws || watch_draws;
   }
   bool log_constant_changes = false;
+  // --log_draw_lights: each pixel shader's states logged (its loop constants
+  // and the float registers it's given), the first kMaxLightStates distinct
+  // ones a shader.
+  bool log_draw_lights = false;
+  std::unordered_map<uint64_t, std::vector<uint64_t>> light_states;
+  std::vector<uint64_t> light_resolves;
+  std::vector<std::string> light_depth_states;
+  void LogLightDepthState(const std::string& line) {
+    if (light_depth_states.size() < 64 &&
+        std::find(light_depth_states.begin(), light_depth_states.end(), line) ==
+            light_depth_states.end()) {
+      light_depth_states.push_back(line);
+      ITC_LOG_INFO("draw lights: {}", line);
+    }
+  }
+  // Resolves by destination address since the last summary (once a second).
+  std::vector<std::pair<uint32_t, uint32_t>> light_resolve_counts;
+  std::chrono::steady_clock::time_point light_resolve_second{};
+  void LogDrawLights(const TranslatedShader& vertex, const TranslatedShader& pixel, bool main_view);
   // ReadState's last copy: the render state's fetch generation then, and
   // whether a draw has written regs.fetch since (an inline draw's fetch
   // constants): unchanged and untouched, the copy is skipped (~2,000 draws
@@ -1288,6 +1346,8 @@ struct Passes::State {
   uint32_t texture_set_used[2] = {};  // the last one used (tried first)
   uint32_t texture_set_next[2] = {};  // the one replaced next
   bool reuse_texture_sets = true;
+  // --filter_ui_sprites.
+  bool filter_sprites = true;
   // Each texture fetch constant's reader scale (TextureCache::ReaderScale)
   // for its words while the texture cache's generation holds (the answer
   // changes only with a generation), kept only for words without signs or
@@ -1515,8 +1575,17 @@ gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, 
                            binding.aniso_filter};
       CountBinding(false, binding.fetch_constant, fetch, extra);
     }
-    gpu::Sampler* texture_sampler =
-        textures.GetSampler(render::StageSampler(binding.fetch_constant), fetch);
+    const render::SamplerState& stage_state = render::StageSampler(binding.fetch_constant);
+    gpu::Sampler* texture_sampler;
+    if (filter_sprites && IsSpritePixelShader(shader->hash) &&
+        (stage_state.mag_filter == gpu::Filter::kNearest ||
+         stage_state.min_filter == gpu::Filter::kNearest)) {
+      render::SamplerState linear = stage_state;
+      linear.mag_filter = linear.min_filter = gpu::Filter::kLinear;
+      texture_sampler = textures.GetSampler(linear, fetch);
+    } else {
+      texture_sampler = textures.GetSampler(stage_state, fetch);
+    }
     samplers[i] = texture_sampler ? texture_sampler : sampler;
   }
 
@@ -1871,6 +1940,11 @@ void Passes::State::RestoreContents(Target& t) {
 }
 
 void Passes::State::ClearTarget(Target& target, const ClearValue& value, uint32_t aspects) {
+  if (log_draw_lights && target.depth) [[unlikely]] {
+    LogLightDepthState(std::format("depth clear: pitch {} format {} to {:g} (aspects {})",
+                                   target.surface.pitch, target.surface.format, value.depth,
+                                   aspects));
+  }
   EndRendering();
   if (!aspects || aspects == target.aspects()) {
     target.handed_image = nullptr;  // all of it cleared
@@ -1902,6 +1976,36 @@ bool Passes::State::ResolveInto(Target& source,
   TextureCache::ResolveDestination dest;
   if (!textures.GetResolveDestination(fetch, source.scale, dest)) {
     return false;
+  }
+  if (log_draw_lights) [[unlikely]] {
+    const uint32_t address = fetch[1] & 0xFFFFF000u;
+    auto counted = std::find_if(light_resolve_counts.begin(), light_resolve_counts.end(),
+                                [&](const auto& c) { return c.first == address; });
+    if (counted == light_resolve_counts.end()) {
+      light_resolve_counts.push_back({address, 1});
+    } else {
+      counted->second++;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - light_resolve_second >= std::chrono::seconds(1)) {
+      light_resolve_second = now;
+      std::string line;
+      for (const auto& [a, n] : light_resolve_counts) {
+        line += std::format(" {:08X}x{}", a, n);
+      }
+      ITC_LOG_INFO("draw lights: resolves in the last second:{}", line);
+      light_resolve_counts.clear();
+    }
+    const uint64_t key = uint64_t(fetch[1] & 0xFFFFF000u) << 32 ^ uint64_t(fetch[1] & 0x3F) << 26 ^
+                         uint64_t(dest.width) << 13 ^ dest.height ^ uint64_t(source.depth) << 25;
+    if (std::find(light_resolves.begin(), light_resolves.end(), key) == light_resolves.end()) {
+      light_resolves.push_back(key);
+      ITC_LOG_INFO("draw lights: resolve of a {} target (pitch {}, format {}) into {:08X} format "
+                   "{} {}x{}{}",
+                   source.depth ? "depth" : "color", source.surface.pitch, source.surface.format,
+                   fetch[1] & 0xFFFFF000u, fetch[1] & 0x3F, dest.width, dest.height,
+                   hand_over_resolves ? "" : " (hand-over off)");
+    }
   }
   // Source rectangle (left, top, right, bottom) and destination point.
   int32_t left = 0, top = 0, right = int32_t(dest.width), bottom = int32_t(dest.height);
@@ -2171,6 +2275,7 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   // Debug only: a map lookup or two each draw, which the measuring runs (at
   // info) shouldn't pay where players (logging off) don't.
   s.collect_interfaces = log_level == "trace" || log_level == "debug";
+  s.filter_sprites = ITC_FLAG(filter_ui_sprites);
   if (!s.arena.Init(backend, frames_in_flight)) {
     return false;
   }
@@ -2293,6 +2398,51 @@ void Passes::EndUploads() {
 
 std::string Passes::TakeArenaStats() {
   return state_->arena.TakeStats();
+}
+
+// --log_draw_lights: a draw's pixel shader with its bools, loop constants
+// and the float registers it reads, logged when that shader's state hasn't
+// been seen (the first kMaxLightStates a shader). To compare a shader's
+// lights between screens (the parking area's cars).
+void Passes::State::LogDrawLights(const TranslatedShader& vertex, const TranslatedShader& pixel,
+                                  bool main_view) {
+  State& s = *this;
+  const uint64_t vertex_hash = vertex.hash;
+  constexpr size_t kMaxLightStates = 24;
+  const render::Constants& c = render::ShaderConstants();
+  std::string state = std::format("bools {:08X} {:08X} {:08X} {:08X}; loops",
+                                  c.bool_loop.bools[1][0], c.bool_loop.bools[1][1],
+                                  c.bool_loop.bools[1][2], c.bool_loop.bools[1][3]);
+  for (uint32_t i = 0; i < 16; i++) {
+    const int32_t* l = c.bool_loop.loops[1][i];
+    if (l[0] || l[1] || l[2]) {
+      state += std::format(" {}=({},{},{})", i, l[0], l[1], l[2]);
+    }
+  }
+  for (const ShaderTexture& texture : pixel.textures) {
+    const uint32_t* f = &s.regs.fetch[6 * texture.fetch_constant];
+    state += std::format("; tex {}: {:08X} format {} {}x{}", texture.fetch_constant,
+                         f[1] & 0xFFFFF000u, f[1] & 0x3F, (f[2] & 0x1FFF) + 1,
+                         ((f[2] >> 13) & 0x1FFF) + 1);
+  }
+  state += "; floats";
+  for (uint32_t r = 0; r < 256; r++) {
+    if (pixel.float_constants[r >> 6] >> (r & 63) & 1) {
+      const float* f = c.floats[1][r];
+      state += std::format(" c{}=({:g},{:g},{:g},{:g})", r, f[0], f[1], f[2], f[3]);
+    }
+  }
+  std::vector<uint64_t>& seen = s.light_states[pixel.hash];
+  const uint64_t key = std::hash<std::string>{}(state) ^ vertex_hash * 0x9E3779B97F4A7C15ull ^
+                       uint64_t(main_view);
+  if (seen.size() >= kMaxLightStates ||
+      std::find(seen.begin(), seen.end(), key) != seen.end()) {
+    return;
+  }
+  seen.push_back(key);
+  ITC_LOG_INFO("draw lights: ps {:016X} (port {:016X}) vs {:016X} (port {:016X}){} state {}: {}",
+               pixel.hash, pixel.port_hash, vertex_hash, vertex.port_hash,
+               main_view ? " main view" : "", seen.size(), state);
 }
 
 void Passes::State::Draw(uint32_t device,
@@ -2525,7 +2675,10 @@ void Passes::State::Draw(uint32_t device,
   } else if (skip_pixel_shader == kSkipNoPixelShader) {
     return;
   }
-  if (record_draws) {
+  if (s.log_draw_lights && pixel) [[unlikely]] {
+    s.LogDrawLights(*vertex, *pixel, main_view_draw);
+  }
+  if (record_draws || log_draw_changes) {
     // Raw, to keep recording at its usual speed (the effect being looked for
     // depends on timing); formatted with the dump.
     RecordedDraw& r = recorded_draws.emplace_back();
@@ -2538,6 +2691,14 @@ void Passes::State::Draw(uint32_t device,
     r.type = type;
     r.count = call.inline_vertices ? call.vertex_count : primitive_count;
     r.inline_vertices = call.inline_vertices;
+    if (record_draws && main_view_draw) {
+      r.has_vertex_constants = true;
+      const render::Constants& constants = render::ShaderConstants();
+      for (uint32_t i = 0; i < 48; i++) {
+        const uint32_t c = i < 32 ? i / 4 : 100 + (i - 32) / 4;
+        r.vertex_constants[i] = constants.floats[0][c][i % 4];
+      }
+    }
     for (uint32_t k = 0; k < 96; k++) {
       if (vertex->vertex_fetch_constants[k >> 5] & (1u << (k & 31))) {
         r.vertex_fetches.push_back({k, regs.fetch[2 * k],
@@ -2566,6 +2727,10 @@ void Passes::State::Draw(uint32_t device,
         std::memcpy(t.fetch,
                     &regs.fetch[6 * texture.fetch_constant],
                     sizeof(t.fetch));
+        const render::SamplerState& sampler_state = render::StageSampler(texture.fetch_constant);
+        t.mag = sampler_state.mag_filter;
+        t.min = sampler_state.min_filter;
+        t.mip = sampler_state.mip_mode;
       }
     }
   }
@@ -3098,6 +3263,18 @@ void Passes::State::Draw(uint32_t device,
     if (constant != 0.0f || slope != 0.0f) {
       s.stats.depth_biased++;
     }
+    if (s.log_draw_lights && (constant != 0.0f || slope != 0.0f)) [[unlikely]] {
+      s.LogLightDepthState(std::format(
+          "biased draw: depth target pitch {} format {}; guest bias constant {:g} slope {:g} "
+          "(host {:g}, {:g}); z test {} write {} func {}; cull {}; ps {:016X}; viewport "
+          "{} z {:g} to {:g} (host {:g} to {:g}, ndc z scale {:g} offset {:g}), {}x{}",
+          depth->surface.pitch, depth->surface.format, states.depth_bias_constant,
+          states.depth_bias_slope, constant, slope, int(key.z_enable), int(states.z_write),
+          int(key.z_func), int(states.cull), pixel ? pixel->hash : 0,
+          states.viewport_enable ? "on" : "off", set_viewport.min_z, set_viewport.max_z,
+          viewport_info.z_min, viewport_info.z_max, viewport_info.ndc_scale[2],
+          viewport_info.ndc_offset[2], set_viewport.width, set_viewport.height));
+    }
     if (key.z_enable && gpu::CompareOp(key.z_func) == gpu::CompareOp::kEqual) {
       s.stats.depth_equal++;
     }
@@ -3117,6 +3294,12 @@ void Passes::State::Draw(uint32_t device,
   now.index_offset = 0;
   now.viewport = viewport;
   now.scissor = scissor_rect;
+  if ((s.record_draws || s.log_draw_changes) && !s.recorded_draws.empty()) {
+    State::RecordedDraw& r = s.recorded_draws.back();
+    r.issued = true;
+    r.viewport = viewport;
+    r.scissor = scissor_rect;
+  }
   now.bias[0] = constant;
   now.bias[1] = slope;
   std::memcpy(now.blend_constants, blend_constants, sizeof(blend_constants));
@@ -3291,7 +3474,7 @@ void Passes::State::DrawIds() {
     desc.usage = gpu::kImageColorTarget | gpu::kImageCopySource;
     id_image = NewImage(desc);
     desc.format = gpu::Format::kD32FloatS8Uint;
-    desc.usage = gpu::kImageDepthTarget;
+    desc.usage = gpu::kImageDepthTarget | gpu::kImageCopySource;  // the dump's depth
     id_depth = NewImage(desc);
     if (!id_image || !id_depth) {
       return;
@@ -3316,7 +3499,7 @@ void Passes::State::DrawIds() {
   color.clear_color[0] = UINT32_MAX;
   depth.image = id_depth;
   depth.load = gpu::LoadOp::kClear;
-  depth.store = gpu::StoreOp::kDontCare;
+  depth.store = gpu::StoreOp::kStore;  // the dump's depth (RecordDump)
   depth.clear_depth = reversed ? 0.0f : 1.0f;
   backend->BeginPass(color, depth, {0, 0, main_view_extent.width, main_view_extent.height});
   for (const IdDraw& draw : id_draws) {
@@ -3345,6 +3528,7 @@ void Passes::State::DrawIds() {
   backend->EndPass();
   recorded.valid = false;
   backend->Use(id_image, gpu::Usage::kCopySource);
+  backend->Use(id_depth, gpu::Usage::kCopySource);
   id_drawn = true;
 }
 
@@ -3636,6 +3820,93 @@ void Passes::set_record_draws(bool record) {
   state_->UpdateWriteRing();
 }
 
+void Passes::set_log_draw_changes(bool log) {
+  state_->log_draw_changes = log;
+}
+
+void Passes::LogDrawChanges() {
+  State& s = *state_;
+  if (!s.log_draw_changes) {
+    return;
+  }
+  const uint64_t frame = ++s.draw_change_frame;
+  std::vector<std::string> lines;
+  lines.reserve(s.recorded_draws.size());
+  for (const State::RecordedDraw& r : s.recorded_draws) {
+    std::string line = std::format(
+        "{} {} target pitch {} format {} color {} depth {}; vs {:016X} ps {:016X}; primitive {} "
+        "x{}{}; viewport {:g},{:g} {:g}x{:g} z {:g}-{:g}; scissor {},{} {}x{}",
+        r.issued ? "drawn" : "NOT DRAWN", r.main_view ? "main view" : "other", r.surface.pitch,
+        r.surface.format, r.has_color, r.has_depth, r.vertex, r.pixel, r.type, r.count,
+        r.inline_vertices ? " inline" : "", r.viewport.x, r.viewport.y, r.viewport.width,
+        r.viewport.height, r.viewport.min_depth, r.viewport.max_depth, r.scissor.x, r.scissor.y,
+        r.scissor.width, r.scissor.height);
+    const auto& rs = r.render_state;
+    line += std::format("; depth {:08X} blend {:08X} alpha test {:08X} mode {:08X} mask {:08X}",
+                        rs[0], rs[1], rs[2], rs[3], rs[4]);
+    for (const State::RecordedDraw::Texture& t : r.textures) {
+      const uint32_t* f = t.fetch;
+      line += std::format("; {} tex {}: {:08X} format {} {}x{}", t.pixel ? "ps" : "vs",
+                          t.texture.fetch_constant, f[1] & 0xFFFFF000u, f[1] & 0x3F,
+                          (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1);
+      const auto name = [](bool linear) { return linear ? "linear" : "point"; };
+      line += std::format(" mag {} min {} mip {}", name(t.mag == gpu::Filter::kLinear),
+                          name(t.min == gpu::Filter::kLinear),
+                          name(t.mip == gpu::MipMode::kLinear));
+    }
+    if (!r.inline_vertices) {
+      for (const auto& v : r.vertex_fetches) {
+        line += std::format("; vfetch {} at {:08X}", v[0], v[1] & 0x1FFFFFFCu);
+      }
+    }
+    lines.push_back(std::move(line));
+  }
+  if (!s.record_draws) {
+    s.recorded_draws.clear();
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now - s.draw_change_second >= std::chrono::seconds(1)) {
+    s.draw_change_second = now;
+    s.draw_change_lines = 0;
+  }
+  const std::vector<std::string>& last = s.last_draw_lines;
+  if (!last.empty() && lines != last) {
+    size_t prefix = 0;
+    while (prefix < lines.size() && prefix < last.size() && lines[prefix] == last[prefix]) {
+      prefix++;
+    }
+    size_t suffix = 0;
+    while (suffix < lines.size() - prefix && suffix < last.size() - prefix &&
+           lines[lines.size() - 1 - suffix] == last[last.size() - 1 - suffix]) {
+      suffix++;
+    }
+    const size_t old_count = last.size() - prefix - suffix;
+    const size_t new_count = lines.size() - prefix - suffix;
+    if (s.draw_change_lines < 80) {
+      s.draw_change_lines++;
+      ITC_LOG_INFO(
+          "draw changes: frame {}: {} draws -> {}; draws {} to {} of the last frame became {} "
+          "to {}",
+          frame, last.size(), lines.size(), prefix, prefix + old_count, prefix,
+          prefix + new_count);
+      // The changed stretch, both sides, when short (a frame with many
+      // changes, such as a moving 3D view, is left at the summary).
+      if (old_count + new_count <= 24) {
+        for (size_t k = 0; k < old_count; k++) {
+          ITC_LOG_INFO("draw changes: frame {}: was draw {}: {}", frame, prefix + k,
+                       last[prefix + k]);
+        }
+        for (size_t k = 0; k < new_count; k++) {
+          ITC_LOG_INFO("draw changes: frame {}: now draw {}: {}", frame, prefix + k,
+                       lines[prefix + k]);
+        }
+        s.draw_change_lines += int(old_count + new_count);
+      }
+    }
+  }
+  s.last_draw_lines = std::move(lines);
+}
+
 std::vector<uint64_t> Passes::main_view_pixel_shaders() const {
   return state_->last_pixel_shaders;
 }
@@ -3650,6 +3921,10 @@ void Passes::set_reuse_constants(bool reuse) {
 
 void Passes::set_log_constant_changes(bool log) {
   state_->log_constant_changes = log;
+}
+
+void Passes::set_log_draw_lights(bool log) {
+  state_->log_draw_lights = log;
 }
 
 void Passes::set_reuse_texture_sets(bool reuse) {
@@ -4078,6 +4353,11 @@ void Passes::State::RecordDump(gpu::Extent2D shown_extent,
   if (id_drawn) {
     add("draw_ids", gpu::Format::kR32Uint, main_view_extent);
     images.push_back(id_image);
+    // The depth that picked each pixel's draw (the ID pass's, single-sample:
+    // the game's reversed depth, 1 near), named by the image it goes with
+    // (a frame with a pixel shader left out has its own).
+    add(prefix + "_depth", gpu::Format::kR32Float, main_view_extent);
+    images.push_back(id_depth);
   }
   dump_object = backend->CreateBuffer({size, gpu::kBufferCopyDest, true});
   if (!dump_object) {
@@ -4178,6 +4458,18 @@ void Passes::WriteDump(const std::string& directory) {
               t.pixel ? "ps" : "vs", t.texture.fetch_constant,
               f[1] & 0xFFFFF000u, f[1] & 0x3F, (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1,
               (f[5] >> 9) & 3, int(t.texture.view_type), f[0], f[1], f[2], f[3], f[4], f[5]);
+          const auto name = [](bool linear) { return linear ? "linear" : "point"; };
+          line += std::format(" sampler mag {} min {} mip {}",
+                              name(t.mag == gpu::Filter::kLinear),
+                              name(t.min == gpu::Filter::kLinear),
+                              name(t.mip == gpu::MipMode::kLinear));
+        }
+        if (r.has_vertex_constants) {
+          line += "; vs c0-c7:";
+          for (size_t i = 0; i < r.vertex_constants.size(); i++) {
+            line += std::format("{}{:.9g}", i == 32 ? "; vs c100-c103: " : " ",
+                                r.vertex_constants[i]);
+          }
         }
         std::fprintf(file, "%s\n", line.c_str());
       }

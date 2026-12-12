@@ -276,6 +276,9 @@ class Window : public QWidget {
     form->addRow("Resolution", resolution);
     form->addRow("", custom);
     form->addRow("", Check("fullscreen", "Fullscreen", false));
+    form->addRow("", Check("exclusive_fullscreen",
+                           "Exclusive fullscreen (changes the display mode)", false));
+    form->addRow("", Check("capture_mouse", "Capture mouse", false));
     form->addRow("", Check("vsync", "Vsync", false));
     layout->addWidget(display);
 
@@ -305,6 +308,9 @@ class Window : public QWidget {
     form->addRow("", Check("motion_blur", "Motion blur", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
+    form->addRow("HUD and menu filter",
+                 Choice("ui_sprite_filter", "bilinear", kUiSpriteFilterChoices));
+    form->addRow("", Check("filter_ui_sprites", "Filter all HUD and menu elements", true));
     layout->addWidget(picture);
     layout->addStretch();
     return page;
@@ -313,9 +319,12 @@ class Window : public QWidget {
   QWidget* GameOptionsTab() {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
-    auto* group = new QGroupBox("Camera");
+    auto* group = new QGroupBox("Game tweaks");
     auto* form = new QFormLayout(group);
     form->addRow("", Check("smooth_chase_camera", "Smooth chase camera", false));
+    form->addRow("", Check("apply_saved_volumes", "Fix game volume loading", false));
+    form->addRow("", Check("lift_pod_needles", "Fix gauge pod needle flicker", true));
+    form->addRow("", Check("still_parked_rims", "Fix parked cars' blurred wheels", true));
     layout->addWidget(group);
     layout->addStretch();
     return page;

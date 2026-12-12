@@ -2,7 +2,8 @@ name: Build Windows
 
 # Cross-compiled on Linux, as in docs/windows.md: clang for the MSVC target,
 # lld-link, and Microsoft's CRT and Windows SDK from xwin. A v* tag runs
-# this and Build Linux, and both add their zip to the same release.
+# this, Build Windows (older CPUs) and Build Linux, and all three add their
+# zip to the same release.
 on:
   push:
     branches: [main]
@@ -75,19 +76,6 @@ jobs:
         working-directory: itc_recomp
         run: cmake --build out/build/win-amd64-cross-release --parallel
 
-      # itc-compat.exe, for CPUs without SSSE3 and SSE4 (AMD's K10): itc.exe
-      # starts it there (docs/windows.md, "Older CPUs").
-      - name: Configure (older CPUs)
-        working-directory: itc_recomp
-        run: >
-          cmake --preset win-amd64-cross-release-compat
-          -DCMAKE_C_COMPILER_LAUNCHER=sccache
-          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-
-      - name: Build (older CPUs)
-        working-directory: itc_recomp
-        run: cmake --build out/build/win-amd64-cross-release-compat --parallel
-
       - name: Package
         id: package
         shell: bash
@@ -101,7 +89,7 @@ jobs:
           B=itc_recomp/out/build/win-amd64-cross-release
           D="dist/${name}"
           mkdir -p "$D"
-          cp $B/itc.exe itc_recomp/out/build/win-amd64-cross-release-compat/itc-compat.exe "$D/"
+          cp $B/itc.exe "$D/"
           # The settings window (docs/launcher.md; plain Win32, Windows 7 on).
           cp $B/itcconfig.exe "$D/"
           # Windows line endings: older Notepads show LF-only files as one line.

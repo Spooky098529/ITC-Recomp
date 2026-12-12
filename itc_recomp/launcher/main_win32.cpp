@@ -515,7 +515,7 @@ class Window {
     int y = kMargin;
 
     // Display.
-    Group(page, L"Display", x, y, width, 4 * kRow + 28);
+    Group(page, L"Display", x, y, width, 6 * kRow + 28);
     y += 22;
     Label(page, "Resolution", x + 12, y);
     HWND resolution = Combo(page, field, y, 200);
@@ -572,6 +572,11 @@ class Window {
     y += kRow;
     Check(page, "fullscreen", "Fullscreen", false, field, y);
     y += kRow;
+    Check(page, "exclusive_fullscreen", "Exclusive fullscreen (changes the display mode)", false,
+          field, y);
+    y += kRow;
+    Check(page, "capture_mouse", "Capture mouse", false, field, y);
+    y += kRow;
     Check(page, "vsync", "Vsync", false, field, y);
     y += kRow + 20;
 
@@ -589,7 +594,7 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 6 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 8 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
@@ -605,14 +610,25 @@ class Window {
     Check(page, "car_reflections", "Car reflections", true, field, y);
     y += kRow;
     Check(page, "hud_mirror", "Rear-view mirror", true, field, y);
+    y += kRow;
+    Label(page, "HUD and menu filter", x + 12, y);
+    Choice(page, "ui_sprite_filter", "bilinear", kUiSpriteFilterChoices, field, y);
+    y += kRow;
+    Check(page, "filter_ui_sprites", "Filter all HUD and menu elements", true, field, y);
   }
 
   void GameOptionsPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
-    Group(page, L"Camera", x, y, width, kRow + 28);
+    Group(page, L"Game tweaks", x, y, width, 4 * kRow + 28);
     y += 22;
     Check(page, "smooth_chase_camera", "Smooth chase camera", false, x + 150, y);
+    y += kRow;
+    Check(page, "apply_saved_volumes", "Fix game volume loading", false, x + 150, y);
+    y += kRow;
+    Check(page, "lift_pod_needles", "Fix gauge pod needle flicker", true, x + 150, y);
+    y += kRow;
+    Check(page, "still_parked_rims", "Fix parked cars' blurred wheels", true, x + 150, y);
   }
 
   void InputPage(HWND page) {

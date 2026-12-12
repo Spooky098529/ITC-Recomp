@@ -13,6 +13,7 @@
 
 #include "car_draw/car_draw.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "camera_modes/steps.h"
 #include "guest.h"
@@ -27,11 +28,34 @@
 #include "schema/scene_models.h"
 #include "second_set/morph.h"
 
+#include <chrono>
 #include <initializer_list>
+#include <unordered_map>
+
+ITC_FLAG_BOOL(log_rim_looks, false, "ITC",
+              "log every 2 s, for each car block whose rims sub_820EA950 draws, its four "
+              "rim look words (+596: 0 plain, 1 record 2, 2 record 4), speed (+696) and "
+              "position, to see which rim model parked cars get (a debugging aid)");
 
 namespace car_draw {
 
 namespace {
+
+void LogRimLooks(uint32_t block) {
+  using Clock = std::chrono::steady_clock;
+  static std::unordered_map<uint32_t, Clock::time_point> last;
+  const Clock::time_point now = Clock::now();
+  auto [it, fresh] = last.try_emplace(block, now);
+  if (!fresh && now - it->second < std::chrono::seconds(2)) {
+    return;
+  }
+  it->second = now;
+  const schema::CarDrawBlock b(block);
+  ITC_LOG_INFO("rim looks: block {:08X} looks {} {} {} {} speed {} pos {} {} {}", block,
+               b.front_rim_look_a(), b.front_rim_look_b(), b.rear_rim_look_a(),
+               b.rear_rim_look_b(), b.speed(), guest::LoadFloat(block + 16 + 48),
+               guest::LoadFloat(block + 16 + 52), guest::LoadFloat(block + 16 + 56));
+}
 
 using namespace camera_modes::steps;
 
@@ -674,6 +698,9 @@ void RimBRow(uint32_t frame, uint32_t block, uint32_t side, double zero,
 Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
                     uint32_t camera, uint32_t block) {
   ITC_NATIVE_RUNNING("sub_820EA950 WheelPoints::DrawRimB");
+  if (ITC_FLAG(log_rim_looks)) {
+    LogRimLooks(block);
+  }
   const uint32_t frame = Frame(stack, kWheelsRimBFrame);
   const uint32_t t = frame + 224, main = frame + 288, second = frame + 352;
   const uint32_t world = block + 16;

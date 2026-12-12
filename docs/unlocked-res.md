@@ -16,6 +16,20 @@ end of `native-renderer.md`; this file is the summary and what's next.
   command in `CLAUDE.md` set it to false): borderless at the
   desktop's resolution. With `--width`/`--height` the game draws at that
   resolution and the frame is scaled to the screen.
+- `--exclusive_fullscreen` (on `exclusive-fullscreen`, 2026-12-12; off by
+  default, in `itc.toml` and both launchers): fullscreen switches the
+  display mode instead, to `--width`/`--height`'s resolution (the screen's
+  own without them) at its highest refresh rate, or the closest mode SDL
+  finds (`ExclusiveMode` in `renderer.cpp`, `SDL_SetWindowFullscreenMode`).
+  The mode is set on the window once, so the `toggle_fullscreen` hotkey
+  uses it too. The game draws at the mode's size. The same for Vulkan and
+  D3D11 (the swapchain is made again as for any resize; D3D11 stays a flip
+  swapchain, not DXGI's own exclusive state). On Wayland the compositor
+  scales instead of changing the mode.
+- `--capture_mouse` (on `exclusive-fullscreen`, 2026-12-12; off by
+  default, in `itc.toml` and both launchers): SDL's relative mouse mode on
+  the window, so the cursor is hidden and kept inside it while it has
+  focus. The game doesn't use the mouse.
 - Screens and windows that aren't 16:9 get black bars (`FitOffsets` in
   `renderer.cpp`). The swapchain is made again when the window's size
   changes.
@@ -75,6 +89,29 @@ and `off` and `8x` under Wine (D3D11): the targets' logged counts, no
 errors, and the shown frame (`off` stair-stepped on the lane markings,
 `8x` smoother than the game's 2x). The menus' tiled targets weren't seen
 with another value yet.
+
+## The HUD's and menus' filtering (2026-12-12, `renderer-cleanup`)
+
+Many of the 2D elements are sampled with point filtering by the game's own
+sampler states (frame dumps' `draws.txt` now gives each texture's filters):
+on the title screen 30 draws of a 256x128 texture, 14 of a 48x48 and others;
+in a race the HUD's 176x80, 48x56, 464x96 and more, all through the 2D
+shaders (`glsl/boot/sprite.frag`), while their other sprites and the font are
+bilinear. Made for 1:1 pixels at 720p, they turn blocky when scaled up.
+Everything else point-sampled (the shadow depth maps, the post effects'
+reads) stays as the game has it.
+
+- `--filter_ui_sprites` (on; `filter_ui_sprites` in `itc.toml`, "Filter all
+  HUD and menu elements" in the launcher's Video tab): the 2D shaders'
+  point-sampled textures get a linear sampler (`passes.cpp`,
+  `IsSpritePixelShader`).
+- `--ui_sprite_filter` (`bilinear`, the default and the game's;
+  `sharp_bilinear`; `bicubic`; "HUD and menu filter"): how every filtered 2D
+  element is drawn, a specialization constant (12) of `sprite.frag`.
+  Sharp bilinear keeps each texel flat and blends only its edges over one
+  screen pixel (close to unfiltered, the user found); bicubic is Catmull-Rom
+  from nine bilinear fetches, colors kept non-negative and alpha capped at 1.
+  Checked at 2560x1440 on Vulkan and under Wine on D3D11 (DXVK) by the user.
 
 ## Still open
 

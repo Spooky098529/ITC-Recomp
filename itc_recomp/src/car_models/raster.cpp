@@ -7,6 +7,7 @@
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "guest.h"
+#include "native/buffers.h"
 #include "schema/car_models.h"
 #include "texture_compression/steps.h"
 
@@ -456,6 +457,13 @@ std::optional<uint32_t> DrawDecal(const DecalArguments& arguments,
   for (uint32_t i = 0; i < 32; i += 16) {
     DrawTriangle(f + 96, f + 80, f + 208 + i, f + 144 + i, f + 112, 0, f);
   }
+  // Not the game's: the CPU drew into the sheet without the library's
+  // memcpy, so the renderer's texture cache is told (the region's rows). A
+  // sheet with no decals to load is never compressed, which reports the
+  // compressed copy only, and sheets are made again at the same addresses:
+  // the cache kept an older one (the stand's carbon bonnet, 2026-12-11).
+  native::Buffers_NoteWrite(Load(stack + 132) + pitch * top, pitch * region_height,
+                            0x820EE638);
   // The header's empty destructor (sub_82106540) on stack + 32 leaves r3.
   return stack + 32;
 }

@@ -24,16 +24,15 @@ struct Type6ModeData {
   uint8_t pad_240[568] = {};
   uint32_t iface_ring_count = 0;  // +808
   uint32_t iface_ring_start = 0;  // +812
-  uint32_t iface_block = 0;  // +816
-  uint8_t pad_820[20] = {};
+  uint8_t pad_816[24] = {};
   uint32_t ring_count = 0;  // +840
   uint32_t ring_start = 0;  // +844
   uint32_t block = 0;  // +848
 };
 #pragma pack(pop)
 static_assert(sizeof(Type6ModeData) == 852);
-inline constexpr memory::LayoutField kType6ModeFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {236, 4}, {808, 4}, {812, 4}, {816, 4}, {840, 4}, {844, 4}, {848, 4}};
-inline constexpr memory::Layout kType6ModeLayout = {kType6ModeFields, 14};
+inline constexpr memory::LayoutField kType6ModeFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {236, 4}, {808, 4}, {812, 4}, {840, 4}, {844, 4}, {848, 4}};
+inline constexpr memory::Layout kType6ModeLayout = {kType6ModeFields, 13};
 
 struct Type6Mode : View {
   using View::View;
@@ -137,14 +136,6 @@ struct Type6Mode : View {
   void set_iface_ring_start_bits(uint32_t v) const { if (auto* d = direct()) { d->iface_ring_start = v; return; } if (memory::IsHandle(address + 812)) memory::OwnerStore(address + 812, 4, v); else guest::StoreU32(address + 812, v); }
   uint32_t iface_ring_start() const { if (auto* d = direct()) return d->iface_ring_start; return uint32_t((memory::IsHandle(address + 812) ? uint32_t(memory::OwnerLoad(address + 812, 4)) : guest::LoadU32(address + 812))); }
   void set_iface_ring_start(uint32_t v) const { if (auto* d = direct()) { d->iface_ring_start = v; return; } if (memory::IsHandle(address + 812)) memory::OwnerStore(address + 812, 4, v); else guest::StoreU32(address + 812, v); }
-  // measure fault: the mode's +848 (block) through the +32 interface
-  uint32_t iface_block_address() const { return address + 816; }
-  uint32_t iface_block_bits() const { if (auto* d = direct()) return d->iface_block; return uint32_t((memory::IsHandle(address + 816) ? uint32_t(memory::OwnerLoad(address + 816, 4)) : guest::LoadU32(address + 816))); }
-  void set_iface_block_bits(uint32_t v) const { if (auto* d = direct()) { d->iface_block = v; return; } if (memory::IsHandle(address + 816)) memory::OwnerStore(address + 816, 4, v); else guest::StoreU32(address + 816, v); }
-  template <typename T = Type6Screens>
-  T iface_block() const { return T(iface_block_bits()); }
-  void set_iface_block(const View& w) const { set_iface_block_bits(w.address); }
-  void set_iface_block(uint32_t v) const { set_iface_block_bits(v); }
   uint32_t ring_count_address() const { return address + 840; }
   uint32_t ring_count_bits() const { if (auto* d = direct()) return d->ring_count; return uint32_t((memory::IsHandle(address + 840) ? uint32_t(memory::OwnerLoad(address + 840, 4)) : guest::LoadU32(address + 840))); }
   void set_ring_count_bits(uint32_t v) const { if (auto* d = direct()) { d->ring_count = v; return; } if (memory::IsHandle(address + 840)) memory::OwnerStore(address + 840, 4, v); else guest::StoreU32(address + 840, v); }
@@ -181,16 +172,15 @@ struct Type7ModeData {
   uint8_t pad_240[568] = {};
   uint32_t iface_ring_count = 0;  // +808
   uint32_t iface_ring_start = 0;  // +812
-  uint32_t iface_block = 0;  // +816
-  uint8_t pad_820[20] = {};
+  uint8_t pad_816[24] = {};
   uint32_t ring_count = 0;  // +840
   uint32_t ring_start = 0;  // +844
   uint32_t block = 0;  // +848
 };
 #pragma pack(pop)
 static_assert(sizeof(Type7ModeData) == 852);
-inline constexpr memory::LayoutField kType7ModeFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {236, 4}, {808, 4}, {812, 4}, {816, 4}, {840, 4}, {844, 4}, {848, 4}};
-inline constexpr memory::Layout kType7ModeLayout = {kType7ModeFields, 14};
+inline constexpr memory::LayoutField kType7ModeFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {236, 4}, {808, 4}, {812, 4}, {840, 4}, {844, 4}, {848, 4}};
+inline constexpr memory::Layout kType7ModeLayout = {kType7ModeFields, 13};
 
 struct Type7Mode : View {
   using View::View;
@@ -294,14 +284,6 @@ struct Type7Mode : View {
   void set_iface_ring_start_bits(uint32_t v) const { if (auto* d = direct()) { d->iface_ring_start = v; return; } if (memory::IsHandle(address + 812)) memory::OwnerStore(address + 812, 4, v); else guest::StoreU32(address + 812, v); }
   uint32_t iface_ring_start() const { if (auto* d = direct()) return d->iface_ring_start; return uint32_t((memory::IsHandle(address + 812) ? uint32_t(memory::OwnerLoad(address + 812, 4)) : guest::LoadU32(address + 812))); }
   void set_iface_ring_start(uint32_t v) const { if (auto* d = direct()) { d->iface_ring_start = v; return; } if (memory::IsHandle(address + 812)) memory::OwnerStore(address + 812, 4, v); else guest::StoreU32(address + 812, v); }
-  // measure fault: the mode's +848 (block) through the +32 interface
-  uint32_t iface_block_address() const { return address + 816; }
-  uint32_t iface_block_bits() const { if (auto* d = direct()) return d->iface_block; return uint32_t((memory::IsHandle(address + 816) ? uint32_t(memory::OwnerLoad(address + 816, 4)) : guest::LoadU32(address + 816))); }
-  void set_iface_block_bits(uint32_t v) const { if (auto* d = direct()) { d->iface_block = v; return; } if (memory::IsHandle(address + 816)) memory::OwnerStore(address + 816, 4, v); else guest::StoreU32(address + 816, v); }
-  template <typename T = Type7Screens>
-  T iface_block() const { return T(iface_block_bits()); }
-  void set_iface_block(const View& w) const { set_iface_block_bits(w.address); }
-  void set_iface_block(uint32_t v) const { set_iface_block_bits(v); }
   uint32_t ring_count_address() const { return address + 840; }
   uint32_t ring_count_bits() const { if (auto* d = direct()) return d->ring_count; return uint32_t((memory::IsHandle(address + 840) ? uint32_t(memory::OwnerLoad(address + 840, 4)) : guest::LoadU32(address + 840))); }
   void set_ring_count_bits(uint32_t v) const { if (auto* d = direct()) { d->ring_count = v; return; } if (memory::IsHandle(address + 840)) memory::OwnerStore(address + 840, 4, v); else guest::StoreU32(address + 840, v); }

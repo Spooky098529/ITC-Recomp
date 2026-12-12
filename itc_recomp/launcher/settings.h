@@ -84,6 +84,9 @@ inline constexpr ChoiceSpec kMsaaChoices[] = {
 inline constexpr ChoiceSpec kGammaChoices[] = {
     {"off", "Off"}, {"hdtv", "HDTV"}, {"power", "Power"},
 };
+inline constexpr ChoiceSpec kUiSpriteFilterChoices[] = {
+    {"bilinear", "Bilinear"}, {"sharp_bilinear", "Sharp bilinear"}, {"bicubic", "Bicubic"},
+};
 inline constexpr ChoiceSpec kRendererChoices[] = {
     {"vulkan", "Vulkan"}, {"d3d11", "Direct3D 11"},
 };

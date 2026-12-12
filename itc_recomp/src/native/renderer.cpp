@@ -99,6 +99,10 @@ ITC_FLAG_BOOL(native_renderer_reuse_constants, true, "ITC",
 ITC_FLAG_BOOL(native_renderer_log_constant_changes, false, "ITC",
               "Log why draws' constants aren't reused: what differs in the fetch block, "
               "and which blocks' offsets differ when the descriptor sets repeat");
+ITC_FLAG_BOOL(log_draw_lights, false, "ITC",
+              "Log each pixel shader's bools, loop constants and the float registers it "
+              "reads, when a shader's state is new (its first 24): to compare its lights "
+              "between screens (a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_log_texture_bindings, false, "ITC",
               "Log how often draws' texture bindings repeat the last ones (fetch constants, "
               "views, samplers, descriptor sets) and what would empty a cache of them");
@@ -111,6 +115,9 @@ ITC_FLAG_BOOL(native_renderer_reuse_texture_sets, true, "ITC",
 ITC_FLAG_BOOL(native_renderer_watch_draws, false, "ITC",
               "Log what changes in the main view's draws' inputs between frames: with the "
               "camera still, only flickering draws should (a debugging aid)");
+ITC_FLAG_BOOL(native_renderer_log_draw_changes, false, "ITC",
+              "Log the draws that differ from the last frame's (shaders, states, viewport, "
+              "scissor, textures), each frame (a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
               "Hand a pass's image to its resolve's destination texture when the resolve is a "
               "whole-image copy from a single-sample target, instead of copying "
@@ -165,6 +172,13 @@ ITC_FLAG_INT32(height, 0, "ITC",
 // fullscreen); ours follows it.
 // The SDK's until A4, same name and default (itc.toml sets it false).
 ITC_FLAG_BOOL(fullscreen, true, "UI/Window", "Start the window in fullscreen mode");
+ITC_FLAG_BOOL(exclusive_fullscreen, false, "UI/Window",
+              "Fullscreen (at start and from the toggle_fullscreen hotkey) switches the "
+              "display mode: --width/--height's resolution, or the screen's own, at its "
+              "highest refresh rate; otherwise borderless at the desktop's mode");
+ITC_FLAG_BOOL(capture_mouse, false, "UI/Window",
+              "Hide the mouse cursor and keep it inside the window while it has focus (the "
+              "game doesn't use the mouse)");
 
 namespace native {
 namespace {
@@ -195,7 +209,8 @@ gpu::Extent2D WindowSize() {
 // swapchain's size).
 float ResolutionScale(gpu::Extent2D pixels) {
   bool sized = ITC_FLAG(width) > 0 || ITC_FLAG(height) > 0;
-  gpu::Extent2D size = (ITC_FLAG(fullscreen) && sized) || !pixels.width || !pixels.height
+  gpu::Extent2D size = (ITC_FLAG(fullscreen) && !ITC_FLAG(exclusive_fullscreen) && sized) ||
+                                !pixels.width || !pixels.height
                         ? WindowSize()
                         : pixels;
   return std::min(float(size.width) / kDefaultWidth, float(size.height) / kDefaultHeight);
@@ -212,6 +227,32 @@ bool SDLCALL WatchWindowEvents(void*, SDL_Event* event) {
     g_window_resized = true;
   }
   return true;
+}
+
+// --exclusive_fullscreen: the display mode of `display` at `size` in pixels
+// (the closest SDL finds if none matches), the highest refresh rate first.
+const SDL_DisplayMode* ExclusiveMode(SDL_DisplayID display, gpu::Extent2D size) {
+  int count = 0;
+  SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &count);
+  const SDL_DisplayMode* best = nullptr;
+  for (int i = 0; i < count; i++) {
+    const SDL_DisplayMode* mode = modes[i];
+    if (uint32_t(std::lround(mode->w * mode->pixel_density)) == size.width &&
+        uint32_t(std::lround(mode->h * mode->pixel_density)) == size.height &&
+        (!best || mode->refresh_rate > best->refresh_rate)) {
+      best = mode;  // SDL's own, valid after the list is freed
+    }
+  }
+  SDL_free(modes);
+  if (best) {
+    return best;
+  }
+  static SDL_DisplayMode closest;
+  if (SDL_GetClosestFullscreenDisplayMode(display, int(size.width), int(size.height), 0.0f,
+                                          true, &closest)) {
+    return &closest;
+  }
+  return nullptr;
 }
 
 // Draw commands (see docs/gpu-functions.md).
@@ -238,13 +279,16 @@ void SDLCALL CreateWindowOnMainThread(void* data) {
     delete static_cast<std::shared_ptr<WindowSetup>*>(data);
   };
   gpu::Extent2D size = WindowSize();
-  // Fullscreen: borderless, at the desktop's resolution (no mode change).
+  // Fullscreen: borderless, at the desktop's resolution (no mode change),
+  // or with --exclusive_fullscreen in a display mode set on the window
+  // below (so the window is made windowed, then made fullscreen).
   // High pixel density: real pixels under the desktop's scaling, not a
   // smaller surface the compositor stretches (2648x1490 for a 3840x2160
   // screen at 145%).
+  const bool exclusive = ITC_FLAG(exclusive_fullscreen);
   SDL_WindowFlags flags = setup->backend->WindowFlags() | SDL_WINDOW_RESIZABLE |
                           SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                          (ITC_FLAG(fullscreen) ? SDL_WINDOW_FULLSCREEN : 0);
+                          (ITC_FLAG(fullscreen) && !exclusive ? SDL_WINDOW_FULLSCREEN : 0);
   setup->window =
       SDL_CreateWindow("ITC native renderer", int(size.width), int(size.height), flags);
   if (!setup->window) {
@@ -258,10 +302,32 @@ void SDLCALL CreateWindowOnMainThread(void* data) {
   // The window's size is given in pixels: in the desktop's (scaled) units,
   // it's that over the pixel density.
   if (float density = SDL_GetWindowPixelDensity(setup->window);
-      density > 0.0f && density != 1.0f && !ITC_FLAG(fullscreen)) {
+      density > 0.0f && density != 1.0f && !(flags & SDL_WINDOW_FULLSCREEN)) {
     SDL_SetWindowSize(setup->window, int(std::lround(size.width / density)),
                       int(std::lround(size.height / density)));
     SDL_SyncWindow(setup->window);
+  }
+  // The mode stays on the window: the toggle_fullscreen hotkey uses it too.
+  if (exclusive) {
+    const bool sized = ITC_FLAG(width) > 0 || ITC_FLAG(height) > 0;
+    const SDL_DisplayMode* mode = ExclusiveMode(SDL_GetDisplayForWindow(setup->window),
+                                                sized || !setup->display.width ? size
+                                                                               : setup->display);
+    if (!mode || !SDL_SetWindowFullscreenMode(setup->window, mode)) {
+      ITC_LOG_WARN("native renderer: no exclusive fullscreen mode ({}); borderless instead",
+                   SDL_GetError());
+    } else {
+      ITC_LOG_INFO("native renderer: exclusive fullscreen mode {}x{} at {} Hz, density {}",
+                   mode->w, mode->h, mode->refresh_rate, mode->pixel_density);
+    }
+    if (ITC_FLAG(fullscreen)) {
+      SDL_SetWindowFullscreen(setup->window, true);
+      SDL_SyncWindow(setup->window);
+    }
+  }
+  // SDL's relative mode: no cursor, kept in the window, let go on focus loss.
+  if (ITC_FLAG(capture_mouse) && !SDL_SetWindowRelativeMouseMode(setup->window, true)) {
+    ITC_LOG_WARN("native renderer: capture_mouse: {}", SDL_GetError());
   }
   setup->density = SDL_GetWindowPixelDensity(setup->window);
   g_window_id = SDL_GetWindowID(setup->window);
@@ -575,9 +641,11 @@ void Renderer::BeginFrame() {
     // Its first frame describes each draw (cheaply: the effect being looked
     // for went away while frames were recorded slowly).
     passes_.set_record_draws(dumping_ && dump_step_ == 0);
+    passes_.set_log_draw_changes(ITC_FLAG(native_renderer_log_draw_changes));
     passes_.set_skip_repeated_state(ITC_FLAG(native_renderer_skip_repeated_state));
     passes_.set_reuse_constants(ITC_FLAG(native_renderer_reuse_constants));
     passes_.set_log_constant_changes(ITC_FLAG(native_renderer_log_constant_changes));
+    passes_.set_log_draw_lights(ITC_FLAG(log_draw_lights));
     passes_.set_log_texture_bindings(ITC_FLAG(native_renderer_log_texture_bindings));
     passes_.set_cache_shader_lookups(ITC_FLAG(native_renderer_cache_shader_lookups));
     passes_.set_reuse_texture_sets(ITC_FLAG(native_renderer_reuse_texture_sets));
@@ -637,6 +705,7 @@ void Renderer::EndFrame() {
                              std::format("{:02}_{}", cycle_step_, cycle_steps_[cycle_step_].name),
                              false)
           : passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), false);
+  passes_.LogDrawChanges();
   // Shown, after the frame's uploads.
   if (g_window_resized.exchange(false)) {
     backend_->WindowResized();

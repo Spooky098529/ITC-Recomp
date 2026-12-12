@@ -3,6 +3,7 @@
 
 #include "second_set/objects.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "car_physics/float_ops.h"
 #include "guest.h"
@@ -22,6 +23,12 @@
 
 #include <bit>
 #include <cstdlib>
+
+ITC_FLAG_BOOL(still_parked_rims, true, "ITC",
+              "SceneModelBlock::Reset (sub_820D9F50) sets the rims' look words (+596) to 0, "
+              "the still rim, instead of the game's 2, the fastest spin's blurred rim: "
+              "races set them every tick from the wheels' spin, but nothing updates the "
+              "parking areas' parked cars, so the game drew their rims blurred");
 
 namespace second_set {
 
@@ -659,7 +666,7 @@ uint32_t SceneModelBlockReset(uint32_t block, uint32_t stack) {
     Memcpy(matrix, f + 144, 64, 0x820DA068);
     r3 = matrix;
     CopyWord(kZero, b.brake_alphas_address() + 4 * k);
-    Store(b.rim_looks_address() + 4 * k, 2);
+    Store(b.rim_looks_address() + 4 * k, ITC_FLAG(still_parked_rims) ? 0 : 2);
   }
   CopyWord(kZero, b.bonnet_angle_address());
   CopyWord(0x8200296C, b.window_alpha_02_address());

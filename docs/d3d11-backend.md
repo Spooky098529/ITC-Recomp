@@ -601,6 +601,22 @@ baseline is `x86-64-v2` (SSE4.2, POPCNT), which AMD's K10 (Athlon II,
 Phenom II) lacks: the zip carries `itc-compat.exe` for it, which `itc.exe`
 starts there (`docs/windows.md`, "Older CPUs").
 
+### Exclusive fullscreen on Windows 7 (for later)
+
+`--exclusive_fullscreen` (`docs/unlocked-res.md`) changes the display mode
+through SDL, the same for both backends. On Windows 8 and later the flip
+swap chain then gets independent flip (no compositor). Windows 7's bitblt
+swap chain (`Windowed = TRUE`) still goes through DWM when Aero is on: about
+one frame more latency, vsync off doesn't tear, and one more copy a frame.
+DXGI's own exclusive state (`SetFullscreenState(TRUE)`, with
+`ResizeTarget` and `ResizeBuffers`) would take the display directly, only
+on that swap chain with `exclusive_fullscreen` on. The work: DXGI and SDL
+both manage the window, so the toggle hotkey, Alt+Tab and minimize would go
+through DXGI (SDL keeping the window borderless), with DXGI's own drop out
+of fullscreen on focus loss handled; Wine can't stand in for testing it.
+Not a speedup (the Athlon is CPU-bound); latency and pacing only. Not
+started (the user's call, 2026-12-12).
+
 ## Open questions
 
 1. **Whether D3D11 is worth it over Vulkan on Windows.** Vulkan already runs

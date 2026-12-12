@@ -4,6 +4,9 @@
 
 #include "shader_ports.h"
 
+#include "base/flags.h"
+#include "base/log.h"
+
 #include <algorithm>
 #include <string>
 #include <cstring>
@@ -14,6 +17,13 @@
 #if defined(_WIN32)
 #include "generated_game_shaders_hlsl.h"  // the D3D11 backend's (Windows only)
 #endif
+
+ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
+                "how the 2D elements (the HUD's, the menus', the font) are filtered where "
+                "they're filtered (the game's choice, every one with --filter_ui_sprites): "
+                "bilinear (the game's), sharp_bilinear (each texel flat, its edges blended "
+                "over one screen pixel: close to unfiltered, without the jagged edges) or "
+                "bicubic (Catmull-Rom: sharper than bilinear when scaled up)");
 
 namespace native {
 
@@ -36,6 +46,8 @@ constexpr uint32_t kSpecVertexFetches = 100;    // vertex: 10 a fetch, from 100
 // The hand-written post effects' sample counts (glsl/post).
 constexpr uint32_t kSpecMotionBlurQuality = 10;  // pixel
 constexpr uint32_t kSpecBloomQuality = 11;       // pixel
+// The 2D shaders' filter (glsl/boot/sprite.frag).
+constexpr uint32_t kSpecUiSpriteFilter = 12;     // pixel
 
 // The words a vertex format's element has (xe_vf_needed_words with every
 // component used).
@@ -174,6 +186,25 @@ const GamePort* FindGamePort(ShaderStage stage, const uint8_t* ucode, uint32_t s
   return nullptr;
 }
 
+// --ui_sprite_filter, read once: 0 bilinear, 1 sharp bilinear, 2 bicubic.
+static uint32_t UiSpriteFilter() {
+  static const uint32_t filter = [] {
+    const std::string& name = ITC_FLAG(ui_sprite_filter);
+    if (name == "sharp_bilinear") {
+      return 1u;
+    }
+    if (name == "bicubic") {
+      return 2u;
+    }
+    if (name != "bilinear") {
+      ITC_LOG_WARN("--ui_sprite_filter={}: not bilinear, sharp_bilinear or bicubic; bilinear",
+                   name);
+    }
+    return 0u;
+  }();
+  return filter;
+}
+
 bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_bytes,
                   uint32_t interpolator_mask, uint32_t param_gen_interpolator,
                   bool rectangle_list, TranslatedShader& shader,
@@ -225,6 +256,7 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                          param_gen_interpolator < 16 ? param_gen_interpolator : 0xFFFFFFFFu});
     constants.push_back({kSpecMotionBlurQuality, post_quality.motion_blur});
     constants.push_back({kSpecBloomQuality, post_quality.bloom});
+    constants.push_back({kSpecUiSpriteFilter, UiSpriteFilter()});
   }
   shader.spirv = SpecializePort(port.spirv, port.spirv_words, specialization);
   if (shader.spirv.empty()) {

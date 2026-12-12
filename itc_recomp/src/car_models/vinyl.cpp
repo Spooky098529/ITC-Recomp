@@ -8,6 +8,7 @@
 #include "guest.h"
 #include "memory/heap.h"
 #include "models/xpr.h"
+#include "native/buffers.h"
 #include "schema/car_models.h"
 #include "texture_compression/compress_surface.h"
 
@@ -70,6 +71,12 @@ uint32_t TextureCreate(uint32_t format, uint32_t width, uint32_t height,
       memory::AllocPhysical(size, 0, 0xFFFFFFFF, 0, PhysicalProtection(0x404));
   data_word.set_value(data);
   Clear(data, size);
+  // Not the game's: the cleared pixels are a write the renderer's texture
+  // cache, keyed by address, must see. Textures made here (the vinyl sheet,
+  // the plates) reuse the memory of ones freed before, and a sheet with no
+  // decals is never compressed: the cache kept the old one (the stand's
+  // carbon bonnet, 2026-12-11).
+  native::Buffers_NoteWrite(data, size, 0x820ECF08);
   models::RelocateResource(header_word.value(), data_word.value());
   return 1;
 }
