@@ -2,8 +2,7 @@ name: Build Linux ARM64
 
 on:
   push:
-    # arm: for the first runs before the merge (docs/arm-port.md).
-    branches: [main, arm]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
