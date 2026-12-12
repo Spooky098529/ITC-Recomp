@@ -401,29 +401,41 @@ void debug::MovieBlinkLog_AfterDraw(uint32_t movie) {
                    q2.size(), q1.size(), q0.size());
     }
     m.quad_blinks++;
-    // The quads this update drew fewer of than the last (or more): those
-    // with no equal quad in the other list, by texture, blend mode, first
-    // vertex and color.
-    const auto& more = q0.size() < q1.size() ? q1 : q0;
-    const auto& fewer = q0.size() < q1.size() ? q0 : q1;
-    std::vector<bool> used(fewer.size(), false);
-    for (const auto& quad : more) {
-      bool found = false;
-      for (size_t k = 0; k < fewer.size(); k++) {
-        if (!used[k] && fewer[k] == quad) {
-          used[k] = true;
-          found = true;
-          break;
+    // The quads with no equal quad in the other list, from both lists
+    // (this update's and the last), each with its full state.
+    auto describe = [](const std::vector<uint32_t>& quad) {
+      std::string d = std::format(
+          "textured {} texture {:08X} blend mode {} clipped {} clip {:08X} {:08X} vertices {}",
+          quad[0], quad[1], quad[2], quad[3], quad[4], quad[5], quad[6]);
+      for (size_t v = 0; v * 6 + 7 + 5 < quad.size(); v++) {
+        const uint32_t* w = &quad[7 + 6 * v];
+        d += std::format("; ({:g}, {:g}, {:g}) color {:08X} uv ({:g}, {:g})",
+                         std::bit_cast<float>(w[0]), std::bit_cast<float>(w[1]),
+                         std::bit_cast<float>(w[2]), w[3], std::bit_cast<float>(w[4]),
+                         std::bit_cast<float>(w[5]));
+      }
+      return d;
+    };
+    auto unmatched = [&](const std::vector<std::vector<uint32_t>>& from,
+                         const std::vector<std::vector<uint32_t>>& in, const char* which) {
+      std::vector<bool> used(in.size(), false);
+      for (size_t i = 0; i < from.size(); i++) {
+        bool found = false;
+        for (size_t k = 0; k < in.size(); k++) {
+          if (!used[k] && in[k] == from[i]) {
+            used[k] = true;
+            found = true;
+            break;
+          }
+        }
+        if (!found && from[i].size() >= 7 && TakeLine(m)) {
+          ITC_LOG_INFO("movie blinks: movie {} update {}: only in {} list, quad {} of {}: {}",
+                       m.id, n, which, i, from.size(), describe(from[i]));
         }
       }
-      if (!found && quad.size() >= 11 && TakeLine(m)) {
-        ITC_LOG_INFO(
-            "movie blinks: movie {} update {}: {} quad: texture {:08X}, blend mode {}, "
-            "first vertex ({:g}, {:g}) color {:08X}",
-            m.id, n, q0.size() < q1.size() ? "missing" : "added", quad[1], quad[2],
-            std::bit_cast<float>(quad[7]), std::bit_cast<float>(quad[8]), quad[10]);
-      }
-    }
+    };
+    unmatched(q1, q0, "the last update's");
+    unmatched(q0, q1, "this update's");
     return;
   }
   const bool have_q3 = m.quad_history.size() >= 4 && m.quad_history[3].size() == q0.size();
