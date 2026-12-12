@@ -54,7 +54,6 @@ fields = [
   { name = "ring_start", offset = 844, type = "u32" },
   { name = "iface_ring_count", offset = 808, type = "u32", note = "measure fault: ring_count (+840) through the +32 interface (Interrupt)" },
   { name = "iface_ring_start", offset = 812, type = "u32", note = "measure fault: ring_start (+844) through the +32 interface (Interrupt)" },
-  { name = "iface_block", offset = 816, type = "u32", note = "measure fault: block (+848) through the +32 interface (Interrupt, ForceExit)" },
   { name = "block", offset = 848, type = "ptr", to = "Type2ModeBlock", note = "VirtualAlloc(0, 162688, 0x1000, 4) by Init, freed by ModeType2::Release" },
 ]
 

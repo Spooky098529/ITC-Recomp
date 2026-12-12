@@ -2,6 +2,7 @@
 // sub_8259D7B0's two chunks) as plain C++: see ui_movies.h.
 
 #include "ui_movies/ui_movies.h"
+#include "debug/movie_blink_log.h"
 
 #include "command_list/command_list.h"
 #include "schema/command_list.h"
@@ -170,6 +171,7 @@ std::optional<uint32_t> RecordQuad(uint32_t list, uint32_t quad, bool textured) 
     at.set_v0_color((color.alpha() << 24) | (uint32_t(color.red_low()) << 16) |
                     (uint32_t(color.green_low()) << 8) | color.blue_low());
   }
+  debug::MovieBlinkLog_Quad(quad, v, textured);
   Slot3(slot(), 15, 1, 0);
   slot();  // allocated and left as it was, as the original does
   Slot3(slot(), 36, 0, 0);

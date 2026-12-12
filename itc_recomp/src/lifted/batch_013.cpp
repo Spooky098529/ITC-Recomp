@@ -1863,13 +1863,13 @@ lifted::Result f82235D60(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // lis r11,1
   r11 = uint64_t(int64_t(65536));
   // lwz r8,816(r31)
-  r8 = schema::Type6Mode(uint32_t(r31)).iface_block_bits();
+  r8 = guest::LoadU32(uint32_t(r31) + 816);
   // ori r11,r11,25728
   r11 = r11 | 25728;
   // stwx r9,r8,r10
   guest::StoreU32(uint32_t(r8) + uint32_t(r10), uint32_t(r9));
   // lwz r10,816(r31)
-  r10 = schema::Type6Mode(uint32_t(r31)).iface_block_bits();
+  r10 = guest::LoadU32(uint32_t(r31) + 816);
   // lwzx r10,r10,r11
   r10 = guest::LoadU32(uint32_t(r10) + uint32_t(r11));
   // cmpwi cr6,r10,3
@@ -1879,7 +1879,7 @@ lifted::Result f82235D60(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // lis r10,1
   r10 = uint64_t(int64_t(65536));
   // lwz r11,816(r31)
-  r11 = schema::Type6Mode(uint32_t(r31)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r31) + 816);
   // ori r10,r10,25684
   r10 = r10 | 25684;
   // lwzx r10,r11,r10
@@ -1976,7 +1976,7 @@ loc_82235E38:
   goto loc_82235E74;
 loc_82235E5C:
   // lwz r10,816(r31)
-  r10 = schema::Type6Mode(uint32_t(r31)).iface_block_bits();
+  r10 = guest::LoadU32(uint32_t(r31) + 816);
   // li r3,1
   r3 = uint64_t(int64_t(1));
   // lwzx r11,r10,r11
@@ -2008,7 +2008,7 @@ void f82235F10(uint64_t r3) {
   // lis r10,1
   r10 = uint64_t(int64_t(65536));
   // lwz r11,816(r3)
-  r11 = schema::Type6Mode(uint32_t(r3)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r3) + 816);
   // li r9,0
   r9 = uint64_t(int64_t(0));
   // ori r10,r10,25732
@@ -2028,7 +2028,7 @@ void f82236608(uint64_t r1, uint64_t r3, uint64_t r4) {
   // lis r11,1
   r11 = uint64_t(int64_t(65536));
   // lwz r10,816(r3)
-  r10 = schema::Type6Mode(uint32_t(r3)).iface_block_bits();
+  r10 = guest::LoadU32(uint32_t(r3) + 816);
   // li r9,0
   r9 = uint64_t(int64_t(0));
   // ori r11,r11,25732
@@ -2072,7 +2072,7 @@ loc_82236650:
   // stb r7,-16(r1)
   guest::StoreU8(uint32_t(r1) + -16, uint8_t(r7));
   // lwz r11,816(r3)
-  r11 = schema::Type6Mode(uint32_t(r3)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r3) + 816);
   // ori r10,r10,25720
   r10 = r10 | 25720;
   // ld r8,-16(r1)
@@ -2083,7 +2083,7 @@ loc_8223666C:
   // lis r10,1
   r10 = uint64_t(int64_t(65536));
   // lwz r11,816(r3)
-  r11 = schema::Type6Mode(uint32_t(r3)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r3) + 816);
   // ori r10,r10,25728
   r10 = r10 | 25728;
   // lwzx r11,r11,r10
@@ -2849,13 +2849,13 @@ lifted::Result f82246228(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // lis r11,1
   r11 = uint64_t(int64_t(65536));
   // lwz r8,816(r31)
-  r8 = schema::Type7Mode(uint32_t(r31)).iface_block_bits();
+  r8 = guest::LoadU32(uint32_t(r31) + 816);
   // ori r11,r11,5748
   r11 = r11 | 5748;
   // stwx r9,r8,r10
   guest::StoreU32(uint32_t(r8) + uint32_t(r10), uint32_t(r9));
   // lwz r10,816(r31)
-  r10 = schema::Type7Mode(uint32_t(r31)).iface_block_bits();
+  r10 = guest::LoadU32(uint32_t(r31) + 816);
   // lwzx r10,r10,r11
   r10 = guest::LoadU32(uint32_t(r10) + uint32_t(r11));
   // cmpwi cr6,r10,3
@@ -2873,7 +2873,7 @@ lifted::Result f82246228(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // beq cr6,0x8224629c
   if (cr6.eq) goto loc_8224629C;
   // lwz r11,816(r31)
-  r11 = schema::Type7Mode(uint32_t(r31)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r31) + 816);
   // lwz r10,19424(r11)
   r10 = guest::LoadU32(schema::Type67Dialog(uint32_t(r11)).fault_block_type7_status_address());
   // cmpwi cr6,r10,3
@@ -2952,7 +2952,7 @@ loc_822462EC:
   goto loc_82246328;
 loc_82246310:
   // lwz r10,816(r31)
-  r10 = schema::Type7Mode(uint32_t(r31)).iface_block_bits();
+  r10 = guest::LoadU32(uint32_t(r31) + 816);
   // li r3,1
   r3 = uint64_t(int64_t(1));
   // lwzx r11,r10,r11
@@ -2984,7 +2984,7 @@ void f822463C0(uint64_t r3) {
   // lis r10,1
   r10 = uint64_t(int64_t(65536));
   // lwz r11,816(r3)
-  r11 = schema::Type7Mode(uint32_t(r3)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r3) + 816);
   // li r9,0
   r9 = uint64_t(int64_t(0));
   // ori r10,r10,5752
@@ -3004,7 +3004,7 @@ void f82246A40(uint64_t r1, uint64_t r3, uint64_t r4) {
   // lis r11,1
   r11 = uint64_t(int64_t(65536));
   // lwz r10,816(r3)
-  r10 = schema::Type7Mode(uint32_t(r3)).iface_block_bits();
+  r10 = guest::LoadU32(uint32_t(r3) + 816);
   // li r9,0
   r9 = uint64_t(int64_t(0));
   // ori r11,r11,5752
@@ -3048,7 +3048,7 @@ loc_82246A88:
   // stb r7,-16(r1)
   guest::StoreU8(uint32_t(r1) + -16, uint8_t(r7));
   // lwz r11,816(r3)
-  r11 = schema::Type7Mode(uint32_t(r3)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r3) + 816);
   // ori r10,r10,5740
   r10 = r10 | 5740;
   // ld r8,-16(r1)
@@ -3059,7 +3059,7 @@ loc_82246AA4:
   // lis r10,1
   r10 = uint64_t(int64_t(65536));
   // lwz r11,816(r3)
-  r11 = schema::Type7Mode(uint32_t(r3)).iface_block_bits();
+  r11 = guest::LoadU32(uint32_t(r3) + 816);
   // ori r10,r10,5748
   r10 = r10 | 5748;
   // lwzx r11,r11,r10
