@@ -1,0 +1,140 @@
+name: Build Linux ARM64
+
+on:
+  push:
+    # arm: for the first runs before the merge (docs/arm-port.md).
+    branches: [main, arm]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # The ARM64 build (docs/arm-port.md), natively on GitHub's arm64 runner, in
+    # its own workflow so it runs beside the x86 one. Built inside 22.04 so the
+    # binary needs glibc 2.35 at most, as the x86 zip does.
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # The container starts bare, and checkout needs git before it can clone.
+      - name: Bootstrap container
+        run: |
+          # Retry failed downloads (mirrors sometimes answer 503)
+          echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl wget gnupg git git-lfs zip
+          git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+        with:
+          # Our third-party libraries (the ReXGlue SDK is no longer one).
+          submodules: true
+
+      # Same as the x86 job (build-linux.yml).
+      - name: Install clang 20
+        run: |
+          apt-get install -y --no-install-recommends software-properties-common lsb-release
+          curl -fsSL --retry 5 --retry-all-errors -o llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          ./llvm.sh 20
+          apt-get install -y clang-20 lld-20
+          update-alternatives --install /usr/bin/clang clang /usr/bin/clang-20 200
+          update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-20 200
+          # The release preset links with lld (ThinLTO, ITC_LTO).
+          update-alternatives --install /usr/bin/ld.lld ld.lld /usr/bin/ld.lld-20 200
+
+      - name: Install build dependencies
+        run: |
+          # No vulkan-sdk (LunarG has no arm64 packages; the build needs only
+          # the Vulkan-Headers submodule).
+          # jammy's libstdc++ 11 has no <format>, and its cmake is 3.22 against a 3.25 minimum
+          add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          curl -fsSL --retry 5 --retry-all-errors https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor -o /usr/share/keyrings/kitware.gpg
+          echo "deb [signed-by=/usr/share/keyrings/kitware.gpg] https://apt.kitware.com/ubuntu/ jammy main" > /etc/apt/sources.list.d/kitware.list
+          apt-get update
+          apt-get install -y cmake ninja-build build-essential g++-13 git curl unzip zip autoconf python3-venv \
+            libgtk-3-dev libx11-xcb-dev libxss-dev \
+            libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev libdecor-0-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            qt6-base-dev libgl-dev
+
+      - name: Set up sccache
+        uses: hendrikmuhs/ccache-action@v1.2.22
+        with:
+          variant: sccache
+          key: itc-linux-arm64
+
+      - name: Configure
+        working-directory: itc_recomp
+        # clang-20 by name: since 2026-10-16 the build dependencies pull in
+        # jammy's clang package, whose /usr/bin/clang (14) replaces the
+        # alternative set above. clang-20 finds its own ld.lld.
+        run: >
+          cmake --preset linux-arm64-release
+          -DITC_HARNESSES=OFF
+          -DCMAKE_C_COMPILER=clang-20
+          -DCMAKE_CXX_COMPILER=clang++-20
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+      - name: Build
+        working-directory: itc_recomp
+        run: cmake --build out/build/linux-arm64-release --parallel
+
+      - name: Package
+        id: package
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version="${GITHUB_REF_NAME}"
+          else
+            version="$(git rev-parse --short HEAD)"
+          fi
+          name="itc-${version}-linux-arm64"
+          mkdir -p "dist/${name}"
+          cp itc_recomp/out/build/linux-arm64-release/itc "dist/${name}/"
+          # The settings window (docs/launcher.md; needs the player's Qt 6).
+          cp itc_recomp/out/build/linux-arm64-release/itcconfig "dist/${name}/"
+          # Players' settings, with comments (the scripts stay for testing).
+          cp itc_recomp/itc.toml "dist/${name}/"
+
+          # Release zips (v* tags) without debug info or symbol tables, so a
+          # debugger has nothing to go on (only the dynamic symbols the
+          # library needs to load stay). It doesn't change speed. Other
+          # runs' artifacts and local builds keep both for debugging.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            strip --strip-all "dist/${name}/itc" "dist/${name}/itcconfig"
+          fi
+
+          # Fail if the game needs a library the zip doesn't carry (itcconfig
+          # needs the system's Qt 6, on purpose).
+          missing=$(cd "dist/${name}" && ldd ./itc | grep 'not found' || true)
+          if [[ -n "$missing" ]]; then
+            echo "Missing libraries:"; echo "$missing"; exit 1
+          fi
+
+          (cd "dist/${name}" && zip -9 "../${name}.zip" itc itcconfig itc.toml)
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: sccache stats
+        if: always()
+        run: sccache --show-stats || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: dist/${{ steps.package.outputs.name }}.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ steps.package.outputs.name }}.zip
+          generate_release_notes: true
