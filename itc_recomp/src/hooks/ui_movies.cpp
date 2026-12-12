@@ -16,6 +16,7 @@
 #include "hooks/c_runtime.h"
 #include "hooks/guest_call.h"
 #include "hooks/ui_movies.h"
+#include "debug/movie_blink_log.h"
 #include "ui_movies/game.h"
 #include "ui_movies/ui_movies.h"
 #include "lifted/sdk.h"
@@ -593,6 +594,7 @@ void ui_movies_hooks::Update(lifted::Regs& ctx) {
         apply(ui_movies::SlotOf(looping, ui_movies::LinkAt(looping, i)), 0,
               0x8211D468);
       }
+      debug::MovieBlinkLog_BeforeDraw(movie, true);
       draw(1, {0x8211D498, 0x8211D4A8, 0x8211D4B4, 0x8211D4C0});
       restore_pose(m.live_scene(), m.saved_scene(),
                    0x8211D4D8);
@@ -650,6 +652,7 @@ void ui_movies_hooks::Update(lifted::Regs& ctx) {
         ui_movies::StepLoopingTime(slot);
       }
     }
+    debug::MovieBlinkLog_BeforeDraw(movie, false);
     draw(0, {0x8211D78C, 0x8211D79C, 0x8211D7A8, 0x8211D7B4});
     restore_pose(m.live_scene(), m.saved_scene(),
                  0x8211D7CC);
