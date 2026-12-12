@@ -18,7 +18,7 @@
 // renderer's DrawConstants, draw_constants.h), read from vec4s at its byte
 // offsets: std140 vec4s, unlike a block of named members with these offsets,
 // can be written as HLSL (docs/d3d11-backend.md, step 4).
-layout(set = 1, binding = 0, std140) uniform XeDrawConstants { vec4 xe_draw[12]; };
+layout(set = 1, binding = 0, std140) uniform XeDrawConstants { vec4 xe_draw[11]; };
 // 0: the flags (the bits below).
 uint xe_draw_flags() { return floatBitsToUint(xe_draw[0].x); }
 // 4: the alpha test's reference.
@@ -33,14 +33,11 @@ float xe_draw_color_exp_bias(int target) { return xe_draw[2][target]; }
 // texture: what the resolve's exponent bias and a normalized format did,
 // docs/pc-renderer.md, step 4).
 float xe_draw_texture_scale(uint stage) { return xe_draw[3u + (stage >> 2u)][stage & 3u]; }
-// 176: a bit a texture stage whose texture is 24_8_FLOAT (float24 depth).
-bool xe_draw_float24(uint stage) { return ((floatBitsToUint(xe_draw[11].x) >> stage) & 1u) != 0u; }
 
 // The flags' bits.
 const uint kXeFlagPrimitivePolygonal = 1u << 0;
 const uint kXeFlagPrimitiveLine = 1u << 1;
 const uint kXeFlagAlphaTestShift = 2u;  // 3 bits: the compare function (7 always)
-const uint kXeFlagDebugShadow = 1u << 5u;  // --debug_shadow_view
 
 // The float constant registers the shader reads, from its lowest to its
 // highest (all 256 when it addresses them relative to the loop index): a
@@ -142,23 +139,7 @@ float xe_muls_prev2(float a, float b, float ps) {
 // fetch constant): already in RGBA order and its format's own values (the
 // views' swizzle; docs/pc-renderer.md, step 2). What the draw says of it
 // besides: its reader scale.
-// A depth read back from a 24_8_FLOAT texture as the 360 stores it: float24
-// (20e4: a 4-bit exponent, a 20-bit mantissa), truncated (toward zero) from
-// the host's 32-bit depth; below 2^-14 its denormals, steps of 2^-34. The
-// shaders' shadow tests compare it with a depth they compute at full
-// precision, so a surface against its own stored depth tests as in front.
-float xe_float24(float depth) {
-  depth = clamp(depth, 0.0, uintBitsToFloat(0x3FFFFFF8u));
-  if (depth < 6.103515625e-05) {
-    return floor(depth * 17179869184.0) * (1.0 / 17179869184.0);
-  }
-  return uintBitsToFloat(floatBitsToUint(depth) & 0xFFFFFFF8u);
-}
-
 vec4 xe_texture_result(vec4 texel, uint stage) {
-  if (xe_draw_float24(stage & 31u)) {
-    texel.x = xe_float24(texel.x);
-  }
   float reader_scale = xe_draw_texture_scale(stage & 31u);
   if (reader_scale > 0.0) {
     texel = clamp(texel * reader_scale, 0.0, 1.0);

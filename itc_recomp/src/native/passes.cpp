@@ -1199,7 +1199,6 @@ struct Passes::State {
   // --debug_no_proj_tex: the pixel shaders' bool 0 (UseProjTex) cleared in
   // every draw's bool/loop block (a debugging aid: no shadow test).
   bool no_proj_tex = false;
-  bool debug_shadow_view = false;
   std::vector<std::string> light_depth_states;
   void LogLightDepthState(const std::string& line) {
     if (light_depth_states.size() < 64 &&
@@ -2794,26 +2793,10 @@ void Passes::State::Draw(uint32_t device,
   }
   uint32_t alpha_function = states.alpha_test ? uint32_t(states.alpha_func) : 7;  // 7: always
   flags |= alpha_function << kFlagAlphaTestShift;
-  if (s.debug_shadow_view) [[unlikely]] {
-    flags |= kFlagDebugShadow;
-  }
   system.flags = flags;
   for (uint32_t i = 0; i < 3; i++) {
     system.ndc_scale[i] = viewport_info.ndc_scale[i];
     system.ndc_offset[i] = viewport_info.ndc_offset[i];
-  }
-  // A float24 depth target's constant bias (D3D's DepthBias, in depth units)
-  // added to the depth itself: the host's 32-bit float depth would scale it
-  // by the primitive's exponent (2^(e - 23) a unit), shrinking it at small
-  // depths (the parking area's cars shadowed themselves, their only light
-  // through the shadow test). Through the window's depth range.
-  const bool depth_offset_bias =
-      depth && depth->surface.format != 0 && primitive.polygonal &&
-      states.depth_bias_constant != 0.0f && states.cull != gpu::CullMode::kFrontAndBack &&
-      viewport_info.z_max != viewport_info.z_min;
-  if (depth_offset_bias) {
-    system.ndc_offset[2] +=
-        states.depth_bias_constant / (viewport_info.z_max - viewport_info.z_min);
   }
   system.alpha_test_reference = states.alpha_ref;
   // Each sampled texture's reader scale. The shaders sample a texture's
@@ -2829,9 +2812,6 @@ void Passes::State::Draw(uint32_t device,
     for (const ShaderTexture& texture : shader->textures) {
       uint32_t index = texture.fetch_constant;
       const uint32_t* words = &regs.fetch[6 * index];
-      if ((words[1] & 0x3F) == uint32_t(xenos::TextureFormat::k_24_8_FLOAT)) {
-        system.float24_stages |= 1u << (index & 31);
-      }
       State::ReaderScaleSlot& kept = s.reader_scales[index & 31];
       if (kept.valid && kept.generation == texture_generation &&
           !std::memcmp(kept.words, words, sizeof(kept.words))) {
@@ -3230,12 +3210,8 @@ void Passes::State::Draw(uint32_t device,
       slope = states.depth_bias_slope;
       constant = states.depth_bias_constant;
     }
-    // D3D10's factor for unorm24 (D24S8, format 0): 2^24 - 1; float24's is
-    // in the depth (depth_offset_bias above).
-    constant = depth_offset_bias ? 0.0f
-                                 : constant * (depth->surface.format == 0
-                                                   ? float((1u << 24) - 1)
-                                                   : float(1u << 24));
+    // D3D10's factors: 2^24 - 1 for unorm24 (D24S8, format 0), 2^24 for float24.
+    constant *= depth->surface.format == 0 ? float((1u << 24) - 1) : float(1u << 24);
     // Per pixel: scaled pixels are smaller, so the slope (as the plugin
     // scales it).
     slope *= xenos::kPolygonOffsetScaleSubpixelUnit * std::max(draw_scale, 1.0f);
@@ -3903,10 +3879,6 @@ void Passes::set_log_draw_lights(bool log) {
 
 void Passes::set_no_proj_tex(bool off) {
   state_->no_proj_tex = off;
-}
-
-void Passes::set_debug_shadow_view(bool on) {
-  state_->debug_shadow_view = on;
 }
 
 void Passes::set_reuse_texture_sets(bool reuse) {

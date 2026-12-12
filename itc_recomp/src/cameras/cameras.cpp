@@ -1245,7 +1245,16 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
   // Types 10 to 18 and 20: their render targets, a clear and the constants'
   // chunk. In threes: 10, 13, 16 (no surfaces, flags 48); 11, 14, 17 and 12,
   // 15, 18 (the surface, flags 49).
-  const bool clears = type != 20 || Cam(Pass(10)).enabled() == 0;
+  // The original's type 20 clears only when pass 10 is disabled: on the
+  // 360 its depth surface shares EDRAM with pass 10's, whose resolve
+  // clears it to 0 after (flag 0x200), so type 20 starts from 0 and its
+  // draws (GREATER_EQUAL) write over it. Our targets don't share memory:
+  // without its own clear it kept its first contents (1.0), nothing passed,
+  // and the cars sampling it as their shadow map shadowed themselves
+  // everywhere (the parking area's dark cars, whose one light is shadowed).
+  // So it always clears, as the original does without pass 10: the same
+  // start the 360 gives it.
+  const bool clears = true;
   if (!Room(list, clears ? 32 : 13)) {
     return std::nullopt;
   }
