@@ -4424,6 +4424,11 @@ void Passes::WriteDump(const std::string& directory) {
               t.pixel ? "ps" : "vs", t.texture.fetch_constant,
               f[1] & 0xFFFFF000u, f[1] & 0x3F, (f[2] & 0x1FFF) + 1, ((f[2] >> 13) & 0x1FFF) + 1,
               (f[5] >> 9) & 3, int(t.texture.view_type), f[0], f[1], f[2], f[3], f[4], f[5]);
+          const auto name = [](bool linear) { return linear ? "linear" : "point"; };
+          line += std::format(" sampler mag {} min {} mip {}",
+                              name(t.mag == gpu::Filter::kLinear),
+                              name(t.min == gpu::Filter::kLinear),
+                              name(t.mip == gpu::MipMode::kLinear));
         }
         if (r.has_vertex_constants) {
           line += "; vs c0-c7:";
