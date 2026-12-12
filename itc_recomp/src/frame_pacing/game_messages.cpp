@@ -37,6 +37,7 @@
 #include <bit>
 #include <atomic>
 #include <chrono>
+#include <unordered_map>
 #include <cstring>
 #include <vector>
 #include <string>
@@ -51,6 +52,9 @@ ITC_FLAG_BOOL(native_race_draw_step, true, "ITC",
               "docs/functions/functions.md) natively inside its wrap instead of through the "
               "translated code (its callees through their overrides or the recompiled code; "
               "render-path code, checked by frame dumps)");
+ITC_FLAG_BOOL(log_dispatch_changes, false, "ITC",
+              "Log a message dispatcher's call when the message ids it delivers differ from "
+              "its last call's, with the ring's start and count (a debugging aid)");
 ITC_FLAG_BOOL(log_race_changes, false, "ITC",
               "Log when the game enters and leaves a race (the race's draw step starts or "
               "stops running)");
@@ -470,11 +474,63 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
   }
 }
 
+// --log_dispatch_changes: each dispatcher's last call's message ids.
+struct DispatchCall {
+  uint32_t start = 0, count = 0;
+  std::vector<uint32_t> ids;
+};
+std::unordered_map<uint32_t, DispatchCall> g_dispatch_calls;
+uint64_t g_dispatch_calls_made = 0;
+int g_dispatch_lines = 0;
+std::chrono::steady_clock::time_point g_dispatch_second{};
+
+void LogDispatchChange(uint32_t dispatcher, DispatchCall&& now) {
+  const uint64_t call = ++g_dispatch_calls_made;
+  DispatchCall& last = g_dispatch_calls[dispatcher];
+  const auto time = std::chrono::steady_clock::now();
+  if (time - g_dispatch_second >= std::chrono::seconds(1)) {
+    g_dispatch_second = time;
+    g_dispatch_lines = 0;
+  }
+  if (now.ids != last.ids && g_dispatch_lines < 60) {
+    g_dispatch_lines++;
+    auto list = [](const std::vector<uint32_t>& ids) {
+      std::string s;
+      for (uint32_t id : ids) {
+        s += std::format("{}{}", s.empty() ? "" : " ", id);
+      }
+      return s;
+    };
+    ITC_LOG_INFO(
+        "dispatch changes: call {}: dispatcher {:08X} start {} count {}: messages [{}], "
+        "last call (start {} count {}) [{}]",
+        call, dispatcher, now.start, now.count, list(now.ids),
+        last.start, last.count, list(last.ids));
+  }
+  last = std::move(now);
+}
+
 void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
   guest::StackFrame frame(ctx, 144);
   uint32_t message = frame.Local(80);
   Counts& counts = GetCounts();
   const schema::ModeDispatcher d(dispatcher);
+  const bool log_changes = ITC_FLAG(log_dispatch_changes);
+  DispatchCall this_call;
+  if (log_changes) {
+    this_call.start = d.ring_start();
+    this_call.count = d.ring_count();
+  }
+  struct LogAtEnd {
+    bool on;
+    uint32_t dispatcher;
+    DispatchCall& call;
+    ~LogAtEnd() {
+      if (on) {
+        LogDispatchChange(dispatcher, std::move(call));
+      }
+    }
+  } log_at_end{log_changes, dispatcher, this_call};
   while (d.ring_count() != 0) {
     // Pop the oldest message into a local copy.
     uint32_t count = d.ring_count();
@@ -487,6 +543,9 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
     }
 
     uint32_t id = guest::LoadU32(message);
+    if (log_changes) {
+      this_call.ids.push_back(id);
+    }
     if (id == kUpdate) {
       counts.updates++;
       if (g_render_only_pass) {
