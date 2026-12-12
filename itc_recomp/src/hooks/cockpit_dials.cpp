@@ -71,6 +71,11 @@ ITC_FLAG_BOOL(native_cockpit_dials, true, "ITC",
               "Pose the cockpit dials natively (sub_820E42E8, sub_820E45A8) from the "
               "tick's gauge values and the car's blended world matrix, instead of "
               "through the translated code with the needles' matrices blended");
+ITC_FLAG_BOOL(lift_pod_needles, true, "ITC",
+              "--native_cockpit_dials: draw the gauge pod's three needles (sub_820E45A8's "
+              "slots 4 to 6) 0.3 mm off their dials, along their spin axis: the game's "
+              "needle model grazes the dial at the shaft's root, and they flicker there "
+              "(the 360 too)");
 ITC_FLAG_BOOL(log_cockpit_needles, false, "ITC",
               "--native_cockpit_dials: log every 2 s each dash needle drawn by "
               "sub_820E45A8 (its slot, angle, local matrices A and B, its pose on the dash "
@@ -437,6 +442,32 @@ std::string MatrixText(const Matrix4& m) {
   return text;
 }
 
+// --lift_pod_needles: the gauge pod's needles (slots 4 to 6) and how far
+// they're lifted. Each needle turns about its A's z axis (on dash = A^-1 *
+// RotZ * A: B is A's inverse), which is square to its dial and points at the
+// driver; the needle model's shaft rises from 0 at its root (where it meets
+// the dial, beside the cap) to 0.3 mm at its tip, so the root grazes the dial
+// and flickers as the needle jitters at idle (measured from frame dumps,
+// 2026-12-12; the original game's own model, seen in 360 footage too).
+constexpr size_t kFirstPodNeedle = 4, kLastPodNeedle = 6;
+constexpr float kPodNeedleLift = 0.0003f;  // car space: meters
+
+// `on_dash` moved `distance` along the needle's spin axis (its local
+// matrix A's z row), toward the driver.
+Matrix4 LiftedAlongAxis(const Matrix4& on_dash, uint32_t locals, float distance) {
+  Matrix4 a = LoadMatrix(locals);
+  float x = a[8], y = a[9], z = a[10];
+  float length = std::sqrt(x * x + y * y + z * z);
+  if (!(length > 0.0f)) {
+    return on_dash;
+  }
+  Matrix4 lifted = on_dash;
+  lifted[12] += distance * x / length;
+  lifted[13] += distance * y / length;
+  lifted[14] += distance * z / length;
+  return lifted;
+}
+
 // The dash's needles: r3 = the dash, r4 = the car, r5 = the camera passes.
 // In mode 5 ([dash + 4]) the second needle is the turbo gauge, from car + 704.
 ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
@@ -487,6 +518,12 @@ ITC_NATIVE_ENTRY(820E45A8, ITC_FLAG(native_cockpit_dials)) {
     }
     if (check) {
       g_check.Pose(ctx, frame, dash + needle.locals, angle, inputs.tick, drawn);
+    }
+    if (k >= kFirstPodNeedle && k <= kLastPodNeedle && ITC_FLAG(lift_pod_needles)) {
+      // After the check, which compares the game's own pose.
+      on_dash = LiftedAlongAxis(on_dash, dash + needle.locals, kPodNeedleLift);
+      drawn = Multiply(on_dash, inputs.tick);
+      world = Multiply(on_dash, inputs.world);
     }
     DrawNeedle(ctx, frame, dash + needle.part, camera, drawn, world, needle.lr, on_dash, inputs);
   }
