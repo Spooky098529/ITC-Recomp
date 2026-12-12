@@ -67,6 +67,20 @@ float shadow_taps(texture2DArray view, sampler s, uint fetch_constant, vec4 coor
 }
 #define shadow_test(map, coords, map_size) shadow_taps(map, coords, map_size)
 
+// --debug_shadow_view: the share of taps passing (red), the point's depth
+// (green) and the stored depth at its center (blue); blue 1 and red 0
+// outside the frustum mean nothing (the test gives 1 there).
+vec3 shadow_debug_taps(texture2DArray view, sampler s, uint fetch_constant, vec4 coords,
+                       float map_size) {
+  vec2 uv;
+  float depth;
+  bool inside = in_light_frustum(coords, uv, depth);
+  float stored = xe_tfetch2d(view, s, fetch_constant, uv, vec2(kTexelRounding), 0.0, true).x;
+  return inside ? vec3(shadow_taps(view, s, fetch_constant, coords, map_size), depth, stored)
+                : vec3(1.0, 0.0, 1.0);
+}
+#define shadow_debug(map, coords, map_size) shadow_debug_taps(map, coords, map_size)
+
 // --- lighting --------------------------------------------------------------------
 // The game lights a material with up to 3 directional lights (loop constant
 // 31 holds how many) and up to 8 point lights (loop constant 30), each point

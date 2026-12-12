@@ -99,6 +99,17 @@ ITC_FLAG_BOOL(native_renderer_reuse_constants, true, "ITC",
 ITC_FLAG_BOOL(native_renderer_log_constant_changes, false, "ITC",
               "Log why draws' constants aren't reused: what differs in the fetch block, "
               "and which blocks' offsets differ when the descriptor sets repeat");
+ITC_FLAG_BOOL(debug_shadow_view, false, "ITC",
+              "The lit car materials show their shadow test instead of their color: red "
+              "the share of taps passing, green the point's depth, blue the stored depth "
+              "(a debugging aid)");
+ITC_FLAG_BOOL(debug_no_proj_tex, false, "ITC",
+              "Clear the pixel shaders' bool 0 (UseProjTex) in every draw: no shadow "
+              "test or projected textures (a debugging aid)");
+ITC_FLAG_BOOL(log_draw_lights, false, "ITC",
+              "Log each pixel shader's bools, loop constants and the float registers it "
+              "reads, when a shader's state is new (its first 24): to compare its lights "
+              "between screens (a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_log_texture_bindings, false, "ITC",
               "Log how often draws' texture bindings repeat the last ones (fetch constants, "
               "views, samplers, descriptor sets) and what would empty a cache of them");
@@ -582,6 +593,9 @@ void Renderer::BeginFrame() {
     passes_.set_skip_repeated_state(ITC_FLAG(native_renderer_skip_repeated_state));
     passes_.set_reuse_constants(ITC_FLAG(native_renderer_reuse_constants));
     passes_.set_log_constant_changes(ITC_FLAG(native_renderer_log_constant_changes));
+    passes_.set_log_draw_lights(ITC_FLAG(log_draw_lights));
+    passes_.set_no_proj_tex(ITC_FLAG(debug_no_proj_tex));
+    passes_.set_debug_shadow_view(ITC_FLAG(debug_shadow_view));
     passes_.set_log_texture_bindings(ITC_FLAG(native_renderer_log_texture_bindings));
     passes_.set_cache_shader_lookups(ITC_FLAG(native_renderer_cache_shader_lookups));
     passes_.set_reuse_texture_sets(ITC_FLAG(native_renderer_reuse_texture_sets));

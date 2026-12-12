@@ -1190,6 +1190,29 @@ struct Passes::State {
     write_ring = !(backend && backend->CopiesConstantsAtBind()) || record_draws || watch_draws;
   }
   bool log_constant_changes = false;
+  // --log_draw_lights: each pixel shader's states logged (its loop constants
+  // and the float registers it's given), the first kMaxLightStates distinct
+  // ones a shader.
+  bool log_draw_lights = false;
+  std::unordered_map<uint64_t, std::vector<uint64_t>> light_states;
+  std::vector<uint64_t> light_resolves;
+  // --debug_no_proj_tex: the pixel shaders' bool 0 (UseProjTex) cleared in
+  // every draw's bool/loop block (a debugging aid: no shadow test).
+  bool no_proj_tex = false;
+  bool debug_shadow_view = false;
+  std::vector<std::string> light_depth_states;
+  void LogLightDepthState(const std::string& line) {
+    if (light_depth_states.size() < 64 &&
+        std::find(light_depth_states.begin(), light_depth_states.end(), line) ==
+            light_depth_states.end()) {
+      light_depth_states.push_back(line);
+      ITC_LOG_INFO("draw lights: {}", line);
+    }
+  }
+  // Resolves by destination address since the last summary (once a second).
+  std::vector<std::pair<uint32_t, uint32_t>> light_resolve_counts;
+  std::chrono::steady_clock::time_point light_resolve_second{};
+  void LogDrawLights(const TranslatedShader& vertex, const TranslatedShader& pixel, bool main_view);
   // ReadState's last copy: the render state's fetch generation then, and
   // whether a draw has written regs.fetch since (an inline draw's fetch
   // constants): unchanged and untouched, the copy is skipped (~2,000 draws
@@ -1879,6 +1902,11 @@ void Passes::State::RestoreContents(Target& t) {
 }
 
 void Passes::State::ClearTarget(Target& target, const ClearValue& value, uint32_t aspects) {
+  if (log_draw_lights && target.depth) [[unlikely]] {
+    LogLightDepthState(std::format("depth clear: pitch {} format {} to {:g} (aspects {})",
+                                   target.surface.pitch, target.surface.format, value.depth,
+                                   aspects));
+  }
   EndRendering();
   if (!aspects || aspects == target.aspects()) {
     target.handed_image = nullptr;  // all of it cleared
@@ -1910,6 +1938,36 @@ bool Passes::State::ResolveInto(Target& source,
   TextureCache::ResolveDestination dest;
   if (!textures.GetResolveDestination(fetch, source.scale, dest)) {
     return false;
+  }
+  if (log_draw_lights) [[unlikely]] {
+    const uint32_t address = fetch[1] & 0xFFFFF000u;
+    auto counted = std::find_if(light_resolve_counts.begin(), light_resolve_counts.end(),
+                                [&](const auto& c) { return c.first == address; });
+    if (counted == light_resolve_counts.end()) {
+      light_resolve_counts.push_back({address, 1});
+    } else {
+      counted->second++;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - light_resolve_second >= std::chrono::seconds(1)) {
+      light_resolve_second = now;
+      std::string line;
+      for (const auto& [a, n] : light_resolve_counts) {
+        line += std::format(" {:08X}x{}", a, n);
+      }
+      ITC_LOG_INFO("draw lights: resolves in the last second:{}", line);
+      light_resolve_counts.clear();
+    }
+    const uint64_t key = uint64_t(fetch[1] & 0xFFFFF000u) << 32 ^ uint64_t(fetch[1] & 0x3F) << 26 ^
+                         uint64_t(dest.width) << 13 ^ dest.height ^ uint64_t(source.depth) << 25;
+    if (std::find(light_resolves.begin(), light_resolves.end(), key) == light_resolves.end()) {
+      light_resolves.push_back(key);
+      ITC_LOG_INFO("draw lights: resolve of a {} target (pitch {}, format {}) into {:08X} format "
+                   "{} {}x{}{}",
+                   source.depth ? "depth" : "color", source.surface.pitch, source.surface.format,
+                   fetch[1] & 0xFFFFF000u, fetch[1] & 0x3F, dest.width, dest.height,
+                   hand_over_resolves ? "" : " (hand-over off)");
+    }
   }
   // Source rectangle (left, top, right, bottom) and destination point.
   int32_t left = 0, top = 0, right = int32_t(dest.width), bottom = int32_t(dest.height);
@@ -2303,6 +2361,51 @@ std::string Passes::TakeArenaStats() {
   return state_->arena.TakeStats();
 }
 
+// --log_draw_lights: a draw's pixel shader with its bools, loop constants
+// and the float registers it reads, logged when that shader's state hasn't
+// been seen (the first kMaxLightStates a shader). To compare a shader's
+// lights between screens (the parking area's cars).
+void Passes::State::LogDrawLights(const TranslatedShader& vertex, const TranslatedShader& pixel,
+                                  bool main_view) {
+  State& s = *this;
+  const uint64_t vertex_hash = vertex.hash;
+  constexpr size_t kMaxLightStates = 24;
+  const render::Constants& c = render::ShaderConstants();
+  std::string state = std::format("bools {:08X} {:08X} {:08X} {:08X}; loops",
+                                  c.bool_loop.bools[1][0], c.bool_loop.bools[1][1],
+                                  c.bool_loop.bools[1][2], c.bool_loop.bools[1][3]);
+  for (uint32_t i = 0; i < 16; i++) {
+    const int32_t* l = c.bool_loop.loops[1][i];
+    if (l[0] || l[1] || l[2]) {
+      state += std::format(" {}=({},{},{})", i, l[0], l[1], l[2]);
+    }
+  }
+  for (const ShaderTexture& texture : pixel.textures) {
+    const uint32_t* f = &s.regs.fetch[6 * texture.fetch_constant];
+    state += std::format("; tex {}: {:08X} format {} {}x{}", texture.fetch_constant,
+                         f[1] & 0xFFFFF000u, f[1] & 0x3F, (f[2] & 0x1FFF) + 1,
+                         ((f[2] >> 13) & 0x1FFF) + 1);
+  }
+  state += "; floats";
+  for (uint32_t r = 0; r < 256; r++) {
+    if (pixel.float_constants[r >> 6] >> (r & 63) & 1) {
+      const float* f = c.floats[1][r];
+      state += std::format(" c{}=({:g},{:g},{:g},{:g})", r, f[0], f[1], f[2], f[3]);
+    }
+  }
+  std::vector<uint64_t>& seen = s.light_states[pixel.hash];
+  const uint64_t key = std::hash<std::string>{}(state) ^ vertex_hash * 0x9E3779B97F4A7C15ull ^
+                       uint64_t(main_view);
+  if (seen.size() >= kMaxLightStates ||
+      std::find(seen.begin(), seen.end(), key) != seen.end()) {
+    return;
+  }
+  seen.push_back(key);
+  ITC_LOG_INFO("draw lights: ps {:016X} (port {:016X}) vs {:016X} (port {:016X}){} state {}: {}",
+               pixel.hash, pixel.port_hash, vertex_hash, vertex.port_hash,
+               main_view ? " main view" : "", seen.size(), state);
+}
+
 void Passes::State::Draw(uint32_t device,
                          const DrawCall& call) {
   State& s = *this;
@@ -2533,6 +2636,9 @@ void Passes::State::Draw(uint32_t device,
   } else if (skip_pixel_shader == kSkipNoPixelShader) {
     return;
   }
+  if (s.log_draw_lights && pixel) [[unlikely]] {
+    s.LogDrawLights(*vertex, *pixel, main_view_draw);
+  }
   if (record_draws || log_draw_changes) {
     // Raw, to keep recording at its usual speed (the effect being looked for
     // depends on timing); formatted with the dump.
@@ -2688,10 +2794,26 @@ void Passes::State::Draw(uint32_t device,
   }
   uint32_t alpha_function = states.alpha_test ? uint32_t(states.alpha_func) : 7;  // 7: always
   flags |= alpha_function << kFlagAlphaTestShift;
+  if (s.debug_shadow_view) [[unlikely]] {
+    flags |= kFlagDebugShadow;
+  }
   system.flags = flags;
   for (uint32_t i = 0; i < 3; i++) {
     system.ndc_scale[i] = viewport_info.ndc_scale[i];
     system.ndc_offset[i] = viewport_info.ndc_offset[i];
+  }
+  // A float24 depth target's constant bias (D3D's DepthBias, in depth units)
+  // added to the depth itself: the host's 32-bit float depth would scale it
+  // by the primitive's exponent (2^(e - 23) a unit), shrinking it at small
+  // depths (the parking area's cars shadowed themselves, their only light
+  // through the shadow test). Through the window's depth range.
+  const bool depth_offset_bias =
+      depth && depth->surface.format != 0 && primitive.polygonal &&
+      states.depth_bias_constant != 0.0f && states.cull != gpu::CullMode::kFrontAndBack &&
+      viewport_info.z_max != viewport_info.z_min;
+  if (depth_offset_bias) {
+    system.ndc_offset[2] +=
+        states.depth_bias_constant / (viewport_info.z_max - viewport_info.z_min);
   }
   system.alpha_test_reference = states.alpha_ref;
   // Each sampled texture's reader scale. The shaders sample a texture's
@@ -2707,6 +2829,9 @@ void Passes::State::Draw(uint32_t device,
     for (const ShaderTexture& texture : shader->textures) {
       uint32_t index = texture.fetch_constant;
       const uint32_t* words = &regs.fetch[6 * index];
+      if ((words[1] & 0x3F) == uint32_t(xenos::TextureFormat::k_24_8_FLOAT)) {
+        system.float24_stages |= 1u << (index & 31);
+      }
       State::ReaderScaleSlot& kept = s.reader_scales[index & 31];
       if (kept.valid && kept.generation == texture_generation &&
           !std::memcmp(kept.words, words, sizeof(kept.words))) {
@@ -2898,7 +3023,14 @@ void Passes::State::Draw(uint32_t device,
   }
   const uint64_t bool_loop_generation = render::BoolLoopGeneration();
   const bool bool_loop_same = s.bool_loop_placed_generation == bool_loop_generation;
-  if (!s.PlaceConstants(3, &render::ShaderConstants().bool_loop,
+  render::BoolLoopConstants bool_loop_debug;
+  const render::BoolLoopConstants* bool_loop = &render::ShaderConstants().bool_loop;
+  if (s.no_proj_tex) [[unlikely]] {
+    bool_loop_debug = *bool_loop;
+    bool_loop_debug.bools[1][0] &= ~1u;
+    bool_loop = &bool_loop_debug;
+  }
+  if (!s.PlaceConstants(3, bool_loop,
                         kBoolLoopConstantsRange, kBoolLoopConstantsRange, offsets[3],
                         bool_loop_same, bool_loop_same)) {
     s.bool_loop_placed_generation = UINT64_MAX;
@@ -3098,13 +3230,29 @@ void Passes::State::Draw(uint32_t device,
       slope = states.depth_bias_slope;
       constant = states.depth_bias_constant;
     }
-    // D3D10's factors: 2^24 - 1 for unorm24 (D24S8, format 0), 2^24 for float24.
-    constant *= depth->surface.format == 0 ? float((1u << 24) - 1) : float(1u << 24);
+    // D3D10's factor for unorm24 (D24S8, format 0): 2^24 - 1; float24's is
+    // in the depth (depth_offset_bias above).
+    constant = depth_offset_bias ? 0.0f
+                                 : constant * (depth->surface.format == 0
+                                                   ? float((1u << 24) - 1)
+                                                   : float(1u << 24));
     // Per pixel: scaled pixels are smaller, so the slope (as the plugin
     // scales it).
     slope *= xenos::kPolygonOffsetScaleSubpixelUnit * std::max(draw_scale, 1.0f);
     if (constant != 0.0f || slope != 0.0f) {
       s.stats.depth_biased++;
+    }
+    if (s.log_draw_lights && (constant != 0.0f || slope != 0.0f)) [[unlikely]] {
+      s.LogLightDepthState(std::format(
+          "biased draw: depth target pitch {} format {}; guest bias constant {:g} slope {:g} "
+          "(host {:g}, {:g}); z test {} write {} func {}; cull {}; ps {:016X}; viewport "
+          "{} z {:g} to {:g} (host {:g} to {:g}, ndc z scale {:g} offset {:g}), {}x{}",
+          depth->surface.pitch, depth->surface.format, states.depth_bias_constant,
+          states.depth_bias_slope, constant, slope, int(key.z_enable), int(states.z_write),
+          int(key.z_func), int(states.cull), pixel ? pixel->hash : 0,
+          states.viewport_enable ? "on" : "off", set_viewport.min_z, set_viewport.max_z,
+          viewport_info.z_min, viewport_info.z_max, viewport_info.ndc_scale[2],
+          viewport_info.ndc_offset[2], set_viewport.width, set_viewport.height));
     }
     if (key.z_enable && gpu::CompareOp(key.z_func) == gpu::CompareOp::kEqual) {
       s.stats.depth_equal++;
@@ -3747,6 +3895,18 @@ void Passes::set_reuse_constants(bool reuse) {
 
 void Passes::set_log_constant_changes(bool log) {
   state_->log_constant_changes = log;
+}
+
+void Passes::set_log_draw_lights(bool log) {
+  state_->log_draw_lights = log;
+}
+
+void Passes::set_no_proj_tex(bool off) {
+  state_->no_proj_tex = off;
+}
+
+void Passes::set_debug_shadow_view(bool on) {
+  state_->debug_shadow_view = on;
 }
 
 void Passes::set_reuse_texture_sets(bool reuse) {

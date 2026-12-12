@@ -127,6 +127,9 @@ class Passes {
   // Counts why constants aren't reused (Stats::offset_differs; a
   // diagnostic, off by default).
   void set_log_constant_changes(bool log);
+  void set_log_draw_lights(bool log);
+  void set_no_proj_tex(bool off);
+  void set_debug_shadow_view(bool on);
   // A diagnostic: how much of texture binding repeats from draw to draw
   // (to judge caching it); TakeTextureBindings describes it since it was
   // last called.

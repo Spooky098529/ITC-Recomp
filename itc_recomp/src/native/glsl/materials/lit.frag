@@ -305,6 +305,11 @@ void main() {
   float shadow = 1.0;
 #ifdef SHADOW_REG
   if (UseProjTex) shadow = shadow_test(dlshd00, v_shadow, shadowMapSize.x);
+  if ((xe_draw_flags() & kXeFlagDebugShadow) != 0u) {
+    out_color = vec4(UseProjTex ? shadow_debug(dlshd00, v_shadow, shadowMapSize.x)
+                                : vec3(0.0, 0.0, 0.0), 1.0);
+    return;
+  }
 #endif
   Light light = gather_light(position, normal, reflection, shadow, view_factor);
 
