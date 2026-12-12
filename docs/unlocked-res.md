@@ -26,6 +26,10 @@ end of `native-renderer.md`; this file is the summary and what's next.
   D3D11 (the swapchain is made again as for any resize; D3D11 stays a flip
   swapchain, not DXGI's own exclusive state). On Wayland the compositor
   scales instead of changing the mode.
+- `--capture_mouse` (on `exclusive-fullscreen`, 2026-12-12; off by
+  default, in `itc.toml` and both launchers): SDL's relative mouse mode on
+  the window, so the cursor is hidden and kept inside it while it has
+  focus. The game doesn't use the mouse.
 - Screens and windows that aren't 16:9 get black bars (`FitOffsets` in
   `renderer.cpp`). The swapchain is made again when the window's size
   changes.

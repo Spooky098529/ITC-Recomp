@@ -515,7 +515,7 @@ class Window {
     int y = kMargin;
 
     // Display.
-    Group(page, L"Display", x, y, width, 5 * kRow + 28);
+    Group(page, L"Display", x, y, width, 6 * kRow + 28);
     y += 22;
     Label(page, "Resolution", x + 12, y);
     HWND resolution = Combo(page, field, y, 200);
@@ -574,6 +574,8 @@ class Window {
     y += kRow;
     Check(page, "exclusive_fullscreen", "Exclusive fullscreen (changes the display mode)", false,
           field, y);
+    y += kRow;
+    Check(page, "capture_mouse", "Capture the mouse (hide the cursor)", false, field, y);
     y += kRow;
     Check(page, "vsync", "Vsync", false, field, y);
     y += kRow + 20;

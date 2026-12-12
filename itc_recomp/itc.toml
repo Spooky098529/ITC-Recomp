@@ -51,6 +51,9 @@ width = 0
 height = 0
 fullscreen = false
 exclusive_fullscreen = false
+# Hide the mouse cursor and keep it inside the window while it has focus
+# (the game doesn't use the mouse).
+capture_mouse = false
 
 # Graphics API: "vulkan", or "d3d11" (Windows only; for drivers where
 # Vulkan doesn't work well). Linux always uses Vulkan.

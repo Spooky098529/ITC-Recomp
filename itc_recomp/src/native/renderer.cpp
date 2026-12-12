@@ -176,6 +176,9 @@ ITC_FLAG_BOOL(exclusive_fullscreen, false, "UI/Window",
               "Fullscreen (at start and from the toggle_fullscreen hotkey) switches the "
               "display mode: --width/--height's resolution, or the screen's own, at its "
               "highest refresh rate; otherwise borderless at the desktop's mode");
+ITC_FLAG_BOOL(capture_mouse, false, "UI/Window",
+              "Hide the mouse cursor and keep it inside the window while it has focus (the "
+              "game doesn't use the mouse)");
 
 namespace native {
 namespace {
@@ -321,6 +324,10 @@ void SDLCALL CreateWindowOnMainThread(void* data) {
       SDL_SetWindowFullscreen(setup->window, true);
       SDL_SyncWindow(setup->window);
     }
+  }
+  // SDL's relative mode: no cursor, kept in the window, let go on focus loss.
+  if (ITC_FLAG(capture_mouse) && !SDL_SetWindowRelativeMouseMode(setup->window, true)) {
+    ITC_LOG_WARN("native renderer: capture_mouse: {}", SDL_GetError());
   }
   setup->density = SDL_GetWindowPixelDensity(setup->window);
   g_window_id = SDL_GetWindowID(setup->window);

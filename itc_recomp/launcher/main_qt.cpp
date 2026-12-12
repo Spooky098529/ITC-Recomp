@@ -278,6 +278,7 @@ class Window : public QWidget {
     form->addRow("", Check("fullscreen", "Fullscreen", false));
     form->addRow("", Check("exclusive_fullscreen",
                            "Exclusive fullscreen (changes the display mode)", false));
+    form->addRow("", Check("capture_mouse", "Capture the mouse (hide the cursor)", false));
     form->addRow("", Check("vsync", "Vsync", false));
     layout->addWidget(display);
 
