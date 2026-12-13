@@ -1071,6 +1071,9 @@ player's car), so these come from races the user drove under perf
 and `--log_render_phases=true`; `perf report --comms "the main thread"
 --percentage relative --time <race start>%-99%`, the race starting where
 the log's fps jumps to ~150). Shares are of the main thread.
+The profiles and logs are kept locally in
+`itc_recomp/out/profiles/2026-12-13-driven-races/` (its README says which
+is which; not in git).
 
 - **track_route** (done 2026-12-13): 5.5% in the first drive, mostly the
   traffic manager (`race_world.cpp`, `Distance` per entry) converting 360
