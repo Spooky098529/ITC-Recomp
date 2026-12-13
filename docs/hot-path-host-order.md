@@ -180,7 +180,7 @@ Gains are % of the main thread (M) unless marked R (render thread). "Lifted" cou
 | XAudio objects | guest (bump allocator) | M + audio thread | 0.25 | 16 (0 seen) | audio thread shares them; guest frames and calls | blocked-other | 3,000 |
 | Shader objects | guest | R, ApplyLiterals, Draw | 0.05 R | 0 | microcode stays; caching literals per object is cheaper | movable | 300 |
 
-**Not proposed: interpolation reads these by address.** matrix_math's noted operands (~1.1), CameraPass (0.25), the car draw's matrix blocks (0.15), CarDrawBlock (0.1), AppCamera (0.08).
+**Wave D, not A to C: interpolation reads these by address** (section 3). matrix_math's noted operands (~1.1), CameraPass (0.25), the car draw's matrix blocks (0.15), CarDrawBlock (0.1), AppCamera (0.08).
 
 **Not worth it.** The scenery lump (0.15), Collision* small types (0.25 together), RaceManager/RaceData (0.05), the audio lump (0.15), device resources (0.06 R), image tables (0.02 R), sprite lists (0.08: ResetSprites is store bandwidth), other blobs (0.05).
 
@@ -212,7 +212,14 @@ Gains are % of the main thread (M) unless marked R (render thread). "Lifted" cou
 - **Vehicle:** 1.3%, about 4,000 lines.
 - **Model header blocks and the scenery and light files in ObjectPoolsBlock:** they share a blob with objects. Net about zero before step 5.
 - **The rest:** the RaceMode camera block (5 seen lifted users), overlay effects with lifted readers, and XAudio.
-- **Excluded:** interpolation's readers (about 1.6%).
+- **Excluded:** interpolation's readers (about 1.6%), left for wave D.
+
+**Wave D: interpolation's types, last** (added 2026-12-13, the user's call). About **1.6% of the main thread.** Not sized in lines yet.
+- **Why last:** interpolation is native C++, but it identifies what it blends by 360 address. The multiply hook (`sub_8209BD50`) notes each product keyed by its operands' addresses and reads the matrices through them with `guest::` loads. A type it notes can't become a host struct with host pointers unless interpolation changes in the same step. Done after A to C, the types around these are already host-shaped, and the most delicate code in the port changes once.
+- **Types:** matrix_math's noted operands (~1.1), CameraPass (0.25), the car draw's matrix blocks (0.15), CarDrawBlock (0.1), AppCamera (0.08).
+- **What changes in interpolation:** the notes and their pairing keys no longer depend on 360 addresses, and the matrices are read host-order. The tick replay's patches (`BlendState_EvaluateKeptSources`) are built from the same notes, so they move with them.
+- **What stays:** the constant replay's reads and writes of command 7's payload, since the command list stays big-endian (section 4).
+- **Checks:** besides each wave's checks, `--tick_replay_dump_frames` (the kept frame at several amounts against the tick frame) and the cameras' cuts and the cars' parts paired by position seen in a drive.
 
 ### 4. The command list (step 5): not worth it
 
@@ -233,7 +240,7 @@ Two small wins need no storage change:
 1. **Scope:** A1 only (about 1.8%), A1 plus A2 (about 3.1%), or through wave B (about 6.4%, plus 58 lifted rewrites)?
 2. **Lifted originals the hand ports fall back to** (25 for models and providers, 4 for Vehicle, WallHits and others): delete them, rewrite them as typed C++, or show by logging that they never run, and then let the layout change?
 3. **Vehicle and the tick-replay digest:** keep the digest's input the same (swap the 68 bytes back when hashing), or accept a new baseline?
-4. **Interpolation-blocked types** (about 1.6% of the main thread: the noted matrices, CameraPass, CarDrawBlock): confirm they stay as they are.
+4. **Interpolation-blocked types** (about 1.6% of the main thread: the noted matrices, CameraPass, CarDrawBlock): answered 2026-12-13, they move last, with interpolation, in wave D.
 5. **XAudio** (a rewrite of about 3,000 lines for 0.25%, shared with the audio thread): leave it?
 6. **Athlon:** measure wave A1 on the Athlon (or under Wine with `--log_render_phases`) before committing to A2 and B? All of these figures are from this PC, where the latency-bound lookups weigh less.
 
