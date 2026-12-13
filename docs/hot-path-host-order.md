@@ -466,6 +466,527 @@ tick, render thread 3.7 (as after wave C). Not yet checked: a drive by the
 user (the cameras' cuts, the cars' parts paired by position), as the plan's
 wave D asks.
 
+## The last pass (2026-12-13, done)
+
+One workflow (`itc_recomp/tools/workflows/hot-path-last-pass.js`): nine
+agents, one per area, worked through all 136 entries of the Leftovers list
+below. Commits a84a09bf (the edits) and a00ead87 (4 lifted functions and 24
+originals retired: the app states' layer slots and counts, the render
+queue's warning path and guest-list constructors, and fallbacks taken only
+with a flag off or a native-heap allocation failing). Outcomes: 32 cleared,
+17 found already cleared by a later wave, 17 kept because lifted code reads
+or calls by address (step 10), 63 kept for another reason, 7 not done (all
+set-up code, none per tick).
+
+Checked: the build; attract races' digests equal the baseline's on every
+tick (before and after the retirement); no error lines; each run's kept
+frame at the tick's amount equals its tick frame as closely as the
+baseline's (0.000065); frames against the baseline differ by the dump's
+amount (the timed dump landed at 0.019 and 0.025 where the baseline's landed
+at 0.020), and the frames look right. Phases: main thread 7.4 and 7.5
+Mcycles of work a tick, render thread 3.7.
+
+### What is left after the plan
+
+The entries above stay in the list as they were written; what keeps each is:
+
+**Kept by lifted code (step 10 clears them):**
+
+- The StateMachine table: Small item cleared: StateMachineHandle
+  (game_modes) takes an optional `part_bytes` out-parameter and hands back
+  the found part's 20 bytes inside the machine's host table (only when
+  MachineWords::RawTable() covers them, the case where ObjectWords read them
+  as plain guest-order words anyway). Deliver
+  (frame_pacing/game_messages.cpp) builds its words from them with a new
+  memory::ObjectWords::FromPlain, so the second handle lookup per handler is
+  gone.
+- OverlayView's per-call lookups: Vehicle is host now, so the accessors
+  already read host structs (schema::Vehicle(...) direct(), TryInVehicle).
+  The one view lookup a call that is left is the boundary: SpeedKmh,
+  RacerFlags, RacerId, VehicleWord340 and the others are entries that take
+  the view's 360 address from lifted-shaped callers (updates.cpp's register-
+  form bodies through direct::, and lifted code).
+- Viewport and entry fields: Viewport is still origin = "file" on guest
+  pages (camera-modes.toml). Lifted StageLoadTick (82166B40) and
+  CourseView::Draw (822282E8), both still in lifted batches 008 and 012,
+  read it raw.
+- The ground callback's result on the address path for lifted callers:
+  Unflip's part is cleared. VehicleUnflip now takes the ground result as a
+  host HostGroundResult (CollisionWorldCallbackHost) and builds its matrix,
+  rows, quaternion and lowered position as host locals through the existing
+  host overloads (SetIdentity, Vec4Copy, Vec3Cross, Vec3NormalizeSelf,
+  QuaternionFromMatrix).
+- BoxShape stays dual (every word now has a name and is in host order):
+  Lifted f820BF690 (batch_004, about 720 lines, never ran) still copies a
+  BoxShape onto its guest stack at r1+256 and calls the box's functions on
+  it, so BoxShape has to stay dual. CollisionShape::Place's 608-byte stack
+  copy could move to host, but that alone wouldn't let BoxShape stop being
+  dual.
+- The route file's blob is kept in 360 order beside the host copy (memory
+  doubled for the route file): Lifted readers of the route blob are still
+  there: f820FA8F8, f820F9DD0 (batch_005), f820F8FA0 (batch_029) and
+  82166658 (batch_008). So are the fallback originals c820AB498, c820C3608,
+  c820F2D28, c820F5740, c820F9768, c820F9B48, c820FE598, c820FEFB0,
+  c82145B08, c82155288 and c82162330.
+- X3DAudio's 360-shaped stack frames: the prologue saves, back chains and
+  vector temporaries (frame+80 and others) stored and read by address:
+  X3DAudio's frames (Pan's prologue saves and back chain, Curves' default
+  curve at frame+80/+96, Matrix's and Cone's temporaries) are still written
+  and read by address. The Vec helpers take addresses, and
+  X3DAudioCalculate's direct entry is shared with the lifted sound-cues
+  caller sub_8259D160, which hands in its own frame and structures.
+- The run loop's requests (12-byte elements in the block RequestVector
+  allocates through PtrList::AllocateNodes) are still guest heap memory in
+  360 order, read per request by ForEachRequest and CopyRequest through the
+  Request view: Partly cleared: the RequestVector::PushBack fallback
+  original c8209A930 is gone from all four sites (the 8209A930 entry and
+  AddRequest in hooks/framework.cpp, AddRequestStep in hooks/app_states.cpp,
+  FrameDriverAddListener in hooks/frame_driver.cpp). RequestsPushBack hands
+  back only on an allocation refusal, the size limit or a broken vector
+  (first past last), so those now stop through a new
+  framework::RequestsPushBackRefused (logs, then abort).
+- The layers' walks still build guest stack frames (AppCalls::in_frame) and
+  pack iterators and functors on them as the original does: The functors and
+  slots the layers' walks call are still lifted: 820ACD40, 820ACE80,
+  820ACEC8 (lifted/batch_004.cpp) and the modes' state vtables. They take an
+  r1 frame and write their parameter save areas, so the walks must keep
+  building the original's frames.
+- Viewport and entry fields (cameras' ViewportUpdateEntries, SetZoom,
+  SetRoll, Set, LookAt, FromViewport) still read guest-order heap pages:
+  Viewport stays on guest pages because lifted 82166B40 (view_mode) and
+  822282E8 (entries+72) read it raw; both are still lifted. Typed accessors
+  and host storage need those two ported first.
+- The CameraDirector block (RaceMode +10512, 77,392 bytes: director,
+  TvCamera, chase, view and intro cameras, cutscene) is still guest-order
+  bytes in the host RaceMode: Lifted RaceMode::Init (82151D20, batch_007)
+  and the destructor (82107518, batch_005) still hand the CameraDirector
+  block's address (RaceMode +10512) to the member constructors and
+  destructors. Every camera_modes port reads the block in guest order
+  through it.
+- Lifted code and other areas' hand ports that read Vehicle by raw guest
+  loads now take the handle raw-access path (correct, logged once per type
+  and offset): Lifted 82160880, 821653E8, 82166658 and 82216850, and the
+  originals kept as fallbacks, still read Vehicle with raw loads through the
+  handle's raw-access path (correct, logged once). Only step 10 or the
+  lead's re-emit changes that.
+- RaceStates::LinkTick (82166658) is still lifted and reads Vehicle
+  car_flags, body and status+8 by raw loads, every tick in free run (kind
+  2): RaceStates::LinkTick (82166658) is still lifted and is tail-called
+  from lifted FreeRunTick. Free run can't be checked with the attract race
+  or the tick replay.
+- 821653E8 (RaceTick's 0x8 check) and 82216850 (PreRaceUpdate's kind 4) are
+  lifted readers of Vehicle that are never seen in play: 821653E8 and
+  82216850 are lifted readers reached only through lifted originals and
+  never seen in play. Step 10.
+- The r3 convention: Lifted callers read r3 after the entry adapters
+  (kR3Vehicle/VehicleR3). It clears only when they are typed.
+- The per-object recorder's world (r5) is read by address in
+  BeforeRecordObject, and written back by address under
+  --blend_while_drawing (off by default): The recorder (825953D0) is still
+  entered from lifted code, for example batch_004.cpp's two
+  Recorder::RecordObject calls, which pass the world in r5 as an address.
+  LoadMatrix already reads both 360-order ranges and host lone-f32 fields,
+  so nothing is needed until a caller has a matrix with no handle.
+- camera_modes' noted matrices on the CameraDirector block and frames:
+  chase.cpp's four MatrixMultiplyTranslation(address) calls (out f+160,
+  f+208, f+112; translation written at f-80) and its RotateY(f+144, f+144,
+  c.look_angle_address(), f-80); views.cpp TargetTrack's Copy(last_turn,
+  turn): chase.cpp's MatrixMultiplyTranslation calls and its RotateY on the
+  look angle take their inputs from the CameraDirector block (turn, point,
+  look_angle) and store results into Viewport. Both stay guest-order because
+  of lifted code: RaceMode::Init and the destructor (entry 77), and 82166B40
+  and 822282E8 (entry 76).
+
+**Kept for another reason:**
+
+- The box in `ExtendHost`: Wave D already took most of this: BoxFromPoints
+  loads the box once and stores it once per walk, so its words are no longer
+  swapped per point. What's left is that the box sits in
+  TextureProjection::Fit's 360 stack frame.
+- `Fit`'s frame and the Vector16 header: Fit's frame is still guest-stack
+  locals, and every native Vector16 function and BoxFromPoints takes its
+  addresses. Wave D's noted multiplies already hand interpolation their
+  data; the frame addresses are only identities now.
+- Vector16::PushBack and InsertN's element copies: Same as 127. Each element
+  copy is one inline granule-table lookup (ops::TryLoad4/TryStore4), about 8
+  pushes per Fit and a few Fits a frame.
+- The camera path evaluation frames: The stated reason is gone:
+  HermiteBasis, Curve::Evaluate, Key::Vec3, CameraPath::Evaluate and
+  RoutePoint (82293A48, 820AC060, 820AC1D0, 820AC248, 820ABDA8) have no
+  lifted callers left, only their ITC_DIRECT_ENTRYs. What keeps the frames
+  now is a stale stack read: CurveEvaluateIn's kind >= 3 path returns the
+  stack word at f+80 as the stack holds it (whatever an earlier HermiteBasis
+  left there).
+- The scenery list items' key: Same as 99. Two things keep it.
+- WallQuery's schema type and the fallbacks' copy in and out: Same blocker
+  as 42. The six originals (820FF1B0, 820FDF38, 820FDC18, 820FC3C8,
+  820FC900, 820FC188) are still the non-box fallbacks (the 820FF1B0 entry
+  falls back to c820FF1B0), so LoadWallQuery and StoreWallQuery and the
+  WallQuery schema type stay.
+- ModelDraw's part model header word and PointsTail: The ModelDraw header
+  word and PointsTail read the part model, which belongs to another owner
+  (Model/PartModel bytes are still in guest order inside host owners).
+  Clears together with 91.
+- RigidBody's address fallbacks: Still needed, and not because of the render
+  queue. CarData::Derive (car_data.cpp, f + 352) builds a temporary
+  RigidBody on its stack frame.
+- `kZeroVector` and the other `.data` floats: Kept: the writers of these
+  .data words aren't proven, and most of their reads are in other areas'
+  files (vehicle_update.cpp, impacts.cpp, car_data.cpp, vehicle_state.cpp,
+  collision_world.cpp). What I found by scanning generated/ for the lis+addi
+  pairs and direct stores that form each address: (1) kZeroVector 0x82953790
+  is formed at 14 sites.
+- Respond's summary hit record: Partly cleared earlier: Collide passes the
+  flag by value (frame+80 isn't written), and the Respond fallback 820B81C8
+  is retired. The summary record at Respond's f+128 is still written by
+  CollisionRecordsMerge through its address parameter and read by address in
+  Respond (f+144, f+160, f+176, f+184).
+- VehicleUnflip's frame: I moved Unflip's +2528 axis read to the host
+  struct. Its frame stays for its callees, which take frame addresses:
+  CollisionWorldCallback writes the ground result to frame+288 and passes
+  the frame as r1 to TrackCollision::GroundCallback (track_collision's
+  address interface), and RigidBodySetCenterOfMassPosition and
+  SetOrientation take a point, a quaternion and a frame by address.
+- UploadDirectional's light entries: Outside this area. RaceLightEntry's
+  vectors are bytes fields in race-update.toml, embedded in RaceScene (race-
+  scene's layout), and the destinations are the image's 360-order shader-
+  constant arrays read by address.
+- Init-only constants: Partly cleared. Done: rigid_body.cpp's set-up paths
+  (RigidBodyReset's caps FLT_MAX, gravity -9.8 and inertia 0.4 as bits,
+  RigidBodyConstruct's 0.0, and every kOne/kZero read in the file, per tick
+  or not, as kOneBits/kZeroBits/kOneValue/kZeroValue, with CopyWord becoming
+  StoreBits; FrictionImpulse's minimum read through the existing
+  kFrictionMinimum). matrix_math's ZeroMatrix and IdentityMatrix static set-
+  ups take the bits. cameras.cpp: Construct (-10, -30, near 0.1, far 3000,
+  640, 480, the aspect, pi/4), MakeRenderTarget (the existing kCubeMapSize
+  instead of loading 0x82001EF0), InitPass (the 16 offsets as a switch of
+  bits, with an image load left for any unlisted offset) and ViewportInit
+  (10000 at entry 17, 10, 8000, 4.096).
+- The mesh file's host copy kept beside the 360-order blob (double the
+  file's memory while a course is loaded): The non-box fallbacks c820FC188
+  and c820FDC18 (and c820FEBD0, GroundHits' fallback for non-box shapes)
+  still read the 360-order mesh blob with guest loads, so the host copy
+  can't replace it in place. This clears with 42.
+- TrackPosition::Update's frame +80 (the previous route position) passed by
+  address to track_route::Follow: track_route::Follow (route area) is frame-
+  shaped all the way through: copy, best, distance and branch at
+  frame+80..+95, and NoteShoulder's and FullSearch's frames below.
+  TrackPositionUpdate must hand it the previous route position at frame+80
+  until a host overload of Follow exists in track_route.
+- Points, colors and normals of track positions, and the boxes' corners,
+  read through VecRef's guest path (one translation, with swaps): Vehicle is
+  host since wave C, but the track positions embedded at +5232 and +5328 are
+  still the guest type TrackPosition (entry 103), and box corners go through
+  BoxShape's dual storage (44). So VecRef's guest path stays for those
+  fields.
+- The wall query falls back to its originals for shapes that aren't boxes.
+  The guest-query overloads and LoadWallQuery/StoreWallQuery copy in and
+  out, and the WallQuery schema type stays: The wall query's native paths
+  cover boxes only (Boxes()); a template or copy that isn't a box runs the
+  originals. Clearing it means generalizing CornersThroughWall,
+  EdgesAcrossWall, TestCell and GatherCells (about 1,000 lines) to go
+  through shape slot calls in the original call order, or proving that every
+  collision shape is a box.
+- ContactImpulseWith's fixed-body term reads leftover words from the guest
+  stack (frame +80 and +96): This is the original's behavior. The fixed-body
+  term reads leftover stack words.
+- Native readers in other areas still read the blob with byte swaps: This
+  area's part is done. TrackPositionInit in track_cell.cpp now reads the
+  route file's section table, section word and slice mesh_cell through
+  track_route::FileU32: the same values in the same order. track_world.cpp
+  reads only the TrackRoute object's state, not the file.
+- The AI driver table (AiDriver[7] at [0x826C6074], 43,120 bytes, with its
+  embedded AiPath/AiPathEntry/AiCorner/AiOther/AiSkill) is still on the
+  guest heap, in 360 byte order. Every per-tick access is guest-address
+  translation plus a swap: Its first half is done: wave C dropped the ten
+  fallback originals (AllSettled, Create, Destroy, UpdateAll, DriveCar,
+  UpdateIdle and the others are ITC_NATIVE_ENTRY_ALWAYS ports now). Its
+  second half is the same as entry 72: the 43,120-byte AiDriver[7] table is
+  still on the guest heap in 360 order.
+- PhysicalPad's XInput capabilities at +192 (and anything else in it with no
+  field) are still written in guest order, with swaps, by ReadPhysicalPad
+  when the caps are read: Outside this area: model-animation.toml's
+  PhysicalPad has no fields past +188 (caps +192..+211), and the writer is
+  hooks/input_update.cpp. Adding the fields changes PhysicalPad's layout
+  embedded in the InputManager, so it needs that area's schema regenerated.
+- ActionMapper.unknown_2452 (12 bytes) is still guest order: No hand port
+  reads ActionMapper.unknown_2452. The only native '2452' hits are Vehicle's
+  own unknown_2452 and a garage frame offset.
+- The DSP matrix (operator new[], 24 bytes in guest memory, guest order),
+  byte-swapped on every X3DAudio and Update3D access: Duplicate of entry
+  93's matrix finding (see 92). XAudio doesn't read the matrix; what keeps
+  it is the heap allocation and the shared X3DAudio code.
+- The HandlerMap and RequestVector types stay dual: the app's four maps and
+  request vector, and the frame driver's maps, are still read through the
+  views (OwnerLoad per word). Only the run loop's containers are host words
+  now: App half cleared: run_loop.cpp's container lookup (now
+  HostContainerWords) also takes the App host struct (kAppLayout: maps at
+  +28, +40, +52, +64; request vector at +96; each a lone host-order 4-byte
+  field).
+- The layers' and sound lists' nodes are in 360 byte order, read through a
+  handle translation and a swap on every access: PtrListNode is a dual type
+  in input.toml (the input area's schema), shared with the input manager,
+  the action mappers, the run loop's block allocator and the sound manager.
+  The lifted originals 82095958, 82099C08, 8209A0E8 and 820AD058 also read
+  it by address.
+- RenderQueue and RenderQueueState stay in guest storage, 360 order:
+  RenderQueue and RenderQueueState are embedded in Scene and Font, which
+  other areas own. The state's interior addresses are published to globals
+  read by the single commands and by the release list's PtrVector users.
+- A raw 4-byte access at +0 of a RunLoop: Not found by reading. In src/
+  outside the lifted code, every read of a run loop's +0 goes through the
+  RunLoop view (direct()), guest::VtableWord or lifted::VtableWord (both
+  OwnerLoad, which doesn't log), or the vcall helpers that use them.
+- The AI driver table (AiDriver[7] at [0x826C6074], 43,120 bytes, with its
+  embedded AiPath/AiPathEntry/AiCorner/AiOther/AiSkill) is still on the
+  guest heap, in 360 byte order: every per-tick access is an address
+  translation plus a byte swap: Still applies, and only its size keeps it.
+  No lifted code reads the table, but ai_drivers.cpp (5,861 lines) is
+  written on guest addresses throughout: Lfs/Stfs on *_address(), views by
+  address, frames passed by address. racer_controllers and race_world_reset
+  reach it too.
+- UpdateTrack/UpdateStarting (Frame96) and NoteFixedSections still write the
+  lifted prologue's stack words (saved lr, r30/r31 and the back chain) into
+  guest stack pages: Still applies. Frame96 (ai_drivers.cpp, in the
+  anonymous namespace before NoteFixedSections) and NoteFixedSections still
+  store the prologue words (sp-8, sp-16/sp-24, the back chain) into the
+  heap-backed stack pages.
+- The camera path evaluation frames (CurveEvaluate's +80..+124 Hermite
+  frame, PathEvaluate's and TvStep's frames, SplinePoint's 720-byte frame):
+  First half done: the seven direct entries 820AB6A0, 820AC178, 82293A48,
+  820ABDA8, 820AC060, 820AC1D0 and 820AC248 are deleted from
+  hooks/camera_modes.cpp. Nothing called them: no lifted batch or original
+  refers to them by address or by their game:: names, and they were not in
+  the dispatch table.
+- The effect types are still guest-heap objects in the 360 byte order. Every
+  per-frame access swaps, and accesses outside the stack frame go through
+  guest.h or Memory's heap path: race_overlays/ is not one of this run's
+  directories, and the change is about 4,000 lines of address-based hand
+  ports that must move together with the lifted set-up and teardown readers
+  (81).
+- Lifted set-up and teardown readers of the effect types (not per frame):
+  CreateChildren 82123450 (allocates the 38 children through sub_82295398),
+  DeleteChildren 82125970, the Inits 821292C8 (Trail), 8212B3A8 (Smoke),
+  8212C0C0 (ParticlesC), 8212CBC8 (Marker), 8211E8A8 (LightSprite) and
+  8211F178 (ModelSprite), and the destructors 8212A1C0, 8212CB70, 8212D680,
+  8212EA40, 8211F0C0 and 82122900: These are lifted set-up and teardown
+  functions (batch_006), not per frame. They need ports, or step 10's typed
+  C++, together with 80's type move.
+- The lifted ModelSprite state steps 8211F530, 8211F6F8, 8211F1C8, 8211F278,
+  8211F8C0 and 8211FF20, called by name from the new ModelSpriteUpdate port.
+  They never run in play because +336 stays 0: About 1,000 lines of lifted
+  ModelSprite state steps called by name from race_overlays/updates.cpp.
+  They never run in play (+336 stays 0).
+- Lifted originals the effects' hand ports fall back to when they decline.
+  The declines are capacity 0 or -1, where the original traps
+  (lifted::Trap), so they probably never run: c821292E8 Trail::Update,
+  c8212D818 Sparks::Emit, c8212DDC8 Sparks::Update, c8212AA78 Smoke::Update,
+  c8212B748 ParticlesB::Update, c8212C2F0 ParticlesC::Update, c82124EE0
+  UpdateTrails, c821252D0 UpdateParticlesB and c82125B60 UpdateSmoke, plus
+  their e-forms in updates.cpp's direct::: Still applies. lifted::Trap only
+  logs and returns, so on a decline the original carries on past the trap
+  with whatever the PPC divide gives for a zero or -1 divisor. A hand port
+  covering it would have to reproduce that through each whole body.
+- LightSprite::Record's early-return check in CarOverlays::Record still
+  reads the sprite's +96 through guest::LoadU32: LightSprite is still guest
+  storage (schema race-overlays.toml has no storage line). Moving it means
+  changing its allocation site in lifted code to host_alloc, through
+  lift.py, which agents can't run.
+- Fallbacks for declined cases in the model lifetime and the texture
+  provider vector: no room in the pending frees, a block not from the
+  allocation layer, LoadFits, or operator new declining: Data-dependent
+  declines: no room in the pending frees, a block not from the allocation
+  layer, LoadFits, operator new declining. Clearing needs ports of the
+  pending frees' full path and of Model::Load's original paths (about 20
+  functions), which is more than this pass can do.
+- Fallbacks for the declined cases of VertexDeclaration and
+  VertexShader::Init: Half done. VertexDeclaration's decline (82589728) is
+  now ported in the entry: its frame stores, game::DebugPrintf with the
+  original's registers (format 0x8206BF90, r8=a*4, r9=c*4, r10=kind word),
+  then [0x8296B7F4+196].
+- Car model fallbacks for declined cases beyond the flags: These fall back
+  on data checks (TextureFreeable, DecalsNative, TgaDecodable,
+  DecalRegionPorted, CarModelsSceneSetUpNative, LoadExterior and the like
+  declining), which can be hit with the default settings. Each needs its
+  unported path ported.
+- Model, PartModel, XPR and TextureProvider bytes are still in guest order
+  inside host owners, and other readers still look up the owner for each
+  object: About 20 reader files across areas (scene_loaders,
+  native/vertex_arena.cpp reading model fields by address, among others),
+  and the embedded XPR and provider words' order is set by other owners'
+  schemas. That takes a unit holding those schema files and a full schema
+  regeneration, which this run doesn't allow.
+- The DSP matrix (24 bytes from operator new[] in the heap, guest order),
+  translated and swapped on every X3DAudio and Update3D access: Not done. A
+  host-side matrix would have to come from a host allocation instead of the
+  heap's operator new[] in CarSoundsSetUp, which drops a 24-byte heap block
+  at race set-up.
+- The 32 remaining lifted XAudio functions (teardown, destructors, factory
+  creates, XmaCodec::SubmitPacket, SubmixVoice::SetFormat, the allocator's
+  82460538/82460410/82460470): Scope. None of the 32 lifted XAudio functions
+  (teardown, destructors, factory creates, XmaCodec::SubmitPacket,
+  SubmixVoice::SetFormat, the allocator's 82460538/82460410/82460470) runs
+  in play or on a per-frame path; most run only at XAudio shutdown, which
+  never happens.
+- The XAudio objects themselves (voices, engine, codecs, matrices, packet
+  lists, reverb) in guest heap memory, 360 order: Needs a unit of its own.
+  Every voice, codec and mixer function walks the bump allocator's heap
+  addresses, on the audio thread too.
+- The scenery list items' key (+8) and the list headers, 360 order: Same as
+  7: the key is a byte string copied and compared with the pool objects' key
+  buffers and the course set's 360-order table entries, and Scenery is in
+  physical memory in the 360 layout.
+- Swap-once assumption: Still applies: all four swap sites run once per load
+  at the parse (CourseSetParse, the 820F1A70 adapter after its original,
+  AreaLightsParse). A per-address guard would be wrong when a freed blob's
+  address is reused, so this stays the lead's digest-plus-log check.
+- Track positions inside the vehicle (+5232, +5328) stay in the 360's order
+  (swaps on every field read; the range is now found once through
+  plain::Bytes): Making TrackPosition host means settling the overlapping
+  fields in collision-world.toml (cell/section/slice,
+  route_position/route_section, point_xy/point_x, *_zw). It also means
+  moving every reader off address access, across about 20 files in other
+  areas (track_route's Follow, Point and NoteShoulder take position
+  addresses; the box cache words; ai_drivers, camera_modes, race_world,
+  race_states, replay_snapshots, car_sounds, vehicle), then embedding it in
+  Vehicle.
+- HVehicle/HWheel/HCarData etc. abort, with a log line naming the address,
+  when given a record outside the vehicles' array: No change needed. Every
+  native caller passes a record in the vehicles' array, and anything else
+  stops the program with a named log line, by design.
+- VehicleEngineTorque's stores to its caller's frame; VehicleUnflip's frame:
+  The EngineTorque half is cleared (see 27). Unflip's frame stays for the
+  reason given in 28.
+- TrackPosition views on the vehicle's +5232 and +5328 (car_sound_parts.cpp,
+  the wheels' track flags and the own position's flags) still read guest-
+  order bytes: Waits on TrackPosition becoming host (103).
+  car_sound_parts.cpp is in another area.
+- Lfs/Stfs by address on the vehicle in camera_modes (RigidBody accessors
+  through body()) and Vec4Copy on wheel mount points: TargetTrack
+  (views.cpp) copies the body matrix and wheel mount points through handles
+  in place (CopyDoublewords, Vec4Copy). The results go into guest-stack
+  frame words that are read back with Lfs, and the tracker lives in the
+  CameraDirector block, which is still guest-order bytes (entry 77).
+- race_overlays read the view's vehicle's records through TryInVehicle,
+  keeping a view fallback that never runs in play: None needed, as the entry
+  says. TryInVehicle's view fallback stays as a precaution because
+  OverlayView's vehicle isn't proven to always be one of the vehicles.
+- The vehicle accessors on addresses: The callers are in other areas, each
+  one's own conversion: VehicleIdentity in about 12 areas, DistancePerFrame,
+  Float2224, Speed, SpeedRecord, WheelSlip and SetObjectHalf114 in
+  ai_drivers, race_world, car_sounds, race_hud_object, alt_hud,
+  race_overlays and hooks/direct. VehicleIdentity and WheelContact return
+  addresses of 360-layout TrackPositions that their callers read through
+  views.
+- `VehicleAddressOf`: I removed the Unflip axis use (host load, then a host
+  Vec3Cross stored to frame+256). Still left: ProbeGround's wheel position
+  for TrackCollisionGroundCallback (track_collision takes the point by
+  address); SurfaceValue's check of whether the surface record (a 360-layout
+  pointer word) lies in the vehicle; the cold fallbacks in SurfaceRecord and
+  UpdateGearbox for offsets outside the in-place tables; and SyncFromBody's
+  identities (135).
+- Camera passes are read and written by image address in 360 order
+  (CameraOf, OnTick's projection and look-ats, BeforeDraw's and the
+  billboards' Replace/Restore, PassOfViewProjection's range). Their
+  addresses are also the camera products' identities (kCameraPasses
+  0x826BAC00 + pass*592): CameraPass stays as 360 bytes at its image
+  addresses (0x826BAC00 + 592*i). Those addresses are interpolation's camera
+  identities and PassOfViewProjection's range, and an image range can't be a
+  host object behind a handle at the same numbers.
+- Motion blur's velocity log (--log_motion_blur_velocity) reads
+  view+8080/+8144 and view+44/+48 by address: Diagnostic only
+  (--log_motion_blur_velocity, off by default). LoadMatrix and
+  guest::LoadU32 read the view correctly whatever its storage.
+- Glow interpolation reads and writes the glow object's words by address
+  (guest::LoadFloat/LoadU32/StoreU32): glow.cpp reads and writes the post
+  effects object's offsets (+40, +48, +8436..+8476) by address, once per
+  frame. The object's storage and field types belong to post_effects, not my
+  area. guest::Load/Store already go through handles.
+- CarDrawBlock (the scene model's +4288..+4915: world +16, wheel turns and
+  spins +80..+591) and the car draw's matrix blocks stay as guest-order
+  bytes inside the host SceneModel. The notes now get their data from those
+  bytes, swapped at the note, rather than interpolation looking them up:
+  CarDrawBlock and the matrix bytes inside the host SceneModel are read in
+  guest order by about 11 native areas outside mine, plus lifted batches
+  that reach SceneModel +4288 raw.
+- The car draws' frames stay on the guest stack, including the RotateX/Y/Z
+  turn scratch at frame - 80 (parts.cpp, wheels.cpp) and the frame matrices
+  handed on as worlds: The car draw frames (car_draw/*, not my area) pass
+  frame matrices as worlds to the recorder, which lifted code enters by r5
+  address (entry 120). The turn stack stores are kept for stale-stack
+  readers.
+- Fit's frame and the Vector16 header (car_scene_draw) are still 360 stack
+  locals. Interpolation no longer keeps them (Fit's notes carry data now):
+  Fit's callees take addresses: Inverse, Perspective, FrustumFromMatrix,
+  PlaneSegmentCrossing, BoxFromPoints, Times, PushBack. Its noted multiplies
+  pair by frame addresses.
+- Vector16::PushBack and InsertN's element copies still do one handle lookup
+  each: Same as 2: one inline handle lookup per element, 8 pushes per Fit.
+- CameraPass's storage is still 360-order bytes in the image (0x826BAC00 +
+  592*i). Its view, projection, view_projection and view_built are read and
+  written by address, as words: Same as entry 119. The passes' image
+  addresses are camera identities, and lifted originals read the passes with
+  guest loads.
+- MatrixMultiplyTranslation's address versions still write the translation
+  into the caller's frame (+112) for their remaining callers: The address
+  versions still build the translation at frame+112 for callers whose
+  operands are addresses: minimap/draw.cpp, material_passes/projector.cpp
+  (2), scenery_lists/model_draws.cpp, camera_modes/chase.cpp (4), and the
+  lifted callers through the 820B0D68 entry. It clears with each area's
+  conversion to the host overloads.
+- TickUpdate stores its two wheel products into the car draw block by
+  address (guest::StoreWords at wheel_spins/wheel_turns + 64k): CarDrawBlock
+  is still 360 storage, a view embedded in SceneModel at +4288 with no host
+  struct, and it belongs to the car_draw/scene_models area. The wheel
+  products have to be stored in its layout.
+- VehicleAddressOf in SyncFromBody: No change needed. The identities
+  interpolation pairs by are the handle addresses of +208, +3248 and +3312,
+  and the body's vehicle-matrix word is a 360-layout field.
+
+**Not done (set-up code only):**
+
+- Respond's summary hit record (frame +128, 80 bytes) is still on the guest
+  stack: Respond's summary record (frame +128) is still written by address
+  by CollisionRecordsMerge. Clearing it needs a Merge overload with a host
+  summary (CollisionRecordCopy into a host record, Vec4ScaleBy and
+  NormalizePush on host values).
+- Input::Update and the mappers' update still go through
+  owner_fields::Fields (no swaps now, but a class check per access): Still
+  applies. hooks/input_update.cpp's Scope and action_mappers.cpp's *In
+  helpers read through owner_fields::Fields, with a class check per access.
+  Clearing it means rewriting Input::Update (about 340 lines) and the
+  mappers' update helpers as typed struct access, plus a Fields accessor for
+  the host element.
+- CarSound parts' and voice holders' per-access view lookups (one OwnerLoad
+  or OwnerStore per word): Same as entry 93: the parts' and voice holders'
+  per-access view lookups (LoadIn/StoreIn over 32-bit part, vehicle and
+  holder addresses in car_sound_parts.cpp and car_sound_voices.cpp).
+  Clearing it takes one Fields or host-struct pointer per part update, kept
+  across the XAudio GuestCalls, and pointer parameters instead of addresses:
+  about 2,100 lines.
+- CarSound parts' and voice holders' per-access view lookups (OwnerLoad or
+  OwnerStore per word): Still applies, as written: one Fields or
+  CarSoundArray element pointer per part update, kept across the XAudio
+  GuestCalls (the array never moves), with pointer parameters for the parts'
+  functions. About 2,100 lines across car_sound_parts.cpp and
+  car_sound_voices.cpp, beyond this run's budget.
+- Remaining view accesses to the vehicle's embedded records outside the
+  converted per-tick functions go through OwnerLoad (owner layout lookup,
+  out of line, not logged): What's left is all set-up code (CarDataDerive,
+  VehicleApplyTuning, SetUp, CarDataApplySettings, VehicleSetupFromCar,
+  CarDataConvertUnits, CarDataSetDefaults, CarDataFillAxle, Destroy,
+  Construct): about 600 view accesses, none per tick. The per-tick files
+  have no embedded-record views left.
+- The replay snapshots' vehicle copies go through raw word copies on the
+  host vehicle: The snapshot records (ReplayRecord, ReplayVehiclePhysics)
+  are views in the 360's layout and order. Save and Restore copy about 200
+  fields one by one into the host Vehicle through the raw-access path.
+- Set-up paths on addresses: VehicleReset (110 address accesses),
+  VehicleSetUpGearing, VehicleConstruct, WheelCopy, car_data.cpp and
+  car_setup.cpp are set-up only, run once per vehicle or per race. They need
+  a typed rewrite onto VehicleData/CarDataData members.
+
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
