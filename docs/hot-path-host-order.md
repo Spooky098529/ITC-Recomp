@@ -343,6 +343,35 @@ tick both reached; the raw-access warnings unchanged; a frame dump at tick
 8.39 Mcycles, against 8.28 and 8.40 for A1 and 8.18 for the one baseline
 run; render thread 3.74 and 3.73. Within noise on this PC.
 
+## Wave B (2026-12-13, done)
+
+One workflow (`itc_recomp/tools/workflows/hot-path-b-swarm.js`): nine units
+side by side, each giving the lifted functions on its hot path typed ports
+with `ITC_NATIVE_ENTRY` entries, then the lead retired them. Commits
+3b281938 (the units) and 087f5cf6 (the retirement: 52 lifted functions and 7
+originals gone, lifted 3,715 -> 3,663, about 10,000 lines fewer).
+
+- **Track mesh:** a host copy of the mesh file made at `OnLoaded`, the
+  ground frames and the ground callback's result (`HostGroundResult`) host.
+- **Box shape:** BoxShape's words named and in host order, the box paths
+  ported, fallbacks `820B81C8`, `820B72C8`, `820BB868`, `820B7B60` retired.
+- **Track route:** the route file's host copy (`track_route/file_words.h`).
+- **AI drivers:** 11 entries for the per-tick lifted callees.
+- **Input:** the input manager's and mappers' members in host order,
+  `8209F138` ported.
+- **Car sounds:** X3DAudio ported, the curves' fields f32.
+- **Handler map:** the run loop a host type, 10 ports.
+- **App states:** 9 ports.
+- **Render queue:** the pass lists host (`ListAccess`), 3 ports.
+
+Checked: the build; two attract races' digests equal the baseline's on every
+tick both reached; no error lines; a frame dump at tick 300 the same as A1's
+and A2's; the raw-access warnings gained one (a RunLoop's +0, a leftover).
+The phase runs first showed the render thread ~23% slower, but alternating
+render thread profiles of B and of A2 built on its own gave the same cost
+(A2 2.55 and 2.40 Mcycles a frame, B 2.40 and 2.43): a busy machine during
+those runs, not the change.
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
@@ -513,3 +542,257 @@ From wave A2 (2026-12-13):
   by: the last pass.
 - **Duplicated constants:** `rigid_body.cpp`'s local kOneFloat, kZeroFloat
   beside `float_ops.h`'s kOneValue, kZeroValue. Cleared by: the last pass.
+
+From wave B (2026-12-13):
+
+- **The mesh file's host copy kept beside the 360-order blob (double the
+  file's memory while a course is loaded)** (track_collision/track_mesh.cpp
+  (MakeHostMesh), track_collision.h plain::HostMesh): *Kept by:* The lifted
+  originals 820FC188 (GatherCells) and 820FDC18 (TestCell), the non-box
+  fallbacks, which read the blob with guest loads. Cleared by: Their rewrite
+  with the wall query's other fallbacks (BoxShape / wave B leftover, or the
+  last pass). After that, swap in place in OnLoaded using HostMeshBuilder's
+  walk on the blob, and drop the copy and its publish/forget calls.
+- **The ground callback's result on the address path for lifted callers**
+  (hooks/collision_world.cpp 820FEAB0 entry, car_physics/vehicle_physics.cpp
+  CollisionWorldCallback (the hooks/car_physics.cpp 820B8798 adapter),
+  VehicleUnflip's f+288): *Kept by:* Lifted CollisionWorld callers through
+  the entries, and Unflip's frame shared with address-only vector/matrix
+  calls. Cleared by: The last pass (Unflip); lifted callers once typed.
+- **TrackPosition::Update's frame +80 (the previous route position) passed
+  by address to track_route::Follow** (track_collision/track_cell.cpp
+  TrackPositionUpdate): *Kept by:* track_route::Follow's address interface
+  (the route unit's file). Cleared by: A host overload of Follow (the route
+  unit or the last pass).
+- **Points, colors and normals of track positions, and the boxes' corners,
+  read through VecRef's guest path (one translation, with swaps)**
+  (track_ground.cpp, track_cell.cpp (TrackPosition fields inside Vehicle
+  +5232/+5328)): *Kept by:* Vehicle in 360 storage. Cleared by: Wave C's
+  Vehicle unit.
+- **Schema types no native code uses any more: TrackNearestDistance,
+  TrackFoundSection, TrackFoundTriangle (and TrackMeshTriangle/Section views
+  now used only for kSize)** (itc_recomp/schema/collision-world.toml): *Kept
+  by:* Lifted code's measure names. Cleared by: The lead's schema cleanup
+  after the re-emit.
+- **The wall query falls back to its originals for shapes that aren't boxes.
+  The guest-query overloads and LoadWallQuery/StoreWallQuery copy in and
+  out, and the WallQuery schema type stays**
+  (itc_recomp/src/track_collision/track_wall_query.cpp, track_walls.cpp,
+  hooks/collision_world.cpp (820FF1B0 falls back to c820FF1B0),
+  hooks/direct/unit_8.cpp, unit_12.cpp, unit_14.cpp, unit_53.cpp): *Kept
+  by:* HostWallQuery's box-only native paths (the Boxes() check). Cleared
+  by: A unit that generalizes the wall query through collision.h's Shape*
+  slot helpers in the original call order, passes
+  hooks::CollisionWorldUpdateCalls(ctx) or Collide's guest call as a
+  SlotCall, then deletes the guest overloads, the Load/Store copies, and the
+  direct entries only the originals call (820FC110, 820FC188, 820FC2E0,
+  820FC3C8, 820FC658, 820FC900, 820FD6D8, 820FDC18, 820FDF38).
+- **Respond's summary hit record (frame +128, 80 bytes) is still on the
+  guest stack** (itc_recomp/src/car_physics/collision_world.cpp
+  CollisionObjectRespond and CollisionRecordsMerge): *Kept by:* Merge writes
+  the summary by address; there is no host overload yet. Cleared by: A host-
+  summary overload of CollisionRecordsMerge for Respond. Merge stays a
+  direct entry for lifted callers (unit_36).
+- **BoxShape stays dual (every word now has a name and is in host order)**
+  (itc_recomp/schema/collision.toml): *Kept by:* Guest stack copies:
+  CollisionShape::Place's stack copy, and lifted 820BF690's copy at r1+256,
+  which it hands to 820B9C30. Cleared by: Porting Place's 608-byte copy and
+  820BF690 with host copies.
+- **The new ports call lifted batch functions directly: f820BC198, f820B97C0
+  (from ShapeSurfaceDepth) and f820911F8 (from ShapesCornerImpacts)**
+  (itc_recomp/src/collision/impacts.cpp): *Kept by:* Those functions have no
+  hand port yet. Cleared by: Porting them, then switching the calls.
+- **ContactImpulseWith's fixed-body term reads leftover words from the guest
+  stack (frame +80 and +96)** (itc_recomp/src/car_physics/rigid_body.cpp):
+  *Kept by:* The original's behavior, kept faithfully. Cleared by: Nothing:
+  this is how the game behaves. Any change to the stack writes of earlier
+  native callees at pair frame -192 to -164 (CollisionShape::Translate and
+  SetCenterOfMassPosition frames under Translate's) would change it.
+- **The route file's blob is kept in 360 order beside the host copy (memory
+  doubled for the route file)** (track_route/file_words.h,
+  TrackRoute::OnLoaded (track_collision/track_mesh.cpp)): *Kept by:* Lifted
+  readers: f820FA8F8 and f820F9DD0 (batch_005); f820F8FA0 (SlicePoint's
+  cases 5 to 16, reached by the in-play SlicePoint entry through
+  lifted::original::c820F9768); RaceStates::LinkTick 82166658 (batch_008).
+  Fallback originals that read the file raw: c820AB498, c820AB6A0,
+  c820C3608, c820F2D28, c820F5740, c820F9768, c820F9B48, c820FE598,
+  c820FEFB0, c8213F530, c82145B08, c82155288, c821562F8, c82162330. Cleared
+  by: Their rewrite (the last pass, or the units that hold their areas:
+  camera block and minimap in wave C, the AI unit for AiPath::Update and
+  CompareWith). Then swap the blob in place at OnLoaded and drop the copy.
+- **Native readers in other areas still read the blob with byte swaps**
+  (minimap/minimap.cpp and draw.cpp (the sections table),
+  vehicle/vehicle.cpp:1381, race_world/* (race_stream, race_start,
+  race_manager, race_world, race_event), race_states/* (route_distance,
+  follow_route, handlers), race_event/event.cpp,
+  track_collision/track_cell.cpp and track_world.cpp): *Kept by:* Scope: not
+  this unit's files (values are correct as they are). Cleared by: Whichever
+  unit holds those files, or the last pass: include track_route/file_words.h
+  and read the file's bytes with FileU32, FileU16 and FileU8.
+- **The AI's LimitByCurve 'table' and a few raw reads whose owner I couldn't
+  confirm were left on guest loads** (ai_drivers/ai_drivers.cpp
+  (LimitByCurve's table +0 and +4 and its 8-byte entries; LoadS16(record +
+  10) near the corner steps)): *Kept by:* Not confirmed to be route file
+  addresses (left as they were: correct either way). Cleared by: The AI unit
+  after this one, if they are file reads.
+- **The AI driver table (AiDriver[7] at [0x826C6074], 43,120 bytes, with its
+  embedded AiPath/AiPathEntry/AiCorner/AiOther/AiSkill) is still on the
+  guest heap, in 360 byte order. Every per-tick access is guest-address
+  translation plus a swap** (itc_recomp/src/ai_drivers/ai_drivers.cpp (whole
+  area), schema ai-drivers.toml): *Kept by:* Size: the area's code is
+  written on guest addresses (Lfs/Stfs/Load on *_address(), views of
+  embedded objects by address, frames passed by address). Also the fallback
+  originals that reach the table: c8213ADF8 AllSettled, c8213B1E0 Create,
+  c8213B2B8 Destroy, c82139628 UpdateAll with the flag off, c8215F678
+  DriveCar, c821399A8 UpdateIdle, c8213F2E0 DropPassed, c8213F530
+  AiPath::Update, c8213B310 AiDriver::Update, and unit_12's AdvanceCorners
+  fallback. Their conditions (CornersMovable, InOneView, heap checks,
+  operator new failing) probably never fail with the native heap, but they
+  still read the table by address. Cleared by: A unit of its own (wave C or
+  the last pass), for ai_drivers.cpp alone. Drop the never-failing fallbacks
+  first (retire those originals), then rewrite the area on host pointers:
+  AiDriverData with typed embedded members, frames as host locals. Allocate
+  it with NewArray in Create and free it in Destroy.
+- **UpdateTrack and UpdateStarting still take r13 (unused since
+  NoteFixedSections is plain C++) and write the lifted prologue's stack
+  words** (itc_recomp/src/ai_drivers/ai_drivers.cpp): *Kept by:* The
+  signatures shared with hooks/ai_drivers.cpp's CallDriverUpdate and the new
+  entries. Cleared by: The last pass (drop the parameter).
+- **PhysicalPad's own layout constant (kPhysicalPadLayout) is stale: it
+  still treats values 7-39 as guest order**
+  (itc_recomp/src/schema/model_animation.h (PhysicalPad embeds
+  ActionPadValues at +8)): *Kept by:* I only regenerated my own areas. In
+  play all four physical pads are inside the InputManager, whose regenerated
+  layout already has the new order, and every access goes through a layout,
+  so values match either way. Cleared by: The lead's full schema_gen run (or
+  schema_gen --area model-animation).
+- **PhysicalPad's XInput capabilities at +192 (and anything else in it with
+  no field) are still written in guest order, with swaps, by ReadPhysicalPad
+  when the caps are read** (itc_recomp/src/hooks/input_update.cpp
+  ReadPhysicalPad; schema model-animation.toml PhysicalPad): *Kept by:*
+  PhysicalPad's schema is model-animation's: no fields for the caps yet.
+  Cleared by: Whoever owns model-animation.toml adding the caps' fields
+  (last pass).
+- **Input::Update and the mappers' update still go through
+  owner_fields::Fields (no swaps now, but a class check per access)**
+  (itc_recomp/src/hooks/input_update.cpp,
+  itc_recomp/src/action_mappers/action_mappers.cpp): *Kept by:*
+  owner_fields::Fields doesn't expose its host element. The listeners
+  (mapper + 2464) are reached by a list node's value, so finding their owner
+  takes a handle lookup. Cleared by: Last pass: a Fields accessor for the
+  host run, then typed struct access.
+- **ActionMapper.unknown_2452 (12 bytes) is still guest order**
+  (itc_recomp/schema/action-mappers.toml): *Kept by:* Unknown and not read
+  by any hand port. Cleared by: Last pass, if anything turns out to read it.
+- **CarSound parts' and voice holders' per-access view lookups (one
+  OwnerLoad or OwnerStore per word)**
+  (itc_recomp/src/car_sounds/car_sound_parts.cpp, car_sound_voices.cpp):
+  *Kept by:* XAudio guest calls (xaudio::GuestCall, XAudioFramed) between
+  accesses: a Fields translation can't be held across game code. Cleared by:
+  wave C's XAudio unit (XAudio's entry points native and direct), then one
+  translation per part update; or the last pass.
+- **The DSP matrix (operator new[], 24 bytes in guest memory, guest order),
+  byte-swapped on every X3DAudio and Update3D access** (X3DAudioDspSettings
+  +0, written by Curves, Pan, Matrix and Cone, read by Update3D): *Kept by:*
+  XAudio reads it by address (wave C). Cleared by: wave C's XAudio unit.
+- **The output and reverb maps and the send lists (CarSound +224..+356) as
+  guest-order bytes** (car_sound_3d.cpp (Update3D writes them through
+  Fields), xaudio/objects.cpp CarSoundLevelsAt): *Kept by:* XAudio reads
+  them by address (MembersOverKept, guest-order bytes). Cleared by: wave C's
+  XAudio unit.
+- **X3DAudio's 360-shaped stack frames: the prologue saves, back chains and
+  vector temporaries (frame+80 and others) stored and read by address**
+  (itc_recomp/src/car_sounds/x3daudio.cpp (Calculate, Curves, Pan, Matrix,
+  Cone, Doppler, EmitterAngle, Delay), car_sound_3d.cpp): *Kept by:* the
+  address interfaces of the Vec helpers and the direct entries the lifted
+  callers use (sound cues' sub_8259D160, never seen). Cleared by: the last
+  pass (host Vector locals, frames dropped once lifted callers are typed).
+- **X3DAudio's and Update3D's .rdata constants loaded by address on every
+  call (kZero, kOne, kAxisAbove/Below, kLfeAzimuth, Pan's azimuth tables,
+  Update3D's factors)** (itc_recomp/src/car_sounds/x3daudio.cpp,
+  car_sound_3d.cpp): *Kept by:* scope. Cleared by: the last pass (constexpr
+  where .rdata).
+- **The run loop's requests (12-byte elements in the block RequestVector
+  allocates through PtrList::AllocateNodes) are still guest heap memory in
+  360 order, read per request by ForEachRequest and CopyRequest through the
+  Request view** (itc_recomp/src/framework/run_loop.cpp, main_loop.cpp
+  (ForEachRequest)): *Kept by:* The lifted originals
+  RequestVector::PushBack/Insert/InsertN/Erase (c8209A930, c8209A600,
+  c8209A0E8, c82092EF8), still fallbacks for hooks/frame_driver.cpp and
+  hooks/app_states.cpp, and PtrList::AllocateNodes shared with the lists.
+  Requests only exist on the ticks a handler is added, so this costs little.
+  Cleared by: A unit that converts the app's and frame driver's request
+  vectors with those originals (the app-states unit or the last pass).
+- **The HandlerMap and RequestVector types stay dual: the app's four maps
+  and request vector, and the frame driver's maps, are still read through
+  the views (OwnerLoad per word). Only the run loop's containers are host
+  words now** (app_states/app.cpp, frame_driver/frame_driver.cpp,
+  schema/framework.toml): *Kept by:* The App and FrameDriver owners (other
+  units' files) and the lifted App/FrameDriver destructors (820941F0,
+  820921A8), which call MapDestroy by address. Cleared by: The app-states
+  unit (and frame driver's): read their embedded maps' words from their host
+  structs as run_loop.cpp now does for the run loop.
+- **ApplyRequest (8209A458) and TickHandler::Invoke (82099A98) are still
+  reached from ForEachRequest and ForEachTickHandler through calls.call
+  (CallFromContextThroughDelegates, TryDirect/CallKnown), not as direct C++
+  calls** (itc_recomp/src/framework/main_loop.cpp): *Kept by:*
+  TickHandler::Invoke's entry is wrapped by frame_pacing/game_messages.cpp
+  (render-only pass skip, diagnostics), which isn't my file; ApplyRequest's
+  entry keeps its original fallback for removals. Cleared by: The last pass.
+- **The layers' and sound lists' nodes are in 360 byte order, read through a
+  handle translation and a swap on every access** (app_states/layers.cpp
+  (ListForEach, LayerUpdate, the toggles, OnExit); app_states/containers.cpp
+  (ListRemoveIf, ListRemoveValue, ListClear)): *Kept by:* PtrListNode
+  (input.toml) is dual and shared by std_list/ptr_list.cpp and every PtrList
+  user (input manager, action mappers, run loop, sound manager). Cleared by:
+  A unit converting PtrListNode to host storage together with std_list
+  (input area, or the last pass).
+- **The layers' walks still build guest stack frames (AppCalls::in_frame)
+  and pack iterators and functors on them as the original does**
+  (app_states/layers.cpp (LayerUpdate, TopThenChildren, LayerApplyOps,
+  LayerExit, ListForEach, ListForEachReverse)): *Kept by:* The functors and
+  the states' slots are guest calls (lifted 820ACD40, 820ACE80, 820ACEC8,
+  the modes' state vtables) that take an r1 frame and write their parameter
+  save areas. Cleared by: Porting the states' functors and slots (the last
+  pass).
+- **Lifted readers of StateLayer reach the host object through raw guest
+  loads (handle raw access)** (lifted 820AD2B0 and 820AD300 (the layer's
+  state slots 6 and 7, on_covered/on_uncovered), 820AD228 and 820AE198
+  (count states). Not seen in play): *Kept by:* Not on this unit's list.
+  Cleared by: Their typed ports (small; the last pass).
+- **RenderQueue::Add's warning path runs the lifted original c8258EDC8,
+  which calls the original PassList::Add c8258EB88. On host lists that means
+  raw handle loads and stores, which are correct but logged**
+  (itc_recomp/src/hooks/render_queue.cpp NativeRenderQueueAdd;
+  itc_recomp/src/hooks/direct_calls.cpp RenderQueueAdd): *Kept by:*
+  DebugPrintf's r6 (the key's bits) can't be passed through GuestCall, and
+  direct_calls.cpp is shared. Never seen in play (bucket > 2056 or key
+  outside +/-10,000). Cleared by: The last pass: make the DebugPrintf call
+  through lifted::Call in both adapters and continue natively, then retire
+  originals 8258EDC8 and 8258EB88.
+- **The fallback originals that make guest lists: c825915E0
+  (RenderQueue::RenderQueue) and c82590B38 (through the direct entry
+  e82590B38). Because of them, ListAccess and PassListClear keep view
+  fallbacks for guest lists** (itc_recomp/src/hooks/device_shaders.cpp
+  (825915E0), itc_recomp/src/hooks/direct/unit_44.cpp (82590B38)): *Kept
+  by:* --native_heap=false, or a failed state allocation, runs the original
+  constructor. Cleared by: The last pass: build host lists without the
+  native heap, then drop the fallbacks and the guest paths in ListAccess.
+- **RigidBody's dual storage: the render queue no longer reaches
+  RigidBody::Mass natively, but with --native_render_queue=false the lifted
+  original Replay (c82591238) still passes getter 0x820B6708 to the original
+  Partition. The entry would then get an item+4 interior handle into a
+  PassListItem array** (lifted originals c82591238, c8258EC38, c82590CB0;
+  itc_recomp/src/hooks/vehicle_accessors.cpp 820B6708): *Kept by:* The flag-
+  off fallback only. Cleared by: The last pass: RigidBody can go host-only
+  as far as the render queue is concerned once the flag-off replay original
+  is out of the picture.
+- **RenderQueue and RenderQueueState stay in guest storage, 360 order**
+  (schema/device-shaders.toml): *Kept by:* Embedded in Scene and Font; the
+  state's interior addresses are published to globals read by the single
+  commands and the release-list PtrVector users. Cleared by: Wave C or the
+  last pass, with the scene and font owners and the single commands.
+- **A raw 4-byte access at +0 of a RunLoop** (logged once per attract race
+  since wave B; the RunLoop is host now): *Kept by:* a lifted or original
+  reader of the run loop's vtable word not found yet. Cleared by: the last
+  pass (find it with the raw-access log's caller).
