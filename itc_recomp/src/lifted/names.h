@@ -424,7 +424,7 @@ inline constexpr auto& Dtor = lifted::entry::e820F0B58;  // sub_820F0B58
 namespace game::Accessory {
 inline constexpr auto& BindSkin = lifted::f820EF468;  // sub_820EF468
 inline constexpr auto& Draw = lifted::f820EFA78;  // sub_820EFA78
-inline constexpr auto& DrawShape = lifted::f820EF790;  // sub_820EF790
+inline constexpr auto& DrawShape = lifted::entry::e820EF790;  // sub_820EF790
 inline constexpr auto& DrawShapes = lifted::f820EF9B8;  // sub_820EF9B8
 inline constexpr auto& Dtor = lifted::entry::e820EF310;  // sub_820EF310
 inline constexpr auto& Finish = lifted::entry::e820EF368;  // sub_820EF368
@@ -530,12 +530,16 @@ inline constexpr auto& Destroy = lifted::entry::e8221A3E8;  // sub_8221A3E8
 inline constexpr auto& Draw = lifted::entry::e8221BB48;  // sub_8221BB48
 inline constexpr auto& HideListItem = lifted::f8221AB60;  // sub_8221AB60
 inline constexpr auto& Intro = lifted::entry::e8221A730;  // sub_8221A730
+inline constexpr auto& ListPage = lifted::entry::e8221B298;  // sub_8221B298
 inline constexpr auto& MainPage = lifted::entry::e8221A4A8;  // sub_8221A4A8
 inline constexpr auto& Move = lifted::entry::e8221AA20;  // sub_8221AA20
 inline constexpr auto& MoveList = lifted::f8221B3C8;  // sub_8221B3C8
 inline constexpr auto& NotOnList = lifted::f8221ABE0;  // sub_8221ABE0
 inline constexpr auto& Open = lifted::entry::e8221BA68;  // sub_8221BA68
 inline constexpr auto& OpenList = lifted::f8221B918;  // sub_8221B918
+inline constexpr auto& OverwritePage = lifted::entry::e8221A680;  // sub_8221A680
+inline constexpr auto& SavePage = lifted::entry::e8221A610;  // sub_8221A610
+inline constexpr auto& SaveReplay = lifted::entry::e8221B0C0;  // sub_8221B0C0
 inline constexpr auto& SetUpItems = lifted::entry::e8221B5C8;  // sub_8221B5C8
 inline constexpr auto& SetUpList = lifted::f8221B6A0;  // sub_8221B6A0
 inline constexpr auto& Show = lifted::entry::e8221A7A8;  // sub_8221A7A8
@@ -544,6 +548,7 @@ inline constexpr auto& ShowItems = lifted::entry::e8221AC00;  // sub_8221AC00
 inline constexpr auto& ShowList = lifted::f8221ACC0;  // sub_8221ACC0
 inline constexpr auto& ShowListItem = lifted::f8221AAD8;  // sub_8221AAD8
 inline constexpr auto& ShowReplay = lifted::f8221AE58;  // sub_8221AE58
+inline constexpr auto& SlotPage = lifted::entry::e8221B8A8;  // sub_8221B8A8
 inline constexpr auto& Start = lifted::entry::e8221B860;  // sub_8221B860
 inline constexpr auto& Update = lifted::entry::e8221BD20;  // sub_8221BD20
 }  // namespace game::AfterRaceMenu
@@ -572,8 +577,8 @@ inline constexpr auto& StartRace = lifted::entry::e82139DA0;  // sub_82139DA0
 inline constexpr auto& Update = lifted::entry::e8213B310;  // sub_8213B310
 inline constexpr auto& UpdateIdle = lifted::entry::e821399A8;  // sub_821399A8
 inline constexpr auto& UpdateLane = lifted::entry::e82144EF8;  // sub_82144EF8
-inline constexpr auto& UpdateStarting = lifted::f8213A1B8;  // sub_8213A1B8
-inline constexpr auto& UpdateTrack = lifted::f821398C0;  // sub_821398C0
+inline constexpr auto& UpdateStarting = lifted::entry::e8213A1B8;  // sub_8213A1B8
+inline constexpr auto& UpdateTrack = lifted::entry::e821398C0;  // sub_821398C0
 }  // namespace game::AiDriver
 
 namespace game::AiDrivers {
@@ -608,7 +613,7 @@ inline constexpr auto& FollowTargets = lifted::entry::e8213D9D8;  // sub_8213D9D
 inline constexpr auto& LeftEntry = lifted::entry::e8213F140;  // sub_8213F140
 inline constexpr auto& NormalizeByBranch = lifted::entry::e8213C908;  // sub_8213C908
 inline constexpr auto& NormalizeByLane = lifted::entry::e8213B428;  // sub_8213B428
-inline constexpr auto& NoteFixedSections = lifted::f8213C248;  // sub_8213C248
+inline constexpr auto& NoteFixedSections = lifted::entry::e8213C248;  // sub_8213C248
 inline constexpr auto& PlanLine = lifted::entry::e8213F4B0;  // sub_8213F4B0
 inline constexpr auto& RefreshPoints = lifted::entry::e8213B5D8;  // sub_8213B5D8
 inline constexpr auto& Reset = lifted::entry::e8213D438;  // sub_8213D438
@@ -1545,6 +1550,8 @@ inline constexpr auto& Next4 = lifted::f82219730;  // sub_82219730
 inline constexpr auto& NextEntry = lifted::f8221A110;  // sub_8221A110
 inline constexpr auto& Open = lifted::entry::e8221A1F0;  // sub_8221A1F0
 inline constexpr auto& Page1 = lifted::entry::e82219A78;  // sub_82219A78
+inline constexpr auto& Page2 = lifted::entry::e82219B60;  // sub_82219B60
+inline constexpr auto& Page3 = lifted::entry::e82219C30;  // sub_82219C30
 inline constexpr auto& SetEntry = lifted::f82219D00;  // sub_82219D00
 inline constexpr auto& SetTexts = lifted::entry::e822197A8;  // sub_822197A8
 inline constexpr auto& Show = lifted::entry::e822192B0;  // sub_822192B0
@@ -2293,7 +2300,7 @@ inline constexpr auto& Stop = lifted::f8259CC58;  // sub_8259CC58
 }  // namespace game::Emitter
 
 namespace game::EngineLayer {
-inline constexpr auto& Dtor = lifted::f8210CDE8;  // sub_8210CDE8
+inline constexpr auto& Dtor = lifted::entry::e8210CDE8;  // sub_8210CDE8
 }  // namespace game::EngineLayer
 
 namespace game::Entry20 {
@@ -2405,14 +2412,14 @@ inline constexpr auto& RecordSamplers = lifted::entry::e82096030;  // sub_820960
 
 namespace game::FrameStart {
 inline constexpr auto& Ctor = lifted::entry::e82092710;  // sub_82092710
-inline constexpr auto& OnTick = lifted::f820925F8;  // sub_820925F8
+inline constexpr auto& OnTick = lifted::entry::e820925F8;  // sub_820925F8
 }  // namespace game::FrameStart
 
 namespace game::Framework {
 inline constexpr auto& Create = lifted::entry::e820909B8;  // sub_820909B8
 inline constexpr auto& Ctor = lifted::entry::e82090420;  // sub_82090420
 inline constexpr auto& DeviceList = lifted::entry::e820908D8;  // sub_820908D8
-inline constexpr auto& Init = lifted::f82090A08;  // sub_82090A08
+inline constexpr auto& Init = lifted::entry::e82090A08;  // sub_82090A08
 inline constexpr auto& OnTick = lifted::entry::e820902C8;  // sub_820902C8
 inline constexpr auto& Start = lifted::entry::e820902B0;  // sub_820902B0
 }  // namespace game::Framework
@@ -2608,7 +2615,7 @@ inline constexpr auto& WaitForFade = lifted::entry::e82249BA8;  // sub_82249BA8
 }  // namespace game::GroupPair
 
 namespace game::HandleList {
-inline constexpr auto& Remove = lifted::f82118790;  // sub_82118790
+inline constexpr auto& Remove = lifted::entry::e82118790;  // sub_82118790
 }  // namespace game::HandleList
 
 namespace game::HandlerMap {
@@ -4136,7 +4143,7 @@ namespace game::PassList {
 inline constexpr auto& Add = lifted::entry::e8258EB88;  // sub_8258EB88
 inline constexpr auto& Clear = lifted::entry::e8258EB38;  // sub_8258EB38
 inline constexpr auto& Ctor = lifted::entry::e82590B38;  // sub_82590B38
-inline constexpr auto& Dtor = lifted::f82590C48;  // sub_82590C48
+inline constexpr auto& Dtor = lifted::entry::e82590C48;  // sub_82590C48
 }  // namespace game::PassList
 
 namespace game::Path {
@@ -4554,15 +4561,19 @@ inline constexpr auto& ResetGlobal = lifted::entry::e821021A8;  // sub_821021A8
 namespace game::RaceDialog {
 inline constexpr auto& Answer = lifted::entry::e82217D40;  // sub_82217D40
 inline constexpr auto& AskSlot = lifted::entry::e82219058;  // sub_82219058
+inline constexpr auto& CheckRoom = lifted::entry::e82218478;  // sub_82218478
 inline constexpr auto& Create = lifted::entry::e82217D70;  // sub_82217D70
 inline constexpr auto& Destroy = lifted::entry::e82217CD0;  // sub_82217CD0
 inline constexpr auto& Move = lifted::entry::e82218788;  // sub_82218788
+inline constexpr auto& Notice = lifted::entry::e82217E20;  // sub_82217E20
 inline constexpr auto& OpenAnim = lifted::entry::e822186A8;  // sub_822186A8
 inline constexpr auto& Question = lifted::entry::e82217F40;  // sub_82217F40
 inline constexpr auto& SetNote = lifted::entry::e82218918;  // sub_82218918
 inline constexpr auto& SetText = lifted::entry::e82218838;  // sub_82218838
 inline constexpr auto& ShowMessage = lifted::entry::e82218C10;  // sub_82218C10
 inline constexpr auto& ShowSaving = lifted::entry::e82218AB0;  // sub_82218AB0
+inline constexpr auto& WaitDevice = lifted::entry::e82218168;  // sub_82218168
+inline constexpr auto& WaitSlot = lifted::entry::e822183A8;  // sub_822183A8
 }  // namespace game::RaceDialog
 
 namespace game::RaceEvent {
@@ -4991,7 +5002,7 @@ namespace game::RenderQueue {
 inline constexpr auto& Add = lifted::entry::e8258EDC8;  // sub_8258EDC8
 inline constexpr auto& ClearRecording = lifted::entry::e8258ED78;  // sub_8258ED78
 inline constexpr auto& Ctor = lifted::entry::e825915E0;  // sub_825915E0
-inline constexpr auto& Dtor_82590DE0 = lifted::f82590DE0;  // sub_82590DE0
+inline constexpr auto& Dtor_82590DE0 = lifted::entry::e82590DE0;  // sub_82590DE0
 inline constexpr auto& Dtor_82590EA0 = lifted::f82590EA0;  // sub_82590EA0
 inline constexpr auto& Flip = lifted::entry::e8258E5E0;  // sub_8258E5E0
 inline constexpr auto& Init = lifted::entry::e8258ED00;  // sub_8258ED00
@@ -5058,9 +5069,14 @@ inline constexpr auto& WaitPage = lifted::entry::e8228A4B0;  // sub_8228A4B0
 
 namespace game::Replays {
 inline constexpr auto& BuildList = lifted::entry::e82290378;  // sub_82290378
+inline constexpr auto& CheckRoom = lifted::entry::e82290040;  // sub_82290040
 inline constexpr auto& Count = lifted::entry::e822902A0;  // sub_822902A0
+inline constexpr auto& Delete = lifted::f822905C0;  // sub_822905C0
 inline constexpr auto& Load = lifted::f8228FF88;  // sub_8228FF88
 inline constexpr auto& ReadEntry = lifted::entry::e822900E0;  // sub_822900E0
+inline constexpr auto& Save = lifted::entry::e8228FE40;  // sub_8228FE40
+inline constexpr auto& SaveAs = lifted::entry::e822905A0;  // sub_822905A0
+inline constexpr auto& SaveNew = lifted::entry::e82290530;  // sub_82290530
 inline constexpr auto& Sort = lifted::entry::e8228F840;  // sub_8228F840
 }  // namespace game::Replays
 
@@ -5242,6 +5258,7 @@ inline constexpr auto& Update = lifted::entry::e820A4610;  // sub_820A4610
 
 namespace game::SaveInterface {
 inline constexpr auto& Clear = lifted::f820A0008;  // sub_820A0008
+inline constexpr auto& Delete = lifted::f820A0580;  // sub_820A0580
 inline constexpr auto& Device = lifted::entry::e820A03D0;  // sub_820A03D0
 inline constexpr auto& FreeBytes = lifted::entry::e820A0320;  // sub_820A0320
 inline constexpr auto& Init = lifted::entry::e8209FFB8;  // sub_8209FFB8
@@ -7461,9 +7478,9 @@ inline constexpr auto& EncodeRow = lifted::f823EC0A0;  // sub_823EC0A0
 namespace game::X3DAudio {
 inline constexpr auto& Cone = lifted::entry::e82480BA8;  // sub_82480BA8
 inline constexpr auto& Curves = lifted::entry::e82480918;  // sub_82480918
-inline constexpr auto& Delay = lifted::f82481708;  // sub_82481708
+inline constexpr auto& Delay = lifted::entry::e82481708;  // sub_82481708
 inline constexpr auto& Doppler = lifted::entry::e82480E90;  // sub_82480E90
-inline constexpr auto& EmitterAngle = lifted::f82480780;  // sub_82480780
+inline constexpr auto& EmitterAngle = lifted::entry::e82480780;  // sub_82480780
 inline constexpr auto& EvaluateCurve = lifted::entry::e82480818;  // sub_82480818
 inline constexpr auto& Matrix = lifted::entry::e82481390;  // sub_82481390
 inline constexpr auto& Pan = lifted::entry::e82480F80;  // sub_82480F80

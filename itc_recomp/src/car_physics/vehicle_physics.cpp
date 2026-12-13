@@ -311,13 +311,13 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   vl::StoreVector(schema::Vehicle(v).ground_side_address(), side_v);
   // The rows with w 1.0 (rows 0 to 2; InverseRotate below reads only the
   // upper 3x3, so the host copy's fourth row is left zero).
-  vl::Mat4 ground{};
-  ground.r[0] = WithW(forward_v, kOneBits);
-  ground.r[1] = WithW(up_v, kOneBits);
-  ground.r[2] = WithW(side_v, kOneBits);
-  vl::StoreVector(schema::Vehicle(v).ground_matrix_address(), ground.r[0]);
-  vl::StoreVector(schema::Vehicle(v).ground_matrix_address() + 16, ground.r[1]);
-  vl::StoreVector(schema::Vehicle(v).ground_matrix_address() + 32, ground.r[2]);
+  vl::Mat4 ground_frame{};
+  ground_frame.r[0] = WithW(forward_v, kOneBits);
+  ground_frame.r[1] = WithW(up_v, kOneBits);
+  ground_frame.r[2] = WithW(side_v, kOneBits);
+  vl::StoreVector(schema::Vehicle(v).ground_matrix_address(), ground_frame.r[0]);
+  vl::StoreVector(schema::Vehicle(v).ground_matrix_address() + 16, ground_frame.r[1]);
+  vl::StoreVector(schema::Vehicle(v).ground_matrix_address() + 32, ground_frame.r[2]);
   // The slip term: the velocity copied (ld, std: its bits), +92 = 0.0 first.
   // A host body's words read through its host struct (the same words).
   const BodyWords body_words(schema::Vehicle(v).body().address);
@@ -356,7 +356,7 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   // The velocity rotated into the ground frame: the body's velocity, the
   // same 16 bytes as the copy above (nothing since writes the body).
   vl::Vector ground_velocity;
-  matrix_math::InverseRotate(ground_velocity, ground, velocity);
+  matrix_math::InverseRotate(ground_velocity, ground_frame, velocity);
   vl::StoreVector(schema::Vehicle(v).ground_velocity_address(), ground_velocity);
   vl::Vector cross;
   vl::Vec3Cross(cross, up_v, vl::LoadVector(schema::Vehicle(v).body_row1_address()));

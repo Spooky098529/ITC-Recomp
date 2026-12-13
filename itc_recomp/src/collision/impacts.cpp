@@ -703,8 +703,8 @@ lifted::Result ShapesPushOutEdges(uint32_t query, uint32_t frame, uint64_t r13) 
   const uint32_t f = frame;
   Calls c{f, r13};
   const Query q(query);
-  const uint32_t a = c.WordAt8(q.shape_a());  // r30
-  const uint32_t b = c.WordAt8(q.shape_b());  // r31
+  const uint32_t a = c.WordAt8(q.shape_a().address);  // r30
+  const uint32_t b = c.WordAt8(q.shape_b().address);  // r31
   c.Scaled(f + 96, query + 64, Lfs(q.contact_depth_address()));
   bool pushed = false;  // r26
   const double zero = Lfs(kZero);                                          // f29
@@ -792,8 +792,8 @@ lifted::Result ShapesPushOutCorners(uint32_t query, uint32_t frame, uint64_t r13
   const uint32_t f = frame;
   Calls c{f, r13};
   const Query q(query);
-  const uint32_t a = c.WordAt8(q.shape_a());  // r27
-  const uint32_t b = c.WordAt8(q.shape_b());  // r31
+  const uint32_t a = c.WordAt8(q.shape_a().address);  // r27
+  const uint32_t b = c.WordAt8(q.shape_b().address);  // r31
   c.Scaled(f + 80, query + 64, Lfs(q.contact_depth_address()));
   const double slack = Lfs(kSlack);  // f26
   const double zero = Lfs(kZero);    // f28
@@ -920,12 +920,12 @@ lifted::Result ShapesCornerImpacts(uint32_t query, uint32_t frame, uint64_t r13)
   const uint32_t f = frame;
   Calls c{f, r13};
   const Query q(query);
-  const uint32_t a_previous = uint32_t(lifted::f820911F8(q.shape_a()));  // r28
+  const uint32_t a_previous = uint32_t(lifted::f820911F8(q.shape_a().address));  // r28
   c.r3 = a_previous;
-  const uint32_t a_current = c.WordAt8(q.shape_a());                     // r22
-  const uint32_t b_previous = uint32_t(lifted::f820911F8(q.shape_b()));  // r31
+  const uint32_t a_current = c.WordAt8(q.shape_a().address);                     // r22
+  const uint32_t b_previous = uint32_t(lifted::f820911F8(q.shape_b().address));  // r31
   c.r3 = b_previous;
-  const uint32_t b_current = c.WordAt8(q.shape_b());                     // r26
+  const uint32_t b_current = c.WordAt8(q.shape_b().address);                     // r26
   c.Slot(b_previous, kSlotFaceCount);
   uint32_t i = 0;
   if (c.Slot(a_previous, kSlotCornerCount) == 0) {
@@ -968,12 +968,12 @@ lifted::Result ShapesCenterImpacts(uint32_t query, uint32_t frame, uint64_t r13)
   const uint32_t f = frame;
   Calls c{f, r13};
   const Query q(query);
-  const uint32_t a_previous = uint32_t(lifted::f820911F8(q.shape_a()));  // r25
+  const uint32_t a_previous = uint32_t(lifted::f820911F8(q.shape_a().address));  // r25
   c.r3 = a_previous;
-  const uint32_t a_current = c.WordAt8(q.shape_a());                     // r24
-  const uint32_t b_previous = uint32_t(lifted::f820911F8(q.shape_b()));  // r31
+  const uint32_t a_current = c.WordAt8(q.shape_a().address);                     // r24
+  const uint32_t b_previous = uint32_t(lifted::f820911F8(q.shape_b().address));  // r31
   c.r3 = b_previous;
-  const uint32_t b_current = c.WordAt8(q.shape_b());                     // r28
+  const uint32_t b_current = c.WordAt8(q.shape_b().address);                     // r28
   c.Slot(b_previous, kSlotFaceCount);
   uint32_t j = 0;
   uint32_t pair = f + 96;

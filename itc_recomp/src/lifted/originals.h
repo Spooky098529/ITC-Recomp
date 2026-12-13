@@ -397,10 +397,6 @@ inline void c8209A600(Regs& regs) { regs.Apply(e8209A600(regs.ToArgs())); }
 Result e8209A930(const Args& a);
 // The same on a register view (in place of __imp__sub_8209A930).
 inline void c8209A930(Regs& regs) { regs.Apply(e8209A930(regs.ToArgs())); }
-// sub_8209A9F0's original.
-Result e8209A9F0(const Args& a);
-// The same on a register view (in place of __imp__sub_8209A9F0).
-inline void c8209A9F0(Regs& regs) { regs.Apply(e8209A9F0(regs.ToArgs())); }
 // sub_8209AAA8's original.
 Result e8209AAA8(const Args& a);
 // The same on a register view (in place of __imp__sub_8209AAA8).
@@ -965,10 +961,6 @@ inline void c820ADE68(Regs& regs) { regs.Apply(e820ADE68(regs.ToArgs())); }
 Result e820AE130(const Args& a);
 // The same on a register view (in place of __imp__sub_820AE130).
 inline void c820AE130(Regs& regs) { regs.Apply(e820AE130(regs.ToArgs())); }
-// sub_820AE1C8's original.
-Result e820AE1C8(const Args& a);
-// The same on a register view (in place of __imp__sub_820AE1C8).
-inline void c820AE1C8(Regs& regs) { regs.Apply(e820AE1C8(regs.ToArgs())); }
 // sub_820AE348's original.
 Result e820AE348(const Args& a);
 // The same on a register view (in place of __imp__sub_820AE348).
@@ -1185,10 +1177,6 @@ inline void c820B6D48(Regs& regs) { regs.Apply(e820B6D48(regs.ToArgs())); }
 Result e820B7280(const Args& a);
 // The same on a register view (in place of __imp__sub_820B7280).
 inline void c820B7280(Regs& regs) { regs.Apply(e820B7280(regs.ToArgs())); }
-// sub_820B72C8's original.
-Result e820B72C8(const Args& a);
-// The same on a register view (in place of __imp__sub_820B72C8).
-inline void c820B72C8(Regs& regs) { regs.Apply(e820B72C8(regs.ToArgs())); }
 // sub_820B75B8's original.
 Result e820B75B8(const Args& a);
 // The same on a register view (in place of __imp__sub_820B75B8).
@@ -1209,10 +1197,6 @@ inline void c820B7998(Regs& regs) { regs.Apply(e820B7998(regs.ToArgs())); }
 Result e820B7A00(const Args& a);
 // The same on a register view (in place of __imp__sub_820B7A00).
 inline void c820B7A00(Regs& regs) { regs.Apply(e820B7A00(regs.ToArgs())); }
-// sub_820B7B60's original.
-Result e820B7B60(const Args& a);
-// The same on a register view (in place of __imp__sub_820B7B60).
-inline void c820B7B60(Regs& regs) { regs.Apply(e820B7B60(regs.ToArgs())); }
 // sub_820B7CC8's original.
 Result e820B7CC8(const Args& a);
 // The same on a register view (in place of __imp__sub_820B7CC8).
@@ -1253,10 +1237,6 @@ inline void c820B7D70(Regs& regs) { regs.Apply(e820B7D70(regs.ToArgs())); }
 Result e820B7ED0(const Args& a);
 // The same on a register view (in place of __imp__sub_820B7ED0).
 inline void c820B7ED0(Regs& regs) { regs.Apply(e820B7ED0(regs.ToArgs())); }
-// sub_820B81C8's original.
-Result e820B81C8(const Args& a);
-// The same on a register view (in place of __imp__sub_820B81C8).
-inline void c820B81C8(Regs& regs) { regs.Apply(e820B81C8(regs.ToArgs())); }
 // sub_820B86B8's original.
 Result e820B86B8(const Args& a);
 // The same on a register view (in place of __imp__sub_820B86B8).
@@ -1381,10 +1361,6 @@ inline void c820BB688(Regs& regs) { regs.Apply(e820BB688(regs.ToArgs())); }
 Result e820BB758(const Args& a);
 // The same on a register view (in place of __imp__sub_820BB758).
 inline void c820BB758(Regs& regs) { regs.Apply(e820BB758(regs.ToArgs())); }
-// sub_820BB868's original.
-Result e820BB868(const Args& a);
-// The same on a register view (in place of __imp__sub_820BB868).
-inline void c820BB868(Regs& regs) { regs.Apply(e820BB868(regs.ToArgs())); }
 // sub_820BBD30's original.
 Result e820BBD30(const Args& a);
 // The same on a register view (in place of __imp__sub_820BBD30).
@@ -8113,10 +8089,6 @@ inline void c82480E90(Regs& regs) { regs.Apply(e82480E90(regs.ToArgs())); }
 Result e82481390(const Args& a);
 // The same on a register view (in place of __imp__sub_82481390).
 inline void c82481390(Regs& regs) { regs.Apply(e82481390(regs.ToArgs())); }
-// sub_82481880's original.
-Result e82481880(const Args& a);
-// The same on a register view (in place of __imp__sub_82481880).
-inline void c82481880(Regs& regs) { regs.Apply(e82481880(regs.ToArgs())); }
 // sub_82481998's original.
 Result e82481998(const Args& a);
 // The same on a register view (in place of __imp__sub_82481998).

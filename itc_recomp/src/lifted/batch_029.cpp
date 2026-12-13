@@ -6,7 +6,6 @@
 #include "lifted/functions.h"
 #include "lifted/names.h"
 #include "lifted/sdk.h"
-#include "schema/ai_drivers.h"
 #include "schema/alt_hud.h"
 #include "schema/car_dealer.h"
 #include "schema/car_draw.h"
@@ -10824,91 +10823,6 @@ loc_8212F500:
   // b 0x825a6ecc
   // (left out: dead in C++)
   return {r3, f1};
-}
-
-// sub_8213F7E0: lifted from generated/ by lift.py.
-uint64_t f8213F7E0(uint64_t r1, uint64_t r3) {
-  ITC_NATIVE_RUNNING("sub_8213F7E0 (lifted)");
-  uint64_t r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0;
-  double f0 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  // lis r11,-32146
-  r11 = uint64_t(int64_t(-2106720256));
-  // lwz r9,500(r3)
-  r9 = guest::LoadU32(schema::AiDriver(uint32_t(r3)).profile_address());
-  // cmplwi r9,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
-  // lwz r11,-32024(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + -32024);
-  // addi r11,r11,2184
-  r11 = uint64_t(int64_t(int64_t(r11) + 2184));
-  // beq 0x8213f82c
-  if (cr0.eq) goto loc_8213F82C;
-  // lwz r8,0(r11)
-  r8 = guest::LoadU32(schema::RaceProgressPart(uint32_t(r11) - 2184).unknown_2184_address());
-  // li r10,0
-  r10 = uint64_t(int64_t(0));
-  // cmpwi r8,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r8), 0, so);
-  // ble 0x8213f82c
-  if (!cr0.gt) goto loc_8213F82C;
-  // lha r7,0(r9)
-  r7 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiProfile(uint32_t(r9)).key_address()))));
-  // addi r9,r11,8
-  r9 = uint64_t(int64_t(int64_t(r11) + 8));
-loc_8213F810:
-  // lwz r6,0(r9)
-  r6 = guest::LoadU32(schema::RaceProgressPart(uint32_t(r9) - 2192).unknown_2192_address());
-  // cmpw cr6,r6,r7
-  cr6 = lifted::Compare<int32_t>(int32_t(r6), int32_t(r7), so);
-  // beq cr6,0x8213f850
-  if (cr6.eq) goto loc_8213F850;
-  // addi r10,r10,1
-  r10 = uint64_t(int64_t(int64_t(r10) + 1));
-  // addi r9,r9,972
-  r9 = uint64_t(int64_t(int64_t(r9) + 972));
-  // cmpw cr6,r10,r8
-  cr6 = lifted::Compare<int32_t>(int32_t(r10), int32_t(r8), so);
-  // blt cr6,0x8213f810
-  if (cr6.lt) goto loc_8213F810;
-loc_8213F82C:
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-loc_8213F830:
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x8213f860
-  if (cr6.eq) goto loc_8213F860;
-  // addi r10,r1,-16
-  r10 = uint64_t(int64_t(int64_t(r1) + -16));
-  // lfs f0,824(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 824);
-  f0 = double(temp.f32);
-  // fctiwz f0,f0
-  f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f0) ? int64_t(0x80000000U) : (f0 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f0)))));
-  // stfiwx f0,0,r10
-  guest::StoreU32(uint32_t(r10), uint32_t(std::bit_cast<uint64_t>(f0)));
-  // lwz r3,-16(r1)
-  r3 = guest::LoadU32(uint32_t(r1) + -16);
-  // blr
-  return r3;
-loc_8213F850:
-  // mulli r10,r10,972
-  r10 = uint64_t(int64_t(static_cast<int64_t>(r10 * static_cast<uint64_t>(972))));
-  // add r11,r10,r11
-  r11 = r10 + r11;
-  // addi r11,r11,4
-  r11 = uint64_t(int64_t(int64_t(r11) + 4));
-  // b 0x8213f830
-  goto loc_8213F830;
-loc_8213F860:
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // blr
-  return r3;
 }
 
 // sub_821810E0 game::CarDealer::SetUpSpecSheet: lifted from generated/ by lift.py.
@@ -45608,10 +45522,6 @@ lifted::Result e8212F148(const lifted::Args& a) {
   return f8212F148(a.r1, a.r13, a.r[0], a.f[0]);
 }
 
-lifted::Result e8213F7E0(const lifted::Args& a) {
-  return {f8213F7E0(a.r1, a.r[0]), a.f[0]};
-}
-
 lifted::Result e821810E0(const lifted::Args& a) {
   return f821810E0(a.r1, a.r13, a.f[0]);
 }
@@ -45932,7 +45842,6 @@ const Registration kEntries[] = {
     {0x821266C8, e821266C8},
     {0x8212CE40, e8212CE40},
     {0x8212F148, e8212F148},
-    {0x8213F7E0, e8213F7E0},
     {0x821810E0, e821810E0},
     {0x8218D708, e8218D708},
     {0x821ACFB0, e821ACFB0},
