@@ -5,7 +5,7 @@ On `launcher` (2026-12-10). `itcconfig` is a separate program next to `itc`
 Windows in plain Win32 (`main_win32.cpp`, `itcconfig.exe`, Windows 7 and
 later). The two share the `itc.toml` editor, the key names and the lists of
 settings, labels and default keys (`settings.h`). All it does is edit
-`itc.toml` in its own folder for the player, in three tabs:
+`itc.toml` in its own folder for the player, in four tabs:
 
 - **Video**: resolution (the default 1280x720 window, common 16:9 sizes or
   custom `width`/`height`), `fullscreen`, `vsync`, `max_fps` (0 unlimited),
@@ -18,6 +18,10 @@ settings, labels and default keys (`settings.h`). All it does is edit
   and binds the key pressed (Clear and Cancel are mouse only, so Escape and
   Tab can be bound). Labels are kept short, with no tooltips. Hotkeys take Ctrl, Alt and Shift held with the key
   ("Alt+Return"). Keys past the second that the file lists are kept.
+- **Game options**: the "Game tweaks" group, changes to the game's own
+  behavior: `smooth_chase_camera`, `apply_saved_volumes`, `lift_pod_needles`,
+  `still_parked_rims` and `replay_filters` (the attract mode's and replays'
+  random color filters, on by default; off leaves the picture unfiltered).
 
 At the bottom, **Save config and launch** writes the file with
 `first_time_launch = false` and starts `itc`. Closing the window saves
