@@ -15,18 +15,19 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
 namespace base {
 namespace fma_detail {
 
-// The biased exponent's range the emulation takes: 2^-400 to 2^400.
+// The exponent's range the emulation takes, [-400, 400]: |x| in
+// [2^-400, 2^401). Compared as floats, in the float registers (no move to
+// an integer register to read the exponent); false for NaN and infinity.
 inline bool InRange(double x) {
-  uint64_t bits;
-  std::memcpy(&bits, &x, 8);
-  const uint32_t e = uint32_t(bits >> 52) & 0x7FF;
-  return e >= 1023 - 400 && e <= 1023 + 400;
+  const double m = std::fabs(x);
+  return m >= 0x1p-400 && m < 0x1p401;
 }
 
 inline double Emulated(double a, double b, double c) {

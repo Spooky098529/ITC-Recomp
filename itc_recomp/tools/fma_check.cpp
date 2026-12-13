@@ -1,8 +1,9 @@
-// Checks base::Fma (src/base/fma.cpp) and its emulation
+// Checks base::Fma (src/base/fma.cpp), its path for CPUs without FMA
+// (fma_detail::Checked, with the float-operand shortcut) and its emulation
 // (src/base/fma_emulated.h) bit for bit against the FMA instruction, on
 // random operands, special values and crafted near-ties (a x b at half a
 // unit of c's last place). Linux, a CPU with FMA:
-//   clang++ -std=c++20 -O2 -march=x86-64-v2 -Iitc_recomp/src \
+//   clang++ -std=c++20 -O2 -march=x86-64-v2 -frounding-math -Iitc_recomp/src \
 //     itc_recomp/tools/fma_check.cpp itc_recomp/src/base/fma.cpp -o fma_check
 //   ./fma_check [millions per kind, default 50]
 #include "base/fma_emulated.h"
@@ -11,6 +12,7 @@
 #include <bit>
 #include <cfloat>
 #include <cinttypes>
+#include <cfenv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -44,6 +46,13 @@ static void Check(double a, double b, double c, bool emulation_too) {
   if (!both_nan && std::bit_cast<uint64_t>(want) != std::bit_cast<uint64_t>(got)) {
     if (g_bad++ < 10) {
       std::printf("Fma(%a, %a, %a) = %a, want %a\n", a, b, c, got, want);
+    }
+  }
+  const double k = base::fma_detail::Checked(a, b, c);
+  if (!(std::isnan(want) && std::isnan(k)) &&
+      std::bit_cast<uint64_t>(want) != std::bit_cast<uint64_t>(k)) {
+    if (g_bad++ < 10) {
+      std::printf("Checked(%a, %a, %a) = %a, want %a\n", a, b, c, k, want);
     }
   }
   if (emulation_too) {
@@ -89,6 +98,26 @@ int main(int argc, char** argv) {
     const double ia = double(1 + rng() % 4096), ib = double(1 + rng() % 4096);
     Check(ia * std::ldexp(1.0, e - 54 - 24), ib, c, true);
     Check(ia, -ib * std::ldexp(1.0, e - 54 - 24), c, true);
+  }
+  // Float operands widened to doubles (Checked's shortcut), with c any
+  // double, near a x b's ties and cancelling it; then in each directed
+  // rounding mode (the shortcut holds in all of them; Checked's other paths
+  // read FloatMode, which this program doesn't set, so only floats there).
+  auto float_cases = [](uint64_t count) {
+    for (uint64_t i = 0; i < count; i++) {
+      const double a = double(float(Random(-60, 60))), b = double(float(Random(-60, 60)));
+      Check(a, b, Random(-150, 150), false);
+      Check(a, b, -(a * b), false);
+      const double p = a * b;  // exact
+      Check(a, b, -p + std::ldexp(std::fabs(p), -53) * double(int(rng() % 5) - 2), false);
+      Check(a, b, std::nextafter(-p, INFINITY) * 0x1p-30, false);
+    }
+  };
+  float_cases(n);
+  for (int mode : {FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO}) {
+    std::fesetround(mode);
+    float_cases(n / 4);
+    std::fesetround(FE_TONEAREST);
   }
   // base::Fma alone over everything else: zeros, denormals, infinities,
   // NaNs, huge and tiny values (it falls back to std::fma there).
