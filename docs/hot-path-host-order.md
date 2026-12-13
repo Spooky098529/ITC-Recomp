@@ -315,6 +315,34 @@ render thread 3.79 against 3.77 and 3.79 Mcycles a frame: within the runs'
 noise, as expected on this PC (the survey's estimate was about 1.8% of the
 main thread, an upper bound).
 
+## Wave A2 (2026-12-13, done)
+
+One workflow (`itc_recomp/tools/workflows/hot-path-a2-swarm.js`): the
+library step (one agent), a build (one agent: clean on the first try), then
+six units side by side. Commit 2c551138; 24 files.
+
+- **Library:** host-order overloads of the vector library and the matrix
+  math on `vector_library::Vector` and a new `Mat4`, sharing one template of
+  steps with the address versions, which stay for lifted code and
+  interpolation. Matrix::Copy and Rotate* get none (interpolation notes
+  them). A1's duplicated `Direction` deleted (its callers use the overload).
+- **Rigid body:** its eleven per-tick vectors and matrices are host f32
+  fields (schema `car-physics.toml`), read through `host_body.h`'s
+  `BodyVector`/`BodyMatrix`; `rigid_body.cpp`'s per-tick functions take a
+  host path for host bodies (every body in play).
+- **Vehicle step and physics, vehicle update and state, collision world,
+  cameras, race update:** frame temporaries as host `Vector`/`Mat4` locals
+  through the overloads (dead frame stores dropped), and every per-tick
+  `.rdata` float as a constexpr with the same bits (`float_ops.h`,
+  `vehicle_rdata.h`, local tables). `.data` words (kZeroVector among them)
+  are still read by address.
+
+Checked: the build; two attract races' digests equal the baseline's on every
+tick both reached; the raw-access warnings unchanged; a frame dump at tick
+300 the same as A1's. Phases (uncapped, main thread work a tick): 8.43 and
+8.39 Mcycles, against 8.28 and 8.40 for A1 and 8.18 for the one baseline
+run; render thread 3.74 and 3.73. Within noise on this PC.
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
@@ -405,3 +433,83 @@ From wave A1 (2026-12-13):
 - **ModelDraw's part model header word and PointsTail** (`car_draw`):
   per-draw lookups. *Kept by:* the part model is another owner's object.
   Cleared by: wave C's part models unit.
+
+From wave A2 (2026-12-13):
+
+- **The libraries' own constants** (1.0, 0.0, two, half, the identity, the
+  fourth row: `vectors.cpp`'s and `matrix_math.cpp`'s `G`): still loaded
+  from the image on every call, host overloads included. *Kept by:* nothing
+  but scope. Cleared by: the last pass (constexpr where `.rdata`).
+- **`Normalize` duplicated in `track_wall_query.cpp`** (track_ground's
+  vector-unit steps, not the library's): *Kept by:* `NormalizeVector` takes
+  addresses only. Cleared by: wave B's track mesh unit.
+- **RigidBody's other vectors** (force +64, torque +128,
+  center_of_mass_offset +192, inertia +352, angular_momentum +400, gravity
+  +480, weight +496): swapped on every per-tick access. *Kept by:* scope.
+  Cleared by: the last pass (with `vehicle_accessors.cpp`'s AddForce,
+  AddTorque, AddForceAt).
+- **RigidBody's address fallbacks** (a body in guest memory) in every
+  converted function: *Kept by:* dual storage (Mass shared with the render
+  queue's guest entries). Cleared by: the last pass, once RigidBody is
+  host only. Its set-up functions (SetPosition, Reset, Construct,
+  SetInertia, EffectiveMassAt) stay on the address path for now.
+- **The rigid body's address-only entry points** (SetVelocity,
+  SetAngularVelocity, SetCenterOfMassPosition, FrictionImpulse, Integrate,
+  `va::RigidBodyAddForce`, `AddTorque`, `AddTorqueAt`): callers store a host
+  value to a frame slot just to pass its address (vehicle step +112,
+  vehicle update's AtRest and ApplyForces slots, collision world's Respond
+  +80/+96/+112, Translate +80, Update +112, SolvePairs +80/+96/+112).
+  *Kept by:* no host overloads yet; lifted callers through
+  `hooks/car_physics.cpp` and `hooks/direct/unit_36.cpp`. Cleared by: host
+  overloads of those entries (the last pass, or the unit that next holds
+  `rigid_body.cpp` and `vehicle_accessors.cpp`).
+- **BodyWords' per-word users** that could read `BodyVector`/`BodyMatrix`
+  (vehicle_state's body matrix and velocity copies, vehicle_update's rows
+  and force copy, vehicle_physics' velocity, collision_world's center of
+  mass y): *Kept by:* scope. Cleared by: the last pass.
+- **The fixed-body fallbacks** (`sub_820B72C8` ContactImpulseWith's lifted
+  original, and CollisionPair::Respond's, which read stack leftovers; the
+  frames they overlap, AccumulateForce's +80..+127, stay 360-shaped):
+  never reached in play (fixed is always 0). Cleared by: wave B or the last
+  pass (rewrite or delete them).
+- **`kZeroVector` and the other `.data` floats** (0x82953790; the tire
+  tables 0x82600D00/D10/D20; kUp 0x82638280; the wheel axis 0x82638270):
+  read by address. *Kept by:* `.data` may be written (lifted code forms
+  0x82953790 in batch_004 and originals). Cleared by: the last pass, after
+  checking their writers.
+- **The ground callback's result** (VehicleProbeGround's +176..+231, read
+  back with guest loads): *Kept by:* `TrackCollisionGroundCallback` writes
+  by address. Cleared by: wave B's track mesh unit (a host result struct).
+- **Respond's summary hit record** (+128, 80 bytes) and Collide's flag
+  (+80): *Kept by:* Merge's address parameter (a direct entry for lifted
+  callers) and the lifted Respond fallback `820B81C8`. Cleared by: wave B's
+  BoxShape unit (with that fallback).
+- **VehicleEngineTorque's stores to its caller's frame** (-16/-12):
+  *Kept by:* scope. Cleared by: the last pass.
+- **VehicleUnflip's frame** (rare path): *Kept by:* scope and address
+  callees. Cleared by: the last pass.
+- **The Vehicle's fields** (ground vectors, accumulators, wheels, axles,
+  car data) through LoadVector, GuestWords and schema views: *Kept by:*
+  Vehicle in 360 storage. Cleared by: wave C's Vehicle unit.
+- **The collision objects' push and torque fields**: *Kept by:* scope.
+  Cleared by: wave C or the last pass.
+- **Viewport and entry fields** (cameras' ViewportUpdateEntries, SetZoom,
+  SetRoll, Set, LookAt, FromViewport): *Kept by:* the RaceMode camera
+  block's lifted users. Cleared by: wave C's camera block unit.
+- **Interpolation's operands left in the 360 shape**: Camera::Update's angle
+  slot (+80), identity (+112) and turn (-80); CameraPass::Update's view
+  (+128) and turn (-80); the camera and pass fields; MultiplyTranslation's
+  matrix (+112); TickUpdate's wheel matrices (+464, +528, +624), steering
+  angle (+80), turn scratch (-80) and axle position (+128). *Kept by:*
+  interpolation's notes (Copy, Rotate*, Multiply). Cleared by: wave D.
+- **TickUpdate's stages copy** (+688): *Kept by:* `va::StagesCopy`'s
+  address interface and the lifted Stages::Copy `820FFD88`. Cleared by: the
+  last pass.
+- **UploadDirectional's light entries** (RaceLightEntry's guest-order
+  bytes, swapped stores into the image's shader-constant arrays): *Kept by:*
+  scope. Cleared by: the last pass.
+- **Init-only constants** (cameras' Construct, InitPass, ViewportInit,
+  MakeRenderTarget; the physics' SetUp paths): *Kept by:* scope. Cleared
+  by: the last pass.
+- **Duplicated constants:** `rigid_body.cpp`'s local kOneFloat, kZeroFloat
+  beside `float_ops.h`'s kOneValue, kZeroValue. Cleared by: the last pass.
