@@ -24,6 +24,9 @@
 
 #include <cmath>
 
+#include "base/float_mode.h"
+#include "base/fma_emulated.h"
+
 namespace base {
 
 namespace fma_detail {
@@ -31,9 +34,38 @@ namespace fma_detail {
 // XGETBV, read once at start-up; false until then, which only means the
 // checked path).
 extern const bool g_has_fma;
-// The checked path, for CPUs without FMA: the exact emulation where it
-// holds (rounding to nearest, operands in range), else std::fma.
-double Checked(double a, double b, double c);
+// Only CPUs without FMA come here, and AArch64 never does. Inline, with the
+// emulation (2026-12-13): where the game does several fmas in a row with an
+// operand in common (the C runtime's polynomials), the compiler splits that
+// operand, checks its range and reads the rounding mode once, and overlaps
+// independent chains; as a call, each fma redid all of it.
+inline double Checked(double a, double b, double c) {
+#pragma clang fp contract(off)
+  // a and b floats widened to doubles (as the game's operands often are):
+  // a x b is exact in a double, so a * b + c rounds once, std::fma's double
+  // in any rounding mode (as Fmadds).
+  if (double(float(a)) == a && double(float(b)) == b) [[likely]] {
+    return a * b + c;
+  }
+  // Rounding to nearest (the float mode's rounding bits clear, as FloatMode keeps it
+  // known without reading it), and each operand zero or
+  // in the emulation's range: no denormal anywhere, so flushing changes
+  // nothing and both ways give std::fma's double.
+  if (FloatMode::RoundsToNearest()) [[likely]] {
+    if (a == 0.0 || b == 0.0) {
+      return a * b + c;  // the product exact (a signed zero)
+    }
+    if (InRange(a) && InRange(b)) [[likely]] {
+      if (c == 0.0) {
+        return a * b;  // a nonzero product's rounding, ± 0 added
+      }
+      if (InRange(c)) [[likely]] {
+        return Emulated(a, b, c);
+      }
+    }
+  }
+  return std::fma(a, b, c);
+}
 }  // namespace fma_detail
 
 // On CPUs with FMA, the instruction itself, inline: it rounds once in every

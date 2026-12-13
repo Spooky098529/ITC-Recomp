@@ -51,36 +51,6 @@ namespace fma_detail {
 
 extern const bool g_has_fma = HasFma();
 
-// Only CPUs without FMA come here (base::Fma takes the instruction inline
-// otherwise), and AArch64 never does.
-double Checked(double a, double b, double c) {
-#pragma clang fp contract(off)
-  // a and b floats widened to doubles (as the game's operands often are):
-  // a x b is exact in a double, so a * b + c rounds once, std::fma's double
-  // in any rounding mode (as Fmadds).
-  if (double(float(a)) == a && double(float(b)) == b) [[likely]] {
-    return a * b + c;
-  }
-  // Rounding to nearest (the float mode's rounding bits clear, as FloatMode keeps it
-  // known without reading it), and each operand zero or
-  // in the emulation's range: no denormal anywhere, so flushing changes
-  // nothing and both ways give std::fma's double.
-  if (FloatMode::RoundsToNearest()) [[likely]] {
-    if (a == 0.0 || b == 0.0) {
-      return a * b + c;  // the product exact (a signed zero)
-    }
-    if (InRange(a) && InRange(b)) [[likely]] {
-      if (c == 0.0) {
-        return a * b;  // a nonzero product's rounding, ± 0 added
-      }
-      if (InRange(c)) [[likely]] {
-        return Emulated(a, b, c);
-      }
-    }
-  }
-  return std::fma(a, b, c);
-}
-
 }  // namespace fma_detail
 
 float Fma(float a, float b, float c) {
