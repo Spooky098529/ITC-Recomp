@@ -239,7 +239,7 @@ Two small wins need no storage change:
 
 1. **Scope:** answered 2026-12-13: every wave, in order, A1, A2, B, C, then D (interpolation's types) last.
 2. **Lifted originals the hand ports fall back to** (25 for models and providers, 4 for Vehicle, WallHits and others): answered 2026-12-13: they're lifted users of their type like any other, rewritten as typed C++ with the rest, or deleted where a log shows they never run.
-3. **Vehicle and the tick-replay digest:** keep the digest's input the same (swap the 68 bytes back when hashing), or accept a new baseline?
+3. **Vehicle and the tick-replay digest:** answered 2026-12-13: the digest swaps the 68 bytes back to the 360's order when it hashes, so old baselines still match. It runs only with `--state_digest` (off by default, `debug/state_digest.cpp`), so players never pay for it.
 4. **Interpolation-blocked types** (about 1.6% of the main thread: the noted matrices, CameraPass, CarDrawBlock): answered 2026-12-13, they move last, with interpolation, in wave D.
 5. **XAudio** (a rewrite of about 3,000 lines for 0.25%, shared with the audio thread): leave it?
 6. **Athlon:** measure wave A1 on the Athlon (or under Wine with `--log_render_phases`) before committing to A2 and B? All of these figures are from this PC, where the latency-bound lookups weigh less.
