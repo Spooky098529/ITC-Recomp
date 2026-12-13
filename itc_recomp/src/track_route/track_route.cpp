@@ -1773,4 +1773,11 @@ void FileCopyDrop() {
   FileCopyPublish(nullptr);
 }
 
+void NotInCopy(uint32_t address) {
+  const FileCopy* copy = g_file_copy.load(std::memory_order_acquire);
+  ITC_LOG_ERROR("track_route: a read of the route file at {:08X} with no copy holding it ({}): stopping",
+                address, copy == nullptr ? "no copy" : "outside the copy");
+  std::abort();
+}
+
 }  // namespace track_route

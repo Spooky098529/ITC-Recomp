@@ -4,10 +4,10 @@
 // with no address arithmetic or lookup per field.
 //
 // The file's objects (its header, a section with its 12 links, a slice)
-// point into the file's host-order copy (file_words.h) when the copy holds
-// the whole object; else (no copy: the lifted OnLoaded, or an address
-// outside it) they read the blob as FileU32 and the like do then (plain::'s
-// loads). The values are the same either way. The copy is the one current
+// point into the file's host-order copy (file_words.h). The file is loaded
+// whole and copied before any native reader runs, so there's no read of the
+// blob behind it: a field read of an object the copy doesn't hold stops the
+// program, named (NotInCopy). The copy is the one current
 // when the file (RouteFile) was resolved; its sections and slices resolve
 // against the same copy (a copy replaced or dropped is deleted only at the
 // change after, so it stays valid through a call).
@@ -55,9 +55,13 @@ namespace track_route {
   return track_collision::plain::LoadU32(address);
 }
 
-// An object of the route file: its first word in the copy, or its address
-// read as FileU32 and the like read it without a copy. Offsets are the
-// 360 layout's (constants at the call sites).
+// A read of the route file's object at `address` with no copy holding it
+// (track_route.cpp): logs it and stops the program.
+[[noreturn, gnu::cold]] void NotInCopy(uint32_t address);
+
+// An object of the route file: its first word in the copy (nullptr when
+// the copy doesn't hold it: reading it then stops the program). Offsets are
+// the 360 layout's (constants at the call sites).
 struct FileObject {
   const FileCopy* copy = nullptr;  // the copy the object was resolved in
   const uint32_t* w = nullptr;     // the object's first word in it, or nullptr
@@ -67,15 +71,21 @@ struct FileObject {
   FileObject(const FileCopy* c, uint32_t a, uint32_t size)
       : copy(c), w(FileObjectIn(c, a, size)), address(a) {}
 
+  // The copy's fields. The route file is loaded whole before any native
+  // reader runs and copied at OnLoaded's end, so an object of it is always
+  // in the copy; a read of one that isn't stops the program, named.
   [[gnu::always_inline]] uint32_t U32(uint32_t o) const {
-    return w ? w[o >> 2] : track_collision::plain::LoadU32(address + o);
+    if (w == nullptr) [[unlikely]] {
+      NotInCopy(address + o);
+    }
+    return w[o >> 2];
   }
   [[gnu::always_inline]] uint16_t U16(uint32_t o) const {
-    return w ? uint16_t((o & 2) != 0 ? w[o >> 2] : w[o >> 2] >> 16)
-             : track_collision::plain::LoadU16(address + o);
+    const uint32_t word = U32(o & ~3u);
+    return uint16_t((o & 2) != 0 ? word : word >> 16);
   }
   [[gnu::always_inline]] uint8_t U8(uint32_t o) const {
-    return w ? uint8_t(w[o >> 2] >> (24 - 8 * (o & 3))) : track_collision::plain::LoadU8(address + o);
+    return uint8_t(U32(o & ~3u) >> (24 - 8 * (o & 3)));
   }
   [[gnu::always_inline]] float F(uint32_t o) const { return std::bit_cast<float>(U32(o)); }
 };
