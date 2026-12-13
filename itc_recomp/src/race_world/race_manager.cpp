@@ -20,6 +20,7 @@
 #include "memory/host_copy.h"
 #include "race_setup/race_setup.h"
 #include "racer_controllers/racer_controllers.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vectors.h"
@@ -71,8 +72,15 @@ void CopyPosition(uint32_t from, uint32_t to) {
   target.set_slice(source.slice());
 }
 // A section's record in the route's table (the halfword at `at`, shifted).
+// The route file's words come from its host-order copy
+// (track_route/file_words.h: the blob's values).
 uint32_t SectionRecord(uint32_t file, uint32_t section) {
-  return Load(schema::TrackRouteFile(file).sections() + (section << 2));
+  return track_route::FileU32(
+      track_route::FileU32(schema::TrackRouteFile(file).sections_address()) + (section << 2));
+}
+// A section record's branch number (+3).
+uint32_t SectionBranch(uint32_t record) {
+  return track_route::FileU8(Section(record).branch_address());
 }
 // fctiwz's low word, as the translation leaves it (stfiwx).
 uint32_t FctiwzWord(double value) {
@@ -178,10 +186,10 @@ uint64_t ListRacers(uint32_t manager, uint32_t frame, bool heap,
       } else {
         const uint32_t word = e.position();
         const uint32_t file = Load(kRoute);
-        const uint32_t a = Section(player_record).branch();
+        const uint32_t a = SectionBranch(player_record);
         Store(frame + 80, word);
         const uint32_t section = guest::LoadU16(frame + 80);
-        const uint32_t b = Section(SectionRecord(file, section)).branch();
+        const uint32_t b = SectionBranch(SectionRecord(file, section));
         r3 = BranchesMeet(a, b);
         if (r3 == 0) {
           lose = true;
@@ -245,7 +253,7 @@ uint64_t ListRacers(uint32_t manager, uint32_t frame, bool heap,
 
 void AddRacers(uint32_t manager, uint32_t records, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82173050 RaceManager::AddRacers");
-  const double slice_length = double(schema::TrackRoute(kRoute).file().slice_length());
+  const double slice_length = double(track_route::FileFloat(schema::TrackRoute(kRoute).file().slice_length_address()));
   BuildNeighbors(M(manager).neighbors_address(), frame - 336);
   const uint32_t count_at = records + 0x595E0;
   // The player's record: the first flagged 0x1, or none (0: its position
@@ -363,10 +371,10 @@ void AddRacers(uint32_t manager, uint32_t records, uint32_t frame) {
       if ((flags & 0x4) == 0) {
         const uint32_t word = E(entry).position();
         const uint32_t file = Load(kRoute);
-        const uint32_t a = Section(player_record).branch();
+        const uint32_t a = SectionBranch(player_record);
         Store(frame + 80, word);
         const uint32_t section = guest::LoadU16(frame + 80);
-        const uint32_t b = Section(SectionRecord(file, section)).branch();
+        const uint32_t b = SectionBranch(SectionRecord(file, section));
         if (BranchesMeet(a, b) == 0) {
           continue;
         }
@@ -456,7 +464,7 @@ void AddRacers(uint32_t manager, uint32_t records, uint32_t frame) {
     StepToMainRoad(frame + 80, S16(ahead), 0xFFFFFFFFu, frame - 112);
     const uint32_t file = Load(kRoute);
     const uint32_t branch =
-        Section(SectionRecord(file, guest::LoadU16(frame + 80))).branch();
+        SectionBranch(SectionRecord(file, guest::LoadU16(frame + 80)));
     model = PickModel(number, branch, frame);
     const uint32_t record = Load(M(manager).traffic_models_address() + (uint32_t(model) << 2));
     entry.set_number(uint32_t(model));

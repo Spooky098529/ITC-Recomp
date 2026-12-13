@@ -30,7 +30,23 @@ namespace vehicle_accessors {
 
 namespace {
 
-using G = schema::VehicleAccessorsGlobals;
+// The globals, with the image's .rdata floats (0x82000600 to 0x82077400,
+// which nothing writes) as constants with the same bits (the host-order
+// plan's last pass): no load from the image.
+struct G : schema::VehicleAccessorsGlobals {
+  static constexpr uint32_t one_bits() { return 0x3F800000u; }   // [0x82000A30] 1.0
+  static constexpr uint32_t zero_bits() { return 0x00000000u; }  // [0x82000A34] 0.0
+  static constexpr float one() { return std::bit_cast<float>(one_bits()); }
+  static constexpr float zero() { return std::bit_cast<float>(zero_bits()); }
+  // [0x820021E8] 2.0
+  static constexpr float quaternion_scale() { return std::bit_cast<float>(0x40000000u); }
+  // [0x820029E0] 3.6
+  static constexpr float kmh_scale() { return std::bit_cast<float>(0x40666666u); }
+  // [0x820029EC] 1/30
+  static constexpr float frame_seconds() { return std::bit_cast<float>(0x3D088889u); }
+  // [0x82002BD8] 1/3.6
+  static constexpr float slip_scale() { return std::bit_cast<float>(0x3E8E38E4u); }
+};
 using CollisionObject = schema::CollisionObject;
 using Contact = schema::CollisionContact;
 using Stages = schema::Stages;
@@ -82,27 +98,9 @@ vl::Vector Rotate(uint32_t m, const vl::Vector& v) {
 }
 
 // A rigid body in host memory (RigidBody is dual): its struct, or nullptr
-// for one in guest memory. Its force and torque keep the guest's byte order
-// (BytesVector); its center of mass, velocity and angular velocity are host
-// order since wave A2 (car_physics::BodyVector).
+// for one in guest memory. Its vectors are all in host order since the
+// host-order plan (car_physics::BodyVector).
 using BodyData = schema::RigidBodyData;
-
-// A vector field of a host body (16 bytes in the guest's order) as floats:
-// the bits LoadVector reads at its address.
-vl::Vector BytesVector(const uint8_t* p) {
-  return {std::bit_cast<float>(schema::host::LoadU32(p)),
-          std::bit_cast<float>(schema::host::LoadU32(p + 4)),
-          std::bit_cast<float>(schema::host::LoadU32(p + 8)),
-          std::bit_cast<float>(schema::host::LoadU32(p + 12))};
-}
-
-// The same stored, as StoreVector would at its address.
-void StoreBytesVector(uint8_t* p, const vl::Vector& v) {
-  schema::host::StoreU32(p, std::bit_cast<uint32_t>(v.x));
-  schema::host::StoreU32(p + 4, std::bit_cast<uint32_t>(v.y));
-  schema::host::StoreU32(p + 8, std::bit_cast<uint32_t>(v.z));
-  schema::host::StoreU32(p + 12, std::bit_cast<uint32_t>(v.w));
-}
 
 // Whether 16-byte vectors at `a` and `b` are the same or don't overlap.
 bool SameOrApart(uint32_t a, uint32_t b) {
@@ -376,7 +374,7 @@ void AddTorqueOf(const Body& b, BodyData* data, uint32_t force, uint32_t point) 
     const vl::Vector p = vl::LoadVector(point);
     const vl::Vector r = vl::Sub(p, car_physics::BodyVector(data, car_physics::kBodyCenterOfMass));
     const vl::Vector torque = vl::Cross(r, vl::LoadVector(force));
-    StoreBytesVector(data->torque, AddW1(BytesVector(data->torque), torque));
+    car_physics::BodyVector(data, car_physics::kBodyTorque) = AddW1(car_physics::BodyVector(data, car_physics::kBodyTorque), torque);
     return;
   }
   const vl::Vector d = vl::Sub(vl::LoadVector(point), vl::LoadVector(b.center_of_mass_address()));
@@ -396,7 +394,7 @@ void RigidBodyAddForceAt(uint32_t body, uint32_t force, uint32_t point) {
   // the force given is the body's or apart from it.
   if (d && SameOrApart(force, b.force_address())) {
     const vl::Vector f = vl::LoadVector(force);
-    StoreBytesVector(d->force, AddW1(BytesVector(d->force), f));
+    car_physics::BodyVector(d, car_physics::kBodyForce) = AddW1(car_physics::BodyVector(d, car_physics::kBodyForce), f);
     return;
   }
   vl::Vec3AddTo(b.force_address(), force);
@@ -427,7 +425,7 @@ void AddTorqueOfHost(const Body& b, BodyData* data, const vl::Vector& force,
   if (data) {
     const vl::Vector r = vl::Sub(point, car_physics::BodyVector(data, car_physics::kBodyCenterOfMass));
     const vl::Vector torque = vl::Cross(r, force);
-    StoreBytesVector(data->torque, AddW1(BytesVector(data->torque), torque));
+    car_physics::BodyVector(data, car_physics::kBodyTorque) = AddW1(car_physics::BodyVector(data, car_physics::kBodyTorque), torque);
     return;
   }
   const vl::Vector d = vl::Sub(point, vl::LoadVector(b.center_of_mass_address()));
@@ -443,7 +441,7 @@ void RigidBodyAddForceAt(uint32_t body, const vl::Vector& force, const vl::Vecto
   BodyData* d = b.direct();
   AddTorqueOfHost(b, d, force, point);
   if (d) {
-    StoreBytesVector(d->force, AddW1(BytesVector(d->force), force));
+    car_physics::BodyVector(d, car_physics::kBodyForce) = AddW1(car_physics::BodyVector(d, car_physics::kBodyForce), force);
     return;
   }
   vl::AddValue(b.force_address(), b.force_address(), force, false);
@@ -462,10 +460,21 @@ void RigidBodyAddForce(uint32_t body, const vl::Vector& vector) {
   ITC_NATIVE_RUNNING("sub_820B6958 RigidBody::AddForce");
   const Body b(body);
   if (BodyData* d = b.direct()) {
-    StoreBytesVector(d->force, AddW1(BytesVector(d->force), vector));
+    car_physics::BodyVector(d, car_physics::kBodyForce) = AddW1(car_physics::BodyVector(d, car_physics::kBodyForce), vector);
     return;
   }
   vl::AddValue(b.force_address(), b.force_address(), vector, false);
+}
+
+void RigidBodyAddTorque(uint32_t body, const vl::Vector& vector) {
+  ITC_NATIVE_RUNNING("sub_820B6960 RigidBody::AddTorque");
+  const Body b(body);
+  if (BodyData* d = b.direct()) {
+    car_physics::BodyVector(d, car_physics::kBodyTorque) =
+        AddW1(car_physics::BodyVector(d, car_physics::kBodyTorque), vector);
+    return;
+  }
+  vl::AddValue(b.torque_address(), b.torque_address(), vector, false);
 }
 
 void RigidBodyAddTorqueAt(uint32_t body, const vl::Vector& force, const vl::Vector& point) {

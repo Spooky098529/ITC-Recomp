@@ -15,6 +15,7 @@
 
 #include <bit>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 
 namespace graphics::render_queue {
@@ -90,41 +91,34 @@ struct HostArray {
 };
 
 // A pass list's header, items and buckets, reached once: the host structs
-// when the list is a host object (RenderQueue::RenderQueue's plain C++ makes
-// them, graphics/device_shaders.cpp), each field read and written there
-// without a swap or a lookup; else (the fallback original's guest lists)
-// through the views by address, as before. Every access is the original's,
-// in its order, on whichever storage the list has.
+// (every pass list is a host object: RenderQueue::RenderQueue's plain C++
+// makes them, graphics/device_shaders.cpp, with no fallback original since
+// the host-order plan's last pass), each field read and written there
+// without a swap or a lookup. An item or bucket address outside its host
+// array goes through its view by address, as before. Every access is the
+// original's, in its order.
 class ListAccess {
  public:
-  explicit ListAccess(uint32_t list) : list_(list), host_(PassList(list).direct()) {
-    if (host_) [[likely]] {
-      items_.Resolve(host_->items, &schema::kPassListItemLayout);
-      buckets_.Resolve(host_->buckets, &schema::kPassListBucketLayout);
+  explicit ListAccess(uint32_t list) : host_(PassList(list).direct()) {
+    if (!host_) [[unlikely]] {
+      ITC_LOG_ERROR("render queue: the pass list {:08X} isn't a host list", list);
+      std::abort();
     }
+    items_.Resolve(host_->items, &schema::kPassListItemLayout);
+    buckets_.Resolve(host_->buckets, &schema::kPassListBucketLayout);
   }
 
-  uint32_t bucket_count() const { return host_ ? host_->bucket_count : Guest().bucket_count(); }
-  uint32_t item_count() const { return host_ ? host_->item_count : Guest().item_count(); }
-  uint32_t items_used() const { return host_ ? host_->items_used : Guest().items_used(); }
-  void set_items_used(uint32_t v) const {
-    if (host_) host_->items_used = v; else Guest().set_items_used(v);
-  }
-  uint32_t items() const { return host_ ? host_->items : Guest().items().address; }
-  uint32_t buckets() const { return host_ ? host_->buckets : Guest().buckets().address; }
-  void set_cleared_28(uint32_t v) const {
-    if (host_) host_->cleared_28 = v; else Guest().set_cleared_28(v);
-  }
-  uint32_t current_item() const {
-    return host_ ? host_->current_item : Guest().current_item().address;
-  }
-  void set_current_item(uint32_t v) const {
-    if (host_) host_->current_item = v; else Guest().set_current_item(v);
-  }
-  uint8_t bucket_done() const { return host_ ? host_->bucket_done : Guest().bucket_done(); }
-  void set_bucket_done(uint8_t v) const {
-    if (host_) host_->bucket_done = v; else Guest().set_bucket_done(v);
-  }
+  uint32_t bucket_count() const { return host_->bucket_count; }
+  uint32_t item_count() const { return host_->item_count; }
+  uint32_t items_used() const { return host_->items_used; }
+  void set_items_used(uint32_t v) const { host_->items_used = v; }
+  uint32_t items() const { return host_->items; }
+  uint32_t buckets() const { return host_->buckets; }
+  void set_cleared_28(uint32_t v) const { host_->cleared_28 = v; }
+  uint32_t current_item() const { return host_->current_item; }
+  void set_current_item(uint32_t v) const { host_->current_item = v; }
+  uint8_t bucket_done() const { return host_->bucket_done; }
+  void set_bucket_done(uint8_t v) const { host_->bucket_done = v; }
 
   // An item's or a bucket's host struct (nullptr: through its view).
   schema::PassListItemData* Item(uint32_t at) const { return items_.At(at); }
@@ -159,9 +153,6 @@ class ListAccess {
   }
 
  private:
-  PassList Guest() const { return PassList(list_); }
-
-  uint32_t list_;
   schema::PassListData* host_;
   HostArray<schema::PassListItemData> items_;
   HostArray<schema::PassListBucketData> buckets_;
@@ -345,14 +336,22 @@ uint32_t PassListAdd(uint32_t list, uint64_t chunk_key, uint64_t sequence,
   return 1;
 }
 
-std::optional<uint32_t> Add(uint32_t queue, uint32_t chunk, uint32_t bucket,
-                            double key, uint32_t sp, const GuestCall& call) {
-  if (bucket > 2056 || key > double(G::key_max()) || key < double(G::key_min())) {
-    return std::nullopt;  // the warning (DebugPrintf), never seen in play
-  }
+uint64_t Add(uint32_t queue, uint32_t chunk, uint32_t bucket, double key, uint32_t sp,
+             const GuestCall& call, const DebugPrintfCall& print) {
   ITC_NATIVE_RUNNING("sub_8258EDC8 RenderQueue::Add");
+  uint64_t r3 = queue;
+  if (bucket > 2056 || key > double(G::key_max()) || key < double(G::key_min())) {
+    // The warning (never seen in play), from the original's frame: the key
+    // stored as a double at +40 and read back as r6 for the format's
+    // arguments (the chunk, the bucket, the key).
+    constexpr uint32_t kFormat = 0x8206CB38;
+    const uint32_t frame = Frame(sp, 144);
+    const uint64_t key_bits = std::bit_cast<uint64_t>(key);
+    guest::StoreU64(frame + 40, key_bits);
+    r3 = print(frame, 0x8258EE30, kFormat, chunk, bucket, key_bits, key).r3;
+  }
   if (chunk == 0) {
-    return queue;
+    return r3;
   }
   // No guest frame (E5 step 6): the original's 144 bytes held the back chain
   // and, at +80, the chunk, the key and the sequence, read back as two
@@ -365,12 +364,12 @@ std::optional<uint32_t> Add(uint32_t queue, uint32_t chunk, uint32_t bucket,
   const uint64_t sequence_word = uint64_t(std::bit_cast<uint32_t>(float(sequence))) << 32;
   const uint32_t list = QueueSlot(queue, kRecordingSlot, kRecordingFunction, Recording,
                                   sp, 0x8258EE60, call);
-  const uint32_t r3 = PassListAdd(list, chunk_key, sequence_word, bucket, sp);
+  const uint32_t added = PassListAdd(list, chunk_key, sequence_word, bucket, sp);
   const RenderQueueState now = State(queue);
   const double before = now.sequence();
   const double step = G::sequence_step();
   now.set_sequence(float(double(float(before + step))));
-  return r3;
+  return added;
 }
 
 namespace {

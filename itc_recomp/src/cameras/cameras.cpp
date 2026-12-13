@@ -550,18 +550,22 @@ void Construct(uint32_t camera, uint32_t frame) {
     Stfs(at, one);
   }
   // The position and the angles (through the original's stack, as words).
-  const uint32_t position[4] = {Bits(zero), Bits(Lfs(0x8200277C)),
-                                Bits(Lfs(0x82008E48)), Bits(one)};
+  // The image's .rdata floats (never written) as their bits: -10.0
+  // (0x8200277C), -30.0 (0x82008E48), and below the near plane 0.1
+  // (0x82001FBC), the far 3000 (0x82001FC8), the width 640 (0x82009EB8), the
+  // height 480 (0x8200B5CC), the aspect (0x82052CFC) and pi / 4 (0x82001FC4).
+  const uint32_t position[4] = {Bits(zero), Bits(ImageFloat(0xC1200000)),
+                                Bits(ImageFloat(0xC1F00000)), Bits(one)};
   for (uint32_t i = 0; i < 4; i++) {
     guest::StoreU32(c.position_x_address() + 4 * i, position[i]);
     guest::StoreU32(c.angles_x_address() + 4 * i, i == 3 ? Bits(one) : Bits(zero));
   }
-  Stfs(c.near_address(), Lfs(0x82001FBC));
-  Stfs(c.far_address(), Lfs(0x82001FC8));
-  Stfs(c.width_address(), Lfs(0x82009EB8));
-  Stfs(c.height_address(), Lfs(0x8200B5CC));
-  Stfs(c.aspect_address(), Lfs(0x82052CFC));
-  Stfs(c.field_of_view_address(), WrapAngle(Lfs(0x82001FC4)));
+  Stfs(c.near_address(), ImageFloat(0x3DCCCCCD));
+  Stfs(c.far_address(), ImageFloat(0x453B8000));
+  Stfs(c.width_address(), ImageFloat(0x44200000));
+  Stfs(c.height_address(), ImageFloat(0x43F00000));
+  Stfs(c.aspect_address(), ImageFloat(0xB8A8B87B));
+  Stfs(c.field_of_view_address(), WrapAngle(ImageFloat(0x3F490FDB)));
   BuildProjection(camera, c.field_of_view_address(), c.aspect_address(), c.far_address(),
                   c.near_address());
   Update(camera, frame - 320);
@@ -635,7 +639,6 @@ uint32_t MakeRenderTarget(uint32_t frame, uint32_t id, const DeviceCalls& calls)
       {256, 0x18280186, G::render_target_11_address()},
       {1024, 0x1A220197, G::render_target_12_address()},
   };
-  constexpr uint32_t kCubeSize = 0x82001EF0;  // id 1's size (a word)
   const uint32_t local = frame + 80;
   guest::StoreU32(local,
                   graphics::video_output::LockDevice(calls.video_output(0)));
@@ -644,7 +647,7 @@ uint32_t MakeRenderTarget(uint32_t frame, uint32_t id, const DeviceCalls& calls)
   }
   if (id == 1) {
     const int32_t mode = int32_t(G::mode());
-    const uint32_t size = guest::LoadU32(kCubeSize);
+    const uint32_t size = kCubeMapSize;  // id 1's size
     if (mode == 0) {
       G::set_render_target_1_2d(graphics::CreateTexture(size, size, 1, 1, 1, 0x182801B6, 3));
     } else if (mode == 1) {
@@ -732,8 +735,30 @@ void SetUpSurfaces(uint32_t frame, uint32_t pass, const SurfaceCalls& calls) {
 uint32_t InitPass(uint32_t pass, uint32_t type, const PassInitCalls& calls) {
   ITC_NATIVE_RUNNING("sub_820A3DB0 CameraPass::Init");
   // The game's float constants (words at 0x82000000 + offset), copied as
-  // the original's lfs and stfs do (none is a NaN).
-  auto constant = [&](uint32_t offset) { return guest::LoadU32(0x82000000 + offset); };
+  // the original's lfs and stfs do (none is a NaN): the image's .rdata
+  // words (never written) as their bits, read from the image only for an
+  // offset not listed.
+  auto constant = [](uint32_t offset) -> uint32_t {
+    switch (offset) {
+      case 2608: return 0x3F800000u;  // 1.0
+      case 2612: return 0x00000000u;  // 0.0
+      case 7820: return 0x42A00000u;  // 80
+      case 8108: return 0x43800000u;  // 256
+      case 8112: return 0x42200000u;  // 40
+      case 8116: return 0x3FC90FDBu;  // pi / 2
+      case 8120: return 0x43160000u;  // 150
+      case 8124: return 0x3DCCCCCDu;  // 0.1
+      case 8128: return 0x43FA0000u;  // 500
+      case 8132: return 0x3F490FDBu;  // pi / 4
+      case 8136: return 0x453B8000u;  // 3000
+      case 8140: return 0x459C4000u;  // 5000
+      case 8144: return 0x3F3BB6DBu;  // 0.733
+      case 8148: return 0x44FA0000u;  // 2000
+      case 8152: return 0x41200000u;  // 10
+      case 8156: return 0x442694DAu;  // 666.33
+      default: return guest::LoadU32(0x82000000 + offset);
+    }
+  };
   // A word into a field (the constants' bits into the float ones, as words).
   auto store = [&](uint32_t field, uint32_t value) { guest::StoreU32(field, value); };
   const Cam p(pass);
@@ -1578,10 +1603,14 @@ void ViewportInit(uint32_t viewport, double tangent, uint32_t frame,
   auto entry = [&](uint32_t i) { return Entry(viewport + Entry::kSize * i); };
   vp.set_view_mode(0);
   // The entries' far planes: entry 0 from pass 0, 1 to 16 from passes 3 to
-  // 18, 17 the float at 0x82002814, 18 and 19 from passes 19 and 20.
+  // 18, 17 the .rdata float at 0x82002814 (10000, as its bits), 18 and 19
+  // from passes 19 and 20.
   for (uint32_t i = 0; i < 20; i++) {
-    const uint32_t from = i == 17 ? 0x82002814
-                          : i == 0 ? Cam(Pass(0)).far_address()
+    if (i == 17) {
+      Stfs(entry(i).far_address(), ImageFloat(0x461C4000));
+      continue;
+    }
+    const uint32_t from = i == 0 ? Cam(Pass(0)).far_address()
                           : i <= 16 ? Cam(Pass(i + 2)).far_address()
                                     : Cam(Pass(i + 1)).far_address();
     Stfs(entry(i).far_address(), Lfs(from));
@@ -1603,7 +1632,7 @@ void ViewportInit(uint32_t viewport, double tangent, uint32_t frame,
   }
   if ((G::vector_guard() & 2) == 0) {
     G::set_vector_guard(G::vector_guard() | 2);
-    Stfs(kSide + 0, Lfs(0x82001FD8));
+    Stfs(kSide + 0, ImageFloat(0x41200000));  // 0x82001FD8's 10
     Stfs(kSide + 4, zero);
     Stfs(kSide + 8, zero);
     Stfs(kSide + 12, one);
@@ -1630,11 +1659,11 @@ void ViewportInit(uint32_t viewport, double tangent, uint32_t frame,
     Stfs(vp.unknown_1728_address() + 16 * v + 8, zero);
     Stfs(vp.unknown_1728_address() + 16 * v + 12, one);
   }
-  const double far = Lfs(0x82002810);
+  const double far = ImageFloat(0x45FA0000);  // 0x82002810's 8000
   Stfs(vp.zoom_address(), Lfs(entry(0).zoom_address()));
   Stfs(vp.near_address(), Lfs(Cam(Pass(0)).near_address()));
   Stfs(vp.far_18_address(), far);
-  Stfs(entry(18).zoom_address(), Lfs(0x8200280C));
+  Stfs(entry(18).zoom_address(), ImageFloat(0x4083126F));  // 0x8200280C's
   Stfs(entry(18).far_address(), far);
 }
 

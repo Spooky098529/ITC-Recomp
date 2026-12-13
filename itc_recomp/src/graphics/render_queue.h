@@ -32,6 +32,12 @@ struct CallResult {
 // the first `count` of r3, r4, r5 set (the others as they are).
 using GuestCall = std::function<CallResult(uint32_t function, uint32_t sp, uint32_t return_address,
                                            int count, uint64_t r3, uint64_t r4, uint64_t r5)>;
+// DebugPrintf (sub_825A1318, lifted) called with r1 = `frame` (the caller's
+// frame, made by the caller), lr = `return_address`, r3 = the format, r4 to
+// r6 its arguments and f1 = `f1` (the others as the caller's); its r3 and f1.
+using DebugPrintfCall =
+    std::function<CallResult(uint32_t frame, uint32_t return_address, uint64_t r3, uint64_t r4,
+                             uint64_t r5, uint64_t r6, double f1)>;
 
 // The render command handlers' table, by command id, and the id ending a
 // run of commands.
@@ -153,16 +159,19 @@ uint32_t PassListAdd(uint32_t list, uint64_t chunk_key, uint64_t sequence,
                      uint32_t bucket, uint32_t sp);
 
 // RenderQueue::Add (sub_8258EDC8, slot 4): `chunk` (or 0) into `bucket`
-// with `key` (f1). nullopt for a bucket above 2,056 or a key above
-// 10,000.0 or below -10,000.0 (the warning's path, never seen in play: the
-// original runs). Nothing when `chunk` is 0 (r3 the queue). Otherwise, in
-// its 144-byte frame below `sp`: +80 = {the chunk, the key as a single},
-// +88 = {the sequence (state +84), the frame's word at +92 as it is};
-// PassList::Add on the list the queue's slot 7 returns; then the sequence
-// += 0.1 (0x82001FBC, single precision). Returns r3 as the original leaves
-// it (PassList::Add's answer).
-std::optional<uint32_t> Add(uint32_t queue, uint32_t chunk, uint32_t bucket,
-                            double key, uint32_t sp, const GuestCall& call);
+// with `key` (f1). For a bucket above 2,056 or a key above 10,000.0 or
+// below -10,000.0 (never seen in play), first the warning: the original's
+// 144-byte frame below `sp` (its back chain, the key's double at +40) and
+// DebugPrintf from it (`print`: the format 0x8206CB38, the chunk, the
+// bucket and the key's bits, f1 the key), then on as below. Nothing more
+// when `chunk` is 0 (r3 the queue, or DebugPrintf's r3 after the warning).
+// Otherwise: {the chunk, the key as a single} and {the sequence (state
+// +84), a word PassList::Add doesn't read} handed to PassList::Add on the
+// list the queue's slot 7 returns; then the sequence += 0.1 (0x82001FBC,
+// single precision). Returns r3 as the original leaves it (PassList::Add's
+// answer).
+uint64_t Add(uint32_t queue, uint32_t chunk, uint32_t bucket, double key, uint32_t sp,
+             const GuestCall& call, const DebugPrintfCall& print);
 
 // PtrVector::PushBack (sub_82591540, std::vector<T*>::push_back): r3 = the
 // vector (+4 first, +8 last, +12 end), `value` the value's address. With

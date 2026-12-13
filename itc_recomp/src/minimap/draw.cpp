@@ -19,10 +19,10 @@
 #include "c_runtime/arrays.h"
 #include "c_runtime/math.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "debug/frame_state_diff.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
-#include "native/buffers.h"
 #include "schema/car_physics.h"
 #include "schema/cameras.h"
 #include "schema/course_scenery.h"
@@ -35,6 +35,7 @@
 #include "scenery_lists/scenery_lists.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <cstring>
 #include <initializer_list>
 
 namespace minimap {
@@ -376,9 +377,15 @@ void Drawer::CarMarkers(uint32_t pass) {
       }
       Identity(f + 112);
       if (vehicle != 0) {
-        const uint32_t vehicle_matrix = schema::Vehicle(vehicle).matrix_3312_address();
-        if (!native::Buffers_Memcpy(f + 480, vehicle_matrix, 64, 0x820F5E6C)) {
-          calls_.calls->memcpy(f + 480, vehicle_matrix, 64, f, 0x820F5E6C);
+        // memcpy (0x820F5E6C) of the vehicle's +3312 into the frame's +480:
+        // the vehicle's host struct's 16 f32 fields (host order) stored as
+        // the guest's words, what the copy through its handle gave (a copy
+        // onto the stack: nothing for the renderer to record).
+        {
+          const schema::VehicleData* h = car_physics::HVehicle(vehicle);
+          uint32_t words[16];
+          std::memcpy(words, &h->matrix_3312_m00, sizeof(words));
+          guest::StoreWords(f + 480, 16, words);
         }
         FlushOff();
         const double s = double(G::marker_scale());

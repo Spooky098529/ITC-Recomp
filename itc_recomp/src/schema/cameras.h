@@ -517,10 +517,70 @@ struct AppCamera : View {
 struct AppCameraCameraData {
   uint32_t vtable = 0;  // +0
   uint8_t pad_4[12] = {};
-  uint8_t view[64] = {};  // +16, guest order
-  uint8_t projection[64] = {};  // +80, guest order
-  uint8_t view_projection[64] = {};  // +144, guest order
-  uint8_t view_built[64] = {};  // +208, guest order
+  float view_m00 = 0;  // +16
+  float view_m01 = 0;  // +20
+  float view_m02 = 0;  // +24
+  float view_m03 = 0;  // +28
+  float view_m10 = 0;  // +32
+  float view_m11 = 0;  // +36
+  float view_m12 = 0;  // +40
+  float view_m13 = 0;  // +44
+  float view_m20 = 0;  // +48
+  float view_m21 = 0;  // +52
+  float view_m22 = 0;  // +56
+  float view_m23 = 0;  // +60
+  float view_m30 = 0;  // +64
+  float view_m31 = 0;  // +68
+  float view_m32 = 0;  // +72
+  float view_m33 = 0;  // +76
+  float projection_m00 = 0;  // +80
+  float projection_m01 = 0;  // +84
+  float projection_m02 = 0;  // +88
+  float projection_m03 = 0;  // +92
+  float projection_m10 = 0;  // +96
+  float projection_m11 = 0;  // +100
+  float projection_m12 = 0;  // +104
+  float projection_m13 = 0;  // +108
+  float projection_m20 = 0;  // +112
+  float projection_m21 = 0;  // +116
+  float projection_m22 = 0;  // +120
+  float projection_m23 = 0;  // +124
+  float projection_m30 = 0;  // +128
+  float projection_m31 = 0;  // +132
+  float projection_m32 = 0;  // +136
+  float projection_m33 = 0;  // +140
+  float view_projection_m00 = 0;  // +144
+  float view_projection_m01 = 0;  // +148
+  float view_projection_m02 = 0;  // +152
+  float view_projection_m03 = 0;  // +156
+  float view_projection_m10 = 0;  // +160
+  float view_projection_m11 = 0;  // +164
+  float view_projection_m12 = 0;  // +168
+  float view_projection_m13 = 0;  // +172
+  float view_projection_m20 = 0;  // +176
+  float view_projection_m21 = 0;  // +180
+  float view_projection_m22 = 0;  // +184
+  float view_projection_m23 = 0;  // +188
+  float view_projection_m30 = 0;  // +192
+  float view_projection_m31 = 0;  // +196
+  float view_projection_m32 = 0;  // +200
+  float view_projection_m33 = 0;  // +204
+  float view_built_m00 = 0;  // +208
+  float view_built_m01 = 0;  // +212
+  float view_built_m02 = 0;  // +216
+  float view_built_m03 = 0;  // +220
+  float view_built_m10 = 0;  // +224
+  float view_built_m11 = 0;  // +228
+  float view_built_m12 = 0;  // +232
+  float view_built_m13 = 0;  // +236
+  float view_built_m20 = 0;  // +240
+  float view_built_m21 = 0;  // +244
+  float view_built_m22 = 0;  // +248
+  float view_built_m23 = 0;  // +252
+  float view_built_m30 = 0;  // +256
+  float view_built_m31 = 0;  // +260
+  float view_built_m32 = 0;  // +264
+  float view_built_m33 = 0;  // +268
   uint64_t position_xy = 0;  // +272
   uint64_t position_zw = 0;  // +280
   uint64_t angles_xy = 0;  // +288
@@ -565,8 +625,8 @@ struct AppCameraCameraData {
 };
 #pragma pack(pop)
 static_assert(sizeof(AppCameraCameraData) == 832);
-inline constexpr memory::LayoutField kAppCameraCameraFields[] = {{0, 4}, {272, 8}, {280, 8}, {288, 8}, {296, 8}, {368, 4}, {372, 4}, {376, 4}, {380, 4}, {384, 4}, {388, 4}, {392, 4}, {672, 4}, {676, 4}, {680, 4}, {684, 4}, {688, 4}, {692, 4}, {804, 4}, {808, 4}, {812, 4}, {816, 4}};
-inline constexpr memory::Layout kAppCameraCameraLayout = {kAppCameraCameraFields, 22};
+inline constexpr memory::LayoutField kAppCameraCameraFields[] = {{0, 4}, {16, 4}, {20, 4}, {24, 4}, {28, 4}, {32, 4}, {36, 4}, {40, 4}, {44, 4}, {48, 4}, {52, 4}, {56, 4}, {60, 4}, {64, 4}, {68, 4}, {72, 4}, {76, 4}, {80, 4}, {84, 4}, {88, 4}, {92, 4}, {96, 4}, {100, 4}, {104, 4}, {108, 4}, {112, 4}, {116, 4}, {120, 4}, {124, 4}, {128, 4}, {132, 4}, {136, 4}, {140, 4}, {144, 4}, {148, 4}, {152, 4}, {156, 4}, {160, 4}, {164, 4}, {168, 4}, {172, 4}, {176, 4}, {180, 4}, {184, 4}, {188, 4}, {192, 4}, {196, 4}, {200, 4}, {204, 4}, {208, 4}, {212, 4}, {216, 4}, {220, 4}, {224, 4}, {228, 4}, {232, 4}, {236, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 8}, {280, 8}, {288, 8}, {296, 8}, {368, 4}, {372, 4}, {376, 4}, {380, 4}, {384, 4}, {388, 4}, {392, 4}, {672, 4}, {676, 4}, {680, 4}, {684, 4}, {688, 4}, {692, 4}, {804, 4}, {808, 4}, {812, 4}, {816, 4}};
+inline constexpr memory::Layout kAppCameraCameraLayout = {kAppCameraCameraFields, 86};
 
 struct AppCameraCamera : View {
   using View::View;
@@ -601,15 +661,335 @@ struct AppCameraCamera : View {
   // the view matrix (4x4 floats, row-major, row vectors)
   uint32_t view_address() const { return address + 16; }
   uint8_t* view() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 16 : guest::Pointer(address + 16); }
+  uint32_t view_m00_address() const { return address + 16; }
+  uint32_t view_m00_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m00); return uint32_t((memory::IsHandle(address + 16) ? uint32_t(memory::OwnerLoad(address + 16, 4)) : guest::LoadU32(address + 16))); }
+  void set_view_m00_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m00 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 16)) memory::OwnerStore(address + 16, 4, v); else guest::StoreU32(address + 16, v); }
+  float view_m00() const { return std::bit_cast<float>(view_m00_bits()); }
+  void set_view_m00(float v) const { set_view_m00_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m01_address() const { return address + 20; }
+  uint32_t view_m01_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m01); return uint32_t((memory::IsHandle(address + 20) ? uint32_t(memory::OwnerLoad(address + 20, 4)) : guest::LoadU32(address + 20))); }
+  void set_view_m01_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m01 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 20)) memory::OwnerStore(address + 20, 4, v); else guest::StoreU32(address + 20, v); }
+  float view_m01() const { return std::bit_cast<float>(view_m01_bits()); }
+  void set_view_m01(float v) const { set_view_m01_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m02_address() const { return address + 24; }
+  uint32_t view_m02_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m02); return uint32_t((memory::IsHandle(address + 24) ? uint32_t(memory::OwnerLoad(address + 24, 4)) : guest::LoadU32(address + 24))); }
+  void set_view_m02_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m02 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 24)) memory::OwnerStore(address + 24, 4, v); else guest::StoreU32(address + 24, v); }
+  float view_m02() const { return std::bit_cast<float>(view_m02_bits()); }
+  void set_view_m02(float v) const { set_view_m02_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m03_address() const { return address + 28; }
+  uint32_t view_m03_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m03); return uint32_t((memory::IsHandle(address + 28) ? uint32_t(memory::OwnerLoad(address + 28, 4)) : guest::LoadU32(address + 28))); }
+  void set_view_m03_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m03 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 28)) memory::OwnerStore(address + 28, 4, v); else guest::StoreU32(address + 28, v); }
+  float view_m03() const { return std::bit_cast<float>(view_m03_bits()); }
+  void set_view_m03(float v) const { set_view_m03_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m10_address() const { return address + 32; }
+  uint32_t view_m10_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m10); return uint32_t((memory::IsHandle(address + 32) ? uint32_t(memory::OwnerLoad(address + 32, 4)) : guest::LoadU32(address + 32))); }
+  void set_view_m10_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m10 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 32)) memory::OwnerStore(address + 32, 4, v); else guest::StoreU32(address + 32, v); }
+  float view_m10() const { return std::bit_cast<float>(view_m10_bits()); }
+  void set_view_m10(float v) const { set_view_m10_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m11_address() const { return address + 36; }
+  uint32_t view_m11_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m11); return uint32_t((memory::IsHandle(address + 36) ? uint32_t(memory::OwnerLoad(address + 36, 4)) : guest::LoadU32(address + 36))); }
+  void set_view_m11_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m11 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 36)) memory::OwnerStore(address + 36, 4, v); else guest::StoreU32(address + 36, v); }
+  float view_m11() const { return std::bit_cast<float>(view_m11_bits()); }
+  void set_view_m11(float v) const { set_view_m11_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m12_address() const { return address + 40; }
+  uint32_t view_m12_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m12); return uint32_t((memory::IsHandle(address + 40) ? uint32_t(memory::OwnerLoad(address + 40, 4)) : guest::LoadU32(address + 40))); }
+  void set_view_m12_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m12 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 40)) memory::OwnerStore(address + 40, 4, v); else guest::StoreU32(address + 40, v); }
+  float view_m12() const { return std::bit_cast<float>(view_m12_bits()); }
+  void set_view_m12(float v) const { set_view_m12_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m13_address() const { return address + 44; }
+  uint32_t view_m13_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m13); return uint32_t((memory::IsHandle(address + 44) ? uint32_t(memory::OwnerLoad(address + 44, 4)) : guest::LoadU32(address + 44))); }
+  void set_view_m13_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m13 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 44)) memory::OwnerStore(address + 44, 4, v); else guest::StoreU32(address + 44, v); }
+  float view_m13() const { return std::bit_cast<float>(view_m13_bits()); }
+  void set_view_m13(float v) const { set_view_m13_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m20_address() const { return address + 48; }
+  uint32_t view_m20_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m20); return uint32_t((memory::IsHandle(address + 48) ? uint32_t(memory::OwnerLoad(address + 48, 4)) : guest::LoadU32(address + 48))); }
+  void set_view_m20_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m20 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 48)) memory::OwnerStore(address + 48, 4, v); else guest::StoreU32(address + 48, v); }
+  float view_m20() const { return std::bit_cast<float>(view_m20_bits()); }
+  void set_view_m20(float v) const { set_view_m20_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m21_address() const { return address + 52; }
+  uint32_t view_m21_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m21); return uint32_t((memory::IsHandle(address + 52) ? uint32_t(memory::OwnerLoad(address + 52, 4)) : guest::LoadU32(address + 52))); }
+  void set_view_m21_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m21 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 52)) memory::OwnerStore(address + 52, 4, v); else guest::StoreU32(address + 52, v); }
+  float view_m21() const { return std::bit_cast<float>(view_m21_bits()); }
+  void set_view_m21(float v) const { set_view_m21_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m22_address() const { return address + 56; }
+  uint32_t view_m22_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m22); return uint32_t((memory::IsHandle(address + 56) ? uint32_t(memory::OwnerLoad(address + 56, 4)) : guest::LoadU32(address + 56))); }
+  void set_view_m22_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m22 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 56)) memory::OwnerStore(address + 56, 4, v); else guest::StoreU32(address + 56, v); }
+  float view_m22() const { return std::bit_cast<float>(view_m22_bits()); }
+  void set_view_m22(float v) const { set_view_m22_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m23_address() const { return address + 60; }
+  uint32_t view_m23_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m23); return uint32_t((memory::IsHandle(address + 60) ? uint32_t(memory::OwnerLoad(address + 60, 4)) : guest::LoadU32(address + 60))); }
+  void set_view_m23_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m23 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 60)) memory::OwnerStore(address + 60, 4, v); else guest::StoreU32(address + 60, v); }
+  float view_m23() const { return std::bit_cast<float>(view_m23_bits()); }
+  void set_view_m23(float v) const { set_view_m23_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m30_address() const { return address + 64; }
+  uint32_t view_m30_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m30); return uint32_t((memory::IsHandle(address + 64) ? uint32_t(memory::OwnerLoad(address + 64, 4)) : guest::LoadU32(address + 64))); }
+  void set_view_m30_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m30 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 64)) memory::OwnerStore(address + 64, 4, v); else guest::StoreU32(address + 64, v); }
+  float view_m30() const { return std::bit_cast<float>(view_m30_bits()); }
+  void set_view_m30(float v) const { set_view_m30_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m31_address() const { return address + 68; }
+  uint32_t view_m31_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m31); return uint32_t((memory::IsHandle(address + 68) ? uint32_t(memory::OwnerLoad(address + 68, 4)) : guest::LoadU32(address + 68))); }
+  void set_view_m31_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m31 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 68)) memory::OwnerStore(address + 68, 4, v); else guest::StoreU32(address + 68, v); }
+  float view_m31() const { return std::bit_cast<float>(view_m31_bits()); }
+  void set_view_m31(float v) const { set_view_m31_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m32_address() const { return address + 72; }
+  uint32_t view_m32_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m32); return uint32_t((memory::IsHandle(address + 72) ? uint32_t(memory::OwnerLoad(address + 72, 4)) : guest::LoadU32(address + 72))); }
+  void set_view_m32_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m32 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 72)) memory::OwnerStore(address + 72, 4, v); else guest::StoreU32(address + 72, v); }
+  float view_m32() const { return std::bit_cast<float>(view_m32_bits()); }
+  void set_view_m32(float v) const { set_view_m32_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_m33_address() const { return address + 76; }
+  uint32_t view_m33_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_m33); return uint32_t((memory::IsHandle(address + 76) ? uint32_t(memory::OwnerLoad(address + 76, 4)) : guest::LoadU32(address + 76))); }
+  void set_view_m33_bits(uint32_t v) const { if (auto* d = direct()) { d->view_m33 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 76)) memory::OwnerStore(address + 76, 4, v); else guest::StoreU32(address + 76, v); }
+  float view_m33() const { return std::bit_cast<float>(view_m33_bits()); }
+  void set_view_m33(float v) const { set_view_m33_bits(std::bit_cast<uint32_t>(v)); }
   // the projection (Camera::BuildProjection)
   uint32_t projection_address() const { return address + 80; }
   uint8_t* projection() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 80 : guest::Pointer(address + 80); }
+  uint32_t projection_m00_address() const { return address + 80; }
+  uint32_t projection_m00_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m00); return uint32_t((memory::IsHandle(address + 80) ? uint32_t(memory::OwnerLoad(address + 80, 4)) : guest::LoadU32(address + 80))); }
+  void set_projection_m00_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m00 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 80)) memory::OwnerStore(address + 80, 4, v); else guest::StoreU32(address + 80, v); }
+  float projection_m00() const { return std::bit_cast<float>(projection_m00_bits()); }
+  void set_projection_m00(float v) const { set_projection_m00_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m01_address() const { return address + 84; }
+  uint32_t projection_m01_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m01); return uint32_t((memory::IsHandle(address + 84) ? uint32_t(memory::OwnerLoad(address + 84, 4)) : guest::LoadU32(address + 84))); }
+  void set_projection_m01_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m01 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 84)) memory::OwnerStore(address + 84, 4, v); else guest::StoreU32(address + 84, v); }
+  float projection_m01() const { return std::bit_cast<float>(projection_m01_bits()); }
+  void set_projection_m01(float v) const { set_projection_m01_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m02_address() const { return address + 88; }
+  uint32_t projection_m02_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m02); return uint32_t((memory::IsHandle(address + 88) ? uint32_t(memory::OwnerLoad(address + 88, 4)) : guest::LoadU32(address + 88))); }
+  void set_projection_m02_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m02 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 88)) memory::OwnerStore(address + 88, 4, v); else guest::StoreU32(address + 88, v); }
+  float projection_m02() const { return std::bit_cast<float>(projection_m02_bits()); }
+  void set_projection_m02(float v) const { set_projection_m02_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m03_address() const { return address + 92; }
+  uint32_t projection_m03_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m03); return uint32_t((memory::IsHandle(address + 92) ? uint32_t(memory::OwnerLoad(address + 92, 4)) : guest::LoadU32(address + 92))); }
+  void set_projection_m03_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m03 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 92)) memory::OwnerStore(address + 92, 4, v); else guest::StoreU32(address + 92, v); }
+  float projection_m03() const { return std::bit_cast<float>(projection_m03_bits()); }
+  void set_projection_m03(float v) const { set_projection_m03_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m10_address() const { return address + 96; }
+  uint32_t projection_m10_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m10); return uint32_t((memory::IsHandle(address + 96) ? uint32_t(memory::OwnerLoad(address + 96, 4)) : guest::LoadU32(address + 96))); }
+  void set_projection_m10_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m10 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 96)) memory::OwnerStore(address + 96, 4, v); else guest::StoreU32(address + 96, v); }
+  float projection_m10() const { return std::bit_cast<float>(projection_m10_bits()); }
+  void set_projection_m10(float v) const { set_projection_m10_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m11_address() const { return address + 100; }
+  uint32_t projection_m11_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m11); return uint32_t((memory::IsHandle(address + 100) ? uint32_t(memory::OwnerLoad(address + 100, 4)) : guest::LoadU32(address + 100))); }
+  void set_projection_m11_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m11 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 100)) memory::OwnerStore(address + 100, 4, v); else guest::StoreU32(address + 100, v); }
+  float projection_m11() const { return std::bit_cast<float>(projection_m11_bits()); }
+  void set_projection_m11(float v) const { set_projection_m11_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m12_address() const { return address + 104; }
+  uint32_t projection_m12_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m12); return uint32_t((memory::IsHandle(address + 104) ? uint32_t(memory::OwnerLoad(address + 104, 4)) : guest::LoadU32(address + 104))); }
+  void set_projection_m12_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m12 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 104)) memory::OwnerStore(address + 104, 4, v); else guest::StoreU32(address + 104, v); }
+  float projection_m12() const { return std::bit_cast<float>(projection_m12_bits()); }
+  void set_projection_m12(float v) const { set_projection_m12_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m13_address() const { return address + 108; }
+  uint32_t projection_m13_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m13); return uint32_t((memory::IsHandle(address + 108) ? uint32_t(memory::OwnerLoad(address + 108, 4)) : guest::LoadU32(address + 108))); }
+  void set_projection_m13_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m13 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 108)) memory::OwnerStore(address + 108, 4, v); else guest::StoreU32(address + 108, v); }
+  float projection_m13() const { return std::bit_cast<float>(projection_m13_bits()); }
+  void set_projection_m13(float v) const { set_projection_m13_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m20_address() const { return address + 112; }
+  uint32_t projection_m20_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m20); return uint32_t((memory::IsHandle(address + 112) ? uint32_t(memory::OwnerLoad(address + 112, 4)) : guest::LoadU32(address + 112))); }
+  void set_projection_m20_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m20 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 112)) memory::OwnerStore(address + 112, 4, v); else guest::StoreU32(address + 112, v); }
+  float projection_m20() const { return std::bit_cast<float>(projection_m20_bits()); }
+  void set_projection_m20(float v) const { set_projection_m20_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m21_address() const { return address + 116; }
+  uint32_t projection_m21_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m21); return uint32_t((memory::IsHandle(address + 116) ? uint32_t(memory::OwnerLoad(address + 116, 4)) : guest::LoadU32(address + 116))); }
+  void set_projection_m21_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m21 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 116)) memory::OwnerStore(address + 116, 4, v); else guest::StoreU32(address + 116, v); }
+  float projection_m21() const { return std::bit_cast<float>(projection_m21_bits()); }
+  void set_projection_m21(float v) const { set_projection_m21_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m22_address() const { return address + 120; }
+  uint32_t projection_m22_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m22); return uint32_t((memory::IsHandle(address + 120) ? uint32_t(memory::OwnerLoad(address + 120, 4)) : guest::LoadU32(address + 120))); }
+  void set_projection_m22_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m22 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 120)) memory::OwnerStore(address + 120, 4, v); else guest::StoreU32(address + 120, v); }
+  float projection_m22() const { return std::bit_cast<float>(projection_m22_bits()); }
+  void set_projection_m22(float v) const { set_projection_m22_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m23_address() const { return address + 124; }
+  uint32_t projection_m23_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m23); return uint32_t((memory::IsHandle(address + 124) ? uint32_t(memory::OwnerLoad(address + 124, 4)) : guest::LoadU32(address + 124))); }
+  void set_projection_m23_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m23 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 124)) memory::OwnerStore(address + 124, 4, v); else guest::StoreU32(address + 124, v); }
+  float projection_m23() const { return std::bit_cast<float>(projection_m23_bits()); }
+  void set_projection_m23(float v) const { set_projection_m23_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m30_address() const { return address + 128; }
+  uint32_t projection_m30_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m30); return uint32_t((memory::IsHandle(address + 128) ? uint32_t(memory::OwnerLoad(address + 128, 4)) : guest::LoadU32(address + 128))); }
+  void set_projection_m30_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m30 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 128)) memory::OwnerStore(address + 128, 4, v); else guest::StoreU32(address + 128, v); }
+  float projection_m30() const { return std::bit_cast<float>(projection_m30_bits()); }
+  void set_projection_m30(float v) const { set_projection_m30_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m31_address() const { return address + 132; }
+  uint32_t projection_m31_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m31); return uint32_t((memory::IsHandle(address + 132) ? uint32_t(memory::OwnerLoad(address + 132, 4)) : guest::LoadU32(address + 132))); }
+  void set_projection_m31_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m31 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 132)) memory::OwnerStore(address + 132, 4, v); else guest::StoreU32(address + 132, v); }
+  float projection_m31() const { return std::bit_cast<float>(projection_m31_bits()); }
+  void set_projection_m31(float v) const { set_projection_m31_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m32_address() const { return address + 136; }
+  uint32_t projection_m32_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m32); return uint32_t((memory::IsHandle(address + 136) ? uint32_t(memory::OwnerLoad(address + 136, 4)) : guest::LoadU32(address + 136))); }
+  void set_projection_m32_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m32 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 136)) memory::OwnerStore(address + 136, 4, v); else guest::StoreU32(address + 136, v); }
+  float projection_m32() const { return std::bit_cast<float>(projection_m32_bits()); }
+  void set_projection_m32(float v) const { set_projection_m32_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t projection_m33_address() const { return address + 140; }
+  uint32_t projection_m33_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->projection_m33); return uint32_t((memory::IsHandle(address + 140) ? uint32_t(memory::OwnerLoad(address + 140, 4)) : guest::LoadU32(address + 140))); }
+  void set_projection_m33_bits(uint32_t v) const { if (auto* d = direct()) { d->projection_m33 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 140)) memory::OwnerStore(address + 140, 4, v); else guest::StoreU32(address + 140, v); }
+  float projection_m33() const { return std::bit_cast<float>(projection_m33_bits()); }
+  void set_projection_m33(float v) const { set_projection_m33_bits(std::bit_cast<uint32_t>(v)); }
   // view x projection (Matrix::Multiply)
   uint32_t view_projection_address() const { return address + 144; }
   uint8_t* view_projection() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 144 : guest::Pointer(address + 144); }
+  uint32_t view_projection_m00_address() const { return address + 144; }
+  uint32_t view_projection_m00_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m00); return uint32_t((memory::IsHandle(address + 144) ? uint32_t(memory::OwnerLoad(address + 144, 4)) : guest::LoadU32(address + 144))); }
+  void set_view_projection_m00_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m00 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 144)) memory::OwnerStore(address + 144, 4, v); else guest::StoreU32(address + 144, v); }
+  float view_projection_m00() const { return std::bit_cast<float>(view_projection_m00_bits()); }
+  void set_view_projection_m00(float v) const { set_view_projection_m00_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m01_address() const { return address + 148; }
+  uint32_t view_projection_m01_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m01); return uint32_t((memory::IsHandle(address + 148) ? uint32_t(memory::OwnerLoad(address + 148, 4)) : guest::LoadU32(address + 148))); }
+  void set_view_projection_m01_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m01 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 148)) memory::OwnerStore(address + 148, 4, v); else guest::StoreU32(address + 148, v); }
+  float view_projection_m01() const { return std::bit_cast<float>(view_projection_m01_bits()); }
+  void set_view_projection_m01(float v) const { set_view_projection_m01_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m02_address() const { return address + 152; }
+  uint32_t view_projection_m02_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m02); return uint32_t((memory::IsHandle(address + 152) ? uint32_t(memory::OwnerLoad(address + 152, 4)) : guest::LoadU32(address + 152))); }
+  void set_view_projection_m02_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m02 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 152)) memory::OwnerStore(address + 152, 4, v); else guest::StoreU32(address + 152, v); }
+  float view_projection_m02() const { return std::bit_cast<float>(view_projection_m02_bits()); }
+  void set_view_projection_m02(float v) const { set_view_projection_m02_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m03_address() const { return address + 156; }
+  uint32_t view_projection_m03_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m03); return uint32_t((memory::IsHandle(address + 156) ? uint32_t(memory::OwnerLoad(address + 156, 4)) : guest::LoadU32(address + 156))); }
+  void set_view_projection_m03_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m03 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 156)) memory::OwnerStore(address + 156, 4, v); else guest::StoreU32(address + 156, v); }
+  float view_projection_m03() const { return std::bit_cast<float>(view_projection_m03_bits()); }
+  void set_view_projection_m03(float v) const { set_view_projection_m03_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m10_address() const { return address + 160; }
+  uint32_t view_projection_m10_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m10); return uint32_t((memory::IsHandle(address + 160) ? uint32_t(memory::OwnerLoad(address + 160, 4)) : guest::LoadU32(address + 160))); }
+  void set_view_projection_m10_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m10 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 160)) memory::OwnerStore(address + 160, 4, v); else guest::StoreU32(address + 160, v); }
+  float view_projection_m10() const { return std::bit_cast<float>(view_projection_m10_bits()); }
+  void set_view_projection_m10(float v) const { set_view_projection_m10_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m11_address() const { return address + 164; }
+  uint32_t view_projection_m11_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m11); return uint32_t((memory::IsHandle(address + 164) ? uint32_t(memory::OwnerLoad(address + 164, 4)) : guest::LoadU32(address + 164))); }
+  void set_view_projection_m11_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m11 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 164)) memory::OwnerStore(address + 164, 4, v); else guest::StoreU32(address + 164, v); }
+  float view_projection_m11() const { return std::bit_cast<float>(view_projection_m11_bits()); }
+  void set_view_projection_m11(float v) const { set_view_projection_m11_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m12_address() const { return address + 168; }
+  uint32_t view_projection_m12_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m12); return uint32_t((memory::IsHandle(address + 168) ? uint32_t(memory::OwnerLoad(address + 168, 4)) : guest::LoadU32(address + 168))); }
+  void set_view_projection_m12_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m12 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 168)) memory::OwnerStore(address + 168, 4, v); else guest::StoreU32(address + 168, v); }
+  float view_projection_m12() const { return std::bit_cast<float>(view_projection_m12_bits()); }
+  void set_view_projection_m12(float v) const { set_view_projection_m12_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m13_address() const { return address + 172; }
+  uint32_t view_projection_m13_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m13); return uint32_t((memory::IsHandle(address + 172) ? uint32_t(memory::OwnerLoad(address + 172, 4)) : guest::LoadU32(address + 172))); }
+  void set_view_projection_m13_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m13 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 172)) memory::OwnerStore(address + 172, 4, v); else guest::StoreU32(address + 172, v); }
+  float view_projection_m13() const { return std::bit_cast<float>(view_projection_m13_bits()); }
+  void set_view_projection_m13(float v) const { set_view_projection_m13_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m20_address() const { return address + 176; }
+  uint32_t view_projection_m20_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m20); return uint32_t((memory::IsHandle(address + 176) ? uint32_t(memory::OwnerLoad(address + 176, 4)) : guest::LoadU32(address + 176))); }
+  void set_view_projection_m20_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m20 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 176)) memory::OwnerStore(address + 176, 4, v); else guest::StoreU32(address + 176, v); }
+  float view_projection_m20() const { return std::bit_cast<float>(view_projection_m20_bits()); }
+  void set_view_projection_m20(float v) const { set_view_projection_m20_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m21_address() const { return address + 180; }
+  uint32_t view_projection_m21_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m21); return uint32_t((memory::IsHandle(address + 180) ? uint32_t(memory::OwnerLoad(address + 180, 4)) : guest::LoadU32(address + 180))); }
+  void set_view_projection_m21_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m21 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 180)) memory::OwnerStore(address + 180, 4, v); else guest::StoreU32(address + 180, v); }
+  float view_projection_m21() const { return std::bit_cast<float>(view_projection_m21_bits()); }
+  void set_view_projection_m21(float v) const { set_view_projection_m21_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m22_address() const { return address + 184; }
+  uint32_t view_projection_m22_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m22); return uint32_t((memory::IsHandle(address + 184) ? uint32_t(memory::OwnerLoad(address + 184, 4)) : guest::LoadU32(address + 184))); }
+  void set_view_projection_m22_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m22 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 184)) memory::OwnerStore(address + 184, 4, v); else guest::StoreU32(address + 184, v); }
+  float view_projection_m22() const { return std::bit_cast<float>(view_projection_m22_bits()); }
+  void set_view_projection_m22(float v) const { set_view_projection_m22_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m23_address() const { return address + 188; }
+  uint32_t view_projection_m23_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m23); return uint32_t((memory::IsHandle(address + 188) ? uint32_t(memory::OwnerLoad(address + 188, 4)) : guest::LoadU32(address + 188))); }
+  void set_view_projection_m23_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m23 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 188)) memory::OwnerStore(address + 188, 4, v); else guest::StoreU32(address + 188, v); }
+  float view_projection_m23() const { return std::bit_cast<float>(view_projection_m23_bits()); }
+  void set_view_projection_m23(float v) const { set_view_projection_m23_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m30_address() const { return address + 192; }
+  uint32_t view_projection_m30_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m30); return uint32_t((memory::IsHandle(address + 192) ? uint32_t(memory::OwnerLoad(address + 192, 4)) : guest::LoadU32(address + 192))); }
+  void set_view_projection_m30_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m30 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 192)) memory::OwnerStore(address + 192, 4, v); else guest::StoreU32(address + 192, v); }
+  float view_projection_m30() const { return std::bit_cast<float>(view_projection_m30_bits()); }
+  void set_view_projection_m30(float v) const { set_view_projection_m30_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m31_address() const { return address + 196; }
+  uint32_t view_projection_m31_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m31); return uint32_t((memory::IsHandle(address + 196) ? uint32_t(memory::OwnerLoad(address + 196, 4)) : guest::LoadU32(address + 196))); }
+  void set_view_projection_m31_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m31 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 196)) memory::OwnerStore(address + 196, 4, v); else guest::StoreU32(address + 196, v); }
+  float view_projection_m31() const { return std::bit_cast<float>(view_projection_m31_bits()); }
+  void set_view_projection_m31(float v) const { set_view_projection_m31_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m32_address() const { return address + 200; }
+  uint32_t view_projection_m32_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m32); return uint32_t((memory::IsHandle(address + 200) ? uint32_t(memory::OwnerLoad(address + 200, 4)) : guest::LoadU32(address + 200))); }
+  void set_view_projection_m32_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m32 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 200)) memory::OwnerStore(address + 200, 4, v); else guest::StoreU32(address + 200, v); }
+  float view_projection_m32() const { return std::bit_cast<float>(view_projection_m32_bits()); }
+  void set_view_projection_m32(float v) const { set_view_projection_m32_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_projection_m33_address() const { return address + 204; }
+  uint32_t view_projection_m33_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_projection_m33); return uint32_t((memory::IsHandle(address + 204) ? uint32_t(memory::OwnerLoad(address + 204, 4)) : guest::LoadU32(address + 204))); }
+  void set_view_projection_m33_bits(uint32_t v) const { if (auto* d = direct()) { d->view_projection_m33 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 204)) memory::OwnerStore(address + 204, 4, v); else guest::StoreU32(address + 204, v); }
+  float view_projection_m33() const { return std::bit_cast<float>(view_projection_m33_bits()); }
+  void set_view_projection_m33(float v) const { set_view_projection_m33_bits(std::bit_cast<uint32_t>(v)); }
   // Camera::Update's view as built, then copied to +16
   uint32_t view_built_address() const { return address + 208; }
   uint8_t* view_built() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 208 : guest::Pointer(address + 208); }
+  uint32_t view_built_m00_address() const { return address + 208; }
+  uint32_t view_built_m00_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m00); return uint32_t((memory::IsHandle(address + 208) ? uint32_t(memory::OwnerLoad(address + 208, 4)) : guest::LoadU32(address + 208))); }
+  void set_view_built_m00_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m00 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 208)) memory::OwnerStore(address + 208, 4, v); else guest::StoreU32(address + 208, v); }
+  float view_built_m00() const { return std::bit_cast<float>(view_built_m00_bits()); }
+  void set_view_built_m00(float v) const { set_view_built_m00_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m01_address() const { return address + 212; }
+  uint32_t view_built_m01_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m01); return uint32_t((memory::IsHandle(address + 212) ? uint32_t(memory::OwnerLoad(address + 212, 4)) : guest::LoadU32(address + 212))); }
+  void set_view_built_m01_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m01 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 212)) memory::OwnerStore(address + 212, 4, v); else guest::StoreU32(address + 212, v); }
+  float view_built_m01() const { return std::bit_cast<float>(view_built_m01_bits()); }
+  void set_view_built_m01(float v) const { set_view_built_m01_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m02_address() const { return address + 216; }
+  uint32_t view_built_m02_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m02); return uint32_t((memory::IsHandle(address + 216) ? uint32_t(memory::OwnerLoad(address + 216, 4)) : guest::LoadU32(address + 216))); }
+  void set_view_built_m02_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m02 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 216)) memory::OwnerStore(address + 216, 4, v); else guest::StoreU32(address + 216, v); }
+  float view_built_m02() const { return std::bit_cast<float>(view_built_m02_bits()); }
+  void set_view_built_m02(float v) const { set_view_built_m02_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m03_address() const { return address + 220; }
+  uint32_t view_built_m03_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m03); return uint32_t((memory::IsHandle(address + 220) ? uint32_t(memory::OwnerLoad(address + 220, 4)) : guest::LoadU32(address + 220))); }
+  void set_view_built_m03_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m03 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 220)) memory::OwnerStore(address + 220, 4, v); else guest::StoreU32(address + 220, v); }
+  float view_built_m03() const { return std::bit_cast<float>(view_built_m03_bits()); }
+  void set_view_built_m03(float v) const { set_view_built_m03_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m10_address() const { return address + 224; }
+  uint32_t view_built_m10_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m10); return uint32_t((memory::IsHandle(address + 224) ? uint32_t(memory::OwnerLoad(address + 224, 4)) : guest::LoadU32(address + 224))); }
+  void set_view_built_m10_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m10 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 224)) memory::OwnerStore(address + 224, 4, v); else guest::StoreU32(address + 224, v); }
+  float view_built_m10() const { return std::bit_cast<float>(view_built_m10_bits()); }
+  void set_view_built_m10(float v) const { set_view_built_m10_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m11_address() const { return address + 228; }
+  uint32_t view_built_m11_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m11); return uint32_t((memory::IsHandle(address + 228) ? uint32_t(memory::OwnerLoad(address + 228, 4)) : guest::LoadU32(address + 228))); }
+  void set_view_built_m11_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m11 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 228)) memory::OwnerStore(address + 228, 4, v); else guest::StoreU32(address + 228, v); }
+  float view_built_m11() const { return std::bit_cast<float>(view_built_m11_bits()); }
+  void set_view_built_m11(float v) const { set_view_built_m11_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m12_address() const { return address + 232; }
+  uint32_t view_built_m12_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m12); return uint32_t((memory::IsHandle(address + 232) ? uint32_t(memory::OwnerLoad(address + 232, 4)) : guest::LoadU32(address + 232))); }
+  void set_view_built_m12_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m12 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 232)) memory::OwnerStore(address + 232, 4, v); else guest::StoreU32(address + 232, v); }
+  float view_built_m12() const { return std::bit_cast<float>(view_built_m12_bits()); }
+  void set_view_built_m12(float v) const { set_view_built_m12_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m13_address() const { return address + 236; }
+  uint32_t view_built_m13_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m13); return uint32_t((memory::IsHandle(address + 236) ? uint32_t(memory::OwnerLoad(address + 236, 4)) : guest::LoadU32(address + 236))); }
+  void set_view_built_m13_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m13 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 236)) memory::OwnerStore(address + 236, 4, v); else guest::StoreU32(address + 236, v); }
+  float view_built_m13() const { return std::bit_cast<float>(view_built_m13_bits()); }
+  void set_view_built_m13(float v) const { set_view_built_m13_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m20_address() const { return address + 240; }
+  uint32_t view_built_m20_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m20); return uint32_t((memory::IsHandle(address + 240) ? uint32_t(memory::OwnerLoad(address + 240, 4)) : guest::LoadU32(address + 240))); }
+  void set_view_built_m20_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m20 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 240)) memory::OwnerStore(address + 240, 4, v); else guest::StoreU32(address + 240, v); }
+  float view_built_m20() const { return std::bit_cast<float>(view_built_m20_bits()); }
+  void set_view_built_m20(float v) const { set_view_built_m20_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m21_address() const { return address + 244; }
+  uint32_t view_built_m21_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m21); return uint32_t((memory::IsHandle(address + 244) ? uint32_t(memory::OwnerLoad(address + 244, 4)) : guest::LoadU32(address + 244))); }
+  void set_view_built_m21_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m21 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 244)) memory::OwnerStore(address + 244, 4, v); else guest::StoreU32(address + 244, v); }
+  float view_built_m21() const { return std::bit_cast<float>(view_built_m21_bits()); }
+  void set_view_built_m21(float v) const { set_view_built_m21_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m22_address() const { return address + 248; }
+  uint32_t view_built_m22_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m22); return uint32_t((memory::IsHandle(address + 248) ? uint32_t(memory::OwnerLoad(address + 248, 4)) : guest::LoadU32(address + 248))); }
+  void set_view_built_m22_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m22 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 248)) memory::OwnerStore(address + 248, 4, v); else guest::StoreU32(address + 248, v); }
+  float view_built_m22() const { return std::bit_cast<float>(view_built_m22_bits()); }
+  void set_view_built_m22(float v) const { set_view_built_m22_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m23_address() const { return address + 252; }
+  uint32_t view_built_m23_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m23); return uint32_t((memory::IsHandle(address + 252) ? uint32_t(memory::OwnerLoad(address + 252, 4)) : guest::LoadU32(address + 252))); }
+  void set_view_built_m23_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m23 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 252)) memory::OwnerStore(address + 252, 4, v); else guest::StoreU32(address + 252, v); }
+  float view_built_m23() const { return std::bit_cast<float>(view_built_m23_bits()); }
+  void set_view_built_m23(float v) const { set_view_built_m23_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m30_address() const { return address + 256; }
+  uint32_t view_built_m30_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m30); return uint32_t((memory::IsHandle(address + 256) ? uint32_t(memory::OwnerLoad(address + 256, 4)) : guest::LoadU32(address + 256))); }
+  void set_view_built_m30_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m30 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 256)) memory::OwnerStore(address + 256, 4, v); else guest::StoreU32(address + 256, v); }
+  float view_built_m30() const { return std::bit_cast<float>(view_built_m30_bits()); }
+  void set_view_built_m30(float v) const { set_view_built_m30_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m31_address() const { return address + 260; }
+  uint32_t view_built_m31_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m31); return uint32_t((memory::IsHandle(address + 260) ? uint32_t(memory::OwnerLoad(address + 260, 4)) : guest::LoadU32(address + 260))); }
+  void set_view_built_m31_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m31 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 260)) memory::OwnerStore(address + 260, 4, v); else guest::StoreU32(address + 260, v); }
+  float view_built_m31() const { return std::bit_cast<float>(view_built_m31_bits()); }
+  void set_view_built_m31(float v) const { set_view_built_m31_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m32_address() const { return address + 264; }
+  uint32_t view_built_m32_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m32); return uint32_t((memory::IsHandle(address + 264) ? uint32_t(memory::OwnerLoad(address + 264, 4)) : guest::LoadU32(address + 264))); }
+  void set_view_built_m32_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m32 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 264)) memory::OwnerStore(address + 264, 4, v); else guest::StoreU32(address + 264, v); }
+  float view_built_m32() const { return std::bit_cast<float>(view_built_m32_bits()); }
+  void set_view_built_m32(float v) const { set_view_built_m32_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t view_built_m33_address() const { return address + 268; }
+  uint32_t view_built_m33_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->view_built_m33); return uint32_t((memory::IsHandle(address + 268) ? uint32_t(memory::OwnerLoad(address + 268, 4)) : guest::LoadU32(address + 268))); }
+  void set_view_built_m33_bits(uint32_t v) const { if (auto* d = direct()) { d->view_built_m33 = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 268)) memory::OwnerStore(address + 268, 4, v); else guest::StoreU32(address + 268, v); }
+  float view_built_m33() const { return std::bit_cast<float>(view_built_m33_bits()); }
+  void set_view_built_m33(float v) const { set_view_built_m33_bits(std::bit_cast<uint32_t>(v)); }
   // the position Camera::Update builds the view from (w 1.0); x and y as one doubleword (the originals' ld/std copies)
   uint32_t position_xy_address() const { return address + 272; }
   uint64_t position_xy_bits() const { if (auto* d = direct()) return d->position_xy; return uint64_t((memory::IsHandle(address + 272) ? uint64_t(memory::OwnerLoad(address + 272, 8)) : guest::LoadU64(address + 272))); }

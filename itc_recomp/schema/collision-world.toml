@@ -344,32 +344,6 @@ fields = [
   { name = "cache_word", offset = 84, type = "fn", note = "slot 21: BoxShape::CacheWord" },
 ]
 
-# TrackMesh::FindTriangle's outs: the section and the triangle.
-[TrackFoundSection]
-measure = "TrackMesh::FindTriangle.r4"
-size = 4
-origin = "embedded"
-fields = [
-  { name = "section", offset = 0, type = "ptr", to = "TrackMeshSection" },
-]
-
-[TrackFoundTriangle]
-measure = "TrackMesh::FindTriangle.r5"
-size = 4
-origin = "embedded"
-fields = [
-  { name = "triangle", offset = 0, type = "u32", note = "the triangle's index in the section" },
-]
-
-# TrackMesh::NearestSlice's best squared distance (in and out).
-[TrackNearestDistance]
-measure = "sub_820F6C88.r5"
-size = 4
-origin = "embedded"
-fields = [
-  { name = "distance", offset = 0, type = "f32" },
-]
-
 # The 4-byte object TrackCollision::Load makes at 0x826C5B28. In host memory
 # (E5 step 4): host_alloc for Load's operator new (lifted); freed by
 # TrackCollision::Unload's operator delete over the handle.

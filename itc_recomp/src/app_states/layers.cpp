@@ -7,11 +7,13 @@
 
 #include "app_states/containers.h"
 #include "base/log.h"
+#include "lifted/lifted.h"
 #include "game_modes/game_modes.h"
 #include "memory/c_runtime_heap.h"
 #include "schema/app_states.h"
 #include "schema/boot_mode.h"
 #include "schema/game_modes.h"
+#include "schema/input.h"
 #include "schema/options_screen.h"
 #include "std_list/ptr_list.h"
 
@@ -749,6 +751,38 @@ uint32_t StatesOnMessage(uint32_t states, uint32_t interface, uint32_t message,
   Store(frame + 88, 9);
   return calls.call(VirtualTarget(interface, 20), interface, uint64_t(frame + 88), std::nullopt,
                     0x820AE26C);
+}
+
+uint64_t LayerStateCount(uint32_t layer) {
+  ITC_NATIVE_RUNNING("sub_820AD228 StateLayer::StateCount");
+  // The layer's words (the states' size, then the children's head) and the
+  // nodes' (next and value) through their views, in the original's order.
+  const schema::StateLayer l(layer);
+  uint64_t count = l.states_size_bits();
+  const uint32_t head = l.children_head_bits();
+  for (uint32_t node = schema::PtrListNode(head).next_bits(); node != head;
+       node = schema::PtrListNode(node).next_bits()) {
+    count = LayerStateCount(schema::PtrListNode(node).value_bits()) + count;
+  }
+  return count;
+}
+
+uint64_t AppStatesStateCount(uint32_t states) {
+  ITC_NATIVE_RUNNING("sub_820AE198 AppStates::StateCount");
+  return LayerStateCount(schema::AppStates(states).root_bits());
+}
+
+std::optional<TopState> LayerTopState(uint32_t layer) {
+  const schema::StateLayer l(layer);
+  if (l.states_size_bits() == 0) {
+    return std::nullopt;
+  }
+  const uint32_t head = l.states_head_bits();
+  const uint32_t first = schema::PtrListNode(head).next_bits();
+  if (first == head) {
+    lifted::Trap(22);
+  }
+  return TopState{schema::PtrListNode(first).value_bits(), head};
 }
 
 }  // namespace app_states

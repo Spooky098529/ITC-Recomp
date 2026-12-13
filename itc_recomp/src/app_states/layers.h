@@ -218,4 +218,22 @@ uint32_t LayerExit(uint32_t layer, uint32_t frame, const AppCalls& calls);
 // delete leaves it.
 uint32_t LayerDestruct(uint32_t layer, const AppCalls& calls);
 
+// sub_820AD228 (never seen in play): the layer's states (+32, the states
+// list's size) plus, recursively, each child's (the children's list, +12,
+// walked from its head's next), as 64-bit sums as the original adds them.
+uint64_t LayerStateCount(uint32_t layer);
+// sub_820AE198 (AppStates' slot 2, never seen in play): LayerStateCount of
+// the root layer (+8).
+uint64_t AppStatesStateCount(uint32_t states);
+// The layer's top state for its state interface's slots 6 and 7
+// (sub_820AD2B0, sub_820AD300, never seen in play): nullopt when the states
+// list is empty (+32 is 0), else the first node's value and the list's head
+// (+28). A first node that is the head (an empty list with a size) is the
+// original's trap (tw 22: logged, then on).
+struct TopState {
+  uint32_t state;
+  uint32_t head;
+};
+std::optional<TopState> LayerTopState(uint32_t layer);
+
 }  // namespace app_states

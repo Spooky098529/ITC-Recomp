@@ -32,7 +32,7 @@ namespace rq = graphics::render_queue;
 // RenderQueue::Add (sub_8258EDC8, the queue's slot 4), as its entry
 // (src/hooks/render_queue.cpp). The entry's own registers, a copy of the
 // caller's, are made only where the port calls out (the queue's Recording
-// slot not the game's, never seen in play) or falls back to the original.
+// slot not the game's, or the warning's DebugPrintf: neither seen in play).
 bool RenderQueueAdd(lifted::Regs& regs) {
   if (!ITC_FLAG(native_render_queue)) {
     return false;
@@ -53,17 +53,16 @@ bool RenderQueueAdd(lifted::Regs& regs) {
     return hooks::RenderQueueCall(callee_regs())(function, sp, return_address, count, r3, r4,
                                                  r5);
   };
-  const auto r3 = rq::Add(regs.r3.u32, regs.r4.u32, regs.r5.u32, regs.f1.f64, regs.r1.u32, call);
-  if (!r3) {
-    lifted::Regs& c = callee_regs();
-    lifted::original::c8258EDC8(c);
-    regs.Apply(c.result());
-    return true;
-  }
+  const rq::DebugPrintfCall print = [&](uint32_t frame, uint32_t return_address, uint64_t r3,
+                                        uint64_t r4, uint64_t r5, uint64_t r6, double f1) {
+    return hooks::RenderQueuePrintf(callee_regs())(frame, return_address, r3, r4, r5, r6, f1);
+  };
+  const uint64_t r3 =
+      rq::Add(regs.r3.u32, regs.r4.u32, regs.r5.u32, regs.f1.f64, regs.r1.u32, call, print);
   if (made) {
     regs.f1.f64 = callee.f1.f64;
   }
-  regs.r3.u64 = *r3;
+  regs.r3.u64 = r3;
   return true;
 }
 

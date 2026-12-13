@@ -5,8 +5,10 @@
 
 #include "hooks/native_entry.h"
 
+#include <cstdlib>
 #include <optional>
 
+#include "base/log.h"
 #include "guest.h"
 #include "lifted/entries.h"
 #include "lifted/originals.h"
@@ -231,14 +233,15 @@ ITC_DIRECT_ENTRY(8258EB88) {
 }
 
 // PassList::PassList: r3 the list (returned), r4 the items, r5 the buckets.
-// Over the allocation layer only; where operator new[] would take its error
-// path (never in play), the original.
+// Its host arrays; where operator new[] would take its error path (counts
+// past the 32-bit sizes, never asked for), the program stops (no fallback
+// original since the host-order plan's last pass).
 ITC_DIRECT_ENTRY(82590B38) {
   const uint32_t list = ctx.r3.u32;
-  if (!hooks::NativeHeapActive() ||
-      !graphics::device_shaders::PassListConstruct(list, ctx.r4.u32, ctx.r5.u32)) {
-    lifted::original::c82590B38(ctx);
-    return;
+  if (!graphics::device_shaders::PassListConstruct(list, ctx.r4.u32, ctx.r5.u32)) {
+    ITC_LOG_ERROR("PassList::PassList: counts past the allocation's size ({}, {})", ctx.r4.u32,
+                  ctx.r5.u32);
+    std::abort();
   }
   ctx.r3.u64 = list;
 }

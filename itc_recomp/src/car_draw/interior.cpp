@@ -435,6 +435,10 @@ Left SceneInteriorDraw(const Calls& calls, uint32_t stack, uint64_t interior64,
   const uint32_t frame = Frame(stack, kInteriorSmallFrame);
   const uint32_t interior = uint32_t(interior64);
   const schema::SceneInterior object(interior);
+  // The records' owner (this SceneInterior, its own handle found through
+  // its view's direct()) found once for the draws below (OwnedWords).
+  const OwnerScope scope(interior, object.direct(), sizeof(schema::SceneInteriorData),
+                         schema::kSceneInteriorLayout);
   Left left{false, interior64};
   uint32_t accessory = 0;
   if (int32_t(object.points_accessory_shown()) != 0) {

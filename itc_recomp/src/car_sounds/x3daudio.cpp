@@ -28,11 +28,17 @@ using Emitter = schema::X3DAudioEmitter;
 using Handle = schema::X3DAudioHandle;
 using Listener = schema::X3DAudioListener;
 
-// The constants the curves read (lfs from the game's data).
-constexpr uint32_t kDefaultLast = 0x82002968;  // f6: the default curves' last values
-constexpr uint32_t kDefaultOne = 0x82000A30;   // f7
-constexpr uint32_t kDefaultZero = 0x82000A34;  // f8
-constexpr uint32_t kLfeAzimuth = 0x82001FA8;   // f5: X3DAUDIO_2PI, probably
+// The game's .rdata constants X3DAudio reads, as values with the same bits
+// (.rdata is never written): an lfs's float widened to double, an lfd's
+// double.
+constexpr double LfsBits(uint32_t bits) { return double(std::bit_cast<float>(bits)); }
+constexpr double LfdBits(uint64_t bits) { return std::bit_cast<double>(bits); }
+
+// The constants the curves read (lfs).
+constexpr double kDefaultLast = LfsBits(0x3E800000);  // 0x82002968, f6: the default curves' last values
+constexpr double kDefaultOne = LfsBits(0x3F800000);   // 0x82000A30, f7
+constexpr double kDefaultZero = LfsBits(0x00000000);  // 0x82000A34, f8
+constexpr double kLfeAzimuth = LfsBits(0x40C90FDB);   // 0x82001FA8, f5: X3DAUDIO_2PI, probably
 
 // lfs: a guest float widened to double.
 double Lfs(uint32_t address) {
@@ -66,22 +72,30 @@ uint32_t MatrixWord(const Mem& m, uint32_t dsp, uint32_t row, uint32_t channel) 
   return ((sources * row + channel) << 2) + matrix;
 }
 
-// Pan's constants (lfd and lfs from the game's data).
-constexpr uint32_t kStereoAzimuths[2] = {0x8201E2B0, 0x8201E2A8};  // the second is f7 too
-constexpr uint32_t kSurroundAzimuths[6] = {0x8204D2F0, 0x82002CD8, 0x82002258,
-                                           0x8204D2E8, 0x8204D2E0, 0x8204D2D8};  // [2] is f12
-constexpr uint32_t kPanLeftStart = 0x8204B940;   // f13: the nearest difference on one side
-constexpr uint32_t kPanRightStart = 0x8204B938;  // f11: on the other
-constexpr uint32_t kPanWrapBelow = 0x8201E298;   // f8: -pi, probably
-constexpr uint32_t kPanWrapAbove = 0x8201E2A0;   // f9: pi, probably
-constexpr uint32_t kPanWrap = 0x8201E458;        // f10: 2 pi, probably
-constexpr uint32_t kPanNear = 0x8204D2D0;        // the difference that puts all on one speaker
-constexpr uint32_t kZero = 0x82000A34;           // lfs: 0, probably
-constexpr uint32_t kOne = 0x82000A30;            // lfs: 1, probably
+// Pan's constants (lfd and lfs; the .rdata addresses they were read at in
+// the comments). The azimuth tables as the doublewords' bits.
+constexpr uint64_t kStereoAzimuths[2] = {
+    0xBFF921FB60000000ull,   // 0x8201E2B0
+    0x3FF921FB60000000ull};  // 0x8201E2A8, the second is f7 too
+constexpr uint64_t kSurroundAzimuths[6] = {
+    0xBFE921FB60000000ull,   // 0x8204D2F0
+    0x3FE921FB60000000ull,   // 0x82002CD8
+    0x0000000000000000ull,   // 0x82002258, f12
+    0x4045000000000000ull,   // 0x8204D2E8
+    0xC002D97C88000000ull,   // 0x8204D2E0
+    0x4002D97C88000000ull};  // 0x8204D2D8
+constexpr double kPanLeftStart = LfdBits(0xC010000000000000ull);   // 0x8204B940, f13: the nearest difference on one side
+constexpr double kPanRightStart = LfdBits(0x4010000000000000ull);  // 0x8204B938, f11: on the other
+constexpr double kPanWrapBelow = LfdBits(0xC00921FB60000000ull);   // 0x8201E298, f8: -pi, probably
+constexpr double kPanWrapAbove = LfdBits(0x400921FB60000000ull);   // 0x8201E2A0, f9: pi, probably
+constexpr double kPanWrap = LfdBits(0x401921FB60000000ull);        // 0x8201E458, f10: 2 pi, probably
+constexpr double kPanNear = LfdBits(0x3E80000000000000ull);        // 0x8204D2D0: the difference that puts all on one speaker
+constexpr double kZero = LfsBits(0x00000000);                      // 0x82000A34, lfs: 0
+constexpr double kOne = LfsBits(0x3F800000);                       // 0x82000A30, lfs: 1
 
 // Matrix's constants (lfs).
-constexpr uint32_t kAxisBelow = 0x8204D2F8;  // f24
-constexpr uint32_t kAxisAbove = 0x82006910;  // f26
+constexpr double kAxisBelow = LfsBits(0xB4000000);  // 0x8204D2F8, f24
+constexpr double kAxisAbove = LfsBits(0x34000000);  // 0x82006910, f26
 
 }  // namespace
 
@@ -234,9 +248,9 @@ float EvaluateCurve(uint32_t curve, double scaler, double distance) {
 
 uint32_t Curves(const Mem& m, uint32_t emitter, uint32_t flags, uint32_t dsp, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82480918 X3DAudio::Curves");
-  double f6 = Lfs(kDefaultLast);
-  const double f7 = Lfs(kDefaultOne);
-  const double f8 = Lfs(kDefaultZero);
+  double f6 = kDefaultLast;
+  const double f7 = kDefaultOne;
+  const double f8 = kDefaultZero;
   uint32_t r3 = 0;
   // The emitter's curve at `field`, or the default {(f8, first), (f7,
   // last)} built in the frame as the original stores it.
@@ -274,7 +288,7 @@ uint32_t Curves(const Mem& m, uint32_t emitter, uint32_t flags, uint32_t dsp, ui
     Stfs(m.U32(Dsp(dsp).matrix_address()) + 0, f6);
     return r3;
   }
-  const double f5 = Lfs(kLfeAzimuth);
+  const double f5 = kLfeAzimuth;
   uint32_t channel = 0;
   // The channels before the first LFE: the volume.
   if (m.U32(Emitter(emitter).channel_count_address()) != 0) {
@@ -361,16 +375,16 @@ uint64_t Pan(const Mem& m, uint64_t handle, uint32_t dsp, uint32_t channel, doub
   guest::StoreU32(frame, sp);
   const uint32_t r7 = guest::LoadU32(uint32_t(handle) + 0);
   // The two azimuth tables, copied into the frame (lfd, stfd: the bits).
-  StoreU64(frame + 80, LoadU64(kStereoAzimuths[0]));
-  const uint64_t f7_bits = LoadU64(kStereoAzimuths[1]);
+  StoreU64(frame + 80, kStereoAzimuths[0]);
+  const uint64_t f7_bits = kStereoAzimuths[1];
   StoreU64(frame + 88, f7_bits);
-  StoreU64(frame + 96, LoadU64(kSurroundAzimuths[0]));
-  StoreU64(frame + 104, LoadU64(kSurroundAzimuths[1]));
-  const uint64_t f12_bits = LoadU64(kSurroundAzimuths[2]);
+  StoreU64(frame + 96, kSurroundAzimuths[0]);
+  StoreU64(frame + 104, kSurroundAzimuths[1]);
+  const uint64_t f12_bits = kSurroundAzimuths[2];
   StoreU64(frame + 112, f12_bits);
-  StoreU64(frame + 120, LoadU64(kSurroundAzimuths[3]));
-  StoreU64(frame + 128, LoadU64(kSurroundAzimuths[4]));
-  StoreU64(frame + 136, LoadU64(kSurroundAzimuths[5]));
+  StoreU64(frame + 120, kSurroundAzimuths[3]);
+  StoreU64(frame + 128, kSurroundAzimuths[4]);
+  StoreU64(frame + 136, kSurroundAzimuths[5]);
   const double f7 = std::bit_cast<double>(f7_bits);
   // Only 2 and 6 speakers have a table; any other count reads at 0.
   uint32_t table = 0;
@@ -380,11 +394,11 @@ uint64_t Pan(const Mem& m, uint64_t handle, uint32_t dsp, uint32_t channel, doub
     table = frame + 96;
   }
   PanSearch s;
-  s.f13 = Lfd(kPanLeftStart);
-  s.f8 = Lfd(kPanWrapBelow);
-  s.f10 = Lfd(kPanWrap);
-  s.f9 = Lfd(kPanWrapAbove);
-  s.f11 = Lfd(kPanRightStart);
+  s.f13 = kPanLeftStart;
+  s.f8 = kPanWrapBelow;
+  s.f10 = kPanWrap;
+  s.f9 = kPanWrapAbove;
+  s.f11 = kPanRightStart;
   s.f12 = std::bit_cast<double>(f12_bits);
   const double f1 = azimuth;
   uint32_t i = 0;
@@ -433,7 +447,7 @@ uint64_t Pan(const Mem& m, uint64_t handle, uint32_t dsp, uint32_t channel, doub
   const double f31 =
       double(guest::LoadFloat((channel << 2) + m.U32(Dsp(dsp).matrix_address())));
   if (m.U32(Dsp(dsp).destination_channels_address()) > 0) {
-    const double zero = Lfs(kZero);
+    const double zero = kZero;
     uint32_t row = 0;
     for (;;) {
       const uint32_t at = MatrixWord(m, dsp, row, channel);
@@ -444,7 +458,7 @@ uint64_t Pan(const Mem& m, uint64_t handle, uint32_t dsp, uint32_t channel, doub
       }
     }
   }
-  const double threshold = Lfd(kPanNear);
+  const double threshold = kPanNear;
   if (f13 < threshold) {
     Stfs(MatrixWord(m, dsp, near, channel), f31);
     return handle;
@@ -466,7 +480,7 @@ uint64_t Pan(const Mem& m, uint64_t handle, uint32_t dsp, uint32_t channel, doub
   }
   const double f0 = Single(t.f1);
   const uint32_t at_near = MatrixWord(m, dsp, near, channel);
-  const double gain = Single(f31 / Single(f0 + Lfs(kOne)));
+  const double gain = Single(f31 / Single(f0 + kOne));
   Stfs(at_near, gain);
   Stfs(MatrixWord(m, dsp, far, channel), Single(f0 * gain));
   return t.r3;
@@ -485,7 +499,7 @@ uint64_t Matrix(const Mem& m, uint64_t handle, uint32_t listener, uint64_t emitt
   VecCross(m, listener + 12, frame + 88, frame + 120);
   VecCross(m, frame + 88, frame + 120, frame + 152);
   uint64_t r3 = uint64_t(frame) + 88;
-  const double f25 = Lfs(kZero);
+  const double f25 = kZero;
   uint32_t count = m.U32(Emitter(e).channel_count_address());
   double f30 = f25, f29 = f25, f28 = f25;
   if (count > 1) {
@@ -501,10 +515,10 @@ uint64_t Matrix(const Mem& m, uint64_t handle, uint32_t listener, uint64_t emitt
   if (count == 0) {
     return r3;
   }
-  const double f24 = Lfs(kAxisBelow);
-  const double f26 = Lfs(kAxisAbove);
-  const double f27 = Lfs(kOne);
-  const double f23 = Lfs(kLfeAzimuth);
+  const double f24 = kAxisBelow;
+  const double f26 = kAxisAbove;
+  const double f27 = kOne;
+  const double f23 = kLfeAzimuth;
   double f31 = std::bit_cast<double>(f31_bits);
   uint32_t channel = 0;  // r30
   uint32_t offset = 0;   // r29: channel * 4
@@ -654,7 +668,7 @@ uint64_t Matrix(const Mem& m, uint64_t handle, uint32_t listener, uint64_t emitt
 namespace {
 
 // Cone's constant (lfs): the half the angles are scaled by.
-constexpr uint32_t kHalf = 0x82001BE4;  // 0.5, probably
+constexpr double kHalf = LfsBits(0x3F000000);  // 0x82001BE4: 0.5
 
 }  // namespace
 
@@ -694,10 +708,10 @@ uint64_t Cone(const Mem& m, uint64_t handle, uint32_t listener, uint32_t emitter
     }
   };
   const uint32_t cone = m.U32(Emitter(emitter).cone_address());
-  if (double(m.F32(ConeView(cone).outer_angle_address())) == Lfs(kZero)) {
+  if (double(m.F32(ConeView(cone).outer_angle_address())) == kZero) {
     pick(12, cone, false);
-  } else if (double(m.F32(ConeView(cone).inner_angle_address())) == Lfs(kLfeAzimuth) ||
-             !(double(m.F32(Dsp(dsp).distance_address())) > Lfs(kAxisAbove))) {
+  } else if (double(m.F32(ConeView(cone).inner_angle_address())) == kLfeAzimuth ||
+             !(double(m.F32(Dsp(dsp).distance_address())) > kAxisAbove)) {
     pick(8, cone, false);
   } else {
     // The cosine of the listener's angle off the emitter's front.
@@ -707,7 +721,7 @@ uint64_t Cone(const Mem& m, uint64_t handle, uint32_t listener, uint32_t emitter
     const uint32_t c = m.U32(Emitter(emitter).cone_address());
     const double distance = double(m.F32(Dsp(dsp).distance_address()));
     const double inner = double(m.F32(ConeView(c).inner_angle_address()));
-    const double f30 = Lfs(kHalf);
+    const double f30 = kHalf;
     const double f31 = Single(dot / distance);
     const double f29 = Single(c_runtime::Cos(Single(inner * f30)));
     if (!(f31 < f29)) {
@@ -768,10 +782,10 @@ uint64_t Doppler(const Mem& m, uint64_t handle, uint32_t listener, uint32_t emit
   guest::StoreU32(frame, sp);
   const uint32_t h = uint32_t(handle);
   uint64_t r3 = handle;
-  double f0 = Lfs(kOne);
-  double f31 = Lfs(kZero);
+  double f0 = kOne;
+  double f31 = kZero;
   double f10 = f31;
-  if (double(m.F32(Dsp(dsp).distance_address())) > Lfs(kAxisAbove)) {
+  if (double(m.F32(Dsp(dsp).distance_address())) > kAxisAbove) {
     VecSub(m, listener + 24, emitter + 28, frame + 80);
     double f1 = double(VecDot(m, frame + 80, listener + 36));
     f31 = Single(f1 / double(m.F32(Dsp(dsp).distance_address())));
@@ -816,8 +830,8 @@ Result EmitterAngle(const Mem& m, uint64_t handle, uint32_t listener, uint32_t e
   const uint32_t frame = sp - 128;
   guest::StoreU32(frame, sp);
   uint64_t r3 = handle;
-  double f31 = Lfs(kZero);
-  if (double(m.F32(Dsp(dsp).distance_address())) > Lfs(kAxisAbove)) {
+  double f31 = kZero;
+  if (double(m.F32(Dsp(dsp).distance_address())) > kAxisAbove) {
     VecSub(m, listener + 24, emitter + 28, frame + 80);
     r3 = uint64_t(frame) + 80;
     const double f1 = double(VecDot(m, frame + 80, emitter + 4));
@@ -873,20 +887,20 @@ Result Delay(const Mem& m, uint32_t listener, uint32_t emitter, uint32_t dsp, do
   const double f31 = base::Fmadds(f12, f9, f11);
   const double f2 = base::Fmadds(f7, f12, f0);
   const auto delays = [&] { return m.U32(Dsp(dsp).delays_address()); };
-  bool angle = f31 > Lfs(kAxisAbove) || f2 > Lfs(kAxisAbove);
+  bool angle = f31 > kAxisAbove || f2 > kAxisAbove;
   if (!angle) {
-    angle = f31 < Lfs(kAxisBelow) || f2 < Lfs(kAxisBelow);
+    angle = f31 < kAxisBelow || f2 < kAxisBelow;
   }
   if (!angle) {
     // Straight ahead or behind: no delay on either side.
-    f0 = Lfs(kZero);
+    f0 = kZero;
     Stfs(delays() + 0, f0);
     Stfs(delays() + 4, f0);
     return {r3, f1};
   }
   // atan2 and sin (their plain C++, as Matrix's; they leave r3).
   f1 = Single(c_runtime::Atan2(f31, f2));
-  const double f30 = Lfs(kZero);
+  const double f30 = kZero;
   if (f31 > f30) {
     f1 = c_runtime::Sin(f1);
     Stfs(delays() + 0, Single(f1));

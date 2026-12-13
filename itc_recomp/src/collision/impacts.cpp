@@ -625,6 +625,28 @@ double Blend(double t, double a, double b) {
   return ::base::FmaddsNegated(d, t, -a);
 }
 
+// sub_820BC198 (the ground callback's default answer, Shape::SurfaceDepth's
+// per-point query): the up axis at `out` + 16, no surface (0x04000000) at
+// +48, the source's +4 as the depth at +0, 0 at +52; returns 1 (its r3).
+uint32_t GroundDefault(uint32_t out, uint32_t source) {
+  constexpr uint32_t kUp = 0x82638280;
+  const schema::CollisionGroundDefault d(out);
+  vl::Vec4Copy(out + 16, kUp);
+  guest::StoreU32(d.surface_address(), 0x04000000u);
+  Stfs(d.depth_address(),
+       Lfs(schema::CollisionGroundDefaultSource(source).unknown_4_address()));
+  guest::StoreU32(d.position_address(), 0);
+  return 1;
+}
+
+// sub_820B97C0: a shape's center (its +48).
+uint32_t ShapeCenter(uint32_t shape) { return shape + 48; }
+
+// sub_820911F8 on a shape record: its previous placed copy (the word at +4).
+uint32_t RecordPrevious(uint32_t record) {
+  return guest::LoadU32(Record(record).previous_address());
+}
+
 }  // namespace
 
 lifted::Result ShapeSurfaceDepth(uint32_t hit, uint32_t shape, uint32_t frame, uint64_t r13) {
@@ -644,7 +666,7 @@ lifted::Result ShapeSurfaceDepth(uint32_t hit, uint32_t shape, uint32_t frame, u
         const uint32_t word = c.Slot(shape, kSlotCacheWord, i);
         (void)word;  // r6 for sub_820BC198, which doesn't read it
         const uint32_t corner = c.Slot(shape, kSlotCorner, i);
-        c.r3 = lifted::f820BC198(f, r13, f + 80, corner);
+        c.r3 = GroundDefault(f + 80, corner);
         if (Fneg(Lfs(f + 80)) > Lfs(h.unknown_48_address())) {
           c.Copy(hit + 16, f + 96);
           Stfs(h.unknown_48_address(), Fneg(Lfs(f + 80)));
@@ -663,7 +685,7 @@ lifted::Result ShapeSurfaceDepth(uint32_t hit, uint32_t shape, uint32_t frame, u
       const uint32_t corner = BoxLowerCorner(shape, i);
       c.r3 = corner;
       c.Slot(shape, kSlotCacheWord, i);  // r6 for sub_820BC198, which doesn't read it
-      c.r3 = lifted::f820BC198(f, r13, f + 144, corner);
+      c.r3 = GroundDefault(f + 144, corner);
       if (Fneg(Lfs(f + 144)) > Lfs(h.unknown_48_address())) {
         c.Copy(hit + 16, f + 160);
         Stfs(h.unknown_48_address(), Fneg(Lfs(f + 144)));
@@ -675,13 +697,13 @@ lifted::Result ShapeSurfaceDepth(uint32_t hit, uint32_t shape, uint32_t frame, u
   } else {
     Stfs(f + 236, zero);
     Stfs(f + 252, zero);
-    const uint32_t center = uint32_t(lifted::f820B97C0(shape));
-    c.r3 = lifted::f820BC198(f, r13, f + 208, center);
+    const uint32_t center = ShapeCenter(shape);
+    c.r3 = GroundDefault(f + 208, center);
     const double depth = Fsubs(c.Radius(shape), Lfs(f + 208));  // f30
     if (depth > Lfs(h.unknown_48_address())) {
       c.Copy(hit + 16, f + 224);
       Stfs(h.unknown_48_address(), depth);
-      c.Copy(hit, uint32_t(lifted::f820B97C0(shape)));
+      c.Copy(hit, ShapeCenter(shape));
       const double radius = c.Radius(shape);
       const uint32_t word = guest::LoadU32(f + 256);
       Stfs(h.unknown_8_address(), Fsubs(Lfs(h.unknown_8_address()), radius));
@@ -920,10 +942,10 @@ lifted::Result ShapesCornerImpacts(uint32_t query, uint32_t frame, uint64_t r13)
   const uint32_t f = frame;
   Calls c{f, r13};
   const Query q(query);
-  const uint32_t a_previous = uint32_t(lifted::f820911F8(q.shape_a().address));  // r28
+  const uint32_t a_previous = RecordPrevious(q.shape_a().address);  // r28
   c.r3 = a_previous;
   const uint32_t a_current = c.WordAt8(q.shape_a().address);                     // r22
-  const uint32_t b_previous = uint32_t(lifted::f820911F8(q.shape_b().address));  // r31
+  const uint32_t b_previous = RecordPrevious(q.shape_b().address);  // r31
   c.r3 = b_previous;
   const uint32_t b_current = c.WordAt8(q.shape_b().address);                     // r26
   c.Slot(b_previous, kSlotFaceCount);
@@ -968,10 +990,10 @@ lifted::Result ShapesCenterImpacts(uint32_t query, uint32_t frame, uint64_t r13)
   const uint32_t f = frame;
   Calls c{f, r13};
   const Query q(query);
-  const uint32_t a_previous = uint32_t(lifted::f820911F8(q.shape_a().address));  // r25
+  const uint32_t a_previous = RecordPrevious(q.shape_a().address);  // r25
   c.r3 = a_previous;
   const uint32_t a_current = c.WordAt8(q.shape_a().address);                     // r24
-  const uint32_t b_previous = uint32_t(lifted::f820911F8(q.shape_b().address));  // r31
+  const uint32_t b_previous = RecordPrevious(q.shape_b().address);  // r31
   c.r3 = b_previous;
   const uint32_t b_current = c.WordAt8(q.shape_b().address);                     // r28
   c.Slot(b_previous, kSlotFaceCount);
@@ -982,13 +1004,13 @@ lifted::Result ShapesCenterImpacts(uint32_t query, uint32_t frame, uint64_t r13)
   if (faces != 0) {
     do {
       const uint32_t face = c.Slot(b_previous, kSlotFace, j);
-      c.r3 = lifted::f820B97C0(a_previous);
+      c.r3 = ShapeCenter(a_previous);
       const double was = c.DotOf(uint32_t(c.r3), face + 16);
       const uint32_t distance_at = c.Slot(b_previous, kSlotFace, j);
       const double radius = c.Radius(a_previous);
       Stfs(pair, Fsubs(Fsubs(was, Lfs(distance_at)), radius));
       const uint32_t current_face = c.Slot(b_current, kSlotFace, j);
-      c.r3 = lifted::f820B97C0(a_current);
+      c.r3 = ShapeCenter(a_current);
       const double now = c.DotOf(uint32_t(c.r3), current_face + 16);
       const uint32_t current_distance_at = c.Slot(b_current, kSlotFace, j);
       const double current_radius = c.Radius(a_current);
@@ -1004,8 +1026,8 @@ lifted::Result ShapesCenterImpacts(uint32_t query, uint32_t frame, uint64_t r13)
   FaceImpacts(
       c, query, b_previous, b_current, f + 100,
       [&](double t) {
-        const uint32_t to = uint32_t(lifted::f820B97C0(a_current));    // r29
-        const uint32_t from = uint32_t(lifted::f820B97C0(a_previous));  // r5
+        const uint32_t to = ShapeCenter(a_current);    // r29
+        const uint32_t from = ShapeCenter(a_previous);  // r5
         c.Lerp(f + 80, from, to, t);
       },
       f + 80);

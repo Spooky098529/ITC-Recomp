@@ -166,7 +166,15 @@ namespace {
 
 using Fpscr = ::base::FloatMode;
 
-using G = schema::VehicleAccessorsGlobals;  // one (1.0), zero (0.0)
+// The image's .rdata 1.0 (0x82000A30) and 0.0 (0x82000A34) as constants with
+// the same bits (the host-order plan's last pass): .rdata, which nothing
+// writes, so no load from the image.
+struct G {
+  static constexpr uint32_t one_bits() { return 0x3F800000u; }
+  static constexpr uint32_t zero_bits() { return 0x00000000u; }
+  static constexpr float one() { return std::bit_cast<float>(one_bits()); }
+  static constexpr float zero() { return std::bit_cast<float>(zero_bits()); }
+};
 
 // The views' names (schema::VectorLibVector's and VectorLibMatrix's) over
 // GuestWords (V, M: each vector or matrix found once) or HostWords (HV, HM:

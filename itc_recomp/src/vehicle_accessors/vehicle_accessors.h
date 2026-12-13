@@ -124,6 +124,7 @@ void RigidBodyAddTorqueAt(uint32_t body, uint32_t force, const vector_library::V
 void RigidBodyAddTorqueAt(uint32_t body, const vector_library::Vector& force,
                           const vector_library::Vector& point);
 void RigidBodyAddForce(uint32_t body, const vector_library::Vector& vector);
+void RigidBodyAddTorque(uint32_t body, const vector_library::Vector& vector);
 
 // Vehicle::WheelSlip (sub_820C0180): 0.0 when the wheel isn't on the
 // ground; else the length of the contact's slip (the body's velocity at the

@@ -356,7 +356,8 @@ uint32_t StateMachineFind(uint32_t machine, const StateKey& key, bool* found) {
   return FindOpened(machine, key, found, opened ? &words : nullptr, &index);
 }
 
-uint32_t StateMachineHandle(uint32_t machine, uint32_t message, bool* found) {
+uint32_t StateMachineHandle(uint32_t machine, uint32_t message, bool* found,
+                            const uint8_t** part_bytes) {
   ITC_NATIVE_RUNNING("sub_82106280 StateMachine::Handle");
   // The key as the original builds it on its stack: the message's words,
   // then the state.
@@ -381,6 +382,14 @@ uint32_t StateMachineHandle(uint32_t machine, uint32_t message, bool* found) {
                             : schema::StateFunctorPart(part).next_state();
   if (next != 0) {
     sm.set_state(next);
+  }
+  if (part_bytes) {
+    // The part (the transition's +16) and its 20 bytes inside the table.
+    const uint8_t* table = opened ? words.RawTable() : nullptr;
+    const uint32_t part_at = uint32_t(index) * schema::StateTransition::kSize + 16;
+    *part_bytes = table && index >= 0 && part_at + 20 <= MachineWords::kTableBytes
+                      ? table + part_at
+                      : nullptr;
   }
   return part;
 }

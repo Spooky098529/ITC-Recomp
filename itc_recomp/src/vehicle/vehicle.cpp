@@ -1120,7 +1120,7 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
     const double rpm2 = double(veh.rpm());
     const double curve = Fadds(Fnmsubs(rpm2, rpm2, rpm2), rpm2);
     const double root = double(float(std::sqrt(Fmuls(curve, Lfs(0x82002814)))));
-    const double torque = cp::VehicleEngineTorque(cp::HVehicle(v), rpm2, f);
+    const double torque = cp::VehicleEngineTorque(cp::HVehicle(v), rpm2);
     const double heat = Fsubs(Lfs(0x820027A4), double(HStatus(st.address)->oil_temperature));
     const double ratio2 = double(float(std::sqrt(Fdivs(torque, double(HStatus(st.address)->torque_scale)))));
     double value = Fmuls(Fmuls(ratio2, root), Lfs(0x82002BA4));

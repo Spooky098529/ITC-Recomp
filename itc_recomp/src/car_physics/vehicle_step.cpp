@@ -369,12 +369,11 @@ void VehicleAntiLock(schema::VehicleData* h) {
   }
 }
 
-// The original's frame temporaries (+80 to +172) are host locals but +112,
-// the torque handed to RigidBody::AddTorqueAt by address (its four words as
-// the original leaves them there).
-uint32_t VehicleSuspensionTorques(schema::VehicleData* h, uint32_t frame) {
+// The original's frame temporaries (+80 to +172) are host locals, the torque
+// at +112 too (handed to RigidBody::AddTorqueAt's host overload; nothing reads
+// the frame after). `frame` is kept for the entry's signature.
+uint32_t VehicleSuspensionTorques(schema::VehicleData* h, [[maybe_unused]] uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820AFBD8 Vehicle::SuspensionTorques");
-  const uint32_t f = frame;
   const double zero = kZeroValue;
   // +80: (0.0, 1.0, 0.0, 0.0), the .rdata constants' bits.
   const vl::Vector unit_y{std::bit_cast<float>(kZeroBits), std::bit_cast<float>(kOneBits),
@@ -414,15 +413,14 @@ uint32_t VehicleSuspensionTorques(schema::VehicleData* h, uint32_t frame) {
     vl::Vec4Scaled(t144, normal, up);
     vl::Vec4Scaled(t160, unit_y, double(hw->suspension_force));
     vl::Vec3Difference(t112, t160, t144);
-    vl::StoreVector(f + 112, t112);
     const uint32_t body = h->body;
-    va::RigidBodyAddTorqueAt(body, f + 112, HVec(hw->contact_point_x));
+    va::RigidBodyAddTorqueAt(body, t112, HVec(hw->contact_point_x));
     r3 = schema::RigidBody(body).torque_address();
   }
   return r3;
 }
 
-double VehicleEngineTorque(schema::VehicleData* h, double x, [[maybe_unused]] uint32_t frame) {
+double VehicleEngineTorque(schema::VehicleData* h, double x) {
   ITC_NATIVE_RUNNING("sub_820B00C8 Vehicle::EngineTorque");
   const uint32_t data = h->car_data;
   const schema::CarDataData* cd = HCarData(data);

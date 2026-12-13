@@ -71,14 +71,16 @@ void PassListClear(uint32_t list);
 // x 20), +24 = operator new[](buckets x 16) (-1 asked for past the 32-bit
 // sizes); Clear; then each bucket's +8 = the next bucket and +12 = 0, the
 // last's +8 and +12 = 0. False where operator new[] would take its error path
-// (the original then runs from the start; never in play).
+// (counts past the 32-bit sizes; never asked for).
 bool PassListConstruct(uint32_t list, uint32_t items, uint32_t buckets);
 // RenderQueue::RenderQueue (sub_825915E0): +0 the vtable 0x8206CB8C; +4 =
 // operator new(88) with PrimitiveDrawer::PrimitiveDrawer on its +4 and its
 // vector (+72, +76, +80) = 0; +8 and +12 = operator new(36) each made a
 // PassList(4096, 1024) (0 when operator new gives 0); both cleared again;
 // the state's +0 = 0, +84 = 0.0 (the image's 0x82000A34), +48 to +64 = 0.
-// False where an operator new would take its error path (as above).
-bool RenderQueueConstruct(uint32_t queue);
+// The lists are host objects (PassList::New). Where an operator new would
+// take its error path (the allocation layer out of memory), it stops the
+// program (no fallback original since the host-order plan's last pass).
+void RenderQueueConstruct(uint32_t queue);
 
 }  // namespace graphics::device_shaders

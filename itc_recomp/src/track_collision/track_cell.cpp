@@ -6,6 +6,7 @@
 #include "car_physics/float_ops.h"
 #include "schema/collision_world.h"
 #include "schema/track_route.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 
 #include "base/log.h"
@@ -534,14 +535,15 @@ void TrackPositionInit(uint32_t position, uint32_t frame) {
   const Position pos(position);
   const uint32_t route_position = pos.route_position_address();
   track_route::Point(track_route::kRoute, pos.point_x_address(), route_position, frame - 112);
-  // The cell from the route slice's record's word +32.
+  // The cell from the route slice's record's word +32 (the file's words
+  // through its host-order copy: the blob's values).
   const schema::TrackRouteFile file = schema::TrackRoute(track_route::kRoute).file();
   const uint32_t number = pos.route_section();
-  const uint32_t table = file.sections();
-  const schema::TrackRouteSection section(guest::LoadU32(table + number * 4));
+  const uint32_t table = track_route::FileU32(file.sections_address());
+  const schema::TrackRouteSection section(track_route::FileU32(table + number * 4));
   const int32_t slice = int16_t(pos.route_slice());
-  const uint32_t cell =
-      schema::TrackRouteSlice(section.slices_address() + uint32_t(slice) * 84).mesh_cell();
+  const uint32_t cell = track_route::FileU32(
+      schema::TrackRouteSlice(section.slices_address() + uint32_t(slice) * 84).mesh_cell_address());
   pos.set_surface_kind(0);
   pos.set_flags(0);
   Position(position).set_section(uint16_t(cell >> 16));

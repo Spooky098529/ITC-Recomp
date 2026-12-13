@@ -422,11 +422,9 @@ scenery_lists::DrawCalls SceneryListsDrawCalls(SceneryDrawGuest* guest) {
   return calls;
 }
 
+// Under the slot diagnostics too (their original read the texture
+// animations, host order since wave C, swapped).
 ITC_REGS_STEP(SceneryListsRecordShape) {
-  if (SlotDiagnostics()) {
-    lifted::original::c82146BD0(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - scenery_lists::kRecordShapeFrame;

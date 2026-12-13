@@ -35,6 +35,9 @@ constexpr uint32_t kOneBits = 0x3F800000u;   // [kOne]
 constexpr uint32_t kZeroBits = 0x00000000u;  // [kZero]
 constexpr double kOneValue = RdataFloat(kOneBits);
 constexpr double kZeroValue = RdataFloat(kZeroBits);
+// The same as floats (an lfs of them narrowed back: the same bits).
+constexpr float kOneFloat = std::bit_cast<float>(kOneBits);
+constexpr float kZeroFloat = std::bit_cast<float>(kZeroBits);
 
 // Through vector_library::LoadWord and StoreWord: guest::LoadU32's and
 // StoreU32's words, with a typed host object's word (a rigid body's, a

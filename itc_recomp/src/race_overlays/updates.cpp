@@ -115,13 +115,24 @@ static_assert(kViewWords.host[0] && kViewWords.host[1] && kViewWords.host[2] &&
               kViewWords.host[3]);
 
 // A host object whose words are read by address: `base` its handle (0 for
-// none). The handle is looked up at each access (memory::HandleOwn, inline),
-// so a call that frees or moves it between accesses changes nothing.
+// none), `object` its host struct, resolved once when set (memory::HandleOwn;
+// nullptr when `base` isn't the object's own handle). The objects an update
+// sets (the car overlays it updates and their views) are made and freed
+// only by the race overlays' set-up and teardown (the overlays) and
+// RaceOverlays::Bind (the views), never during an update, so the handle's
+// entry can't change between the set and an access: the object gives what a
+// lookup at each access gave.
 struct HostObject {
   uint32_t base = 0;
   uint32_t size = 0;
   const memory::Layout* layout = nullptr;
   const bool* host = nullptr;
+  uint8_t* object = nullptr;
+
+  HostObject() = default;
+  HostObject(uint32_t base_, uint32_t size_, const memory::Layout* layout_, const bool* host_)
+      : base(base_), size(size_), layout(layout_), host(host_),
+        object(static_cast<uint8_t*>(memory::HandleOwn(base_, layout_))) {}
 
   // The host bytes of the 4-byte word at `address` when it lies in the
   // object and the handle is the object's own (a view's direct()), with
@@ -131,7 +142,6 @@ struct HostObject {
     if (offset >= size || (offset & 3) != 0) {
       return nullptr;
     }
-    auto* object = static_cast<uint8_t*>(memory::HandleOwn(base, layout));
     if (object == nullptr) {
       return nullptr;
     }
@@ -168,7 +178,7 @@ struct Memory {
   }
   void SetView(uint32_t at) {
     view = {at, schema::OverlayView::kSize, &schema::kOverlayViewLayout, kViewWords.host};
-    view_words = static_cast<uint8_t*>(memory::HandleOwn(at, &schema::kOverlayViewLayout));
+    view_words = view.object;
   }
   // The host bytes of the view's word at `address` (aligned, inside it,
   // the view resolved), host order; else nullptr (then the slow path's

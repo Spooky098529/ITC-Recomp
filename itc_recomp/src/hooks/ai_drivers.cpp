@@ -97,7 +97,7 @@
 #include "lifted/sdk.h"
 
 ITC_FLAG_BOOL(native_ai_drivers, true, "ITC",
-              "Run the AI drivers (docs/functions/ai-drivers.md: AiDriver::InitPath "
+              "No longer read: the AI drivers always run natively (docs/functions/ai-drivers.md: AiDriver::InitPath "
               "sub_8213AD48, AiDriver::Of sub_82139728, CarInput::Clear sub_820C96E8, "
               "AiDriver::ClearFollow sub_82146508, AiDriver::ClearOtherIndexes sub_82144ED8, "
               "AiPath::ClearCorners sub_8213C720, AiPath::ClearCornerKind sub_8213C710, "
@@ -207,9 +207,12 @@ ITC_FLAG_BOOL(native_ai_drivers, true, "ITC",
               "sub_8213D9D8, sub_8213F4B0, sub_8213E970, sub_8213DC08, sub_8213D020, sub_8213CFC8, "
               "sub_82145CA8, sub_8213E690");
 
-// Defines an adapter: `body` uses `ctx`.
+// Defines an adapter: `body` uses `ctx`. Always on: the lifted copies of
+// these functions are retired (hot-path host-order plan, waves B and C), so
+// with --native_ai_drivers off their addresses had nothing to fall back to.
+// The flag above is kept as documentation of the area only.
 #define ITC_AI_DRIVERS(address, body)   \
-  ITC_NATIVE_ENTRY(address, ITC_FLAG(native_ai_drivers)) { \
+  ITC_NATIVE_ENTRY_ALWAYS(address) {    \
     ctx.fpscr.disableFlushMode();       \
     body;                               \
   }

@@ -3,6 +3,7 @@
 #include "framework/run_loop.h"
 
 #include "guest.h"
+#include "schema/app_states.h"
 #include "schema/framework.h"
 
 #include "base/log.h"
@@ -29,29 +30,37 @@ bool IsNil(uint32_t node) { return Node(node).is_nil() != 0; }
 uint8_t Color(uint32_t node) { return Node(node).color(); }
 void SetColor(uint32_t node, uint8_t color) { Node(node).set_color(color); }
 
-// The run loop's own containers (its maps at +4 and +16, its request vector
-// at +28) are words of its host struct (schema RunLoop): their words read
-// and written there in the host's order, one handle lookup each, instead of
+// The containers embedded in a host owner's struct are words of it, read and
+// written there in the host's order, one handle lookup each, instead of
 // through the HandlerMap and RequestVector views (the owner's layout looked
-// up for every word). Anything else (the app's maps, a container in guest
-// memory) through the views as before.
-uint32_t* RunLoopWords(uint32_t container, uint32_t at) {
+// up for every word): the run loop's own (schema RunLoop: its maps at +4 and
+// +16, its request vector at +28) and the app's (schema App: its four maps
+// at +28, +40, +52 and +64, its request vector at +96; each word a lone
+// 4-byte field of the struct, as the views' owner loads read them).
+// Anything else (the frame driver's maps, a container in guest memory)
+// through the views as before.
+uint32_t* HostContainerWords(uint32_t container, bool vector) {
   memory::HandleInfo info;
-  if (!memory::DescribeHandle(container, &info) || info.layout != &schema::kRunLoopLayout ||
-      info.offset != at) {
+  if (!memory::DescribeHandle(container, &info)) {
+    return nullptr;
+  }
+  bool ok = false;
+  if (info.layout == &schema::kRunLoopLayout) {
+    ok = vector ? info.offset == 28 : info.offset == 4 || info.offset == 16;
+  } else if (info.layout == &schema::kAppLayout) {
+    ok = vector ? info.offset == 96
+                : info.offset == 28 || info.offset == 40 || info.offset == 52 ||
+                      info.offset == 64;
+  }
+  if (!ok) {
     return nullptr;
   }
   return reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(info.object) + info.offset);
 }
-// The words of a run loop's map (+0, + 4 the head, + 8 the size) or of its
+// The words of a host owner's map (+0, + 4 the head, + 8 the size) or of its
 // request vector (+0, +4 first, +8 last, +12 end).
-uint32_t* LoopMap(uint32_t map) {
-  if (uint32_t* words = RunLoopWords(map, 4)) {
-    return words;
-  }
-  return RunLoopWords(map, 16);
-}
-uint32_t* LoopVector(uint32_t vector) { return RunLoopWords(vector, 28); }
+uint32_t* LoopMap(uint32_t map) { return HostContainerWords(map, false); }
+uint32_t* LoopVector(uint32_t vector) { return HostContainerWords(vector, true); }
 
 uint32_t Head(uint32_t map) {
   if (const uint32_t* words = LoopMap(map)) {
@@ -586,6 +595,12 @@ std::optional<bool> RequestsPushBack(uint32_t vector, uint32_t value) {
     return std::nullopt;
   }
   return true;
+}
+
+void RequestsPushBackRefused(uint32_t vector) {
+  ITC_LOG_ERROR("RequestVector::PushBack: refused on the vector {:08X} (first {:08X}, last {:08X})",
+                vector, First(vector), Last(vector));
+  std::abort();
 }
 
 uint32_t RunLoopConstruct(uint32_t loop) {

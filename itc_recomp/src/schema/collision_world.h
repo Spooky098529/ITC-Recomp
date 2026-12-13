@@ -701,36 +701,6 @@ struct TrackGroundHitsShapeVtable : View {
   uint32_t cache_word_address() const { return address + 84; }
 };
 
-// embedded; measure: TrackMesh::FindTriangle.r4
-struct TrackFoundSection : View {
-  using View::View;
-  static constexpr uint32_t kSize = 4;
-  template <typename T = TrackMeshSection>
-  T section() const { return T(guest::LoadU32(address + 0)); }
-  void set_section(const View& v) const { guest::StoreU32(address + 0, v.address); }
-  void set_section(uint32_t v) const { guest::StoreU32(address + 0, v); }
-  uint32_t section_address() const { return address + 0; }
-};
-
-// embedded; measure: TrackMesh::FindTriangle.r5
-struct TrackFoundTriangle : View {
-  using View::View;
-  static constexpr uint32_t kSize = 4;
-  // the triangle's index in the section
-  uint32_t triangle() const { return guest::LoadU32(address + 0); }
-  void set_triangle(uint32_t v) const { guest::StoreU32(address + 0, v); }
-  uint32_t triangle_address() const { return address + 0; }
-};
-
-// embedded; measure: sub_820F6C88.r5
-struct TrackNearestDistance : View {
-  using View::View;
-  static constexpr uint32_t kSize = 4;
-  float distance() const { return guest::LoadFloat(address + 0); }
-  void set_distance(float v) const { guest::StoreFloat(address + 0, v); }
-  uint32_t distance_address() const { return address + 0; }
-};
-
 // allocated; measure: new<4>@TrackCollision::Load
 #pragma pack(push, 1)
 struct TrackCollisionObjectData {

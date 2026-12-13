@@ -130,7 +130,7 @@ ITC_NATIVE_ENTRY(820B72C8, ITC_FLAG(native_car_physics)) {
 // f1 = x; f1 = the torque. The original passes the curve's index through
 // its r1 - 16.
 ITC_CAR_PHYSICS(820B00C8,
-                ctx.f1.f64 = VehicleEngineTorque(HVehicle(ctx.r3.u32), ctx.f1.f64, ctx.r1.u32))
+                ctx.f1.f64 = VehicleEngineTorque(HVehicle(ctx.r3.u32), ctx.f1.f64))
 // Tire::MagicFormula (sub_820B09C8) has no adapter: its callers in play
 // are native.
 // Vehicle::SetGearValues, AxleReactionTorque and UpdateFreeAxle
@@ -688,14 +688,14 @@ ITC_DIRECT_ENTRY(820B2100) {
     lifted::original::c820B2100(ctx);
   }
 }
-ITC_CAR_PHYSICS_DIRECT(820B22D8, VehicleUpdateEngineTorque(HVehicle(ctx.r3.u32), ctx.r1.u32 - 96))
+ITC_CAR_PHYSICS_DIRECT(820B22D8, VehicleUpdateEngineTorque(HVehicle(ctx.r3.u32)))
 ITC_CAR_PHYSICS_DIRECT(820B24A8, VehicleUpdateTurbo(HVehicle(ctx.r3.u32)))
 ITC_CAR_PHYSICS_DIRECT(820B2748, VehicleRollingResistance(HVehicle(ctx.r3.u32)))
 ITC_CAR_PHYSICS_DIRECT(820B2808,
                        ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleUpdateAtRest(
                                                           HVehicle(ctx.r3.u32), ctx.r1.u32 - 192)))
 ITC_CAR_PHYSICS_DIRECT(820B2A48, ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleUpdateAero(
-                                                          HVehicle(ctx.r3.u32), ctx.r1.u32 - 240)))
+                                                          HVehicle(ctx.r3.u32))))
 ITC_CAR_PHYSICS_DIRECT(820B2CC0,
                        ctx.r3.u64 = VehicleApplyForces(HVehicle(ctx.r3.u32), ctx.r1.u32 - 352))
 ITC_CAR_PHYSICS_DIRECT(820B35C8, VehicleUpdateBrakeHeat(HVehicle(ctx.r3.u32)))

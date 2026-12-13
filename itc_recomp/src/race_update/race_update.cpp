@@ -333,7 +333,7 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   using ops::Stfs;
   constexpr uint32_t kInputs = G::input_records_address();
   const schema::CameraPass pass0(G::camera_pass0_address());
-  constexpr uint32_t kPollLoad = 0x820DA318, kReleaseB = 0x820C5C88, kStagesCopy = 0x820FFD88;
+  constexpr uint32_t kPollLoad = 0x820DA318, kReleaseB = 0x820C5C88;
   const uint32_t f = stack - 976;
   guest::StoreU32(f, stack);
   // `slots` is the race scene's +16 (its car slots' count).
@@ -429,13 +429,15 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
         if (G::viewports().split() == 0) {
           const uint32_t vflags = vehicle.car_flags();
           if ((vflags & 0x1) != 0 || (vflags & 0x80) != 0) {
+            // The original copies the current stage's 80 bytes into its
+            // frame (+688, Stages::Copy) and reads only their first word
+            // (the stage's type), nothing else reading them: the type read
+            // where the copy was.
             const uint32_t stages = G::race_data().stages_address();
-            if (!va::StagesCopy(f + 688, stages, 0xFFFFFFFFu)) {
-              call(kStagesCopy, {f + 688, stages, 0xFFFFFFFFFFFFFFFFull}, f, 0x8215C9A0);
-            }
+            const uint32_t stage_type = va::StagesType(stages, 0xFFFFFFFFu);
             const schema::RaceData data = G::race_data();
             const int32_t mode = int32_t(data.kind());
-            if (mode == 6 && int32_t(guest::LoadU32(f + 688)) != 1) {
+            if (mode == 6 && int32_t(stage_type) != 1) {
               const uint32_t mask = G::followed() == 0 ? 0x80 : 0x1;
               const uint32_t now = vehicle.car_flags();
               const int32_t view = int32_t(G::viewports().first().view_mode());

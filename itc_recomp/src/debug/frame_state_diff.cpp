@@ -619,21 +619,17 @@ void debug::WatchLights(uint32_t list) {
     }
   }
 }
-// Billboards::Record natively under --native_billboards
-// (src/sprites/billboard_record.cpp, hooks::BillboardsRecord), inside the
-// same wrap; its native caller Billboards::Draw makes the same checks.
+// Billboards::Record natively (src/sprites/billboard_record.cpp,
+// hooks::BillboardsRecord), inside the same wrap; its native caller
+// Billboards::Draw makes the same checks. No lifted code calls it (its
+// original is retired).
 ITC_NATIVE_ENTRY_ALWAYS(8209CC38) {
-  
   if (debug::IsHidden(0x8209CC38)) {
     return;
   }
   debug::WatchLights(ctx.r4.u32);
   debug::FrameStateDiff_Before();
-  if (hooks::BillboardsNative()) {
-    hooks::BillboardsRecord(ctx);
-  } else {
-    lifted::original::c8209CC38(ctx);
-  }
+  hooks::BillboardsRecord(ctx);
   debug::FrameStateDiff_After("draw step part", 0x8209CC38);
 }
 // The per-car update called from Draw (sub_820DAC68), and its callees.

@@ -11,6 +11,7 @@
 #include "guest.h"
 #include "schema/race_event.h"
 #include "schema/track_route.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -198,11 +199,13 @@ void PlaceStarts(uint32_t event, uint32_t kind, uint32_t player, uint32_t frame)
   const uint32_t flag_at = frame + 96;
   guest::StoreU32(position, Position(player).packed());
   const int32_t unset = int32_t(FirstUnsetFlag(save));
-  const double length = double(file.slice_length());
+  // The route file's slice length from its host-order copy
+  // (track_route/file_words.h: the blob's value).
+  const double length = double(track_route::FileFloat(file.slice_length_address()));
   const uint16_t slice = Position(position).slice();
   const double back_step = Lfs(kBackStep);
   guest::StoreU32(group_at, 0);
-  const double back = Fdivs(back_step, double(file.slice_length()));
+  const double back = Fdivs(back_step, double(track_route::FileFloat(file.slice_length_address())));
   guest::StoreU32(row_at, 0xFFFFFFFF);
   const double between = Fdivs(Lfs(kGroupStep), length);
   StoreDouble(frame + 96, FctiwzBits(back));

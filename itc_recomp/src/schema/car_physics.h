@@ -4173,7 +4173,10 @@ struct RigidBodyData {
   float velocity_w = 0;  // +44
   float speed_cap = 0;  // +48
   uint8_t pad_52[12] = {};
-  uint8_t force[16] = {};  // +64, guest order
+  float force_x = 0;  // +64
+  float force_y = 0;  // +68
+  float force_z = 0;  // +72
+  float force_w = 0;  // +76
   float orientation_x = 0;  // +80
   float orientation_y = 0;  // +84
   float orientation_z = 0;  // +88
@@ -4184,7 +4187,10 @@ struct RigidBodyData {
   float angular_velocity_w = 0;  // +108
   float spin_cap = 0;  // +112
   uint8_t pad_116[12] = {};
-  uint8_t torque[16] = {};  // +128, guest order
+  float torque_x = 0;  // +128
+  float torque_y = 0;  // +132
+  float torque_z = 0;  // +136
+  float torque_w = 0;  // +140
   float velocity_direction_x = 0;  // +144
   float velocity_direction_y = 0;  // +148
   float velocity_direction_z = 0;  // +152
@@ -4196,7 +4202,10 @@ struct RigidBodyData {
   float momentum_y = 0;  // +180
   float momentum_z = 0;  // +184
   float momentum_w = 0;  // +188
-  uint8_t center_of_mass_offset[16] = {};  // +192, guest order
+  float center_of_mass_offset_x = 0;  // +192
+  float center_of_mass_offset_y = 0;  // +196
+  float center_of_mass_offset_z = 0;  // +200
+  float center_of_mass_offset_w = 0;  // +204
   float origin_x = 0;  // +208
   float origin_y = 0;  // +212
   float origin_z = 0;  // +216
@@ -4233,14 +4242,20 @@ struct RigidBodyData {
   float matrix_m31 = 0;  // +340
   float matrix_m32 = 0;  // +344
   float matrix_m33 = 0;  // +348
-  uint8_t inertia[16] = {};  // +352, guest order
+  float inertia_x = 0;  // +352
+  float inertia_y = 0;  // +356
+  float inertia_z = 0;  // +360
+  float inertia_w = 0;  // +364
   float inverse_inertia_x = 0;  // +368
   float inverse_inertia_y = 0;  // +372
   float inverse_inertia_z = 0;  // +376
   float inverse_inertia_w = 0;  // +380
   float angular_damping = 0;  // +384
   uint8_t pad_388[12] = {};
-  uint8_t angular_momentum[16] = {};  // +400, guest order
+  float angular_momentum_x = 0;  // +400
+  float angular_momentum_y = 0;  // +404
+  float angular_momentum_z = 0;  // +408
+  float angular_momentum_w = 0;  // +412
   float world_inverse_inertia_m00 = 0;  // +416
   float world_inverse_inertia_m01 = 0;  // +420
   float world_inverse_inertia_m02 = 0;  // +424
@@ -4257,16 +4272,22 @@ struct RigidBodyData {
   float world_inverse_inertia_m31 = 0;  // +468
   float world_inverse_inertia_m32 = 0;  // +472
   float world_inverse_inertia_m33 = 0;  // +476
-  uint8_t gravity[16] = {};  // +480, guest order
-  uint8_t weight[16] = {};  // +496, guest order
+  float gravity_x = 0;  // +480
+  float gravity_y = 0;  // +484
+  float gravity_z = 0;  // +488
+  float gravity_w = 0;  // +492
+  float weight_x = 0;  // +496
+  float weight_y = 0;  // +500
+  float weight_z = 0;  // +504
+  float weight_w = 0;  // +508
   float effective_mass = 0;  // +512
   uint32_t flags = 0;  // +516
   uint8_t pad_520[8] = {};
 };
 #pragma pack(pop)
 static_assert(sizeof(RigidBodyData) == 528);
-inline constexpr memory::LayoutField kRigidBodyFields[] = {{4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {24, 4}, {28, 4}, {32, 4}, {36, 4}, {40, 4}, {44, 4}, {48, 4}, {80, 4}, {84, 4}, {88, 4}, {92, 4}, {96, 4}, {100, 4}, {104, 4}, {108, 4}, {112, 4}, {144, 4}, {148, 4}, {152, 4}, {156, 4}, {160, 4}, {164, 4}, {176, 4}, {180, 4}, {184, 4}, {188, 4}, {208, 4}, {212, 4}, {216, 4}, {220, 4}, {224, 4}, {228, 4}, {232, 4}, {236, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 4}, {276, 4}, {280, 4}, {284, 4}, {288, 4}, {292, 4}, {296, 4}, {300, 4}, {304, 4}, {308, 4}, {312, 4}, {316, 4}, {320, 4}, {324, 4}, {328, 4}, {332, 4}, {336, 4}, {340, 4}, {344, 4}, {348, 4}, {368, 4}, {372, 4}, {376, 4}, {380, 4}, {384, 4}, {416, 4}, {420, 4}, {424, 4}, {428, 4}, {432, 4}, {436, 4}, {440, 4}, {444, 4}, {448, 4}, {452, 4}, {456, 4}, {460, 4}, {464, 4}, {468, 4}, {472, 4}, {476, 4}, {512, 4}, {516, 4}};
-inline constexpr memory::Layout kRigidBodyLayout = {kRigidBodyFields, 90};
+inline constexpr memory::LayoutField kRigidBodyFields[] = {{4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {24, 4}, {28, 4}, {32, 4}, {36, 4}, {40, 4}, {44, 4}, {48, 4}, {64, 4}, {68, 4}, {72, 4}, {76, 4}, {80, 4}, {84, 4}, {88, 4}, {92, 4}, {96, 4}, {100, 4}, {104, 4}, {108, 4}, {112, 4}, {128, 4}, {132, 4}, {136, 4}, {140, 4}, {144, 4}, {148, 4}, {152, 4}, {156, 4}, {160, 4}, {164, 4}, {176, 4}, {180, 4}, {184, 4}, {188, 4}, {192, 4}, {196, 4}, {200, 4}, {204, 4}, {208, 4}, {212, 4}, {216, 4}, {220, 4}, {224, 4}, {228, 4}, {232, 4}, {236, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 4}, {276, 4}, {280, 4}, {284, 4}, {288, 4}, {292, 4}, {296, 4}, {300, 4}, {304, 4}, {308, 4}, {312, 4}, {316, 4}, {320, 4}, {324, 4}, {328, 4}, {332, 4}, {336, 4}, {340, 4}, {344, 4}, {348, 4}, {352, 4}, {356, 4}, {360, 4}, {364, 4}, {368, 4}, {372, 4}, {376, 4}, {380, 4}, {384, 4}, {400, 4}, {404, 4}, {408, 4}, {412, 4}, {416, 4}, {420, 4}, {424, 4}, {428, 4}, {432, 4}, {436, 4}, {440, 4}, {444, 4}, {448, 4}, {452, 4}, {456, 4}, {460, 4}, {464, 4}, {468, 4}, {472, 4}, {476, 4}, {480, 4}, {484, 4}, {488, 4}, {492, 4}, {496, 4}, {500, 4}, {504, 4}, {508, 4}, {512, 4}, {516, 4}};
+inline constexpr memory::Layout kRigidBodyLayout = {kRigidBodyFields, 118};
 
 struct RigidBody : View {
   using View::View;
@@ -4383,6 +4404,26 @@ struct RigidBody : View {
   // summed this step
   uint32_t force_address() const { return address + 64; }
   uint8_t* force() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 64 : guest::Pointer(address + 64); }
+  uint32_t force_x_address() const { return address + 64; }
+  uint32_t force_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->force_x); return uint32_t((memory::IsHandle(address + 64) ? uint32_t(memory::OwnerLoad(address + 64, 4)) : guest::LoadU32(address + 64))); }
+  void set_force_x_bits(uint32_t v) const { if (auto* d = direct()) { d->force_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 64)) memory::OwnerStore(address + 64, 4, v); else guest::StoreU32(address + 64, v); }
+  float force_x() const { return std::bit_cast<float>(force_x_bits()); }
+  void set_force_x(float v) const { set_force_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t force_y_address() const { return address + 68; }
+  uint32_t force_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->force_y); return uint32_t((memory::IsHandle(address + 68) ? uint32_t(memory::OwnerLoad(address + 68, 4)) : guest::LoadU32(address + 68))); }
+  void set_force_y_bits(uint32_t v) const { if (auto* d = direct()) { d->force_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 68)) memory::OwnerStore(address + 68, 4, v); else guest::StoreU32(address + 68, v); }
+  float force_y() const { return std::bit_cast<float>(force_y_bits()); }
+  void set_force_y(float v) const { set_force_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t force_z_address() const { return address + 72; }
+  uint32_t force_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->force_z); return uint32_t((memory::IsHandle(address + 72) ? uint32_t(memory::OwnerLoad(address + 72, 4)) : guest::LoadU32(address + 72))); }
+  void set_force_z_bits(uint32_t v) const { if (auto* d = direct()) { d->force_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 72)) memory::OwnerStore(address + 72, 4, v); else guest::StoreU32(address + 72, v); }
+  float force_z() const { return std::bit_cast<float>(force_z_bits()); }
+  void set_force_z(float v) const { set_force_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t force_w_address() const { return address + 76; }
+  uint32_t force_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->force_w); return uint32_t((memory::IsHandle(address + 76) ? uint32_t(memory::OwnerLoad(address + 76, 4)) : guest::LoadU32(address + 76))); }
+  void set_force_w_bits(uint32_t v) const { if (auto* d = direct()) { d->force_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 76)) memory::OwnerStore(address + 76, 4, v); else guest::StoreU32(address + 76, v); }
+  float force_w() const { return std::bit_cast<float>(force_w_bits()); }
+  void set_force_w(float v) const { set_force_w_bits(std::bit_cast<uint32_t>(v)); }
   // a quaternion
   uint32_t orientation_address() const { return address + 80; }
   uint8_t* orientation() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 80 : guest::Pointer(address + 80); }
@@ -4436,6 +4477,26 @@ struct RigidBody : View {
   // summed this step
   uint32_t torque_address() const { return address + 128; }
   uint8_t* torque() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 128 : guest::Pointer(address + 128); }
+  uint32_t torque_x_address() const { return address + 128; }
+  uint32_t torque_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->torque_x); return uint32_t((memory::IsHandle(address + 128) ? uint32_t(memory::OwnerLoad(address + 128, 4)) : guest::LoadU32(address + 128))); }
+  void set_torque_x_bits(uint32_t v) const { if (auto* d = direct()) { d->torque_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 128)) memory::OwnerStore(address + 128, 4, v); else guest::StoreU32(address + 128, v); }
+  float torque_x() const { return std::bit_cast<float>(torque_x_bits()); }
+  void set_torque_x(float v) const { set_torque_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t torque_y_address() const { return address + 132; }
+  uint32_t torque_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->torque_y); return uint32_t((memory::IsHandle(address + 132) ? uint32_t(memory::OwnerLoad(address + 132, 4)) : guest::LoadU32(address + 132))); }
+  void set_torque_y_bits(uint32_t v) const { if (auto* d = direct()) { d->torque_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 132)) memory::OwnerStore(address + 132, 4, v); else guest::StoreU32(address + 132, v); }
+  float torque_y() const { return std::bit_cast<float>(torque_y_bits()); }
+  void set_torque_y(float v) const { set_torque_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t torque_z_address() const { return address + 136; }
+  uint32_t torque_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->torque_z); return uint32_t((memory::IsHandle(address + 136) ? uint32_t(memory::OwnerLoad(address + 136, 4)) : guest::LoadU32(address + 136))); }
+  void set_torque_z_bits(uint32_t v) const { if (auto* d = direct()) { d->torque_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 136)) memory::OwnerStore(address + 136, 4, v); else guest::StoreU32(address + 136, v); }
+  float torque_z() const { return std::bit_cast<float>(torque_z_bits()); }
+  void set_torque_z(float v) const { set_torque_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t torque_w_address() const { return address + 140; }
+  uint32_t torque_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->torque_w); return uint32_t((memory::IsHandle(address + 140) ? uint32_t(memory::OwnerLoad(address + 140, 4)) : guest::LoadU32(address + 140))); }
+  void set_torque_w_bits(uint32_t v) const { if (auto* d = direct()) { d->torque_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 140)) memory::OwnerStore(address + 140, 4, v); else guest::StoreU32(address + 140, v); }
+  float torque_w() const { return std::bit_cast<float>(torque_w_bits()); }
+  void set_torque_w(float v) const { set_torque_w_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t velocity_direction_address() const { return address + 144; }
   uint8_t* velocity_direction() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 144 : guest::Pointer(address + 144); }
   uint32_t velocity_direction_x_address() const { return address + 144; }
@@ -4492,6 +4553,26 @@ struct RigidBody : View {
   void set_momentum_w(float v) const { set_momentum_w_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t center_of_mass_offset_address() const { return address + 192; }
   uint8_t* center_of_mass_offset() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 192 : guest::Pointer(address + 192); }
+  uint32_t center_of_mass_offset_x_address() const { return address + 192; }
+  uint32_t center_of_mass_offset_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->center_of_mass_offset_x); return uint32_t((memory::IsHandle(address + 192) ? uint32_t(memory::OwnerLoad(address + 192, 4)) : guest::LoadU32(address + 192))); }
+  void set_center_of_mass_offset_x_bits(uint32_t v) const { if (auto* d = direct()) { d->center_of_mass_offset_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 192)) memory::OwnerStore(address + 192, 4, v); else guest::StoreU32(address + 192, v); }
+  float center_of_mass_offset_x() const { return std::bit_cast<float>(center_of_mass_offset_x_bits()); }
+  void set_center_of_mass_offset_x(float v) const { set_center_of_mass_offset_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t center_of_mass_offset_y_address() const { return address + 196; }
+  uint32_t center_of_mass_offset_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->center_of_mass_offset_y); return uint32_t((memory::IsHandle(address + 196) ? uint32_t(memory::OwnerLoad(address + 196, 4)) : guest::LoadU32(address + 196))); }
+  void set_center_of_mass_offset_y_bits(uint32_t v) const { if (auto* d = direct()) { d->center_of_mass_offset_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 196)) memory::OwnerStore(address + 196, 4, v); else guest::StoreU32(address + 196, v); }
+  float center_of_mass_offset_y() const { return std::bit_cast<float>(center_of_mass_offset_y_bits()); }
+  void set_center_of_mass_offset_y(float v) const { set_center_of_mass_offset_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t center_of_mass_offset_z_address() const { return address + 200; }
+  uint32_t center_of_mass_offset_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->center_of_mass_offset_z); return uint32_t((memory::IsHandle(address + 200) ? uint32_t(memory::OwnerLoad(address + 200, 4)) : guest::LoadU32(address + 200))); }
+  void set_center_of_mass_offset_z_bits(uint32_t v) const { if (auto* d = direct()) { d->center_of_mass_offset_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 200)) memory::OwnerStore(address + 200, 4, v); else guest::StoreU32(address + 200, v); }
+  float center_of_mass_offset_z() const { return std::bit_cast<float>(center_of_mass_offset_z_bits()); }
+  void set_center_of_mass_offset_z(float v) const { set_center_of_mass_offset_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t center_of_mass_offset_w_address() const { return address + 204; }
+  uint32_t center_of_mass_offset_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->center_of_mass_offset_w); return uint32_t((memory::IsHandle(address + 204) ? uint32_t(memory::OwnerLoad(address + 204, 4)) : guest::LoadU32(address + 204))); }
+  void set_center_of_mass_offset_w_bits(uint32_t v) const { if (auto* d = direct()) { d->center_of_mass_offset_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 204)) memory::OwnerStore(address + 204, 4, v); else guest::StoreU32(address + 204, v); }
+  float center_of_mass_offset_w() const { return std::bit_cast<float>(center_of_mass_offset_w_bits()); }
+  void set_center_of_mass_offset_w(float v) const { set_center_of_mass_offset_w_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t origin_address() const { return address + 208; }
   uint8_t* origin() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 208 : guest::Pointer(address + 208); }
   uint32_t origin_x_address() const { return address + 208; }
@@ -4683,6 +4764,26 @@ struct RigidBody : View {
   // the inertia's diagonal (+352 to +360)
   uint32_t inertia_address() const { return address + 352; }
   uint8_t* inertia() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 352 : guest::Pointer(address + 352); }
+  uint32_t inertia_x_address() const { return address + 352; }
+  uint32_t inertia_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->inertia_x); return uint32_t((memory::IsHandle(address + 352) ? uint32_t(memory::OwnerLoad(address + 352, 4)) : guest::LoadU32(address + 352))); }
+  void set_inertia_x_bits(uint32_t v) const { if (auto* d = direct()) { d->inertia_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 352)) memory::OwnerStore(address + 352, 4, v); else guest::StoreU32(address + 352, v); }
+  float inertia_x() const { return std::bit_cast<float>(inertia_x_bits()); }
+  void set_inertia_x(float v) const { set_inertia_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t inertia_y_address() const { return address + 356; }
+  uint32_t inertia_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->inertia_y); return uint32_t((memory::IsHandle(address + 356) ? uint32_t(memory::OwnerLoad(address + 356, 4)) : guest::LoadU32(address + 356))); }
+  void set_inertia_y_bits(uint32_t v) const { if (auto* d = direct()) { d->inertia_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 356)) memory::OwnerStore(address + 356, 4, v); else guest::StoreU32(address + 356, v); }
+  float inertia_y() const { return std::bit_cast<float>(inertia_y_bits()); }
+  void set_inertia_y(float v) const { set_inertia_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t inertia_z_address() const { return address + 360; }
+  uint32_t inertia_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->inertia_z); return uint32_t((memory::IsHandle(address + 360) ? uint32_t(memory::OwnerLoad(address + 360, 4)) : guest::LoadU32(address + 360))); }
+  void set_inertia_z_bits(uint32_t v) const { if (auto* d = direct()) { d->inertia_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 360)) memory::OwnerStore(address + 360, 4, v); else guest::StoreU32(address + 360, v); }
+  float inertia_z() const { return std::bit_cast<float>(inertia_z_bits()); }
+  void set_inertia_z(float v) const { set_inertia_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t inertia_w_address() const { return address + 364; }
+  uint32_t inertia_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->inertia_w); return uint32_t((memory::IsHandle(address + 364) ? uint32_t(memory::OwnerLoad(address + 364, 4)) : guest::LoadU32(address + 364))); }
+  void set_inertia_w_bits(uint32_t v) const { if (auto* d = direct()) { d->inertia_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 364)) memory::OwnerStore(address + 364, 4, v); else guest::StoreU32(address + 364, v); }
+  float inertia_w() const { return std::bit_cast<float>(inertia_w_bits()); }
+  void set_inertia_w(float v) const { set_inertia_w_bits(std::bit_cast<uint32_t>(v)); }
   // their reciprocals (+368 to +376)
   uint32_t inverse_inertia_address() const { return address + 368; }
   uint8_t* inverse_inertia() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 368 : guest::Pointer(address + 368); }
@@ -4713,6 +4814,26 @@ struct RigidBody : View {
   void set_angular_damping(float v) const { set_angular_damping_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t angular_momentum_address() const { return address + 400; }
   uint8_t* angular_momentum() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 400 : guest::Pointer(address + 400); }
+  uint32_t angular_momentum_x_address() const { return address + 400; }
+  uint32_t angular_momentum_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->angular_momentum_x); return uint32_t((memory::IsHandle(address + 400) ? uint32_t(memory::OwnerLoad(address + 400, 4)) : guest::LoadU32(address + 400))); }
+  void set_angular_momentum_x_bits(uint32_t v) const { if (auto* d = direct()) { d->angular_momentum_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 400)) memory::OwnerStore(address + 400, 4, v); else guest::StoreU32(address + 400, v); }
+  float angular_momentum_x() const { return std::bit_cast<float>(angular_momentum_x_bits()); }
+  void set_angular_momentum_x(float v) const { set_angular_momentum_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t angular_momentum_y_address() const { return address + 404; }
+  uint32_t angular_momentum_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->angular_momentum_y); return uint32_t((memory::IsHandle(address + 404) ? uint32_t(memory::OwnerLoad(address + 404, 4)) : guest::LoadU32(address + 404))); }
+  void set_angular_momentum_y_bits(uint32_t v) const { if (auto* d = direct()) { d->angular_momentum_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 404)) memory::OwnerStore(address + 404, 4, v); else guest::StoreU32(address + 404, v); }
+  float angular_momentum_y() const { return std::bit_cast<float>(angular_momentum_y_bits()); }
+  void set_angular_momentum_y(float v) const { set_angular_momentum_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t angular_momentum_z_address() const { return address + 408; }
+  uint32_t angular_momentum_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->angular_momentum_z); return uint32_t((memory::IsHandle(address + 408) ? uint32_t(memory::OwnerLoad(address + 408, 4)) : guest::LoadU32(address + 408))); }
+  void set_angular_momentum_z_bits(uint32_t v) const { if (auto* d = direct()) { d->angular_momentum_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 408)) memory::OwnerStore(address + 408, 4, v); else guest::StoreU32(address + 408, v); }
+  float angular_momentum_z() const { return std::bit_cast<float>(angular_momentum_z_bits()); }
+  void set_angular_momentum_z(float v) const { set_angular_momentum_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t angular_momentum_w_address() const { return address + 412; }
+  uint32_t angular_momentum_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->angular_momentum_w); return uint32_t((memory::IsHandle(address + 412) ? uint32_t(memory::OwnerLoad(address + 412, 4)) : guest::LoadU32(address + 412))); }
+  void set_angular_momentum_w_bits(uint32_t v) const { if (auto* d = direct()) { d->angular_momentum_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 412)) memory::OwnerStore(address + 412, 4, v); else guest::StoreU32(address + 412, v); }
+  float angular_momentum_w() const { return std::bit_cast<float>(angular_momentum_w_bits()); }
+  void set_angular_momentum_w(float v) const { set_angular_momentum_w_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t world_inverse_inertia_address() const { return address + 416; }
   uint8_t* world_inverse_inertia() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 416 : guest::Pointer(address + 416); }
   uint32_t world_inverse_inertia_m00_address() const { return address + 416; }
@@ -4797,9 +4918,49 @@ struct RigidBody : View {
   void set_world_inverse_inertia_m33(float v) const { set_world_inverse_inertia_m33_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t gravity_address() const { return address + 480; }
   uint8_t* gravity() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 480 : guest::Pointer(address + 480); }
+  uint32_t gravity_x_address() const { return address + 480; }
+  uint32_t gravity_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->gravity_x); return uint32_t((memory::IsHandle(address + 480) ? uint32_t(memory::OwnerLoad(address + 480, 4)) : guest::LoadU32(address + 480))); }
+  void set_gravity_x_bits(uint32_t v) const { if (auto* d = direct()) { d->gravity_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 480)) memory::OwnerStore(address + 480, 4, v); else guest::StoreU32(address + 480, v); }
+  float gravity_x() const { return std::bit_cast<float>(gravity_x_bits()); }
+  void set_gravity_x(float v) const { set_gravity_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t gravity_y_address() const { return address + 484; }
+  uint32_t gravity_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->gravity_y); return uint32_t((memory::IsHandle(address + 484) ? uint32_t(memory::OwnerLoad(address + 484, 4)) : guest::LoadU32(address + 484))); }
+  void set_gravity_y_bits(uint32_t v) const { if (auto* d = direct()) { d->gravity_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 484)) memory::OwnerStore(address + 484, 4, v); else guest::StoreU32(address + 484, v); }
+  float gravity_y() const { return std::bit_cast<float>(gravity_y_bits()); }
+  void set_gravity_y(float v) const { set_gravity_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t gravity_z_address() const { return address + 488; }
+  uint32_t gravity_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->gravity_z); return uint32_t((memory::IsHandle(address + 488) ? uint32_t(memory::OwnerLoad(address + 488, 4)) : guest::LoadU32(address + 488))); }
+  void set_gravity_z_bits(uint32_t v) const { if (auto* d = direct()) { d->gravity_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 488)) memory::OwnerStore(address + 488, 4, v); else guest::StoreU32(address + 488, v); }
+  float gravity_z() const { return std::bit_cast<float>(gravity_z_bits()); }
+  void set_gravity_z(float v) const { set_gravity_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t gravity_w_address() const { return address + 492; }
+  uint32_t gravity_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->gravity_w); return uint32_t((memory::IsHandle(address + 492) ? uint32_t(memory::OwnerLoad(address + 492, 4)) : guest::LoadU32(address + 492))); }
+  void set_gravity_w_bits(uint32_t v) const { if (auto* d = direct()) { d->gravity_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 492)) memory::OwnerStore(address + 492, 4, v); else guest::StoreU32(address + 492, v); }
+  float gravity_w() const { return std::bit_cast<float>(gravity_w_bits()); }
+  void set_gravity_w(float v) const { set_gravity_w_bits(std::bit_cast<uint32_t>(v)); }
   // gravity x the mass
   uint32_t weight_address() const { return address + 496; }
   uint8_t* weight() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 496 : guest::Pointer(address + 496); }
+  uint32_t weight_x_address() const { return address + 496; }
+  uint32_t weight_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->weight_x); return uint32_t((memory::IsHandle(address + 496) ? uint32_t(memory::OwnerLoad(address + 496, 4)) : guest::LoadU32(address + 496))); }
+  void set_weight_x_bits(uint32_t v) const { if (auto* d = direct()) { d->weight_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 496)) memory::OwnerStore(address + 496, 4, v); else guest::StoreU32(address + 496, v); }
+  float weight_x() const { return std::bit_cast<float>(weight_x_bits()); }
+  void set_weight_x(float v) const { set_weight_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t weight_y_address() const { return address + 500; }
+  uint32_t weight_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->weight_y); return uint32_t((memory::IsHandle(address + 500) ? uint32_t(memory::OwnerLoad(address + 500, 4)) : guest::LoadU32(address + 500))); }
+  void set_weight_y_bits(uint32_t v) const { if (auto* d = direct()) { d->weight_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 500)) memory::OwnerStore(address + 500, 4, v); else guest::StoreU32(address + 500, v); }
+  float weight_y() const { return std::bit_cast<float>(weight_y_bits()); }
+  void set_weight_y(float v) const { set_weight_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t weight_z_address() const { return address + 504; }
+  uint32_t weight_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->weight_z); return uint32_t((memory::IsHandle(address + 504) ? uint32_t(memory::OwnerLoad(address + 504, 4)) : guest::LoadU32(address + 504))); }
+  void set_weight_z_bits(uint32_t v) const { if (auto* d = direct()) { d->weight_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 504)) memory::OwnerStore(address + 504, 4, v); else guest::StoreU32(address + 504, v); }
+  float weight_z() const { return std::bit_cast<float>(weight_z_bits()); }
+  void set_weight_z(float v) const { set_weight_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t weight_w_address() const { return address + 508; }
+  uint32_t weight_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->weight_w); return uint32_t((memory::IsHandle(address + 508) ? uint32_t(memory::OwnerLoad(address + 508, 4)) : guest::LoadU32(address + 508))); }
+  void set_weight_w_bits(uint32_t v) const { if (auto* d = direct()) { d->weight_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 508)) memory::OwnerStore(address + 508, 4, v); else guest::StoreU32(address + 508, v); }
+  float weight_w() const { return std::bit_cast<float>(weight_w_bits()); }
+  void set_weight_w(float v) const { set_weight_w_bits(std::bit_cast<uint32_t>(v)); }
   // the last effective mass (RigidBody::ContactImpulse)
   uint32_t effective_mass_address() const { return address + 512; }
   uint32_t effective_mass_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->effective_mass); return uint32_t((memory::IsHandle(address + 512) ? uint32_t(memory::OwnerLoad(address + 512, 4)) : guest::LoadU32(address + 512))); }
@@ -7562,8 +7723,8 @@ struct CollisionObjectBlockData {
 };
 #pragma pack(pop)
 static_assert(sizeof(CollisionObjectBlockData) == 16016);
-inline constexpr memory::LayoutField kCollisionObjectBlockFields[] = {{0, 4}, {16, 4}, {32, 4}, {36, 4}, {160, 4}, {208, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 4}, {276, 4}, {280, 4}, {284, 4}, {288, 4}, {292, 4}, {296, 4}, {300, 4}, {304, 4}, {336, 4}, {352, 4}, {356, 4}, {480, 4}, {528, 4}, {560, 4}, {564, 4}, {568, 4}, {572, 4}, {576, 4}, {580, 4}, {584, 4}, {588, 4}, {592, 4}, {596, 4}, {600, 4}, {604, 4}, {608, 4}, {612, 4}, {616, 4}, {620, 4}, {624, 4}, {656, 4}, {672, 4}, {676, 4}, {800, 4}, {848, 4}, {880, 4}, {884, 4}, {888, 4}, {892, 4}, {896, 4}, {900, 4}, {904, 4}, {908, 4}, {912, 4}, {916, 4}, {920, 4}, {924, 4}, {928, 4}, {932, 4}, {936, 4}, {940, 4}, {944, 4}, {976, 4}, {992, 4}, {996, 4}, {1120, 4}, {1168, 4}, {1200, 4}, {1204, 4}, {1208, 4}, {1212, 4}, {1216, 4}, {1220, 4}, {1224, 4}, {1228, 4}, {1232, 4}, {1236, 4}, {1240, 4}, {1244, 4}, {1248, 4}, {1252, 4}, {1256, 4}, {1260, 4}, {1264, 4}, {1296, 4}, {1312, 4}, {1316, 4}, {1440, 4}, {1488, 4}, {1520, 4}, {1524, 4}, {1528, 4}, {1532, 4}, {1536, 4}, {1540, 4}, {1544, 4}, {1548, 4}, {1552, 4}, {1556, 4}, {1560, 4}, {1564, 4}, {1568, 4}, {1572, 4}, {1576, 4}, {1580, 4}, {1584, 4}, {1616, 4}, {1632, 4}, {1636, 4}, {1760, 4}, {1808, 4}, {1840, 4}, {1844, 4}, {1848, 4}, {1852, 4}, {1856, 4}, {1860, 4}, {1864, 4}, {1868, 4}, {1872, 4}, {1876, 4}, {1880, 4}, {1884, 4}, {1888, 4}, {1892, 4}, {1896, 4}, {1900, 4}, {1904, 4}, {1936, 4}, {1952, 4}, {1956, 4}, {2080, 4}, {2128, 4}, {2160, 4}, {2164, 4}, {2168, 4}, {2172, 4}, {2176, 4}, {2180, 4}, {2184, 4}, {2188, 4}, {2192, 4}, {2196, 4}, {2200, 4}, {2204, 4}, {2208, 4}, {2212, 4}, {2216, 4}, {2220, 4}, {2224, 4}, {2256, 4}, {2272, 4}, {2276, 4}, {2400, 4}, {2448, 4}, {2480, 4}, {2484, 4}, {2488, 4}, {2492, 4}, {2496, 4}, {2500, 4}, {2504, 4}, {2508, 4}, {2512, 4}, {2516, 4}, {2520, 4}, {2524, 4}, {2528, 4}, {2532, 4}, {2536, 4}, {2540, 4}, {2544, 4}, {2576, 4}, {2592, 4}, {2596, 4}, {2720, 4}, {2768, 4}, {2800, 4}, {2804, 4}, {2808, 4}, {2812, 4}, {2816, 4}, {2820, 4}, {2824, 4}, {2828, 4}, {2832, 4}, {2836, 4}, {2840, 4}, {2844, 4}, {2848, 4}, {2852, 4}, {2856, 4}, {2860, 4}, {2864, 4}, {2896, 4}, {2912, 4}, {2916, 4}, {3040, 4}, {3088, 4}, {3120, 4}, {3124, 4}, {3128, 4}, {3132, 4}, {3136, 4}, {3140, 4}, {3144, 4}, {3148, 4}, {3152, 4}, {3156, 4}, {3160, 4}, {3164, 4}, {3168, 4}, {3172, 4}, {3176, 4}, {3180, 4}, {3184, 4}, {3216, 4}, {3232, 4}, {3236, 4}, {3360, 4}, {3408, 4}, {3440, 4}, {3444, 4}, {3448, 4}, {3452, 4}, {3456, 4}, {3460, 4}, {3464, 4}, {3468, 4}, {3472, 4}, {3476, 4}, {3480, 4}, {3484, 4}, {3488, 4}, {3492, 4}, {3496, 4}, {3500, 4}, {3504, 4}, {3536, 4}, {3552, 4}, {3556, 4}, {3680, 4}, {3728, 4}, {3760, 4}, {3764, 4}, {3768, 4}, {3772, 4}, {3776, 4}, {3780, 4}, {3784, 4}, {3788, 4}, {3792, 4}, {3796, 4}, {3800, 4}, {3804, 4}, {3808, 4}, {3812, 4}, {3816, 4}, {3820, 4}, {3824, 4}, {3856, 4}, {3872, 4}, {3876, 4}, {4000, 4}, {4048, 4}, {4080, 4}, {4084, 4}, {4088, 4}, {4092, 4}, {4096, 4}, {4100, 4}, {4104, 4}, {4108, 4}, {4112, 4}, {4116, 4}, {4120, 4}, {4124, 4}, {4128, 4}, {4132, 4}, {4136, 4}, {4140, 4}, {4144, 4}, {4176, 4}, {4192, 4}, {4196, 4}, {4320, 4}, {4368, 4}, {4400, 4}, {4404, 4}, {4408, 4}, {4412, 4}, {4416, 4}, {4420, 4}, {4424, 4}, {4428, 4}, {4432, 4}, {4436, 4}, {4440, 4}, {4444, 4}, {4448, 4}, {4452, 4}, {4456, 4}, {4460, 4}, {4464, 4}, {4496, 4}, {4512, 4}, {4516, 4}, {4640, 4}, {4688, 4}, {4720, 4}, {4724, 4}, {4728, 4}, {4732, 4}, {4736, 4}, {4740, 4}, {4744, 4}, {4748, 4}, {4752, 4}, {4756, 4}, {4760, 4}, {4764, 4}, {4768, 4}, {4772, 4}, {4776, 4}, {4780, 4}, {4784, 4}, {4816, 4}, {4832, 4}, {4836, 4}, {4960, 4}, {5008, 4}, {5040, 4}, {5044, 4}, {5048, 4}, {5052, 4}, {5056, 4}, {5060, 4}, {5064, 4}, {5068, 4}, {5072, 4}, {5076, 4}, {5080, 4}, {5084, 4}, {5088, 4}, {5092, 4}, {5096, 4}, {5100, 4}, {5104, 4}, {5136, 4}, {5152, 4}, {5156, 4}, {5280, 4}, {5328, 4}, {5360, 4}, {5364, 4}, {5368, 4}, {5372, 4}, {5376, 4}, {5380, 4}, {5384, 4}, {5388, 4}, {5392, 4}, {5396, 4}, {5400, 4}, {5404, 4}, {5408, 4}, {5412, 4}, {5416, 4}, {5420, 4}, {5424, 4}, {5456, 4}, {5472, 4}, {5476, 4}, {5600, 4}, {5648, 4}, {5680, 4}, {5684, 4}, {5688, 4}, {5692, 4}, {5696, 4}, {5700, 4}, {5704, 4}, {5708, 4}, {5712, 4}, {5716, 4}, {5720, 4}, {5724, 4}, {5728, 4}, {5732, 4}, {5736, 4}, {5740, 4}, {5744, 4}, {5776, 4}, {5792, 4}, {5796, 4}, {5920, 4}, {5968, 4}, {6000, 4}, {6004, 4}, {6008, 4}, {6012, 4}, {6016, 4}, {6020, 4}, {6024, 4}, {6028, 4}, {6032, 4}, {6036, 4}, {6040, 4}, {6044, 4}, {6048, 4}, {6052, 4}, {6056, 4}, {6060, 4}, {6064, 4}, {6096, 4}, {6112, 4}, {6116, 4}, {6240, 4}, {6288, 4}, {6320, 4}, {6324, 4}, {6328, 4}, {6332, 4}, {6336, 4}, {6340, 4}, {6344, 4}, {6348, 4}, {6352, 4}, {6356, 4}, {6360, 4}, {6364, 4}, {6368, 4}, {6372, 4}, {6376, 4}, {6380, 4}, {6384, 4}, {6416, 4}, {6432, 4}, {6436, 4}, {6560, 4}, {6608, 4}, {6640, 4}, {6644, 4}, {6648, 4}, {6652, 4}, {6656, 4}, {6660, 4}, {6664, 4}, {6668, 4}, {6672, 4}, {6676, 4}, {6680, 4}, {6684, 4}, {6688, 4}, {6692, 4}, {6696, 4}, {6700, 4}, {6704, 4}, {6736, 4}, {6752, 4}, {6756, 4}, {6880, 4}, {6928, 4}, {6960, 4}, {6964, 4}, {6968, 4}, {6972, 4}, {6976, 4}, {6980, 4}, {6984, 4}, {6988, 4}, {6992, 4}, {6996, 4}, {7000, 4}, {7004, 4}, {7008, 4}, {7012, 4}, {7016, 4}, {7020, 4}, {7024, 4}, {7056, 4}, {7072, 4}, {7076, 4}, {7200, 4}, {7248, 4}, {7280, 4}, {7284, 4}, {7288, 4}, {7292, 4}, {7296, 4}, {7300, 4}, {7304, 4}, {7308, 4}, {7312, 4}, {7316, 4}, {7320, 4}, {7324, 4}, {7328, 4}, {7332, 4}, {7336, 4}, {7340, 4}, {7344, 4}, {7376, 4}, {7392, 4}, {7396, 4}, {7520, 4}, {7568, 4}, {7600, 4}, {7604, 4}, {7608, 4}, {7612, 4}, {7616, 4}, {7620, 4}, {7624, 4}, {7628, 4}, {7632, 4}, {7636, 4}, {7640, 4}, {7644, 4}, {7648, 4}, {7652, 4}, {7656, 4}, {7660, 4}, {7664, 4}, {7696, 4}, {7712, 4}, {7716, 4}, {7840, 4}, {7888, 4}, {7920, 4}, {7924, 4}, {7928, 4}, {7932, 4}, {7936, 4}, {7940, 4}, {7944, 4}, {7948, 4}, {7952, 4}, {7956, 4}, {7960, 4}, {7964, 4}, {7968, 4}, {7972, 4}, {7976, 4}, {7980, 4}, {7984, 4}, {8016, 4}, {8032, 4}, {8036, 4}, {8160, 4}, {8208, 4}, {8240, 4}, {8244, 4}, {8248, 4}, {8252, 4}, {8256, 4}, {8260, 4}, {8264, 4}, {8268, 4}, {8272, 4}, {8276, 4}, {8280, 4}, {8284, 4}, {8288, 4}, {8292, 4}, {8296, 4}, {8300, 4}, {8304, 4}, {8336, 4}, {8352, 4}, {8356, 4}, {8480, 4}, {8528, 4}, {8560, 4}, {8564, 4}, {8568, 4}, {8572, 4}, {8576, 4}, {8580, 4}, {8584, 4}, {8588, 4}, {8592, 4}, {8596, 4}, {8600, 4}, {8604, 4}, {8608, 4}, {8612, 4}, {8616, 4}, {8620, 4}, {8624, 4}, {8656, 4}, {8672, 4}, {8676, 4}, {8800, 4}, {8848, 4}, {8880, 4}, {8884, 4}, {8888, 4}, {8892, 4}, {8896, 4}, {8900, 4}, {8904, 4}, {8908, 4}, {8912, 4}, {8916, 4}, {8920, 4}, {8924, 4}, {8928, 4}, {8932, 4}, {8936, 4}, {8940, 4}, {8944, 4}, {8976, 4}, {8992, 4}, {8996, 4}, {9120, 4}, {9168, 4}, {9200, 4}, {9204, 4}, {9208, 4}, {9212, 4}, {9216, 4}, {9220, 4}, {9224, 4}, {9228, 4}, {9232, 4}, {9236, 4}, {9240, 4}, {9244, 4}, {9248, 4}, {9252, 4}, {9256, 4}, {9260, 4}, {9264, 4}, {9296, 4}, {9312, 4}, {9316, 4}, {9440, 4}, {9488, 4}, {9520, 4}, {9524, 4}, {9528, 4}, {9532, 4}, {9536, 4}, {9540, 4}, {9544, 4}, {9548, 4}, {9552, 4}, {9556, 4}, {9560, 4}, {9564, 4}, {9568, 4}, {9572, 4}, {9576, 4}, {9580, 4}, {9584, 4}, {9616, 4}, {9632, 4}, {9636, 4}, {9760, 4}, {9808, 4}, {9840, 4}, {9844, 4}, {9848, 4}, {9852, 4}, {9856, 4}, {9860, 4}, {9864, 4}, {9868, 4}, {9872, 4}, {9876, 4}, {9880, 4}, {9884, 4}, {9888, 4}, {9892, 4}, {9896, 4}, {9900, 4}, {9904, 4}, {9936, 4}, {9952, 4}, {9956, 4}, {10080, 4}, {10128, 4}, {10160, 4}, {10164, 4}, {10168, 4}, {10172, 4}, {10176, 4}, {10180, 4}, {10184, 4}, {10188, 4}, {10192, 4}, {10196, 4}, {10200, 4}, {10204, 4}, {10208, 4}, {10212, 4}, {10216, 4}, {10220, 4}, {10224, 4}, {10256, 4}, {10272, 4}, {10276, 4}, {10400, 4}, {10448, 4}, {10480, 4}, {10484, 4}, {10488, 4}, {10492, 4}, {10496, 4}, {10500, 4}, {10504, 4}, {10508, 4}, {10512, 4}, {10516, 4}, {10520, 4}, {10524, 4}, {10528, 4}, {10532, 4}, {10536, 4}, {10540, 4}, {10544, 4}, {10576, 4}, {10592, 4}, {10596, 4}, {10720, 4}, {10768, 4}, {10800, 4}, {10804, 4}, {10808, 4}, {10812, 4}, {10816, 4}, {10820, 4}, {10824, 4}, {10828, 4}, {10832, 4}, {10836, 4}, {10840, 4}, {10844, 4}, {10848, 4}, {10852, 4}, {10856, 4}, {10860, 4}, {10864, 4}, {10896, 4}, {10912, 4}, {10916, 4}, {11040, 4}, {11088, 4}, {11120, 4}, {11124, 4}, {11128, 4}, {11132, 4}, {11136, 4}, {11140, 4}, {11144, 4}, {11148, 4}, {11152, 4}, {11156, 4}, {11160, 4}, {11164, 4}, {11168, 4}, {11172, 4}, {11176, 4}, {11180, 4}, {11184, 4}, {11216, 4}, {11232, 4}, {11236, 4}, {11360, 4}, {11408, 4}, {11440, 4}, {11444, 4}, {11448, 4}, {11452, 4}, {11456, 4}, {11460, 4}, {11464, 4}, {11468, 4}, {11472, 4}, {11476, 4}, {11480, 4}, {11484, 4}, {11488, 4}, {11492, 4}, {11496, 4}, {11500, 4}, {11504, 4}, {11536, 4}, {11552, 4}, {11556, 4}, {11680, 4}, {11728, 4}, {11760, 4}, {11764, 4}, {11768, 4}, {11772, 4}, {11776, 4}, {11780, 4}, {11784, 4}, {11788, 4}, {11792, 4}, {11796, 4}, {11800, 4}, {11804, 4}, {11808, 4}, {11812, 4}, {11816, 4}, {11820, 4}, {11824, 4}, {11856, 4}, {11872, 4}, {11876, 4}, {12000, 4}, {12048, 4}, {12080, 4}, {12084, 4}, {12088, 4}, {12092, 4}, {12096, 4}, {12100, 4}, {12104, 4}, {12108, 4}, {12112, 4}, {12116, 4}, {12120, 4}, {12124, 4}, {12128, 4}, {12132, 4}, {12136, 4}, {12140, 4}, {12144, 4}, {12176, 4}, {12192, 4}, {12196, 4}, {12320, 4}, {12368, 4}, {12400, 4}, {12404, 4}, {12408, 4}, {12412, 4}, {12416, 4}, {12420, 4}, {12424, 4}, {12428, 4}, {12432, 4}, {12436, 4}, {12440, 4}, {12444, 4}, {12448, 4}, {12452, 4}, {12456, 4}, {12460, 4}, {12464, 4}, {12496, 4}, {12512, 4}, {12516, 4}, {12640, 4}, {12688, 4}, {12720, 4}, {12724, 4}, {12728, 4}, {12732, 4}, {12736, 4}, {12740, 4}, {12744, 4}, {12748, 4}, {12752, 4}, {12756, 4}, {12760, 4}, {12764, 4}, {12768, 4}, {12772, 4}, {12776, 4}, {12780, 4}, {12784, 4}, {12816, 4}, {12832, 4}, {12836, 4}, {12960, 4}, {13008, 4}, {13040, 4}, {13044, 4}, {13048, 4}, {13052, 4}, {13056, 4}, {13060, 4}, {13064, 4}, {13068, 4}, {13072, 4}, {13076, 4}, {13080, 4}, {13084, 4}, {13088, 4}, {13092, 4}, {13096, 4}, {13100, 4}, {13104, 4}, {13136, 4}, {13152, 4}, {13156, 4}, {13280, 4}, {13328, 4}, {13360, 4}, {13364, 4}, {13368, 4}, {13372, 4}, {13376, 4}, {13380, 4}, {13384, 4}, {13388, 4}, {13392, 4}, {13396, 4}, {13400, 4}, {13404, 4}, {13408, 4}, {13412, 4}, {13416, 4}, {13420, 4}, {13424, 4}, {13456, 4}, {13472, 4}, {13476, 4}, {13600, 4}, {13648, 4}, {13680, 4}, {13684, 4}, {13688, 4}, {13692, 4}, {13696, 4}, {13700, 4}, {13704, 4}, {13708, 4}, {13712, 4}, {13716, 4}, {13720, 4}, {13724, 4}, {13728, 4}, {13732, 4}, {13736, 4}, {13740, 4}, {13744, 4}, {13776, 4}, {13792, 4}, {13796, 4}, {13920, 4}, {13968, 4}, {14000, 4}, {14004, 4}, {14008, 4}, {14012, 4}, {14016, 4}, {14020, 4}, {14024, 4}, {14028, 4}, {14032, 4}, {14036, 4}, {14040, 4}, {14044, 4}, {14048, 4}, {14052, 4}, {14056, 4}, {14060, 4}, {14064, 4}, {14096, 4}, {14112, 4}, {14116, 4}, {14240, 4}, {14288, 4}, {14320, 4}, {14324, 4}, {14328, 4}, {14332, 4}, {14336, 4}, {14340, 4}, {14344, 4}, {14348, 4}, {14352, 4}, {14356, 4}, {14360, 4}, {14364, 4}, {14368, 4}, {14372, 4}, {14376, 4}, {14380, 4}, {14384, 4}, {14416, 4}, {14432, 4}, {14436, 4}, {14560, 4}, {14608, 4}, {14640, 4}, {14644, 4}, {14648, 4}, {14652, 4}, {14656, 4}, {14660, 4}, {14664, 4}, {14668, 4}, {14672, 4}, {14676, 4}, {14680, 4}, {14684, 4}, {14688, 4}, {14692, 4}, {14696, 4}, {14700, 4}, {14704, 4}, {14736, 4}, {14752, 4}, {14756, 4}, {14880, 4}, {14928, 4}, {14960, 4}, {14964, 4}, {14968, 4}, {14972, 4}, {14976, 4}, {14980, 4}, {14984, 4}, {14988, 4}, {14992, 4}, {14996, 4}, {15000, 4}, {15004, 4}, {15008, 4}, {15012, 4}, {15016, 4}, {15020, 4}, {15024, 4}, {15056, 4}, {15072, 4}, {15076, 4}, {15200, 4}, {15248, 4}, {15280, 4}, {15284, 4}, {15288, 4}, {15292, 4}, {15296, 4}, {15300, 4}, {15304, 4}, {15308, 4}, {15312, 4}, {15316, 4}, {15320, 4}, {15324, 4}, {15328, 4}, {15332, 4}, {15336, 4}, {15340, 4}, {15344, 4}, {15376, 4}, {15392, 4}, {15396, 4}, {15520, 4}, {15568, 4}, {15600, 4}, {15604, 4}, {15608, 4}, {15612, 4}, {15616, 4}, {15620, 4}, {15624, 4}, {15628, 4}, {15632, 4}, {15636, 4}, {15640, 4}, {15644, 4}, {15648, 4}, {15652, 4}, {15656, 4}, {15660, 4}, {15664, 4}, {15696, 4}, {15712, 4}, {15716, 4}, {15840, 4}, {15888, 4}, {15920, 4}, {15924, 4}, {15928, 4}, {15932, 4}, {15936, 4}, {15940, 4}, {15944, 4}, {15948, 4}, {15952, 4}, {15956, 4}, {15960, 4}, {15964, 4}, {15968, 4}, {15972, 4}, {15976, 4}, {15980, 4}, {15984, 4}};
-inline constexpr memory::Layout kCollisionObjectBlockLayout = {kCollisionObjectBlockFields, 1101};
+inline constexpr memory::LayoutField kCollisionObjectBlockFields[] = {{0, 4}, {16, 4}, {32, 4}, {36, 4}, {160, 4}, {176, 4}, {180, 4}, {184, 4}, {188, 4}, {192, 4}, {196, 4}, {200, 4}, {204, 4}, {208, 4}, {224, 4}, {228, 4}, {232, 4}, {236, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 4}, {276, 4}, {280, 4}, {284, 4}, {288, 4}, {292, 4}, {296, 4}, {300, 4}, {304, 4}, {320, 4}, {324, 4}, {328, 4}, {332, 4}, {336, 4}, {352, 4}, {356, 4}, {480, 4}, {496, 4}, {500, 4}, {504, 4}, {508, 4}, {512, 4}, {516, 4}, {520, 4}, {524, 4}, {528, 4}, {544, 4}, {548, 4}, {552, 4}, {556, 4}, {560, 4}, {564, 4}, {568, 4}, {572, 4}, {576, 4}, {580, 4}, {584, 4}, {588, 4}, {592, 4}, {596, 4}, {600, 4}, {604, 4}, {608, 4}, {612, 4}, {616, 4}, {620, 4}, {624, 4}, {640, 4}, {644, 4}, {648, 4}, {652, 4}, {656, 4}, {672, 4}, {676, 4}, {800, 4}, {816, 4}, {820, 4}, {824, 4}, {828, 4}, {832, 4}, {836, 4}, {840, 4}, {844, 4}, {848, 4}, {864, 4}, {868, 4}, {872, 4}, {876, 4}, {880, 4}, {884, 4}, {888, 4}, {892, 4}, {896, 4}, {900, 4}, {904, 4}, {908, 4}, {912, 4}, {916, 4}, {920, 4}, {924, 4}, {928, 4}, {932, 4}, {936, 4}, {940, 4}, {944, 4}, {960, 4}, {964, 4}, {968, 4}, {972, 4}, {976, 4}, {992, 4}, {996, 4}, {1120, 4}, {1136, 4}, {1140, 4}, {1144, 4}, {1148, 4}, {1152, 4}, {1156, 4}, {1160, 4}, {1164, 4}, {1168, 4}, {1184, 4}, {1188, 4}, {1192, 4}, {1196, 4}, {1200, 4}, {1204, 4}, {1208, 4}, {1212, 4}, {1216, 4}, {1220, 4}, {1224, 4}, {1228, 4}, {1232, 4}, {1236, 4}, {1240, 4}, {1244, 4}, {1248, 4}, {1252, 4}, {1256, 4}, {1260, 4}, {1264, 4}, {1280, 4}, {1284, 4}, {1288, 4}, {1292, 4}, {1296, 4}, {1312, 4}, {1316, 4}, {1440, 4}, {1456, 4}, {1460, 4}, {1464, 4}, {1468, 4}, {1472, 4}, {1476, 4}, {1480, 4}, {1484, 4}, {1488, 4}, {1504, 4}, {1508, 4}, {1512, 4}, {1516, 4}, {1520, 4}, {1524, 4}, {1528, 4}, {1532, 4}, {1536, 4}, {1540, 4}, {1544, 4}, {1548, 4}, {1552, 4}, {1556, 4}, {1560, 4}, {1564, 4}, {1568, 4}, {1572, 4}, {1576, 4}, {1580, 4}, {1584, 4}, {1600, 4}, {1604, 4}, {1608, 4}, {1612, 4}, {1616, 4}, {1632, 4}, {1636, 4}, {1760, 4}, {1776, 4}, {1780, 4}, {1784, 4}, {1788, 4}, {1792, 4}, {1796, 4}, {1800, 4}, {1804, 4}, {1808, 4}, {1824, 4}, {1828, 4}, {1832, 4}, {1836, 4}, {1840, 4}, {1844, 4}, {1848, 4}, {1852, 4}, {1856, 4}, {1860, 4}, {1864, 4}, {1868, 4}, {1872, 4}, {1876, 4}, {1880, 4}, {1884, 4}, {1888, 4}, {1892, 4}, {1896, 4}, {1900, 4}, {1904, 4}, {1920, 4}, {1924, 4}, {1928, 4}, {1932, 4}, {1936, 4}, {1952, 4}, {1956, 4}, {2080, 4}, {2096, 4}, {2100, 4}, {2104, 4}, {2108, 4}, {2112, 4}, {2116, 4}, {2120, 4}, {2124, 4}, {2128, 4}, {2144, 4}, {2148, 4}, {2152, 4}, {2156, 4}, {2160, 4}, {2164, 4}, {2168, 4}, {2172, 4}, {2176, 4}, {2180, 4}, {2184, 4}, {2188, 4}, {2192, 4}, {2196, 4}, {2200, 4}, {2204, 4}, {2208, 4}, {2212, 4}, {2216, 4}, {2220, 4}, {2224, 4}, {2240, 4}, {2244, 4}, {2248, 4}, {2252, 4}, {2256, 4}, {2272, 4}, {2276, 4}, {2400, 4}, {2416, 4}, {2420, 4}, {2424, 4}, {2428, 4}, {2432, 4}, {2436, 4}, {2440, 4}, {2444, 4}, {2448, 4}, {2464, 4}, {2468, 4}, {2472, 4}, {2476, 4}, {2480, 4}, {2484, 4}, {2488, 4}, {2492, 4}, {2496, 4}, {2500, 4}, {2504, 4}, {2508, 4}, {2512, 4}, {2516, 4}, {2520, 4}, {2524, 4}, {2528, 4}, {2532, 4}, {2536, 4}, {2540, 4}, {2544, 4}, {2560, 4}, {2564, 4}, {2568, 4}, {2572, 4}, {2576, 4}, {2592, 4}, {2596, 4}, {2720, 4}, {2736, 4}, {2740, 4}, {2744, 4}, {2748, 4}, {2752, 4}, {2756, 4}, {2760, 4}, {2764, 4}, {2768, 4}, {2784, 4}, {2788, 4}, {2792, 4}, {2796, 4}, {2800, 4}, {2804, 4}, {2808, 4}, {2812, 4}, {2816, 4}, {2820, 4}, {2824, 4}, {2828, 4}, {2832, 4}, {2836, 4}, {2840, 4}, {2844, 4}, {2848, 4}, {2852, 4}, {2856, 4}, {2860, 4}, {2864, 4}, {2880, 4}, {2884, 4}, {2888, 4}, {2892, 4}, {2896, 4}, {2912, 4}, {2916, 4}, {3040, 4}, {3056, 4}, {3060, 4}, {3064, 4}, {3068, 4}, {3072, 4}, {3076, 4}, {3080, 4}, {3084, 4}, {3088, 4}, {3104, 4}, {3108, 4}, {3112, 4}, {3116, 4}, {3120, 4}, {3124, 4}, {3128, 4}, {3132, 4}, {3136, 4}, {3140, 4}, {3144, 4}, {3148, 4}, {3152, 4}, {3156, 4}, {3160, 4}, {3164, 4}, {3168, 4}, {3172, 4}, {3176, 4}, {3180, 4}, {3184, 4}, {3200, 4}, {3204, 4}, {3208, 4}, {3212, 4}, {3216, 4}, {3232, 4}, {3236, 4}, {3360, 4}, {3376, 4}, {3380, 4}, {3384, 4}, {3388, 4}, {3392, 4}, {3396, 4}, {3400, 4}, {3404, 4}, {3408, 4}, {3424, 4}, {3428, 4}, {3432, 4}, {3436, 4}, {3440, 4}, {3444, 4}, {3448, 4}, {3452, 4}, {3456, 4}, {3460, 4}, {3464, 4}, {3468, 4}, {3472, 4}, {3476, 4}, {3480, 4}, {3484, 4}, {3488, 4}, {3492, 4}, {3496, 4}, {3500, 4}, {3504, 4}, {3520, 4}, {3524, 4}, {3528, 4}, {3532, 4}, {3536, 4}, {3552, 4}, {3556, 4}, {3680, 4}, {3696, 4}, {3700, 4}, {3704, 4}, {3708, 4}, {3712, 4}, {3716, 4}, {3720, 4}, {3724, 4}, {3728, 4}, {3744, 4}, {3748, 4}, {3752, 4}, {3756, 4}, {3760, 4}, {3764, 4}, {3768, 4}, {3772, 4}, {3776, 4}, {3780, 4}, {3784, 4}, {3788, 4}, {3792, 4}, {3796, 4}, {3800, 4}, {3804, 4}, {3808, 4}, {3812, 4}, {3816, 4}, {3820, 4}, {3824, 4}, {3840, 4}, {3844, 4}, {3848, 4}, {3852, 4}, {3856, 4}, {3872, 4}, {3876, 4}, {4000, 4}, {4016, 4}, {4020, 4}, {4024, 4}, {4028, 4}, {4032, 4}, {4036, 4}, {4040, 4}, {4044, 4}, {4048, 4}, {4064, 4}, {4068, 4}, {4072, 4}, {4076, 4}, {4080, 4}, {4084, 4}, {4088, 4}, {4092, 4}, {4096, 4}, {4100, 4}, {4104, 4}, {4108, 4}, {4112, 4}, {4116, 4}, {4120, 4}, {4124, 4}, {4128, 4}, {4132, 4}, {4136, 4}, {4140, 4}, {4144, 4}, {4160, 4}, {4164, 4}, {4168, 4}, {4172, 4}, {4176, 4}, {4192, 4}, {4196, 4}, {4320, 4}, {4336, 4}, {4340, 4}, {4344, 4}, {4348, 4}, {4352, 4}, {4356, 4}, {4360, 4}, {4364, 4}, {4368, 4}, {4384, 4}, {4388, 4}, {4392, 4}, {4396, 4}, {4400, 4}, {4404, 4}, {4408, 4}, {4412, 4}, {4416, 4}, {4420, 4}, {4424, 4}, {4428, 4}, {4432, 4}, {4436, 4}, {4440, 4}, {4444, 4}, {4448, 4}, {4452, 4}, {4456, 4}, {4460, 4}, {4464, 4}, {4480, 4}, {4484, 4}, {4488, 4}, {4492, 4}, {4496, 4}, {4512, 4}, {4516, 4}, {4640, 4}, {4656, 4}, {4660, 4}, {4664, 4}, {4668, 4}, {4672, 4}, {4676, 4}, {4680, 4}, {4684, 4}, {4688, 4}, {4704, 4}, {4708, 4}, {4712, 4}, {4716, 4}, {4720, 4}, {4724, 4}, {4728, 4}, {4732, 4}, {4736, 4}, {4740, 4}, {4744, 4}, {4748, 4}, {4752, 4}, {4756, 4}, {4760, 4}, {4764, 4}, {4768, 4}, {4772, 4}, {4776, 4}, {4780, 4}, {4784, 4}, {4800, 4}, {4804, 4}, {4808, 4}, {4812, 4}, {4816, 4}, {4832, 4}, {4836, 4}, {4960, 4}, {4976, 4}, {4980, 4}, {4984, 4}, {4988, 4}, {4992, 4}, {4996, 4}, {5000, 4}, {5004, 4}, {5008, 4}, {5024, 4}, {5028, 4}, {5032, 4}, {5036, 4}, {5040, 4}, {5044, 4}, {5048, 4}, {5052, 4}, {5056, 4}, {5060, 4}, {5064, 4}, {5068, 4}, {5072, 4}, {5076, 4}, {5080, 4}, {5084, 4}, {5088, 4}, {5092, 4}, {5096, 4}, {5100, 4}, {5104, 4}, {5120, 4}, {5124, 4}, {5128, 4}, {5132, 4}, {5136, 4}, {5152, 4}, {5156, 4}, {5280, 4}, {5296, 4}, {5300, 4}, {5304, 4}, {5308, 4}, {5312, 4}, {5316, 4}, {5320, 4}, {5324, 4}, {5328, 4}, {5344, 4}, {5348, 4}, {5352, 4}, {5356, 4}, {5360, 4}, {5364, 4}, {5368, 4}, {5372, 4}, {5376, 4}, {5380, 4}, {5384, 4}, {5388, 4}, {5392, 4}, {5396, 4}, {5400, 4}, {5404, 4}, {5408, 4}, {5412, 4}, {5416, 4}, {5420, 4}, {5424, 4}, {5440, 4}, {5444, 4}, {5448, 4}, {5452, 4}, {5456, 4}, {5472, 4}, {5476, 4}, {5600, 4}, {5616, 4}, {5620, 4}, {5624, 4}, {5628, 4}, {5632, 4}, {5636, 4}, {5640, 4}, {5644, 4}, {5648, 4}, {5664, 4}, {5668, 4}, {5672, 4}, {5676, 4}, {5680, 4}, {5684, 4}, {5688, 4}, {5692, 4}, {5696, 4}, {5700, 4}, {5704, 4}, {5708, 4}, {5712, 4}, {5716, 4}, {5720, 4}, {5724, 4}, {5728, 4}, {5732, 4}, {5736, 4}, {5740, 4}, {5744, 4}, {5760, 4}, {5764, 4}, {5768, 4}, {5772, 4}, {5776, 4}, {5792, 4}, {5796, 4}, {5920, 4}, {5936, 4}, {5940, 4}, {5944, 4}, {5948, 4}, {5952, 4}, {5956, 4}, {5960, 4}, {5964, 4}, {5968, 4}, {5984, 4}, {5988, 4}, {5992, 4}, {5996, 4}, {6000, 4}, {6004, 4}, {6008, 4}, {6012, 4}, {6016, 4}, {6020, 4}, {6024, 4}, {6028, 4}, {6032, 4}, {6036, 4}, {6040, 4}, {6044, 4}, {6048, 4}, {6052, 4}, {6056, 4}, {6060, 4}, {6064, 4}, {6080, 4}, {6084, 4}, {6088, 4}, {6092, 4}, {6096, 4}, {6112, 4}, {6116, 4}, {6240, 4}, {6256, 4}, {6260, 4}, {6264, 4}, {6268, 4}, {6272, 4}, {6276, 4}, {6280, 4}, {6284, 4}, {6288, 4}, {6304, 4}, {6308, 4}, {6312, 4}, {6316, 4}, {6320, 4}, {6324, 4}, {6328, 4}, {6332, 4}, {6336, 4}, {6340, 4}, {6344, 4}, {6348, 4}, {6352, 4}, {6356, 4}, {6360, 4}, {6364, 4}, {6368, 4}, {6372, 4}, {6376, 4}, {6380, 4}, {6384, 4}, {6400, 4}, {6404, 4}, {6408, 4}, {6412, 4}, {6416, 4}, {6432, 4}, {6436, 4}, {6560, 4}, {6576, 4}, {6580, 4}, {6584, 4}, {6588, 4}, {6592, 4}, {6596, 4}, {6600, 4}, {6604, 4}, {6608, 4}, {6624, 4}, {6628, 4}, {6632, 4}, {6636, 4}, {6640, 4}, {6644, 4}, {6648, 4}, {6652, 4}, {6656, 4}, {6660, 4}, {6664, 4}, {6668, 4}, {6672, 4}, {6676, 4}, {6680, 4}, {6684, 4}, {6688, 4}, {6692, 4}, {6696, 4}, {6700, 4}, {6704, 4}, {6720, 4}, {6724, 4}, {6728, 4}, {6732, 4}, {6736, 4}, {6752, 4}, {6756, 4}, {6880, 4}, {6896, 4}, {6900, 4}, {6904, 4}, {6908, 4}, {6912, 4}, {6916, 4}, {6920, 4}, {6924, 4}, {6928, 4}, {6944, 4}, {6948, 4}, {6952, 4}, {6956, 4}, {6960, 4}, {6964, 4}, {6968, 4}, {6972, 4}, {6976, 4}, {6980, 4}, {6984, 4}, {6988, 4}, {6992, 4}, {6996, 4}, {7000, 4}, {7004, 4}, {7008, 4}, {7012, 4}, {7016, 4}, {7020, 4}, {7024, 4}, {7040, 4}, {7044, 4}, {7048, 4}, {7052, 4}, {7056, 4}, {7072, 4}, {7076, 4}, {7200, 4}, {7216, 4}, {7220, 4}, {7224, 4}, {7228, 4}, {7232, 4}, {7236, 4}, {7240, 4}, {7244, 4}, {7248, 4}, {7264, 4}, {7268, 4}, {7272, 4}, {7276, 4}, {7280, 4}, {7284, 4}, {7288, 4}, {7292, 4}, {7296, 4}, {7300, 4}, {7304, 4}, {7308, 4}, {7312, 4}, {7316, 4}, {7320, 4}, {7324, 4}, {7328, 4}, {7332, 4}, {7336, 4}, {7340, 4}, {7344, 4}, {7360, 4}, {7364, 4}, {7368, 4}, {7372, 4}, {7376, 4}, {7392, 4}, {7396, 4}, {7520, 4}, {7536, 4}, {7540, 4}, {7544, 4}, {7548, 4}, {7552, 4}, {7556, 4}, {7560, 4}, {7564, 4}, {7568, 4}, {7584, 4}, {7588, 4}, {7592, 4}, {7596, 4}, {7600, 4}, {7604, 4}, {7608, 4}, {7612, 4}, {7616, 4}, {7620, 4}, {7624, 4}, {7628, 4}, {7632, 4}, {7636, 4}, {7640, 4}, {7644, 4}, {7648, 4}, {7652, 4}, {7656, 4}, {7660, 4}, {7664, 4}, {7680, 4}, {7684, 4}, {7688, 4}, {7692, 4}, {7696, 4}, {7712, 4}, {7716, 4}, {7840, 4}, {7856, 4}, {7860, 4}, {7864, 4}, {7868, 4}, {7872, 4}, {7876, 4}, {7880, 4}, {7884, 4}, {7888, 4}, {7904, 4}, {7908, 4}, {7912, 4}, {7916, 4}, {7920, 4}, {7924, 4}, {7928, 4}, {7932, 4}, {7936, 4}, {7940, 4}, {7944, 4}, {7948, 4}, {7952, 4}, {7956, 4}, {7960, 4}, {7964, 4}, {7968, 4}, {7972, 4}, {7976, 4}, {7980, 4}, {7984, 4}, {8000, 4}, {8004, 4}, {8008, 4}, {8012, 4}, {8016, 4}, {8032, 4}, {8036, 4}, {8160, 4}, {8176, 4}, {8180, 4}, {8184, 4}, {8188, 4}, {8192, 4}, {8196, 4}, {8200, 4}, {8204, 4}, {8208, 4}, {8224, 4}, {8228, 4}, {8232, 4}, {8236, 4}, {8240, 4}, {8244, 4}, {8248, 4}, {8252, 4}, {8256, 4}, {8260, 4}, {8264, 4}, {8268, 4}, {8272, 4}, {8276, 4}, {8280, 4}, {8284, 4}, {8288, 4}, {8292, 4}, {8296, 4}, {8300, 4}, {8304, 4}, {8320, 4}, {8324, 4}, {8328, 4}, {8332, 4}, {8336, 4}, {8352, 4}, {8356, 4}, {8480, 4}, {8496, 4}, {8500, 4}, {8504, 4}, {8508, 4}, {8512, 4}, {8516, 4}, {8520, 4}, {8524, 4}, {8528, 4}, {8544, 4}, {8548, 4}, {8552, 4}, {8556, 4}, {8560, 4}, {8564, 4}, {8568, 4}, {8572, 4}, {8576, 4}, {8580, 4}, {8584, 4}, {8588, 4}, {8592, 4}, {8596, 4}, {8600, 4}, {8604, 4}, {8608, 4}, {8612, 4}, {8616, 4}, {8620, 4}, {8624, 4}, {8640, 4}, {8644, 4}, {8648, 4}, {8652, 4}, {8656, 4}, {8672, 4}, {8676, 4}, {8800, 4}, {8816, 4}, {8820, 4}, {8824, 4}, {8828, 4}, {8832, 4}, {8836, 4}, {8840, 4}, {8844, 4}, {8848, 4}, {8864, 4}, {8868, 4}, {8872, 4}, {8876, 4}, {8880, 4}, {8884, 4}, {8888, 4}, {8892, 4}, {8896, 4}, {8900, 4}, {8904, 4}, {8908, 4}, {8912, 4}, {8916, 4}, {8920, 4}, {8924, 4}, {8928, 4}, {8932, 4}, {8936, 4}, {8940, 4}, {8944, 4}, {8960, 4}, {8964, 4}, {8968, 4}, {8972, 4}, {8976, 4}, {8992, 4}, {8996, 4}, {9120, 4}, {9136, 4}, {9140, 4}, {9144, 4}, {9148, 4}, {9152, 4}, {9156, 4}, {9160, 4}, {9164, 4}, {9168, 4}, {9184, 4}, {9188, 4}, {9192, 4}, {9196, 4}, {9200, 4}, {9204, 4}, {9208, 4}, {9212, 4}, {9216, 4}, {9220, 4}, {9224, 4}, {9228, 4}, {9232, 4}, {9236, 4}, {9240, 4}, {9244, 4}, {9248, 4}, {9252, 4}, {9256, 4}, {9260, 4}, {9264, 4}, {9280, 4}, {9284, 4}, {9288, 4}, {9292, 4}, {9296, 4}, {9312, 4}, {9316, 4}, {9440, 4}, {9456, 4}, {9460, 4}, {9464, 4}, {9468, 4}, {9472, 4}, {9476, 4}, {9480, 4}, {9484, 4}, {9488, 4}, {9504, 4}, {9508, 4}, {9512, 4}, {9516, 4}, {9520, 4}, {9524, 4}, {9528, 4}, {9532, 4}, {9536, 4}, {9540, 4}, {9544, 4}, {9548, 4}, {9552, 4}, {9556, 4}, {9560, 4}, {9564, 4}, {9568, 4}, {9572, 4}, {9576, 4}, {9580, 4}, {9584, 4}, {9600, 4}, {9604, 4}, {9608, 4}, {9612, 4}, {9616, 4}, {9632, 4}, {9636, 4}, {9760, 4}, {9776, 4}, {9780, 4}, {9784, 4}, {9788, 4}, {9792, 4}, {9796, 4}, {9800, 4}, {9804, 4}, {9808, 4}, {9824, 4}, {9828, 4}, {9832, 4}, {9836, 4}, {9840, 4}, {9844, 4}, {9848, 4}, {9852, 4}, {9856, 4}, {9860, 4}, {9864, 4}, {9868, 4}, {9872, 4}, {9876, 4}, {9880, 4}, {9884, 4}, {9888, 4}, {9892, 4}, {9896, 4}, {9900, 4}, {9904, 4}, {9920, 4}, {9924, 4}, {9928, 4}, {9932, 4}, {9936, 4}, {9952, 4}, {9956, 4}, {10080, 4}, {10096, 4}, {10100, 4}, {10104, 4}, {10108, 4}, {10112, 4}, {10116, 4}, {10120, 4}, {10124, 4}, {10128, 4}, {10144, 4}, {10148, 4}, {10152, 4}, {10156, 4}, {10160, 4}, {10164, 4}, {10168, 4}, {10172, 4}, {10176, 4}, {10180, 4}, {10184, 4}, {10188, 4}, {10192, 4}, {10196, 4}, {10200, 4}, {10204, 4}, {10208, 4}, {10212, 4}, {10216, 4}, {10220, 4}, {10224, 4}, {10240, 4}, {10244, 4}, {10248, 4}, {10252, 4}, {10256, 4}, {10272, 4}, {10276, 4}, {10400, 4}, {10416, 4}, {10420, 4}, {10424, 4}, {10428, 4}, {10432, 4}, {10436, 4}, {10440, 4}, {10444, 4}, {10448, 4}, {10464, 4}, {10468, 4}, {10472, 4}, {10476, 4}, {10480, 4}, {10484, 4}, {10488, 4}, {10492, 4}, {10496, 4}, {10500, 4}, {10504, 4}, {10508, 4}, {10512, 4}, {10516, 4}, {10520, 4}, {10524, 4}, {10528, 4}, {10532, 4}, {10536, 4}, {10540, 4}, {10544, 4}, {10560, 4}, {10564, 4}, {10568, 4}, {10572, 4}, {10576, 4}, {10592, 4}, {10596, 4}, {10720, 4}, {10736, 4}, {10740, 4}, {10744, 4}, {10748, 4}, {10752, 4}, {10756, 4}, {10760, 4}, {10764, 4}, {10768, 4}, {10784, 4}, {10788, 4}, {10792, 4}, {10796, 4}, {10800, 4}, {10804, 4}, {10808, 4}, {10812, 4}, {10816, 4}, {10820, 4}, {10824, 4}, {10828, 4}, {10832, 4}, {10836, 4}, {10840, 4}, {10844, 4}, {10848, 4}, {10852, 4}, {10856, 4}, {10860, 4}, {10864, 4}, {10880, 4}, {10884, 4}, {10888, 4}, {10892, 4}, {10896, 4}, {10912, 4}, {10916, 4}, {11040, 4}, {11056, 4}, {11060, 4}, {11064, 4}, {11068, 4}, {11072, 4}, {11076, 4}, {11080, 4}, {11084, 4}, {11088, 4}, {11104, 4}, {11108, 4}, {11112, 4}, {11116, 4}, {11120, 4}, {11124, 4}, {11128, 4}, {11132, 4}, {11136, 4}, {11140, 4}, {11144, 4}, {11148, 4}, {11152, 4}, {11156, 4}, {11160, 4}, {11164, 4}, {11168, 4}, {11172, 4}, {11176, 4}, {11180, 4}, {11184, 4}, {11200, 4}, {11204, 4}, {11208, 4}, {11212, 4}, {11216, 4}, {11232, 4}, {11236, 4}, {11360, 4}, {11376, 4}, {11380, 4}, {11384, 4}, {11388, 4}, {11392, 4}, {11396, 4}, {11400, 4}, {11404, 4}, {11408, 4}, {11424, 4}, {11428, 4}, {11432, 4}, {11436, 4}, {11440, 4}, {11444, 4}, {11448, 4}, {11452, 4}, {11456, 4}, {11460, 4}, {11464, 4}, {11468, 4}, {11472, 4}, {11476, 4}, {11480, 4}, {11484, 4}, {11488, 4}, {11492, 4}, {11496, 4}, {11500, 4}, {11504, 4}, {11520, 4}, {11524, 4}, {11528, 4}, {11532, 4}, {11536, 4}, {11552, 4}, {11556, 4}, {11680, 4}, {11696, 4}, {11700, 4}, {11704, 4}, {11708, 4}, {11712, 4}, {11716, 4}, {11720, 4}, {11724, 4}, {11728, 4}, {11744, 4}, {11748, 4}, {11752, 4}, {11756, 4}, {11760, 4}, {11764, 4}, {11768, 4}, {11772, 4}, {11776, 4}, {11780, 4}, {11784, 4}, {11788, 4}, {11792, 4}, {11796, 4}, {11800, 4}, {11804, 4}, {11808, 4}, {11812, 4}, {11816, 4}, {11820, 4}, {11824, 4}, {11840, 4}, {11844, 4}, {11848, 4}, {11852, 4}, {11856, 4}, {11872, 4}, {11876, 4}, {12000, 4}, {12016, 4}, {12020, 4}, {12024, 4}, {12028, 4}, {12032, 4}, {12036, 4}, {12040, 4}, {12044, 4}, {12048, 4}, {12064, 4}, {12068, 4}, {12072, 4}, {12076, 4}, {12080, 4}, {12084, 4}, {12088, 4}, {12092, 4}, {12096, 4}, {12100, 4}, {12104, 4}, {12108, 4}, {12112, 4}, {12116, 4}, {12120, 4}, {12124, 4}, {12128, 4}, {12132, 4}, {12136, 4}, {12140, 4}, {12144, 4}, {12160, 4}, {12164, 4}, {12168, 4}, {12172, 4}, {12176, 4}, {12192, 4}, {12196, 4}, {12320, 4}, {12336, 4}, {12340, 4}, {12344, 4}, {12348, 4}, {12352, 4}, {12356, 4}, {12360, 4}, {12364, 4}, {12368, 4}, {12384, 4}, {12388, 4}, {12392, 4}, {12396, 4}, {12400, 4}, {12404, 4}, {12408, 4}, {12412, 4}, {12416, 4}, {12420, 4}, {12424, 4}, {12428, 4}, {12432, 4}, {12436, 4}, {12440, 4}, {12444, 4}, {12448, 4}, {12452, 4}, {12456, 4}, {12460, 4}, {12464, 4}, {12480, 4}, {12484, 4}, {12488, 4}, {12492, 4}, {12496, 4}, {12512, 4}, {12516, 4}, {12640, 4}, {12656, 4}, {12660, 4}, {12664, 4}, {12668, 4}, {12672, 4}, {12676, 4}, {12680, 4}, {12684, 4}, {12688, 4}, {12704, 4}, {12708, 4}, {12712, 4}, {12716, 4}, {12720, 4}, {12724, 4}, {12728, 4}, {12732, 4}, {12736, 4}, {12740, 4}, {12744, 4}, {12748, 4}, {12752, 4}, {12756, 4}, {12760, 4}, {12764, 4}, {12768, 4}, {12772, 4}, {12776, 4}, {12780, 4}, {12784, 4}, {12800, 4}, {12804, 4}, {12808, 4}, {12812, 4}, {12816, 4}, {12832, 4}, {12836, 4}, {12960, 4}, {12976, 4}, {12980, 4}, {12984, 4}, {12988, 4}, {12992, 4}, {12996, 4}, {13000, 4}, {13004, 4}, {13008, 4}, {13024, 4}, {13028, 4}, {13032, 4}, {13036, 4}, {13040, 4}, {13044, 4}, {13048, 4}, {13052, 4}, {13056, 4}, {13060, 4}, {13064, 4}, {13068, 4}, {13072, 4}, {13076, 4}, {13080, 4}, {13084, 4}, {13088, 4}, {13092, 4}, {13096, 4}, {13100, 4}, {13104, 4}, {13120, 4}, {13124, 4}, {13128, 4}, {13132, 4}, {13136, 4}, {13152, 4}, {13156, 4}, {13280, 4}, {13296, 4}, {13300, 4}, {13304, 4}, {13308, 4}, {13312, 4}, {13316, 4}, {13320, 4}, {13324, 4}, {13328, 4}, {13344, 4}, {13348, 4}, {13352, 4}, {13356, 4}, {13360, 4}, {13364, 4}, {13368, 4}, {13372, 4}, {13376, 4}, {13380, 4}, {13384, 4}, {13388, 4}, {13392, 4}, {13396, 4}, {13400, 4}, {13404, 4}, {13408, 4}, {13412, 4}, {13416, 4}, {13420, 4}, {13424, 4}, {13440, 4}, {13444, 4}, {13448, 4}, {13452, 4}, {13456, 4}, {13472, 4}, {13476, 4}, {13600, 4}, {13616, 4}, {13620, 4}, {13624, 4}, {13628, 4}, {13632, 4}, {13636, 4}, {13640, 4}, {13644, 4}, {13648, 4}, {13664, 4}, {13668, 4}, {13672, 4}, {13676, 4}, {13680, 4}, {13684, 4}, {13688, 4}, {13692, 4}, {13696, 4}, {13700, 4}, {13704, 4}, {13708, 4}, {13712, 4}, {13716, 4}, {13720, 4}, {13724, 4}, {13728, 4}, {13732, 4}, {13736, 4}, {13740, 4}, {13744, 4}, {13760, 4}, {13764, 4}, {13768, 4}, {13772, 4}, {13776, 4}, {13792, 4}, {13796, 4}, {13920, 4}, {13936, 4}, {13940, 4}, {13944, 4}, {13948, 4}, {13952, 4}, {13956, 4}, {13960, 4}, {13964, 4}, {13968, 4}, {13984, 4}, {13988, 4}, {13992, 4}, {13996, 4}, {14000, 4}, {14004, 4}, {14008, 4}, {14012, 4}, {14016, 4}, {14020, 4}, {14024, 4}, {14028, 4}, {14032, 4}, {14036, 4}, {14040, 4}, {14044, 4}, {14048, 4}, {14052, 4}, {14056, 4}, {14060, 4}, {14064, 4}, {14080, 4}, {14084, 4}, {14088, 4}, {14092, 4}, {14096, 4}, {14112, 4}, {14116, 4}, {14240, 4}, {14256, 4}, {14260, 4}, {14264, 4}, {14268, 4}, {14272, 4}, {14276, 4}, {14280, 4}, {14284, 4}, {14288, 4}, {14304, 4}, {14308, 4}, {14312, 4}, {14316, 4}, {14320, 4}, {14324, 4}, {14328, 4}, {14332, 4}, {14336, 4}, {14340, 4}, {14344, 4}, {14348, 4}, {14352, 4}, {14356, 4}, {14360, 4}, {14364, 4}, {14368, 4}, {14372, 4}, {14376, 4}, {14380, 4}, {14384, 4}, {14400, 4}, {14404, 4}, {14408, 4}, {14412, 4}, {14416, 4}, {14432, 4}, {14436, 4}, {14560, 4}, {14576, 4}, {14580, 4}, {14584, 4}, {14588, 4}, {14592, 4}, {14596, 4}, {14600, 4}, {14604, 4}, {14608, 4}, {14624, 4}, {14628, 4}, {14632, 4}, {14636, 4}, {14640, 4}, {14644, 4}, {14648, 4}, {14652, 4}, {14656, 4}, {14660, 4}, {14664, 4}, {14668, 4}, {14672, 4}, {14676, 4}, {14680, 4}, {14684, 4}, {14688, 4}, {14692, 4}, {14696, 4}, {14700, 4}, {14704, 4}, {14720, 4}, {14724, 4}, {14728, 4}, {14732, 4}, {14736, 4}, {14752, 4}, {14756, 4}, {14880, 4}, {14896, 4}, {14900, 4}, {14904, 4}, {14908, 4}, {14912, 4}, {14916, 4}, {14920, 4}, {14924, 4}, {14928, 4}, {14944, 4}, {14948, 4}, {14952, 4}, {14956, 4}, {14960, 4}, {14964, 4}, {14968, 4}, {14972, 4}, {14976, 4}, {14980, 4}, {14984, 4}, {14988, 4}, {14992, 4}, {14996, 4}, {15000, 4}, {15004, 4}, {15008, 4}, {15012, 4}, {15016, 4}, {15020, 4}, {15024, 4}, {15040, 4}, {15044, 4}, {15048, 4}, {15052, 4}, {15056, 4}, {15072, 4}, {15076, 4}, {15200, 4}, {15216, 4}, {15220, 4}, {15224, 4}, {15228, 4}, {15232, 4}, {15236, 4}, {15240, 4}, {15244, 4}, {15248, 4}, {15264, 4}, {15268, 4}, {15272, 4}, {15276, 4}, {15280, 4}, {15284, 4}, {15288, 4}, {15292, 4}, {15296, 4}, {15300, 4}, {15304, 4}, {15308, 4}, {15312, 4}, {15316, 4}, {15320, 4}, {15324, 4}, {15328, 4}, {15332, 4}, {15336, 4}, {15340, 4}, {15344, 4}, {15360, 4}, {15364, 4}, {15368, 4}, {15372, 4}, {15376, 4}, {15392, 4}, {15396, 4}, {15520, 4}, {15536, 4}, {15540, 4}, {15544, 4}, {15548, 4}, {15552, 4}, {15556, 4}, {15560, 4}, {15564, 4}, {15568, 4}, {15584, 4}, {15588, 4}, {15592, 4}, {15596, 4}, {15600, 4}, {15604, 4}, {15608, 4}, {15612, 4}, {15616, 4}, {15620, 4}, {15624, 4}, {15628, 4}, {15632, 4}, {15636, 4}, {15640, 4}, {15644, 4}, {15648, 4}, {15652, 4}, {15656, 4}, {15660, 4}, {15664, 4}, {15680, 4}, {15684, 4}, {15688, 4}, {15692, 4}, {15696, 4}, {15712, 4}, {15716, 4}, {15840, 4}, {15856, 4}, {15860, 4}, {15864, 4}, {15868, 4}, {15872, 4}, {15876, 4}, {15880, 4}, {15884, 4}, {15888, 4}, {15904, 4}, {15908, 4}, {15912, 4}, {15916, 4}, {15920, 4}, {15924, 4}, {15928, 4}, {15932, 4}, {15936, 4}, {15940, 4}, {15944, 4}, {15948, 4}, {15952, 4}, {15956, 4}, {15960, 4}, {15964, 4}, {15968, 4}, {15972, 4}, {15976, 4}, {15980, 4}, {15984, 4}, {16000, 4}, {16004, 4}, {16008, 4}, {16012, 4}};
+inline constexpr memory::Layout kCollisionObjectBlockLayout = {kCollisionObjectBlockFields, 1901};
 
 struct CollisionObjectBlock : View {
   using View::View;
@@ -7608,11 +7769,20 @@ struct CollisionWorldObjectData {
   uint8_t pad_112[32] = {};
   float lowest_travel = 0;  // +144
   uint8_t pad_148[12] = {};
-  uint8_t push[16] = {};  // +160, guest order
-  uint8_t pair_torque[16] = {};  // +176, guest order
+  float push_x = 0;  // +160
+  float push_y = 0;  // +164
+  float push_z = 0;  // +168
+  float push_w = 0;  // +172
+  float pair_torque_x = 0;  // +176
+  float pair_torque_y = 0;  // +180
+  float pair_torque_z = 0;  // +184
+  float pair_torque_w = 0;  // +188
   uint32_t push_count = 0;  // +192
   uint8_t pad_196[12] = {};
-  uint8_t push_scale[16] = {};  // +208, guest order
+  float push_scale_x = 0;  // +208
+  float push_scale_y = 0;  // +212
+  float push_scale_z = 0;  // +216
+  float push_scale_w = 0;  // +220
   float torque_scale = 0;  // +224
   uint32_t next = 0;  // +228
   uint32_t previous = 0;  // +232
@@ -7631,12 +7801,15 @@ struct CollisionWorldObjectData {
   uint32_t unmoved = 0;  // +284
   uint32_t moved = 0;  // +288
   uint8_t pad_292[12] = {};
-  uint8_t push_out[16] = {};  // +304, guest order
+  float push_out_x = 0;  // +304
+  float push_out_y = 0;  // +308
+  float push_out_z = 0;  // +312
+  float push_out_w = 0;  // +316
 };
 #pragma pack(pop)
 static_assert(sizeof(CollisionWorldObjectData) == 320);
-inline constexpr memory::LayoutField kCollisionWorldObjectFields[] = {{0, 4}, {16, 4}, {20, 4}, {144, 4}, {192, 4}, {224, 4}, {228, 4}, {232, 4}, {236, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 4}, {276, 4}, {280, 4}, {284, 4}, {288, 4}};
-inline constexpr memory::Layout kCollisionWorldObjectLayout = {kCollisionWorldObjectFields, 22};
+inline constexpr memory::LayoutField kCollisionWorldObjectFields[] = {{0, 4}, {16, 4}, {20, 4}, {144, 4}, {160, 4}, {164, 4}, {168, 4}, {172, 4}, {176, 4}, {180, 4}, {184, 4}, {188, 4}, {192, 4}, {208, 4}, {212, 4}, {216, 4}, {220, 4}, {224, 4}, {228, 4}, {232, 4}, {236, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 4}, {276, 4}, {280, 4}, {284, 4}, {288, 4}, {304, 4}, {308, 4}, {312, 4}, {316, 4}};
+inline constexpr memory::Layout kCollisionWorldObjectLayout = {kCollisionWorldObjectFields, 38};
 
 struct CollisionWorldObject : View {
   using View::View;
@@ -7691,9 +7864,49 @@ struct CollisionWorldObject : View {
   // the largest push per axis
   uint32_t push_address() const { return address + 160; }
   uint8_t* push() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 160 : guest::Pointer(address + 160); }
+  uint32_t push_x_address() const { return address + 160; }
+  uint32_t push_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_x); return uint32_t((memory::IsHandle(address + 160) ? uint32_t(memory::OwnerLoad(address + 160, 4)) : guest::LoadU32(address + 160))); }
+  void set_push_x_bits(uint32_t v) const { if (auto* d = direct()) { d->push_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 160)) memory::OwnerStore(address + 160, 4, v); else guest::StoreU32(address + 160, v); }
+  float push_x() const { return std::bit_cast<float>(push_x_bits()); }
+  void set_push_x(float v) const { set_push_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_y_address() const { return address + 164; }
+  uint32_t push_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_y); return uint32_t((memory::IsHandle(address + 164) ? uint32_t(memory::OwnerLoad(address + 164, 4)) : guest::LoadU32(address + 164))); }
+  void set_push_y_bits(uint32_t v) const { if (auto* d = direct()) { d->push_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 164)) memory::OwnerStore(address + 164, 4, v); else guest::StoreU32(address + 164, v); }
+  float push_y() const { return std::bit_cast<float>(push_y_bits()); }
+  void set_push_y(float v) const { set_push_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_z_address() const { return address + 168; }
+  uint32_t push_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_z); return uint32_t((memory::IsHandle(address + 168) ? uint32_t(memory::OwnerLoad(address + 168, 4)) : guest::LoadU32(address + 168))); }
+  void set_push_z_bits(uint32_t v) const { if (auto* d = direct()) { d->push_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 168)) memory::OwnerStore(address + 168, 4, v); else guest::StoreU32(address + 168, v); }
+  float push_z() const { return std::bit_cast<float>(push_z_bits()); }
+  void set_push_z(float v) const { set_push_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_w_address() const { return address + 172; }
+  uint32_t push_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_w); return uint32_t((memory::IsHandle(address + 172) ? uint32_t(memory::OwnerLoad(address + 172, 4)) : guest::LoadU32(address + 172))); }
+  void set_push_w_bits(uint32_t v) const { if (auto* d = direct()) { d->push_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 172)) memory::OwnerStore(address + 172, 4, v); else guest::StoreU32(address + 172, v); }
+  float push_w() const { return std::bit_cast<float>(push_w_bits()); }
+  void set_push_w(float v) const { set_push_w_bits(std::bit_cast<uint32_t>(v)); }
   // the summed torque from pairs this tick
   uint32_t pair_torque_address() const { return address + 176; }
   uint8_t* pair_torque() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 176 : guest::Pointer(address + 176); }
+  uint32_t pair_torque_x_address() const { return address + 176; }
+  uint32_t pair_torque_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->pair_torque_x); return uint32_t((memory::IsHandle(address + 176) ? uint32_t(memory::OwnerLoad(address + 176, 4)) : guest::LoadU32(address + 176))); }
+  void set_pair_torque_x_bits(uint32_t v) const { if (auto* d = direct()) { d->pair_torque_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 176)) memory::OwnerStore(address + 176, 4, v); else guest::StoreU32(address + 176, v); }
+  float pair_torque_x() const { return std::bit_cast<float>(pair_torque_x_bits()); }
+  void set_pair_torque_x(float v) const { set_pair_torque_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t pair_torque_y_address() const { return address + 180; }
+  uint32_t pair_torque_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->pair_torque_y); return uint32_t((memory::IsHandle(address + 180) ? uint32_t(memory::OwnerLoad(address + 180, 4)) : guest::LoadU32(address + 180))); }
+  void set_pair_torque_y_bits(uint32_t v) const { if (auto* d = direct()) { d->pair_torque_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 180)) memory::OwnerStore(address + 180, 4, v); else guest::StoreU32(address + 180, v); }
+  float pair_torque_y() const { return std::bit_cast<float>(pair_torque_y_bits()); }
+  void set_pair_torque_y(float v) const { set_pair_torque_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t pair_torque_z_address() const { return address + 184; }
+  uint32_t pair_torque_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->pair_torque_z); return uint32_t((memory::IsHandle(address + 184) ? uint32_t(memory::OwnerLoad(address + 184, 4)) : guest::LoadU32(address + 184))); }
+  void set_pair_torque_z_bits(uint32_t v) const { if (auto* d = direct()) { d->pair_torque_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 184)) memory::OwnerStore(address + 184, 4, v); else guest::StoreU32(address + 184, v); }
+  float pair_torque_z() const { return std::bit_cast<float>(pair_torque_z_bits()); }
+  void set_pair_torque_z(float v) const { set_pair_torque_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t pair_torque_w_address() const { return address + 188; }
+  uint32_t pair_torque_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->pair_torque_w); return uint32_t((memory::IsHandle(address + 188) ? uint32_t(memory::OwnerLoad(address + 188, 4)) : guest::LoadU32(address + 188))); }
+  void set_pair_torque_w_bits(uint32_t v) const { if (auto* d = direct()) { d->pair_torque_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 188)) memory::OwnerStore(address + 188, 4, v); else guest::StoreU32(address + 188, v); }
+  float pair_torque_w() const { return std::bit_cast<float>(pair_torque_w_bits()); }
+  void set_pair_torque_w(float v) const { set_pair_torque_w_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t push_count_address() const { return address + 192; }
   uint32_t push_count_bits() const { if (auto* d = direct()) return d->push_count; return uint32_t((memory::IsHandle(address + 192) ? uint32_t(memory::OwnerLoad(address + 192, 4)) : guest::LoadU32(address + 192))); }
   void set_push_count_bits(uint32_t v) const { if (auto* d = direct()) { d->push_count = v; return; } if (memory::IsHandle(address + 192)) memory::OwnerStore(address + 192, 4, v); else guest::StoreU32(address + 192, v); }
@@ -7702,6 +7915,26 @@ struct CollisionWorldObject : View {
   // a per-axis scale of the push-out
   uint32_t push_scale_address() const { return address + 208; }
   uint8_t* push_scale() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 208 : guest::Pointer(address + 208); }
+  uint32_t push_scale_x_address() const { return address + 208; }
+  uint32_t push_scale_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_scale_x); return uint32_t((memory::IsHandle(address + 208) ? uint32_t(memory::OwnerLoad(address + 208, 4)) : guest::LoadU32(address + 208))); }
+  void set_push_scale_x_bits(uint32_t v) const { if (auto* d = direct()) { d->push_scale_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 208)) memory::OwnerStore(address + 208, 4, v); else guest::StoreU32(address + 208, v); }
+  float push_scale_x() const { return std::bit_cast<float>(push_scale_x_bits()); }
+  void set_push_scale_x(float v) const { set_push_scale_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_scale_y_address() const { return address + 212; }
+  uint32_t push_scale_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_scale_y); return uint32_t((memory::IsHandle(address + 212) ? uint32_t(memory::OwnerLoad(address + 212, 4)) : guest::LoadU32(address + 212))); }
+  void set_push_scale_y_bits(uint32_t v) const { if (auto* d = direct()) { d->push_scale_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 212)) memory::OwnerStore(address + 212, 4, v); else guest::StoreU32(address + 212, v); }
+  float push_scale_y() const { return std::bit_cast<float>(push_scale_y_bits()); }
+  void set_push_scale_y(float v) const { set_push_scale_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_scale_z_address() const { return address + 216; }
+  uint32_t push_scale_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_scale_z); return uint32_t((memory::IsHandle(address + 216) ? uint32_t(memory::OwnerLoad(address + 216, 4)) : guest::LoadU32(address + 216))); }
+  void set_push_scale_z_bits(uint32_t v) const { if (auto* d = direct()) { d->push_scale_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 216)) memory::OwnerStore(address + 216, 4, v); else guest::StoreU32(address + 216, v); }
+  float push_scale_z() const { return std::bit_cast<float>(push_scale_z_bits()); }
+  void set_push_scale_z(float v) const { set_push_scale_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_scale_w_address() const { return address + 220; }
+  uint32_t push_scale_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_scale_w); return uint32_t((memory::IsHandle(address + 220) ? uint32_t(memory::OwnerLoad(address + 220, 4)) : guest::LoadU32(address + 220))); }
+  void set_push_scale_w_bits(uint32_t v) const { if (auto* d = direct()) { d->push_scale_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 220)) memory::OwnerStore(address + 220, 4, v); else guest::StoreU32(address + 220, v); }
+  float push_scale_w() const { return std::bit_cast<float>(push_scale_w_bits()); }
+  void set_push_scale_w(float v) const { set_push_scale_w_bits(std::bit_cast<uint32_t>(v)); }
   uint32_t torque_scale_address() const { return address + 224; }
   uint32_t torque_scale_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->torque_scale); return uint32_t((memory::IsHandle(address + 224) ? uint32_t(memory::OwnerLoad(address + 224, 4)) : guest::LoadU32(address + 224))); }
   void set_torque_scale_bits(uint32_t v) const { if (auto* d = direct()) { d->torque_scale = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 224)) memory::OwnerStore(address + 224, 4, v); else guest::StoreU32(address + 224, v); }
@@ -7803,6 +8036,26 @@ struct CollisionWorldObject : View {
   // this pass's push-out
   uint32_t push_out_address() const { return address + 304; }
   uint8_t* push_out() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 304 : guest::Pointer(address + 304); }
+  uint32_t push_out_x_address() const { return address + 304; }
+  uint32_t push_out_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_out_x); return uint32_t((memory::IsHandle(address + 304) ? uint32_t(memory::OwnerLoad(address + 304, 4)) : guest::LoadU32(address + 304))); }
+  void set_push_out_x_bits(uint32_t v) const { if (auto* d = direct()) { d->push_out_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 304)) memory::OwnerStore(address + 304, 4, v); else guest::StoreU32(address + 304, v); }
+  float push_out_x() const { return std::bit_cast<float>(push_out_x_bits()); }
+  void set_push_out_x(float v) const { set_push_out_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_out_y_address() const { return address + 308; }
+  uint32_t push_out_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_out_y); return uint32_t((memory::IsHandle(address + 308) ? uint32_t(memory::OwnerLoad(address + 308, 4)) : guest::LoadU32(address + 308))); }
+  void set_push_out_y_bits(uint32_t v) const { if (auto* d = direct()) { d->push_out_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 308)) memory::OwnerStore(address + 308, 4, v); else guest::StoreU32(address + 308, v); }
+  float push_out_y() const { return std::bit_cast<float>(push_out_y_bits()); }
+  void set_push_out_y(float v) const { set_push_out_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_out_z_address() const { return address + 312; }
+  uint32_t push_out_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_out_z); return uint32_t((memory::IsHandle(address + 312) ? uint32_t(memory::OwnerLoad(address + 312, 4)) : guest::LoadU32(address + 312))); }
+  void set_push_out_z_bits(uint32_t v) const { if (auto* d = direct()) { d->push_out_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 312)) memory::OwnerStore(address + 312, 4, v); else guest::StoreU32(address + 312, v); }
+  float push_out_z() const { return std::bit_cast<float>(push_out_z_bits()); }
+  void set_push_out_z(float v) const { set_push_out_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t push_out_w_address() const { return address + 316; }
+  uint32_t push_out_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->push_out_w); return uint32_t((memory::IsHandle(address + 316) ? uint32_t(memory::OwnerLoad(address + 316, 4)) : guest::LoadU32(address + 316))); }
+  void set_push_out_w_bits(uint32_t v) const { if (auto* d = direct()) { d->push_out_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 316)) memory::OwnerStore(address + 316, 4, v); else guest::StoreU32(address + 316, v); }
+  float push_out_w() const { return std::bit_cast<float>(push_out_w_bits()); }
+  void set_push_out_w(float v) const { set_push_out_w_bits(std::bit_cast<uint32_t>(v)); }
 };
 
 // image; measure: new<72>@CollisionWorld::Create.+24.+0

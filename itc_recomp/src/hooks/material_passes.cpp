@@ -7,8 +7,11 @@
 #include "lifted/originals.h"
 
 #include "base/flags.h"
+#include "base/log.h"
 #include "material_passes/material_passes.h"
 #include "guest.h"
+
+#include <cstdlib>
 
 ITC_FLAG_BOOL(native_material_passes, true, "ITC",
               "Run the part models' material passes and the helpers beside them "
@@ -53,9 +56,12 @@ ITC_REGS_STEP(MaterialPassesRecordAt) {
 }
 
 ITC_REGS_STEP(MaterialPassesTransposeRotation) {
+  // c_runtime::Memcpy refuses only ranges that share memory: the copy is
+  // from the function's own frame, below its caller's, so it can't.
   if (!mp::TransposeRotation(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32)) {
-    lifted::original::c820D1CB0(ctx);
-    return;
+    ITC_LOG_ERROR("Matrix::TransposeRotation: memcpy refused {:08X} from its frame",
+                  ctx.r3.u32);
+    std::abort();
   }
   ctx.fpscr.disableFlushMode();
 }
@@ -87,10 +93,7 @@ ITC_REGS_STEP(MaterialPassesSetMaterials) {
   const uint64_t regs[7] = {ctx.r4.u64, ctx.r5.u64, ctx.r6.u64, ctx.r7.u64,
                             ctx.r8.u64, ctx.r9.u64, ctx.r10.u64};
   std::optional<uint64_t> r3;
-  if (!mp::SetMaterials(ctx.r3.u32, regs, ctx.r1.u32, &r3)) {
-    lifted::original::c820D3318(ctx);
-    return;
-  }
+  mp::SetMaterials(ctx.r3.u32, regs, ctx.r1.u32, &r3);  // always true
   ctx.fpscr.disableFlushMode();
   if (r3) {
     ctx.r3.u64 = *r3;
@@ -129,8 +132,9 @@ ITC_REGS_STEP(MaterialPassesProjectorMatrices) {
   ctx.fpscr.disableFlushMode();
   const auto r3 = mp::ProjectorMatrices(args, ctx.r1.u32);
   if (!r3) {
-    lifted::original::c820D1EB8(ctx);
-    return;
+    // As TransposeRotation's: the copy is from its own frame.
+    ITC_LOG_ERROR("Projector::Matrices: memcpy refused {:08X} from its frame", ctx.r5.u32);
+    std::abort();
   }
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = *r3;

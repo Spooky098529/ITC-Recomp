@@ -55,41 +55,31 @@ double VehicleSyncFromBody(schema::VehicleData* h, uint32_t frame) {
   // word +12.
   const uint32_t v = VehicleAddressOf(h), f = frame;
   // The body's vectors and matrices read through its host struct when it
-  // has one (the same words).
-  const BodyWords words(h->body);
+  // has one (the same words: LoadBodyVector).
+  const uint32_t body_address = h->body;
+  const bool body_on_host = schema::RigidBody(body_address).direct() != nullptr;
   // A body vector's four words (as Vec4::Copy gives them) into one of the
   // vehicle's host vectors.
-  auto copy_out = [&words](float& to_x, uint32_t at) {
-    if (!words.host) {
+  auto copy_out = [body_address, body_on_host](float& to_x, uint32_t at) {
+    if (!body_on_host) {
       vl::RunningVec4Copy();
     }
-    uint32_t w[4];
-    for (uint32_t i = 0; i < 4; i++) {
-      w[i] = words.Load(at + 4 * i);
-    }
-    std::memcpy(&to_x, w, 16);
+    SetHVec(to_x, LoadBodyVector(body_address, at));
   };
   // The original's frame temporaries (+80 to +287) are host vectors here;
   // MultiplyTranslation's translation (its own frame's +112, below this one)
   // is a host matrix noted under that address (nothing written there).
   // The body matrix's rows 0-2 (w 0.0) into +0, +16 and +32.
   for (uint32_t row = 0; row < 3; row++) {
-    const uint32_t m = kBodyMatrix + 16 * row;
-    const vl::Vector t = {std::bit_cast<float>(words.Load(m + 0)),
-                          std::bit_cast<float>(words.Load(m + 4)),
-                          std::bit_cast<float>(words.Load(m + 8)),
-                          std::bit_cast<float>(kZeroBits)};
+    const vl::Vector r = LoadBodyVector(body_address, kBodyMatrix + 16 * row);
+    const vl::Vector t = {r.x, r.y, r.z, std::bit_cast<float>(kZeroBits)};
     SetHVec(HAt(h->body_row0_x, 16 * row), t);
   }
-  SetHBits(h->speed, schema::RigidBody(words.body).speed_bits());
+  SetHBits(h->speed, schema::RigidBody(body_address).speed_bits());
   copy_out(h->angular_velocity_x, kBodyAngularVelocity);
-  if (words.host) {
-    // Matrix::CopyRows: the four rows' words.
-    for (uint32_t row = 0; row < 64; row += 16) {
-      copy_out(HAt(h->body_matrix_m00, row), kBodyMatrix + row);
-    }
-  } else {
-    MatrixCopyRows(schema::Vehicle(v).body_matrix_address(), va::RigidBodyMatrix(words.body));
+  // Matrix::CopyRows: the four rows' words (Vec4::Copy each).
+  for (uint32_t row = 0; row < 64; row += 16) {
+    copy_out(HAt(h->body_matrix_m00, row), kBodyMatrix + row);
   }
   // (The original's 0.0 words at the mount points' w, +172 on, and their
   // transforms', +236 on, are overwritten by the copies below before
@@ -144,14 +134,13 @@ double VehicleSyncFromBody(schema::VehicleData* h, uint32_t frame) {
   // The position's 16 bytes (two ld/std pairs: the words' bits), and each
   // negated (an lfs, fneg and stfs in one block: the translated code's float
   // bits with the sign flipped, a signaling NaN kept).
-  uint32_t position_words[4];
+  const vl::Vector position = LoadBodyVector(body_address, kBodyOrigin);
   uint32_t negated_words[4];
-  for (uint32_t i = 0; i < 4; i++) {
-    position_words[i] = words.Load(kBodyOrigin + 4 * i);
-    negated_words[i] = position_words[i] ^ 0x80000000u;
+  std::memcpy(negated_words, &position, 16);
+  for (uint32_t& word : negated_words) {
+    word ^= 0x80000000u;
   }
-  vl::Vector position, negated;
-  std::memcpy(&position, position_words, 16);
+  vl::Vector negated;
   std::memcpy(&negated, negated_words, 16);
   // On the vehicle's host matrices (the host-order plan's wave D), each
   // product noted with its data under the fields' handle addresses, as the
@@ -170,7 +159,7 @@ double VehicleSyncFromBody(schema::VehicleData* h, uint32_t frame) {
     SetHMat(h->matrix_3312_m00, m);
     MatrixMultiplyTranslation(m, m, position, {id_3312, id_3312}, f - 192);
     SetHMat(h->matrix_3312_m00, m);
-    schema::RigidBody(words.body).set_vehicle_matrix(id_3312);
+    schema::RigidBody(body_address).set_vehicle_matrix(id_3312);
   }
   // The axle records: the mounts' midpoints (+1888, +2016) and the tracks
   // (+1992, +2120).
@@ -483,9 +472,9 @@ void VehicleSetUpGearing(uint32_t vehicle, uint32_t frame) {
           Stfs(out, at);
           break;
         }
-        const double torque = VehicleEngineTorque(h, x, f);
+        const double torque = VehicleEngineTorque(h, x);
         x = Fmuls(rpm, next_ratio);
-        const double next_torque = VehicleEngineTorque(h, x, f);
+        const double next_torque = VehicleEngineTorque(h, x);
         const double here = Fmuls(Fmuls(torque, value), ratio);
         const double there = Fmuls(Fmuls(Fmuls(next_torque, next_value), next_ratio), margin);
         if (here < there) {

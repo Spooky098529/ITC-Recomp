@@ -290,11 +290,6 @@ void NoteTickHandlerInvoke() { ITC_NATIVE_RUNNING("sub_82099A98 TickHandler::Inv
 
 }  // namespace
 
-uint32_t DelegateInvokeObject(uint32_t delegate) {
-  NoteDelegateInvoke();
-  return guest::LoadU32(delegate + 4);
-}
-
 uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at) {
   NoteDelegateInvoke();
   return words.U32(at + 4);
@@ -303,15 +298,6 @@ uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at) {
 uint32_t DelegateInvokeObject(const schema::AppDelegateData& delegate) {
   NoteDelegateInvoke();
   return delegate.object;
-}
-
-MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate) {
-  NoteMemberDelegateInvoke();
-  // The original's order: +12, +4, +8.
-  const uint32_t offset = guest::LoadU32(delegate + 12);
-  const uint32_t object = guest::LoadU32(delegate + 4);
-  const uint32_t function = guest::LoadU32(delegate + 8);
-  return {uint64_t(offset) + uint64_t(object), object, function};
 }
 
 MemberDelegateCall MemberDelegateInvokeCall(const memory::ObjectWords& words, uint32_t at) {

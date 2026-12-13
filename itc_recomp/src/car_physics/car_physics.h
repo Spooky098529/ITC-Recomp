@@ -75,6 +75,13 @@ void RigidBodySetOrientation(uint32_t body, uint32_t quaternion, uint32_t frame)
 // the point (Matrix::SetTranslation), then UpdateOrigin. `frame`: 96 bytes.
 void RigidBodySetCenterOfMassPosition(uint32_t body, uint32_t point,
                                       uint32_t frame);
+// SetOrientation and SetCenterOfMassPosition with the quaternion or the
+// point held on the host (a caller's vector, not the body's own words): the
+// same steps.
+void RigidBodySetOrientation(uint32_t body, const vector_library::Vector& quaternion,
+                             uint32_t frame);
+void RigidBodySetCenterOfMassPosition(uint32_t body, const vector_library::Vector& point,
+                                      uint32_t frame);
 // RigidBody::SetPosition (sub_820B6710): the body matrix's translation =
 // the position, +208 = it (w 0.0), +224's fourth row = it + the offset
 // +192 rotated by +224, +16 = that (w 0.0). `frame`: 192 bytes.
@@ -86,6 +93,12 @@ uint32_t RigidBodySetVelocity(uint32_t body, uint32_t velocity, uint32_t frame);
 // inertia +352 to +360), then UpdateAngularVelocity. Returns its f1.
 // `frame`: 160 bytes.
 double RigidBodySetAngularVelocity(uint32_t body, uint32_t velocity,
+                                   uint32_t frame);
+// SetVelocity and SetAngularVelocity with the velocity held on the host (a
+// caller's vector, not the body's own words): the same steps.
+uint32_t RigidBodySetVelocity(uint32_t body, const vector_library::Vector& velocity,
+                              uint32_t frame);
+double RigidBodySetAngularVelocity(uint32_t body, const vector_library::Vector& velocity,
                                    uint32_t frame);
 // RigidBody::SetInertia (sub_820B7280): +352 to +360 = the vector's x, y,
 // z, +368 to +376 their reciprocals; then UpdateOrientation (a tail call:
@@ -219,9 +232,9 @@ uint32_t VehicleSuspensionTorques(schema::VehicleData* h, uint32_t frame);
 // at 1.0 or more; else x = max(x, car data +1628), the torque curve (the
 // 33 floats at car data +1292) read between its points at x times the float
 // at 0x820029CC (the last point, car data +1420, at the end), times +2956
-// and car data +1424. `frame`: the original's r1 (it passes the point's
-// index through r1 - 16).
-double VehicleEngineTorque(schema::VehicleData* h, double x, uint32_t frame);
+// and car data +1424. (The original passes the point's index through its
+// r1 - 16, a red zone word nothing reads after: held in a register here.)
+double VehicleEngineTorque(schema::VehicleData* h, double x);
 // Tire::MagicFormula (sub_820B09C8): D sin(C atan(B x - E (B x - atan(B
 // x)))), the coefficients B, C, D, E at +0 to +12; atan and sin are the C
 // runtime's (src/c_runtime/math.h).
@@ -313,9 +326,8 @@ void VehicleTractionControl(schema::VehicleData* h, uint32_t frame);
 void VehicleUpdateTireGrip(schema::VehicleData* h);
 // Vehicle::UpdateEngineTorque (sub_820B22D8): the throttle used (+2516,
 // after the rev limiter and the clutch), the engine's torque (EngineTorque)
-// with nitrous and engine braking into +2240 and +2236. `frame`: the
-// original's r1 after its stwu (96 bytes; EngineTorque's below it).
-void VehicleUpdateEngineTorque(schema::VehicleData* h, uint32_t frame);
+// with nitrous and engine braking into +2240 and +2236.
+void VehicleUpdateEngineTorque(schema::VehicleData* h);
 // Vehicle::UpdateBrakeHeat (sub_820B35C8): each wheel's brake heat +220
 // raised while braking (the heat added kept from the last braking wheel
 // for the next ones, as the original), cooled toward the float at
@@ -367,10 +379,10 @@ uint32_t VehicleUpdateTireForces(schema::VehicleData* h, uint32_t frame);
 uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateAero (sub_820B2A48): the drag into the body's force
 // accumulator +2608, the downforce into the wheels' (moving forward), and
-// the engine's shake (+2340, +2344) into the front wheels'. `frame`: the
-// original's 240 bytes (EngineTorque's below it). Returns what the
-// original leaves in r3 (inside the vehicle: VehicleR3).
-uint32_t VehicleUpdateAero(schema::VehicleData* h, uint32_t frame);
+// the engine's shake (+2340, +2344) into the front wheels'. Its frame's
+// temporaries are host values. Returns what the original leaves in r3
+// (inside the vehicle: VehicleR3).
+uint32_t VehicleUpdateAero(schema::VehicleData* h);
 // Vehicle::ApplyForces (sub_820B2CC0): the speed squared (+2440), the
 // center of mass by byte +3132, the wheels' accumulators (+2544) summed in
 // the ground frame into +368 and given to the body at their contact

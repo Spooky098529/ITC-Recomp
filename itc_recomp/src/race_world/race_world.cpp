@@ -21,6 +21,7 @@
 #include "base/log.h"
 #include "data_tables/data_tables.h"
 #include "memory/c_runtime_heap.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -56,10 +57,16 @@ int16_t S16(uint32_t value) {
 }
 
 // A route section's record: the file's table (+12) at the section's low 16
-// bits.
+// bits. The route file's words come from its host-order copy
+// (track_route/file_words.h: the blob's values).
 uint32_t Section(uint32_t section) {
   const schema::TrackRouteFile file = schema::TrackRoute(kRoute).file();
-  return guest::LoadU32(file.sections() + ((section & 0xFFFF) << 2));
+  return track_route::FileU32(track_route::FileU32(file.sections_address()) +
+                              ((section & 0xFFFF) << 2));
+}
+// A section record's branch number (+3).
+uint32_t SectionBranch(uint32_t record) {
+  return track_route::FileU8(schema::TrackRouteSection(record).branch_address());
 }
 
 // Two 16-byte copies (the original's 64-bit loads, then stores).
@@ -367,7 +374,8 @@ uint32_t NearSegment(uint32_t segment, uint32_t point, double distance,
 void BuildNeighbors(uint32_t table, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82170CB8 RaceManager::BuildNeighbors");
   const uint32_t f = frame;
-  const int32_t count = int32_t(schema::TrackRoute(kRoute).file().section_count());
+  const int32_t count =
+      int32_t(track_route::FileU32(schema::TrackRoute(kRoute).file().section_count_address()));
   if (count <= 0) {
     return;
   }
@@ -379,14 +387,14 @@ void BuildNeighbors(uint32_t table, uint32_t frame) {
     track_route::SlicePoint(at, 0, s, 0);
     Stfs(at + 4, zero);
     const uint32_t last =
-        uint32_t(int32_t(S16(schema::TrackRouteSection(record).slice_count() - 1u)));
+        uint32_t(int32_t(S16(track_route::FileU16(record) - 1u)));  // its slice count (+0)
     track_route::SlicePoint(at + 16, 0, s, last);
     Stfs(at + 20, zero);
   };
   for (int32_t s = 0; s < count; s++) {
     const uint32_t record = table + 1200 * uint32_t(s);
     const uint32_t section = Section(uint32_t(s));
-    const uint32_t branch = schema::TrackRouteSection(section).branch();
+    const uint32_t branch = SectionBranch(section);
     uint32_t added = 1;
     guest::StoreU32(record + 0, uint32_t(s));
     if (branch != 29 && branch != 0) {
@@ -399,16 +407,16 @@ void BuildNeighbors(uint32_t table, uint32_t frame) {
           continue;
         }
         const uint32_t other = Section(uint32_t(j));
-        const uint32_t its = schema::TrackRouteSection(other).branch();
+        const uint32_t its = SectionBranch(other);
         if (its == 29 || its == 0) {
           continue;
         }
         bool links = false;
         for (uint32_t k = 0; k < 12; k++) {
-          const int32_t link = S16(
+          const int32_t link = S16(track_route::FileU16(
               schema::TrackRouteLink(schema::TrackRouteSection(other).links_address() +
-                                               schema::TrackRouteLink::kSize * k)
-                  .section());
+                                     schema::TrackRouteLink::kSize * k)
+                  .section_address()));
           if (link != -1 && link == s) {
             links = true;
             break;
@@ -448,7 +456,7 @@ uint32_t Neighbours(uint32_t manager, uint32_t index) {
   if (S16(section) < 0) {
     return 0;
   }
-  const uint32_t branch = schema::TrackRouteSection(Section(section)).branch();
+  const uint32_t branch = SectionBranch(Section(section));
   if (int32_t(M(manager).entry_count()) <= 0) {
     return 0;
   }
@@ -466,7 +474,7 @@ uint32_t Neighbours(uint32_t manager, uint32_t index) {
     if (S16(its) < 0) {
       continue;
     }
-    if (int32_t(branch) != int32_t(schema::TrackRouteSection(Section(its)).branch())) {
+    if (int32_t(branch) != int32_t(SectionBranch(Section(its)))) {
       continue;
     }
     const double d = track_route::Distance(kRoute, position, entry.position_address());
@@ -504,7 +512,7 @@ void JumpSections(uint32_t entry, uint32_t player, uint32_t branch,
     return;
   }
   const uint32_t raw = e.section();
-  const int32_t its = int32_t(schema::TrackRouteSection(Section(raw)).branch());
+  const int32_t its = int32_t(SectionBranch(Section(raw)));
   if (its == (kind == 3 ? 12 : 11)) {
     return;
   }

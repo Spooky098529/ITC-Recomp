@@ -107,20 +107,17 @@ void hooks::SetCameraConstructStandIn(CameraConstructStandIn stand_in) {
 }
 
 // A view's camera constructor's adapter: the stand-in while the harness
-// asks, else as ITC_CAMERA_MODES.
+// asks, else its step. Always natively (the hot-path host-order plan's last
+// pass: the original with --native_camera_modes off, a path the default
+// settings never take, is dropped; each step keeps its own fallbacks).
 #define ITC_CAMERA_MODES_CONSTRUCT(address)                                              \
   ITC_NATIVE_ENTRY_ALWAYS(address) {                                                   \
-    \
     if (g_construct_stand_in) {                                                          \
       ctx.r3.u64 = g_construct_stand_in(0x##address, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, \
                                         ctx.r1.u32, uint32_t(ctx.lr));                   \
       return;                                                                            \
     }                                                                                    \
-    if (!ITC_FLAG(native_camera_modes)) {                                                \
-      lifted::original::c##address(ctx);                                      \
-      return;                                                                            \
-    }                                                                                    \
-    hooks::CameraModesStep##address(ctx);                                          \
+    hooks::CameraModesStep##address(ctx);                                                \
   }
 
 namespace {
@@ -937,13 +934,11 @@ ITC_REGS_STEP(CameraModesStep82154808) {
 }
 
 // TvCamera::TvCamera: r3 = the camera, r4 = the viewport, r5 = the vehicle;
-// r3 = the camera. The original where ChaseNative says no or without native
-// atexit (the fallback chase camera's statics).
+// r3 = the camera. Always natively (its original read the route file raw;
+// its fallback, where ChaseNative says no or without native atexit, never
+// ran in play: the guest's frames are 16-byte aligned, ChaseReady's tan
+// takes constants and native atexit is on by default).
 ITC_REGS_STEP(CameraModesStep82155288) {
-  if (!ChaseNative(ctx) || !hooks::NativeAtexit()) {
-    lifted::original::c82155288(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   const uint32_t frame = ctx.r1.u32 - 160;
   ChaseAtexit atexit{ctx, frame - 224};
@@ -1591,23 +1586,12 @@ ITC_REGS_STEP(CameraModesStep82156CC0) {
 
 ITC_CAMERA_MODES_CONSTRUCT(82156CC0)
 
-// For the fallback originals (docs/missing-functions.md).
-// TrackRoute::SplinePoint: r3 = out, r4 = the matrix, r5 = the position,
-// f1 = t; its atexit through the translated code from its frame (720 bytes)
-// when the native one can't. Always natively (wave C: its original, which
-// read the route file raw, is retired; its fallback without native atexit
-// never ran in play).
-ITC_DIRECT_ENTRY(820AB6A0) {
-  ctx.fpscr.disableFlushMode();
-  SplineAtexit atexit{ctx, ctx.r1.u32 - 720};
-  cm::SplinePoint(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.f1.f64, ctx.r1.u32,
-                  atexit.Call());
-}
-// Key::Value: r3 = the pair, f1 = t; f1 the value.
-ITC_DIRECT_ENTRY(820AC178) {
-  ctx.fpscr.disableFlushMode();
-  ctx.f1.f64 = cm::KeyValue(ctx.r3.u32, ctx.f1.f64, ctx.r1.u32);
-}
+// For the fallback originals (docs/missing-functions.md). (The camera
+// paths' direct entries, TrackRoute::SplinePoint 820AB6A0, Key::Value
+// 820AC178, Hermite::Basis 82293A48, CameraPath::RoutePoint 820ABDA8,
+// Curve::Evaluate 820AC060, Key::Vec3 820AC1D0 and CameraPath::Evaluate
+// 820AC248, are gone with the originals that called them: only the camera
+// modes' plain C++ calls those functions.)
 // CameraAnimBlock::Free: r3 = the block.
 ITC_DIRECT_ENTRY(8214FFF0) { cm::BlockFree(ctx.r3.u32); }
 // CameraAnim::EvalTarget: r4 = the object, r5 = out, r6 = the time.
@@ -1629,11 +1613,6 @@ ITC_DIRECT_ENTRY(82211708) {
   cm::RivalLogoInitXpr(ctx.r3.u32);
   ctx.r3.u64 = ctx.r3.u32 + 4;
 }
-// Hermite::Basis: r3 = out, r4, r5 the keys, f1 = t.
-ITC_DIRECT_ENTRY(82293A48) {
-  ctx.fpscr.disableFlushMode();
-  cm::HermiteBasis(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.f1.f64);
-}
 // CameraAnims::Evaluate: its register step (EvalCamera's original from
 // Evaluate's frame where the port declines).
 ITC_DIRECT_ENTRY(82150960) { hooks::CameraModesStep82150960(ctx); }
@@ -1642,32 +1621,6 @@ ITC_DIRECT_ENTRY(82150960) { hooks::CameraModesStep82150960(ctx); }
 // shims (the stale originals round), so lifted code calls the ports.
 // Matrix::FromFloats: its register step.
 ITC_DIRECT_ENTRY(82090000) { hooks::CameraModesStep82090000(ctx); }
-// CameraPath::RoutePoint: r3 = out, r4 = the position, r6 = the offset (r5
-// unread), f1 = t; SplinePoint's atexit through the translated code from
-// its frame (208 + 720 bytes below) when the native one can't. Always
-// natively (wave C: its original is retired; its fallback without native
-// atexit never ran in play).
-ITC_DIRECT_ENTRY(820ABDA8) {
-  ctx.fpscr.disableFlushMode();
-  SplineAtexit atexit{ctx, ctx.r1.u32 - 208 - 720};
-  cm::RoutePoint(ctx.r3.u32, ctx.r4.u32, ctx.r6.u32, ctx.f1.f64, ctx.r1.u32,
-                 atexit.Call());
-}
-// Curve::Evaluate: r4 = the curve (r3 unread), f1 = t; f1 the value.
-ITC_DIRECT_ENTRY(820AC060) {
-  ctx.fpscr.disableFlushMode();
-  ctx.f1.f64 = cm::CurveEvaluate(ctx.r4.u32, ctx.f1.f64, ctx.r1.u32);
-}
-// Key::Vec3: r3 = the pairs, r4 = out, f1 = t; r3 = the last pair (its
-// third Key::Value's argument, as a constant pair leaves it).
-ITC_DIRECT_ENTRY(820AC1D0) {
-  ctx.fpscr.disableFlushMode();
-  const uint32_t pairs = ctx.r3.u32;
-  cm::KeyVec3(pairs, ctx.r4.u32, ctx.f1.f64, ctx.r1.u32);
-  ctx.r3.u64 = pairs + 16;
-}
-// CameraPath::Evaluate: its register step.
-ITC_DIRECT_ENTRY(820AC248) { hooks::CameraModesStep820AC248(ctx); }
 // TrackRoute::SliceFraction: its register step.
 ITC_DIRECT_ENTRY(820F9B48) { hooks::CameraModesStep820F9B48(ctx); }
 // RouteRange::Advance: r3 = out (left), r4 = the range, r5 = the distance.
@@ -1741,13 +1694,10 @@ ITC_DIRECT_ENTRY(82152698) { hooks::CameraModesStep82152698(ctx); }
 ITC_DIRECT_ENTRY(82152788) { hooks::CameraModesStep82152788(ctx); }
 ITC_DIRECT_ENTRY(82152CD8) { hooks::CameraModesStep82152CD8(ctx); }
 // CameraPath::Load: r3 = the path buffer, r4 = the asset id; r3 = the
-// serial (as Archive::Load leaves it). The original without --native_heap
-// or the archive's queue (as Request's step).
+// serial (as Archive::Load leaves it). Always natively, as Request's step
+// (its original, for --native_heap or the archive's queue off, retired in
+// the host-order plan's last pass; no lifted code calls it).
 ITC_DIRECT_ENTRY(82152D80) {
-  if (!hooks::NativeHeapActive() || !hooks::NativeArchiveQueue()) {
-    lifted::original::c82152D80(ctx);
-    return;
-  }
   hooks::SetArchiveSerial(ctx, cm::PathLoad(ctx.r3.u32, ctx.r4.u32,
                                             hooks::NativeArchiveLoad()));
 }

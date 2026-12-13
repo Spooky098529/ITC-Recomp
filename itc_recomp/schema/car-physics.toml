@@ -755,12 +755,11 @@ origin = "allocated"
 # (operator delete takes the handle). Dual: RigidBody::Mass (sub_820B6708, the
 # float at +4) is a shared leaf the render queue's sort also calls on its guest
 # entries (RenderQueue::Partition's getter).
-# Host order (the host-order plan's wave A2): the vectors and matrices at +16,
-# +32, +80, +96, +144, +176, +208, +224, +288, +368 and +416 are lone f32
+# Host order (the host-order plan's wave A2, and its last pass for +64, +128,
+# +192, +352, +400, +480 and +496): every vector and matrix is lone f32
 # fields (`<name>_x` to `_w`, a matrix's `<name>_m<row><column>`), so the body
 # keeps them in the host's order; the bytes fields over them stay for their
-# addresses (`<name>_address()`). The other vectors (+64, +128, +192, +352,
-# +400, +480, +496) keep the guest's order.
+# addresses (`<name>_address()`).
 storage = "dual"
 host_alloc = [0x820B5738]
 fields = [
@@ -783,6 +782,10 @@ fields = [
   { name = "velocity_w", offset = 44, type = "f32" },
   { name = "speed_cap", offset = 48, type = "f32" },
   { name = "force", offset = 64, type = "bytes", count = 16, note = "summed this step" },
+  { name = "force_x", offset = 64, type = "f32" },
+  { name = "force_y", offset = 68, type = "f32" },
+  { name = "force_z", offset = 72, type = "f32" },
+  { name = "force_w", offset = 76, type = "f32" },
   { name = "orientation", offset = 80, type = "bytes", count = 16, note = "a quaternion" },
   { name = "orientation_x", offset = 80, type = "f32" },
   { name = "orientation_y", offset = 84, type = "f32" },
@@ -795,6 +798,10 @@ fields = [
   { name = "angular_velocity_w", offset = 108, type = "f32" },
   { name = "spin_cap", offset = 112, type = "f32" },
   { name = "torque", offset = 128, type = "bytes", count = 16, note = "summed this step" },
+  { name = "torque_x", offset = 128, type = "f32" },
+  { name = "torque_y", offset = 132, type = "f32" },
+  { name = "torque_z", offset = 136, type = "f32" },
+  { name = "torque_w", offset = 140, type = "f32" },
   { name = "velocity_direction", offset = 144, type = "bytes", count = 16 },
   { name = "velocity_direction_x", offset = 144, type = "f32" },
   { name = "velocity_direction_y", offset = 148, type = "f32" },
@@ -808,6 +815,10 @@ fields = [
   { name = "momentum_z", offset = 184, type = "f32" },
   { name = "momentum_w", offset = 188, type = "f32" },
   { name = "center_of_mass_offset", offset = 192, type = "bytes", count = 16 },
+  { name = "center_of_mass_offset_x", offset = 192, type = "f32" },
+  { name = "center_of_mass_offset_y", offset = 196, type = "f32" },
+  { name = "center_of_mass_offset_z", offset = 200, type = "f32" },
+  { name = "center_of_mass_offset_w", offset = 204, type = "f32" },
   { name = "origin", offset = 208, type = "bytes", count = 16 },
   { name = "origin_x", offset = 208, type = "f32" },
   { name = "origin_y", offset = 212, type = "f32" },
@@ -848,6 +859,10 @@ fields = [
   { name = "matrix_m32", offset = 344, type = "f32" },
   { name = "matrix_m33", offset = 348, type = "f32" },
   { name = "inertia", offset = 352, type = "bytes", count = 16, note = "the inertia's diagonal (+352 to +360)" },
+  { name = "inertia_x", offset = 352, type = "f32" },
+  { name = "inertia_y", offset = 356, type = "f32" },
+  { name = "inertia_z", offset = 360, type = "f32" },
+  { name = "inertia_w", offset = 364, type = "f32" },
   { name = "inverse_inertia", offset = 368, type = "bytes", count = 16, note = "their reciprocals (+368 to +376)" },
   { name = "inverse_inertia_x", offset = 368, type = "f32" },
   { name = "inverse_inertia_y", offset = 372, type = "f32" },
@@ -855,6 +870,10 @@ fields = [
   { name = "inverse_inertia_w", offset = 380, type = "f32" },
   { name = "angular_damping", offset = 384, type = "f32" },
   { name = "angular_momentum", offset = 400, type = "bytes", count = 16 },
+  { name = "angular_momentum_x", offset = 400, type = "f32" },
+  { name = "angular_momentum_y", offset = 404, type = "f32" },
+  { name = "angular_momentum_z", offset = 408, type = "f32" },
+  { name = "angular_momentum_w", offset = 412, type = "f32" },
   { name = "world_inverse_inertia", offset = 416, type = "bytes", count = 64 },
   { name = "world_inverse_inertia_m00", offset = 416, type = "f32" },
   { name = "world_inverse_inertia_m01", offset = 420, type = "f32" },
@@ -873,7 +892,15 @@ fields = [
   { name = "world_inverse_inertia_m32", offset = 472, type = "f32" },
   { name = "world_inverse_inertia_m33", offset = 476, type = "f32" },
   { name = "gravity", offset = 480, type = "bytes", count = 16 },
+  { name = "gravity_x", offset = 480, type = "f32" },
+  { name = "gravity_y", offset = 484, type = "f32" },
+  { name = "gravity_z", offset = 488, type = "f32" },
+  { name = "gravity_w", offset = 492, type = "f32" },
   { name = "weight", offset = 496, type = "bytes", count = 16, note = "gravity x the mass" },
+  { name = "weight_x", offset = 496, type = "f32" },
+  { name = "weight_y", offset = 500, type = "f32" },
+  { name = "weight_z", offset = 504, type = "f32" },
+  { name = "weight_w", offset = 508, type = "f32" },
   { name = "effective_mass", offset = 512, type = "f32", note = "the last effective mass (RigidBody::ContactImpulse)" },
   { name = "flags", offset = 516, type = "u32", note = "bit 0 accelerating, bit 1 wheels on the ground" },
 ]
@@ -1445,6 +1472,9 @@ measures = ["new<72>@CollisionWorld::Create.+24"]
 size = 320
 origin = "embedded"
 storage = "host"
+# Host order (the host-order plan's last pass): the push, pair torque, push
+# scale and push-out vectors (+160, +176, +208, +304) are lone f32 fields
+# (`<name>_x` to `_w`); the bytes fields over them stay for their addresses.
 fields = [
   { name = "vtable", offset = 0, type = "ptr", to = "CollisionWorldObjectVtable" },
   { name = "body", offset = 16, type = "ptr", to = "RigidBody" },
@@ -1452,9 +1482,21 @@ fields = [
   { name = "shape_record", offset = 32, type = "bytes", count = 80, note = "an embedded shape record" },
   { name = "lowest_travel", offset = 144, type = "f32", note = "minus the lowest wheel travel" },
   { name = "push", offset = 160, type = "bytes", count = 16, note = "the largest push per axis" },
+  { name = "push_x", offset = 160, type = "f32" },
+  { name = "push_y", offset = 164, type = "f32" },
+  { name = "push_z", offset = 168, type = "f32" },
+  { name = "push_w", offset = 172, type = "f32" },
   { name = "pair_torque", offset = 176, type = "bytes", count = 16, note = "the summed torque from pairs this tick" },
+  { name = "pair_torque_x", offset = 176, type = "f32" },
+  { name = "pair_torque_y", offset = 180, type = "f32" },
+  { name = "pair_torque_z", offset = 184, type = "f32" },
+  { name = "pair_torque_w", offset = 188, type = "f32" },
   { name = "push_count", offset = 192, type = "u32" },
   { name = "push_scale", offset = 208, type = "bytes", count = 16, note = "a per-axis scale of the push-out" },
+  { name = "push_scale_x", offset = 208, type = "f32" },
+  { name = "push_scale_y", offset = 212, type = "f32" },
+  { name = "push_scale_z", offset = 216, type = "f32" },
+  { name = "push_scale_w", offset = 220, type = "f32" },
   { name = "torque_scale", offset = 224, type = "f32" },
   { name = "next", offset = 228, type = "ptr", to = "CollisionWorldObject", note = "in the world's active or free list" },
   { name = "previous", offset = 232, type = "ptr", to = "CollisionWorldObject" },
@@ -1473,6 +1515,10 @@ fields = [
   { name = "unmoved", offset = 284, type = "u32", note = "0 after a move" },
   { name = "moved", offset = 288, type = "u32" },
   { name = "push_out", offset = 304, type = "bytes", count = 16, note = "this pass's push-out" },
+  { name = "push_out_x", offset = 304, type = "f32" },
+  { name = "push_out_y", offset = 308, type = "f32" },
+  { name = "push_out_z", offset = 312, type = "f32" },
+  { name = "push_out_w", offset = 316, type = "f32" },
 ]
 
 # The collision object's vtable (0x82002A94).

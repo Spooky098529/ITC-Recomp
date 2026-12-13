@@ -17,6 +17,7 @@
 #include "native/refcount.h"
 
 #include <cstdint>
+#include <cstdlib>
 
 #include "base/flags.h"
 
@@ -301,18 +302,20 @@ bool PassListConstruct(uint32_t list, uint32_t items, uint32_t buckets) {
   return true;
 }
 
-bool RenderQueueConstruct(uint32_t queue) {
+void RenderQueueConstruct(uint32_t queue) {
   ITC_NATIVE_RUNNING("sub_825915E0 RenderQueue::RenderQueue");
   const RenderQueue q(queue);
   q.set_vtable(kRenderQueueVtable);
   const auto state_block = memory::crt::OperatorNew(88);
   if (!state_block) {
-    return false;
+    ITC_LOG_ERROR("RenderQueue::RenderQueue: operator new refused the queue's state");
+    std::abort();
   }
   const RenderQueueState state(*state_block);
   if (state) {
     if (!model_animation::PrimitiveDrawerConstruct(state.drawer_address())) {
-      return false;
+      ITC_LOG_ERROR("RenderQueue::RenderQueue: operator new refused the drawer's block");
+      std::abort();
     }
     state.set_release_first(0);
     state.set_release_last(0);
@@ -322,9 +325,7 @@ bool RenderQueueConstruct(uint32_t queue) {
   for (uint32_t field : {q.list_1_address(), q.list_0_address()}) {
     // A host list (the original's operator new(36)).
     const PassList list = PassList::New();
-    if (!PassListConstruct(list.address, 4096, 1024)) {
-      return false;
-    }
+    PassListConstruct(list.address, 4096, 1024);  // (counts it always takes)
     guest::StoreU32(field, list.address);  // list_1, then list_0
   }
   PassListClear(q.list_1().address);
@@ -338,7 +339,6 @@ bool RenderQueueConstruct(uint32_t queue) {
   q.state().set_render_target_2(0);
   q.state().set_render_target_3(0);
   q.state().set_depth_surface(0);
-  return true;
 }
 
 }  // namespace graphics::device_shaders

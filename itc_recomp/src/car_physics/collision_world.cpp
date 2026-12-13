@@ -5,6 +5,7 @@
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
+#include "car_physics/vehicle_host.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -248,13 +249,12 @@ void CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame,
   const uint32_t f = frame;
   const uint32_t body = schema::CollisionWorldObject(object).body().address;
   // The body's center (+16, its 16 bytes by ld and std) moved by the offset,
-  // worked out here and stored once at +80 (the words the original leaves
-  // there), which SetCenterOfMassPosition reads by address.
+  // worked out here (the original's +80, a host vector) and handed to
+  // SetCenterOfMassPosition's host overload.
   const uint32_t center = va::ContactPosition(body);
   vl::Vector moved = vl::LoadVector(center);
   vl::Vec3AddTo(moved, vl::LoadVector(offset));
-  vl::StoreVector(f + 80, moved);
-  RigidBodySetCenterOfMassPosition(schema::CollisionWorldObject(object).body().address, f + 80, f - 96);
+  RigidBodySetCenterOfMassPosition(schema::CollisionWorldObject(object).body().address, moved, f - 96);
   collision::CollisionShapeTranslateOf(schema::CollisionWorldObject(object).shape_record_address(),
                                        offset, f - 192, call);
   vl::Vec3AddTo(schema::CollisionWorldObject(object).push_out_address(), offset);
@@ -415,6 +415,26 @@ struct Obj {
   uint32_t collides_with() const { return d ? d->collides_with : view().collides_with(); }
   uint32_t first_contact() const { return d ? d->first_contact : view().first_contact().address; }
   uint32_t push_count() const { return d ? d->push_count : view().push_count(); }
+  // The push (+160) and the pair torque (+176), host order in the block
+  // (the host-order plan's last pass): the words LoadVector reads at their
+  // addresses.
+  vl::Vector push() const { return d ? HVec(d->push_x) : vl::LoadVector(view().push_address()); }
+  vl::Vector pair_torque() const {
+    return d ? HVec(d->pair_torque_x) : vl::LoadVector(view().pair_torque_address());
+  }
+  // The torque scale (+224) as Lfs gives it.
+  double torque_scale() const {
+    return d ? double(d->torque_scale) : Lfs(view().torque_scale_address());
+  }
+  // Vec4::Copy of the zero vector (.data) into the push-out (+304).
+  void clear_push_out() const {
+    if (d) {
+      vl::RunningVec4Copy();
+      SetHVec(d->push_out_x, vl::LoadVector(ops::kZeroVector));
+    } else {
+      vl::Vec4Copy(view().push_out_address(), ops::kZeroVector);
+    }
+  }
   void set_first_contact(uint32_t v) const {
     if (d) {
       d->first_contact = v;
@@ -1100,8 +1120,7 @@ uint32_t CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
       // The body's +20 (its center of mass's y: Contact::Position's + 4) into
       // the hit point's y: a host body read and a host hit written through
       // their host structs (an lfs then stfs: the word's bits).
-      const BodyWords body_words(body);
-      const uint32_t y = body_words.Load(kBodyCenterOfMass + 4);
+      const uint32_t y = std::bit_cast<uint32_t>(LoadBodyVector(body, kBodyCenterOfMass).y);
       if (auto* h = schema::CollisionHit(hit).direct()) {
         schema::host::StoreU32(h->point + 4, y);
       } else {
@@ -1157,10 +1176,12 @@ uint32_t CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
         vl::Vec3AddTo(torque, scaled);
       }
     }
-    vl::StoreVector(f + 96, force);
-    vl::StoreVector(f + 80, torque);
-    va::RigidBodyAddForce(schema::CollisionWorldObject(object).body().address, f + 96);
-    va::RigidBodyAddTorqueAt(schema::CollisionWorldObject(object).body().address, f + 80, point);
+    // The force (the original's frame + 96) and torque (+80) handed to the
+    // body as host vectors; the point read by AddTorqueAt's steps after the
+    // force is added, as before (a hit record's, not the body's).
+    va::RigidBodyAddForce(schema::CollisionWorldObject(object).body().address, force);
+    va::RigidBodyAddTorqueAt(schema::CollisionWorldObject(object).body().address, torque,
+                             vl::LoadVector(point));
     RigidBodyApplyImpulses(schema::CollisionWorldObject(object).body().address, one, f - 144);
     const uint32_t contact = va::CollisionWorldNewContact();
     r = contact;
@@ -1249,7 +1270,7 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
     Objects objects;
     if (o != 0) {
       for (; o != 0; o = Obj(objects, o).next()) {
-        vl::Vec4Copy(schema::CollisionWorldObject(o).push_out_address(), ops::kZeroVector);
+        Obj(objects, o).clear_push_out();
         r3 = schema::CollisionWorldObject(o).push_out_address();
       }
       world = World();
@@ -1314,8 +1335,10 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
         Stfs(push, x);
         Stfs(schema::CollisionWorldObject(o).push_out_address() + 8, z);
         const uint32_t body = Obj(objects, o).body();
-        vl::Vec3Sum(f + 112, va::ContactPosition(body), push);
-        RigidBodySetCenterOfMassPosition(Obj(objects, o).body(), f + 112, f - 96);
+        // The sum (the original's +112) a host vector.
+        vl::Vector moved;
+        vl::Vec3Sum(moved, vl::LoadVector(va::ContactPosition(body)), vl::LoadVector(push));
+        RigidBodySetCenterOfMassPosition(Obj(objects, o).body(), moved, f - 96);
         r3 = Obj(objects, o).body() + 336;
       }
       world = World();
@@ -1358,20 +1381,17 @@ uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
       if (Obj(objects, o).first_contact() == 0 || Obj(objects, o).push_count() == 0) {
         continue;
       }
-      va::RigidBodyAddForce(Obj(objects, o).body(), schema::CollisionWorldObject(o).push_address());
+      va::RigidBodyAddForce(Obj(objects, o).body(), Obj(objects, o).push());
       // The count's float (the original's std at +80, lfd, fcfid, frsp:
       // the stack slot, which nothing reads again, isn't written).
       const uint32_t pushes = Obj(objects, o).push_count();
       const double share = Fdivs(one, double(float(double(int64_t(pushes)))));
-      // +96 a host local (the host-order plan's wave A2); +112 stored for
-      // AddTorque, which reads it by address (the words the original leaves
-      // there).
+      // +96 and +112 host locals (the host-order plan), the torque handed to
+      // AddTorque's host overload.
       vl::Vector shared, torque;  // +96, +112
-      vl::Vec4Scaled(shared, vl::LoadVector(schema::CollisionWorldObject(o).pair_torque_address()),
-                     share);
-      vl::Vec4Scaled(torque, shared, Lfs(schema::CollisionWorldObject(o).torque_scale_address()));
-      vl::StoreVector(f + 112, torque);
-      va::RigidBodyAddTorque(Obj(objects, o).body(), f + 112);
+      vl::Vec4Scaled(shared, Obj(objects, o).pair_torque(), share);
+      vl::Vec4Scaled(torque, shared, Obj(objects, o).torque_scale());
+      va::RigidBodyAddTorque(Obj(objects, o).body(), torque);
       r3 = RigidBodyApplyImpulses(Obj(objects, o).body(), one, f - 144);
     }
     world = World();

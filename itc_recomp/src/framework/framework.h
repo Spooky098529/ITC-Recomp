@@ -114,9 +114,8 @@ VirtualCall FrameworkStartCall(uint32_t framework);
 // through the delegate's function at +8, which their callers read too.
 // sub_8223A3F0 Delegate::Invoke: r3 = the delegate's object (+4).
 inline constexpr uint32_t kDelegateInvoke = 0x8223A3F0;
-uint32_t DelegateInvokeObject(uint32_t delegate);
-// The same from the delegate's words found once (memory/object_words.h,
-// the delegate at their +`at`): the words in the same order.
+// The object from the delegate's words found once (memory/object_words.h,
+// the delegate at their +`at`): the words in the original's order.
 uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at);
 // The same from a delegate copy in host memory (AppDelegate).
 uint32_t DelegateInvokeObject(const schema::AppDelegateData& delegate);
@@ -129,7 +128,8 @@ struct MemberDelegateCall {
   uint32_t object;    // r10
   uint32_t function;  // r9 and ctr
 };
-MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate);
+// The call from the delegate's words found once (the original's order: +12,
+// +4, +8).
 MemberDelegateCall MemberDelegateInvokeCall(const memory::ObjectWords& words, uint32_t at);
 // sub_82094350: the app's input source: the word at self + 20 (the
 // framework's +36 interface) and its slot 1 (a tail call; in play

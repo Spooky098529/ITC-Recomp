@@ -159,6 +159,15 @@ class ObjectWords {
     return Other(offset);
   }
 
+  // The words of the object at `address` whose bytes the caller already
+  // found as plain bytes in the guest's order (`bytes`, as the constructor
+  // would find them): read as ObjectWords(address, size) reads them there.
+  static ObjectWords FromPlain(uint32_t address, const uint8_t* bytes) {
+    ObjectWords words(address);
+    words.plain_ = bytes;
+    return words;
+  }
+
   // Whether reading a field again gives the same value with nothing done
   // (plain bytes or the owner's, no guest::LoadU32 with its raw-access
   // count): a caller may then keep a word it already read.

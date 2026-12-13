@@ -114,14 +114,35 @@ void hooks::NativeRenderQueueInit(lifted::Regs& ctx) {
   ctx.r3.u64 = rq::Init(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32, RenderQueueCall(ctx));
 }
 
+rq::DebugPrintfCall hooks::RenderQueuePrintf(lifted::Regs& ctx) {
+  return [&ctx](uint32_t frame, uint32_t return_address, uint64_t r3, uint64_t r4, uint64_t r5,
+                uint64_t r6, double f1) {
+    // As the original calls it: the float mode set, r7 to r10 and the other
+    // floats as they are; after it, r4 to r6 as set and f1 its answer for
+    // what follows.
+    lifted::ScalarFloatMode();
+    lifted::Args args = ctx.ToArgs();
+    args.r1 = frame;
+    args.r[0] = r3;
+    args.r[1] = r4;
+    args.r[2] = r5;
+    args.r[3] = r6;
+    args.f[0] = f1;
+    args.lr = return_address;
+    const lifted::Result result = lifted::Call(0x825A1318, args);  // DebugPrintf
+    ctx.r4.u64 = r4;
+    ctx.r5.u64 = r5;
+    ctx.r6.u64 = r6;
+    ctx.f1.f64 = result.f1;
+    lifted::ScalarFloatMode();
+    ctx.fpscr.disableFlushMode();
+    return rq::CallResult{result.r3, result.f1};
+  };
+}
+
 void hooks::NativeRenderQueueAdd(lifted::Regs& ctx) {
-  const auto r3 = rq::Add(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.f1.f64, ctx.r1.u32,
-                          RenderQueueCall(ctx));
-  if (!r3) {
-    lifted::original::c8258EDC8(ctx);
-    return;
-  }
-  ctx.r3.u64 = *r3;
+  ctx.r3.u64 = rq::Add(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.f1.f64, ctx.r1.u32,
+                       RenderQueueCall(ctx), RenderQueuePrintf(ctx));
 }
 
 // Add: r3 = the queue, r4 = the chunk, r5 = the bucket, f1 = the key.

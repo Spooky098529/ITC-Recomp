@@ -251,7 +251,7 @@ void VehicleUpdateTireGrip(schema::VehicleData* h) {
   }
 }
 
-void VehicleUpdateEngineTorque(schema::VehicleData* h, uint32_t frame) {
+void VehicleUpdateEngineTorque(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B22D8 Vehicle::UpdateEngineTorque");
   const uint32_t data = h->car_data;
   const int32_t gear = h->gear;
@@ -287,7 +287,7 @@ void VehicleUpdateEngineTorque(schema::VehicleData* h, uint32_t frame) {
   }
   const double rpm = double(h->rpm);
   h->throttle_used = float(throttle);
-  const double curve = VehicleEngineTorque(h, rpm, frame);
+  const double curve = VehicleEngineTorque(h, rpm);
   const double peak = Fmuls(double(HCarData(data)->engine_braking), curve);
   double torque = Fmuls(double(h->torque_scale), peak);
   torque = Fmuls(torque, throttle);
@@ -617,11 +617,8 @@ bool VehicleUpdateSteering(schema::VehicleData* h, uint32_t frame) {
   // The yaw rate: the body's row 1 (w 0.0) . its angular velocity.
   const uint32_t body = h->body;
   // The row (the original's frame + 80) a host vector.
-  const BodyWords words(body);
-  const vl::Vector row = {std::bit_cast<float>(words.Load(kBodyMatrix + 16)),
-                          std::bit_cast<float>(words.Load(kBodyMatrix + 20)),
-                          std::bit_cast<float>(words.Load(kBodyMatrix + 24)),
-                          std::bit_cast<float>(kZeroBits)};
+  const vl::Vector m1 = LoadBodyVector(body, kBodyMatrix + 16);
+  const vl::Vector row = {m1.x, m1.y, m1.z, std::bit_cast<float>(kZeroBits)};
   const double yaw =
       double(vl::Vec3DotOf(row, vl::LoadVector(va::RigidBodyAngularVelocity(body))));
   const double counter = Fmsubs(double(h->slip_term), Lfs(0x82600D38),
@@ -1162,11 +1159,8 @@ uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame) {
         // its host struct (the same words).
         // The row (the original's frame + 80) and the difference (+128)
         // host vectors.
-        const BodyWords words(h->body);
-        const vl::Vector row = {std::bit_cast<float>(words.Load(kBodyOrientationMatrix + 48)),
-                                std::bit_cast<float>(words.Load(kBodyOrientationMatrix + 52)),
-                                std::bit_cast<float>(words.Load(kBodyOrientationMatrix + 56)),
-                                float(zero)};
+        const vl::Vector m3 = LoadBodyVector(h->body, kBodyOrientationMatrix + 48);
+        const vl::Vector row = {m3.x, m3.y, m3.z, float(zero)};
         vl::Vector difference;
         vl::Vec3Difference(difference, vl::LoadVector(va::ContactPosition(contact)), row);
         difference.y = float(zero);
@@ -1200,14 +1194,12 @@ uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame) {
   }
   const uint32_t body = h->body;
   // The velocity's y kept (its 16 bytes copied, x and z zeroed): a host
-  // vector, stored at the original's frame + 128 for RigidBody::SetVelocity,
-  // which takes its address.
+  // vector (the original's frame + 128), handed to RigidBody::SetVelocity.
   {
     vl::Vector velocity = vl::LoadVector(va::RigidBodyVelocity(body));
     velocity.x = float(zero);
     velocity.z = float(zero);
-    vl::StoreVector(f + 128, velocity);
-    RigidBodySetVelocity(body, f + 128, f - 112);
+    RigidBodySetVelocity(body, velocity, f - 112);
   }
   // The angular momentum +400's x, y and z zeroed (sub_820B6940 and
   // sub_820B6938, never seen in play: +400, and Vec4::Copy into it).
@@ -1219,22 +1211,20 @@ uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame) {
     momentum.z = float(zero);
     vl::StoreVector(at, momentum);
   }
-  // The angular velocity's w kept: stored at the original's frame + 112 for
-  // RigidBody::SetAngularVelocity, which takes its address.
+  // The angular velocity's w kept: a host vector (the original's frame +
+  // 112), handed to RigidBody::SetAngularVelocity.
   {
     vl::Vector angular = vl::LoadVector(va::RigidBodyAngularVelocity(body));
     angular.x = float(zero);
     angular.y = float(zero);
     angular.z = float(zero);
-    vl::StoreVector(f + 112, angular);
-    RigidBodySetAngularVelocity(body, f + 112, f - 160);
+    RigidBodySetAngularVelocity(body, angular, f - 160);
   }
   return schema::RigidBody(body).angular_velocity_address();
 }
 
-uint32_t VehicleUpdateAero(schema::VehicleData* h, uint32_t frame) {
+uint32_t VehicleUpdateAero(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B2A48 Vehicle::UpdateAero");
-  const uint32_t f = frame;
   const uint32_t data = h->car_data;
   const double zero = kZeroValue;
   // The drag, against the motion along +112 (forward) and +128 (side).
@@ -1294,7 +1284,7 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h, uint32_t frame) {
   // it's read: the shake vector below holds it.)
   const double rpm = double(h->rpm);
   const uint32_t engine_data = h->car_data;
-  const double torque = VehicleEngineTorque(h, rpm, f);
+  const double torque = VehicleEngineTorque(h, rpm);
   r3 = kR3Vehicle;
   const double peak = double(HCarData(engine_data)->engine_braking);
   const double per = Fdivs(torque, double(HCarData(engine_data)->torque_copy));
@@ -1485,41 +1475,32 @@ uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
     AddToHVec(h->wheel_forces_ground_x, ground_force);
     va::RigidBodyAddForceAt(h->body, accumulator, HVec(HWheelOf(h, w)->contact_point_x));
     // Tipped too far: the angular velocity set to up x +96, or zero.
-    uint32_t spin = 0;
+    vl::Vector spin;  // the original's frame + 160, + 176 or + 144
     if (h->wheels_on_ground != 0) {
       h->tipped = uint8_t(0);
       if (!(double(vl::Vec3DotOf(up, world_up)) < tip_limit_down)) {
         continue;
       }
-      // Vec3::Cross into the frame (all four words written, w 0.0).
-      vl::Vector cross;
-      vl::Vec3Cross(cross, up, HVec(h->ground_up_x));
-      vl::StoreVector(f + 160, cross);
-      spin = f + 160;
+      // Vec3::Cross (all four words written, w 0.0).
+      vl::Vec3Cross(spin, up, HVec(h->ground_up_x));
     } else if (h->tipped == 0) {
       if (!(double(vl::Vec3DotOf(up, world_up)) < tip_limit_in_air)) {
         h->tipped = uint8_t(1);
         continue;
       }
-      vl::Vector cross;
-      vl::Vec3Cross(cross, up, HVec(h->ground_up_x));
-      vl::StoreVector(f + 176, cross);
-      spin = f + 176;
+      vl::Vec3Cross(spin, up, HVec(h->ground_up_x));
     } else {
       const double tilt = double(vl::Vec3DotOf(up, world_up));
       if (!(tilt < tip_limit_upright)) {
         continue;
       }
-      for (uint32_t i = 0; i < 16; i += 4) {
-        vector_library::StoreWord(f + 144 + i, vector_library::LoadWord(kZeroVector + i));
-      }
+      spin = vl::LoadVector(kZeroVector);
       const uint32_t angular = va::RigidBodyAngularVelocity(h->body);
       vl::Vector turning;  // the original's frame + 192
       vl::Vec3Cross(turning, vl::LoadVector(angular), up);
       if (!(tilt > double(vl::Vec3DotOf(turning, world_up)))) {
         continue;
       }
-      spin = f + 144;
     }
     RigidBodySetAngularVelocity(h->body, spin, f - 160);
   }
@@ -1531,37 +1512,32 @@ uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
   // The body's force before (+2464), then +2608 added; at rest the
   // horizontal part cancelled.
   const uint32_t body = h->body;
-  // Vec4::Copy of a body vector into one of the vehicle's (the words as
-  // BodyWords reads them: guest::LoadU32's).
-  auto copy_from_body = [](float& to_x, uint32_t from_body, uint32_t from) {
+  // Vec4::Copy of a body vector (its offset `at`) into one of the
+  // vehicle's (the four words' bits).
+  auto copy_from_body = [](float& to_x, uint32_t from_body, uint32_t at) {
     vl::RunningVec4Copy();
-    const BodyWords words(from_body);
-    uint32_t w[4];
-    for (uint32_t i = 0; i < 4; i++) {
-      w[i] = words.Load(from - from_body + 4 * i);
-    }
-    std::memcpy(&to_x, w, 16);
+    SetHVec(to_x, LoadBodyVector(from_body, at));
   };
-  copy_from_body(h->body_force_x, body, va::RigidBodyForce(body));
+  copy_from_body(h->body_force_x, body, va::RigidBodyForce(body) - body);
   va::RigidBodyAddForce(h->body, HVec(h->body_accumulator_x));
-  // The force's words read in place in a host body.
+  // The force after (the original's frame + 112) and, at rest, its
+  // horizontal part negated (+96): host vectors.
   const uint32_t body_after = h->body;
-  const uint32_t force = va::RigidBodyForce(body_after);
-  BodyWords(body_after).CopyOut(f + 112, force - body_after);
+  const vl::Vector force = LoadBodyVector(body_after, va::RigidBodyForce(body_after) - body_after);
   if (h->at_rest != 0) {
     // fneg between an lfs and an stfs: the sign bit flipped.
-    vector_library::StoreWord(f + 96, vector_library::LoadWord(f + 112) ^ 0x80000000u);
-    const uint32_t z = vector_library::LoadWord(f + 120) ^ 0x80000000u;
-    StoreBits(f + 100, kZeroBits);
-    vector_library::StoreWord(f + 104, z);
-    StoreBits(f + 108, kZeroBits);
-    va::RigidBodyAddForce(h->body, f + 96);
+    const vl::Vector cancel = {
+        std::bit_cast<float>(std::bit_cast<uint32_t>(force.x) ^ 0x80000000u),
+        std::bit_cast<float>(kZeroBits),
+        std::bit_cast<float>(std::bit_cast<uint32_t>(force.z) ^ 0x80000000u),
+        std::bit_cast<float>(kZeroBits)};
+    va::RigidBodyAddForce(h->body, cancel);
     SetHBits(h->body_force_x, kZeroBits);
     SetHBits(h->body_force_z, kZeroBits);
   }
   {
     const uint32_t torque_body = h->body;
-    copy_from_body(h->body_torque_x, torque_body, va::RigidBodyTorque(torque_body));
+    copy_from_body(h->body_torque_x, torque_body, va::RigidBodyTorque(torque_body) - torque_body);
   }
   const uint32_t r3 = RigidBodyIntegrate(h->body,
                                          double(h->dt), f - 208);

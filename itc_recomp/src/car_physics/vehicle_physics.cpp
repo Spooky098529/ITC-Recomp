@@ -217,15 +217,6 @@ uint32_t WheelAt(uint32_t vehicle, uint32_t w) {
   return vehicle + 416 + 368 * w;
 }
 
-// Three words copied (lfs then stfs: their bits) and a fourth, an .rdata
-// constant's bits (kOneBits, kZeroBits).
-void CopyXyz(uint32_t from, uint32_t to, uint32_t w_bits) {
-  CopyWord(from + 0, to + 0);
-  CopyWord(from + 4, to + 4);
-  CopyWord(from + 8, to + 8);
-  StoreBits(to + 12, w_bits);
-}
-
 // A host vector's x, y, z (their bits) with w an .rdata constant's bits.
 vl::Vector WithW(const vl::Vector& v, uint32_t w_bits) {
   return {v.x, v.y, v.z, std::bit_cast<float>(w_bits)};
@@ -321,15 +312,7 @@ uint32_t VehicleProbeGround(schema::VehicleData* h, uint32_t frame, double* f1) 
   // The slip term: the velocity copied (ld, std: its bits), +92 = 0.0 first.
   // A host body's words read through its host struct (the same words).
   const uint32_t body = h->body;
-  const BodyWords body_words(body);
-  vl::Vector velocity;
-  {
-    uint32_t words[4];
-    for (uint32_t i = 0; i < 4; i++) {
-      words[i] = body_words.Load(kBodyVelocity + 4 * i);
-    }
-    std::memcpy(&velocity, words, 16);
-  }
+  const vl::Vector velocity = LoadBodyVector(body, kBodyVelocity);
   const double zero = kZeroValue;
   h->slip_term = float(zero);
   double speed2 = double(vl::Vec3Dot(velocity, velocity));
@@ -385,42 +368,54 @@ bool VehicleUnflip(schema::VehicleData* h, uint32_t frame, uint32_t* r3) {
     return false;
   }
   ITC_NATIVE_RUNNING("sub_820AFE90 Vehicle::Unflip");
-  StoreBits(f + 316, kZeroBits);
-  StoreBits(f + 332, kZeroBits);
+  // The original's frame temporaries are host locals: the ground callback's
+  // result (+288, its normal's and the copy's w, +316 and +332, 0.0 first),
+  // the matrix (+192), the rows' copies (+80 to +176, +256) and the
+  // quaternion (+272), through the vector library's and the matrix math's
+  // host overloads, the same steps in the same order.
+  track_collision::HostGroundResult ground;
+  ground.normal.w = std::bit_cast<float>(kZeroBits);
+  ground.normal_copy.w = std::bit_cast<float>(kZeroBits);
   uint32_t ignored = 0;
-  CollisionWorldCallback(f + 288, va::ContactPosition(h->body),
-                         h->track_position, f, &ignored);
-  matrix_math::SetIdentity(f + 192);
+  CollisionWorldCallbackHost(ground, va::ContactPosition(h->body), h->track_position, &ignored);
+  vl::Mat4 m;  // +192
+  matrix_math::SetIdentity(m);
   // Row 1: the normal (w 1.0).
-  CopyXyz(f + 304, f + 96, kOneBits);
-  vl::Vec4Copy(f + 208, f + 96);
-  // Row 2: normalized(row 1 x +2528), through the stack (w 0.0, then 1.0).
-  CopyXyz(f + 208, f + 160, kZeroBits);
-  vl::Vec3Cross(f + 256, f + 160, VehicleAddressOf(&h->axis_x));
-  CopyXyz(f + 256, f + 144, kOneBits);
-  vl::Vec4Copy(f + 224, f + 144);
-  vl::Vec3NormalizeSelf(f + 224);
+  const vl::Vector t96 = WithW(ground.normal, kOneBits);
+  vl::Vec4Copy(m.r[1], t96);
+  // Row 2: normalized(row 1 x +2528) (w 0.0, then 1.0).
+  {
+    const vl::Vector t160 = WithW(m.r[1], kZeroBits);
+    // +2528 read from the vehicle's host struct (the same words).
+    vl::Vector cross;  // +256
+    vl::Vec3Cross(cross, t160, HVec(h->axis_x));
+    const vl::Vector t144 = WithW(cross, kOneBits);
+    vl::Vec4Copy(m.r[2], t144);
+  }
+  vl::Vec3NormalizeSelf(m.r[2]);
   // Row 0: normalized(row 2 x row 2), the zero vector's (the game's).
-  CopyXyz(f + 224, f + 112, kZeroBits);
-  CopyXyz(f + 224, f + 128, kZeroBits);
-  vl::Vec3Cross(f + 256, f + 128, f + 112);
-  CopyXyz(f + 256, f + 80, kOneBits);
-  vl::Vec4Copy(f + 192, f + 80);
-  vl::Vec3NormalizeSelf(f + 192);
-  matrix_math::QuaternionFromMatrix(f + 272, f + 192);
+  {
+    const vl::Vector t112 = WithW(m.r[2], kZeroBits);
+    const vl::Vector t128 = WithW(m.r[2], kZeroBits);
+    vl::Vector cross;  // +256
+    vl::Vec3Cross(cross, t128, t112);
+    const vl::Vector t80 = WithW(cross, kOneBits);
+    vl::Vec4Copy(m.r[0], t80);
+  }
+  vl::Vec3NormalizeSelf(m.r[0]);
+  vl::Vector quaternion;  // +272
+  matrix_math::QuaternionFromMatrix(quaternion, m);
   // The body's position lowered by the distance (its 16 bytes copied by
-  // ld, std: their bits).
+  // ld, std: their bits; the original's +176).
   const uint32_t position = va::ContactPosition(h->body);
   const uint32_t data = h->car_data;
-  const double distance = Lfs(f + 288);
-  for (uint32_t i = 0; i < 16; i += 4) {
-    vector_library::StoreWord(f + 176 + i, vector_library::LoadWord(position + i));
-  }
-  Stfs(f + 180, Fsubs(Lfs(f + 180), distance));
+  const double distance = double(ground.depth);
+  vl::Vector lowered = vl::LoadVector(position);
+  lowered.y = float(Fsubs(double(lowered.y), distance));
   va::RigidBodySetCenterOfMass(h->body, schema::CarData(data).center_of_mass_ground_address());
-  RigidBodySetCenterOfMassPosition(h->body, f + 176, f - 96);
+  RigidBodySetCenterOfMassPosition(h->body, lowered, f - 96);
   const uint32_t body = h->body;
-  RigidBodySetOrientation(body, f + 272, f - 96);
+  RigidBodySetOrientation(body, quaternion, f - 96);
   h->upright = uint8_t(0);
   *r3 = schema::RigidBody(body).matrix_address() + 48;  // SetOrientation's (UpdateOrigin's)
   return true;
@@ -477,7 +472,7 @@ uint32_t VehiclePhysicsStep(schema::VehicleData* h, double dt, uint32_t frame,
   if (!VehicleUpdateTorqueSplit(h, f)) {
     original(0x820B2100);
   }
-  VehicleUpdateEngineTorque(h, f - 96);
+  VehicleUpdateEngineTorque(h);
   VehicleUpdateTurbo(h);
   VehicleUpdateAtRest(h, f - 192);
   for (uint32_t w = 0; w < 4; w++) {
@@ -499,7 +494,7 @@ uint32_t VehiclePhysicsStep(schema::VehicleData* h, double dt, uint32_t frame,
     VehicleRollingResistance(h);
     VehicleUpdateDrivetrain(h, f - 176);
   }
-  VehicleUpdateAero(h, f - 240);
+  VehicleUpdateAero(h);
   VehicleApplyForces(h, f - 352);
   VehicleSyncFromBody(h, f - 368);
   VehicleProbeGround(h, f - 304, &f1);

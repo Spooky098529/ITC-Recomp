@@ -3,8 +3,8 @@
 //
 // A body in host memory (all of them in play: Vehicle::SetUpPhysics makes
 // them with schema::RigidBody::New) goes the host way (the host-order plan's
-// wave A2): its vectors and matrices read in place (host_body.h's BodyVector,
-// BodyMatrix, and BodyGuestVector for those still in the guest's order),
+// wave A2 and its last pass): its vectors and matrices read in place
+// (host_body.h's BodyVector and BodyMatrix, every one in the host's order),
 // the original's stack temporaries host locals, through the vector library's
 // and the matrix math's host-order overloads, the same steps in the same
 // order. The frames the callers pass aren't written on that way (nothing
@@ -40,11 +40,10 @@ using Data = schema::RigidBodyData;
 using vl::Mat4;
 using vl::Vector;
 
-// The image's .rdata floats these read (0x82000600 to 0x82077400, which
-// nothing writes) as host values, the same bits as the words: [kOne] 1.0,
-// [kZero] 0.0, and FrictionImpulse's minimum at 0x8200222C (0.01).
-constexpr float kOneFloat = std::bit_cast<float>(0x3F800000u);
-constexpr float kZeroFloat = std::bit_cast<float>(0x00000000u);
+// FrictionImpulse's minimum, the image's .rdata float at 0x8200222C (0.01;
+// .rdata, 0x82000600 to 0x82077400, which nothing writes) as a host value
+// with the same bits. 1.0 and 0.0 are float_ops.h's kOneFloat and
+// kZeroFloat.
 constexpr float kFrictionMinimum = std::bit_cast<float>(0x3C23D70Au);
 
 // The body's host struct, or nullptr for a body in guest memory.
@@ -67,6 +66,13 @@ void RunUpdateAngularVelocity() {
 void RunUpdateOrientation() { ITC_NATIVE_RUNNING("sub_820B6F38 RigidBody::UpdateOrientation"); }
 void RunSetOrientation() { ITC_NATIVE_RUNNING("sub_820B71E8 RigidBody::SetOrientation"); }
 void RunContactImpulse() { ITC_NATIVE_RUNNING("sub_820B6C78 RigidBody::ContactImpulse"); }
+void RunSetCenterOfMassPosition() {
+  ITC_NATIVE_RUNNING("sub_820B71B0 RigidBody::SetCenterOfMassPosition");
+}
+void RunSetVelocity() { ITC_NATIVE_RUNNING("sub_820B7238 RigidBody::SetVelocity"); }
+void RunSetAngularVelocity() {
+  ITC_NATIVE_RUNNING("sub_820B7500 RigidBody::SetAngularVelocity");
+}
 
 // --- The host way ---
 
@@ -78,7 +84,7 @@ void UpdateOriginHost(Data* d) {
   Vector& center = BodyVector(d, kBodyCenterOfMass);
   center = {orientation.r[3].x, orientation.r[3].y, orientation.r[3].z, kZeroFloat};
   Vector rotated;
-  vl::MatrixRotate(rotated, orientation, BodyGuestVector(d, kBodyCenterOfMassOffset));
+  vl::MatrixRotate(rotated, orientation, BodyVector(d, kBodyCenterOfMassOffset));
   Vector origin;
   vl::Vec3Difference(origin, center, rotated);
   BodyVector(d, kBodyOrigin) = origin;
@@ -120,7 +126,7 @@ double UpdateAngularVelocityHost(Data* d) {
   RunUpdateAngularVelocity();
   Vector rotated;
   vl::MatrixRotate(rotated, BodyMatrix(d, kBodyWorldInverseInertia),
-                   BodyGuestVector(d, kBodyAngularMomentum));
+                   BodyVector(d, kBodyAngularMomentum));
   Vector& spin_vector = BodyVector(d, kBodyAngularVelocity);
   vl::Vec4Copy(spin_vector, rotated);
   const double spin2 = double(vl::Vec3Dot(spin_vector, spin_vector));
@@ -130,9 +136,9 @@ double UpdateAngularVelocityHost(Data* d) {
   }
   const double spin = double(vl::Sqrtf(spin2));
   const double scale = Fdivs(double(d->spin_cap), spin);
-  Vector momentum = BodyGuestVector(d, kBodyAngularMomentum);
+  Vector momentum = BodyVector(d, kBodyAngularMomentum);
   vl::Vec4ScaleBy(momentum, scale);
-  SetBodyGuestVector(d, kBodyAngularMomentum, momentum);
+  BodyVector(d, kBodyAngularMomentum) = momentum;
   vl::Vec4ScaleBy(spin_vector, scale);
   return scale;
 }
@@ -230,7 +236,7 @@ void RigidBodyUpdateOrigin(uint32_t body, uint32_t frame) {
   const uint32_t f = frame;
   const BodyWords words(body);
   // +16 = the fourth row of +224, w 0.0.
-  CopyWord(kZero, f + 92);
+  StoreBits(f + 92, kZeroBits);
   guest::StoreU32(f + 80, words.Load(kBodyOrientationMatrix + 48));
   guest::StoreU32(f + 84, words.Load(kBodyOrientationMatrix + 52));
   guest::StoreU32(f + 88, words.Load(kBodyOrientationMatrix + 56));
@@ -240,7 +246,7 @@ void RigidBodyUpdateOrigin(uint32_t body, uint32_t frame) {
   vl::Vec3Difference(f + 128, schema::RigidBody(body).center_of_mass_address(), f + 112);
   words.CopyIn(kBodyOrigin, f + 128);
   // The body matrix's fourth row = +208, w 1.0.
-  CopyWord(kOne, f + 108);
+  StoreBits(f + 108, kOneBits);
   guest::StoreU32(f + 96, words.Load(kBodyOrigin));
   guest::StoreU32(f + 100, words.Load(kBodyOrigin + 4));
   guest::StoreU32(f + 104, words.Load(kBodyOrigin + 8));
@@ -261,14 +267,14 @@ uint32_t RigidBodyUpdateVelocity(uint32_t body, uint32_t frame) {
   schema::RigidBody(body).set_speed(float(speed));
   // +144 = the direction, (1, 0, 0, 0) when still.
   uint32_t direction;
-  if (speed == Lfs(kZero)) {
-    CopyWord(kOne, f + 80);
-    CopyWord(kZero, f + 84);
-    CopyWord(kZero, f + 88);
-    CopyWord(kZero, f + 92);
+  if (speed == kZeroValue) {
+    StoreBits(f + 80, kOneBits);
+    StoreBits(f + 84, kZeroBits);
+    StoreBits(f + 88, kZeroBits);
+    StoreBits(f + 92, kZeroBits);
     direction = f + 80;
   } else {
-    const double one = Lfs(kOne);
+    const double one = kOneValue;
     vl::Vec4Scaled(f + 96, schema::RigidBody(body).velocity_address(), Fdivs(one, speed));
     direction = f + 96;
   }
@@ -335,8 +341,8 @@ void RigidBodyUpdateOrientation(uint32_t body, uint32_t frame) {
   const uint32_t i2 = words.Load(kBodyInverseInertia + 8);
   const uint32_t m10 = words.Load(kBodyOrientationMatrix + 16);
   const uint32_t m20 = words.Load(kBodyOrientationMatrix + 32);
-  const uint32_t zero = guest::LoadU32(kZero);
-  const uint32_t one = guest::LoadU32(kOne);
+  const uint32_t zero = kZeroBits;
+  const uint32_t one = kOneBits;
   for (uint32_t at : {92u, 108u, 124u, 128u, 132u, 136u}) {
     guest::StoreU32(f + at, zero);
   }
@@ -400,7 +406,7 @@ void RigidBodySetOrientation(uint32_t body, uint32_t quaternion, uint32_t frame)
 
 void RigidBodySetCenterOfMassPosition(uint32_t body, uint32_t point,
                                       uint32_t frame) {
-  ITC_NATIVE_RUNNING("sub_820B71B0 RigidBody::SetCenterOfMassPosition");
+  RunSetCenterOfMassPosition();
   Data* d = Host(body);
   if (d && Apart(point, body)) {
     vl::MatrixSetTranslation(BodyMatrix(d, kBodyOrientationMatrix), vl::LoadVector(point));
@@ -411,11 +417,36 @@ void RigidBodySetCenterOfMassPosition(uint32_t body, uint32_t point,
   RigidBodyUpdateOrigin(body, frame - 176);
 }
 
+// SetOrientation and SetCenterOfMassPosition with the quaternion or the
+// point held on the host (a caller's vector, not the body's own words). A
+// body in guest memory (none in play reach these) gets the vector at
+// `frame` + 80 (a slot the address way's steps don't use) and goes the
+// address way.
+void RigidBodySetOrientation(uint32_t body, const Vector& quaternion, uint32_t frame) {
+  if (Data* d = Host(body)) {
+    SetOrientationHost(d, quaternion);
+    return;
+  }
+  vl::StoreVector(frame + 80, quaternion);
+  RigidBodySetOrientation(body, frame + 80, frame);
+}
+
+void RigidBodySetCenterOfMassPosition(uint32_t body, const Vector& point, uint32_t frame) {
+  if (Data* d = Host(body)) {
+    RunSetCenterOfMassPosition();
+    vl::MatrixSetTranslation(BodyMatrix(d, kBodyOrientationMatrix), point);
+    UpdateOriginHost(d);
+    return;
+  }
+  vl::StoreVector(frame + 80, point);
+  RigidBodySetCenterOfMassPosition(body, frame + 80, frame);
+}
+
 void RigidBodySetPosition(uint32_t body, uint32_t position, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B6710 RigidBody::SetPosition");
   // Set-up (a vehicle placed): the address way for every body.
   const uint32_t f = frame;
-  const uint32_t zero = guest::LoadU32(kZero);
+  const uint32_t zero = kZeroBits;
   guest::StoreU32(f + 124, zero);
   vl::MatrixSetTranslation(schema::RigidBody(body).matrix_address(), position);
   // +208 = the body matrix's translation, w 0.0.
@@ -440,14 +471,11 @@ void RigidBodySetPosition(uint32_t body, uint32_t position, uint32_t frame) {
 }
 
 uint32_t RigidBodySetVelocity(uint32_t body, uint32_t velocity, uint32_t frame) {
-  ITC_NATIVE_RUNNING("sub_820B7238 RigidBody::SetVelocity");
-  if (Data* d = Host(body)) {
+  RunSetVelocity();
+  if (Host(body)) {
     // The velocity read whole before the momentum is written, as the
     // original's scaled copy on its stack.
-    Vector scaled;
-    vl::Vec4Scaled(scaled, vl::LoadVector(velocity), double(d->mass));
-    vl::Vec4Copy(BodyVector(d, kBodyMomentum), scaled);
-    return UpdateVelocityHost(d, body);
+    return RigidBodySetVelocity(body, vl::LoadVector(velocity), frame);
   }
   vl::Vec4Scaled(frame + 80, velocity, double(schema::RigidBody(body).mass()));
   vl::Vec4Copy(schema::RigidBody(body).momentum_address(), frame + 80);
@@ -456,28 +484,14 @@ uint32_t RigidBodySetVelocity(uint32_t body, uint32_t velocity, uint32_t frame) 
 
 double RigidBodySetAngularVelocity(uint32_t body, uint32_t velocity,
                                    uint32_t frame) {
-  ITC_NATIVE_RUNNING("sub_820B7500 RigidBody::SetAngularVelocity");
-  if (Data* d = Host(body)) {
-    // The velocity in the body's axes (read whole before the body is
-    // written: its only store is the angular momentum's, last), times the
-    // inertia, back to the world.
-    const Mat4& orientation = BodyMatrix(d, kBodyOrientationMatrix);
-    Vector local;
-    mm::InverseRotate(local, orientation, vl::LoadVector(velocity));
-    Vector axes;
-    vl::Vec4Copy(axes, local);
-    const Vector inertia = BodyGuestVector(d, kBodyInertia);
-    const Vector scaled = {float(Fmuls(double(inertia.x), double(axes.x))),
-                           float(Fmuls(double(inertia.y), double(axes.y))),
-                           float(Fmuls(double(inertia.z), double(axes.z))), kZeroFloat};
-    Vector world;
-    vl::MatrixRotate(world, orientation, scaled);
-    vl::RunningVec4Copy();
-    SetBodyGuestVector(d, kBodyAngularMomentum, world);
-    return UpdateAngularVelocityHost(d);
+  RunSetAngularVelocity();
+  if (Host(body)) {
+    // The velocity read whole before the body is written (its only store
+    // is the angular momentum's, last).
+    return RigidBodySetAngularVelocity(body, vl::LoadVector(velocity), frame);
   }
   const uint32_t f = frame;
-  const uint32_t zero = guest::LoadU32(kZero);
+  const uint32_t zero = kZeroBits;
   guest::StoreU32(f + 92, zero);
   guest::StoreU32(f + 108, zero);
   // The velocity in the body's axes, times the inertia, back to the world.
@@ -503,12 +517,51 @@ double RigidBodySetAngularVelocity(uint32_t body, uint32_t velocity,
   return RigidBodyUpdateAngularVelocity(body, f - 144);
 }
 
+// SetVelocity and SetAngularVelocity with the velocity held on the host
+// (the callers' host vectors, never the body's own words). A body in guest
+// memory (none in play reach these) gets the vector in a slot of `frame` the
+// address way's steps don't use (+96 of 112 bytes, +128 of 160) and goes
+// the address way.
+uint32_t RigidBodySetVelocity(uint32_t body, const Vector& velocity, uint32_t frame) {
+  if (Data* d = Host(body)) {
+    RunSetVelocity();
+    Vector scaled;
+    vl::Vec4Scaled(scaled, velocity, double(d->mass));
+    vl::Vec4Copy(BodyVector(d, kBodyMomentum), scaled);
+    return UpdateVelocityHost(d, body);
+  }
+  vl::StoreVector(frame + 96, velocity);
+  return RigidBodySetVelocity(body, frame + 96, frame);
+}
+
+double RigidBodySetAngularVelocity(uint32_t body, const Vector& velocity, uint32_t frame) {
+  if (Data* d = Host(body)) {
+    RunSetAngularVelocity();
+    const Mat4& orientation = BodyMatrix(d, kBodyOrientationMatrix);
+    Vector local;
+    mm::InverseRotate(local, orientation, velocity);
+    Vector axes;
+    vl::Vec4Copy(axes, local);
+    const Vector inertia = BodyVector(d, kBodyInertia);
+    const Vector scaled = {float(Fmuls(double(inertia.x), double(axes.x))),
+                           float(Fmuls(double(inertia.y), double(axes.y))),
+                           float(Fmuls(double(inertia.z), double(axes.z))), kZeroFloat};
+    Vector world;
+    vl::MatrixRotate(world, orientation, scaled);
+    vl::RunningVec4Copy();
+    BodyVector(d, kBodyAngularMomentum) = world;
+    return UpdateAngularVelocityHost(d);
+  }
+  vl::StoreVector(frame + 128, velocity);
+  return RigidBodySetAngularVelocity(body, frame + 128, frame);
+}
+
 void RigidBodySetInertia(uint32_t body, uint32_t inertia, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B7280 RigidBody::SetInertia");
   CopyWord(schema::PhysicsVector(inertia).x_address(), schema::RigidBody(body).inertia_address());
   CopyWord(schema::PhysicsVector(inertia).y_address(), schema::RigidBody(body).inertia_address() + 4);
   CopyWord(schema::PhysicsVector(inertia).z_address(), schema::RigidBody(body).inertia_address() + 8);
-  const double one = Lfs(kOne);
+  const double one = kOneValue;
   const double x = Lfs(schema::RigidBody(body).inertia_address());
   const double y = Lfs(schema::RigidBody(body).inertia_address() + 4);
   const double rx = Fdivs(one, x);
@@ -528,16 +581,16 @@ uint32_t RigidBodyApplyImpulses(uint32_t body, double dt, uint32_t frame) {
   }
   if (Data* d = Host(body)) {
     Vector scaled;
-    vl::Vec4Scaled(scaled, BodyGuestVector(d, kBodyTorque), dt);
-    Vector momentum = BodyGuestVector(d, kBodyAngularMomentum);
+    vl::Vec4Scaled(scaled, BodyVector(d, kBodyTorque), dt);
+    Vector momentum = BodyVector(d, kBodyAngularMomentum);
     vl::Vec3AddTo(momentum, scaled);
-    SetBodyGuestVector(d, kBodyAngularMomentum, momentum);
+    BodyVector(d, kBodyAngularMomentum) = momentum;
     vl::RunningVec4Copy();
-    SetBodyGuestVector(d, kBodyTorque, vl::LoadVector(kZeroVector));
+    BodyVector(d, kBodyTorque) = vl::LoadVector(kZeroVector);
     UpdateAngularVelocityHost(d);
-    vl::Vec4Scaled(scaled, BodyGuestVector(d, kBodyForce), dt);
+    vl::Vec4Scaled(scaled, BodyVector(d, kBodyForce), dt);
     vl::Vec3AddTo(BodyVector(d, kBodyMomentum), scaled);
-    SetBodyGuestVector(d, kBodyForce, vl::LoadVector(kZeroVector));
+    BodyVector(d, kBodyForce) = vl::LoadVector(kZeroVector);
     return UpdateVelocityHost(d, body);
   }
   const uint32_t f = frame;
@@ -561,16 +614,16 @@ uint32_t RigidBodyIntegrate(uint32_t body, double dt, uint32_t frame) {
     const double one = double(kOneFloat);
     // The torque into the angular momentum, damped.
     Vector scaled;
-    vl::Vec4Scaled(scaled, BodyGuestVector(d, kBodyTorque), dt);
-    Vector momentum = BodyGuestVector(d, kBodyAngularMomentum);
+    vl::Vec4Scaled(scaled, BodyVector(d, kBodyTorque), dt);
+    Vector momentum = BodyVector(d, kBodyAngularMomentum);
     vl::Vec3AddTo(momentum, scaled);
     const double angular_damping = double(d->angular_damping);
     if (angular_damping > zero) {
       vl::Vec4ScaleBy(momentum, Fnmsubs(angular_damping, dt, one));
     }
-    SetBodyGuestVector(d, kBodyAngularMomentum, momentum);
+    BodyVector(d, kBodyAngularMomentum) = momentum;
     vl::RunningVec4Copy();
-    SetBodyGuestVector(d, kBodyTorque, vl::LoadVector(kZeroVector));
+    BodyVector(d, kBodyTorque) = vl::LoadVector(kZeroVector);
     UpdateAngularVelocityHost(d);
     // The orientation turned by the spin over dt.
     const Vector& spin_vector = BodyVector(d, kBodyAngularVelocity);
@@ -588,8 +641,8 @@ uint32_t RigidBodyIntegrate(uint32_t body, double dt, uint32_t frame) {
     // Gravity into the force, the force into the momentum, damped. (The
     // force's sum isn't stored: the force is zeroed below, and nothing reads
     // it between.)
-    Vector force = BodyGuestVector(d, kBodyForce);
-    vl::Vec3AddTo(force, BodyGuestVector(d, kBodyWeight));
+    Vector force = BodyVector(d, kBodyForce);
+    vl::Vec3AddTo(force, BodyVector(d, kBodyWeight));
     vl::Vec4Scaled(scaled, force, dt);
     Vector& linear = BodyVector(d, kBodyMomentum);
     vl::Vec3AddTo(linear, scaled);
@@ -597,7 +650,7 @@ uint32_t RigidBodyIntegrate(uint32_t body, double dt, uint32_t frame) {
     if (damping > zero) {
       vl::Vec4ScaleBy(linear, Fnmsubs(damping, dt, one));
     }
-    SetBodyGuestVector(d, kBodyForce, vl::LoadVector(kZeroVector));
+    BodyVector(d, kBodyForce) = vl::LoadVector(kZeroVector);
     UpdateVelocityHost(d, body);
     // The center of mass moved by the velocity.
     vl::Vec4Scaled(scaled, BodyVector(d, kBodyVelocity), dt);
@@ -610,8 +663,8 @@ uint32_t RigidBodyIntegrate(uint32_t body, double dt, uint32_t frame) {
   vl::Vec4Scaled(f + 80, schema::RigidBody(body).torque_address(), dt);
   vl::Vec3AddTo(schema::RigidBody(body).angular_momentum_address(), f + 80);
   const double angular_damping = double(schema::RigidBody(body).angular_damping());
-  const double zero = Lfs(kZero);
-  const double one = Lfs(kOne);
+  const double zero = kZeroValue;
+  const double one = kOneValue;
   if (angular_damping > zero) {
     vl::Vec4ScaleBy(schema::RigidBody(body).angular_momentum_address(), Fnmsubs(angular_damping, dt, one));
   }
@@ -656,22 +709,25 @@ void RigidBodyReset(uint32_t body, uint32_t frame) {
     });
   }
   schema::RigidBody(body).set_fixed(uint8_t(0));
-  constexpr uint32_t kCap = 0x82002A90;
-  constexpr uint32_t kGravity = 0x82002A8C;
-  constexpr uint32_t kInertia = 0x82002A10;
+  // The image's .rdata words (bits): the caps at 0x82002A90 (FLT_MAX), the
+  // gravity at 0x82002A8C (-9.8), the inertia at 0x82002A10 (0.4). The
+  // identity quaternion is .data: read by address.
+  constexpr uint32_t kCapBits = 0x7F7FFFFFu;
+  constexpr uint32_t kGravityBits = 0xC11CCCCDu;
+  constexpr uint32_t kInertiaBits = 0x3ECCCCCDu;
   constexpr uint32_t kIdentityQuaternion = 0x826381B0;
-  const uint32_t cap = guest::LoadU32(kCap);
+  const uint32_t cap = kCapBits;
   guest::StoreU32(schema::RigidBody(body).speed_cap_address(), cap);
   vl::Vec4Copy(schema::RigidBody(body).force_address(), kZeroVector);
-  const uint32_t zero = guest::LoadU32(kZero);
+  const uint32_t zero = kZeroBits;
   guest::StoreU32(schema::RigidBody(body).linear_damping_address(), zero);
   guest::StoreU32(schema::RigidBody(body).speed_address(), zero);
   vl::Vec4Copy(schema::RigidBody(body).momentum_address(), kZeroVector);
-  va::RigidBodySetMass(body, Lfs(kOne));
+  va::RigidBodySetMass(body, kOneValue);
   guest::StoreU32(f + 80, zero);
   guest::StoreU32(f + 88, zero);
   guest::StoreU32(f + 92, zero);
-  CopyWord(kGravity, f + 84);
+  StoreBits(f + 84, kGravityBits);
   va::RigidBodySetGravity(body, f + 80);
   RigidBodySetVelocity(body, kZeroVector, f - 112);
   guest::StoreU32(schema::RigidBody(body).spin_cap_address(), cap);
@@ -681,7 +737,7 @@ void RigidBodyReset(uint32_t body, uint32_t frame) {
   vl::Vec4Copy(schema::RigidBody(body).angular_momentum_address(), kZeroVector);
   mm::SetIdentity(schema::RigidBody(body).orientation_matrix_address());
   guest::StoreU32(f + 108, zero);
-  const uint32_t inertia = guest::LoadU32(kInertia);
+  const uint32_t inertia = kInertiaBits;
   guest::StoreU32(f + 96, inertia);
   guest::StoreU32(f + 100, inertia);
   guest::StoreU32(f + 104, inertia);
@@ -698,7 +754,7 @@ void RigidBodyReset(uint32_t body, uint32_t frame) {
 
 void RigidBodyConstruct(uint32_t body, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B7928 RigidBody::RigidBody");
-  const uint32_t zero = guest::LoadU32(kZero);
+  const uint32_t zero = kZeroBits;
   // The vectors' w words, in the original's order.
   const schema::RigidBody rb(body);
   guest::StoreU32(rb.center_of_mass_address() + 12, zero);
@@ -761,15 +817,15 @@ double RigidBodyEffectiveMassAt(uint32_t body, uint32_t out, uint32_t point,
   // Set-up (the car data's axles): the address way for every body.
   const uint32_t f = frame;
   // The world axes: x at f + 176, y at f + 128, z at f + 144.
-  const uint32_t one = guest::LoadU32(kOne);
+  const uint32_t one = kOneBits;
   guest::StoreU32(f + 176, one);
   guest::StoreU32(f + 132, one);
   guest::StoreU32(f + 152, one);
-  const uint32_t zero = guest::LoadU32(kZero);
+  const uint32_t zero = kZeroBits;
   for (uint32_t at : {180u, 184u, 188u, 128u, 136u, 140u, 144u, 148u, 156u}) {
     guest::StoreU32(f + at, zero);
   }
-  const double unit = Lfs(kOne);
+  const double unit = kOneValue;
   // r = point - the center of mass, at f + 160.
   vl::Vec3Difference(f + 160, point, schema::RigidBody(body).center_of_mass_address());
   struct Axis {
@@ -810,7 +866,7 @@ double RigidBodyContactImpulse(uint32_t body, uint32_t point, uint32_t normal,
   }
   va::RigidBodyPointVelocity(f + 112, body, point);
   const double vn = Fneg(double(vl::Vec3DotOf(f + 112, normal)));
-  const double zero = Lfs(kZero);
+  const double zero = kZeroValue;
   if (vn < zero) {
     if (r3) {
       *r3 = f + 112;
@@ -828,7 +884,7 @@ double RigidBodyContactImpulse(uint32_t body, uint32_t point, uint32_t normal,
   const double angular = double(vl::Vec3DotOf(f + 128, normal));
   const double inverse_mass = double(schema::RigidBody(body).inverse_mass());
   const double sum = Fadds(inverse_mass, angular);
-  const double one = Lfs(kOne);
+  const double one = kOneValue;
   const double k = Fdivs(one, sum);
   schema::RigidBody(body).set_effective_mass(float(k));
   return Fmuls(k, vn);
@@ -847,7 +903,6 @@ void RigidBodyFrictionImpulse(uint32_t out, uint32_t body, uint32_t point,
       guest::StoreU32(out + at + 4, lo);
     }
   };
-  constexpr uint32_t kMinimum = 0x8200222C;
   if (Data* d = Host(body)) {
     // `out` is written only at the end (or zeroed and left), after every
     // read of the point and the normal, as in the original.
@@ -882,7 +937,7 @@ void RigidBodyFrictionImpulse(uint32_t out, uint32_t body, uint32_t point,
     return;
   }
   va::RigidBodyPointVelocity(f + 96, body, point);
-  if (double(vl::Vec3Dot(f + 96, f + 96)) == Lfs(kZero)) {
+  if (double(vl::Vec3Dot(f + 96, f + 96)) == kZeroValue) {
     zero_out();
     return;
   }
@@ -890,7 +945,7 @@ void RigidBodyFrictionImpulse(uint32_t out, uint32_t body, uint32_t point,
   vl::Vec3Cross(f + 80, normal, f + 96);
   vl::Vec3Cross(f + 112, normal, f + 80);
   vl::Vec4Copy(f + 80, f + 112);
-  if (!(double(vl::Vec3Dot(f + 80, f + 80)) > Lfs(kMinimum))) {
+  if (!(double(vl::Vec3Dot(f + 80, f + 80)) > double(kFrictionMinimum))) {
     zero_out();
     return;
   }
@@ -931,7 +986,7 @@ bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
       // A fixed body's term isn't worked out: the original's +80 (a's) or
       // +96 (b's) keeps the words its frame held (read here from the guest
       // stack), their w 0.0 (+92 and +108, stored as the original does).
-      const uint32_t zero_word = guest::LoadU32(kZero);
+      const uint32_t zero_word = kZeroBits;
       auto leftover = [&](uint32_t at) {
         const Vector v = vl::LoadVector(at);
         return Vector{v.x, v.y, v.z, std::bit_cast<float>(zero_word)};
@@ -958,7 +1013,7 @@ bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
   va::RigidBodyPointVelocity(f + 128, b, point);
   vl::Vec3Difference(f + 160, f + 144, f + 128);
   const double vn = Fneg(double(vl::Vec3DotOf(f + 160, normal)));
-  const double zero = Lfs(kZero);
+  const double zero = kZeroValue;
   if (!(vn > zero)) {
     *f1 = zero;
     *r3 = f + 160;
@@ -967,7 +1022,7 @@ bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
   // Each body's angular term, (I^-1 (r x n)) x r: a's at f + 80, b's at
   // f + 96 (w 0.0 first); a fixed body's not worked out (the frame's words
   // as they were).
-  const uint32_t zero_word = guest::LoadU32(kZero);
+  const uint32_t zero_word = kZeroBits;
   guest::StoreU32(f + 92, zero_word);
   if (schema::RigidBody(a).fixed() != 1) {
     vl::Vec3Difference(f + 112, point, a + 16);
@@ -992,7 +1047,7 @@ bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
   const double angular = double(vl::Vec3DotOf(f + 80, normal));
   const double masses = Fadds(Lfs(b + 8), Lfs(a + 8));
   const double sum = Fadds(masses, angular);
-  const double k = Fdivs(Lfs(kOne), sum);
+  const double k = Fdivs(kOneValue, sum);
   Stfs(a + 512, k);
   *f1 = Fmuls(k, vn);
   *r3 = f + 80;

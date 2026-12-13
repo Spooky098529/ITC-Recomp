@@ -189,14 +189,9 @@ ITC_NATIVE_ENTRY_ALWAYS(8209A080) {
 // vector, or Insert's result in its 96-byte frame (r1 - 16) when it took
 // Insert, as the original leaves it.
 ITC_NATIVE_ENTRY_ALWAYS(8209A930) {
-  
-  std::optional<bool> inserted;
-  if (NativeHeap()) {
-    inserted = fw::RequestsPushBack(ctx.r3.u32, ctx.r4.u32);
-  }
+  const std::optional<bool> inserted = fw::RequestsPushBack(ctx.r3.u32, ctx.r4.u32);
   if (!inserted) {
-    lifted::original::c8209A930(ctx);
-    return;
+    fw::RequestsPushBackRefused(ctx.r3.u32);
   }
   if (*inserted) {
     ctx.r3.u64 = ctx.r1.u32 - 16;
@@ -397,11 +392,7 @@ void AddRequest(lifted::Regs& ctx, uint32_t type, uint32_t clone_return,
     };
     const auto inserted = fw::RunLoopAddRequest(loop, type, key, delegate, request, clone);
     if (!inserted) {
-      ctx.r3.u64 = schema::RunLoop(loop).requests_address();
-      ctx.r4.u64 = request;
-      ctx.lr = push_return;
-      lifted::original::c8209A930(ctx);
-      return;
+      fw::RequestsPushBackRefused(schema::RunLoop(loop).requests_address());
     }
     ctx.r3.u64 = *inserted ? frame - 16 : schema::RunLoop(loop).requests_address();
   });

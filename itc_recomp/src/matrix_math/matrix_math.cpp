@@ -26,7 +26,36 @@ namespace {
 using Fpscr = ::base::FloatMode;
 using schema::Matrix;
 using schema::MatrixMathFloat;
-using G = schema::MatrixMathGlobals;
+// The globals, with the image's .rdata floats (0x82000600 to 0x82077400,
+// which nothing writes) as constants with the same bits (the host-order
+// plan's last pass): no load from the image. The identity (0x82953740, set
+// by its static set-up) and the fourth row (0x826382D0) are .data: read by
+// address.
+struct G : schema::MatrixMathGlobals {
+  static constexpr uint32_t one_bits() { return 0x3F800000u; }   // [0x82000A30] 1.0
+  static constexpr uint32_t zero_bits() { return 0x00000000u; }  // [0x82000A34] 0.0
+  static constexpr float one() { return std::bit_cast<float>(one_bits()); }
+  static constexpr float zero() { return std::bit_cast<float>(zero_bits()); }
+  // [0x82001BE4] 0.5
+  static constexpr float half() { return std::bit_cast<float>(0x3F000000u); }
+  // [0x82001FA4] 1 / (2 pi)
+  static constexpr float inverse_two_pi() { return std::bit_cast<float>(0x3E22F983u); }
+  // [0x82001FA8] 2 pi
+  static constexpr float two_pi() { return std::bit_cast<float>(0x40C90FDBu); }
+  // [0x820021E8] 2.0
+  static constexpr float two() { return std::bit_cast<float>(0x40000000u); }
+};
+
+// TurnRows' polynomial coefficients, the image's .rdata words at
+// 0x820009C0-0x82000A1F: six vectors, four words each.
+constexpr uint32_t kTurnPolynomials[6][4] = {
+    {0x3F800000u, 0xBE2AAAABu, 0x3C088889u, 0xB9500D01u},
+    {0x3638EF1Du, 0xB2D7322Bu, 0x2F309231u, 0xAB573F9Fu},
+    {0x274A963Cu, 0xA317A4DAu, 0x1EB8DC78u, 0x9A3B0DA1u},
+    {0x3F800000u, 0xBF000000u, 0x3D2AAAABu, 0xBAB60B61u},
+    {0x37D00D01u, 0xB493F27Eu, 0x310F76C8u, 0xAD49CBA5u},
+    {0x29573F9Fu, 0xA53413C3u, 0x20F2A15Du, 0x9C8671CBu},
+};
 
 namespace vl = vector_library;
 
@@ -657,18 +686,12 @@ void TurnRows(float angle, simde__m128i rows[4]) {
   const double x2 = Fmuls(x, x);
   const double x3 = Fmuls(x2, x);
   // The polynomials: (1, x, x^2, x^3) and its powers dotted with the
-  // coefficients at 0x820009C0-0x82000A1F (vector unit, flush-to-zero on).
-  // The six vectors' 96 bytes found once (the image's), each read as
-  // VectorAt reads it; one by one where they aren't in one piece.
+  // coefficients at 0x820009C0-0x82000A1F (vector unit, flush-to-zero on),
+  // from kTurnPolynomials (the same words, word 0 the top lane).
   simde__m128 coefficients[6];
-  if (const uint8_t* p = RangeBytes(G::turn_polynomials_address(), 96)) [[likely]] {
-    for (uint32_t i = 0; i < 6; i++) {
-      coefficients[i] = VectorFromBytes(p + 16 * i);
-    }
-  } else {
-    for (uint32_t i = 0; i < 6; i++) {
-      coefficients[i] = VectorAt(G::turn_polynomials_address() + 16 * i);
-    }
+  for (uint32_t i = 0; i < 6; i++) {
+    const uint32_t* c = kTurnPolynomials[i];
+    coefficients[i] = VectorOf(c[0], c[1], c[2], c[3]);
   }
   const simde__m128 c9c0 = coefficients[0];
   const simde__m128 c9d0 = coefficients[1];
@@ -1177,7 +1200,7 @@ void InverseRotateSteps(const Words& mw, const WV& vector, const WO& result) {
   const double t20z = Fmuls(vz, t(2, 0));
   const double t22z = Fmuls(vz, t(2, 2));
   // lfs then stfs of the library's 0.0: its bits.
-  result.SetU(12, guest::LoadU32(G::zero_address()));
+  result.SetU(12, G::zero_bits());
   const double t11y = Fmuls(vy, t(1, 1));
   const double vx = double(vector.F(0));
   const double x0 = Fmadds(vx, t(0, 0), t20z);
@@ -1481,7 +1504,7 @@ void Vec3SwapXZ(uint32_t v) {
 
 void SetWsToOne(uint32_t m) {
   ITC_NATIVE_RUNNING("sub_8209B038 SetWsToOne");
-  const uint32_t one = guest::LoadU32(G::one_address());
+  const uint32_t one = G::one_bits();
   const Matrix matrix(m);
   guest::StoreU32(matrix.m03_address(), one);
   guest::StoreU32(matrix.m13_address(), one);
@@ -1765,7 +1788,8 @@ double SinCos(double angle, float& sine, float& cosine) {
 
 namespace {
 
-// The static set-ups' body: `diagonal` the word on the diagonal.
+// The static set-ups' body: `diagonal` the word on the diagonal (the bits
+// of the image's .rdata 0.0 or 1.0), 0.0's bits off it.
 int32_t StaticMatrixInit(uint32_t sp, uint32_t matrix, uint32_t diagonal,
                          uint32_t exit_function, const c_runtime::AtexitCall& call) {
   const uint32_t f = sp - 304;
@@ -1773,7 +1797,7 @@ int32_t StaticMatrixInit(uint32_t sp, uint32_t matrix, uint32_t diagonal,
     // lfs then stfs: the bits as the translated code keeps them.
     const bool on_diagonal = i % 5 == 0;
     guest::StoreU32(f + 160 + 4 * i,
-                    guest::LoadU32(on_diagonal ? diagonal : G::zero_address()));
+                    on_diagonal ? diagonal : G::zero_bits());
   }
   uint32_t from[16];
   for (uint32_t i = 0; i < 16; i++) {
@@ -1791,12 +1815,12 @@ int32_t StaticMatrixInit(uint32_t sp, uint32_t matrix, uint32_t diagonal,
 
 int32_t ZeroMatrixStaticInit(uint32_t sp, const c_runtime::AtexitCall& call) {
   ITC_NATIVE_RUNNING("sub_825D8F88 ZeroMatrix::StaticInit");
-  return StaticMatrixInit(sp, G::zero_matrix_address(), G::zero_address(), 0x825DACA0, call);
+  return StaticMatrixInit(sp, G::zero_matrix_address(), G::zero_bits(), 0x825DACA0, call);
 }
 
 int32_t IdentityMatrixStaticInit(uint32_t sp, const c_runtime::AtexitCall& call) {
   ITC_NATIVE_RUNNING("sub_825D9060 IdentityMatrix::StaticInit");
-  return StaticMatrixInit(sp, G::identity_matrix_address(), G::one_address(), 0x825DAC98,
+  return StaticMatrixInit(sp, G::identity_matrix_address(), G::one_bits(), 0x825DAC98,
                           call);
 }
 

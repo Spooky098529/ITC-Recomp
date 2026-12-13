@@ -11,6 +11,8 @@
 #include "schema/car_physics.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <bit>
+
 ITC_FLAG_BOOL(native_vehicle_accessors, true, "ITC",
               "Run the vehicle accessors (docs/functions/vehicle-accessors.md: ScenePools::SetUp "
               "sub_820C4338, its adapter in src/hooks/car_models.cpp, with its loaders' plain C++ "
@@ -77,7 +79,12 @@ ITC_ACCESSOR_WORD(825C8388, DebugSwitchOff())
 // The rigid body (r3). The setters leave r3 at their last copy's or
 // addition's destination, as the originals do.
 ITC_ACCESSOR_WORD(820B6638, RigidBodyIsFixed(ctx.r3.u32))
-ITC_ACCESSOR_FLOAT(820B6708, RigidBodyMass(ctx.r3.u32))
+// RigidBody::Mass for lifted callers: the original's lfs f1, 4(r3) on
+// whatever r3 is, read by address. Besides rigid bodies, the lifted
+// RenderQueue::Partition (the replay's original, run only with
+// --native_render_queue=false) passes it its pass list items as the sort's
+// getter, so this entry doesn't go through RigidBody's view.
+ITC_ACCESSOR_FLOAT(820B6708, std::bit_cast<float>(guest::LoadU32(ctx.r3.u32 + 4)))
 // RigidBody::SetGravity, SetMass, SetCenterOfMass and SetFloat112
 // (sub_820B6640, sub_820B6698, sub_820B67E0, sub_820B6950) have no adapters:
 // their callers in play (the vehicle's physics set-up and reset, Unflip,

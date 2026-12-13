@@ -6,8 +6,9 @@
 //
 // The run loop itself is a host object (schema RunLoop, made by
 // sub_8209ABE8's plain C++): its two maps and its request vector are words
-// of its host struct, which these functions read and write there directly
-// (any other map or vector, the app's, through the views).
+// of its host struct, which these functions read and write there directly;
+// so are the app's four maps and request vector (schema App, a host object
+// too). Any other map or vector (the frame driver's) through the views.
 //
 // A map (12 bytes): +4 its head node, +8 its size. A node (24 bytes): +0
 // left, +4 parent, +8 right, +12 the key, +16 the delegate, +20 the color
@@ -81,7 +82,7 @@ bool MapIncrement(Iterator& it);
 // left.
 void MapIncrementTrapping(Iterator& it);
 // A map's head and size, a request vector's first and last (the run loop's
-// read from its host struct).
+// and the app's read from their host structs).
 uint32_t MapHead(uint32_t map);
 uint32_t MapSize(uint32_t map);
 uint32_t RequestsFirst(uint32_t vector);
@@ -150,6 +151,11 @@ std::optional<Iterator> RequestsInsert(uint32_t vector, Iterator where,
 // the end, or Insert at the end when full. Whether it took Insert (the
 // original's r3 differs), or nullopt where it traps or Insert hands back.
 std::optional<bool> RequestsPushBack(uint32_t vector, uint32_t value);
+// Where RequestsPushBack hands back (an allocation refused, the vector at
+// its size limit, or a broken vector, its first past its last: none can
+// happen in play): the program stopped, the vector named (the original
+// once ran there; no fallback since the host-order plan's last pass).
+[[noreturn]] void RequestsPushBackRefused(uint32_t vector);
 
 // sub_82099BA8 (_Erase): the subtree under `node` freed (each node's right
 // subtree first, then the node, then on to its left), by operator delete.

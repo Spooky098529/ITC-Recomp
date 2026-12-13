@@ -326,11 +326,7 @@ void AddRequestStep(lifted::Regs& ctx, uint32_t type, uint32_t clone_return,
         as::AppAddRequest(interface, type, key, delegate, request, clone_return, calls);
     const uint32_t vector = schema::AppInterface(interface).requests_vector().address;
     if (!inserted) {
-      ctx.r3.u64 = vector;
-      ctx.r4.u64 = request;
-      ctx.lr = push_return;
-      lifted::original::c8209A930(ctx);
-      return;
+      framework::RequestsPushBackRefused(vector);
     }
     ctx.r3.u64 = *inserted ? frame - 16 : vector;
   });
@@ -888,3 +884,48 @@ ITC_DIRECT_ENTRY(820ADA08) { hooks::AppLayerAddChild(ctx); }
 ITC_DIRECT_ENTRY(820ADAD0) { hooks::AppLayerPush(ctx); }
 ITC_DIRECT_ENTRY(820ADBD8) { hooks::AppLayerConstructWithState(ctx); }
 ITC_DIRECT_ENTRY(820AE348) { hooks::AppStatesConstruct(ctx); }
+
+// --- The layers' state counts and their state interface's slots 6 and 7
+// (never seen in play; the host-order plan's last pass) ---
+
+// sub_820AD228: r3 = the layer; r3 its states with its children's.
+ITC_NATIVE_ENTRY_ALWAYS(820AD228) { ctx.r3.u64 = app_states::LayerStateCount(ctx.r3.u32); }
+
+// sub_820AE198 (AppStates' slot 2): r3 = the app's states; r3 the root
+// layer's count.
+ITC_NATIVE_ENTRY_ALWAYS(820AE198) {
+  ctx.r3.u64 = app_states::AppStatesStateCount(ctx.r3.u32);
+}
+
+namespace {
+
+// sub_820AD2B0 and sub_820AD300 (the layer's state interface, its +4: slots
+// 6 and 7): r3 = the interface. With a state, the top state's slot at `byte`
+// (24 or 28 into its vtable) with r3 = the state and r4 = the layer, a tail
+// call (lr, r5 to r8 and f1 as they came; r9 the states' head, r10 the
+// state's vtable, f2 to f13 and r31 0, as the original passes them); else r3
+// left.
+void LayerStateSlot(lifted::Regs& ctx, uint32_t byte) {
+  const auto top = app_states::LayerTopState(ctx.r3.u32 - 4);
+  if (!top) {
+    return;
+  }
+  const uint32_t vtable = lifted::VtableWord(top->state);
+  const uint32_t target = guest::LoadU32(vtable + byte);
+  ctx.r4.u64 = ctx.r3.u64 - 4;
+  ctx.r3.u64 = top->state;
+  ctx.r9.u64 = top->head;
+  ctx.r10.u64 = vtable;
+  lifted::Temp* f = &ctx.f2;
+  for (int i = 0; i < 12; i++) {
+    f[i].f64 = 0.0;
+  }
+  ctx.caller_r31 = 0;
+  ctx.ctr.u64 = target;
+  lifted::CallFromContext(ctx, target);
+}
+
+}  // namespace
+
+ITC_NATIVE_ENTRY_ALWAYS(820AD2B0) { LayerStateSlot(ctx, 24); }
+ITC_NATIVE_ENTRY_ALWAYS(820AD300) { LayerStateSlot(ctx, 28); }

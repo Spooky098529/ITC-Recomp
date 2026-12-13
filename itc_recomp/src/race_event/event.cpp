@@ -23,6 +23,7 @@
 #include "schema/race_world.h"
 #include "schema/track_route.h"
 #include "strings_and_font/steps.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -804,7 +805,7 @@ uint64_t SectionRival(uint32_t event, uint32_t position, const Guest& guest) {
       const Position from(position);
       to.set_section(from.section());
       to.set_slice(from.slice());
-      const double length = double(RouteFile(G::route().address).slice_length());
+      const double length = double(track_route::FileFloat(RouteFile(G::route().address).slice_length_address()));
       const uint16_t step = FctiwzLow(Fdivs(double(G::back_step()), length));
       to.set_slice(uint16_t(to.slice() - step));
       track_route::Normalize(G::route_address(), at, 0);
@@ -834,7 +835,7 @@ uint64_t PlaceUnlocked(uint32_t event, uint32_t position, uint32_t flag,
   uint16_t step = 0;
   copy_v.set_word(from.word());
   if (guest::LoadU32(flag) != 0) {
-    const double length = double(RouteFile(G::route().address).slice_length());
+    const double length = double(track_route::FileFloat(RouteFile(G::route().address).slice_length_address()));
     const double unit = Fdivs(double(G::slice_unit()), length);
     const double back = Fmuls(unit, double(G::back_scale()));
     const double forward = Fmuls(unit, double(G::forward_scale()));
@@ -871,7 +872,7 @@ uint64_t PlaceUnlocked(uint32_t event, uint32_t position, uint32_t flag,
       const Position to(found);
       to.set_section(from.section());
       to.set_slice(from.slice());
-      const double length = double(RouteFile(G::route().address).slice_length());
+      const double length = double(track_route::FileFloat(RouteFile(G::route().address).slice_length_address()));
       to.set_slice(uint16_t(to.slice() - FctiwzLow(Fdivs(far, length))));
       track_route::Normalize(G::route_address(), found, 0);
     }

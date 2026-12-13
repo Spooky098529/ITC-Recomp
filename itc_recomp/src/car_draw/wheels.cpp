@@ -1198,6 +1198,10 @@ Left SceneWheelsDraw(const Calls& calls, uint32_t stack, uint32_t wheels,
   ITC_NATIVE_RUNNING("sub_820ECE28 SceneWheels::Draw");
   // By the wheels record's +8 (the object's +40); both tail calls.
   const schema::SceneWheels object(wheels);
+  // The records' owner (this SceneWheels, its own handle found through its
+  // view's direct()) found once for the draws below (OwnedWords).
+  const OwnerScope scope(wheels, object.direct(), sizeof(schema::SceneWheelsData),
+                         schema::kSceneWheelsLayout);
   if (int32_t(object.morph_each_draw()) == 0) {
     return WheelsPointsDraw(calls, stack, object.points_address(), block, caller_r24);
   }

@@ -124,13 +124,13 @@ void HandlerMapForEach(uint32_t result, uint64_t first, uint64_t last,
     if (map == 0) {
       Trap("sub_82092BF0");
     }
-    if (node == schema::HandlerMap(map).head().address) {
+    if (node == framework::MapHead(map)) {
       Trap("sub_82092BF0");
     }
     const uint32_t object = Load(caller + 52) + Load(caller + 56);
-    const schema::HandlerMapNode entry(node);
-    Store(frame + 88, entry.key());
-    Store(frame + 92, entry.delegate().address);
+    const framework::MapEntry entry = framework::MapNodeEntry(node);
+    Store(frame + 88, entry.key);
+    Store(frame + 92, entry.delegate);
     calls.call(Load(caller + 48), object, Load64(frame + 88), std::nullopt, 0x82092C98);
     framework::Iterator it{Load(frame + 80), Load(frame + 84)};
     if (framework::MapIncrement(it)) {
@@ -268,7 +268,7 @@ void WalkHandlers(uint32_t app, uint32_t map, uint32_t frame,
   Store(frame + 104, app);
   Store(frame + 80, map);
   Store(frame + 96, kRunHandler);
-  const uint32_t head = schema::HandlerMap(map).head().address;
+  const uint32_t head = framework::MapHead(map);
   const uint64_t functor = Load64(frame + 96);
   const uint64_t adjust = Load64(frame + 104);  // its low word as the stack holds it
   Store(frame + 96, map);
