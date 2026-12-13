@@ -15,6 +15,7 @@
 #include "camera_modes/steps.h"
 #include "camera_modes/words.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "c_runtime/exit.h"
 #include "c_runtime/strings.h"
@@ -37,6 +38,12 @@ using namespace steps;
 namespace {
 
 using G = schema::CameraModesGlobals;
+
+ITC_FLAG_BOOL(replay_filters, true, "ITC",
+              "The attract race's and replays' random color filters (none, black and "
+              "white, sepia and a bright one), picked by TvCamera::Update (sub_821593D8) "
+              "at each TV camera shot. false keeps the picture unfiltered: rand is still "
+              "drawn as the game does, only the style it picks becomes 0 (none)");
 
 constexpr uint32_t kOne = G::one_address();      // 1.0
 constexpr uint32_t kZero = G::zero_address();    // 0.0
@@ -1370,6 +1377,9 @@ void TvUpdate(uint32_t camera, uint32_t frame, const TvUpdateCalls& calls,
     const int32_t drawn = int32_t(race_overlays::Rand());
     const int32_t pick = drawn % 4;
     Store(kStyle, Load(frame + 80 + (uint32_t(pick) << 2)));
+    if (!ITC_FLAG(replay_filters)) {
+      Store(kStyle, 0);
+    }
   }
   if (!ColorFilterSetStyle(kStyle)) {
     calls.set_style_original(kStyle);

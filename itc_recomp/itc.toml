@@ -86,6 +86,11 @@ lift_pod_needles = true
 # own behavior). true draws them still.
 still_parked_rims = true
 
+# The attract mode's and replays' color filters: the game puts a random
+# black and white, sepia or bright filter over each TV camera shot. false
+# leaves the picture unfiltered.
+replay_filters = true
+
 # The HUD's and menus' 2D elements: the game draws many of them unfiltered
 # (made for 1:1 pixels at 1280x720), so above 720p they look blocky. true
 # filters them all, as the game does its others.
