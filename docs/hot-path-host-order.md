@@ -261,15 +261,108 @@ doesn't split. A wave's workflow starts only when the user asks for it.
 How a swarm runs:
 
 - **Units share no files.** Units are cut from the type measure
-  (`tools/type_map.py`, `tools/e5_movable.py`) so that no two edit the same
-  function or file. Each agent works in its own worktree.
-- **Agents build only their own unit.** The game's checks run on one PC, one
-  game at a time, so agents don't run them. The lead merges units one by
-  one, or in small batches, and runs the checks ("The steps") after each.
-  When a check fails, the last merge is the first suspect.
+  (`tools/type_map.py`, `tools/e5_movable.py`), and a scheduler never runs
+  two units holding the same file side by side. The agents edit the one
+  working tree, as E5's swarms did (worktrees were planned, but each would
+  need its own full build of the lifted code).
+- **Agents don't build or run the game.** The lead builds once the units
+  are in, fixes what doesn't compile, and runs the checks ("The steps").
+- **Leftovers:** each unit's report names what it left (below), and a
+  later unit gets the leftovers its work clears.
 - **Size:** under 10 agents per workflow (the session's guideline). A1 and
   B each fit one workflow, C a smaller one.
 - **Records:** each swarm's reports go in `docs/loops/` (as
   `e5-step4-reports.md` did), and each wave's results go here: the types
   moved, the lifted functions rewritten or deleted, and the main thread's
   share before and after (`--log_render_phases`).
+
+## Leftovers (since wave A1)
+
+What a wave left on a hot path: a swap or a translation still made, or a
+host copy kept beside the 360 bytes, with what keeps it there and what
+clears it. When a later unit's work removes the blocker, the lead puts the
+leftover (and its files) into that unit's prompt, and the agent clears it in
+the same change and says so in its report. What's left after wave D is
+cleaned up in a last pass. Each entry: **what**, where, *kept by*, cleared by.
+
+From wave A1 (2026-12-13):
+
+- **The box in `ExtendHost`** (`car_scene_draw/geometry.cpp`): the points
+  are host, the box's 32 bytes are still swapped on every load and store.
+  *Kept by:* the box is a 360 stack frame its caller owns (`BoxFromPoints`'s
+  `box`, `stack`). Cleared by: the unit converting `Fit`'s frame (wave D,
+  with interpolation's noted operands in it), or the last pass.
+- **`Fit`'s frame and the Vector16 header** (`car_scene_draw`): 360 stack
+  locals read inline. *Kept by:* interpolation's noted Matrix::Multiply
+  operands in the frame; the lifted PushBack fallback reads the header.
+  Cleared by: wave D for the frame; the PushBack fallback's rewrite (wave B
+  or the last pass) for the header.
+- **Vector16::PushBack and InsertN's element copies** (`vector16.cpp`): a
+  handle lookup a call. *Kept by:* nothing but size (small gain). Cleared by:
+  the last pass.
+- **The light file in 360 byte order** (`BillboardLight`, `LightGroup`;
+  the course set's +1592, `AreaLights` +80): the billboards read it with
+  swaps. *Kept by:* `Lights::FindNearest` (`hooks/lights.cpp`) and its
+  lifted original `820F4128`, and the lifted `Scenery::DrawArea` and `Draw`
+  originals (`820F2EF8`, `820F5238`). Cleared by: a unit converting
+  FindNearest, its original and the billboards together, swapping at
+  `CourseSetParse` and `AreaLightsParse` (wave B or C).
+- **The camera path files' host copy** (`camera_modes::PathWords`, beside
+  the 360-order blob): *Kept by:* the lifted fallbacks `82152E08`,
+  `821562F8`, `821593D8`, `820AC248`, `820AC060`, `820AC1D0`. Cleared by:
+  their rewrite (wave B): then the blob is made host order in place and the
+  copy goes.
+- **The camera path evaluation frames** (`CurveEvaluate`, `PathEvaluate`,
+  `TvStep`): *Kept by:* `HermiteBasis` and the direct entries reached from
+  those lifted fallbacks. Cleared by: the same rewrite.
+- **The texture animations' host copy** (`FindAnimationByTexture`'s cache,
+  beside the AnimationSet blob): *Kept by:* `Animation::Advance` writing the
+  blob every tick, `CurrentFrame` (`scenery_lists.cpp`) handing out
+  addresses into it, and the AnimationFrameEntry views in `model_draws.cpp`
+  and `billboard_record.cpp`. Cleared by: a unit converting the scenery
+  lists' animations with those readers (wave C, with ObjectPoolsBlock's
+  entries), then the cache goes.
+- **The scenery list items' key** (+8) and the list headers (Scenery
+  +116 to +171): 360 order. *Kept by:* `Acquire` and `Find` copying the key
+  into the pool objects' key buffers; other readers of Scenery. Cleared by:
+  the pool objects' and Scenery's conversion (wave C or the last pass).
+- **The StateMachine table** (28 owners' `transitions` bytes): the walk no
+  longer swaps per word, but the table is 360 order. *Kept by:* 28 owner
+  schemas, `Deliver` (`frame_pacing/game_messages.cpp`), the delegate paths
+  and the image's default transition at `0x826C5B68`. Cleared by: the last
+  pass, all together. Small item beside it: `Deliver` looks the found part
+  up again (`ObjectWords(part, 20)`); `StateMachine::Handle` could hand back
+  its host pointer.
+- **HandlerMap, RequestVector, RunLoop** and the tick handler's frame
+  stores: *Kept by:* the lifted `820925F8` (FrameStart::OnTick), `82090A08`
+  (Framework::Init) and the HandlerMap functions. Cleared by: wave B's
+  HandlerMap unit.
+- **MemberDelegate's reads** (`sub_82233460`): the out-of-line path.
+  *Kept by:* its delegates aren't host objects. Cleared by: the last pass.
+- **The ground query frames** (GroundHits, Ground, GroundHeight,
+  QuadHeight, FindTriangle's out words): 360 frames passed down by address.
+  *Kept by:* `track_ground.cpp`'s functions also take real objects'
+  addresses (TrackPosition, direct entries in unit_8 and unit_53); they need
+  host pointer overloads. Cleared by: wave B's track mesh unit.
+- **WallQuery's schema type and the fallbacks' copy in and out**
+  (`collision-world.toml`): the native path uses a host struct; the
+  fallbacks copy the query in and out. *Kept by:* the lifted originals
+  `820FF1B0`, `820FDF38`, `820FDC18`, `820FC3C8`, `820FC900`, `820FC188`.
+  Cleared by: their rewrite (wave B, with BoxShape), then the copies go.
+  Beside it: `Normalize` and `Direction` duplicated into
+  `track_wall_query.cpp` from `track_ground.cpp` and `vectors.cpp`, to share
+  later.
+- **CarOverlays' own words** (`race_overlays/updates.cpp`, `Memory::overlays`):
+  a handle lookup on every out-of-line access. *Kept by:* nothing but scope.
+  Cleared by: the last pass, or wave C's overlay effects unit.
+- **OverlayView's per-call lookups** in `race_overlays.cpp`'s accessors
+  (SpeedKmh, RacerFlags and others): one lookup a call. *Kept by:* they read
+  Vehicle (360 storage). Cleared by: wave C's Vehicle unit.
+- **The wheel, interior and light kit records** (`wheels.cpp`,
+  `interior.cpp`, `cockpit.cpp`, `light_kit.cpp`): owner looked up per
+  record. *Kept by:* nothing but scope; each needs one `OwnerScope` line at
+  its scene-level draw. Cleared by: the last pass, or whichever unit holds
+  those files.
+- **ModelDraw's part model header word and PointsTail** (`car_draw`):
+  per-draw lookups. *Kept by:* the part model is another owner's object.
+  Cleared by: wave C's part models unit.
