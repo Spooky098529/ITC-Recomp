@@ -30,7 +30,7 @@ inline bool InRange(double x) {
   return m >= 0x1p-400 && m < 0x1p401;
 }
 
-inline double Emulated(double a, double b, double c) {
+[[gnu::always_inline]] inline double Emulated(double a, double b, double c) {
 #pragma clang fp contract(off)
   // The product exactly: uh + ul = a * b.
   constexpr double kSplit = 134217729.0;  // 2^27 + 1

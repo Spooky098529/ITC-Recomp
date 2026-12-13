@@ -39,7 +39,7 @@ extern const bool g_has_fma;
 // operand in common (the C runtime's polynomials), the compiler splits that
 // operand, checks its range and reads the rounding mode once, and overlaps
 // independent chains; as a call, each fma redid all of it.
-inline double Checked(double a, double b, double c) {
+[[gnu::always_inline]] inline double Checked(double a, double b, double c) {
 #pragma clang fp contract(off)
   // a and b floats widened to doubles (as the game's operands often are):
   // a x b is exact in a double, so a * b + c rounds once, std::fma's double
