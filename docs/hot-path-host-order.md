@@ -430,6 +430,42 @@ the now-host Vehicle by address, a handle and layout lookup per access. The
 first follow-up (members) brought it to 8.0 to 8.2, the second (pointers) to
 7.1 and 7.8. Render thread 3.7 throughout.
 
+## Wave D (2026-12-13, done)
+
+One workflow (`itc_recomp/tools/workflows/hot-path-d.js`): one agent on
+interpolation's interface, then two side by side on the noted types.
+Commit 32e68ce9 (original `8209C6E0` retired).
+
+- **Interpolation: identity apart from data.** A note keeps the 32-bit key it
+  pairs by (the operand's 360 address, a handle or a guest frame address:
+  the same number as before), and takes the matrices in host order from the
+  caller (`NotedMatrix`, data overloads of `BlendState_OnMultiply`, `OnCopy`
+  and `MotionBlurCopy`; matrix_math's noted host overloads of `Multiply`,
+  `Copy` and `Rotate*` with `MultiplyIds`, `CopyIds`, `RotateIds`). Nothing is
+  read at the key when data is given. `LoadMatrix`/`StoreMatrix` read a host
+  object's lone-f32 matrix fields in host order. The billboard builder's
+  fallback dropped.
+- **Cameras and vehicle:** Camera::Update's, CameraPass::Update's and
+  CameraAnim::Matrix's frame matrices and turns, Car::TickUpdate's wheel
+  matrices, steering angle and axle position, and Vehicle::SyncFromBody's
+  three products as host values, noted under their old addresses;
+  `MatrixMultiplyTranslation` and `QuaternionToMatrix` host overloads.
+- **Car draw:** every noted multiply and copy in `car_draw/` and
+  `car_scene_draw/` hands interpolation its data
+  (`car_draw/noted_matrices.h`), the draw block's operands found once per
+  draw; the box in `ExtendHost` loaded and stored once.
+
+Checked: the build; three attract races' digests equal the baseline's on
+every tick both reached; no error lines; rendered frames compared pixel by
+pixel with a baseline taken before the wave (`--tick_replay_dump_frames=3`
+at tick 300: the tick frame and the kept frame at two amounts): every
+difference within the baseline's own run-to-run noise (0.0001 to 0.0002
+mean), and each run's kept frame at the tick's amount equals its tick frame
+as closely as before (0.000065). Phases: main thread 7.4 and 7.8 Mcycles a
+tick, render thread 3.7 (as after wave C). Not yet checked: a drive by the
+user (the cameras' cuts, the cars' parts paired by position), as the plan's
+wave D asks.
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
@@ -1208,3 +1244,158 @@ From wave C (2026-12-13):
 - **Set-up paths on addresses** (`VehicleReset`, `VehicleSetUpGearing`,
   `VehicleConstruct`, `WheelCopy`, `car_data.cpp`, `car_setup.cpp`):
   *Kept by:* scope (not per tick). Cleared by: the last pass.
+
+From wave D (2026-12-13):
+
+- **Camera passes are read and written by image address in 360 order
+  (CameraOf, OnTick's projection and look-ats, BeforeDraw's and the
+  billboards' Replace/Restore, PassOfViewProjection's range). Their
+  addresses are also the camera products' identities (kCameraPasses
+  0x826BAC00 + pass*592)** (interpolation;
+  itc_recomp/src/interpolation/blend_state.cpp (CameraPass,
+  PassOfViewProjection, CameraOf, OnTick, BeforeDraw, BeforeBillboards)):
+  *Kept by:* CameraPass stays in the image as 360 bytes. Its address range
+  is the identity that pairing and PassOfViewProjection use. Cleared by: The
+  cameras agent: keep CameraPass at its image addresses (identity). If its
+  bytes turn host order, it must be reachable as a host object's lone f32
+  fields behind handles at the same numbers (LoadMatrix/StoreMatrix's new
+  host path), or interpolation gets typed accessors for the passes in the
+  same change. Moving the passes to other addresses would change the
+  identities, which is not allowed.
+- **The per-object recorder's world (r5) is read by address in
+  BeforeRecordObject, and written back by address under
+  --blend_while_drawing (off by default)** (interpolation;
+  itc_recomp/src/interpolation/blend_state.cpp BeforeRecordObject /
+  ITC_NATIVE_ENTRY_ALWAYS(825953D0)): *Kept by:* The recorder is entered
+  only through its entry with ctx.r5 (lifted or native callers pass an
+  address). Cleared by: Not needed while the world is a 360-order range or a
+  host object's lone f32 fields behind a handle (LoadMatrix's host path
+  reads both). A data overload is needed only if a caller hands the recorder
+  a matrix with no handle.
+- **Motion blur's velocity log (--log_motion_blur_velocity) reads
+  view+8080/+8144 and view+44/+48 by address** (interpolation;
+  itc_recomp/src/interpolation/blend_state.cpp MotionBlurLog::OnCopy): *Kept
+  by:* Diagnostic only (flag off by default). Cleared by: Last pass, or
+  post_effects' view becoming typed.
+- **Glow interpolation reads and writes the glow object's words by address
+  (guest::LoadFloat/LoadU32/StoreU32)** (interpolation;
+  itc_recomp/src/interpolation/glow.cpp): *Kept by:* The glow object's
+  storage (post effects). It works on host objects through RawHandleLoad.
+  Cleared by: Last pass, with the post effects' types.
+- **MatrixMultiplyTranslation has no noted host overload** (interpolation;
+  itc_recomp/src/car_physics/vehicle_update.cpp (not my files)): *Kept by:*
+  It lives in car_physics, not matrix_math. Cleared by: The
+  cameras/car_physics agent: if it notes (or its callers note its output),
+  use matrix_math::Multiply's noted overload or
+  BlendState_OnMultiply(NotedMatrix...) in its host overload.
+- **CarDrawBlock (the scene model's +4288..+4915: world +16, wheel turns and
+  spins +80..+591) and the car draw's matrix blocks stay as guest-order
+  bytes inside the host SceneModel. The notes now get their data from those
+  bytes, swapped at the note, rather than interpolation looking them up**
+  (car-draw; itc_recomp/schema/scene-models.toml (SceneModel
+  draw_block/matrix bytes), car-draw.toml CarDrawBlock; car_draw/lamps.cpp
+  BlockMatrices; interpolation/blend_state.cpp FindHandleMatrix's SceneModel
+  +4304 case; matrix_math.cpp SceneModelMatrixBytes): *Kept by:* Readers of
+  the block's bytes in guest order in about 11 native files outside this
+  unit (second_set/objects.cpp, location_screen, race_update,
+  front_end_car_draw, stand_models/setters.cpp, tuning_machine,
+  tuning_screen, tuning_pages, race_overlays, scene_models, course_routes),
+  plus lifted batches that reach the scene model's +4288 range raw.
+  Interpolation's FindHandleMatrix and matrix_math's SceneModelMatrixBytes
+  both treat +4304 as guest order. Cleared by: One unit that owns
+  SceneModel's draw block together with all its readers: declare the world
+  and wheel matrices as lone f32 fields (host order), drop the SceneModel
+  special cases in FindHandleMatrix and SceneModelMatrixBytes, give
+  BlockMatrices host Mat4 references, and pass Mat4 data straight to the
+  notes. Or the last pass.
+- **The car draws' frames stay on the guest stack, including the RotateX/Y/Z
+  turn scratch at frame - 80 (parts.cpp, wheels.cpp) and the frame matrices
+  handed on as worlds** (car-draw; itc_recomp/src/car_draw/parts.cpp,
+  wheels.cpp, shadows.cpp, interior.cpp, lamps.cpp): *Kept by:* Frame
+  products are passed as the world to CarPart::Draw/ModelDraw, and the
+  recorder reads them by address (BlendState_BeforeRecordObject,
+  RecordObject's r5). The turn's stack stores were kept because callees read
+  stale stack words ('what the stack held'), so dropping those stores could
+  change what a later read finds. That is a behavior risk for a tiny gain
+  (the note reads only the turn, which is not a camera). Cleared by: The
+  last pass, once the recorder takes its world by data and the stale-stack
+  readers are typed.
+- **Fit's frame and the Vector16 header (car_scene_draw) are still 360 stack
+  locals. Interpolation no longer keeps them (Fit's notes carry data now)**
+  (car-draw; itc_recomp/src/car_scene_draw/texture_projection.cpp,
+  vector16.cpp): *Kept by:* Callees that take addresses (Inverse,
+  Perspective, FrustumFromMatrix, PlaneSegmentCrossing, BoxFromPoints,
+  Vector16PushBack, Times) and the lifted PushBack fallback, which reads the
+  header. Fit runs a few times a frame. Cleared by: The last pass.
+- **Vector16::PushBack and InsertN's element copies still do one handle
+  lookup each** (car-draw; itc_recomp/src/car_scene_draw/vector16.cpp):
+  *Kept by:* Size only (8 pushes per Fit). Cleared by: The last pass.
+- **minimap's copy of the vehicle's +3312 through Buffers_Memcpy (the other
+  half of that leftover)** (car-draw; itc_recomp/src/minimap/draw.cpp:379):
+  *Kept by:* Not this unit's file. It isn't noted by interpolation either:
+  Buffers_Memcpy has no BlendState call. Cleared by: Whoever holds minimap:
+  car_physics::HVehicle(v)->matrix_3312_m00.. stored with guest::StoreWords,
+  as done in car_draw.cpp.
+- **CameraPass's storage is still 360-order bytes in the image (0x826BAC00 +
+  592*i). Its view, projection, view_projection and view_built are read and
+  written by address, as words** (cameras-vehicle;
+  itc_recomp/src/cameras/cameras.cpp (Cam = schema::CameraPass), plus about
+  25 reader areas (car_draw/*, course_scenery/*, race_overlays, sprites,
+  minimap, post_effects, material_passes and others), lifted/originals.cpp,
+  and interpolation/blend_state.cpp (CameraOf, OnTick, BeforeDraw, the
+  billboards, PassOfViewProjection)): *Kept by:* The passes' image addresses
+  are interpolation's camera identities and PassOfViewProjection's range, so
+  they can't move. An image range can't be a host object behind a handle at
+  the same numbers, so LoadMatrix's host path can't serve it. Lifted
+  originals read the passes with guest loads. Cleared by: The last pass:
+  typed accessors for the 21 passes in blend_state.cpp, every reader area
+  and the lifted originals, all in one change (the bytes swapped to host
+  order in place, at the same addresses). Not worth it for this unit's
+  0.25%: the per-pass frame work is now host order.
+- **AppCameraCamera's matrices (view, projection, view_projection,
+  view_built) are still bytes fields in the guest's order inside its host
+  object** (cameras-vehicle; itc_recomp/schema/cameras.toml
+  [AppCameraCamera]; read through cameras.cpp's Camera::Update and Lvx/Stvx
+  (HostObjectBytes)): *Kept by:* Scope: AppCamera itself is already a host
+  type, and its per-tick handlers (app_start_up/app_camera.cpp) read their
+  members through direct(). The camera's matrices are written only by
+  Camera::Update, which now stores host values once each. Cleared by: The
+  last pass: turn the four matrices into 16 lone f32 fields each. Address
+  readers and LoadMatrix's host path then read them in host order unchanged.
+  Before that, check the lifted readers' raw accesses.
+- **camera_modes' noted matrices on the CameraDirector block and frames:
+  chase.cpp's four MatrixMultiplyTranslation(address) calls (out f+160,
+  f+208, f+112; translation written at f-80) and its RotateY(f+144, f+144,
+  c.look_angle_address(), f-80); views.cpp TargetTrack's Copy(last_turn,
+  turn)** (cameras-vehicle; itc_recomp/src/camera_modes/chase.cpp,
+  camera_modes/views.cpp): *Kept by:* The CameraDirector block (RaceMode
+  +10512) is still guest-order bytes, and the frames feed
+  matrix_math::Vec4Transform's address interface. Cleared by: The
+  camera_modes block conversion unit (existing leftover). It can use
+  car_physics' new host MultiplyTranslation overloads and the noted Rotate
+  overloads.
+- **MatrixMultiplyTranslation's address versions still write the translation
+  into the caller's frame (+112) for their remaining callers** (cameras-
+  vehicle; itc_recomp/src/car_physics/vehicle_update.cpp
+  (MultiplyTranslationWords); callers minimap/draw.cpp,
+  material_passes/projector.cpp (2), scenery_lists/model_draws.cpp,
+  camera_modes/chase.cpp (4)): *Kept by:* Those callers' operands are
+  addresses (other units' areas). Cleared by: Each area's own conversion,
+  using the host overloads (TranslationIds, or address out with host m).
+- **SyncFromBody's non-host-body branch copies the body matrix with
+  MatrixCopyRows by address** (cameras-vehicle;
+  itc_recomp/src/car_physics/vehicle_state.cpp): *Kept by:* Only for a rigid
+  body without a host struct (none in play). Cleared by: The last pass (drop
+  the branch once every body is host).
+- **TickUpdate stores its two wheel products into the car draw block by
+  address (guest::StoreWords at wheel_spins/wheel_turns + 64k)** (cameras-
+  vehicle; itc_recomp/src/race_update/race_update.cpp (MultiplyInto, the
+  MultiplyTranslation address-out overload)): *Kept by:* CarDrawBlock
+  belongs to the other wave D unit. Cleared by: That unit, or the last pass:
+  take the block's host matrix as the out and use the host-out overloads.
+- **VehicleAddressOf in SyncFromBody** (cameras-vehicle;
+  itc_recomp/src/car_physics/vehicle_state.cpp): *Kept by:* It's needed for
+  the identities (the handle addresses of +208/+3248/+3312) and for the
+  body's vehicle_matrix pointer word (a 360-layout field). One call per
+  SyncFromBody. Cleared by: None needed. Removing it would need an identity
+  that isn't an address, which interpolation doesn't take.
