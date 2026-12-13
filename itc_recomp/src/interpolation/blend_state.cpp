@@ -1301,7 +1301,7 @@ class DrawState {
       return;
     }
     // dst as read above (nothing between writes it).
-    outputs[dst] = {it->second.key, value};
+    outputs[dst] = {it->second.key, value, -1, -1, render_only ? -1 : it->second.place};
     tick_published_stale_ |= !render_only;
     counts_.copies++;
   }
@@ -1373,8 +1373,10 @@ class DrawState {
       counts_.live_noted++;
     }
     int32_t tick_product = -1;
+    int32_t logic_place = -1;
     if (!render_only) {
       const size_t place = collecting_.IndexOf(key);
+      logic_place = int32_t(place);
       collecting_.begin()[place].second = inputs;
       collecting_order_.push_back(int32_t(place));
       if (g_diagnostic_tag != 0 && ITC_FLAG(log_in_car_blend)) [[unlikely]] {
@@ -1388,6 +1390,7 @@ class DrawState {
       // (current_tick_'s), and the place found saves Publish a lookup.
       const ProductInputs* tick = nullptr;
       if (by_tick_) {
+        EnsureTickIndex();
         if (tick_cursor_ < tick_product_keys_.size() && tick_product_keys_[tick_cursor_] == key) {
           tick_product = int32_t(tick_cursor_);
         } else {
@@ -1431,7 +1434,7 @@ class DrawState {
         tick_live_cars_.push_back(g_live_car);
       }
     }
-    outputs[out] = {key, NotedValue(out, out_data), tick_product, live};
+    outputs[out] = {key, NotedValue(out, out_data), tick_product, live, logic_place};
     tick_published_stale_ |= !render_only;
   }
 
@@ -1960,7 +1963,7 @@ class DrawState {
       if (tick_published_stale_) {
         tick_published_.clear();
         for (const auto& [out, output] : tick_outputs_) {
-          int32_t i = tick_index_.Find(output.key);
+          const int32_t i = TickProductOfOutput(output);
           if (i >= 0) {
             tick_published_.push_back({out, {output.written, &plans_->tick_products[size_t(i)]}});
           }
@@ -1993,7 +1996,7 @@ class DrawState {
       };
       if (logic_pass_ && !tick_live_worlds_.empty()) {
         for (const auto& [out, output] : tick_outputs_) {
-          int32_t i = output.live >= 0 ? tick_index_.Find(output.key) : -1;
+          int32_t i = output.live >= 0 ? TickProductOfOutput(output) : -1;
           if (i >= 0) {
             const TickProduct* copy = live_copy(plans_->tick_products[size_t(i)],
                                                 tick_live_worlds_[size_t(output.live)]);
@@ -2005,7 +2008,11 @@ class DrawState {
         }
       }
       for (const auto& [out, output] : pass_outputs_) {
-        int32_t i = output.tick_product >= 0 ? output.tick_product : tick_index_.Find(output.key);
+        int32_t i = output.tick_product;
+        if (i < 0) {
+          EnsureTickIndex();
+          i = tick_index_.Find(output.key);
+        }
         if (i >= 0) {
           const TickProduct* tick = &plans_->tick_products[size_t(i)];
           if (output.live >= 0) {
@@ -2290,7 +2297,10 @@ class DrawState {
   // How each paired product of the tick blends (see PlanProduct).
   std::shared_ptr<const TickPlans> plans_;
   std::vector<int32_t> plan_of_;  // into plans_->products, by place in current_tick_
-  std::vector<uint8_t> added_;    // PlanTick: by place in current_tick_
+  // PlanTick: each product's place in plans_->tick_products, by place in
+  // current_tick_ (-1 until added), and each tick product's place in
+  // current_tick_.
+  std::vector<int32_t> tick_position_, tick_places_;
   // Each paired product's world matrix decomposed (PlanTick), by place in
   // current_tick_, and the previous tick's by place in previous_tick_: a
   // product's matrix now is its next tick's before, decomposed once.
@@ -2336,8 +2346,35 @@ class DrawState {
   };
   bool by_tick_ = false;  // --publish_by_tick, for this tick
   bool keep_before_ = false;  // TickProduct::before kept, for the diagnostics reading it
+  // By key, for render-only passes (Note, Publish): built when one first
+  // needs it in a tick (EnsureTickIndex). With --tick_replay=on the main
+  // thread runs no render-only passes in races, so it isn't built there.
   ProductIndex tick_index_;
   std::vector<ProductKey> tick_product_keys_;  // each of plans_->tick_products'
+  bool tick_index_built_ = false;
+  void EnsureTickIndex() {
+    if (tick_index_built_ || !plans_) {
+      return;
+    }
+    tick_index_.Reset(tick_places_.size());
+    tick_product_keys_.clear();
+    for (size_t position = 0; position < tick_places_.size(); position++) {
+      const ProductKey& key = current_tick_.begin()[size_t(tick_places_[position])].first;
+      tick_index_.Insert(key, int32_t(position));
+      tick_product_keys_.push_back(key);
+    }
+    tick_index_built_ = true;
+  }
+  // A logic pass output's tick product (its place in plans_->tick_products),
+  // or -1: by its place in the tick's table, as the index would find it.
+  template <typename OutputT>  // Output, declared below
+  int32_t TickProductOfOutput(const OutputT& output) {
+    if (output.place >= 0 && size_t(output.place) < tick_position_.size()) {
+      return tick_position_[size_t(output.place)];
+    }
+    EnsureTickIndex();
+    return tick_index_.Find(output.key);
+  }
   size_t tick_cursor_ = 0;  // the tick product after the last one Note found
   // The logic pass's outputs as published (with --publish_by_tick), until
   // they or the tick change.
@@ -2411,19 +2448,19 @@ class DrawState {
                                             {key.camera, key.world, key.handler}));
     }
     tick_product_keys_.clear();
+    tick_index_built_ = false;
+    tick_places_.clear();
+    tick_position_.clear();
     if (by_tick_) {
       // In the order noted, so a render-only pass finds each the next along
       // (Note), reading them in order.
       plans->tick_products.reserve(count);
-      tick_index_.Reset(count);
-      added_.assign(count, 0);
+      tick_position_.assign(count, -1);
       auto add = [&](size_t i) {
-        if (!added_[i]) {
-          added_[i] = 1;
-          const ProductKey& key = current_tick_.begin()[i].first;
-          tick_index_.Insert(key, int32_t(plans->tick_products.size()));
+        if (tick_position_[i] < 0) {
+          tick_position_[i] = int32_t(plans->tick_products.size());
+          tick_places_.push_back(int32_t(i));
           plans->tick_products.push_back(TickProductOf(i));
-          tick_product_keys_.push_back(key);
         }
       };
       for (int32_t i : current_order_) {
@@ -2669,6 +2706,10 @@ class DrawState {
     // A live pose: this frame's world matrix, in pass_live_worlds_ (or, for
     // the logic pass's frame, tick_live_worlds_).
     int32_t live = -1;
+    // The logic pass's: its key's place in the tick's table (collecting_,
+    // then current_tick_), so Publish finds its tick product by place
+    // (tick_position_) instead of by key through tick_index_.
+    int32_t place = -1;
   };
   FlatMap<uint32_t, Output, base::IdentityHash> tick_outputs_;  // by address, from the logic pass
   FlatMap<uint32_t, Output, base::IdentityHash> pass_outputs_;  // from this render-only pass
