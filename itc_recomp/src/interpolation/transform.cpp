@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace interpolation {
 namespace {
@@ -487,30 +488,80 @@ Transform Blend(const Transform& a, const Transform& b, float amount) {
   return out;
 }
 
+// Four floats in a vector register (SSE2 on x86, NEON on ARM): each
+// operation is the same IEEE one per lane as the scalar code's, in the same
+// order, so the results are bit for bit those of one float at a time.
+typedef float Float4 __attribute__((vector_size(16)));
+
 std::optional<ScaledTransform> ScaledTransformFromWorldMatrix(const Matrix4& m) {
+#pragma clang fp contract(off)
   constexpr float kTolerance = 1e-3f;
   if (!(std::abs(m[3]) < kTolerance && std::abs(m[7]) < kTolerance &&
         std::abs(m[11]) < kTolerance && std::abs(m[15] - 1) < kTolerance)) {
     return std::nullopt;
   }
-  ScaledTransform out;
-  Matrix4 unscaled = m;
+  // The rows' lengths, all three at once: lane i is row i's
+  // (m[i*4]² + m[i*4+1]²) + m[i*4+2]², then its square root.
+  const Float4 x = {m[0], m[4], m[8], 0}, y = {m[1], m[5], m[9], 0}, z = {m[2], m[6], m[10], 0};
+  const Float4 lengths = __builtin_elementwise_sqrt((x * x + y * y) + z * z);
   for (int i = 0; i < 3; i++) {
-    float length = std::sqrt(m[i * 4] * m[i * 4] + m[i * 4 + 1] * m[i * 4 + 1] +
-                             m[i * 4 + 2] * m[i * 4 + 2]);
-    if (!(length > 1e-6f)) {
+    if (!(lengths[i] > 1e-6f)) {
       return std::nullopt;
     }
-    out.scale[i] = length;
-    for (int j = 0; j < 3; j++) {
-      unscaled[i * 4 + j] /= length;
+  }
+  ScaledTransform out;
+  out.scale = {lengths[0], lengths[1], lengths[2]};
+  // Each row divided by its length (lane 3, column 3, isn't used).
+  Float4 rows[3];
+  for (int i = 0; i < 3; i++) {
+    std::memcpy(&rows[i], &m[size_t(i) * 4], sizeof(Float4));
+    rows[i] = rows[i] / lengths[i];
+  }
+  // IsRotation on the normalized rows: the six dot products r_i . r_j
+  // (i <= j), (r_i0 r_j0 + r_i1 r_j1) + r_i2 r_j2, four and two at a time
+  // from the rows' components side by side.
+  const Float4 cx = {rows[0][0], rows[1][0], rows[2][0], 0};
+  const Float4 cy = {rows[0][1], rows[1][1], rows[2][1], 0};
+  const Float4 cz = {rows[0][2], rows[1][2], rows[2][2], 0};
+  // Lanes: 00, 11, 22, 01; then 02, 12.
+  const Float4 ax = __builtin_shufflevector(cx, cx, 0, 1, 2, 0);
+  const Float4 bx = __builtin_shufflevector(cx, cx, 0, 1, 2, 1);
+  const Float4 ay = __builtin_shufflevector(cy, cy, 0, 1, 2, 0);
+  const Float4 by = __builtin_shufflevector(cy, cy, 0, 1, 2, 1);
+  const Float4 az = __builtin_shufflevector(cz, cz, 0, 1, 2, 0);
+  const Float4 bz = __builtin_shufflevector(cz, cz, 0, 1, 2, 1);
+  const Float4 dots = (ax * bx + ay * by) + az * bz;
+  const Float4 ax2 = __builtin_shufflevector(cx, cx, 0, 1, 0, 1);
+  const Float4 ay2 = __builtin_shufflevector(cy, cy, 0, 1, 0, 1);
+  const Float4 az2 = __builtin_shufflevector(cz, cz, 0, 1, 0, 1);
+  const Float4 bx2 = __builtin_shufflevector(cx, cx, 2, 2, 2, 2);
+  const Float4 by2 = __builtin_shufflevector(cy, cy, 2, 2, 2, 2);
+  const Float4 bz2 = __builtin_shufflevector(cz, cz, 2, 2, 2, 2);
+  const Float4 dots2 = (ax2 * bx2 + ay2 * by2) + az2 * bz2;
+  constexpr float kRotationTolerance = 0.01f;  // IsRotation's
+  constexpr float kExpected[4] = {1, 1, 1, 0};
+  for (int i = 0; i < 4; i++) {
+    if (!(std::abs(dots[i] - kExpected[i]) < kRotationTolerance)) {
+      return std::nullopt;
     }
   }
-  std::optional<Transform> transform = TransformFromWorldMatrix(unscaled);
-  if (!transform) {
+  for (int i = 0; i < 2; i++) {
+    if (!(std::abs(dots2[i] - 0.0f) < kRotationTolerance)) {
+      return std::nullopt;
+    }
+  }
+  Matrix3 r;
+  for (int i = 0; i < 3; i++) {
+    r[i] = {rows[i][0], rows[i][1], rows[i][2]};
+  }
+  // IsRotation's determinant, as it computes it.
+  const float determinant = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) -
+                            r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+                            r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+  if (!(determinant > 0)) {
     return std::nullopt;
   }
-  out.transform = *transform;
+  out.transform = Transform{QuaternionFromRotation(r), {m[12], m[13], m[14]}};
   return out;
 }
 
