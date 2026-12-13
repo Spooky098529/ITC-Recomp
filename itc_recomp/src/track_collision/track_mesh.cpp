@@ -304,11 +304,10 @@ void TrackMeshOnLoaded(uint32_t mesh) {
   m.set_state(2);
 }
 
-uint32_t TrackMeshSliceKind(uint32_t mesh, uint32_t position) {
+uint32_t TrackMeshSliceKind(uint32_t mesh, const Pos& p) {
   ITC_NATIVE_RUNNING("sub_820F6A08 TrackMesh::SliceKind");
   // The mesh file's words from its host copy.
   const uint32_t file = Mesh(mesh).file().address;
-  const schema::TrackPosition p(position);
   const int32_t section_index = int16_t(p.section());
   const int32_t slice = int16_t(p.slice());
   const uint32_t section =

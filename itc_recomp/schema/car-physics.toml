@@ -27,8 +27,9 @@ origin = "allocated"
 # array's stride (6,268 bytes used). Vectors and matrices are lone f32 fields
 # (`<name>_x` to `_w`, `<name>_m<row><column>`) beside the bytes fields kept
 # for their addresses; the wheels, axles, steering record, car data and status
-# are embedded host types. The track positions (+5232, +5328) stay in the
-# guest's order (TrackPosition is a guest type).
+# are embedded host types, and so are the track positions (+5232, +5328:
+# collision-world.toml's TrackPosition, host order since the host-order
+# plan's track position follow-up).
 storage = "host"
 host_alloc_array = [{ call = 0x820C3BE8, reg = "r3" }]
 fields = [
@@ -452,7 +453,9 @@ fields = [
   { name = "car_data_block", offset = 3376, type = "bytes", count = 1844, note = "the car data (CarData, constructed in place)" },
   { name = "car_data_record", offset = 3376, type = "embed", to = "CarData" },
   { name = "own_track_position", offset = 5232, type = "bytes", count = 96, note = "the car's own track position (halfwords +4, +6 the route position)" },
+  { name = "own_track_position_record", offset = 5232, type = "embed", to = "TrackPosition" },
   { name = "wheel_track_positions", offset = 5328, type = "bytes", count = 384, note = "the wheels' track positions (96 bytes each)" },
+  { name = "wheel_track_position_records", offset = 5328, type = "embed", to = "TrackPosition", count = 4 },
   { name = "car", offset = 5712, type = "u32", note = "the car object (the racer record)" },
   { name = "front_grip_records", offset = 5716, type = "bytes", count = 216, note = "nine 24-byte surface grip records" },
   { name = "front_grip_0", offset = 5716, type = "f32" },

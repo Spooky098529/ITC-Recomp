@@ -16,6 +16,7 @@
 #include "lifted/lifted.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
+#include "memory/owner_fields.h"
 #include "race_overlays/updates.h"
 #include "sprites/sprites.h"
 #include "sprites/world_sprites.h"
@@ -112,6 +113,72 @@ const schema::CarDataData* HostCarData(uint32_t view) {
 }
 const schema::VehicleStatusData* HostStatus(uint32_t view) {
   return car_physics::TryInVehicle<schema::VehicleStatusData>(Status(view).address);
+}
+
+// The view's vehicle's host struct (one of the vehicles' array), or nullptr
+// for anything else (then read by address as before).
+const schema::VehicleData* HostVehicle(uint32_t view) {
+  return car_physics::TryInVehicle<schema::VehicleData>(Vehicle(view));
+}
+// `width` bytes at `offset` in a vehicle's host struct as a load by address
+// gives them (memory::RawHandleLoad: the vehicle's layout's overlay), with
+// the layout's bytes classed inline (owner_fields): a lone field of that
+// width in the host's order, bytes no field covers in the guest's, anything
+// else through the overlay itself. Whatever order the track positions are
+// kept in, the same bits.
+uint64_t VehicleLoad(const schema::VehicleData* h, uint32_t offset, uint32_t width) {
+  const auto* p = reinterpret_cast<const uint8_t*>(h);
+  const owner_fields::Classes& c = owner_fields::ClassesFor(schema::kVehicleLayout);
+  if (c.At(offset) == width) {
+    uint64_t v = 0;
+    std::memcpy(&v, p + offset, width);
+    return v;
+  }
+  bool guest_order = true;
+  for (uint32_t i = 0; i < width; i++) {
+    guest_order = guest_order && c.At(offset + i) == 0;
+  }
+  if (guest_order) {
+    return owner_fields::LoadBig(p + offset, width);
+  }
+  return memory::LoadOverlay(p, schema::kVehicleLayout, offset, width);
+}
+// A wheel's track position record's offset in the vehicle (+5328 + 96 x
+// wheel: what Vehicle::WheelContact returns).
+constexpr uint32_t TrackPositionOffset(uint32_t wheel) {
+  return 5328 + schema::TrackPosition::kSize * wheel;
+}
+
+// A wheel's contact position (Vehicle::WheelContact's record + 16, what
+// OverlayView::WheelContact returns): its address, and its vehicle's host
+// struct when it's one of the vehicles (else nullptr: read by address).
+struct ContactPoint {
+  uint32_t address;
+  const schema::VehicleData* h;
+  uint32_t offset;  // the contact's offset in the vehicle
+  // The word at address + `at` (`at` from -15 to 15: lvx's rounding down
+  // stays inside the wheel's track positions).
+  uint32_t Word(int32_t at) const {
+    return h ? uint32_t(VehicleLoad(h, offset + uint32_t(at), 4))
+             : guest::LoadU32(address + uint32_t(at));
+  }
+  float Float(uint32_t k) const { return std::bit_cast<float>(Word(int32_t(4 * k))); }
+};
+ContactPoint WheelContactPoint(uint32_t view, uint32_t wheel) {
+  const uint32_t address = WheelContact(view, wheel);
+  const schema::VehicleData* h = wheel < 4 ? HostVehicle(view) : nullptr;
+  return {address, h, TrackPositionOffset(wheel < 4 ? wheel : 0) + 16};
+}
+
+// The wheel's surface halfword (the track position's +80) as guest::LoadU16
+// gives it.
+uint16_t WheelSurfaceBits(uint32_t view, uint32_t wheel) {
+  if (wheel < 4) [[likely]] {
+    if (const schema::VehicleData* h = HostVehicle(view)) [[likely]] {
+      return uint16_t(VehicleLoad(h, TrackPositionOffset(wheel) + 80, 2));
+    }
+  }
+  return guest::LoadU16(vehicle_accessors::VehicleWheelContact(Vehicle(view), wheel) + 80);
 }
 
 // `count` words stored at `out` as StoreWords would: the out buffers of the
@@ -1235,6 +1302,19 @@ constexpr uint32_t kSparksBytes = 144;
 void AddVectorTo(uint32_t to, uint32_t from, uint32_t csr, uint32_t flushing) {
   const simde__m128 a = LoadVector(to);
   const simde__m128 b = LoadVector(from);
+  const simde__m128 sum = Flushing(csr, flushing, Add, a, b);
+  const uint32_t at = to & ~0xFu;
+  for (int k = 0; k < 4; k++) {
+    guest::StoreU32(at + 4 * k, WordOf(sum, k));
+  }
+}
+// The same with a wheel's contact as `from` (lvx's 16 bytes from its host
+// bytes when it has them, the same words LoadVector gives).
+void AddVectorTo(uint32_t to, const ContactPoint& from, uint32_t csr, uint32_t flushing) {
+  const simde__m128 a = LoadVector(to);
+  const int32_t down = -int32_t(from.address & 0xFu);
+  const simde__m128 b = VectorOf(from.Word(down), from.Word(down + 4), from.Word(down + 8),
+                                 from.Word(down + 12));
   const simde__m128 sum = Flushing(csr, flushing, Add, a, b);
   const uint32_t at = to & ~0xFu;
   for (int k = 0; k < 4; k++) {
@@ -3173,10 +3253,8 @@ uint32_t WheelContact(uint32_t view, uint32_t wheel) {
 
 uint32_t WheelSurfaceMarks(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_821269B0 OverlayView::WheelSurfaceMarks");
-  const uint32_t record = va::VehicleWheelContact(schema::OverlayView(view).vehicle(), wheel);
   // lha, then cmplwi: a negative surface compares as a large one.
-  const uint32_t surface =
-      uint32_t(int32_t(int16_t(schema::TrackPosition(record).surface_kind())));
+  const uint32_t surface = uint32_t(int32_t(int16_t(WheelSurfaceBits(view, wheel))));
   if (surface == 0) {
     return 1;
   }
@@ -4418,9 +4496,9 @@ bool UpdateTrails(uint32_t overlays, uint32_t scratch) {
     }
 
     // The point: the contact position plus the offset, then the lift.
-    const uint32_t contact = WheelContact(view, wheel);
+    const ContactPoint contact = WheelContactPoint(view, wheel);
     auto sum = [&](uint32_t k) {
-      return std::bit_cast<uint32_t>(float(double(guest::LoadFloat(contact + 4 * k)) +
+      return std::bit_cast<uint32_t>(float(double(contact.Float(k)) +
                                            double(guest::LoadFloat(G::contact_offset_address() + 4 * k))));
     };
     const simde__m128 at = VectorOf(sum(0), sum(1), sum(2), one);
@@ -4695,8 +4773,7 @@ bool EmitSmokeDeclines(uint32_t overlays, uint32_t wheel) {
 
 // The wheel's contact record's surface (the halfword +80, sign-extended).
 int32_t WheelSurface(uint32_t view, uint32_t wheel) {
-  const uint32_t record = va::VehicleWheelContact(schema::OverlayView(view).vehicle(), wheel);
-  return int16_t(guest::LoadU16(record + 80));
+  return int16_t(WheelSurfaceBits(view, wheel));
 }
 
 // The rate draw UpdateSmoke makes three times: RandomRange(a x v, v), and
@@ -4817,11 +4894,11 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame) {
   // contact (3 and 1), vaddfp with flush-to-zero on.
   const double half = G::half();
   auto axis = [&](uint32_t to, uint32_t a_wheel, uint32_t b_wheel) {
-    const uint32_t b = WheelContact(view, b_wheel);
-    const uint32_t a = WheelContact(view, a_wheel);
+    const ContactPoint b = WheelContactPoint(view, b_wheel);
+    const ContactPoint a = WheelContactPoint(view, a_wheel);
     float d[3];
     for (uint32_t k = 0; k < 3; k++) {
-      d[k] = Difference(guest::LoadFloat(a + 4 * k), guest::LoadFloat(b + 4 * k));
+      d[k] = Difference(a.Float(k), b.Float(k));
     }
     guest::StoreU32(to + 12, one);
     for (uint32_t k = 0; k < 3; k++) {
@@ -4832,8 +4909,8 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame) {
   axis(frame + 96, 0, 1);
   const uint32_t csr = Fpscr::getcsr();
   const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
-  AddVectorTo(frame + 80, WheelContact(view, 3), csr, flushing);
-  AddVectorTo(frame + 96, WheelContact(view, 1), csr, flushing);
+  AddVectorTo(frame + 80, WheelContactPoint(view, 3), csr, flushing);
+  AddVectorTo(frame + 96, WheelContactPoint(view, 1), csr, flushing);
   if (va::DebugSwitchOff() != 0) {
     return true;
   }
@@ -4867,10 +4944,10 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame) {
     }
     const uint32_t smoke = LoadWord(self, self.smokes_address() + 4 * wheel);
     const float axle = AxleValue3764(view, wheel);
-    const uint32_t contact = WheelContact(view, wheel);
+    const ContactPoint contact = WheelContactPoint(view, wheel);
     for (uint32_t k = 0; k < 3; k++) {
       guest::StoreFloat(frame + 208 + 4 * k,
-                        float(double(guest::LoadFloat(contact + 4 * k)) +
+                        float(double(contact.Float(k)) +
                               double(guest::LoadFloat(G::contact_offset_address() + 4 * k))));
     }
     const uint64_t first = LoadU64(frame + 208);

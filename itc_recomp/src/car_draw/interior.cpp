@@ -373,8 +373,11 @@ Left Body(const Calls& calls, uint32_t frame, uint32_t points,
 Left Steering(const Calls& calls, uint32_t frame, uint32_t points, uint32_t block,
               uint32_t pass, uint32_t r24, uint32_t lr) {
   const uint32_t group = points + kSteering;
-  const uint32_t record =
-      group + schema::InteriorRecord(Load(group)).steering_wheel() * 240 + 16;
+  // The group's record pointer (in the point block) and the record's +92
+  // (steering_wheel), each found through its owner once (OwnerWord: the
+  // words guest::LoadU32 gives).
+  const uint32_t interior_record = OwnerWord(group);
+  const uint32_t record = group + OwnerWord(interior_record + 92) * 240 + 16;
   return Part(calls, frame, record, schema::CameraPass(pass).view_projection_address(), block + 16, r24, block + 16, lr);
 }
 
@@ -421,7 +424,7 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   // Dash::PoseDials (src/hooks/cockpit_dials.cpp: the meters' needles).
   const uint64_t regs[3] = {points + kMeters, block, pass};
   calls.call_r24_r28(kPoseDials, regs, 3, frame, 0x820E52E0, r24, world);
-  if (int32_t(Load(points + 11452)) == 0) {
+  if (int32_t(OwnerWord(points + 11452)) == 0) {
     Steering(calls, frame, points, block, pass, r24, 0x820E5318);
   }
   InteriorDrawSeats(calls, frame, points + kSeats, block, pass, r24, world);

@@ -23,6 +23,7 @@
 #include "matrix_math/matrix_math.h"
 #include "race_overlays/race_overlays.h"
 #include "track_collision/track_collision.h"
+#include "car_physics/vehicle_host.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -157,10 +158,22 @@ void TargetTrack(uint32_t tracker, uint32_t vehicle, uint32_t frame) {
     return;
   }
   const uint32_t turn = t.turn_address();
-  Store64(t.last_position_address(), Load64(t.position_address()));
-  Store64(t.last_position_address() + 8, Load64(t.position_z_address()));
-  Store64(t.last_point_address(), Load64(t.point_address()));
-  Store64(t.last_point_address() + 8, Load64(t.point_z_address()));
+  // The tracker's words (it lies in the host RaceMode) found once for the
+  // whole tracker instead of per doubleword: the same words, read and
+  // written in the same order (each ld's high word, then its low; then the
+  // std's), as words::Load64 and Store64 give and take them.
+  const vector_library::GuestWords tw(tracker, schema::CameraTarget::kSize);
+  auto copy64 = [&tw](uint32_t to, uint32_t from) {
+    const uint32_t high = tw.U(from);
+    const uint32_t low = tw.U(from + 4);
+    tw.SetU(to, high);
+    tw.SetU(to + 4, low);
+  };
+  static_assert(schema::CameraTarget::kSize > 56 + 8);
+  copy64(16, 0);   // last_position <- position
+  copy64(24, 8);   // its z and w
+  copy64(48, 32);  // last_point <- point
+  copy64(56, 40);  // its z and w
   matrix_math::Copy(t.last_turn_address(), turn);
   interpolation::BlendState_OnCopy(t.last_turn_address(), turn, 0x821532E4);
   CopyWords(t.last_rotation_address(), t.rotation_address(), 4);
@@ -177,17 +190,28 @@ void TargetTrack(uint32_t tracker, uint32_t vehicle, uint32_t frame) {
   const double zero = Lfs(kZero);
   Stfs(frame + 92, zero);
   double x = zero, y = zero, z = zero;
+  // The vehicle's two vectors are lone host-order floats in its host struct
+  // (one of the vehicles' array): copied from there (Vec4::Copy's words, x
+  // to w); anything else by address as before.
+  const schema::VehicleData* hv = car_physics::TryInVehicle<schema::VehicleData>(vehicle);
   for (uint32_t i = 0; i < 2; i++) {
-    vector_library::Vec4Copy(frame + 80, vehicle + 1216 + 368 * i);
+    if (hv) [[likely]] {
+      vector_library::RunningVec4Copy();
+      vector_library::Vector v;
+      std::memcpy(&v, reinterpret_cast<const uint8_t*>(hv) + 1216 + 368 * i, sizeof(v));
+      vector_library::StoreVector(frame + 80, v);
+    } else {
+      vector_library::Vec4Copy(frame + 80, vehicle + 1216 + 368 * i);
+    }
     x = Fadds(x, Lfs(frame + 80));
     y = Fadds(y, Lfs(frame + 84));
     z = Fadds(z, Lfs(frame + 88));
   }
   Store(t.point_w_address(), one);
   const double half = Lfs(0x82001BE4);
-  t.set_point_x(float(Fmuls(x, half)));
-  t.set_point_y(float(Fmuls(y, half)));
-  t.set_point_z(float(Fmuls(z, half)));
+  tw.SetF(32, float(Fmuls(x, half)));  // point x, y, z
+  tw.SetF(36, float(Fmuls(y, half)));
+  tw.SetF(40, float(Fmuls(z, half)));
   // The body's rotation (+80) into +192 and the turn at +64.
   const uint32_t rotation = vehicle_accessors::RigidBodyField80(schema::Vehicle(vehicle).body().address);
   CopyDoublewords(frame + 96, rotation, 2);

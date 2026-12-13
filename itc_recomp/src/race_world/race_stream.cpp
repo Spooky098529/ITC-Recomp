@@ -53,6 +53,17 @@ namespace vl = vector_library;
 
 namespace {
 
+// A track position's route position word (+4: section and slice, as a load
+// by address gives it). A vehicle's (its identity, +5232) read in its host
+// struct (host order since the host-order plan's track position follow-up),
+// anything else through the view.
+uint32_t RoutePositionOf(uint32_t position) {
+  if (const auto* h = car_physics::TryInVehicle<schema::TrackPositionData>(position)) {
+    return (uint32_t(h->route_section) << 16) | h->route_slice;
+  }
+  return schema::TrackPosition(position).route_position();
+}
+
 constexpr uint32_t kInputs = 0x826C5B30;      // the racers' input records
 constexpr uint32_t kFarKey = 0x8200222C;      // the key of entries flagged 0x10 or 0x400
 constexpr uint32_t kTicksScale = 0x820099D4;  // a slice's ticks, by default
@@ -167,7 +178,7 @@ void StreamOpponents(uint32_t manager, uint32_t player, double spawn,
   // split it through its frame's + 80, a value since E5 step 6), its
   // section's record.
   const uint32_t identity = va::VehicleIdentity(va::VehicleGet(E(player).vehicle_index()));
-  const uint32_t position = schema::TrackPosition(identity).route_position();
+  const uint32_t position = RoutePositionOf(identity);
   const int32_t count = int32_t(M(manager).entry_count());
   const uint32_t file = Load(kRoute);
   const uint32_t player_section = position >> 16;
@@ -298,7 +309,7 @@ void Refresh(uint32_t manager, uint32_t frame, bool heap,
   // through its frame's + 80, a value since E5 step 6), its section's
   // record and its slice's center at + 112.
   const uint32_t identity = va::VehicleIdentity(va::VehicleGet(E(player).vehicle_index()));
-  const uint32_t position = schema::TrackPosition(identity).route_position();
+  const uint32_t position = RoutePositionOf(identity);
   const uint32_t player_section = position >> 16;
   const uint32_t player_record = SectionRecord(Load(kRoute), player_section);
   const uint32_t player_slice = S16(position & 0xFFFF);
@@ -440,16 +451,16 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
   // dropped since E5 step 6); the position again (the original's + 80, a
   // value as + 84 since E5 step 6), the second player's when there's one.
   const uint32_t car = va::VehicleGet(E(player).vehicle_index());
-  const uint32_t position = schema::TrackPosition(va::VehicleIdentity(car)).route_position();
+  const uint32_t position = RoutePositionOf(va::VehicleIdentity(car));
   const schema::VectorLibVector at(va::RigidBodyPosition(schema::Vehicle(car).body().address));
   (void)at;
   // Vehicle::Get of the player's +20 again and RigidBody::Position, their
   // answers unused.
-  uint32_t position80 = schema::TrackPosition(va::VehicleIdentity(car)).route_position();
+  uint32_t position80 = RoutePositionOf(va::VehicleIdentity(car));
   const double slice_length = double(track_route::FileFloat(schema::TrackRoute(kRoute).file().slice_length_address()));
   if (second != 0) {
     const uint32_t other = va::VehicleGet(E(second).vehicle_index());
-    position80 = schema::TrackPosition(va::VehicleIdentity(other)).route_position();
+    position80 = RoutePositionOf(va::VehicleIdentity(other));
   }
   M(manager).set_traffic_with_vehicle(0);
   // With the race data's flags 0x4000: every traffic car (the entries at
@@ -495,7 +506,7 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
     }
     // Its route position (the original's frame + 84, a value since E5
     // step 6).
-    const uint32_t at_route = schema::TrackPosition(va::VehicleIdentity(vehicle)).route_position();
+    const uint32_t at_route = RoutePositionOf(va::VehicleIdentity(vehicle));
     track_route::SlicePoint(frame + 144, 0, S16(at_route >> 16), S16(at_route & 0xFFFF));
     vl::Vec3Sub(frame + 96, frame + 144, frame + 208);
     Stfs(frame + 100, zero);
@@ -718,7 +729,7 @@ void MoveUnseen(uint32_t manager, uint32_t player, uint32_t frame) {
   const uint32_t vehicle = va::VehicleGet(E(player).vehicle_index());
   const uint32_t identity = va::VehicleIdentity(vehicle);
   const uint32_t body = schema::Vehicle(vehicle).body().address;
-  Store(frame + 88, schema::TrackPosition(identity).route_position());
+  Store(frame + 88, RoutePositionOf(identity));
   const schema::VectorLibVector at(va::RigidBodyPosition(body));
   const uint32_t racers = M(manager).opponents_with_vehicle();
   const uint32_t player_section = guest::LoadU16(frame + 88);

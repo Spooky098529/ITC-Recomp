@@ -932,8 +932,13 @@ bool ReleaseSurfaces(uint32_t pass,
 void FromViewport(uint32_t pass, uint32_t player, uint32_t entry) {
   ITC_NATIVE_RUNNING("sub_820AA4A8 CameraPass::FromViewport");
   const Cam p(pass);
-  const Entry at(uint32_t(G::viewports().load_at(player << 2, 4)) +
-                          Entry::kSize * entry);
+  // The player's viewport (the Viewports' +0 or +4, lone host-order words:
+  // read as members; anything else through the layout as before).
+  const schema::Viewports viewports = G::viewports();
+  const schema::ViewportsData* vd = player < 2 ? viewports.direct() : nullptr;
+  const uint32_t viewport = vd ? (player == 0 ? vd->first : vd->second)
+                               : uint32_t(viewports.load_at(player << 2, 4));
+  const Entry at(viewport + Entry::kSize * entry);
   for (uint32_t i = 0; i < 48; i += 8) {
     const uint32_t high = guest::LoadU32(at.eye_x_address() + i);
     const uint32_t low = guest::LoadU32(at.eye_y_address() + i);

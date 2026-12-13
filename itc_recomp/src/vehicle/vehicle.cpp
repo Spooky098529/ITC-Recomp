@@ -34,6 +34,7 @@
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
 
+#include <bit>
 #include <cstring>
 
 namespace vehicle {
@@ -87,8 +88,99 @@ void MatrixFromRows(uint32_t out, uint32_t a, uint32_t b, uint32_t c,
   }
 }
 
+namespace {
+
+// TrackPosition::Copy's fields (bytes 0 to 7 and 16 to 83) between a
+// vehicle's track position (a host struct, host order since the host-order
+// plan's track position follow-up) and guest-order bytes: each field's value
+// the same as the field copies give (the 360's big-endian bytes there).
+template <typename T>
+T BigAt(const uint8_t* p) {
+  T v;
+  std::memcpy(&v, p, sizeof(T));
+  if constexpr (sizeof(T) == 2) {
+    return T(__builtin_bswap16(v));
+  } else if constexpr (sizeof(T) == 4) {
+    return T(__builtin_bswap32(v));
+  } else {
+    return T(__builtin_bswap64(v));
+  }
+}
+template <typename T>
+void SetBigAt(uint8_t* p, T v) {
+  if constexpr (sizeof(T) == 2) {
+    v = T(__builtin_bswap16(v));
+  } else if constexpr (sizeof(T) == 4) {
+    v = T(__builtin_bswap32(v));
+  } else {
+    v = T(__builtin_bswap64(v));
+  }
+  std::memcpy(p, &v, sizeof(T));
+}
+void TrackPositionToBytes(uint8_t* d, const schema::TrackPositionData& h) {
+  SetBigAt<uint16_t>(d + 0, h.section);
+  SetBigAt<uint16_t>(d + 2, h.slice);
+  SetBigAt<uint16_t>(d + 4, h.route_section);
+  SetBigAt<uint16_t>(d + 6, h.route_slice);
+  const float* const vectors = &h.point_x;  // +16 to +63, twelve f32
+  for (uint32_t k = 0; k < 12; k++) {
+    SetBigAt<uint32_t>(d + 16 + 4 * k, std::bit_cast<uint32_t>(vectors[k]));
+  }
+  SetBigAt<uint64_t>(d + 64, h.unknown_64);
+  SetBigAt<uint64_t>(d + 72, h.unknown_72);
+  SetBigAt<uint16_t>(d + 80, h.surface_kind);
+  SetBigAt<uint16_t>(d + 82, h.flags);
+}
+void TrackPositionFromBytes(schema::TrackPositionData& h, const uint8_t* s) {
+  h.section = BigAt<uint16_t>(s + 0);
+  h.slice = BigAt<uint16_t>(s + 2);
+  h.route_section = BigAt<uint16_t>(s + 4);
+  h.route_slice = BigAt<uint16_t>(s + 6);
+  float* const vectors = &h.point_x;
+  for (uint32_t k = 0; k < 12; k++) {
+    vectors[k] = std::bit_cast<float>(BigAt<uint32_t>(s + 16 + 4 * k));
+  }
+  h.unknown_64 = BigAt<uint64_t>(s + 64);
+  h.unknown_72 = BigAt<uint64_t>(s + 72);
+  h.surface_kind = BigAt<uint16_t>(s + 80);
+  h.flags = BigAt<uint16_t>(s + 82);
+}
+
+}  // namespace
+
 void TrackPositionCopy(uint32_t out, uint32_t from) {
   ITC_NATIVE_RUNNING("sub_820C2150 TrackPosition::Copy");
+  // A vehicle's track position on either side (the camera mode's tracker
+  // from the car's, the wheels' from PlaceOnRoute's stack copy): its host
+  // struct's members, the other side's guest-order bytes or struct (they
+  // can't overlap: the vehicles' track positions hold no guest-order bytes).
+  {
+    schema::TrackPositionData* const ho = tc::TrackPositionIn(out);
+    const schema::TrackPositionData* const hf = tc::TrackPositionIn(from);
+    if (ho || hf) {
+      constexpr uint32_t kBytes = 84;
+      bool host_order = false;
+      if (ho && hf) {
+        if (ho != hf) {
+          const schema::TrackPositionData copy = *hf;
+          std::memcpy(ho, &copy, 8);
+          std::memcpy(reinterpret_cast<uint8_t*>(ho) + 16,
+                      reinterpret_cast<const uint8_t*>(&copy) + 16, kBytes - 16);
+        }
+        return;
+      }
+      if (hf) {
+        if (uint8_t* const d = vl::ObjectBytes(out, kBytes, &host_order); d && !host_order) {
+          TrackPositionToBytes(d, *hf);
+          return;
+        }
+      } else if (const uint8_t* const s = vl::ObjectBytes(from, kBytes, &host_order);
+                 s && !host_order) {
+        TrackPositionFromBytes(*ho, s);
+        return;
+      }
+    }
+  }
   // Both positions found once: in one guest-order piece each (guest memory,
   // a blob, a host object's bytes field such as a camera mode's tracker),
   // not overlapping, the fields below are bytes 0 to 7 and 16 to 83 at the
@@ -157,25 +249,25 @@ uint32_t RoutePositionStep(uint32_t position, uint32_t step, uint32_t kind,
 void VehicleUpdateTrackPositions(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820C1D78 Vehicle::UpdateTrackPositions");
   const schema::Vehicle veh(vehicle);
-  const schema::TrackPosition car(veh.own_track_position_address());
   const schema::VehicleBodyPosition position(va::RigidBodyPosition(veh.body().address));
-  // The track positions (+5232, +5328) are the vehicle's guest-order bytes:
-  // a word stored there as StoreWord stores it (big-endian), in place.
+  // The track positions (+5232, +5328) are host structs inside the vehicle
+  // (host order since the host-order plan's track position follow-up): the
+  // points' words stored as their bits, and Update handed the structs.
   schema::VehicleData* const h = cp::HVehicle(vehicle);
-  auto store_in_vehicle = [h, vehicle](uint32_t at, uint32_t bits) {
-    schema::host::StoreU32(reinterpret_cast<uint8_t*>(h) + (at - vehicle), bits);
-  };
-  store_in_vehicle(car.point_x_address(), vector_library::LoadWord(position.x_address()));
-  store_in_vehicle(car.point_y_address(), vector_library::LoadWord(position.y_address()));
-  store_in_vehicle(car.point_z_address(), vector_library::LoadWord(position.z_address()));
-  tc::TrackPositionUpdate(car.address, frame - 144);
+  schema::TrackPositionData* const car = tc::OwnTrackPosition(h);
+  cp::SetHBits(car->point_x, vector_library::LoadWord(position.x_address()));
+  cp::SetHBits(car->point_y, vector_library::LoadWord(position.y_address()));
+  cp::SetHBits(car->point_z, vector_library::LoadWord(position.z_address()));
+  tc::TrackPositionUpdate(tc::Pos(car, veh.own_track_position_address()), frame - 144);
   for (uint32_t i = 0; i < 4; i++) {
     const schema::VehicleWheelData* const hw = cp::HWheelOf(h, i);
-    const schema::TrackPosition wheel(veh.wheel_track_positions_address() + 96 * i);
-    store_in_vehicle(wheel.point_x_address(), cp::HBits(hw->mount_point_x));
-    store_in_vehicle(wheel.point_y_address(), cp::HBits(hw->mount_point_y));
-    store_in_vehicle(wheel.point_z_address(), cp::HBits(hw->mount_point_z));
-    tc::TrackPositionUpdate(wheel.address, frame - 144);
+    schema::TrackPositionData* const wheel = tc::WheelTrackPosition(h, i);
+    cp::SetHBits(wheel->point_x, cp::HBits(hw->mount_point_x));
+    cp::SetHBits(wheel->point_y, cp::HBits(hw->mount_point_y));
+    cp::SetHBits(wheel->point_z, cp::HBits(hw->mount_point_z));
+    tc::TrackPositionUpdate(
+        tc::Pos(wheel, veh.wheel_track_positions_address() + schema::TrackPosition::kSize * i),
+        frame - 144);
   }
 }
 
@@ -243,7 +335,9 @@ void VehicleConstructAll(uint32_t vehicle, uint32_t frame) {
   const schema::Vehicle veh(vehicle);
   cp::CarDataConstruct(veh.car_data_block_address(), frame - 96);
   const double one = Lfs(kOne);
-  // The track positions' w words (+28, +44, +60, +76: no f32 fields there).
+  // The track positions' w words (+28, +44, +60, +76: the point's, color's
+  // and normal's w and the low word of unknown_72, stored through the
+  // vehicle's layout).
   const uint32_t own = veh.own_track_position_address();
   Stfs(own + 28, one);
   Stfs(own + 44, one);
@@ -1161,9 +1255,9 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
   const double kmh = Fmuls(double(veh.speed()), Lfs(kKmh));
   const uint32_t input = vector_library::LoadWord(G::input_records_address() + ((racer << 2) & 0x3FCu));
   HStatus(st.address)->speed_kmh = float(kmh);
-  const schema::TrackPosition own(veh.own_track_position_address());
-  HStatus(st.address)->route_section = own.route_section();
-  HStatus(st.address)->route_slice = own.route_slice();
+  const schema::TrackPositionData* const own = tc::OwnTrackPosition(cp::HVehicle(v));
+  HStatus(st.address)->route_section = own->route_section;
+  HStatus(st.address)->route_slice = own->route_slice;
   for (int step = 0; step < 2; step++) {
     const uint32_t input_frame = f - 176;
     auto steer = [&](double target, double dt, double f3, uint32_t left, uint32_t right) {

@@ -28,7 +28,10 @@
 #include "schema/scene_models.h"
 #include "second_set/morph.h"
 
+#include <bit>
 #include <chrono>
+#include <cstddef>
+#include <cstring>
 #include <initializer_list>
 #include <unordered_map>
 
@@ -1136,7 +1139,33 @@ uint32_t CurrentCamera() {
 
 // The tires' +352 and +356 (the point block's +384, +388 and +2224, +2228)
 // into the rims' +16 and +20 (lfs, lfs, lfs, lfs, then the four stfs).
+// The point block is the SceneWheels' +192 on, bytes in the guest's order
+// (no field of its layout covers +220 to +16768): with the SceneWheels' host
+// struct at hand (`points` its +192), the words read and written there
+// big-endian, as Lfs and Stfs give and take them; else by address.
 void CopyTireFloats(uint32_t points, uint32_t front, uint32_t rear) {
+  static_assert(offsetof(schema::SceneWheelsData, pad_220) == 220 &&
+                offsetof(schema::SceneWheelsData, pad_220) + sizeof(schema::SceneWheelsData::pad_220) ==
+                    16768);
+  if (schema::SceneWheelsData* d = schema::SceneWheels(points - 192).direct()) [[likely]] {
+    uint8_t* p = reinterpret_cast<uint8_t*>(d) + 192;
+    auto load = [p](uint32_t at) {
+      uint32_t v;
+      std::memcpy(&v, p + at, 4);
+      return double(std::bit_cast<float>(__builtin_bswap32(v)));
+    };
+    auto store = [p](uint32_t at, double value) {
+      const uint32_t v = __builtin_bswap32(std::bit_cast<uint32_t>(float(value)));
+      std::memcpy(p + at, &v, 4);
+    };
+    const double f0 = load(384), f13 = load(388);
+    const double f12 = load(2224), f11 = load(2228);
+    store(front + 16, f0);
+    store(front + 20, f13);
+    store(rear + 16, f12);
+    store(rear + 20, f11);
+    return;
+  }
   const double f0 = Lfs(points + 384), f13 = Lfs(points + 388);
   const double f12 = Lfs(points + 2224), f11 = Lfs(points + 2228);
   Stfs(points + front + 16, f0);
@@ -1157,7 +1186,10 @@ Left WheelsPointsDraw(const Calls& calls, uint32_t stack, uint32_t points,
   // The scene's model set, then the wheels record's ([+12]) +8: with it,
   // the tires' floats copied into the set's rims first.
   const int32_t set = int32_t(G::scene().model_set());
-  const int32_t copy = int32_t(Load(Load(points + 12) + 8));
+  // (each word found through its owner once, as OwnedWords gives it: the
+  // words guest::LoadU32 gives).
+  const uint32_t record = OwnedWords(points + 12).Load(points + 12);
+  const int32_t copy = int32_t(OwnedWords(record).Load(record + 8));
   if (set == 0) {
     if (copy != 0) {
       CopyTireFloats(points, 3712, 5456);

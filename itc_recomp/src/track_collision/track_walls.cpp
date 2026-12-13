@@ -202,7 +202,7 @@ bool WallQueryGatherCells(HostWallQuery& q, uint32_t mesh, uint32_t* count) {
   const uint32_t corners = uint32_t(int32_t(co::BoxCornerCount()) / 2);
   q.cell_count = 0;
   for (uint32_t i = 0; i < corners; i++) {
-    const schema::TrackPosition position(co::BoxCacheWord(box, i));
+    const Pos position(co::BoxCacheWord(box, i));
     if (WallQueryAddCell(q, position.cell()) == 0) {
       continue;
     }

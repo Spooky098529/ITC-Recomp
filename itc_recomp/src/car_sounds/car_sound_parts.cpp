@@ -481,10 +481,17 @@ uint32_t WindSoundUpdate(uint32_t part, uint32_t vehicle, uint64_t output,
                          const Voices& voices, uint32_t frame, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8210EDB0 WindSound::Update");
   const schema::CarSoundWind p(part);
-  // The four halfwords at the vehicle's +5410 (96 bytes apart), bit 0.
+  // The four halfwords at the vehicle's +5410 (96 bytes apart), bit 0: the
+  // wheels' track positions' flags (host structs inside a vehicle since the
+  // host-order plan's track position follow-up; anything else by address).
   bool any = false;
+  const schema::VehicleData* const hv = car_physics::TryInVehicle<schema::VehicleData>(vehicle);
   for (uint32_t i = 0; i < 4; i++) {
-    if ((schema::TrackPosition(schema::Vehicle(vehicle).wheel_track_positions_address() + 96 * i).flags() & 1) != 0) {
+    const uint16_t flags =
+        hv ? reinterpret_cast<const schema::TrackPositionData*>(
+                 hv->wheel_track_positions + schema::TrackPosition::kSize * i)->flags
+           : schema::TrackPosition(schema::Vehicle(vehicle).wheel_track_positions_address() + 96 * i).flags();
+    if ((flags & 1) != 0) {
       any = true;
       break;
     }
@@ -1293,7 +1300,10 @@ uint64_t CarSoundUpdate(uint64_t sound64, const Update3DSaves& s,
   // half-word +5314 bit 1 (+0 the state: 1 inside, 0 outside).
   if (players != 0) {
     const uint32_t state = own ? cs.tunnel_reverb() : words().U32(cs.tunnel_reverb_address());
-    const bool inside = (schema::TrackPosition(schema::Vehicle(vehicle_now()).own_track_position_address()).flags() & 2) != 0;
+    const uint32_t own_position = schema::Vehicle(vehicle_now()).own_track_position_address();
+    const auto* const own_host = car_physics::TryInVehicle<schema::TrackPositionData>(own_position);
+    const bool inside =
+        ((own_host ? own_host->flags : schema::TrackPosition(own_position).flags()) & 2) != 0;
     if (state == 0) {
       if (inside) {
         r3 = SetReverb(G::reverb_tunnel_address(), 80, frame, call);

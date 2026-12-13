@@ -81,6 +81,16 @@ struct Slice : schema::TrackRouteSlice {
   uint16_t corner_count() const { return FileU16(address + 58); }
 };
 using Pos = schema::TrackRoutePosition;
+// A point the functions read (its x, y, z), found once per function
+// (track_collision::VecRef: a vehicle's track position's point in its host
+// struct, a blob's bytes in place, else guest.h; the same values).
+struct PointRead {
+  track_collision::VecRef v;
+  explicit PointRead(uint32_t a) : v(track_collision::VecRef::Guest(a, 12)) {}
+  float x() const { return v.F(0); }
+  float y() const { return v.F(4); }
+  float z() const { return v.F(8); }
+};
 using Branch = schema::TrackRouteBranch;
 using Vec = schema::TrackRoutePoint;
 // A point in the route file's point tables (after the slice records), read
@@ -482,8 +492,9 @@ struct Across {
   double half;
 };
 Across AcrossRoad(uint32_t point, uint32_t record) {
-  const double dx = Fsubs(double(Vec(point).x()), double(Slice(record).center_x()));
-  const double dz = Fsubs(double(Vec(point).z()), double(Slice(record).center_z()));
+  const PointRead pt(point);
+  const double dx = Fsubs(double(pt.x()), double(Slice(record).center_x()));
+  const double dz = Fsubs(double(pt.z()), double(Slice(record).center_z()));
   const double side_x = double(Slice(record).side_x());
   const double half = Fmuls(double(Slice(record).width()), double(G::half()));
   const double side_z = double(Slice(record).side_z());
@@ -522,6 +533,7 @@ void LanePoint(uint32_t route, uint32_t out, uint32_t position, int32_t lane) {
 
 uint32_t LaneAt(uint32_t route, uint32_t point, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820F8920 TrackRoute::LaneAt");
+  const PointRead pt(point);
   const uint32_t file = Route(route).file<File>().address;
   const uint32_t section = Section(file, Pos(position).section());
   const uint32_t record = Record(section, int16_t(Pos(position).slice()));
@@ -529,8 +541,8 @@ uint32_t LaneAt(uint32_t route, uint32_t point, uint32_t position) {
   if (lanes <= 1) {
     return 0;
   }
-  const double across_x = Fsubs(double(Vec(point).x()), double(Slice(record).center_x()));
-  const double across_z = Fsubs(double(Vec(point).z()), double(Slice(record).center_z()));
+  const double across_x = Fsubs(double(pt.x()), double(Slice(record).center_x()));
+  const double across_z = Fsubs(double(pt.z()), double(Slice(record).center_z()));
   const double along = Fmadds(across_z, double(Slice(record).side_z()),
                               Fmuls(across_x, double(Slice(record).side_x())));
   const double t = Fadds(Fdivs(along, double(Slice(record).width())), double(G::half()));
@@ -640,22 +652,23 @@ uint32_t IsMainRoad(uint32_t route, uint32_t position) {
 
 uint32_t SectionOutcode(uint32_t route, uint32_t point, uint32_t section) {
   ITC_NATIVE_RUNNING("sub_820F8EF0 TrackRoute::SectionOutcode");
+  const PointRead pt(point);
   const uint32_t s = Section(Route(route).file<File>().address, section);
   const double margin = double(G::bounds_margin());
   uint32_t code = 0;
-  const double x = double(Vec(point).x());
+  const double x = double(pt.x());
   if (x < Fsubs(double(Sec(s).min_x()), margin)) {
     code = 1;
   } else if (x > Fadds(double(Sec(s).max_x()), margin)) {
     code = 2;
   }
-  const double y = double(Vec(point).y());
+  const double y = double(pt.y());
   if (y < Fsubs(double(Sec(s).min_y()), margin)) {
     code |= 4;
   } else if (y > Fadds(double(Sec(s).max_y()), margin)) {
     code |= 8;
   }
-  const double z = double(Vec(point).z());
+  const double z = double(pt.z());
   if (z < Fsubs(double(Sec(s).min_z()), margin)) {
     code |= 16;
   } else if (z > Fadds(double(Sec(s).max_z()), margin)) {
@@ -867,9 +880,10 @@ uint32_t Point(uint32_t route, uint32_t out, uint32_t position, uint32_t frame) 
 uint32_t AlongSlice(uint32_t route, uint32_t point, uint32_t position,
                     uint32_t record, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820FAE78 TrackRoute::AlongSlice");
-  const double across_x = Fsubs(double(Vec(point).x()), double(Slice(record).center_x()));
+  const PointRead pt(point);
+  const double across_x = Fsubs(double(pt.x()), double(Slice(record).center_x()));
   const double forward_x = double(Slice(record).forward_x());
-  const double z = double(Vec(point).z());
+  const double z = double(pt.z());
   const uint32_t file = Route(route).file<File>().address;
   const double forward_z = double(Slice(record).forward_z());
   const double along_x = Fmuls(across_x, forward_x);
@@ -1009,15 +1023,16 @@ uint32_t ToMainRoad(uint32_t route, uint32_t position, uint32_t flag,
 uint32_t NoteShoulder(uint32_t route, uint32_t point, uint32_t position,
                       uint32_t best, uint32_t distance, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820FB100 TrackRoute::NoteShoulder");
+  const PointRead pt(point);
   const uint32_t section = Section(Route(route).file<File>().address, Pos(position).section());
   const uint32_t record = Record(section, int16_t(Pos(position).slice()));
   const uint32_t where = LocateShoulder(route, point, position, record, frame - 112);
   if (where < 3 || where > 4) {
     return where;
   }
-  const double dy = Fsubs(double(Vec(point).y()), double(Slice(record).center_y()));
-  const double dx = Fsubs(double(Vec(point).x()), double(Slice(record).center_x()));
-  const double dz = Fsubs(double(Vec(point).z()), double(Slice(record).center_z()));
+  const double dy = Fsubs(double(pt.y()), double(Slice(record).center_y()));
+  const double dx = Fsubs(double(pt.x()), double(Slice(record).center_x()));
+  const double dz = Fsubs(double(pt.z()), double(Slice(record).center_z()));
   const double nearest = double(Flt(distance).value());
   const double squared = Fmadds(dz, dz, Fmadds(dx, dx, Fmuls(dy, dy)));
   if (squared < nearest) {
@@ -1238,6 +1253,7 @@ void FullSearch(uint32_t route, uint32_t out, uint32_t point, uint32_t section,
 void Follow(uint32_t route, uint32_t position, uint32_t point, uint32_t before,
             uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820FB680 TrackRoute::Follow");
+  const PointRead pt(point);
   const uint32_t copy = frame + 80;
   const uint32_t best = frame + 84;
   const uint32_t distance = frame + 88;
@@ -1325,7 +1341,7 @@ void Follow(uint32_t route, uint32_t position, uint32_t point, uint32_t before,
   if (record == 0) {
     return;
   }
-  const double dy = Fsubs(double(Slice(record).center_y()), double(Vec(point).y()));
+  const double dy = Fsubs(double(Slice(record).center_y()), double(pt.y()));
   if (!(Fmuls(dy, dy) < double(G::height_reach()))) {
     return;
   }
@@ -1335,6 +1351,7 @@ void Follow(uint32_t route, uint32_t position, uint32_t point, uint32_t before,
 uint32_t OnSlice(uint32_t route, uint32_t point, uint32_t position, uint32_t score,
                  uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820FB1B8 TrackRoute::OnSlice");
+  const PointRead pt(point);
   const uint32_t number = Pos(position).section();
   if (SectionOutcode(route, point, number) != 0) {
     return 0;
@@ -1348,7 +1365,7 @@ uint32_t OnSlice(uint32_t route, uint32_t point, uint32_t position, uint32_t sco
   if (score == 0) {
     return 1;
   }
-  const double dy = Fsubs(double(Vec(point).y()), double(Slice(record).center_y()));
+  const double dy = Fsubs(double(pt.y()), double(Slice(record).center_y()));
   double value = Fmuls(dy, dy);
   if (value < double(G::nine())) {
     value = Lfs(kZero);
@@ -1356,8 +1373,8 @@ uint32_t OnSlice(uint32_t route, uint32_t point, uint32_t position, uint32_t sco
   if (Kind(section) - 1 <= 3) {
     value = Fadds(value, double(G::ten()));
   }
-  const double dz = Fsubs(double(Vec(point).z()), double(Slice(record).center_z()));
-  const double dx = Fsubs(double(Vec(point).x()), double(Slice(record).center_x()));
+  const double dz = Fsubs(double(pt.z()), double(Slice(record).center_z()));
+  const double dx = Fsubs(double(pt.x()), double(Slice(record).center_x()));
   Flt(score).set_value(float(Fadds(Fmadds(dx, dx, Fmuls(dz, dz)), value)));
   return 1;
 }

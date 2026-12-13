@@ -31,7 +31,6 @@ using G = schema::CollisionWorldGlobals;
 using Point = schema::TrackQueryPoint;
 using Section = plain::MeshSection;  // the mesh's records read in place
 using Triangle = schema::TrackMeshTriangle;
-using Position = schema::TrackPosition;
 using Result = schema::TrackGroundResult;
 
 // Section `index` of the mesh's file (the table at [[mesh + 4] + 4]).
@@ -332,9 +331,8 @@ double TrackMeshQuadHeight(vl::Vector& out, uint32_t section, uint32_t quad,
 }
 
 uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t* section_out, uint32_t* triangle_out,
-                               const VecRef& point, uint32_t position) {
+                               const VecRef& point, const Pos& pos) {
   ITC_NATIVE_RUNNING("sub_820F7818 TrackMesh::FindTriangle");
-  const Position pos(position);
   // The section found so far (the caller's host local).
   auto found_section = [section_out] { return Section(*section_out); };
   uint32_t slice_found = pos.slice();
@@ -436,7 +434,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t* section_out, uint32_t* t
   return uint32_t(-1);
 }
 
-void TrackMeshColorAt(uint32_t out, const VecRef& point, uint32_t triangle,
+void TrackMeshColorAt(const VecRef& out, const VecRef& point, uint32_t triangle,
                       uint32_t vertices, uint32_t colors) {
   ITC_NATIVE_RUNNING("sub_820F6E18 TrackMesh::ColorAt");
   // The three vertices A, B, C (the original's order) and their colors,
@@ -503,17 +501,16 @@ void TrackMeshColorAt(uint32_t out, const VecRef& point, uint32_t triangle,
   const double green = Fsubs(Fsubs(Fmuls(dg_ab, s), Fmuls(dg_ac, r)), gc);
   const double blue = Fsubs(Fsubs(Fmuls(db_ab, s), Fmuls(db_ac, r)), bc);
   const double k = double(G::color_scale());
-  const plain::View o(out, 12);
-  o.SetF(0, float(Fmuls(red, k)));
-  o.SetF(4, float(Fmuls(green, k)));
-  o.SetF(8, float(Fmuls(blue, k)));
+  out.SetF(0, float(Fmuls(red, k)));
+  out.SetF(4, float(Fmuls(green, k)));
+  out.SetF(8, float(Fmuls(blue, k)));
 }
 
 // The original's frame (240 bytes): +80 and +84 FindTriangle's outs (the
 // section and the triangle, 0 first), +96 the normal (its w +108 1.0 first);
 // host locals here.
-uint32_t TrackMeshGroundHeight(uint32_t mesh, const VecRef& point, uint32_t position,
-                               uint32_t color, uint32_t normal) {
+uint32_t TrackMeshGroundHeight(uint32_t mesh, const VecRef& point, const Pos& position,
+                               const VecRef& color, const VecRef& normal) {
   ITC_NATIVE_RUNNING("sub_820F7AA0 TrackMesh::GroundHeight");
   const double one = Lfs(kOne);
   vl::Vector n{};
@@ -522,20 +519,18 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, const VecRef& point, uint32_t posi
   bool other_found = true;
   const double zero = Lfs(kZero);
   // The outputs translated once; the original's stores in their order.
-  if (color != 0) {
-    const plain::View c(color, 16);
-    c.SetF(0, float(zero));
-    c.SetF(4, float(zero));
-    c.SetF(8, float(zero));
-    c.SetF(12, float(one));
+  if (!color.none()) {
+    color.SetF(0, float(zero));
+    color.SetF(4, float(zero));
+    color.SetF(8, float(zero));
+    color.SetF(12, float(one));
   }
-  if (normal != 0) {
-    const plain::View nv(normal, 16);
-    nv.SetF(0, float(zero));
-    nv.SetF(8, float(zero));
-    nv.SetF(12, float(one));
-    nv.SetF(4, float(zero));
-    nv.SetF(4, float(one));
+  if (!normal.none()) {
+    normal.SetF(0, float(zero));
+    normal.SetF(8, float(zero));
+    normal.SetF(12, float(one));
+    normal.SetF(4, float(zero));
+    normal.SetF(4, float(one));
   }
   const uint32_t slice = uint32_t(int32_t(int16_t(
       TrackMeshFindTriangle(mesh, &found_section, &found_triangle, point, position))));
@@ -595,19 +590,34 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, const VecRef& point, uint32_t posi
     return uint32_t(-2);
   }
   point.SetF(4, float(height));
-  if (color != 0) {
+  if (!color.none()) {
     TrackMeshColorAt(color, point, triangle, sec.U32(64) + section, sec.U32(68) + section);
   }
-  if (normal != 0) {
+  if (!normal.none()) {
     n.w = float(one);
-    NormalizeVector(n, normal);
+    if (normal.floats) {
+      // A track position's normal in its host struct (16-byte aligned, as
+      // the 360's +48 is: the store's rounding down changes nothing).
+      const vl::Vector v = NormalizeVector(n);
+      normal.floats[0] = v.x;
+      normal.floats[1] = v.y;
+      normal.floats[2] = v.z;
+      normal.floats[3] = v.w;
+    } else {
+      NormalizeVector(n, normal.address);
+    }
   }
   return kind;
 }
 
 uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
                                uint32_t color, uint32_t normal, uint32_t /*frame*/) {
-  return TrackMeshGroundHeight(mesh, VecRef::Guest(point, 12), position, color, normal);
+  // The outputs translated once when asked for (16 bytes each), as the
+  // stores above did.
+  VecRef no_color, no_normal;
+  return TrackMeshGroundHeight(mesh, VecRef::Guest(point, 12), Pos(position),
+                               color != 0 ? VecRef::Guest(color, 16) : no_color,
+                               normal != 0 ? VecRef::Guest(normal, 16) : no_normal);
 }
 
 namespace {
@@ -665,11 +675,10 @@ struct HostResult {
 // The original's frame (144 bytes): +80 the point copied, 0.5 higher (a
 // host local here).
 template <class R>
-uint32_t Ground(const R& res, uint32_t point, uint32_t position) {
+uint32_t Ground(const R& res, uint32_t point, const Pos& pos) {
   ITC_NATIVE_RUNNING("sub_820FE8F8 TrackCollision::Ground");
   const Point pt(point);
-  const Position pos(position);
-  if (position == 0) {
+  if (pos.address == 0) {
     res.SetPosition(0);
     res.NormalFromUp();
     res.NormalCopyFromUp();
@@ -686,20 +695,21 @@ uint32_t Ground(const R& res, uint32_t point, uint32_t position) {
   copy.y = float(Fadds(double(copy.y), double(G::half())));
   uint32_t kind;
   if (same_x && double(pos.point_z()) == double(pt.z())) {
-    copy.y = std::bit_cast<float>(vl::LoadWord(pos.point_y_address()));
+    copy.y = std::bit_cast<float>(pos.PointBits(1));
     kind = uint32_t(int32_t(int16_t(pos.surface_kind())));
   } else {
-    kind = TrackMeshGroundHeight(kMesh, VecRef::Host(copy), position, 0, pos.normal_x_address());
-    vl::StoreWord(pos.point_x_address(), std::bit_cast<uint32_t>(copy.x));
-    vl::StoreWord(pos.point_y_address(), std::bit_cast<uint32_t>(copy.y));
-    vl::StoreWord(pos.point_z_address(), std::bit_cast<uint32_t>(copy.z));
+    VecRef no_color;
+    kind = TrackMeshGroundHeight(kMesh, VecRef::Host(copy), pos, no_color, pos.Normal());
+    pos.SetPointBits(0, std::bit_cast<uint32_t>(copy.x));
+    pos.SetPointBits(1, std::bit_cast<uint32_t>(copy.y));
+    pos.SetPointBits(2, std::bit_cast<uint32_t>(copy.z));
   }
   if (int32_t(kind) > -1) {
     pos.set_surface_kind(uint16_t(kind));
-    res.SetPosition(position);
-    res.SetNormalBits(0, vl::LoadWord(pos.normal_x_address()));
-    res.SetNormalBits(1, vl::LoadWord(pos.normal_y_address()));
-    res.SetNormalBits(2, vl::LoadWord(pos.normal_z_address()));
+    res.SetPosition(pos.address);
+    res.SetNormalBits(0, pos.NormalBits(0));
+    res.SetNormalBits(1, pos.NormalBits(1));
+    res.SetNormalBits(2, pos.NormalBits(2));
     res.NormalCopyFromNormal();
     res.SetSurface(kind);
     double height = double(copy.y);
@@ -708,31 +718,31 @@ uint32_t Ground(const R& res, uint32_t point, uint32_t position) {
     }
     res.SetDepth(float(Fsubs(double(pt.y()), height)));
   } else {
-    res.SetPosition(position);
+    res.SetPosition(pos.address);
     res.NormalFromUp();
     res.NormalCopyFromUp();
     res.SetDepthBits(vl::LoadWord(kZero));
     res.SetSurface(0x04000000);
-    CopyWord(pt.x_address(), pos.point_x_address());
-    CopyWord(pt.y_address(), pos.point_y_address());
-    CopyWord(pt.z_address(), pos.point_z_address());
+    pos.SetPointBits(0, vl::LoadWord(pt.x_address()));
+    pos.SetPointBits(1, vl::LoadWord(pt.y_address()));
+    pos.SetPointBits(2, vl::LoadWord(pt.z_address()));
   }
   return 1;
 }
 
 }  // namespace
 
-uint32_t TrackCollisionGround(HostGroundResult& result, uint32_t point, uint32_t position) {
+uint32_t TrackCollisionGround(HostGroundResult& result, uint32_t point, const Pos& position) {
   return Ground(HostResult{result}, point, position);
 }
 
 uint32_t TrackCollisionGround(uint32_t result, uint32_t point, uint32_t position,
                               uint32_t /*frame*/) {
-  return Ground(GuestResult{Result(result)}, point, position);
+  return Ground(GuestResult{Result(result)}, point, Pos(position));
 }
 
 uint32_t TrackCollisionGroundCallback(HostGroundResult& result, uint32_t point,
-                                      uint32_t position) {
+                                      const Pos& position) {
   ITC_NATIVE_RUNNING("sub_820FEAB0 TrackCollision::GroundCallback");
   Ground(HostResult{result}, point, position);
   result.surface = result.surface & 0x80FFFFFF;
@@ -743,7 +753,7 @@ uint32_t TrackCollisionGroundCallback(uint32_t result, uint32_t point,
                                       uint32_t position, uint32_t /*frame*/) {
   ITC_NATIVE_RUNNING("sub_820FEAB0 TrackCollision::GroundCallback");
   const GuestResult res{Result(result)};
-  Ground(res, point, position);
+  Ground(res, point, Pos(position));
   res.SetSurface(res.Surface() & 0x80FFFFFF);
   return 1;
 }
@@ -771,13 +781,13 @@ bool TrackCollisionGroundHits(uint32_t hits, uint32_t box, uint32_t /*frame*/,
   {
     const uint32_t corner = co::BoxLowerCorner(box, 0);
     const uint32_t position = co::BoxCacheWord(box, 0);
-    below = Fsubs(double(Point(corner).y()), double(Position(position).point_y()));
+    below = Fsubs(double(Point(corner).y()), double(Pos(position).point_y()));
   }
   for (uint32_t k = 1; k < 4; k++) {
     const uint32_t corner = co::BoxLowerCorner(box, kOrder[k]);
     const uint32_t position = co::BoxCacheWord(box, k);
     const double d =
-        Fsubs(double(Point(corner).y()), double(Position(position).point_y()));
+        Fsubs(double(Point(corner).y()), double(Pos(position).point_y()));
     if (below > d) {
       below = d;
       lowest = k;

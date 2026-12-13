@@ -168,6 +168,11 @@ measure = "TrackPosition"
 measures = ["TrackMesh::FindTriangle.r7", "TrackPosition::Copy.r3"]
 size = 96
 origin = "embedded"
+# Host order inside the vehicles (car-physics.toml's Vehicle +5232 and +5328,
+# the host-order plan's track position follow-up): the vectors' four words
+# lone f32 fields. Elsewhere (a stack copy, a replay record, a camera mode's
+# tracker) a track position is in the guest's order, read by address.
+storage = "host"
 fields = [
   { name = "section", offset = 0, type = "u16", note = "the mesh section (-1 none)" },
   { name = "cell", offset = 0, type = "u32", note = "the section and slice as one word (the wall query's cells); also a point's x: TrackMesh::ColorAt's, GroundHeight's, QuadHeight's and TrackRoute::Follow's, NoteShoulder's, Point's r3 or r4 here is a point (a measure fault)" },
@@ -175,18 +180,23 @@ fields = [
   { name = "route_section", offset = 4, type = "u16", note = "the route position: a section of the course's route (TrackRoute::Follow)" },
   { name = "route_position", offset = 4, type = "u32", note = "the route position (section and slice) as one word; also the mesh's file (TrackPosition::CrossSection's, FindCell's and the searches' r3 or r4 is the mesh) and a point's y (GroundHeight, TrackRoute::): measure faults" },
   { name = "route_slice", offset = 6, type = "u16", note = "the route position's slice" },
-  { name = "point_xy", offset = 16, type = "u64", note = "the point's x and y copied as one (TrackPosition::Copy)" },
   { name = "point_x", offset = 16, type = "f32" },
+  { name = "point_xy", offset = 16, type = "u64", note = "the point's x and y copied as one (TrackPosition::Copy)" },
   { name = "point_y", offset = 20, type = "f32", note = "the last ground height under it" },
   { name = "point_z", offset = 24, type = "f32" },
+  { name = "point_w", offset = 28, type = "f32", note = "1.0 (Vehicle::Construct)" },
   { name = "point_zw", offset = 24, type = "u64" },
-  { name = "color_xy", offset = 32, type = "u64", note = "the ground's color there (x, y, z, w)" },
-  { name = "color_x", offset = 32, type = "f32" },
+  { name = "color_x", offset = 32, type = "f32", note = "the ground's color there (x, y, z, w)" },
+  { name = "color_xy", offset = 32, type = "u64" },
+  { name = "color_y", offset = 36, type = "f32" },
+  { name = "color_z", offset = 40, type = "f32" },
+  { name = "color_w", offset = 44, type = "f32" },
   { name = "color_zw", offset = 40, type = "u64" },
-  { name = "normal_xy", offset = 48, type = "u64", note = "the ground's normal there (x, y, z, w)" },
-  { name = "normal_x", offset = 48, type = "f32" },
+  { name = "normal_x", offset = 48, type = "f32", note = "the ground's normal there (x, y, z, w)" },
+  { name = "normal_xy", offset = 48, type = "u64" },
   { name = "normal_y", offset = 52, type = "f32" },
   { name = "normal_z", offset = 56, type = "f32" },
+  { name = "normal_w", offset = 60, type = "f32" },
   { name = "normal_zw", offset = 56, type = "u64" },
   { name = "unknown_64", offset = 64, type = "u64", note = "copied by TrackPosition::Copy" },
   { name = "unknown_72", offset = 72, type = "u64", note = "copied by TrackPosition::Copy" },
