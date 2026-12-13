@@ -9,6 +9,7 @@
 #include "course_scenery/course_scenery.h"
 #include "guest.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "hooks/vehicle.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
@@ -34,12 +35,31 @@
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <bit>
+#include <cstddef>
+#include <cstring>
+
 namespace race_update {
 
 namespace {
 
 namespace ops = car_scene_draw::ops;
 using G = schema::RaceUpdateGlobals;
+
+// The image's read-only words (.rdata, read-only on the 360 too, written by
+// nothing) the per-frame code reads, as constants with the same bits (the
+// host-order plan's wave A2): G::one() and zero() (0x82000A30, 0x82000A34),
+// wheel_load_scale() (0x820021E8, 2.0), slip_high() and slip_low()
+// (0x8200979C, 0x820097A0: about 10 pi and 5 pi) and speed_scale()
+// (0x820086EC, 1/300).
+constexpr uint32_t kOneWord = 0x3F800000u;
+constexpr uint32_t kZeroWord = 0x00000000u;
+constexpr float kOne = std::bit_cast<float>(kOneWord);
+constexpr float kZero = std::bit_cast<float>(kZeroWord);
+constexpr float kWheelLoadScale = std::bit_cast<float>(0x40000000u);
+constexpr float kSlipHigh = std::bit_cast<float>(0x41FB53D2u);
+constexpr float kSlipLow = std::bit_cast<float>(0x417B53D2u);
+constexpr float kSpeedScale = std::bit_cast<float>(0x3B5A740Eu);
 
 // Signed remainder over 32 bits (divw, mulli, subf).
 int32_t Rem(int32_t a, int32_t b) { return int32_t(uint32_t(a) - uint32_t(a / b) * uint32_t(b)); }
@@ -159,8 +179,8 @@ uint32_t LightsUpdate(uint32_t set, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8215D008 RaceLights::Update");
   // (0, 0, 0, 1) stored straight: the original builds it at its frame's +80
   // and copies it, read by nothing else (E5 step 6).
-  const uint32_t zero = ops::Load(G::zero_address());
-  const uint32_t one = ops::Load(G::one_address());
+  const uint32_t zero = kZeroWord;  // G::zero()'s and one()'s bits
+  const uint32_t one = kOneWord;
   ops::Store(G::light_origin_address() + 0, zero);
   ops::Store(G::light_origin_address() + 4, zero);
   ops::Store(G::light_origin_address() + 8, zero);
@@ -268,13 +288,16 @@ uint32_t RemakeCarModel(const GuestCall& call, uint32_t stack, uint32_t scene,
 namespace {
 
 // The identity as TickUpdate builds it (vupkd3d128 and four vspltw-like
-// shuffles: rows of 1.0 and 0.0) at `to`. (The original stores it with four
-// stvx in its frame and copies it to `to` as eight doublewords; the first
-// copy is read by nothing else: not made, E5 step 6.)
-void Identity(uint32_t to) {
+// shuffles: rows of 1.0 and 0.0), a host matrix (the host-order plan's wave
+// D: the original's frame +464, +528 and +624, each noted by interpolation
+// under that address, are host matrices; nothing is written there).
+vector_library::Mat4 Identity() {
+  vector_library::Mat4 m;
+  float* w = reinterpret_cast<float*>(&m);
   for (uint32_t i = 0; i < 16; i++) {
-    guest::StoreFloat(to + 4 * i, i % 5 == 0 ? 1.0f : 0.0f);
+    w[i] = i % 5 == 0 ? 1.0f : 0.0f;
   }
+  return m;
 }
 
 // memcpy(to, from, 64) natively, else the guest's from `frame`.
@@ -286,11 +309,19 @@ void Memcpy64(const GuestCall& call, uint32_t frame, uint32_t to, uint32_t from,
   }
 }
 
-// Matrix::Multiply's plain C++, noted for interpolation as its adapter
-// notes the original's call (`lr` its return address).
-void Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-  matrix_math::Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, lr);
+// Matrix::Multiply into another area's matrix at `out` (the car draw
+// block's) from two host matrices: the product stored as Multiply stores it
+// (at `out` rounded down to 16), then noted for interpolation as its
+// adapter notes the original's call (`lr` its return address), with the
+// data under the addresses the operands were noted under.
+void MultiplyInto(uint32_t out, const vector_library::Mat4& a, uint32_t a_id,
+                  const vector_library::Mat4& b, uint32_t b_id, uint32_t lr) {
+  vector_library::Mat4 product;
+  matrix_math::Multiply(product, a, b);
+  uint32_t w[16];
+  std::memcpy(w, &product, sizeof(w));
+  guest::StoreWords(out & ~0xFu, 16, w);
+  interpolation::BlendState_OnMultiply({out, product}, {a_id, a}, {b_id, b}, lr);
 }
 
 }  // namespace
@@ -302,7 +333,7 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   using ops::Stfs;
   constexpr uint32_t kInputs = G::input_records_address();
   const schema::CameraPass pass0(G::camera_pass0_address());
-  constexpr uint32_t kPollLoad = 0x820DA318, kReleaseB = 0x820C5C88, kStagesCopy = 0x820FFD88;
+  constexpr uint32_t kPollLoad = 0x820DA318, kReleaseB = 0x820C5C88;
   const uint32_t f = stack - 976;
   guest::StoreU32(f, stack);
   // `slots` is the race scene's +16 (its car slots' count).
@@ -312,8 +343,10 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   // The slots' seen flags, a word each from the original's frame +592:
   // host values for the first 8 (+592 to +623, read by nothing but this
   // function: E5 step 6). A vehicle index from 8 up (never: the scene has 7
-  // slots) stays in the frame, where the wheel matrix at +624 and the stages
-  // copy at +688 overlap it as in the original.
+  // slots) stays in the frame, where the stages copy at +688 overlaps it as
+  // in the original (the wheel matrix the original kept at +624 is a host
+  // matrix since the host-order plan's wave D, so the frame's words there
+  // keep any such flag).
   constexpr uint32_t kSeenWords = 8;
   uint32_t seen[kSeenWords] = {};
   const auto set_seen = [&](uint32_t v, uint32_t value) {
@@ -326,18 +359,15 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   const auto was_seen = [&](uint32_t v) {
     return v < kSeenWords ? seen[v] : guest::LoadU32(f + 592 + 4 * v);
   };
-  // Pass 0's two points and their direction into the frame's +96.
-  Stfs(f + 112, double(pass0.eye_x()));
-  Stfs(f + 116, double(pass0.eye_y()));
-  Stfs(f + 120, double(pass0.eye_z()));
-  Stfs(f + 96, double(pass0.target_x()));
-  Stfs(f + 100, double(pass0.target_y()));
-  const double one = Lfs(G::one_address());
-  const double z424 = double(pass0.target_z());
-  Stfs(f + 124, one);
-  Stfs(f + 104, z424);
-  Stfs(f + 108, one);
-  vector_library::Vec3Direction(f + 96, f + 96, f + 112);
+  // Pass 0's two points and their direction, the original's frame +112
+  // (the eye, w 1.0) and +96 (the target, w 1.0, then the direction): host
+  // locals, read by nothing after (the host-order plan's wave A2).
+  const double one = kOne;  // Lfs of G::one()
+  {
+    const vector_library::Vector eye{pass0.eye_x(), pass0.eye_y(), pass0.eye_z(), kOne};
+    vector_library::Vector direction{pass0.target_x(), pass0.target_y(), pass0.target_z(), kOne};
+    vector_library::Vec3Direction(direction, direction, eye);
+  }
   // The slots' seen flags and their blocks' +8 and +12.
   for (int32_t v = 0; v < int32_t(race_scene.car_slot_count()); v++) {
     const schema::SceneModel model(SlotModel(race_scene.address, uint32_t(v)));
@@ -349,10 +379,10 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   }
   uint64_t r3 = track_collision::RaceRacerCount();
   if (int32_t(r3) > 0) {
-    const double zero = Lfs(G::zero_address());
-    const double scale = double(G::wheel_load_scale());
-    const double low = double(G::slip_low());
-    const double high = double(G::slip_high());
+    const double zero = kZero;  // G::zero(), wheel_load_scale(), slip_low(), slip_high()
+    const double scale = kWheelLoadScale;
+    const double low = kSlipLow;
+    const double high = kSlipHigh;
     for (uint32_t j = 0; int32_t(j) < int32_t(r3);) {
       const schema::MinimapRacerEntry racer(guest::LoadU32(G::racers().racers_address() + 4 * j));
       const uint32_t v = racer.vehicle_index();
@@ -399,13 +429,15 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
         if (G::viewports().split() == 0) {
           const uint32_t vflags = vehicle.car_flags();
           if ((vflags & 0x1) != 0 || (vflags & 0x80) != 0) {
+            // The original copies the current stage's 80 bytes into its
+            // frame (+688, Stages::Copy) and reads only their first word
+            // (the stage's type), nothing else reading them: the type read
+            // where the copy was.
             const uint32_t stages = G::race_data().stages_address();
-            if (!va::StagesCopy(f + 688, stages, 0xFFFFFFFFu)) {
-              call(kStagesCopy, {f + 688, stages, 0xFFFFFFFFFFFFFFFFull}, f, 0x8215C9A0);
-            }
+            const uint32_t stage_type = va::StagesType(stages, 0xFFFFFFFFu);
             const schema::RaceData data = G::race_data();
             const int32_t mode = int32_t(data.kind());
-            if (mode == 6 && int32_t(guest::LoadU32(f + 688)) != 1) {
+            if (mode == 6 && int32_t(stage_type) != 1) {
               const uint32_t mask = G::followed() == 0 ? 0x80 : 0x1;
               const uint32_t now = vehicle.car_flags();
               const int32_t view = int32_t(G::viewports().first().view_mode());
@@ -465,55 +497,77 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
           tail.SetF(0, float(Vehicle_GetSpeedKmh(vehicle.address)));
           tail.SetF(4, float(va::VehicleFloat2224(vehicle.address)));
           tail.SetF(8, vehicle.boost());
-          tail.SetF(16, float(Lfs(vehicle.address + 6260)));  // Stfs
-          tail.SetF(20, float(Lfs(vehicle.address + 6256)));
-          tail.SetF(24, float(Lfs(vehicle.address + 6252)));
+          // The vehicle's status (+6160): +100, +96 and +92 (Stfs).
+          const schema::VehicleStatusData* status =
+              car_physics::HStatus(vehicle.status_address());
+          tail.SetF(16, status->engine_output);  // +6260
+          tail.SetF(20, status->oil_temperature);  // +6256
+          tail.SetF(24, status->water_temperature);  // +6252
           Memcpy64(call, f, block.world_address(),
                    va::RigidBodyMatrix(vehicle.body<schema::View>().address), 0x8215CB90);
-          Stfs(f + 140, one);
+          // (The original's 1.0 at its frame +140, the w of the axle's
+          // position at +128, is read by nothing: MultiplyTranslation builds
+          // its own 1.0. Not written.)
           // The rims' looks (+596) and the brakes' alphas (+612); nothing in
           // the loop runs the guest's.
           const vector_library::GuestWords wheel_words(block.rim_looks_address(), 32);
+          // The original's frame matrices and scratch, host values noted by
+          // interpolation under their frame addresses: +464 and +528 (the
+          // spin's and the turn's), +624 (the quaternion's), -80 (the
+          // rotations' turn).
+          const uint32_t id_464 = f + 464, id_528 = f + 528, id_624 = f + 624,
+                         id_turn = f - 80;
+          vector_library::Mat4 m464, m528, m624, turn;
           for (uint32_t k = 0; k < 4; k++) {
-            const schema::VehicleWheel wheel(vehicle.wheels_address() + schema::VehicleWheel::kSize * k);
-            Identity(f + 528);
+            // The wheel and the car data: host structs in the vehicles' array.
+            const uint32_t wheel_address = vehicle.wheels_address() + schema::VehicleWheel::kSize * k;
+            const schema::VehicleWheelData& wheel = *car_physics::HWheel(wheel_address);
+            m528 = Identity();
             // (The original stores 1.0 at +476, +492, +508 and +524 here,
             // overwritten by the identity at +464 below: not written.)
             // The wheel's slip level and its load's square.
-            const double slip = ops::Fabs(double(wheel.spin()));
+            const double slip = ops::Fabs(double(wheel.spin));
             const uint32_t level = slip > high ? 2 : slip > low ? 1 : 0;
             wheel_words.SetU(4 * k, level);  // the rim's look
-            const schema::CarData data = vehicle.car_data();
-            double t = ops::Fdivs(double(wheel.brake_heat()), double(data.brake_heat_limit()));
+            const schema::CarDataData& data = *car_physics::HCarData(vehicle.car_data_bits());
+            double t = ops::Fdivs(double(wheel.brake_heat), double(data.brake_heat_limit));
             t = ops::Fmadds(t, scale, -one);
             t = t < zero ? zero : ops::Fmuls(t, t);
-            Identity(f + 464);
+            m464 = Identity();
             wheel_words.SetF(16 + 4 * k, float(t));  // Stfs to the brake's alpha
             // The wheel's spin: identity x RotateZ by its +0.
-            matrix_math::RotateZ(f + 464, f + 464, wheel.angle_address(), f - 80);
-            Multiply(block.wheel_spins_address() + 64 * k, f + 528, f + 464, 0x8215CD18);
+            matrix_math::RotateZ(m464, m464, wheel.angle, turn, {id_464, id_464, id_turn});
+            MultiplyInto(block.wheel_spins_address() + 64 * k, m528, id_528, m464, id_464,
+                         0x8215CD18);
             // Its turn: RotateY (by +8, plus the steering for the front pair)
             // x its quaternion's matrix, then moved to its position.
-            Identity(f + 528);
-            Identity(f + 624);
-            va::QuaternionToMatrix(f + 624, wheel.quaternion_address());
-            Multiply(f + 528, f + 624, f + 528, 0x8215CDE4);
-            Identity(f + 464);
+            m528 = Identity();
+            m624 = Identity();
+            // The quaternion's words read from the wheel's host struct.
+            va::QuaternionToMatrix(m624, schema::VehicleWheel(wheel_address).quaternion_address(),
+                                   car_physics::HVec(wheel.quaternion_x));
+            matrix_math::Multiply(m528, m624, m528, {id_528, id_624, id_528}, 0x8215CDE4);
+            m464 = Identity();
             const double steer = k == 0 || k == 1 ? double(vehicle.steering_smoothed()) : zero;
-            Stfs(f + 80, ops::Fadds(double(wheel.toe()), steer));
-            matrix_math::RotateY(f + 464, f + 464, f + 80, f - 80);
-            Multiply(f + 528, f + 464, f + 528, 0x8215CE84);
+            // The angle (the original's Stfs to its frame +80, read back).
+            matrix_math::RotateY(m464, m464, float(ops::Fadds(double(wheel.toe), steer)), turn,
+                                 {id_464, id_464, id_turn});
+            matrix_math::Multiply(m528, m464, m528, {id_528, id_464, id_528}, 0x8215CE84);
             // The wheel's set-up record (96 bytes; +0 the axle's position).
-            const uint32_t point = vehicle.car_data().wheel_setups_address() + 96 * k;
-            const double y = ops::Fadds(double(wheel.travel()), Lfs(point + 4));
-            const double x = Lfs(point + 0);
-            const double z = Lfs(point + 8);
+            float point[3];  // its +0, +4 and +8 (host-order floats in the car data)
+            std::memcpy(point,
+                        reinterpret_cast<const uint8_t*>(car_physics::HCarData(vehicle.car_data_bits())) +
+                            offsetof(schema::CarDataData, wheel_setups_0_0) + 96 * k,
+                        sizeof(point));
+            const double y = ops::Fadds(double(wheel.travel), double(point[1]));
+            const double x = double(point[0]);
+            const double z = double(point[2]);
             block.set_no_side_offset(1);
-            Stfs(f + 128, x);
-            Stfs(f + 132, y);
-            Stfs(f + 136, z);
-            car_physics::MatrixMultiplyTranslation(block.wheel_turns_address() + 64 * k, f + 528, f + 128,
-                                                   f - 192);
+            // The position (the original's Stfs to its frame +128 to +136,
+            // their floats; its w, +140, isn't read).
+            const vector_library::Vector position{float(x), float(y), float(z), kOne};
+            car_physics::MatrixMultiplyTranslation(block.wheel_turns_address() + 64 * k, m528,
+                                                   id_528, position, f - 192);
           }
         }
       }
@@ -568,7 +622,7 @@ uint64_t Update(const UpdateCalls& calls, uint32_t stack, uint32_t scene) {
   const uint32_t a = track_zones::RacersVehicle(first);
   const uint32_t b = track_zones::RacersVehicle(1);
   uint64_t r3 = b;
-  const double per = double(G::speed_scale());  // 1/300
+  const double per = kSpeedScale;  // G::speed_scale(), 1/300
   // One followed car: its glow, its screen object started or stopped, and
   // the object's speed. `lrs`: the original's return addresses (the slot,
   // Start, Stop, SetSpeed). `object_of`: the scene's screen object it drives

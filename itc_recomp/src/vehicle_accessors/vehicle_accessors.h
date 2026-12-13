@@ -9,6 +9,11 @@
 
 #include <cstdint>
 
+namespace vector_library {
+struct Vector;
+struct Mat4;
+}  // namespace vector_library
+
 namespace vehicle_accessors {
 
 // --- The vehicles and their wheels ---
@@ -43,6 +48,16 @@ void QuaternionToMatrix3(uint32_t out, uint32_t quaternion);
 // Quaternion::ToMatrix (sub_820C0550): ToMatrix3, then the fourth row =
 // (0, 0, 0, 1).
 void QuaternionToMatrix(uint32_t out, uint32_t quaternion);
+// The same with the quaternion's words held on the host (q, loaded by the
+// caller from a host struct; `quaternion` its address, for the alignment:
+// one not on 16 bytes goes the address way).
+void QuaternionToMatrix(uint32_t out, uint32_t quaternion, const vector_library::Vector& q);
+// The same into a host matrix (`out`: the rotation's rows 0 to 2, their w
+// left, and the fourth row (0, 0, 0, 1); the host-order plan's wave D), the
+// quaternion's words held on the host (q; `quaternion` its address, for
+// lvx128's alignment).
+void QuaternionToMatrix(vector_library::Mat4& out, uint32_t quaternion,
+                        const vector_library::Vector& q);
 // sub_820C0590: out +0 = speed x 3.6 (the float at 0x820029E0), out +4 and
 // +6 = the vehicle's halfwords +5236 and +5238.
 void VehicleSpeedRecord(uint32_t out, uint32_t vehicle);
@@ -86,6 +101,8 @@ float RigidBodyFloat48(uint32_t body);
 // RigidBody::PointVelocity (sub_820B68C0): out = +32 + +96 x (point -
 // +16), w 1.0.
 void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point);
+// The same into a host vector (the host-order plan's wave A2).
+void RigidBodyPointVelocity(vector_library::Vector& out, uint32_t body, uint32_t point);
 // sub_820B6950: +112 = value (rounded to single).
 void RigidBodySetFloat112(uint32_t body, double value);
 // RigidBody::AddForce (sub_820B6958) and AddTorque (sub_820B6960): +64 or
@@ -96,6 +113,18 @@ void RigidBodyAddTorque(uint32_t body, uint32_t vector);
 // then +64 += force; AddTorqueAt (sub_820B69D8) the first only.
 void RigidBodyAddForceAt(uint32_t body, uint32_t force, uint32_t point);
 void RigidBodyAddTorqueAt(uint32_t body, uint32_t force, uint32_t point);
+// The same with the point (and the force) held on the host: a vehicle's own
+// vectors, loaded by the caller from its host struct (the host-order plan's
+// wave C). Never the body's own words.
+void RigidBodyPointVelocity(vector_library::Vector& out, uint32_t body,
+                            const vector_library::Vector& point);
+void RigidBodyAddForceAt(uint32_t body, const vector_library::Vector& force,
+                         const vector_library::Vector& point);
+void RigidBodyAddTorqueAt(uint32_t body, uint32_t force, const vector_library::Vector& point);
+void RigidBodyAddTorqueAt(uint32_t body, const vector_library::Vector& force,
+                          const vector_library::Vector& point);
+void RigidBodyAddForce(uint32_t body, const vector_library::Vector& vector);
+void RigidBodyAddTorque(uint32_t body, const vector_library::Vector& vector);
 
 // Vehicle::WheelSlip (sub_820C0180): 0.0 when the wheel isn't on the
 // ground; else the length of the contact's slip (the body's velocity at the

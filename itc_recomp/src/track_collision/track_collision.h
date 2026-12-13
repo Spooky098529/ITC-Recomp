@@ -16,13 +16,19 @@
 
 #pragma once
 
+#include <atomic>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "guest.h"
 #include "memory/handles.h"
+#include "schema/collision_world.h"
+#include "vehicle_accessors/vectors.h"
 
 #include <simde/x86/sse2.h>
 
@@ -43,11 +49,18 @@ namespace plain {
 // block (a blob, the heap, the image, the physical memory, the calling
 // thread's stack), else nullptr. Blobs first, through the inline table
 // (the stacks are blobs too), before guest::PlainRange's out-of-line part.
+// A typed host object's range that only its bytes fields cover is in the
+// guest's order too: plain. (The vehicles' track positions, +5232 and +5328,
+// were such a range from wave C until the track position follow-up made
+// them host order: their readers take Pos below.)
 inline uint8_t* Bytes(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
     if (uint8_t* p = memory::BlobBytes(address, size)) {
       return p;
     }
+    bool host_order = false;
+    uint8_t* p = vector_library::HostObjectBytes(address, size, &host_order);
+    return p && !host_order ? p : nullptr;
   }
   return guest::PlainRange(address, size);
 }
@@ -115,58 +128,140 @@ inline void StoreU16At(uint8_t* p, uint16_t value) {
   return std::bit_cast<float>(LoadU32(address));
 }
 
+// --- The mesh file in host order (the host-order plan's wave B). The file
+// stays a blob in the 360's byte order (the wall query's lifted fallbacks,
+// GatherCells' and TestCell's originals, read it so); TrackMesh::OnLoaded
+// makes a copy of it in host memory with every field the native readers
+// read (the section table, the sections, their slices, the triangles and
+// walls the slices list, the vertices, colors and outline points those
+// reference) in host order, each field once, at the same offsets. The
+// readers below reach the mesh's addresses in the copy with a subtraction
+// and a compare, no swap; an address outside it (no copy: before OnLoaded,
+// after TrackMesh::Free) is read from the blob through guest.h as before.
+// The mesh isn't written after OnLoaded. ---
+struct HostMesh {
+  uint32_t base = 0;  // the file's address
+  uint32_t size = 0;
+  std::unique_ptr<uint8_t[]> bytes;
+};
+// The copy of the loaded file, or nullptr. Made on the thread running
+// OnLoaded (Archive::Load's callback; release), read on the main thread; a
+// copy replaced or dropped is deleted only at the change after
+// (src/track_collision/track_mesh.cpp), as the route file's copy is.
+extern std::atomic<const HostMesh*> g_host_mesh;
+
+// The copy's bytes of [address, address + n), or nullptr.
+[[gnu::always_inline]] inline const uint8_t* MeshBytes(uint32_t address, uint32_t n) {
+  const HostMesh* mesh = g_host_mesh.load(std::memory_order_acquire);
+  if (mesh == nullptr) {
+    return nullptr;
+  }
+  const uint32_t offset = address - mesh->base;
+  if (offset < mesh->size && mesh->size - offset >= n) [[likely]] {
+    return mesh->bytes.get() + offset;
+  }
+  return nullptr;
+}
+[[gnu::always_inline]] inline uint32_t MeshU32(uint32_t address) {
+  if (const uint8_t* p = MeshBytes(address, 4)) [[likely]] {
+    uint32_t v;
+    std::memcpy(&v, p, 4);
+    return v;
+  }
+  return guest::LoadU32(address);
+}
+[[gnu::always_inline]] inline uint16_t MeshU16(uint32_t address) {
+  if (const uint8_t* p = MeshBytes(address, 2)) [[likely]] {
+    uint16_t v;
+    std::memcpy(&v, p, 2);
+    return v;
+  }
+  return guest::LoadU16(address);
+}
+[[gnu::always_inline]] inline float MeshFloat(uint32_t address) {
+  return std::bit_cast<float>(MeshU32(address));
+}
+// A record of the mesh (a section, slice, triangle, wall, vertex or outline
+// point) found in the copy once, its fields read in host order (guest.h's
+// loads where it isn't in the copy).
+struct MeshView {
+  uint32_t address;
+  const uint8_t* p;
+
+  MeshView(uint32_t a, uint32_t size) : address(a), p(MeshBytes(a, size)) {}
+
+  uint32_t U32(uint32_t o) const {
+    if (p) {
+      uint32_t v;
+      std::memcpy(&v, p + o, 4);
+      return v;
+    }
+    return guest::LoadU32(address + o);
+  }
+  uint16_t U16(uint32_t o) const {
+    if (p) {
+      uint16_t v;
+      std::memcpy(&v, p + o, 2);
+      return v;
+    }
+    return guest::LoadU16(address + o);
+  }
+  uint8_t U8(uint32_t o) const { return p ? p[o] : guest::LoadU8(address + o); }
+  float F(uint32_t o) const { return std::bit_cast<float>(U32(o)); }
+};
+
 // The mesh file's records as the hot reads take them: schema's
 // TrackMeshSection, TrackMeshLink, TrackMeshSlice and TrackOutlinePoint
-// getters (the same offsets and values) through the loads above. Reads only.
+// getters (the same offsets and values) through the host copy. Reads only.
 struct MeshSection {
   static constexpr uint32_t kSize = 84;
   uint32_t address;
   explicit MeshSection(uint32_t a) : address(a) {}
-  uint16_t slice_count() const { return LoadU16(address + 0); }
-  uint16_t outline() const { return LoadU16(address + 2); }
+  uint16_t slice_count() const { return MeshU16(address + 0); }
+  uint16_t outline() const { return MeshU16(address + 2); }
   uint32_t links_address() const { return address + 4; }
-  float half_height() const { return LoadFloat(address + 40); }
-  float center_y() const { return LoadFloat(address + 44); }
-  float min_x() const { return LoadFloat(address + 48); }
-  float min_z() const { return LoadFloat(address + 52); }
-  float max_x() const { return LoadFloat(address + 56); }
-  float max_z() const { return LoadFloat(address + 60); }
-  uint32_t vertices() const { return LoadU32(address + 64); }
-  uint32_t colors() const { return LoadU32(address + 68); }
-  uint32_t slices() const { return LoadU32(address + 72); }
-  uint32_t triangles() const { return LoadU32(address + 76); }
-  uint32_t walls() const { return LoadU32(address + 80); }
+  float half_height() const { return MeshFloat(address + 40); }
+  float center_y() const { return MeshFloat(address + 44); }
+  float min_x() const { return MeshFloat(address + 48); }
+  float min_z() const { return MeshFloat(address + 52); }
+  float max_x() const { return MeshFloat(address + 56); }
+  float max_z() const { return MeshFloat(address + 60); }
+  uint32_t vertices() const { return MeshU32(address + 64); }
+  uint32_t colors() const { return MeshU32(address + 68); }
+  uint32_t slices() const { return MeshU32(address + 72); }
+  uint32_t triangles() const { return MeshU32(address + 76); }
+  uint32_t walls() const { return MeshU32(address + 80); }
 };
 struct MeshLink {
   static constexpr uint32_t kSize = 6;
   uint32_t address;
   explicit MeshLink(uint32_t a) : address(a) {}
-  uint16_t from_slice() const { return LoadU16(address + 0); }
-  uint16_t section() const { return LoadU16(address + 2); }
-  uint16_t slice() const { return LoadU16(address + 4); }
+  uint16_t from_slice() const { return MeshU16(address + 0); }
+  uint16_t section() const { return MeshU16(address + 2); }
+  uint16_t slice() const { return MeshU16(address + 4); }
 };
 struct MeshSlice {
   static constexpr uint32_t kSize = 28;
   uint32_t address;
   explicit MeshSlice(uint32_t a) : address(a) {}
-  uint16_t triangle_count() const { return LoadU16(address + 0); }
-  uint16_t first_triangle() const { return LoadU16(address + 2); }
+  uint16_t triangle_count() const { return MeshU16(address + 0); }
+  uint16_t first_triangle() const { return MeshU16(address + 2); }
   uint32_t corners_address() const { return address + 12; }
-  uint16_t corner_3() const { return LoadU16(address + 18); }
-  float height() const { return LoadFloat(address + 20); }
-  uint16_t kind() const { return LoadU16(address + 24); }
+  uint16_t corner_3() const { return MeshU16(address + 18); }
+  float height() const { return MeshFloat(address + 20); }
+  uint16_t kind() const { return MeshU16(address + 24); }
 };
 struct MeshOutlinePoint {
   static constexpr uint32_t kSize = 8;
   uint32_t address;
   explicit MeshOutlinePoint(uint32_t a) : address(a) {}
-  float x() const { return LoadFloat(address + 0); }
-  float z() const { return LoadFloat(address + 4); }
+  float x() const { return MeshFloat(address + 0); }
+  float z() const { return MeshFloat(address + 4); }
 };
 // The mesh's section table ([[mesh + 4] + 4]): the mesh (the image's word
-// at 0x826C5B1C on) through guest.h, its file's word through LoadU32.
+// at 0x826C5B1C on) through guest.h, its file's word through the copy.
 inline uint32_t MeshSectionTable(uint32_t mesh) {
-  return LoadU32(guest::LoadU32(mesh + 4) + 4);
+  return MeshU32(guest::LoadU32(mesh + 4) + 4);
 }
 
 // The whole plain block holding an address (a blob, the heap or the image;
@@ -320,11 +415,15 @@ uint32_t TrackMeshPrepare(uint32_t mesh);
 // original's VirtualFree runs). `r3`: what the original leaves there.
 bool TrackMeshFree(uint32_t mesh, uint32_t* r3);
 // TrackMesh::OnLoaded (sub_820F69B0, Archive::Load's callback): the file's
-// section table (+4) and its entries made pointers, +8 = 2.
+// section table (+4) and its entries made pointers, +8 = 2; then the file's
+// host copy made (plain::HostMesh).
 void TrackMeshOnLoaded(uint32_t mesh);
-// TrackMesh::SliceKind (sub_820F6A08): the halfword +24 of the track
-// position's slice.
-uint32_t TrackMeshSliceKind(uint32_t mesh, uint32_t position);
+// The mesh file's host copy dropped (the readers read the blob): for the
+// adapters' fallbacks to the lifted Prepare, Free and Unload, which drop the
+// file without the native code.
+void TrackMeshForgetHostCopy();
+// TrackMesh::SliceKind (sub_820F6A08): below, with the track position's
+// type.
 // --- The ground (src/track_collision/track_ground.cpp). A section (the
 // mesh file's section table, [[mesh + 4] + 4]): its halfword +0 the slice
 // count, six 6-byte links from +4 (+0 the slice they leave from, +2 the
@@ -336,42 +435,281 @@ uint32_t TrackMeshSliceKind(uint32_t mesh, uint32_t position);
 // +10 flags, bit 0 a quad's own height). A track position: halfwords +0
 // and +2 the section and slice. ---
 
+// A vehicle's track position's point, color or normal (+16, +32 or +48 of
+// the vehicle's +5232 + 96k, k 0 to 4: its own and its wheels'): its first
+// host-order f32 member, else nullptr. The track positions are host order
+// inside the vehicles since the host-order plan's track position follow-up.
+// The byte at `address` inside a vehicle's track positions: its host bytes,
+// with `in` its offset in its track position; else nullptr.
+inline uint8_t* InVehicleTrackPositions(uint32_t address, uint32_t* in) {
+  memory::HandleInfo info;
+  if (!memory::DescribeHandle(address, &info) || info.layout != &schema::kVehicleLayout) {
+    return nullptr;
+  }
+  const uint32_t at = info.offset % uint32_t(sizeof(schema::VehicleData));
+  constexpr uint32_t kFirst = 5232, kEnd = 5232 + 5 * schema::TrackPosition::kSize;
+  if (at < kFirst || at >= kEnd) {
+    return nullptr;
+  }
+  *in = (at - kFirst) % schema::TrackPosition::kSize;
+  return static_cast<uint8_t*>(info.object) + info.offset;
+}
+inline float* TrackPositionVectorIn(uint32_t address) {
+  uint32_t in = 0;
+  uint8_t* const p = InVehicleTrackPositions(address, &in);
+  return p && (in == 16 || in == 32 || in == 48) ? reinterpret_cast<float*>(p) : nullptr;
+}
+// A vehicle's track position's host struct when `address` is one's start,
+// else nullptr.
+inline schema::TrackPositionData* TrackPositionIn(uint32_t address) {
+  uint32_t in = 0;
+  uint8_t* const p = InVehicleTrackPositions(address, &in);
+  return p && in == 0 ? reinterpret_cast<schema::TrackPositionData*>(p) : nullptr;
+}
+
+// The ground functions' points and outputs: a host vector (the queries'
+// temporaries, host locals since the host-order plan's wave B, where the
+// originals keep them on their stacks) or the 16 bytes at a guest address (a
+// track position's point, color and normal, a box's corner: translated once
+// as plain::View does, guest.h's loads and stores where not plain).
+struct VecRef {
+  vector_library::Vector* host = nullptr;
+  // Four host-order f32 members in a row (x, y, z, w: a vehicle's track
+  // position's point, color or normal), read and written in place.
+  float* floats = nullptr;
+  uint32_t address = 0;
+  uint8_t* p = nullptr;
+
+  static VecRef Host(vector_library::Vector& v) {
+    VecRef r;
+    r.host = &v;
+    return r;
+  }
+  // `x` the first of the four members; `a` their guest address (for the
+  // callers that still hand it on).
+  static VecRef Floats(float& x, uint32_t a) {
+    VecRef r;
+    r.floats = &x;
+    r.address = a;
+    return r;
+  }
+  // No vector (an output not asked for: the address forms' 0).
+  bool none() const { return host == nullptr && floats == nullptr && address == 0; }
+  // `size`: the bytes read or written (12 for a point, 16 with its w).
+  // A vehicle's track position's vector is read in its host struct
+  // (TrackPositionVectorIn).
+  static VecRef Guest(uint32_t a, uint32_t size) {
+    VecRef r;
+    r.address = a;
+    r.floats = TrackPositionVectorIn(a);
+    if (r.floats == nullptr) {
+      r.p = plain::Bytes(a, size);
+    }
+    return r;
+  }
+  uint32_t U32(uint32_t o) const {
+    if (host) {
+      return std::bit_cast<uint32_t>(Lane(o));
+    }
+    if (floats) {
+      return std::bit_cast<uint32_t>(floats[o / 4]);
+    }
+    return p ? plain::U32At(p + o) : guest::LoadU32(address + o);
+  }
+  float F(uint32_t o) const {
+    return host ? Lane(o) : floats ? floats[o / 4] : std::bit_cast<float>(U32(o));
+  }
+  void SetU32(uint32_t o, uint32_t v) const {
+    if (host) {
+      LaneRef(o) = std::bit_cast<float>(v);
+    } else if (floats) {
+      floats[o / 4] = std::bit_cast<float>(v);
+    } else if (p) {
+      plain::StoreU32At(p + o, v);
+    } else {
+      guest::StoreU32(address + o, v);
+    }
+  }
+  void SetF(uint32_t o, float v) const { SetU32(o, std::bit_cast<uint32_t>(v)); }
+
+ private:
+  float Lane(uint32_t o) const { return o == 0 ? host->x : o == 4 ? host->y : o == 8 ? host->z : host->w; }
+  float& LaneRef(uint32_t o) const {
+    return o == 0 ? host->x : o == 4 ? host->y : o == 8 ? host->z : host->w;
+  }
+};
+
+// A track position (schema::TrackPosition, 96 bytes). The ones the game
+// updates every tick are a vehicle's (+5232, +5328 + 96i), host order since
+// the host-order plan's track position follow-up: their struct found once
+// (TrackPositionIn) and read and written through its members, the
+// same values the view's loads and stores give. Any other (a stack copy, a
+// replay record) goes through the view at its guest address as before.
+struct Pos {
+  schema::TrackPositionData* h;
+  uint32_t address;
+
+  explicit Pos(uint32_t a) : h(TrackPositionIn(a)), address(a) {}
+  Pos(schema::TrackPositionData* p, uint32_t a) : h(p), address(a) {}
+
+  schema::TrackPosition view() const { return schema::TrackPosition(address); }
+  uint16_t section() const { return h ? h->section : view().section(); }
+  void set_section(uint16_t v) const {
+    if (h) {
+      h->section = v;
+    } else {
+      view().set_section(v);
+    }
+  }
+  uint16_t slice() const { return h ? h->slice : view().slice(); }
+  void set_slice(uint16_t v) const {
+    if (h) {
+      h->slice = v;
+    } else {
+      view().set_slice(v);
+    }
+  }
+  // The section and slice as one word (+0, the 360's big-endian word).
+  uint32_t cell() const {
+    return h ? (uint32_t(h->section) << 16) | h->slice : view().cell();
+  }
+  uint16_t route_section() const { return h ? h->route_section : view().route_section(); }
+  uint16_t route_slice() const { return h ? h->route_slice : view().route_slice(); }
+  // The route position's word (+4: the section's halfword high, the slice's
+  // low, as the 360's big-endian word).
+  uint32_t route_position() const {
+    return h ? (uint32_t(h->route_section) << 16) | h->route_slice : view().route_position();
+  }
+  uint16_t surface_kind() const { return h ? h->surface_kind : view().surface_kind(); }
+  void set_surface_kind(uint16_t v) const {
+    if (h) {
+      h->surface_kind = v;
+    } else {
+      view().set_surface_kind(v);
+    }
+  }
+  uint16_t flags() const { return h ? h->flags : view().flags(); }
+  void set_flags(uint16_t v) const {
+    if (h) {
+      h->flags = v;
+    } else {
+      view().set_flags(v);
+    }
+  }
+  // The point's, color's and normal's words (+16, +32, +48; `i` 0 to 3 for
+  // x to w): their bits, as LoadWord and StoreWord give them.
+  uint32_t PointBits(uint32_t i) const {
+    return h ? std::bit_cast<uint32_t>((&h->point_x)[i]) : guest::LoadU32(address + 16 + 4 * i);
+  }
+  void SetPointBits(uint32_t i, uint32_t bits) const {
+    if (h) {
+      (&h->point_x)[i] = std::bit_cast<float>(bits);
+    } else {
+      guest::StoreU32(address + 16 + 4 * i, bits);
+    }
+  }
+  uint32_t NormalBits(uint32_t i) const {
+    return h ? std::bit_cast<uint32_t>((&h->normal_x)[i]) : guest::LoadU32(address + 48 + 4 * i);
+  }
+  float point_x() const { return h ? h->point_x : view().point_x(); }
+  float point_y() const { return h ? h->point_y : view().point_y(); }
+  float point_z() const { return h ? h->point_z : view().point_z(); }
+  // The point, color and normal as the ground functions take them (`size`
+  // the bytes a guest one is translated for).
+  VecRef Point(uint32_t size = 12) const {
+    return h ? VecRef::Floats(h->point_x, address + 16) : VecRef::Guest(address + 16, size);
+  }
+  VecRef Color() const {
+    return h ? VecRef::Floats(h->color_x, address + 32) : VecRef::Guest(address + 32, 16);
+  }
+  VecRef Normal() const {
+    return h ? VecRef::Floats(h->normal_x, address + 48) : VecRef::Guest(address + 48, 16);
+  }
+};
+
+// A vehicle's own track position (+5232) and wheel `i`'s (+5328 + 96i) in
+// its host struct (no lookup).
+inline schema::TrackPositionData* OwnTrackPosition(schema::VehicleData* h) {
+  return reinterpret_cast<schema::TrackPositionData*>(h->own_track_position);
+}
+inline schema::TrackPositionData* WheelTrackPosition(schema::VehicleData* h, uint32_t i) {
+  return reinterpret_cast<schema::TrackPositionData*>(h->wheel_track_positions +
+                                                      schema::TrackPosition::kSize * i);
+}
+
+static_assert(offsetof(schema::TrackPositionData, point_x) == 16 &&
+              offsetof(schema::TrackPositionData, color_x) == 32 &&
+              offsetof(schema::TrackPositionData, normal_x) == 48 &&
+              offsetof(schema::TrackPositionData, flags) == 82);
+
+// TrackMesh::SliceKind (sub_820F6A08): the halfword +24 of the track
+// position's slice.
+uint32_t TrackMeshSliceKind(uint32_t mesh, const Pos& position);
+
+// TrackCollision::Ground's result in host order (schema::TrackGroundResult's
+// fields at the same offsets): for the hand ports that keep it as a host
+// local (GroundHits, Vehicle::ProbeGround), where the originals keep it on
+// their stacks. Ground writes the depth, the normal's x, y, z (its w too
+// where it copies the up vector), the normal's copy, the surface and the
+// position; the normal's w otherwise stays as the caller set it.
+struct HostGroundResult {
+  float depth = 0.0f;                         // +0
+  uint32_t unused_4[3] = {};                  // +4 to +15, not written
+  vector_library::Vector normal = {};         // +16
+  vector_library::Vector normal_copy = {};    // +32
+  uint32_t surface = 0;                       // +48
+  uint32_t position = 0;                      // +52, the track position
+};
+
 // TrackMesh::TriangleInSlice (sub_820F72F8): the first triangle of the
 // slice the point is inside in x and z (skipping kinds 4 and 20 when
 // `skip_kinds` is 1), its index; else -1.
-uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t point,
+uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, const VecRef& point,
                                   uint32_t skip_kinds);
 // TrackMesh::TriangleNormal (sub_820F7468): out = the plane's normal of the
 // triangle's vertices a, b, c (which of its four), w 1.0, normalized by the
-// vector unit (the 16 bytes at out rounded down to 16), then w 1.0 again.
-void TrackMeshTriangleNormal(uint32_t out, uint32_t section, uint32_t triangle,
+// vector unit, then w 1.0 again. `out` a host vector (the original's out
+// slots are 16-byte aligned stack slots, so its normalize reads them as
+// they are).
+void TrackMeshTriangleNormal(vector_library::Vector& out, uint32_t section, uint32_t triangle,
                              uint32_t a, uint32_t b, uint32_t c);
 // TrackMesh::QuadHeight (sub_820F7590): out = the mean of the quad's two
-// halves' normals, normalized; returns the mean of their heights at the
-// point's x and z (f1). `frame`: the original's 208 bytes.
-double TrackMeshQuadHeight(uint32_t out, uint32_t section, uint32_t quad,
-                           uint32_t point, uint32_t frame);
+// halves' normals, normalized with its w (the caller's 1.0); returns
+// the mean of their heights at the point's x and z (f1). The original's
+// 208-byte frame's temporaries are host locals.
+double TrackMeshQuadHeight(vector_library::Vector& out, uint32_t section, uint32_t quad,
+                           const VecRef& point);
 // TrackMesh::FindTriangle (sub_820F7818): the slice of the triangle under
 // the point, near the track position's cell (the section and triangle
-// written to `section_out` and `triangle_out`); else -1 (the halfword's
-// sign as the original leaves it: a slice from a position or a link
-// zero-extended, one from an offset sign-extended).
-uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
-                               uint32_t triangle_out, uint32_t point, uint32_t position);
+// written to `section_out` and `triangle_out`, the caller's host locals);
+// else -1 (the halfword's sign as the original leaves it: a slice from a
+// position or a link zero-extended, one from an offset sign-extended).
+uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t* section_out, uint32_t* triangle_out,
+                               const VecRef& point, const Pos& position);
 // TrackMesh::ColorAt (sub_820F6E18): the three vertices' colors (RGB555
 // halfwords) interpolated at the point into out's x, y, z (a quad's half
 // the point is on).
-void TrackMeshColorAt(uint32_t out, uint32_t point, uint32_t triangle,
+void TrackMeshColorAt(const VecRef& out, const VecRef& point, uint32_t triangle,
                       uint32_t vertices, uint32_t colors);
 // TrackMesh::GroundHeight (sub_820F7AA0): the point's y set to the ground's
 // height under it when within the catch distance; its surface kind, -1
-// (no triangle) or -2 (too far). `color` and `normal` 0 or outputs.
-// `frame`: the original's 240 bytes.
+// (no triangle) or -2 (too far). `color` and `normal` 0 or outputs. The
+// original's 240-byte frame's temporaries (FindTriangle's outs, the normal)
+// are host locals: the address form's `frame` isn't written. `color` and
+// `normal` none() where not asked for.
+uint32_t TrackMeshGroundHeight(uint32_t mesh, const VecRef& point, const Pos& position,
+                               const VecRef& color, const VecRef& normal);
 uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
                                uint32_t color, uint32_t normal, uint32_t frame);
 // TrackCollision::Ground (sub_820FE8F8): the ground result (+0 the depth,
 // +16 and +32 the normal, +48 the surface bits, +52 the track position)
-// for the point. Returns 1. `frame`: the original's 144 bytes.
+// for the point. Returns 1. Its point copy (the original's frame + 80) is
+// a host local: the address form's `frame` isn't written.
+uint32_t TrackCollisionGround(HostGroundResult& result, uint32_t point, const Pos& position);
+inline uint32_t TrackCollisionGround(HostGroundResult& result, uint32_t point,
+                                     uint32_t position) {
+  return TrackCollisionGround(result, point, Pos(position));
+}
 uint32_t TrackCollisionGround(uint32_t result, uint32_t point, uint32_t position,
                               uint32_t frame);
 // TrackCollision::GroundHits (sub_820FEBD0, the world's second query):
@@ -383,11 +721,20 @@ uint32_t TrackCollisionGround(uint32_t result, uint32_t point, uint32_t position
 // +60 = 0; `count` 1 when the world has room for hits (its +60 above 0),
 // else 0. +48 = 0.0 first. False, with nothing done, for a shape that
 // isn't a box (the point lists and other shapes never ran in play).
-// `frame`: the original's 384 bytes.
+// The original's 384-byte frame's temporaries (the corner order, Ground's
+// result) are host locals: `frame` isn't written.
 bool TrackCollisionGroundHits(uint32_t hits, uint32_t box, uint32_t frame,
                               uint32_t* count);
 // TrackCollision::GroundCallback (sub_820FEAB0): Ground, then +48 &=
-// 0x80FFFFFF. Returns 1. `frame`: the original's 96 bytes.
+// 0x80FFFFFF. Returns 1. The host form for the hand ports keeping the
+// result as a host local (Vehicle::ProbeGround); the address form (`frame`
+// not written) for the collision world's callers through the entry.
+uint32_t TrackCollisionGroundCallback(HostGroundResult& result, uint32_t point,
+                                      const Pos& position);
+inline uint32_t TrackCollisionGroundCallback(HostGroundResult& result, uint32_t point,
+                                             uint32_t position) {
+  return TrackCollisionGroundCallback(result, point, Pos(position));
+}
 uint32_t TrackCollisionGroundCallback(uint32_t result, uint32_t point,
                                       uint32_t position, uint32_t frame);
 
@@ -399,25 +746,31 @@ uint32_t TrackCollisionGroundCallback(uint32_t result, uint32_t point,
 // TrackMesh::SliceContains (sub_820F6A38): 1 when the point's y is within
 // [0x82001BDC] of the slice's height, the point near the outline's center
 // and inside it in x and z; else 0.
-uint32_t TrackMeshSliceContains(uint32_t slice, uint32_t outline, uint32_t point);
+// The point (`point`) is a VecRef: a vehicle's track position's point read
+// in its host struct (Pos::Point), else translated once from its address.
+uint32_t TrackMeshSliceContains(uint32_t slice, uint32_t outline, const VecRef& point);
+inline uint32_t TrackMeshSliceContains(uint32_t slice, uint32_t outline, uint32_t point) {
+  return TrackMeshSliceContains(slice, outline, VecRef::Guest(point, 12));
+}
 // TrackMesh::FindSlice (sub_820F6BE8): the first slice of the section
 // containing the point, among all (`slice` -1) or those within 4 of
 // `slice`; else -1.
-uint32_t TrackMeshFindSlice(uint32_t section, uint32_t slice, uint32_t point);
+uint32_t TrackMeshFindSlice(uint32_t section, uint32_t slice, const VecRef& point);
+inline uint32_t TrackMeshFindSlice(uint32_t section, uint32_t slice, uint32_t point) {
+  return TrackMeshFindSlice(section, slice, VecRef::Guest(point, 12));
+}
 // TrackPosition::CrossSection (sub_820F71B0): the position's slice looked
 // for near it in its section, then in the sections its links lead to, then
 // from the section's last or first slice; the position's section and
 // slice set (the slice 0 when out of range). Returns 1 when one was found.
-uint32_t TrackPositionCrossSection(uint32_t position, uint32_t mesh,
-                                   uint32_t point);
+uint32_t TrackPositionCrossSection(const Pos& position, uint32_t mesh, const VecRef& point);
 // TrackPosition::FindCell (sub_820F8090): the position's cell moved to the
 // slice containing the point (FindCell's row in collision-world.md);
 // returns 0, or -1, -2, -3 when the full searches didn't find it either.
 // The full searches (sub_820F7EE8, sub_820F7E30, with sub_820F7D70 and
-// sub_820F6C88; never seen in play) are ported with it. `frame`: the
-// original's 240 bytes.
-uint32_t TrackPositionFindCell(uint32_t mesh, uint32_t position, uint32_t point,
-                               uint32_t frame);
+// sub_820F6C88; never seen in play) are ported with it. The original's
+// 240-byte frame's result word is a host local.
+uint32_t TrackPositionFindCell(uint32_t mesh, const Pos& position, const VecRef& point);
 // TrackPosition::Update (sub_820F8470): the track position's cell (FindCell
 // on the game's mesh), its point 0.5 higher and the ground under it
 // (GroundHeight, the color into +32, the normal into +48; the y put back
@@ -426,7 +779,10 @@ uint32_t TrackPositionFindCell(uint32_t mesh, uint32_t position, uint32_t point,
 // (track_route::Follow, with the route position as it was before, kept in
 // the frame's +80). `frame`: the original's 144 bytes. The original's r3
 // (Follow's) isn't kept: no caller reads it.
-void TrackPositionUpdate(uint32_t position, uint32_t frame);
+void TrackPositionUpdate(const Pos& position, uint32_t frame);
+inline void TrackPositionUpdate(uint32_t position, uint32_t frame) {
+  TrackPositionUpdate(Pos(position), frame);
+}
 // TrackPosition::Init (sub_820F8578): the point (+16) from the route
 // position (+4) (track_route::Point), the cell (+0, +2) from the route
 // slice's record's word +32, +80 and +82 = 0, then Update. `frame`: the
@@ -436,21 +792,34 @@ void TrackPositionInit(uint32_t position, uint32_t frame);
 // the point's x below or above the section's bounds (+48, +56, with the
 // margin [0x82001FD8]), 4, 8 for y (+44 - +40, +40 + +44), 16, 32 for z
 // (+52, +60); 0 inside.
-uint32_t TrackMeshSectionOutcode(uint32_t mesh, uint32_t point, uint32_t section);
+uint32_t TrackMeshSectionOutcode(uint32_t mesh, const VecRef& point, uint32_t section);
+inline uint32_t TrackMeshSectionOutcode(uint32_t mesh, uint32_t point, uint32_t section) {
+  return TrackMeshSectionOutcode(mesh, VecRef::Guest(point, 12), section);
+}
 // sub_820F6C88 (TrackMesh::NearestSlice): the section's slice containing
 // the point (*best = 0.0), else the one whose center is nearest within
 // [0x8200681C] and nearer than *best (*best its squared distance); -1.
-uint32_t TrackMeshNearestSlice(uint32_t section, uint32_t point, uint32_t best);
+// `best`: the caller's host local (its entry's, the guest float at r5).
+uint32_t TrackMeshNearestSlice(uint32_t section, const VecRef& point, float* best);
+inline uint32_t TrackMeshNearestSlice(uint32_t section, uint32_t point, float* best) {
+  return TrackMeshNearestSlice(section, VecRef::Guest(point, 12), best);
+}
 // sub_820F7EE8 (TrackPosition::SearchLinked): the sections the position's
 // section links to, then every other section, whose bounds hold the point:
 // the first slice containing it. The halfwords at 0x826C5B04 list the
 // linked sections tried (-1 after the last). Returns 1 when found.
-uint32_t TrackPositionSearchLinked(uint32_t position, uint32_t point, uint32_t mesh);
+uint32_t TrackPositionSearchLinked(const Pos& position, const VecRef& point, uint32_t mesh);
+inline uint32_t TrackPositionSearchLinked(uint32_t position, uint32_t point, uint32_t mesh) {
+  return TrackPositionSearchLinked(Pos(position), VecRef::Guest(point, 12), mesh);
+}
 // sub_820F7E30 (TrackPosition::SearchAll): every section whose bounds hold
 // the point: its nearest slice (NearestSlice), until one contains it.
-// Returns 1 when any was found. `frame`: the original's 160 bytes.
-uint32_t TrackPositionSearchAll(uint32_t position, uint32_t point, uint32_t mesh,
-                                uint32_t frame);
+// Returns 1 when any was found. The best distance (the original's frame
+// + 80) is a host local.
+uint32_t TrackPositionSearchAll(const Pos& position, const VecRef& point, uint32_t mesh);
+inline uint32_t TrackPositionSearchAll(uint32_t position, uint32_t point, uint32_t mesh) {
+  return TrackPositionSearchAll(Pos(position), VecRef::Guest(point, 12), mesh);
+}
 
 // --- The wall query's parts (src/track_collision/track_walls.cpp). A wall
 // query (TrackCollision::WallHits' frame + 80): +0 the hit count, +4 2.0,
@@ -521,12 +890,73 @@ bool WallQueryTestCell(uint32_t query, uint32_t mesh, uint32_t cell,
 // bytes.
 bool TrackCollisionQueryWalls(uint32_t query, uint32_t mesh, uint32_t frame);
 // TrackCollision::WallHits (sub_820FF1B0, the collision world's first
-// query): the shape record's bounds (UpdateBounds), a wall query on the
-// frame (+80: +0 the count 0, +4 2.0, +8 `hits`, +12 the record; the
-// first record's +64 = 2.0), QueryWalls on the mesh; `count` the hits.
-// `frame`: the original's 1,584 bytes.
+// query): the shape record's bounds (UpdateBounds), a wall query (+0 the
+// count 0, +4 2.0, +8 `hits`, +12 the record; the first record's +64 =
+// 2.0), QueryWalls on the mesh; `count` the hits. The query and every
+// temporary are host locals (HostWallQuery below): `frame` (the original's
+// 1,584 bytes) isn't written.
 bool TrackCollisionWallHits(uint32_t hits, uint32_t record, uint32_t frame,
                             uint32_t* count);
+
+// --- The wall query in host order (WallHits' path; the host-order plan's
+// wave A1). The original keeps the query on WallHits' frame (+80) and its
+// temporaries on its callees' frames; WallHits' native path keeps them as
+// host locals instead, read and written without byte swaps or address
+// translation. The functions above taking a query's address (the direct
+// entries the lifted originals call on their fallback paths) copy the
+// guest's query into a HostWallQuery, run these, and copy it back. ---
+
+// A vector (x, y, z, w) in host order: the vector library's host form, so
+// its host overloads take it.
+using HostVec4 = vector_library::Vector;
+
+// The wall query (schema::WallQuery's fields in the same order; the
+// comments give the guest's offsets).
+struct HostWallQuery {
+  uint32_t hit_count;      // +0
+  float time;              // +4
+  uint32_t hits;           // +8, the world's hit records (CollisionHit)
+  uint32_t record;         // +12, the shape record
+  HostVec4 wall_a;         // +16
+  HostVec4 wall_b;         // +32
+  HostVec4 hit_point;      // +48
+  HostVec4 hit_normal;     // +64
+  HostVec4 hit_push;       // +80
+  float hit_depth;         // +96
+  float hit_depth_again;   // +100
+  uint32_t hit_wall;       // +104
+  uint32_t cell_count;     // +108
+  uint32_t cells[128];     // +112, each (section << 16) | slice
+  uint32_t walls_tested;   // +624
+  uint16_t walls[384];     // +628, 3 halfwords each: section, vertices
+  HostVec4 direction;      // +1408
+  HostVec4 negated;        // +1424
+  HostVec4 normal;         // +1440
+  float span_a;            // +1456
+  float span_b;            // +1460
+  float normal_distance;   // +1464
+};
+// The guest query at `address` (schema::WallQuery, 1,468 bytes) into `q`,
+// and back.
+void LoadWallQuery(uint32_t address, HostWallQuery* q);
+void StoreWallQuery(const HostWallQuery& q, uint32_t address);
+
+// The same functions over a HostWallQuery (no frames).
+uint32_t WallQueryAddCell(HostWallQuery& q, uint32_t cell);
+bool WallQueryGatherCells(HostWallQuery& q, uint32_t mesh, uint32_t* count);
+uint32_t WallQueryAddHit(HostWallQuery& q, uint32_t surface);
+bool WallQueryCornersThroughWall(HostWallQuery& q, uint32_t* hit);
+bool WallQueryEdgesAcrossWall(HostWallQuery& q, uint32_t* hit);
+bool WallQueryTestCell(HostWallQuery& q, uint32_t mesh, uint32_t cell);
+bool TrackCollisionQueryWalls(HostWallQuery& q, uint32_t mesh);
+// Segments::Intersect2D on the four points' x and z: 0, or 1 with *ox and
+// *oz the crossing (written only then).
+uint32_t SegmentsIntersect2D(float ax, float az, float bx, float bz, float cx, float cz,
+                             float dx, float dz, float* ox, float* oz);
+// WallQuery::ModeSkips on the word's value, IgnoresWall on the halfwords'
+// values (the wall's kind, the box's +112 and +114).
+uint32_t WallQueryModeSkipsValue(uint32_t value);
+uint32_t WallQueryIgnoresWallValues(uint32_t kind, uint32_t a, uint32_t b);
 
 // The vector unit's normalize as the translated code does it, flush-to-zero
 // on: the 16 bytes at `from` rounded down to 16 (x, y, z, w), the squared
@@ -535,6 +965,10 @@ bool TrackCollisionWallHits(uint32_t hits, uint32_t record, uint32_t frame,
 // times it; the squared length itself (0) where it's 0. Stored to the 16
 // bytes at `to` rounded down (src/track_collision/track_ground.cpp).
 void NormalizeVector(uint32_t from, uint32_t to);
+// The same steps on a host vector (x, y, z, w), the result returned; and
+// stored to the 16 bytes at `to` rounded down.
+vector_library::Vector NormalizeVector(const vector_library::Vector& from);
+void NormalizeVector(const vector_library::Vector& from, uint32_t to);
 
 // TrackRoute::OnLoaded (sub_820F9050, Archive::Load's callback): the
 // route file's offsets made pointers, the race's route bits applied to its

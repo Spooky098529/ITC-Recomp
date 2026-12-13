@@ -8,6 +8,7 @@
 #include "memory/c_runtime_heap.h"
 #include "mode_tick/mode_tick.h"
 #include "track_collision/track_collision.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -118,6 +119,8 @@ void FreeStartTick(uint32_t machine, uint32_t dispatcher) {
   const Machine m(machine);
   if (m.ticks() > 90) {
     const int32_t count = int32_t(track_collision::RaceRacerCount());
+    // The route's file resolved once for the loop (track_route/refs.h).
+    const track_route::RouteFile file = track_route::RouteFile::OfRoute(race_world::kRoute);
     bool hold = false;
     for (int32_t i = 0; i < count; i++) {
       const uint32_t vehicle = va::VehicleGet(uint32_t(i));
@@ -125,8 +128,9 @@ void FreeStartTick(uint32_t machine, uint32_t dispatcher) {
         continue;
       }
       const uint32_t identity = va::VehicleIdentity(vehicle);
-      if (int32_t(track_route::SliceTest(race_world::kRoute,
-                                              TrackPos(identity).route_section_address())) == 1) {
+      const track_route::RoutePos position =
+          track_route::RoutePos::At(TrackPos(identity).route_section_address());
+      if (int32_t(track_route::SliceTest(file, position)) == 1) {
         hold = true;
         break;
       }

@@ -88,9 +88,17 @@ void StateDigest_OnRaceTick() {
       continue;
     }
     const uint32_t vehicle = vehicles + kVehicleStride * index;
+    // The 360's bytes (big-endian words), as before the vehicles moved to
+    // host order (the host-order plan's wave C): the words read by address
+    // and swapped back, so old baselines still match.
     uint8_t state[64 + 4];
-    std::memcpy(state, guest::Pointer(vehicle + kVehicleMatrix), 64);
-    std::memcpy(state + 64, guest::Pointer(vehicle + kVehicleSpeedSquared), 4);
+    uint32_t words[17];
+    guest::LoadWords(vehicle + kVehicleMatrix, 16, words);
+    words[16] = guest::LoadU32(vehicle + kVehicleSpeedSquared);
+    for (int k = 0; k < 17; k++) {
+      const uint32_t be = __builtin_bswap32(words[k]);
+      std::memcpy(state + 4 * k, &be, 4);
+    }
     hash = base::Hash64(state, sizeof(state), hash ^ (uint64_t(index) << 32));
     if (i == 0) {
       for (int k = 0; k < 3; k++) {

@@ -177,12 +177,14 @@ fields = [
   { name = "left_length", offset = 128, type = "f32" },
   { name = "right_length", offset = 132, type = "f32" },
   { name = "buttons", offset = 136, type = "f32", note = "the pad's values 8-39 (32 floats, to +263)" },
+  { name = "button", offset = 136, type = "embed", to = "ActionFloat", count = 32, note = "the 32 values as embedded floats (the host-order plan, wave B: their words in the host's order, as buttons' first)" },
   { name = "pressed", offset = 264, type = "u32", note = "bits newly set this tick" },
   { name = "released", offset = 268, type = "u32", note = "bits newly clear this tick" },
   { name = "held", offset = 272, type = "u32", note = "bit i: buttons[i] above 0.5" },
   { name = "repeat_delay", offset = 276, type = "s32", note = "20 at construction" },
   { name = "repeat_period", offset = 280, type = "s32", note = "4 at construction" },
-  { name = "held_ticks", offset = 284, type = "bytes", count = 128, note = "32 counters (s32): the ticks each bit has been held" },
+  { name = "held_ticks", offset = 284, type = "bytes", count = 128, note = "32 counters (s32): the ticks each bit has been held; the embedded held_tick" },
+  { name = "held_tick", offset = 284, type = "embed", to = "ActionWord", count = 32, note = "the counters as embedded words (the host-order plan, wave B: in the host's order)" },
 ]
 
 # The processors' vtable (0x8206C0C4; the base's 0x8206CC00), as

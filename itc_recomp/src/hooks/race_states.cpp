@@ -242,14 +242,6 @@ ITC_REGS_STEP(RaceStatesStandingStartTick) {
   calls.refresh = RaceWorldOpponentsCall(ctx);
   calls.start = RaceWorldStartCalls(ctx, frame - 400 - 224);
   calls.list = RaceWorldListRacersOriginal(ctx);
-  calls.all_settled = [&ctx](uint32_t sp) {
-    const uint64_t r1 = ctx.r1.u64;
-    ctx.r1.u64 = sp;
-    lifted::original::c8213ADF8(ctx);
-    ctx.r1.u64 = r1;
-    ctx.fpscr.disableFlushMode();
-    return ctx.r3.u32;
-  };
   rs::StandingStartTick(ctx.r3.u32, ctx.r4.u32, frame, NativeHeapActive(), calls);
 }
 

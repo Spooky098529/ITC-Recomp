@@ -12,6 +12,7 @@
 
 #include "car_scene_draw/car_scene_draw.h"
 
+#include "car_draw/noted_matrices.h"
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
@@ -225,8 +226,7 @@ class SceneDraw {
     FlushOff();
   }
   void CopyMatrix(uint32_t to, uint32_t from, uint32_t lr) {
-    matrix_math::Copy(to, from);
-    interpolation::BlendState_OnCopy(to, from, lr);
+    car_draw::CopyNoted(to, from, lr);
     FlushOff();
   }
   void Transform(uint32_t out, uint32_t m, uint32_t v) {
@@ -389,8 +389,7 @@ void SceneDraw::SetUp(uint32_t matrix) {
     Stfs(f_ + 1036, one_);
     Stfs(f_ + 1052, one_);
     Stfs(f_ + 1068, one_);
-    matrix_math::Multiply(f_ + 1008, matrix, pass0);
-    interpolation::BlendState_OnMultiply(f_ + 1008, matrix, pass0, 0x820C5E7C);
+    car_draw::MultiplyNoted(f_ + 1008, matrix, pass0, 0x820C5E7C);
     FlushOff();
     CopyMatrix(pass0, f_ + 1008, 0x820C5E88);
   }

@@ -190,6 +190,14 @@ ITC_RACER_CONTROLLERS(82160948, {
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = OnState22(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32, calls);
 })
+// RaceFlow::PlayersAndAiNoPause (never seen in play): its only callers,
+// OnState22 and OnState23, call the plain C++ directly; this entry stands in
+// for its lifted copy (retired) at its address.
+ITC_NATIVE_ENTRY(82160880, ITC_FLAG(native_racer_controllers)) {
+  ITC_RACER_CALLS;
+  ctx.fpscr.disableFlushMode();
+  ctx.r3.u64 = PlayersAndAiNoPause(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32, calls);
+}
 ITC_RACER_CONTROLLERS(821609E0, {
   ITC_RACER_CALLS;
   ctx.fpscr.disableFlushMode();

@@ -126,6 +126,11 @@ Left SceneCockpitDrawBody(const Calls& calls, uint32_t stack, uint32_t cockpit,
   ITC_NATIVE_RUNNING("sub_820DC350 SceneCockpit::DrawBody");
   const interpolation::DiagnosticTagScope tag(0x820DC350);  // --log_in_car_blend
   const uint32_t frame = Frame(stack, kCockpitBodyFrame);
+  // The records' owner (this SceneCockpit, its own handle found through its
+  // view's direct()) found once for the draws below (OwnedWords; the
+  // interior's draw sets its own).
+  const OwnerScope scope(cockpit, schema::SceneCockpit(cockpit).direct(),
+                         sizeof(schema::SceneCockpitData), schema::kSceneCockpitLayout);
   if (int32_t(schema::SceneCockpit(cockpit).scene().model_set()) == 1) {
     // The record's ten matrices' w words 1.0 (from the frame's +128 + 64i),
     // stored as the original's stfs of the loaded float.

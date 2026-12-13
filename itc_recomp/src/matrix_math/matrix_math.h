@@ -25,6 +25,11 @@
 
 #include <cstdint>
 
+namespace vector_library {
+struct Vector;
+struct Mat4;
+}  // namespace vector_library
+
 namespace matrix_math {
 
 // Matrix::Multiply (sub_8209BD50): out = a * b, both read first (any
@@ -131,5 +136,92 @@ int32_t IdentityMatrixStaticInit(uint32_t sp, const c_runtime::AtexitCall& call)
 // seen in play: the exit's).
 void ZeroMatrixExit();
 void IdentityMatrixExit();
+
+// --- Host-order overloads (the host-order plan's wave A2) ---
+//
+// The functions above on host-order operands in host memory, in the vector
+// library's host form (src/vehicle_accessors/vectors.h): vectors and
+// quaternions as vector_library::Vector, matrices as vector_library::Mat4,
+// passed by reference. An output may be the same object as an input: each
+// shares its address version's steps (the same loads and stores in the same
+// order, the same arithmetic), so the two give the same bits, and logs the
+// same "native running" line. No interpolation note: a product or copy
+// interpolation notes (BlendState_OnMultiply or OnCopy after it) keeps its
+// operands at their addresses and calls the address versions, or calls the
+// noted host overloads below.
+// Multiply: out = a * b (MultiplyWords' product, as Multiply's).
+void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
+              const vector_library::Mat4& b);
+// Copy: dst = src (two host matrices are the same object or apart: a plain
+// copy, what the original's five passes leave then).
+void Copy(vector_library::Mat4& dst, const vector_library::Mat4& src);
+
+// --- Noted host-order overloads (the host-order plan's wave D) ---
+//
+// The products and copies interpolation notes, on host-order matrices: the
+// work as the host overloads above, then the note with the matrices' data
+// (interpolation::BlendState_OnMultiply or OnCopy's NotedMatrix overloads,
+// the data after the work) under the identities given: the 32-bit numbers
+// the operands were noted under before (their 360 addresses: a heap or image
+// address, a handle, a guest stack frame address), unchanged, so pairing
+// comes out the same. Nothing is read or stored at an identity.
+struct MultiplyIds {
+  uint32_t out, a, b;
+};
+struct CopyIds {
+  uint32_t dst, src;
+};
+struct RotateIds {
+  uint32_t out, in, turn;
+};
+// out = a * b, noted with `caller` (the guest return address of the
+// Matrix::Multiply call it replaces), as Multiply(uint32_t...) followed by
+// BlendState_OnMultiply(out, a, b, caller).
+void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
+              const vector_library::Mat4& b, const MultiplyIds& ids, uint32_t caller);
+// dst = src, noted with `caller` (the Matrix::Copy call's return address), as
+// Copy(uint32_t...) followed by BlendState_OnCopy(dst, src, caller). Not for
+// the motion blur's copy (interpolation::BlendState_MotionBlurCopy).
+void Copy(vector_library::Mat4& dst, const vector_library::Mat4& src, const CopyIds& ids,
+          uint32_t caller);
+// RotateX, RotateY and RotateZ on host order: out = in * the turn about the
+// axis by `angle` (the float the address versions read at their `angle`),
+// the turn built in `turn` (a host matrix the caller keeps, where the
+// original's frame had it at r1 - 80), noted as the address versions note
+// it (their call's return address) under ids.out, ids.in and ids.turn.
+void RotateX(vector_library::Mat4& out, const vector_library::Mat4& in, float angle,
+             vector_library::Mat4& turn, const RotateIds& ids);
+void RotateY(vector_library::Mat4& out, const vector_library::Mat4& in, float angle,
+             vector_library::Mat4& turn, const RotateIds& ids);
+void RotateZ(vector_library::Mat4& out, const vector_library::Mat4& in, float angle,
+             vector_library::Mat4& turn, const RotateIds& ids);
+// MultiplyReversed: out = b * a.
+void MultiplyReversed(vector_library::Mat4& out, const vector_library::Mat4& a,
+                      const vector_library::Mat4& b);
+void Vec4Transform(vector_library::Vector& out, const vector_library::Mat4& m,
+                   const vector_library::Vector& v);
+void Vec3SwapXZ(vector_library::Vector& v);
+void InverseRotate(vector_library::Vector& out, const vector_library::Mat4& m,
+                   const vector_library::Vector& v);
+void Set(vector_library::Mat4& out, const vector_library::Mat4& in);
+// SetIdentity: the image's identity matrix (0x82953740) copied in.
+void SetIdentity(vector_library::Mat4& out);
+void FromQuaternion(vector_library::Mat4& out, const vector_library::Vector& q);
+// FromQuaternionAndRow: the fourth row from the image's 0x826382D0.
+void FromQuaternionAndRow(vector_library::Mat4& out, const vector_library::Vector& q);
+// QuaternionXAxis: the scratch matrix a host local.
+void QuaternionXAxis(vector_library::Vector& out, const vector_library::Vector& q);
+float QuaternionLengthSquared(const vector_library::Vector& q);
+void ProjectPoint(vector_library::Vector& out, const vector_library::Mat4& m,
+                  const vector_library::Vector& p);
+void QuaternionFromMatrix(vector_library::Vector& out, const vector_library::Mat4& m);
+void QuaternionMultiply(vector_library::Vector& out, const vector_library::Vector& a,
+                        const vector_library::Vector& b);
+// QuaternionFromAxisAngle: the sine and cosine held on the host (the
+// original's stack words not written).
+double QuaternionFromAxisAngle(vector_library::Vector& out,
+                               const vector_library::Vector& axis, double angle);
+void QuaternionNormalizeSelf(vector_library::Vector& q);
+double SinCos(double angle, float& sine, float& cosine);
 
 }  // namespace matrix_math

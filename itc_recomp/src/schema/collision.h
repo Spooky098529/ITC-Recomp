@@ -12,13 +12,17 @@ namespace schema {
 #pragma pack(push, 1)
 struct BoxShapeData {
   uint32_t vtable = 0;  // +0
-  uint8_t pad_4[12] = {};
+  uint32_t word_4 = 0;  // +4
+  uint32_t word_8 = 0;  // +8
+  uint32_t word_12 = 0;  // +12
   float car_float_16 = 0;  // +16
   float car_float_20 = 0;  // +20
   float car_float_24 = 0;  // +24
   float friction = 0;  // +28
   float radius = 0;  // +32
-  uint8_t pad_36[12] = {};
+  uint32_t word_36 = 0;  // +36
+  uint32_t word_40 = 0;  // +40
+  uint32_t word_44 = 0;  // +44
   float center_x = 0;  // +48
   float center_y = 0;  // +52
   float center_z = 0;  // +56
@@ -37,7 +41,9 @@ struct BoxShapeData {
   float axis2_w = 0;  // +108
   uint16_t unknown_112 = 0;  // +112
   uint16_t unknown_114 = 0;  // +114
-  uint8_t pad_116[12] = {};
+  uint32_t word_116 = 0;  // +116
+  uint32_t word_120 = 0;  // +120
+  uint32_t word_124 = 0;  // +124
   float half_extent_x = 0;  // +128
   float half_extent_y = 0;  // +132
   float half_extent_z = 0;  // +136
@@ -54,39 +60,78 @@ struct BoxShapeData {
   float corner_y = 0;  // +180
   float corner_z = 0;  // +184
   float corner_w = 0;  // +188
-  uint8_t pad_192[112] = {};
+  float corner_1_x = 0;  // +192
+  float corner_1_y = 0;  // +196
+  float corner_1_z = 0;  // +200
+  float corner_1_w = 0;  // +204
+  float corner_2_x = 0;  // +208
+  float corner_2_y = 0;  // +212
+  float corner_2_z = 0;  // +216
+  float corner_2_w = 0;  // +220
+  float corner_3_x = 0;  // +224
+  float corner_3_y = 0;  // +228
+  float corner_3_z = 0;  // +232
+  float corner_3_w = 0;  // +236
+  float corner_4_x = 0;  // +240
+  float corner_4_y = 0;  // +244
+  float corner_4_z = 0;  // +248
+  float corner_4_w = 0;  // +252
+  float corner_5_x = 0;  // +256
+  float corner_5_y = 0;  // +260
+  float corner_5_z = 0;  // +264
+  float corner_5_w = 0;  // +268
+  float corner_6_x = 0;  // +272
+  float corner_6_y = 0;  // +276
+  float corner_6_z = 0;  // +280
+  float corner_6_w = 0;  // +284
+  float corner_7_x = 0;  // +288
+  float corner_7_y = 0;  // +292
+  float corner_7_z = 0;  // +296
+  float corner_7_w = 0;  // +300
   float face_px_distance = 0;  // +304
-  uint8_t pad_308[12] = {};
+  uint32_t word_308 = 0;  // +308
+  uint32_t word_312 = 0;  // +312
+  uint32_t word_316 = 0;  // +316
   float face_px_normal_x = 0;  // +320
   float face_px_normal_y = 0;  // +324
   float face_px_normal_z = 0;  // +328
   float face_px_normal_w = 0;  // +332
   float face_py_distance = 0;  // +336
-  uint8_t pad_340[12] = {};
+  uint32_t word_340 = 0;  // +340
+  uint32_t word_344 = 0;  // +344
+  uint32_t word_348 = 0;  // +348
   float face_py_normal_x = 0;  // +352
   float face_py_normal_y = 0;  // +356
   float face_py_normal_z = 0;  // +360
   float face_py_normal_w = 0;  // +364
   float face_pz_distance = 0;  // +368
-  uint8_t pad_372[12] = {};
+  uint32_t word_372 = 0;  // +372
+  uint32_t word_376 = 0;  // +376
+  uint32_t word_380 = 0;  // +380
   float face_pz_normal_x = 0;  // +384
   float face_pz_normal_y = 0;  // +388
   float face_pz_normal_z = 0;  // +392
   float face_pz_normal_w = 0;  // +396
   float face_nx_distance = 0;  // +400
-  uint8_t pad_404[12] = {};
+  uint32_t word_404 = 0;  // +404
+  uint32_t word_408 = 0;  // +408
+  uint32_t word_412 = 0;  // +412
   float face_nx_normal_x = 0;  // +416
   float face_nx_normal_y = 0;  // +420
   float face_nx_normal_z = 0;  // +424
   float face_nx_normal_w = 0;  // +428
   float face_ny_distance = 0;  // +432
-  uint8_t pad_436[12] = {};
+  uint32_t word_436 = 0;  // +436
+  uint32_t word_440 = 0;  // +440
+  uint32_t word_444 = 0;  // +444
   float face_ny_normal_x = 0;  // +448
   float face_ny_normal_y = 0;  // +452
   float face_ny_normal_z = 0;  // +456
   float face_ny_normal_w = 0;  // +460
   float face_nz_distance = 0;  // +464
-  uint8_t pad_468[12] = {};
+  uint32_t word_468 = 0;  // +468
+  uint32_t word_472 = 0;  // +472
+  uint32_t word_476 = 0;  // +476
   float face_nz_normal_x = 0;  // +480
   float face_nz_normal_y = 0;  // +484
   float face_nz_normal_z = 0;  // +488
@@ -94,8 +139,8 @@ struct BoxShapeData {
 };
 #pragma pack(pop)
 static_assert(sizeof(BoxShapeData) == 496);
-inline constexpr memory::LayoutField kBoxShapeFields[] = {{0, 4}, {16, 4}, {20, 4}, {24, 4}, {28, 4}, {32, 4}, {48, 4}, {52, 4}, {56, 4}, {60, 4}, {64, 4}, {68, 4}, {72, 4}, {76, 4}, {80, 4}, {84, 4}, {88, 4}, {92, 4}, {96, 4}, {100, 4}, {104, 4}, {108, 4}, {112, 2}, {114, 2}, {128, 4}, {132, 4}, {136, 4}, {140, 4}, {144, 4}, {148, 4}, {152, 4}, {156, 4}, {160, 4}, {164, 4}, {168, 4}, {172, 4}, {176, 4}, {180, 4}, {184, 4}, {188, 4}, {304, 4}, {320, 4}, {324, 4}, {328, 4}, {332, 4}, {336, 4}, {352, 4}, {356, 4}, {360, 4}, {364, 4}, {368, 4}, {384, 4}, {388, 4}, {392, 4}, {396, 4}, {400, 4}, {416, 4}, {420, 4}, {424, 4}, {428, 4}, {432, 4}, {448, 4}, {452, 4}, {456, 4}, {460, 4}, {464, 4}, {480, 4}, {484, 4}, {488, 4}, {492, 4}};
-inline constexpr memory::Layout kBoxShapeLayout = {kBoxShapeFields, 70};
+inline constexpr memory::LayoutField kBoxShapeFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {24, 4}, {28, 4}, {32, 4}, {36, 4}, {40, 4}, {44, 4}, {48, 4}, {52, 4}, {56, 4}, {60, 4}, {64, 4}, {68, 4}, {72, 4}, {76, 4}, {80, 4}, {84, 4}, {88, 4}, {92, 4}, {96, 4}, {100, 4}, {104, 4}, {108, 4}, {112, 2}, {114, 2}, {116, 4}, {120, 4}, {124, 4}, {128, 4}, {132, 4}, {136, 4}, {140, 4}, {144, 4}, {148, 4}, {152, 4}, {156, 4}, {160, 4}, {164, 4}, {168, 4}, {172, 4}, {176, 4}, {180, 4}, {184, 4}, {188, 4}, {192, 4}, {196, 4}, {200, 4}, {204, 4}, {208, 4}, {212, 4}, {216, 4}, {220, 4}, {224, 4}, {228, 4}, {232, 4}, {236, 4}, {240, 4}, {244, 4}, {248, 4}, {252, 4}, {256, 4}, {260, 4}, {264, 4}, {268, 4}, {272, 4}, {276, 4}, {280, 4}, {284, 4}, {288, 4}, {292, 4}, {296, 4}, {300, 4}, {304, 4}, {308, 4}, {312, 4}, {316, 4}, {320, 4}, {324, 4}, {328, 4}, {332, 4}, {336, 4}, {340, 4}, {344, 4}, {348, 4}, {352, 4}, {356, 4}, {360, 4}, {364, 4}, {368, 4}, {372, 4}, {376, 4}, {380, 4}, {384, 4}, {388, 4}, {392, 4}, {396, 4}, {400, 4}, {404, 4}, {408, 4}, {412, 4}, {416, 4}, {420, 4}, {424, 4}, {428, 4}, {432, 4}, {436, 4}, {440, 4}, {444, 4}, {448, 4}, {452, 4}, {456, 4}, {460, 4}, {464, 4}, {468, 4}, {472, 4}, {476, 4}, {480, 4}, {484, 4}, {488, 4}, {492, 4}};
+inline constexpr memory::Layout kBoxShapeLayout = {kBoxShapeFields, 125};
 
 struct BoxShape : View {
   using View::View;
@@ -343,6 +388,153 @@ struct BoxShape : View {
   void set_corner_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 188)) memory::OwnerStore(address + 188, 4, v); else guest::StoreU32(address + 188, v); }
   float corner_w() const { return std::bit_cast<float>(corner_w_bits()); }
   void set_corner_w(float v) const { set_corner_w_bits(std::bit_cast<uint32_t>(v)); }
+  // corner 1
+  uint32_t corner_1_x_address() const { return address + 192; }
+  uint32_t corner_1_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_1_x); return uint32_t((memory::IsHandle(address + 192) ? uint32_t(memory::OwnerLoad(address + 192, 4)) : guest::LoadU32(address + 192))); }
+  void set_corner_1_x_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_1_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 192)) memory::OwnerStore(address + 192, 4, v); else guest::StoreU32(address + 192, v); }
+  float corner_1_x() const { return std::bit_cast<float>(corner_1_x_bits()); }
+  void set_corner_1_x(float v) const { set_corner_1_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_1_y_address() const { return address + 196; }
+  uint32_t corner_1_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_1_y); return uint32_t((memory::IsHandle(address + 196) ? uint32_t(memory::OwnerLoad(address + 196, 4)) : guest::LoadU32(address + 196))); }
+  void set_corner_1_y_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_1_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 196)) memory::OwnerStore(address + 196, 4, v); else guest::StoreU32(address + 196, v); }
+  float corner_1_y() const { return std::bit_cast<float>(corner_1_y_bits()); }
+  void set_corner_1_y(float v) const { set_corner_1_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_1_z_address() const { return address + 200; }
+  uint32_t corner_1_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_1_z); return uint32_t((memory::IsHandle(address + 200) ? uint32_t(memory::OwnerLoad(address + 200, 4)) : guest::LoadU32(address + 200))); }
+  void set_corner_1_z_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_1_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 200)) memory::OwnerStore(address + 200, 4, v); else guest::StoreU32(address + 200, v); }
+  float corner_1_z() const { return std::bit_cast<float>(corner_1_z_bits()); }
+  void set_corner_1_z(float v) const { set_corner_1_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_1_w_address() const { return address + 204; }
+  uint32_t corner_1_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_1_w); return uint32_t((memory::IsHandle(address + 204) ? uint32_t(memory::OwnerLoad(address + 204, 4)) : guest::LoadU32(address + 204))); }
+  void set_corner_1_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_1_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 204)) memory::OwnerStore(address + 204, 4, v); else guest::StoreU32(address + 204, v); }
+  float corner_1_w() const { return std::bit_cast<float>(corner_1_w_bits()); }
+  void set_corner_1_w(float v) const { set_corner_1_w_bits(std::bit_cast<uint32_t>(v)); }
+  // corner 2
+  uint32_t corner_2_x_address() const { return address + 208; }
+  uint32_t corner_2_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_2_x); return uint32_t((memory::IsHandle(address + 208) ? uint32_t(memory::OwnerLoad(address + 208, 4)) : guest::LoadU32(address + 208))); }
+  void set_corner_2_x_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_2_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 208)) memory::OwnerStore(address + 208, 4, v); else guest::StoreU32(address + 208, v); }
+  float corner_2_x() const { return std::bit_cast<float>(corner_2_x_bits()); }
+  void set_corner_2_x(float v) const { set_corner_2_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_2_y_address() const { return address + 212; }
+  uint32_t corner_2_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_2_y); return uint32_t((memory::IsHandle(address + 212) ? uint32_t(memory::OwnerLoad(address + 212, 4)) : guest::LoadU32(address + 212))); }
+  void set_corner_2_y_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_2_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 212)) memory::OwnerStore(address + 212, 4, v); else guest::StoreU32(address + 212, v); }
+  float corner_2_y() const { return std::bit_cast<float>(corner_2_y_bits()); }
+  void set_corner_2_y(float v) const { set_corner_2_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_2_z_address() const { return address + 216; }
+  uint32_t corner_2_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_2_z); return uint32_t((memory::IsHandle(address + 216) ? uint32_t(memory::OwnerLoad(address + 216, 4)) : guest::LoadU32(address + 216))); }
+  void set_corner_2_z_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_2_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 216)) memory::OwnerStore(address + 216, 4, v); else guest::StoreU32(address + 216, v); }
+  float corner_2_z() const { return std::bit_cast<float>(corner_2_z_bits()); }
+  void set_corner_2_z(float v) const { set_corner_2_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_2_w_address() const { return address + 220; }
+  uint32_t corner_2_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_2_w); return uint32_t((memory::IsHandle(address + 220) ? uint32_t(memory::OwnerLoad(address + 220, 4)) : guest::LoadU32(address + 220))); }
+  void set_corner_2_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_2_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 220)) memory::OwnerStore(address + 220, 4, v); else guest::StoreU32(address + 220, v); }
+  float corner_2_w() const { return std::bit_cast<float>(corner_2_w_bits()); }
+  void set_corner_2_w(float v) const { set_corner_2_w_bits(std::bit_cast<uint32_t>(v)); }
+  // corner 3
+  uint32_t corner_3_x_address() const { return address + 224; }
+  uint32_t corner_3_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_3_x); return uint32_t((memory::IsHandle(address + 224) ? uint32_t(memory::OwnerLoad(address + 224, 4)) : guest::LoadU32(address + 224))); }
+  void set_corner_3_x_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_3_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 224)) memory::OwnerStore(address + 224, 4, v); else guest::StoreU32(address + 224, v); }
+  float corner_3_x() const { return std::bit_cast<float>(corner_3_x_bits()); }
+  void set_corner_3_x(float v) const { set_corner_3_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_3_y_address() const { return address + 228; }
+  uint32_t corner_3_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_3_y); return uint32_t((memory::IsHandle(address + 228) ? uint32_t(memory::OwnerLoad(address + 228, 4)) : guest::LoadU32(address + 228))); }
+  void set_corner_3_y_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_3_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 228)) memory::OwnerStore(address + 228, 4, v); else guest::StoreU32(address + 228, v); }
+  float corner_3_y() const { return std::bit_cast<float>(corner_3_y_bits()); }
+  void set_corner_3_y(float v) const { set_corner_3_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_3_z_address() const { return address + 232; }
+  uint32_t corner_3_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_3_z); return uint32_t((memory::IsHandle(address + 232) ? uint32_t(memory::OwnerLoad(address + 232, 4)) : guest::LoadU32(address + 232))); }
+  void set_corner_3_z_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_3_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 232)) memory::OwnerStore(address + 232, 4, v); else guest::StoreU32(address + 232, v); }
+  float corner_3_z() const { return std::bit_cast<float>(corner_3_z_bits()); }
+  void set_corner_3_z(float v) const { set_corner_3_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_3_w_address() const { return address + 236; }
+  uint32_t corner_3_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_3_w); return uint32_t((memory::IsHandle(address + 236) ? uint32_t(memory::OwnerLoad(address + 236, 4)) : guest::LoadU32(address + 236))); }
+  void set_corner_3_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_3_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 236)) memory::OwnerStore(address + 236, 4, v); else guest::StoreU32(address + 236, v); }
+  float corner_3_w() const { return std::bit_cast<float>(corner_3_w_bits()); }
+  void set_corner_3_w(float v) const { set_corner_3_w_bits(std::bit_cast<uint32_t>(v)); }
+  // corner 4
+  uint32_t corner_4_x_address() const { return address + 240; }
+  uint32_t corner_4_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_4_x); return uint32_t((memory::IsHandle(address + 240) ? uint32_t(memory::OwnerLoad(address + 240, 4)) : guest::LoadU32(address + 240))); }
+  void set_corner_4_x_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_4_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 240)) memory::OwnerStore(address + 240, 4, v); else guest::StoreU32(address + 240, v); }
+  float corner_4_x() const { return std::bit_cast<float>(corner_4_x_bits()); }
+  void set_corner_4_x(float v) const { set_corner_4_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_4_y_address() const { return address + 244; }
+  uint32_t corner_4_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_4_y); return uint32_t((memory::IsHandle(address + 244) ? uint32_t(memory::OwnerLoad(address + 244, 4)) : guest::LoadU32(address + 244))); }
+  void set_corner_4_y_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_4_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 244)) memory::OwnerStore(address + 244, 4, v); else guest::StoreU32(address + 244, v); }
+  float corner_4_y() const { return std::bit_cast<float>(corner_4_y_bits()); }
+  void set_corner_4_y(float v) const { set_corner_4_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_4_z_address() const { return address + 248; }
+  uint32_t corner_4_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_4_z); return uint32_t((memory::IsHandle(address + 248) ? uint32_t(memory::OwnerLoad(address + 248, 4)) : guest::LoadU32(address + 248))); }
+  void set_corner_4_z_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_4_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 248)) memory::OwnerStore(address + 248, 4, v); else guest::StoreU32(address + 248, v); }
+  float corner_4_z() const { return std::bit_cast<float>(corner_4_z_bits()); }
+  void set_corner_4_z(float v) const { set_corner_4_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_4_w_address() const { return address + 252; }
+  uint32_t corner_4_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_4_w); return uint32_t((memory::IsHandle(address + 252) ? uint32_t(memory::OwnerLoad(address + 252, 4)) : guest::LoadU32(address + 252))); }
+  void set_corner_4_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_4_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 252)) memory::OwnerStore(address + 252, 4, v); else guest::StoreU32(address + 252, v); }
+  float corner_4_w() const { return std::bit_cast<float>(corner_4_w_bits()); }
+  void set_corner_4_w(float v) const { set_corner_4_w_bits(std::bit_cast<uint32_t>(v)); }
+  // corner 5
+  uint32_t corner_5_x_address() const { return address + 256; }
+  uint32_t corner_5_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_5_x); return uint32_t((memory::IsHandle(address + 256) ? uint32_t(memory::OwnerLoad(address + 256, 4)) : guest::LoadU32(address + 256))); }
+  void set_corner_5_x_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_5_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 256)) memory::OwnerStore(address + 256, 4, v); else guest::StoreU32(address + 256, v); }
+  float corner_5_x() const { return std::bit_cast<float>(corner_5_x_bits()); }
+  void set_corner_5_x(float v) const { set_corner_5_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_5_y_address() const { return address + 260; }
+  uint32_t corner_5_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_5_y); return uint32_t((memory::IsHandle(address + 260) ? uint32_t(memory::OwnerLoad(address + 260, 4)) : guest::LoadU32(address + 260))); }
+  void set_corner_5_y_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_5_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 260)) memory::OwnerStore(address + 260, 4, v); else guest::StoreU32(address + 260, v); }
+  float corner_5_y() const { return std::bit_cast<float>(corner_5_y_bits()); }
+  void set_corner_5_y(float v) const { set_corner_5_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_5_z_address() const { return address + 264; }
+  uint32_t corner_5_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_5_z); return uint32_t((memory::IsHandle(address + 264) ? uint32_t(memory::OwnerLoad(address + 264, 4)) : guest::LoadU32(address + 264))); }
+  void set_corner_5_z_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_5_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 264)) memory::OwnerStore(address + 264, 4, v); else guest::StoreU32(address + 264, v); }
+  float corner_5_z() const { return std::bit_cast<float>(corner_5_z_bits()); }
+  void set_corner_5_z(float v) const { set_corner_5_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_5_w_address() const { return address + 268; }
+  uint32_t corner_5_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_5_w); return uint32_t((memory::IsHandle(address + 268) ? uint32_t(memory::OwnerLoad(address + 268, 4)) : guest::LoadU32(address + 268))); }
+  void set_corner_5_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_5_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 268)) memory::OwnerStore(address + 268, 4, v); else guest::StoreU32(address + 268, v); }
+  float corner_5_w() const { return std::bit_cast<float>(corner_5_w_bits()); }
+  void set_corner_5_w(float v) const { set_corner_5_w_bits(std::bit_cast<uint32_t>(v)); }
+  // corner 6
+  uint32_t corner_6_x_address() const { return address + 272; }
+  uint32_t corner_6_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_6_x); return uint32_t((memory::IsHandle(address + 272) ? uint32_t(memory::OwnerLoad(address + 272, 4)) : guest::LoadU32(address + 272))); }
+  void set_corner_6_x_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_6_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 272)) memory::OwnerStore(address + 272, 4, v); else guest::StoreU32(address + 272, v); }
+  float corner_6_x() const { return std::bit_cast<float>(corner_6_x_bits()); }
+  void set_corner_6_x(float v) const { set_corner_6_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_6_y_address() const { return address + 276; }
+  uint32_t corner_6_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_6_y); return uint32_t((memory::IsHandle(address + 276) ? uint32_t(memory::OwnerLoad(address + 276, 4)) : guest::LoadU32(address + 276))); }
+  void set_corner_6_y_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_6_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 276)) memory::OwnerStore(address + 276, 4, v); else guest::StoreU32(address + 276, v); }
+  float corner_6_y() const { return std::bit_cast<float>(corner_6_y_bits()); }
+  void set_corner_6_y(float v) const { set_corner_6_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_6_z_address() const { return address + 280; }
+  uint32_t corner_6_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_6_z); return uint32_t((memory::IsHandle(address + 280) ? uint32_t(memory::OwnerLoad(address + 280, 4)) : guest::LoadU32(address + 280))); }
+  void set_corner_6_z_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_6_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 280)) memory::OwnerStore(address + 280, 4, v); else guest::StoreU32(address + 280, v); }
+  float corner_6_z() const { return std::bit_cast<float>(corner_6_z_bits()); }
+  void set_corner_6_z(float v) const { set_corner_6_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_6_w_address() const { return address + 284; }
+  uint32_t corner_6_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_6_w); return uint32_t((memory::IsHandle(address + 284) ? uint32_t(memory::OwnerLoad(address + 284, 4)) : guest::LoadU32(address + 284))); }
+  void set_corner_6_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_6_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 284)) memory::OwnerStore(address + 284, 4, v); else guest::StoreU32(address + 284, v); }
+  float corner_6_w() const { return std::bit_cast<float>(corner_6_w_bits()); }
+  void set_corner_6_w(float v) const { set_corner_6_w_bits(std::bit_cast<uint32_t>(v)); }
+  // corner 7
+  uint32_t corner_7_x_address() const { return address + 288; }
+  uint32_t corner_7_x_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_7_x); return uint32_t((memory::IsHandle(address + 288) ? uint32_t(memory::OwnerLoad(address + 288, 4)) : guest::LoadU32(address + 288))); }
+  void set_corner_7_x_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_7_x = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 288)) memory::OwnerStore(address + 288, 4, v); else guest::StoreU32(address + 288, v); }
+  float corner_7_x() const { return std::bit_cast<float>(corner_7_x_bits()); }
+  void set_corner_7_x(float v) const { set_corner_7_x_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_7_y_address() const { return address + 292; }
+  uint32_t corner_7_y_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_7_y); return uint32_t((memory::IsHandle(address + 292) ? uint32_t(memory::OwnerLoad(address + 292, 4)) : guest::LoadU32(address + 292))); }
+  void set_corner_7_y_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_7_y = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 292)) memory::OwnerStore(address + 292, 4, v); else guest::StoreU32(address + 292, v); }
+  float corner_7_y() const { return std::bit_cast<float>(corner_7_y_bits()); }
+  void set_corner_7_y(float v) const { set_corner_7_y_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_7_z_address() const { return address + 296; }
+  uint32_t corner_7_z_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_7_z); return uint32_t((memory::IsHandle(address + 296) ? uint32_t(memory::OwnerLoad(address + 296, 4)) : guest::LoadU32(address + 296))); }
+  void set_corner_7_z_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_7_z = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 296)) memory::OwnerStore(address + 296, 4, v); else guest::StoreU32(address + 296, v); }
+  float corner_7_z() const { return std::bit_cast<float>(corner_7_z_bits()); }
+  void set_corner_7_z(float v) const { set_corner_7_z_bits(std::bit_cast<uint32_t>(v)); }
+  uint32_t corner_7_w_address() const { return address + 300; }
+  uint32_t corner_7_w_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->corner_7_w); return uint32_t((memory::IsHandle(address + 300) ? uint32_t(memory::OwnerLoad(address + 300, 4)) : guest::LoadU32(address + 300))); }
+  void set_corner_7_w_bits(uint32_t v) const { if (auto* d = direct()) { d->corner_7_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 300)) memory::OwnerStore(address + 300, 4, v); else guest::StoreU32(address + 300, v); }
+  float corner_7_w() const { return std::bit_cast<float>(corner_7_w_bits()); }
+  void set_corner_7_w(float v) const { set_corner_7_w_bits(std::bit_cast<uint32_t>(v)); }
   // the 6 faces, 32 bytes each (BoxShape::Face): +x, +y, +z, -x, -y, -z; the distance, then the outward normal at +16
   uint32_t face_px_distance_address() const { return address + 304; }
   uint32_t face_px_distance_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->face_px_distance); return uint32_t((memory::IsHandle(address + 304) ? uint32_t(memory::OwnerLoad(address + 304, 4)) : guest::LoadU32(address + 304))); }
@@ -494,6 +686,142 @@ struct BoxShape : View {
   void set_face_nz_normal_w_bits(uint32_t v) const { if (auto* d = direct()) { d->face_nz_normal_w = std::bit_cast<float>(v); return; } if (memory::IsHandle(address + 492)) memory::OwnerStore(address + 492, 4, v); else guest::StoreU32(address + 492, v); }
   float face_nz_normal_w() const { return std::bit_cast<float>(face_nz_normal_w_bits()); }
   void set_face_nz_normal_w(float v) const { set_face_nz_normal_w_bits(std::bit_cast<uint32_t>(v)); }
+  // not known (named so the host struct holds every word in host order)
+  uint32_t word_4_address() const { return address + 4; }
+  uint32_t word_4_bits() const { if (auto* d = direct()) return d->word_4; return uint32_t((memory::IsHandle(address + 4) ? uint32_t(memory::OwnerLoad(address + 4, 4)) : guest::LoadU32(address + 4))); }
+  void set_word_4_bits(uint32_t v) const { if (auto* d = direct()) { d->word_4 = v; return; } if (memory::IsHandle(address + 4)) memory::OwnerStore(address + 4, 4, v); else guest::StoreU32(address + 4, v); }
+  uint32_t word_4() const { if (auto* d = direct()) return d->word_4; return uint32_t((memory::IsHandle(address + 4) ? uint32_t(memory::OwnerLoad(address + 4, 4)) : guest::LoadU32(address + 4))); }
+  void set_word_4(uint32_t v) const { if (auto* d = direct()) { d->word_4 = v; return; } if (memory::IsHandle(address + 4)) memory::OwnerStore(address + 4, 4, v); else guest::StoreU32(address + 4, v); }
+  uint32_t word_8_address() const { return address + 8; }
+  uint32_t word_8_bits() const { if (auto* d = direct()) return d->word_8; return uint32_t((memory::IsHandle(address + 8) ? uint32_t(memory::OwnerLoad(address + 8, 4)) : guest::LoadU32(address + 8))); }
+  void set_word_8_bits(uint32_t v) const { if (auto* d = direct()) { d->word_8 = v; return; } if (memory::IsHandle(address + 8)) memory::OwnerStore(address + 8, 4, v); else guest::StoreU32(address + 8, v); }
+  uint32_t word_8() const { if (auto* d = direct()) return d->word_8; return uint32_t((memory::IsHandle(address + 8) ? uint32_t(memory::OwnerLoad(address + 8, 4)) : guest::LoadU32(address + 8))); }
+  void set_word_8(uint32_t v) const { if (auto* d = direct()) { d->word_8 = v; return; } if (memory::IsHandle(address + 8)) memory::OwnerStore(address + 8, 4, v); else guest::StoreU32(address + 8, v); }
+  uint32_t word_12_address() const { return address + 12; }
+  uint32_t word_12_bits() const { if (auto* d = direct()) return d->word_12; return uint32_t((memory::IsHandle(address + 12) ? uint32_t(memory::OwnerLoad(address + 12, 4)) : guest::LoadU32(address + 12))); }
+  void set_word_12_bits(uint32_t v) const { if (auto* d = direct()) { d->word_12 = v; return; } if (memory::IsHandle(address + 12)) memory::OwnerStore(address + 12, 4, v); else guest::StoreU32(address + 12, v); }
+  uint32_t word_12() const { if (auto* d = direct()) return d->word_12; return uint32_t((memory::IsHandle(address + 12) ? uint32_t(memory::OwnerLoad(address + 12, 4)) : guest::LoadU32(address + 12))); }
+  void set_word_12(uint32_t v) const { if (auto* d = direct()) { d->word_12 = v; return; } if (memory::IsHandle(address + 12)) memory::OwnerStore(address + 12, 4, v); else guest::StoreU32(address + 12, v); }
+  uint32_t word_36_address() const { return address + 36; }
+  uint32_t word_36_bits() const { if (auto* d = direct()) return d->word_36; return uint32_t((memory::IsHandle(address + 36) ? uint32_t(memory::OwnerLoad(address + 36, 4)) : guest::LoadU32(address + 36))); }
+  void set_word_36_bits(uint32_t v) const { if (auto* d = direct()) { d->word_36 = v; return; } if (memory::IsHandle(address + 36)) memory::OwnerStore(address + 36, 4, v); else guest::StoreU32(address + 36, v); }
+  uint32_t word_36() const { if (auto* d = direct()) return d->word_36; return uint32_t((memory::IsHandle(address + 36) ? uint32_t(memory::OwnerLoad(address + 36, 4)) : guest::LoadU32(address + 36))); }
+  void set_word_36(uint32_t v) const { if (auto* d = direct()) { d->word_36 = v; return; } if (memory::IsHandle(address + 36)) memory::OwnerStore(address + 36, 4, v); else guest::StoreU32(address + 36, v); }
+  uint32_t word_40_address() const { return address + 40; }
+  uint32_t word_40_bits() const { if (auto* d = direct()) return d->word_40; return uint32_t((memory::IsHandle(address + 40) ? uint32_t(memory::OwnerLoad(address + 40, 4)) : guest::LoadU32(address + 40))); }
+  void set_word_40_bits(uint32_t v) const { if (auto* d = direct()) { d->word_40 = v; return; } if (memory::IsHandle(address + 40)) memory::OwnerStore(address + 40, 4, v); else guest::StoreU32(address + 40, v); }
+  uint32_t word_40() const { if (auto* d = direct()) return d->word_40; return uint32_t((memory::IsHandle(address + 40) ? uint32_t(memory::OwnerLoad(address + 40, 4)) : guest::LoadU32(address + 40))); }
+  void set_word_40(uint32_t v) const { if (auto* d = direct()) { d->word_40 = v; return; } if (memory::IsHandle(address + 40)) memory::OwnerStore(address + 40, 4, v); else guest::StoreU32(address + 40, v); }
+  uint32_t word_44_address() const { return address + 44; }
+  uint32_t word_44_bits() const { if (auto* d = direct()) return d->word_44; return uint32_t((memory::IsHandle(address + 44) ? uint32_t(memory::OwnerLoad(address + 44, 4)) : guest::LoadU32(address + 44))); }
+  void set_word_44_bits(uint32_t v) const { if (auto* d = direct()) { d->word_44 = v; return; } if (memory::IsHandle(address + 44)) memory::OwnerStore(address + 44, 4, v); else guest::StoreU32(address + 44, v); }
+  uint32_t word_44() const { if (auto* d = direct()) return d->word_44; return uint32_t((memory::IsHandle(address + 44) ? uint32_t(memory::OwnerLoad(address + 44, 4)) : guest::LoadU32(address + 44))); }
+  void set_word_44(uint32_t v) const { if (auto* d = direct()) { d->word_44 = v; return; } if (memory::IsHandle(address + 44)) memory::OwnerStore(address + 44, 4, v); else guest::StoreU32(address + 44, v); }
+  uint32_t word_116_address() const { return address + 116; }
+  uint32_t word_116_bits() const { if (auto* d = direct()) return d->word_116; return uint32_t((memory::IsHandle(address + 116) ? uint32_t(memory::OwnerLoad(address + 116, 4)) : guest::LoadU32(address + 116))); }
+  void set_word_116_bits(uint32_t v) const { if (auto* d = direct()) { d->word_116 = v; return; } if (memory::IsHandle(address + 116)) memory::OwnerStore(address + 116, 4, v); else guest::StoreU32(address + 116, v); }
+  uint32_t word_116() const { if (auto* d = direct()) return d->word_116; return uint32_t((memory::IsHandle(address + 116) ? uint32_t(memory::OwnerLoad(address + 116, 4)) : guest::LoadU32(address + 116))); }
+  void set_word_116(uint32_t v) const { if (auto* d = direct()) { d->word_116 = v; return; } if (memory::IsHandle(address + 116)) memory::OwnerStore(address + 116, 4, v); else guest::StoreU32(address + 116, v); }
+  uint32_t word_120_address() const { return address + 120; }
+  uint32_t word_120_bits() const { if (auto* d = direct()) return d->word_120; return uint32_t((memory::IsHandle(address + 120) ? uint32_t(memory::OwnerLoad(address + 120, 4)) : guest::LoadU32(address + 120))); }
+  void set_word_120_bits(uint32_t v) const { if (auto* d = direct()) { d->word_120 = v; return; } if (memory::IsHandle(address + 120)) memory::OwnerStore(address + 120, 4, v); else guest::StoreU32(address + 120, v); }
+  uint32_t word_120() const { if (auto* d = direct()) return d->word_120; return uint32_t((memory::IsHandle(address + 120) ? uint32_t(memory::OwnerLoad(address + 120, 4)) : guest::LoadU32(address + 120))); }
+  void set_word_120(uint32_t v) const { if (auto* d = direct()) { d->word_120 = v; return; } if (memory::IsHandle(address + 120)) memory::OwnerStore(address + 120, 4, v); else guest::StoreU32(address + 120, v); }
+  uint32_t word_124_address() const { return address + 124; }
+  uint32_t word_124_bits() const { if (auto* d = direct()) return d->word_124; return uint32_t((memory::IsHandle(address + 124) ? uint32_t(memory::OwnerLoad(address + 124, 4)) : guest::LoadU32(address + 124))); }
+  void set_word_124_bits(uint32_t v) const { if (auto* d = direct()) { d->word_124 = v; return; } if (memory::IsHandle(address + 124)) memory::OwnerStore(address + 124, 4, v); else guest::StoreU32(address + 124, v); }
+  uint32_t word_124() const { if (auto* d = direct()) return d->word_124; return uint32_t((memory::IsHandle(address + 124) ? uint32_t(memory::OwnerLoad(address + 124, 4)) : guest::LoadU32(address + 124))); }
+  void set_word_124(uint32_t v) const { if (auto* d = direct()) { d->word_124 = v; return; } if (memory::IsHandle(address + 124)) memory::OwnerStore(address + 124, 4, v); else guest::StoreU32(address + 124, v); }
+  uint32_t word_308_address() const { return address + 308; }
+  uint32_t word_308_bits() const { if (auto* d = direct()) return d->word_308; return uint32_t((memory::IsHandle(address + 308) ? uint32_t(memory::OwnerLoad(address + 308, 4)) : guest::LoadU32(address + 308))); }
+  void set_word_308_bits(uint32_t v) const { if (auto* d = direct()) { d->word_308 = v; return; } if (memory::IsHandle(address + 308)) memory::OwnerStore(address + 308, 4, v); else guest::StoreU32(address + 308, v); }
+  uint32_t word_308() const { if (auto* d = direct()) return d->word_308; return uint32_t((memory::IsHandle(address + 308) ? uint32_t(memory::OwnerLoad(address + 308, 4)) : guest::LoadU32(address + 308))); }
+  void set_word_308(uint32_t v) const { if (auto* d = direct()) { d->word_308 = v; return; } if (memory::IsHandle(address + 308)) memory::OwnerStore(address + 308, 4, v); else guest::StoreU32(address + 308, v); }
+  uint32_t word_312_address() const { return address + 312; }
+  uint32_t word_312_bits() const { if (auto* d = direct()) return d->word_312; return uint32_t((memory::IsHandle(address + 312) ? uint32_t(memory::OwnerLoad(address + 312, 4)) : guest::LoadU32(address + 312))); }
+  void set_word_312_bits(uint32_t v) const { if (auto* d = direct()) { d->word_312 = v; return; } if (memory::IsHandle(address + 312)) memory::OwnerStore(address + 312, 4, v); else guest::StoreU32(address + 312, v); }
+  uint32_t word_312() const { if (auto* d = direct()) return d->word_312; return uint32_t((memory::IsHandle(address + 312) ? uint32_t(memory::OwnerLoad(address + 312, 4)) : guest::LoadU32(address + 312))); }
+  void set_word_312(uint32_t v) const { if (auto* d = direct()) { d->word_312 = v; return; } if (memory::IsHandle(address + 312)) memory::OwnerStore(address + 312, 4, v); else guest::StoreU32(address + 312, v); }
+  uint32_t word_316_address() const { return address + 316; }
+  uint32_t word_316_bits() const { if (auto* d = direct()) return d->word_316; return uint32_t((memory::IsHandle(address + 316) ? uint32_t(memory::OwnerLoad(address + 316, 4)) : guest::LoadU32(address + 316))); }
+  void set_word_316_bits(uint32_t v) const { if (auto* d = direct()) { d->word_316 = v; return; } if (memory::IsHandle(address + 316)) memory::OwnerStore(address + 316, 4, v); else guest::StoreU32(address + 316, v); }
+  uint32_t word_316() const { if (auto* d = direct()) return d->word_316; return uint32_t((memory::IsHandle(address + 316) ? uint32_t(memory::OwnerLoad(address + 316, 4)) : guest::LoadU32(address + 316))); }
+  void set_word_316(uint32_t v) const { if (auto* d = direct()) { d->word_316 = v; return; } if (memory::IsHandle(address + 316)) memory::OwnerStore(address + 316, 4, v); else guest::StoreU32(address + 316, v); }
+  uint32_t word_340_address() const { return address + 340; }
+  uint32_t word_340_bits() const { if (auto* d = direct()) return d->word_340; return uint32_t((memory::IsHandle(address + 340) ? uint32_t(memory::OwnerLoad(address + 340, 4)) : guest::LoadU32(address + 340))); }
+  void set_word_340_bits(uint32_t v) const { if (auto* d = direct()) { d->word_340 = v; return; } if (memory::IsHandle(address + 340)) memory::OwnerStore(address + 340, 4, v); else guest::StoreU32(address + 340, v); }
+  uint32_t word_340() const { if (auto* d = direct()) return d->word_340; return uint32_t((memory::IsHandle(address + 340) ? uint32_t(memory::OwnerLoad(address + 340, 4)) : guest::LoadU32(address + 340))); }
+  void set_word_340(uint32_t v) const { if (auto* d = direct()) { d->word_340 = v; return; } if (memory::IsHandle(address + 340)) memory::OwnerStore(address + 340, 4, v); else guest::StoreU32(address + 340, v); }
+  uint32_t word_344_address() const { return address + 344; }
+  uint32_t word_344_bits() const { if (auto* d = direct()) return d->word_344; return uint32_t((memory::IsHandle(address + 344) ? uint32_t(memory::OwnerLoad(address + 344, 4)) : guest::LoadU32(address + 344))); }
+  void set_word_344_bits(uint32_t v) const { if (auto* d = direct()) { d->word_344 = v; return; } if (memory::IsHandle(address + 344)) memory::OwnerStore(address + 344, 4, v); else guest::StoreU32(address + 344, v); }
+  uint32_t word_344() const { if (auto* d = direct()) return d->word_344; return uint32_t((memory::IsHandle(address + 344) ? uint32_t(memory::OwnerLoad(address + 344, 4)) : guest::LoadU32(address + 344))); }
+  void set_word_344(uint32_t v) const { if (auto* d = direct()) { d->word_344 = v; return; } if (memory::IsHandle(address + 344)) memory::OwnerStore(address + 344, 4, v); else guest::StoreU32(address + 344, v); }
+  uint32_t word_348_address() const { return address + 348; }
+  uint32_t word_348_bits() const { if (auto* d = direct()) return d->word_348; return uint32_t((memory::IsHandle(address + 348) ? uint32_t(memory::OwnerLoad(address + 348, 4)) : guest::LoadU32(address + 348))); }
+  void set_word_348_bits(uint32_t v) const { if (auto* d = direct()) { d->word_348 = v; return; } if (memory::IsHandle(address + 348)) memory::OwnerStore(address + 348, 4, v); else guest::StoreU32(address + 348, v); }
+  uint32_t word_348() const { if (auto* d = direct()) return d->word_348; return uint32_t((memory::IsHandle(address + 348) ? uint32_t(memory::OwnerLoad(address + 348, 4)) : guest::LoadU32(address + 348))); }
+  void set_word_348(uint32_t v) const { if (auto* d = direct()) { d->word_348 = v; return; } if (memory::IsHandle(address + 348)) memory::OwnerStore(address + 348, 4, v); else guest::StoreU32(address + 348, v); }
+  uint32_t word_372_address() const { return address + 372; }
+  uint32_t word_372_bits() const { if (auto* d = direct()) return d->word_372; return uint32_t((memory::IsHandle(address + 372) ? uint32_t(memory::OwnerLoad(address + 372, 4)) : guest::LoadU32(address + 372))); }
+  void set_word_372_bits(uint32_t v) const { if (auto* d = direct()) { d->word_372 = v; return; } if (memory::IsHandle(address + 372)) memory::OwnerStore(address + 372, 4, v); else guest::StoreU32(address + 372, v); }
+  uint32_t word_372() const { if (auto* d = direct()) return d->word_372; return uint32_t((memory::IsHandle(address + 372) ? uint32_t(memory::OwnerLoad(address + 372, 4)) : guest::LoadU32(address + 372))); }
+  void set_word_372(uint32_t v) const { if (auto* d = direct()) { d->word_372 = v; return; } if (memory::IsHandle(address + 372)) memory::OwnerStore(address + 372, 4, v); else guest::StoreU32(address + 372, v); }
+  uint32_t word_376_address() const { return address + 376; }
+  uint32_t word_376_bits() const { if (auto* d = direct()) return d->word_376; return uint32_t((memory::IsHandle(address + 376) ? uint32_t(memory::OwnerLoad(address + 376, 4)) : guest::LoadU32(address + 376))); }
+  void set_word_376_bits(uint32_t v) const { if (auto* d = direct()) { d->word_376 = v; return; } if (memory::IsHandle(address + 376)) memory::OwnerStore(address + 376, 4, v); else guest::StoreU32(address + 376, v); }
+  uint32_t word_376() const { if (auto* d = direct()) return d->word_376; return uint32_t((memory::IsHandle(address + 376) ? uint32_t(memory::OwnerLoad(address + 376, 4)) : guest::LoadU32(address + 376))); }
+  void set_word_376(uint32_t v) const { if (auto* d = direct()) { d->word_376 = v; return; } if (memory::IsHandle(address + 376)) memory::OwnerStore(address + 376, 4, v); else guest::StoreU32(address + 376, v); }
+  uint32_t word_380_address() const { return address + 380; }
+  uint32_t word_380_bits() const { if (auto* d = direct()) return d->word_380; return uint32_t((memory::IsHandle(address + 380) ? uint32_t(memory::OwnerLoad(address + 380, 4)) : guest::LoadU32(address + 380))); }
+  void set_word_380_bits(uint32_t v) const { if (auto* d = direct()) { d->word_380 = v; return; } if (memory::IsHandle(address + 380)) memory::OwnerStore(address + 380, 4, v); else guest::StoreU32(address + 380, v); }
+  uint32_t word_380() const { if (auto* d = direct()) return d->word_380; return uint32_t((memory::IsHandle(address + 380) ? uint32_t(memory::OwnerLoad(address + 380, 4)) : guest::LoadU32(address + 380))); }
+  void set_word_380(uint32_t v) const { if (auto* d = direct()) { d->word_380 = v; return; } if (memory::IsHandle(address + 380)) memory::OwnerStore(address + 380, 4, v); else guest::StoreU32(address + 380, v); }
+  uint32_t word_404_address() const { return address + 404; }
+  uint32_t word_404_bits() const { if (auto* d = direct()) return d->word_404; return uint32_t((memory::IsHandle(address + 404) ? uint32_t(memory::OwnerLoad(address + 404, 4)) : guest::LoadU32(address + 404))); }
+  void set_word_404_bits(uint32_t v) const { if (auto* d = direct()) { d->word_404 = v; return; } if (memory::IsHandle(address + 404)) memory::OwnerStore(address + 404, 4, v); else guest::StoreU32(address + 404, v); }
+  uint32_t word_404() const { if (auto* d = direct()) return d->word_404; return uint32_t((memory::IsHandle(address + 404) ? uint32_t(memory::OwnerLoad(address + 404, 4)) : guest::LoadU32(address + 404))); }
+  void set_word_404(uint32_t v) const { if (auto* d = direct()) { d->word_404 = v; return; } if (memory::IsHandle(address + 404)) memory::OwnerStore(address + 404, 4, v); else guest::StoreU32(address + 404, v); }
+  uint32_t word_408_address() const { return address + 408; }
+  uint32_t word_408_bits() const { if (auto* d = direct()) return d->word_408; return uint32_t((memory::IsHandle(address + 408) ? uint32_t(memory::OwnerLoad(address + 408, 4)) : guest::LoadU32(address + 408))); }
+  void set_word_408_bits(uint32_t v) const { if (auto* d = direct()) { d->word_408 = v; return; } if (memory::IsHandle(address + 408)) memory::OwnerStore(address + 408, 4, v); else guest::StoreU32(address + 408, v); }
+  uint32_t word_408() const { if (auto* d = direct()) return d->word_408; return uint32_t((memory::IsHandle(address + 408) ? uint32_t(memory::OwnerLoad(address + 408, 4)) : guest::LoadU32(address + 408))); }
+  void set_word_408(uint32_t v) const { if (auto* d = direct()) { d->word_408 = v; return; } if (memory::IsHandle(address + 408)) memory::OwnerStore(address + 408, 4, v); else guest::StoreU32(address + 408, v); }
+  uint32_t word_412_address() const { return address + 412; }
+  uint32_t word_412_bits() const { if (auto* d = direct()) return d->word_412; return uint32_t((memory::IsHandle(address + 412) ? uint32_t(memory::OwnerLoad(address + 412, 4)) : guest::LoadU32(address + 412))); }
+  void set_word_412_bits(uint32_t v) const { if (auto* d = direct()) { d->word_412 = v; return; } if (memory::IsHandle(address + 412)) memory::OwnerStore(address + 412, 4, v); else guest::StoreU32(address + 412, v); }
+  uint32_t word_412() const { if (auto* d = direct()) return d->word_412; return uint32_t((memory::IsHandle(address + 412) ? uint32_t(memory::OwnerLoad(address + 412, 4)) : guest::LoadU32(address + 412))); }
+  void set_word_412(uint32_t v) const { if (auto* d = direct()) { d->word_412 = v; return; } if (memory::IsHandle(address + 412)) memory::OwnerStore(address + 412, 4, v); else guest::StoreU32(address + 412, v); }
+  uint32_t word_436_address() const { return address + 436; }
+  uint32_t word_436_bits() const { if (auto* d = direct()) return d->word_436; return uint32_t((memory::IsHandle(address + 436) ? uint32_t(memory::OwnerLoad(address + 436, 4)) : guest::LoadU32(address + 436))); }
+  void set_word_436_bits(uint32_t v) const { if (auto* d = direct()) { d->word_436 = v; return; } if (memory::IsHandle(address + 436)) memory::OwnerStore(address + 436, 4, v); else guest::StoreU32(address + 436, v); }
+  uint32_t word_436() const { if (auto* d = direct()) return d->word_436; return uint32_t((memory::IsHandle(address + 436) ? uint32_t(memory::OwnerLoad(address + 436, 4)) : guest::LoadU32(address + 436))); }
+  void set_word_436(uint32_t v) const { if (auto* d = direct()) { d->word_436 = v; return; } if (memory::IsHandle(address + 436)) memory::OwnerStore(address + 436, 4, v); else guest::StoreU32(address + 436, v); }
+  uint32_t word_440_address() const { return address + 440; }
+  uint32_t word_440_bits() const { if (auto* d = direct()) return d->word_440; return uint32_t((memory::IsHandle(address + 440) ? uint32_t(memory::OwnerLoad(address + 440, 4)) : guest::LoadU32(address + 440))); }
+  void set_word_440_bits(uint32_t v) const { if (auto* d = direct()) { d->word_440 = v; return; } if (memory::IsHandle(address + 440)) memory::OwnerStore(address + 440, 4, v); else guest::StoreU32(address + 440, v); }
+  uint32_t word_440() const { if (auto* d = direct()) return d->word_440; return uint32_t((memory::IsHandle(address + 440) ? uint32_t(memory::OwnerLoad(address + 440, 4)) : guest::LoadU32(address + 440))); }
+  void set_word_440(uint32_t v) const { if (auto* d = direct()) { d->word_440 = v; return; } if (memory::IsHandle(address + 440)) memory::OwnerStore(address + 440, 4, v); else guest::StoreU32(address + 440, v); }
+  uint32_t word_444_address() const { return address + 444; }
+  uint32_t word_444_bits() const { if (auto* d = direct()) return d->word_444; return uint32_t((memory::IsHandle(address + 444) ? uint32_t(memory::OwnerLoad(address + 444, 4)) : guest::LoadU32(address + 444))); }
+  void set_word_444_bits(uint32_t v) const { if (auto* d = direct()) { d->word_444 = v; return; } if (memory::IsHandle(address + 444)) memory::OwnerStore(address + 444, 4, v); else guest::StoreU32(address + 444, v); }
+  uint32_t word_444() const { if (auto* d = direct()) return d->word_444; return uint32_t((memory::IsHandle(address + 444) ? uint32_t(memory::OwnerLoad(address + 444, 4)) : guest::LoadU32(address + 444))); }
+  void set_word_444(uint32_t v) const { if (auto* d = direct()) { d->word_444 = v; return; } if (memory::IsHandle(address + 444)) memory::OwnerStore(address + 444, 4, v); else guest::StoreU32(address + 444, v); }
+  uint32_t word_468_address() const { return address + 468; }
+  uint32_t word_468_bits() const { if (auto* d = direct()) return d->word_468; return uint32_t((memory::IsHandle(address + 468) ? uint32_t(memory::OwnerLoad(address + 468, 4)) : guest::LoadU32(address + 468))); }
+  void set_word_468_bits(uint32_t v) const { if (auto* d = direct()) { d->word_468 = v; return; } if (memory::IsHandle(address + 468)) memory::OwnerStore(address + 468, 4, v); else guest::StoreU32(address + 468, v); }
+  uint32_t word_468() const { if (auto* d = direct()) return d->word_468; return uint32_t((memory::IsHandle(address + 468) ? uint32_t(memory::OwnerLoad(address + 468, 4)) : guest::LoadU32(address + 468))); }
+  void set_word_468(uint32_t v) const { if (auto* d = direct()) { d->word_468 = v; return; } if (memory::IsHandle(address + 468)) memory::OwnerStore(address + 468, 4, v); else guest::StoreU32(address + 468, v); }
+  uint32_t word_472_address() const { return address + 472; }
+  uint32_t word_472_bits() const { if (auto* d = direct()) return d->word_472; return uint32_t((memory::IsHandle(address + 472) ? uint32_t(memory::OwnerLoad(address + 472, 4)) : guest::LoadU32(address + 472))); }
+  void set_word_472_bits(uint32_t v) const { if (auto* d = direct()) { d->word_472 = v; return; } if (memory::IsHandle(address + 472)) memory::OwnerStore(address + 472, 4, v); else guest::StoreU32(address + 472, v); }
+  uint32_t word_472() const { if (auto* d = direct()) return d->word_472; return uint32_t((memory::IsHandle(address + 472) ? uint32_t(memory::OwnerLoad(address + 472, 4)) : guest::LoadU32(address + 472))); }
+  void set_word_472(uint32_t v) const { if (auto* d = direct()) { d->word_472 = v; return; } if (memory::IsHandle(address + 472)) memory::OwnerStore(address + 472, 4, v); else guest::StoreU32(address + 472, v); }
+  uint32_t word_476_address() const { return address + 476; }
+  uint32_t word_476_bits() const { if (auto* d = direct()) return d->word_476; return uint32_t((memory::IsHandle(address + 476) ? uint32_t(memory::OwnerLoad(address + 476, 4)) : guest::LoadU32(address + 476))); }
+  void set_word_476_bits(uint32_t v) const { if (auto* d = direct()) { d->word_476 = v; return; } if (memory::IsHandle(address + 476)) memory::OwnerStore(address + 476, 4, v); else guest::StoreU32(address + 476, v); }
+  uint32_t word_476() const { if (auto* d = direct()) return d->word_476; return uint32_t((memory::IsHandle(address + 476) ? uint32_t(memory::OwnerLoad(address + 476, 4)) : guest::LoadU32(address + 476))); }
+  void set_word_476(uint32_t v) const { if (auto* d = direct()) { d->word_476 = v; return; } if (memory::IsHandle(address + 476)) memory::OwnerStore(address + 476, 4, v); else guest::StoreU32(address + 476, v); }
   // from ReplayPlacedBox (replay-snapshots)
   uint32_t center_address() const { return address + 48; }
   uint8_t* center() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 48 : guest::Pointer(address + 48); }

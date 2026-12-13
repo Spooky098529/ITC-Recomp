@@ -10,6 +10,10 @@
 #include <cstdint>
 #include <optional>
 
+namespace memory {
+class ObjectWords;
+}
+
 namespace models {
 
 constexpr uint32_t kXprBytes = 24;
@@ -70,5 +74,16 @@ std::optional<uint32_t> XprCreate(uint32_t xpr, uint32_t file);
 // type. A leaf: no stores. The sum is 64-bit, as the original's add of the
 // two zero-extended words leaves r3 (a carry reaches bit 32).
 uint64_t XprGetTexture(uint32_t xpr, uint32_t index);
+// The same on the XPR's words already found (a model's XPR beside its
+// texture provider: TextureProviderXprTexture finds the owner once).
+uint64_t XprGetTexture(const memory::ObjectWords& xpr, uint32_t index);
+
+// sub_82596E88 XPR::FindTexture: the first record whose name (+12, a
+// pointer since XPR::Create) matches `name` by _stricmp
+// (c_runtime::Stricmp), its resource header (the header block plus the
+// record's +4; the sum 64-bit, as GetTexture's); 0 with no records (+16 0),
+// a null `name`, no records counted (+20) or no match. A leaf but for
+// _stricmp: no stores (the original's frame aside).
+uint64_t XprFindTexture(uint32_t xpr, uint32_t name);
 
 }  // namespace models

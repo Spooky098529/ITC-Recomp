@@ -23,10 +23,13 @@
 #include "schema/scenery_lists.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <utility>
+#include <vector>
 
 namespace course_scenery {
 
@@ -47,7 +50,9 @@ using Pools = schema::ObjectPools;
 using G = schema::CourseSceneryGlobals;
 using Table = schema::SceneryCourseTable;
 using List = schema::SceneryItemList;
-using Item = schema::SceneryListItem;
+using Item = list_items::Item;  // host order but the key (course_scenery.h)
+using scenery_lists::AnimationWord;
+using scenery_lists::SetAnimationWord;
 using Entry = schema::SceneryListTableEntry;
 
 uint32_t Round64(uint32_t size) {
@@ -690,6 +695,8 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
   const uint32_t count = header ? WordAt(header + 8) : l.count();
   if (count != 0) {
     const uint32_t pointers = header ? WordAt(header + 16) : l.pointers();
+    // The slots and the items' distance, mask and object in host order (the
+    // key in the guest's order: list_items).
     const uint8_t* slots = count <= 0x3FFFFFFFu ? guest::PlainRange(pointers, 4 * count) : nullptr;
     if (header && slots) [[likely]] {
       const ItemBytes items(WordAt(header + 20), count);
@@ -704,7 +711,7 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
           (uint32_t(__builtin_bswap16(uint16_t(model))) << 16);
       const uint8_t* last_missed = nullptr;  // the last item tested, when plain
       for (uint32_t k = count; k != 0; k--) {
-        const uint32_t address = WordAt(slots + 4 * k - 4);
+        const uint32_t address = list_items::HostWord(slots + 4 * k - 4);
         uint8_t* const item = items.At(address);
         if (item) [[likely]] {
           uint32_t raw;
@@ -715,14 +722,14 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
           }
           r3 = HalfAt(item + 10);  // model (the area matched before it)
           // Found: as below.
-          double kept = std::bit_cast<float>(WordAt(item + 0));
+          double kept = std::bit_cast<float>(list_items::HostWord(item + 0));
           if (kept > distance) {
             kept = distance;
           }
-          const uint32_t old_mask = WordAt(item + 4);
+          const uint32_t old_mask = list_items::HostWord(item + 4);
           note(address, 8);
-          guest::StoreU32At(item + 0, std::bit_cast<uint32_t>(float(kept)));
-          guest::StoreU32At(item + 4, old_mask | mask);
+          list_items::SetHostWord(item + 0, std::bit_cast<uint32_t>(float(kept)));
+          list_items::SetHostWord(item + 4, old_mask | mask);
           return r3;
         }
         // By address, as the loop below (the same reads).
@@ -756,7 +763,7 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
       }
     } else {
       for (uint32_t k = count; k != 0; k--) {
-        const Item item(Load(pointers + 4 * k - 4));
+        const Item item(list_items::Slot(pointers + 4 * k - 4));
         r3 = item.area();
         if (area != r3) {
           continue;
@@ -788,13 +795,13 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
     note(item_address, 12);
     note(list + 8, 4);
     if (uint8_t* p = guest::PlainRange(slot, 4)) {
-      guest::StoreU32At(p, item_address);
+      list_items::SetHostWord(p, item_address);
     } else {
-      Store(slot, item_address);
+      list_items::SetSlot(slot, item_address);
     }
     if (uint8_t* bytes = guest::PlainRange(item_address, 12)) {
-      guest::StoreU32At(bytes + 0, std::bit_cast<uint32_t>(float(distance)));
-      guest::StoreU32At(bytes + 4, mask);
+      list_items::SetHostWord(bytes + 0, std::bit_cast<uint32_t>(float(distance)));
+      list_items::SetHostWord(bytes + 4, mask);
       StoreHalfAt(bytes + 8, uint16_t(area));
       StoreHalfAt(bytes + 10, uint16_t(model));
     } else {
@@ -810,7 +817,7 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
   }
   *reached_image = true;  // by address: not checked
   const Item item((count << 4) + l.items().address);
-  Store(l.pointers() + 4 * count, item.address);
+  list_items::SetSlot(l.pointers() + 4 * count, item.address);
   item.set_distance(float(distance));
   item.set_mask(mask);
   item.set_area(uint16_t(area));
@@ -828,7 +835,7 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
 namespace {
 
 float Distance(uint32_t list, int32_t index) {
-  return Item(Load(List(list).pointers() + 4 * uint32_t(index))).distance();
+  return Item(list_items::Slot(List(list).pointers() + 4 * uint32_t(index))).distance();
 }
 
 void SortByAddress(uint32_t list, int32_t first, int32_t last) {
@@ -847,10 +854,10 @@ void SortByAddress(uint32_t list, int32_t first, int32_t last) {
         break;
       }
       const uint32_t pointers = List(list).pointers();
-      const uint32_t at_j = Load(pointers + 4 * uint32_t(j));
-      const uint32_t at_i = Load(pointers + 4 * uint32_t(i));
-      Store(pointers + 4 * uint32_t(i), at_j);
-      Store(List(list).pointers() + 4 * uint32_t(j), at_i);
+      const uint32_t at_j = list_items::Slot(pointers + 4 * uint32_t(j));
+      const uint32_t at_i = list_items::Slot(pointers + 4 * uint32_t(i));
+      list_items::SetSlot(pointers + 4 * uint32_t(i), at_j);
+      list_items::SetSlot(List(list).pointers() + 4 * uint32_t(j), at_i);
       i++;
       j--;
     }
@@ -877,21 +884,21 @@ struct SortBytes {
   uint32_t SlotAddress(int32_t index) const { return pointers + 4 * uint32_t(index); }
   uint32_t Slot(int32_t index) const {
     if (index >= lo && index <= hi) [[likely]] {
-      return WordAt(slots + 4 * (index - lo));
+      return list_items::HostWord(slots + 4 * (index - lo));
     }
-    return Load(SlotAddress(index));
+    return list_items::Slot(SlotAddress(index));
   }
   void SetSlot(int32_t index, uint32_t value) const {
     if (index >= lo && index <= hi) [[likely]] {
-      guest::StoreU32At(slots + 4 * (index - lo), value);
+      list_items::SetHostWord(slots + 4 * (index - lo), value);
       return;
     }
-    Store(SlotAddress(index), value);
+    list_items::SetSlot(SlotAddress(index), value);
   }
   float Distance(int32_t index) const {
     const uint32_t item = Slot(index);
     if (const uint8_t* p = items.At(item)) [[likely]] {
-      return std::bit_cast<float>(WordAt(p));
+      return std::bit_cast<float>(list_items::HostWord(p));
     }
     return Item(item).distance();
   }
@@ -984,7 +991,7 @@ void LimitLargeModels(uint32_t manager, uint32_t stack) {
   uint32_t seen = 0;
   for (uint32_t i = 0; i < m.model_cap(); i++) {
     const uint32_t pointers = list.pointers();
-    const uint32_t item = Load(pointers + 4 * i);
+    const uint32_t item = list_items::Slot(pointers + 4 * i);
     if (!large(item)) {
       continue;
     }
@@ -993,11 +1000,11 @@ void LimitLargeModels(uint32_t manager, uint32_t stack) {
       continue;
     }
     for (uint32_t j = i + 1; j < count - 1; j++) {
-      const uint32_t other = Load(pointers + 4 * j);
+      const uint32_t other = list_items::Slot(pointers + 4 * j);
       if (!large(other)) {
-        const uint32_t at_i = Load(list.pointers() + 4 * i);
-        Store(list.pointers() + 4 * j, at_i);
-        Store(list.pointers() + 4 * i, other);
+        const uint32_t at_i = list_items::Slot(list.pointers() + 4 * i);
+        list_items::SetSlot(list.pointers() + 4 * j, at_i);
+        list_items::SetSlot(list.pointers() + 4 * i, other);
         break;
       }
     }
@@ -1371,7 +1378,7 @@ uint32_t ListLoadAll(const Calls& calls, uint32_t stack, uint32_t manager,
   const uint32_t pool = l.pool();
   const uint32_t queued = QueueLength(calls, stack, 0x820F15B4, native_queue);
   for (uint32_t i = l.done(); i < l.count(); i++) {
-    const Item item(Load(l.pointers() + 4 * i));
+    const Item item(list_items::Slot(l.pointers() + 4 * i));
     item.set_object(0u);
     if (l.capacity() == 0) {
       continue;
@@ -1405,7 +1412,7 @@ uint32_t ListLoadAll(const Calls& calls, uint32_t stack, uint32_t manager,
     }
     item.set_object(object);
     SetExpiring(object, 0);
-    SetVisible(item.object().address, 0);
+    SetVisible(item.object(), 0);
     l.set_done(l.done() + 1);
   }
   return l.count() == l.done() ? 1 : 0;
@@ -1452,7 +1459,7 @@ uint32_t ListStream(const Calls& calls, uint32_t stack, uint32_t manager,
   const uint32_t pool = l.pool();
   const uint32_t queued = QueueLength(calls, stack, 0x820F16DC, native_queue);
   for (uint32_t i = 0; i < l.count(); i++) {
-    const Item item(Load(l.pointers() + 4 * i));
+    const Item item(list_items::Slot(l.pointers() + 4 * i));
     const uint32_t key = item.key_address();
     uint32_t index = Find(calls, frame, manager, pool, key);
     if (int32_t(index) < 0) {
@@ -1472,8 +1479,8 @@ uint32_t ListStream(const Calls& calls, uint32_t stack, uint32_t manager,
       }
     }
     item.set_object(PoolObjectAt(manager, pool, index));
-    SetExpiring(item.object().address, 0);
-    SetVisible(item.object().address, 0);
+    SetExpiring(item.object(), 0);
+    SetVisible(item.object(), 0);
   }
   return l.count() == l.done() ? 1 : 0;
 }
@@ -1528,11 +1535,12 @@ uint32_t AdvanceTextureAnimations(uint32_t course_set) {
 
 uint32_t AdvanceAnimationSet(uint32_t set) {
   ITC_NATIVE_RUNNING("sub_82146B20 AnimationSet::Advance");
+  // The set's words host order (scenery_lists::AnimationWord): its count,
+  // read again each time, and the offsets from +4.
   uint32_t r3 = set;
-  const schema::AnimationSet s(set);
-  for (int32_t i = 0; i < int32_t(s.count()); i++) {
-    const uint32_t offsets = (s.count() + 1) * 4;
-    r3 = offsets + schema::AnimationSet(set + 4 * uint32_t(i)).first_offset() + set;
+  for (int32_t i = 0; i < int32_t(AnimationWord(set)); i++) {
+    const uint32_t offsets = (AnimationWord(set) + 1) * 4;
+    r3 = offsets + AnimationWord(set + 4 * uint32_t(i) + 4) + set;
     AdvanceAnimation(r3);
   }
   return r3;
@@ -1575,8 +1583,9 @@ const uint8_t* TailBytes(uint32_t address, uint32_t* left) {
 
 uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
   ITC_NATIVE_RUNNING("sub_82146A38 AnimationSet::FindByTexture");
-  // Called for every light group drawn: the set (a file's data) translated
-  // once, its words read from there where they lie inside it.
+  // Called for every light group drawn: the set (a file's data, host order
+  // since CourseSet::Parse) translated once, its words read from there where
+  // they lie inside it, else each translated (AnimationWord).
   uint32_t left = 0;
   const uint8_t* bytes = TailBytes(set, &left);
   auto word = [&](uint32_t address) {
@@ -1584,9 +1593,9 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
     if (bytes && uint64_t(at) + 4 <= left) {
       uint32_t v;
       std::memcpy(&v, bytes + at, 4);
-      return __builtin_bswap32(v);
+      return v;
     }
-    return Load(address);
+    return AnimationWord(address);
   };
   const int32_t count = int32_t(word(set));  // AnimationSet::count
   int32_t i = 0;
@@ -1599,7 +1608,7 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
     auto at = [&](uint32_t offset) {
       uint32_t v;
       std::memcpy(&v, bytes + offset, 4);
-      return __builtin_bswap32(v);
+      return v;
     };
     const uint32_t table = uint32_t(count + 1) * 4;
     for (; i < count; i++) {
@@ -1638,17 +1647,18 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
 
 void AdvanceAnimation(uint32_t animation) {
   ITC_NATIVE_RUNNING("sub_82146AC0 Animation::Advance");
-  const schema::Animation a(animation);
-  if (int32_t(a.tick()) > int32_t(a.length())) {
-    a.set_tick(0);
-    a.set_frame(0);
+  // Host order (scenery_lists::AnimationWord): +0 the frame count, +4 the
+  // frame, +8 the tick, +12 the length, +16 each frame's start tick.
+  if (int32_t(AnimationWord(animation + 8)) > int32_t(AnimationWord(animation + 12))) {
+    SetAnimationWord(animation + 8, 0);
+    SetAnimationWord(animation + 4, 0);
   }
-  const uint32_t next = a.frame() + 1;
-  if (int32_t(next) < int32_t(a.frame_count()) &&
-      int32_t(a.tick()) >= int32_t(schema::Animation(animation + 4 * next).first_start())) {
-    a.set_frame(next);
+  const uint32_t next = AnimationWord(animation + 4) + 1;
+  if (int32_t(next) < int32_t(AnimationWord(animation)) &&
+      int32_t(AnimationWord(animation + 8)) >= int32_t(AnimationWord(animation + 4 * next + 16))) {
+    SetAnimationWord(animation + 4, next);
   }
-  a.set_tick(a.tick() + 1);
+  SetAnimationWord(animation + 8, AnimationWord(animation + 8) + 1);
 }
 
 // --- The files' parses ---
@@ -1767,8 +1777,14 @@ uint32_t CourseSetParse(const Calls& calls, uint32_t stack, uint32_t set) {
     if (entry != 0) {
       switch (i) {
         case 0: cs.set_area_file(entry); break;
-        case 1: cs.set_texture_animations(entry); break;
-        default: cs.set_light_groups(entry); break;
+        case 1:
+          AnimationSetToHostOrder(entry);
+          cs.set_texture_animations(entry);
+          break;
+        default:
+          LightFileToHostOrder(entry);
+          cs.set_light_groups(entry);
+          break;
       }
     }
   }
@@ -1780,9 +1796,74 @@ uint32_t AreaLightsParse(uint32_t lights) {
   const schema::AreaLights l(lights);
   const uint32_t entry = game_data::GetEntry(l.data(), 0, true);
   if (entry != 0) {
+    LightFileToHostOrder(entry);
     l.set_light_file(entry);
   }
   return entry;
+}
+
+namespace {
+
+// Spans of 32-bit words [start, end) swapped in place, each word once
+// however the spans overlap or repeat.
+void SwapWordSpans(std::vector<std::pair<uint32_t, uint32_t>>& spans) {
+  std::sort(spans.begin(), spans.end());
+  uint32_t done = 0;  // the end of what's swapped (spans in address order)
+  for (const auto& [start, end] : spans) {
+    for (uint32_t at = start > done ? start : done; at < end; at += 4) {
+      guest::StoreU32(at, __builtin_bswap32(guest::LoadU32(at)));
+    }
+    done = end > done ? end : done;
+  }
+}
+
+}  // namespace
+
+void AnimationSetToHostOrder(uint32_t set) {
+  if (set == 0) {
+    return;
+  }
+  // The spans, found from the words before any is swapped: the count and
+  // its offsets (the table, set + 4 (count + 1)), then each animation: its
+  // frame count, frame, tick and length, a start tick a frame, then an
+  // 8-byte entry a frame (CurrentFrame's). An animation with no frames is
+  // its first four words.
+  const uint32_t count = guest::LoadU32(set);
+  const uint32_t table = (count + 1) * 4;
+  std::vector<std::pair<uint32_t, uint32_t>> spans;
+  spans.emplace_back(set, set + table);
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t animation = set + table + guest::LoadU32(set + 4 + 4 * i);
+    const int32_t frames = int32_t(guest::LoadU32(animation));
+    spans.emplace_back(animation, animation + 16 + (frames > 0 ? 12 * uint32_t(frames) : 0));
+  }
+  SwapWordSpans(spans);
+}
+
+void LightFileToHostOrder(uint32_t file) {
+  if (file == 0) {
+    return;
+  }
+  // Each entry's span, found from its words before any is swapped: the
+  // count, the three words after it, then each group's 60-byte header and
+  // its lights (the light count at the header's +44). An entry with no
+  // groups is only its count (its other words are never read as anything
+  // but 0's test). Spans that overlap or repeat are swapped once.
+  const uint32_t entries = __builtin_bswap32(guest::LoadU32(file));
+  std::vector<std::pair<uint32_t, uint32_t>> spans;
+  for (uint32_t i = 0; i < entries; i++) {
+    const uint32_t entry = game_data::GetEntry(file, i, false);
+    const uint32_t groups = guest::LoadU32(entry);
+    if (groups == 0) {
+      continue;
+    }
+    uint32_t end = entry + 16;
+    for (uint32_t g = 0; g < groups; g++) {
+      end = guest::LoadU32(end + 44) * 48 + end + 60;
+    }
+    spans.emplace_back(entry, end);
+  }
+  SwapWordSpans(spans);
 }
 
 uint32_t AreaModelParse(const Calls& calls, uint32_t stack, uint32_t model) {

@@ -3,6 +3,7 @@
 
 #include "models/texture_provider.h"
 
+#include "models/model.h"
 #include "models/object_words.h"
 #include "models/xpr.h"
 
@@ -318,18 +319,25 @@ uint32_t TextureProviderGet(uint32_t provider, uint32_t slot) {
 namespace {
 
 // The provider's slot 3 with `slot`, as slots 5 to 10 call it (from their
-// frame, the return address `lr`).
-uint64_t SlotGet(uint32_t provider, uint32_t slot, uint32_t frame, uint32_t lr,
-                 ProviderCallRef call) {
+// frame, the return address `lr`): the slot's texture, and `direct` set
+// when TextureProviderGet answered on `words` (nothing stored since they
+// were found).
+uint64_t SlotGet(const ObjectWords& words, uint32_t provider, uint32_t slot, uint32_t frame,
+                 uint32_t lr, ProviderCallRef call, bool* direct) {
   // The vtable word read through the provider's memory found once, and
   // the same words kept for TextureProvider::Get.
-  const ObjectWords words(provider, Provider::kSize);
   const uint32_t target = schema::TextureProviderVtable(words.U32(0)).get();
   if (target == kTextureProviderGet) {
+    *direct = true;
     return GetFromWords(words, slot);
   }
+  *direct = false;
   return call(target, frame, lr, provider, slot);
 }
+
+// A model's own XPR (+56) sits 24 bytes before its texture provider (+80),
+// which holds it in slot 0 (Model::Load): the same owner's element.
+constexpr int32_t kXprBeforeProvider = int32_t(kModelXpr) - int32_t(kModelTextures);
 
 }  // namespace
 
@@ -337,9 +345,16 @@ uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
                                    uint32_t index, uint32_t sp, ProviderCallRef call) {
   ITC_NATIVE_RUNNING("sub_825941D0 TextureProvider::GetXprTexture");
   const uint32_t frame = sp - 96;
-  const uint64_t xpr = SlotGet(provider, slot, frame, 0x825941F4, call);
+  const ObjectWords words(provider, Provider::kSize);
+  bool direct = false;
+  const uint64_t xpr = SlotGet(words, provider, slot, frame, 0x825941F4, call, &direct);
   if (uint32_t(xpr) == 0) {
     return 0;
+  }
+  // The model's XPR beside its provider, with nothing stored since the
+  // provider's words were found: read through the owner found then.
+  if (direct && uint32_t(xpr) == provider + uint32_t(kXprBeforeProvider)) {
+    return XprGetTexture(words.Near(kXprBeforeProvider, schema::XPR::kSize), index);
   }
   return XprGetTexture(uint32_t(xpr), index);
 }
@@ -347,13 +362,15 @@ uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
 uint64_t TextureProviderFindXprTexture(uint32_t provider, uint32_t slot,
                                        uint32_t name, uint32_t sp, ProviderCallRef call) {
   ITC_NATIVE_RUNNING("sub_82594230 TextureProvider::FindXprTexture");
-  constexpr uint32_t kXprFindTexture = 0x82596E88;
   const uint32_t frame = sp - 96;
-  const uint64_t xpr = SlotGet(provider, slot, frame, 0x82594254, call);
+  bool direct = false;
+  const uint64_t xpr = SlotGet(ObjectWords(provider, Provider::kSize), provider, slot, frame,
+                               0x82594254, call, &direct);
   if (uint32_t(xpr) == 0) {
     return 0;
   }
-  return call(kXprFindTexture, frame, 0x82594264, xpr, name);
+  // XPR::FindTexture (a direct call in the original).
+  return XprFindTexture(uint32_t(xpr), name);
 }
 
 std::optional<uint32_t> CallGet(uint32_t provider, uint32_t slot) {

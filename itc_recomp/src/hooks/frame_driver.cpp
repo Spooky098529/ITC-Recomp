@@ -79,11 +79,7 @@ ITC_REGS_STEP(FrameDriverAddListener) {
     const uint32_t vector = driver.requests_address();
     const auto inserted = fd::AddListener(interface, key, delegate, request, calls);
     if (!inserted) {
-      ctx.r3.u64 = vector;
-      ctx.r4.u64 = request;
-      ctx.lr = 0x82092300;
-      lifted::original::c8209A930(ctx);
-      return;
+      framework::RequestsPushBackRefused(vector);
     }
     ctx.r3.u64 = *inserted ? frame - 16 : vector;
   });

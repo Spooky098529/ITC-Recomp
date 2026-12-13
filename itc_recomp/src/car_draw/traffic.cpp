@@ -12,6 +12,7 @@
 #include "memory/owner_fields.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
+#include "schema/second_set.h"
 
 namespace car_draw {
 
@@ -98,6 +99,12 @@ Left TrafficPointsDraw(const Calls& calls, uint32_t stack, uint32_t points,
                        uint32_t block, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820E6820 TrafficPoints::Draw");
   const uint32_t frame = Frame(stack, kTrafficPointsFrame);
+  // The records' owner (the SceneTraffic holding this point block, its own
+  // handle found through its view's direct()) found once for the draws
+  // below (OwnedWords).
+  const uint32_t traffic = points - schema::SceneTraffic(0).points_address();
+  const OwnerScope scope(traffic, schema::SceneTraffic(traffic).direct(),
+                         sizeof(schema::SceneTrafficData), schema::kSceneTrafficLayout);
   // The scene's current camera pass (0 when its address's low word is 0 or
   // it isn't enabled).
   uint32_t pass = kCameraPasses + schema::CarDrawGlobals::scene().pass_camera() * schema::CameraPass::kSize;

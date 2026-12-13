@@ -1875,8 +1875,8 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
             if (entry == 0) {
               lookup = false;
             } else {
-              second_word = schema::AnimationFrameEntry(entry).texture_id();
-              first = schema::AnimationFrameEntry(entry).unknown_0();
+              second_word = AnimationWord(entry + 4);  // the texture id
+              first = AnimationWord(entry);            // unknown_0
             }
           }
           if (lookup) {

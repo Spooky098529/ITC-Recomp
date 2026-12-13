@@ -124,13 +124,13 @@ void HandlerMapForEach(uint32_t result, uint64_t first, uint64_t last,
     if (map == 0) {
       Trap("sub_82092BF0");
     }
-    if (node == schema::HandlerMap(map).head().address) {
+    if (node == framework::MapHead(map)) {
       Trap("sub_82092BF0");
     }
     const uint32_t object = Load(caller + 52) + Load(caller + 56);
-    const schema::HandlerMapNode entry(node);
-    Store(frame + 88, entry.key());
-    Store(frame + 92, entry.delegate().address);
+    const framework::MapEntry entry = framework::MapNodeEntry(node);
+    Store(frame + 88, entry.key);
+    Store(frame + 92, entry.delegate);
     calls.call(Load(caller + 48), object, Load64(frame + 88), std::nullopt, 0x82092C98);
     framework::Iterator it{Load(frame + 80), Load(frame + 84)};
     if (framework::MapIncrement(it)) {
@@ -177,7 +177,10 @@ uint32_t RunHandler(uint32_t app, uint64_t entry, bool listener, uint32_t frame,
   const schema::App a(app);
   const uint32_t interface = app != 0 ? app + 20 : 0;  // the +20 interface
   const uint32_t delegate = Load(caller + 28);
-  const uint32_t target = VirtualTarget(delegate, 4);
+  // A delegate copy in host memory (Delegate::Clone's): its vtable word read
+  // straight, in the host's order, as VirtualTarget's owner load gave it.
+  const schema::AppDelegateData* host = schema::AppDelegate(delegate).direct();
+  const uint32_t target = host ? Load(host->vtable + 4) : VirtualTarget(delegate, 4);
   if (listener) {
     return calls.call(target, delegate, interface, uint64_t(app + 92), 0x820929EC);
   }
@@ -265,7 +268,7 @@ void WalkHandlers(uint32_t app, uint32_t map, uint32_t frame,
   Store(frame + 104, app);
   Store(frame + 80, map);
   Store(frame + 96, kRunHandler);
-  const uint32_t head = schema::HandlerMap(map).head().address;
+  const uint32_t head = framework::MapHead(map);
   const uint64_t functor = Load64(frame + 96);
   const uint64_t adjust = Load64(frame + 104);  // its low word as the stack holds it
   Store(frame + 96, map);

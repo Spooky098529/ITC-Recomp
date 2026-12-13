@@ -19,7 +19,11 @@ graphics::render_queue::GuestCall RenderQueueCall(lifted::Regs& ctx);
 // as the original's.
 void NativeRenderQueueClearRecording(lifted::Regs& ctx);
 void NativeRenderQueueInit(lifted::Regs& ctx);
-// Add, with the original from the start for the warning's path.
+// RenderQueue::Add's warning, DebugPrintf (lifted), made through `ctx` (the
+// registers it doesn't set as ctx's; ctx's r4 to r6 and f1 left as the
+// original leaves them after the call).
+graphics::render_queue::DebugPrintfCall RenderQueuePrintf(lifted::Regs& ctx);
+// Add, its warning's path included.
 void NativeRenderQueueAdd(lifted::Regs& ctx);
 void NativeRenderQueueReplay(lifted::Regs& ctx);
 

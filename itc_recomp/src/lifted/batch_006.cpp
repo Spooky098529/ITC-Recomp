@@ -6,7 +6,6 @@
 #include "lifted/functions.h"
 #include "lifted/names.h"
 #include "lifted/sdk.h"
-#include "schema/app_states.h"
 #include "schema/heap.h"
 #include "schema/menu_sounds.h"
 #include "schema/post_effects.h"
@@ -178,264 +177,6 @@ loc_82118704:
   // ld r31,-16(r1)
   r31 = guest::LoadU64(uint32_t(r1) + -16);
   // blr
-  return {r3, f1};
-}
-
-// sub_82118790 game::HandleList::Remove: lifted from generated/ by lift.py.
-lifted::Result f82118790(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, double f1) {
-  ITC_NATIVE_RUNNING("sub_82118790 (lifted)");
-  uint64_t r5 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e8c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-128(r1)
-  ea = -128 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r29,r4
-  r29 = r4;
-  // mr r9,r31
-  r9 = r31;
-  // lwz r30,4(r31)
-  r30 = schema::SoundHandleList(uint32_t(r31)).head_bits();
-  // stw r9,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r9));
-  // lwz r11,0(r30)
-  r11 = guest::LoadU32(schema::SoundHandleNode(uint32_t(r30)).next_address());
-loc_821187B4:
-  // stw r11,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r11));
-loc_821187B8:
-  // cmplwi cr6,r9,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
-  // beq cr6,0x821187c8
-  if (cr6.eq) goto loc_821187C8;
-  // cmplw cr6,r9,r31
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r9), uint32_t(r31), so);
-  // beq cr6,0x821187cc
-  if (cr6.eq) goto loc_821187CC;
-loc_821187C8:
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_821187CC:
-  // subf r10,r11,r30
-  r10 = r30 - r11;
-  // cntlzw r10,r10
-  r10 = uint32_t(r10) == 0 ? 32 : __builtin_clz(uint32_t(r10));
-  // rlwinm r10,r10,27,31,31
-  r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 27) & 0x1;
-  // cntlzw r10,r10
-  r10 = uint32_t(r10) == 0 ? 32 : __builtin_clz(uint32_t(r10));
-  // rlwinm. r10,r10,27,31,31
-  r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 27) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // beq 0x82118848
-  if (cr0.eq) goto loc_82118848;
-  // cmplwi cr6,r9,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
-  // bne cr6,0x821187f0
-  if (!cr6.eq) goto loc_821187F0;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_821187F0:
-  // lwz r10,4(r9)
-  r10 = schema::SoundHandleList(uint32_t(r9)).head_bits();
-  // cmplw cr6,r11,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
-  // bne cr6,0x82118800
-  if (!cr6.eq) goto loc_82118800;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_82118800:
-  // lwz r8,8(r11)
-  r8 = guest::LoadU32(schema::SoundHandleNode(uint32_t(r11)).sound_address());
-  // lwz r7,0(r29)
-  r7 = guest::LoadU32(schema::SoundHandleListValue(uint32_t(r29)).sound_address());
-  // cmplw cr6,r8,r7
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r8), uint32_t(r7), so);
-  // bne cr6,0x82118834
-  if (!cr6.eq) goto loc_82118834;
-  // mr r4,r31
-  r4 = r31;
-  // ld r5,80(r1)
-  r5 = guest::LoadU64(uint32_t(r1) + 80);
-  // addi r3,r1,88
-  r3 = uint64_t(int64_t(int64_t(r1) + 88));
-  // bl 0x82098e80
-  // (left out: dead in C++)
-  { const lifted::Result o = game::PtrList::Erase(LIFTED_ARGS(0x82118820, r31)); r3 = o.r3; f1 = o.f1; }
-  // ld r11,0(r3)
-  r11 = schema::PtrList(uint32_t(r3)).fault_result_0_bits();
-  // std r11,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r11);
-  // lwz r11,84(r1)
-  r11 = guest::LoadU32(uint32_t(r1) + 84);
-  // lwz r9,80(r1)
-  r9 = guest::LoadU32(uint32_t(r1) + 80);
-  // b 0x821187b8
-  goto loc_821187B8;
-loc_82118834:
-  // cmplw cr6,r11,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
-  // bne cr6,0x82118840
-  if (!cr6.eq) goto loc_82118840;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_82118840:
-  // lwz r11,0(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 0);
-  // b 0x821187b4
-  goto loc_821187B4;
-loc_82118848:
-  // addi r1,r1,128
-  r1 = uint64_t(int64_t(int64_t(r1) + 128));
-  // b 0x825a6edc
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
-// sub_82118850: lifted from generated/ by lift.py.
-lifted::Result f82118850(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_82118850 (lifted)");
-  uint64_t r10 = 0, r11 = 0, r12 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e88
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-144(r1)
-  ea = -144 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r30,r3
-  r30 = r3;
-  // std r4,176(r1)
-  guest::StoreU64(uint32_t(r1) + 176, r4);
-  // std r5,184(r1)
-  guest::StoreU64(uint32_t(r1) + 184, r5);
-  // mr r29,r30
-  r29 = r30;
-  // lwz r28,4(r30)
-  r28 = schema::SoundList(uint32_t(r30)).head_bits();
-  // stw r29,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r29));
-  // lwz r31,0(r28)
-  r31 = guest::LoadU32(schema::SoundListNode(uint32_t(r28)).next_address());
-loc_82118878:
-  // stw r31,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r31));
-loc_8211887C:
-  // cmplwi cr6,r29,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r29), 0, so);
-  // beq cr6,0x8211888c
-  if (cr6.eq) goto loc_8211888C;
-  // cmplw cr6,r29,r30
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r29), uint32_t(r30), so);
-  // beq cr6,0x82118890
-  if (cr6.eq) goto loc_82118890;
-loc_8211888C:
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_82118890:
-  // subf r11,r31,r28
-  r11 = r28 - r31;
-  // cntlzw r11,r11
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  // rlwinm r11,r11,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  // cntlzw r11,r11
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  // rlwinm. r11,r11,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x82118924
-  if (cr0.eq) goto loc_82118924;
-  // cmplwi cr6,r29,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r29), 0, so);
-  // bne cr6,0x821188b4
-  if (!cr6.eq) goto loc_821188B4;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_821188B4:
-  // lwz r11,4(r29)
-  r11 = schema::SoundList(uint32_t(r29)).head_bits();
-  // cmplw cr6,r31,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r31), uint32_t(r11), so);
-  // bne cr6,0x821188c4
-  if (!cr6.eq) goto loc_821188C4;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_821188C4:
-  // lwz r11,184(r1)
-  r11 = guest::LoadU32(uint32_t(r1) + 184);
-  // lwz r10,180(r1)
-  r10 = guest::LoadU32(uint32_t(r1) + 180);
-  // lwz r4,8(r31)
-  r4 = guest::LoadU32(schema::SoundListNode(uint32_t(r31)).sound_address());
-  // add r3,r10,r11
-  r3 = r10 + r11;
-  // lwz r11,176(r1)
-  r11 = guest::LoadU32(uint32_t(r1) + 176);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x821188E0, r31)); r3 = o.r3; f1 = o.f1; }
-  // clrlwi. r11,r3,24
-  r11 = uint32_t(r3) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x8211890c
-  if (cr0.eq) goto loc_8211890C;
-  // mr r4,r30
-  r4 = r30;
-  // ld r5,80(r1)
-  r5 = guest::LoadU64(uint32_t(r1) + 80);
-  // addi r3,r1,88
-  r3 = uint64_t(int64_t(int64_t(r1) + 88));
-  // bl 0x82098e80
-  // (left out: dead in C++)
-  { const lifted::Result o = game::PtrList::Erase(LIFTED_ARGS(0x821188F8, r31)); r3 = o.r3; f1 = o.f1; }
-  // ld r11,0(r3)
-  r11 = schema::PtrList(uint32_t(r3)).fault_result_0_bits();
-  // std r11,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r11);
-  // lwz r31,84(r1)
-  r31 = guest::LoadU32(uint32_t(r1) + 84);
-  // lwz r29,80(r1)
-  r29 = guest::LoadU32(uint32_t(r1) + 80);
-  // b 0x8211887c
-  goto loc_8211887C;
-loc_8211890C:
-  // lwz r11,4(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 4);
-  // cmplw cr6,r31,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r31), uint32_t(r11), so);
-  // bne cr6,0x8211891c
-  if (!cr6.eq) goto loc_8211891C;
-  // twi 31,r0,22
-  lifted::Trap(22);
-loc_8211891C:
-  // lwz r31,0(r31)
-  r31 = guest::LoadU32(uint32_t(r31) + 0);
-  // b 0x82118878
-  goto loc_82118878;
-loc_82118924:
-  // addi r1,r1,144
-  r1 = uint64_t(int64_t(int64_t(r1) + 144));
-  // b 0x825a6ed8
-  // (left out: dead in C++)
   return {r3, f1};
 }
 
@@ -1254,6 +995,7 @@ loc_82118EEC:
 lifted::Result f82118F00(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_82118F00 (lifted)");
   uint64_t r12 = 0, r31 = 0;
+  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   lifted::Cr cr0;
   uint8_t so = 0;
   uint32_t ea{};
@@ -1284,7 +1026,7 @@ lifted::Result f82118F00(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r3 = uint64_t(int64_t(int64_t(r31) + 1540));
   // bl 0x82118790
   // (left out: dead in C++)
-  { const lifted::Result o = game::HandleList::Remove(r1, r13, r3, r4, r6, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::HandleList::Remove(LIFTED_ARGS(0x82118F30, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r3,r1,80
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
   // bl 0x82118490
@@ -5036,153 +4778,6 @@ loc_82121744:
   guest::StoreU64(uint32_t(r3) + 8, r11);
   // blr
   return;
-}
-
-// sub_82121CC0 game::ModelSprite::Update: lifted from generated/ by lift.py.
-lifted::Result f82121CC0(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
-  ITC_NATIVE_RUNNING("sub_82121CC0 (lifted)");
-  uint64_t r0 = 0, r11 = 0, r12 = 0, r31 = 0, ctr = 0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // lwz r11,336(r31)
-  r11 = guest::LoadU32(uint32_t(r31) + 336);
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  // cmplwi cr6,r11,7
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 7, so);
-  // bgt cr6,0x82121d64
-  if (cr6.gt) goto loc_82121D64;
-  // lis r12,-32255
-  r12 = uint64_t(int64_t(-2113863680));
-  // addi r12,r12,-31552
-  r12 = uint64_t(int64_t(int64_t(r12) + -31552));
-  // lbzx r0,r12,r11
-  r0 = guest::LoadU8(uint32_t(r12) + uint32_t(r11));
-  // lis r12,-32238
-  r12 = uint64_t(int64_t(-2112749568));
-  // addi r12,r12,7436
-  r12 = uint64_t(int64_t(int64_t(r12) + 7436));
-  // add r12,r12,r0
-  r12 = r12 + r0;
-  // mtctr r12
-  ctr = r12;
-  // bctr
-  switch (uint32_t(r11)) {
-  case 0:
-  goto loc_frag_82121D0C;
-  return {r3, f1};
-  case 1:
-  goto loc_82121D18;
-  case 2:
-  goto loc_82121D2C;
-  case 3:
-  goto loc_82121D24;
-  case 4:
-  goto loc_82121D38;
-  case 5:
-  goto loc_82121D44;
-  case 6:
-  goto loc_82121D50;
-  case 7:
-  goto loc_82121D5C;
-  default:
-  std::abort();
-  }
-loc_82121D18:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f6f8
-  // (left out: dead in C++)
-  { const lifted::Result o = f8211F6F8(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D24:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f530
-  // (left out: dead in C++)
-  { const lifted::Result o = f8211F530(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-loc_82121D2C:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f1c8
-  // (left out: dead in C++)
-  r3 = f8211F1C8(r1, r13, r3);
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D38:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f278
-  // (left out: dead in C++)
-  f8211F278(r3);
-  // b 0x82121d2c
-  goto loc_82121D2C;
-loc_82121D44:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f278
-  // (left out: dead in C++)
-  f8211F278(r3);
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D50:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f8c0
-  // (left out: dead in C++)
-  f1 = f8211F8C0(r1, r13, r3, f1);
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D5C:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211ff20
-  // (left out: dead in C++)
-  f8211FF20(r1, r3);
-loc_82121D64:
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-loc_frag_82121D0C:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f530
-  // (left out: dead in C++)
-  { const lifted::Result o = f8211F530(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-  // b 0x82121d64
-  goto loc_82121D64_82121D0C;
-loc_82121D64_82121D0C:
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
 }
 
 // sub_82122900 game::ModelSprite::Dtor: lifted from generated/ by lift.py.
@@ -11989,14 +11584,6 @@ lifted::Result e82118638(const lifted::Args& a) {
   return f82118638(a.r1, a.r13, a.r[0], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
 }
 
-lifted::Result e82118790(const lifted::Args& a) {
-  return f82118790(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.f[0]);
-}
-
-lifted::Result e82118850(const lifted::Args& a) {
-  return f82118850(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
-}
-
 lifted::Result e82118930(const lifted::Args& a) {
   return f82118930(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
 }
@@ -12140,10 +11727,6 @@ lifted::Result e82121280(const lifted::Args& a) {
 lifted::Result e82121590(const lifted::Args& a) {
   f82121590(a.r[0], a.r[2]);
   return {a.r[0], a.f[0]};
-}
-
-lifted::Result e82121CC0(const lifted::Args& a) {
-  return f82121CC0(a.r1, a.r13, a.r[0], a.f[0]);
 }
 
 lifted::Result e82122900(const lifted::Args& a) {
@@ -12381,8 +11964,6 @@ namespace {
 
 const Registration kEntries[] = {
     {0x82118638, e82118638},
-    {0x82118790, e82118790},
-    {0x82118850, e82118850},
     {0x82118930, e82118930},
     {0x821189F0, e821189F0},
     {0x82118A90, e82118A90},
@@ -12419,7 +12000,6 @@ const Registration kEntries[] = {
     {0x82120BB8, e82120BB8},
     {0x82121280, e82121280},
     {0x82121590, e82121590},
-    {0x82121CC0, e82121CC0},
     {0x82122900, e82122900},
     {0x82122DB8, e82122DB8},
     {0x82123350, e82123350},

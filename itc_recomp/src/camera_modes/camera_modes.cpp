@@ -87,6 +87,11 @@ void ToView3() {
   Viewport0().set_view_mode(3);
 }
 
+void DirectorSetState3(uint32_t director) {
+  ITC_NATIVE_RUNNING("sub_82153150 CameraDirector::SetState3");
+  schema::CameraDirector(director).set_state(3);
+}
+
 void ToView3IfCourse(uint32_t director) {
   ITC_NATIVE_RUNNING("sub_82153160 CameraDirector::ToView3IfCourse");
   const uint32_t race = G::race_data();

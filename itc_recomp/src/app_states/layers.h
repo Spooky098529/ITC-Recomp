@@ -30,6 +30,8 @@ constexpr uint32_t kLayerVtable = 0x820028E0;
 constexpr uint32_t kLayerStateVtable = 0x820028B0;
 constexpr uint32_t kStateBaseVtable = 0x82002880;
 constexpr uint32_t kStatesVtable = 0x820028F8;
+// The object base's vtable (the layer's +0 after its destructor).
+constexpr uint32_t kObjectBaseVtable = 0x82000A38;
 
 // The targets ours in play.
 constexpr uint32_t kAddLayer = 0x820AE130;
@@ -171,11 +173,67 @@ uint32_t ToggleOnChild(uint32_t child, uint32_t return_address,
 uint32_t LayerStateToggleOff(uint32_t state, uint32_t return_address,
                              const AppCalls& calls);
 // sub_820AE1C8 AppStates::OnMessage (listener 9's target): `message` the
-// message's address: 0 OnToggleOn on the root, 2 OnToggleOff, 3, 4 and above
-// 6 nothing. r3 as the original leaves it, or nullopt with nothing done for
-// 1, 5 and 6 (the step and the teardowns, never seen in play). `frame` the
-// original's 112 bytes.
-std::optional<uint32_t> StatesOnMessage(uint32_t states, uint32_t message,
-                                        uint32_t frame, const AppCalls& calls);
+// message's address: 0 OnToggleOn on the root, 1 OnStep, 2 OnToggleOff, 5
+// OnExit, 6 OnExit and then the handlers 8 and 2 and the listener 9 removed
+// through `interface`'s slots (+32, +28, +20; each key's word at `frame` +
+// 80, 84, 88), 3, 4 and above 6 nothing. r3 as the original leaves it.
+// `frame` the original's 112 bytes.
+uint32_t StatesOnMessage(uint32_t states, uint32_t interface, uint32_t message,
+                         uint32_t frame, const AppCalls& calls);
+
+// --- The layer's other slots (wave B of docs/hot-path-host-order.md) ---
+
+// The functors the step and the exit hand the walks.
+constexpr uint32_t kStepChild = 0x820ACD40;
+constexpr uint32_t kExitState = 0x820ACEC8;
+constexpr uint32_t kExitChild = 0x820ACE80;
+
+// sub_820AD5B0 StateLayer::OnStep (the layer's state slot 4 through
+// sub_820AD758): with states, the top's slot 4, r4 = the layer; then the
+// children through PtrList::ForEach with sub_820ACD40. r3 the walk's result
+// (`frame` + 96). `frame` the original's 128 bytes.
+uint32_t LayerStep(uint32_t layer, uint32_t frame, const AppCalls& calls);
+// sub_820AD808 (std::for_each over a list's reverse iterators with a member
+// functor): r4 to r9 as its caller packs them (r4's low word the list, r5's
+// high word the end's node, r7's high word the first node, r8 the functor's
+// function (high word) and its object's word, r9's high word the object);
+// each node from the last back to the first gets the function with r3 the
+// object plus the functor's word and r4 the node's value; the six
+// doublewords stored in the caller's frame as the original does, and the
+// functor's 16 bytes (r8, r9) stored at `result`. `frame` the original's
+// 128 bytes.
+void ListForEachReverse(uint32_t result, uint64_t r4, uint64_t r5, uint64_t r6,
+                        uint64_t r7, uint64_t r8, uint64_t r9, uint32_t frame,
+                        const AppCalls& calls);
+// sub_820AD8D0 StateLayer::OnExit (the layer's state slot 2 through
+// sub_820ADA00): with states, each state through PtrList::ForEach with
+// sub_820ACEC8; then each child, last first, through sub_820AD808 with
+// sub_820ACE80; then the children's list cleared (List::Clear). r3 as Clear
+// leaves it. `frame` the original's 176 bytes.
+uint32_t LayerExit(uint32_t layer, uint32_t frame, const AppCalls& calls);
+// sub_820AD190 StateLayer::~StateLayer (from the deleting destructor
+// sub_820AD350): the layer's vtables put back, the operation list, the
+// states and the children cleared and their head nodes freed (operator
+// delete) and zeroed, then the base's vtables. r3 as the last operator
+// delete leaves it.
+uint32_t LayerDestruct(uint32_t layer, const AppCalls& calls);
+
+// sub_820AD228 (never seen in play): the layer's states (+32, the states
+// list's size) plus, recursively, each child's (the children's list, +12,
+// walked from its head's next), as 64-bit sums as the original adds them.
+uint64_t LayerStateCount(uint32_t layer);
+// sub_820AE198 (AppStates' slot 2, never seen in play): LayerStateCount of
+// the root layer (+8).
+uint64_t AppStatesStateCount(uint32_t states);
+// The layer's top state for its state interface's slots 6 and 7
+// (sub_820AD2B0, sub_820AD300, never seen in play): nullopt when the states
+// list is empty (+32 is 0), else the first node's value and the list's head
+// (+28). A first node that is the head (an empty list with a size) is the
+// original's trap (tw 22: logged, then on).
+struct TopState {
+  uint32_t state;
+  uint32_t head;
+};
+std::optional<TopState> LayerTopState(uint32_t layer);
 
 }  // namespace app_states

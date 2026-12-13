@@ -16,6 +16,7 @@
 measure = "Vehicle@+6160"
 size = 108
 origin = "embedded"
+storage = "host"
 fields = [
   { name = "speed_kmh", offset = 0, type = "f32", note = "the speed in km/h (Vehicle::Tick: the vehicle's +48 x 3.6)" },
   { name = "route_section", offset = 4, type = "u16", note = "the car's route position (the vehicle's +5236); -1 at the reset" },
@@ -23,9 +24,20 @@ fields = [
   { name = "wrong_way", offset = 8, type = "u32", note = "probably wrong way: set past 135 degrees off the slice's direction, cleared under 120" },
   { name = "unknown_12", offset = 12, type = "u32", note = "0 at the reset" },
   { name = "heading", offset = 16, type = "bytes", count = 16, note = "the body's x axis, flat (y 0.0), normalized" },
+  { name = "heading_x", offset = 16, type = "f32" },
   { name = "heading_y", offset = 20, type = "f32", note = "the heading's y, set to 0.0" },
+  { name = "heading_z", offset = 24, type = "f32" },
+  { name = "heading_w", offset = 28, type = "f32" },
   { name = "direction", offset = 32, type = "bytes", count = 16, note = "the slice's direction, normalized" },
+  { name = "direction_x", offset = 32, type = "f32" },
+  { name = "direction_y", offset = 36, type = "f32" },
+  { name = "direction_z", offset = 40, type = "f32" },
+  { name = "direction_w", offset = 44, type = "f32" },
   { name = "slice_point", offset = 48, type = "bytes", count = 16, note = "the car's point on the slice" },
+  { name = "slice_point_x", offset = 48, type = "f32" },
+  { name = "slice_point_y", offset = 52, type = "f32" },
+  { name = "slice_point_z", offset = 56, type = "f32" },
+  { name = "slice_point_w", offset = 60, type = "f32" },
   { name = "across", offset = 64, type = "f32", note = "the signed distance across from the slice" },
   { name = "along", offset = 68, type = "f32", note = "how far along the slice (0.0 for a zero-length slice)" },
   { name = "landing_ticks", offset = 72, type = "u32", note = "the vehicle's +6232, from TrackCollision::Tick" },

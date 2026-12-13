@@ -422,11 +422,9 @@ scenery_lists::DrawCalls SceneryListsDrawCalls(SceneryDrawGuest* guest) {
   return calls;
 }
 
+// Under the slot diagnostics too (their original read the texture
+// animations, host order since wave C, swapped).
 ITC_REGS_STEP(SceneryListsRecordShape) {
-  if (SlotDiagnostics()) {
-    lifted::original::c82146BD0(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - scenery_lists::kRecordShapeFrame;
@@ -618,7 +616,8 @@ ITC_SCENERY_LISTS(82147FB8, SceneryListsModelListRelease)
 // B7 loop): their callers in play (Scenery::Draw, DrawArea, DrawSetLists,
 // Minimap::Draw, PointList::Draw, Floor::Draw) call their plain C++; their
 // register steps stay as the harness's.
-ITC_SCENERY_LISTS(82146B80, SceneryListsAnimationCurrentFrame)
+// AnimationSet::CurrentFrame: always native (the set is host order).
+ITC_NATIVE_ENTRY_ALWAYS(82146B80) { hooks::SceneryListsAnimationCurrentFrame(ctx); }
 ITC_SCENERY_LISTS(8228F408, SceneryListsCourseLayout)
 // PointList::IsEntryOn (sub_82147B18) has no adapter (removed 2026-11-13, B7
 // loop): its callers in play, Scenery::DrawSetLists and Minimap::Draw, call

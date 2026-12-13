@@ -38,13 +38,17 @@ using Fpscr = ::base::FloatMode;
 // +4): which of the vehicle's car flags.
 constexpr uint32_t kCameraPasses = schema::CamerasGlobals::passes_address();  // 592 bytes each
 constexpr uint32_t kVolume = schema::CarSoundsGlobals::effects_volume_address();  // f30
-constexpr uint32_t kZero = 0x82000A34;          // f31
-constexpr uint32_t kTicks = 0x82001FD8;         // the velocities' first factor (splat)
-constexpr uint32_t kVelocityScale = 0x820021E4; // their second
-constexpr uint32_t kOwnShare = 0x82002A10;      // the output map's share for the car at the camera
-constexpr uint32_t kCloseSquared = 0x82002568;  // the passing check's squared distance
-constexpr uint32_t kDopplerDrop = 0x8200806C;   // the Doppler factor's fall
-constexpr uint32_t kDopplerOne = 0x82007FC8;    // the Doppler factor it falls through
+// The .rdata constants (never written) as their bits, the address each was
+// read at in the comment; LfsBits gives what an lfs of them gives.
+constexpr double LfsBits(uint32_t bits) { return double(std::bit_cast<float>(bits)); }
+constexpr uint32_t kZeroBits = 0x00000000;                   // 0x82000A34, f31
+constexpr double kZero = LfsBits(kZeroBits);
+constexpr uint32_t kTicksBits = 0x41200000;                  // 0x82001FD8: the velocities' first factor (splat)
+constexpr double kVelocityScale = LfsBits(0x40400000);       // 0x820021E4: their second
+constexpr double kOwnShare = LfsBits(0x3ECCCCCD);            // 0x82002A10: the output map's share for the car at the camera
+constexpr double kCloseSquared = LfsBits(0x41A00000);        // 0x82002568: the passing check's squared distance
+constexpr double kDopplerDrop = LfsBits(0x3C8B4396);         // 0x8200806C: the Doppler factor's fall
+constexpr double kDopplerOne = LfsBits(0x3F800000);          // 0x82007FC8: the Doppler factor it falls through
 constexpr uint64_t kHandle =  // lis/addi: sign-extended
     0xFFFFFFFF00000000ull | schema::CarSoundsGlobals::x3daudio_address();
 constexpr uint64_t kSideWords64 =  // lis/addi: sign-extended
@@ -164,8 +168,8 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
   const uint32_t view_mode = viewport.view_mode();  // r23
   const simde__m128 old_emitter = LoadLanesIn(f, emitter_at);   // v127
   const simde__m128 old_listener = LoadLanesIn(f, listener_at); // v126
-  const uint32_t zero_word = Word(kZero);
-  const double zero = Lfs(kZero);  // f31
+  const uint32_t zero_word = kZeroBits;
+  const double zero = kZero;  // f31
   const uint32_t mode = race.race_mode();  // r29
   const bool own_view = int32_t(view_mode) == 1 && uint32_t(r4) == 1;
 
@@ -216,7 +220,7 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
   StoreIn(f, l.front_y_address(), zero_word);
   const uint32_t front_z = Word(camera.forward_z_address());
   // The factor splat from the frame's +80, as the original stored it there.
-  const uint32_t ticks = Word(kTicks);
+  const uint32_t ticks = kTicksBits;
   StoreIn(f, l.front_z_address(), front_z);
   const simde__m128 ticks_a = SplatLeft(ticks, frame + 80);
   const simde__m128 emitter_moved = VectorSub(LoadLanesIn(f, emitter_at), old_emitter);
@@ -236,7 +240,7 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
   // The velocities (listener +40, emitter +92; the original's frame +112
   // and +128, 16-byte aligned as the stack pointer is) times the second
   // factor.
-  const double scale = Lfs(kVelocityScale);
+  const double scale = kVelocityScale;
   f.SetF32(l.velocity_x_address(), float(Fmuls(LaneSingle(listener_velocity, 0), scale)));
   f.SetF32(l.velocity_y_address(), float(Fmuls(LaneSingle(listener_velocity, 1), scale)));
   f.SetF32(l.velocity_z_address(), float(Fmuls(LaneSingle(listener_velocity, 2), scale)));
@@ -246,7 +250,7 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
 
   // X3DAudioCalculate (flags 0x3D: the matrix, both low-pass filters, the
   // reverb, Doppler) into the DSP settings at +176, its frame below this
-  // one; never empty for these flags.
+  // one.
   const auto whole = [&](uint32_t at) { return sound64 + (at - sound); };
   const x3daudio::CalculateArgs args{kHandle, whole(cs.listener_address()),
                                      whole(cs.emitter_address()), 61, whole(cs.dsp_address())};
@@ -266,14 +270,17 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
                                        s.f29,
                                        DoubleBits(volume),
                                        DoubleBits(zero)};
-  const uint64_t r3 = x3daudio::Calculate(args, frame, saves, tan).value_or(0);
+  // Its structures (the listener, emitter, cone, DSP settings and volume
+  // curve) are the sound's: translated once for the whole call.
+  const x3daudio::Mem m(sound, schema::CarSound::kSize);
+  const uint64_t r3 = x3daudio::Calculate(m, args, frame, saves, tan);
   const Fields g(sound, schema::CarSound::kSize);
 
   // The output map at +272: six {channel, gain} pairs, the matrix's
   // coefficients times the volume, or the fixed share for the car at the
   // camera.
   if (at_camera()) {
-    const double share = Fmuls(volume, Lfs(kOwnShare));
+    const double share = Fmuls(volume, kOwnShare);
     for (uint32_t i = 0; i < 6; i++) {
       StfsIn(g, cs.output_map_address() + 8 * i + 4, share);
       StoreU8In(g, cs.output_map_address() + 8 * i, uint8_t(i));
@@ -330,14 +337,14 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
     const double dz = Fsubs(double(g.F32(cs.listener_position_z_address())), ez2);
     double d2 = Fmuls(dy, dy);
     d2 = Fmadds(dx, dx, d2);
-    const double close = Lfs(kCloseSquared);
+    const double close = kCloseSquared;
     d2 = Fmadds(dz, dz, d2);
     if (d2 < close) {
       const double last = double(g.F32(cs.last_doppler_address()));
       const double now = double(g.F32(dsp.doppler_factor_address()));
       const double fall = Fsubs(last, now);
-      if (fall > Lfs(kDopplerDrop)) {
-        const double one = Lfs(kDopplerOne);
+      if (fall > kDopplerDrop) {
+        const double one = kDopplerOne;
         if (last > one && now < one) {
           g.SetU32(cs.passed_close_address(), 1);
         }

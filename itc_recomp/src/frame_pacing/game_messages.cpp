@@ -396,14 +396,19 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
     // reaches, runs it whatever --native_game_modes says): the r3 the entry
     // leaves has the part in its low word, all that's read of it.
     bool found = false;
+    const uint8_t* part_bytes = nullptr;
     const uint32_t part = game_modes::StateMachineHandle(
-        schema::host::LoadU32(d.handlers() + 4 * i), message, &found);
+        schema::host::LoadU32(d.handlers() + 4 * i), message, &found, &part_bytes);
     // The part (the functor pointer at +0, and its storage at +4 where
     // StateMachine::Add points it) found once, rather than each word through
-    // its handle (a found part is in its machine's table, in a host owner).
-    // The functor's words are read from it where the functor is the part's
-    // storage, else from the functor found once; each word where it was.
-    const memory::ObjectWords part_words(part, 20);
+    // its handle (a found part is in its machine's table, in a host owner):
+    // the bytes StateMachine::Handle found it at in the table, else looked
+    // up here. The functor's words are read from it where the functor is the
+    // part's storage, else from the functor found once; each word where it
+    // was.
+    const memory::ObjectWords part_words = part_bytes
+                                               ? memory::ObjectWords::FromPlain(part, part_bytes)
+                                               : memory::ObjectWords(part, 20);
     uint32_t object = part_words.U32(0);
     const bool in_part = object == part + 4;
     std::optional<memory::ObjectWords> functor_words;

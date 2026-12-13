@@ -243,190 +243,6 @@ lifted::Result f825946B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   return {r3, f1};
 }
 
-// sub_82594FD0 game::Model::SkinShape: lifted from generated/ by lift.py.
-lifted::Result f82594FD0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_82594FD0 (lifted)");
-  uint64_t r10 = 0, r11 = 0, r12 = 0, r22 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e70
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-224(r1)
-  ea = -224 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r22,r3
-  r22 = r3;
-  // mulli r11,r6,544
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r6 * static_cast<uint64_t>(544))));
-  // lwz r10,40(r22)
-  r10 = guest::LoadU32(schema::Model(uint32_t(r22)).shapes_address());
-  // add r31,r11,r10
-  r31 = r11 + r10;
-  // mr r25,r4
-  r25 = r4;
-  // mr r24,r5
-  r24 = r5;
-  // lwz r11,428(r31)
-  r11 = guest::LoadU32(uint32_t(r31) + 428);
-  // cmplwi cr6,r11,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
-  // bne cr6,0x82595104
-  if (!cr6.eq) goto loc_82595104;
-  // lwz r29,400(r31)
-  r29 = guest::LoadU32(uint32_t(r31) + 400);
-  // li r23,0
-  r23 = uint64_t(int64_t(0));
-  // lwz r28,404(r31)
-  r28 = guest::LoadU32(uint32_t(r31) + 404);
-  // lwz r30,408(r31)
-  r30 = guest::LoadU32(uint32_t(r31) + 408);
-  // addi r27,r29,16
-  r27 = uint64_t(int64_t(int64_t(r29) + 16));
-  // addi r26,r28,16
-  r26 = uint64_t(int64_t(int64_t(r28) + 16));
-  // lwz r11,4(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 4);
-  // cmplwi cr6,r11,9
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 9, so);
-  // beq cr6,0x82595058
-  if (cr6.eq) goto loc_82595058;
-  // cmplwi cr6,r11,10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 10, so);
-  // beq cr6,0x82595058
-  if (cr6.eq) goto loc_82595058;
-  // addi r3,r31,412
-  r3 = uint64_t(int64_t(int64_t(r31) + 412));
-  // lwz r4,12(r29)
-  r4 = guest::LoadU32(uint32_t(r29) + 12);
-  // bl 0x8258a9e8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::WorkMem::AllocVertexBuffer(LIFTED_ARGS(0x82595038, r31)); r3 = o.r3; f1 = o.f1; }
-  // stw r3,416(r31)
-  guest::StoreU32(uint32_t(r31) + 416, uint32_t(r3));
-  // lwz r4,12(r28)
-  r4 = guest::LoadU32(uint32_t(r28) + 12);
-  // cmplwi cr6,r4,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r4), 0, so);
-  // beq cr6,0x82595068
-  if (cr6.eq) goto loc_82595068;
-  // addi r3,r31,420
-  r3 = uint64_t(int64_t(int64_t(r31) + 420));
-  // bl 0x8258a9e8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::WorkMem::AllocVertexBuffer(LIFTED_ARGS(0x82595050, r31)); r3 = o.r3; f1 = o.f1; }
-  // stw r3,424(r31)
-  guest::StoreU32(uint32_t(r31) + 424, uint32_t(r3));
-  // b 0x8259506c
-  goto loc_8259506C;
-loc_82595058:
-  // addi r3,r31,412
-  r3 = uint64_t(int64_t(int64_t(r31) + 412));
-  // lwz r4,12(r29)
-  r4 = guest::LoadU32(uint32_t(r29) + 12);
-  // bl 0x8258a9e8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::WorkMem::AllocVertexBuffer(LIFTED_ARGS(0x82595064, r31)); r3 = o.r3; f1 = o.f1; }
-  // stw r3,416(r31)
-  guest::StoreU32(uint32_t(r31) + 416, uint32_t(r3));
-loc_82595068:
-  // stw r23,424(r31)
-  guest::StoreU32(uint32_t(r31) + 424, uint32_t(r23));
-loc_8259506C:
-  // lwz r11,8(r30)
-  r11 = guest::LoadU32(uint32_t(r30) + 8);
-  // stw r11,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
-  // lis r11,-32105
-  r11 = uint64_t(int64_t(-2104033280));
-  // lwz r3,-18160(r11)
-  r3 = guest::LoadU32(uint32_t(r11) + -18160);
-  // lwz r11,12(r30)
-  r11 = guest::LoadU32(uint32_t(r30) + 12);
-  // cmplwi cr6,r3,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  // stw r11,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r11));
-  // lwz r11,16(r30)
-  r11 = guest::LoadU32(uint32_t(r30) + 16);
-  // stw r27,92(r1)
-  guest::StoreU32(uint32_t(r1) + 92, uint32_t(r27));
-  // stw r11,88(r1)
-  guest::StoreU32(uint32_t(r1) + 88, uint32_t(r11));
-  // lwz r11,416(r31)
-  r11 = guest::LoadU32(uint32_t(r31) + 416);
-  // stw r26,100(r1)
-  guest::StoreU32(uint32_t(r1) + 100, uint32_t(r26));
-  // stw r11,96(r1)
-  guest::StoreU32(uint32_t(r1) + 96, uint32_t(r11));
-  // lwz r11,424(r31)
-  r11 = guest::LoadU32(uint32_t(r31) + 424);
-  // stw r25,108(r1)
-  guest::StoreU32(uint32_t(r1) + 108, uint32_t(r25));
-  // stw r24,112(r1)
-  guest::StoreU32(uint32_t(r1) + 112, uint32_t(r24));
-  // stw r11,104(r1)
-  guest::StoreU32(uint32_t(r1) + 104, uint32_t(r11));
-  // lwz r11,0(r30)
-  r11 = guest::LoadU32(uint32_t(r30) + 0);
-  // stw r11,116(r1)
-  guest::StoreU32(uint32_t(r1) + 116, uint32_t(r11));
-  // lwz r11,4(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 4);
-  // stw r11,120(r1)
-  guest::StoreU32(uint32_t(r1) + 120, uint32_t(r11));
-  // lwz r11,4(r28)
-  r11 = guest::LoadU32(uint32_t(r28) + 4);
-  // stw r11,124(r1)
-  guest::StoreU32(uint32_t(r1) + 124, uint32_t(r11));
-  // beq cr6,0x825950f8
-  if (cr6.eq) goto loc_825950F8;
-  // lwz r11,0(r3)
-  r11 = lifted::VtableWord(uint32_t(r3));
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x825950E0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // mr r3,r22
-  r3 = r22;
-  // stw r4,20(r30)
-  guest::StoreU32(uint32_t(r30) + 20, uint32_t(r4));
-  // bl 0x82594e88
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Model::QueueJobRelease(LIFTED_ARGS(0x825950F0, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r1,r1,224
-  r1 = uint64_t(int64_t(int64_t(r1) + 224));
-  // b 0x825a6ec0
-  // (left out: dead in C++)
-  return {r3, f1};
-loc_825950F8:
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x8258bcd8
-  // (left out: dead in C++)
-  r3 = f8258BCD8(r1, r13, r3);
-  // stw r23,20(r30)
-  guest::StoreU32(uint32_t(r30) + 20, uint32_t(r23));
-loc_82595104:
-  // addi r1,r1,224
-  r1 = uint64_t(int64_t(int64_t(r1) + 224));
-  // b 0x825a6ec0
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_825968D0: lifted from generated/ by lift.py.
 lifted::Result f825968D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_825968D0 (lifted)");
@@ -480,101 +296,6 @@ loc_82596908:
   r31 = guest::LoadU64(uint32_t(r1) + -16);
   // blr
   return {r3, f1};
-}
-
-// sub_82596E88 game::XPR::FindTexture: lifted from generated/ by lift.py.
-uint64_t f82596E88(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_82596E88 (lifted)");
-  uint64_t r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e88
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-128(r1)
-  ea = -128 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r28,r4
-  r28 = r4;
-  // lwz r11,16(r31)
-  r11 = guest::LoadU32(schema::XPR(uint32_t(r31)).records_address());
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x82596ef4
-  if (cr6.eq) goto loc_82596EF4;
-  // cmplwi cr6,r28,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r28), 0, so);
-  // beq cr6,0x82596ef4
-  if (cr6.eq) goto loc_82596EF4;
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::XPR(uint32_t(r31)).record_count_address());
-  // li r29,0
-  r29 = uint64_t(int64_t(0));
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // ble cr6,0x82596ef4
-  if (!cr6.gt) goto loc_82596EF4;
-  // li r30,0
-  r30 = uint64_t(int64_t(0));
-loc_82596EC4:
-  // lwz r11,16(r31)
-  r11 = guest::LoadU32(schema::XPR(uint32_t(r31)).records_address());
-  // mr r3,r28
-  r3 = r28;
-  // add r11,r30,r11
-  r11 = r30 + r11;
-  // lwz r4,12(r11)
-  r4 = guest::LoadU32(schema::XprRecord(uint32_t(r11)).name_address());
-  // bl 0x825aa100
-  // (left out: dead in C++)
-  { const lifted::Result o = game::_stricmp(LIFTED_ARGS(0x82596ED8, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmpwi cr6,r3,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // beq cr6,0x82596f00
-  if (cr6.eq) goto loc_82596F00;
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::XPR(uint32_t(r31)).record_count_address());
-  // addi r29,r29,1
-  r29 = uint64_t(int64_t(int64_t(r29) + 1));
-  // addi r30,r30,16
-  r30 = uint64_t(int64_t(int64_t(r30) + 16));
-  // cmplw cr6,r29,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r29), uint32_t(r11), so);
-  // blt cr6,0x82596ec4
-  if (cr6.lt) goto loc_82596EC4;
-loc_82596EF4:
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // addi r1,r1,128
-  r1 = uint64_t(int64_t(int64_t(r1) + 128));
-  // b 0x825a6ed8
-  // (left out: dead in C++)
-  return r3;
-loc_82596F00:
-  // lwz r9,16(r31)
-  r9 = guest::LoadU32(schema::XPR(uint32_t(r31)).records_address());
-  // rlwinm r11,r29,4,0,27
-  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 4) & 0xFFFFFFF0;
-  // lwz r10,0(r31)
-  r10 = guest::LoadU32(schema::XPR(uint32_t(r31)).header_block_address());
-  // add r11,r11,r9
-  r11 = r11 + r9;
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // add r3,r11,r10
-  r3 = r11 + r10;
-  // addi r1,r1,128
-  r1 = uint64_t(int64_t(int64_t(r1) + 128));
-  // b 0x825a6ed8
-  // (left out: dead in C++)
-  return r3;
 }
 
 // sub_82599BE0: lifted from generated/ by lift.py.
@@ -4088,20 +3809,6 @@ loc_825A2348:
   // b 0x825a6ed8
   // (left out: dead in C++)
   return {r3, f1};
-}
-
-// sub_825A2360: lifted from generated/ by lift.py.
-uint64_t f825A2360(uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_825A2360 (lifted)");
-  uint64_t r3 = 0, r11 = 0;
-  // li r11,2092
-  r11 = uint64_t(int64_t(2092));
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // stw r11,0(r4)
-  guest::StoreU32(schema::FactorySizeOut(uint32_t(r4)).size_address(), uint32_t(r11));
-  // blr
-  return r3;
 }
 
 // sub_825A2370: lifted from generated/ by lift.py.
@@ -12051,20 +11758,6 @@ uint64_t f825A5818(uint64_t r3, uint64_t r4) {
   return r3;
 }
 
-// sub_825A5828: lifted from generated/ by lift.py.
-uint64_t f825A5828(uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_825A5828 (lifted)");
-  uint64_t r3 = 0, r11 = 0;
-  // li r11,332
-  r11 = uint64_t(int64_t(332));
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // stw r11,0(r4)
-  guest::StoreU32(schema::FactorySizeOut(uint32_t(r4)).size_address(), uint32_t(r11));
-  // blr
-  return r3;
-}
-
 // sub_825A5838: lifted from generated/ by lift.py.
 lifted::Result f825A5838(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   ITC_NATIVE_RUNNING("sub_825A5838 (lifted)");
@@ -16500,16 +16193,8 @@ lifted::Result e825946B0(const lifted::Args& a) {
   return f825946B0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0], a.lr);
 }
 
-lifted::Result e82594FD0(const lifted::Args& a) {
-  return f82594FD0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
-}
-
 lifted::Result e825968D0(const lifted::Args& a) {
   return f825968D0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
-lifted::Result e82596E88(const lifted::Args& a) {
-  return {f82596E88(a.r1, a.r13, a.r[0], a.r[1]), a.f[0]};
 }
 
 lifted::Result e82599BE0(const lifted::Args& a) {
@@ -16687,10 +16372,6 @@ lifted::Result e825A22E8(const lifted::Args& a) {
   return f825A22E8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
 
-lifted::Result e825A2360(const lifted::Args& a) {
-  return {f825A2360(a.r[1]), a.f[0]};
-}
-
 lifted::Result e825A2370(const lifted::Args& a) {
   return {f825A2370(a.r[0]), a.f[0]};
 }
@@ -16774,10 +16455,6 @@ lifted::Result e825A5790(const lifted::Args& a) {
 
 lifted::Result e825A5818(const lifted::Args& a) {
   return {f825A5818(a.r[0], a.r[1]), a.f[0]};
-}
-
-lifted::Result e825A5828(const lifted::Args& a) {
-  return {f825A5828(a.r[1]), a.f[0]};
 }
 
 lifted::Result e825A5838(const lifted::Args& a) {
@@ -16898,9 +16575,7 @@ const Registration kEntries[] = {
     {0x82594440, e82594440},
     {0x825944B0, e825944B0},
     {0x825946B0, e825946B0},
-    {0x82594FD0, e82594FD0},
     {0x825968D0, e825968D0},
-    {0x82596E88, e82596E88},
     {0x82599BE0, e82599BE0},
     {0x8259A2B0, e8259A2B0},
     {0x8259B600, e8259B600},
@@ -16944,7 +16619,6 @@ const Registration kEntries[] = {
     {0x825A2238, e825A2238},
     {0x825A2250, e825A2250},
     {0x825A22E8, e825A22E8},
-    {0x825A2360, e825A2360},
     {0x825A2370, e825A2370},
     {0x825A2388, e825A2388},
     {0x825A23A0, e825A23A0},
@@ -16966,7 +16640,6 @@ const Registration kEntries[] = {
     {0x825A54C0, e825A54C0},
     {0x825A5790, e825A5790},
     {0x825A5818, e825A5818},
-    {0x825A5828, e825A5828},
     {0x825A5838, e825A5838},
     {0x825A5BF0, e825A5BF0},
     {0x825A5CC0, e825A5CC0},

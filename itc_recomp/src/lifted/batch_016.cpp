@@ -8,7 +8,6 @@
 #include "lifted/sdk.h"
 #include "schema/audio.h"
 #include "schema/video_output.h"
-#include "schema/xaudio.h"
 #include "schema/xaudio_engine.h"
 #include "schema/xaudio_objects.h"
 
@@ -162,117 +161,6 @@ loc_8245FF58:
   r1 = uint64_t(int64_t(int64_t(r1) + 128));
   // b 0x825a6ed8
   // (left out: dead in C++)
-  return {r3, f1};
-}
-
-// sub_824601F8 game::XAudioAllocator::Reserve: lifted from generated/ by lift.py.
-void f824601F8(uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_824601F8 (lifted)");
-  uint64_t r10 = 0, r11 = 0;
-  // addi r11,r4,3
-  r11 = uint64_t(int64_t(int64_t(r4) + 3));
-  // lwz r10,16(r3)
-  r10 = guest::LoadU32(schema::XAudioBumpAllocator(uint32_t(r3)).capacity_address());
-  // rlwinm r11,r11,0,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0xFFFFFFFC;
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // stw r11,16(r3)
-  guest::StoreU32(schema::XAudioBumpAllocator(uint32_t(r3)).capacity_address(), uint32_t(r11));
-  // blr
-  return;
-}
-
-// sub_82460210 game::XAudioAllocator::Commit: lifted from generated/ by lift.py.
-lifted::Result f82460210(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  ITC_NATIVE_RUNNING("sub_82460210 (lifted)");
-  uint64_t r5 = 0, r11 = 0, r12 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r5,r4
-  r5 = r4;
-  // lwz r4,16(r31)
-  r4 = guest::LoadU32(schema::XAudioBumpAllocator(uint32_t(r31)).capacity_address());
-  // cmplwi cr6,r4,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r4), 0, so);
-  // bne cr6,0x8246024c
-  if (!cr6.eq) goto loc_8246024C;
-loc_82460234:
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-loc_8246024C:
-  // lis r11,-32107
-  r11 = uint64_t(int64_t(-2104164352));
-  // stw r5,12(r31)
-  guest::StoreU32(uint32_t(r31) + 12, uint32_t(r5));
-  // addi r3,r11,20256
-  r3 = uint64_t(int64_t(int64_t(r11) + 20256));
-  // bl 0x8245ef80
-  // (left out: dead in C++)
-  { const lifted::Result o = game::XAudio::Alloc(LIFTED_ARGS(0x8246025C, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmplwi cr6,r3,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  // stw r3,24(r31)
-  guest::StoreU32(uint32_t(r31) + 24, uint32_t(r3));
-  // bne cr6,0x82460234
-  if (!cr6.eq) goto loc_82460234;
-  // lis r3,-32761
-  r3 = uint64_t(int64_t(-2147024896));
-  // ori r3,r3,14
-  r3 = r3 | 14;
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
-// sub_82460368: lifted from generated/ by lift.py.
-lifted::Result f82460368(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  ITC_NATIVE_RUNNING("sub_82460368 (lifted)");
-  // addi r3,r3,-4
-  r3 = uint64_t(int64_t(int64_t(r3) + -4));
-  // b 0x82460410
-  { const lifted::Result o = f82460410(r1, r13, r3, r4, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
-}
-
-// sub_82460398: lifted from generated/ by lift.py.
-lifted::Result f82460398(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_82460398 (lifted)");
-  // addi r3,r3,-4
-  r3 = uint64_t(int64_t(int64_t(r3) + -4));
-  // b 0x82460470
-  { const lifted::Result o = f82460470(r1, r13, r3, r4, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
   return {r3, f1};
 }
 
@@ -569,154 +457,6 @@ loc_82460ED0:
   r31 = guest::LoadU64(uint32_t(r1) + -16);
   // blr
   return {r3, f1};
-}
-
-// sub_824613A0 game::XAudioVoice::GetEffectParameters: lifted from generated/ by lift.py.
-lifted::Result f824613A0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_824613A0 (lifted)");
-  uint64_t r10 = 0, r11 = 0, r12 = 0, r31 = 0, ctr = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r11,r4
-  r11 = r4;
-  // lbz r10,60(r3)
-  r10 = guest::LoadU8(schema::XAudioVoice(uint32_t(r3)).effect_count_address());
-  // mr r4,r5
-  r4 = r5;
-  // clrlwi r11,r11,24
-  r11 = uint32_t(r11) & 0xFF;
-  // mr r5,r6
-  r5 = r6;
-  // cmplw cr6,r11,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
-  // blt cr6,0x824613d8
-  if (cr6.lt) goto loc_824613D8;
-  // lis r3,-32761
-  r3 = uint64_t(int64_t(-2147024896));
-  // lwz r11,80(r1)
-  r11 = guest::LoadU32(uint32_t(r1) + 80);
-  // ori r3,r3,87
-  r3 = r3 | 87;
-  // b 0x824613e8
-  goto loc_824613E8;
-loc_824613D8:
-  // lwz r10,36(r3)
-  r10 = guest::LoadU32(uint32_t(r3) + 36);
-  // rlwinm r11,r11,3,0,28
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 3) & 0xFFFFFFF8;
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // add r11,r11,r10
-  r11 = r11 + r10;
-loc_824613E8:
-  // cmpwi cr6,r3,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // blt cr6,0x82461408
-  if (cr6.lt) goto loc_82461408;
-  // lwz r3,0(r11)
-  r3 = guest::LoadU32(uint32_t(r11) + 0);
-  // mr r6,r7
-  r6 = r7;
-  // lwz r11,0(r3)
-  r11 = lifted::VtableWord(uint32_t(r3));
-  // lwz r11,12(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 12);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82461408, r31)); r3 = o.r3; f1 = o.f1; }
-loc_82461408:
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // blr
-  return {r3, f1};
-}
-
-// sub_82461490 game::XAudioVoice::GetEffectEnabled: lifted from generated/ by lift.py.
-uint64_t f82461490(uint64_t r3, uint64_t r4, uint64_t r5) {
-  ITC_NATIVE_RUNNING("sub_82461490 (lifted)");
-  uint64_t r10 = 0, r11 = 0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  // lbz r10,60(r3)
-  r10 = guest::LoadU8(schema::XAudioVoice(uint32_t(r3)).effect_count_address());
-  // clrlwi r11,r4,24
-  r11 = uint32_t(r4) & 0xFF;
-  // cmplw cr6,r11,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
-  // blt cr6,0x824614ac
-  if (cr6.lt) goto loc_824614AC;
-  // lis r3,-32761
-  r3 = uint64_t(int64_t(-2147024896));
-  // ori r3,r3,87
-  r3 = r3 | 87;
-  // blr
-  return r3;
-loc_824614AC:
-  // lwz r10,36(r3)
-  r10 = guest::LoadU32(uint32_t(r3) + 36);
-  // rlwinm r11,r11,3,0,28
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 3) & 0xFFFFFFF8;
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // lbz r11,5(r11)
-  r11 = guest::LoadU8(uint32_t(r11) + 5);
-  // stb r11,0(r5)
-  guest::StoreU8(schema::XAudioByteOut(uint32_t(r5)).value_address(), uint8_t(r11));
-  // blr
-  return r3;
-}
-
-// sub_824614C8 game::XAudioVoice::SetEffectEnabled: lifted from generated/ by lift.py.
-uint64_t f824614C8(uint64_t r3, uint64_t r4, uint64_t r5) {
-  ITC_NATIVE_RUNNING("sub_824614C8 (lifted)");
-  uint64_t r10 = 0, r11 = 0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  // lbz r10,60(r3)
-  r10 = guest::LoadU8(schema::XAudioVoice(uint32_t(r3)).effect_count_address());
-  // clrlwi r11,r4,24
-  r11 = uint32_t(r4) & 0xFF;
-  // cmplw cr6,r11,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
-  // blt cr6,0x824614e4
-  if (cr6.lt) goto loc_824614E4;
-  // lis r3,-32761
-  r3 = uint64_t(int64_t(-2147024896));
-  // ori r3,r3,87
-  r3 = r3 | 87;
-  // blr
-  return r3;
-loc_824614E4:
-  // lwz r10,36(r3)
-  r10 = guest::LoadU32(uint32_t(r3) + 36);
-  // rlwinm r11,r11,3,0,28
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 3) & 0xFFFFFFF8;
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // stb r5,5(r11)
-  guest::StoreU8(uint32_t(r11) + 5, uint8_t(r5));
-  // blr
-  return r3;
 }
 
 // sub_824615A0: lifted from generated/ by lift.py.
@@ -1188,20 +928,6 @@ loc_824653F4:
   return {r3, f1};
 }
 
-// sub_82465418: lifted from generated/ by lift.py.
-uint64_t f82465418(uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_82465418 (lifted)");
-  uint64_t r11 = 0;
-  // lwz r11,12(r3)
-  r11 = guest::LoadU32(schema::XAudioObject(uint32_t(r3)).owner_address());
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // stw r11,0(r4)
-  guest::StoreU32(schema::FactoryObjectOut(uint32_t(r4)).object_address(), uint32_t(r11));
-  // blr
-  return r3;
-}
-
 // sub_82465590: lifted from generated/ by lift.py.
 lifted::Result f82465590(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, double f1) {
   ITC_NATIVE_RUNNING("sub_82465590 (lifted)");
@@ -1300,29 +1026,6 @@ uint64_t f82465850(uint64_t r4) {
   guest::StoreU8(uint32_t(r4) + 0, uint8_t(r11));
   // sth r10,2(r4)
   guest::StoreU16(uint32_t(r4) + 2, uint16_t(r10));
-  // blr
-  return r3;
-}
-
-// sub_82465868: lifted from generated/ by lift.py.
-void f82465868(uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_82465868 (lifted)");
-  // stw r3,0(r4)
-  guest::StoreU32(schema::FactoryObjectOut(uint32_t(r4)).object_address(), uint32_t(r3));
-  // blr
-  return;
-}
-
-// sub_824658B8 game::AudioRenderDriver::Size: lifted from generated/ by lift.py.
-uint64_t f824658B8(uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_824658B8 (lifted)");
-  uint64_t r3 = 0, r11 = 0;
-  // li r11,20
-  r11 = uint64_t(int64_t(20));
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // stw r11,0(r4)
-  guest::StoreU32(schema::FactorySizeOut(uint32_t(r4)).size_address(), uint32_t(r11));
   // blr
   return r3;
 }
@@ -2100,13 +1803,14 @@ loc_82466178:
 }
 
 // sub_82466410: lifted from generated/ by lift.py.
-uint64_t f82466410(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
+uint64_t f82466410(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t lr) {
   ITC_NATIVE_RUNNING("sub_82466410 (lifted)");
-  double f1 = 0.0;
+  uint64_t r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r31 = 0;
+  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   // addi r3,r3,-4
   r3 = uint64_t(int64_t(int64_t(r3) + -4));
   // b 0x82465418
-  r3 = f82465418(r3, r4);
+  { const lifted::Result o = lifted::entry::e82465418(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
   return r3;
 }
 
@@ -7007,18 +6711,6 @@ uint64_t f8246CE60(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t lr) {
   return r3;
 }
 
-// sub_8246CEC0: lifted from generated/ by lift.py.
-lifted::Result f8246CEC0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
-  ITC_NATIVE_RUNNING("sub_8246CEC0 (lifted)");
-  uint64_t r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // addi r3,r3,16
-  r3 = uint64_t(int64_t(int64_t(r3) + 16));
-  // b 0x8246a1c0
-  { const lifted::Result o = game::CodecBase::SubmitRegion(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
-}
-
 // sub_8246CED0: lifted from generated/ by lift.py.
 uint64_t f8246CED0(uint64_t r3, uint64_t r4) {
   ITC_NATIVE_RUNNING("sub_8246CED0 (lifted)");
@@ -7180,23 +6872,6 @@ lifted::Result e8245FE88(const lifted::Args& a) {
   return f8245FE88(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7]);
 }
 
-lifted::Result e824601F8(const lifted::Args& a) {
-  f824601F8(a.r[0], a.r[1]);
-  return {a.r[0], a.f[0]};
-}
-
-lifted::Result e82460210(const lifted::Args& a) {
-  return f82460210(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
-lifted::Result e82460368(const lifted::Args& a) {
-  return f82460368(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
-lifted::Result e82460398(const lifted::Args& a) {
-  return f82460398(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
-}
-
 lifted::Result e82460410(const lifted::Args& a) {
   return f82460410(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
@@ -7211,18 +6886,6 @@ lifted::Result e82460538(const lifted::Args& a) {
 
 lifted::Result e82460E90(const lifted::Args& a) {
   return f82460E90(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7]);
-}
-
-lifted::Result e824613A0(const lifted::Args& a) {
-  return f824613A0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
-}
-
-lifted::Result e82461490(const lifted::Args& a) {
-  return {f82461490(a.r[0], a.r[1], a.r[2]), a.f[0]};
-}
-
-lifted::Result e824614C8(const lifted::Args& a) {
-  return {f824614C8(a.r[0], a.r[1], a.r[2]), a.f[0]};
 }
 
 lifted::Result e824615A0(const lifted::Args& a) {
@@ -7241,10 +6904,6 @@ lifted::Result e82465398(const lifted::Args& a) {
   return f82465398(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.f[0]);
 }
 
-lifted::Result e82465418(const lifted::Args& a) {
-  return {f82465418(a.r[0], a.r[1]), a.f[0]};
-}
-
 lifted::Result e82465590(const lifted::Args& a) {
   return f82465590(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.f[0]);
 }
@@ -7255,15 +6914,6 @@ lifted::Result e82465848(const lifted::Args& a) {
 
 lifted::Result e82465850(const lifted::Args& a) {
   return {f82465850(a.r[1]), a.f[0]};
-}
-
-lifted::Result e82465868(const lifted::Args& a) {
-  f82465868(a.r[0], a.r[1]);
-  return {a.r[0], a.f[0]};
-}
-
-lifted::Result e824658B8(const lifted::Args& a) {
-  return {f824658B8(a.r[1]), a.f[0]};
 }
 
 lifted::Result e82465970(const lifted::Args& a) {
@@ -7295,7 +6945,7 @@ lifted::Result e82466058(const lifted::Args& a) {
 }
 
 lifted::Result e82466410(const lifted::Args& a) {
-  return {f82466410(a.r1, a.r13, a.r[0], a.r[1]), a.f[0]};
+  return {f82466410(a.r1, a.r13, a.r[0], a.r[1], a.lr), a.f[0]};
 }
 
 lifted::Result e82466990(const lifted::Args& a) {
@@ -7538,10 +7188,6 @@ lifted::Result e8246CE60(const lifted::Args& a) {
   return {f8246CE60(a.r1, a.r13, a.r[0], a.lr), a.f[0]};
 }
 
-lifted::Result e8246CEC0(const lifted::Args& a) {
-  return f8246CEC0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.lr);
-}
-
 lifted::Result e8246CED0(const lifted::Args& a) {
   return {f8246CED0(a.r[0], a.r[1]), a.f[0]};
 }
@@ -7583,27 +7229,17 @@ namespace {
 
 const Registration kEntries[] = {
     {0x8245FE88, e8245FE88},
-    {0x824601F8, e824601F8},
-    {0x82460210, e82460210},
-    {0x82460368, e82460368},
-    {0x82460398, e82460398},
     {0x82460410, e82460410},
     {0x82460470, e82460470},
     {0x82460538, e82460538},
     {0x82460E90, e82460E90},
-    {0x824613A0, e824613A0},
-    {0x82461490, e82461490},
-    {0x824614C8, e824614C8},
     {0x824615A0, e824615A0},
     {0x82461F10, e82461F10},
     {0x82461F20, e82461F20},
     {0x82465398, e82465398},
-    {0x82465418, e82465418},
     {0x82465590, e82465590},
     {0x82465848, e82465848},
     {0x82465850, e82465850},
-    {0x82465868, e82465868},
-    {0x824658B8, e824658B8},
     {0x82465970, e82465970},
     {0x82465A48, e82465A48},
     {0x82465B48, e82465B48},
@@ -7672,7 +7308,6 @@ const Registration kEntries[] = {
     {0x8246C1C8, e8246C1C8},
     {0x8246C320, e8246C320},
     {0x8246CE60, e8246CE60},
-    {0x8246CEC0, e8246CEC0},
     {0x8246CED0, e8246CED0},
     {0x8246CEF0, e8246CEF0},
     {0x8246CF40, e8246CF40},

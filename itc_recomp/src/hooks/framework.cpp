@@ -12,6 +12,7 @@
 #include "lifted/originals.h"
 
 #include "base/flags.h"
+#include "base/log.h"
 #include "framework/delegate_call.h"
 #include "framework/framework.h"
 #include "framework/main_loop.h"
@@ -127,15 +128,17 @@ fw::Iterator IteratorAt(uint32_t address) {
 
 }  // namespace
 
-// The map iterator's operator++: r3 = the iterator; r3 left.
+// The map iterator's operator++: r3 = the iterator; r3 left. Where the
+// original traps, its traps logged as its own (MapIncrementTrapping).
 ITC_NATIVE_ENTRY_ALWAYS(82099B18) {
   ITC_FRAMEWORK_FALLBACK(82099B18)
   fw::Iterator it = IteratorAt(ctx.r3.u32);
-  if (!fw::MapIncrement(it)) {
-    lifted::original::c82099B18(ctx);
-    return;
+  // At the end the original stores nothing.
+  const bool at_end = schema::HandlerMapNode(it.node).is_nil() != 0;
+  fw::MapIncrementTrapping(it);
+  if (!at_end) {
+    schema::HandlerMapIterator(ctx.r3.u32).set_node(it.node);
   }
-  schema::HandlerMapIterator(ctx.r3.u32).set_node(it.node);
 }
 
 // HandlerMap: r3 = the map; r3 the head.
@@ -186,14 +189,9 @@ ITC_NATIVE_ENTRY_ALWAYS(8209A080) {
 // vector, or Insert's result in its 96-byte frame (r1 - 16) when it took
 // Insert, as the original leaves it.
 ITC_NATIVE_ENTRY_ALWAYS(8209A930) {
-  
-  std::optional<bool> inserted;
-  if (NativeHeap()) {
-    inserted = fw::RequestsPushBack(ctx.r3.u32, ctx.r4.u32);
-  }
+  const std::optional<bool> inserted = fw::RequestsPushBack(ctx.r3.u32, ctx.r4.u32);
   if (!inserted) {
-    lifted::original::c8209A930(ctx);
-    return;
+    fw::RequestsPushBackRefused(ctx.r3.u32);
   }
   if (*inserted) {
     ctx.r3.u64 = ctx.r1.u32 - 16;
@@ -201,9 +199,10 @@ ITC_NATIVE_ENTRY_ALWAYS(8209A930) {
 }
 
 // RunLoop::ApplyRequest: r3 = the run loop, r4 = the type (high word) and
-// key, r5 = the delegate (high word), both also stored in the caller's
-// frame (r1 + 32, + 40) as the original does; r3 HandlerMap::Insert's
-// result in its 128-byte frame (r1 - 32) when it inserted, else left.
+// key, r5 = the delegate (high word); r3 HandlerMap::Insert's result in its
+// 128-byte frame (r1 - 32) when it inserted, else left. (The original also
+// stores r4 and r5 in its caller's frame, r1 + 32 and + 40: ForEachRequest's
+// plain C++, which keeps its iterators as locals, reads neither.)
 ITC_NATIVE_ENTRY_ALWAYS(8209A458) {
   
   std::optional<bool> inserted;
@@ -215,8 +214,6 @@ ITC_NATIVE_ENTRY_ALWAYS(8209A458) {
     lifted::original::c8209A458(ctx);
     return;
   }
-  guest::StoreU64(ctx.r1.u32 + 32, ctx.r4.u64);
-  guest::StoreU64(ctx.r1.u32 + 40, ctx.r5.u64);
   if (*inserted) {
     ctx.r3.u64 = ctx.r1.u32 - 32;
   }
@@ -239,7 +236,24 @@ bool hooks::NativeFramework() { return ITC_FLAG(native_framework); }
 void hooks::TickHandlerInvoke(lifted::Regs& ctx) {
   const uint32_t loop = ctx.r3.u32;
   const uint32_t delegate = ctx.r4.u32;
-  guest::StoreU64(ctx.r1.u32 + 24, ctx.r4.u64);
+  // (The original also stores r4 in its caller's frame, r1 + 24:
+  // ForEachTickHandler's plain C++, which keeps its iterator as a local,
+  // doesn't read it.)
+  // A delegate copy in host memory (Delegate::Clone's, as the run loop's
+  // requests make them): its words read straight, in the host's order.
+  if (const schema::AppDelegateData* host = fw::HostDelegate(delegate)) {
+    const uint32_t target = fw::TickHandlerTarget(*host);
+    guest_call::InFrame(ctx, 96, 0x82099AC4, [&](uint32_t) {
+      ctx.r3.u64 = delegate;
+      ctx.r4.u64 = loop;
+      if (target == fw::kDelegateInvoke) {
+        fw::InvokeHostDelegate(ctx, host->function, *host);
+      } else {
+        fw::CallFromContextThroughDelegates(ctx, target);
+      }
+    });
+    return;
+  }
   // The delegate (a RunLoopDelegate, 12 bytes) found once for its vtable and,
   // when its slot is the plain delegate's thunk, the thunk's words (each was
   // a lookup through its handle); the member thunk reads 16 bytes and finds
@@ -262,11 +276,25 @@ void hooks::DelegateSlot1Thunk(lifted::Regs& ctx) {
   TailCall(ctx, {ctx.r3.u32, target});
 }
 
+namespace {
+// FrameStart::OnTick and the framework's deletion (sub_820925F8,
+// sub_82090350): their steps, below.
+void FrameStartOnTickSteps(lifted::Regs& ctx);
+void FrameworkDeleteSteps(lifted::Regs& ctx);
+}  // namespace
+
 // The delegate thunk sub_82096330 (FrameStart's tick handler 4): r3 = the
-// object; its slot 0 as a tail call.
+// object; its slot 0 as a tail call (FrameStart::OnTick, in play, called
+// straight).
 ITC_NATIVE_ENTRY_ALWAYS(82096330) {
   ITC_FRAMEWORK_FALLBACK(82096330)
-  TailCall(ctx, {ctx.r3.u32, fw::DelegateSlot0Target(ctx.r3.u32)});
+  const uint32_t target = fw::DelegateSlot0Target(ctx.r3.u32);
+  if (target == fw::kFrameStartOnTick) {
+    ctx.ctr.u64 = target;
+    FrameStartOnTickSteps(ctx);
+    return;
+  }
+  TailCall(ctx, {ctx.r3.u32, target});
 }
 
 // Framework::Start: r3 = the framework; the app's slot +36 as a tail call.
@@ -364,11 +392,7 @@ void AddRequest(lifted::Regs& ctx, uint32_t type, uint32_t clone_return,
     };
     const auto inserted = fw::RunLoopAddRequest(loop, type, key, delegate, request, clone);
     if (!inserted) {
-      ctx.r3.u64 = schema::RunLoop(loop).requests_address();
-      ctx.r4.u64 = request;
-      ctx.lr = push_return;
-      lifted::original::c8209A930(ctx);
-      return;
+      fw::RequestsPushBackRefused(schema::RunLoop(loop).requests_address());
     }
     ctx.r3.u64 = *inserted ? frame - 16 : schema::RunLoop(loop).requests_address();
   });
@@ -571,27 +595,10 @@ fw::MainLoopCalls hooks::MainLoopCalls(lifted::Regs& ctx) {
     // without a context)
     guest_call::InFrame(ctx, bytes, uint32_t(ctx.lr), body);
   };
-  // The registers set are the original's nonvolatile ones, which reached
-  // callees only as the bytes they save: not carried by the view.
-  calls.set_register = [](int, uint64_t) {};
-  calls.increment = [&ctx](uint32_t iterator) {
-    ctx.r3.u64 = iterator;
-    ctx.lr = 0x82099DFC;
-    lifted::original::c82099B18(ctx);
-  };
   calls.clear = [&ctx](uint32_t vector) {
     ctx.r3.u64 = vector;
     ctx.lr = 0x8209A870;
     lifted::original::c8209A080(ctx);
-  };
-  calls.construct_run_loop = [&ctx](uint32_t loop) {
-    if (NativeHeap() && fw::CanAllocate()) {
-      fw::RunLoopConstruct(loop);
-      return;
-    }
-    ctx.r3.u64 = loop;
-    ctx.lr = 0x8209AC04;
-    lifted::original::c8209A9F0(ctx);
   };
   calls.create_framework = [&ctx](uint32_t holder) {
     if (NativeHeap() && fw::FrameworkCreate(holder)) {
@@ -602,14 +609,12 @@ fw::MainLoopCalls hooks::MainLoopCalls(lifted::Regs& ctx) {
     lifted::original::c820909B8(ctx);
   };
   calls.destroy_run_loop = [&ctx](uint32_t loop) {
-    ctx.r3.u64 = loop;
-    ctx.lr = 0x8209AC18;
-    lifted::Enter(ctx, lifted::e8209A6E0);
+    fw::RunLoopDestroy({ctx.r1.u64, ctx.r13.u64}, loop);
   };
   calls.delete_framework = [&ctx](uint32_t holder) {
     ctx.r3.u64 = holder;
     ctx.lr = 0x82090130;
-    lifted::Enter(ctx, lifted::e82090350);
+    FrameworkDeleteSteps(ctx);
   };
   return calls;
 }
@@ -618,8 +623,8 @@ void hooks::ForEachTickHandler(lifted::Regs& ctx) {
   const uint32_t result = ctx.r3.u32;
   const uint64_t first = ctx.r4.u64, last = ctx.r5.u64, functor = ctx.r6.u64;
   const fw::MainLoopCalls calls = MainLoopCalls(ctx);
-  guest_call::InFrame(ctx, 128, uint32_t(ctx.lr), [&](uint32_t frame) {
-    fw::ForEachTickHandler(result, first, last, functor, frame, calls);
+  guest_call::InFrame(ctx, 128, uint32_t(ctx.lr), [&](uint32_t) {
+    fw::ForEachTickHandler(result, first, last, functor, calls);
   });
   ctx.r3.u64 = result;
 }
@@ -628,8 +633,8 @@ void hooks::ForEachRequest(lifted::Regs& ctx) {
   const uint32_t result = ctx.r3.u32;
   const uint64_t first = ctx.r4.u64, last = ctx.r5.u64, functor = ctx.r6.u64;
   const fw::MainLoopCalls calls = MainLoopCalls(ctx);
-  guest_call::InFrame(ctx, 128, uint32_t(ctx.lr), [&](uint32_t frame) {
-    fw::ForEachRequest(result, first, last, functor, frame, calls);
+  guest_call::InFrame(ctx, 128, uint32_t(ctx.lr), [&](uint32_t) {
+    fw::ForEachRequest(result, first, last, functor, calls);
   });
   ctx.r3.u64 = result;
 }
@@ -825,3 +830,167 @@ ITC_DIRECT_ENTRY(824892F8) { ctx.r3.u64 = fw::Word44(ctx.r3.u32); }
 ITC_DIRECT_ENTRY(8258BD58) { hooks::DebugFontInitSteps(ctx); }
 // DebugFont::SetPosition: r3, r4 = x and y; r3 and r4 left.
 ITC_DIRECT_ENTRY(8258BE08) { fw::DebugFontSetPosition(ctx.r3.u32, ctx.r4.u32); }
+
+// --- The framework's set-up and teardown, the run loop's teardown and the
+// frame start's tick (wave B of docs/hot-path-host-order.md) ---
+
+namespace {
+
+void FrameStartOnTickSteps(lifted::Regs& ctx) {
+  ITC_NATIVE_RUNNING("sub_820925F8 FrameStart::OnTick");
+  const uint32_t frame_start = ctx.r3.u32;
+  const uint32_t caller_r31 = ctx.caller_r31;
+  // The calls get the original's r31 (0 in the lifted body) and its float
+  // registers (locals it never sets: 0); r4 to r10 as they came.
+  ctx.caller_r31 = 0;
+  lifted::Temp* f = &ctx.f1;
+  for (int i = 0; i < 13; i++) {
+    f[i].f64 = 0.0;
+  }
+  // The link register's save slot (the lifted body stores 0 there).
+  guest::StoreU32(ctx.r1.u32 - 8, 0);
+  guest_call::InFrame(ctx, 96, 0x82092618, [&](uint32_t frame) {
+    // The frame start's interface (the framework's +40) and its slot 1: the
+    // debug text (RendererOrTextFrom24 in play, called straight).
+    const uint32_t interface = schema::FrameStart(frame_start).framework_interface_bits();
+    const uint32_t getter = guest::LoadU32(lifted::VtableWord(interface) + 4);
+    ctx.r3.u64 = interface;
+    ctx.lr = 0x82092618;
+    if (getter == 0x82090860 && ITC_FLAG(native_framework)) {
+      ctx.ctr.u64 = getter;
+      ctx.r3.u64 = fw::RendererOrTextFrom24(interface);
+    } else {
+      lifted::CallFromContext(ctx, getter);
+    }
+    // Its slot 2, DebugText::SetPosition (called straight in play), with
+    // pointers to x and y (64 each) in the frame.
+    const uint32_t text = ctx.r3.u32;
+    guest::StoreU32(frame + 80, 64);
+    guest::StoreU32(frame + 84, 64);
+    ctx.r4.u64 = frame + 84;
+    ctx.r5.u64 = frame + 80;
+    const uint32_t set_position = guest::LoadU32(lifted::VtableWord(text) + 8);
+    ctx.lr = 0x8209263C;
+    if (set_position == 0x82091050 && ITC_FLAG(native_framework)) {
+      // DebugText::SetPosition's entry (above): r3 and r4 the words.
+      ctx.ctr.u64 = set_position;
+      const uint32_t x = schema::DebugTextCoordinate(ctx.r4.u32).value();
+      const uint32_t y = schema::DebugTextCoordinate(ctx.r5.u32).value();
+      fw::DebugTextSetPosition(ctx.r4.u32, ctx.r5.u32);
+      ctx.r3.u64 = x;
+      ctx.r4.u64 = y;
+    } else {
+      lifted::CallFromContext(ctx, set_position);
+    }
+    // PendingFrees::FreeDue.
+    ctx.lr = 0x82092640;
+    lifted::CallFromContext(ctx, 0x8258E1D8);
+  });
+  ctx.caller_r31 = caller_r31;
+}
+
+void FrameworkDeleteSteps(lifted::Regs& ctx) {
+  const fw::VirtualCall call = fw::FrameworkDeleteCall(ctx.r3.u32);
+  ctx.r3.u64 = call.object;
+  if (call.object == 0) {
+    return;
+  }
+  ctx.r4.u64 = 1;
+  ctx.ctr.u64 = call.target;
+  lifted::CallFromContext(ctx, call.target);
+}
+
+}  // namespace
+
+// FrameStart::OnTick: r3 = the frame start; r3 as FreeDue leaves it.
+ITC_NATIVE_ENTRY_ALWAYS(820925F8) { FrameStartOnTickSteps(ctx); }
+
+// sub_82090350: r3 = main's holder; the framework's slot 0 with r4 = 1 (a
+// tail call), r3 its answer, or the framework (0) when there's none.
+ITC_NATIVE_ENTRY_ALWAYS(82090350) { FrameworkDeleteSteps(ctx); }
+
+// Framework::~Framework: r3 = the framework (left).
+ITC_NATIVE_ENTRY_ALWAYS(820905E0) { fw::FrameworkDestruct(ctx.r3.u32); }
+
+// Framework::Init: r3 = the framework, r4 = the run loop; its calls from a
+// 352-byte frame like the original's (the creators read their blocks
+// there, DebugText::Create a word below it), with the original's
+// registers and return addresses; r3 = 1.
+ITC_NATIVE_ENTRY_ALWAYS(82090A08) {
+  const uint32_t framework = ctx.r3.u32;
+  const uint32_t loop = ctx.r4.u32;
+  const uint32_t caller_r31 = ctx.caller_r31;
+  // The calls get the original's r31 (the framework).
+  ctx.caller_r31 = framework;
+  guest_call::InFrame(ctx, 352, uint32_t(ctx.lr), [&](uint32_t frame) {
+    const fw::InitCalls calls{
+        [&](const fw::InitCall& call) {
+          ctx.r3.u64 = call.r3;
+          if (call.r4) {
+            ctx.r4.u64 = *call.r4;
+          }
+          if (call.r5) {
+            ctx.r5.u64 = *call.r5;
+          }
+          if (call.r9) {
+            ctx.r9.u64 = *call.r9;
+          }
+          if (call.r10) {
+            ctx.r10.u64 = *call.r10;
+          }
+          ctx.lr = call.return_address;
+          lifted::CallFromContext(ctx, call.target);
+          return ctx.r3.u32;
+        },
+        [&] { ctx.f1.f64 = 0.0; }};
+    fw::FrameworkInit(framework, loop, frame, calls);
+  });
+  ctx.caller_r31 = caller_r31;
+  ctx.r3.u64 = 1;
+}
+
+// The run loop's slot 7 (sub_8209A008): r3 = the run loop, r4 = the event's
+// address; ForEachTickHandler's result (in its 112-byte frame).
+ITC_NATIVE_ENTRY_ALWAYS(8209A008) {
+  const uint32_t loop = ctx.r3.u32;
+  const uint32_t event = ctx.r4.u32;
+  const fw::MainLoopCalls calls = hooks::MainLoopCalls(ctx);
+  uint32_t answer = 0;
+  guest_call::InFrame(ctx, 112, 0x8209A070, [&](uint32_t frame) {
+    answer = fw::RunLoopSendEvent(loop, event, frame, calls);
+  });
+  ctx.r3.u64 = answer;
+}
+
+// RunLoop::~RunLoop: r3 = the run loop (left).
+ITC_NATIVE_ENTRY_ALWAYS(8209A6E0) {
+  fw::RunLoopDestroy({ctx.r1.u64, ctx.r13.u64}, ctx.r3.u32);
+}
+
+// HandlerMap::~HandlerMap: r3 = the map (left).
+ITC_NATIVE_ENTRY_ALWAYS(82093850) {
+  fw::MapDestroy({ctx.r1.u64, ctx.r13.u64}, ctx.r3.u32);
+}
+
+// HandlerMap::Erase(first, last): r3 = the result (an iterator), r4 = the
+// map, r5 and r6 = first and last (the map in the high word); r3 the result.
+ITC_NATIVE_ENTRY_ALWAYS(82093638) {
+  const fw::Iterator first{uint32_t(ctx.r5.u64 >> 32), ctx.r5.u32};
+  const fw::Iterator last{uint32_t(ctx.r6.u64 >> 32), ctx.r6.u32};
+  const fw::Iterator result =
+      fw::MapEraseRange({ctx.r1.u64, ctx.r13.u64}, ctx.r4.u32, first, last);
+  const schema::HandlerMapIterator answer(ctx.r3.u32);
+  answer.set_map(result.container);
+  answer.set_node(result.node);
+}
+
+// HandlerMap's clear (sub_82099CF8): r3 = the map (left).
+ITC_NATIVE_ENTRY_ALWAYS(82099CF8) {
+  fw::MapClear({ctx.r1.u64, ctx.r13.u64}, ctx.r3.u32);
+}
+
+// HandlerMap's subtree erase (sub_82099BA8): r3 = the map, r4 = the node
+// (r3 left).
+ITC_NATIVE_ENTRY_ALWAYS(82099BA8) {
+  fw::MapEraseSubtree({ctx.r1.u64, ctx.r13.u64}, ctx.r3.u32, ctx.r4.u32);
+}

@@ -5,8 +5,11 @@
 
 #include "car_physics/float_ops.h"
 
+#include "base/fmadds.h"
 #include "base/log.h"
 #include "guest.h"
+#include "hooks/lifted_call.h"
+#include "lifted/functions.h"
 #include "schema/collision.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -520,6 +523,515 @@ bool QueryFindPushOut(uint32_t query, uint32_t direction, uint32_t frame,
   BoxBoxFindPushOut(query, frame - 96, &r3);
   *result = double(q.contact_depth()) > Lfs(kZero) ? 1 : 0;
   return true;
+}
+
+// --- The tests for shapes other than two boxes (never seen in play) ---
+
+namespace {
+
+// The image's constants these read (lfs, or lfd for kStep).
+constexpr uint32_t kHalf = 0x82001BE4;         // 0.5
+constexpr uint32_t kOutward = 0x82001BE0;      // the push's and the impact's floor
+constexpr uint32_t kTimeFloor = 0x82002A44;    // the faces' least gap
+constexpr uint32_t kSlack = 0x8200222C;        // added to a depth found
+constexpr uint32_t kDepthCap = 0x82002B94;     // the push's largest fraction
+constexpr uint32_t kEdgeFloor = 0x82002B98;    // the edges' least overlap (a double)
+
+// The originals' r3 and f1 as their calls leave them (the vector library's
+// entries leave r3 as it came, its first argument, and f1 unless they
+// return a single; a call by address what the callee leaves), and their
+// calls through a shape's vtable, from the stack pointer `sp`.
+struct Calls {
+  uint32_t sp;
+  uint64_t r13;
+  uint64_t r3 = 0;
+  double f1 = 0.0;
+
+  uint32_t Slot(uint32_t shape, uint32_t offset, uint64_t r4 = 0, uint64_t r5 = 0,
+                uint64_t r6 = 0) {
+    const lifted::Result o = lifted::Call(
+        ShapeSlot(shape, offset), lifted_call::Args(sp, r13, {shape, r4, r5, r6}, f1));
+    r3 = o.r3;
+    f1 = o.f1;
+    return uint32_t(o.r3);
+  }
+  void Sum(uint32_t out, uint32_t a, uint32_t b) { vl::Vec3Sum(out, a, b); r3 = out; }
+  void Difference(uint32_t out, uint32_t a, uint32_t b) {
+    vl::Vec3Difference(out, a, b);
+    r3 = out;
+  }
+  void Cross(uint32_t out, uint32_t a, uint32_t b) { vl::Vec3Cross(out, a, b); r3 = out; }
+  void Scaled(uint32_t out, uint32_t v, double s) {
+    f1 = s;
+    vl::Vec4Scaled(out, v, s);
+    r3 = out;
+  }
+  void Copy(uint32_t out, uint32_t v) { vl::Vec4Copy(out, v); r3 = out; }
+  void AddTo(uint32_t v, uint32_t b) { vl::Vec3AddTo(v, b); r3 = v; }
+  void Lerp(uint32_t out, uint32_t a, uint32_t b, double t) {
+    f1 = t;
+    vl::Vec3Lerp(out, a, b, t);
+    r3 = out;
+  }
+  double Dot(uint32_t a, uint32_t b) {
+    r3 = a;
+    f1 = double(vl::Vec3Dot(a, b));
+    return f1;
+  }
+  double DotOf(uint32_t a, uint32_t b) {
+    r3 = a;
+    f1 = double(vl::Vec3DotOf(a, b));
+    return f1;
+  }
+  double Length(uint32_t v) {
+    r3 = v;
+    f1 = double(vl::Vec3Length(v));
+    return f1;
+  }
+  double NormalizeSelf(uint32_t v) {
+    r3 = v;
+    f1 = double(vl::Vec3NormalizeSelf(v));
+    return f1;
+  }
+  double Radius(uint32_t shape) {
+    r3 = shape;
+    f1 = ShapeRadius(shape);
+    return f1;
+  }
+  uint32_t WordAt8(uint32_t object) {
+    r3 = collision::WordAt8(object);
+    return uint32_t(r3);
+  }
+  // Contact::Set: r3 comes back as the contact + 32.
+  void SetContact(uint32_t contact, uint32_t point, uint32_t normal, double depth,
+                  double time) {
+    f1 = depth;
+    ContactSet(contact, point, normal, depth, time);
+    r3 = contact + 32;
+  }
+  lifted::Result Result() const { return {r3, f1}; }
+};
+
+// The 16 bytes at `from` copied to `to` by two ld/std pairs.
+void CopyPairs(uint32_t to, uint32_t from) {
+  guest::StoreU64(to, guest::LoadU64(from));
+  guest::StoreU64(to + 8, guest::LoadU64(from + 8));
+}
+
+// sub_822945F8's steps (fsubs, then fnmsubs): a - t x (a - b), the fused
+// result rounded once.
+double Blend(double t, double a, double b) {
+  const double d = double(float(a - b));
+  return ::base::FmaddsNegated(d, t, -a);
+}
+
+// sub_820BC198 (the ground callback's default answer, Shape::SurfaceDepth's
+// per-point query): the up axis at `out` + 16, no surface (0x04000000) at
+// +48, the source's +4 as the depth at +0, 0 at +52; returns 1 (its r3).
+uint32_t GroundDefault(uint32_t out, uint32_t source) {
+  constexpr uint32_t kUp = 0x82638280;
+  const schema::CollisionGroundDefault d(out);
+  vl::Vec4Copy(out + 16, kUp);
+  guest::StoreU32(d.surface_address(), 0x04000000u);
+  Stfs(d.depth_address(),
+       Lfs(schema::CollisionGroundDefaultSource(source).unknown_4_address()));
+  guest::StoreU32(d.position_address(), 0);
+  return 1;
+}
+
+// sub_820B97C0: a shape's center (its +48).
+uint32_t ShapeCenter(uint32_t shape) { return shape + 48; }
+
+// sub_820911F8 on a shape record: its previous placed copy (the word at +4).
+uint32_t RecordPrevious(uint32_t record) {
+  return guest::LoadU32(Record(record).previous_address());
+}
+
+}  // namespace
+
+lifted::Result ShapeSurfaceDepth(uint32_t hit, uint32_t shape, uint32_t frame, uint64_t r13) {
+  ITC_NATIVE_RUNNING("sub_820BC560 Shape::SurfaceDepth");
+  const uint32_t f = frame;
+  Calls c{f, r13};
+  const schema::CollisionUnreadHitRecord h(hit);
+  const double zero = Lfs(kZero);  // f31
+  Stfs(h.unknown_48_address(), zero);
+  const uint32_t type = c.Slot(shape, kSlotType);
+  if (int32_t(type) == 1) {
+    uint32_t i = 0;
+    if (c.Slot(shape, kSlotCornerCount) != 0) {
+      do {
+        Stfs(f + 108, zero);
+        Stfs(f + 124, zero);
+        const uint32_t word = c.Slot(shape, kSlotCacheWord, i);
+        (void)word;  // r6 for sub_820BC198, which doesn't read it
+        const uint32_t corner = c.Slot(shape, kSlotCorner, i);
+        c.r3 = GroundDefault(f + 80, corner);
+        if (Fneg(Lfs(f + 80)) > Lfs(h.unknown_48_address())) {
+          c.Copy(hit + 16, f + 96);
+          Stfs(h.unknown_48_address(), Fneg(Lfs(f + 80)));
+          const uint32_t point = c.Slot(shape, kSlotCorner, i);
+          c.Copy(hit, point);
+          guest::StoreU32(h.unknown_56_address(), guest::LoadU32(f + 128));
+        }
+        c.Slot(shape, kSlotSetCacheWord, i, guest::LoadU32(f + 132));
+        i++;
+      } while (i < c.Slot(shape, kSlotCornerCount));
+    }
+  } else if (int32_t(type) == 2) {
+    for (uint32_t i = 0; i < 4; i++) {
+      Stfs(f + 172, zero);
+      Stfs(f + 188, zero);
+      const uint32_t corner = BoxLowerCorner(shape, i);
+      c.r3 = corner;
+      c.Slot(shape, kSlotCacheWord, i);  // r6 for sub_820BC198, which doesn't read it
+      c.r3 = GroundDefault(f + 144, corner);
+      if (Fneg(Lfs(f + 144)) > Lfs(h.unknown_48_address())) {
+        c.Copy(hit + 16, f + 160);
+        Stfs(h.unknown_48_address(), Fneg(Lfs(f + 144)));
+        c.Copy(hit, corner);
+        guest::StoreU32(h.unknown_56_address(), guest::LoadU32(f + 192));
+      }
+      c.Slot(shape, kSlotSetCacheWord, i, guest::LoadU32(f + 196));
+    }
+  } else {
+    Stfs(f + 236, zero);
+    Stfs(f + 252, zero);
+    const uint32_t center = ShapeCenter(shape);
+    c.r3 = GroundDefault(f + 208, center);
+    const double depth = Fsubs(c.Radius(shape), Lfs(f + 208));  // f30
+    if (depth > Lfs(h.unknown_48_address())) {
+      c.Copy(hit + 16, f + 224);
+      Stfs(h.unknown_48_address(), depth);
+      c.Copy(hit, ShapeCenter(shape));
+      const double radius = c.Radius(shape);
+      const uint32_t word = guest::LoadU32(f + 256);
+      Stfs(h.unknown_8_address(), Fsubs(Lfs(h.unknown_8_address()), radius));
+      guest::StoreU32(h.unknown_56_address(), word);
+    }
+  }
+  const double deepest = Lfs(h.unknown_48_address());
+  if (deepest > zero) {
+    Stfs(h.unknown_48_address(), Fadds(deepest, Lfs(kSlack)));
+    c.r3 = 1;
+  } else {
+    c.r3 = 0;
+  }
+  return c.Result();
+}
+
+lifted::Result ShapesPushOutEdges(uint32_t query, uint32_t frame, uint64_t r13) {
+  ITC_NATIVE_RUNNING("sub_820BDA48 Shapes::PushOutEdges");
+  const uint32_t f = frame;
+  Calls c{f, r13};
+  const Query q(query);
+  const uint32_t a = c.WordAt8(q.shape_a().address);  // r30
+  const uint32_t b = c.WordAt8(q.shape_b().address);  // r31
+  c.Scaled(f + 96, query + 64, Lfs(q.contact_depth_address()));
+  bool pushed = false;  // r26
+  const double zero = Lfs(kZero);                                          // f29
+  const double half = Lfs(kHalf);                                          // f27
+  const double floor = std::bit_cast<double>(guest::LoadU64(kEdgeFloor));  // f25
+  const double outward = Lfs(kOutward);                                    // f24
+  Stfs(f + 220, zero);
+  const double cap = Lfs(kDepthCap);  // f26
+  for (;;) {
+    Stfs(f + 188, zero);
+    double least = cap;    // f30
+    double deepest = zero;  // f28
+    uint32_t ea = 0;        // r28
+    if (c.Slot(a, kSlotEdgeCount) == 0) {
+      break;
+    }
+    do {
+      c.Sum(f + 144, c.Slot(a, kSlotCorner, c.Slot(a, kSlotEdgeStart, ea)), f + 96);
+      c.Sum(f + 192, c.Slot(a, kSlotCorner, c.Slot(a, kSlotEdgeEnd, ea)), f + 96);
+      if (c.Slot(b, kSlotClip, f + 128, f + 144, f + 192) == 0) {
+        continue;
+      }
+      uint32_t eb = 0;  // r29
+      if (c.Slot(b, kSlotEdgeCount) == 0) {
+        continue;
+      }
+      do {
+        CopyPairs(f + 112, c.Slot(b, kSlotCorner, c.Slot(b, kSlotEdgeStart, eb)));
+        CopyPairs(f + 160, c.Slot(b, kSlotCorner, c.Slot(b, kSlotEdgeEnd, eb)));
+        if (c.Slot(a, kSlotClip, f + 128, f + 112, f + 160) == 0) {
+          continue;
+        }
+        c.Difference(f + 224, f + 192, f + 144);
+        c.Difference(f + 256, f + 160, f + 112);
+        c.Cross(f + 80, f + 224, f + 256);
+        // fcmpu then beq: a NaN isn't equal.
+        if (c.Dot(f + 80, f + 80) == zero) {
+          continue;
+        }
+        c.NormalizeSelf(f + 80);
+        const uint32_t direction = c.Slot(b, kSlotFaceDirection, eb);
+        if (c.DotOf(f + 80, direction) > zero) {
+          c.Scaled(f + 304, f + 80, outward);
+          c.Copy(f + 80, f + 304);
+        }
+        c.Difference(f + 272, f + 112, f + 144);
+        const double overlap = c.DotOf(f + 272, f + 80);  // f31
+        if (overlap < floor) {
+          continue;
+        }
+        const double along = c.DotOf(query + 96, f + 80);
+        if (!(along > zero)) {
+          continue;
+        }
+        const double fraction = Fdivs(overlap, along);
+        if (!(least > fraction)) {
+          continue;
+        }
+        least = fraction;
+        deepest = overlap;
+        c.Copy(f + 176, f + 80);
+        const double t = Fmuls(Fadds(Lfs(f + 140), Lfs(f + 136)), half);
+        c.Lerp(f + 288, f + 112, f + 160, t);
+        c.Copy(f + 208, f + 288);
+      } while (++eb < c.Slot(b, kSlotEdgeCount));
+    } while (++ea < c.Slot(a, kSlotEdgeCount));
+    if (!(deepest > zero)) {
+      break;
+    }
+    pushed = true;
+    c.Scaled(f + 240, f + 176, deepest);
+    c.AddTo(f + 96, f + 240);
+  }
+  if (!pushed) {
+    return c.Result();
+  }
+  const double length = c.Length(f + 96);  // f31
+  c.Scaled(f + 240, f + 96, Fdivs(Lfs(kOne), length));
+  c.SetContact(query + 32, f + 208, f + 240, length, zero);
+  return c.Result();
+}
+
+lifted::Result ShapesPushOutCorners(uint32_t query, uint32_t frame, uint64_t r13) {
+  ITC_NATIVE_RUNNING("sub_820BDE40 Shapes::PushOutCorners");
+  const uint32_t f = frame;
+  Calls c{f, r13};
+  const Query q(query);
+  const uint32_t a = c.WordAt8(q.shape_a().address);  // r27
+  const uint32_t b = c.WordAt8(q.shape_b().address);  // r31
+  c.Scaled(f + 80, query + 64, Lfs(q.contact_depth_address()));
+  const double slack = Lfs(kSlack);  // f26
+  const double zero = Lfs(kZero);    // f28
+  const double cap = Lfs(kDepthCap);  // f27
+  bool pushed = false;               // r22
+  uint32_t last = uint32_t(-1);      // r21: the corner pushed last
+  bool inside = false;               // r23
+  do {
+    inside = false;
+    uint32_t i = 0;  // r26
+    if (c.Slot(a, kSlotCornerCount) == 0) {
+      break;
+    }
+    do {
+      c.Sum(f + 96, c.Slot(a, kSlotCorner, i), f + 80);
+      if (c.Slot(b, kSlotContains, f + 96) == 0) {
+        continue;
+      }
+      inside = true;
+      double least = cap;     // f31
+      int32_t face_at = -1;   // r28
+      double depth = zero;    // f29
+      uint32_t j = 0;         // r30
+      if (c.Slot(b, kSlotFaceCount) == 0) {
+        continue;
+      }
+      do {
+        const uint32_t face = c.Slot(b, kSlotFace, j);
+        const double along = c.DotOf(query + 96, face + 16);  // f30
+        if (along > zero) {
+          const uint32_t distance_at = c.Slot(b, kSlotFace, j);  // r29
+          const uint32_t normal_face = c.Slot(b, kSlotFace, j);
+          const double dot = c.DotOf(f + 96, normal_face + 16);
+          const double gap = Fsubs(Lfs(distance_at), dot);
+          const double fraction = Fdivs(gap, along);
+          if (least > fraction) {
+            least = fraction;
+            face_at = int32_t(j);
+            depth = gap;
+            last = i;
+          }
+        }
+      } while (++j < c.Slot(b, kSlotFaceCount));
+      if (face_at < 0) {
+        continue;
+      }
+      const uint32_t face = c.Slot(b, kSlotFace, uint32_t(face_at));
+      c.Scaled(f + 112, face + 16, Fadds(depth, slack));
+      c.AddTo(f + 80, f + 112);
+      pushed = true;
+    } while (++i < c.Slot(a, kSlotCornerCount));
+  } while (inside);
+  if (!pushed) {
+    return c.Result();
+  }
+  const double length = c.Length(f + 80);  // f31
+  c.Scaled(f + 112, f + 80, Fdivs(Lfs(kOne), length));
+  const uint32_t push = uint32_t(c.r3);
+  const uint32_t corner = c.Slot(b, kSlotCorner, last);
+  c.SetContact(query + 32, corner, push, length, zero);
+  return c.Result();
+}
+
+namespace {
+
+// The impact tests' second half: each face k of B whose distance went from
+// above (f31, the pair's first) to not above 0.0 (f29, its second) by more
+// than [0x82002A44], at the time t = f31 / (f31 - f29), no other face's
+// blend at t above 0.0, t below 1.0, +84 and above [0x82001BE0]: the
+// contact at `from` and `to` blended by t (`lerp`), on B's current face k.
+// `pairs` the frame's first pair's second word (+132 or +100).
+void FaceImpacts(Calls& c, uint32_t query, uint32_t b_previous, uint32_t b_current,
+                 uint32_t pairs, const std::function<void(double t)>& lerp,
+                 uint32_t lerped) {
+  const Query q(query);
+  const double floor = Lfs(kOutward);    // f25
+  const double one = Lfs(kOne);          // f26
+  const double gap = Lfs(kTimeFloor);    // f27
+  const double zero = Lfs(kZero);        // f28
+  uint32_t k = 0;
+  uint32_t at = pairs;
+  if (c.Slot(b_previous, kSlotFaceCount) == 0) {
+    return;
+  }
+  do {
+    const double after = Lfs(at);  // f29
+    if (after > zero) {
+      continue;
+    }
+    const double before = Lfs(at - 4);  // f31
+    const double change = Fsubs(before, after);
+    if (Fabs(change) < gap) {
+      continue;
+    }
+    const double t = Fdivs(before, change);  // f30
+    bool alone = true;
+    uint32_t j = 0;
+    if (c.Slot(b_previous, kSlotFaceCount) != 0) {
+      do {
+        if (int32_t(k) != int32_t(j)) {
+          c.f1 = Blend(t, before, after);
+          if (c.f1 > zero) {
+            alone = false;
+          }
+        }
+      } while (++j < c.Slot(b_previous, kSlotFaceCount));
+      if (!alone) {
+        continue;
+      }
+    }
+    if (!(t < one) || !(t < double(q.contact_time())) || !(t > floor)) {
+      continue;
+    }
+    const uint32_t face = c.Slot(b_current, kSlotFace, k);
+    lerp(t);
+    c.SetContact(query + 32, lerped, face + 16, Fneg(after), t);
+  } while (at += 8, ++k < c.Slot(b_previous, kSlotFaceCount));
+}
+
+}  // namespace
+
+lifted::Result ShapesCornerImpacts(uint32_t query, uint32_t frame, uint64_t r13) {
+  ITC_NATIVE_RUNNING("sub_820BE4F0 Shapes::CornerImpacts");
+  const uint32_t f = frame;
+  Calls c{f, r13};
+  const Query q(query);
+  const uint32_t a_previous = RecordPrevious(q.shape_a().address);  // r28
+  c.r3 = a_previous;
+  const uint32_t a_current = c.WordAt8(q.shape_a().address);                     // r22
+  const uint32_t b_previous = RecordPrevious(q.shape_b().address);  // r31
+  c.r3 = b_previous;
+  const uint32_t b_current = c.WordAt8(q.shape_b().address);                     // r26
+  c.Slot(b_previous, kSlotFaceCount);
+  uint32_t i = 0;
+  if (c.Slot(a_previous, kSlotCornerCount) == 0) {
+    return c.Result();
+  }
+  const double zero = Lfs(kZero);  // f28
+  do {
+    CopyPairs(f + 80, c.Slot(a_previous, kSlotCorner, i));
+    CopyPairs(f + 96, c.Slot(a_current, kSlotCorner, i));
+    // Each face's distance of the corner at both placements (+128 + 8j).
+    bool apart = false;
+    uint32_t j = 0;
+    uint32_t pair = f + 128;
+    if (c.Slot(b_previous, kSlotFaceCount) != 0) {
+      do {
+        const double was = c.DotOf(f + 80, c.Slot(b_previous, kSlotFace, j) + 16);
+        const uint32_t face = c.Slot(b_previous, kSlotFace, j);
+        Stfs(pair, Fsubs(was, Lfs(face)));
+        const double now = c.DotOf(f + 96, c.Slot(b_current, kSlotFace, j) + 16);
+        const uint32_t current_face = c.Slot(b_current, kSlotFace, j);
+        const bool was_out = Lfs(pair) > zero;
+        const double gap = Fsubs(now, Lfs(current_face));
+        Stfs(pair + 4, gap);
+        if (was_out && gap > zero) {
+          apart = true;
+          break;
+        }
+      } while (pair += 8, ++j < c.Slot(b_previous, kSlotFaceCount));
+    }
+    if (!apart) {
+      FaceImpacts(c, query, b_previous, b_current, f + 132,
+                  [&](double t) { c.Lerp(f + 112, f + 80, f + 96, t); }, f + 112);
+    }
+  } while (++i < c.Slot(a_previous, kSlotCornerCount));
+  return c.Result();
+}
+
+lifted::Result ShapesCenterImpacts(uint32_t query, uint32_t frame, uint64_t r13) {
+  ITC_NATIVE_RUNNING("sub_820BE8A8 Shapes::CenterImpacts");
+  const uint32_t f = frame;
+  Calls c{f, r13};
+  const Query q(query);
+  const uint32_t a_previous = RecordPrevious(q.shape_a().address);  // r25
+  c.r3 = a_previous;
+  const uint32_t a_current = c.WordAt8(q.shape_a().address);                     // r24
+  const uint32_t b_previous = RecordPrevious(q.shape_b().address);  // r31
+  c.r3 = b_previous;
+  const uint32_t b_current = c.WordAt8(q.shape_b().address);                     // r28
+  c.Slot(b_previous, kSlotFaceCount);
+  uint32_t j = 0;
+  uint32_t pair = f + 96;
+  const uint32_t faces = c.Slot(b_previous, kSlotFaceCount);
+  const double zero = Lfs(kZero);  // f28
+  if (faces != 0) {
+    do {
+      const uint32_t face = c.Slot(b_previous, kSlotFace, j);
+      c.r3 = ShapeCenter(a_previous);
+      const double was = c.DotOf(uint32_t(c.r3), face + 16);
+      const uint32_t distance_at = c.Slot(b_previous, kSlotFace, j);
+      const double radius = c.Radius(a_previous);
+      Stfs(pair, Fsubs(Fsubs(was, Lfs(distance_at)), radius));
+      const uint32_t current_face = c.Slot(b_current, kSlotFace, j);
+      c.r3 = ShapeCenter(a_current);
+      const double now = c.DotOf(uint32_t(c.r3), current_face + 16);
+      const uint32_t current_distance_at = c.Slot(b_current, kSlotFace, j);
+      const double current_radius = c.Radius(a_current);
+      const double gap0 = Fsubs(now, Lfs(current_distance_at));
+      const bool was_out = Lfs(pair) > zero;
+      const double gap = Fsubs(gap0, current_radius);
+      Stfs(pair + 4, gap);
+      if (was_out && gap > zero) {
+        return c.Result();
+      }
+    } while (pair += 8, ++j < c.Slot(b_previous, kSlotFaceCount));
+  }
+  FaceImpacts(
+      c, query, b_previous, b_current, f + 100,
+      [&](double t) {
+        const uint32_t to = ShapeCenter(a_current);    // r29
+        const uint32_t from = ShapeCenter(a_previous);  // r5
+        c.Lerp(f + 80, from, to, t);
+      },
+      f + 80);
+  return c.Result();
 }
 
 }  // namespace collision

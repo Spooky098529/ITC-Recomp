@@ -5,6 +5,7 @@
 
 #include "action_mappers/action_mappers.h"
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
 #include "guest.h"
@@ -69,9 +70,48 @@ uint32_t Take(uint32_t list, uint32_t count) {
 
 // --- A record's words through its host owner ---
 
+namespace {
+
+// The innermost OwnerScope's owner on this thread (null: none).
+thread_local const OwnerScope::Span* t_owner = nullptr;
+
+}  // namespace
+
+OwnerScope::OwnerScope(uint32_t owner, const void* object, uint32_t size,
+                       const memory::Layout& layout) {
+  if (!object) {
+    return;
+  }
+  span_.start = owner;
+  span_.size = size;
+  span_.object = static_cast<const uint8_t*>(object);
+  span_.layout = &layout;
+  span_.classes = &owner_fields::ClassesFor(layout);
+  previous_ = t_owner;
+  t_owner = &span_;
+  set_ = true;
+}
+
+OwnerScope::~OwnerScope() {
+  if (set_) {
+    t_owner = previous_;
+  }
+}
+
 OwnedWords::OwnedWords(uint32_t record) : record_(record) {
   if (!memory::IsHandle(record)) {
     return;  // guest memory: by address
+  }
+  // Inside the scope's owner: the element the lookup below would find (the
+  // scope's start is the element's, so the record's offset in it is the
+  // lookup's offset % element).
+  if (const OwnerScope::Span* s = t_owner; s && record - s->start < s->size) {
+    inside_ = record - s->start;
+    size_ = s->size;
+    element_ = s->object;
+    layout_ = s->layout;
+    classes_ = s->classes;
+    return;
   }
   // A blob by address too: its layout (BlobPointer's out-of-line lookup
   // found it in the same table entry; one past a blob's end, which it also
@@ -274,6 +314,7 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 uint32_t SceneModelIsNearPlayerHeight(const Calls& calls, uint32_t stack,
                                       uint32_t pass, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820DAB58 SceneModel::IsNearPlayerHeight");
+  static_cast<void>(calls);  // (its memcpy's original no longer needed)
   constexpr uint32_t kHeightApart = 0x82002DF4;
   const uint32_t frame = Frame(stack, kNearPlayerHeightFrame);
   if (vehicle_accessors::VehicleGet(0) == 0) {
@@ -300,8 +341,14 @@ uint32_t SceneModelIsNearPlayerHeight(const Calls& calls, uint32_t stack,
   guest::StoreFloat(frame + 84, zero);
   guest::StoreFloat(frame + 88, zero);
   guest::StoreFloat(frame + 92, guest::LoadFloat(kOne));
-  if (!native::Buffers_Memcpy(frame + 96, vehicle + 3312, 64, 0x820DAC1C)) {
-    calls.memcpy(frame + 96, vehicle + 3312, 64, frame, 0x820DAC1C);
+  // memcpy (0x820DAC1C) of the vehicle's +3312 into the frame's +96: the
+  // vehicle's host struct's 16 f32 fields (host order) stored as the guest's
+  // words, what the copy through its handle gave.
+  {
+    const schema::VehicleData* h = car_physics::HVehicle(vehicle);
+    uint32_t words[16];
+    std::memcpy(words, &h->matrix_3312_m00, sizeof(words));
+    guest::StoreWords(frame + 96, 16, words);
   }
   debug::Vec4Transform(frame + 80, frame + 96, frame + 80);
   const double y = Lfs(frame + 84);

@@ -12,6 +12,10 @@
 #include "schema/collision.h"
 #include "vehicle_accessors/vectors.h"
 
+#include <bit>
+#include <cstddef>
+#include <cstring>
+
 namespace collision {
 
 using namespace car_physics::ops;
@@ -36,6 +40,75 @@ constexpr uint32_t kRecordWords = 112;
 // min and max, the motion's first row).
 constexpr uint32_t kPrevious = 4, kCurrent = 8, kMin = 16, kMax = 32, kMotionRow0 = 48;
 
+// A host box's float at `offset` (its named host-order floats: the center
+// +48 to +63, the axes +64 to +111), as a word read by address gives it.
+float BoxFloat(const schema::BoxShapeData* d, uint32_t offset) {
+  float v;
+  std::memcpy(&v, reinterpret_cast<const uint8_t*>(d) + offset, 4);
+  return v;
+}
+constexpr uint32_t kBoxCenter = 48, kBoxAxes = 64;
+static_assert(offsetof(schema::BoxShapeData, center_x) == kBoxCenter &&
+              offsetof(schema::BoxShapeData, center_w) == kBoxCenter + 12 &&
+              offsetof(schema::BoxShapeData, axis0_x) == kBoxAxes);
+// A host box's center as a host vector (its four floats).
+vl::Vector BoxCenter(const schema::BoxShapeData* d) {
+  vl::Vector v;
+  std::memcpy(&v, reinterpret_cast<const uint8_t*>(d) + kBoxCenter, sizeof(v));
+  return v;
+}
+
+// MotionRow with both copies host boxes (every one in play): the centers
+// read as members and the library's host overloads on them, the stack
+// frame's words (`frame` + 80 to + 159) and the record's translation row
+// written with the same final words as the address steps below write (each
+// of those writes all four words of its output; no stack word or record
+// word written here is one of the boxes', so the reads see the same
+// values), in the same order for the record's row.
+void MotionRowHost(const vl::GuestWords& r, uint32_t frame,
+                   const schema::BoxShapeData* previous,
+                   const schema::BoxShapeData* current) {
+  constexpr uint32_t kMotionTranslation = 96;
+  const vl::Vector current_center = BoxCenter(current);
+  vl::Vector difference;
+  vl::Vec3Difference(difference, current_center, BoxCenter(previous));
+  vl::StoreVector(frame + 144, difference);
+  CopyWord(frame + 144 + 0, frame + 80);
+  CopyWord(frame + 144 + 8, frame + 88);
+  CopyWord(frame + 144 + 4, frame + 84);
+  CopyWord(kOne, frame + 92);
+  // Vec4::Copy into the record's row: each word read, then written.
+  for (uint32_t i = 0; i < 16; i += 4) {
+    r.SetU(kMotionTranslation + i, guest::LoadU32(frame + 80 + i));
+  }
+  auto negated = [current](uint32_t at) {
+    return std::bit_cast<uint32_t>(BoxFloat(current, kBoxCenter + at)) ^ 0x80000000u;
+  };
+  vl::StoreWord(frame + 96, negated(0));
+  vl::StoreWord(frame + 104, negated(8));
+  vl::StoreWord(frame + 100, negated(4));
+  CopyWord(kZero, frame + 108);
+  // The rotation (+48, the translation row +96 just written among its rows).
+  vl::Mat4 m;
+  for (uint32_t i = 0; i < 64; i += 4) {
+    const uint32_t word = r.U(kMotionRow0 + i);
+    std::memcpy(reinterpret_cast<uint8_t*>(&m) + i, &word, 4);
+  }
+  vl::Vector turned;
+  vl::MatrixTransformPoint(turned, m, vl::LoadVector(frame + 96));
+  vl::StoreVector(frame + 128, turned);
+  vl::Vector sum;
+  vl::Vec3Sum(sum, vl::LoadVector(frame + 128), current_center);
+  vl::StoreVector(frame + 144, sum);
+  CopyWord(frame + 144 + 0, frame + 112);
+  CopyWord(kOne, frame + 124);
+  CopyWord(frame + 144 + 8, frame + 120);
+  CopyWord(frame + 144 + 4, frame + 116);
+  for (uint32_t i = 0; i < 16; i += 4) {
+    r.SetU(kMotionTranslation + i, guest::LoadU32(frame + 112 + i));
+  }
+}
+
 // The motion's translation row (+96), as UpdateMotion and Translate work it
 // out: first the change of the center (w 1.0), then the rotation +48 applied
 // to minus the current center, plus the current center (w 1.0); through
@@ -45,6 +118,14 @@ void MotionRow(uint32_t record, uint32_t frame) {
   // read them.
   const vl::GuestWords r(record, kRecordWords);
   constexpr uint32_t kMotionTranslation = 96;
+  {
+    const schema::BoxShapeData* previous = schema::BoxShape(r.U(kPrevious)).direct();
+    const schema::BoxShapeData* current = schema::BoxShape(r.U(kCurrent)).direct();
+    if (previous && current) [[likely]] {
+      MotionRowHost(r, frame, previous, current);
+      return;
+    }
+  }
   auto center = [&r](uint32_t at) { return schema::BoxShape(r.U(at)).center_x_address(); };
   const uint32_t previous = center(kPrevious);
   const uint32_t current = center(kCurrent);
@@ -76,8 +157,31 @@ void CollisionShapeUpdateBounds(uint32_t record) {
   // and stores in the same order; each center read again after the store,
   // as before).
   const vl::GuestWords r(record, kRecordWords);
-  const vl::GuestWords previous(schema::BoxShape(r.U(kPrevious)).center_x_address(), 12);
-  const vl::GuestWords current(schema::BoxShape(r.U(kCurrent)).center_x_address(), 12);
+  const uint32_t previous_box = r.U(kPrevious);
+  const uint32_t current_box = r.U(kCurrent);
+  // Both copies host boxes (every one in play): their centers read as
+  // members (the words their GuestWords gave: lone host-order floats).
+  const schema::BoxShapeData* pd = schema::BoxShape(previous_box).direct();
+  const schema::BoxShapeData* cd = schema::BoxShape(current_box).direct();
+  if (pd && cd) [[likely]] {
+    const double radius = double(schema::BoxShape(r.U(0)).radius());
+    for (uint32_t axis = 0; axis < 12; axis += 4) {
+      const double a = double(BoxFloat(pd, kBoxCenter + axis));
+      const double b = double(BoxFloat(cd, kBoxCenter + axis));
+      double high;
+      if (a < b) {
+        r.SetF(kMin + axis, float(Fsubs(a, radius)));
+        high = double(BoxFloat(cd, kBoxCenter + axis));
+      } else {
+        r.SetF(kMin + axis, float(Fsubs(b, radius)));
+        high = double(BoxFloat(pd, kBoxCenter + axis));
+      }
+      r.SetF(kMax + axis, float(Fadds(high, radius)));
+    }
+    return;
+  }
+  const vl::GuestWords previous(schema::BoxShape(previous_box).center_x_address(), 12);
+  const vl::GuestWords current(schema::BoxShape(current_box).center_x_address(), 12);
   const double radius = double(schema::BoxShape(r.U(0)).radius());
   for (uint32_t axis = 0; axis < 12; axis += 4) {
     const double a = double(previous.F(axis));
@@ -108,20 +212,28 @@ void CollisionShapeUpdateMotion(uint32_t record, uint32_t frame) {
   const uint32_t rows = record + kMotionRow0;
   auto apart = [rows](uint32_t axes) { return rows - axes >= 48 && axes - rows >= 48; };
   if (apart(previous) && apart(current)) [[likely]] {
-    const vl::GuestWords current_axes(current, 48);
-    const vl::GuestWords previous_axes(previous, 48);
-    auto axis = [](const vl::GuestWords& g, uint32_t at) {
-      return vl::Vector{g.F(at), g.F(at + 4), g.F(at + 8), g.F(at + 12)};
+    // The axes of a host box (every copy in play) read as members (the
+    // words its GuestWords gave: lone host-order floats), else word by word
+    // as vector_library::LoadWord gives them (the same words).
+    const schema::BoxShapeData* cd = schema::BoxShape(words.U(kCurrent)).direct();
+    const schema::BoxShapeData* pd = schema::BoxShape(words.U(kPrevious)).direct();
+    auto axis = [](const schema::BoxShapeData* d, uint32_t axes, uint32_t at) {
+      if (d) [[likely]] {
+        return vl::Vector{BoxFloat(d, kBoxAxes + at), BoxFloat(d, kBoxAxes + at + 4),
+                          BoxFloat(d, kBoxAxes + at + 8), BoxFloat(d, kBoxAxes + at + 12)};
+      }
+      auto f = [axes](uint32_t o) { return std::bit_cast<float>(vl::LoadWord(axes + o)); };
+      return vl::Vector{f(at), f(at + 4), f(at + 8), f(at + 12)};
     };
     vl::Vector a[9], b[9];
     for (uint32_t row = 0; row < 3; row++) {
-      const vl::Vector c = axis(current_axes, 16 * row);
+      const vl::Vector c = axis(cd, current, 16 * row);
       for (uint32_t column = 0; column < 3; column++) {
         a[3 * row + column] = c;
       }
     }
     for (uint32_t column = 0; column < 3; column++) {
-      const vl::Vector p = axis(previous_axes, 16 * column);
+      const vl::Vector p = axis(pd, previous, 16 * column);
       for (uint32_t row = 0; row < 3; row++) {
         b[3 * row + column] = p;
       }
@@ -202,6 +314,18 @@ bool CollisionShapeTranslate(uint32_t record, uint32_t offset, uint32_t frame) {
   MotionRow(record, frame);
   CollisionShapeUpdateBounds(record);
   return true;
+}
+
+void CollisionShapeTranslateOf(uint32_t record, uint32_t offset, uint32_t frame,
+                               const SlotCall& call) {
+  if (CollisionShapeTranslate(record, offset, frame)) {
+    return;
+  }
+  ITC_NATIVE_RUNNING("sub_820BACD0 CollisionShape::Translate (any shape)");
+  const uint32_t current = Record(record).current().address;
+  call(ShapeSlot(current, kSlotTranslate), current, offset, 0, 0, frame, 0x820BAD00);
+  MotionRow(record, frame);
+  CollisionShapeUpdateBounds(record);
 }
 
 namespace {

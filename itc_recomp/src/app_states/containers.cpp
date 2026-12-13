@@ -6,7 +6,9 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "hooks/lifted_call.h"
 #include "memory/c_runtime_heap.h"
+#include "std_list/ptr_list.h"
 #include "schema/app_states.h"
 #include "schema/cameras.h"
 
@@ -158,6 +160,136 @@ bool LayerPush(uint32_t layer, uint32_t state) {
   head.set_previous(*node);
   schema::AppOpListNode(*node).previous().set_next(*node);
   return true;
+}
+
+uint64_t LayerQueueOp(uint32_t layer, uint32_t type, uint32_t state, uint32_t frame,
+                      uint64_t r13, bool native_heap) {
+  if (type == 1) {
+    ITC_NATIVE_RUNNING("sub_820ADA70 StateLayer::Pop");
+  } else if (type == 3) {
+    ITC_NATIVE_RUNNING("sub_820ADB28 StateLayer::Replace");
+  } else {
+    ITC_NATIVE_RUNNING("sub_820ADB80 StateLayer::AddLayer");
+  }
+  const uint32_t list = schema::StateLayer(layer).ops_list().address;
+  const schema::OpList ops(list);
+  const auto head = ops.head();
+  const uint32_t previous = head.previous().address;
+  std::optional<uint32_t> node;
+  if (native_heap) {
+    node = OpBuyNode(head.address, previous, type, state);
+  }
+  if (!node) {
+    // The game's BuyNode reads the operation from the frame.
+    lifted_call::PushFrame(frame + 128, 128);
+    Store(frame + 80, type);
+    Store(frame + 84, state);
+    node = uint32_t(
+        lifted_call::Call(0x820ACFF8, frame, r13, {list, head.address, previous, frame + 80}).r3);
+  }
+  uint64_t r3 = list;
+  if (!OpIncSize(list, 1)) {
+    lifted_call::PushFrame(frame + 128, 128);
+    r3 = lifted_call::Call(0x820AD768, frame, r13, {list, 1}).r3;
+  }
+  head.set_previous(*node);
+  schema::AppOpListNode(*node).previous().set_next(*node);
+  return r3;
+}
+
+namespace {
+
+// PtrList::Erase (sub_82098E80) of the iterator (`iterator_list`, `node`)
+// from a remove's frame (`frame`, the result at `frame` + 88): its plain C++
+// while `native_heap`, else the game's. The result iterator; `r3` as Erase
+// leaves it.
+uint64_t EraseAt(uint32_t list, uint32_t iterator_list, uint32_t node, uint32_t frame,
+                 uint64_t r13, bool native_heap, uint64_t& r3) {
+  std::optional<uint32_t> next;
+  if (native_heap) {
+    next = std_list::Erase(list, iterator_list, node);
+  }
+  if (next) {
+    r3 = frame + 88;
+    return (uint64_t(iterator_list) << 32) | *next;
+  }
+  r3 = lifted_call::Call(0x82098E80, frame, r13,
+                         {frame + 88, list, (uint64_t(iterator_list) << 32) | node})
+           .r3;
+  return (uint64_t(Load(frame + 88)) << 32) | Load(frame + 92);
+}
+
+// The removes' walk (sub_82118850, sub_82118790): `test(iterator_list,
+// node, r3)` answers whether the node goes (r3 the original's after it),
+// each checked iterator's trap logged and run past.
+template <typename Test>
+uint64_t RemoveWhere(uint32_t list, uint32_t frame, uint64_t r13, bool native_heap,
+                     Test test) {
+  uint64_t r3 = list;
+  uint32_t iterator_list = list;
+  const uint32_t head = schema::PtrList(list).head().address;
+  uint32_t node = schema::StateListNode(head).next().address;
+  for (;;) {
+    if (iterator_list == 0 || iterator_list != list) {
+      lifted::Trap(22);
+    }
+    if (node == head) {
+      return r3;
+    }
+    if (iterator_list == 0) {
+      lifted::Trap(22);
+    }
+    const uint32_t iterator_head = schema::PtrList(iterator_list).head().address;
+    if (node == iterator_head) {
+      lifted::Trap(22);
+    }
+    if (test(iterator_list, node, r3)) {
+      const uint64_t next =
+          EraseAt(list, iterator_list, node, frame, r13, native_heap, r3);
+      iterator_list = uint32_t(next >> 32);
+      node = uint32_t(next);
+      continue;
+    }
+    if (node == iterator_head) {
+      lifted::Trap(22);
+    }
+    node = schema::StateListNode(node).next().address;
+  }
+}
+
+}  // namespace
+
+uint64_t ListRemoveIf(uint32_t list, uint64_t functor, uint64_t adjust, uint32_t sp,
+                      uint64_t r13, bool native_heap) {
+  ITC_NATIVE_RUNNING("sub_82118850 PtrList::RemoveIf");
+  const uint32_t frame = lifted_call::PushFrame(sp, 144);
+  const uint32_t function = uint32_t(functor >> 32);
+  const uint32_t object = uint32_t(adjust >> 32) + uint32_t(functor);
+  // r5 and r10 as the original hands them on (its functor's word, then the
+  // erased iterator).
+  uint64_t r5 = adjust;
+  const uint64_t r10 = uint32_t(functor);
+  return RemoveWhere(list, frame, r13, native_heap,
+                     [&](uint32_t iterator_list, uint32_t node, uint64_t& r3) {
+                       const uint32_t value = schema::StateListNode(node).value();
+                       r3 = lifted_call::Call(function, frame, r13,
+                                              {object, value, r5, 0, 0, 0, 0, r10})
+                                .r3;
+                       if ((r3 & 0xFF) == 0) {
+                         return false;
+                       }
+                       r5 = (uint64_t(iterator_list) << 32) | node;
+                       return true;
+                     });
+}
+
+uint64_t ListRemoveValue(uint32_t list, uint32_t value, uint32_t sp, uint64_t r13,
+                         bool native_heap) {
+  ITC_NATIVE_RUNNING("sub_82118790 HandleList::Remove");
+  const uint32_t frame = lifted_call::PushFrame(sp, 128);
+  return RemoveWhere(list, frame, r13, native_heap, [&](uint32_t, uint32_t node, uint64_t&) {
+    return schema::StateListNode(node).value() == Load(value);
+  });
 }
 
 namespace {

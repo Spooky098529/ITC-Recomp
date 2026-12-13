@@ -17884,7 +17884,7 @@ loc_82165434:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x82165440, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,6148(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_flags_bits();
   // rlwinm. r11,r11,31,31,31
   r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 31) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);

@@ -18,6 +18,7 @@
 #include "hooks/models.h"
 #include "hooks/xaudio.h"
 #include "memory/c_runtime_heap.h"
+#include "schema/car_sounds.h"
 
 #include <cstring>
 #include "lifted/sdk.h"
@@ -35,7 +36,7 @@ ITC_FLAG_BOOL(native_car_sounds, true, "ITC",
               "Memory::AllocPhysicalEx's, Music::Play's and X3DAudioInitialize's plain C++); X3DAudio's "
               "X3DVec::Sub sub_824819E0, Length sub_82481998, Dot sub_824819B8 and Cross "
               "sub_82481A18, X3DAudio::EvaluateCurve sub_82480818 and X3DAudio::Curves "
-              "sub_82480918, X3DAudio::Pan sub_82480F80 and X3DAudio::Matrix sub_82481390, X3DAudio::Cone sub_82480BA8, X3DAudio::Doppler sub_82480E90 and X3DAudioCalculate sub_82481880 (the original when its flags ask for EmitterAngle sub_82480780 or Delay sub_82481708) (checked by --run_harnesses=x3daudio)); CarSound::Update3D sub_8210F820 (RigidBody::Position's, Vec4::Copy's and X3DAudioCalculate's plain C++); the voice holders' CarSound::SetPitch sub_8210D158, SetPitchScaled sub_8210D080, IsPlaying sub_8210D1D8, UpdateVoices sub_8210D378, Clear sub_8210D320, Pause sub_8210D240 and Resume sub_8210D2C0 (no adapters: only PauseAll's and ResumeAll's plain C++ call them), PauseAll sub_8210E2B8 and ResumeAll sub_8210E350; CarSound::AddVoice sub_8210CE38 and PlayOnce sub_8210E3E8, EngineLayer::Start sub_8210D410, EngineSound::Start sub_8210D6C0, TireSound::Start sub_8210D7F8 and CarSound::Start sub_8210E030; CarSound::Stop sub_8210E218, CarSounds::StopAll sub_8210F7C8, CarSound::Release sub_8210E170 and CarSounds::Release sub_8210F750 (operator delete[]'s plain C++); CarSounds::Init sub_8210FE00 (operator new[]'s plain C++); the parts' updates: HitSounds::Update sub_8210FD78 with its impact sub_8210E778, scrape sub_8210E938 and wave 9 sub_8210EB90 (the collision accessors' and Vehicle::GetSpeedKmh's plain C++), the parts at +736 sub_8210EBF0, +840 sub_8210ECF0 and +888 sub_8210EEE0, WindSound::Update sub_8210EDB0 and PassBySound::Update sub_8210F088 (PlayOnce's, IsPlaying's and UpdateVoices' plain C++); the engine: EngineSound::Update sub_8210E470 with EngineLayer::Update sub_8210D478 and EngineLayer::UpdatePitched sub_8210D718 (Vehicle::Float2224's, pow's and SetPitchScaled's plain C++); the tires: TireSound::Update sub_8210E5C0 with TireLayer::Update sub_8210D890 (Vehicle::SlipWheelValue's, MaxWheelSlip's, TireSound::Amount's, IsPlaying's and SetPitch's plain C++); RollSound::Update sub_8210DB60 (Vehicle::GetSpeedKmh's and SetPitch's plain C++); the horn: HornSound::Update sub_8210F118 (PlayOnce's, SetPitchScaled's, IsPlaying's and UpdateVoices' plain C++); the turbo: TurboSound::Update sub_8210F4E8 (PlayOnce's, IsPlaying's, SetPitch's and UpdateVoices' plain C++); CarSound::Update sub_82110048 (Update3D's, the parts' updates' and SetEffectParameters' plain C++); no adapters (only plain C++ calls them in play) for Update3D, TireSound::Amount, SetPitch, SetPitchScaled, IsPlaying, UpdateVoices, PlayOnce, the parts' updates and the engine's and tires' layers (XAudio's entry points through their plain C++) natively instead of through the translated code "
+              "sub_82480918, X3DAudio::Pan sub_82480F80 and X3DAudio::Matrix sub_82481390, X3DAudio::Cone sub_82480BA8, X3DAudio::Doppler sub_82480E90 and X3DAudioCalculate sub_82481880 with X3DAudio::EmitterAngle sub_82480780 and X3DAudio::Delay sub_82481708 (checked by --run_harnesses=x3daudio)); CarSound::Update3D sub_8210F820 (RigidBody::Position's, Vec4::Copy's and X3DAudioCalculate's plain C++); the voice holders' CarSound::SetPitch sub_8210D158, SetPitchScaled sub_8210D080, IsPlaying sub_8210D1D8, UpdateVoices sub_8210D378, Clear sub_8210D320, Pause sub_8210D240 and Resume sub_8210D2C0 (no adapters: only PauseAll's and ResumeAll's plain C++ call them), PauseAll sub_8210E2B8 and ResumeAll sub_8210E350; CarSound::AddVoice sub_8210CE38 and PlayOnce sub_8210E3E8, EngineLayer::Start sub_8210D410, EngineSound::Start sub_8210D6C0, TireSound::Start sub_8210D7F8 and CarSound::Start sub_8210E030; CarSound::Stop sub_8210E218, CarSounds::StopAll sub_8210F7C8, CarSound::Release sub_8210E170 and CarSounds::Release sub_8210F750 (operator delete[]'s plain C++); CarSounds::Init sub_8210FE00 (operator new[]'s plain C++); the parts' updates: HitSounds::Update sub_8210FD78 with its impact sub_8210E778, scrape sub_8210E938 and wave 9 sub_8210EB90 (the collision accessors' and Vehicle::GetSpeedKmh's plain C++), the parts at +736 sub_8210EBF0, +840 sub_8210ECF0 and +888 sub_8210EEE0, WindSound::Update sub_8210EDB0 and PassBySound::Update sub_8210F088 (PlayOnce's, IsPlaying's and UpdateVoices' plain C++); the engine: EngineSound::Update sub_8210E470 with EngineLayer::Update sub_8210D478 and EngineLayer::UpdatePitched sub_8210D718 (Vehicle::Float2224's, pow's and SetPitchScaled's plain C++); the tires: TireSound::Update sub_8210E5C0 with TireLayer::Update sub_8210D890 (Vehicle::SlipWheelValue's, MaxWheelSlip's, TireSound::Amount's, IsPlaying's and SetPitch's plain C++); RollSound::Update sub_8210DB60 (Vehicle::GetSpeedKmh's and SetPitch's plain C++); the horn: HornSound::Update sub_8210F118 (PlayOnce's, SetPitchScaled's, IsPlaying's and UpdateVoices' plain C++); the turbo: TurboSound::Update sub_8210F4E8 (PlayOnce's, IsPlaying's, SetPitch's and UpdateVoices' plain C++); CarSound::Update sub_82110048 (Update3D's, the parts' updates' and SetEffectParameters' plain C++); no adapters (only plain C++ calls them in play) for Update3D, TireSound::Amount, SetPitch, SetPitchScaled, IsPlaying, UpdateVoices, PlayOnce, the parts' updates and the engine's and tires' layers (XAudio's entry points through their plain C++) natively instead of through the translated code "
               "(the same reads and writes; XAudio's locks stay the game's, taken as the original does; checked by "
               "--run_harnesses=car_sounds)");
 
@@ -131,22 +132,26 @@ ITC_REGS_STEP(CarSoundsGlobalsInit) {
 
 ITC_REGS_STEP(CarSoundsX3DVecSub) {
   ctx.fpscr.disableFlushMode();
-  x3daudio::VecSub(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+  const x3daudio::Mem m(ctx.r3.u32, 12);
+  x3daudio::VecSub(m, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
 }
 
 ITC_REGS_STEP(CarSoundsX3DVecLength) {
   ctx.fpscr.disableFlushMode();
-  ctx.f1.f64 = double(x3daudio::VecLength(ctx.r3.u32));
+  const x3daudio::Mem m(ctx.r3.u32, 12);
+  ctx.f1.f64 = double(x3daudio::VecLength(m, ctx.r3.u32));
 }
 
 ITC_REGS_STEP(CarSoundsX3DVecDot) {
   ctx.fpscr.disableFlushMode();
-  ctx.f1.f64 = double(x3daudio::VecDot(ctx.r3.u32, ctx.r4.u32));
+  const x3daudio::Mem m(ctx.r3.u32, 12);
+  ctx.f1.f64 = double(x3daudio::VecDot(m, ctx.r3.u32, ctx.r4.u32));
 }
 
 ITC_REGS_STEP(CarSoundsX3DVecCross) {
   ctx.fpscr.disableFlushMode();
-  x3daudio::VecCross(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+  const x3daudio::Mem m(ctx.r3.u32, 12);
+  x3daudio::VecCross(m, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
 }
 
 ITC_REGS_STEP(CarSoundsX3DEvaluateCurve) {
@@ -161,7 +166,8 @@ ITC_REGS_STEP(CarSoundsX3DCurves) {
   // back chain are no longer stored (E5 step 6): read by nothing, and no
   // guest code runs on this frame.
   const uint32_t frame = ctx.r1.u32 - 128;
-  if (const uint32_t r3 = x3daudio::Curves(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, frame)) {
+  const x3daudio::Mem m(ctx.r4.u32, schema::X3DAudioEmitter::kSize);
+  if (const uint32_t r3 = x3daudio::Curves(m, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, frame)) {
     ctx.r3.u64 = r3;
   }
   // The epilogue's lr: the saved word (r12, also it there: not carried).
@@ -200,7 +206,8 @@ ITC_REGS_STEP(CarSoundsX3DPan) {
   // (The caller's saved registers, which the original's prologue stores:
   // not carried by the view, stored as 0; lr kept.)
   const x3daudio::PanSaves saves{uint32_t(ctx.lr), 0, 0, 0, 0, 0};
-  ctx.r3.u64 = x3daudio::Pan(ctx.r3.u64, ctx.r5.u32, ctx.r6.u32, ctx.f1.f64, ctx.r1.u32,
+  const x3daudio::Mem m(ctx.r5.u32, schema::X3DAudioDspSettings::kSize);
+  ctx.r3.u64 = x3daudio::Pan(m, ctx.r3.u64, ctx.r5.u32, ctx.r6.u32, ctx.f1.f64, ctx.r1.u32,
                              saves, {GuestTan, &user});
   // The epilogue's lr: the saved word (r12, also it there: not carried).
   ctx.lr = uint32_t(ctx.lr);
@@ -216,7 +223,8 @@ ITC_REGS_STEP(CarSoundsX3DMatrix) {
   const uint32_t frame = sp - 304;
   guest::StoreU32(frame, sp);
   GuestTanUser user{&ctx};
-  ctx.r3.u64 = x3daudio::Matrix(ctx.r3.u64, ctx.r4.u32, ctx.r5.u64, ctx.r6.u64,
+  const x3daudio::Mem m(ctx.r5.u32, schema::X3DAudioEmitter::kSize);
+  ctx.r3.u64 = x3daudio::Matrix(m, ctx.r3.u64, ctx.r4.u32, ctx.r5.u64, ctx.r6.u64,
                                 0 /* the caller's f31, for Pan's save: not carried */, frame,
                                 {GuestTan, &user});
   // The epilogue's lr: the saved word (r12, also it there: not carried).
@@ -228,7 +236,8 @@ ITC_REGS_STEP(CarSoundsX3DCone) {
   // (The caller's saved registers, which the original's prologue stores:
   // not carried by the view, stored as 0; lr kept.)
   const x3daudio::ConeSaves saves{uint32_t(ctx.lr), 0, 0, 0, 0, 0, 0};
-  ctx.r3.u64 = x3daudio::Cone(ctx.r3.u64, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32,
+  const x3daudio::Mem m(ctx.r5.u32, schema::X3DAudioEmitter::kSize);
+  ctx.r3.u64 = x3daudio::Cone(m, ctx.r3.u64, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32,
                               ctx.r1.u32, saves);
   // The epilogue's lr: the saved word (r12, also it there: not carried).
   ctx.lr = uint32_t(ctx.lr);
@@ -239,7 +248,8 @@ ITC_REGS_STEP(CarSoundsX3DDoppler) {
   // (The caller's saved registers, which the original's prologue stores:
   // not carried by the view, stored as 0; lr kept.)
   const x3daudio::DopplerSaves saves{uint32_t(ctx.lr), 0, 0, 0, 0, 0};
-  ctx.r3.u64 = x3daudio::Doppler(ctx.r3.u64, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
+  const x3daudio::Mem m(ctx.r5.u32, schema::X3DAudioEmitter::kSize);
+  ctx.r3.u64 = x3daudio::Doppler(m, ctx.r3.u64, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
                                  ctx.r1.u32, saves);
   ctx.lr = uint32_t(ctx.lr);  // the epilogue's (r12, also it there: not carried)
 }
@@ -251,14 +261,34 @@ ITC_REGS_STEP(CarSoundsX3DCalculate) {
   // (The caller's saved registers, which the original's prologue stores:
   // not carried by the view, stored as 0; lr kept.)
   const x3daudio::CalculateSaves saves{uint32_t(ctx.lr)};
-  const auto r3 = x3daudio::Calculate(args, ctx.r1.u32, saves, {GuestTan, &user});
-  if (!r3) {
-    // EmitterAngle or Delay asked for: the original, its callees through
-    // their adapters.
-    lifted::original::c82481880(ctx);
-    return;
-  }
-  ctx.r3.u64 = *r3;
+  const x3daudio::Mem m(ctx.r5.u32, schema::X3DAudioEmitter::kSize);
+  ctx.r3.u64 = x3daudio::Calculate(m, args, ctx.r1.u32, saves, {GuestTan, &user});
+  ctx.lr = uint32_t(ctx.lr);  // the epilogue's (r12, also it there: not carried)
+}
+
+static ITC_REGS_STEP(CarSoundsX3DEmitterAngle) {
+  ctx.fpscr.disableFlushMode();
+  // (The caller's saved registers, which the original's prologue stores:
+  // not carried by the view, stored as 0; lr kept.)
+  const x3daudio::EmitterAngleSaves saves{uint32_t(ctx.lr), 0, 0, 0};
+  const x3daudio::Mem m(ctx.r5.u32, schema::X3DAudioEmitter::kSize);
+  const x3daudio::Result r = x3daudio::EmitterAngle(m, ctx.r3.u64, ctx.r4.u32, ctx.r5.u32,
+                                                    ctx.r6.u32, ctx.r1.u32, saves);
+  ctx.r3.u64 = r.r3;
+  ctx.f1.f64 = r.f1;
+  ctx.lr = uint32_t(ctx.lr);  // the epilogue's (r12, also it there: not carried)
+}
+
+static ITC_REGS_STEP(CarSoundsX3DDelay) {
+  ctx.fpscr.disableFlushMode();
+  // (The caller's saved registers, which the original's prologue stores:
+  // not carried by the view, stored as 0; lr kept.)
+  const x3daudio::DelaySaves saves{uint32_t(ctx.lr), 0, 0, 0, 0, 0};
+  const x3daudio::Mem m(ctx.r5.u32, schema::X3DAudioEmitter::kSize);
+  const x3daudio::Result r = x3daudio::Delay(m, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.f1.f64,
+                                             ctx.r1.u32, saves);
+  ctx.r3.u64 = r.r3;
+  ctx.f1.f64 = r.f1;
   ctx.lr = uint32_t(ctx.lr);  // the epilogue's (r12, also it there: not carried)
 }
 
@@ -678,13 +708,32 @@ ITC_NATIVE_ENTRY_ALWAYS(82110258) {
   hooks::CarSoundsGlobalsInit(ctx);
 }
 
+// EngineLayer::Dtor (the engine layer's vtable's; never seen in play): the
+// vtables put back, then operator delete's plain C++ (its original where
+// that declines) when flags bit 0 asks; r3 the layer (the whole register).
+ITC_NATIVE_ENTRY_ALWAYS(8210CDE8) {
+  const uint64_t layer = ctx.r3.u64;
+  const car_sounds::Destroyed done = car_sounds::EngineLayerDestroy(ctx.r3.u32, ctx.r4.u32);
+  if (done.to_free != 0 && !memory::crt::OperatorDelete(done.to_free)) {
+    ctx.r3.u64 = layer;
+    lifted::CallFromContext(ctx, 0x825A70E8);
+  }
+  ctx.r3.u64 = layer;
+}
+
+// X3DAudio::EmitterAngle and X3DAudio::Delay (never seen in play: only
+// X3DAudioCalculate's flags 0x40 and 0x2 reach them, which its plain C++
+// runs itself).
+ITC_NATIVE_ENTRY_ALWAYS(82480780) { hooks::CarSoundsX3DEmitterAngle(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(82481708) { hooks::CarSoundsX3DDelay(ctx); }
+
 // For the fallback originals (docs/missing-functions.md): they call these by
 // address, so each runs its register step directly (no dispatch entry).
 ITC_DIRECT_ENTRY(82480818) { hooks::CarSoundsX3DEvaluateCurve(ctx); }
 ITC_DIRECT_ENTRY(82480F80) { hooks::CarSoundsX3DPan(ctx); }
 // For the fallback originals (docs/missing-functions.md): the lift.py
-// batches call these by address too. X3DAudioCalculate's step runs the
-// original where its port declines (EmitterAngle or Delay asked for).
+// batches call these by address too (X3DAudioCalculate's step for every
+// flag, EmitterAngle and Delay included).
 ITC_DIRECT_ENTRY(82481880) { hooks::CarSoundsX3DCalculate(ctx); }
 ITC_DIRECT_ENTRY(824819B8) { hooks::CarSoundsX3DVecDot(ctx); }
 ITC_DIRECT_ENTRY(824819E0) { hooks::CarSoundsX3DVecSub(ctx); }

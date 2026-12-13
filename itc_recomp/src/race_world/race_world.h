@@ -24,6 +24,11 @@
 #include "car_physics/car_physics.h"
 #include "vehicle/vehicle.h"
 
+namespace track_route {
+struct RouteFile;
+struct RoutePos;
+}  // namespace track_route
+
 namespace race_world {
 
 constexpr uint32_t kRaceData = 0x826C5B2C;   // the race data (a pointer)
@@ -253,6 +258,10 @@ uint32_t RaceEventEntry(uint32_t index);
 // r3.
 uint32_t PlaceEntry(uint32_t event, uint32_t route, uint32_t index,
                     uint32_t position, uint32_t step, uint32_t masks);
+// The same on the route's file and the position resolved
+// (track_route/refs.h), for native callers placing many entries.
+uint32_t PlaceEntry(uint32_t event, const track_route::RouteFile& file, uint32_t index,
+                    const track_route::RoutePos& position, uint32_t step, uint32_t masks);
 
 // The start placements (src/race_world/race_event.cpp). A group's list is
 // at the event + 12 x (the word at `group` + 3): +0 the count (a signed
@@ -314,7 +323,7 @@ using OriginalCall = std::function<uint64_t(uint32_t address, uint32_t sp, uint6
                                             uint64_t r4, uint64_t r5)>;
 // The guest calls the start functions make: the callees' originals where
 // their plain C++ refuses (Stages::Copy 0x820FFD88, Vehicles::Create
-// 0x820C3BD0, AiDrivers::Create 0x8213B1E0, RaceManager::Create 0x821715B8,
+// 0x820C3BD0, RaceManager::Create 0x821715B8,
 // Vehicle::RemoveFromWorld 0x820C20E0), Vehicle::SetUp's and ResetForCar's
 // callees' (in the set-up's frame, 224 bytes below the caller's),
 // Vehicle::Tick's, Vehicle::PlaceOnRoute's (memcpy, sub_820B7998, and the

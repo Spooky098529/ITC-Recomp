@@ -220,7 +220,7 @@ void MatrixShadow(uint32_t out, uint32_t light, uint32_t point, uint32_t normal,
 
 // --- CarLighting::Gather ---
 
-uint64_t CarLightingGather(const Calls& calls, uint32_t stack, uint64_t out_r3,
+uint64_t CarLightingGather([[maybe_unused]] const Calls& calls, uint32_t stack, uint64_t out_r3,
                            uint32_t world, uint32_t flag) {
   ITC_NATIVE_RUNNING("sub_820C9170 CarLighting::Gather");
   const uint32_t out = uint32_t(out_r3);
@@ -229,8 +229,8 @@ uint64_t CarLightingGather(const Calls& calls, uint32_t stack, uint64_t out_r3,
   const schema::CarScene scene_at_entry = G::scene();
   // The frame stays for the words handed to other code by address (the
   // point +112, the direction +144, the normal +176, the cone vectors +256
-  // and +272, the lights' list +288; FindNearest's original and
-  // Matrix::Shadow run from it). The words only this function read are
+  // and +272, the lights' list +288; Matrix::Shadow runs from
+  // it). The words only this function read are
   // host words (E5 step 6): the scene's vectors (+224, +240), the light's
   // direction (+96), the colors (+192, +208), the shadow weights (+160);
   // the count's and index's spills (+80, +128) and r3 and r5 saved in the
@@ -270,17 +270,8 @@ uint64_t CarLightingGather(const Calls& calls, uint32_t stack, uint64_t out_r3,
     const double least = Single(c_runtime::Cos(cone));
     const uint32_t owner = schema::CourseSceneryGlobals::created().address;
     const double farthest = Lfs(kFarthest);
-    uint64_t r3;
-    if (const auto found = lights::FindNearest(owner, frame + 288, frame + 112, 10,
-                                               frame + 144, f28, farthest, least)) {
-      r3 = *found;
-    } else {
-      // r3 to r9 as the original's call sets them (r7 and r8 its copies'
-      // addresses).
-      const uint64_t regs[7] = {owner,       frame + 288, frame + 112, 10,
-                                frame + 272, frame + 256, frame + 144};
-      r3 = calls.find_nearest(regs, f28, farthest, least, frame, 0x820C92F8);
-    }
+    uint64_t r3 =
+        lights::FindNearest(owner, frame + 288, frame + 112, 10, frame + 144, f28, farthest, least);
     uint32_t count = uint32_t(r3);
     if (count != 0) {
       schema::CarScene scene = G::scene();

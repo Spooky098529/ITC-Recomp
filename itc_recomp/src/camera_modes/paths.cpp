@@ -17,6 +17,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "memory/handles.h"
 #include "c_runtime/exit.h"
 #include "c_runtime/strings.h"
 #include "cameras/cameras.h"
@@ -24,12 +25,18 @@
 #include "matrix_math/matrix_math.h"
 #include "race_overlays/race_overlays.h"
 #include "track_collision/track_collision.h"
+#include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "track_zones/track_zones.h"
 #include "schema/camera_modes.h"
 #include "schema/game_modes.h"
 #include "schema/track_route.h"
 #include "schema/track_zones.h"
+
+#include <cstring>
+#include <mutex>
+#include <unordered_map>
 
 namespace camera_modes {
 
@@ -93,50 +100,143 @@ simde__m128 ReciprocalRoot(simde__m128 v) {
   return simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(v));
 }
 
-// A section of the route's table by its number (the low halfword).
-uint32_t SectionOf(uint32_t table, uint32_t number) {
-  return Load(table + ((number << 2) & 0x3FFFC));
+// The route file's bytes (the course's route, [kRoute]): from its
+// host-order copy (track_route/file_words.h; the blob in place where the
+// copy doesn't hold them), the same values as Load and LoadU16.
+using track_route::FileU16;
+using track_route::FileU32;
+// The route's file and its sections' table.
+uint32_t RouteFile() { return Load(kRoute); }
+uint32_t SectionsOf(uint32_t file) {
+  return FileU32(schema::TrackRouteFile(file).sections_address());
 }
 
-// The route file's records with the getters used here reading in place
-// (schema's offsets and values, through Load and LoadU16).
-struct RouteLink : schema::TrackRouteLink {
-  explicit RouteLink(uint32_t a) : schema::TrackRouteLink(a) {}
-  uint16_t section() const { return LoadU16(address + 0); }
-  uint16_t slice() const { return LoadU16(address + 2); }
+// The route file's records resolved once (track_route/refs.h): pointers into
+// the file's host-order copy when it holds them, else the blob as FileU32
+// and FileU16 read it (the same values).
+using Section = track_route::SectionRef;
+using RouteSlice = track_route::SliceRef;
+// The current copy (the file is written only at load).
+const track_route::FileCopy* Copy() {
+  return track_route::g_file_copy.load(std::memory_order_acquire);
+}
+// A section by its record's address (a table word read before).
+Section SectionAt(uint32_t address) {
+  return Section(Copy(), address);
+}
+// A section of the route's table by its number (the low halfword).
+Section SectionOf(uint32_t table, uint32_t number) {
+  const track_route::FileCopy* const copy = Copy();
+  return Section(copy, track_route::FileU32In(copy, table + ((number << 2) & 0x3FFFC)));
+}
+
+// A section's link (its section and slice halfwords).
+struct RouteLink {
+  Section s;
+  uint32_t i;
+  uint16_t section() const { return s.link_section(i); }
+  uint16_t slice() const { return s.link_slice(i); }
 };
-struct RouteSlice : schema::TrackRouteSlice {
-  explicit RouteSlice(uint32_t a) : schema::TrackRouteSlice(a) {}
-  float center_x() const { return std::bit_cast<float>(Load(address + 0)); }
-  float center_y() const { return std::bit_cast<float>(Load(address + 4)); }
-  float center_z() const { return std::bit_cast<float>(Load(address + 8)); }
-};
-struct RouteEdgePoint : schema::TrackRoutePoint {
-  explicit RouteEdgePoint(uint32_t a) : schema::TrackRoutePoint(a) {}
-  float x() const { return std::bit_cast<float>(Load(address + 0)); }
-  float y() const { return std::bit_cast<float>(Load(address + 4)); }
-  float z() const { return std::bit_cast<float>(Load(address + 8)); }
+// A point of a section's edge tables (12 bytes: x, y, z).
+struct RouteEdgePoint : track_route::FileObject {
+  RouteEdgePoint(const track_route::FileCopy* c, uint32_t a) : FileObject(c, a, 12) {}
+  float x() const { return F(0); }
+  float y() const { return F(4); }
+  float z() const { return F(8); }
 };
 
 // A section's link `i` (0 to 2 forward, 3 to 5 back).
-RouteLink LinkOf(uint32_t section, uint32_t i) {
-  return RouteLink(schema::TrackRouteSection(section).links_address() + schema::TrackRouteLink::kSize * i);
+RouteLink LinkOf(const Section& section, uint32_t i) {
+  return RouteLink{section, i};
 }
 // A section's slice count (signed).
-int32_t SliceCount(uint32_t section) {
-  return int16_t(LoadU16(schema::TrackRouteSection(section).slice_count_address()));
+int32_t SliceCount(const Section& section) {
+  return int16_t(section.slice_count());
 }
-// A slice's record in a section.
-RouteSlice SliceOf(uint32_t section, uint32_t slice) {
-  return RouteSlice(schema::TrackRouteSection(section).slices_address() + slice * schema::TrackRouteSlice::kSize);
+// A slice's record in a section (+124 + 84 x the slice, 32-bit wrap).
+RouteSlice SliceOf(const Section& section, uint32_t slice) {
+  return section.slice(int32_t(slice));
 }
 // A slice's point in the section's first (`table` 84) or second (96) edge
 // table after the slice records: 12 bytes a slice (x, y, z).
-RouteEdgePoint EdgeOf(uint32_t section, uint32_t count, uint32_t table, uint32_t slice) {
-  return RouteEdgePoint(schema::TrackRouteSection(section).slices_address() + count * table + slice * 12);
+RouteEdgePoint EdgeOf(const Section& section, uint32_t count, uint32_t table, uint32_t slice) {
+  return RouteEdgePoint(section.copy, section.slices_address() + count * table + slice * 12);
+}
+
+// The camera path files made host order in place, by their blobs'
+// addresses (PathWords): listed on the archive's loader thread, read and
+// unlisted on the main thread, so under a lock.
+std::mutex g_path_words_lock;
+std::unordered_map<uint32_t, std::shared_ptr<const PathWords>> g_path_words;
+
+// A camera path file's word at `a` (host order in its blob since
+// CameraPath::OnLoaded): through `file` when it holds it; else the file
+// holding `a` looked up (the direct entries, which have no file: never
+// reached in play); else Load (not a path file's word).
+uint32_t FileWord(const PathWords* file, uint32_t a) {
+  if (file != nullptr) {
+    if (const uint32_t* word = file->Find(a)) {
+      return *word;
+    }
+  }
+  if (const auto holding = PathWordsHolding(a)) {
+    if (const uint32_t* word = holding->Find(a)) {
+      return *word;
+    }
+  }
+  return Load(a);
+}
+double FileFloat(const PathWords* file, uint32_t a) {
+  return double(std::bit_cast<float>(FileWord(file, a)));
 }
 
 }  // namespace
+
+// --- The camera path files in host order ---
+
+void PathWordsMake(uint32_t data) {
+  uint32_t left = 0;
+  uint8_t* bytes = memory::BlobPointer(data, &left);
+  if (bytes == nullptr) {
+    return;  // not a blob: its readers read it through Load
+  }
+  // The file's words swapped in place, once (every field is a word).
+  auto* words = reinterpret_cast<uint32_t*>(bytes);
+  const uint32_t count = left / 4;
+  for (uint32_t i = 0; i < count; i++) {
+    uint32_t word;
+    std::memcpy(&word, bytes + 4 * i, sizeof word);
+    word = __builtin_bswap32(word);
+    std::memcpy(bytes + 4 * i, &word, sizeof word);
+  }
+  auto file = std::make_shared<PathWords>();
+  file->base = data;
+  file->words = words;
+  file->count = count;
+  const std::lock_guard lock(g_path_words_lock);
+  g_path_words[data] = std::move(file);
+}
+
+void PathWordsDrop(uint32_t data) {
+  const std::lock_guard lock(g_path_words_lock);
+  g_path_words.erase(data);
+}
+
+std::shared_ptr<const PathWords> PathWordsOf(uint32_t data) {
+  const std::lock_guard lock(g_path_words_lock);
+  const auto found = g_path_words.find(data);
+  return found == g_path_words.end() ? nullptr : found->second;
+}
+
+std::shared_ptr<const PathWords> PathWordsHolding(uint32_t address) {
+  const std::lock_guard lock(g_path_words_lock);
+  for (const auto& [base, file] : g_path_words) {
+    if (address - base < file->count * 4u) {
+      return file;
+    }
+  }
+  return nullptr;
+}
 
 // --- The route ranges ---
 
@@ -164,9 +264,9 @@ void RangeAdvance(uint32_t out, uint32_t range, int32_t distance) {
   StoreU16(out + 0, 0);
   StoreU16(out + 2, 0);
   if (end != section) {
-    const uint32_t table = Load(schema::TrackRouteFile(Load(kRoute)).sections_address());
+    const uint32_t table = SectionsOf(RouteFile());
     do {
-      const uint32_t s = SectionOf(table, uint32_t(section));
+      const Section s = SectionOf(table, uint32_t(section));
       const int32_t length = SliceCount(s);
       if (int32_t(left) < length) {
         break;
@@ -234,7 +334,7 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
   const int32_t slice = LoadS16(f + 82);
   CopyWord(f + 124, kOne);
   CopyWord(f + 108, kOne);
-  const uint32_t s = Load(Load(schema::TrackRouteFile(file).sections_address()) + (section << 2));
+  const Section s = SectionAt(FileU32(SectionsOf(file) + (section << 2)));
   const int32_t next = slice + 1;
   const bool within = SliceCount(s) > next;
   const int32_t n = SliceCount(s);
@@ -275,10 +375,11 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
   if (within) {
     next_slice = int16_t(next);
   } else {
-    next_section = uint32_t(track_route::Link(kRoute, section, 0));
+    next_section =
+        uint32_t(track_route::Link(track_route::RouteFile::OfRoute(kRoute), section, 0));
     next_slice = 0;
   }
-  const uint32_t s2 = SectionOf(Load(schema::TrackRouteFile(file).sections_address()), next_section);
+  const Section s2 = SectionOf(SectionsOf(file), next_section);
   const int32_t n2 = SliceCount(s2);
   const RouteEdgePoint a2 = EdgeOf(s2, uint32_t(n2), 84, uint32_t(next_slice));
   const RouteEdgePoint b2 = EdgeOf(s2, uint32_t(n2), 96, uint32_t(next_slice));
@@ -444,43 +545,47 @@ void HermiteBasis(uint32_t out, uint32_t a, uint32_t b, double t) {
   to.set_b(float(f0));
 }
 
-// A curve key's float at `offset` (CameraCurveKey: +0 time, +4 value, +8
-// leave, +12 tangent_in, +16 tangent; +20 kind a word) through Load: the
-// path file's blob read in place, the getters' values.
+// The path file's readers below take the file (`file`, host order in its
+// blob, from TvCamera::Step; null from the direct entries, FileWord then
+// finding the file holding each word).
 namespace {
-float KeyFloat(uint32_t key, uint32_t offset) { return std::bit_cast<float>(Load(key + offset)); }
-}  // namespace
 
-double CurveEvaluate(uint32_t curve, double t, uint32_t sp) {
+// A curve key's float at `offset` (CameraCurveKey: +0 time, +4 value, +8
+// leave, +12 tangent_in, +16 tangent; +20 kind a word): the getters' values.
+float KeyFloat(const PathWords* file, uint32_t key, uint32_t offset) {
+  return std::bit_cast<float>(FileWord(file, key + offset));
+}
+
+double CurveEvaluateIn(const PathWords* file, uint32_t curve, double t, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_820AC060 Curve::Evaluate");
   const uint32_t f = sp - 144;
   uint32_t prev = curve;
   uint32_t next = curve + 24;
   uint32_t end = next;
-  while (Load(end + 20) != 3) {
+  while (FileWord(file, end + 20) != 3) {
     end += 24;
   }
-  const double at = Fmuls(double(KeyFloat(end, 0)), t);
+  const double at = Fmuls(double(KeyFloat(file, end, 0)), t);
   double time;
   for (;;) {
-    time = double(KeyFloat(next, 0));
+    time = double(KeyFloat(file, next, 0));
     if (!(time < at)) {
       break;
     }
     next += 24;
     prev += 24;
   }
-  const uint32_t kind = Load(prev + 20);
+  const uint32_t kind = FileWord(file, prev + 20);
   if (kind < 1) {
-    return double(KeyFloat(prev, 8));
+    return double(KeyFloat(file, prev, 8));
   }
   if (kind == 1) {
-    double f0 = double(KeyFloat(prev, 0));
-    const double f13 = double(KeyFloat(next, 0));
+    double f0 = double(KeyFloat(file, prev, 0));
+    const double f13 = double(KeyFloat(file, next, 0));
     const double f11 = Fsubs(at, f0);
     f0 = Fsubs(f13, f0);
-    const double f12 = double(KeyFloat(next, 4));
-    const double f10 = double(KeyFloat(prev, 8));
+    const double f12 = double(KeyFloat(file, next, 4));
+    const double f10 = double(KeyFloat(file, prev, 8));
     f0 = Fdivs(f11, f0);
     const double weight = Fsubs(Lfs(kOne), f0);
     f0 = Fmuls(f12, f0);
@@ -490,14 +595,14 @@ double CurveEvaluate(uint32_t curve, double t, uint32_t sp) {
     // The two keys as (value, tangent) pairs on the stack (+96, +112), the
     // tangents scaled by the segment's length, Hermite::Basis into +80.
     const double f12 = time;
-    CopyWord(f + 100, prev + 8);
-    const double f13 = double(KeyFloat(prev, 0));
-    CopyWord(f + 116, next + 4);
+    Store(f + 100, FileWord(file, prev + 8));
+    const double f13 = double(KeyFloat(file, prev, 0));
+    Store(f + 116, FileWord(file, next + 4));
     const double f11 = Fsubs(at, f13);
-    const double f10 = double(KeyFloat(prev, 16));
-    CopyWord(f + 96, prev + 0);
-    const double f9 = double(KeyFloat(next, 12));
-    CopyWord(f + 112, next + 0);
+    const double f10 = double(KeyFloat(file, prev, 16));
+    Store(f + 96, FileWord(file, prev + 0));
+    const double f9 = double(KeyFloat(file, next, 12));
+    Store(f + 112, FileWord(file, next + 0));
     const double length = Fsubs(f12, f13);
     Stfs(f + 104, length);
     Stfs(f + 120, length);
@@ -511,29 +616,43 @@ double CurveEvaluate(uint32_t curve, double t, uint32_t sp) {
   return Lfs(f + 80);
 }
 
-double KeyValue(uint32_t pair, double t, uint32_t sp) {
+double KeyValueIn(const PathWords* file, uint32_t pair, double t, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_820AC178 Key::Value");
   const uint32_t f = sp - 96;
-  const int32_t kind = int32_t(Load(pair + 0));
+  const int32_t kind = int32_t(FileWord(file, pair + 0));
   double value;
   if (kind == 0) {
-    value = Lfs(pair + 4);
+    value = FileFloat(file, pair + 4);
   } else if (kind == 1) {
-    value = CurveEvaluate(Load(pair + 4), t, f);
+    value = CurveEvaluateIn(file, FileWord(file, pair + 4), t, f);
   } else {
     value = Lfs(kZero);
   }
   return Fmuls(value, Lfs(0x82002834));
 }
 
-void KeyVec3(uint32_t pairs, uint32_t out, double t, uint32_t sp) {
+void KeyVec3In(const PathWords* file, uint32_t pairs, uint32_t out, double t, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_820AC1D0 Key::Vec3");
   const schema::CameraVec4 to(out);
   const uint32_t f = sp - 112;
-  to.set_x(float(KeyValue(pairs + 0, t, f)));
-  to.set_y(float(KeyValue(pairs + 8, t, f)));
-  to.set_z(float(KeyValue(pairs + 16, t, f)));
+  to.set_x(float(KeyValueIn(file, pairs + 0, t, f)));
+  to.set_y(float(KeyValueIn(file, pairs + 8, t, f)));
+  to.set_z(float(KeyValueIn(file, pairs + 16, t, f)));
   CopyWord(to.w_address(), kOne);
+}
+
+}  // namespace
+
+double CurveEvaluate(uint32_t curve, double t, uint32_t sp) {
+  return CurveEvaluateIn(nullptr, curve, t, sp);
+}
+
+double KeyValue(uint32_t pair, double t, uint32_t sp) {
+  return KeyValueIn(nullptr, pair, t, sp);
+}
+
+void KeyVec3(uint32_t pairs, uint32_t out, double t, uint32_t sp) {
+  KeyVec3In(nullptr, pairs, out, t, sp);
 }
 
 // --- The course's route as a spline ---
@@ -594,7 +713,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // section's first), the position and the two after it, forks taken at the
   // first link that isn't the point's section yet.
   if (before < 0) {
-    const uint32_t s = SectionOf(Load(schema::TrackRouteFile(file).sections_address()), section);
+    const Section s = SectionOf(SectionsOf(file), section);
     for (uint32_t k = 3; k < 6; k++) {
       if (LinkOf(s, k).section() != 0xFFFF) {
         StoreU16(f + 160, LinkOf(s, k).section());
@@ -603,7 +722,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
       }
     }
   }
-  const uint32_t table = Load(schema::TrackRouteFile(file).sections_address());
+  const uint32_t table = SectionsOf(file);
   int32_t stored;
   do {
     int32_t current = LoadS16(f + 160);
@@ -611,14 +730,14 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
     for (uint32_t e = f + 164; e != f + 176; e += 4) {
       const uint32_t prev_section = LoadU16(e - 4);
       const int32_t next = LoadS16(e - 2) + 1;
-      const uint32_t prev_s = Load(table + (prev_section << 2));
+      const Section prev_s = SectionAt(FileU32(table + (prev_section << 2)));
       if (SliceCount(prev_s) > next) {
         stored++;
         StoreU16(e + 2, uint32_t(next));
         StoreU16(e + 0, prev_section);
         continue;
       }
-      const uint32_t s = SectionOf(table, uint32_t(current));
+      const Section s = SectionOf(table, uint32_t(current));
       int32_t links = 0;
       for (uint32_t i = 0; i < 3; i++) {
         if (LinkOf(s, i).section() != 0xFFFF) {
@@ -656,10 +775,10 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // The points' centers (each slice's record +124) and the two edge points
   // (after the records: +124 + n x 84 and + n x 96, 12 bytes a slice) at the
   // second and third.
-  const uint32_t table2 = Load(schema::TrackRouteFile(file).sections_address());
-  auto section_at = [&](uint32_t e) { return Load(table2 + (LoadU16(e) << 2)); };
-  const uint32_t s0 = section_at(f + 160), s1 = section_at(f + 164);
-  const uint32_t s2 = section_at(f + 168), s3 = section_at(f + 172);
+  const uint32_t table2 = SectionsOf(file);
+  auto section_at = [&](uint32_t e) { return SectionAt(FileU32(table2 + (LoadU16(e) << 2))); };
+  const Section s0 = section_at(f + 160), s1 = section_at(f + 164);
+  const Section s2 = section_at(f + 168), s3 = section_at(f + 172);
   const uint32_t sl0 = uint32_t(LoadS16(f + 162)), sl1 = uint32_t(LoadS16(f + 166));
   const uint32_t sl2 = uint32_t(LoadS16(f + 170)), sl3 = uint32_t(LoadS16(f + 174));
   const RouteSlice p0 = SliceOf(s0, sl0), p1 = SliceOf(s1, sl1),
@@ -676,15 +795,15 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
                f14 = double(e1a.z());
   const uint32_t guard = Load(kSplineGuard);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 304 + 4 * i, e1b.x_address() + 4 * i);
+    Store(f + 304 + 4 * i, e1b.U32(4 * i));
   }
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 448 + 4 * i, e2a.x_address() + 4 * i);
+    Store(f + 448 + 4 * i, e2a.U32(4 * i));
   }
   for (uint32_t i = 0; i < 2; i++) {
-    CopyWord(f + 320 + 4 * i, e2b.x_address() + 4 * i);
+    Store(f + 320 + 4 * i, e2b.U32(4 * i));
   }
-  CopyWord(f + 328, e2b.z_address());
+  Store(f + 328, e2b.U32(8));
   CopyWord(f + 240, kFlip);
   if ((guard & 1) == 0) {
     // The Catmull-Rom matrix, made once from floats on the stack.
@@ -726,19 +845,19 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   Stfs(f + 168, f31);
   CopyWord(f + 172, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 368 + 4 * i, p0.center_x_address() + 4 * i);
+    Store(f + 368 + 4 * i, p0.U32(4 * i));
   }
   CopyWord(f + 380, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 384 + 4 * i, p1.center_x_address() + 4 * i);
+    Store(f + 384 + 4 * i, p1.U32(4 * i));
   }
   CopyWord(f + 396, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 400 + 4 * i, p2.center_x_address() + 4 * i);
+    Store(f + 400 + 4 * i, p2.U32(4 * i));
   }
   CopyWord(f + 412, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 416 + 4 * i, p3.center_x_address() + 4 * i);
+    Store(f + 416 + 4 * i, p3.U32(4 * i));
   }
   CopyWord(f + 428, kOne);
   Stfs(f + 160, Fmuls(f0, f31));
@@ -905,8 +1024,11 @@ void BlendPlaced(uint32_t to, uint32_t placed, uint32_t transform, double one,
 
 }  // namespace
 
-void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform,
-                  double t, uint32_t sp, const c_runtime::AtexitCall& atexit) {
+namespace {
+
+void PathEvaluateIn(const PathWords* file, uint32_t key, uint32_t out, uint32_t range,
+                    uint32_t transform, double t, uint32_t sp,
+                    const c_runtime::AtexitCall& atexit) {
   ITC_NATIVE_RUNNING("sub_820AC248 CameraPath::Evaluate");
   const schema::CameraPathKey k(key);
   const schema::CameraShotOut o(out);
@@ -924,19 +1046,19 @@ void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform
   // A (kind, value) pair: 0 the float, 1 the curve at the time, else
   // `otherwise`.
   auto pair = [&](uint32_t at, double otherwise) {
-    const int32_t kind = int32_t(Load(at + 0));
+    const int32_t kind = int32_t(FileWord(file, at + 0));
     if (kind == 0) {
-      return Lfs(at + 4);
+      return FileFloat(file, at + 4);
     }
     if (kind == 1) {
-      return CurveEvaluate(Load(at + 4), time, f);
+      return CurveEvaluateIn(file, FileWord(file, at + 4), time, f);
     }
     return otherwise;
   };
   o.set_roll(float(Fmuls(pair(k.fov_kind_address(), zero), Lfs(0x8200283C))));
   o.set_zoom(float(Fdivs(Lfs(0x82002838), pair(k.zoom_kind_address(), zero))));
-  KeyVec3(k.eye_position_x_kind_address(), o.eye_address(), time, f);
-  KeyVec3(k.target_position_x_kind_address(), o.target_address(), time, f);
+  KeyVec3In(file, k.eye_position_x_kind_address(), o.eye_address(), time, f);
+  KeyVec3In(file, k.target_position_x_kind_address(), o.target_address(), time, f);
   bool eye_moved = false;
   bool target_moved = false;
   // The eye and target moved by the transform (+0 its position, +16 its
@@ -944,7 +1066,7 @@ void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform
   double weight = pair(k.eye_weight_kind_address(), zero);
   if (weight != zero) {
     CopyWord(f + 124, kOne);
-    KeyVec3(k.eye_offset_x_kind_address(), f + 112, time, f);
+    KeyVec3In(file, k.eye_offset_x_kind_address(), f + 112, time, f);
     matrix_math::Vec3SwapXZ(f + 112);
     matrix_math::Vec4Transform(f + 112, transform + 16, f + 112);
     eye_moved = true;
@@ -953,7 +1075,7 @@ void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform
   weight = pair(k.target_weight_kind_address(), zero);
   if (weight != zero) {
     CopyWord(f + 140, kOne);
-    KeyVec3(k.target_offset_x_kind_address(), f + 128, time, f);
+    KeyVec3In(file, k.target_offset_x_kind_address(), f + 128, time, f);
     matrix_math::Vec3SwapXZ(f + 128);
     matrix_math::Vec4Transform(f + 128, transform + 16, f + 128);
     target_moved = true;
@@ -963,7 +1085,7 @@ void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform
   // +176 the offsets, +112 and +208 the distances along the range in
   // slices, the fraction the spline's).
   auto on_route = [&](uint32_t to, uint32_t offset_key, uint32_t distance_key, bool target) {
-    KeyVec3(offset_key, f + 144, time, f);
+    KeyVec3In(file, offset_key, f + 144, time, f);
     matrix_math::Vec3SwapXZ(f + 144);
     const double distance = pair(distance_key, zero);
     Store(f + 80, uint32_t(Fctiwz(distance)));
@@ -1013,6 +1135,13 @@ void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform
   }
 }
 
+}  // namespace
+
+void PathEvaluate(uint32_t key, uint32_t out, uint32_t range, uint32_t transform,
+                  double t, uint32_t sp, const c_runtime::AtexitCall& atexit) {
+  PathEvaluateIn(nullptr, key, out, range, transform, t, sp, atexit);
+}
+
 
 // --- The TV camera's update ---
 
@@ -1027,29 +1156,29 @@ void CopyWords(uint32_t to, uint32_t from, uint32_t count) {
 // Whether a camera path's record (+0 and +4 the two ends of its slices, in
 // either order) covers the slice `x`, as TvCamera::Step's two walks test it
 // (unsigned compares).
-// The record's near (+0) and far (+4) through Load (the path file's blob
-// read in place), as CameraPathRecord's getters give them.
-bool Covers(uint32_t record, uint32_t x) {
-  const uint32_t a = Load(record + 0);  // near
+// The record's near (+0) and far (+4) from the path file (host order), as
+// CameraPathRecord's getters gave them from the 360-order blob.
+bool Covers(const PathWords* file, uint32_t record, uint32_t x) {
+  const uint32_t a = FileWord(file, record + 0);  // near
   if (!(x < a)) {
-    if (Load(record + 4) > x) {  // far
+    if (FileWord(file, record + 4) > x) {  // far
       return true;
     }
     if (x > a) {
       return false;
     }
   }
-  return Load(record + 4) < x;  // far
+  return FileWord(file, record + 4) < x;  // far
 }
 
 // The first record from the buffer's +4 to its +8 (20 bytes apart; the
 // first one tested whatever +8 holds) covering `x`, or 0. The buffer (in the
 // TV camera, in the host RaceMode) found once; +8 still read each step, as
 // the original does.
-uint32_t CoveringRecord(uint32_t buffer, uint32_t x) {
+uint32_t CoveringRecord(const PathWords* file, uint32_t buffer, uint32_t x) {
   const vector_library::GuestWords b(buffer, schema::CameraPathBuffer::kSize);
   uint32_t record = b.U(4);  // first_path
-  while (!Covers(record, x)) {
+  while (!Covers(file, record, x)) {
     record += 20;
     if (record > b.U(8)) {  // last_path
       return 0;
@@ -1198,14 +1327,19 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   if (int32_t(cam.U(in(schema::CameraPathBuffer(buffer).state_address()))) != 3) {
     return;
   }
-  const uint32_t record = CoveringRecord(buffer, slice);
+  // The loaded file (host order in its blob, PathWords), found once by the
+  // buffer's block (+20).
+  const std::shared_ptr<const PathWords> file_words =
+      PathWordsOf(cam.U(in(schema::CameraPathBuffer(buffer).block_address())));
+  const PathWords* const file = file_words.get();
+  const uint32_t record = CoveringRecord(file, buffer, slice);
   if (record == 0) {
     return;
   }
   // t: the slice's fraction plus its place between the record's ends, over
   // their span, clamped to 0-1.
-  const uint32_t a = Load(record + 0);  // near
-  const uint32_t b = Load(record + 4);  // far
+  const uint32_t a = FileWord(file, record + 0);  // near
+  const uint32_t b = FileWord(file, record + 4);  // far
   uint32_t low, high;
   if (b > a) {
     low = a;
@@ -1246,8 +1380,8 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
       cam.SetU(state_at, 0);
     }
   }
-  PathEvaluate(Load(record + 16) /* keys */, c.path_out_address(), range, f + 176, t, f,
-               atexit);
+  PathEvaluateIn(file, FileWord(file, record + 16) /* keys */, c.path_out_address(), range,
+                 f + 176, t, f, atexit);
   cam = vector_library::GuestWords(camera, schema::TvCamera::kSize);
   const uint32_t viewport_at = in(c.viewport_address());
   const uint32_t zoom_at = in(c.zoom_address());
@@ -1275,27 +1409,28 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
     return;
   }
   if (int32_t(slice) > last) {
-    uint32_t end = Load(record + 0);         // near
-    const uint32_t other = Load(record + 4);  // far
+    uint32_t end = FileWord(file, record + 0);         // near
+    const uint32_t other = FileWord(file, record + 4);  // far
     if (!(end > other)) {
       end = other;
     }
     cam.SetU(in(c.next_address()), end + 1);
   } else if (int32_t(slice) < last) {
-    uint32_t end = Load(record + 0);         // near
-    const uint32_t other = Load(record + 4);  // far
+    uint32_t end = FileWord(file, record + 0);         // near
+    const uint32_t other = FileWord(file, record + 4);  // far
     if (!(end < other)) {
       end = other;
     }
     cam.SetU(in(c.next_address()), end - 1);
   }
-  const uint32_t next = CoveringRecord(buffer, cam.U(in(c.next_address())));
+  const uint32_t next = CoveringRecord(file, buffer, cam.U(in(c.next_address())));
   if (next != 0) {
     Stfs(f + 124, one);
     Stfs(f + 140, one);
     Stfs(f + 156, one);
     const double at = next < record ? one : zero;
-    PathEvaluate(Load(next + 16) /* keys */, f + 96, range, f + 176, at, f, atexit);
+    PathEvaluateIn(file, FileWord(file, next + 16) /* keys */, f + 96, range, f + 176, at, f,
+                   atexit);
     cam = vector_library::GuestWords(camera, schema::TvCamera::kSize);
     CopyWords(schema::Viewport(cam.U(viewport_at)).next_eye_address(), f + 112, 4);
     cam.SetU(in(c.slice_address()), slice);
@@ -1303,13 +1438,12 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   }
   // None: the position's section's twelve links, each on a range a path
   // buffer doesn't hold asked for.
-  const uint32_t table = Load(Load(kRoute) + 12);
-  const uint32_t section = Load(table + (LoadU16(f + 80) << 2));
-  uint32_t link = section + 30;
-  for (uint32_t n = 12; n != 0; n--, link += 4) {
-    const uint32_t to = LoadU16(link - 2);
+  const uint32_t table = FileU32(RouteFile() + 12);
+  const Section section = SectionAt(FileU32(table + (LoadU16(f + 80) << 2)));
+  for (uint32_t link = 0; link != 12; link++) {
+    const uint32_t to = section.link_section(link);
     int32_t pick = -1;
-    const uint32_t to_slice = LoadU16(link);
+    const uint32_t to_slice = section.link_slice(link);
     StoreU16(f + 88, to);
     StoreU16(f + 90, to_slice);
     if (int16_t(to) == -1) {

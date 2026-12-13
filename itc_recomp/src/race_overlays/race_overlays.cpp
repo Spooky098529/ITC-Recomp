@@ -7,6 +7,7 @@
 #include "c_runtime/arrays.h"
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
+#include "car_physics/vehicle_host.h"
 #include "debug/frame_state_diff.h"
 #include "hooks/lifted_call.h"
 #include "hooks/vehicle.h"
@@ -15,6 +16,7 @@
 #include "lifted/lifted.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
+#include "memory/owner_fields.h"
 #include "race_overlays/updates.h"
 #include "sprites/sprites.h"
 #include "sprites/world_sprites.h"
@@ -95,6 +97,88 @@ schema::CarData CarData(uint32_t view) {
 // The vehicle's status (embedded at its +6160).
 schema::VehicleStatus Status(uint32_t view) {
   return schema::VehicleStatus(schema::Vehicle(Vehicle(view)).status_address());
+}
+
+// The records embedded in the view's vehicle as host structs, found in the
+// vehicles' array (car_physics/vehicle_host.h), or nullptr for anything that
+// isn't one of the vehicles (then read through the record's view as before).
+uint32_t WheelAddress(uint32_t view, uint32_t wheel) {
+  return schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel;
+}
+const schema::VehicleWheelData* HostWheel(uint32_t address) {
+  return car_physics::TryInVehicle<schema::VehicleWheelData>(address);
+}
+const schema::CarDataData* HostCarData(uint32_t view) {
+  return car_physics::TryInVehicle<schema::CarDataData>(CarData(view).address);
+}
+const schema::VehicleStatusData* HostStatus(uint32_t view) {
+  return car_physics::TryInVehicle<schema::VehicleStatusData>(Status(view).address);
+}
+
+// The view's vehicle's host struct (one of the vehicles' array), or nullptr
+// for anything else (then read by address as before).
+const schema::VehicleData* HostVehicle(uint32_t view) {
+  return car_physics::TryInVehicle<schema::VehicleData>(Vehicle(view));
+}
+// `width` bytes at `offset` in a vehicle's host struct as a load by address
+// gives them (memory::RawHandleLoad: the vehicle's layout's overlay), with
+// the layout's bytes classed inline (owner_fields): a lone field of that
+// width in the host's order, bytes no field covers in the guest's, anything
+// else through the overlay itself. Whatever order the track positions are
+// kept in, the same bits.
+uint64_t VehicleLoad(const schema::VehicleData* h, uint32_t offset, uint32_t width) {
+  const auto* p = reinterpret_cast<const uint8_t*>(h);
+  const owner_fields::Classes& c = owner_fields::ClassesFor(schema::kVehicleLayout);
+  if (c.At(offset) == width) {
+    uint64_t v = 0;
+    std::memcpy(&v, p + offset, width);
+    return v;
+  }
+  bool guest_order = true;
+  for (uint32_t i = 0; i < width; i++) {
+    guest_order = guest_order && c.At(offset + i) == 0;
+  }
+  if (guest_order) {
+    return owner_fields::LoadBig(p + offset, width);
+  }
+  return memory::LoadOverlay(p, schema::kVehicleLayout, offset, width);
+}
+// A wheel's track position record's offset in the vehicle (+5328 + 96 x
+// wheel: what Vehicle::WheelContact returns).
+constexpr uint32_t TrackPositionOffset(uint32_t wheel) {
+  return 5328 + schema::TrackPosition::kSize * wheel;
+}
+
+// A wheel's contact position (Vehicle::WheelContact's record + 16, what
+// OverlayView::WheelContact returns): its address, and its vehicle's host
+// struct when it's one of the vehicles (else nullptr: read by address).
+struct ContactPoint {
+  uint32_t address;
+  const schema::VehicleData* h;
+  uint32_t offset;  // the contact's offset in the vehicle
+  // The word at address + `at` (`at` from -15 to 15: lvx's rounding down
+  // stays inside the wheel's track positions).
+  uint32_t Word(int32_t at) const {
+    return h ? uint32_t(VehicleLoad(h, offset + uint32_t(at), 4))
+             : guest::LoadU32(address + uint32_t(at));
+  }
+  float Float(uint32_t k) const { return std::bit_cast<float>(Word(int32_t(4 * k))); }
+};
+ContactPoint WheelContactPoint(uint32_t view, uint32_t wheel) {
+  const uint32_t address = WheelContact(view, wheel);
+  const schema::VehicleData* h = wheel < 4 ? HostVehicle(view) : nullptr;
+  return {address, h, TrackPositionOffset(wheel < 4 ? wheel : 0) + 16};
+}
+
+// The wheel's surface halfword (the track position's +80) as guest::LoadU16
+// gives it.
+uint16_t WheelSurfaceBits(uint32_t view, uint32_t wheel) {
+  if (wheel < 4) [[likely]] {
+    if (const schema::VehicleData* h = HostVehicle(view)) [[likely]] {
+      return uint16_t(VehicleLoad(h, TrackPositionOffset(wheel) + 80, 2));
+    }
+  }
+  return guest::LoadU16(vehicle_accessors::VehicleWheelContact(Vehicle(view), wheel) + 80);
 }
 
 // `count` words stored at `out` as StoreWords would: the out buffers of the
@@ -189,22 +273,37 @@ float SpeedKmh(uint32_t view) {
 
 float WheelSpin(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_821268F0 OverlayView::WheelSpin");
-  return schema::VehicleWheel(schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel).spin();
+  const uint32_t at = WheelAddress(view, wheel);
+  if (const schema::VehicleWheelData* w = HostWheel(at)) [[likely]] {
+    return w->spin;
+  }
+  return schema::VehicleWheel(at).spin();
 }
 
 float WheelValue512(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126908 OverlayView::WheelValue512");
-  return schema::VehicleWheel(schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel)
-      .ground_distance();
+  const uint32_t at = WheelAddress(view, wheel);
+  if (const schema::VehicleWheelData* w = HostWheel(at)) [[likely]] {
+    return w->ground_distance;
+  }
+  return schema::VehicleWheel(at).ground_distance();
 }
 
 float AxleValue3764(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126920 OverlayView::AxleValue3764");
   if (wheel < 2) {
-    return schema::CarDataAxle(CarData(view).front_axle_address()).radius();
+    const uint32_t at = CarData(view).front_axle_address();
+    if (const auto* a = car_physics::TryInVehicle<schema::CarDataAxleData>(at)) [[likely]] {
+      return a->radius;
+    }
+    return schema::CarDataAxle(at).radius();
   }
   if (wheel < 4) {
-    return schema::CarDataAxle(CarData(view).rear_axle_address()).radius();
+    const uint32_t at = CarData(view).rear_axle_address();
+    if (const auto* a = car_physics::TryInVehicle<schema::CarDataAxleData>(at)) [[likely]] {
+      return a->radius;
+    }
+    return schema::CarDataAxle(at).radius();
   }
   return G::zero();
 }
@@ -213,9 +312,11 @@ float AxleValue3384(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126958 OverlayView::AxleValue3384");
   float value;
   if (wheel < 2) {
-    value = CarData(view).front_track();
+    const schema::CarDataData* d = HostCarData(view);
+    value = d ? d->front_track : CarData(view).front_track();
   } else if (wheel < 4) {
-    value = CarData(view).rear_track();
+    const schema::CarDataData* d = HostCarData(view);
+    value = d ? d->rear_track : CarData(view).rear_track();
   } else {
     value = G::zero();
   }
@@ -225,8 +326,11 @@ float AxleValue3384(uint32_t view, uint32_t wheel) {
 
 uint32_t WheelOnGround(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126998 OverlayView::WheelOnGround");
-  return schema::VehicleWheel(schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel)
-      .on_ground();
+  const uint32_t at = WheelAddress(view, wheel);
+  if (const schema::VehicleWheelData* w = HostWheel(at)) [[likely]] {
+    return w->on_ground;
+  }
+  return schema::VehicleWheel(at).on_ground();
 }
 
 uint32_t VehicleByte2504(uint32_t view) {
@@ -246,11 +350,17 @@ uint32_t VehicleWord340(uint32_t view) {
 
 float VehicleFloat6256(uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126AC0 OverlayView::VehicleFloat6256");
+  if (const schema::VehicleStatusData* st = HostStatus(view)) [[likely]] {
+    return st->oil_temperature;
+  }
   return Status(view).oil_temperature();
 }
 
 float VehicleFloat6252(uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126AD0 OverlayView::VehicleFloat6252");
+  if (const schema::VehicleStatusData* st = HostStatus(view)) [[likely]] {
+    return st->water_temperature;
+  }
   return Status(view).water_temperature();
 }
 
@@ -1192,6 +1302,19 @@ constexpr uint32_t kSparksBytes = 144;
 void AddVectorTo(uint32_t to, uint32_t from, uint32_t csr, uint32_t flushing) {
   const simde__m128 a = LoadVector(to);
   const simde__m128 b = LoadVector(from);
+  const simde__m128 sum = Flushing(csr, flushing, Add, a, b);
+  const uint32_t at = to & ~0xFu;
+  for (int k = 0; k < 4; k++) {
+    guest::StoreU32(at + 4 * k, WordOf(sum, k));
+  }
+}
+// The same with a wheel's contact as `from` (lvx's 16 bytes from its host
+// bytes when it has them, the same words LoadVector gives).
+void AddVectorTo(uint32_t to, const ContactPoint& from, uint32_t csr, uint32_t flushing) {
+  const simde__m128 a = LoadVector(to);
+  const int32_t down = -int32_t(from.address & 0xFu);
+  const simde__m128 b = VectorOf(from.Word(down), from.Word(down + 4), from.Word(down + 8),
+                                 from.Word(down + 12));
   const simde__m128 sum = Flushing(csr, flushing, Add, a, b);
   const uint32_t at = to & ~0xFu;
   for (int k = 0; k < 4; k++) {
@@ -3130,10 +3253,8 @@ uint32_t WheelContact(uint32_t view, uint32_t wheel) {
 
 uint32_t WheelSurfaceMarks(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_821269B0 OverlayView::WheelSurfaceMarks");
-  const uint32_t record = va::VehicleWheelContact(schema::OverlayView(view).vehicle(), wheel);
   // lha, then cmplwi: a negative surface compares as a large one.
-  const uint32_t surface =
-      uint32_t(int32_t(int16_t(schema::TrackPosition(record).surface_kind())));
+  const uint32_t surface = uint32_t(int32_t(int16_t(WheelSurfaceBits(view, wheel))));
   if (surface == 0) {
     return 1;
   }
@@ -3148,17 +3269,15 @@ float WheelSlip(uint32_t view, uint32_t wheel, double threshold) {
 uint32_t BodyPosition(uint32_t out, uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126F80 OverlayView::BodyPosition");
   // The body (dual: a host RigidBody, or guest memory) keeps its origin as
-  // 16 bytes in the guest's order: on its own handle, read them from the
+  // four host-order floats (wave A2): on its own handle, read them from the
   // host struct at once (each word as LoadU32 would give it); else the range
   // as before, batched.
   const uint32_t body = Body(view);
   const uint32_t from = va::RigidBodyPosition(body);
   uint32_t words[4];
   if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
-    std::memcpy(words, d->origin, sizeof(words));
-    for (uint32_t i = 0; i < 4; i++) {
-      words[i] = __builtin_bswap32(words[i]);
-    }
+    std::memcpy(words, reinterpret_cast<const uint8_t*>(d) + offsetof(schema::RigidBodyData, origin_x),
+                sizeof(words));
   } else {
     guest::LoadWords(from, 4, words);
   }
@@ -3184,19 +3303,12 @@ uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint
   const schema::BoxShapeData* d = schema::BoxShape(box).direct();
   if (d && d->vtable == schema::BoxShape::kVtable && index < 8) {
     // A host box (the vehicle's +344 box is one): slot 12 is
-    // BoxShape::Corner, box + 176 + 16 x index. Corner 0 is named (host
-    // floats); corners 1 to 7 aren't, kept as the guest's bytes (pad_192).
-    if (index == 0) {
-      corner[0] = std::bit_cast<uint32_t>(d->corner_x);
-      corner[1] = std::bit_cast<uint32_t>(d->corner_y);
-      corner[2] = std::bit_cast<uint32_t>(d->corner_z);
-      corner[3] = std::bit_cast<uint32_t>(d->corner_w);
-    } else {
-      std::memcpy(corner, d->pad_192 + 16 * (uint32_t(index) - 1), sizeof(corner));
-      for (uint32_t i = 0; i < 4; i++) {
-        corner[i] = __builtin_bswap32(corner[i]);
-      }
-    }
+    // BoxShape::Corner, box + 176 + 16 x index. The corners are named
+    // (host floats, contiguous in the host struct).
+    static_assert(offsetof(schema::BoxShapeData, corner_x) == 176 &&
+                  offsetof(schema::BoxShapeData, corner_7_w) == 176 + 16 * 7 + 12);
+    std::memcpy(corner, reinterpret_cast<const uint8_t*>(d) + 176 + 16 * uint32_t(index),
+                sizeof(corner));
   } else {
     // Anything else as the original: the object's slot 12 called with the
     // index (r4, and r5 as the original leaves it), from the original's
@@ -3395,9 +3507,8 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
   // The slots called directly, without Args, the dispatch table and an
   // entry's registers: the hand ports' plain C++ (their entries in
   // src/hooks/race_overlays.cpp and race_overlay_updates.cpp pass on r1,
-  // r13, r3, r4, r6 to r8 and f1 and nothing else) and the lifted bodies
-  // (their entries take the same registers; neither reads lr or r31). Any
-  // other slot goes through lifted::Call with every register, as before.
+  // r13, r3, r4, r6 to r8 and f1 and nothing else; none reads lr or r31).
+  // Any other slot goes through lifted::Call with every register, as before.
   const uint64_t r6 = r5_to_r10[1];
   const uint64_t r7 = r5_to_r10[2];
   const uint64_t r8 = r5_to_r10[3];
@@ -3422,13 +3533,13 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
       case 0x8212C6D0:  // ParticlesC::Record
         o = updates::ParticlesCRecord(frame, r13, object, pass, r7, r8, f);
         break;
-      case 0x82129A08:  // Trail::Record (lifted)
-        o = lifted::f82129A08(frame, r13, object, pass, r6, r7, f);
+      case 0x82129A08:  // Trail::Record
+        o = updates::TrailRecord(frame, r13, object, pass, r6, r7, f);
         break;
-      case 0x8212DFB8:  // Sparks::Record (lifted)
-        o = lifted::f8212DFB8(frame, r13, object, pass, r6, r8, f);
+      case 0x8212DFB8:  // Sparks::Record
+        o = updates::SparksRecord(frame, r13, object, pass, r6, r8, f);
         break;
-      case 0x8211EC18:  // LightSprite::Record (lifted)
+      case 0x8211EC18:  // LightSprite::Record
         // Its sprite (+144) not visible (+96 0): the original makes its
         // 432-byte frame (the back chain) and returns at once, r3 and f1 as
         // they came, the float mode untouched.
@@ -3437,10 +3548,10 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
           o = {object, f};
           break;
         }
-        o = lifted::f8211EC18(frame, r13, object, pass, r6, r7, r8, f);
+        o = updates::LightSpriteRecord(frame, r13, object, pass, r6, r7, r8, f);
         break;
-      case 0x8212CE40:  // the marker's slot 7 (lifted; probably Marker::Record)
-        o = lifted::f8212CE40(frame, r13, object, pass, r6, r7, r8, f);
+      case 0x8212CE40:  // Marker::Record (the marker's slot 7)
+        o = updates::MarkerRecord(frame, r13, object, pass, r6, r7, r8, f);
         break;
       default:
         return false;
@@ -4233,17 +4344,15 @@ uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   // The original reads the matrix after those stores, into its stack, then
   // writes it out.
   // The body (dual: a host RigidBody, or guest memory) keeps its matrix as
-  // 64 bytes in the guest's order: on its own handle, read them from the
+  // 16 host-order floats (wave A2): on its own handle, read them from the
   // host struct at once (each word as LoadU32 would give it); else the range
   // as before, batched.
   const uint32_t body = Body(view);
   const uint32_t from = va::RigidBodyMatrix(body);
   uint32_t words[16];
   if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
-    std::memcpy(words, d->matrix, sizeof(words));
-    for (uint32_t i = 0; i < 16; i++) {
-      words[i] = __builtin_bswap32(words[i]);
-    }
+    std::memcpy(words, reinterpret_cast<const uint8_t*>(d) + offsetof(schema::RigidBodyData, matrix_m00),
+                sizeof(words));
   } else {
     guest::LoadWords(from, 16, words);
   }
@@ -4273,15 +4382,12 @@ uint32_t IsBehindCamera(uint32_t overlays, uint32_t point) {
                bits(Difference(py, schema::CameraPass(pass).eye_y())),
                bits(Difference(pz, schema::CameraPass(pass).eye_z())), one);
   // The car's position (the body matrix's row 3): on the body's own handle,
-  // its guest-order bytes read from the host struct (what each LoadFloat
+  // its host-order words read from the host struct (what each LoadFloat
   // gives there, as BodyMatrixCopy reads them); else through the view.
   float car[3];
   if (const schema::RigidBodyData* d = schema::RigidBody(Body(view)).direct()) [[likely]] {
-    for (uint32_t i = 0; i < 3; i++) {
-      uint32_t word;
-      std::memcpy(&word, d->matrix + 48 + 4 * i, 4);
-      car[i] = std::bit_cast<float>(__builtin_bswap32(word));
-    }
+    std::memcpy(car, reinterpret_cast<const uint8_t*>(d) + offsetof(schema::RigidBodyData, matrix_m30),
+                sizeof(car));
   } else {
     car[0] = schema::VectorLibMatrix(matrix).m30();
     car[1] = schema::VectorLibMatrix(matrix).m31();
@@ -4390,9 +4496,9 @@ bool UpdateTrails(uint32_t overlays, uint32_t scratch) {
     }
 
     // The point: the contact position plus the offset, then the lift.
-    const uint32_t contact = WheelContact(view, wheel);
+    const ContactPoint contact = WheelContactPoint(view, wheel);
     auto sum = [&](uint32_t k) {
-      return std::bit_cast<uint32_t>(float(double(guest::LoadFloat(contact + 4 * k)) +
+      return std::bit_cast<uint32_t>(float(double(contact.Float(k)) +
                                            double(guest::LoadFloat(G::contact_offset_address() + 4 * k))));
     };
     const simde__m128 at = VectorOf(sum(0), sum(1), sum(2), one);
@@ -4667,8 +4773,7 @@ bool EmitSmokeDeclines(uint32_t overlays, uint32_t wheel) {
 
 // The wheel's contact record's surface (the halfword +80, sign-extended).
 int32_t WheelSurface(uint32_t view, uint32_t wheel) {
-  const uint32_t record = va::VehicleWheelContact(schema::OverlayView(view).vehicle(), wheel);
-  return int16_t(guest::LoadU16(record + 80));
+  return int16_t(WheelSurfaceBits(view, wheel));
 }
 
 // The rate draw UpdateSmoke makes three times: RandomRange(a x v, v), and
@@ -4789,11 +4894,11 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame) {
   // contact (3 and 1), vaddfp with flush-to-zero on.
   const double half = G::half();
   auto axis = [&](uint32_t to, uint32_t a_wheel, uint32_t b_wheel) {
-    const uint32_t b = WheelContact(view, b_wheel);
-    const uint32_t a = WheelContact(view, a_wheel);
+    const ContactPoint b = WheelContactPoint(view, b_wheel);
+    const ContactPoint a = WheelContactPoint(view, a_wheel);
     float d[3];
     for (uint32_t k = 0; k < 3; k++) {
-      d[k] = Difference(guest::LoadFloat(a + 4 * k), guest::LoadFloat(b + 4 * k));
+      d[k] = Difference(a.Float(k), b.Float(k));
     }
     guest::StoreU32(to + 12, one);
     for (uint32_t k = 0; k < 3; k++) {
@@ -4804,8 +4909,8 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame) {
   axis(frame + 96, 0, 1);
   const uint32_t csr = Fpscr::getcsr();
   const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
-  AddVectorTo(frame + 80, WheelContact(view, 3), csr, flushing);
-  AddVectorTo(frame + 96, WheelContact(view, 1), csr, flushing);
+  AddVectorTo(frame + 80, WheelContactPoint(view, 3), csr, flushing);
+  AddVectorTo(frame + 96, WheelContactPoint(view, 1), csr, flushing);
   if (va::DebugSwitchOff() != 0) {
     return true;
   }
@@ -4839,10 +4944,10 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame) {
     }
     const uint32_t smoke = LoadWord(self, self.smokes_address() + 4 * wheel);
     const float axle = AxleValue3764(view, wheel);
-    const uint32_t contact = WheelContact(view, wheel);
+    const ContactPoint contact = WheelContactPoint(view, wheel);
     for (uint32_t k = 0; k < 3; k++) {
       guest::StoreFloat(frame + 208 + 4 * k,
-                        float(double(guest::LoadFloat(contact + 4 * k)) +
+                        float(double(contact.Float(k)) +
                               double(guest::LoadFloat(G::contact_offset_address() + 4 * k))));
     }
     const uint64_t first = LoadU64(frame + 208);

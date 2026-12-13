@@ -78,8 +78,9 @@ uint32_t RemakeCarModel(const GuestCall& call, uint32_t stack, uint32_t scene,
 
 // sub_8215C780 Car::TickUpdate: `slots` the race scene's car slots (scene +
 // 16: +0 the count, slot v at +16 + 4,288 v: +0 its scene model, +16 its
-// record, +4272 its pool index). Pass 0's light direction into its frame's
-// +96 (never read); each slot's seen flag (frame +592 + 4 v) and its model's
+// record, +4272 its pool index). Pass 0's light direction (the original's
+// frame +96, never read: a host local since the host-order plan's wave A2,
+// the frame's +96 to +127 not written); each slot's seen flag (frame +592 + 4 v) and its model's
 // block +8 and +12 cleared; for each racer (Race::RacerCount, the racers at
 // [0x826D82F4] + 2308): its slot seen, its scene model remade
 // (RemakeCarModel, after VaryCar for flag 0x2) when its flags have 0x200

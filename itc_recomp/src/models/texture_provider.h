@@ -135,14 +135,15 @@ class ProviderCallRef {
 // sub_825941D0 TextureProvider::GetXprTexture (slots 5 to 7): the provider's
 // slot 3 with `slot` (TextureProviderGet when it's the game's, else through
 // `call`); 0 gives 0, else XPR::GetTexture(it, `index`) (models::XprGetTexture;
-// its diagnostics' wrap left out: a leaf). `sp` is the caller's r1 (the
-// original's frame is 96 bytes below it).
+// its diagnostics' wrap left out: a leaf; a model's own XPR, beside its
+// provider, read through the owner the provider's words found). `sp` is the
+// caller's r1 (the original's frame is 96 bytes below it).
 uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
                                    uint32_t index, uint32_t sp, ProviderCallRef call);
 
 // sub_82594230 TextureProvider::FindXprTexture (slots 8 to 10, never seen in
-// play): the same with XPR::FindTexture(it, `name`) (sub_82596E88, recompiled,
-// through `call`).
+// play): the same with XPR::FindTexture(it, `name`) (models::XprFindTexture,
+// called directly as the original's bl).
 uint64_t TextureProviderFindXprTexture(uint32_t provider, uint32_t slot,
                                        uint32_t name, uint32_t sp, ProviderCallRef call);
 

@@ -166,39 +166,90 @@ namespace {
 
 using Fpscr = ::base::FloatMode;
 
-using G = schema::VehicleAccessorsGlobals;  // one (1.0), zero (0.0)
+// The image's .rdata 1.0 (0x82000A30) and 0.0 (0x82000A34) as constants with
+// the same bits (the host-order plan's last pass): .rdata, which nothing
+// writes, so no load from the image.
+struct G {
+  static constexpr uint32_t one_bits() { return 0x3F800000u; }
+  static constexpr uint32_t zero_bits() { return 0x00000000u; }
+  static constexpr float one() { return std::bit_cast<float>(one_bits()); }
+  static constexpr float zero() { return std::bit_cast<float>(zero_bits()); }
+};
 
 // The views' names (schema::VectorLibVector's and VectorLibMatrix's) over
-// GuestWords: each vector or matrix found once.
+// GuestWords (V, M: each vector or matrix found once) or HostWords (HV, HM:
+// a host Vector or Mat4). The steps below are templates over them, shared
+// by the address versions and the host ones.
 #define ITC_VL_WORD(name, at)                                          \
   float name() const { return F(at); }                                 \
   void set_##name(float v) const { SetF(at, v); }                      \
   uint32_t name##_bits() const { return U(at); }                       \
   void set_##name##_bits(uint32_t v) const { SetU(at, v); }
+#define ITC_VL_VECTOR_WORDS \
+  ITC_VL_WORD(x, 0)         \
+  ITC_VL_WORD(y, 4)         \
+  ITC_VL_WORD(z, 8)         \
+  ITC_VL_WORD(w, 12)
+#define ITC_VL_MATRIX_WORDS \
+  ITC_VL_WORD(m00, 0)       \
+  ITC_VL_WORD(m01, 4)       \
+  ITC_VL_WORD(m02, 8)       \
+  ITC_VL_WORD(m10, 16)      \
+  ITC_VL_WORD(m11, 20)      \
+  ITC_VL_WORD(m12, 24)      \
+  ITC_VL_WORD(m20, 32)      \
+  ITC_VL_WORD(m21, 36)      \
+  ITC_VL_WORD(m22, 40)      \
+  ITC_VL_WORD(m30, 48)      \
+  ITC_VL_WORD(m31, 52)      \
+  ITC_VL_WORD(m32, 56)      \
+  ITC_VL_WORD(m33, 60)
 struct V : GuestWords {
   [[gnu::always_inline]] explicit V(uint32_t address) : GuestWords(address, 16) {}
-  ITC_VL_WORD(x, 0)
-  ITC_VL_WORD(y, 4)
-  ITC_VL_WORD(z, 8)
-  ITC_VL_WORD(w, 12)
+  ITC_VL_VECTOR_WORDS
 };
 struct M : GuestWords {
   [[gnu::always_inline]] explicit M(uint32_t address) : GuestWords(address, 64) {}
-  ITC_VL_WORD(m00, 0)
-  ITC_VL_WORD(m01, 4)
-  ITC_VL_WORD(m02, 8)
-  ITC_VL_WORD(m10, 16)
-  ITC_VL_WORD(m11, 20)
-  ITC_VL_WORD(m12, 24)
-  ITC_VL_WORD(m20, 32)
-  ITC_VL_WORD(m21, 36)
-  ITC_VL_WORD(m22, 40)
-  ITC_VL_WORD(m30, 48)
-  ITC_VL_WORD(m31, 52)
-  ITC_VL_WORD(m32, 56)
-  ITC_VL_WORD(m33, 60)
+  ITC_VL_MATRIX_WORDS
 };
+struct HV : HostWords {
+  explicit HV(const Vector& v) : HostWords(&v) {}
+  ITC_VL_VECTOR_WORDS
+};
+struct HM : HostWords {
+  explicit HM(const Mat4& m) : HostWords(&m) {}
+  ITC_VL_MATRIX_WORDS
+};
+#undef ITC_VL_MATRIX_WORDS
+#undef ITC_VL_VECTOR_WORDS
 #undef ITC_VL_WORD
+
+// The "native running" lines of the functions with a host overload: one
+// function each (one static), called by both versions, so each line is
+// logged once, by whichever runs first.
+#define ITC_VL_RUNNING(fn, name) \
+  void fn() { ITC_NATIVE_RUNNING(name); }
+ITC_VL_RUNNING(RunMatrixSetTranslation, "sub_82293818 Matrix::SetTranslation")
+ITC_VL_RUNNING(RunMatrixRotate, "sub_82293880 Matrix::Rotate")
+ITC_VL_RUNNING(RunMatrixTransformPoint, "sub_822938F0 Matrix::TransformPoint")
+ITC_VL_RUNNING(RunVec3Add, "sub_82294028 Vec3::Add")
+ITC_VL_RUNNING(RunVec4ScaleTo, "sub_822940A8 Vec4::ScaleTo")
+ITC_VL_RUNNING(RunVec3CrossW1, "sub_82294108 Vec3::CrossW1")
+ITC_VL_RUNNING(RunVec3Normalize, "sub_822941B0 Vec3::Normalize")
+ITC_VL_RUNNING(RunVec3Direction, "sub_82294200 Vec3::Direction")
+ITC_VL_RUNNING(RunVec3NormalizeSelf, "sub_82294298 Vec3::NormalizeSelf")
+ITC_VL_RUNNING(RunVec3Sum, "sub_822942A0 Vec3::Sum")
+ITC_VL_RUNNING(RunVec3AddTo, "sub_82294320 Vec3::AddTo")
+ITC_VL_RUNNING(RunVec4ScaleBy, "sub_82294340 Vec4::ScaleBy")
+ITC_VL_RUNNING(RunVec4DivideBy, "sub_82294348 Vec4::DivideBy")
+ITC_VL_RUNNING(RunVec3SubCopy, "sub_82294360 Vec3::SubCopy")
+ITC_VL_RUNNING(RunVec3AddCopy, "sub_822943C8 Vec3::AddCopy")
+ITC_VL_RUNNING(RunVec4Scaled, "sub_82294430 Vec4::Scaled")
+ITC_VL_RUNNING(RunVec4ScaledFrom, "sub_82294470 Vec4::ScaledFrom")
+ITC_VL_RUNNING(RunVec3ScaledCopy, "sub_822944B0 Vec3::ScaledCopy")
+ITC_VL_RUNNING(RunVec3Cross, "sub_82294518 Vec3::Cross")
+ITC_VL_RUNNING(RunVec3Lerp, "sub_82294568 Vec3::Lerp")
+#undef ITC_VL_RUNNING
 
 // lfs then stfs of one word copies its bits (the translated code's float to
 // double and back folds away, signaling NaNs included): the *_bits fields.
@@ -240,11 +291,24 @@ bool SameOrApartBytes(const uint8_t* a, const uint8_t* b) {
   return x == y || (x - y >= 16 && y - x >= 16);
 }
 
+// Matrix::SetTranslation's steps.
+template <typename MV, typename VV>
+void SetTranslationSteps(const MV& m, const VV& v) {
+  const uint32_t x = v.x_bits();
+  const uint32_t y = v.y_bits();
+  const uint32_t z = v.z_bits();
+  const uint32_t one = G::one_bits();
+  m.set_m30_bits(x);
+  m.set_m31_bits(y);
+  m.set_m32_bits(z);
+  m.set_m33_bits(one);
+}
+
 // Vec3::Add's and Vec3::Sub's steps (the same loads and stores; `subtract`
 // picks fsubs); `b(i)` loads b's component i (x, y, z), at the original's
 // point.
-template <typename LoadB>
-void AddOrSubSteps(const V& vo, const V& va, LoadB b, bool subtract) {
+template <typename VO, typename VA, typename LoadB>
+void AddOrSubSteps(const VO& vo, const VA& va, LoadB b, bool subtract) {
   auto op = [subtract](double x, double y) { return subtract ? Fsubs(x, y) : Fadds(x, y); };
   {
     const double bx = b(0);
@@ -262,6 +326,13 @@ void AddOrSubSteps(const V& vo, const V& va, LoadB b, bool subtract) {
   const double z = op(az, bz);
   vo.set_w_bits(one);
   vo.set_z(float(z));
+}
+
+// `b(i)` for AddOrSubSteps from a view of b: its component i read at the
+// step's point.
+template <typename VB>
+auto ComponentsOf(const VB& vb) {
+  return [vb](uint32_t i) { return double(i == 0 ? vb.x() : i == 1 ? vb.y() : vb.z()); };
 }
 
 void AddOrSub(uint32_t out, uint32_t a, uint32_t b, bool subtract) {
@@ -285,18 +356,14 @@ void AddOrSub(uint32_t out, uint32_t a, uint32_t b, bool subtract) {
     vo.set_z(float(z));
     return;
   }
-  AddOrSubSteps(vo, va,
-      [vb](uint32_t i) { return double(i == 0 ? vb.x() : i == 1 ? vb.y() : vb.z()); },
-      subtract);
+  AddOrSubSteps(vo, va, ComponentsOf(vb), subtract);
 }
 
 // The x, y, z of a - b or a + b with all loads first (the copies through a
 // temporary), stored with w 1.0.
-void AddOrSubCopy(uint32_t out, uint32_t a, uint32_t b, bool subtract) {
+template <typename VO, typename VA, typename VB>
+void AddOrSubCopySteps(const VO& vo, const VA& va, const VB& vb, bool subtract) {
   auto op = [subtract](double x, double y) { return subtract ? Fsubs(x, y) : Fadds(x, y); };
-  const V va(a);
-  const V vb(b);
-  const V vo(out);
   const double bx = double(vb.x());
   const double ax = double(va.x());
   const double x = op(ax, bx);
@@ -312,13 +379,18 @@ void AddOrSubCopy(uint32_t out, uint32_t a, uint32_t b, bool subtract) {
   vo.set_w_bits(G::one_bits());
 }
 
+void AddOrSubCopy(uint32_t out, uint32_t a, uint32_t b, bool subtract) {
+  const V va(a);
+  const V vb(b);
+  const V vo(out);
+  AddOrSubCopySteps(vo, va, vb, subtract);
+}
+
 // Matrix::Rotate's and Matrix::TransformPoint's steps (`translate` adds the
 // fourth row).
 // Locals are named by the matrix's fields (m<row><column>, rows of 16 bytes).
-void Transform(uint32_t out, uint32_t m, uint32_t v, bool translate) {
-  const M mat(m);
-  const V vv(v);
-  const V vo(out);
+template <typename VO, typename MV, typename VV>
+void TransformSteps(const VO& vo, const MV& mat, const VV& vv, bool translate) {
   const double vz = double(vv.z());
   const double m20 = double(mat.m20());
   const double vy = double(vv.y());
@@ -358,6 +430,178 @@ void Transform(uint32_t out, uint32_t m, uint32_t v, bool translate) {
   }
 }
 
+void Transform(uint32_t out, uint32_t m, uint32_t v, bool translate) {
+  const M mat(m);
+  const V vv(v);
+  const V vo(out);
+  TransformSteps(vo, mat, vv, translate);
+}
+
+// Vec4::ScaleTo's steps: each word read, then out's written, in turn.
+template <typename VO, typename VV>
+void ScaleToSteps(const VO& vo, const VV& vv, double s) {
+  vo.set_x(float(Fmuls(double(vv.x()), s)));
+  vo.set_y(float(Fmuls(double(vv.y()), s)));
+  vo.set_z(float(Fmuls(double(vv.z()), s)));
+  vo.set_w(float(Fmuls(double(vv.w()), s)));
+}
+
+// Vec4::Copy's steps: the words in order (x, y, z, w), each read before
+// it's written.
+template <typename VO, typename VV>
+void CopySteps(const VO& vo, const VV& vv) {
+  for (uint32_t i = 0; i < 16; i += 4) {
+    vo.SetU(i, vv.U(i));
+  }
+}
+
+// Vec3::CrossW1's steps.
+template <typename VO, typename VA, typename VB>
+void CrossW1Steps(const VO& vo, const VA& va, const VB& vb) {
+  {
+    const double by = double(vb.y());
+    const double az = double(va.z());
+    const double t = Fmuls(az, by);
+    const double bz = double(vb.z());
+    const double ay = double(va.y());
+    vo.set_x(float(Fmsubs(bz, ay, t)));
+  }
+  {
+    const double ax = double(va.x());
+    const double bz = double(vb.z());
+    const double t = Fmuls(bz, ax);
+    const double bx = double(vb.x());
+    const double az = double(va.z());
+    vo.set_y(float(Fmsubs(az, bx, t)));
+  }
+  const double ay = double(va.y());
+  const double bx = double(vb.x());
+  const double t = Fmuls(bx, ay);
+  const double by = double(vb.y());
+  const double ax = double(va.x());
+  vo.set_w_bits(G::one_bits());
+  vo.set_z(float(Fmsubs(ax, by, t)));
+}
+
+// Vec3::Dot's work on two vectors as the translated code holds them (word 0
+// in the top lane): dpps with flush-to-zero on.
+inline float DotLanes(simde__m128 va, simde__m128 vb) {
+  const uint32_t csr = Fpscr::getcsr();
+  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
+  // The barriers keep dpps between the two control word writes (the
+  // compiler doesn't know they change it: ThinLTO had moved the dot product
+  // after the second, so tiny vectors' denormal products weren't flushed).
+  PinInMode(va, vb);
+  simde__m128 dot = simde_mm_dp_ps(va, vb, 0xEF);
+  PinInMode(dot);
+  Fpscr::setcsr(csr);
+  return simde_mm_cvtss_f32(dot);
+}
+
+// A host Vector as the translated code holds it (word 0 in the top lane).
+inline simde__m128 LanesOf(const Vector& v) {
+  return simde_mm_set_ps(v.x, v.y, v.z, v.w);
+}
+
+// Vec3::Normalize's steps; the length.
+template <typename VO, typename VV>
+float NormalizeSteps(const VO& vo, const VV& vv) {
+  const double y = double(vv.y());
+  const double y2 = Fmuls(y, y);
+  const double x = double(vv.x());
+  const double z = double(vv.z());
+  const uint32_t one_word = G::one_bits();
+  const double one = double(std::bit_cast<float>(one_word));
+  const double squared = Fmadds(z, z, Fmadds(x, x, y2));
+  const double length = Fsqrts(squared);
+  const double inverse = Fdivs(one, length);
+  vo.set_x(float(Fmuls(inverse, x)));
+  vo.set_y(float(Fmuls(inverse, double(vv.y()))));
+  const double scaled_z = Fmuls(inverse, double(vv.z()));
+  vo.set_w_bits(one_word);
+  vo.set_z(float(scaled_z));
+  return float(length);
+}
+
+// Vec3::Direction's steps; the length.
+template <typename VO, typename VA, typename VB>
+float DirectionSteps(const VO& vo, const VA& va, const VB& vb) {
+  const double bx = double(vb.x());
+  const double ax = double(va.x());
+  vo.set_x(float(Fsubs(ax, bx)));
+  const double ay = double(va.y());
+  const double by = double(vb.y());
+  const double y = Fsubs(ay, by);
+  vo.set_y(float(y));
+  const double bz = double(vb.z());
+  const double az = double(va.z());
+  const double z = Fsubs(az, bz);
+  const double x = double(vo.x());
+  const uint32_t one_word = G::one_bits();
+  vo.set_w_bits(one_word);
+  vo.set_z(float(z));
+  const double squared = Fmadds(z, z, Fmadds(x, x, Fmuls(y, y)));
+  const double length = Fsqrts(squared);
+  const double inverse = Fdivs(double(std::bit_cast<float>(one_word)), length);
+  vo.set_x(float(Fmuls(inverse, x)));
+  vo.set_y(float(Fmuls(inverse, y)));
+  vo.set_z(float(Fmuls(inverse, z)));
+  return float(length);
+}
+
+// sub_822944B0's steps: v x s through a temporary, w 1.0.
+template <typename VO, typename VV>
+void ScaledCopySteps(const VO& vo, const VV& vv, double s) {
+  const double x = Fmuls(double(vv.x()), s);
+  const double y = Fmuls(double(vv.y()), s);
+  const double z = Fmuls(double(vv.z()), s);
+  vo.set_x(float(x));
+  vo.set_y(float(y));
+  vo.set_z(float(z));
+  vo.set_w_bits(G::one_bits());
+}
+
+// Vec3::Cross's steps.
+template <typename VO, typename VA, typename VB>
+void CrossSteps(const VO& vo, const VA& va, const VB& vb) {
+  const double az = double(va.z());
+  const double by = double(vb.y());
+  const double bz = double(vb.z());
+  const double t7 = Fmuls(by, az);
+  const double ax = double(va.x());
+  const double ay = double(va.y());
+  const double t6 = Fmuls(ax, bz);
+  const double bx = double(vb.x());
+  const double t5 = Fmuls(bx, ay);
+  const uint32_t zero = G::zero_bits();
+  vo.set_x(float(Fmsubs(bz, ay, t7)));
+  vo.set_y(float(Fmsubs(bx, az, t6)));
+  vo.set_z(float(Fmsubs(ax, by, t5)));
+  vo.set_w_bits(zero);
+}
+
+// Vec3::Lerp's steps.
+template <typename VO, typename VA, typename VB>
+void LerpSteps(const VO& vo, const VA& va, const VB& vb, double t) {
+  // (a - b) x t, in a temporary (the original's two on its stack).
+  const double bx = double(vb.x());
+  const double ax = double(va.x());
+  const double dx = Fmuls(Fsubs(ax, bx), t);
+  const double by = double(vb.y());
+  const double ay = double(va.y());
+  const double dy = Fmuls(Fsubs(ay, by), t);
+  const double az = double(va.z());
+  const double bz = double(vb.z());
+  const double dz = Fmuls(Fsubs(az, bz), t);
+  // Then out = a - that (Vec3::Sub's steps, a read again after each store).
+  vo.set_w_bits(G::zero_bits());
+  vo.set_x(float(Fsubs(double(va.x()), dx)));
+  vo.set_y(float(Fsubs(double(va.y()), dy)));
+  const double z = Fsubs(double(va.z()), dz);
+  vo.set_w_bits(G::one_bits());
+  vo.set_z(float(z));
+}
+
 // A guest vector as the translated code holds it (word 0 in the top lane).
 // A vector in a host object (the wheels' axes, the bodies' vectors) read
 // with one lookup (guest::LoadWords): the same four words.
@@ -388,31 +632,24 @@ float Sqrtf(double x) {
 }
 
 void MatrixSetTranslation(uint32_t matrix, uint32_t vector) {
-  ITC_NATIVE_RUNNING("sub_82293818 Matrix::SetTranslation");
+  RunMatrixSetTranslation();
   const V v(vector);
   const M m(matrix);
-  const uint32_t x = v.x_bits();
-  const uint32_t y = v.y_bits();
-  const uint32_t z = v.z_bits();
-  const uint32_t one = G::one_bits();
-  m.set_m30_bits(x);
-  m.set_m31_bits(y);
-  m.set_m32_bits(z);
-  m.set_m33_bits(one);
+  SetTranslationSteps(m, v);
 }
 
 void MatrixRotate(uint32_t out, uint32_t matrix, uint32_t vector) {
-  ITC_NATIVE_RUNNING("sub_82293880 Matrix::Rotate");
+  RunMatrixRotate();
   Transform(out, matrix, vector, false);
 }
 
 void MatrixTransformPoint(uint32_t out, uint32_t matrix, uint32_t vector) {
-  ITC_NATIVE_RUNNING("sub_822938F0 Matrix::TransformPoint");
+  RunMatrixTransformPoint();
   Transform(out, matrix, vector, true);
 }
 
 void Vec3Add(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294028 Vec3::Add");
+  RunVec3Add();
   AddOrSub(out, a, b, false);
 }
 
@@ -422,7 +659,7 @@ void Vec3Sub(uint32_t out, uint32_t a, uint32_t b) {
 }
 
 void Vec4ScaleTo(uint32_t out, uint32_t v, double s) {
-  ITC_NATIVE_RUNNING("sub_822940A8 Vec4::ScaleTo");
+  RunVec4ScaleTo();
   const V vv(v);
   const V vo(out);
   // Both in one piece and out the same as or apart from v: v's four words
@@ -435,10 +672,7 @@ void Vec4ScaleTo(uint32_t out, uint32_t v, double s) {
     vo.set_w(float(Fmuls(double(w), s)));
     return;
   }
-  vo.set_x(float(Fmuls(double(vv.x()), s)));
-  vo.set_y(float(Fmuls(double(vv.y()), s)));
-  vo.set_z(float(Fmuls(double(vv.z()), s)));
-  vo.set_w(float(Fmuls(double(vv.w()), s)));
+  ScaleToSteps(vo, vv, s);
 }
 
 void Vec4Copy(uint32_t out, uint32_t v) {
@@ -475,99 +709,34 @@ void Vec4Copy(uint32_t out, uint32_t v) {
 }
 
 void Vec3CrossW1(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294108 Vec3::CrossW1");
+  RunVec3CrossW1();
   const V va(a);
   const V vb(b);
   const V vo(out);
-  {
-    const double by = double(vb.y());
-    const double az = double(va.z());
-    const double t = Fmuls(az, by);
-    const double bz = double(vb.z());
-    const double ay = double(va.y());
-    vo.set_x(float(Fmsubs(bz, ay, t)));
-  }
-  {
-    const double ax = double(va.x());
-    const double bz = double(vb.z());
-    const double t = Fmuls(bz, ax);
-    const double bx = double(vb.x());
-    const double az = double(va.z());
-    vo.set_y(float(Fmsubs(az, bx, t)));
-  }
-  const double ay = double(va.y());
-  const double bx = double(vb.x());
-  const double t = Fmuls(bx, ay);
-  const double by = double(vb.y());
-  const double ax = double(va.x());
-  vo.set_w_bits(G::one_bits());
-  vo.set_z(float(Fmsubs(ax, by, t)));
+  CrossW1Steps(vo, va, vb);
 }
 
 float Vec3Dot(uint32_t a, uint32_t b) {
   RunningVec3Dot();
-  simde__m128 va = VectorAt(a);
+  const simde__m128 va = VectorAt(a);
   // Vec3::Length's Dot(v, v): the same vector read once.
-  simde__m128 vb = b == a ? va : VectorAt(b);
-  const uint32_t csr = Fpscr::getcsr();
-  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
-  // The barriers keep dpps between the two control word writes (the
-  // compiler doesn't know they change it: ThinLTO had moved the dot product
-  // after the second, so tiny vectors' denormal products weren't flushed).
-  PinInMode(va, vb);
-  simde__m128 dot = simde_mm_dp_ps(va, vb, 0xEF);
-  PinInMode(dot);
-  Fpscr::setcsr(csr);
-  return simde_mm_cvtss_f32(dot);
+  const simde__m128 vb = b == a ? va : VectorAt(b);
+  return DotLanes(va, vb);
 }
 
 float Vec3Normalize(uint32_t out, uint32_t v) {
-  ITC_NATIVE_RUNNING("sub_822941B0 Vec3::Normalize");
+  RunVec3Normalize();
   const V vv(v);
   const V vo(out);
-  const double y = double(vv.y());
-  const double y2 = Fmuls(y, y);
-  const double x = double(vv.x());
-  const double z = double(vv.z());
-  const uint32_t one_word = G::one_bits();
-  const double one = double(std::bit_cast<float>(one_word));
-  const double squared = Fmadds(z, z, Fmadds(x, x, y2));
-  const double length = Fsqrts(squared);
-  const double inverse = Fdivs(one, length);
-  vo.set_x(float(Fmuls(inverse, x)));
-  vo.set_y(float(Fmuls(inverse, double(vv.y()))));
-  const double scaled_z = Fmuls(inverse, double(vv.z()));
-  vo.set_w_bits(one_word);
-  vo.set_z(float(scaled_z));
-  return float(length);
+  return NormalizeSteps(vo, vv);
 }
 
 float Vec3Direction(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294200 Vec3::Direction");
+  RunVec3Direction();
   const V va(a);
   const V vb(b);
   const V vo(out);
-  const double bx = double(vb.x());
-  const double ax = double(va.x());
-  vo.set_x(float(Fsubs(ax, bx)));
-  const double ay = double(va.y());
-  const double by = double(vb.y());
-  const double y = Fsubs(ay, by);
-  vo.set_y(float(y));
-  const double bz = double(vb.z());
-  const double az = double(va.z());
-  const double z = Fsubs(az, bz);
-  const double x = double(vo.x());
-  const uint32_t one_word = G::one_bits();
-  vo.set_w_bits(one_word);
-  vo.set_z(float(z));
-  const double squared = Fmadds(z, z, Fmadds(x, x, Fmuls(y, y)));
-  const double length = Fsqrts(squared);
-  const double inverse = Fdivs(double(std::bit_cast<float>(one_word)), length);
-  vo.set_x(float(Fmuls(inverse, x)));
-  vo.set_y(float(Fmuls(inverse, y)));
-  vo.set_z(float(Fmuls(inverse, z)));
-  return float(length);
+  return DirectionSteps(vo, va, vb);
 }
 
 float Vec3Length(uint32_t v) {
@@ -576,12 +745,12 @@ float Vec3Length(uint32_t v) {
 }
 
 float Vec3NormalizeSelf(uint32_t v) {
-  ITC_NATIVE_RUNNING("sub_82294298 Vec3::NormalizeSelf");
+  RunVec3NormalizeSelf();
   return Vec3Normalize(v, v);
 }
 
 void Vec3Sum(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_822942A0 Vec3::Sum");
+  RunVec3Sum();
   V(out).set_w_bits(G::zero_bits());
   Vec3Add(out, a, b);
 }
@@ -593,103 +762,206 @@ void Vec3Difference(uint32_t out, uint32_t a, uint32_t b) {
 }
 
 void Vec3AddTo(uint32_t v, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294320 Vec3::AddTo");
+  RunVec3AddTo();
   Vec3Add(v, v, b);
 }
 
 void Vec4ScaleBy(uint32_t v, double s) {
-  ITC_NATIVE_RUNNING("sub_82294340 Vec4::ScaleBy");
+  RunVec4ScaleBy();
   Vec4ScaleTo(v, v, s);
 }
 
 float Vec4DivideBy(uint32_t v, double s) {
-  ITC_NATIVE_RUNNING("sub_82294348 Vec4::DivideBy");
+  RunVec4DivideBy();
   const double inverse = Fdivs(double(G::one()), s);
   Vec4ScaleTo(v, v, inverse);
   return float(inverse);
 }
 
 void Vec3SubCopy(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294360 Vec3::SubCopy");
+  RunVec3SubCopy();
   AddOrSubCopy(out, a, b, true);
 }
 
 void Vec3AddCopy(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_822943C8 Vec3::AddCopy");
+  RunVec3AddCopy();
   AddOrSubCopy(out, a, b, false);
 }
 
 void Vec4Scaled(uint32_t out, uint32_t v, double s) {
-  ITC_NATIVE_RUNNING("sub_82294430 Vec4::Scaled");
+  RunVec4Scaled();
   V(out).set_w_bits(G::zero_bits());
   Vec4ScaleTo(out, v, s);
 }
 
 void Vec4ScaledFrom(uint32_t out, uint32_t v, double s) {
-  ITC_NATIVE_RUNNING("sub_82294470 Vec4::ScaledFrom");
+  RunVec4ScaledFrom();
   V(out).set_w_bits(G::zero_bits());
   Vec4ScaleTo(out, v, s);
 }
 
 void Vec3ScaledCopy(uint32_t out, uint32_t v, double s) {
-  ITC_NATIVE_RUNNING("sub_822944B0 Vec3::ScaledCopy");
+  RunVec3ScaledCopy();
   const V vv(v);
   const V vo(out);
-  const double x = Fmuls(double(vv.x()), s);
-  const double y = Fmuls(double(vv.y()), s);
-  const double z = Fmuls(double(vv.z()), s);
-  vo.set_x(float(x));
-  vo.set_y(float(y));
-  vo.set_z(float(z));
-  vo.set_w_bits(G::one_bits());
+  ScaledCopySteps(vo, vv, s);
 }
 
 void Vec3Cross(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82294518 Vec3::Cross");
+  RunVec3Cross();
   const V va(a);
   const V vb(b);
   const V vo(out);
-  const double az = double(va.z());
-  const double by = double(vb.y());
-  const double bz = double(vb.z());
-  const double t7 = Fmuls(by, az);
-  const double ax = double(va.x());
-  const double ay = double(va.y());
-  const double t6 = Fmuls(ax, bz);
-  const double bx = double(vb.x());
-  const double t5 = Fmuls(bx, ay);
-  const uint32_t zero = G::zero_bits();
-  vo.set_x(float(Fmsubs(bz, ay, t7)));
-  vo.set_y(float(Fmsubs(bx, az, t6)));
-  vo.set_z(float(Fmsubs(ax, by, t5)));
-  vo.set_w_bits(zero);
+  CrossSteps(vo, va, vb);
 }
 
 void Vec3Lerp(uint32_t out, uint32_t a, uint32_t b, double t) {
-  ITC_NATIVE_RUNNING("sub_82294568 Vec3::Lerp");
-  // (a - b) x t, in a temporary (the original's two on its stack).
+  RunVec3Lerp();
   const V va(a);
   const V vb(b);
   const V vo(out);
-  const double bx = double(vb.x());
-  const double ax = double(va.x());
-  const double dx = Fmuls(Fsubs(ax, bx), t);
-  const double by = double(vb.y());
-  const double ay = double(va.y());
-  const double dy = Fmuls(Fsubs(ay, by), t);
-  const double az = double(va.z());
-  const double bz = double(vb.z());
-  const double dz = Fmuls(Fsubs(az, bz), t);
-  // Then out = a - that (Vec3::Sub's steps, a read again after each store).
-  vo.set_w_bits(G::zero_bits());
-  vo.set_x(float(Fsubs(double(va.x()), dx)));
-  vo.set_y(float(Fsubs(double(va.y()), dy)));
-  const double z = Fsubs(double(va.z()), dz);
-  vo.set_w_bits(G::one_bits());
-  vo.set_z(float(z));
+  LerpSteps(vo, va, vb, t);
 }
 
 float Vec3DotOf(uint32_t a, uint32_t b) {
+  RunningVec3DotOf();
+  return Vec3Dot(a, b);
+}
+
+// --- Host-order overloads: the same steps on HostWords ---
+
+void MatrixSetTranslation(Mat4& matrix, const Vector& vector) {
+  RunMatrixSetTranslation();
+  SetTranslationSteps(HM(matrix), HV(vector));
+}
+
+void MatrixRotate(Vector& out, const Mat4& matrix, const Vector& vector) {
+  RunMatrixRotate();
+  TransformSteps(HV(out), HM(matrix), HV(vector), false);
+}
+
+void MatrixTransformPoint(Vector& out, const Mat4& matrix, const Vector& vector) {
+  RunMatrixTransformPoint();
+  TransformSteps(HV(out), HM(matrix), HV(vector), true);
+}
+
+void Vec3Add(Vector& out, const Vector& a, const Vector& b) {
+  RunVec3Add();
+  AddOrSubSteps(HV(out), HV(a), ComponentsOf(HV(b)), false);
+}
+
+void Vec3Sub(Vector& out, const Vector& a, const Vector& b) {
+  RunningVec3Sub();
+  AddOrSubSteps(HV(out), HV(a), ComponentsOf(HV(b)), true);
+}
+
+void Vec4ScaleTo(Vector& out, const Vector& v, double s) {
+  RunVec4ScaleTo();
+  ScaleToSteps(HV(out), HV(v), s);
+}
+
+void Vec4Copy(Vector& out, const Vector& v) {
+  RunningVec4Copy();
+  CopySteps(HV(out), HV(v));
+}
+
+void Vec3CrossW1(Vector& out, const Vector& a, const Vector& b) {
+  RunVec3CrossW1();
+  CrossW1Steps(HV(out), HV(a), HV(b));
+}
+
+float Vec3Dot(const Vector& a, const Vector& b) {
+  RunningVec3Dot();
+  return DotLanes(LanesOf(a), LanesOf(b));
+}
+
+float Vec3Normalize(Vector& out, const Vector& v) {
+  RunVec3Normalize();
+  return NormalizeSteps(HV(out), HV(v));
+}
+
+float Vec3Direction(Vector& out, const Vector& a, const Vector& b) {
+  RunVec3Direction();
+  return DirectionSteps(HV(out), HV(a), HV(b));
+}
+
+float Vec3Length(const Vector& v) {
+  RunningVec3Length();
+  return Sqrtf(double(Vec3Dot(v, v)));
+}
+
+float Vec3NormalizeSelf(Vector& v) {
+  RunVec3NormalizeSelf();
+  return Vec3Normalize(v, v);
+}
+
+void Vec3Sum(Vector& out, const Vector& a, const Vector& b) {
+  RunVec3Sum();
+  HV(out).set_w_bits(G::zero_bits());
+  Vec3Add(out, a, b);
+}
+
+void Vec3Difference(Vector& out, const Vector& a, const Vector& b) {
+  RunningVec3Difference();
+  HV(out).set_w_bits(G::zero_bits());
+  Vec3Sub(out, a, b);
+}
+
+void Vec3AddTo(Vector& v, const Vector& b) {
+  RunVec3AddTo();
+  Vec3Add(v, v, b);
+}
+
+void Vec4ScaleBy(Vector& v, double s) {
+  RunVec4ScaleBy();
+  Vec4ScaleTo(v, v, s);
+}
+
+float Vec4DivideBy(Vector& v, double s) {
+  RunVec4DivideBy();
+  const double inverse = Fdivs(double(G::one()), s);
+  Vec4ScaleTo(v, v, inverse);
+  return float(inverse);
+}
+
+void Vec3SubCopy(Vector& out, const Vector& a, const Vector& b) {
+  RunVec3SubCopy();
+  AddOrSubCopySteps(HV(out), HV(a), HV(b), true);
+}
+
+void Vec3AddCopy(Vector& out, const Vector& a, const Vector& b) {
+  RunVec3AddCopy();
+  AddOrSubCopySteps(HV(out), HV(a), HV(b), false);
+}
+
+void Vec4Scaled(Vector& out, const Vector& v, double s) {
+  RunVec4Scaled();
+  HV(out).set_w_bits(G::zero_bits());
+  Vec4ScaleTo(out, v, s);
+}
+
+void Vec4ScaledFrom(Vector& out, const Vector& v, double s) {
+  RunVec4ScaledFrom();
+  HV(out).set_w_bits(G::zero_bits());
+  Vec4ScaleTo(out, v, s);
+}
+
+void Vec3ScaledCopy(Vector& out, const Vector& v, double s) {
+  RunVec3ScaledCopy();
+  ScaledCopySteps(HV(out), HV(v), s);
+}
+
+void Vec3Cross(Vector& out, const Vector& a, const Vector& b) {
+  RunVec3Cross();
+  CrossSteps(HV(out), HV(a), HV(b));
+}
+
+void Vec3Lerp(Vector& out, const Vector& a, const Vector& b, double t) {
+  RunVec3Lerp();
+  LerpSteps(HV(out), HV(a), HV(b), t);
+}
+
+float Vec3DotOf(const Vector& a, const Vector& b) {
   RunningVec3DotOf();
   return Vec3Dot(a, b);
 }
@@ -790,18 +1062,7 @@ void DotsThenSquares(const Vector& point, const Vector& a0, const Vector& a1,
 }
 
 float Dot(const Vector& a, const Vector& b) {
-  auto lanes = [](const Vector& v) {
-    return simde_mm_set_ps(v.x, v.y, v.z, v.w);
-  };
-  simde__m128 va = lanes(a);
-  simde__m128 vb = lanes(b);
-  const uint32_t csr = Fpscr::getcsr();
-  Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
-  PinInMode(va, vb);
-  simde__m128 dot = simde_mm_dp_ps(va, vb, 0xEF);
-  PinInMode(dot);
-  Fpscr::setcsr(csr);
-  return simde_mm_cvtss_f32(dot);
+  return DotLanes(LanesOf(a), LanesOf(b));
 }
 
 void Dots(const Vector* a, const Vector* b, float* out, uint32_t n) {

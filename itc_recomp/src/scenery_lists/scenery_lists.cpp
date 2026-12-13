@@ -134,13 +134,12 @@ void ResetDrawState(uint32_t model) {
 
 uint32_t AnimationCurrentFrame(uint32_t set, uint32_t index) {
   ITC_NATIVE_RUNNING("sub_82146B80 AnimationSet::CurrentFrame");
-  const schema::AnimationSet s(set);
-  // The offsets' table, indexed from first_offset.
-  const uint32_t offset = guest::LoadU32(s.first_offset_address() + (index << 2));
-  const uint32_t animation = offset + ((s.count() + 1) << 2) + set;
-  const schema::Animation a(animation);
-  const uint32_t current = a.frame();
-  const uint32_t count = a.frame_count();
+  // The offsets' table (from the set's +4), indexed from first_offset; the
+  // set's words host order (AnimationWord).
+  const uint32_t offset = AnimationWord(set + 4 + (index << 2));
+  const uint32_t animation = offset + ((AnimationWord(set) + 1) << 2) + set;
+  const uint32_t current = AnimationWord(animation + 4);  // the frame
+  const uint32_t count = AnimationWord(animation);        // the frame count
   if (int32_t(current) >= int32_t(count)) {
     return 0;
   }

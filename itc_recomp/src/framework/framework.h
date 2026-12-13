@@ -14,6 +14,10 @@ struct Layout;
 class ObjectWords;
 }
 
+namespace schema {
+struct AppDelegateData;
+}
+
 namespace framework {
 
 // The word at `address` when it lies in a live host object of `layout` (an
@@ -95,6 +99,9 @@ uint32_t TickHandlerTarget(uint32_t delegate);
 // The same from the delegate's words found once (memory/object_words.h,
 // the delegate at their +0), which its caller reads again.
 uint32_t TickHandlerTarget(const memory::ObjectWords& delegate);
+// The same from a delegate copy in host memory (app-states.toml's
+// AppDelegate, made by Delegate::Clone: its words in the host's order).
+uint32_t TickHandlerTarget(const schema::AppDelegateData& delegate);
 // sub_820902B0 Framework::Start: the app (+120) and its slot +36 (a tail
 // call): {object, target}.
 struct VirtualCall {
@@ -107,10 +114,11 @@ VirtualCall FrameworkStartCall(uint32_t framework);
 // through the delegate's function at +8, which their callers read too.
 // sub_8223A3F0 Delegate::Invoke: r3 = the delegate's object (+4).
 inline constexpr uint32_t kDelegateInvoke = 0x8223A3F0;
-uint32_t DelegateInvokeObject(uint32_t delegate);
-// The same from the delegate's words found once (memory/object_words.h,
-// the delegate at their +`at`): the words in the same order.
+// The object from the delegate's words found once (memory/object_words.h,
+// the delegate at their +`at`): the words in the original's order.
 uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at);
+// The same from a delegate copy in host memory (AppDelegate).
+uint32_t DelegateInvokeObject(const schema::AppDelegateData& delegate);
 // sub_82233460 MemberDelegate::Invoke: r3 = the object (+4) plus the
 // member's offset (+12), added as 64-bit registers (no wrap at 32 bits);
 // it also leaves the function in r9 and the object in r10.
@@ -120,7 +128,8 @@ struct MemberDelegateCall {
   uint32_t object;    // r10
   uint32_t function;  // r9 and ctr
 };
-MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate);
+// The call from the delegate's words found once (the original's order: +12,
+// +4, +8).
 MemberDelegateCall MemberDelegateInvokeCall(const memory::ObjectWords& words, uint32_t at);
 // sub_82094350: the app's input source: the word at self + 20 (the
 // framework's +36 interface) and its slot 1 (a tail call; in play
@@ -151,6 +160,49 @@ void FrameworkOnTick(uint32_t framework, uint32_t loop, uint32_t key,
 std::optional<bool> RunLoopAddRequest(uint32_t loop, uint32_t type, uint32_t key,
                                       uint32_t delegate, uint32_t request,
                                       const std::function<uint32_t(uint32_t)>& clone);
+
+// sub_82090350 (main's deletion of the framework): the framework at
+// `holder` (none: nothing to call) and its slot 0 (the deleting destructor,
+// called with r4 = 1, a tail call): {object, target}, object 0 for none.
+VirtualCall FrameworkDeleteCall(uint32_t holder);
+// sub_820905E0 Framework::~Framework: the sixteen interfaces' vtable words
+// set back store by store as the original does (the framework's own, then
+// its bases'), +0 last.
+void FrameworkDestruct(uint32_t framework);
+
+// sub_82090A08 Framework::Init (the framework's slot 1, from App::Run): the
+// run loop kept at +64 and the services made from blocks in the original's
+// 352-byte frame at `frame` (each creator reads its block there): the users
+// (+128), the save devices (+124), two worker pools (+68, +72), the frame
+// driver (+76), the frame start (+84, in host memory), the scene (+80), the
+// input manager (+88), the debug text (+92), the frame passes (+108,
+// operator new(44)), the two pool makers (+112, +116, in host memory, also
+// at 0x8296B910 and 0x8296B914), the app (+120); then tick handler 7
+// (Framework::OnTick through a member delegate at `frame` + 256) added
+// through the run loop's slot 2. Every creator and the slot are guest calls
+// (`calls`), made with the registers the original leaves. Returns 1.
+struct InitCall {
+  uint32_t target;
+  uint32_t r3;
+  // Set when given (else left as the previous call left them).
+  std::optional<uint64_t> r4, r5, r9, r10;
+  uint32_t return_address;
+};
+struct InitCalls {
+  // The call; its r3.
+  std::function<uint32_t(const InitCall& call)> call;
+  // A host allocation in place of a lifted operator new (f1 = 0, as the
+  // lifted code's host_alloc leaves it).
+  std::function<void()> host_alloc;
+};
+uint32_t FrameworkInit(uint32_t framework, uint32_t loop, uint32_t frame,
+                       const InitCalls& calls);
+
+// sub_820925F8 FrameStart::OnTick (FrameStart's tick handler 4, through the
+// delegate thunk sub_82096330): the debug text from the frame start's
+// interface (its slot 1), its slot 2 (DebugText::SetPosition) with x and y
+// 64, then PendingFrees::FreeDue (hooks/framework.cpp).
+inline constexpr uint32_t kFrameStartOnTick = 0x820925F8;
 
 // sub_82090420 Framework::Framework: the sixteen vtables (+0 to +60, the
 // base classes' first, then the framework's own: only the last stay), the

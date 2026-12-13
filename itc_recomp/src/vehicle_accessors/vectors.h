@@ -127,6 +127,45 @@ class GuestWords {
   uint8_t* p_;
 };
 
+// A host-order object's words (a host Vector's or Mat4's floats, below)
+// with GuestWords' interface: read and written in place, the bits as they
+// are, no swap. The library's shared steps take either, so the address
+// versions and the host ones do the same loads and stores in the same order.
+class HostWords {
+ public:
+  explicit HostWords(const void* p) : p_(static_cast<uint8_t*>(const_cast<void*>(p))) {}
+  uint32_t U(uint32_t at) const {
+    uint32_t v;
+    std::memcpy(&v, p_ + at, 4);
+    return v;
+  }
+  void SetU(uint32_t at, uint32_t value) const { std::memcpy(p_ + at, &value, 4); }
+  float F(uint32_t at) const { return std::bit_cast<float>(U(at)); }
+  void SetF(uint32_t at, float value) const { SetU(at, std::bit_cast<uint32_t>(value)); }
+  bool plain() const { return true; }
+  const uint8_t* bytes() const { return p_; }
+
+ private:
+  uint8_t* p_;
+};
+
+// Words at a guest address as the schema's views read and write them
+// (guest::LoadU32 and StoreU32 each, as their float accessors), with
+// GuestWords' interface: for the address versions that went through those
+// views, so their shared steps make the same calls as before.
+class AddressWords {
+ public:
+  explicit AddressWords(uint32_t address) : address_(address) {}
+  uint32_t U(uint32_t at) const { return guest::LoadU32(address_ + at); }
+  void SetU(uint32_t at, uint32_t value) const { guest::StoreU32(address_ + at, value); }
+  float F(uint32_t at) const { return std::bit_cast<float>(U(at)); }
+  void SetF(uint32_t at, float value) const { SetU(at, std::bit_cast<uint32_t>(value)); }
+  uint32_t address() const { return address_; }
+
+ private:
+  uint32_t address_;
+};
+
 // The "native running" lines (ITC_NATIVE_RUNNING) of the functions below
 // that callers also do in place on values they hold (the tire forces): one
 // site each, shared by the function and those callers (inline functions'
@@ -231,6 +270,13 @@ struct Vector {
   float x, y, z, w;
 };
 
+// A 4x4 matrix in host order: four rows of a Vector each (16 floats, row
+// i's word j at r[i]'s +4j, as the 360's 16-byte rows).
+struct Mat4 {
+  Vector r[4];
+};
+static_assert(sizeof(Vector) == 16 && sizeof(Mat4) == 64);
+
 Vector LoadVector(uint32_t address);
 void StoreVector(uint32_t address, const Vector& v);
 
@@ -261,5 +307,42 @@ void DotsThenSquares(const Vector& point, const Vector& a0, const Vector& a1,
 // Vec3::Add's (or Sub's) steps on guest memory with b held on the host:
 // out = a + b (a - b), a read again after each store, w 1.0.
 void AddValue(uint32_t out, uint32_t a, const Vector& b, bool subtract);
+
+// --- Host-order overloads (the host-order plan's wave A2) ---
+//
+// The functions above on host-order operands in host memory: vectors as
+// Vector, matrices as Mat4, passed by reference. An output may be the same
+// object as an input (as the address versions allow): each does the
+// original's loads and stores in its order through the same shared steps as
+// its address version (HostWords instead of GuestWords), so the two give
+// the same bits. Each logs the address version's "native running" line (one
+// line for both). The constants they read (the library's 1.0 and 0.0) are
+// still the image's words, as the address versions read them.
+void MatrixSetTranslation(Mat4& matrix, const Vector& vector);
+void MatrixRotate(Vector& out, const Mat4& matrix, const Vector& vector);
+void MatrixTransformPoint(Vector& out, const Mat4& matrix, const Vector& vector);
+void Vec3Add(Vector& out, const Vector& a, const Vector& b);
+void Vec3Sub(Vector& out, const Vector& a, const Vector& b);
+void Vec4ScaleTo(Vector& out, const Vector& v, double s);
+void Vec4Copy(Vector& out, const Vector& v);
+void Vec3CrossW1(Vector& out, const Vector& a, const Vector& b);
+float Vec3Dot(const Vector& a, const Vector& b);
+float Vec3Normalize(Vector& out, const Vector& v);
+float Vec3Direction(Vector& out, const Vector& a, const Vector& b);
+float Vec3Length(const Vector& v);
+float Vec3NormalizeSelf(Vector& v);
+void Vec3Sum(Vector& out, const Vector& a, const Vector& b);
+void Vec3Difference(Vector& out, const Vector& a, const Vector& b);
+void Vec3AddTo(Vector& v, const Vector& b);
+void Vec4ScaleBy(Vector& v, double s);
+float Vec4DivideBy(Vector& v, double s);
+void Vec3SubCopy(Vector& out, const Vector& a, const Vector& b);
+void Vec3AddCopy(Vector& out, const Vector& a, const Vector& b);
+void Vec4Scaled(Vector& out, const Vector& v, double s);
+void Vec4ScaledFrom(Vector& out, const Vector& v, double s);
+void Vec3ScaledCopy(Vector& out, const Vector& v, double s);
+void Vec3Cross(Vector& out, const Vector& a, const Vector& b);
+void Vec3Lerp(Vector& out, const Vector& a, const Vector& b, double t);
+float Vec3DotOf(const Vector& a, const Vector& b);
 
 }  // namespace vector_library

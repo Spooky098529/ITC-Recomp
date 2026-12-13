@@ -54,13 +54,11 @@ bool OtherInStage(uint32_t entry) {
 // A route position's (the halfwords at `position`) slice center: the
 // section's record (its unsigned halfword x 4 in the table) + 124 + 84 x
 // the signed slice.
-uint32_t SliceCenter(uint32_t position) {
-  const uint32_t file = G::route();
+// The record resolved (track_route/refs.h) in the route's file.
+track_route::SliceRef SliceCenter(const track_route::RouteFile& file, uint32_t position) {
   const schema::RoutePosition at(position);
-  const uint32_t record =
-      Load(RouteFile(file).sections() + (uint32_t(at.section()) << 2));
-  return uint32_t(int64_t(S16(at.slice_address())) * RouteSlice::kSize) +
-         RouteSection(record).slices_address();
+  const track_route::SectionRef record = file.section(at.section());
+  return record.slice(S16(at.slice_address()));
 }
 
 }  // namespace
@@ -78,6 +76,8 @@ uint32_t RacersNear(uint32_t frame) {
     Store(frame + 80 + 4 * k, k);
   }
   Store(frame + 120, 0xFFFFFFFF);
+  // The route's file resolved once (track_route/refs.h).
+  const track_route::RouteFile file = Route();
   for (int32_t j = 0; j < int32_t(track_collision::RaceRacerCount()); j++) {
     const uint32_t entry = Racer(uint32_t(j));
     if (!OtherInStage(entry)) {
@@ -85,9 +85,7 @@ uint32_t RacersNear(uint32_t frame) {
     }
     const uint32_t vehicle = va::VehicleGet(RacerEntry(entry).vehicle_index());
     const TrackPos identity(va::VehicleIdentity(vehicle));
-    const uint32_t file = G::route();
-    const uint32_t record = Load(RouteFile(file).sections() +
-                                           (uint32_t(identity.route_section()) << 2));
+    const track_route::SectionRef record = file.section(identity.route_section());
     if (player_section == S16(identity.route_section_address())) {
       continue;
     }
@@ -113,14 +111,16 @@ uint32_t RacersNear(uint32_t frame) {
 
 uint32_t RacersClose(uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82165C78 RaceStates::RacersClose");
+  // The route's file resolved once (track_route/refs.h).
+  const track_route::RouteFile file = Route();
   Stfs(frame + 92, Lfs(kOne));
   const int32_t player = PlayerRecord();
   if (player >= 0) {
     const uint32_t entry = race_world::EntryOfRecord(uint32_t(player));
-    const RouteSlice center(SliceCenter(RacerEntry(entry).position_address()));
-    Stfs(frame + 96, Lfs(center.center_x_address()));
-    Stfs(frame + 100, Lfs(center.center_y_address()));
-    Stfs(frame + 104, Lfs(center.center_z_address()));
+    const track_route::SliceRef center = SliceCenter(file, RacerEntry(entry).position_address());
+    Stfs(frame + 96, double(center.center_x()));
+    Stfs(frame + 100, double(center.center_y()));
+    Stfs(frame + 104, double(center.center_z()));
   }
   for (int32_t j = 0; j < int32_t(track_collision::RaceRacerCount()); j++) {
     const uint32_t entry = Racer(uint32_t(j));
@@ -128,10 +128,10 @@ uint32_t RacersClose(uint32_t frame) {
     if (!OtherInStage(entry)) {
       continue;
     }
-    const RouteSlice center(SliceCenter(RacerEntry(entry).position_address()));
-    Stfs(frame + 80, Fsubs(Lfs(frame + 96), Lfs(center.center_x_address())));
-    Stfs(frame + 84, Fsubs(Lfs(frame + 100), Lfs(center.center_y_address())));
-    Stfs(frame + 88, Fsubs(Lfs(frame + 104), Lfs(center.center_z_address())));
+    const track_route::SliceRef center = SliceCenter(file, RacerEntry(entry).position_address());
+    Stfs(frame + 80, Fsubs(Lfs(frame + 96), double(center.center_x())));
+    Stfs(frame + 84, Fsubs(Lfs(frame + 100), double(center.center_y())));
+    Stfs(frame + 88, Fsubs(Lfs(frame + 104), double(center.center_z())));
     const uint32_t vector = (frame + 80) & ~0xFu;
     const float dot = vl::Vec3Dot(vector, vector);
     const uint32_t result = (frame + 112) & ~0xFu;
@@ -271,10 +271,7 @@ void StandingStartTick(uint32_t machine, uint32_t dispatcher, uint32_t frame,
       return;
     }
     if (!(int32_t(Kind()) == 6 && int32_t(Load(copy)) != 1)) {
-      uint32_t settled = 0;
-      if (!ai_drivers::AllSettled(frame - 6320, &settled)) {
-        settled = calls.all_settled(frame);
-      }
+      const uint32_t settled = ai_drivers::AllSettled(frame - 6320);
       if (int32_t(settled) == 0) {
         return;
       }

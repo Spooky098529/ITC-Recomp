@@ -176,9 +176,6 @@ rw::Original Originals(lifted::Regs& ctx) {
       case 0x820C3B78:
         lifted::original::c820C3B78(ctx);
         break;
-      case 0x8213B2B8:
-        lifted::original::c8213B2B8(ctx);
-        break;
       case 0x820FEFB0:
         lifted::original::c820FEFB0(ctx);
         break;
@@ -338,9 +335,6 @@ rw::StartCalls StartCalls(lifted::Regs& ctx, uint32_t setup_frame) {
         break;
       case 0x820C3BD0:
         lifted::original::c820C3BD0(ctx);
-        break;
-      case 0x8213B1E0:
-        lifted::original::c8213B1E0(ctx);
         break;
       case 0x821715B8:
         lifted::original::c821715B8(ctx);

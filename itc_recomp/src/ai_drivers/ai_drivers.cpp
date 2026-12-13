@@ -1,14 +1,19 @@
 // The AI drivers (docs/functions/ai-drivers.md): see ai_drivers.h.
 
+#include "memory/host_copy.h"
 #include "ai_drivers/ai_drivers.h"
 
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
 #include "car_physics/float_ops.h"
+#include "car_physics/vehicle_host.h"
 #include "hooks/vehicle.h"
 #include "lifted/functions.h"
+#include "race_setup/race_setup.h"
 #include "strings_and_font/steps.h"
 #include "track_collision/track_collision.h"
+#include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -22,11 +27,13 @@
 #include "schema/car_physics.h"
 #include "schema/collision_world.h"
 #include "schema/minimap.h"
+#include "schema/race_event.h"
 #include "schema/race_states.h"
 #include "schema/race_world.h"
 #include "schema/track_route.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace ai_drivers {
@@ -75,15 +82,58 @@ double Fsqrts(double a) {
   return double(float(std::sqrt(a)));
 }
 
-// A route slice record (84 bytes in the route file's blob) found once and
-// read in place (vector_library::GuestWords), instead of per word through
-// Lfs's out-of-line blob lookup: the same words in the same order (a record
-// the blob doesn't hold whole goes word by word as before). The file is
-// written only at load, and the reads stay live, so a record held across
-// other calls reads what they would.
-using SliceWords = vector_library::GuestWords;
+// The route file's bytes (its slice records, sections and corners) from its
+// host-order copy (track_route/file_words.h: the blob's values; the blob
+// in place where the copy doesn't hold them): Lfs, LoadS16 and the views'
+// getters of the file's fields. The file is written only at load.
+using track_route::FileU16;
+using track_route::FileU32;
+using track_route::FileU8;
+double RouteLfs(uint32_t address) {
+  return double(track_route::FileFloat(address));
+}
+int32_t RouteS16(uint32_t address) {
+  return int16_t(FileU16(address));
+}
+
+// A route slice record (84 bytes in the route file) read word by word from
+// the file's host-order copy: the same words in the same order as Lfs and
+// CopyWord's source. Resolved once (track_route/refs.h: a pointer into the
+// copy when it holds the record, else the blob as FileU32 reads it).
+struct SliceWords {
+  track_route::SliceRef ref;
+  uint32_t U(uint32_t at) const { return ref.U32(at); }
+  float F(uint32_t at) const { return ref.F(at); }
+};
+// The current copy (the file is written only at load).
+const track_route::FileCopy* Copy() {
+  return track_route::g_file_copy.load(std::memory_order_acquire);
+}
+track_route::SliceRef SliceAt(uint32_t record) {
+  return track_route::SliceRef(Copy(), record);
+}
+// A track position (its 360 address) as track_route's functions take it,
+// resolved once (track_route/refs.h): a vehicle's route position (+4) and
+// point (+16) in its host struct (one handle lookup), else as
+// RoutePos::At and PointRef::At find them.
+struct TrackRefs {
+  track_route::RoutePos route;
+  track_route::PointRef point;
+};
+TrackRefs TrackRefsOf(uint32_t track_position) {
+  const track_collision::Pos pos(track_position);
+  return {pos.h ? track_route::RoutePos::Of(pos.h, track_position + 4)
+                : track_route::RoutePos::At(track_position + 4),
+          track_route::PointRef{pos.Point()}};
+}
+// The route position alone.
+track_route::RoutePos RouteOf(uint32_t track_position) {
+  schema::TrackPositionData* const h = track_collision::TrackPositionIn(track_position);
+  return h ? track_route::RoutePos::Of(h, track_position + 4)
+           : track_route::RoutePos::At(track_position + 4);
+}
 SliceWords Slice(uint32_t record) {
-  return SliceWords(record, RouteSlice::kSize);
+  return SliceWords{SliceAt(record)};
 }
 // Lfs and CopyWord's source through a record's words.
 double SliceLfs(const SliceWords& slice, uint32_t at) {
@@ -311,14 +361,16 @@ uint32_t ReadCar(uint32_t driver) {
   if (vehicle == 0) {
     return 0;
   }
-  double width = Fneg(Lfs(vehicle + 5144));
-  double f0 = Lfs(vehicle + 5160);
+  // The car data in the vehicle (+3376), read as its struct.
+  const schema::CarDataData* car_data = car_physics::HCarData(vehicle + 3376);
+  double width = Fneg(double(car_data->box_1760_z));  // +5144
+  double f0 = double(car_data->box_1776_z);  // +5160
   if (width < f0) {
     width = f0;
   }
   Stfs(AiDriver(driver).car_half_width_address(), width);
-  const double back = Fneg(Lfs(vehicle + 5136));
-  double length = Lfs(vehicle + 5152);
+  const double back = Fneg(double(car_data->box_1760_x));  // +5136
+  double length = double(car_data->box_1776_x);  // +5152
   if (!(back < length)) {
     length = back;
   }
@@ -334,12 +386,12 @@ uint32_t ReadCar(uint32_t driver) {
   diagonal = Fsqrts(diagonal);
   Stfs(AiDriver(driver).car_radius_address(), diagonal);
   const double half = Lfs(G::half_address());
-  f0 = Lfs(vehicle + 3900);
+  f0 = double(car_physics::HCarDataAxle(vehicle + 3712)->unknown_180_z);  // +3900: the front axle record's +188
   f0 = Fmuls(f0, half);
   f0 = Fmadds(f0, f10, f13);
   Stfs(AiDriver(driver).corner_grip_address(), f0);
   f0 = Lfs(0x82001FD4);
-  double f13b = Lfs(vehicle + 3444);
+  double f13b = double(car_data->inertia_y);  // +3444
   f13b = Fdivs(f0, f13b);
   f0 = Lfs(0x82002A2C);
   f0 = Fmadds(f13b, half, f0);
@@ -348,8 +400,8 @@ uint32_t ReadCar(uint32_t driver) {
   if (f0 > one) {
     Stfs(AiDriver(driver).steer_factor_address(), one);
   }
-  double sum = Lfs(vehicle + 3512);
-  const double f12 = Lfs(vehicle + 3508);
+  double sum = double(car_data->rear_brake_factor);  // +3512
+  const double f12 = double(car_data->front_brake_factor);  // +3508
   sum = Fadds(sum, f12);
   f0 = Lfs(0x82002204);
   Stfs(AiDriver(driver).distance_factor_address(), Fmadds(sum, f0, f11));
@@ -375,7 +427,7 @@ uint32_t TargetPoint(uint32_t path, double ahead, uint32_t out) {
   if (!(k + 1 < count)) {
     return 0;
   }
-  const double length = Lfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const int32_t k2 = LoadS16(AiPath(path).look_ahead_address());
   const int32_t at = LoadS16(AiPath(path).first_address()) + k2;
   const int32_t next = at + 1;
@@ -459,7 +511,7 @@ double LimitSpeed(uint32_t driver, uint32_t speed, uint32_t curvature,
   const int32_t n = int32_t(Load(slices));
   double limit = Fmuls(Lfs(speed), f1);
   if (n > 0) {
-    const double length = Lfs(RG::route_file().slice_length_address());
+    const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
     const double count = double(float(double(int64_t(n))));
     Stfs(frame + 80, Fmuls(length, count));
     f1 = SpeedOverDistance(driver, frame + 80);
@@ -478,15 +530,17 @@ void LimitByCurve(uint32_t driver, uint32_t table, uint32_t fraction,
   if (i < 0) {
     return;
   }
-  if (!(i < LoadS16(Load(table + 0)))) {
+  // `table` is the driver's corner record (AiCorner): its corner and that
+  // corner's entries are the route file's.
+  if (!(i < RouteS16(RouteCorner(AiCorner(table).data().address).entry_count_address()))) {
     return;
   }
   if (record == 0) {
     return;
   }
-  const uint32_t entries = Load(table + 4);
+  const uint32_t entries = AiCorner(table).table().address;
   const double at = Lfs(AiDriver(driver).road_offset_address());
-  const double entry = Lfs(entries + uint32_t(i) * 8 + 4);
+  const double entry = RouteLfs(RouteCornerEntry(entries + uint32_t(i) * 8).offset_address());
   const double past = Fsubs(at, entry);
   const double zero = Lfs(kZero);
   const double range = past < zero ? Lfs(AiPathEntry(record).range_low_address())
@@ -647,16 +701,17 @@ void SetLaneOffset(uint32_t entry) {
   ITC_NATIVE_RUNNING("sub_8213B390 AiPathEntry::SetLaneOffset");
   const uint32_t record = AiPathEntry(entry).slice_record().address;
   const int32_t lane = int32_t(AiPathEntry(entry).lane());
-  const int32_t lanes = RouteSlice(record).lanes() & 0xF;
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  const int32_t lanes = rs.lanes() & 0xF;
   if (lane < 0) {
     AiPathEntry(entry).set_lane(0);
   } else if (!(lane < lanes)) {
     AiPathEntry(entry).set_lane(lanes > 1 ? uint32_t(lanes - 1) : 0);
   }
   const int32_t kept = int32_t(AiPathEntry(entry).lane());
-  const double width = Lfs(RouteSlice(record).width_address());
+  const double width = double(rs.width());
   const double half = Lfs(G::half_address());
-  const double n = double(float(double(int64_t(RouteSlice(record).lanes() & 0xF))));
+  const double n = double(float(double(int64_t(rs.lanes() & 0xF))));
   const double at = double(float(double(int64_t(kept))));
   const double from = Fnmsubs(Fsubs(n, Lfs(kOne)), half, at);
   const double offset = Fmuls(Fdivs(from, n), width);
@@ -847,7 +902,7 @@ void SetSkill(uint32_t driver, uint32_t word) {
   const int32_t skill = LoadS16(AiDriver(driver).skill_speed_address());
   Stfs(AiDriver(driver).cruise_speed_address(), double(float(double(int64_t(skill)))));
   if (vehicle != 0) {
-    StoreConstant(Vehicle(vehicle).brake_efficiency_address(), kOne);
+    car_physics::HVehicle(vehicle)->brake_efficiency = std::bit_cast<float>(kOneBits);  // [kOne]
   }
 }
 
@@ -922,18 +977,18 @@ uint32_t ResetFor(uint32_t path, uint32_t driver) {
 uint32_t NormalizeByLane(uint32_t entry, uint32_t position, uint32_t lane,
                          uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_8213B428 AiPath::NormalizeByLane");
-  const uint32_t route = track_route::kRoute;
+  // The route's file and the position resolved once (track_route/refs.h).
+  const track_route::RouteFile route_file = track_route::RouteFile::OfRoute(track_route::kRoute);
+  const track_route::RoutePos at = track_route::RoutePos::At(position);
   const uint32_t on = masks == 0
-                          ? track_route::NormalizeLane(route, position, lane)
-                          : track_route::NormalizeLaneMasked(route, position, lane, masks);
+                          ? track_route::NormalizeLane(route_file, at, lane)
+                          : track_route::NormalizeLaneMasked(route_file, at, lane, masks);
   if (on == 0) {
     return 0;
   }
-  const uint32_t file = Load(route);
   const uint32_t section = guest::LoadU16(position + 0);
-  const uint32_t table = TrackRouteFile(file).sections();
   const int32_t slice = LoadS16(position + 2);
-  const uint32_t record = Load(table + section * 4) + uint32_t(slice) * 84 + 124;
+  const uint32_t record = route_file.section_address(section) + uint32_t(slice) * 84 + 124;
   AiPathEntry(entry).set_slice_record(record);
   AiPathEntry(entry).set_section(guest::LoadU16(position + 0));
   AiPathEntry(entry).set_slice(guest::LoadU16(position + 2));
@@ -946,9 +1001,9 @@ void UpdateLane(uint32_t driver, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82144EF8 AiDriver::UpdateLane");
   const uint32_t identity =
       vehicle_accessors::VehicleIdentity(AiDriver(driver).vehicle().address);
-  const uint32_t lane = track_route::LaneAt(track_route::kRoute,
-                                            TrackPosition(identity).point_x_address(),
-                                            TrackPosition(identity).route_position_address());
+  const TrackRefs track = TrackRefsOf(TrackPosition(identity).address);
+  const uint32_t lane = track_route::LaneAt(track_route::RouteFile::OfRoute(track_route::kRoute),
+                                            track.point, track.route);
   track_route::ClampPosition(frame + 80, TrackPosition(identity).route_position());
   const uint32_t clamped = Load(frame + 80);
   AiDriver(driver).set_lane(uint16_t(lane));
@@ -1141,14 +1196,14 @@ void InitCorner(uint32_t record, uint32_t data, uint32_t corner_entry,
   ITC_NATIVE_RUNNING("sub_8213C698 AiCorner::Init");
   AiCorner(record).set_data(data);
   AiCorner(record).set_table(data + 56);
-  AiCorner(record).set_number(guest::LoadU16(corner_entry + 0));
+  AiCorner(record).set_number(FileU16(corner_entry + 0));
   const uint32_t offset =
-      guest::LoadU16(count) - guest::LoadU16(corner_entry + 2);
+      guest::LoadU16(count) - FileU16(corner_entry + 2);
   AiCorner(record).set_entry_offset(uint16_t(offset));
-  const uint32_t first = RouteCorner(data).entry_count();
+  const uint32_t first = FileU16(RouteCorner(data).entry_count_address());
   AiCorner(record).set_position(0);
   AiCorner(record).set_end(uint16_t(first + uint32_t(int32_t(int16_t(offset)))));
-  const bool negative = Lfs(RouteCorner(data).direction_address()) < Lfs(kZero);
+  const bool negative = RouteLfs(RouteCorner(data).direction_address()) < Lfs(kZero);
   StoreConstant(AiCorner(record).direction_address(),
                 negative ? G::minus_one_address() : kOne);
   AiCorner(record).set_kind(0);
@@ -1160,7 +1215,7 @@ uint32_t WithinRoadAt(uint32_t path, uint32_t offset) {
   const int32_t count = LoadS16(AiPath(path).entry_count_address());
   const uint32_t file = RG::route_file().address;
   const double reach = Lfs(AiDriver(driver).car_radius_address());
-  const double length = Lfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const int32_t k =
       int32_t(uint32_t(strings_and_font::steps::Fctiwz(Fdivs(reach, length))) + 1);
   if (!(k < count)) {
@@ -1170,12 +1225,13 @@ uint32_t WithinRoadAt(uint32_t path, uint32_t offset) {
   const double at = Lfs(offset);
   const uint32_t entry = RingEntry(path, int32_t(uint32_t(start) + uint32_t(k))) + 16;
   const uint32_t record = AiPathEntry(entry).slice_record().address;
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
   const double half =
-      Fmuls(Lfs(RouteSlice(record).width_address()), Lfs(G::half_address()));
-  if (at > Fadds(Lfs(RouteSlice(record).margin_right_address()), half)) {
+      Fmuls(double(rs.width()), Lfs(G::half_address()));
+  if (at > Fadds(double(rs.right_margin()), half)) {
     return 0;
   }
-  const double left = Fsubs(Fneg(half), Lfs(RouteSlice(record).margin_left_address()));
+  const double left = Fsubs(Fneg(half), double(rs.left_margin()));
   return at < left ? 0 : 1;
 }
 
@@ -1204,7 +1260,7 @@ void ResetToMode1(uint32_t driver, uint32_t frame) {
   const uint32_t again = AiDriver(driver).vehicle().address;
   StoreConstant(AiDriver(driver).cruise_speed_address(), 0x82008948);
   if (again != 0) {
-    StoreConstant(Vehicle(again).brake_efficiency_address(), kOne);
+    car_physics::HVehicle(again)->brake_efficiency = std::bit_cast<float>(kOneBits);  // [kOne]
   }
 }
 
@@ -1252,7 +1308,7 @@ void ResetFollow(uint32_t driver) {
   ClearCarState(driver);
 }
 
-bool AllSettled(uint32_t frame, uint32_t* result) {
+uint32_t AllSettled(uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8213ADF8 AiDrivers::AllSettled");
   const int32_t count = int32_t(track_collision::RaceRacerCount());
   uint32_t table = Load(G::drivers_address());
@@ -1276,12 +1332,12 @@ bool AllSettled(uint32_t frame, uint32_t* result) {
       if (copy >= 0xA0000000u ||
           !c_runtime::Memcpy(copy, uint32_t(index) * AiDriver::kSize + table,
                              AiDriver::kSize)) {
-        return false;
+        ITC_LOG_ERROR("AiDrivers::AllSettled: memcpy refused a driver's copy into the frame");
+        std::abort();
       }
       settled++;
       if (IsSettled(copy) == 0) {
-        *result = 0;
-        return true;
+        return 0;
       }
       const double speed = Lfs(copy + 100);
       if (lowest > speed) {
@@ -1290,12 +1346,10 @@ bool AllSettled(uint32_t frame, uint32_t* result) {
       table = Load(G::drivers_address());
     }
     if (settled == 1) {
-      *result = 1;
-      return true;
+      return 1;
     }
   }
-  *result = Fadds(lowest, Lfs(0x820021F4)) > Lfs(0x82008930) ? 1 : 0;
-  return true;
+  return Fadds(lowest, Lfs(0x820021F4)) > Lfs(0x82008930) ? 1 : 0;
 }
 
 // --- Pedals and steering ---
@@ -1374,7 +1428,7 @@ void EaseThrottleForSlide(uint32_t driver, uint32_t flag) {
   uint32_t kind = 3;
   uint32_t limit = 0x82008954;
   if (vehicle != 0) {
-    kind = Load(vehicle + 3548);
+    kind = car_physics::HCarData(vehicle + 3376)->drive_type;  // +3548
   }
   if (kind == 0) {
     limit = 0x8200894C;
@@ -1416,8 +1470,8 @@ void LimitThrottle(uint32_t driver) {
     Stfs(AiDriver(driver).throttle_address(), most);
   }
   const uint32_t vehicle = AiDriver(driver).vehicle().address;
-  const double limit = Lfs(vehicle + 4660);
-  const double rpm = Lfs(Vehicle(vehicle).rpm_address());
+  const double limit = double(car_physics::HCarData(vehicle + 3376)->rev_limit_normalized);  // +4660
+  const double rpm = double(car_physics::HVehicle(vehicle)->rpm);
   if (rpm < Fmuls(limit, Lfs(0x82002A34))) {
     return;
   }
@@ -1459,7 +1513,7 @@ void AdjustForOther(uint32_t driver, uint32_t record, uint32_t mode) {
   }
   double distance = Fneg(gap);
   if (Load(mode) != 0 && index > 1) {
-    const double length = Lfs(RG::route_file().slice_length_address());
+    const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
     const double slices = double(float(double(int64_t(index - 1))));
     distance = Fmadds(slices, length, distance);
   }
@@ -1700,7 +1754,7 @@ uint32_t SharesSections(uint32_t path, uint32_t record) {
   if (n <= 0) {
     return 0;
   }
-  const int32_t m = LoadS16(RouteCorner(record).section_count_address());
+  const int32_t m = RouteS16(RouteCorner(record).section_count_address());
   const uint32_t list = path + 5146;
   for (int32_t i = 0; i < n; i++) {
     if (m <= 0) {
@@ -1708,7 +1762,7 @@ uint32_t SharesSections(uint32_t path, uint32_t record) {
     }
     const int32_t section = LoadS16(list + 2 * uint32_t(i));
     for (int32_t j = 0; j < m; j++) {
-      if (section != LoadS16(record + 36 + 2 * uint32_t(j))) {
+      if (section != RouteS16(record + 36 + 2 * uint32_t(j))) {
         continue;
       }
       const int32_t least = i > j ? j : i;
@@ -1770,11 +1824,12 @@ void NarrowToOther(uint32_t entry, uint32_t other, uint32_t margin,
   const double m = Lfs(margin);
   double lo = Fsubs(Lfs(AiPathEntry(other).range_low_address()), m);
   double hi = Fadds(Lfs(AiPathEntry(other).range_high_address()), m);
-  const double least = Lfs(RouteSlice(record).route_bit_a_address());
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  const double least = double(rs.raised());
   if (lo < least) {
     lo = least;
   }
-  const double most = Lfs(RouteSlice(record).route_bit_b_address());
+  const double most = double(rs.lowered());
   if (hi > most) {
     hi = most;
   }
@@ -1795,19 +1850,12 @@ void NarrowToOther(uint32_t entry, uint32_t other, uint32_t margin,
   }
 }
 
-bool AdvanceCorners(uint32_t path, uint32_t slices, uint32_t* r3) {
+uint64_t AdvanceCorners(uint32_t path, uint32_t slices) {
   ITC_NATIVE_RUNNING("sub_8213D020 AiPath::AdvanceCorners");
-  // The records' moves are memcpy's (sub_825A7410): natively only with
-  // nothing for its override to record (outside the physical views) and the
-  // records in one view.
-  const uint32_t records = path + 5164;
-  if (records >= 0xA0000000u || !c_runtime::InOneView(records, 9 * 44)) {
-    return false;
-  }
-  *r3 = path;
+  uint64_t r3 = path;
   const int32_t last = LoadS16(AiPath(path).corner_count_address()) - 1;
   if (last < 0) {
-    return true;
+    return r3;
   }
   const double zero = Lfs(kZero);
   const double one = Lfs(kOne);
@@ -1830,7 +1878,7 @@ bool AdvanceCorners(uint32_t path, uint32_t slices, uint32_t* r3) {
         if (!c_runtime::Memcpy(to, to + 44, 44)) {
           std::memmove(guest::Pointer(to), guest::Pointer(to + 44), 44);
         }
-        *r3 = to;  // memcpy's r3
+        r3 = to;  // memcpy's r3
         j++;
         to += 44;
       } while (j < LoadS16(AiPath(path).corner_count_address()) - 1);
@@ -1852,7 +1900,7 @@ bool AdvanceCorners(uint32_t path, uint32_t slices, uint32_t* r3) {
     AiCorner(cleared).set_kind(0);
     AiPath(path).set_corner_count(uint16_t(AiPath(path).corner_count() - 1));
   }
-  return true;
+  return r3;
 }
 
 // --- The states and the drivers' resets ---
@@ -2027,27 +2075,27 @@ uint32_t JoinCorners(uint32_t a, uint32_t b, uint32_t count) {
   const uint32_t data_a = AiCorner(a).data().address;
   const uint32_t ends = data_b + 48;
   const int32_t have = int32_t(Load(count));
-  const double f0 = Lfs(RouteCorner(data_b).length_address());
-  double f13 = Fadds(Lfs(RouteCorner(data_a).speed_b_address()), f0);
-  const int32_t start = LoadS16(RouteCorner(data_b).entry_count_address());
-  const int32_t gap = LoadS16(ends + 6) - start;
+  const double f0 = RouteLfs(RouteCorner(data_b).length_address());
+  double f13 = Fadds(RouteLfs(RouteCorner(data_a).speed_b_address()), f0);
+  const int32_t start = RouteS16(RouteCorner(data_b).entry_count_address());
+  const int32_t gap = RouteS16(ends + 6) - start;
   if (have < gap) {
     shift = uint32_t(gap - have);
     guest::StoreU32(count, uint32_t(gap));
   }
-  const int32_t exit = LoadS16(RouteCorner(data_a).turn_in_address());
-  const double f12a = Lfs(RouteCorner(data_b).length_address());
+  const int32_t exit = RouteS16(RouteCorner(data_a).turn_in_address());
+  const double f12a = RouteLfs(RouteCorner(data_b).length_address());
   const uint32_t now = Load(count);
   const uint32_t table_a = AiCorner(a).table().address;
   const uint32_t r3 = AiCorner(b).table().address;
   double one = Lfs(kOne);
   f13 = Fdivs(one, f13);
-  const double f11a = Lfs(((shift << 3) & 0xFFFFFFF8u) + table_a + 4);
+  const double f11a = RouteLfs(((shift << 3) & 0xFFFFFFF8u) + table_a + 4);
   const uint32_t at_b = ((now + uint32_t(start)) << 3) & 0xFFFFFFF8u;
-  const int32_t enter = LoadS16(ends + 4);
+  const int32_t enter = RouteS16(ends + 4);
   const double f10 = Fmuls(f12a, f13);
   const int32_t span = int32_t(now - uint32_t(enter) + uint32_t(start));
-  double f12 = Fsubs(f11a, Lfs(at_b + r3 - 4));
+  double f12 = Fsubs(f11a, RouteLfs(at_b + r3 - 4));
   const double from = IntToFloat(exit);
   const double f9 = Fneg(f12);
   double f8 = Fadds(IntToFloat(span), from);
@@ -2055,12 +2103,12 @@ uint32_t JoinCorners(uint32_t a, uint32_t b, uint32_t count) {
   one = Fdivs(one, f8);
   f12 = Fmuls(Fmuls(f10, one), f12);
   Stfs(AiCorner(b).slope_after_address(), f12);
-  double f13b = Fmuls(Lfs(RouteCorner(data_a).speed_b_address()), f13);
+  double f13b = Fmuls(RouteLfs(RouteCorner(data_a).speed_b_address()), f13);
   f13b = Fmuls(f13b, f9);
   Stfs(AiCorner(a).slope_before_address(), Fmuls(f13b, one));
   AiCorner(b).set_joined_after(1);
   AiCorner(a).set_joined_before(1);
-  const int32_t most = LoadS16(ends + 4);
+  const int32_t most = RouteS16(ends + 4);
   if (LoadS16(AiCorner(b).position_address()) > most) {
     AiCorner(b).set_position(uint16_t(most));
   }
@@ -2075,16 +2123,16 @@ uint32_t JoinCornersShort(uint32_t a, uint32_t b, uint32_t count) {
   const uint32_t data_b = AiCorner(b).data().address;
   const uint32_t table_a = AiCorner(a).table().address;
   const uint32_t r3 = AiCorner(b).table().address;
-  double f12 = Lfs(RouteCorner(data_a).speed_b_address());
-  double f0 = Lfs(RouteCorner(data_b).length_address());
-  double f13 = Lfs(RouteCornerEntry(table_a).offset_address());
+  double f12 = RouteLfs(RouteCorner(data_a).speed_b_address());
+  double f0 = RouteLfs(RouteCorner(data_b).length_address());
+  double f13 = RouteLfs(RouteCornerEntry(table_a).offset_address());
   const uint32_t ends = data_b + 48;
   f12 = Fadds(f12, f0);
   const int32_t exit =
-      int32_t(uint32_t(LoadS16(RouteCorner(data_a).turn_in_address())) + have);
-  const int32_t start = LoadS16(RouteCorner(data_b).entry_count_address());
-  f13 = Fsubs(f13, Lfs(((uint32_t(start) << 3) & 0xFFFFFFF8u) + r3 - 4));
-  const int32_t enter = LoadS16(ends + 4);
+      int32_t(uint32_t(RouteS16(RouteCorner(data_a).turn_in_address())) + have);
+  const int32_t start = RouteS16(RouteCorner(data_b).entry_count_address());
+  f13 = Fsubs(f13, RouteLfs(((uint32_t(start) << 3) & 0xFFFFFFF8u) + r3 - 4));
+  const int32_t enter = RouteS16(ends + 4);
   AiCorner(b).set_joined_after(1);
   const double f10 = Fneg(f13);
   const int32_t span = int32_t(uint32_t(start) - uint32_t(enter) + have);
@@ -2094,12 +2142,12 @@ uint32_t JoinCornersShort(uint32_t a, uint32_t b, uint32_t count) {
   f0 = Fmuls(f0, f13);
   f0 = Fdivs(f0, IntToFloat(span));
   Stfs(AiCorner(b).slope_after_address(), f0);
-  f0 = Lfs(RouteCorner(data_a).speed_b_address());
+  f0 = RouteLfs(RouteCorner(data_a).speed_b_address());
   AiCorner(a).set_joined_before(1);
   f0 = Fmuls(f0, f12);
   f0 = Fmuls(f0, f10);
   Stfs(AiCorner(a).slope_before_address(), Fdivs(f0, f9));
-  const int32_t most = LoadS16(ends + 4);
+  const int32_t most = RouteS16(ends + 4);
   if (LoadS16(AiCorner(b).position_address()) > most) {
     AiCorner(b).set_position(uint16_t(most));
   }
@@ -2112,17 +2160,17 @@ void JoinCornersByExit(uint32_t a, uint32_t b, uint32_t count) {
   const uint32_t data_b = AiCorner(b).data().address;
   const uint32_t data_a = AiCorner(a).data().address;
   const uint32_t have = Load(count);
-  const int32_t exit = LoadS16(RouteCorner(data_a).turn_in_address());
-  uint32_t at_b = uint32_t(LoadS16(RouteCorner(data_b).entry_count_address())) - 1;
+  const int32_t exit = RouteS16(RouteCorner(data_a).turn_in_address());
+  uint32_t at_b = uint32_t(RouteS16(RouteCorner(data_b).entry_count_address())) - 1;
   uint32_t at_a = have;
   if (int32_t(have) > exit) {
     at_a = uint32_t(exit);
     at_b = (uint32_t(exit) - have) + at_b;
   }
-  const uint32_t span = uint32_t(LoadS16(RouteCorner(data_a).turn_in_address())) - have;
-  const double to = Lfs(((at_b << 3) & 0xFFFFFFF8u) + AiCorner(b).table().address + 4);
+  const uint32_t span = uint32_t(RouteS16(RouteCorner(data_a).turn_in_address())) - have;
+  const double to = RouteLfs(((at_b << 3) & 0xFFFFFFF8u) + AiCorner(b).table().address + 4);
   const double from =
-      Lfs(((at_a << 3) & 0xFFFFFFF8u) + AiCorner(a).table().address + 4);
+      RouteLfs(((at_a << 3) & 0xFFFFFFF8u) + AiCorner(a).table().address + 4);
   AiCorner(a).set_position(uint16_t(at_a));
   const double rise = Fsubs(to, from);
   AiCorner(a).set_joined_before(1);
@@ -2135,8 +2183,8 @@ uint32_t JoinCornersByEntry(uint32_t a, uint32_t b, uint32_t count) {
   const uint32_t data_a = AiCorner(a).data().address;
   const uint32_t have = Load(count);
   const uint32_t ends = data_b + 48;
-  uint32_t at_b = uint32_t(LoadS16(RouteCorner(data_b).entry_count_address())) - 1;
-  const int32_t exit = LoadS16(RouteCorner(data_a).turn_in_address());
+  uint32_t at_b = uint32_t(RouteS16(RouteCorner(data_b).entry_count_address())) - 1;
+  const int32_t exit = RouteS16(RouteCorner(data_a).turn_in_address());
   uint32_t at_a = have;
   if (int32_t(have) > exit) {
     at_a = uint32_t(exit);
@@ -2144,15 +2192,15 @@ uint32_t JoinCornersByEntry(uint32_t a, uint32_t b, uint32_t count) {
   }
   const uint32_t table_b = AiCorner(b).table().address;
   const uint32_t r3 = AiCorner(a).table().address;
-  const double from_b = Lfs(((at_b << 3) & 0xFFFFFFF8u) + table_b + 4);
-  const double from_a = Lfs(((at_a << 3) & 0xFFFFFFF8u) + r3 + 4);
+  const double from_b = RouteLfs(((at_b << 3) & 0xFFFFFFF8u) + table_b + 4);
+  const double from_a = RouteLfs(((at_a << 3) & 0xFFFFFFF8u) + r3 + 4);
   const double rise = Fsubs(from_a, from_b);
-  const int32_t enter = LoadS16(ends + 4);
+  const int32_t enter = RouteS16(ends + 4);
   AiCorner(b).set_joined_after(1);
   const int32_t held = LoadS16(AiCorner(b).position_address());
   Stfs(AiCorner(b).slope_after_address(),
        Fdivs(rise, IntToFloat(int32_t(at_b - uint32_t(enter)))));
-  const int32_t most = LoadS16(ends + 4);
+  const int32_t most = RouteS16(ends + 4);
   if (held > most) {
     AiCorner(b).set_position(uint16_t(most));
   }
@@ -2170,7 +2218,7 @@ bool JoinCornerPair(uint32_t a, uint32_t b, uint32_t frame, uint32_t* r3) {
   const int32_t gap =
       int32_t(uint32_t(LoadS16(AiCorner(a).entry_offset_address())) -
               uint32_t(LoadS16(AiCorner(b).entry_offset_address())) -
-              uint32_t(LoadS16(RouteCorner(data_b).entry_count_address())));
+              uint32_t(RouteS16(RouteCorner(data_b).entry_count_address())));
   guest::StoreU32(frame + 80, uint32_t(gap));
   if (gap < 0) {
     if (!(Lfs(AiCorner(a).direction_address()) ==
@@ -2179,14 +2227,14 @@ bool JoinCornerPair(uint32_t a, uint32_t b, uint32_t frame, uint32_t* r3) {
       return true;
     }
     guest::StoreU32(frame + 80, uint32_t(-gap));
-    if (Lfs(RouteCorner(data_b).length_address()) < Lfs(G::hundred_address())) {
+    if (RouteLfs(RouteCorner(data_b).length_address()) < Lfs(G::hundred_address())) {
       JoinCornersByExit(a, b, frame + 80);  // r3 kept
       return false;
     }
     *r3 = JoinCornersByEntry(a, b, frame + 80);
     return true;
   }
-  const double length = Lfs(RG::route_file().slice_length_address());
+  const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
   if (Fmuls(length, IntToFloat(gap)) > Lfs(G::hundred_address())) {
     return false;
   }
@@ -2199,7 +2247,7 @@ void AddCornersAt(uint32_t path, uint32_t entry, uint32_t frame, uint32_t* r3) {
   *r3 = path;
   const uint32_t slice = AiPathEntry(entry).slice_record().address;
   uint32_t listed = slice + 60;
-  const int32_t n = LoadS16(RouteSlice(slice).corner_count_address());
+  const int32_t n = int32_t(int16_t(SliceAt(slice).corner_count()));
   if (n <= 0) {
     return;
   }
@@ -2213,7 +2261,7 @@ void AddCornersAt(uint32_t path, uint32_t entry, uint32_t frame, uint32_t* r3) {
   const uint32_t route = RG::route_file().address;
   for (int32_t k = 0; k < n; k++, listed += 4) {
     if (have > 0) {
-      const int32_t number = guest::LoadU16(listed + 0);
+      const int32_t number = FileU16(listed + 0);
       uint32_t at = path + 5172;  // the records' +8
       int32_t i = 0;
       bool listed_already = false;
@@ -2229,13 +2277,13 @@ void AddCornersAt(uint32_t path, uint32_t entry, uint32_t frame, uint32_t* r3) {
         continue;
       }
     }
-    const uint32_t data = Load((uint32_t(guest::LoadU16(listed + 0)) << 2) +
-                                         TrackRouteFile(route).corners());
+    const uint32_t data = FileU32((uint32_t(FileU16(listed + 0)) << 2) +
+                                  FileU32(TrackRouteFile(route).corners_address()));
     if (data == 0) {
       continue;
     }
-    if (!(LoadS16(RouteCorner(data).exit_address()) >
-          int32_t(guest::LoadU16(listed + 2)))) {
+    if (!(RouteS16(RouteCorner(data).exit_address()) >
+          int32_t(FileU16(listed + 2)))) {
       continue;
     }
     const uint32_t shares = SharesSections(path, data);
@@ -2460,9 +2508,9 @@ uint64_t LimitForCorner(uint32_t driver, uint32_t scale, uint32_t record,
   const int32_t offset = LoadS16(AiCorner(record).entry_offset_address());
   const uint32_t before = uint32_t(1 - offset);
   const int32_t entries = LoadS16(AiDriver(driver).path_entry_count_address());
-  const int32_t start = int32_t(uint32_t(LoadS16(RouteCorner(data).turn_in_address())) +
+  const int32_t start = int32_t(uint32_t(RouteS16(RouteCorner(data).turn_in_address())) +
                                 uint32_t(offset));
-  const int32_t middle_at = LoadS16(RouteCorner(data).apex_address());
+  const int32_t middle_at = RouteS16(RouteCorner(data).apex_address());
   Stfs(AiCorner(record).speed_address(), zero);
   guest::StoreU32(frame + 92, before);
   const int32_t end = int32_t(uint32_t(middle_at) + uint32_t(offset));
@@ -2523,7 +2571,7 @@ uint64_t LimitForCorner(uint32_t driver, uint32_t scale, uint32_t record,
     }
     last = uint32_t(end - LoadS16(ahead));
   } else {
-    if (int32_t(uint32_t(LoadS16(RouteCorner(data).exit_address())) +
+    if (int32_t(uint32_t(RouteS16(RouteCorner(data).exit_address())) +
                 uint32_t(LoadS16(AiCorner(record).entry_offset_address()))) < 0) {
       return r3;
     }
@@ -2604,7 +2652,7 @@ uint32_t SteerToTarget(uint32_t driver, double* f1) {
   const double ahead = Fadds(reach, more);
   *f1 = ahead;
   int32_t slices = strings_and_font::steps::Fctiwz(
-      Fdivs(ahead, Lfs(TrackRouteFile(file).slice_length_address())));
+      Fdivs(ahead, double(track_route::RouteFile::At(file).slice_length())));
   if (slices > 78) {
     slices = 78;
   }
@@ -2631,10 +2679,10 @@ uint32_t SteerToTarget(uint32_t driver, double* f1) {
   const double sin = c_runtime::Sin(Lfs(angle));
   *f1 = sin;
   const double s = double(float(sin));
-  const double across = Lfs(Vehicle(vehicle).ground_velocity_address());
+  const double across = double(car_physics::HVehicle(vehicle)->ground_velocity_x);
   const double c = double(float(cos));
   const uint32_t now = AiDriver(driver).vehicle().address;
-  const double along = Lfs(Vehicle(vehicle).ground_velocity_address() + 8);
+  const double along = double(car_physics::HVehicle(vehicle)->ground_velocity_z);
   const double turned = Lfs(angle);
   Stfs(AiDriver(driver).steer_shift_address(), Fmadds(along, c, Fmuls(s, across)));
   Stfs(AiDriver(driver).slide_angle_address(), Fadds(Lfs(now + 92), turned));
@@ -2736,11 +2784,12 @@ uint32_t RingAt(uint32_t path, int32_t k) {
 }
 }  // namespace
 
-bool Create(uint64_t* r3) {
+uint64_t Create() {
   ITC_NATIVE_RUNNING("sub_8213B1E0 AiDrivers::Create");
   const auto block = memory::crt::OperatorNew(43120);
   if (!block) {
-    return false;
+    ITC_LOG_ERROR("AiDrivers::Create: operator new refused the drivers' table");
+    std::abort();
   }
   const uint32_t made = *block;
   if (made != 0) {
@@ -2749,25 +2798,27 @@ bool Create(uint64_t* r3) {
     }
   }
   guest::StoreU32(G::drivers_address(), made);
-  *r3 = made;
+  uint64_t r3 = made;
   if (made == 0) {
-    return true;
+    return r3;
   }
-  guest::ForEachHostPart(made, 43120, [](uint8_t* host, uint32_t, uint32_t bytes) {
-    std::memset(host, 0, bytes);
-  });
+  if (!memory::FillWithHandles(made, 0, 43120)) {
+    guest::ForEachHostPart(made, 43120, [](uint8_t* host, uint32_t, uint32_t bytes) {
+      std::memset(host, 0, bytes);
+    });
+  }
   for (uint32_t i = 0; i < 7; i++) {
     const uint32_t vehicle = vehicle_accessors::VehicleGet(i);
     const uint32_t driver = AiDriver::kSize * i + Load(G::drivers_address());
     ClearSkill(driver + 6048);
     AiDriver(driver).set_profile(0);
-    *r3 = ResetDriver(driver);
+    r3 = ResetDriver(driver);
     guest::StoreU32(AiDriver::kSize * i + Load(G::drivers_address()), i);
     if (vehicle != 0) {
       guest::StoreU32(AiDriver::kSize * i + Load(G::drivers_address()) + 160, vehicle);
     }
   }
-  return true;
+  return r3;
 }
 
 uint64_t DestroyRings(uint64_t drivers) {
@@ -2782,11 +2833,12 @@ uint64_t DestroyRings(uint64_t drivers) {
   return ring;
 }
 
-bool Destroy(uint64_t* r3) {
+void Destroy(uint64_t* r3) {
   ITC_NATIVE_RUNNING("sub_8213B2B8 AiDrivers::Destroy");
   const uint32_t drivers = Load(G::drivers_address());
   if (!hooks::NativeHeapActive() || (drivers != 0 && !memory::IsHeapBlock(drivers))) {
-    return false;
+    ITC_LOG_ERROR("AiDrivers::Destroy: the drivers' table isn't a block of the native heap");
+    std::abort();
   }
   if (drivers != 0) {
     DestroyRings(drivers);
@@ -2794,7 +2846,6 @@ bool Destroy(uint64_t* r3) {
     *r3 = drivers;  // operator delete's adapter leaves r3 as the block
   }
   guest::StoreU32(G::drivers_address(), 0);
-  return true;
 }
 
 void ApplyCornerLine(uint32_t path, uint32_t index) {
@@ -2808,7 +2859,7 @@ void ApplyCornerLine(uint32_t path, uint32_t index) {
   if (table == 0) {
     return;
   }
-  const int32_t count = LoadS16(RouteCorner(data).entry_count_address());
+  const int32_t count = RouteS16(RouteCorner(data).entry_count_address());
   const int32_t first = LoadS16(AiCorner(record).position_address());
   if (first >= count) {
     return;
@@ -2829,9 +2880,10 @@ void ApplyCornerLine(uint32_t path, uint32_t index) {
       return;
     }
     const uint32_t entry = CountedRingEntry(path, k);
-    CopyWord(uint32_t(at) * 8u + table + 4, AiPathEntry(entry).target_offset_address());
+    vector_library::StoreWord(AiPathEntry(entry).target_offset_address(),
+                              FileU32(uint32_t(at) * 8u + table + 4));
     if (AiCorner(record).joined_before() == 1) {
-      const int32_t until = LoadS16(RouteCorner(data).turn_in_address());
+      const int32_t until = RouteS16(RouteCorner(data).turn_in_address());
       const int32_t now = LoadS16(AiCorner(record).position_address());
       if (now < until) {
         const double slope = Lfs(AiCorner(record).slope_before_address());
@@ -2841,7 +2893,7 @@ void ApplyCornerLine(uint32_t path, uint32_t index) {
       }
     }
     if (AiCorner(record).joined_after() == 1) {
-      const int32_t from = LoadS16(RouteCorner(data).apex_address());
+      const int32_t from = RouteS16(RouteCorner(data).apex_address());
       const int32_t now = LoadS16(AiCorner(record).position_address());
       if (now > from) {
         const double slope = Lfs(AiCorner(record).slope_after_address());
@@ -2980,7 +3032,7 @@ uint32_t DropOffRouteCorners(uint32_t path) {
       const uint32_t data = AiCorner(last).data().address;
       AiCorner(last).set_joined_after(0);
       const int32_t at = LoadS16(AiCorner(last).position_address());
-      const uint16_t most = RouteCorner(data).apex();
+      const uint16_t most = FileU16(RouteCorner(data).apex_address());
       if (at > int32_t(int16_t(most))) {
         AiCorner(last).set_position(most);
       }
@@ -3099,11 +3151,12 @@ uint32_t NarrowToOtherEx(uint32_t entry, uint32_t other, uint32_t step,
   }
   double lo = Fsubs(Lfs(AiPathEntry(other).range_low_address()), Lfs(low));
   double hi = Fadds(Lfs(AiPathEntry(other).range_high_address()), Lfs(high));
-  const double least = Lfs(RouteSlice(record).route_bit_a_address());
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  const double least = double(rs.raised());
   if (lo < least) {
     lo = least;
   }
-  const double most = Lfs(RouteSlice(record).route_bit_b_address());
+  const double most = double(rs.lowered());
   if (hi > most) {
     hi = most;
   }
@@ -3167,20 +3220,23 @@ uint32_t NarrowBehind(uint32_t path, uint32_t other, uint32_t entry,
 int32_t CompareBranches(uint32_t path, uint32_t a, uint32_t b, uint32_t a_number,
                         uint32_t b_number, uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_8213C788 AiPath::CompareBranches");
-  if (uint32_t((RouteSection(b).kind() & 0xF) - 1) <= 3) {
+  // The two section records, resolved once (track_route/refs.h).
+  const track_route::FileCopy* const copy = Copy();
+  const track_route::SectionRef ra(copy, a), rb(copy, b);
+  if (uint32_t(rb.kind4() - 1) <= 3) {
     return -1;
   }
-  if (uint32_t((RouteSection(a).kind() & 0xF) - 1) <= 3) {
+  if (uint32_t(ra.kind4() - 1) <= 3) {
     return 1;
   }
   const uint32_t driver = AiPath(path).driver().address;
   const uint32_t vehicle = AiDriver(driver).vehicle().address;
   const uint32_t flag = vehicle == 0 ? 0 : (Vehicle(vehicle).car_flags() >> 2) & 1;
   if (flag == 0) {
-    if (uint32_t(RouteSection(b).branch()) - 7 <= 1) {
+    if (uint32_t(rb.branch()) - 7 <= 1) {
       return -1;
     }
-    if (uint32_t(RouteSection(a).branch()) - 7 <= 1) {
+    if (uint32_t(ra.branch()) - 7 <= 1) {
       return 1;
     }
   }
@@ -3215,8 +3271,8 @@ int32_t CompareBranches(uint32_t path, uint32_t a, uint32_t b, uint32_t a_number
   if (int32_t(mask) == 0) {
     return 0;
   }
-  const uint32_t b_bit = Slw(1, RouteSection(b).branch());
-  const uint32_t a_bit = Slw(1, RouteSection(a).branch());
+  const uint32_t b_bit = Slw(1, rb.branch());
+  const uint32_t a_bit = Slw(1, ra.branch());
   do {
     if ((a_bit & mask) != 0) {
       return (b_bit & mask) == 0 ? -1 : 0;
@@ -3233,25 +3289,25 @@ int32_t CompareBranches(uint32_t path, uint32_t a, uint32_t b, uint32_t a_number
 uint32_t NormalizeByBranch(uint32_t path, uint32_t entry, uint32_t position,
                            uint32_t lane, uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_8213C908 AiPath::NormalizeByBranch");
-  const uint32_t route = track_route::kRoute;
   const uint32_t object = Load(AiPath(path).driver().address + 500);
+  // The route's file and the position resolved once (track_route/refs.h).
+  const track_route::RouteFile route_file = track_route::RouteFile::OfRoute(track_route::kRoute);
+  const track_route::RoutePos pos = track_route::RoutePos::At(position);
   uint32_t on;
   if (object != 0 &&
       uint32_t(LoadS16(AiProfile(object).branch_kind_address()) - 4) <= 1) {
     const uint32_t list = PreferredSections(object + 36, object + 90);
-    on = track_route::NormalizePath(route, position, list, masks);
+    on = track_route::NormalizePath(route_file, pos, list, masks);
   } else {
-    on = track_route::Normalize(route, position, masks);
+    on = track_route::Normalize(route_file, pos, masks);
   }
   if (int32_t(on) == 0) {
     return 0;
   }
-  const uint32_t file = Load(route);
   const uint32_t section = guest::LoadU16(position + 0);
   const int32_t slice = LoadS16(position + 2);
-  const uint32_t table = TrackRouteFile(file).sections();
   const double zero = Lfs(kZero);
-  const uint32_t record = Load((section << 2) + table) + uint32_t(slice) * 84 + 124;
+  const uint32_t record = route_file.section_address(section) + uint32_t(slice) * 84 + 124;
   AiPathEntry(entry).set_slice_record(record);
   AiPathEntry(entry).set_section(guest::LoadU16(position + 0));
   AiPathEntry(entry).set_slice(guest::LoadU16(position + 2));
@@ -3259,9 +3315,10 @@ uint32_t NormalizeByBranch(uint32_t path, uint32_t entry, uint32_t position,
   Stfs(AiPathEntry(entry).offset_address(), zero);
   Stfs(AiPathEntry(entry).target_offset_address(), zero);
   AiPathEntry(entry).set_lane(uint32_t(at));
-  CopyWord(RouteSlice(record).center_x_address(), AiPathEntry(entry).x_address());
-  CopyWord(RouteSlice(record).center_y_address(), AiPathEntry(entry).y_address());
-  CopyWord(RouteSlice(record).center_z_address(), AiPathEntry(entry).z_address());
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  vector_library::StoreWord(AiPathEntry(entry).x_address(), rs.U32(0));
+  vector_library::StoreWord(AiPathEntry(entry).y_address(), rs.U32(4));
+  vector_library::StoreWord(AiPathEntry(entry).z_address(), rs.U32(8));
   return 1;
 }
 
@@ -3328,7 +3385,7 @@ uint64_t MeasureOthers(uint32_t path, uint32_t out) {
     }
     const uint32_t file = RG::route_file().address;
     const double gap = Lfs(AiOther(record).gap_address());
-    const double length = Lfs(TrackRouteFile(file).slice_length_address());
+    const double length = double(track_route::RouteFile::At(file).slice_length());
     int32_t slot;
     if (gap > length) {
       CopyWord(AiDriver(other).road_offset_address(),
@@ -3356,11 +3413,12 @@ uint64_t MeasureOthers(uint32_t path, uint32_t out) {
     const double ox = Lfs(AiDriver(other).point_x_address());
     const double oz = Lfs(AiDriver(other).point_z_address());
     const uint32_t slice = Load(path + (uint32_t(slot - (slot / 80) * 80) << 6) + 68);
-    double dx = Fsubs(ox, Lfs(RouteSlice(slice).center_x_address()));
-    const double dz = Fsubs(oz, Lfs(RouteSlice(slice).center_z_address()));
-    dx = Fmuls(dx, Lfs(RouteSlice(slice).side_x_address()));
+    const track_route::SliceRef rs = SliceAt(slice);  // resolved once
+    double dx = Fsubs(ox, double(rs.center_x()));
+    const double dz = Fsubs(oz, double(rs.center_z()));
+    dx = Fmuls(dx, double(rs.side_x()));
     Stfs(AiOtherSpan(entry).other_offset_address(),
-         Fmadds(dz, Lfs(RouteSlice(slice).side_z_address()), dx));
+         Fmadds(dz, double(rs.side_z()), dx));
   }
   return r3;
 }
@@ -3557,7 +3615,8 @@ uint64_t AvoidByLane(uint32_t path, uint32_t a, uint32_t record, uint32_t frame)
   if (slice == 0) {
     return path;
   }
-  const uint32_t lanes = RouteSlice(slice).lanes() & 0xF;
+  const track_route::SliceRef rs = SliceAt(slice);  // resolved once
+  const uint32_t lanes = rs.lanes() & 0xF;
   int32_t lane = 0;
   if (lanes > 1) {
     const int32_t now = int32_t(AiPathEntry(entry).lane());
@@ -3572,7 +3631,7 @@ uint64_t AvoidByLane(uint32_t path, uint32_t a, uint32_t record, uint32_t frame)
       }
     }
   }
-  const double width = Lfs(RouteSlice(slice).width_address());
+  const double width = double(rs.width());
   const double half = Lfs(G::half_address());
   const double count = IntToFloat(int32_t(lanes));
   const double centered = Fnmsubs(Fsubs(count, one), half, IntToFloat(lane));
@@ -4020,13 +4079,13 @@ uint64_t SteerIntoCorner(uint32_t driver, uint32_t record, uint32_t frame,
   ITC_NATIVE_RUNNING("sub_8213AB40 AiDriver::SteerIntoCorner");
   const uint32_t data = AiCorner(record).data().address;
   const int32_t offset = LoadS16(AiCorner(record).entry_offset_address());
-  if (int32_t(uint32_t(LoadS16(RouteCorner(data).apex_address())) + uint32_t(offset)) <
+  if (int32_t(uint32_t(RouteS16(RouteCorner(data).apex_address())) + uint32_t(offset)) <
       0) {
     AiCorner(record).set_kind(3);
     return SteerOutOfCorner(driver, record, frame - 96);
   }
   guest::StoreU32(frame + 80,
-      uint32_t(LoadS16(RouteCorner(data).turn_in_address())) + uint32_t(offset));
+      uint32_t(RouteS16(RouteCorner(data).turn_in_address())) + uint32_t(offset));
   return SteerAtCornerPoint(driver, record, frame + 80, frame - 128, f1, f1_set);
 }
 
@@ -4247,7 +4306,7 @@ uint32_t ApproachCorner(uint32_t path, uint32_t record, uint32_t index,
   const uint32_t at = CountedRingEntry(path, end);
   guest::StoreU32(frame + 80, uint32_t(start));
   const double target = at != 0 ? Lfs(AiPathEntry(at).target_offset_address())
-                                : Lfs(AiCorner(record).table().address + 4);
+                                : RouteLfs(AiCorner(record).table().address + 4);
   const double gap =
       Fmsubs(target, Lfs(G::four_fifths_address()), Lfs(Load(previous) + 24));
   const double most =
@@ -4480,8 +4539,7 @@ bool BranchNumberAt(uint32_t identity, uint32_t* number) {
   if (int16_t(section) < 0) {
     return false;
   }
-  const uint32_t table = RG::route_file().sections();
-  *number = guest::LoadU8(Load(table + (section << 2)) + 3);
+  *number = track_route::RouteFile::At(RG::route_file().address).section(section).branch();
   return true;
 }
 }  // namespace
@@ -4562,19 +4620,21 @@ uint64_t FindSideSection(uint32_t path, uint32_t out, uint32_t point,
   if (int16_t(slice) < 0) {
     return r3;
   }
-  const uint32_t route = track_route::kRoute;
+  // The route's file, the position and the point resolved once
+  // (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(track_route::kRoute);
+  const track_route::RoutePos at = track_route::RoutePos::At(position);
+  const track_route::PointRef pt = track_route::PointRef::At(point);
   uint32_t taken = Load(position);
   guest::StoreU32(frame + 84, taken);
-  uint32_t current =
-      Load(Load(Load(route) + 12) + ((section & 0xFFFF) << 2));
-  uint32_t link = current + 52;
+  uint32_t current = file.section_address(section);
+  uint32_t link = current + 52;  // the section record's links (the route file's)
   for (int i = 0; i < 4; i++, link += 4) {
-    const uint16_t number = guest::LoadU16(link);
+    const uint16_t number = FileU16(link);
     if (int16_t(number) < 0) {
       continue;
     }
-    const uint32_t candidate =
-        Load(Load(Load(route) + 12) + (uint32_t(number) << 2));
+    const uint32_t candidate = file.section_address(number);
     const int32_t prefer =
         CompareBranches(path, current, candidate, frame + 84, link, masks);
     r3 = uint64_t(int64_t(prefer));
@@ -4583,8 +4643,8 @@ uint64_t FindSideSection(uint32_t path, uint32_t out, uint32_t point,
     }
     guest::StoreU16(position + 0, number);
     guest::StoreU16(position + 2, slice);
-    r3 = track_route::Normalize(route, position, masks);
-    r3 = track_route::OnSlice(route, point, position, 0, frame - 128);
+    r3 = track_route::Normalize(file, at, masks);
+    r3 = track_route::OnSlice(file, pt, at, 0, frame - 128);
     if (r3 == 0) {
       continue;
     }
@@ -4686,8 +4746,10 @@ uint64_t CompareWith(uint64_t a, uint32_t other, uint32_t frame) {
   const uint32_t mine =
       vehicle_accessors::VehicleIdentity(AiDriver(driver).vehicle().address);
   const uint32_t theirs = vehicle_accessors::VehicleIdentity(AiDriver(b).vehicle().address);
+  // The vehicles' route positions in their host structs (track_route/refs.h).
   const double distance =
-      track_route::Distance(track_route::kRoute, theirs + 4, mine + 4);
+      track_route::Distance(track_route::RouteFile::OfRoute(track_route::kRoute),
+                            RouteOf(theirs), RouteOf(mine));
   const double length = Fadds(Lfs(AiDriver(b).car_half_length_address()),
                               Lfs(AiDriver(driver).car_half_length_address()));
   const double ahead = Fadds(Lfs(AiDriver(driver).slice_offset_address()), distance);
@@ -4759,7 +4821,57 @@ uint32_t Frame96(uint32_t sp) {
 }
 }  // namespace
 
-uint64_t UpdateTrack(uint32_t driver, uint32_t sp, uint64_t r13, double* f1) {
+uint64_t NoteFixedSections(uint32_t path, uint32_t sp) {
+  ITC_NATIVE_RUNNING("sub_8213C248 AiPath::NoteFixedSections");
+  // The lifted body's prologue: the saved link register, r30 and r31 (0 in
+  // the lifted code) and the back chain of its 112-byte frame.
+  guest::StoreU32(sp - 8, 0);
+  guest::StoreU64(sp - 24, 0);
+  guest::StoreU64(sp - 16, 0);
+  guest::StoreU32(sp - 112, sp);
+  const uint32_t event = race_setup::EventCurrent();
+  const uint32_t driver = AiPath(path).driver().address;
+  const uint32_t vehicle = Load(AiDriver(driver).vehicle_address());
+  if (event == 0 || vehicle == 0) {
+    return vehicle;
+  }
+  if (car_physics::HStatus(vehicle + 6160)->wrong_way != 0) {
+    return vehicle;
+  }
+  const uint32_t identity = vehicle_accessors::VehicleIdentity(vehicle);
+  // The vehicle's route position: its section (+4) and slice (+6).
+  const uint32_t position = identity + 4;
+  const schema::RaceEvent record(event);
+  record.set_on_section_14_bits(0);
+  const int32_t section = int16_t(guest::LoadU16(position + 0));
+  if (section == 13) {
+    const int32_t slice = int16_t(guest::LoadU16(position + 2));
+    if (slice >= 0 && slice < 10) {
+      record.set_on_section_13_bits(1);
+    }
+  } else if (section == 14 && int16_t(guest::LoadU16(position + 2)) >= 0 &&
+             int16_t(guest::LoadU16(position + 2)) < 5) {
+    record.set_on_section_14_bits(1);
+  } else {
+    record.set_on_section_13_bits(0);
+  }
+  record.set_on_section_5_bits(0);
+  const int32_t again = int16_t(guest::LoadU16(position + 0));
+  if (again == 4) {
+    const int32_t slice = int16_t(guest::LoadU16(position + 2));
+    if (slice >= 0 && slice < 10) {
+      record.set_on_section_4_bits(1);
+    }
+  } else if (again == 5 && int16_t(guest::LoadU16(position + 2)) >= 0 &&
+             int16_t(guest::LoadU16(position + 2)) < 5) {
+    record.set_on_section_5_bits(1);
+  } else {
+    record.set_on_section_4_bits(0);
+  }
+  return identity;
+}
+
+uint64_t UpdateTrack(uint32_t driver, uint32_t sp, double* f1) {
   ITC_NATIVE_RUNNING("sub_821398C0 AiDriver::UpdateTrack");
   const uint32_t frame = Frame96(sp);
   // The lifted body's f1 starts at 0 (it takes none) and is what its
@@ -4798,24 +4910,24 @@ uint64_t UpdateTrack(uint32_t driver, uint32_t sp, uint64_t r13, double* f1) {
       lifted::ScalarFloatMode();
       // The skill percentage (+6068) x [0x8200222C] into the vehicle's
       // brake efficiency (+2432).
-      Stfs(Vehicle(vehicle).brake_efficiency_address(),
-           Fmuls(Lfs(AiDriver(driver).skill_percentage_address()), Lfs(0x8200222C)));
+      car_physics::HVehicle(vehicle)->brake_efficiency =
+          float(Fmuls(Lfs(AiDriver(driver).skill_percentage_address()), Lfs(0x8200222C)));
     }
   }
-  if ((Load(AiDriver(driver).vehicle().address + 6148) & 129) != 0) {
-    r3 = lifted::f8213C248(frame, r13, driver + 512);  // AiPath::NoteFixedSections
+  if ((car_physics::HVehicle(AiDriver(driver).vehicle().address)->car_flags & 129) != 0) {
+    r3 = NoteFixedSections(driver + 512, frame);
   }
   return r3;
 }
 
-uint64_t UpdateStarting(uint32_t driver, uint32_t sp, uint64_t r13, double* f1) {
+uint64_t UpdateStarting(uint32_t driver, uint32_t sp, double* f1) {
   ITC_NATIVE_RUNNING("sub_8213A1B8 AiDriver::UpdateStarting");
   const uint32_t frame = Frame96(sp);
   // ReadCar's entry (sub_82144F50).
   lifted::ScalarFloatMode();
   uint64_t r3 = ReadCar(driver);
   if (int32_t(r3) != 0) {
-    r3 = UpdateTrack(driver, frame, r13, f1);
+    r3 = UpdateTrack(driver, frame, f1);
     AiDriver(driver).set_update(kUpdateTrack);
   }
   return r3;
@@ -4949,7 +5061,7 @@ uint64_t ReactToOthers(uint32_t driver, uint32_t count, uint32_t frame) {
   uint64_t r3 = racers;
   const double speed = Lfs(AiDriver(driver).speed_kmh_address());
   double rate = Fmuls(Lfs(G::tick_address()), Lfs(G::per_kmh_address()));
-  const double length = Lfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const double zero = Lfs(kZero);
   rate = Fdivs(rate, length);
   Stfs(frame + 80, Fmuls(rate, speed));
@@ -4982,7 +5094,7 @@ uint64_t ReactToOthers(uint32_t driver, uint32_t count, uint32_t frame) {
             const double gap = Lfs(AiOther(record).gap_address());
             if (gap < zero) {
               const double slices =
-                  Fdivs(gap, Lfs(TrackRouteFile(file).slice_length_address()));
+                  Fdivs(gap, double(track_route::RouteFile::At(file).slice_length()));
               AiOther(record).set_action_flags(4);
               AiOther(record).set_ring_index(Truncated(Fneg(slices)));
             }
@@ -4992,7 +5104,7 @@ uint64_t ReactToOthers(uint32_t driver, uint32_t count, uint32_t frame) {
             if (gap < far && gap > ten) {
               AiOther(record)
                   .set_ring_index(Truncated(Fdivs(
-                      Fabs(gap), Lfs(TrackRouteFile(file).slice_length_address()))));
+                      Fabs(gap), double(track_route::RouteFile::At(file).slice_length()))));
             } else {
               AiOther(record).set_ring_index(1);
             }
@@ -5206,10 +5318,10 @@ namespace {
 // the section, then the slice): the section's record (the route file's +12
 // table) + 124 + 84 x the slice.
 uint32_t SliceRecordAt(uint32_t position) {
-  const uint32_t table = RG::route_file().sections();
+  const track_route::RouteFile file = track_route::RouteFile::At(RG::route_file().address);
   const uint32_t section = guest::LoadU16(position + 0);
   const int32_t slice = LoadS16(position + 2);
-  return uint32_t(slice) * 84 + Load(table + (section << 2)) + 124;
+  return uint32_t(slice) * 84 + file.section_address(section) + 124;
 }
 }  // namespace
 
@@ -5227,7 +5339,7 @@ uint64_t ReadVehicle(uint32_t driver, uint32_t slice) {
        double(Vehicle_GetSpeedKmh(AiDriver(driver).vehicle().address)));
   const uint32_t vehicle = AiDriver(driver).vehicle().address;
   const double yaw =
-      Fmuls(Lfs(Vehicle(vehicle).inverse_dt_address()), Lfs(spin + 4));
+      Fmuls(double(car_physics::HVehicle(vehicle)->inverse_dt), Lfs(spin + 4));
   StoreConstant(AiDriver(driver).speed_limit_address(), G::five_hundred_address());
   StoreConstant(AiDriver(driver).speed_limit_other_address(),
                 G::five_hundred_address());
@@ -5351,15 +5463,19 @@ uint32_t KeepBranch(uint32_t path, uint32_t a, uint32_t b, uint32_t point,
                     uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8213EAB0 AiPath::KeepBranch");
   const uint64_t masks = BranchMasks(path, frame - 96);
-  const uint32_t table = RG::route_file().sections();
-  const uint32_t section_b = Load(table + (uint32_t(guest::LoadU16(b)) << 2));
-  const uint32_t section_a = Load(table + (uint32_t(guest::LoadU16(a)) << 2));
+  const track_route::RouteFile file = track_route::RouteFile::At(RG::route_file().address);
+  const uint32_t section_b = file.section_address(guest::LoadU16(b));
+  const uint32_t section_a = file.section_address(guest::LoadU16(a));
   const int32_t prefer =
       CompareBranches(path, section_a, section_b, a, b, uint32_t(masks));
   if (prefer != 0) {
     return prefer < 0 ? 1 : 0;
   }
-  return track_route::LocateAt(track_route::kRoute, point, b, frame - 112) != 0 ? 1 : 0;
+  return track_route::LocateAt(track_route::RouteFile::OfRoute(track_route::kRoute),
+                               track_route::PointRef::At(point), track_route::RoutePos::At(b),
+                               frame - 112) != 0
+             ? 1
+             : 0;
 }
 
 uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
@@ -5376,13 +5492,14 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
     }
   }
   const uint32_t record = AiPathEntry(entry).slice_record().address;
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
   const double dz =
-      Fsubs(Lfs(point + 8), Lfs(RouteSlice(record).center_z_address()));
+      Fsubs(Lfs(point + 8), double(rs.center_z()));
   const double dx =
-      Fsubs(Lfs(point + 0), Lfs(RouteSlice(record).center_x_address()));
-  const double length = Lfs(RG::route_file().slice_length_address());
-  const double along = Fmadds(Lfs(RouteSlice(record).forward_x_address()), dx,
-                              Fmuls(Lfs(RouteSlice(record).forward_z_address()), dz));
+      Fsubs(Lfs(point + 0), double(rs.center_x()));
+  const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
+  const double along = Fmadds(double(rs.forward_x()), dx,
+                              Fmuls(double(rs.forward_z()), dz));
   if (along > length) {
     return 1;
   }
@@ -5391,16 +5508,16 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
     return 1;
   }
   const double half =
-      Fmuls(Lfs(RouteSlice(record).width_address()), Lfs(G::half_address()));
-  const double across = Fmadds(Lfs(RouteSlice(record).side_x_address()), dx,
-                               Fmuls(Lfs(RouteSlice(record).side_z_address()), dz));
+      Fmuls(double(rs.width()), Lfs(G::half_address()));
+  const double across = Fmadds(double(rs.side_x()), dx,
+                               Fmuls(double(rs.side_z()), dz));
   Stfs(frame + 80, across);
   const double minus_half = Fneg(half);
   if (across > half || across < minus_half) {
-    if (across > Fadds(Lfs(RouteSlice(record).margin_right_address()), half)) {
+    if (across > Fadds(double(rs.right_margin()), half)) {
       return 1;
     }
-    if (across < Fsubs(minus_half, Lfs(RouteSlice(record).margin_left_address()))) {
+    if (across < Fsubs(minus_half, double(rs.left_margin()))) {
       return 1;
     }
     if (KeepBranch(path, at, position, point, frame - 128) == 0) {
@@ -5412,7 +5529,9 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
   }
   int32_t lane = 0;
   if (!(int32_t(AiPathEntry(entry).lane()) < 0)) {
-    lane = int16_t(track_route::LaneAt(track_route::kRoute, point, at));
+    lane = int16_t(track_route::LaneAt(track_route::RouteFile::OfRoute(track_route::kRoute),
+                                       track_route::PointRef::At(point),
+                                       track_route::RoutePos::At(at)));
     if (int32_t(AiPathEntry(entry).lane()) != lane) {
       return 1;
     }
@@ -5423,22 +5542,12 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
   return 0;
 }
 
-bool CornersMovable(uint32_t path) {
-  const uint32_t records = path + 5164;
-  return records < 0xA0000000u && c_runtime::InOneView(records, 9 * 44);
-}
-
-bool DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3) {
-  // AdvanceCorners' condition for its native copies (it only depends on the
-  // path): checked first, so the original runs whole where it fails.
-  if (!CornersMovable(path)) {
-    return false;
-  }
+void DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3) {
   ITC_NATIVE_RUNNING("sub_8213F2E0 AiPath::DropPassed");
   *r3 = path;
   if (!(AiPath(path).first() < 32768) ||
       !(LoadS16(AiPath(path).entry_count_address()) > 0)) {
-    return true;
+    return;
   }
   const uint32_t before = AiPath(path).entry_count();
   const auto first = [&]() {
@@ -5447,7 +5556,7 @@ bool DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3) {
   uint32_t left = LeftEntry(path, point, first(), frame - 160);
   *r3 = left;
   if (left == 0) {
-    return true;
+    return;
   }
   guest::StoreU16(frame + 80, 0xFFFF);
   guest::StoreU16(frame + 82, 0xFFFF);
@@ -5473,7 +5582,7 @@ bool DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3) {
     AiPath(path).set_entry_count(uint16_t(count));
     if (!(count > 0) || --tries < 0) {
       *r3 = ResetPath(path);
-      return true;
+      return;
     }
     const int32_t next = LoadS16(AiPath(path).first_address()) + 1;
     const int16_t wrapped = int16_t(next - (next / 80) * 80);
@@ -5485,12 +5594,11 @@ bool DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3) {
     }
   }
   if (!(LoadS16(AiPath(path).entry_count_address()) > 0)) {
-    return true;
+    return;
   }
   const uint32_t entry = first();
   guest::StoreU16(frame + 80, uint16_t(before - AiPath(path).entry_count()));
-  uint32_t ignored = 0;
-  AdvanceCorners(path, frame + 80, &ignored);  // can't fail: checked above
+  AdvanceCorners(path, frame + 80);
   DropPassedSections(path);
   *r3 = path;
   const uint32_t record = AiPathEntry(entry).slice_record().address;
@@ -5506,7 +5614,6 @@ bool DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3) {
   SliceCopyWord(slice, 4, AiPathEntry(entry).y_address());
   Stfs(AiPathEntry(entry).z_address(),
        Fmadds(SliceLfs(slice, 40), offset, SliceLfs(slice, 8)));
-  return true;
 }
 
 // --- The path's update ---
@@ -5516,7 +5623,7 @@ uint64_t Extend(uint32_t path, uint32_t point, uint32_t frame,
                 const PathCalls& calls) {
   ITC_NATIVE_RUNNING("sub_8213ECF8 AiPath::Extend");
   const uint32_t file = RG::route_file().address;
-  const double length = Lfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const double slices = Fdivs(Lfs(G::other_gap_address()), length);
   Stfs(frame + 92, Fmuls(length, Lfs(G::hundredth_address())));
   Stfs(frame + 96, Fmuls(length, Lfs(G::tenth_address())));
@@ -5665,12 +5772,12 @@ uint64_t Extend(uint32_t path, uint32_t point, uint32_t frame,
     uint32_t record = path + 5164;
     int32_t i = 0;
     do {
-      const uint32_t data = Load(record + 0);
+      const uint32_t data = AiCorner(record).data().address;
       if (data != 0) {
-        const int32_t offset = LoadS16(record + 10);
+        const int32_t offset = LoadS16(AiCorner(record).entry_offset_address());
         const int32_t look = LoadS16(AiPath(path).look_ahead_address());
-        if (!(look < LoadS16(RouteCorner(data).start_address()) + offset) &&
-            !(look > LoadS16(RouteCorner(data).exit_address()) + offset)) {
+        if (!(look < RouteS16(RouteCorner(data).start_address()) + offset) &&
+            !(look > RouteS16(RouteCorner(data).exit_address()) + offset)) {
           inside = 1;
           break;
         }
@@ -5683,11 +5790,8 @@ uint64_t Extend(uint32_t path, uint32_t point, uint32_t frame,
   return r3;
 }
 
-bool UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
+void UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
                 uint64_t* r3) {
-  if (!CornersMovable(path)) {  // DropPassed's condition, checked first
-    return false;
-  }
   ITC_NATIVE_RUNNING("sub_8213F530 AiPath::Update");
   *r3 = path;
   guest::StoreU32(frame + 80, 0);
@@ -5695,31 +5799,31 @@ bool UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
   const uint32_t driver = AiPath(path).driver().address;
   const uint32_t point = driver + 80;
   if (!(AiDriver(driver).lane() < 32768)) {
-    return true;
+    return;
   }
   FollowLeaderBranch(path);
   uint64_t dropped = 0;
-  DropPassed(path, point, frame - 160, &dropped);  // can't fail: checked above
+  DropPassed(path, point, frame - 160, &dropped);
   *r3 = Extend(path, point, frame - 208, calls);
   const int16_t entries = int16_t(AiPath(path).entry_count());
   const int32_t count = entries;
   const int32_t reach = strings_and_font::steps::Fctiwz(
       Fdivs(Lfs(G::look_ahead_address()),
-            Lfs(TrackRouteFile(file).slice_length_address())));
+            double(track_route::RouteFile::At(file).slice_length())));
   const int16_t look = int16_t(AiPath(path).look_ahead() - uint16_t(reach) + 1);
   AiPath(path).set_plan_count(uint16_t(look));
   if (look > count) {
     AiPath(path).set_plan_count(uint16_t(entries));
   }
   if (!(count > 1)) {
-    return true;
+    return;
   }
   const uint32_t own = AiPath(path).driver().address;
   if ((Load(own + 16) & 0x1) != 0) {
-    return true;
+    return;
   }
   const double speed = Fadds(Lfs(own + 100), Lfs(G::twenty_address()));
-  const double per = Fdivs(Lfs(RG::route_file().slice_length_address()), speed);
+  const double per = Fdivs(double(track_route::RouteFile::At(RG::route_file().address).slice_length()), speed);
   int32_t span = int32_t(uint32_t(LoadS16(AiPath(path).plan_count_address())) << 2);
   guest::StoreU32(frame + 80, uint32_t(span));
   Stfs(AiPath(path).largest_step_address(), Fmuls(per, Lfs(G::twelve_address())));
@@ -5744,16 +5848,12 @@ bool UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
   }
   RefreshPoints(path);
   *r3 = path;
-  return true;
 }
 
 // --- The drivers' updates ---
 
-bool UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame,
+void UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame,
                   const PathCalls& calls, uint64_t* r3, double* f1) {
-  if (!CornersMovable(driver + 512)) {  // AiPath::Update's condition, checked first
-    return false;
-  }
   ITC_NATIVE_RUNNING("sub_8213B310 AiDriver::Update");
   const uint32_t flags = AiDriver(driver).flags();
   if ((flags & 0x2) == 0 || int32_t(Load(flag)) == int32_t((flags >> 2) & 1)) {
@@ -5764,17 +5864,12 @@ bool UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame
     }
   }
   uint64_t path_r3 = 0;
-  UpdatePath(driver + 512, frame - 144, calls, &path_r3);  // can't fail: checked above
+  UpdatePath(driver + 512, frame - 144, calls, &path_r3);
   *r3 = Drive(driver, input, frame - 160, f1);
-  return true;
 }
 
-bool DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
+void DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
               const PathCalls& calls, uint64_t* r3, double* f1) {
-  const uint32_t table = Load(G::drivers_address());
-  if (table != 0 && !CornersMovable(uint32_t(uint64_t(index) * AiDriver::kSize + table) + 512)) {
-    return false;  // AiPath::Update's condition, checked first
-  }
   ITC_NATIVE_RUNNING("sub_8215F678 AiDriver::DriveCar");
   const uint32_t vehicle = vehicle_accessors::VehicleGet(index);
   const uint32_t identity = vehicle_accessors::VehicleIdentity(vehicle);
@@ -5795,15 +5890,9 @@ bool DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
   uint64_t ignored = 0;
   UpdateDriver(driver, input, frame + 84, frame - 112, calls, &ignored, f1);
   *r3 = input;
-  return true;
 }
 
-uint64_t UpdateIdle(uint32_t driver, uint32_t frame, const PathCalls& calls,
-                    bool* done) {
-  *done = CornersMovable(driver + 512);  // AiPath::Update's condition, checked first
-  if (!*done) {
-    return 0;
-  }
+uint64_t UpdateIdle(uint32_t driver, uint32_t frame, const PathCalls& calls) {
   ITC_NATIVE_RUNNING("sub_821399A8 AiDriver::UpdateIdle");
   if ((AiDriver(driver).flags() & 0x2) != 0) {
     ResetToMode0(driver, frame - 128);

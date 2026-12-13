@@ -184,25 +184,6 @@ car_draw::Calls CarDrawCalls(SceneryDrawGuest* guest) {
     ctx.r1.u64 = stack;
     ctx.fpscr.disableFlushMode();
   };
-  calls.find_nearest = [guest](const uint64_t regs[7], double f1, double f2, double f3,
-                               uint32_t sp, uint32_t lr) {
-    lifted::Regs& ctx = guest->ctx;
-    const uint64_t stack = ctx.r1.u64;
-    ctx.r1.u64 = sp;
-    ctx.lr = lr;
-    lifted::Temp* registers[7] = {&ctx.r3, &ctx.r4, &ctx.r5, &ctx.r6, &ctx.r7, &ctx.r8, &ctx.r9};
-    for (int i = 0; i < 7; i++) {
-      registers[i]->u64 = regs[i];
-    }
-    ctx.f1.f64 = f1;
-    ctx.f2.f64 = f2;
-    ctx.f3.f64 = f3;
-    ctx.fpscr.disableFlushMode();
-    lifted::original::c820F4128(ctx);
-    ctx.r1.u64 = stack;
-    ctx.fpscr.disableFlushMode();
-    return ctx.r3.u64;
-  };
   if (MorphJobsMakersNative()) {
     calls.make_morph_job = [guest](uint32_t maker, uint32_t morph,
                                    uint32_t sp) -> std::optional<uint32_t> {

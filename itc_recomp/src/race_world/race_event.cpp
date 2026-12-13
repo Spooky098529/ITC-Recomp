@@ -11,6 +11,8 @@
 #include "guest.h"
 #include "schema/race_event.h"
 #include "schema/track_route.h"
+#include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -52,7 +54,7 @@ void StoreDouble(uint32_t address, uint64_t bits) {
 
 using Group = schema::EventGroup;
 using GroupEntry = schema::EventGroupEntry;
-using Position = schema::TrackRoutePosition;
+using Position = track_route::RoutePos;  // a route position, resolved once (track_route/refs.h)
 
 int32_t Count(uint32_t list) {
   return int16_t(Group(list).open());
@@ -83,6 +85,9 @@ void PlaceGroup(uint32_t event, uint32_t position, uint32_t step, uint32_t group
   const int32_t flagged = int32_t(guest::LoadU32(flag));
   const uint32_t entries = Group(list).entries().address;
   guest::StoreU32(copy, start);
+  // The route's file and the copy resolved once (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
+  const Position placed = Position::At(copy);
   int32_t first = Count(list);
   if (flagged != 0 && first > 0) {
     first = (first + 2) / 2;
@@ -90,19 +95,19 @@ void PlaceGroup(uint32_t event, uint32_t position, uint32_t step, uint32_t group
   int32_t i = 0;
   if (first > 0) {
     for (int32_t k = 0; k < first; k++) {
-      PlaceEntry(event, kRoute, ListIndex(entries, uint32_t(k)), copy, step_at, masks);
+      PlaceEntry(event, file, ListIndex(entries, uint32_t(k)), placed, step_at, masks);
     }
     i = first;
   }
   if (int32_t(guest::LoadU32(flag)) != 0) {
     const uint16_t back = uint16_t(-int32_t(int16_t(step)));
-    guest::StoreU32(copy, Position(position).packed());
-    const uint16_t slice = Position(copy).slice();
+    guest::StoreU32(copy, Position::At(position).packed());
+    const uint16_t slice = placed.slice();
     guest::StoreU16(step_at, back);
-    Position(copy).set_slice(uint16_t(slice + back));
+    placed.set_slice(uint16_t(slice + back));
   }
   for (; i < Count(list); i++) {
-    PlaceEntry(event, kRoute, ListIndex(entries, uint32_t(i)), copy, step_at, masks);
+    PlaceEntry(event, file, ListIndex(entries, uint32_t(i)), placed, step_at, masks);
   }
 }
 
@@ -116,13 +121,17 @@ void PlaceGroupTwoRows(uint32_t event, uint32_t first, uint32_t second,
   guest::StoreU32(two, second);
   const uint32_t masks = ai_drivers::BranchMasksFor(group);
   const uint32_t entries = Group(list).entries().address;
-  track_route::ToMainRoad(kRoute, one, 0, frame - 144);
-  track_route::ToMainRoad(kRoute, two, 0, frame - 144);
+  // The route's file and the two rows resolved once (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
+  const Position row_one = Position::At(one);
+  const Position row_two = Position::At(two);
+  track_route::ToMainRoad(file, row_one, 0, frame - 144);
+  track_route::ToMainRoad(file, row_two, 0, frame - 144);
   for (int32_t i = 0; i < Count(list); i += 2) {
-    PlaceEntry(event, kRoute, ListIndex(entries, uint32_t(i)), one, step, masks);
+    PlaceEntry(event, file, ListIndex(entries, uint32_t(i)), row_one, step, masks);
   }
   for (int32_t i = 1; i < Count(list); i += 2) {
-    PlaceEntry(event, kRoute, ListIndex(entries, uint32_t(i)), two, step, masks);
+    PlaceEntry(event, file, ListIndex(entries, uint32_t(i)), row_two, step, masks);
   }
 }
 
@@ -134,22 +143,25 @@ void PlaceGroupSplit(uint32_t event, uint32_t position, uint32_t step,
   guest::StoreU32(copy, position);
   const uint32_t masks = ai_drivers::BranchMasksFor(group);
   const uint32_t entries = Group(list).entries().address;
+  // The route's file and the copy resolved once (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
+  const Position at = Position::At(copy);
   const int32_t first = (Count(list) + 1) / 2;
   int32_t i = 0;
   if (first > 0) {
     for (int32_t k = 0; k < first; k++) {
-      PlaceEntry(event, kRoute, ListIndex(entries, uint32_t(k)), copy, step, masks);
+      PlaceEntry(event, file, ListIndex(entries, uint32_t(k)), at, step, masks);
     }
     i = first;
   }
   // The row's section from the two tables, slice 0, on the main road.
   const int32_t index =
       int16_t(guest::LoadU16((guest::LoadU32(row) << 1) + kRows));
-  Position(copy).set_slice(0);
-  Position(copy).set_section(guest::LoadU16((uint32_t(index) << 1) + kSplitSections));
-  track_route::ToMainRoad(kRoute, copy, 0, frame - 144);
+  at.set_slice(0);
+  at.set_section(guest::LoadU16((uint32_t(index) << 1) + kSplitSections));
+  track_route::ToMainRoad(file, at, 0, frame - 144);
   for (; i < Count(list); i++) {
-    PlaceEntry(event, kRoute, ListIndex(entries, uint32_t(i)), copy, step, masks);
+    PlaceEntry(event, file, ListIndex(entries, uint32_t(i)), at, step, masks);
   }
 }
 
@@ -189,17 +201,20 @@ void PlaceGroupFixed(uint32_t event, uint32_t step, uint32_t group,
 
 void PlaceStarts(uint32_t event, uint32_t kind, uint32_t player, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82144798 RaceEvent::PlaceStarts");
-  const schema::TrackRouteFile file = schema::TrackRoute(kRoute).file();
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
   const uint32_t save = vehicle_accessors::SaveDataOf(0);
   const uint32_t position = frame + 92;
   const uint32_t step_at = frame + 80;
   const uint32_t row_at = frame + 84;
   const uint32_t group_at = frame + 88;
   const uint32_t flag_at = frame + 96;
-  guest::StoreU32(position, Position(player).packed());
+  guest::StoreU32(position, Position::At(player).packed());
+  const Position at = Position::At(position);
   const int32_t unset = int32_t(FirstUnsetFlag(save));
+  // The route file's slice length from its host-order copy
+  // (track_route/refs.h: the blob's value).
   const double length = double(file.slice_length());
-  const uint16_t slice = Position(position).slice();
+  const uint16_t slice = at.slice();
   const double back_step = Lfs(kBackStep);
   guest::StoreU32(group_at, 0);
   const double back = Fdivs(back_step, double(file.slice_length()));
@@ -208,10 +223,10 @@ void PlaceStarts(uint32_t event, uint32_t kind, uint32_t player, uint32_t frame)
   StoreDouble(frame + 96, FctiwzBits(back));
   const uint16_t moved = uint16_t(slice - guest::LoadU16(frame + 102));
   StoreDouble(frame + 104, FctiwzBits(between));
-  Position(position).set_slice(moved);
+  at.set_slice(moved);
   const uint16_t step = guest::LoadU16(frame + 110);
   guest::StoreU16(step_at, step);
-  track_route::ToMainRoad(kRoute, position, 1, frame - 144);
+  track_route::ToMainRoad(file, at, 1, frame - 144);
   // The kind's row (in the table at 0x82008E14) and the group placed by it
   // (a jump table; sub_82144874 is its first case); above 19, neither.
   int32_t row = -1;

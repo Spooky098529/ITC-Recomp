@@ -12,10 +12,10 @@
 #include "graphics/device_shaders.h"
 #include "graphics/resources.h"
 #include "models/texture_provider.h"
-#include "vehicle_accessors/vehicle_accessors.h"
 
 #include <bit>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 
 namespace graphics::render_queue {
@@ -33,6 +33,8 @@ using schema::PtrVectorSlot;
 using schema::RenderQueueEntry;
 using schema::RenderQueueState;
 
+constexpr uint32_t kOperatorDelete = 0x825A70E8;       // sub_825A70E8
+constexpr uint32_t kOperatorDeleteArray = 0x825A71C0;  // sub_825A71C0
 constexpr uint32_t kRecordingSlot = 28;  // slot 7
 constexpr uint32_t kRecordingFunction = 0x8258E5F8;
 
@@ -59,6 +61,102 @@ uint32_t QueueSlot(uint32_t queue, uint32_t slot, uint32_t function,
   }
   return uint32_t(call(target, frame, return_address, 1, queue, 0, 0).r3);
 }
+
+// An array a host pass list's items or buckets point at (one NewArray block,
+// PassList::PassList's): its host elements and the span of its handles.
+template <typename Data>
+struct HostArray {
+  Data* elements = nullptr;
+  uint32_t start = 0;  // the array's handle
+  uint32_t bytes = 0;  // 0 when not a host array of Data
+
+  void Resolve(uint32_t at, const memory::Layout* layout) {
+    memory::HandleInfo info;
+    if (memory::DescribeHandle(at, &info) && info.offset == 0 && info.layout == layout &&
+        info.element == sizeof(Data)) [[likely]] {
+      elements = static_cast<Data*>(info.object);
+      start = at;
+      bytes = info.size;
+    }
+  }
+  // The element at `at` (an element's own address, inside the array), else
+  // nullptr (0, a guest address, a value inside an element).
+  Data* At(uint32_t at) const {
+    const uint32_t offset = at - start;
+    if (offset < bytes && offset % sizeof(Data) == 0) [[likely]] {
+      return elements + offset / sizeof(Data);
+    }
+    return nullptr;
+  }
+};
+
+// A pass list's header, items and buckets, reached once: the host structs
+// (every pass list is a host object: RenderQueue::RenderQueue's plain C++
+// makes them, graphics/device_shaders.cpp, with no fallback original since
+// the host-order plan's last pass), each field read and written there
+// without a swap or a lookup. An item or bucket address outside its host
+// array goes through its view by address, as before. Every access is the
+// original's, in its order.
+class ListAccess {
+ public:
+  explicit ListAccess(uint32_t list) : host_(PassList(list).direct()) {
+    if (!host_) [[unlikely]] {
+      ITC_LOG_ERROR("render queue: the pass list {:08X} isn't a host list", list);
+      std::abort();
+    }
+    items_.Resolve(host_->items, &schema::kPassListItemLayout);
+    buckets_.Resolve(host_->buckets, &schema::kPassListBucketLayout);
+  }
+
+  uint32_t bucket_count() const { return host_->bucket_count; }
+  uint32_t item_count() const { return host_->item_count; }
+  uint32_t items_used() const { return host_->items_used; }
+  void set_items_used(uint32_t v) const { host_->items_used = v; }
+  uint32_t items() const { return host_->items; }
+  uint32_t buckets() const { return host_->buckets; }
+  void set_cleared_28(uint32_t v) const { host_->cleared_28 = v; }
+  uint32_t current_item() const { return host_->current_item; }
+  void set_current_item(uint32_t v) const { host_->current_item = v; }
+  uint8_t bucket_done() const { return host_->bucket_done; }
+  void set_bucket_done(uint8_t v) const { host_->bucket_done = v; }
+
+  // An item's or a bucket's host struct (nullptr: through its view).
+  schema::PassListItemData* Item(uint32_t at) const { return items_.At(at); }
+  schema::PassListBucketData* Bucket(uint32_t at) const { return buckets_.At(at); }
+
+  uint32_t ItemNext(uint32_t item) const {
+    if (const auto* p = Item(item)) [[likely]] return p->next;
+    return PassListItem(item).next().address;
+  }
+  void SetItemNext(uint32_t item, uint32_t v) const {
+    if (auto* p = Item(item)) [[likely]] { p->next = v; return; }
+    PassListItem(item).set_next(v);
+  }
+  uint32_t BucketFirst(uint32_t bucket) const {
+    if (const auto* p = Bucket(bucket)) [[likely]] return p->first;
+    return PassListBucket(bucket).first().address;
+  }
+
+  // A sort entry's (an item's +4, RenderQueueEntry) chunk, key and
+  // sequence: the item's +4, +8 and +12.
+  uint32_t EntryChunk(uint32_t entry) const {
+    if (const auto* p = Item(entry - 4)) [[likely]] return p->chunk;
+    return RenderQueueEntry(entry).chunk().address;
+  }
+  float EntryKey(uint32_t entry) const {
+    if (const auto* p = Item(entry - 4)) [[likely]] return p->key;
+    return RenderQueueEntry(entry).key();
+  }
+  float EntrySequence(uint32_t entry) const {
+    if (const auto* p = Item(entry - 4)) [[likely]] return p->sequence;
+    return RenderQueueEntry(entry).sequence();
+  }
+
+ private:
+  schema::PassListData* host_;
+  HostArray<schema::PassListItemData> items_;
+  HostArray<schema::PassListBucketData> buckets_;
+};
 
 }  // namespace
 
@@ -109,6 +207,55 @@ uint32_t ClearRecording(uint32_t queue, uint32_t sp, const GuestCall& call) {
   return list;
 }
 
+uint32_t PassListDestroy(uint32_t list, uint32_t flags, uint32_t sp, const GuestCall& call) {
+  ITC_NATIVE_RUNNING("sub_82590C48 PassList::~PassList");
+  const uint32_t frame = Frame(sp, 112);
+  const PassList l(list);
+  // The items' word read before the vtable's store, as the original.
+  const uint32_t items = l.items_bits();
+  l.set_vtable(PassList::kVtable);
+  call(kOperatorDeleteArray, frame, 0x82590C78, 1, items, 0, 0);
+  call(kOperatorDeleteArray, frame, 0x82590C80, 1, l.buckets_bits(), 0, 0);
+  if ((flags & 1) != 0) {
+    call(kOperatorDelete, frame, 0x82590C94, 1, list, 0, 0);
+  }
+  return list;
+}
+
+uint64_t Destroy(uint32_t queue, uint32_t sp, const GuestCall& call) {
+  ITC_NATIVE_RUNNING("sub_82590DE0 RenderQueue::~RenderQueue");
+  const uint32_t frame = Frame(sp, 112);
+  const schema::RenderQueue q(queue);
+  // r3 as the original leaves it: each list's word, or what its destructor
+  // left, then the frees' answers.
+  uint64_t r3 = q.list_1().address;
+  q.set_vtable(kVtable);
+  if (uint32_t(r3) != 0) {
+    const uint32_t list = uint32_t(r3);
+    r3 = call(PassList(list).vtable().destructor(), frame, 0x82590E24, 2, list, 1, 0).r3;
+  }
+  r3 = q.list_0().address;
+  if (uint32_t(r3) != 0) {
+    const uint32_t list = uint32_t(r3);
+    r3 = call(PassList(list).vtable().destructor(), frame, 0x82590E44, 2, list, 1, 0).r3;
+  }
+  const uint32_t state = q.state().address;
+  if (state != 0) {
+    const RenderQueueState s(state);
+    r3 = s.release_first();
+    if (uint32_t(r3) != 0) {
+      r3 = call(kOperatorDelete, frame, 0x82590E64, 1, uint32_t(r3), 0, 0).r3;
+    }
+    s.set_release_first(0);
+    s.set_release_last(0);
+    s.set_release_end(0);
+    // sub_825A13C0 on the drawer (state + 4), probably its destructor.
+    call(0x825A13C0, frame, 0x82590E7C, 1, state + 4, 0, 0);
+    r3 = call(kOperatorDelete, frame, 0x82590E84, 1, state, 0, 0).r3;
+  }
+  return r3;
+}
+
 uint32_t Init(uint32_t queue, uint32_t device, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258ED00 RenderQueue::Init");
   // No guest frame (E5 step 6): the original's 128 bytes held only the back
@@ -134,91 +281,77 @@ uint32_t PassListAdd(uint32_t list, uint64_t chunk_key, uint64_t sequence,
   // reads them): the chunk the high word of r4, the key its low word, the
   // sequence r5's high word.
   (void)sp;
-  // The list's header, the bucket and the new item each through one
-  // translation (once per draw recorded): the same loads and stores, in the
-  // original's order (re-reading +16 last, as it does), straight on the
-  // host bytes. Where a range isn't plain memory, the views below run from
-  // the start (only loads happen before the checks).
-  if (uint8_t* p = guest::PlainRange(list, 28)) [[likely]] {
-    auto load = [](const uint8_t* at) {
-      uint32_t v;
-      std::memcpy(&v, at, 4);
-      return __builtin_bswap32(v);
-    };
-    if (bucket >= load(p + 12)) {  // bucket_count
-      return 0;
-    }
-    const uint32_t items = load(p + 8);  // item_count
-    const uint32_t used = load(p + 16);  // items_used
-    if (used >= items) {
-      return 0;
-    }
-    const uint32_t buckets = load(p + 24);
-    const uint32_t item_block = load(p + 20);
-    const uint32_t at = (bucket << 4) + buckets;
-    const uint32_t item = ((used + (used << 2)) << 2) + item_block;
-    uint8_t* pb = guest::PlainRange(at, 16);
-    uint8_t* pi = guest::PlainRange(item, 16);
-    if (pb && pi) [[likely]] {
-      // lfs, then stfs: each float through a double, as below.
-      const double key = std::bit_cast<float>(uint32_t(chunk_key));
-      const double seq = std::bit_cast<float>(uint32_t(sequence >> 32));
-      const uint32_t chunk = uint32_t(chunk_key >> 32);
-      guest::StoreU32At(pi + 0, 0);  // next
-      guest::StoreU32At(pi + 8, std::bit_cast<uint32_t>(float(key)));
-      guest::StoreU32At(pi + 12, std::bit_cast<uint32_t>(float(seq)));
-      guest::StoreU32At(pi + 4, chunk);
-      if (!load(pb + 0)) {  // first
-        guest::StoreU32At(pb + 0, item);
-      } else {
-        guest::StoreU32(load(pb + 4), item);  // the last's next
-      }
-      guest::StoreU32At(pb + 4, item);              // last
-      guest::StoreU32At(pb + 12, load(pb + 12) + 1);  // count
-      guest::StoreU32At(p + 16, load(p + 16) + 1);    // items_used
-      return 1;
-    }
-  }
-  const PassList l(list);
-  if (bucket >= l.bucket_count()) {
+  // The list's header, the bucket and the new item on their host structs
+  // (once per draw recorded: no swaps, one lookup each for the header and
+  // its two arrays); the same loads and stores, in the original's order
+  // (re-reading +16 last, as it does).
+  const ListAccess a(list);
+  if (bucket >= a.bucket_count()) {
     return 0;
   }
-  const uint32_t items = l.item_count();
-  const uint32_t used = l.items_used();
+  const uint32_t items = a.item_count();
+  const uint32_t used = a.items_used();
   if (used >= items) {
     return 0;
   }
-  const uint32_t buckets = l.buckets().address;
-  const uint32_t item_block = l.items().address;
+  const uint32_t buckets = a.buckets();
+  const uint32_t item_block = a.items();
   // lfs, then stfs: each float through a double, as the original.
   const double key = std::bit_cast<float>(uint32_t(chunk_key));
   const double seq = std::bit_cast<float>(uint32_t(sequence >> 32));
-  const PassListBucket at((bucket << 4) + buckets);
-  const PassListItem item(((used + (used << 2)) << 2) + item_block);
+  const uint32_t at = (bucket << 4) + buckets;
+  const uint32_t item = ((used + (used << 2)) << 2) + item_block;
   const uint32_t chunk = uint32_t(chunk_key >> 32);
-  item.set_next(0);
-  item.set_key(float(key));
-  item.set_sequence(float(seq));
-  item.set_chunk(chunk);
-  if (!at.first()) {
-    at.set_first(item);
+  if (schema::PassListItemData* pi = a.Item(item)) [[likely]] {
+    pi->next = 0;
+    pi->key = float(key);
+    pi->sequence = float(seq);
+    pi->chunk = chunk;
   } else {
-    at.last().set_next(item);
+    const PassListItem view(item);
+    view.set_next(0);
+    view.set_key(float(key));
+    view.set_sequence(float(seq));
+    view.set_chunk(chunk);
   }
-  at.set_last(item);
-  at.set_count(at.count() + 1);
-  l.set_items_used(l.items_used() + 1);
+  if (schema::PassListBucketData* pb = a.Bucket(at)) [[likely]] {
+    if (!pb->first) {
+      pb->first = item;
+    } else {
+      a.SetItemNext(pb->last, item);
+    }
+    pb->last = item;
+    pb->count = pb->count + 1;
+  } else {
+    const PassListBucket view(at);
+    if (!view.first()) {
+      view.set_first(item);
+    } else {
+      a.SetItemNext(view.last().address, item);
+    }
+    view.set_last(item);
+    view.set_count(view.count() + 1);
+  }
+  a.set_items_used(a.items_used() + 1);
   return 1;
 }
 
-std::optional<uint32_t> Add(uint32_t queue, uint32_t chunk, uint32_t bucket,
-                            double key, uint32_t sp, const GuestCall& call) {
-  if (bucket > 2056 || key > double(G::key_max()) || key < double(G::key_min())) {
-    return std::nullopt;  // the warning (DebugPrintf), never seen in play
-  }
+uint64_t Add(uint32_t queue, uint32_t chunk, uint32_t bucket, double key, uint32_t sp,
+             const GuestCall& call, const DebugPrintfCall& print) {
   ITC_NATIVE_RUNNING("sub_8258EDC8 RenderQueue::Add");
+  uint64_t r3 = queue;
+  if (bucket > 2056 || key > double(G::key_max()) || key < double(G::key_min())) {
+    // The warning (never seen in play), from the original's frame: the key
+    // stored as a double at +40 and read back as r6 for the format's
+    // arguments (the chunk, the bucket, the key).
+    constexpr uint32_t kFormat = 0x8206CB38;
+    const uint32_t frame = Frame(sp, 144);
+    const uint64_t key_bits = std::bit_cast<uint64_t>(key);
+    guest::StoreU64(frame + 40, key_bits);
+    r3 = print(frame, 0x8258EE30, kFormat, chunk, bucket, key_bits, key).r3;
+  }
   if (chunk == 0) {
-    return queue;
+    return r3;
   }
   // No guest frame (E5 step 6): the original's 144 bytes held the back chain
   // and, at +80, the chunk, the key and the sequence, read back as two
@@ -231,12 +364,12 @@ std::optional<uint32_t> Add(uint32_t queue, uint32_t chunk, uint32_t bucket,
   const uint64_t sequence_word = uint64_t(std::bit_cast<uint32_t>(float(sequence))) << 32;
   const uint32_t list = QueueSlot(queue, kRecordingSlot, kRecordingFunction, Recording,
                                   sp, 0x8258EE60, call);
-  const uint32_t r3 = PassListAdd(list, chunk_key, sequence_word, bucket, sp);
+  const uint32_t added = PassListAdd(list, chunk_key, sequence_word, bucket, sp);
   const RenderQueueState now = State(queue);
   const double before = now.sequence();
   const double step = G::sequence_step();
   now.set_sequence(float(double(float(before + step))));
-  return r3;
+  return added;
 }
 
 namespace {
@@ -299,22 +432,26 @@ constexpr uint32_t kSequenceGetter = 0x8258E5C0;  // QueueEntry::Sequence: at +8
 constexpr uint32_t kSingleCommands = G::single_commands_address();
 static_assert(G::commands_address() == kCommandTable);
 
-constexpr uint32_t kEntries = G::replay_entries_address();  // room for 5,000 before the next
+// The replay's sort array: the original's is the 5,000 words at 0x8296BD98
+// (RenderQueueEntry pointers), which nothing but the replay reads (the
+// sort's getters are read natively below): one host array instead, shared
+// as the original's is, the same values in the same order, with no swaps or
+// lookups. A list holds at most item_count (4,096) items.
+constexpr uint32_t kEntryCapacity = 8192;
+uint32_t g_entries[kEntryCapacity];
 
-// A sort key: the getter's f1.
-double Key(uint32_t getter, uint32_t element, uint32_t frame,
+// A sort key: the getter's f1. RigidBody::Mass (the float at +4: the
+// entry's key, the same read) and QueueEntry::Sequence (+8) read from the
+// list's items directly, any other getter as a guest call.
+double Key(uint32_t getter, uint32_t element, const ListAccess& keys, uint32_t frame,
            uint32_t return_address, const GuestCall& call) {
   if (getter == kMassGetter) {
-    return double(vehicle_accessors::RigidBodyMass(element));
+    return double(keys.EntryKey(element));
   }
   if (getter == kSequenceGetter) {
-    return double(Sequence(element));
+    return double(keys.EntrySequence(element));
   }
   return call(getter, frame, return_address, 1, element, 0, 0).f1;
-}
-
-uint32_t Element(uint32_t array, int32_t index) {
-  return guest::LoadU32((uint32_t(index) << 2) + array);
 }
 
 // The commands from `command` through the table 0x8265EDE0, until id 36:
@@ -388,52 +525,60 @@ uint32_t RunInlineLast(uint32_t item, uint32_t sp, const GuestCall& call) {
 
 }  // namespace
 
-int32_t Partition(uint32_t array, int32_t lo, int32_t hi, uint32_t getter,
-                  uint32_t sp, const GuestCall& call) {
+namespace {
+
+// RenderQueue::Partition (sub_8258EC38), quicksort's partition over the
+// entries from `lo` to `hi` with `getter` (r3 = an element, returns f1) as
+// the key, in its 160-byte frame below `sp`: the pivot a[hi]; i up from
+// lo - 1 while key(a[i]) < the pivot's key, j down from hi while j > i and
+// the pivot's key < key(a[j]); a[i] and a[j] swapped and both go on (the
+// pivot's key asked again); at the end a[i] and a[hi] swapped; returns i.
+int32_t Partition(uint32_t* array, int32_t lo, int32_t hi, uint32_t getter,
+                  const ListAccess& keys, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258EC38 RenderQueue::Partition");
   const uint32_t frame = Frame(sp, 160);
-  const uint32_t pivot = Element(array, hi);
+  const uint32_t pivot = array[hi];
   int32_t i = lo - 1;
   int32_t j = hi;
   for (;;) {
-    const double pivot_key = Key(getter, pivot, frame, 0x8258EC70, call);
+    const double pivot_key = Key(getter, pivot, keys, frame, 0x8258EC70, call);
     do {
       i++;
-    } while (Key(getter, Element(array, i), frame, 0x8258EC90, call) < pivot_key);
+    } while (Key(getter, array[i], keys, frame, 0x8258EC90, call) < pivot_key);
     for (;;) {
       j--;
       if (!(i < j)) {
-        const uint32_t at_i = (uint32_t(i) << 2) + array;
-        const uint32_t at_hi = (uint32_t(hi) << 2) + array;
-        const uint32_t high = guest::LoadU32(at_hi);
-        const uint32_t low = guest::LoadU32(at_i);
-        guest::StoreU32(at_i, high);
-        guest::StoreU32(at_hi, low);
+        const uint32_t high = array[hi];
+        const uint32_t low = array[i];
+        array[i] = high;
+        array[hi] = low;
         return i;
       }
-      if (!(pivot_key < Key(getter, Element(array, j), frame, 0x8258ECB8, call))) {
+      if (!(pivot_key < Key(getter, array[j], keys, frame, 0x8258ECB8, call))) {
         break;
       }
     }
-    const uint32_t at_j = (uint32_t(j) << 2) + array;
-    const uint32_t at_i = (uint32_t(i) << 2) + array;
-    const uint32_t high = guest::LoadU32(at_j);
-    const uint32_t low = guest::LoadU32(at_i);
-    guest::StoreU32(at_i, high);
-    guest::StoreU32(at_j, low);
+    const uint32_t high = array[j];
+    const uint32_t low = array[i];
+    array[i] = high;
+    array[j] = low;
   }
 }
 
-void QuickSort(uint32_t array, int32_t lo, int32_t hi, uint32_t getter,
-               uint32_t sp, const GuestCall& call) {
+// RenderQueue::QuickSort (sub_82590CB0), in its 128-byte frame: while lo <
+// hi, p = Partition, QuickSort(lo, p - 1), lo = p + 1.
+void QuickSort(uint32_t* array, int32_t lo, int32_t hi, uint32_t getter,
+               const ListAccess& keys, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_82590CB0 RenderQueue::QuickSort");
   const uint32_t frame = Frame(sp, 128);
   while (lo < hi) {
-    const int32_t p = Partition(array, lo, hi, getter, frame, call);
-    QuickSort(array, lo, p - 1, getter, frame, call);
+    const int32_t p = Partition(array, lo, hi, getter, keys, frame, call);
+    QuickSort(array, lo, p - 1, getter, keys, frame, call);
     lo = p + 1;
   }
 }
+
+}  // namespace
 
 void ChunkChainRun(uint32_t queue, uint32_t item, uint32_t sp,
                    const GuestCall& call, const SingleCommand& single) {
@@ -485,13 +630,14 @@ void Replay(uint32_t queue, uint32_t device, uint32_t video_output, uint32_t sp,
   G::set_replay_drawer_state(state.drawer_state_address());
   G::set_replay_render_targets(state.render_target_0_address());
   models::PointersClear(state.release_list_address());
-  const PassList list(QueueSlot(queue, kReplayingSlot, kReplayingFunction, Replaying,
-                                       frame, 0x825912BC, call));
+  const ListAccess list(QueueSlot(queue, kReplayingSlot, kReplayingFunction, Replaying,
+                                  frame, 0x825912BC, call));
+  uint32_t* const entries = g_entries;
   uint32_t buckets_left = list.bucket_count();
   if (buckets_left != 0) {
-    uint32_t bucket = list.buckets().address;
+    uint32_t bucket = list.buckets();
     do {
-      const uint32_t first = PassListBucket(bucket).first().address;
+      const uint32_t first = list.BucketFirst(bucket);
       uint32_t n = 0;
       list.set_cleared_28(0);
       list.set_current_item(0);
@@ -501,13 +647,17 @@ void Replay(uint32_t queue, uint32_t device, uint32_t video_output, uint32_t sp,
         list.set_bucket_done(0);
       }
       if (list.bucket_done() == 0) {
-        uint32_t item = list.current_item().address;
-        uint32_t at = kEntries;
+        uint32_t item = list.current_item();
         do {
-          guest::StoreU32(at, PassListItem(item).chunk_address());
+          if (n == kEntryCapacity) [[unlikely]] {
+            // Past the original's array too (never: a list holds 4,096).
+            ITC_LOG_ERROR("RenderQueue::Replay: more than {} items in a bucket", kEntryCapacity);
+            list.set_bucket_done(1);
+            break;
+          }
+          entries[n] = item + 4;  // the item's chunk word: its RenderQueueEntry
           n++;
-          at += 4;
-          item = PassListItem(item).next().address;
+          item = list.ItemNext(item);
           list.set_current_item(item);
           if (item == 0) {
             list.set_bucket_done(1);
@@ -516,41 +666,42 @@ void Replay(uint32_t queue, uint32_t device, uint32_t video_output, uint32_t sp,
         if (n != 0) {
           const int32_t last = int32_t(n - 1);
           if (last > 0) {
-            const int32_t p = Partition(kEntries, 0, last, kMassGetter, frame, call);
-            QuickSort(kEntries, 0, p - 1, kMassGetter, frame, call);
-            QuickSort(kEntries, p + 1, last, kMassGetter, frame, call);
+            const int32_t p = Partition(entries, 0, last, kMassGetter, list, frame, call);
+            QuickSort(entries, 0, p - 1, kMassGetter, list, frame, call);
+            QuickSort(entries, p + 1, last, kMassGetter, list, frame, call);
           }
           // Each run of equal keys (compared as the original's fcmpu: a NaN
           // key ends a run of none, and the original then loops for good).
           uint32_t start = 0;
           do {
-            const uint32_t run = (start << 2) + kEntries;
-            const double key = RenderQueueEntry(guest::LoadU32(run)).key();
+            uint32_t* const run = entries + start;
+            const double key = list.EntryKey(run[0]);
             uint32_t equal = 0;
             if (start < n) {
-              uint32_t k = start, at_k = run;
+              uint32_t k = start;
+              const uint32_t* at_k = run;
               do {
-                const double other = RenderQueueEntry(guest::LoadU32(at_k)).key();
+                const double other = list.EntryKey(*at_k);
                 if (!(key == other)) break;
                 k++;
                 equal++;
-                at_k += 4;
+                at_k++;
               } while (k < n);
             }
             const int32_t run_last = int32_t(equal - 1);
             if (run_last > 0) {
-              const int32_t p = Partition(run, 0, run_last, kSequenceGetter, frame, call);
-              QuickSort(run, 0, p - 1, kSequenceGetter, frame, call);
-              QuickSort(run, p + 1, run_last, kSequenceGetter, frame, call);
+              const int32_t p = Partition(run, 0, run_last, kSequenceGetter, list, frame, call);
+              QuickSort(run, 0, p - 1, kSequenceGetter, list, frame, call);
+              QuickSort(run, p + 1, run_last, kSequenceGetter, list, frame, call);
             }
             start += equal;
           } while (start < n);
-          uint32_t left = n, at_entry = kEntries;
+          uint32_t left = n;
+          const uint32_t* at_entry = entries;
           do {
-            const RenderQueueEntry entry(guest::LoadU32(at_entry));
-            ChunkChainRun(queue, entry.chunk().address, frame, call, single);
+            ChunkChainRun(queue, list.EntryChunk(*at_entry), frame, call, single);
             left--;
-            at_entry += 4;
+            at_entry++;
           } while (left != 0);
         }
       }

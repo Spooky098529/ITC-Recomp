@@ -19,7 +19,30 @@
 #include <cstdint>
 #include <functional>
 
+namespace vector_library {
+struct Vector;
+struct Mat4;
+}  // namespace vector_library
+
+namespace schema {
+struct VehicleData;
+struct VehicleWheelData;
+struct VehicleAxleData;
+struct CarDataData;
+struct SteerRecordData;
+}  // namespace schema
+
 namespace car_physics {
+
+// A guest call from the plain C++ (which stays without ctx): the function
+// at `address` with r3 to r6, r1 and lr as given; returns the r3 it leaves.
+// The adapter's: the originals where a native callee refuses
+// (CollisionShape::Place 0x820BB758, CollisionPair::Solve 0x820BBE30), the
+// queries' targets other than TrackCollision::WallHits and GroundHits
+// (called through the pointers), and a shape's slots where it isn't a box.
+using CollisionGuestCall = std::function<uint32_t(uint32_t address, uint32_t r3, uint32_t r4,
+                                                  uint32_t r5, uint32_t r6, uint32_t r1,
+                                                  uint32_t lr)>;
 
 // --- The rigid body (the vehicle's +336; fields in docs/known-data.md) ---
 
@@ -52,6 +75,13 @@ void RigidBodySetOrientation(uint32_t body, uint32_t quaternion, uint32_t frame)
 // the point (Matrix::SetTranslation), then UpdateOrigin. `frame`: 96 bytes.
 void RigidBodySetCenterOfMassPosition(uint32_t body, uint32_t point,
                                       uint32_t frame);
+// SetOrientation and SetCenterOfMassPosition with the quaternion or the
+// point held on the host (a caller's vector, not the body's own words): the
+// same steps.
+void RigidBodySetOrientation(uint32_t body, const vector_library::Vector& quaternion,
+                             uint32_t frame);
+void RigidBodySetCenterOfMassPosition(uint32_t body, const vector_library::Vector& point,
+                                      uint32_t frame);
 // RigidBody::SetPosition (sub_820B6710): the body matrix's translation =
 // the position, +208 = it (w 0.0), +224's fourth row = it + the offset
 // +192 rotated by +224, +16 = that (w 0.0). `frame`: 192 bytes.
@@ -63,6 +93,12 @@ uint32_t RigidBodySetVelocity(uint32_t body, uint32_t velocity, uint32_t frame);
 // inertia +352 to +360), then UpdateAngularVelocity. Returns its f1.
 // `frame`: 160 bytes.
 double RigidBodySetAngularVelocity(uint32_t body, uint32_t velocity,
+                                   uint32_t frame);
+// SetVelocity and SetAngularVelocity with the velocity held on the host (a
+// caller's vector, not the body's own words): the same steps.
+uint32_t RigidBodySetVelocity(uint32_t body, const vector_library::Vector& velocity,
+                              uint32_t frame);
+double RigidBodySetAngularVelocity(uint32_t body, const vector_library::Vector& velocity,
                                    uint32_t frame);
 // RigidBody::SetInertia (sub_820B7280): +352 to +360 = the vector's x, y,
 // z, +368 to +376 their reciprocals; then UpdateOrientation (a tail call:
@@ -116,73 +152,89 @@ void RigidBodyFrictionImpulse(uint32_t out, uint32_t body, uint32_t point,
                               uint32_t normal, double f1, double f2, uint32_t frame);
 // RigidBody::ContactImpulseWith (sub_820B72C8): as ContactImpulse for body
 // a against body b (the relative velocity, both bodies' inverse masses and
-// angular terms; a's +512 set). False, with nothing done, when either body
-// is fixed (byte +0 = 1): the original then reads its own stack's leftovers
-// for that body's term, so it runs. Otherwise the impulse in `f1`, and in
-// `r3` what the original leaves there. `frame`: 272 bytes.
+// angular terms; a's +512 set). A fixed body's (byte +0 = 1) term isn't
+// worked out: its slot in the frame (+80 for a, +96 for b) keeps the guest
+// stack's words, as the original's. The impulse in `f1`, and in `r3` what
+// the original leaves there; always true. `frame`: 272 bytes.
 bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
                                  uint32_t b, uint32_t frame, double* f1, uint32_t* r3);
 
 // --- The vehicle's physics step (src/car_physics/vehicle_step.cpp; the
 // vehicle in r3, its fields in docs/known-data.md) ---
+//
+// The per-tick physics take the vehicle's host struct (`h`, one of the
+// vehicles' array: car_physics/vehicle_host.h), found once at the top of
+// the chain (the adapters for lifted callers, VehicleTick's callers), and
+// hand it down; none takes the vehicle's 360 address. Where the original
+// leaves an address inside the vehicle in r3, the adapters work it out
+// from the address they were given: the functions that may leave one
+// return kR3Vehicle + its offset in the vehicle there (VehicleR3).
+
+// An r3 inside the vehicle, as returned: kR3Vehicle + the offset (below
+// 0x10000; no address the originals leave in r3 is that low but 0, kept).
+constexpr uint32_t kR3Vehicle = 1;
+// r3 as the original leaves it, from such a value and the vehicle's address.
+inline uint32_t VehicleR3(uint32_t vehicle, uint32_t r3) {
+  return r3 != 0 && r3 <= 0x10000 ? vehicle + (r3 - kR3Vehicle) : r3;
+}
 
 // Vehicle::BeginStep (sub_820AFAE8): +2352 = dt, +2356 = 1 / dt; the five
 // accumulators +2544 + 16i zeroed; +2448, +2452 = 0.0; each wheel record
-// 2's word +116 = 0; the step counter +3156 up. Returns the original's r3
-// (+2608, the last accumulator).
-uint32_t VehicleBeginStep(uint32_t vehicle, double dt);
+// 2's word +116 = 0; the step counter +3156 up. The original leaves +2608
+// (the last accumulator) in r3 (its adapter's).
+void VehicleBeginStep(schema::VehicleData* h, double dt);
 // sub_820AFD30 (the name ours: Vehicle::WheelLoads): each wheel's load +280
 // = max(+8, 0.0) on the ground, else 0.0 (all 0.0 with no wheel down).
-void VehicleWheelLoads(uint32_t vehicle);
+void VehicleWheelLoads(schema::VehicleData* h);
 // sub_820B0508, sub_820B0560, sub_820B05B8 and sub_820B0610 (the names
 // ours: Vehicle::SurfaceValue, SurfaceValue20, 12 and 16): wheel w's
 // surface record's float +0, +20, +12 or +16 (0.0, 0.0, 1.0, 1.0 without
 // one); the last three also store it at the wheel's +196, +184 or +188.
-double VehicleSurfaceValue(uint32_t vehicle, uint32_t w);
-double VehicleSurfaceValue20(uint32_t vehicle, uint32_t w);
-double VehicleSurfaceValue12(uint32_t vehicle, uint32_t w);
-double VehicleSurfaceValue16(uint32_t vehicle, uint32_t w);
+double VehicleSurfaceValue(schema::VehicleData* h, uint32_t w);
+double VehicleSurfaceValue20(schema::VehicleData* h, uint32_t w);
+double VehicleSurfaceValue12(schema::VehicleData* h, uint32_t w);
+double VehicleSurfaceValue16(schema::VehicleData* h, uint32_t w);
 // sub_820B0908 (the name ours: Vehicle::AccumulateTireForces): k = +2364 /
 // +2352; per wheel +284 += k +308, +288 += k +304, and the accumulator
-// +2544 + 16w += (+128 x +304 + +144 x +308) x k. Returns the original's
-// r3 (+2592). `frame`: 192 bytes.
-uint32_t VehicleAccumulateTireForces(uint32_t vehicle, uint32_t frame);
+// +2544 + 16w += (+128 x +304 + +144 x +308) x k. The original leaves
+// +2592 in r3 (its adapter's). `frame`: 192 bytes.
+void VehicleAccumulateTireForces(schema::VehicleData* h, uint32_t frame);
 // Vehicle::RollingResistance (sub_820B2748): each wheel on the ground's
 // spin +248 moves toward 0.0 (not past it) by +2364 / (wheel record 2 +108
 // x 0.5) x |radius x load x the float at 0x82002A18|.
-void VehicleRollingResistance(uint32_t vehicle);
+void VehicleRollingResistance(schema::VehicleData* h);
 // sub_820AFDA8 (the name ours: Vehicle::TurnWheels): each wheel's angle +28
 // moves by -(spin +248 x dt) (reshaped past 0x820029B4 and 0x820029BC),
 // wrapped to a turn. `frame`: the original's r1 (it stores the turn count
 // below it, at r1 - 32 and r1 - 24, as the translated fctiwz does).
-void VehicleTurnWheels(uint32_t vehicle, uint32_t frame);
+void VehicleTurnWheels(schema::VehicleData* h, uint32_t frame);
 // sub_820B0838 (the name ours: Vehicle::BrakeTorques): each wheel's +212,
 // +216, +300 = 0.0; when braking (+292 + +296 nonzero), +300 = the wheel's
 // brake +200 x +2432 x the axle's brake torque (car data), the rear's with
 // the handbrake added and +216 the brake's share.
-void VehicleBrakeTorques(uint32_t vehicle);
+void VehicleBrakeTorques(schema::VehicleData* h);
 // sub_820B0718 (the name ours: Vehicle::AntiLock): byte +2401 = 0; each
 // wheel's brake +200 = +292; with ABS (byte +2386) above the speed
 // 0x82001FD8 km/h and braking, a wheel on the ground whose slip (+264,
 // +268, when +268 < 0.0) is longer than 1 - the axle's grip (+2000, +2128)
 // gets 0.0 and its count +204 up.
-void VehicleAntiLock(uint32_t vehicle);
+void VehicleAntiLock(schema::VehicleData* h);
 // sub_820AFBD8 (the name ours: Vehicle::SuspensionTorques): per wheel on
 // the ground, v = +284 scaled by the car data's (+1824 or +1828 rear; front
 // -(+112 . wheel +144) x +1820); the accumulator += +96 x v; the wheel's +8
 // += v; the body gets the torque of (0, +8, 0) less its part along the
 // wheel's +112, at the wheel's +160 (RigidBody::AddTorqueAt). Returns the
-// original's r3 (the body + 128 after a wheel, else the vehicle). `frame`:
-// 256 bytes.
-uint32_t VehicleSuspensionTorques(uint32_t vehicle, uint32_t frame);
+// original's r3 (the body + 128 after a wheel, else the vehicle:
+// VehicleR3). `frame`: 256 bytes.
+uint32_t VehicleSuspensionTorques(schema::VehicleData* h, uint32_t frame);
 
 // Vehicle::EngineTorque (sub_820B00C8): x = the rpm normalized to 0-1; 0.0
 // at 1.0 or more; else x = max(x, car data +1628), the torque curve (the
 // 33 floats at car data +1292) read between its points at x times the float
 // at 0x820029CC (the last point, car data +1420, at the end), times +2956
-// and car data +1424. `frame`: the original's r1 (it passes the point's
-// index through r1 - 16).
-double VehicleEngineTorque(uint32_t vehicle, double x, uint32_t frame);
+// and car data +1424. (The original passes the point's index through its
+// r1 - 16, a red zone word nothing reads after: held in a register here.)
+double VehicleEngineTorque(schema::VehicleData* h, double x);
 // Tire::MagicFormula (sub_820B09C8): D sin(C atan(B x - E (B x - atan(B
 // x)))), the coefficients B, C, D, E at +0 to +12; atan and sin are the C
 // runtime's (src/c_runtime/math.h).
@@ -191,30 +243,44 @@ double TireMagicFormula(uint32_t coefficients, double x);
 // as 0 and 1): +2324 = +2328, +2320 = 0.0, +2312 = +2336 + +2328, +2304 =
 // |the gear's ratio x the final drive|, +2308 = the gear's other value x
 // car data +1544.
-void VehicleSetGearValues(uint32_t vehicle);
+void VehicleSetGearValues(schema::VehicleData* h);
 // Vehicle::AxleReactionTorque (sub_820B3130): for the axle's two wheels
 // (from `first`), +352 = (-sign(spin) |brake +300| - +308) x the radius;
 // returns their sum.
-double VehicleAxleReactionTorque(uint32_t vehicle, uint32_t first);
+double VehicleAxleReactionTorque(schema::VehicleData* h, uint32_t first);
 // Vehicle::UpdateFreeAxle (sub_820B3010): the axle's two wheels' spin
 // turned by the tire's torque, then slowed by the brake toward 0.0 (not
 // past it); +252 = spin x inertia; with a brake, +212 = the brake's part.
-void VehicleUpdateFreeAxle(uint32_t vehicle, uint32_t first);
+void VehicleUpdateFreeAxle(schema::VehicleData* h, uint32_t first);
 // sub_820B3E08, sub_820B3E38 and sub_820B3E68 (the names ours:
 // Vehicle::SetBrake, SetHandbrake, SetThrottle): the value clamped to
 // [0.0, 1.0] into +292, +296 or +284; returned (the original's f1).
-double VehicleSetBrake(uint32_t vehicle, double value);
-double VehicleSetHandbrake(uint32_t vehicle, double value);
-double VehicleSetThrottle(uint32_t vehicle, double value);
+double VehicleSetBrake(schema::VehicleData* h, double value);
+double VehicleSetHandbrake(schema::VehicleData* h, double value);
+double VehicleSetThrottle(schema::VehicleData* h, double value);
 // sub_820B0478 and sub_820B04C0 (the names ours, probably:
 // Vehicle::RampReverseThrottle, RampHandbrake): while the byte `on` is
 // set, +288 (+296) += car data +1264 (+128) x time, to 1.0; else 0.0.
-void VehicleRampReverseThrottle(uint32_t vehicle, uint32_t on, double time);
-void VehicleRampHandbrake(uint32_t vehicle, uint32_t on, double time);
+void VehicleRampReverseThrottle(schema::VehicleData* h, uint32_t on, double time);
+void VehicleRampHandbrake(schema::VehicleData* h, uint32_t on, double time);
+// sub_820B03E0 and sub_820B0428 (the names ours, probably the digital
+// brake and throttle: Vehicle::RampBrake, RampThrottle): while the byte `on`
+// is set, +292 (+284, and only in a forward gear, +2252 not negative) +=
+// car data +128 (+1264) x time, to 1.0; else 0.0. Never seen in play.
+void VehicleRampBrake(schema::VehicleData* h, uint32_t on, double time);
+void VehicleRampThrottle(schema::VehicleData* h, uint32_t on, double time);
+// sub_820B0098, sub_820B00A8 and sub_820B00B8 (the names ours): byte +2284
+// (shift up), +2285 (shift down) or +2286 = 1. Never seen in play.
+void VehicleRequestShiftUp(schema::VehicleData* h);
+void VehicleRequestShiftDown(schema::VehicleData* h);
+void VehicleRequest2286(schema::VehicleData* h);
+// sub_820B0340 (the name ours: Vehicle::AxleTableShare): the forward gear's
+// share from the car data's axle table (+184) at `f1` (vehicle_update.cpp).
+double VehicleAxleTableShare(schema::VehicleData* h, double f1);
 // sub_820B3C20 (the name ours: Vehicle::SetValue2388): +2388 = the value
 // clamped to [0.0, 1.0], byte +2385 = `flag`, +2396 = 1 - value x the float
 // at 0x82002A2C, clamped.
-void VehicleSetValue2388(uint32_t vehicle, double value, uint32_t flag);
+void VehicleSetValue2388(schema::VehicleData* h, double value, uint32_t flag);
 
 // --- The physics step's updates (src/car_physics/vehicle_update.cpp) ---
 
@@ -223,40 +289,59 @@ void VehicleSetValue2388(uint32_t vehicle, double value, uint32_t flag);
 void MatrixCopyRows(uint32_t out, uint32_t in);
 // Matrix::MultiplyTranslation (sub_820B0D68): out = m x the translation by
 // the vector's x, y, z (Matrix::Multiply, noted for interpolation as the
-// original's call). The translation is built at `frame` + 80 (the vector
-// and 1.0) and + 112 (its four rows): the original's frame, 192 bytes.
+// original's call). The translation's four rows are built at `frame` + 112
+// (the original's frame, 192 bytes; interpolation notes that operand by its
+// address); its +80 (the vector and 1.0) are host values.
 void MatrixMultiplyTranslation(uint32_t out, uint32_t m, uint32_t vector,
                                uint32_t frame);
+// The same with the vector held on the host (its x, y, z words).
+void MatrixMultiplyTranslation(uint32_t out, uint32_t m, const vector_library::Vector& vector,
+                               uint32_t frame);
+// The same on host-order matrices (the host-order plan's wave D): out = m x
+// the translation (out may be m), noted with the matrices' data under the
+// addresses they were noted under before (ids.out and ids.m; the
+// translation's `frame` + 112, the original's frame: nothing is written
+// there).
+struct TranslationIds {
+  uint32_t out, m;
+};
+void MatrixMultiplyTranslation(vector_library::Mat4& out, const vector_library::Mat4& m,
+                               const vector_library::Vector& vector, const TranslationIds& ids,
+                               uint32_t frame);
+// The same with the product stored at `out` (a matrix in another area's
+// object, Matrix::Multiply's store) and `m` held on the host (noted under
+// `m_id`).
+void MatrixMultiplyTranslation(uint32_t out, const vector_library::Mat4& m, uint32_t m_id,
+                               const vector_library::Vector& vector, uint32_t frame);
 // Vehicle::TractionControl (sub_820B1790): byte +2400 = 0; the driven
 // pair's mean slip and spin raise the counter +2392 (to 30 past the float
 // at 0x82000D44) or lower it (not below 0); the throttle +284 x= clamp(1 -
 // counter / 30); byte +2400 = 1 when that changed it. `frame`: the
 // original's r1 (it converts the counter through r1 - 16).
-void VehicleTractionControl(uint32_t vehicle, uint32_t frame);
+void VehicleTractionControl(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateTireGrip (sub_820B1FB8): per wheel, the grip +236 and the
 // force limit +316 from the load (Tire::MagicFormula with the coefficients
 // at 0x82600D20), the camber's loss and the surface (SurfaceValue12); 0.0
 // off the ground.
-void VehicleUpdateTireGrip(uint32_t vehicle);
+void VehicleUpdateTireGrip(schema::VehicleData* h);
 // Vehicle::UpdateEngineTorque (sub_820B22D8): the throttle used (+2516,
 // after the rev limiter and the clutch), the engine's torque (EngineTorque)
-// with nitrous and engine braking into +2240 and +2236. `frame`: the
-// original's r1 after its stwu (96 bytes; EngineTorque's below it).
-void VehicleUpdateEngineTorque(uint32_t vehicle, uint32_t frame);
+// with nitrous and engine braking into +2240 and +2236.
+void VehicleUpdateEngineTorque(schema::VehicleData* h);
 // Vehicle::UpdateBrakeHeat (sub_820B35C8): each wheel's brake heat +220
 // raised while braking (the heat added kept from the last braking wheel
 // for the next ones, as the original), cooled toward the float at
 // 0x82002568, clamped; the fade +3232 raised above car data +168, then
 // cooled by dt x 0.5, clamped, and copied to +3236.
-void VehicleUpdateBrakeHeat(uint32_t vehicle);
+void VehicleUpdateBrakeHeat(schema::VehicleData* h);
 // Vehicle::UpdateBackfire (sub_820B3788): the charge +2500, byte +2504 and
 // the strength +2508 (byte +3240 the shift's latch). `frame`: the
 // original's r1 (it converts integers through r1 - 16 and r1 - 8).
-void VehicleUpdateBackfire(uint32_t vehicle, uint32_t frame);
+void VehicleUpdateBackfire(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateTireWear (sub_820B39C8): the wear +292 by wheel (each
 // wheel's share kept at `frame` + 80, the original's 112-byte frame), then
 // each axle's grip (wheel record 2 +96).
-void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame);
+void VehicleUpdateTireWear(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateSteering (sub_820B18B8): the steering limit (speed
 // sensitive with byte +276 = 1) widened by the counter-steer term from the
 // yaw rate; +328 = the old +304, +304 the steering, the front wheels'
@@ -265,38 +350,39 @@ void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame);
 // (the original's 160-byte frame) for the dot product. False, with only
 // that temporary written, where the original's tan would take its _except1
 // path (an infinite or NaN steering, never in play): then the original runs.
-bool VehicleUpdateSteering(uint32_t vehicle, uint32_t frame);
+bool VehicleUpdateSteering(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateTorqueSplit (sub_820B2100): the axles' torque shares
 // +1988 and +2116 by the four-wheel drive's mode +2376; mode 2 in a
 // forward gear (seen in attract races) through the axle table
 // (sub_820B0340), with the words the lifted body writes in its frame
 // (96 bytes below `sp`, the caller's stack pointer). Always true (it once
 // refused that case for the original).
-bool VehicleUpdateTorqueSplit(uint32_t vehicle, uint32_t sp);
+bool VehicleUpdateTorqueSplit(schema::VehicleData* h, uint32_t sp);
 // Vehicle::UpdateTurbo (sub_820B24A8): the boost +2944 toward its target,
 // the blow-off valve (+2964, byte +2960) or the wastegate (+2952, byte
 // +2948), and the torque factor +2956 with a turbo (engine byte +336).
-void VehicleUpdateTurbo(uint32_t vehicle);
+void VehicleUpdateTurbo(schema::VehicleData* h);
 // Vehicle::UpdateTireForces (sub_820B3F80): the driven axles' +1996 and
 // +2124; per wheel the slip speed +356, the slips +268, +264, +260 and the
 // tire's forces +308 (and +332), +304 (Tire::MagicFormula, kept in a unit
 // circle, less the surface's drag). The temporaries at `frame` + 80 to +
 // 159 (the original's 272-byte frame). Returns what the original leaves in
-// r3 (the vehicle, or `frame` + 112 when the last wheel didn't slip).
-uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame);
+// r3 (the vehicle, VehicleR3, or `frame` + 112 when the last wheel didn't
+// slip).
+uint32_t VehicleUpdateTireForces(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateAtRest (sub_820B2808): the at-rest byte +2928, and when
 // set the gear to 0, the wheels' spin and forces zeroed and the body's
 // horizontal velocity and its spin stopped (RigidBody::SetVelocity,
 // SetAngularVelocity, and the angular momentum +400's x, y, z zeroed).
 // `frame`: the original's 192 bytes (its callees' below). Returns what the
-// original leaves in r3.
-uint32_t VehicleUpdateAtRest(uint32_t vehicle, uint32_t frame);
+// original leaves in r3 (VehicleR3).
+uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateAero (sub_820B2A48): the drag into the body's force
 // accumulator +2608, the downforce into the wheels' (moving forward), and
-// the engine's shake (+2340, +2344) into the front wheels'. `frame`: the
-// original's 240 bytes (EngineTorque's below it). Returns what the
-// original leaves in r3.
-uint32_t VehicleUpdateAero(uint32_t vehicle, uint32_t frame);
+// the engine's shake (+2340, +2344) into the front wheels'. Its frame's
+// temporaries are host values. Returns what the original leaves in r3
+// (inside the vehicle: VehicleR3).
+uint32_t VehicleUpdateAero(schema::VehicleData* h);
 // Vehicle::ApplyForces (sub_820B2CC0): the speed squared (+2440), the
 // center of mass by byte +3132, the wheels' accumulators (+2544) summed in
 // the ground frame into +368 and given to the body at their contact
@@ -305,14 +391,14 @@ uint32_t VehicleUpdateAero(uint32_t vehicle, uint32_t frame);
 // horizontal part cancelled) and torque (+2480), RigidBody::Integrate by
 // +2352, and the body's +516 bits. `frame`: the original's 352 bytes (its
 // callees' below). Returns what the original leaves in r3 (Integrate's).
-uint32_t VehicleApplyForces(uint32_t vehicle, uint32_t frame);
+uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame);
 // Vehicle::UpdateWheelAxes (sub_820B1B00): per wheel the toe +36 and the
 // axes +144 and +128 (the vehicle's +112 and +128 turned by toe and
 // steering; those two also into +2080 and +2064), +324 = +320, the contact's
 // velocity +336 and its speeds +320, +328, the camber +32 and the wheel's
 // quaternion +48. `frame`: the original's 256 bytes. Returns what the
-// original leaves in r3 (wheel 3's +48).
-uint32_t VehicleUpdateWheelAxes(uint32_t vehicle, uint32_t frame);
+// original leaves in r3 (wheel 3's +48, inside the vehicle: VehicleR3).
+uint32_t VehicleUpdateWheelAxes(schema::VehicleData* h, uint32_t frame);
 
 // --- The vehicle's state from its body, its copies and set-up
 // (src/car_physics/vehicle_state.cpp) ---
@@ -328,7 +414,7 @@ uint32_t VehicleUpdateWheelAxes(uint32_t vehicle, uint32_t frame);
 // tracks +1992, +2120. `frame`: the original's 368 bytes
 // (MultiplyTranslation's below it). Returns what the original leaves in f1
 // (0.5, the scale of the midpoints).
-double VehicleSyncFromBody(uint32_t vehicle, uint32_t frame);
+double VehicleSyncFromBody(schema::VehicleData* h, uint32_t frame);
 // Wheel::Copy (sub_820B0A50): the wheel record's +0 to +359 field by field
 // (not +100 to +108, +40 to +47 or +360 on).
 void WheelCopy(uint32_t out, uint32_t wheel);
@@ -351,46 +437,47 @@ void VehicleSetUpGearing(uint32_t vehicle, uint32_t frame);
 // Vehicle::SetSteering (sub_820B3D10): byte +276 = 1, +280 = the input
 // clamped to [-1, 1], +3108 from the steering's sine ratio and the front
 // wheels. Returns what the original leaves in f1 (the second sin's).
-double VehicleSetSteering(uint32_t vehicle, double steer);
+double VehicleSetSteering(schema::VehicleData* h, double steer);
 // sub_820B0668 (the name ours: SteerRecord::Fill): the 36-byte record at
 // `out` (vehicle +2988) from the front axle data `record` and f1, f2, f3.
-void SteerRecordFill(uint32_t out, uint32_t record, double f1, double f2,
+void SteerRecordFill(schema::SteerRecordData* out, uint32_t record, double f1, double f2,
                      double f3);
 // sub_820B3E98 (the name ours: SteerRecord::Curve): the curve of the
 // record at +2988 for an angle (tan of it, then a polynomial). False, with
 // nothing done, where tan would take its _except1 path (an infinite or NaN
 // angle, never in play): then the original runs.
-bool SteerRecordCurve(uint32_t record, double angle, double* result);
+bool SteerRecordCurve(schema::SteerRecordData* record, double angle, double* result);
 // Vehicle::SteerTowards (sub_820B5FD8): byte +276 = 1; +280 moved toward
 // the target (-1 or 1 with the bytes `left`, `right`) by a rate from dt and
 // the speed, clamped to [-1, 1]; the record +2988 (SteerRecord::Fill) and
 // +3108 (SteerRecord::Curve of the front wheels' mean slip). False, with
 // nothing done, where the curve's tan would fail: then the original runs.
 // `f1` gets what the original leaves there (the curve).
-bool VehicleSteerTowards(uint32_t vehicle, double target, double dt, double f3,
+bool VehicleSteerTowards(schema::VehicleData* h, double target, double dt, double f3,
                          uint32_t left, uint32_t right, double* f1);
 
 // sub_820B0198 (the name ours: Vehicle::SuspensionSpring): wheel w's spring
 // and damper (the suspension at its wheel data +96, the axle partner's
 // anti-roll) over +2368 substeps of +2364 with `change` (f1) and the
-// velocity (a float at `velocity`, updated); wheel +0 = the travel. Returns
-// the force (the change of speed x -1 / dt x the mass), or -R32 when the
-// wheel leaves the ground.
-double VehicleSuspensionSpring(uint32_t vehicle, uint32_t w, double change,
-                               uint32_t velocity);
+// velocity (a host float, updated: the original's float in its caller's
+// frame); wheel +0 = the travel. Returns the force (the change of speed x
+// -1 / dt x the mass), or -R32 when the wheel leaves the ground.
+double VehicleSuspensionSpring(schema::VehicleData* h, uint32_t w, double change,
+                               float& velocity);
 // Vehicle::UpdateWheelSuspension (sub_820B5588): byte wheel +16 = 0; the
-// vertical speed at the mount (RigidBody::PointVelocity at `frame` + 96,
-// dotted with +160, negated at `frame` + 80: the original's 176 bytes)
-// through SuspensionSpring; wheel +4, +8 (the force) and byte +17 (on the
+// vertical speed at the mount (RigidBody::PointVelocity, dotted with +160,
+// negated; the original's frame + 96 and + 80, host values now: `frame`, its
+// 176 bytes, is unused) through SuspensionSpring; wheel +4, +8 (the force) and byte +17 (on the
 // ground, counted in +348). Returns SuspensionSpring's (the original's f1).
-double VehicleUpdateWheelSuspension(uint32_t vehicle, uint32_t w,
+double VehicleUpdateWheelSuspension(schema::VehicleData* h, uint32_t w,
                                     uint32_t frame);
 // Vehicle::UpdateSuspension (sub_820B6328): +348 = 0; the wheel order
 // +2176 to +2188 sorted by load (+280); each wheel's +12 = +0, its
 // UpdateWheelSuspension in that order (its frame below `frame`, the
 // original's 144 bytes); each accumulator +2544 + 16 w += up (+96) x wheel
-// +8. Returns the original's r3 (+2592); `f1` gets wheel 3's +8.
-uint32_t VehicleUpdateSuspension(uint32_t vehicle, uint32_t frame, double* f1);
+// +8. The original leaves +2592 in r3 (its adapter's); `f1` gets wheel 3's
+// +8.
+void VehicleUpdateSuspension(schema::VehicleData* h, uint32_t frame, double* f1);
 
 // Vehicle::UpdateDrivenAxle (sub_820B31D0): a limited-slip differential on
 // the axle from `first` driven by f1: the wheels' accelerations (locked as
@@ -398,7 +485,7 @@ uint32_t VehicleUpdateSuspension(uint32_t vehicle, uint32_t frame, double* f1);
 // +212, the axle's mean spin +2192. Its temporaries below `sp` (the
 // caller's r1: the accelerations at -64, the flags at -48, the wheels at
 // -56), as the original's.
-void VehicleUpdateDrivenAxle(uint32_t vehicle, uint32_t first, double drive,
+void VehicleUpdateDrivenAxle(schema::VehicleData* h, uint32_t first, double drive,
                              uint32_t sp);
 // Vehicle::UpdateDrivetrain (sub_820B4778): +2200 = +2196; the driven
 // axles' reactions (AxleReactionTorque) and the other's UpdateFreeAxle; the
@@ -406,7 +493,7 @@ void VehicleUpdateDrivenAxle(uint32_t vehicle, uint32_t first, double drive,
 // axle term (twice for four-wheel drive); the engine's momentum +2208, rpm
 // +2228, +2220, +2212, +2224. `frame`: the original's 176 bytes (the axles'
 // half inertias at +80, +84 with both driven).
-void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame);
+void VehicleUpdateDrivetrain(schema::VehicleData* h, uint32_t frame);
 
 // Vehicle::UpdateGearbox (sub_820B4CF0): with one gear (probably a CVT)
 // its ratio +2288 and the gear values; the clutch +2264, the shift timer
@@ -416,11 +503,11 @@ void VehicleUpdateDrivetrain(uint32_t vehicle, uint32_t frame);
 // +2256, the timer and the car data's rate (+1668 + 4 x old gear, or +400
 // pulling away), then Vehicle::SetGearValues. `frame`: the original's 112
 // bytes (integers converted through its +80).
-void VehicleUpdateGearbox(uint32_t vehicle, uint32_t manual, uint32_t frame);
+void VehicleUpdateGearbox(schema::VehicleData* h, uint32_t manual, uint32_t frame);
 // sub_820B6430 (the name ours: Vehicle::ShiftGears): UpdateGearbox, manual
 // unless the gear count is 1 or byte +2249 is set (its frame below
 // `frame`, the original's 96 bytes); +2348 = -1.0 in reverse, else 1.0.
-void VehicleShiftGears(uint32_t vehicle, uint32_t frame);
+void VehicleShiftGears(schema::VehicleData* h, uint32_t frame);
 
 // --- The collision world (src/car_physics/collision_world.cpp) ---
 
@@ -455,8 +542,8 @@ void CollisionShapeInit(uint32_t shape);
 // = 0.0.
 void CollisionObjectConstruct(uint32_t object);
 // CollisionObject::AccumulateForce (sub_820B7DF8): +176 += (point - the
-// body's center) x force (through `frame` + 80 to + 127, the original's
-// 160 bytes); +160 per axis the force's when larger in magnitude; +284 = 0,
+// body's center) x force (its temporaries host locals: `frame`, the
+// original's 160 bytes, isn't written); +160 per axis the force's when larger in magnitude; +284 = 0,
 // +192 up. Returns the original's r3 (+176).
 uint32_t CollisionObjectAccumulateForce(uint32_t object, uint32_t point,
                                         uint32_t force, uint32_t frame);
@@ -466,16 +553,17 @@ uint32_t CollisionObjectAddContact(uint32_t object);
 // CollisionObject::Translate (sub_820B7B60): the body's center (+16) moved
 // by the offset (RigidBody::SetCenterOfMassPosition), the shape record
 // (+32) moved (CollisionShape::Translate), +304 += the offset, +284 = 0.
-// False, with nothing done, where the record's current copy isn't a box
-// (CollisionShape::Translate isn't native for it). `frame`: the original's
-// 128 bytes (the callees' frames below it).
-bool CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame);
+// A current copy that isn't a box moved through its slot by `call`.
+// `frame`: the original's 128 bytes (the callees' frames below it).
+void CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame,
+                              const CollisionGuestCall& call);
 // sub_820B7ED0 (the name ours: CollisionRecords::Merge): the `count` hit
 // records copied to `out`, those with the same id (+60) merged (averaged,
 // the push +32 normalized with its length in +48; merged ones' ids -1,
 // dropped); the summary the average of those left with surface bits (more
 // than one), else a copy of the first. Returns the count left. `frame`: the
-// original's 304 bytes.
+// original's 304 bytes, unused: its temporaries are host locals (the
+// host-order plan's wave A2).
 uint32_t CollisionRecordsMerge(uint32_t out, uint32_t summary, uint32_t hits,
                                uint32_t count, uint32_t frame);
 
@@ -710,7 +798,7 @@ bool VehicleDestroyPhysics(uint32_t vehicle, uint32_t* r3);
 // (CollisionWorldCallbackKnown). `frame`: the original's 304 bytes (the
 // callback's from it). `f1` gets the last dot product (+88); returns the
 // original's r3 (`frame` + 160).
-uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1);
+uint32_t VehicleProbeGround(schema::VehicleData* h, uint32_t frame, double* f1);
 // Vehicle::Unflip (sub_820AFE90): with +48 below 2.0 and +16 . +96 below
 // [0x820029C8], the ground under the body's center (the callback, r5 =
 // +2984, into `frame` + 288), a matrix from its normal (row 1), row 2 the
@@ -720,13 +808,13 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1);
 // orientation the quaternion; byte +3132 = 0. False, with nothing done,
 // where the callback isn't the ground's (CollisionWorldCallbackKnown).
 // `frame`: the original's 384 bytes. `r3`: what the original leaves there
-// (the vehicle, +16, or the body's +336).
-bool VehicleUnflip(uint32_t vehicle, uint32_t frame, uint32_t* r3);
+// (the vehicle or its +16, VehicleR3, or the body's +336).
+bool VehicleUnflip(schema::VehicleData* h, uint32_t frame, uint32_t* r3);
 // Vehicle::RefreshFromBody (sub_820B62E8): SyncFromBody, ProbeGround,
 // UpdateWheelAxes (their frames below `frame`, the original's 96 bytes).
 // Only where the callback is the ground's. Returns the original's r3
-// (UpdateWheelAxes').
-uint32_t VehicleRefreshFromBody(uint32_t vehicle, uint32_t frame);
+// (UpdateWheelAxes', inside the vehicle: VehicleR3).
+uint32_t VehicleRefreshFromBody(schema::VehicleData* h, uint32_t frame);
 // Vehicle::PhysicsStep (sub_820B6498): the car's physics step (its row:
 // BeginStep with `dt`, the body's state, the ground, the suspension, the
 // collision object's +144 = -min([0x82001BDC], the wheels' +0), the
@@ -740,9 +828,9 @@ uint32_t VehicleRefreshFromBody(uint32_t vehicle, uint32_t frame);
 // function's original instead (the adapter's guest call, with r3 the
 // vehicle and r1 `frame`), as the recompiled step's call to its adapter
 // would. Only where the callback is the ground's. Returns the original's
-// r3 (Unflip's). `original` is a reference to the caller's callable (no
+// r3 (Unflip's: VehicleR3). `original` is a reference to the caller's callable (no
 // std::function made per step).
-uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
+uint32_t VehiclePhysicsStep(schema::VehicleData* h, double dt, uint32_t frame,
                             base::FunctionRef<void(uint32_t address)> original);
 // Vehicle::SetUpPhysics (sub_820B5670) and Vehicle::ResetPhysics
 // (sub_820B5B08): the vehicle's physics set up from its car data (their
@@ -805,36 +893,30 @@ bool CollisionWorldSetup(uint32_t* r3);
 
 // --- The collision world's update (src/car_physics/collision_world.cpp) ---
 
-// A guest call from the update's plain C++ (which stays without ctx): the
-// function at `address` with r3 to r6, r1 and lr as given; returns the r3
-// it leaves. The adapter's: the originals where a native callee refuses
-// (CollisionShape::Place 0x820BB758, CollisionPair::Solve 0x820BBE30,
-// CollisionObject::Respond 0x820B81C8), and the queries' targets other than
-// TrackCollision::WallHits and GroundHits (called through the pointers).
-using CollisionGuestCall = std::function<uint32_t(uint32_t address, uint32_t r3, uint32_t r4,
-                                                  uint32_t r5, uint32_t r6, uint32_t r1,
-                                                  uint32_t lr)>;
 // CollisionObject::Respond (sub_820B81C8): the `count` hits merged into the
 // world's +68 with a summary (CollisionRecords::Merge), the object pushed
 // out by the summary (CollisionObject::Translate) when its +260 meets the
 // summary's surface bits, and for each hit whose bits meet +256 (unless the
-// first query's skip case: `flag`'s word set, body word +516 bits 0x1 and
+// first query's skip case: `flag_word` set (the original's word at Collide's frame + 80), body word +516 bits 0x1 and
 // 0x2, |body +160| below [0x820021F8] and the summary's normal against body
 // +144 above 0.5) the restitution and friction impulses, the surface's
 // torque and a contact on +240. The 0x02000000 branch's Vec3::SubFrom
-// (sub_82294330, never seen in play) as Vec3::Sub(v, v, b). False, with
-// nothing done, where the record's current copy (+40) isn't a box
-// (CollisionObject::Translate wouldn't be native). `frame`: the original's
-// 416 bytes (pow's stores into its linkage area, +16 and +24, made). `r3`:
-// what the original leaves there.
-bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
-                            uint32_t flag, uint32_t frame, uint32_t* r3);
+// (sub_82294330, never seen in play) as Vec3::Sub(v, v, b). A shape that
+// isn't a box moved through its slot by `call`. `frame`: the original's
+// 416 bytes: the summary at +128 and the slots read by address (+80 the
+// torque, +96 the force, +112 the offset and the friction impulse) stored as
+// the original leaves them, its other temporaries host locals and pow's
+// stores into its linkage area (+16, +24) not made (the host-order plan's
+// wave A2). Returns what the original leaves in r3.
+uint32_t CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
+                                uint32_t flag_word, uint32_t frame,
+                                const CollisionGuestCall& call);
 // CollisionObject::Collide (sub_820B8548): the world's query records (+64)
 // filled by the queries through 0x826C2D78 (the shape record) and
 // 0x826C2D7C (its current copy), r5 the object's +248; with hits, Respond
-// (the flag 1, then 0, at `frame` + 80). TrackCollision::WallHits and
+// (the flag 1, then 0, by value: the original's `frame` + 80 not written). TrackCollision::WallHits and
 // GroundHits natively (whatever --native_collision_world says), other
-// targets and their refusals by `guest`; Respond's refusals by `guest`.
+// targets and their refusals by `guest`.
 // `frame`: the original's 128 bytes. Returns the original's r3.
 uint32_t CollisionObjectCollide(uint32_t object, uint32_t frame,
                                 const CollisionGuestCall& guest);

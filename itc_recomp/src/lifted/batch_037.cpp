@@ -3070,7 +3070,7 @@ loc_82216870:
   // mr r4,r31
   r4 = r31;
   // lwz r5,2252(r30)
-  r5 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).gear_address());
+  r5 = schema::Vehicle(uint32_t(r30)).gear_bits();
   // mr r3,r29
   r3 = r29;
   // bl 0x82215ff8
@@ -3094,13 +3094,13 @@ loc_82216870:
   r3 = r29;
   // lfs f1,2420(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).nitrous_value_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).nitrous_value_bits();
   f1 = double(temp.f32);
   // bl 0x82216118
   // (left out: dead in C++)
   r3 = f82216118(r1, r13, r3, r4, f1);
   // lwz r11,5712(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_address());
+  r11 = schema::Vehicle(uint32_t(r30)).car_bits();
   // mr r4,r31
   r4 = r31;
   // mr r3,r29

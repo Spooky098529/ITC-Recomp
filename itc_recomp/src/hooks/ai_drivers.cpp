@@ -89,7 +89,6 @@
 
 #include "guest.h"
 #include "hooks/native_entry.h"
-#include "lifted/originals.h"
 
 #include "ai_drivers/ai_drivers.h"
 #include "hooks/ai_drivers.h"
@@ -98,7 +97,7 @@
 #include "lifted/sdk.h"
 
 ITC_FLAG_BOOL(native_ai_drivers, true, "ITC",
-              "Run the AI drivers (docs/functions/ai-drivers.md: AiDriver::InitPath "
+              "No longer read: the AI drivers always run natively (docs/functions/ai-drivers.md: AiDriver::InitPath "
               "sub_8213AD48, AiDriver::Of sub_82139728, CarInput::Clear sub_820C96E8, "
               "AiDriver::ClearFollow sub_82146508, AiDriver::ClearOtherIndexes sub_82144ED8, "
               "AiPath::ClearCorners sub_8213C720, AiPath::ClearCornerKind sub_8213C710, "
@@ -208,9 +207,12 @@ ITC_FLAG_BOOL(native_ai_drivers, true, "ITC",
               "sub_8213D9D8, sub_8213F4B0, sub_8213E970, sub_8213DC08, sub_8213D020, sub_8213CFC8, "
               "sub_82145CA8, sub_8213E690");
 
-// Defines an adapter: `body` uses `ctx`.
+// Defines an adapter: `body` uses `ctx`. Always on: the lifted copies of
+// these functions are retired (hot-path host-order plan, waves B and C), so
+// with --native_ai_drivers off their addresses had nothing to fall back to.
+// The flag above is kept as documentation of the area only.
 #define ITC_AI_DRIVERS(address, body)   \
-  ITC_NATIVE_ENTRY(address, ITC_FLAG(native_ai_drivers)) { \
+  ITC_NATIVE_ENTRY_ALWAYS(address) {    \
     ctx.fpscr.disableFlushMode();       \
     body;                               \
   }
@@ -248,19 +250,10 @@ ITC_AI_DRIVERS(82144EF8, UpdateLane(ctx.r3.u32, ctx.r1.u32 - 128);
 
 // --- Starts and resets ---
 
-// The copies in the original's frame (6,320 bytes down); the original where
-// one can't be made natively.
+// The copies in the original's frame (6,320 bytes down).
 ITC_NATIVE_ENTRY_ALWAYS(8213ADF8) {
-  
-  if (ITC_FLAG(native_ai_drivers)) {
-    ctx.fpscr.disableFlushMode();
-    uint32_t result = 0;
-    if (AllSettled(ctx.r1.u32 - 6320, &result)) {
-      ctx.r3.u64 = result;
-      return;
-    }
-  }
-  lifted::original::c8213ADF8(ctx);
+  ctx.fpscr.disableFlushMode();
+  ctx.r3.u64 = AllSettled(ctx.r1.u32 - 6320);
 }
 
 // --- Resets, steering input and the path's lists ---
@@ -276,31 +269,16 @@ ITC_AI_DRIVERS(8213A140, ctx.r3.u64 = ClearAll(ctx.r1.u32 - 128))
 
 // --- The drivers' table and the path's lines and ranges ---
 
-// The original where operator new fails natively.
 ITC_NATIVE_ENTRY_ALWAYS(8213B1E0) {
-  
-  if (ITC_FLAG(native_ai_drivers)) {
-    ctx.fpscr.disableFlushMode();
-    uint64_t r3 = 0;
-    if (Create(&r3)) {
-      ctx.r3.u64 = r3;
-      return;
-    }
-  }
-  lifted::original::c8213B1E0(ctx);
+  ctx.fpscr.disableFlushMode();
+  ctx.r3.u64 = Create();
 }
 
-// The original where the table can't be freed natively.
+// r3 left as it came without a table, as the original.
 ITC_NATIVE_ENTRY_ALWAYS(8213B2B8) {
-  
-  if (ITC_FLAG(native_ai_drivers)) {
-    uint64_t r3 = ctx.r3.u64;
-    if (Destroy(&r3)) {
-      ctx.r3.u64 = r3;
-      return;
-    }
-  }
-  lifted::original::c8213B2B8(ctx);
+  uint64_t r3 = ctx.r3.u64;
+  Destroy(&r3);
+  ctx.r3.u64 = r3;
 }
 
 // --- The path's offsets, narrowing and branches ---
@@ -350,8 +328,8 @@ uint64_t CallDriverUpdate(void* user, uint64_t driver, uint32_t function) {
     ctx.ctr.u64 = function;
     double f1 = ctx.f1.f64;
     ctx.r3.u64 = function == kUpdateTrack
-                     ? UpdateTrack(uint32_t(driver), frame, ctx.r13.u64, &f1)
-                     : UpdateStarting(uint32_t(driver), frame, ctx.r13.u64, &f1);
+                     ? UpdateTrack(uint32_t(driver), frame, &f1)
+                     : UpdateStarting(uint32_t(driver), frame, &f1);
     ctx.f1.f64 = f1;
     ctx.fpscr.disableFlushMode();
     return ctx.r3.u64;
@@ -365,15 +343,11 @@ uint64_t CallDriverUpdate(void* user, uint64_t driver, uint32_t function) {
 }
 }  // namespace
 
-// The updates are recompiled code (through the driver's +6148); the
-// original's frame 176 bytes down.
+// The drivers' updates through their +6148; the original's frame 176 bytes
+// down.
 void hooks::AiUpdateAll(lifted::Regs& ctx) {
   if (g_update_all_stand_in != nullptr) {
     lifted::Sdk(ctx, g_update_all_stand_in);
-    return;
-  }
-  if (!ITC_FLAG(native_ai_drivers)) {
-    lifted::original::c82139628(ctx);
     return;
   }
   ctx.fpscr.disableFlushMode();
@@ -436,20 +410,15 @@ void hooks::AiDriveCar(lifted::Regs& ctx) {
     lifted::Sdk(ctx, g_drive_car_stand_in);
     return;
   }
-  if (ITC_FLAG(native_ai_drivers)) {
-    ctx.fpscr.disableFlushMode();
-    PathCall call{&ctx};
-    const PathCalls calls{&call, CallNormalizer};
-    uint64_t r3 = 0;
-    double f1 = 0;
-    const uint64_t input = ctx.r3.u64;
-    if (DriveCar(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 144, calls, &r3, &f1)) {
-      ctx.r3.u64 = input;
-      ctx.f1.f64 = f1;
-      return;
-    }
-  }
-  lifted::original::c8215F678(ctx);
+  ctx.fpscr.disableFlushMode();
+  PathCall call{&ctx};
+  const PathCalls calls{&call, CallNormalizer};
+  uint64_t r3 = 0;
+  double f1 = 0;
+  const uint64_t input = ctx.r3.u64;
+  DriveCar(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 144, calls, &r3, &f1);
+  ctx.r3.u64 = input;
+  ctx.f1.f64 = f1;
 }
 ITC_NATIVE_ENTRY_ALWAYS(8215F678) {
   
@@ -461,23 +430,84 @@ void hooks::AiUpdateIdle(lifted::Regs& ctx) {
     lifted::Sdk(ctx, g_update_idle_stand_in);
     return;
   }
-  if (ITC_FLAG(native_ai_drivers)) {
-    ctx.fpscr.disableFlushMode();
-    PathCall call{&ctx};
-    const PathCalls calls{&call, CallNormalizer};
-    bool done = false;
-    const uint64_t r3 = UpdateIdle(ctx.r3.u32, ctx.r1.u32 - 96, calls, &done);
-    if (done) {
-      ctx.r3.u64 = r3;
-      return;
-    }
-  }
-  lifted::original::c821399A8(ctx);
+  ctx.fpscr.disableFlushMode();
+  PathCall call{&ctx};
+  const PathCalls calls{&call, CallNormalizer};
+  ctx.r3.u64 = UpdateIdle(ctx.r3.u32, ctx.r1.u32 - 96, calls);
 }
 ITC_NATIVE_ENTRY_ALWAYS(821399A8) {
   
   hooks::AiUpdateIdle(ctx);
 }
+
+// --- The corners' steps with no recompiled callers left (never seen in
+// play; their native callers call the plain C++) ---
+
+// AiDriver::SteerIntoCorner: r3 = the driver, r4 = the corner record; the
+// original's frame 96 bytes down; f1 as the original leaves it.
+ITC_AI_DRIVERS(8213AB40, {
+  double f1 = 0;
+  bool f1_set = false;
+  ctx.r3.u64 = SteerIntoCorner(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 96, &f1, &f1_set);
+  if (f1_set) {
+    ctx.f1.f64 = f1;
+  }
+})
+// AiPath::JoinCornersByExit (r3 kept) and JoinCornersByEntry: r4 = a, r5 = b,
+// r6 = &the overlap.
+ITC_AI_DRIVERS(8213BDF0, JoinCornersByExit(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32))
+ITC_AI_DRIVERS(8213BE80, ctx.r3.u64 = JoinCornersByEntry(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32))
+
+// The other steps whose lifted copies are retired (wave B of
+// docs/hot-path-host-order.md): their lifted callers call these entries.
+
+// AiDriver::LimitSlide: r3 = the driver (kept), r4 = the corner record,
+// r5 = &the flag.
+ITC_AI_DRIVERS(821392D8, LimitSlide(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32))
+// AiDriver::SteerByRoom: r3 = the driver, r4 = the corner record, r5 = &the
+// room (out).
+ITC_AI_DRIVERS(82138FA8, ctx.r3.u64 = SteerByRoom(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32))
+// AiDriver::SteerOutOfCorner: r3 = the driver, r4 = the corner record; the
+// original's frame 96 bytes down.
+ITC_AI_DRIVERS(82139A08,
+               ctx.r3.u64 = SteerOutOfCorner(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 96))
+// AiDriver::SteerAtCornerPoint: r3 = the driver, r4 = the corner record,
+// r5 = &the ring index; the original's frame 128 bytes down; f1 as the
+// original leaves it.
+ITC_AI_DRIVERS(8213A200, {
+  double f1 = 0;
+  bool f1_set = false;
+  ctx.r3.u64 = SteerAtCornerPoint(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 128, &f1,
+                                  &f1_set);
+  if (f1_set) {
+    ctx.f1.f64 = f1;
+  }
+})
+// AiPath::AvoidByLane: r3 = the path, r4 = a MeasureOthers record, r5 = the
+// driver's record of that racer; the original's frame 96 bytes down.
+ITC_AI_DRIVERS(8213D898,
+               ctx.r3.u64 = AvoidByLane(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 96))
+// AiSkill's conditions: r3 = the driver; EntryWord's in r3, EntryValue's in
+// f1 (r3 kept).
+ITC_AI_DRIVERS(8213F7E0, ctx.r3.u64 = SkillEntryWord(ctx.r3.u32))
+ITC_AI_DRIVERS(8213F868, ctx.f1.f64 = SkillEntryValue(ctx.r3.u32))
+// AiDriver::UpdateState6: r3 = the driver, r4 = &the target speed.
+ITC_AI_DRIVERS(821462A0, ctx.r3.u64 = UpdateState6(ctx.r3.u32, ctx.r4.u32))
+// The drivers' two updates (their +6148): r3 = the driver, r1 the caller's
+// stack pointer. UpdateTrack's f1 starts at 0 (the lifted body takes none);
+// UpdateStarting's is the caller's when ReadCar returns 0.
+ITC_AI_DRIVERS(821398C0, {
+  double f1 = 0;
+  ctx.r3.u64 = UpdateTrack(ctx.r3.u32, ctx.r1.u32, &f1);
+  ctx.f1.f64 = f1;
+})
+ITC_AI_DRIVERS(8213A1B8, {
+  double f1 = ctx.f1.f64;
+  ctx.r3.u64 = UpdateStarting(ctx.r3.u32, ctx.r1.u32, &f1);
+  ctx.f1.f64 = f1;
+})
+// AiPath::NoteFixedSections: r3 = the path.
+ITC_AI_DRIVERS(8213C248, ctx.r3.u64 = NoteFixedSections(ctx.r3.u32, ctx.r1.u32))
 
 // --- For the fallback originals (docs/missing-functions.md) ---
 
@@ -517,15 +547,11 @@ ITC_AI_DRIVERS_DIRECT(8213ECF8, {
   const PathCalls calls{&call, CallNormalizer};
   ctx.r3.u64 = Extend(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 208, calls);
 })
-// r3 = the path, r4 = the point; the original where AdvanceCorners' copies
-// can't be native.
+// r3 = the path, r4 = the point.
 ITC_AI_DRIVERS_DIRECT(8213F2E0, {
   uint64_t r3 = 0;
-  if (DropPassed(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 160, &r3)) {
-    ctx.r3.u64 = r3;
-    return;
-  }
-  lifted::original::c8213F2E0(ctx);
+  DropPassed(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 160, &r3);
+  ctx.r3.u64 = r3;
 })
 ITC_AI_DRIVERS_DIRECT(8213F4B0, ctx.r3.u64 = PlanLine(ctx.r3.u32, ctx.r1.u32 - 96))
 ITC_AI_DRIVERS_DIRECT(8213F698, ResetSkill(ctx.r3.u32))
@@ -567,29 +593,22 @@ ITC_AI_DRIVERS_DIRECT(8213AD98, ctx.r3.u64 = DestroyRings(ctx.r3.u64))
 // r3 = a, r4 = the other's index's address.
 ITC_AI_DRIVERS_DIRECT(82145B08,
                       ctx.r3.u64 = CompareWith(ctx.r3.u64, ctx.r4.u32, ctx.r1.u32 - 144))
-// AiPath::Update: r3 = the path. The original where DropPassed can't be
-// native.
+// AiPath::Update: r3 = the path.
 ITC_AI_DRIVERS_DIRECT(8213F530, {
   PathCall call{&ctx};
   const PathCalls calls{&call, CallNormalizer};
   uint64_t r3 = 0;
-  if (UpdatePath(ctx.r3.u32, ctx.r1.u32 - 144, calls, &r3)) {
-    ctx.r3.u64 = r3;
-    return;
-  }
-  lifted::original::c8213F530(ctx);
+  UpdatePath(ctx.r3.u32, ctx.r1.u32 - 144, calls, &r3);
+  ctx.r3.u64 = r3;
 })
 // AiDriver::Update: r3 = the driver, r4 = the input record, r5 = &the flag;
-// r3 and f1 Drive's. The original where AiPath::Update can't be native.
+// r3 and f1 Drive's.
 ITC_AI_DRIVERS_DIRECT(8213B310, {
   PathCall call{&ctx};
   const PathCalls calls{&call, CallNormalizer};
   uint64_t r3 = 0;
   double f1 = ctx.f1.f64;
-  if (UpdateDriver(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 112, calls, &r3, &f1)) {
-    ctx.r3.u64 = r3;
-    ctx.f1.f64 = f1;
-    return;
-  }
-  lifted::original::c8213B310(ctx);
+  UpdateDriver(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 112, calls, &r3, &f1);
+  ctx.r3.u64 = r3;
+  ctx.f1.f64 = f1;
 })

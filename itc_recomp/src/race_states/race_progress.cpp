@@ -135,7 +135,7 @@ void TickFraction(uint32_t progress, uint32_t index, uint32_t time,
   const uint32_t entry =
       Slot(index * Slot::kSize + Progress(progress).slots_address()).entry().address;
   const uint32_t vehicle = va::VehicleGet(RacerEntry(entry).vehicle_index());
-  const double past = Lfs(CarStatus(VehicleView(vehicle).status_address()).along_address());
+  const double past = double(CarStatusOf(vehicle).along);
   const double distance = double(va::VehicleDistancePerFrame(vehicle));
   if (distance == Lfs(kZero)) {
     return;
@@ -182,7 +182,8 @@ uint32_t SectionsBeside(uint32_t a, uint32_t b, uint32_t sp) {
   }
   Store(sp - 28, 7);
   Store(sp - 24, 8);
-  const uint32_t record = SectionRecord(a);
+  // The section resolved once (track_route/refs.h).
+  const track_route::SectionRef record = SectionAt(a);
   Store(sp - 20, 9);
   Store(sp - 32, 6);
   Store(sp - 16, 0xFFFFFFFF);
@@ -203,7 +204,9 @@ int64_t SectionsBefore(uint32_t a, uint32_t b, uint32_t sp, bool* same) {
   Store(sp - 48, 0);
   Store(sp - 32, 6);
   Store(sp - 44, 1);
-  const uint32_t record = SectionRecord(a);
+  // The route's file and the section resolved once (track_route/refs.h).
+  const track_route::RouteFile file = Route();
+  const track_route::SectionRef record = file.section(a);
   Store(sp - 28, 7);
   Store(sp - 40, 2);
   Store(sp - 36, 0xFFFFFFFF);
@@ -226,7 +229,7 @@ int64_t SectionsBefore(uint32_t a, uint32_t b, uint32_t sp, bool* same) {
   for (uint32_t m = 0, side = 6;; ) {
     const int32_t beside = Link(record, side);
     if (beside != -1) {
-      const uint32_t other = SectionRecord(uint32_t(beside));
+      const track_route::SectionRef other = file.section(uint32_t(beside));
       for (uint32_t k = 0, link = 0;; ) {
         if (Link(other, link) == int32_t(b)) {
           return beside;

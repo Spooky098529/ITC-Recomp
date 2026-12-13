@@ -6,6 +6,7 @@
 
 #include "base/float_mode.h"
 #include "hooks/load_poll.h"
+#include "hooks/material_passes.h"
 #include "hooks/native_entry.h"
 #include "lifted/originals.h"
 
@@ -123,7 +124,9 @@ lp::Calls LoadPollCalls(lifted::Regs& ctx) {
       ctx.r8.u64 = regs[4];
       ctx.r9.u64 = regs[5];
       ctx.r10.u64 = regs[6];
-      lifted::original::c820D3318(ctx);
+      // SetMaterials' plain C++ is always taken (load_poll's caller tries it
+      // first); its step, never reached.
+      hooks::MaterialPassesSetMaterials(ctx);
       r3 = ctx.r3.u64;
     });
     return r3;

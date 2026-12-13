@@ -5,6 +5,8 @@
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
+#include "car_physics/host_body.h"
+#include "car_physics/vehicle_host.h"
 #include "schema/vehicle_accessors.h"
 #include "schema/car_draw.h"
 #include "schema/car_physics.h"
@@ -19,6 +21,7 @@
 
 #include <bit>
 #include <cmath>
+#include <cstring>
 
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
@@ -27,7 +30,23 @@ namespace vehicle_accessors {
 
 namespace {
 
-using G = schema::VehicleAccessorsGlobals;
+// The globals, with the image's .rdata floats (0x82000600 to 0x82077400,
+// which nothing writes) as constants with the same bits (the host-order
+// plan's last pass): no load from the image.
+struct G : schema::VehicleAccessorsGlobals {
+  static constexpr uint32_t one_bits() { return 0x3F800000u; }   // [0x82000A30] 1.0
+  static constexpr uint32_t zero_bits() { return 0x00000000u; }  // [0x82000A34] 0.0
+  static constexpr float one() { return std::bit_cast<float>(one_bits()); }
+  static constexpr float zero() { return std::bit_cast<float>(zero_bits()); }
+  // [0x820021E8] 2.0
+  static constexpr float quaternion_scale() { return std::bit_cast<float>(0x40000000u); }
+  // [0x820029E0] 3.6
+  static constexpr float kmh_scale() { return std::bit_cast<float>(0x40666666u); }
+  // [0x820029EC] 1/30
+  static constexpr float frame_seconds() { return std::bit_cast<float>(0x3D088889u); }
+  // [0x82002BD8] 1/3.6
+  static constexpr float slip_scale() { return std::bit_cast<float>(0x3E8E38E4u); }
+};
 using CollisionObject = schema::CollisionObject;
 using Contact = schema::CollisionContact;
 using Stages = schema::Stages;
@@ -79,25 +98,9 @@ vl::Vector Rotate(uint32_t m, const vl::Vector& v) {
 }
 
 // A rigid body in host memory (RigidBody is dual): its struct, or nullptr
-// for one in guest memory. Its vector fields keep the guest's byte order.
+// for one in guest memory. Its vectors are all in host order since the
+// host-order plan (car_physics::BodyVector).
 using BodyData = schema::RigidBodyData;
-
-// A vector field of a host body (16 bytes in the guest's order) as floats:
-// the bits LoadVector reads at its address.
-vl::Vector BytesVector(const uint8_t* p) {
-  return {std::bit_cast<float>(schema::host::LoadU32(p)),
-          std::bit_cast<float>(schema::host::LoadU32(p + 4)),
-          std::bit_cast<float>(schema::host::LoadU32(p + 8)),
-          std::bit_cast<float>(schema::host::LoadU32(p + 12))};
-}
-
-// The same stored, as StoreVector would at its address.
-void StoreBytesVector(uint8_t* p, const vl::Vector& v) {
-  schema::host::StoreU32(p, std::bit_cast<uint32_t>(v.x));
-  schema::host::StoreU32(p + 4, std::bit_cast<uint32_t>(v.y));
-  schema::host::StoreU32(p + 8, std::bit_cast<uint32_t>(v.z));
-  schema::host::StoreU32(p + 12, std::bit_cast<uint32_t>(v.w));
-}
 
 // Whether 16-byte vectors at `a` and `b` are the same or don't overlap.
 bool SameOrApart(uint32_t a, uint32_t b) {
@@ -116,13 +119,17 @@ vl::Vector AddW1(const vl::Vector& a, const vl::Vector& b) {
 // of line, its vector came back through memory as four 4-byte stores read
 // as one 16-byte load (a failed store forward, the most costly instruction
 // of RigidBody::PointVelocity on the compat build).
-[[gnu::always_inline]] inline vl::Vector PointVelocityCross(const Body& b, const BodyData* d, uint32_t point) {
+[[gnu::always_inline]] inline vl::Vector PointVelocityCrossOf(const Body& b, const BodyData* d,
+                                                             const vl::Vector& p) {
   if (d) {
-    const vl::Vector p = vl::LoadVector(point);
-    return vl::Cross(BytesVector(d->angular_velocity), vl::Sub(p, BytesVector(d->center_of_mass)));
+    return vl::Cross(car_physics::BodyVector(d, car_physics::kBodyAngularVelocity), vl::Sub(p, car_physics::BodyVector(d, car_physics::kBodyCenterOfMass)));
   }
-  const vl::Vector r = vl::Sub(vl::LoadVector(point), vl::LoadVector(b.center_of_mass_address()));
+  const vl::Vector r = vl::Sub(p, vl::LoadVector(b.center_of_mass_address()));
   return vl::Cross(vl::LoadVector(b.angular_velocity_address()), r);
+}
+// The point read first (its address), as the original reads it.
+[[gnu::always_inline]] inline vl::Vector PointVelocityCross(const Body& b, const BodyData* d, uint32_t point) {
+  return PointVelocityCrossOf(b, d, vl::LoadVector(point));
 }
 
 }  // namespace
@@ -187,7 +194,7 @@ uint32_t StagesHasRacer(uint32_t stages, uint32_t racer, uint32_t stage) {
   }
   const uint32_t slots = RaceStage(stages + RaceStage::kSize * stage).racer0_address();
   for (uint32_t i = 0; i < 4; i++) {
-    const uint32_t slot = guest::LoadU32(slots + 8 * i);
+    const uint32_t slot = vector_library::LoadWord(slots + 8 * i);
     if (int32_t(slot) == -1) {
       return 0;
     }
@@ -200,7 +207,7 @@ uint32_t StagesHasRacer(uint32_t stages, uint32_t racer, uint32_t stage) {
 
 uint32_t SaveDataOf(uint32_t player) {
   ITC_NATIVE_RUNNING("sub_82105620 SaveData::Of");
-  return guest::LoadU32(G::save_data_address() + 4 * player);
+  return vector_library::LoadWord(G::save_data_address() + 4 * player);
 }
 
 uint32_t DebugSwitchOff() {
@@ -228,7 +235,7 @@ void RigidBodySetMass(uint32_t body, double mass) {
   b.set_mass(float(mass));
   b.set_inverse_mass(float(double(G::one()) / mass));
   if (fixed != 0) {
-    guest::StoreU32(b.inverse_mass_address(), G::zero_bits());
+    vector_library::StoreWord(b.inverse_mass_address(), G::zero_bits());
   }
   vl::StoreVector(b.weight_address(), vl::Scale(vl::LoadVector(b.gravity_address()), mass));
 }
@@ -308,8 +315,17 @@ float RigidBodyFloat48(uint32_t body) {
   return b.speed_cap();
 }
 
-void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point) {
+namespace {
+
+// Its "native running" line, one for both versions.
+void RunPointVelocity() {
   ITC_NATIVE_RUNNING("sub_820B68C0 RigidBody::PointVelocity");
+}
+
+}  // namespace
+
+void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point) {
+  RunPointVelocity();
   const Body b(body);
   const BodyData* d = b.direct();
   const vl::Vector spin = PointVelocityCross(b, d, point);
@@ -317,11 +333,21 @@ void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point) {
   // velocity read once, out written whole (its w ends 1.0 either way), when
   // out is the velocity or apart from it.
   if (d && SameOrApart(out, b.velocity_address())) {
-    vl::StoreVector(out, AddW1(BytesVector(d->velocity), spin));
+    vl::StoreVector(out, AddW1(car_physics::BodyVector(d, car_physics::kBodyVelocity), spin));
     return;
   }
   schema::VectorLibVector(out).set_w_bits(G::zero_bits());
   vl::AddValue(out, b.velocity_address(), spin, false);
+}
+
+void RigidBodyPointVelocity(vl::Vector& out, uint32_t body, uint32_t point) {
+  RunPointVelocity();
+  const Body b(body);
+  const BodyData* d = b.direct();
+  const vl::Vector spin = PointVelocityCross(b, d, point);
+  // Vec3::Sum into a host vector (apart from the velocity): the velocity's
+  // x, y, z plus the spin's, w 1.0, as the address version leaves out.
+  out = AddW1(d ? car_physics::BodyVector(d, car_physics::kBodyVelocity) : vl::LoadVector(b.velocity_address()), spin);
 }
 
 void RigidBodySetFloat112(uint32_t body, double value) {
@@ -346,9 +372,9 @@ namespace {
 void AddTorqueOf(const Body& b, BodyData* data, uint32_t force, uint32_t point) {
   if (data) {
     const vl::Vector p = vl::LoadVector(point);
-    const vl::Vector r = vl::Sub(p, BytesVector(data->center_of_mass));
+    const vl::Vector r = vl::Sub(p, car_physics::BodyVector(data, car_physics::kBodyCenterOfMass));
     const vl::Vector torque = vl::Cross(r, vl::LoadVector(force));
-    StoreBytesVector(data->torque, AddW1(BytesVector(data->torque), torque));
+    car_physics::BodyVector(data, car_physics::kBodyTorque) = AddW1(car_physics::BodyVector(data, car_physics::kBodyTorque), torque);
     return;
   }
   const vl::Vector d = vl::Sub(vl::LoadVector(point), vl::LoadVector(b.center_of_mass_address()));
@@ -368,7 +394,7 @@ void RigidBodyAddForceAt(uint32_t body, uint32_t force, uint32_t point) {
   // the force given is the body's or apart from it.
   if (d && SameOrApart(force, b.force_address())) {
     const vl::Vector f = vl::LoadVector(force);
-    StoreBytesVector(d->force, AddW1(BytesVector(d->force), f));
+    car_physics::BodyVector(d, car_physics::kBodyForce) = AddW1(car_physics::BodyVector(d, car_physics::kBodyForce), f);
     return;
   }
   vl::Vec3AddTo(b.force_address(), force);
@@ -380,22 +406,126 @@ void RigidBodyAddTorqueAt(uint32_t body, uint32_t force, uint32_t point) {
   AddTorqueOf(b, b.direct(), force, point);
 }
 
+// The host-order plan's wave C: the point (and the force) held on the host,
+// a vehicle's own vectors loaded by the caller (never the body's words, so
+// no load here can see a store made here). The same steps on the same
+// values as the address versions.
+void RigidBodyPointVelocity(vl::Vector& out, uint32_t body, const vl::Vector& point) {
+  RunPointVelocity();
+  const Body b(body);
+  const BodyData* d = b.direct();
+  const vl::Vector spin = PointVelocityCrossOf(b, d, point);
+  out = AddW1(d ? car_physics::BodyVector(d, car_physics::kBodyVelocity) : vl::LoadVector(b.velocity_address()), spin);
+}
+
+namespace {
+
+void AddTorqueOfHost(const Body& b, BodyData* data, const vl::Vector& force,
+                     const vl::Vector& point) {
+  if (data) {
+    const vl::Vector r = vl::Sub(point, car_physics::BodyVector(data, car_physics::kBodyCenterOfMass));
+    const vl::Vector torque = vl::Cross(r, force);
+    car_physics::BodyVector(data, car_physics::kBodyTorque) = AddW1(car_physics::BodyVector(data, car_physics::kBodyTorque), torque);
+    return;
+  }
+  const vl::Vector d = vl::Sub(point, vl::LoadVector(b.center_of_mass_address()));
+  const vl::Vector torque = vl::Cross(d, force);
+  vl::AddValue(b.torque_address(), b.torque_address(), torque, false);
+}
+
+}  // namespace
+
+void RigidBodyAddForceAt(uint32_t body, const vl::Vector& force, const vl::Vector& point) {
+  ITC_NATIVE_RUNNING("sub_820B6968 RigidBody::AddForceAt");
+  const Body b(body);
+  BodyData* d = b.direct();
+  AddTorqueOfHost(b, d, force, point);
+  if (d) {
+    car_physics::BodyVector(d, car_physics::kBodyForce) = AddW1(car_physics::BodyVector(d, car_physics::kBodyForce), force);
+    return;
+  }
+  vl::AddValue(b.force_address(), b.force_address(), force, false);
+}
+
+void RigidBodyAddTorqueAt(uint32_t body, uint32_t force, const vl::Vector& point) {
+  ITC_NATIVE_RUNNING("sub_820B69D8 RigidBody::AddTorqueAt");
+  const Body b(body);
+  BodyData* d = b.direct();
+  // The force read after the point (a frame's or another object's words,
+  // not the body's), as AddTorqueOf reads it.
+  AddTorqueOfHost(b, d, vl::LoadVector(force), point);
+}
+
+void RigidBodyAddForce(uint32_t body, const vl::Vector& vector) {
+  ITC_NATIVE_RUNNING("sub_820B6958 RigidBody::AddForce");
+  const Body b(body);
+  if (BodyData* d = b.direct()) {
+    car_physics::BodyVector(d, car_physics::kBodyForce) = AddW1(car_physics::BodyVector(d, car_physics::kBodyForce), vector);
+    return;
+  }
+  vl::AddValue(b.force_address(), b.force_address(), vector, false);
+}
+
+void RigidBodyAddTorque(uint32_t body, const vl::Vector& vector) {
+  ITC_NATIVE_RUNNING("sub_820B6960 RigidBody::AddTorque");
+  const Body b(body);
+  if (BodyData* d = b.direct()) {
+    car_physics::BodyVector(d, car_physics::kBodyTorque) =
+        AddW1(car_physics::BodyVector(d, car_physics::kBodyTorque), vector);
+    return;
+  }
+  vl::AddValue(b.torque_address(), b.torque_address(), vector, false);
+}
+
+void RigidBodyAddTorqueAt(uint32_t body, const vl::Vector& force, const vl::Vector& point) {
+  ITC_NATIVE_RUNNING("sub_820B69D8 RigidBody::AddTorqueAt");
+  const Body b(body);
+  AddTorqueOfHost(b, b.direct(), force, point);
+}
+
 float VehicleWheelSlip(uint32_t vehicle, uint32_t wheel, double threshold) {
   ITC_NATIVE_RUNNING("sub_820C0180 Vehicle::WheelSlip");
+  // A vehicle of the host array (every one in play, the host-order plan's
+  // wave C): its wheel, axle and vectors read as members, the same steps.
+  if (schema::VehicleData* h = car_physics::TryInVehicle<schema::VehicleData>(vehicle)) {
+    const schema::VehicleWheelData* hw = car_physics::HWheelOf(h, wheel);
+    if (hw->on_ground == 0) {
+      return G::zero();
+    }
+    const schema::CarDataAxleData* axle =
+        car_physics::HCarDataAxle(car_physics::HAt(h->wheel_axle_data_0, 4 * wheel));
+    const float rolled = float(double(axle->radius) * double(hw->spin));
+    const vl::Vector zero_rolled = {rolled, 0.0f, 0.0f, 0.0f};
+    const Body body(h->body);
+    const BodyData* d = body.direct();
+    const vl::Vector body_velocity =
+        d ? car_physics::BodyVector(d, car_physics::kBodyVelocity) : vl::LoadVector(body.velocity_address());
+    const vl::Vector velocity =
+        vl::Add(body_velocity, PointVelocityCrossOf(body, d, car_physics::HVec(hw->mount_point_x)));
+    const vl::Vector along = {vl::Dot(velocity, car_physics::HVec(hw->forward_axis_x)), 0.0f,
+                              vl::Dot(velocity, car_physics::HVec(hw->side_axis_x)), 0.0f};
+    const vl::Vector slip = vl::Sub(along, zero_rolled);
+    const double length = double(float(vl::SqrtExact(double(vl::Dot(slip, slip)))));
+    const double least = double(float(threshold * double(G::slip_scale())));
+    if (length > least) {
+      return float(length);
+    }
+    return 0.0f;
+  }
   const Vehicle v(vehicle);
   const Wheel record(v.wheels_address() + Wheel::kSize * wheel);
   if (record.on_ground() == 0) {
     return G::zero();
   }
   // The wheel's spin times its radius (probably), along the first axis.
-  const Axle axle(guest::LoadU32(v.wheel_axle_data_address() + 4 * wheel));
+  const Axle axle(vector_library::LoadWord(v.wheel_axle_data_address() + 4 * wheel));
   const float rolled = float(double(axle.radius()) * double(record.spin()));
   const vl::Vector zero_rolled = {rolled, 0.0f, 0.0f, 0.0f};
   // The body's velocity at the wheel (RigidBody::PointVelocity).
   const Body body = v.body();
   const BodyData* d = body.direct();
   const vl::Vector body_velocity =
-      d ? BytesVector(d->velocity) : vl::LoadVector(body.velocity_address());
+      d ? car_physics::BodyVector(d, car_physics::kBodyVelocity) : vl::LoadVector(body.velocity_address());
   const vl::Vector velocity =
       vl::Add(body_velocity, PointVelocityCross(body, d, record.mount_point_address()));
   const vl::Vector along = {vl::Dot(velocity, vl::LoadVector(record.forward_axis_address())), 0.0f,
@@ -450,26 +580,32 @@ uint32_t VehicleSetObjectHalf114(uint32_t vehicle, uint32_t value) {
   return object;
 }
 
-void QuaternionToMatrix3(uint32_t out, uint32_t quaternion) {
-  ITC_NATIVE_RUNNING("sub_820C0490 Quaternion::ToMatrix3");
+namespace {
+
+// The rotation's nine words (rows 0 to 2, x to z), as ToMatrix3 computes
+// them.
+struct QuaternionRows {
+  float m00, m01, m02, m10, m11, m12, m20, m21, m22;
+};
+// Quaternion::ToMatrix3's steps from its words: `aligned` the four words at
+// the quaternion rounded down to 16 (lvx128's), x, y, z and w its own.
+QuaternionRows QuaternionRowsOf(const uint32_t aligned[4], float qx, float qy, float qz,
+                                float qw) {
   using Fpscr = ::base::FloatMode;
   // The squared length: vmsum4fp128 on the 16 bytes at the quaternion
   // rounded down to 16 (lvx128), with flush-to-zero on.
-  const uint32_t aligned = quaternion & ~0xFu;
   simde__m128 q = simde_mm_castsi128_ps(simde_mm_set_epi32(
-      int32_t(guest::LoadU32(aligned + 0)), int32_t(guest::LoadU32(aligned + 4)),
-      int32_t(guest::LoadU32(aligned + 8)), int32_t(guest::LoadU32(aligned + 12))));
+      int32_t(aligned[0]), int32_t(aligned[1]), int32_t(aligned[2]), int32_t(aligned[3])));
   const uint32_t csr = Fpscr::getcsr();
   Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
   vector_library::PinInMode(q);
   simde__m128 squared = simde_mm_dp_ps(q, q, 0xFF);
   vector_library::PinInMode(squared);
   Fpscr::setcsr(csr);
-  const schema::VectorLibVector q4(quaternion);
-  const double y = double(q4.y());
-  const double z = double(q4.z());
-  const double x = double(q4.x());
-  const double w = double(q4.w());
+  const double y = double(qy);
+  const double z = double(qz);
+  const double x = double(qx);
+  const double w = double(qw);
   auto muls = [](double a, double b) { return double(float(a * b)); };
   auto adds = [](double a, double b) { return double(float(a + b)); };
   auto subs = [](double a, double b) { return double(float(a - b)); };
@@ -490,21 +626,104 @@ void QuaternionToMatrix3(uint32_t out, uint32_t quaternion) {
   const double zz_yy = adds(zz, yy);
   const double zz_xx = adds(zz, xx);
   const double yy_xx = adds(yy, xx);
-  const Matrix m(out);
-  m.set_m01(float(adds(xy, wz)));
-  m.set_m02(float(subs(xz, wy)));
-  m.set_m20(float(adds(xz, wy)));
+  QuaternionRows r;
+  r.m01 = float(adds(xy, wz));
+  r.m02 = float(subs(xz, wy));
+  r.m20 = float(adds(xz, wy));
   const double one = double(G::one());
-  m.set_m10(float(subs(xy, wz)));
+  r.m10 = float(subs(xy, wz));
   const double yz_wx = adds(yz, wx);
-  m.set_m00(float(subs(one, zz_yy)));
+  r.m00 = float(subs(one, zz_yy));
   const double row1 = subs(one, zz_xx);
-  m.set_m12(float(yz_wx));
+  r.m12 = float(yz_wx);
   const double yz_less_wx = subs(yz, wx);
-  m.set_m11(float(row1));
+  r.m11 = float(row1);
   const double row2 = subs(one, yy_xx);
-  m.set_m21(float(yz_less_wx));
-  m.set_m22(float(row2));
+  r.m21 = float(yz_less_wx);
+  r.m22 = float(row2);
+  return r;
+}
+
+void QuaternionToMatrix3Of(uint32_t out, const uint32_t aligned[4], float qx, float qy,
+                           float qz, float qw) {
+  const QuaternionRows r = QuaternionRowsOf(aligned, qx, qy, qz, qw);
+  // Stored in the original's order (nothing it reads after the first store
+  // can be the matrix: the quaternion is read before, the 1.0 is the
+  // image's).
+  const Matrix m(out);
+  m.set_m01(r.m01);
+  m.set_m02(r.m02);
+  m.set_m20(r.m20);
+  m.set_m10(r.m10);
+  m.set_m00(r.m00);
+  m.set_m12(r.m12);
+  m.set_m11(r.m11);
+  m.set_m21(r.m21);
+  m.set_m22(r.m22);
+}
+
+}  // namespace
+
+void QuaternionToMatrix3(uint32_t out, uint32_t quaternion) {
+  ITC_NATIVE_RUNNING("sub_820C0490 Quaternion::ToMatrix3");
+  const uint32_t aligned = quaternion & ~0xFu;
+  const uint32_t words[4] = {vector_library::LoadWord(aligned + 0), vector_library::LoadWord(aligned + 4),
+                             vector_library::LoadWord(aligned + 8), vector_library::LoadWord(aligned + 12)};
+  const schema::VectorLibVector q4(quaternion);
+  const float y = q4.y();
+  const float z = q4.z();
+  const float x = q4.x();
+  const float w = q4.w();
+  QuaternionToMatrix3Of(out, words, x, y, z, w);
+}
+
+void QuaternionToMatrix(uint32_t out, uint32_t quaternion, const vl::Vector& q) {
+  if ((quaternion & 0xFu) != 0) {
+    QuaternionToMatrix(out, quaternion);
+    return;
+  }
+  ITC_NATIVE_RUNNING("sub_820C0550 Quaternion::ToMatrix");
+  ITC_NATIVE_RUNNING("sub_820C0490 Quaternion::ToMatrix3");
+  uint32_t words[4];
+  std::memcpy(words, &q, 16);
+  QuaternionToMatrix3Of(out, words, q.x, q.y, q.z, q.w);
+  const Matrix matrix(out);
+  const uint32_t zero = G::zero_bits();
+  matrix.set_m32_bits(zero);
+  matrix.set_m31_bits(zero);
+  matrix.set_m30_bits(zero);
+  matrix.set_m33_bits(G::one_bits());
+}
+
+void QuaternionToMatrix(vl::Mat4& out, uint32_t quaternion, const vl::Vector& q) {
+  ITC_NATIVE_RUNNING("sub_820C0550 Quaternion::ToMatrix");
+  ITC_NATIVE_RUNNING("sub_820C0490 Quaternion::ToMatrix3");
+  // lvx128's 16 bytes at the quaternion rounded down to 16: q itself where
+  // it's aligned, else the words there (as QuaternionToMatrix3 reads them).
+  uint32_t words[4];
+  if ((quaternion & 0xFu) == 0) {
+    std::memcpy(words, &q, 16);
+  } else {
+    const uint32_t aligned = quaternion & ~0xFu;
+    for (uint32_t i = 0; i < 4; i++) {
+      words[i] = vector_library::LoadWord(aligned + 4 * i);
+    }
+  }
+  const QuaternionRows r = QuaternionRowsOf(words, q.x, q.y, q.z, q.w);
+  out.r[0].x = r.m00;
+  out.r[0].y = r.m01;
+  out.r[0].z = r.m02;
+  out.r[1].x = r.m10;
+  out.r[1].y = r.m11;
+  out.r[1].z = r.m12;
+  out.r[2].x = r.m20;
+  out.r[2].y = r.m21;
+  out.r[2].z = r.m22;
+  const float zero = std::bit_cast<float>(G::zero_bits());
+  out.r[3].x = zero;
+  out.r[3].y = zero;
+  out.r[3].z = zero;
+  out.r[3].w = std::bit_cast<float>(G::one_bits());
 }
 
 void QuaternionToMatrix(uint32_t out, uint32_t quaternion) {
@@ -534,7 +753,7 @@ static uint32_t LoadHead(uint32_t head) {
   if (memory::IsHandle(head)) {
     return *static_cast<const uint32_t*>(memory::HandleObject(head));
   }
-  return guest::LoadU32(head);
+  return vector_library::LoadWord(head);
 }
 
 static void StoreHead(uint32_t head, uint32_t value) {
@@ -542,7 +761,7 @@ static void StoreHead(uint32_t head, uint32_t value) {
     *static_cast<uint32_t*>(memory::HandleObject(head)) = value;
     return;
   }
-  guest::StoreU32(head, value);
+  vector_library::StoreWord(head, value);
 }
 
 void CollisionObjectLink(uint32_t object, uint32_t head) {
@@ -596,11 +815,11 @@ void CollisionObjectSetWord264(uint32_t object, uint32_t value) {
 namespace {
 
 void SetBits(uint32_t at, uint32_t bits) {
-  guest::StoreU32(at, bits | guest::LoadU32(at));
+  vector_library::StoreWord(at, bits | vector_library::LoadWord(at));
 }
 
 void ClearBits(uint32_t at, uint32_t bits) {
-  guest::StoreU32(at, guest::LoadU32(at) & ~bits);
+  vector_library::StoreWord(at, vector_library::LoadWord(at) & ~bits);
 }
 
 }  // namespace
@@ -835,12 +1054,12 @@ uint32_t StagesWord76(uint32_t stages, uint32_t stage) {
 
 uint32_t StagesRacer(uint32_t stages, uint32_t slot, uint32_t stage) {
   ITC_NATIVE_RUNNING("sub_820FFC98 Stages::Racer");
-  return guest::LoadU32(RaceStage(Stage(stages, stage)).racer0_address() + 8 * slot);
+  return vector_library::LoadWord(RaceStage(Stage(stages, stage)).racer0_address() + 8 * slot);
 }
 
 uint32_t StagesWord48(uint32_t stages, uint32_t slot, uint32_t stage) {
   ITC_NATIVE_RUNNING("sub_820FFCC8 Stages::Word48");
-  return guest::LoadU32(RaceStage(Stage(stages, stage)).racer0_word_address() + 8 * slot);
+  return vector_library::LoadWord(RaceStage(Stage(stages, stage)).racer0_word_address() + 8 * slot);
 }
 
 void StagesCopy24(uint32_t out, uint32_t stages, uint32_t stage) {
@@ -866,8 +1085,8 @@ void EntriesAdd(uint32_t list, uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_820FFDD8 Entries::Add");
   // The results record's entries are 972 bytes apart.
   const schema::RacerResultsRecord results(list);
-  guest::StoreU32(results.e0_record_index_address() + 972 * results.count(), a);
-  guest::StoreU32(results.e0_item_address() + 972 * results.count(), b);
+  vector_library::StoreWord(results.e0_record_index_address() + 972 * results.count(), a);
+  vector_library::StoreWord(results.e0_item_address() + 972 * results.count(), b);
   results.set_count(results.count() + 1);
 }
 

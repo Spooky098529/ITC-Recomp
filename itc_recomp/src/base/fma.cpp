@@ -45,39 +45,13 @@ bool HasFma() {
 #endif
 }
 
-const bool g_has_fma = HasFma();
-
-#if defined(__aarch64__)
-double Hardware(double a, double b, double c) { return __builtin_fma(a, b, c); }
-#else
-__attribute__((target("fma"))) double Hardware(double a, double b, double c) {
-  return _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)));
-}
-#endif
-
 }  // namespace
 
-double Fma(double a, double b, double c) {
-#pragma clang fp contract(off)
-  // Rounding to nearest (the float mode's rounding bits clear, as FloatMode keeps it
-  // known without reading it), and each operand zero or
-  // in the emulation's range: no denormal anywhere, so flushing changes
-  // nothing and both ways give std::fma's double.
-  if (FloatMode::RoundsToNearest()) [[likely]] {
-    if (a == 0.0 || b == 0.0) {
-      return a * b + c;  // the product exact (a signed zero)
-    }
-    if (fma_detail::InRange(a) && fma_detail::InRange(b)) [[likely]] {
-      if (c == 0.0) {
-        return a * b;  // a nonzero product's rounding, ± 0 added
-      }
-      if (fma_detail::InRange(c)) [[likely]] {
-        return g_has_fma ? Hardware(a, b, c) : fma_detail::Emulated(a, b, c);
-      }
-    }
-  }
-  return std::fma(a, b, c);
-}
+namespace fma_detail {
+
+extern const bool g_has_fma = HasFma();
+
+}  // namespace fma_detail
 
 float Fma(float a, float b, float c) {
 #pragma clang fp contract(off)

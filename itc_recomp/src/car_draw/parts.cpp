@@ -90,6 +90,32 @@ constexpr uint32_t Record(uint32_t index) {
   return 240 * index;
 }
 
+// The word at `address` of a group or record kept in its owner's bytes, as
+// guest::LoadU32 gives it, through OwnedWords: under the parts' OwnerScope
+// (PartsDrawFrontEnd, PartsDrawRace) with no lookup, rather than out of line
+// through the handle's table and layout per word.
+uint32_t Owned(uint32_t address) {
+  return OwnedWords(address).Load(address);
+}
+
+// The parts record the word at `pointer` points to (a group's or the
+// block's; the record is the parts object's +108), read as Owned reads.
+schema::PartsRecord OwnedRecord(uint32_t pointer) {
+  return schema::PartsRecord(Owned(pointer));
+}
+
+// The parts object (SceneParts) holding the point block at `points`, as the
+// draws under it read its records' words (OwnedWords): its own handle when
+// it is one (its view's direct()), else no scope.
+struct PartsScope {
+  explicit PartsScope(uint32_t points)
+      : owner(points - schema::SceneParts(0).points_address()),
+        scope(owner, schema::SceneParts(owner).direct(), sizeof(schema::ScenePartsData),
+              schema::kScenePartsLayout) {}
+  uint32_t owner;
+  OwnerScope scope;
+};
+
 // The points' tail words (the scene model record, the car record and the
 // parts record, in SceneParts' point block) and the parts record's (in the
 // parts object's bytes): each read by address went out of line through
@@ -212,7 +238,7 @@ Left PartsDrawDoorPanel(const Calls& calls, bool right, uint32_t stack,
   Left left;
   left.r3 = group;
   const Points points(group);
-  if (points.record0_model() == 0) {
+  if (Owned(points.record0_model_address()) == 0) {
     return left;
   }
   const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = points.door_matrix_address();
@@ -221,7 +247,8 @@ Left PartsDrawDoorPanel(const Calls& calls, bool right, uint32_t stack,
   if ((Bits(block) & (right ? 0x4u : 0x2u)) == 0) {
     return left;
   }
-  const uint32_t k = points.door_parts_record().door_panel_kind();
+  const uint32_t k =
+      Owned(OwnedRecord(points.door_parts_record_address()).door_panel_kind_address());
   return Part(calls, frame, group + (k + 7) * 240, vp, world, 0, caller_r24, block,
               right ? 0x820DE940 : 0x820DE758);
 }
@@ -237,7 +264,7 @@ Left PartsDrawDoorWindows(const Calls& calls, bool first, uint32_t stack,
   Left left;
   left.r3 = group;
   const Points points(group);
-  if (points.record0_model() == 0) {
+  if (Owned(points.record0_model_address()) == 0) {
     return left;
   }
   const uint32_t a = first ? Record(4) : Record(2);
@@ -260,7 +287,8 @@ Left PartsDrawDoorsBody(const Calls& calls, uint32_t stack, uint32_t group,
   const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
   Left left = Part(calls, frame, group + Record(11), vp, world, 0, caller_r24, 0,
                    0x820DEAB8);
-  const uint32_t k = Points(group).doors_parts_record().doors_body_kind();
+  const uint32_t k =
+      Owned(OwnedRecord(Points(group).doors_parts_record_address()).doors_body_kind_address());
   if (int32_t(k) >= 11) {
     return left;
   }
@@ -282,11 +310,13 @@ Left PartsDrawDoorsWindows(const Calls& calls, uint32_t stack, uint32_t group,
   left = draw(Record(1), 0x820DEB60);
   left = draw(Record(2), 0x820DEB78);
   if (Bits(block) & 0x2) {
-    const uint32_t k = Points(group).doors_parts_record().door_panel_kind();
+    const uint32_t k =
+        Owned(OwnedRecord(Points(group).doors_parts_record_address()).door_panel_kind_address());
     left = draw((k + 3) * 240, 0x820DEBB0);
   }
   if (Bits(block) & 0x4) {
-    const uint32_t k = Points(group).doors_parts_record().door_panel_kind();
+    const uint32_t k =
+        Owned(OwnedRecord(Points(group).doors_parts_record_address()).door_panel_kind_address());
     left = draw((k + 7) * 240, 0x820DEBE8);
   }
   return left;
@@ -346,8 +376,9 @@ namespace {
 // a plate model, the race mode not 7 or 8; then [0x82816E3C] decides.
 bool PlateRace(uint32_t group, bool rear) {
   const Points points(group);
-  if (int32_t(rear ? points.rear_plate_set() : points.front_plate_set()) == 0 ||
-      (rear ? points.record6_model() : points.record8_model()) == 0) {
+  if (int32_t(Owned(rear ? points.rear_plate_set_address()
+                         : points.front_plate_set_address())) == 0 ||
+      Owned(rear ? points.record6_model_address() : points.record8_model_address()) == 0) {
     return false;
   }
   const int32_t mode = int32_t(schema::RaceStatesGlobals::race_data().race_mode());
@@ -372,20 +403,20 @@ Left PartsDrawFrontBumper(const Calls& calls, uint32_t stack, uint32_t group,
   bool blank = true;
   if (PlateRace(group, false)) {
     blank = G::plate_blank() != 0;
-  } else if (points.record8_model() == 0) {
+  } else if (Owned(points.record8_model_address()) == 0) {
     return left;
   }
   if (blank) {
     const uint32_t texture = BlankPlate();
-    Store(points.record8_model() + 456, texture);
+    Store(Owned(points.record8_model_address()) + 456, texture);
   } else {
-    const uint32_t texture = points.front_plate_texture();
-    Store(points.record8_model() + 456, texture);
+    const uint32_t texture = Owned(points.front_plate_texture_address());
+    Store(Owned(points.record8_model_address()) + 456, texture);
   }
-  Store(points.record8_model() + 432, 1);
-  const uint32_t k = Load(points.front_car_record() + 3684);
+  Store(Owned(points.record8_model_address()) + 432, 1);
+  const uint32_t k = Load(Owned(points.front_car_record_address()) + 3684);
   left = Part(calls, frame, group + (k + 8) * 240, vp, world, 0, caller_r24, 0, 0x820DF3FC);
-  Store(points.record8_model() + 432, 0);
+  Store(Owned(points.record8_model_address()) + 432, 0);
   return left;
 }
 
@@ -399,16 +430,16 @@ Left PartsDrawRearBumper(const Calls& calls, uint32_t stack, uint32_t group,
   // guest words 456 and 432, as the original.
   const Points points(group);
   if (PlateRace(group, true) && G::plate_blank() == 0) {
-    const uint32_t texture = points.rear_plate_texture();
-    Store(points.record6_model() + 456, texture);
+    const uint32_t texture = Owned(points.rear_plate_texture_address());
+    Store(Owned(points.record6_model_address()) + 456, texture);
   } else {
     const uint32_t texture = BlankPlate();
-    Store(points.record6_model() + 456, texture);
+    Store(Owned(points.record6_model_address()) + 456, texture);
   }
-  Store(points.record6_model() + 432, 1);
+  Store(Owned(points.record6_model_address()) + 432, 1);
   const Left left =
       Part(calls, frame, group + Record(6), vp, world, 0, caller_r24, 0, 0x820DF558);
-  Store(points.record6_model() + 432, 0);
+  Store(Owned(points.record6_model_address()) + 432, 0);
   return left;
 }
 
@@ -420,7 +451,7 @@ Left PartsDrawBonnet(const Calls& calls, uint32_t stack, uint32_t group,
   const uint32_t frame = Frame(stack, kPartsBonnetFrame);
   Left left;
   left.r3 = group;
-  if (Points(group).record0_model() == 0) {
+  if (Owned(Points(group).record0_model_address()) == 0) {
     return left;
   }
   uint32_t world = block + 16;
@@ -458,13 +489,9 @@ Left PartsDrawBonnet(const Calls& calls, uint32_t stack, uint32_t group,
       }
     };
     auto multiply = [&](uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-      matrix_math::Multiply(out, a, b);
-      interpolation::BlendState_OnMultiply(out, a, b, lr);
+      MultiplyNoted(out, a, b, lr);
     };
-    auto copy = [&](uint32_t to, uint32_t from, uint32_t lr) {
-      matrix_math::Copy(to, from);
-      interpolation::BlendState_OnCopy(to, from, lr);
-    };
+    auto copy = [&](uint32_t to, uint32_t from, uint32_t lr) { CopyNoted(to, from, lr); };
     ws(frame + 96);
     multiply(frame + 96, frame + 352, frame + 160, 0x820E0AB8);
     ws(frame + 224);
@@ -509,12 +536,10 @@ void Ws(uint32_t m, double one) {
 // Matrix::Multiply and Matrix::Copy, noted as their wrappers note the
 // originals' calls returning to `lr`.
 void NotedMultiply(uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-  matrix_math::Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, lr);
+  MultiplyNoted(out, a, b, lr);
 }
 void NotedCopy(uint32_t to, uint32_t from, uint32_t lr) {
-  matrix_math::Copy(to, from);
-  interpolation::BlendState_OnCopy(to, from, lr);
+  CopyNoted(to, from, lr);
 }
 
 // The doors' call sites (the right door's code is the left's with an fneg
@@ -552,7 +577,7 @@ Left PartsDrawDoor(const Calls& calls, bool right, uint32_t stack,
   double theta = double(right ? view.right_door_theta() : view.left_door_theta());
   double phi = double(right ? view.right_door_phi() : view.left_door_phi());
   const Points points(group);
-  if (points.record0_model() == 0) {
+  if (Owned(points.record0_model_address()) == 0) {
     return left;
   }
   const double low = Lfs(kZero);
@@ -571,7 +596,7 @@ Left PartsDrawDoor(const Calls& calls, bool right, uint32_t stack,
   }
   // The right door turns the other way.
   const double turn = right ? -theta : theta;
-  const bool scissor = int32_t(Load(points.door_car_record() + 3688)) != 0;
+  const bool scissor = int32_t(Load(Owned(points.door_car_record_address()) + 3688)) != 0;
   uint32_t product;
   if (!scissor) {
     // dl**_rot_00's inverse x the turn about y x its matrix.
@@ -614,10 +639,11 @@ Left PartsDrawDoor(const Calls& calls, bool right, uint32_t stack,
   // 11, signed). r28 is the pass here.
   const uint32_t vp = schema::CameraPass(pass).view_projection_address();
   Part(calls, frame, group + Record(11), vp, door, 0, caller_r24, pass, sites.draws[0]);
-  const bool lambo = int32_t(Load(points.door_car_record() + 3688)) != 0;
+  const bool lambo = int32_t(Load(Owned(points.door_car_record_address()) + 3688)) != 0;
   left = Part(calls, frame, group + (lambo ? Record(13) : Record(12)), vp, door, 0,
               caller_r24, pass, sites.draws[1]);
-  const uint32_t k = points.door_parts_record().doors_body_kind();
+  const uint32_t k =
+      Owned(OwnedRecord(points.door_parts_record_address()).doors_body_kind_address());
   if (int32_t(k) >= 11) {
     return left;
   }
@@ -632,7 +658,7 @@ Left PartsDrawHeadlightBody(const Calls& calls, uint32_t stack, uint32_t group,
   Left left;
   left.r3 = group;
   const Points points(group);
-  if (points.record0_model() == 0) {
+  if (Owned(points.record0_model_address()) == 0) {
     return left;
   }
   // The pop-up's matrix (+3120, read by DrawHeadlights later in the pass):
@@ -727,11 +753,8 @@ Left PartsDrawShadowed(const Calls& calls, bool mirror, uint32_t stack,
     Stfs(frame + at, one);
   }
   const uint32_t light_matrix = scene.pass_light_matrix_address();
-  matrix_math::Multiply(frame + 80, light_matrix, frame + 144);
-  interpolation::BlendState_OnMultiply(frame + 80, light_matrix, frame + 144,
-                                       sites.multiply);
-  matrix_math::Copy(frame + 144, frame + 80);
-  interpolation::BlendState_OnCopy(frame + 144, frame + 80, sites.copy);
+  MultiplyNoted(frame + 80, light_matrix, frame + 144, sites.multiply);
+  CopyNoted(frame + 144, frame + 80, sites.copy);
   const uint32_t key = scene.pass_parts_shadow_key();
   scene.set_pass_saved_depth_key(G::depth_key());
   scene.set_pass_saved_other_key(G::other_key());
@@ -765,6 +788,7 @@ Left PartsDrawFrontEnd(const Calls& calls, uint32_t stack, uint32_t points,
                        uint32_t block, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820E2448 PartsPoints::DrawFrontEnd");
   const uint32_t frame = Frame(stack, kPartsFrontEndFrame);
+  const PartsScope parts_scope(points);  // the records' owner, found once
   // Camera pass 0, whatever the scene's pass; r28 the block's world.
   const uint32_t pass = kCameraPasses, world = block + 16;
   const Points block_points(points);
@@ -784,7 +808,7 @@ Left PartsDrawFrontEnd(const Calls& calls, uint32_t stack, uint32_t points,
   PartsDrawDoor(calls, true, frame, points + kRightDoorGroup, block, pass, r24);
   part(kSkirts, 0x820E2540);
   // A compare of the car record's +3688 whose result isn't used.
-  (void)Load(block_points.car_record() + 3688);
+  (void)Load(Owned(block_points.car_record_address()) + 3688);
   // The mirrors, each with a copy of its door's matrix at +80.
   Memcpy(calls, frame + 80, Points(points + kLeftDoorGroup).door_matrix_address(), 64,
          frame, 0x820E2564);
@@ -811,21 +835,23 @@ Left PartsDrawFrontEnd(const Calls& calls, uint32_t stack, uint32_t points,
     PartsDrawDoorWindows(calls, true, frame, points + kRightDoorGroup, block, pass, r24);
   }
   PartsDrawCabinWindow01(calls, frame, points + kCabin, block, pass, r24);
-  PartsDrawFenderLights(calls, frame, points + kFenders, block, pass,
-                        block_points.parts_record().unknown_56(), r24);
+  PartsDrawFenderLights(
+      calls, frame, points + kFenders, block, pass,
+      Owned(OwnedRecord(block_points.parts_record_address()).unknown_56_address()), r24);
   if (Bits(block) & 0x8) {
     part(kSpoilerLight, 0x820E26DC);
   }
   PartsDrawDoorPanel(calls, false, frame, points + kLeftDoorGroup, block, pass, r24);
   PartsDrawDoorPanel(calls, true, frame, points + kRightDoorGroup, block, pass, r24);
-  PartsDrawFrontBumperLights(calls, frame, points + kFrontBumper, block, pass,
-                             block_points.parts_record().unknown_56(), r24);
+  PartsDrawFrontBumperLights(
+      calls, frame, points + kFrontBumper, block, pass,
+      Owned(OwnedRecord(block_points.parts_record_address()).unknown_56_address()), r24);
   PartsDrawTailLights(calls, frame, points + kTailLights, block, pass, r24, world);
   PartsDrawRearBumperLights(calls, frame, points + kRearBumper, block, pass, r24);
   // The headlights: r7 the parts record's +32, r6 the car record's +0.
-  const schema::PartsRecord parts_record = block_points.parts_record();
-  const uint32_t car_record = block_points.car_record();
-  const uint64_t sub = parts_record.headlight_color();
+  const schema::PartsRecord parts_record = OwnedRecord(block_points.parts_record_address());
+  const uint32_t car_record = Owned(block_points.car_record_address());
+  const uint64_t sub = Owned(parts_record.headlight_color_address());
   const uint64_t index = Load(car_record);
   return PartsDrawHeadlights(calls, frame, points + kHeadlights, block, pass, index, sub,
                              r24);
@@ -835,6 +861,7 @@ Left PartsDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
                    uint32_t block, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820E2760 PartsPoints::DrawRace");
   const uint32_t frame = Frame(stack, kPartsRaceFrame);
+  const PartsScope parts_scope(points);  // the records' owner, found once
   // The scene's current camera pass (0 when disabled: its view-projection
   // read from address 144, as the original).
   const uint32_t index = G::scene().pass_camera();

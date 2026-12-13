@@ -17,6 +17,7 @@
 #include "xaudio/reverb_core.h"
 #include "xaudio/reverb_stages.h"
 #include "lifted/sdk.h"
+#include "schema/xaudio_engine.h"
 #include "schema/xaudio_objects.h"
 
 ITC_FLAG_BOOL(native_xaudio_objects, true, "ITC",
@@ -749,3 +750,135 @@ ITC_XAUDIO_OBJECTS_ADAPTER(82462148, XAudioReverbSetParameters)
 ITC_XAUDIO_OBJECTS_ADAPTER(8246D860, XAudioPcmCodecProcess)
 ITC_XAUDIO_OBJECTS_ADAPTER(82465710, XAudioReverbCreate)
 ITC_XAUDIO_OBJECTS_ADAPTER(82465428, XAudioReverbProcess)
+
+// --- The small slots ported in the host-order plan's wave C (xaudio/objects.h;
+// their lifted copies retired; none seen in play). Entries always on: no
+// lifted copy is left to fall back to. ---
+
+namespace {
+
+// A callee's registers as the lifted bodies passed them: their own f2 to f13
+// (0) and r31 given.
+void LiftedCallFloats(lifted::Regs& regs, uint32_t r31) {
+  lifted::Temp* const f = &regs.f2;
+  for (int i = 0; i < 12; i++) {
+    f[i].f64 = 0.0;
+  }
+  regs.caller_r31 = r31;
+}
+
+// The lifted bodies' frame: mflr's r12 (0 there) at sp - 8, the back chain
+// at sp - bytes; the new stack pointer.
+uint64_t LiftedFrame(const lifted::Regs& ctx, uint32_t bytes) {
+  const uint32_t sp = ctx.r1.u32;
+  guest::StoreU32(sp - 8, 0);
+  const uint32_t frame = sp - bytes;
+  guest::StoreU32(frame, sp);
+  return (ctx.r1.u64 & 0xFFFFFFFF00000000ull) | frame;
+}
+
+}  // namespace
+
+// sub_824658B8 AudioRenderDriver::Size (20).
+ITC_NATIVE_ENTRY_ALWAYS(824658B8) { ctx.r3.u64 = xaudio::FactorySize(ctx.r4.u32, 20); }
+// sub_825A5828: class 5's size (332).
+ITC_NATIVE_ENTRY_ALWAYS(825A5828) { ctx.r3.u64 = xaudio::FactorySize(ctx.r4.u32, 332); }
+// sub_825A2360: class 6's size (2,092).
+ITC_NATIVE_ENTRY_ALWAYS(825A2360) { ctx.r3.u64 = xaudio::FactorySize(ctx.r4.u32, 2092); }
+// sub_82465418: the owner (+12) to [r4].
+ITC_NATIVE_ENTRY_ALWAYS(82465418) { ctx.r3.u64 = xaudio::ObjectOwnerOut(ctx.r3.u32, ctx.r4.u32); }
+// sub_82465868: r3 to [r4] (r3 left).
+ITC_NATIVE_ENTRY_ALWAYS(82465868) { xaudio::ObjectSelfOut(ctx.r3.u32, ctx.r4.u32); }
+// sub_8245F218 XAudioSubmixVoice::GetState.
+ITC_NATIVE_ENTRY_ALWAYS(8245F218) { ctx.r3.u64 = xaudio::SubmixGetState(ctx.r3.u32, ctx.r4.u32); }
+// sub_8245E308 XAudioVoice::GetCallbackContext.
+ITC_NATIVE_ENTRY_ALWAYS(8245E308) {
+  ctx.r3.u64 = xaudio::VoiceGetCallbackContext(ctx.r3.u32, ctx.r4.u32);
+}
+// sub_82461490 XAudioVoice::GetEffectEnabled.
+ITC_NATIVE_ENTRY_ALWAYS(82461490) {
+  ctx.r3.u64 = xaudio::VoiceGetEffectEnabled(ctx.r3.u32, ctx.r4.u64, ctx.r5.u32);
+}
+// sub_824614C8 XAudioVoice::SetEffectEnabled.
+ITC_NATIVE_ENTRY_ALWAYS(824614C8) {
+  ctx.r3.u64 = xaudio::VoiceSetEffectEnabled(ctx.r3.u32, ctx.r4.u64, ctx.r5.u64);
+}
+// sub_824601F8 XAudioAllocator::Reserve (r3 left).
+ITC_NATIVE_ENTRY_ALWAYS(824601F8) { xaudio::AllocatorReserve(ctx.r3.u32, ctx.r4.u64); }
+
+// sub_8246CEC0: the PCM codec's slot +36, CodecBase::SubmitRegion on +16 (a
+// tail call: the caller's lr).
+ITC_NATIVE_ENTRY_ALWAYS(8246CEC0) {
+  ctx.r3.u64 = ctx.r3.u64 + 16;
+  LiftedCallFloats(ctx, 0);
+  lifted::CallFromContext(ctx, 0x8246A1C0);
+}
+// sub_82460368 and sub_82460398: the allocator's thunks (this - 4) to
+// sub_82460410 and sub_82460470 (tail calls).
+ITC_NATIVE_ENTRY_ALWAYS(82460368) {
+  ctx.r3.u64 = ctx.r3.u64 - 4;
+  lifted::CallFromContext(ctx, 0x82460410);
+}
+ITC_NATIVE_ENTRY_ALWAYS(82460398) {
+  ctx.r3.u64 = ctx.r3.u64 - 4;
+  lifted::CallFromContext(ctx, 0x82460470);
+}
+
+// sub_824613A0 XAudioVoice::GetEffectParameters: r4 the index; the effect
+// object's slot +12 with r4 to r6 the caller's r5 to r7, in a 96-byte frame;
+// E_INVALIDARG past the count.
+ITC_NATIVE_ENTRY_ALWAYS(824613A0) {
+  const uint64_t frame = LiftedFrame(ctx, 96);
+  uint32_t entries = 0;
+  const auto effect = xaudio::VoiceEffectObject(ctx.r3.u32, ctx.r4.u64, &entries);
+  if (!effect) {
+    ctx.r3.u64 = 0xFFFFFFFF80070057ull;  // lis/ori: sign-extended
+    return;
+  }
+  lifted::Regs call = ctx;
+  call.r1.u64 = frame;
+  call.r3.u64 = *effect;
+  call.r4.u64 = ctx.r5.u64;
+  call.r5.u64 = ctx.r6.u64;
+  call.r6.u64 = ctx.r7.u64;
+  call.r10.u64 = entries;
+  call.lr = 0x82461408;
+  LiftedCallFloats(call, 0);
+  const uint32_t slot = guest::LoadU32(lifted::VtableWord(*effect) + 12);
+  lifted::CallFromContext(call, slot);
+  ctx.r3.u64 = call.r3.u64;
+  ctx.f1.f64 = call.f1.f64;
+}
+
+// sub_82460210 XAudioAllocator::Commit: r4 the attributes. With a capacity
+// (+16), +12 = the attributes and +24 = XAudio::Alloc's block of it
+// (E_OUTOFMEMORY when 0); in a 96-byte frame (r31, 0 in the lifted body,
+// saved at sp - 16).
+ITC_NATIVE_ENTRY_ALWAYS(82460210) {
+  const uint32_t sp = ctx.r1.u32;
+  const uint32_t allocator = ctx.r3.u32;
+  const uint64_t attributes = ctx.r4.u64;
+  guest::StoreU32(sp - 8, 0);
+  guest::StoreU64(sp - 16, 0);
+  const uint32_t frame = sp - 96;
+  guest::StoreU32(frame, sp);
+  const uint32_t capacity =
+      guest::LoadU32(schema::XAudioBumpAllocator(allocator).capacity_address());
+  if (capacity == 0) {
+    ctx.r3.u64 = 0;
+    return;
+  }
+  guest::StoreU32(allocator + 12, uint32_t(attributes));
+  lifted::Regs call = ctx;
+  call.r1.u64 = (ctx.r1.u64 & 0xFFFFFFFF00000000ull) | frame;
+  call.r3.u64 = 0xFFFFFFFF82954F20ull;  // lis/addi: sign-extended
+  call.r4.u64 = capacity;
+  call.r5.u64 = attributes;
+  call.lr = 0x8246025C;
+  LiftedCallFloats(call, uint32_t(ctx.r3.u64));
+  lifted::CallFromContext(call, 0x8245EF80);
+  const uint32_t block = call.r3.u32;
+  guest::StoreU32(allocator + 24, block);
+  ctx.f1.f64 = call.f1.f64;
+  ctx.r3.u64 = block != 0 ? 0 : 0xFFFFFFFF8007000Eull;
+}

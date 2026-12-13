@@ -7,9 +7,11 @@
 
 #include "c_runtime/strings.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "car_specs/car_specs.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
+#include "hooks/car_physics.h"
 #include "hooks/heap.h"
 #include "lifted/entries.h"
 #include "lifted/originals.h"
@@ -36,13 +38,14 @@ ITC_DIRECT_ENTRY(820B4AA8) {
 ITC_DIRECT_ENTRY(820B6328) {
   ctx.fpscr.disableFlushMode();
   double f1 = 0.0;
-  ctx.r3.u64 = VehicleUpdateSuspension(ctx.r3.u32, ctx.r1.u32 - 144, &f1);
+  VehicleUpdateSuspension(HVehicle(ctx.r3.u32), ctx.r1.u32 - 144, &f1);
+  ctx.r3.u64 = ctx.r3.u32 + 2592;  // +2592, as the original leaves it
   ctx.f1.f64 = f1;
 }
 // Vehicle::ShiftGears: r3 = the vehicle.
 ITC_DIRECT_ENTRY(820B6430) {
   ctx.fpscr.disableFlushMode();
-  VehicleShiftGears(ctx.r3.u32, ctx.r1.u32 - 96);
+  VehicleShiftGears(HVehicle(ctx.r3.u32), ctx.r1.u32 - 96);
 }
 // RigidBody::ContactImpulse: r3 = the body, r4 = the point, r5 = the
 // normal; f1 = the impulse, r3 as the original leaves it.
@@ -87,14 +90,13 @@ ITC_DIRECT_ENTRY(820B7928) {
   RigidBodyConstruct(ctx.r3.u32, ctx.r1.u32 - 96);
 }
 // CollisionObject::Translate: r3 = the object, r4 = the offset; r3 comes
-// back as +304. Where the shape record isn't a box, the original.
+// back as +304. A shape that isn't a box moved through its slot.
 ITC_DIRECT_ENTRY(820B7B60) {
   ctx.fpscr.disableFlushMode();
-  if (!CollisionObjectTranslate(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 128)) {
-    lifted::original::c820B7B60(ctx);
-    return;
-  }
-  ctx.r3.u64 = ctx.r3.u32 + 304;
+  const uint32_t object = ctx.r3.u32;
+  CollisionObjectTranslate(object, ctx.r4.u32, ctx.r1.u32 - 128,
+                           hooks::CollisionWorldUpdateCalls(ctx));
+  ctx.r3.u64 = object + 304;
 }
 // CollisionObject::AddGroups: r3 = the object, r4 = the bits.
 ITC_DIRECT_ENTRY(820B7CC8) {

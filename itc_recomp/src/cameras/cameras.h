@@ -64,7 +64,9 @@ void SetViewportSize(uint32_t camera, uint32_t width, uint32_t height);
 // noted for frame interpolation as the original's calls (return addresses
 // 0x825936C4, 0x825936D4 and 0x82593798; the turns note their own). The
 // original's vertical angle (tan and atan of a constant over the aspect) is
-// left out: nothing reads its result.
+// left out: nothing reads its result. The frame's identity, angle and turns
+// are host values (the host-order plan's wave D); nothing in the frame is
+// written, its addresses only the notes' identities.
 void Update(uint32_t camera, uint32_t frame);
 
 // Camera::Camera (sub_82593908): +0 the vtable (0x82001EC0), 1.0 at +28 and
@@ -324,7 +326,9 @@ void RecordEnds(base::FunctionRef<void(uint32_t pass)> record);
 // original's calls (interpolation::BlendState_OnCopy and OnMultiply, with
 // their return addresses 0x820A3D18 and 0x820A3D90; the turn notes its own).
 // False, with nothing done, where slot 0 isn't Camera::SetViewportSize
-// (never so in play).
+// (never so in play). The view built and the turn are host matrices (the
+// host-order plan's wave D), noted under their frame addresses; nothing in
+// the frame is written.
 bool PassUpdate(uint32_t pass, uint32_t frame,
                 base::FunctionRef<void(uint32_t key)> record_viewport);
 

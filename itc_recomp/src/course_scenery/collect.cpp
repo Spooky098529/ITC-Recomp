@@ -48,7 +48,7 @@ double Lfs(uint32_t address) {
 using Manager = schema::Scenery;
 using Viewport = schema::SceneryViewport;
 using FileEntry = schema::SceneryFileEntry;
-using Item = schema::SceneryListItem;
+using Item = list_items::Item;  // host order but the key (course_scenery.h)
 using List = schema::SceneryItemList;
 using VisibleArea = schema::SceneryVisibleArea;
 using PassDesc = schema::SceneryPassDesc;
@@ -225,7 +225,7 @@ uint32_t CollectModels(uint32_t stack, uint32_t manager, uint32_t view,
                                                  14 * schema::SceneryViewMask::kSize);
   const uint8_t* const eye = guest::PlainRange(v.eye_x_address(), 12);  // +1600 to +1611
   for (uint32_t i = 0; i < list_a.count(); i++) {
-    const Item item(Load(list_a.pointers() + 4 * i));
+    const Item item(list_items::Slot(list_a.pointers() + 4 * i));
     const uint32_t area = item.area();
     const uint32_t entry = game_data::GetEntry(file, area, false);
     r3 = entry;
@@ -395,9 +395,9 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
   const List a(list_a), b(list_b);
   m.set_visible_count(0);
   for (uint32_t i = 0; i < a.count(); i++) {
-    const Item item(Load(a.pointers() + 4 * i));
+    const Item item(list_items::Slot(a.pointers() + 4 * i));
     const VisibleArea entry(m.visible_count() * VisibleArea::kSize + m.visible_areas().address);
-    r3 = item.object().address;
+    r3 = item.object();
     if (r3 == 0) {
       continue;
     }
@@ -411,10 +411,10 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
     }
     entry.set_mask(mask);
     entry.set_model_count(0);
-    entry.set_lights(item.object().address);
+    entry.set_lights(item.object());
     const uint32_t models = b.count();
     for (uint32_t n = 0; n < models; n++) {
-      const Item model(Load(b.pointers() + 4 * n));
+      const Item model(list_items::Slot(b.pointers() + 4 * n));
       if (model.mask() == 0) {
         continue;
       }
@@ -424,7 +424,7 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
       if (model.area() != item.area()) {
         continue;
       }
-      r3 = model.object().address;
+      r3 = model.object();
       if (r3 == 0) {
         continue;
       }
@@ -432,14 +432,14 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
       if (r3 == 0) {
         continue;
       }
-      r3 = model.object().address;
+      r3 = model.object();
       SetVisible(r3, 1);
       const uint32_t count = entry.model_count();
-      guest::StoreU32(entry.models_address() + 4 * count, model.object().address);
+      guest::StoreU32(entry.models_address() + 4 * count, model.object());
       entry.set_model_count(entry.model_count() + 1);
     }
     if (entry.model_count() != 0) {
-      r3 = item.object().address;
+      r3 = item.object();
       SetVisible(r3, 1);
       m.set_visible_count(m.visible_count() + 1);
     }

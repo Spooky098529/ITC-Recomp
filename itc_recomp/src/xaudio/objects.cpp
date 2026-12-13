@@ -15,6 +15,7 @@
 #include "memory/owner_fields.h"
 #include "helpers/clock.h"
 #include "schema/car_sounds.h"
+#include "schema/xaudio.h"
 #include "schema/xaudio_engine.h"
 #include "schema/xaudio_objects.h"
 #include "xaudio/engine.h"
@@ -1346,35 +1347,39 @@ namespace {
 
 // A matrix's levels kept in a car sound (CarSound's +320 the reverb's, +328
 // the output's: a count byte and a pointer to its +224 or +272 map of {channel
-// byte, level float} pairs, in guest order): the count and the map's bytes,
-// found with one lookup. table is null for anything else (guest memory, a
-// blob, another host type, a pointer elsewhere or a count past the map), which
-// takes the view path as before.
+// byte, level float} pairs, the floats host-order members since wave C): the
+// count and the map's bytes, found with one lookup. table is null for
+// anything else (guest memory, a blob, another host type, a pointer elsewhere
+// or a count past the map), which takes the view path as before.
 struct CarSoundLevels {
   uint32_t count = 0;
   const uint8_t* table = nullptr;
 };
-// Whether a member of `layout` (sorted by offset, at most 8 bytes wide)
-// covers a byte of [lo, hi): if not, those bytes are kept in guest order.
-bool MembersOver(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
-  for (uint32_t i = 0; i < layout.count; i++) {
-    const memory::LayoutField& f = layout.fields[i];
-    if (f.offset >= hi) {
-      break;
+// Whether the map of six {channel byte, level float} pairs at `lo` (hi =
+// lo + 48) is laid out in `layout` as the car sound's schema has it since
+// wave C: each pair's float a lone 4-byte member (the host's order) and
+// nothing else covering the pair (its channel byte and padding no member,
+// the same bytes in either order).
+bool HostPairs(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
+  const owner_fields::Classes& c = owner_fields::ClassesFor(layout);
+  for (uint32_t pair = lo; pair < hi; pair += 8) {
+    for (uint32_t i = 0; i < 4; i++) {
+      if (c.At(pair + i) != 0) {
+        return false;
+      }
     }
-    if (f.offset + f.width > lo) {
-      return true;
+    if (c.At(pair + 4) != 4) {
+      return false;
     }
   }
-  return false;
+  return true;
 }
 
-// MembersOver, remembered: a layout is a constant table, so its answer for
+// HostPairs, remembered: a layout is a constant table, so its answer for
 // one range never changes. The car sounds ask it for the same few ranges
-// (each sound's two maps) on every call of MatrixSetLevels, and each answer
-// walked the layout's fields from its start (the car sound's 153 fields up
-// to +272); kept per thread by (layout, lo, hi), the same answer.
-bool MembersOverKept(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
+// (each sound's two maps) on every call of MatrixSetLevels; kept per thread
+// by (layout, lo, hi), the same answer.
+bool HostPairsKept(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
   struct Kept {
     const memory::Layout* layout = nullptr;
     uint32_t lo = 0;
@@ -1387,7 +1392,7 @@ bool MembersOverKept(const memory::Layout& layout, uint32_t lo, uint32_t hi) {
   if (k.layout == &layout && k.lo == lo && k.hi == hi) [[likely]] {
     return k.over;
   }
-  k = {&layout, lo, hi, MembersOver(layout, lo, hi)};
+  k = {&layout, lo, hi, HostPairs(layout, lo, hi)};
   return k.over;
 }
 
@@ -1445,7 +1450,7 @@ CarSoundLevels CarSoundLevelsAt(uint32_t levels) {
   }
   for (const uint32_t map : {224u, 272u}) {
     if (table == owner + map) {
-      if (MembersOverKept(layout, sound + map, sound + map + 48)) {
+      if (!HostPairsKept(layout, sound + map, sound + map + 48)) {
         return {};
       }
       return {count, element + sound + map};
@@ -1494,7 +1499,8 @@ uint64_t MatrixSetLevels(uint32_t matrix, uint32_t levels, uint32_t now,
           return 0xFFFFFFFF80070057ull;  // E_INVALIDARG
         }
         uint8_t* const entry = ep + MatrixEntry::kSize * index;
-        const uint32_t bits = schema::host::LoadU32(level + 4);  // guest order
+        uint32_t bits;
+        std::memcpy(&bits, level + 4, 4);  // the host's order (a member)
         guest::StoreU32At(entry + 8, bits);  // the target level
         if ((now & 0xFF) != 0) {
           guest::StoreU32At(entry + 4, bits);  // the level
@@ -1511,7 +1517,8 @@ uint64_t MatrixSetLevels(uint32_t matrix, uint32_t levels, uint32_t now,
         return 0xFFFFFFFF80070057ull;  // E_INVALIDARG
       }
       const MatrixEntry entry(m.entries().address + MatrixEntry::kSize * index);
-      const uint32_t bits = schema::host::LoadU32(level + 4);  // guest order
+      uint32_t bits;
+      std::memcpy(&bits, level + 4, 4);  // the host's order (a member)
       guest::StoreU32(entry.target_level_address(), bits);
       if ((now & 0xFF) != 0) {
         guest::StoreU32(entry.level_address(), bits);
@@ -2765,6 +2772,86 @@ uint64_t PcmCodecProcess(uint32_t codec, uint64_t iface, uint32_t thread,
   }
   SpinRelease(thread, call);
   return 0;
+}
+
+
+// --- Small slots (wave C; objects.h) ---
+
+uint64_t FactorySize(uint32_t out, uint32_t size) {
+  guest::StoreU32(schema::FactorySizeOut(out).size_address(), size);
+  return 0;
+}
+
+uint64_t ObjectOwnerOut(uint32_t object, uint32_t out) {
+  const uint32_t owner = guest::LoadU32(XAudioObject(object).owner_address());
+  guest::StoreU32(schema::FactoryObjectOut(out).object_address(), owner);
+  return 0;
+}
+
+void ObjectSelfOut(uint32_t object, uint32_t out) {
+  guest::StoreU32(schema::FactoryObjectOut(out).object_address(), object);
+}
+
+uint64_t SubmixGetState(uint32_t voice, uint32_t out) {
+  const uint8_t flags = guest::LoadU8(schema::XAudioSubmixVoice(voice).flags_address());
+  guest::StoreU8(schema::XAudioByteOut(out).value_address(), flags);
+  return 0;
+}
+
+uint64_t VoiceGetCallbackContext(uint32_t voice, uint32_t out) {
+  const uint32_t context = guest::LoadU32(schema::XAudioVoice(voice).callback_context_address());
+  guest::StoreU32(schema::XAudioWordOut(out).value_address(), context);
+  return 0;
+}
+
+namespace {
+// The effect entry of `index` (its low byte), or none past the count (+60).
+std::optional<uint32_t> EffectEntryOf(uint32_t voice, uint64_t index, uint32_t* entries) {
+  const uint32_t count = guest::LoadU8(schema::XAudioVoice(voice).effect_count_address());
+  const uint32_t i = uint32_t(index) & 0xFF;
+  if (i >= count) {
+    return std::nullopt;
+  }
+  const uint32_t base = guest::LoadU32(voice + 36);
+  if (entries) {
+    *entries = base;
+  }
+  return (i << 3) + base;
+}
+constexpr uint64_t kInvalidArg = 0xFFFFFFFF80070057ull;  // lis/ori: sign-extended
+}  // namespace
+
+uint64_t VoiceGetEffectEnabled(uint32_t voice, uint64_t index, uint32_t out) {
+  const auto entry = EffectEntryOf(voice, index, nullptr);
+  if (!entry) {
+    return kInvalidArg;
+  }
+  const uint8_t enabled = guest::LoadU8(*entry + 5);
+  guest::StoreU8(schema::XAudioByteOut(out).value_address(), enabled);
+  return 0;
+}
+
+uint64_t VoiceSetEffectEnabled(uint32_t voice, uint64_t index, uint64_t value) {
+  const auto entry = EffectEntryOf(voice, index, nullptr);
+  if (!entry) {
+    return kInvalidArg;
+  }
+  guest::StoreU8(*entry + 5, uint8_t(value));
+  return 0;
+}
+
+std::optional<uint32_t> VoiceEffectObject(uint32_t voice, uint64_t index, uint32_t* entries) {
+  const auto entry = EffectEntryOf(voice, index, entries);
+  if (!entry) {
+    return std::nullopt;
+  }
+  return guest::LoadU32(*entry + 0);
+}
+
+void AllocatorReserve(uint32_t allocator, uint64_t bytes) {
+  const uint32_t at = XAudioBumpAllocator(allocator).capacity_address();
+  const uint32_t rounded = uint32_t(bytes + 3) & 0xFFFFFFFCu;
+  guest::StoreU32(at, rounded + guest::LoadU32(at));
 }
 
 }  // namespace xaudio

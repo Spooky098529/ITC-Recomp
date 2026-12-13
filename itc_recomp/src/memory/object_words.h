@@ -159,12 +159,48 @@ class ObjectWords {
     return Other(offset);
   }
 
+  // The words of the object at `address` whose bytes the caller already
+  // found as plain bytes in the guest's order (`bytes`, as the constructor
+  // would find them): read as ObjectWords(address, size) reads them there.
+  static ObjectWords FromPlain(uint32_t address, const uint8_t* bytes) {
+    ObjectWords words(address);
+    words.plain_ = bytes;
+    return words;
+  }
+
   // Whether reading a field again gives the same value with nothing done
   // (plain bytes or the owner's, no guest::LoadU32 with its raw-access
   // count): a caller may then keep a word it already read.
   bool Pure() const { return plain_ != nullptr || owner_ != nullptr; }
 
+  // The window of `size` bytes `delta` bytes from this one, as
+  // ObjectWords(address + delta, size) reads it: inside the same host
+  // owner's element, without finding the owner again (a model's XPR beside
+  // its texture provider); anything else found afresh.
+  ObjectWords Near(int32_t delta, uint32_t size) const {
+    const uint32_t address = address_ + uint32_t(delta);
+    if (owner_ && modes_) {
+      const int64_t inside = int64_t(inside_) + delta;
+      if (inside >= 0 && uint64_t(inside) + size <= element_) {
+        if (const uint8_t* modes =
+                object_words_detail::ModesFor(layout_, uint32_t(inside), size)) {
+          ObjectWords words(address);
+          words.owner_ = owner_;
+          words.layout_ = layout_;
+          words.inside_ = uint32_t(inside);
+          words.element_ = element_;
+          words.modes_ = modes;
+          words.classed_ = size;
+          return words;
+        }
+      }
+    }
+    return ObjectWords(address, size);
+  }
+
  private:
+  explicit ObjectWords(uint32_t address) : address_(address) {}
+
   [[gnu::noinline]] void OpenHandle(uint32_t size) {
     if (uint8_t* p = memory::BlobBytes(address_, size)) {
       plain_ = p;
@@ -187,6 +223,7 @@ class ObjectWords {
     owner_ = static_cast<const uint8_t*>(info.object) + (info.offset - inside);
     layout_ = info.layout;
     inside_ = inside;
+    element_ = info.element;
     // Kept by pointer: the classes are never changed or freed once made.
     if (const uint8_t* modes = object_words_detail::ModesFor(layout_, inside, size)) {
       modes_ = modes;
@@ -207,6 +244,7 @@ class ObjectWords {
   const uint8_t* owner_ = nullptr;
   const memory::Layout* layout_ = nullptr;
   uint32_t inside_ = 0;
+  uint32_t element_ = 0;  // the owner element's bytes (from owner_)
   uint32_t classed_ = 0;  // the bytes `modes_` classes (0: none)
   const uint8_t* modes_ = nullptr;  // the classes of `classed_` bytes
 };

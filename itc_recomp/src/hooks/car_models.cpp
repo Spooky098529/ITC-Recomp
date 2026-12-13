@@ -94,10 +94,6 @@ ITC_REGS_STEP(CarModelsLoadSlotLoadShared) {
 }
 
 ITC_REGS_STEP(CarModelsLoadSlotLoad) {
-  if (!hooks::NativeHeapActive()) {
-    lifted::original::c820D07C8(ctx);
-    return;
-  }
   ctx.r3.u64 = cm::LoadSlotLoad(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
                                 ctx.r13.u32, hooks::NativeArchiveLoad());
 }
@@ -127,8 +123,7 @@ static void LogNewSheet(uint32_t car_model) {
 
 ITC_REGS_STEP(CarModelsReloadDecals) {
   const uint32_t car_model = ctx.r3.u32;
-  if (!hooks::NativeHeapActive() ||
-      int32_t(schema::CarModel(car_model).extra_image()) == 1) {
+  if (int32_t(schema::CarModel(car_model).extra_image()) == 1) {
     lifted::original::c820D5D20(ctx);
     LogNewSheet(car_model);
     return;
@@ -187,10 +182,6 @@ ITC_REGS_STEP(CarModelsInteriorLoad) {
 }
 
 ITC_REGS_STEP(CarModelsMakePlate) {
-  if (!hooks::NativeHeapActive()) {
-    lifted::original::c820ED6D0(ctx);
-    return;
-  }
   const uint64_t regs[4] = {ctx.r7.u64, ctx.r8.u64, ctx.r9.u64, ctx.r10.u64};
   const uint32_t header_a = ctx.r3.u32, data_a = ctx.r4.u32;
   const uint32_t header_b = ctx.r5.u32, data_b = ctx.r6.u32;
@@ -288,10 +279,6 @@ ITC_REGS_STEP(CarModelsCarModelRelease) {
 }
 
 ITC_REGS_STEP(CarModelsTextureCreate) {
-  if (!hooks::NativeHeapActive()) {
-    lifted::original::c820ECF08(ctx);
-    return;
-  }
   ctx.r3.u64 = cm::TextureCreate(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
                                  ctx.r7.u32, ctx.r1.u32);
 }
@@ -577,10 +564,6 @@ ITC_DIRECT_ENTRY(820C3F50) {
 // PlateImage: r3 = the second set, r4 = the kind, r5 = the index, r6 = where
 // the header goes, r7 = where the pixels' address goes; r3 memcpy's (r6).
 ITC_DIRECT_ENTRY(820C4DD8) {
-  if (!native::Buffers_NativeMemcpy()) {
-    lifted::original::c820C4DD8(ctx);
-    return;
-  }
   ctx.r3.u64 = car_models::PlateImage(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
                                       ctx.r7.u32);
 }
@@ -641,20 +624,12 @@ ITC_DIRECT_ENTRY(820D4078) {
 // CarModel::LoadSetA: r3 = the car model; r3 the last serial
 // (sign-extended) or pages. With the allocation layer.
 ITC_DIRECT_ENTRY(820D59D8) {
-  if (!hooks::NativeHeapActive()) {
-    lifted::original::c820D59D8(ctx);
-    return;
-  }
   ctx.r3.s64 = car_models::CarModelLoadSetA(ctx.r3.u32, hooks::NativeArchiveLoad());
 }
 
 // CarModel::LoadSetB: r3 = the car model; r3 the body's serial
 // (sign-extended). With the allocation layer.
 ITC_DIRECT_ENTRY(820D5AC0) {
-  if (!hooks::NativeHeapActive()) {
-    lifted::original::c820D5AC0(ctx);
-    return;
-  }
   ctx.r3.s64 = car_models::CarModelLoadSetB(ctx.r3.u32, ctx.r13.u32, hooks::NativeArchiveLoad());
 }
 
@@ -700,10 +675,6 @@ ITC_DIRECT_ENTRY(820ED1E8) {
 // CopyRect: r3 = the destination, r4 to r7, r8 = the source, r9, r10 and the
 // caller's stack word at r1 + 96. With a native memcpy.
 ITC_DIRECT_ENTRY(820ED630) {
-  if (!native::Buffers_NativeMemcpy()) {
-    lifted::original::c820ED630(ctx);
-    return;
-  }
   car_models::CopyRect(ctx.r3.u32, ctx.r4.u64, ctx.r5.u64, ctx.r6.u64, ctx.r7.u64, ctx.r8.u32,
                        ctx.r9.u64, ctx.r10.u64, ctx.r1.u32);
 }
@@ -731,10 +702,6 @@ ITC_DIRECT_ENTRY(820EEA78) {
 // TgaReader::~TgaReader: r3 = the reader. With the allocation layer
 // (VirtualFree).
 ITC_DIRECT_ENTRY(820EEAE8) {
-  if (!hooks::NativeHeapActive()) {
-    lifted::original::c820EEAE8(ctx);
-    return;
-  }
   car_models::TgaReaderFree(ctx.r3.u32);
 }
 
@@ -748,9 +715,5 @@ ITC_DIRECT_ENTRY(820EEB58) {
 // TGA::ToARGB: r3 = the image, r4 = where the pixels go. With the
 // allocation layer (VirtualAlloc).
 ITC_DIRECT_ENTRY(820EEF08) {
-  if (!hooks::NativeHeapActive()) {
-    lifted::original::c820EEF08(ctx);
-    return;
-  }
   car_models::TgaToArgb(ctx.r3.u32, ctx.r4.u32);
 }

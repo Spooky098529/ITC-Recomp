@@ -49,6 +49,8 @@
 #include "hooks/scenery_lists.h"
 #include "native/buffers.h"
 #include "course_scenery/course_scenery.h"
+#include "game_data/data_file.h"
+#include "schema/course_scenery.h"
 #include "lifted/sdk.h"
 
 ITC_FLAG_DECLARE(bool, native_cameras);
@@ -451,9 +453,12 @@ bool NativeParses() {
 }  // namespace
 
 // AreaLights::OnLoaded (Archive::Load's callback): r6 = the area's lights;
-// r3 = them, as PoolObject::MarkLoaded leaves it.
-ITC_COURSE_SCENERY(820F1C30, guest::StoreU32(ctx.r1.u32 - 96, ctx.r1.u32);
-                   ctx.r3.u64 = AreaLightsOnLoaded(ctx.r6.u32))
+// r3 = them, as PoolObject::MarkLoaded leaves it. Always native: its parse
+// makes the light file host order for its readers (all native).
+ITC_NATIVE_ENTRY_ALWAYS(820F1C30) {
+  guest::StoreU32(ctx.r1.u32 - 96, ctx.r1.u32);
+  ctx.r3.u64 = AreaLightsOnLoaded(ctx.r6.u32);
+}
 
 // AreaModel::OnLoaded (Archive::Load's callback): r6 = the area's model; r3
 // = it, as PoolObject::MarkLoaded leaves it.
@@ -663,10 +668,17 @@ ITC_DIRECT_ENTRY(820F14E8) {
   FreePhysical(ctx.r3.u32);
   ctx.r3.u64 = 0;
 }
-// CourseSet::Parse: r3 = the course set. As CourseSet::OnLoaded's parses.
+// CourseSet::Parse: r3 = the course set. As CourseSet::OnLoaded's parses;
+// after the original, the texture animations and the light file it stored
+// (entries 1 and 2 of the second file, as it looks them up) made host
+// order, as the plain C++ does, for their readers (all native).
 ITC_DIRECT_ENTRY(820F1A70) {
   if (!NativeParses()) {
+    const uint32_t set = ctx.r3.u32;
     lifted::original::c820F1A70(ctx);
+    const uint32_t second = schema::CourseSet(set).second_file();
+    AnimationSetToHostOrder(game_data::GetEntry(second, 1, true));
+    LightFileToHostOrder(game_data::GetEntry(second, 2, true));
     return;
   }
   ctx.fpscr.disableFlushMode();

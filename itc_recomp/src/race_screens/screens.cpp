@@ -6,6 +6,7 @@
 #include "alt_hud/alt_hud.h"
 #include "base/log.h"
 #include "camera_modes/steps.h"
+#include "car_physics/vehicle_host.h"
 #include "career/career.h"
 #include "guest.h"
 #include "schema/career.h"
@@ -148,8 +149,8 @@ schema::PauseMenuData PauseData() { return G::pause_data(); }
 // A float clamped to [0x82000A34 (0.0), upper] as the original compares
 // (below the lower bound the lower one, above the upper the upper one, a NaN
 // kept), then truncated (fctiwz).
-uint32_t ClampTruncate(uint32_t address, uint32_t upper) {
-  double f0 = Lfs(address);
+uint32_t ClampTruncate(float value, uint32_t upper) {
+  double f0 = value;
   const double lower = Lfs(0x82000A34);
   if (f0 < lower) {
     f0 = lower;
@@ -439,6 +440,8 @@ uint64_t PauseMenuLoadData(uint32_t sp, const Calls& calls) {
   // writes the stats in between, so they're read in place (E5 step 6).
   const uint32_t stats = schema::CareerSave(save).stats_address();
   const uint32_t vehicle = vehicle_accessors::VehicleGet(0);
+  // Its status (+6160), a host struct in the vehicles' array.
+  const schema::VehicleStatusData* status = car_physics::HStatus(vehicle + 6160);
   {
     const uint32_t value = schema::SaveData(save).money();
     PauseData().set_money(value);
@@ -469,11 +472,11 @@ uint64_t PauseMenuLoadData(uint32_t sp, const Calls& calls) {
   }
   PauseData().set_win_streak(uint32_t(streak));
   {
-    const uint32_t value = ClampTruncate(vehicle + 6248, kTextBase - 13064);
+    const uint32_t value = ClampTruncate(status->total_km, kTextBase - 13064);  // +6248
     PauseData().set_car_value_a(value);
   }
   {
-    const uint32_t value = ClampTruncate(vehicle + 6244, kTextBase - 13068);
+    const uint32_t value = ClampTruncate(status->trip_km, kTextBase - 13068);  // +6244
     PauseData().set_car_value_b(value);
   }
   return r3;

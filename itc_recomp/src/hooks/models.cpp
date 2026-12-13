@@ -18,6 +18,7 @@
 #include "base/float_mode.h"
 #include "guest.h"
 #include "hooks/native_entry.h"
+#include "lifted/names.h"
 #include "lifted/originals.h"
 
 #include "app_start_up/start_up.h"
@@ -36,6 +37,7 @@
 #include "models/texture_provider.h"
 #include "models/xpr.h"
 #include "schema/models.h"
+#include "schema/video_output.h"
 #include "model_animation/model_animation.h"
 #include "shader_objects/shader_objects.h"
 #include "lifted/sdk.h"
@@ -59,7 +61,7 @@ ITC_FLAG_BOOL(native_models, true, "ITC",
               "sub_82594850 and ~TextureProvider sub_825943E0; its getters TextureProvider::Get "
               "sub_825946B8 with At sub_82594648 (no adapter: only Get calls it; _Xran's path the "
               "original's), slots 5 to 7 sub_825941D0 and 8 to 10 sub_82594230 (XPR::FindTexture "
-              "a guest call); Model::Model sub_825948C0, "
+              "sub_82596E88 native); Model::SkinShape sub_82594FD0; Model::Model sub_825948C0, "
               "Model::Release sub_82594970 and Model::~Model sub_82594F58, their members' "
               "plain C++ called directly, and the car part model's sub_820CE928 and "
               "sub_820CE990 over them; the part model's sub_820CE9C8 and Model::SetVinylTextures sub_820CE9F8; Skeleton::ResetPose "
@@ -136,7 +138,21 @@ ITC_NATIVE_ENTRY_ALWAYS(8258E580) {
     app_start_up::MovieWrapperLockEnter(ctx.r3.u32, ctx.r4.u32);
     return;
   }
-  lifted::original::c8258E580(ctx);
+  // Any other critical section: the game's, entered through its wrapper
+  // over the kernel's import (sub_825A6D28), as the original does: its
+  // frame's words (the saved lr and r31 as the lifted original leaves them,
+  // 0, and the back chain), the section stored in the lock word, then the
+  // call from its 96-byte frame; r3 the lock word.
+  const uint32_t sp = ctx.r1.u32, self = ctx.r3.u32, section = ctx.r4.u32;
+  guest::StoreU32(sp - 8, 0);
+  guest::StoreU64(sp - 16, 0);
+  guest::StoreU32(sp - 96, sp);
+  guest::StoreU32(schema::ScopedLock(self).critical_section_address(), section);
+  lifted::Result o = game::EnterCriticalSection(
+      (ctx.r1.u64 & 0xFFFFFFFF00000000ull) | uint32_t(sp - 96), ctx.r13.u64, section, section,
+      ctx.r5.u64, ctx.r6.u64, ctx.r7.u64, ctx.r8.u64, ctx.r9.u64, ctx.r10.u64, 0x8258E5A0);
+  o.r3 = self;
+  ctx.Apply(o);
 }
 
 // ScopedLock::~ScopedLock: r3 = the lock word; r3 = the critical section (the
@@ -152,7 +168,13 @@ ITC_NATIVE_ENTRY_ALWAYS(8258E5B8) {
     ctx.r3.u64 = app_start_up::MovieWrapperLockLeave(ctx.r3.u32);
     return;
   }
-  lifted::original::c8258E5B8(ctx);
+  // Any other critical section: the game's, left through its wrapper over
+  // the kernel's import (sub_8258E578, a tail call), as the original does.
+  const uint64_t section =
+      guest::LoadU32(schema::ScopedLock(ctx.r3.u32).critical_section_address());
+  ctx.Apply(game::LeaveCriticalSection(ctx.r1.u64, ctx.r13.u64, section, ctx.r4.u64,
+                                       ctx.r5.u64, ctx.r6.u64, ctx.r7.u64, ctx.r8.u64,
+                                       ctx.r9.u64, ctx.r10.u64, ctx.lr));
 }
 
 // --- The XPR object ---
@@ -194,6 +216,23 @@ void SetR3(lifted::Regs& ctx, const models::R3& r3) {
 // callers reach it in play (TextureProvider::TextureProvider's plain C++
 // calls it directly; TextureProvider::Set's hands an index past the size to
 // the original, never seen in an attract race).
+
+// XPR::FindTexture: r3 = the XPR, r4 = the name; r3 the resource header or
+// 0. (The hot-path host-order plan, wave C: its lifted copy retired.)
+ITC_NATIVE_ENTRY(82596E88, ITC_FLAG(native_models)) {
+  ctx.r3.u64 = models::XprFindTexture(ctx.r3.u32, ctx.r4.u32);
+}
+
+// Model::SkinShape: r3 = the model, r4 and r5 the job's two words, r6 = the
+// shape; r3 and f1 as the original leaves them. (Wave C: its lifted copy
+// retired.)
+ITC_NATIVE_ENTRY(82594FD0, ITC_FLAG(native_models)) {
+  const lifted::Result o = models::ModelSkinShape(
+      ctx.r3.u64, ctx.r4.u64, ctx.r5.u64, ctx.r6.u64,
+      {ctx.r1.u64, ctx.r13.u64, ctx.r7.u64, ctx.r8.u64, ctx.r9.u64, ctx.f1.f64});
+  ctx.r3.u64 = o.r3;
+  ctx.f1.f64 = o.f1;
+}
 
 // TextureProvider::InsertN: r3 = the vector, r4 = where, r5 = the count, r6 =
 // the value's address.
@@ -399,11 +438,9 @@ ITC_NATIVE_ENTRY(8235A9F8, ITC_FLAG(native_models)) {
 // 0x80004005.
 ITC_NATIVE_ENTRY_ALWAYS(82596F68) {
   
-  if (NativeLifetime()) {
-    if (const auto r3 = models::XprCreate(ctx.r3.u32, ctx.r4.u32)) {
-      ctx.r3.u64 = *r3;
-      return;
-    }
+  if (const auto r3 = models::XprCreate(ctx.r3.u32, ctx.r4.u32)) {
+    ctx.r3.u64 = *r3;
+    return;
   }
   lifted::original::c82596F68(ctx);
 }
@@ -499,10 +536,6 @@ ITC_NATIVE_ENTRY_ALWAYS(820A08A0) {
   if (hooks::StartUpRecorded(ctx, 0x820A08A0)) {
     return;
   }
-  if (!ITC_FLAG(native_models) || !hooks::NativeHeapActive() || !hooks::NativeArchiveQueue()) {
-    lifted::original::c820A08A0(ctx);
-    return;
-  }
   const archive::LoadCall load = hooks::NativeArchiveLoad();
   const uint32_t r3 = models::ShadersLoadAll([&](uint32_t asset, uint32_t pair) {
     if (models::ShadersLoadPair(asset, pair, load)) {
@@ -596,12 +629,10 @@ ITC_DIRECT_ENTRY(82594570) {
 // heap and archive queue (LoadAll's condition) or where operator new hands
 // back.
 ITC_DIRECT_ENTRY(820A07F0) {
-  if (ITC_FLAG(native_models) && hooks::NativeHeapActive() && hooks::NativeArchiveQueue()) {
-    const archive::LoadCall load = hooks::NativeArchiveLoad();
-    if (const auto serial = models::ShadersLoadPair(ctx.r3.u32, ctx.r4.u32, load)) {
-      hooks::SetArchiveSerial(ctx, *serial);
-      return;
-    }
+  const archive::LoadCall load = hooks::NativeArchiveLoad();
+  if (const auto serial = models::ShadersLoadPair(ctx.r3.u32, ctx.r4.u32, load)) {
+    hooks::SetArchiveSerial(ctx, *serial);
+    return;
   }
   lifted::original::c820A07F0(ctx);
 }
@@ -612,21 +643,32 @@ ITC_DIRECT_ENTRY(8235A990) {
 }
 ITC_DIRECT_ENTRY(825896C0) { hooks::ModelsSetSharedShaders(ctx); }
 // The vertex declaration: r3, r4 (signed), r5 the stream types; r3 = the
-// declaration; the original for a type pair the tables don't cover.
+// declaration. For a type pair the tables don't cover (never seen in play),
+// the original's tail: its frame's words (the saved lr, 0, and the back
+// chain), its message through the game's debug print (sub_825A1318) from
+// its 96-byte frame with the registers it holds there (r8 = a x 4, r9 = c x
+// 4, r10 = c's kind word), then the table's +196.
 ITC_DIRECT_ENTRY(82589728) {
   if (const auto declaration = models::VertexDeclaration(ctx.r3.u32, ctx.r4.s32, ctx.r5.u32)) {
     ctx.r3.u64 = *declaration;
     return;
   }
-  lifted::original::c82589728(ctx);
+  constexpr uint32_t kKinds = schema::ModelsGlobals::stream_kinds_address();
+  constexpr uint32_t kTable = schema::ModelsGlobals::vertex_declarations_address();
+  constexpr uint32_t kMessage = 0x8206BF90;
+  const uint32_t sp = ctx.r1.u32;
+  const uint32_t a4 = ctx.r3.u32 << 2, c4 = ctx.r5.u32 << 2;
+  const uint32_t kind = guest::LoadU32(c4 + kKinds + 72);
+  guest::StoreU32(sp - 8, 0);
+  guest::StoreU32(sp - 96, sp);
+  const lifted::Result o = game::DebugPrintf(
+      (ctx.r1.u64 & 0xFFFFFFFF00000000ull) | uint32_t(sp - 96), ctx.r13.u64, kMessage,
+      ctx.r4.u64, ctx.r5.u64, ctx.r6.u64, ctx.r7.u64, a4, c4, kind, ctx.f1.f64);
+  ctx.Apply({guest::LoadU32(kTable + 196), o.f1});
 }
 // Memory::AllocPhysical: r3 = bytes, r4 = XMemAlloc's attributes; r3 = the
 // block or 0 (its deleted adapter's mapping).
 ITC_DIRECT_ENTRY(8258E138) {
-  if (!NativeLifetime()) {
-    lifted::original::c8258E138(ctx);
-    return;
-  }
   ctx.r3.u64 = models::AllocPhysical(ctx.r3.u32, ctx.r4.u32);
 }
 // Memory::FreePhysicalLater: r3 = the block, r4 = the attributes; r3 as

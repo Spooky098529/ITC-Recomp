@@ -20,8 +20,9 @@
 // from NormalizeLaneMasked), AlongSlice (sub_820FAE78, from Locate and
 // LocateShoulder), Locate (sub_820FAF88, from OnSlice) and SectionOutcode
 // (sub_820F8EF0, from OnSlice and Follow's full search). NoteShoulder
-// (sub_820FB100), TakeBranch (sub_820FA4A8) and the full search
-// (sub_820FB2B0, never seen in play) are reached only from Follow; and,
+// (sub_820FB100) and TakeBranch (sub_820FA4A8) are reached only from
+// Follow; the full search (sub_820FB2B0, never seen in play) too, with an
+// entry of its own since its lifted copy was retired (2026-12-13); and,
 // their callers having been made native, IsMainRoad (sub_820F8E98, from
 // ToMainRoad), LocateShoulder (sub_820FB030, from NoteShoulder and
 // LocateAt), Follow (sub_820FB680, from TrackPosition::Update) and Point
@@ -58,7 +59,7 @@ ITC_FLAG_BOOL(native_track_route, true, "ITC",
               "sub_820F8A58, sub_820AB408, sub_820AB498, sub_820F8720, sub_820F8CE8, "
               "sub_820F8BD0, sub_820F93A0, sub_820F9EA8, sub_820F9F58, sub_820F8B48, sub_820F8C58, "
               "sub_820F9320, sub_820F9448, sub_820F9600, sub_820FAE78, sub_820FAF88, sub_820F8EF0, "
-              "sub_820FB100, sub_820FA4A8, sub_820FB2B0, sub_820F8E98, sub_820FB030 (and through "
+              "sub_820FB100, sub_820FA4A8, sub_820F8E98, sub_820FB030 (and through "
               "--native_collision_world's TrackPosition::Update and Init: sub_820FB680, "
               "sub_820FA860)");
 
@@ -107,6 +108,14 @@ ITC_TRACK_ROUTE(820FA728, ctx.r3.u64 = ToMainRoad(ctx.r3.u32, ctx.r4.u32, ctx.r5
 // frame (128 bytes down).
 ITC_TRACK_ROUTE(820FB1B8, ctx.r3.u64 = OnSlice(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
                                                ctx.r6.u32, ctx.r1.u32 - 128))
+
+// Follow's full search (no direct callers but Follow, which calls its plain
+// C++): r3 = the route, r4 = out (the position), r5 = the point, r6 = the
+// section, r7 = the section before; the original's frame (192 bytes down).
+// r3 left as it came (the original leaves its last call's; Follow, its only
+// caller, doesn't read it).
+ITC_TRACK_ROUTE(820FB2B0, FullSearch(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
+                                     ctx.r7.u32, ctx.r1.u32 - 192))
 
 // --- The linear index ---
 

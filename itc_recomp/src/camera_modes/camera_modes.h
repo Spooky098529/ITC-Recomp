@@ -14,8 +14,10 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "archive/archive.h"
 #include "c_runtime/exit.h"
@@ -248,6 +250,36 @@ int64_t PathLoad(uint32_t buffer, uint32_t id, const archive::LoadCall& load);
 // value x 24 + the curves); the buffer's +4 = the first path, +24 = 3, +8 =
 // the last path.
 void PathOnLoaded(uint32_t data, uint32_t buffer);
+// A camera path file in host order (docs/hot-path-host-order.md, waves A1
+// and C): CameraPath::OnLoaded fixes the blob up as the original does (its
+// keys' indexes made addresses), then swaps its words in place to host order
+// (every field of the file is a 32-bit word). From then on its readers
+// (TvCamera::Step's records, CameraPath::Evaluate's keys, Curve::Evaluate's
+// curves) read the blob's words as they are, through this view of it: no
+// copy, no byte swap. Nothing writes the file after OnLoaded, and no lifted
+// code reads it (the originals that did, the TV camera's fallbacks, are
+// retired).
+struct PathWords {
+  uint32_t base = 0;              // the blob's address
+  const uint32_t* words = nullptr;  // its bytes (whole pages), host-order words
+  uint32_t count = 0;             // the words
+  // The aligned word at `address` when the file holds it, else nullptr.
+  const uint32_t* Find(uint32_t address) const {
+    const uint32_t offset = address - base;
+    if ((offset & 3) != 0 || offset / 4 >= count) {
+      return nullptr;
+    }
+    return &words[offset / 4];
+  }
+};
+// The blob at `data` made host order in place and listed (PathOnLoaded,
+// after its fix-ups; on the archive's loader thread) or unlisted
+// (Buffer28::Free, before the blob is freed); PathWordsOf gives it by the
+// blob's address, PathWordsHolding by any address inside it, or null.
+void PathWordsMake(uint32_t data);
+void PathWordsDrop(uint32_t data);
+std::shared_ptr<const PathWords> PathWordsOf(uint32_t data);
+std::shared_ptr<const PathWords> PathWordsHolding(uint32_t address);
 // Its pieces (no adapters: only PathOnLoaded and each other call them):
 // FixKeys (r3 the path, r4 the keys, r5 the curves), FixKey (r3 a key, r4
 // the curves), FixGroup (r3 a group, r4) and FixTriple (r3 three pairs, r4).
@@ -383,6 +415,9 @@ uint32_t IntroConstruct(uint32_t camera, uint32_t viewport, uint32_t vehicle,
 // Viewport::SetZoom(1.0) and entry 0's far plane (+72) = 0x82001FCC's;
 // +9636 = 0, +13348 = 2, +77408 = 0; CameraAnims::Clear.
 void DirectorStart(uint32_t director, const std::function<void()>& viewports_init);
+// sub_82153150 CameraDirector::SetState3 (a transition's functor, stored by
+// InitStates): the director's state (+9620) = 3.
+void DirectorSetState3(uint32_t director);
 // sub_82153098 CameraDirector::Release: `free_all` (CameraAnims::FreeAll);
 // with the race's kind 1, 2 or 3 the view (+9628, or +9632 in views 4 and
 // 5) into +9624 and, for views 0-2, the save data's camera setting

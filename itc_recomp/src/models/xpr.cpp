@@ -7,6 +7,7 @@
 #include "models/xpr.h"
 
 #include "base/log.h"
+#include "c_runtime/strings.h"
 #include "guest.h"
 #include "graphics/resources.h"
 #include "models/memory_blocks.h"
@@ -71,16 +72,46 @@ std::optional<uint32_t> XprRelease(uint32_t xpr) {
   return r3;
 }
 
-uint64_t XprGetTexture(uint32_t xpr, uint32_t index) {
+uint64_t XprGetTexture(const ObjectWords& x, uint32_t index) {
   ITC_NATIVE_RUNNING("sub_82597118 XPR::GetTexture");
-  // Per draw, on an XPR embedded in a host owner: its words found once
-  // (object_words.h), read in the same order.
-  const ObjectWords x(xpr, schema::XPR::kSize);
   if (index >= x.U32(20)) {  // record_count
     index = 0;
   }
   const schema::XprRecord record(x.U32(16) + (index << 4));  // records
   return uint64_t(record.header_offset()) + x.U32(0);        // header_block
+}
+
+uint64_t XprGetTexture(uint32_t xpr, uint32_t index) {
+  // Per draw, on an XPR embedded in a host owner: its words found once
+  // (object_words.h), read in the same order.
+  return XprGetTexture(ObjectWords(xpr, schema::XPR::kSize), index);
+}
+
+uint64_t XprFindTexture(uint32_t xpr, uint32_t name) {
+  ITC_NATIVE_RUNNING("sub_82596E88 XPR::FindTexture");
+  // The XPR's words found once (nothing between the reads stores: _stricmp
+  // only reads), read in the original's order.
+  const ObjectWords x(xpr, schema::XPR::kSize);
+  if (x.U32(16) == 0 || name == 0) {  // records
+    return 0;
+  }
+  if (x.U32(20) == 0) {  // record_count (an unsigned compare: ble)
+    return 0;
+  }
+  uint32_t index = 0;
+  uint32_t offset = 0;
+  do {
+    const schema::XprRecord record(offset + x.U32(16));
+    if (c_runtime::Stricmp(name, record.name()) == 0) {
+      const uint32_t records = x.U32(16);
+      const uint32_t header = x.U32(0);  // header_block
+      const schema::XprRecord found(((index << 4) & 0xFFFFFFF0u) + records);
+      return uint64_t(found.header_offset()) + header;
+    }
+    index++;
+    offset += 16;
+  } while (index < x.U32(20));
+  return 0;
 }
 
 std::optional<uint32_t> XprDestruct(uint32_t xpr) {

@@ -1,6 +1,7 @@
 // The car data record (vehicle +272) and the vehicle's constructor
 // (docs/functions/car-physics.md): see car_physics.h.
 
+#include "memory/host_copy.h"
 #include "car_physics/car_physics.h"
 
 #include "car_physics/float_ops.h"
@@ -28,6 +29,7 @@ constexpr uint32_t kHalf = 0x82001BE4;  // 0.5
 
 // memset (sub_825A71D0) with 0, as its adapter does it.
 void Clear(uint32_t at, uint32_t bytes) {
+  if (memory::FillWithHandles(at, 0, bytes)) return;  // a host object's
   guest::ForEachHostPart(at, bytes,
                          [](uint8_t* host, uint32_t, uint32_t n) { std::memset(host, 0, n); });
 }

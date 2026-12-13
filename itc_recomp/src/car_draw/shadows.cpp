@@ -128,9 +128,10 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
   }
   const Scene d = G::scene();  // the pass description at its +5072
   const schema::PartsPoints points(group);
-  // The group's words through its owner (SceneParts' point block), looked
-  // up once here and again for each shape below (after the draws, which may
-  // run game code), not out of line per word.
+  // The group's words through its owner (SceneParts' point block), here and
+  // again for each shape below (after the draws, which may run game code),
+  // not out of line per word: under PartsDrawRace's OwnerScope with no
+  // lookup.
   const OwnedWords words(group);
   const uint32_t model = words.Load(points.record0_model_address());
   if (model == 0 || words.Load(points.record3_model_address()) == 0) {
@@ -150,7 +151,7 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
     for (uint32_t i = 0; i < 4; i++) {
       const uint32_t shape_at =
           i < 2 ? points.record0_shape_address() : points.record3_shape_address();
-      const uint32_t shape = owner_fields::Fields(shape_at, 4).U32(shape_at);
+      const uint32_t shape = OwnedWords(group).Load(shape_at);
       uint32_t drawn = world;
       if (light != 0) {
         // The products at +592, +336, +720, +464 (light 0), +912, +208,
@@ -163,8 +164,7 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
         for (uint32_t at = 12; at < 64; at += 16) {
           guest::StoreFloat(drawn + at, one);
         }
-        matrix_math::Multiply(drawn, world, light);
-        interpolation::BlendState_OnMultiply(drawn, world, light, sites.multiply[i]);
+        MultiplyNoted(drawn, world, light, sites.multiply[i]);
       }
       left = ShapeDepth(calls, frame, model, view_projection, drawn, shape, i & 1,
                         sites.draw[i]);
@@ -242,8 +242,11 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
   const Scene d = G::scene();  // the pass description at its +5072
   // The world: the identity times the block's world (read typed from its
   // scene model), in place.
-  MultiplyMatrices(BlockMatrices(block), frame + 144, frame + 144, block + 16);
-  interpolation::BlendState_OnMultiply(frame + 144, frame + 144, block + 16, 0x820E6B28);
+  {
+    const BlockMatrices m(block);
+    MultiplyMatrices(m, frame + 144, frame + 144, block + 16);
+    NoteMultiply(m, frame + 144, frame + 144, block + 16, 0x820E6B28);
+  }
   left = Left{false, frame + 144};
   const uint32_t world = frame + 144;
   // Each draw under its key: the keys saved to d +76 and +80, both set to
@@ -330,9 +333,7 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
         for (uint32_t at = 12; at < 64; at += 16) {
           guest::StoreFloat(product + at, one);
         }
-        matrix_math::Multiply(product, world, frame + light.shadow);
-        interpolation::BlendState_OnMultiply(product, world, frame + light.shadow,
-                                             light.multiply);
+        MultiplyNoted(product, world, frame + light.shadow, light.multiply);
         left = ShapeDepth(calls, frame, part_model(m), frame + 336, product, shape, 0,
                           light.draw);
         restore();

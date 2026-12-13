@@ -222,7 +222,8 @@ fields = [
 # Embedded in the logical pads (their +36) and the physical pads (their +8),
 # both in host memory (E5 step 4); dual, since a device the update doesn't
 # know answers its values' address from its own code. The values past
-# +27 are read and written by offset (load_at, store_at).
+# +27 are read and written by offset (load_at, store_at, or a Fields), in the
+# host's order since the host-order plan's wave B (the embedded `value`).
 [ActionPadValues]
 measure = "ActionMapper.+2880"
 size = 160
@@ -236,6 +237,7 @@ fields = [
   { name = "right_x", offset = 16, type = "f32" },
   { name = "right_y", offset = 20, type = "f32" },
   { name = "right_trigger", offset = 24, type = "f32" },
+  { name = "value", offset = 0, type = "embed", to = "ActionFloat", count = 40, note = "the 40 values as embedded floats: past +27 (the fields above) their words in the host's order (the host-order plan, wave B)" },
 ]
 
 # The input object a mapper is bound to (ActionMapper::Bind's r4, kept at

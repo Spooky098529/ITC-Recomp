@@ -309,7 +309,7 @@ lifted::Result f82090108(uint64_t r1, uint64_t r13, uint64_t r4, uint64_t r5, ui
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
   // bl 0x82090350
   // (left out: dead in C++)
-  { const lifted::Result o = f82090350(r1, r13, r3, r5, r6, r7, r8, r9, r10, f1, 0x82090130); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82090350(LIFTED_ARGS(0x82090130, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r3,r31
   r3 = r31;
   // addi r1,r1,112
@@ -2833,13 +2833,13 @@ loc_82092A24:
   // lwz r10,4(r3)
   r10 = schema::HandlerMap(uint32_t(r3)).head_bits();
   // lwz r9,4(r10)
-  r9 = schema::HandlerMapNode(uint32_t(r10)).parent_bits();
+  r9 = guest::LoadU32(uint32_t(r10) + 4);
   // cmplw cr6,r4,r9
   cr6 = lifted::Compare<uint32_t>(uint32_t(r4), uint32_t(r9), so);
   // bne cr6,0x82092a44
   if (!cr6.eq) goto loc_82092A44;
   // stw r11,4(r10)
-  schema::HandlerMapNode(uint32_t(r10)).set_parent_bits(uint32_t(r11));
+  guest::StoreU32(uint32_t(r10) + 4, uint32_t(r11));
   // b 0x82092a60
   goto loc_82092A60;
 loc_82092A44:
@@ -2897,13 +2897,13 @@ loc_82092B30:
   // lwz r10,4(r3)
   r10 = schema::HandlerMap(uint32_t(r3)).head_bits();
   // lwz r9,4(r10)
-  r9 = schema::HandlerMapNode(uint32_t(r10)).parent_bits();
+  r9 = guest::LoadU32(uint32_t(r10) + 4);
   // cmplw cr6,r4,r9
   cr6 = lifted::Compare<uint32_t>(uint32_t(r4), uint32_t(r9), so);
   // bne cr6,0x82092b50
   if (!cr6.eq) goto loc_82092B50;
   // stw r11,4(r10)
-  schema::HandlerMapNode(uint32_t(r10)).set_parent_bits(uint32_t(r11));
+  guest::StoreU32(uint32_t(r10) + 4, uint32_t(r11));
   // b 0x82092b6c
   goto loc_82092B6C;
 loc_82092B50:
@@ -13383,7 +13383,7 @@ lifted::Result f8209A458(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // lwz r11,88(r1)
   r11 = guest::LoadU32(uint32_t(r1) + 88);
   // lwz r9,4(r31)
-  r9 = guest::LoadU32(schema::RunLoop(uint32_t(r31) - 16).listeners_address() + 4);
+  r9 = schema::RunLoop(uint32_t(r31) - 16).listeners_head_bits();
   // cmplwi cr6,r11,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq cr6,0x8209a4c0
@@ -13821,68 +13821,6 @@ loc_8209A9E0:
   r12 = guest::LoadU32(uint32_t(r1) + -8);
   // mtlr r12
   // (left out: dead in C++)
-  // blr
-  return {r3, f1};
-}
-
-// sub_8209A9F0: lifted from generated/ by lift.py.
-lifted::Result f8209A9F0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  ITC_NATIVE_RUNNING("sub_8209A9F0 (lifted)");
-  uint64_t r4 = 0, r11 = 0, r12 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // mr r31,r3
-  r31 = r3;
-  // addi r11,r11,4072
-  r11 = uint64_t(int64_t(int64_t(r11) + 4072));
-  // addi r3,r31,4
-  r3 = uint64_t(int64_t(int64_t(r31) + 4));
-  // stw r11,0(r31)
-  guest::StoreU32(schema::RunLoop(uint32_t(r31)).vtable_address(), uint32_t(r11));
-  // bl 0x82099fb0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::HandlerMap::Ctor(LIFTED_ARGS(0x8209AA18, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r31,16
-  r3 = uint64_t(int64_t(int64_t(r31) + 16));
-  // bl 0x82099fb0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::HandlerMap::Ctor(LIFTED_ARGS(0x8209AA20, r31)); r3 = o.r3; f1 = o.f1; }
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // mr r3,r31
-  r3 = r31;
-  // stw r11,32(r31)
-  guest::StoreU32(schema::RunLoop(uint32_t(r31)).requests_address() + 4, uint32_t(r11));
-  // stw r11,36(r31)
-  guest::StoreU32(schema::RunLoop(uint32_t(r31)).requests_address() + 8, uint32_t(r11));
-  // stw r11,40(r31)
-  guest::StoreU32(schema::RunLoop(uint32_t(r31)).requests_address() + 12, uint32_t(r11));
-  // stb r11,48(r31)
-  guest::StoreU8(schema::RunLoop(uint32_t(r31)).unknown_48_address(), uint8_t(r11));
-  // stb r11,49(r31)
-  guest::StoreU8(schema::RunLoop(uint32_t(r31)).unknown_49_address(), uint8_t(r11));
-  // stb r11,50(r31)
-  guest::StoreU8(schema::RunLoop(uint32_t(r31)).unknown_50_address(), uint8_t(r11));
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
   // blr
   return {r3, f1};
 }
@@ -17395,829 +17333,6 @@ loc_8209C6D4:
   lifted::ScalarFloatMode();
   f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -80)));
   // b 0x825a6ec8
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
-// sub_8209C6E0 game::Billboards::BuildVertices: lifted from generated/ by lift.py.
-lifted::Result f8209C6E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, double f1) {
-  ITC_NATIVE_RUNNING("sub_8209C6E0 (lifted)");
-  uint64_t r9 = 0, r10 = 0, r11 = 0, r12 = 0, r22 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Vec v0{}, v2{}, v3{}, v4{}, v5{}, v6{}, v7{}, v8{}, v9{}, v10{}, v11{}, v12{}, v13{};
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e70
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-88
-  r12 = uint64_t(int64_t(int64_t(r1) + -88));
-  // bl 0x825a7914
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-304(r1)
-  ea = -304 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r5
-  r31 = r5;
-  // mr r22,r3
-  r22 = r3;
-  // mr r29,r4
-  r29 = r4;
-  // li r23,2
-  r23 = uint64_t(int64_t(2));
-  // lwz r11,0(r31)
-  r11 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).alpha_mode_address());
-  // lwz r28,32(r31)
-  r28 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).light_count_address());
-  // cmpwi cr6,r11,64
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 64, so);
-  // bgt cr6,0x8209c830
-  if (cr6.gt) goto loc_8209C830;
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,2
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 2, so);
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,4
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 4, so);
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,8
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 8, so);
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,16
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 16, so);
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,32
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 32, so);
-loc_8209C73C:
-  // bne cr6,0x8209c748
-  if (!cr6.eq) goto loc_8209C748;
-loc_8209C740:
-  // rlwinm r28,r28,2,0,29
-  r28 = __builtin_rotateleft64(uint32_t(r28) | (r28 << 32), 2) & 0xFFFFFFFC;
-  // li r23,13
-  r23 = uint64_t(int64_t(13));
-loc_8209C748:
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CommandList::AllocateSlots(LIFTED_ARGS(0x8209C754, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r11,r3
-  r11 = r3;
-  // li r10,10
-  r10 = uint64_t(int64_t(10));
-  // li r24,1
-  r24 = uint64_t(int64_t(1));
-  // li r27,0
-  r27 = uint64_t(int64_t(0));
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // mr r3,r29
-  r3 = r29;
-  // stw r10,0(r11)
-  guest::StoreU32(uint32_t(r11) + 0, uint32_t(r10));
-  // stw r24,4(r11)
-  guest::StoreU32(uint32_t(r11) + 4, uint32_t(r24));
-  // stw r27,8(r11)
-  guest::StoreU32(uint32_t(r11) + 8, uint32_t(r27));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CommandList::AllocateSlots(LIFTED_ARGS(0x8209C77C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32150
-  r11 = uint64_t(int64_t(-2106982400));
-  // lis r10,-32150
-  r10 = uint64_t(int64_t(-2106982400));
-  // lis r30,-32150
-  r30 = uint64_t(int64_t(-2106982400));
-  // mr r26,r27
-  r26 = r27;
-  // lwz r11,20648(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 20648);
-  // lwz r10,20632(r10)
-  r10 = guest::LoadU32(uint32_t(r10) + 20632);
-  // rlwinm r9,r10,12,0,19
-  r9 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 12) & 0xFFFFF000;
-  // lis r10,-32153
-  r10 = uint64_t(int64_t(-2107179008));
-  // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
-  // lwz r4,20636(r30)
-  r4 = guest::LoadU32(uint32_t(r30) + 20636);
-  // addi r10,r10,-12136
-  r10 = uint64_t(int64_t(int64_t(r10) + -12136));
-  // lwz r8,32(r31)
-  r8 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).light_count_address());
-  // add r11,r9,r4
-  r11 = r9 + r4;
-  // cmplwi cr6,r8,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r8), 0, so);
-  // mulli r11,r11,28
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(28))));
-  // add r9,r11,r10
-  r9 = r11 + r10;
-  // mr r25,r9
-  r25 = r9;
-  // ble cr6,0x8209cbc8
-  if (!cr6.gt) goto loc_8209CBC8;
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lis r5,-32256
-  r5 = uint64_t(int64_t(-2113929216));
-  // lis r6,-32256
-  r6 = uint64_t(int64_t(-2113929216));
-  // lis r7,-32256
-  r7 = uint64_t(int64_t(-2113929216));
-  // lis r10,-32256
-  r10 = uint64_t(int64_t(-2113929216));
-  // lfs f0,2608(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f0 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f3,7144(r5)
-  temp.u32 = guest::LoadU32(uint32_t(r5) + 7144);
-  f3 = double(temp.f32);
-  // mr r8,r27
-  r8 = r27;
-  // lfs f30,7140(r6)
-  temp.u32 = guest::LoadU32(uint32_t(r6) + 7140);
-  f30 = double(temp.f32);
-  // lfs f29,7136(r7)
-  temp.u32 = guest::LoadU32(uint32_t(r7) + 7136);
-  f29 = double(temp.f32);
-  // lfs f28,7132(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 7132);
-  f28 = double(temp.f32);
-  // lfs f4,2612(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f4 = double(temp.f32);
-  // stfs f0,108(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-loc_8209C7FC:
-  // lwz r11,36(r31)
-  r11 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).lights_address());
-  // stfs f4,96(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r1) + 96, temp.u32);
-  // stfs f4,100(r1)
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r1) + 100, temp.u32);
-  // add r10,r8,r11
-  r10 = r8 + r11;
-  // stfs f4,104(r1)
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r1) + 104, temp.u32);
-  // lfs f13,32(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).width_address());
-  f13 = double(temp.f32);
-  // fcmpu cr6,f13,f4
-  cr6 = lifted::CompareFloat(f13, f4);
-  // bgt cr6,0x8209c850
-  if (cr6.gt) goto loc_8209C850;
-  // lfs f13,36(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).height_address());
-  f13 = double(temp.f32);
-  // fcmpu cr6,f13,f4
-  cr6 = lifted::CompareFloat(f13, f4);
-  // bgt cr6,0x8209c850
-  if (cr6.gt) goto loc_8209C850;
-loc_8209C828:
-  // addi r28,r28,-4
-  r28 = uint64_t(int64_t(int64_t(r28) + -4));
-  // b 0x8209cbb4
-  goto loc_8209CBB4;
-loc_8209C830:
-  // cmpwi cr6,r11,256
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 256, so);
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,512
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 512, so);
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,1024
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1024, so);
-  // beq cr6,0x8209c740
-  if (cr6.eq) goto loc_8209C740;
-  // cmpwi cr6,r11,2048
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 2048, so);
-  // b 0x8209c73c
-  goto loc_8209C73C;
-loc_8209C850:
-  // lwz r11,0(r22)
-  r11 = guest::LoadU32(schema::BillboardPass(uint32_t(r22)).camera_pass_address());
-  // lfs f12,0(r10)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).x_address());
-  f12 = double(temp.f32);
-  // lfs f11,4(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).y_address());
-  f11 = double(temp.f32);
-  // lfs f10,8(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).z_address());
-  f10 = double(temp.f32);
-  // lfs f9,400(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).eye_x_address());
-  f9 = double(temp.f32);
-  // lfs f8,404(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).eye_y_address());
-  f8 = double(temp.f32);
-  // fsubs f12,f9,f12
-  f12 = double(float(f9 - f12));
-  // lfs f9,408(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).eye_z_address());
-  f9 = double(temp.f32);
-  // fsubs f11,f8,f11
-  f11 = double(float(f8 - f11));
-  // stfs f11,100(r1)
-  temp.f32 = float(f11);
-  guest::StoreU32(uint32_t(r1) + 100, temp.u32);
-  // fsubs f11,f9,f10
-  f11 = double(float(f9 - f10));
-  // stfs f12,96(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 96, temp.u32);
-  // stfs f11,104(r1)
-  temp.f32 = float(f11);
-  guest::StoreU32(uint32_t(r1) + 104, temp.u32);
-  // addi r10,r1,96
-  r10 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lfs f13,548(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).init_far_address());
-  f13 = double(temp.f32);
-  // fcmpu cr6,f13,f28
-  cr6 = lifted::CompareFloat(f13, f28);
-  // lvx128 v0,r0,r10
-  ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r10,r1,144
-  r10 = uint64_t(int64_t(int64_t(r1) + 144));
-  // vmsum3fp128 v0,v0,v0
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v0.f32), 0xEF));
-  // stvx v0,r0,r10
-  ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // blt cr6,0x8209c8a8
-  if (cr6.lt) goto loc_8209C8A8;
-  // fmr f13,f28
-  lifted::ScalarFloatMode();
-  f13 = f28;
-loc_8209C8A8:
-  // fmuls f13,f13,f13
-  lifted::ScalarFloatMode();
-  f13 = double(float(f13 * f13));
-  // lfs f10,144(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 144);
-  f10 = double(temp.f32);
-  // fcmpu cr6,f13,f10
-  cr6 = lifted::CompareFloat(f13, f10);
-  // blt cr6,0x8209c828
-  if (cr6.lt) goto loc_8209C828;
-  // fneg f13,f12
-  f13 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f12) ^ 0x8000000000000000));
-  // stfs f13,128(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 128, temp.u32);
-  // fneg f12,f11
-  f12 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f11) ^ 0x8000000000000000));
-  // stfs f12,136(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 136, temp.u32);
-  // lfs f13,400(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).eye_x_address());
-  f13 = double(temp.f32);
-  // vspltisw v11,1
-  simde_mm_store_si128((simde__m128i*)v11.u32, simde_mm_set1_epi32(int(0x1)));
-  // lfs f12,416(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).target_x_address());
-  f12 = double(temp.f32);
-  // vspltisw v9,0
-  simde_mm_store_si128((simde__m128i*)v9.u32, simde_mm_set1_epi32(int(0x0)));
-  // stfs f29,140(r1)
-  temp.f32 = float(f29);
-  guest::StoreU32(uint32_t(r1) + 140, temp.u32);
-  // fsubs f13,f12,f13
-  f13 = double(float(f12 - f13));
-  // stfs f4,132(r1)
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r1) + 132, temp.u32);
-  // addi r10,r1,128
-  r10 = uint64_t(int64_t(int64_t(r1) + 128));
-  // stfs f13,112(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 112, temp.u32);
-  // vcfsx v8,v11,1
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v8.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v11.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
-  // lfs f11,424(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).target_z_address());
-  f11 = double(temp.f32);
-  // vcfsx v11,v11,1
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v11.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v11.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
-  // lfs f13,408(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).eye_z_address());
-  f13 = double(temp.f32);
-  // fsubs f13,f11,f13
-  f13 = double(float(f11 - f13));
-  // stfs f13,120(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 120, temp.u32);
-  // lvx128 v6,r0,r10
-  ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v6.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // stfs f0,124(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 124, temp.u32);
-  // vmsum3fp128 v0,v6,v6
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v6.f32), simde_mm_load_ps(v6.f32), 0xEF));
-  // stfs f4,116(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r1) + 116, temp.u32);
-  // addi r10,r1,112
-  r10 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lvx128 v5,r0,r10
-  ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v5.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r10,r1,112
-  r10 = uint64_t(int64_t(int64_t(r1) + 112));
-  // vmsum3fp128 v13,v5,v5
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v13.f32, simde_mm_dp_ps(simde_mm_load_ps(v5.f32), simde_mm_load_ps(v5.f32), 0xEF));
-  // vcmpeqfp v7,v0,v9
-  simde_mm_store_ps(v7.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v9.f32)));
-  // vrsqrtefp v12,v0
-  simde_mm_store_ps(v12.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v0.f32))));
-  // vmulfp128 v3,v0,v11
-  simde_mm_store_ps(v3.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v11.f32)));
-  // vrsqrtefp v10,v13
-  simde_mm_store_ps(v10.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v13.f32))));
-  // vmulfp128 v4,v13,v8
-  simde_mm_store_ps(v4.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v8.f32)));
-  // vcmpeqfp v9,v13,v9
-  simde_mm_store_ps(v9.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v9.f32)));
-  // vmulfp128 v2,v10,v10
-  simde_mm_store_ps(v2.f32, simde_mm_mul_ps(simde_mm_load_ps(v10.f32), simde_mm_load_ps(v10.f32)));
-  // vnmsubfp v8,v4,v2,v8
-  simde_mm_store_ps(v8.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v4.f32), simde_mm_load_ps(v2.f32)), simde_mm_load_ps(v8.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
-  // vmaddfp v10,v10,v8,v10
-  simde_mm_store_ps(v10.f32, simde_mm_add_ps(simde_mm_mul_ps(simde_mm_load_ps(v10.f32), simde_mm_load_ps(v8.f32)), simde_mm_load_ps(v10.f32)));
-  // vmulfp128 v10,v5,v10
-  simde_mm_store_ps(v10.f32, simde_mm_mul_ps(simde_mm_load_ps(v5.f32), simde_mm_load_ps(v10.f32)));
-  // vsel v9,v10,v13,v9
-  simde_mm_store_si128((simde__m128i*)v9.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v9.u8), simde_mm_load_si128((simde__m128i*)v10.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v9.u8), simde_mm_load_si128((simde__m128i*)v13.u8))));
-  // vmulfp128 v13,v12,v12
-  simde_mm_store_ps(v13.f32, simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v12.f32)));
-  // stvx v9,r0,r10
-  ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v9.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r10,r1,128
-  r10 = uint64_t(int64_t(int64_t(r1) + 128));
-  // vnmsubfp v11,v3,v13,v11
-  simde_mm_store_ps(v11.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v3.f32), simde_mm_load_ps(v13.f32)), simde_mm_load_ps(v11.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
-  // vmaddfp v13,v12,v11,v12
-  simde_mm_store_ps(v13.f32, simde_mm_add_ps(simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v11.f32)), simde_mm_load_ps(v12.f32)));
-  // vmulfp128 v13,v6,v13
-  simde_mm_store_ps(v13.f32, simde_mm_mul_ps(simde_mm_load_ps(v6.f32), simde_mm_load_ps(v13.f32)));
-  // vsel v7,v13,v0,v7
-  simde_mm_store_si128((simde__m128i*)v7.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v7.u8), simde_mm_load_si128((simde__m128i*)v13.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v7.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
-  // vmsum3fp128 v0,v9,v7
-  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v9.f32), simde_mm_load_ps(v7.f32), 0xEF));
-  // stvx v7,r0,r10
-  ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v7.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r10,r1,160
-  r10 = uint64_t(int64_t(int64_t(r1) + 160));
-  // stvx v0,r0,r10
-  ea = (uint32_t(r10)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // lfs f13,160(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 160);
-  f13 = double(temp.f32);
-  // fcmpu cr6,f13,f4
-  cr6 = lifted::CompareFloat(f13, f4);
-  // blt cr6,0x8209c828
-  if (cr6.lt) goto loc_8209C828;
-  // addi r10,r4,4
-  r10 = uint64_t(int64_t(int64_t(r4) + 4));
-  // cmplwi cr6,r10,4096
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 4096, so);
-  // bgt cr6,0x8209c828
-  if (cr6.gt) goto loc_8209C828;
-  // lwz r10,36(r31)
-  r10 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).lights_address());
-  // lfs f10,16(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address());
-  f10 = double(temp.f32);
-  // lfs f9,32(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 16);
-  f9 = double(temp.f32);
-  // addi r7,r1,84
-  r7 = uint64_t(int64_t(int64_t(r1) + 84));
-  // add r10,r8,r10
-  r10 = r8 + r10;
-  // lfs f7,48(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 32);
-  f7 = double(temp.f32);
-  // lfs f6,20(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 4);
-  f6 = double(temp.f32);
-  // addi r6,r1,88
-  r6 = uint64_t(int64_t(int64_t(r1) + 88));
-  // lfs f2,36(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 20);
-  f2 = double(temp.f32);
-  // addi r5,r1,92
-  r5 = uint64_t(int64_t(int64_t(r1) + 92));
-  // lfs f1,52(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 36);
-  f1 = double(temp.f32);
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lfs f13,24(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 8);
-  f13 = double(temp.f32);
-  // lfs f8,32(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).width_address());
-  f8 = double(temp.f32);
-  // fmuls f13,f13,f3
-  f13 = double(float(f13 * f3));
-  // lfs f5,36(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).height_address());
-  f5 = double(temp.f32);
-  // fmuls f8,f8,f30
-  f8 = double(float(f8 * f30));
-  // fmuls f5,f5,f30
-  f5 = double(float(f5 * f30));
-  // lfs f31,24(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).blue_address());
-  f31 = double(temp.f32);
-  // lfs f27,28(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).alpha_address());
-  f27 = double(temp.f32);
-  // fctidz f31,f31
-  f31 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f31) ? int64_t(0x8000000000000000ULL) : (f31 > double(LLONG_MAX)) ? LLONG_MAX : simde_mm_cvttsd_si64(simde_mm_load_sd(&f31)))));
-  // lfs f12,40(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 24);
-  f12 = double(temp.f32);
-  // lfs f11,56(r11)
-  temp.u32 = guest::LoadU32(schema::CameraPass(uint32_t(r11)).view_address() + 40);
-  f11 = double(temp.f32);
-  // fmuls f12,f12,f3
-  f12 = double(float(f12 * f3));
-  // fmuls f11,f11,f3
-  f11 = double(float(f11 * f3));
-  // fmuls f10,f10,f8
-  f10 = double(float(f10 * f8));
-  // fmuls f9,f9,f8
-  f9 = double(float(f9 * f8));
-  // fmuls f8,f7,f8
-  f8 = double(float(f7 * f8));
-  // fmuls f7,f6,f5
-  f7 = double(float(f6 * f5));
-  // fmuls f6,f2,f5
-  f6 = double(float(f2 * f5));
-  // lfs f2,16(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).red_address());
-  f2 = double(temp.f32);
-  // fmuls f5,f1,f5
-  f5 = double(float(f1 * f5));
-  // lfs f1,20(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).green_address());
-  f1 = double(temp.f32);
-  // fctidz f2,f2
-  f2 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f2) ? int64_t(0x8000000000000000ULL) : (f2 > double(LLONG_MAX)) ? LLONG_MAX : simde_mm_cvttsd_si64(simde_mm_load_sd(&f2)))));
-  // stfiwx f2,0,r7
-  guest::StoreU32(uint32_t(r7), uint32_t(std::bit_cast<uint64_t>(f2)));
-  // fctidz f1,f1
-  f1 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f1) ? int64_t(0x8000000000000000ULL) : (f1 > double(LLONG_MAX)) ? LLONG_MAX : simde_mm_cvttsd_si64(simde_mm_load_sd(&f1)))));
-  // stfiwx f1,0,r6
-  guest::StoreU32(uint32_t(r6), uint32_t(std::bit_cast<uint64_t>(f1)));
-  // stfiwx f31,0,r5
-  guest::StoreU32(uint32_t(r5), uint32_t(std::bit_cast<uint64_t>(f31)));
-  // fctidz f2,f27
-  f2 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f27) ? int64_t(0x8000000000000000ULL) : (f27 > double(LLONG_MAX)) ? LLONG_MAX : simde_mm_cvttsd_si64(simde_mm_load_sd(&f27)))));
-  // stfiwx f2,0,r3
-  guest::StoreU32(uint32_t(r3), uint32_t(std::bit_cast<uint64_t>(f2)));
-  // lwz r11,80(r1)
-  r11 = guest::LoadU32(uint32_t(r1) + 80);
-  // lfs f2,0(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).x_address());
-  f2 = double(temp.f32);
-  // lwz r7,84(r1)
-  r7 = guest::LoadU32(uint32_t(r1) + 84);
-  // lfs f1,4(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).y_address());
-  f1 = double(temp.f32);
-  // fadds f2,f2,f10
-  f2 = double(float(f2 + f10));
-  // lfs f31,8(r10)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r10)).z_address());
-  f31 = double(temp.f32);
-  // fadds f1,f1,f9
-  f1 = double(float(f1 + f9));
-  // fadds f31,f31,f8
-  f31 = double(float(f31 + f8));
-  // rlwinm r11,r11,8,0,23
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 8) & 0xFFFFFF00;
-  // lwz r10,88(r1)
-  r10 = guest::LoadU32(uint32_t(r1) + 88);
-  // stfs f0,12(r9)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r9) + 12, temp.u32);
-  // or r11,r11,r7
-  r11 = r11 | r7;
-  // stfs f0,20(r9)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r9) + 20, temp.u32);
-  // stfs f0,24(r9)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r9) + 24, temp.u32);
-  // rlwinm r11,r11,8,0,23
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 8) & 0xFFFFFF00;
-  // or r11,r11,r10
-  r11 = r11 | r10;
-  // lwz r10,92(r1)
-  r10 = guest::LoadU32(uint32_t(r1) + 92);
-  // fadds f2,f2,f7
-  f2 = double(float(f2 + f7));
-  // rlwinm r11,r11,8,0,23
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 8) & 0xFFFFFF00;
-  // fadds f1,f1,f6
-  f1 = double(float(f1 + f6));
-  // fadds f31,f31,f5
-  f31 = double(float(f31 + f5));
-  // or r10,r11,r10
-  r10 = r11 | r10;
-  // addi r11,r9,28
-  r11 = uint64_t(int64_t(int64_t(r9) + 28));
-  // stw r10,16(r9)
-  guest::StoreU32(uint32_t(r9) + 16, uint32_t(r10));
-  // fadds f2,f2,f13
-  f2 = double(float(f2 + f13));
-  // stfs f2,0(r9)
-  temp.f32 = float(f2);
-  guest::StoreU32(uint32_t(r9) + 0, temp.u32);
-  // fadds f1,f1,f12
-  f1 = double(float(f1 + f12));
-  // stfs f1,4(r9)
-  temp.f32 = float(f1);
-  guest::StoreU32(uint32_t(r9) + 4, temp.u32);
-  // fadds f31,f31,f11
-  f31 = double(float(f31 + f11));
-  // stfs f31,8(r9)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r9) + 8, temp.u32);
-  // lwz r9,36(r31)
-  r9 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).lights_address());
-  // add r9,r8,r9
-  r9 = r8 + r9;
-  // lfs f2,0(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).x_address());
-  f2 = double(temp.f32);
-  // lfs f1,4(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).y_address());
-  f1 = double(temp.f32);
-  // fsubs f2,f2,f10
-  f2 = double(float(f2 - f10));
-  // lfs f31,8(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).z_address());
-  f31 = double(temp.f32);
-  // fsubs f1,f1,f9
-  f1 = double(float(f1 - f9));
-  // fsubs f31,f31,f8
-  f31 = double(float(f31 - f8));
-  // fadds f2,f2,f7
-  f2 = double(float(f2 + f7));
-  // fadds f1,f1,f6
-  f1 = double(float(f1 + f6));
-  // fadds f31,f31,f5
-  f31 = double(float(f31 + f5));
-  // fadds f2,f2,f13
-  f2 = double(float(f2 + f13));
-  // stfs f2,0(r11)
-  temp.f32 = float(f2);
-  guest::StoreU32(uint32_t(r11) + 0, temp.u32);
-  // fadds f1,f1,f12
-  f1 = double(float(f1 + f12));
-  // stfs f1,4(r11)
-  temp.f32 = float(f1);
-  guest::StoreU32(uint32_t(r11) + 4, temp.u32);
-  // fadds f31,f31,f11
-  f31 = double(float(f31 + f11));
-  // stfs f31,8(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 8, temp.u32);
-  // stfs f0,12(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r11) + 12, temp.u32);
-  // stw r10,16(r11)
-  guest::StoreU32(uint32_t(r11) + 16, uint32_t(r10));
-  // stfs f4,20(r11)
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r11) + 20, temp.u32);
-  // stfs f0,24(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r11) + 24, temp.u32);
-  // lwz r9,36(r31)
-  r9 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).lights_address());
-  // addi r11,r11,28
-  r11 = uint64_t(int64_t(int64_t(r11) + 28));
-  // add r9,r8,r9
-  r9 = r8 + r9;
-  // lfs f2,0(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).x_address());
-  f2 = double(temp.f32);
-  // lfs f1,4(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).y_address());
-  f1 = double(temp.f32);
-  // fsubs f2,f2,f10
-  f2 = double(float(f2 - f10));
-  // lfs f31,8(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).z_address());
-  f31 = double(temp.f32);
-  // fsubs f1,f1,f9
-  f1 = double(float(f1 - f9));
-  // fsubs f31,f31,f8
-  f31 = double(float(f31 - f8));
-  // stfs f0,12(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r11) + 12, temp.u32);
-  // stfs f4,20(r11)
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r11) + 20, temp.u32);
-  // stw r10,16(r11)
-  guest::StoreU32(uint32_t(r11) + 16, uint32_t(r10));
-  // stfs f4,24(r11)
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r11) + 24, temp.u32);
-  // fsubs f2,f2,f7
-  f2 = double(float(f2 - f7));
-  // fsubs f1,f1,f6
-  f1 = double(float(f1 - f6));
-  // fsubs f31,f31,f5
-  f31 = double(float(f31 - f5));
-  // fadds f2,f2,f13
-  f2 = double(float(f2 + f13));
-  // stfs f2,0(r11)
-  temp.f32 = float(f2);
-  guest::StoreU32(uint32_t(r11) + 0, temp.u32);
-  // fadds f1,f1,f12
-  f1 = double(float(f1 + f12));
-  // stfs f1,4(r11)
-  temp.f32 = float(f1);
-  guest::StoreU32(uint32_t(r11) + 4, temp.u32);
-  // fadds f31,f31,f11
-  f31 = double(float(f31 + f11));
-  // stfs f31,8(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 8, temp.u32);
-  // lwz r9,36(r31)
-  r9 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).lights_address());
-  // addi r11,r11,28
-  r11 = uint64_t(int64_t(int64_t(r11) + 28));
-  // add r9,r8,r9
-  r9 = r8 + r9;
-  // lfs f2,0(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).x_address());
-  f2 = double(temp.f32);
-  // fadds f10,f2,f10
-  f10 = double(float(f2 + f10));
-  // lfs f1,4(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).y_address());
-  f1 = double(temp.f32);
-  // lfs f2,8(r9)
-  temp.u32 = guest::LoadU32(schema::BillboardLight(uint32_t(r9)).z_address());
-  f2 = double(temp.f32);
-  // fadds f9,f1,f9
-  f9 = double(float(f1 + f9));
-  // fadds f8,f2,f8
-  f8 = double(float(f2 + f8));
-  // stfs f0,12(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r11) + 12, temp.u32);
-  // stfs f0,20(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r11) + 20, temp.u32);
-  // stw r10,16(r11)
-  guest::StoreU32(uint32_t(r11) + 16, uint32_t(r10));
-  // stfs f4,24(r11)
-  temp.f32 = float(f4);
-  guest::StoreU32(uint32_t(r11) + 24, temp.u32);
-  // addi r9,r11,28
-  r9 = uint64_t(int64_t(int64_t(r11) + 28));
-  // fsubs f10,f10,f7
-  f10 = double(float(f10 - f7));
-  // fsubs f9,f9,f6
-  f9 = double(float(f9 - f6));
-  // fsubs f8,f8,f5
-  f8 = double(float(f8 - f5));
-  // fadds f13,f10,f13
-  f13 = double(float(f10 + f13));
-  // stfs f13,0(r11)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r11) + 0, temp.u32);
-  // fadds f12,f9,f12
-  f12 = double(float(f9 + f12));
-  // stfs f12,4(r11)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r11) + 4, temp.u32);
-  // fadds f11,f8,f11
-  f11 = double(float(f8 + f11));
-  // stfs f11,8(r11)
-  temp.f32 = float(f11);
-  guest::StoreU32(uint32_t(r11) + 8, temp.u32);
-loc_8209CBB4:
-  // lwz r11,32(r31)
-  r11 = guest::LoadU32(schema::BillboardMaterial(uint32_t(r31)).light_count_address());
-  // addi r26,r26,1
-  r26 = uint64_t(int64_t(int64_t(r26) + 1));
-  // addi r8,r8,48
-  r8 = uint64_t(int64_t(int64_t(r8) + 48));
-  // cmplw cr6,r26,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r26), uint32_t(r11), so);
-  // blt cr6,0x8209c7fc
-  if (cr6.lt) goto loc_8209C7FC;
-loc_8209CBC8:
-  // cmplwi cr6,r28,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r28), 0, so);
-  // beq cr6,0x8209cc20
-  if (cr6.eq) goto loc_8209CC20;
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CommandList::AllocateSlots(LIFTED_ARGS(0x8209CBDC, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r11,r3
-  r11 = r3;
-  // li r10,19
-  r10 = uint64_t(int64_t(19));
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // mr r3,r29
-  r3 = r29;
-  // stw r24,4(r11)
-  guest::StoreU32(uint32_t(r11) + 4, uint32_t(r24));
-  // stw r10,0(r11)
-  guest::StoreU32(uint32_t(r11) + 0, uint32_t(r10));
-  // stw r27,8(r11)
-  guest::StoreU32(uint32_t(r11) + 8, uint32_t(r27));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CommandList::AllocateSlots(LIFTED_ARGS(0x8209CBFC, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r11,r3
-  r11 = r3;
-  // li r9,28
-  r9 = uint64_t(int64_t(28));
-  // stw r23,0(r11)
-  guest::StoreU32(uint32_t(r11) + 0, uint32_t(r23));
-  // sth r28,4(r11)
-  guest::StoreU16(uint32_t(r11) + 4, uint16_t(r28));
-  // sth r9,6(r11)
-  guest::StoreU16(uint32_t(r11) + 6, uint16_t(r9));
-  // stw r25,8(r11)
-  guest::StoreU32(uint32_t(r11) + 8, uint32_t(r25));
-  // lwz r11,20636(r30)
-  r11 = guest::LoadU32(uint32_t(r30) + 20636);
-  // add r11,r11,r28
-  r11 = r11 + r28;
-  // stw r11,20636(r30)
-  guest::StoreU32(uint32_t(r30) + 20636, uint32_t(r11));
-loc_8209CC20:
-  // mr r3,r28
-  r3 = r28;
-  // addi r1,r1,304
-  r1 = uint64_t(int64_t(int64_t(r1) + 304));
-  // addi r12,r1,-88
-  r12 = uint64_t(int64_t(int64_t(r1) + -88));
-  // bl 0x825a7960
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6ec0
   // (left out: dead in C++)
   return {r3, f1};
 }
@@ -39283,2455 +38398,6 @@ loc_820AB570:
   return;
 }
 
-// sub_820AB6A0 game::TrackRoute::SplinePoint: lifted from generated/ by lift.py.
-lifted::Result f820AB6A0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, double f1) {
-  ITC_NATIVE_RUNNING("sub_820AB6A0 (lifted)");
-  uint64_t r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r19 = 0, r20 = 0, r21 = 0, r22 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f14 = 0.0, f15 = 0.0, f16 = 0.0, f17 = 0.0, f18 = 0.0, f19 = 0.0, f20 = 0.0, f21 = 0.0, f22 = 0.0, f23 = 0.0, f24 = 0.0, f25 = 0.0, f26 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Vec v0{}, v4{}, v5{}, v6{}, v7{}, v8{}, v9{}, v10{}, v11{}, v12{}, v13{};
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e64
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-112
-  r12 = uint64_t(int64_t(int64_t(r1) + -112));
-  // bl 0x825a78e0
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-720(r1)
-  ea = -720 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r9,-32256
-  r9 = uint64_t(int64_t(-2113929216));
-  // stw r5,756(r1)
-  guest::StoreU32(uint32_t(r1) + 756, uint32_t(r5));
-  // mr r28,r3
-  r28 = r3;
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // mr r27,r4
-  r27 = r4;
-  // li r11,3
-  r11 = uint64_t(int64_t(3));
-  // addi r10,r1,380
-  r10 = uint64_t(int64_t(int64_t(r1) + 380));
-  // lfs f30,2608(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 2608);
-  f30 = double(temp.f32);
-loc_820AB6D4:
-  // stfs f30,0(r10)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r10) + 0, temp.u32);
-  // addic. r11,r11,-1
-  ca = uint32_t(r11) > 0;
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // addi r10,r10,16
-  r10 = uint64_t(int64_t(int64_t(r10) + 16));
-  // bge 0x820ab6d4
-  if (!cr0.lt) goto loc_820AB6D4;
-  // stfs f30,204(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 204, temp.u32);
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // stfs f30,188(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 188, temp.u32);
-  // addi r10,r1,444
-  r10 = uint64_t(int64_t(int64_t(r1) + 444));
-loc_820AB6F4:
-  // stfs f30,0(r10)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r10) + 0, temp.u32);
-  // addic. r11,r11,-1
-  ca = uint32_t(r11) > 0;
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // addi r10,r10,16
-  r10 = uint64_t(int64_t(int64_t(r10) + 16));
-  // bge 0x820ab6f4
-  if (!cr0.lt) goto loc_820AB6F4;
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // addi r10,r1,316
-  r10 = uint64_t(int64_t(int64_t(r1) + 316));
-loc_820AB70C:
-  // stfs f30,0(r10)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r10) + 0, temp.u32);
-  // addic. r11,r11,-1
-  ca = uint32_t(r11) > 0;
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // addi r10,r10,16
-  r10 = uint64_t(int64_t(int64_t(r10) + 16));
-  // bge 0x820ab70c
-  if (!cr0.lt) goto loc_820AB70C;
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // addi r10,r1,348
-  r10 = uint64_t(int64_t(int64_t(r1) + 348));
-loc_820AB724:
-  // stfs f30,0(r10)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r10) + 0, temp.u32);
-  // addic. r11,r11,-1
-  ca = uint32_t(r11) > 0;
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // addi r10,r10,16
-  r10 = uint64_t(int64_t(int64_t(r10) + 16));
-  // bge 0x820ab724
-  if (!cr0.lt) goto loc_820AB724;
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lha r10,758(r1)
-  r10 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r1) + 758))));
-  // lhz r9,756(r1)
-  r9 = guest::LoadU16(uint32_t(r1) + 756);
-  // stfs f30,340(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 340, temp.u32);
-  // addic. r10,r10,-1
-  ca = uint32_t(r10) > 0;
-  r10 = uint64_t(int64_t(int64_t(r10) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // stfs f30,348(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 348, temp.u32);
-  // stfs f30,220(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 220, temp.u32);
-  // lfs f17,2612(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f17 = double(temp.f32);
-  // li r11,-1
-  r11 = uint64_t(int64_t(-1));
-  // stfs f17,336(r1)
-  temp.f32 = float(f17);
-  guest::StoreU32(uint32_t(r1) + 336, temp.u32);
-  // sth r9,160(r1)
-  guest::StoreU16(uint32_t(r1) + 160, uint16_t(r9));
-  // stfs f17,344(r1)
-  temp.f32 = float(f17);
-  guest::StoreU32(uint32_t(r1) + 344, temp.u32);
-  // sth r10,162(r1)
-  guest::StoreU16(uint32_t(r1) + 162, uint16_t(r10));
-  // sth r11,164(r1)
-  guest::StoreU16(uint32_t(r1) + 164, uint16_t(r11));
-  // sth r11,166(r1)
-  guest::StoreU16(uint32_t(r1) + 166, uint16_t(r11));
-  // sth r11,168(r1)
-  guest::StoreU16(uint32_t(r1) + 168, uint16_t(r11));
-  // sth r11,170(r1)
-  guest::StoreU16(uint32_t(r1) + 170, uint16_t(r11));
-  // sth r11,172(r1)
-  guest::StoreU16(uint32_t(r1) + 172, uint16_t(r11));
-  // sth r11,174(r1)
-  guest::StoreU16(uint32_t(r1) + 174, uint16_t(r11));
-  // lis r11,-32148
-  r11 = uint64_t(int64_t(-2106851328));
-  // lwz r3,23312(r11)
-  r3 = guest::LoadU32(uint32_t(r11) + 23312);
-  // bge 0x820ab7e0
-  if (!cr0.lt) goto loc_820AB7E0;
-  // lwz r10,12(r3)
-  r10 = guest::LoadU32(uint32_t(r3) + 12);
-  // rlwinm r9,r9,2,14,29
-  r9 = __builtin_rotateleft64(uint32_t(r9) | (r9 << 32), 2) & 0x3FFFC;
-  // li r11,3
-  r11 = uint64_t(int64_t(3));
-  // lwzx r10,r9,r10
-  r10 = guest::LoadU32(uint32_t(r9) + uint32_t(r10));
-  // addi r9,r10,40
-  r9 = uint64_t(int64_t(int64_t(r10) + 40));
-loc_820AB7A0:
-  // lhz r8,0(r9)
-  r8 = guest::LoadU16(uint32_t(r9) + 0);
-  // cmplwi cr6,r8,65535
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r8), 65535, so);
-  // bne cr6,0x820ab7c0
-  if (!cr6.eq) goto loc_820AB7C0;
-  // addi r11,r11,1
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  // addi r9,r9,4
-  r9 = uint64_t(int64_t(int64_t(r9) + 4));
-  // cmpwi cr6,r11,6
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 6, so);
-  // blt cr6,0x820ab7a0
-  if (cr6.lt) goto loc_820AB7A0;
-  // b 0x820ab7e0
-  goto loc_820AB7E0;
-loc_820AB7C0:
-  // addi r9,r11,7
-  r9 = uint64_t(int64_t(int64_t(r11) + 7));
-  // rlwinm r11,r11,2,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
-  // rlwinm r9,r9,2,0,29
-  r9 = __builtin_rotateleft64(uint32_t(r9) | (r9 << 32), 2) & 0xFFFFFFFC;
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // lhzx r10,r9,r10
-  r10 = guest::LoadU16(uint32_t(r9) + uint32_t(r10));
-  // sth r10,160(r1)
-  guest::StoreU16(uint32_t(r1) + 160, uint16_t(r10));
-  // lhz r11,30(r11)
-  r11 = guest::LoadU16(uint32_t(r11) + 30);
-  // sth r11,162(r1)
-  guest::StoreU16(uint32_t(r1) + 162, uint16_t(r11));
-loc_820AB7E0:
-  // lwz r31,12(r3)
-  r31 = guest::LoadU32(uint32_t(r3) + 12);
-loc_820AB7E4:
-  // lha r4,160(r1)
-  r4 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r1) + 160))));
-  // li r5,1
-  r5 = uint64_t(int64_t(1));
-  // addi r11,r1,164
-  r11 = uint64_t(int64_t(int64_t(r1) + 164));
-  // li r30,3
-  r30 = uint64_t(int64_t(3));
-loc_820AB7F4:
-  // lhz r10,-4(r11)
-  r10 = guest::LoadU16(uint32_t(r11) + -4);
-  // lha r9,-2(r11)
-  r9 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r11) + -2))));
-  // rotlwi r8,r10,2
-  r8 = __builtin_rotateleft32(uint32_t(r10), 2);
-  // addi r9,r9,1
-  r9 = uint64_t(int64_t(int64_t(r9) + 1));
-  // lwzx r8,r8,r31
-  r8 = guest::LoadU32(uint32_t(r8) + uint32_t(r31));
-  // lha r8,0(r8)
-  r8 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r8) + 0))));
-  // cmpw cr6,r8,r9
-  cr6 = lifted::Compare<int32_t>(int32_t(r8), int32_t(r9), so);
-  // bgt cr6,0x820ab8c4
-  if (cr6.gt) goto loc_820AB8C4;
-  // rlwinm r9,r4,2,14,29
-  r9 = __builtin_rotateleft64(uint32_t(r4) | (r4 << 32), 2) & 0x3FFFC;
-  // li r6,0
-  r6 = uint64_t(int64_t(0));
-  // li r10,3
-  r10 = uint64_t(int64_t(3));
-  // lwzx r9,r9,r31
-  r9 = guest::LoadU32(uint32_t(r9) + uint32_t(r31));
-  // addi r8,r9,28
-  r8 = uint64_t(int64_t(int64_t(r9) + 28));
-  // mr r7,r8
-  r7 = r8;
-loc_820AB82C:
-  // lhz r29,0(r7)
-  r29 = guest::LoadU16(uint32_t(r7) + 0);
-  // cmplwi cr6,r29,65535
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r29), 65535, so);
-  // beq cr6,0x820ab83c
-  if (cr6.eq) goto loc_820AB83C;
-  // addi r6,r6,1
-  r6 = uint64_t(int64_t(int64_t(r6) + 1));
-loc_820AB83C:
-  // addic. r10,r10,-1
-  ca = uint32_t(r10) > 0;
-  r10 = uint64_t(int64_t(int64_t(r10) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // addi r7,r7,4
-  r7 = uint64_t(int64_t(int64_t(r7) + 4));
-  // bne 0x820ab82c
-  if (!cr0.eq) goto loc_820AB82C;
-  // cmpwi cr6,r6,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r6), 1, so);
-  // bne cr6,0x820ab874
-  if (!cr6.eq) goto loc_820AB874;
-  // li r10,0
-  r10 = uint64_t(int64_t(0));
-loc_820AB854:
-  // lhz r7,0(r8)
-  r7 = guest::LoadU16(uint32_t(r8) + 0);
-  // cmplwi cr6,r7,65535
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r7), 65535, so);
-  // bne cr6,0x820ab8a8
-  if (!cr6.eq) goto loc_820AB8A8;
-  // addi r10,r10,1
-  r10 = uint64_t(int64_t(int64_t(r10) + 1));
-  // addi r8,r8,4
-  r8 = uint64_t(int64_t(int64_t(r8) + 4));
-  // cmpwi cr6,r10,3
-  cr6 = lifted::Compare<int32_t>(int32_t(r10), 3, so);
-  // blt cr6,0x820ab854
-  if (cr6.lt) goto loc_820AB854;
-  // b 0x820ab8d0
-  goto loc_820AB8D0;
-loc_820AB874:
-  // ble cr6,0x820ab8d0
-  if (!cr6.gt) goto loc_820AB8D0;
-  // li r10,0
-  r10 = uint64_t(int64_t(0));
-loc_820AB87C:
-  // lha r7,0(r8)
-  r7 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r8) + 0))));
-  // cmpwi cr6,r7,-1
-  cr6 = lifted::Compare<int32_t>(int32_t(r7), -1, so);
-  // beq cr6,0x820ab894
-  if (cr6.eq) goto loc_820AB894;
-  // lha r6,0(r11)
-  r6 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r11) + 0))));
-  // cmpw cr6,r6,r7
-  cr6 = lifted::Compare<int32_t>(int32_t(r6), int32_t(r7), so);
-  // bne cr6,0x820ab8a8
-  if (!cr6.eq) goto loc_820AB8A8;
-loc_820AB894:
-  // addi r10,r10,1
-  r10 = uint64_t(int64_t(int64_t(r10) + 1));
-  // addi r8,r8,4
-  r8 = uint64_t(int64_t(int64_t(r8) + 4));
-  // cmpwi cr6,r10,3
-  cr6 = lifted::Compare<int32_t>(int32_t(r10), 3, so);
-  // blt cr6,0x820ab87c
-  if (cr6.lt) goto loc_820AB87C;
-  // b 0x820ab8d0
-  goto loc_820AB8D0;
-loc_820AB8A8:
-  // addi r8,r10,7
-  r8 = uint64_t(int64_t(int64_t(r10) + 7));
-  // rlwinm r10,r10,2,0,29
-  r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 2) & 0xFFFFFFFC;
-  // rlwinm r8,r8,2,0,29
-  r8 = __builtin_rotateleft64(uint32_t(r8) | (r8 << 32), 2) & 0xFFFFFFFC;
-  // add r7,r10,r9
-  r7 = r10 + r9;
-  // lhzx r10,r8,r9
-  r10 = guest::LoadU16(uint32_t(r8) + uint32_t(r9));
-  // lhz r9,30(r7)
-  r9 = guest::LoadU16(uint32_t(r7) + 30);
-  // extsh r4,r10
-  r4 = uint64_t(int64_t(int16_t(r10)));
-loc_820AB8C4:
-  // addi r5,r5,1
-  r5 = uint64_t(int64_t(int64_t(r5) + 1));
-  // sth r9,2(r11)
-  guest::StoreU16(uint32_t(r11) + 2, uint16_t(r9));
-  // sth r10,0(r11)
-  guest::StoreU16(uint32_t(r11) + 0, uint16_t(r10));
-loc_820AB8D0:
-  // addic. r30,r30,-1
-  ca = uint32_t(r30) > 0;
-  r30 = uint64_t(int64_t(int64_t(r30) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r30), 0, so);
-  // addi r11,r11,4
-  r11 = uint64_t(int64_t(int64_t(r11) + 4));
-  // bne 0x820ab7f4
-  if (!cr0.eq) goto loc_820AB7F4;
-  // cmpwi cr6,r5,4
-  cr6 = lifted::Compare<int32_t>(int32_t(r5), 4, so);
-  // blt cr6,0x820ab7e4
-  if (cr6.lt) goto loc_820AB7E4;
-  // lhz r5,172(r1)
-  r5 = guest::LoadU16(uint32_t(r1) + 172);
-  // lhz r11,164(r1)
-  r11 = guest::LoadU16(uint32_t(r1) + 164);
-  // lhz r6,160(r1)
-  r6 = guest::LoadU16(uint32_t(r1) + 160);
-  // rotlwi r4,r5,2
-  r4 = __builtin_rotateleft32(uint32_t(r5), 2);
-  // lwz r9,12(r3)
-  r9 = guest::LoadU32(uint32_t(r3) + 12);
-  // rotlwi r11,r11,2
-  r11 = __builtin_rotateleft32(uint32_t(r11), 2);
-  // lhz r10,168(r1)
-  r10 = guest::LoadU16(uint32_t(r1) + 168);
-  // rotlwi r6,r6,2
-  r6 = __builtin_rotateleft32(uint32_t(r6), 2);
-  // lha r3,174(r1)
-  r3 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r1) + 174))));
-  // rotlwi r10,r10,2
-  r10 = __builtin_rotateleft32(uint32_t(r10), 2);
-  // lha r8,170(r1)
-  r8 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r1) + 170))));
-  // mulli r31,r3,84
-  r31 = uint64_t(int64_t(static_cast<int64_t>(r3 * static_cast<uint64_t>(84))));
-  // lha r7,166(r1)
-  r7 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r1) + 166))));
-  // lwzx r11,r11,r9
-  r11 = guest::LoadU32(uint32_t(r11) + uint32_t(r9));
-  // lwzx r30,r6,r9
-  r30 = guest::LoadU32(uint32_t(r6) + uint32_t(r9));
-  // lwzx r3,r4,r9
-  r3 = guest::LoadU32(uint32_t(r4) + uint32_t(r9));
-  // lwzx r10,r10,r9
-  r10 = guest::LoadU32(uint32_t(r10) + uint32_t(r9));
-  // mulli r6,r8,84
-  r6 = uint64_t(int64_t(static_cast<int64_t>(r8 * static_cast<uint64_t>(84))));
-  // lha r5,162(r1)
-  r5 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r1) + 162))));
-  // mulli r29,r5,84
-  r29 = uint64_t(int64_t(static_cast<int64_t>(r5 * static_cast<uint64_t>(84))));
-  // add r9,r30,r29
-  r9 = r30 + r29;
-  // mulli r5,r8,12
-  r5 = uint64_t(int64_t(static_cast<int64_t>(r8 * static_cast<uint64_t>(12))));
-  // lha r30,0(r10)
-  r30 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r10) + 0))));
-  // lfs f29,124(r9)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 124);
-  f29 = double(temp.f32);
-  // lfs f28,128(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 128);
-  f28 = double(temp.f32);
-  // lfs f27,132(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 132);
-  f27 = double(temp.f32);
-  // add r8,r3,r31
-  r8 = r3 + r31;
-  // add r6,r6,r10
-  r6 = r6 + r10;
-  // mulli r4,r7,12
-  r4 = uint64_t(int64_t(static_cast<int64_t>(r7 * static_cast<uint64_t>(12))));
-  // lfs f26,124(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 124);
-  f26 = double(temp.f32);
-  // lha r9,0(r11)
-  r9 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r11) + 0))));
-  // lfs f25,128(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 128);
-  f25 = double(temp.f32);
-  // lfs f24,132(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 132);
-  f24 = double(temp.f32);
-  // lfs f20,124(r6)
-  temp.u32 = guest::LoadU32(uint32_t(r6) + 124);
-  f20 = double(temp.f32);
-  // mr r8,r9
-  r8 = r9;
-  // lfs f19,128(r6)
-  temp.u32 = guest::LoadU32(uint32_t(r6) + 128);
-  f19 = double(temp.f32);
-  // mulli r7,r7,84
-  r7 = uint64_t(int64_t(static_cast<int64_t>(r7 * static_cast<uint64_t>(84))));
-  // lfs f18,132(r6)
-  temp.u32 = guest::LoadU32(uint32_t(r6) + 132);
-  f18 = double(temp.f32);
-  // mulli r3,r9,84
-  r3 = uint64_t(int64_t(static_cast<int64_t>(r9 * static_cast<uint64_t>(84))));
-  // add r7,r7,r11
-  r7 = r7 + r11;
-  // mulli r9,r8,96
-  r9 = uint64_t(int64_t(static_cast<int64_t>(r8 * static_cast<uint64_t>(96))));
-  // lfs f23,124(r7)
-  temp.u32 = guest::LoadU32(uint32_t(r7) + 124);
-  f23 = double(temp.f32);
-  // lfs f22,128(r7)
-  temp.u32 = guest::LoadU32(uint32_t(r7) + 128);
-  f22 = double(temp.f32);
-  // lfs f21,132(r7)
-  temp.u32 = guest::LoadU32(uint32_t(r7) + 132);
-  f21 = double(temp.f32);
-  // mr r31,r30
-  r31 = r30;
-  // add r6,r3,r11
-  r6 = r3 + r11;
-  // add r9,r9,r11
-  r9 = r9 + r11;
-  // add r11,r6,r4
-  r11 = r6 + r4;
-  // mulli r8,r31,96
-  r8 = uint64_t(int64_t(static_cast<int64_t>(r31 * static_cast<uint64_t>(96))));
-  // lfs f16,124(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 124);
-  f16 = double(temp.f32);
-  // lfs f15,128(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 128);
-  f15 = double(temp.f32);
-  // lfs f14,132(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 132);
-  f14 = double(temp.f32);
-  // lis r31,-32148
-  r31 = uint64_t(int64_t(-2106851328));
-  // add r9,r9,r4
-  r9 = r9 + r4;
-  // mulli r7,r30,84
-  r7 = uint64_t(int64_t(static_cast<int64_t>(r30 * static_cast<uint64_t>(84))));
-  // lwz r11,11632(r31)
-  r11 = guest::LoadU32(uint32_t(r31) + 11632);
-  // lfs f0,124(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 124);
-  f0 = double(temp.f32);
-  // stfs f0,304(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 304, temp.u32);
-  // lfs f0,128(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 128);
-  f0 = double(temp.f32);
-  // add r7,r7,r5
-  r7 = r7 + r5;
-  // stfs f0,308(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 308, temp.u32);
-  // add r8,r8,r10
-  r8 = r8 + r10;
-  // lfs f0,132(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 132);
-  f0 = double(temp.f32);
-  // add r10,r7,r10
-  r10 = r7 + r10;
-  // stfs f0,312(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 312, temp.u32);
-  // add r8,r8,r5
-  r8 = r8 + r5;
-  // lis r9,-32256
-  r9 = uint64_t(int64_t(-2113929216));
-  // lfs f0,124(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 124);
-  f0 = double(temp.f32);
-  // stfs f0,448(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 448, temp.u32);
-  // lfs f0,128(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 128);
-  f0 = double(temp.f32);
-  // stfs f0,452(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 452, temp.u32);
-  // lfs f0,132(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 132);
-  f0 = double(temp.f32);
-  // stfs f0,456(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 456, temp.u32);
-  // lfs f0,124(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 124);
-  f0 = double(temp.f32);
-  // stfs f0,320(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 320, temp.u32);
-  // lfs f0,128(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 128);
-  f0 = double(temp.f32);
-  // stfs f0,324(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 324, temp.u32);
-  // lfs f0,132(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 132);
-  f0 = double(temp.f32);
-  // clrlwi. r10,r11,31
-  r10 = uint32_t(r11) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // stfs f0,328(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 328, temp.u32);
-  // lis r10,-32148
-  r10 = uint64_t(int64_t(-2106851328));
-  // lfs f0,7136(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 7136);
-  f0 = double(temp.f32);
-  // addi r30,r10,11568
-  r30 = uint64_t(int64_t(int64_t(r10) + 11568));
-  // stfs f0,240(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 240, temp.u32);
-  // bne 0x820abb20
-  if (!cr0.eq) goto loc_820ABB20;
-  // lis r10,-32256
-  r10 = uint64_t(int64_t(-2113929216));
-  // stfs f17,260(r1)
-  temp.f32 = float(f17);
-  guest::StoreU32(uint32_t(r1) + 260, temp.u32);
-  // lis r9,-32256
-  r9 = uint64_t(int64_t(-2113929216));
-  // stfs f17,248(r1)
-  temp.f32 = float(f17);
-  guest::StoreU32(uint32_t(r1) + 248, temp.u32);
-  // lis r5,-32256
-  r5 = uint64_t(int64_t(-2113929216));
-  // stfs f17,264(r1)
-  temp.f32 = float(f17);
-  guest::StoreU32(uint32_t(r1) + 264, temp.u32);
-  // lis r8,-32256
-  r8 = uint64_t(int64_t(-2113929216));
-  // stfs f17,272(r1)
-  temp.f32 = float(f17);
-  guest::StoreU32(uint32_t(r1) + 272, temp.u32);
-  // lis r4,-32256
-  r4 = uint64_t(int64_t(-2113929216));
-  // stfs f30,268(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 268, temp.u32);
-  // lfs f13,8680(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 8680);
-  f13 = double(temp.f32);
-  // ori r11,r11,1
-  r11 = r11 | 1;
-  // stfs f13,256(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 256, temp.u32);
-  // addi r29,r1,260
-  r29 = uint64_t(int64_t(int64_t(r1) + 260));
-  // stfs f13,284(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 284, temp.u32);
-  // addi r26,r1,248
-  r26 = uint64_t(int64_t(int64_t(r1) + 248));
-  // addi r25,r1,256
-  r25 = uint64_t(int64_t(int64_t(r1) + 256));
-  // lfs f12,8696(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 8696);
-  f12 = double(temp.f32);
-  // addi r24,r1,264
-  r24 = uint64_t(int64_t(int64_t(r1) + 264));
-  // lfs f13,10280(r5)
-  temp.u32 = guest::LoadU32(uint32_t(r5) + 10280);
-  f13 = double(temp.f32);
-  // addi r23,r1,272
-  r23 = uint64_t(int64_t(int64_t(r1) + 272));
-  // stfs f12,276(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 276, temp.u32);
-  // addi r22,r1,268
-  r22 = uint64_t(int64_t(int64_t(r1) + 268));
-  // stfs f13,288(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 288, temp.u32);
-  // addi r21,r1,236
-  r21 = uint64_t(int64_t(int64_t(r1) + 236));
-  // lfs f12,10276(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 10276);
-  f12 = double(temp.f32);
-  // addi r20,r1,280
-  r20 = uint64_t(int64_t(int64_t(r1) + 280));
-  // lfs f13,8676(r4)
-  temp.u32 = guest::LoadU32(uint32_t(r4) + 8676);
-  f13 = double(temp.f32);
-  // addi r19,r1,244
-  r19 = uint64_t(int64_t(int64_t(r1) + 244));
-  // stfs f17,236(r1)
-  temp.f32 = float(f17);
-  guest::StoreU32(uint32_t(r1) + 236, temp.u32);
-  // addi r10,r1,276
-  r10 = uint64_t(int64_t(int64_t(r1) + 276));
-  // stfs f0,280(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 280, temp.u32);
-  // addi r9,r1,252
-  r9 = uint64_t(int64_t(int64_t(r1) + 252));
-  // stfs f0,244(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 244, temp.u32);
-  // addi r8,r1,284
-  r8 = uint64_t(int64_t(int64_t(r1) + 284));
-  // stfs f12,252(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 252, temp.u32);
-  // addi r7,r1,224
-  r7 = uint64_t(int64_t(int64_t(r1) + 224));
-  // stfs f30,224(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 224, temp.u32);
-  // addi r6,r1,288
-  r6 = uint64_t(int64_t(int64_t(r1) + 288));
-  // stfs f13,228(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 228, temp.u32);
-  // addi r5,r1,228
-  r5 = uint64_t(int64_t(int64_t(r1) + 228));
-  // stfs f0,232(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 232, temp.u32);
-  // addi r4,r1,232
-  r4 = uint64_t(int64_t(int64_t(r1) + 232));
-  // stw r29,148(r1)
-  guest::StoreU32(uint32_t(r1) + 148, uint32_t(r29));
-  // mr r3,r30
-  r3 = r30;
-  // stw r11,11632(r31)
-  guest::StoreU32(uint32_t(r31) + 11632, uint32_t(r11));
-  // stw r26,140(r1)
-  guest::StoreU32(uint32_t(r1) + 140, uint32_t(r26));
-  // stw r25,132(r1)
-  guest::StoreU32(uint32_t(r1) + 132, uint32_t(r25));
-  // stw r24,124(r1)
-  guest::StoreU32(uint32_t(r1) + 124, uint32_t(r24));
-  // stw r23,116(r1)
-  guest::StoreU32(uint32_t(r1) + 116, uint32_t(r23));
-  // stw r22,108(r1)
-  guest::StoreU32(uint32_t(r1) + 108, uint32_t(r22));
-  // stw r21,100(r1)
-  guest::StoreU32(uint32_t(r1) + 100, uint32_t(r21));
-  // stw r20,92(r1)
-  guest::StoreU32(uint32_t(r1) + 92, uint32_t(r20));
-  // stw r19,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r19));
-  // bl 0x82090000
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Matrix::FromFloats(LIFTED_ARGS(0x820ABB14, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32162
-  r11 = uint64_t(int64_t(-2107768832));
-  // addi r3,r11,-20984
-  r3 = uint64_t(int64_t(int64_t(r11) + -20984));
-  // bl 0x825a7068
-  // (left out: dead in C++)
-  { const lifted::Result o = game::atexit(LIFTED_ARGS(0x820ABB20, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820ABB20:
-  // fmuls f0,f31,f31
-  lifted::ScalarFloatMode();
-  f0 = double(float(f31 * f31));
-  // addi r5,r1,160
-  r5 = uint64_t(int64_t(int64_t(r1) + 160));
-  // mr r4,r30
-  r4 = r30;
-  // stfs f31,168(r1)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 168, temp.u32);
-  // addi r3,r1,160
-  r3 = uint64_t(int64_t(int64_t(r1) + 160));
-  // stfs f30,172(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 172, temp.u32);
-  // stfs f29,368(r1)
-  temp.f32 = float(f29);
-  guest::StoreU32(uint32_t(r1) + 368, temp.u32);
-  // stfs f28,372(r1)
-  temp.f32 = float(f28);
-  guest::StoreU32(uint32_t(r1) + 372, temp.u32);
-  // stfs f27,376(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 376, temp.u32);
-  // stfs f30,380(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 380, temp.u32);
-  // stfs f23,384(r1)
-  temp.f32 = float(f23);
-  guest::StoreU32(uint32_t(r1) + 384, temp.u32);
-  // stfs f22,388(r1)
-  temp.f32 = float(f22);
-  guest::StoreU32(uint32_t(r1) + 388, temp.u32);
-  // stfs f21,392(r1)
-  temp.f32 = float(f21);
-  guest::StoreU32(uint32_t(r1) + 392, temp.u32);
-  // fmuls f13,f0,f31
-  f13 = double(float(f0 * f31));
-  // stfs f30,396(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 396, temp.u32);
-  // stfs f20,400(r1)
-  temp.f32 = float(f20);
-  guest::StoreU32(uint32_t(r1) + 400, temp.u32);
-  // stfs f19,404(r1)
-  temp.f32 = float(f19);
-  guest::StoreU32(uint32_t(r1) + 404, temp.u32);
-  // stfs f18,408(r1)
-  temp.f32 = float(f18);
-  guest::StoreU32(uint32_t(r1) + 408, temp.u32);
-  // stfs f30,412(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 412, temp.u32);
-  // stfs f26,416(r1)
-  temp.f32 = float(f26);
-  guest::StoreU32(uint32_t(r1) + 416, temp.u32);
-  // stfs f25,420(r1)
-  temp.f32 = float(f25);
-  guest::StoreU32(uint32_t(r1) + 420, temp.u32);
-  // stfs f24,424(r1)
-  temp.f32 = float(f24);
-  guest::StoreU32(uint32_t(r1) + 424, temp.u32);
-  // stfs f30,428(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 428, temp.u32);
-  // stfs f13,160(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 160, temp.u32);
-  // stfs f0,164(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 164, temp.u32);
-  // bl 0x820ab560
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x820ABB88, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,160
-  r5 = uint64_t(int64_t(int64_t(r1) + 160));
-  // addi r4,r1,368
-  r4 = uint64_t(int64_t(int64_t(r1) + 368));
-  // addi r3,r1,160
-  r3 = uint64_t(int64_t(int64_t(r1) + 160));
-  // bl 0x820ab560
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x820ABB98, r31)); r3 = o.r3; f1 = o.f1; }
-  // fsubs f13,f26,f23
-  lifted::ScalarFloatMode();
-  f13 = double(float(f26 - f23));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f6,160(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 160);
-  f6 = double(temp.f32);
-  // fsubs f0,f30,f31
-  f0 = double(float(f30 - f31));
-  // vspltisw v12,1
-  simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_set1_epi32(int(0x1)));
-  // fsubs f12,f20,f29
-  f12 = double(float(f20 - f29));
-  // vspltisw v8,0
-  simde_mm_store_si128((simde__m128i*)v8.u32, simde_mm_set1_epi32(int(0x0)));
-  // fsubs f11,f19,f28
-  f11 = double(float(f19 - f28));
-  // fsubs f9,f25,f22
-  f9 = double(float(f25 - f22));
-  // fsubs f10,f18,f27
-  f10 = double(float(f18 - f27));
-  // vcfsx v10,v12,1
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v10.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v12.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
-  // fsubs f8,f24,f21
-  lifted::ScalarFloatMode();
-  f8 = double(float(f24 - f21));
-  // fmuls f7,f13,f31
-  f7 = double(float(f13 * f31));
-  // lfs f13,7140(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 7140);
-  f13 = double(temp.f32);
-  // fmuls f6,f6,f13
-  f6 = double(float(f6 * f13));
-  // stfs f6,0(r28)
-  temp.f32 = float(f6);
-  guest::StoreU32(schema::TrackRoute(uint32_t(r28)).file_address(), temp.u32);
-  // lfs f6,164(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 164);
-  f6 = double(temp.f32);
-  // fmuls f6,f6,f13
-  f6 = double(float(f6 * f13));
-  // stfs f6,4(r28)
-  temp.f32 = float(f6);
-  guest::StoreU32(schema::TrackRoute(uint32_t(r28)).slice_total_address(), temp.u32);
-  // lfs f6,168(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 168);
-  f6 = double(temp.f32);
-  // fmuls f13,f6,f13
-  f13 = double(float(f6 * f13));
-  // stfs f13,8(r28)
-  temp.f32 = float(f13);
-  guest::StoreU32(schema::TrackRoute(uint32_t(r28)).state_address(), temp.u32);
-  // fmuls f13,f12,f0
-  f13 = double(float(f12 * f0));
-  // fmuls f12,f11,f0
-  f12 = double(float(f11 * f0));
-  // fmuls f9,f9,f31
-  f9 = double(float(f9 * f31));
-  // fmuls f11,f10,f0
-  f11 = double(float(f10 * f0));
-  // lfs f10,448(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 448);
-  f10 = double(temp.f32);
-  // fmuls f8,f8,f31
-  f8 = double(float(f8 * f31));
-  // fadds f13,f7,f13
-  f13 = double(float(f7 + f13));
-  // stfs f13,192(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 192, temp.u32);
-  // fadds f13,f9,f12
-  f13 = double(float(f9 + f12));
-  // stfs f13,196(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 196, temp.u32);
-  // lfs f9,320(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 320);
-  f9 = double(temp.f32);
-  // fadds f13,f8,f11
-  f13 = double(float(f8 + f11));
-  // stfs f13,200(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 200, temp.u32);
-  // addi r11,r1,192
-  r11 = uint64_t(int64_t(int64_t(r1) + 192));
-  // lfs f13,304(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 304);
-  f13 = double(temp.f32);
-  // lfs f12,308(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 308);
-  f12 = double(temp.f32);
-  // fsubs f10,f10,f9
-  f10 = double(float(f10 - f9));
-  // lfs f11,312(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 312);
-  f11 = double(temp.f32);
-  // fsubs f13,f16,f13
-  f13 = double(float(f16 - f13));
-  // lfs f9,452(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 452);
-  f9 = double(temp.f32);
-  // fsubs f12,f15,f12
-  f12 = double(float(f15 - f12));
-  // lfs f8,324(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 324);
-  f8 = double(temp.f32);
-  // fsubs f11,f14,f11
-  f11 = double(float(f14 - f11));
-  // lvx128 v7,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v7.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // vmsum3fp128 v0,v7,v7
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v7.f32), simde_mm_load_ps(v7.f32), 0xEF));
-  // vrsqrtefp v13,v0
-  simde_mm_store_ps(v13.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v0.f32))));
-  // vmulfp128 v9,v0,v10
-  simde_mm_store_ps(v9.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v10.f32)));
-  // vcmpeqfp v11,v0,v8
-  simde_mm_store_ps(v11.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v8.f32)));
-  // vmulfp128 v6,v13,v13
-  simde_mm_store_ps(v6.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v13.f32)));
-  // fsubs f9,f9,f8
-  lifted::ScalarFloatMode();
-  f9 = double(float(f9 - f8));
-  // lfs f7,328(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 328);
-  f7 = double(temp.f32);
-  // lfs f8,456(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 456);
-  f8 = double(temp.f32);
-  // fmuls f13,f13,f0
-  f13 = double(float(f13 * f0));
-  // fsubs f8,f8,f7
-  f8 = double(float(f8 - f7));
-  // vnmsubfp v10,v9,v6,v10
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v10.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v9.f32), simde_mm_load_ps(v6.f32)), simde_mm_load_ps(v10.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
-  // fmuls f10,f10,f31
-  lifted::ScalarFloatMode();
-  f10 = double(float(f10 * f31));
-  // vcfsx v9,v12,1
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v9.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v12.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
-  // fmuls f12,f12,f0
-  lifted::ScalarFloatMode();
-  f12 = double(float(f12 * f0));
-  // fmuls f0,f11,f0
-  f0 = double(float(f11 * f0));
-  // fmuls f9,f9,f31
-  f9 = double(float(f9 * f31));
-  // fmuls f8,f8,f31
-  f8 = double(float(f8 * f31));
-  // fadds f13,f13,f10
-  f13 = double(float(f13 + f10));
-  // stfs f13,176(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 176, temp.u32);
-  // vmaddfp v5,v13,v10,v13
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v5.f32, simde_mm_add_ps(simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v10.f32)), simde_mm_load_ps(v13.f32)));
-  // fadds f13,f12,f9
-  lifted::ScalarFloatMode();
-  f13 = double(float(f12 + f9));
-  // stfs f13,180(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 180, temp.u32);
-  // fadds f0,f0,f8
-  f0 = double(float(f0 + f8));
-  // stfs f0,184(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 184, temp.u32);
-  // addi r11,r1,176
-  r11 = uint64_t(int64_t(int64_t(r1) + 176));
-  // lvx128 v6,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v6.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r11,r1,192
-  r11 = uint64_t(int64_t(int64_t(r1) + 192));
-  // vmsum3fp128 v12,v6,v6
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v12.f32, simde_mm_dp_ps(simde_mm_load_ps(v6.f32), simde_mm_load_ps(v6.f32), 0xEF));
-  // vrsqrtefp v13,v12
-  simde_mm_store_ps(v13.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v12.f32))));
-  // vcmpeqfp v10,v12,v8
-  simde_mm_store_ps(v10.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v8.f32)));
-  // vmulfp128 v8,v7,v5
-  simde_mm_store_ps(v8.f32, simde_mm_mul_ps(simde_mm_load_ps(v7.f32), simde_mm_load_ps(v5.f32)));
-  // vmulfp128 v4,v12,v9
-  simde_mm_store_ps(v4.f32, simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v9.f32)));
-  // vmulfp128 v7,v13,v13
-  simde_mm_store_ps(v7.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v13.f32)));
-  // vsel v11,v8,v0,v11
-  simde_mm_store_si128((simde__m128i*)v11.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v8.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)v0.u8))));
-  // stvx v11,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v11.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r11,r1,176
-  r11 = uint64_t(int64_t(int64_t(r1) + 176));
-  // vnmsubfp v9,v4,v7,v9
-  simde_mm_store_ps(v9.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v4.f32), simde_mm_load_ps(v7.f32)), simde_mm_load_ps(v9.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
-  // vmaddfp v0,v13,v9,v13
-  simde_mm_store_ps(v0.f32, simde_mm_add_ps(simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v9.f32)), simde_mm_load_ps(v13.f32)));
-  // vpermwi128 v13,v11,135
-  simde_mm_store_si128((simde__m128i*)v13.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v11.u32), 0x78));
-  // vpermwi128 v11,v11,99
-  simde_mm_store_si128((simde__m128i*)v11.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v11.u32), 0x9C));
-  // vmulfp128 v0,v6,v0
-  simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v6.f32), simde_mm_load_ps(v0.f32)));
-  // vsel v10,v0,v12,v10
-  simde_mm_store_si128((simde__m128i*)v10.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v10.u8), simde_mm_load_si128((simde__m128i*)v0.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v10.u8), simde_mm_load_si128((simde__m128i*)v12.u8))));
-  // vpermwi128 v0,v10,99
-  simde_mm_store_si128((simde__m128i*)v0.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v10.u32), 0x9C));
-  // stvx v10,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v10.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // vpermwi128 v12,v10,135
-  simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v10.u32), 0x78));
-  // addi r11,r1,336
-  r11 = uint64_t(int64_t(int64_t(r1) + 336));
-  // vmulfp128 v0,v0,v13
-  simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v13.f32)));
-  // lvx128 v9,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v9.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r11,r1,208
-  r11 = uint64_t(int64_t(int64_t(r1) + 208));
-  // vnmsubfp v0,v12,v11,v0
-  simde_mm_store_ps(v0.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v11.f32)), simde_mm_load_ps(v0.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
-  // stvx v0,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // vmsum3fp128 v0,v0,v9
-  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v9.f32), 0xEF));
-  // addi r11,r1,336
-  r11 = uint64_t(int64_t(int64_t(r1) + 336));
-  // stvx v0,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // lfs f0,336(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 336);
-  f0 = double(temp.f32);
-  // fcmpu cr6,f0,f17
-  cr6 = lifted::CompareFloat(f0, f17);
-  // bge cr6,0x820abd80
-  if (!cr6.lt) goto loc_820ABD80;
-  // lfs f0,240(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 240);
-  f0 = double(temp.f32);
-  // lfs f13,176(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 176);
-  f13 = double(temp.f32);
-  // fmuls f13,f13,f0
-  f13 = double(float(f13 * f0));
-  // stfs f13,176(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 176, temp.u32);
-  // lfs f13,180(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 180);
-  f13 = double(temp.f32);
-  // fmuls f13,f13,f0
-  f13 = double(float(f13 * f0));
-  // stfs f13,180(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 180, temp.u32);
-  // lfs f13,184(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 184);
-  f13 = double(temp.f32);
-  // fmuls f13,f13,f0
-  f13 = double(float(f13 * f0));
-  // stfs f13,184(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 184, temp.u32);
-  // lfs f13,208(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 208);
-  f13 = double(temp.f32);
-  // fmuls f13,f13,f0
-  f13 = double(float(f13 * f0));
-  // stfs f13,208(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 208, temp.u32);
-  // lfs f13,212(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 212);
-  f13 = double(temp.f32);
-  // fmuls f13,f13,f0
-  f13 = double(float(f13 * f0));
-  // stfs f13,212(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 212, temp.u32);
-  // lfs f13,216(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 216);
-  f13 = double(temp.f32);
-  // fmuls f0,f13,f0
-  f0 = double(float(f13 * f0));
-  // stfs f0,216(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 216, temp.u32);
-loc_820ABD80:
-  // addi r6,r1,176
-  r6 = uint64_t(int64_t(int64_t(r1) + 176));
-  // addi r5,r1,208
-  r5 = uint64_t(int64_t(int64_t(r1) + 208));
-  // addi r4,r1,192
-  r4 = uint64_t(int64_t(int64_t(r1) + 192));
-  // mr r3,r27
-  r3 = r27;
-  // bl 0x820ab5f0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Matrix::FromRows3(LIFTED_ARGS(0x820ABD94, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r1,r1,720
-  r1 = uint64_t(int64_t(int64_t(r1) + 720));
-  // addi r12,r1,-112
-  r12 = uint64_t(int64_t(int64_t(r1) + -112));
-  // bl 0x825a792c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6eb4
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
-// sub_820ABDA8 game::CameraPath::RoutePoint: lifted from generated/ by lift.py.
-lifted::Result f820ABDA8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, double f1) {
-  ITC_NATIVE_RUNNING("sub_820ABDA8 (lifted)");
-  uint64_t r5 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f31 = 0.0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r30,-24(r1)
-  guest::StoreU64(uint32_t(r1) + -24, r30);
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stfd f31,-32(r1)
-  lifted::ScalarFloatMode();
-  guest::StoreU64(uint32_t(r1) + -32, std::bit_cast<uint64_t>(f31));
-  // stwu r1,-208(r1)
-  ea = -208 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // fmr f31,f1
-  f31 = f1;
-  // mr r31,r3
-  r31 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // mr r30,r6
-  r30 = r6;
-  // lfs f0,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f0 = double(temp.f32);
-  // stfs f0,124(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 124, temp.u32);
-  // stfs f0,140(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 140, temp.u32);
-  // stfs f0,156(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 156, temp.u32);
-  // stfs f0,172(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 172, temp.u32);
-  // stfs f0,108(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-  // bl 0x820f8420
-  // (left out: dead in C++)
-  { const lifted::Result o = game::TrackRoute::ClampPosition(LIFTED_ARGS(0x820ABDF0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r11,r3
-  r11 = r3;
-  // fmr f1,f31
-  lifted::ScalarFloatMode();
-  f1 = f31;
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // mr r3,r31
-  r3 = r31;
-  // lwz r5,0(r11)
-  r5 = guest::LoadU32(schema::TrackRoute(uint32_t(r11)).file_address());
-  // bl 0x820ab6a0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::TrackRoute::SplinePoint(LIFTED_ARGS(0x820ABE08, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r5,r30
-  r5 = r30;
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x820ab560
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x820ABE18, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f0,0(r31)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r31)).unknown_0_address());
-  f0 = double(temp.f32);
-  // lfs f13,96(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 96);
-  f13 = double(temp.f32);
-  // fadds f0,f0,f13
-  f0 = double(float(f0 + f13));
-  // stfs f0,0(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::CameraPathKey(uint32_t(r31)).unknown_0_address(), temp.u32);
-  // lfs f0,4(r31)
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r31)).unknown_4_address());
-  f0 = double(temp.f32);
-  // lfs f12,100(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 100);
-  f12 = double(temp.f32);
-  // fadds f0,f12,f0
-  f0 = double(float(f12 + f0));
-  // lfs f13,8(r31)
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r31)).fov_kind_address());
-  f13 = double(temp.f32);
-  // lfs f12,104(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 104);
-  f12 = double(temp.f32);
-  // fadds f13,f12,f13
-  f13 = double(float(f12 + f13));
-  // stfs f0,4(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::CameraPathKey(uint32_t(r31)).unknown_4_address(), temp.u32);
-  // stfs f13,8(r31)
-  temp.f32 = float(f13);
-  guest::StoreU32(schema::CameraPathKey(uint32_t(r31)).fov_kind_address(), temp.u32);
-  // addi r1,r1,208
-  r1 = uint64_t(int64_t(int64_t(r1) + 208));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // lfd f31,-32(r1)
-  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -32)));
-  // ld r30,-24(r1)
-  r30 = guest::LoadU64(uint32_t(r1) + -24);
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
-// sub_820AC060 game::Curve::Evaluate: lifted from generated/ by lift.py.
-lifted::Result f820AC060(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, double f1) {
-  ITC_NATIVE_RUNNING("sub_820AC060 (lifted)");
-  uint64_t r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // stwu r1,-144(r1)
-  ea = -144 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r10,r4
-  r10 = r4;
-  // addi r11,r10,24
-  r11 = uint64_t(int64_t(int64_t(r10) + 24));
-  // mr r9,r11
-  r9 = r11;
-  // b 0x820ac080
-  goto loc_820AC080;
-loc_820AC07C:
-  // addi r9,r9,24
-  r9 = uint64_t(int64_t(int64_t(r9) + 24));
-loc_820AC080:
-  // lwz r8,20(r9)
-  r8 = guest::LoadU32(schema::CameraCurve(uint32_t(r9) - 48).keys_address() + 68);
-  // cmplwi cr6,r8,3
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r8), 3, so);
-  // bne cr6,0x820ac07c
-  if (!cr6.eq) goto loc_820AC07C;
-  // lfs f0,0(r9)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraCurve(uint32_t(r9) - 48).keys_address() + 48);
-  f0 = double(temp.f32);
-  // fmuls f11,f0,f1
-  f11 = double(float(f0 * f1));
-  // b 0x820ac0a0
-  goto loc_820AC0A0;
-loc_820AC098:
-  // addi r11,r11,24
-  r11 = uint64_t(int64_t(int64_t(r11) + 24));
-  // addi r10,r10,24
-  r10 = uint64_t(int64_t(int64_t(r10) + 24));
-loc_820AC0A0:
-  // lfs f0,0(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraCurve(uint32_t(r11) - 48).keys_address() + 48);
-  f0 = double(temp.f32);
-  // fcmpu cr6,f0,f11
-  cr6 = lifted::CompareFloat(f0, f11);
-  // blt cr6,0x820ac098
-  if (cr6.lt) goto loc_820AC098;
-  // lwz r9,20(r10)
-  r9 = guest::LoadU32(schema::CameraCurve(uint32_t(r10) - 24).keys_address() + 44);
-  // cmplwi cr6,r9,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r9), 1, so);
-  // blt cr6,0x820ac15c
-  if (cr6.lt) goto loc_820AC15C;
-  // beq cr6,0x820ac128
-  if (cr6.eq) goto loc_820AC128;
-  // cmplwi cr6,r9,3
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r9), 3, so);
-  // bge cr6,0x820ac164
-  if (!cr6.lt) goto loc_820AC164;
-  // fmr f12,f0
-  f12 = f0;
-  // lfs f0,8(r10)
-  temp.u32 = guest::LoadU32(schema::CameraCurve(uint32_t(r10) - 24).keys_address() + 32);
-  f0 = double(temp.f32);
-  // stfs f0,100(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 100, temp.u32);
-  // addi r5,r1,112
-  r5 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lfs f13,0(r10)
-  temp.u32 = guest::LoadU32(schema::CameraCurve(uint32_t(r10) - 24).keys_address() + 24);
-  f13 = double(temp.f32);
-  // addi r4,r1,96
-  r4 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lfs f0,4(r11)
-  temp.u32 = guest::LoadU32(schema::CameraCurve(uint32_t(r11) - 48).keys_address() + 52);
-  f0 = double(temp.f32);
-  // fsubs f11,f11,f13
-  f11 = double(float(f11 - f13));
-  // stfs f0,116(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 116, temp.u32);
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lfs f10,16(r10)
-  temp.u32 = guest::LoadU32(schema::CameraCurve(uint32_t(r10) - 24).keys_address() + 40);
-  f10 = double(temp.f32);
-  // stfs f13,96(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 96, temp.u32);
-  // lfs f9,12(r11)
-  temp.u32 = guest::LoadU32(schema::CameraCurve(uint32_t(r11) - 48).keys_address() + 60);
-  f9 = double(temp.f32);
-  // stfs f12,112(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 112, temp.u32);
-  // fsubs f0,f12,f13
-  f0 = double(float(f12 - f13));
-  // stfs f0,104(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 104, temp.u32);
-  // stfs f0,120(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 120, temp.u32);
-  // fmuls f13,f10,f0
-  f13 = double(float(f10 * f0));
-  // stfs f13,108(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-  // fmuls f13,f9,f0
-  f13 = double(float(f9 * f0));
-  // stfs f13,124(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 124, temp.u32);
-  // fdivs f1,f11,f0
-  f1 = double(float(f11 / f0));
-  // bl 0x82293a48
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Hermite::Basis(LIFTED_ARGS(0x820AC120, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f1,84(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 84);
-  f1 = double(temp.f32);
-  // b 0x820ac168
-  goto loc_820AC168;
-loc_820AC128:
-  // lfs f0,0(r10)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 0);
-  f0 = double(temp.f32);
-  // lfs f13,0(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 0);
-  f13 = double(temp.f32);
-  // fsubs f11,f11,f0
-  f11 = double(float(f11 - f0));
-  // fsubs f0,f13,f0
-  f0 = double(float(f13 - f0));
-  // lfs f12,4(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 4);
-  f12 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f10,8(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 8);
-  f10 = double(temp.f32);
-  // lfs f13,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f13 = double(temp.f32);
-  // fdivs f0,f11,f0
-  f0 = double(float(f11 / f0));
-  // fsubs f13,f13,f0
-  f13 = double(float(f13 - f0));
-  // fmuls f0,f12,f0
-  f0 = double(float(f12 * f0));
-  // fmadds f1,f13,f10,f0
-  f1 = ((base::Fmadds(f13, f10, f0)));
-  // b 0x820ac168
-  goto loc_820AC168;
-loc_820AC15C:
-  // lfs f1,8(r10)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 8);
-  f1 = double(temp.f32);
-  // b 0x820ac168
-  goto loc_820AC168;
-loc_820AC164:
-  // lfs f1,80(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 80);
-  f1 = double(temp.f32);
-loc_820AC168:
-  // addi r1,r1,144
-  r1 = uint64_t(int64_t(int64_t(r1) + 144));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // blr
-  return {r3, f1};
-}
-
-// sub_820AC1D0 game::Key::Vec3: lifted from generated/ by lift.py.
-lifted::Result f820AC1D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, double f1) {
-  ITC_NATIVE_RUNNING("sub_820AC1D0 (lifted)");
-  uint64_t r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f31 = 0.0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r30,-24(r1)
-  guest::StoreU64(uint32_t(r1) + -24, r30);
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stfd f31,-32(r1)
-  lifted::ScalarFloatMode();
-  guest::StoreU64(uint32_t(r1) + -32, std::bit_cast<uint64_t>(f31));
-  // stwu r1,-112(r1)
-  ea = -112 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r30,r3
-  r30 = r3;
-  // fmr f31,f1
-  f31 = f1;
-  // mr r31,r4
-  r31 = r4;
-  // bl 0x820ac178
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Value(LIFTED_ARGS(0x820AC1F8, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r30,8
-  r3 = uint64_t(int64_t(int64_t(r30) + 8));
-  // stfs f1,0(r31)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f1);
-  guest::StoreU32(schema::TvCamera(uint32_t(r31)).vtable_address(), temp.u32);
-  // fmr f1,f31
-  f1 = f31;
-  // bl 0x820ac178
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Value(LIFTED_ARGS(0x820AC208, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r30,16
-  r3 = uint64_t(int64_t(int64_t(r30) + 16));
-  // fmr f0,f1
-  lifted::ScalarFloatMode();
-  f0 = f1;
-  // stfs f0,4(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCamera(uint32_t(r31)).unknown_4_address(), temp.u32);
-  // fmr f1,f31
-  f1 = f31;
-  // bl 0x820ac178
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Value(LIFTED_ARGS(0x820AC21C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // stfs f1,8(r31)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f1);
-  guest::StoreU32(schema::TvCamera(uint32_t(r31)).unknown_8_address(), temp.u32);
-  // lfs f0,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f0 = double(temp.f32);
-  // stfs f0,12(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCamera(uint32_t(r31)).unknown_12_address(), temp.u32);
-  // addi r1,r1,112
-  r1 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // lfd f31,-32(r1)
-  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -32)));
-  // ld r30,-24(r1)
-  r30 = guest::LoadU64(uint32_t(r1) + -24);
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
-// sub_820AC248 game::CameraPath::Evaluate: lifted from generated/ by lift.py.
-lifted::Result f820AC248(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, double f1) {
-  ITC_NATIVE_RUNNING("sub_820AC248 (lifted)");
-  uint64_t r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e78
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-72
-  r12 = uint64_t(int64_t(int64_t(r1) + -72));
-  // bl 0x825a7914
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-272(r1)
-  ea = -272 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // fmr f27,f1
-  lifted::ScalarFloatMode();
-  f27 = f1;
-  // mr r29,r3
-  r29 = r3;
-  // mr r25,r4
-  r25 = r4;
-  // mr r24,r5
-  r24 = r5;
-  // mr r28,r6
-  r28 = r6;
-  // lfs f30,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f30 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // stfs f30,108(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-  // stfs f30,156(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 156, temp.u32);
-  // lfs f29,2612(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f29 = double(temp.f32);
-  // fcmpu cr6,f27,f29
-  cr6 = lifted::CompareFloat(f27, f29);
-  // blt cr6,0x820ac2a0
-  if (cr6.lt) goto loc_820AC2A0;
-  // fcmpu cr6,f27,f30
-  cr6 = lifted::CompareFloat(f27, f30);
-  // ble cr6,0x820ac2a4
-  if (!cr6.gt) goto loc_820AC2A4;
-  // fmr f27,f30
-  f27 = f30;
-  // b 0x820ac2a4
-  goto loc_820AC2A4;
-loc_820AC2A0:
-  // fmr f27,f29
-  lifted::ScalarFloatMode();
-  f27 = f29;
-loc_820AC2A4:
-  // lwz r11,8(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).fov_kind_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac2b8
-  if (!cr0.eq) goto loc_820AC2B8;
-  // lfs f1,12(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).fov_address());
-  f1 = double(temp.f32);
-  // b 0x820ac2d4
-  goto loc_820AC2D4;
-loc_820AC2B8:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac2d0
-  if (!cr6.eq) goto loc_820AC2D0;
-  // lwz r4,12(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).fov_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC2CC, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x820ac2d4
-  goto loc_820AC2D4;
-loc_820AC2D0:
-  // fmr f1,f29
-  lifted::ScalarFloatMode();
-  f1 = f29;
-loc_820AC2D4:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f0,10300(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 10300);
-  f0 = double(temp.f32);
-  // fmuls f0,f1,f0
-  f0 = double(float(f1 * f0));
-  // stfs f0,64(r25)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r25)).unknown_64_address(), temp.u32);
-  // lwz r11,16(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).zoom_kind_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac2f8
-  if (!cr0.eq) goto loc_820AC2F8;
-  // lfs f1,20(r29)
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).zoom_address());
-  f1 = double(temp.f32);
-  // b 0x820ac314
-  goto loc_820AC314;
-loc_820AC2F8:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac310
-  if (!cr6.eq) goto loc_820AC310;
-  // lwz r4,20(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).zoom_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC30C, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x820ac314
-  goto loc_820AC314;
-loc_820AC310:
-  // fmr f1,f29
-  lifted::ScalarFloatMode();
-  f1 = f29;
-loc_820AC314:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // addi r31,r25,16
-  r31 = uint64_t(int64_t(int64_t(r25) + 16));
-  // addi r3,r29,24
-  r3 = uint64_t(int64_t(int64_t(r29) + 24));
-  // mr r4,r31
-  r4 = r31;
-  // lfs f0,10296(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 10296);
-  f0 = double(temp.f32);
-  // fdivs f0,f0,f1
-  f0 = double(float(f0 / f1));
-  // stfs f0,68(r25)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r25)).unknown_68_address(), temp.u32);
-  // fmr f1,f27
-  f1 = f27;
-  // bl 0x820ac1d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Vec3(LIFTED_ARGS(0x820AC338, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r30,r25,32
-  r30 = uint64_t(int64_t(int64_t(r25) + 32));
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // addi r3,r29,120
-  r3 = uint64_t(int64_t(int64_t(r29) + 120));
-  // mr r4,r30
-  r4 = r30;
-  // bl 0x820ac1d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Vec3(LIFTED_ARGS(0x820AC34C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,72(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_weight_kind_address());
-  // li r27,0
-  r27 = uint64_t(int64_t(0));
-  // li r26,0
-  r26 = uint64_t(int64_t(0));
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac368
-  if (!cr0.eq) goto loc_820AC368;
-  // lfs f31,76(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_weight_address());
-  f31 = double(temp.f32);
-  // b 0x820ac388
-  goto loc_820AC388;
-loc_820AC368:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac384
-  if (!cr6.eq) goto loc_820AC384;
-  // lwz r4,76(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_weight_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC37C, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // b 0x820ac388
-  goto loc_820AC388;
-loc_820AC384:
-  // fmr f31,f29
-  lifted::ScalarFloatMode();
-  f31 = f29;
-loc_820AC388:
-  // fcmpu cr6,f31,f29
-  lifted::ScalarFloatMode();
-  cr6 = lifted::CompareFloat(f31, f29);
-  // beq cr6,0x820ac448
-  if (cr6.eq) goto loc_820AC448;
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // stfs f30,124(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 124, temp.u32);
-  // addi r3,r29,48
-  r3 = uint64_t(int64_t(int64_t(r29) + 48));
-  // fmr f1,f27
-  f1 = f27;
-  // bl 0x820ac1d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Vec3(LIFTED_ARGS(0x820AC3A4, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x820ab688
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::SwapXZ(LIFTED_ARGS(0x820AC3AC, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,112
-  r5 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r4,r28,16
-  r4 = uint64_t(int64_t(int64_t(r28) + 16));
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x820ab560
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x820AC3BC, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f13,0(r28)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraVec3(uint32_t(r28)).x_address());
-  f13 = double(temp.f32);
-  // lfs f10,112(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 112);
-  f10 = double(temp.f32);
-  // fsubs f0,f30,f31
-  f0 = double(float(f30 - f31));
-  // fadds f13,f13,f10
-  f13 = double(float(f13 + f10));
-  // lfs f12,4(r28)
-  temp.u32 = guest::LoadU32(schema::CameraVec3(uint32_t(r28)).y_address());
-  f12 = double(temp.f32);
-  // lfs f10,116(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 116);
-  f10 = double(temp.f32);
-  // li r27,1
-  r27 = uint64_t(int64_t(1));
-  // fadds f12,f12,f10
-  f12 = double(float(f12 + f10));
-  // lfs f11,8(r28)
-  temp.u32 = guest::LoadU32(schema::CameraVec3(uint32_t(r28)).z_address());
-  f11 = double(temp.f32);
-  // lfs f10,120(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 120);
-  f10 = double(temp.f32);
-  // fadds f11,f11,f10
-  f11 = double(float(f11 + f10));
-  // lfs f10,0(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address());
-  f10 = double(temp.f32);
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,0(r31)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address(), temp.u32);
-  // fmuls f13,f13,f31
-  f13 = double(float(f13 * f31));
-  // lfs f10,4(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address());
-  f10 = double(temp.f32);
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,4(r31)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address(), temp.u32);
-  // fmuls f12,f12,f31
-  f12 = double(float(f12 * f31));
-  // lfs f10,8(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address());
-  f10 = double(temp.f32);
-  // fmuls f0,f10,f0
-  f0 = double(float(f10 * f0));
-  // stfs f0,8(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address(), temp.u32);
-  // fmuls f11,f11,f31
-  f11 = double(float(f11 * f31));
-  // lfs f0,0(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address());
-  f0 = double(temp.f32);
-  // stfs f13,112(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 112, temp.u32);
-  // stfs f12,116(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 116, temp.u32);
-  // stfs f11,120(r1)
-  temp.f32 = float(f11);
-  guest::StoreU32(uint32_t(r1) + 120, temp.u32);
-  // fadds f0,f0,f13
-  f0 = double(float(f0 + f13));
-  // stfs f0,0(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address(), temp.u32);
-  // lfs f0,4(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f12
-  f0 = double(float(f0 + f12));
-  // stfs f0,4(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address(), temp.u32);
-  // lfs f0,8(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f11
-  f0 = double(float(f0 + f11));
-  // stfs f0,8(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address(), temp.u32);
-loc_820AC448:
-  // lwz r11,168(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_weight_kind_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac45c
-  if (!cr0.eq) goto loc_820AC45C;
-  // lfs f31,172(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_weight_address());
-  f31 = double(temp.f32);
-  // b 0x820ac47c
-  goto loc_820AC47C;
-loc_820AC45C:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac478
-  if (!cr6.eq) goto loc_820AC478;
-  // lwz r4,172(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_weight_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC470, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // b 0x820ac47c
-  goto loc_820AC47C;
-loc_820AC478:
-  // fmr f31,f29
-  lifted::ScalarFloatMode();
-  f31 = f29;
-loc_820AC47C:
-  // fcmpu cr6,f31,f29
-  lifted::ScalarFloatMode();
-  cr6 = lifted::CompareFloat(f31, f29);
-  // beq cr6,0x820ac53c
-  if (cr6.eq) goto loc_820AC53C;
-  // addi r4,r1,128
-  r4 = uint64_t(int64_t(int64_t(r1) + 128));
-  // stfs f30,140(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 140, temp.u32);
-  // addi r3,r29,144
-  r3 = uint64_t(int64_t(int64_t(r29) + 144));
-  // fmr f1,f27
-  f1 = f27;
-  // bl 0x820ac1d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Vec3(LIFTED_ARGS(0x820AC498, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r1,128
-  r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  // bl 0x820ab688
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::SwapXZ(LIFTED_ARGS(0x820AC4A0, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,128
-  r5 = uint64_t(int64_t(int64_t(r1) + 128));
-  // addi r4,r28,16
-  r4 = uint64_t(int64_t(int64_t(r28) + 16));
-  // addi r3,r1,128
-  r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  // bl 0x820ab560
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Transform(LIFTED_ARGS(0x820AC4B0, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f13,0(r28)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraVec3(uint32_t(r28)).x_address());
-  f13 = double(temp.f32);
-  // lfs f10,128(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 128);
-  f10 = double(temp.f32);
-  // fsubs f0,f30,f31
-  f0 = double(float(f30 - f31));
-  // fadds f13,f13,f10
-  f13 = double(float(f13 + f10));
-  // lfs f12,4(r28)
-  temp.u32 = guest::LoadU32(schema::CameraVec3(uint32_t(r28)).y_address());
-  f12 = double(temp.f32);
-  // lfs f10,132(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 132);
-  f10 = double(temp.f32);
-  // li r26,1
-  r26 = uint64_t(int64_t(1));
-  // fadds f12,f12,f10
-  f12 = double(float(f12 + f10));
-  // lfs f11,8(r28)
-  temp.u32 = guest::LoadU32(schema::CameraVec3(uint32_t(r28)).z_address());
-  f11 = double(temp.f32);
-  // lfs f10,136(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 136);
-  f10 = double(temp.f32);
-  // fadds f11,f11,f10
-  f11 = double(float(f11 + f10));
-  // lfs f10,0(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address());
-  f10 = double(temp.f32);
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,0(r30)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address(), temp.u32);
-  // fmuls f13,f13,f31
-  f13 = double(float(f13 * f31));
-  // lfs f10,4(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address());
-  f10 = double(temp.f32);
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,4(r30)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address(), temp.u32);
-  // fmuls f12,f12,f31
-  f12 = double(float(f12 * f31));
-  // lfs f10,8(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address());
-  f10 = double(temp.f32);
-  // fmuls f0,f10,f0
-  f0 = double(float(f10 * f0));
-  // stfs f0,8(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address(), temp.u32);
-  // fmuls f11,f11,f31
-  f11 = double(float(f11 * f31));
-  // lfs f0,0(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address());
-  f0 = double(temp.f32);
-  // stfs f13,128(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 128, temp.u32);
-  // stfs f12,132(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 132, temp.u32);
-  // stfs f11,136(r1)
-  temp.f32 = float(f11);
-  guest::StoreU32(uint32_t(r1) + 136, temp.u32);
-  // fadds f0,f0,f13
-  f0 = double(float(f0 + f13));
-  // stfs f0,0(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address(), temp.u32);
-  // lfs f0,4(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f12
-  f0 = double(float(f0 + f12));
-  // stfs f0,4(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address(), temp.u32);
-  // lfs f0,8(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f11
-  f0 = double(float(f0 + f11));
-  // stfs f0,8(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address(), temp.u32);
-loc_820AC53C:
-  // lwz r11,104(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_route_weight_kind_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac550
-  if (!cr0.eq) goto loc_820AC550;
-  // lfs f31,108(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_route_weight_address());
-  f31 = double(temp.f32);
-  // b 0x820ac570
-  goto loc_820AC570;
-loc_820AC550:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac56c
-  if (!cr6.eq) goto loc_820AC56C;
-  // lwz r4,108(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_route_weight_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC564, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // b 0x820ac570
-  goto loc_820AC570;
-loc_820AC56C:
-  // fmr f31,f29
-  lifted::ScalarFloatMode();
-  f31 = f29;
-loc_820AC570:
-  // fcmpu cr6,f31,f29
-  lifted::ScalarFloatMode();
-  cr6 = lifted::CompareFloat(f31, f29);
-  // beq cr6,0x820ac680
-  if (cr6.eq) goto loc_820AC680;
-  // addi r4,r1,144
-  r4 = uint64_t(int64_t(int64_t(r1) + 144));
-  // fmr f1,f27
-  f1 = f27;
-  // addi r3,r29,80
-  r3 = uint64_t(int64_t(int64_t(r29) + 80));
-  // bl 0x820ac1d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Vec3(LIFTED_ARGS(0x820AC588, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r1,144
-  r3 = uint64_t(int64_t(int64_t(r1) + 144));
-  // bl 0x820ab688
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::SwapXZ(LIFTED_ARGS(0x820AC590, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,112(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_route_slices_kind_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac5a4
-  if (!cr0.eq) goto loc_820AC5A4;
-  // lfs f28,116(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_route_slices_address());
-  f28 = double(temp.f32);
-  // b 0x820ac5c4
-  goto loc_820AC5C4;
-loc_820AC5A4:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac5c0
-  if (!cr6.eq) goto loc_820AC5C0;
-  // lwz r4,116(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).eye_route_slices_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC5B8, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f28,f1
-  lifted::ScalarFloatMode();
-  f28 = f1;
-  // b 0x820ac5c4
-  goto loc_820AC5C4;
-loc_820AC5C0:
-  // fmr f28,f29
-  lifted::ScalarFloatMode();
-  f28 = f29;
-loc_820AC5C4:
-  // addi r11,r1,80
-  r11 = uint64_t(int64_t(int64_t(r1) + 80));
-  // fctiwz f0,f28
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f28) ? int64_t(0x80000000U) : (f28 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f28)))));
-  // mr r4,r24
-  r4 = r24;
-  // addi r3,r1,88
-  r3 = uint64_t(int64_t(int64_t(r1) + 88));
-  // stfiwx f0,0,r11
-  guest::StoreU32(uint32_t(r11), uint32_t(std::bit_cast<uint64_t>(f0)));
-  // lwz r28,80(r1)
-  r28 = guest::LoadU32(uint32_t(r1) + 80);
-  // mr r5,r28
-  r5 = r28;
-  // bl 0x820fe598
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RouteRange::Advance(LIFTED_ARGS(0x820AC5E4, r31)); r3 = o.r3; f1 = o.f1; }
-  // extsw r11,r28
-  r11 = uint64_t(int64_t(int32_t(r28)));
-  // addi r6,r1,144
-  r6 = uint64_t(int64_t(int64_t(r1) + 144));
-  // lwz r4,88(r1)
-  r4 = guest::LoadU32(uint32_t(r1) + 88);
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // std r11,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r11);
-  // lfd f0,80(r1)
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 80)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f0,f0
-  f0 = double(float(f0));
-  // fsubs f1,f28,f0
-  f1 = double(float(f28 - f0));
-  // bl 0x820abda8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPath::RoutePoint(LIFTED_ARGS(0x820AC60C, r31)); r3 = o.r3; f1 = o.f1; }
-  // fsubs f0,f30,f31
-  lifted::ScalarFloatMode();
-  f0 = double(float(f30 - f31));
-  // lfs f10,0(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address());
-  f10 = double(temp.f32);
-  // lfs f13,96(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 96);
-  f13 = double(temp.f32);
-  // li r27,1
-  r27 = uint64_t(int64_t(1));
-  // fmuls f13,f13,f31
-  f13 = double(float(f13 * f31));
-  // lfs f12,100(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 100);
-  f12 = double(temp.f32);
-  // fmuls f12,f12,f31
-  f12 = double(float(f12 * f31));
-  // lfs f11,104(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 104);
-  f11 = double(temp.f32);
-  // fmuls f11,f11,f31
-  f11 = double(float(f11 * f31));
-  // stfs f13,96(r1)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r1) + 96, temp.u32);
-  // stfs f12,100(r1)
-  temp.f32 = float(f12);
-  guest::StoreU32(uint32_t(r1) + 100, temp.u32);
-  // stfs f11,104(r1)
-  temp.f32 = float(f11);
-  guest::StoreU32(uint32_t(r1) + 104, temp.u32);
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,0(r31)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address(), temp.u32);
-  // lfs f10,4(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address());
-  f10 = double(temp.f32);
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,4(r31)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address(), temp.u32);
-  // lfs f10,8(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address());
-  f10 = double(temp.f32);
-  // fmuls f0,f10,f0
-  f0 = double(float(f10 * f0));
-  // stfs f0,8(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address(), temp.u32);
-  // lfs f0,0(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f13
-  f0 = double(float(f0 + f13));
-  // stfs f0,0(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_16_address(), temp.u32);
-  // lfs f0,4(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f12
-  f0 = double(float(f0 + f12));
-  // stfs f0,4(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_20_address(), temp.u32);
-  // lfs f0,8(r31)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f11
-  f0 = double(float(f0 + f11));
-  // stfs f0,8(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r31) - 16).unknown_24_address(), temp.u32);
-loc_820AC680:
-  // lwz r11,200(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_route_weight_kind_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac694
-  if (!cr0.eq) goto loc_820AC694;
-  // lfs f31,204(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_route_weight_address());
-  f31 = double(temp.f32);
-  // b 0x820ac6b4
-  goto loc_820AC6B4;
-loc_820AC694:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac6b0
-  if (!cr6.eq) goto loc_820AC6B0;
-  // lwz r4,204(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_route_weight_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC6A8, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // b 0x820ac6b4
-  goto loc_820AC6B4;
-loc_820AC6B0:
-  // fmr f31,f29
-  lifted::ScalarFloatMode();
-  f31 = f29;
-loc_820AC6B4:
-  // fcmpu cr6,f31,f29
-  lifted::ScalarFloatMode();
-  cr6 = lifted::CompareFloat(f31, f29);
-  // beq cr6,0x820ac7b0
-  if (cr6.eq) goto loc_820AC7B0;
-  // addi r4,r1,144
-  r4 = uint64_t(int64_t(int64_t(r1) + 144));
-  // fmr f1,f27
-  f1 = f27;
-  // addi r3,r29,176
-  r3 = uint64_t(int64_t(int64_t(r29) + 176));
-  // bl 0x820ac1d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Key::Vec3(LIFTED_ARGS(0x820AC6CC, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r1,144
-  r3 = uint64_t(int64_t(int64_t(r1) + 144));
-  // bl 0x820ab688
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::SwapXZ(LIFTED_ARGS(0x820AC6D4, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,208(r29)
-  r11 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_route_slices_kind_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820ac6e8
-  if (!cr0.eq) goto loc_820AC6E8;
-  // lfs f29,212(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_route_slices_address());
-  f29 = double(temp.f32);
-  // b 0x820ac700
-  goto loc_820AC700;
-loc_820AC6E8:
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x820ac700
-  if (!cr6.eq) goto loc_820AC700;
-  // lwz r4,212(r29)
-  r4 = guest::LoadU32(schema::CameraPathKey(uint32_t(r29)).target_route_slices_address());
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // bl 0x820ac060
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Curve::Evaluate(LIFTED_ARGS(0x820AC6FC, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f29,f1
-  lifted::ScalarFloatMode();
-  f29 = f1;
-loc_820AC700:
-  // addi r11,r1,80
-  r11 = uint64_t(int64_t(int64_t(r1) + 80));
-  // fctiwz f0,f29
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f29) ? int64_t(0x80000000U) : (f29 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f29)))));
-  // mr r4,r24
-  r4 = r24;
-  // addi r3,r1,88
-  r3 = uint64_t(int64_t(int64_t(r1) + 88));
-  // stfiwx f0,0,r11
-  guest::StoreU32(uint32_t(r11), uint32_t(std::bit_cast<uint64_t>(f0)));
-  // lwz r31,80(r1)
-  r31 = guest::LoadU32(uint32_t(r1) + 80);
-  // mr r5,r31
-  r5 = r31;
-  // bl 0x820fe598
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RouteRange::Advance(LIFTED_ARGS(0x820AC720, r31)); r3 = o.r3; f1 = o.f1; }
-  // extsw r11,r31
-  r11 = uint64_t(int64_t(int32_t(r31)));
-  // addi r6,r1,144
-  r6 = uint64_t(int64_t(int64_t(r1) + 144));
-  // lwz r4,88(r1)
-  r4 = guest::LoadU32(uint32_t(r1) + 88);
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // std r11,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r11);
-  // lfd f0,80(r1)
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 80)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f0,f0
-  f0 = double(float(f0));
-  // fsubs f1,f29,f0
-  f1 = double(float(f29 - f0));
-  // bl 0x820abda8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPath::RoutePoint(LIFTED_ARGS(0x820AC748, r31)); r3 = o.r3; f1 = o.f1; }
-  // fsubs f0,f30,f31
-  lifted::ScalarFloatMode();
-  f0 = double(float(f30 - f31));
-  // lfs f10,0(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address());
-  f10 = double(temp.f32);
-  // lfs f13,96(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 96);
-  f13 = double(temp.f32);
-  // li r26,1
-  r26 = uint64_t(int64_t(1));
-  // fmuls f13,f31,f13
-  f13 = double(float(f31 * f13));
-  // lfs f12,100(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 100);
-  f12 = double(temp.f32);
-  // fmuls f12,f12,f31
-  f12 = double(float(f12 * f31));
-  // lfs f11,104(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 104);
-  f11 = double(temp.f32);
-  // fmuls f11,f11,f31
-  f11 = double(float(f11 * f31));
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,0(r30)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address(), temp.u32);
-  // lfs f10,4(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address());
-  f10 = double(temp.f32);
-  // fmuls f10,f10,f0
-  f10 = double(float(f10 * f0));
-  // stfs f10,4(r30)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address(), temp.u32);
-  // lfs f10,8(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address());
-  f10 = double(temp.f32);
-  // fmuls f0,f10,f0
-  f0 = double(float(f10 * f0));
-  // stfs f0,8(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address(), temp.u32);
-  // lfs f0,0(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f13
-  f0 = double(float(f0 + f13));
-  // stfs f0,0(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_32_address(), temp.u32);
-  // lfs f0,4(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f12
-  f0 = double(float(f0 + f12));
-  // stfs f0,4(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_36_address(), temp.u32);
-  // lfs f0,8(r30)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address());
-  f0 = double(temp.f32);
-  // fadds f0,f0,f11
-  f0 = double(float(f0 + f11));
-  // stfs f0,8(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r30) - 32).unknown_40_address(), temp.u32);
-loc_820AC7B0:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // cmpwi cr6,r27,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r27), 0, so);
-  // lfs f0,7136(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 7136);
-  f0 = double(temp.f32);
-  // bne cr6,0x820ac7cc
-  if (!cr6.eq) goto loc_820AC7CC;
-  // lfs f13,24(r25)
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r25)).unknown_24_address());
-  f13 = double(temp.f32);
-  // fmuls f13,f13,f0
-  f13 = double(float(f13 * f0));
-  // stfs f13,24(r25)
-  temp.f32 = float(f13);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r25)).unknown_24_address(), temp.u32);
-loc_820AC7CC:
-  // cmpwi cr6,r26,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r26), 0, so);
-  // bne cr6,0x820ac7e0
-  if (!cr6.eq) goto loc_820AC7E0;
-  // lfs f13,40(r25)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::TvCameraAt368(uint32_t(r25)).unknown_40_address());
-  f13 = double(temp.f32);
-  // fmuls f0,f13,f0
-  f0 = double(float(f13 * f0));
-  // stfs f0,40(r25)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::TvCameraAt368(uint32_t(r25)).unknown_40_address(), temp.u32);
-loc_820AC7E0:
-  // addi r1,r1,272
-  r1 = uint64_t(int64_t(int64_t(r1) + 272));
-  // addi r12,r1,-72
-  r12 = uint64_t(int64_t(int64_t(r1) + -72));
-  // bl 0x825a7960
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6ec8
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_820AC7F0 game::PoolMaker2::MakeMorphJob: lifted from generated/ by lift.py.
 lifted::Result f820AC7F0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_820AC7F0 (lifted)");
@@ -43139,7 +39805,7 @@ lifted::Result f820AD768(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // ori r11,r11,65535
   r11 = r11 | 65535;
   // lwz r10,8(r31)
-  r10 = schema::OpList(uint32_t(r31)).size_bits();
+  r10 = guest::LoadU32(schema::OpListAt36(uint32_t(r31)).unknown_8_address());
   // subf r11,r10,r11
   r11 = r11 - r10;
   // cmplw cr6,r11,r30
@@ -43187,11 +39853,11 @@ lifted::Result f820AD768(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   { const lifted::Result o = game::Std::string::_Tidy(LIFTED_ARGS(0x820AD7E0, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820AD7E0:
   // lwz r11,8(r31)
-  r11 = schema::OpList(uint32_t(r31)).size_bits();
+  r11 = guest::LoadU32(schema::OpListAt36(uint32_t(r31)).unknown_8_address());
   // add r11,r11,r30
   r11 = r11 + r30;
   // stw r11,8(r31)
-  schema::OpList(uint32_t(r31)).set_size_bits(uint32_t(r11));
+  guest::StoreU32(schema::OpListAt36(uint32_t(r31)).unknown_8_address(), uint32_t(r11));
   // addi r1,r1,176
   r1 = uint64_t(int64_t(int64_t(r1) + 176));
   // lwz r12,-8(r1)
@@ -43862,147 +40528,6 @@ loc_820AE184:
   return {r3, f1};
 }
 
-// sub_820AE1C8 game::AppStates::OnMessage: lifted from generated/ by lift.py.
-lifted::Result f820AE1C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_820AE1C8 (lifted)");
-  uint64_t r10 = 0, r11 = 0, r12 = 0, r31 = 0, ctr = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-112(r1)
-  ea = -112 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lwz r11,0(r5)
-  r11 = guest::LoadU32(schema::AppMessageWord(uint32_t(r5)).value_address());
-  // mr r31,r4
-  r31 = r4;
-  // cmplwi cr6,r11,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
-  // blt cr6,0x820ae294
-  if (cr6.lt) goto loc_820AE294;
-  // beq cr6,0x820ae288
-  if (cr6.eq) goto loc_820AE288;
-  // cmplwi cr6,r11,3
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 3, so);
-  // blt cr6,0x820ae27c
-  if (cr6.lt) goto loc_820AE27C;
-  // cmplwi cr6,r11,5
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 5, so);
-  // beq cr6,0x820ae270
-  if (cr6.eq) goto loc_820AE270;
-  // cmplwi cr6,r11,6
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 6, so);
-  // bne cr6,0x820ae29c
-  if (!cr6.eq) goto loc_820AE29C;
-  // lwz r3,8(r3)
-  r3 = schema::AppStates(uint32_t(r3)).root_bits();
-  // bl 0x820ad8d0
-  // (left out: dead in C++)
-  { const lifted::Result o = f820AD8D0(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r31)
-  r11 = lifted::VtableWord(uint32_t(r31));
-  // li r10,8
-  r10 = uint64_t(int64_t(8));
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // mr r3,r31
-  r3 = r31;
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(schema::AppInterfaceVtable(uint32_t(r11)).remove_handler_address());
-  // stw r10,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r10));
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x820AE22C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r31)
-  r11 = lifted::VtableWord(uint32_t(r31));
-  // li r10,2
-  r10 = uint64_t(int64_t(2));
-  // addi r4,r1,84
-  r4 = uint64_t(int64_t(int64_t(r1) + 84));
-  // mr r3,r31
-  r3 = r31;
-  // lwz r11,28(r11)
-  r11 = guest::LoadU32(schema::AppInterfaceVtable(uint32_t(r11)).remove_toggled_handler_address());
-  // stw r10,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r10));
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x820AE24C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r31)
-  r11 = lifted::VtableWord(uint32_t(r31));
-  // li r10,9
-  r10 = uint64_t(int64_t(9));
-  // addi r4,r1,88
-  r4 = uint64_t(int64_t(int64_t(r1) + 88));
-  // mr r3,r31
-  r3 = r31;
-  // lwz r11,20(r11)
-  r11 = guest::LoadU32(schema::AppInterfaceVtable(uint32_t(r11)).remove_listener_address());
-  // stw r10,88(r1)
-  guest::StoreU32(uint32_t(r1) + 88, uint32_t(r10));
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x820AE26C, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x820ae29c
-  goto loc_820AE29C;
-loc_820AE270:
-  // lwz r3,8(r3)
-  r3 = guest::LoadU32(uint32_t(r3) + 8);
-  // bl 0x820ad8d0
-  // (left out: dead in C++)
-  { const lifted::Result o = f820AD8D0(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-  // b 0x820ae29c
-  goto loc_820AE29C;
-loc_820AE27C:
-  // lwz r3,8(r3)
-  r3 = schema::AppStates(uint32_t(r3)).root_bits();
-  // bl 0x820ad680
-  // (left out: dead in C++)
-  { const lifted::Result o = game::StateLayer::OnToggleOff(LIFTED_ARGS(0x820AE284, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x820ae29c
-  goto loc_820AE29C;
-loc_820AE288:
-  // lwz r3,8(r3)
-  r3 = schema::PtrList(uint32_t(r3)).size_bits();
-  // bl 0x820ad5b0
-  // (left out: dead in C++)
-  { const lifted::Result o = f820AD5B0(r1, r13, r3, r5, r6, r7, r8, f1); r3 = o.r3; f1 = o.f1; }
-  // b 0x820ae29c
-  goto loc_820AE29C;
-loc_820AE294:
-  // lwz r3,8(r3)
-  r3 = schema::PtrList(uint32_t(r3)).size_bits();
-  // bl 0x820ad4e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::StateLayer::OnToggleOn(LIFTED_ARGS(0x820AE29C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820AE29C:
-  // addi r1,r1,112
-  r1 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
 // sub_820AE348 game::AppStates::Ctor: lifted from generated/ by lift.py.
 lifted::Result f820AE348(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_820AE348 (lifted)");
@@ -44559,21 +41084,21 @@ loc_820AEEA8:
   f9 = double(float(f9 * f10));
   // stfs f9,16(r11)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 16, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(352, 4, temp.u32);
   // fmuls f13,f13,f11
   f13 = double(float(f13 * f11));
   // stfs f13,20(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 20, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(356, 4, temp.u32);
   // lfs f13,8(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s8_address());
   f13 = double(temp.f32);
   // stfs f13,24(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 24, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(360, 4, temp.u32);
   // stfs f12,28(r11)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 28, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(364, 4, temp.u32);
   // lfs f12,20(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s20_address());
   f12 = double(temp.f32);
@@ -44590,21 +41115,21 @@ loc_820AEEA8:
   f10 = double(float(f9 * f10));
   // stfs f10,32(r11)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 32, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(368, 4, temp.u32);
   // fmuls f13,f13,f11
   f13 = double(float(f13 * f11));
   // stfs f13,36(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 36, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(372, 4, temp.u32);
   // lfs f13,24(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s24_address());
   f13 = double(temp.f32);
   // stfs f12,44(r11)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 44, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(380, 4, temp.u32);
   // stfs f13,40(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 40, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(376, 4, temp.u32);
   // lfs f13,32(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).radius_address());
   f13 = double(temp.f32);
@@ -44612,36 +41137,36 @@ loc_820AEEA8:
   f12 = f13;
   // stfs f13,52(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 52, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(388, 4, temp.u32);
   // fdivs f0,f0,f13
   f0 = double(float(f0 / f13));
   // stfs f0,56(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 56, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(392, 4, temp.u32);
   // lfs f0,36(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).width_address());
   f0 = double(temp.f32);
   // stfs f0,60(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 60, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(396, 4, temp.u32);
   // lfs f0,40(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).mass_address());
   f0 = double(temp.f32);
   // stfs f0,64(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 64, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(400, 4, temp.u32);
   // lfs f13,44(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s44_address());
   f13 = double(temp.f32);
   // stfs f13,180(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 180, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(516, 4, temp.u32);
   // lfs f13,48(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s48_address());
   f13 = double(temp.f32);
   // stfs f13,184(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 184, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(520, 4, temp.u32);
   // fmuls f0,f0,f12
   f0 = double(float(f0 * f12));
   // lfs f13,52(r4)
@@ -44649,30 +41174,30 @@ loc_820AEEA8:
   f13 = double(temp.f32);
   // stfs f13,188(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 188, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(524, 4, temp.u32);
   // lfs f13,56(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s56_address());
   f13 = double(temp.f32);
   // stfs f13,192(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 192, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(528, 4, temp.u32);
   // fmuls f0,f0,f12
   f0 = double(float(f0 * f12));
   // stfs f0,200(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 200, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(536, 4, temp.u32);
   // lfs f0,60(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s60_address());
   f0 = double(temp.f32);
   // stfs f0,140(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 140, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(476, 4, temp.u32);
   // lfs f0,64(r4)
   temp.u32 = guest::LoadU32(schema::CarDataTireSource(uint32_t(r4)).s64_address());
   f0 = double(temp.f32);
   // stfs f0,144(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 336).front_axle_address() + 144, temp.u32);
+  schema::CarData(uint32_t(r11) - 336).store_at(480, 4, temp.u32);
   // blr
   return;
 }
@@ -44698,23 +41223,23 @@ double f820AF018(uint64_t r1, uint64_t r3) {
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,1272(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).max_rpm_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).max_rpm_bits();
   f0 = double(temp.f32);
   // lfs f12,316(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).steering_316_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).steering_316_bits();
   f12 = double(temp.f32);
   // addi r9,r3,1292
   r9 = uint64_t(int64_t(int64_t(r3) + 1292));
   // lfs f8,320(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).steering_320_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).steering_320_bits();
   f8 = double(temp.f32);
   // li r10,32
   r10 = uint64_t(int64_t(32));
   // lfs f5,324(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).max_steering_angle_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).max_steering_angle_bits();
   f5 = double(temp.f32);
   // lfs f3,544(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).front_axle_address() + 208);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r3)).load_at(544, 4));
   f3 = double(temp.f32);
   // lfs f13,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
@@ -44724,16 +41249,16 @@ double f820AF018(uint64_t r1, uint64_t r3) {
   // fdivs f10,f13,f0
   f10 = double(float(f13 / f0));
   // lfs f1,812(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).rear_axle_address() + 204);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r3)).load_at(812, 4));
   f1 = double(temp.f32);
   // lfs f30,820(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).rear_axle_address() + 212);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r3)).load_at(820, 4));
   f30 = double(temp.f32);
   // lfs f28,1712(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).unknown_1712_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).unknown_1712_bits();
   f28 = double(temp.f32);
   // lfs f27,1812(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).unknown_1812_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).unknown_1812_bits();
   f27 = double(temp.f32);
   // lfs f11,2612(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
@@ -44741,12 +41266,12 @@ double f820AF018(uint64_t r1, uint64_t r3) {
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f26,1816(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).unknown_1816_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).unknown_1816_bits();
   f26 = double(temp.f32);
   // fmr f9,f11
   f9 = f11;
   // lfs f25,1628(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).idle_rpm_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).idle_rpm_bits();
   f25 = double(temp.f32);
   // lfs f0,10588(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10588);
@@ -44756,23 +41281,23 @@ double f820AF018(uint64_t r1, uint64_t r3) {
   // fmuls f7,f12,f0
   f7 = double(float(f12 * f0));
   // lfs f12,1264(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).reverse_ramp_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).reverse_ramp_bits();
   f12 = double(temp.f32);
   // fmuls f8,f8,f0
   f8 = double(float(f8 * f0));
   // lfs f0,128(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).handbrake_ramp_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).handbrake_ramp_bits();
   f0 = double(temp.f32);
   // fdivs f4,f13,f12
   f4 = double(float(f13 / f12));
   // lfs f12,540(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).front_axle_address() + 204);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r3)).load_at(540, 4));
   f12 = double(temp.f32);
   // fdivs f6,f13,f0
   f6 = double(float(f13 / f0));
   // stfs f6,128(r3)
   temp.f32 = float(f6);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).handbrake_ramp_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_handbrake_ramp_bits(temp.u32);
   // lfs f0,10568(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10568);
   f0 = double(temp.f32);
@@ -44781,23 +41306,23 @@ double f820AF018(uint64_t r1, uint64_t r3) {
   // fmuls f2,f12,f0
   f2 = double(float(f12 * f0));
   // lfs f12,548(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).front_axle_address() + 212);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r3)).load_at(548, 4));
   f12 = double(temp.f32);
   // fmuls f31,f12,f0
   f31 = double(float(f12 * f0));
   // lfs f12,816(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).rear_axle_address() + 208);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r3)).load_at(816, 4));
   f12 = double(temp.f32);
   // fmuls f29,f12,f0
   f29 = double(float(f12 * f0));
   // stfs f4,1264(r3)
   temp.f32 = float(f4);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).reverse_ramp_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_reverse_ramp_bits(temp.u32);
   // fmuls f5,f5,f0
   f5 = double(float(f5 * f0));
   // stfs f2,540(r3)
   temp.f32 = float(f2);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).front_axle_address() + 204, temp.u32);
+  schema::CarData(uint32_t(r3)).store_at(540, 4, temp.u32);
   // lfs f12,10584(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10584);
   f12 = double(temp.f32);
@@ -44807,22 +41332,22 @@ double f820AF018(uint64_t r1, uint64_t r3) {
   f7 = double(float(f7 * f12));
   // stfs f5,324(r3)
   temp.f32 = float(f5);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).max_steering_angle_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_max_steering_angle_bits(temp.u32);
   // fmuls f12,f8,f12
   f12 = double(float(f8 * f12));
   // lfs f8,1716(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).unknown_1716_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).unknown_1716_bits();
   f8 = double(temp.f32);
   // fmuls f3,f3,f0
   f3 = double(float(f3 * f0));
   // stfs f31,548(r3)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).front_axle_address() + 212, temp.u32);
+  schema::CarData(uint32_t(r3)).store_at(548, 4, temp.u32);
   // fmuls f1,f1,f0
   f1 = double(float(f1 * f0));
   // stfs f3,544(r3)
   temp.f32 = float(f3);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).front_axle_address() + 208, temp.u32);
+  schema::CarData(uint32_t(r3)).store_at(544, 4, temp.u32);
   // fmuls f30,f30,f0
   f30 = double(float(f30 * f0));
   // lfs f0,10580(r11)
@@ -44832,50 +41357,50 @@ double f820AF018(uint64_t r1, uint64_t r3) {
   f28 = double(float(f28 * f0));
   // stfs f1,812(r3)
   temp.f32 = float(f1);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).rear_axle_address() + 204, temp.u32);
+  schema::CarData(uint32_t(r3)).store_at(812, 4, temp.u32);
   // fmuls f8,f8,f0
   f8 = double(float(f8 * f0));
   // stfs f29,816(r3)
   temp.f32 = float(f29);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).rear_axle_address() + 208, temp.u32);
+  schema::CarData(uint32_t(r3)).store_at(816, 4, temp.u32);
   // fmuls f27,f27,f0
   f27 = double(float(f27 * f0));
   // stfs f30,820(r3)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).rear_axle_address() + 212, temp.u32);
+  schema::CarData(uint32_t(r3)).store_at(820, 4, temp.u32);
   // fmuls f0,f26,f0
   f0 = double(float(f26 * f0));
   // stfs f28,1712(r3)
   temp.f32 = float(f28);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).unknown_1712_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_unknown_1712_bits(temp.u32);
   // fmuls f6,f25,f10
   f6 = double(float(f25 * f10));
   // stfs f8,1716(r3)
   temp.f32 = float(f8);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).unknown_1716_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_unknown_1716_bits(temp.u32);
   // fdivs f7,f13,f7
   f7 = double(float(f13 / f7));
   // stfs f27,1812(r3)
   temp.f32 = float(f27);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).unknown_1812_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_unknown_1812_bits(temp.u32);
   // fdivs f12,f13,f12
   f12 = double(float(f13 / f12));
   // stfs f7,316(r3)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).steering_316_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_steering_316_bits(temp.u32);
   // stfs f12,320(r3)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).steering_320_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_steering_320_bits(temp.u32);
   // stfs f0,1816(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).unknown_1816_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_unknown_1816_bits(temp.u32);
   // stfs f6,1628(r3)
   temp.f32 = float(f6);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).idle_rpm_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_idle_rpm_bits(temp.u32);
 loc_820AF13C:
   // lfs f0,0(r9)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r9) - 1292).torque_curve_address());
+  temp.u32 = schema::CarData(uint32_t(r9) - 1292).torque_curve_0_bits();
   f0 = double(temp.f32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
@@ -44890,16 +41415,16 @@ loc_820AF13C:
   // lis r11,-32160
   r11 = uint64_t(int64_t(-2107637760));
   // lfs f0,1280(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).rev_limit_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).rev_limit_bits();
   f0 = double(temp.f32);
   // fmuls f0,f0,f10
   f0 = double(float(f0 * f10));
   // lfs f10,1420(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).torque_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).torque_bits();
   f10 = double(temp.f32);
   // stfs f0,1284(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).rev_limit_normalized_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_rev_limit_normalized_bits(temp.u32);
   // lfs f12,3272(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 3272);
   f12 = double(temp.f32);
@@ -44911,7 +41436,7 @@ loc_820AF13C:
   f12 = double(float(f12 * f9));
   // stfs f12,1548(r3)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).engine_inertia_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_engine_inertia_bits(temp.u32);
   // bge cr6,0x820af184
   if (!cr6.lt) goto loc_820AF184;
   // fmr f0,f11
@@ -44930,12 +41455,12 @@ loc_820AF190:
   // stfs f0,1284(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).rev_limit_normalized_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_rev_limit_normalized_bits(temp.u32);
   // lfs f0,1616(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).boost_1616_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).boost_1616_bits();
   f0 = double(temp.f32);
   // lfs f12,184(r3)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r3)).axle_table_record_address());
+  temp.u32 = schema::CarData(uint32_t(r3)).axle_table_record_0_bits();
   f12 = double(temp.f32);
   // fdivs f0,f13,f0
   f0 = double(float(f13 / f0));
@@ -44943,10 +41468,10 @@ loc_820AF190:
   f13 = double(float(f13 / f12));
   // stfs f0,1616(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).boost_1616_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_boost_1616_bits(temp.u32);
   // stfs f13,184(r3)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r3)).axle_table_record_address(), temp.u32);
+  schema::CarData(uint32_t(r3)).set_axle_table_record_0_bits(temp.u32);
   // addi r12,r1,-8
   r12 = uint64_t(int64_t(int64_t(r1) + -8));
   // bl 0x825a7958
@@ -44994,15 +41519,15 @@ lifted::Result f820AF1C0(uint64_t r1, uint64_t r13, uint64_t r3) {
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,388(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(388, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
   // lfs f30,540(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 204);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(540, 4));
   f30 = double(temp.f32);
   // lfs f29,812(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 204);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(812, 4));
   f29 = double(temp.f32);
   // lfs f0,10604(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10604);
@@ -45011,11 +41536,11 @@ lifted::Result f820AF1C0(uint64_t r1, uint64_t r13, uint64_t r3) {
   if (!cr6.eq) goto loc_820AF200;
   // stfs f0,388(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(388, 4, temp.u32);
 loc_820AF200:
   // lfs f13,660(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(660, 4));
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f31
   cr6 = lifted::CompareFloat(f13, f31);
@@ -45023,7 +41548,7 @@ loc_820AF200:
   if (!cr6.eq) goto loc_820AF210;
   // stfs f0,660(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 52, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(660, 4, temp.u32);
 loc_820AF210:
   // addi r29,r31,336
   r29 = uint64_t(int64_t(int64_t(r31) + 336));
@@ -45054,19 +41579,19 @@ loc_820AF210:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f11,396(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 60);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(396, 4));
   f11 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // frsp f13,f28
   f13 = double(float(f28));
   // lfs f12,388(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(388, 4));
   f12 = double(temp.f32);
   // fmr f1,f30
   f1 = f30;
   // lfs f10,420(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 84);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(420, 4));
   f10 = double(temp.f32);
   // lfs f28,7140(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 7140);
@@ -45085,7 +41610,7 @@ loc_820AF210:
   f0 = double(float(f10 - f0));
   // stfs f0,420(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 84, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(420, 4, temp.u32);
   // bl 0x825a88a0
   // (left out: dead in C++)
   { const lifted::Result o = game::sin(LIFTED_ARGS(0x820AF278, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45095,12 +41620,12 @@ loc_820AF210:
   // addi r28,r31,608
   r28 = uint64_t(int64_t(int64_t(r31) + 608));
   // lfs f12,424(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 88);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(424, 4));
   f12 = double(temp.f32);
   // addi r25,r31,688
   r25 = uint64_t(int64_t(int64_t(r31) + 688));
   // lfs f0,388(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(388, 4));
   f0 = double(temp.f32);
   // mr r4,r28
   r4 = r28;
@@ -45110,7 +41635,7 @@ loc_820AF210:
   f0 = ((base::FmaddsNegated(f13, f0, -f12)));
   // stfs f0,424(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 88, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(424, 4, temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820AF2A0, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45132,15 +41657,15 @@ loc_820AF210:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f11,668(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 60);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(668, 4));
   f11 = double(temp.f32);
   // frsp f13,f27
   f13 = double(float(f27));
   // lfs f12,660(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(660, 4));
   f12 = double(temp.f32);
   // lfs f10,692(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 84);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(692, 4));
   f10 = double(temp.f32);
   // fmr f1,f29
   f1 = f29;
@@ -45158,7 +41683,7 @@ loc_820AF210:
   f0 = double(float(f10 - f0));
   // stfs f0,692(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 84, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(692, 4, temp.u32);
   // bl 0x825a88a0
   // (left out: dead in C++)
   { const lifted::Result o = game::sin(LIFTED_ARGS(0x820AF2EC, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45166,17 +41691,17 @@ loc_820AF210:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,388(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(388, 4));
   f13 = double(temp.f32);
   // addi r27,r31,976
   r27 = uint64_t(int64_t(int64_t(r31) + 976));
   // lfs f0,660(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(660, 4));
   f0 = double(temp.f32);
   // mr r4,r29
   r4 = r29;
   // lfs f12,696(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 88);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(696, 4));
   f12 = double(temp.f32);
   // mr r3,r27
   r3 = r27;
@@ -45187,19 +41712,19 @@ loc_820AF210:
   f13 = double(float(f27 / f13));
   // stfs f13,392(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 56, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(392, 4, temp.u32);
   // frsp f13,f1
   f13 = double(float(f1));
   // fdivs f11,f27,f0
   f11 = double(float(f27 / f0));
   // stfs f11,664(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 56, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(664, 4, temp.u32);
   // fnmsubs f0,f13,f0,f12
   f0 = ((base::FmaddsNegated(f13, f0, -f12)));
   // stfs f0,696(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 88, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(696, 4, temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820AF32C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45238,12 +41763,12 @@ loc_820AF210:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,388(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(388, 4));
   f13 = double(temp.f32);
   // fmr f1,f30
   f1 = f30;
   // lfs f12,396(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 60);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(396, 4));
   f12 = double(temp.f32);
   // frsp f0,f0
   f0 = double(float(f0));
@@ -45251,7 +41776,7 @@ loc_820AF210:
   f0 = ((base::FmaddsNegated(f0, f13, -f12)));
   // stfs f0,912(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 32, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_0_8_bits(temp.u32);
   // bl 0x825a88a0
   // (left out: dead in C++)
   { const lifted::Result o = game::sin(LIFTED_ARGS(0x820AF380, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45264,7 +41789,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,916(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 36, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_0_9_bits(temp.u32);
   // bl 0x825a8978
   // (left out: dead in C++)
   { const lifted::Result o = game::cos(LIFTED_ARGS(0x820AF394, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45285,7 +41810,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,920(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 40, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_0_10_bits(temp.u32);
   // bl 0x82293e68
   // (left out: dead in C++)
   { const lifted::Result o = game::Quaternion::FromAxisAngle(LIFTED_ARGS(0x820AF3B8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45297,13 +41822,13 @@ loc_820AF210:
   // addi r10,r31,928
   r10 = uint64_t(int64_t(int64_t(r31) + 928));
   // lfs f13,888(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 8);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_0_2_bits();
   f13 = double(temp.f32);
   // lfs f12,904(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 24);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_0_6_bits();
   f12 = double(temp.f32);
   // lfs f0,912(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 32);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_0_8_bits();
   f0 = double(temp.f32);
   // ld r9,0(r11)
   r9 = guest::LoadU64(uint32_t(r11) + 0);
@@ -45315,24 +41840,24 @@ loc_820AF210:
   r11 = uint64_t(int64_t(-2113929216));
   // stfs f0,1008(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 128, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_1_8_bits(temp.u32);
   // std r9,0(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 928).wheel_setups_address() + 48, r9);
+  schema::CarData(uint32_t(r10) - 928).store_at(928, 8, r9);
   // lfs f30,7136(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 7136);
   f30 = double(temp.f32);
   // std r8,8(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 928).wheel_setups_address() + 56, r8);
+  schema::CarData(uint32_t(r10) - 928).store_at(936, 8, r8);
   // fmuls f13,f13,f30
   f13 = double(float(f13 * f30));
   // fmuls f12,f12,f30
   f12 = double(float(f12 * f30));
   // stfs f13,888(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 8, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_0_2_bits(temp.u32);
   // stfs f12,904(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 24, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_0_6_bits(temp.u32);
   // fmr f1,f26
   f1 = f26;
   // bl 0x825a88a0
@@ -45347,7 +41872,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,1012(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 132, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_1_9_bits(temp.u32);
   // bl 0x825a8978
   // (left out: dead in C++)
   { const lifted::Result o = game::cos(LIFTED_ARGS(0x820AF41C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45364,7 +41889,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,1016(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 136, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_1_10_bits(temp.u32);
   // bl 0x82293e68
   // (left out: dead in C++)
   { const lifted::Result o = game::Quaternion::FromAxisAngle(LIFTED_ARGS(0x820AF438, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45383,9 +41908,9 @@ loc_820AF210:
   // ld r11,8(r11)
   r11 = guest::LoadU64(uint32_t(r11) + 8);
   // std r9,0(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 1024).wheel_setups_address() + 144, r9);
+  schema::CarData(uint32_t(r10) - 1024).store_at(1024, 8, r9);
   // std r11,8(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 1024).wheel_setups_address() + 152, r11);
+  schema::CarData(uint32_t(r10) - 1024).store_at(1032, 8, r11);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820AF460, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45424,12 +41949,12 @@ loc_820AF210:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,388(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(388, 4));
   f13 = double(temp.f32);
   // fmr f1,f29
   f1 = f29;
   // lfs f12,668(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 60);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(668, 4));
   f12 = double(temp.f32);
   // frsp f0,f0
   f0 = double(float(f0));
@@ -45437,7 +41962,7 @@ loc_820AF210:
   f0 = ((base::FmaddsNegated(f0, f13, -f12)));
   // stfs f0,1104(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 224, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_2_8_bits(temp.u32);
   // bl 0x825a88a0
   // (left out: dead in C++)
   { const lifted::Result o = game::sin(LIFTED_ARGS(0x820AF4B4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45450,7 +41975,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,1108(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 228, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_2_9_bits(temp.u32);
   // bl 0x825a8978
   // (left out: dead in C++)
   { const lifted::Result o = game::cos(LIFTED_ARGS(0x820AF4C8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45467,7 +41992,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,1112(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 232, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_2_10_bits(temp.u32);
   // bl 0x82293e68
   // (left out: dead in C++)
   { const lifted::Result o = game::Quaternion::FromAxisAngle(LIFTED_ARGS(0x820AF4E4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45479,15 +42004,15 @@ loc_820AF210:
   // addi r10,r31,1120
   r10 = uint64_t(int64_t(int64_t(r31) + 1120));
   // lfs f13,1080(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 200);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_2_2_bits();
   f13 = double(temp.f32);
   // lfs f12,1096(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 216);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_2_6_bits();
   f12 = double(temp.f32);
   // fmuls f13,f13,f30
   f13 = double(float(f13 * f30));
   // lfs f0,1104(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 224);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_2_8_bits();
   f0 = double(temp.f32);
   // fmuls f12,f12,f30
   f12 = double(float(f12 * f30));
@@ -45499,17 +42024,17 @@ loc_820AF210:
   r11 = guest::LoadU64(uint32_t(r11) + 8);
   // stfs f13,1080(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 200, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_2_2_bits(temp.u32);
   // stfs f12,1096(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 216, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_2_6_bits(temp.u32);
   // stfs f0,1200(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 320, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_3_8_bits(temp.u32);
   // std r9,0(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 1120).wheel_setups_address() + 240, r9);
+  schema::CarData(uint32_t(r10) - 1120).store_at(1120, 8, r9);
   // std r11,8(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 1120).wheel_setups_address() + 248, r11);
+  schema::CarData(uint32_t(r10) - 1120).store_at(1128, 8, r11);
   // fmr f1,f29
   f1 = f29;
   // bl 0x825a88a0
@@ -45524,7 +42049,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,1204(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 324, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_3_9_bits(temp.u32);
   // bl 0x825a8978
   // (left out: dead in C++)
   { const lifted::Result o = game::cos(LIFTED_ARGS(0x820AF540, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45541,7 +42066,7 @@ loc_820AF210:
   f0 = double(float(f0));
   // stfs f0,1208(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 328, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_3_10_bits(temp.u32);
   // bl 0x82293e68
   // (left out: dead in C++)
   { const lifted::Result o = game::Quaternion::FromAxisAngle(LIFTED_ARGS(0x820AF55C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45560,9 +42085,9 @@ loc_820AF210:
   // ld r11,8(r11)
   r11 = guest::LoadU64(uint32_t(r11) + 8);
   // std r9,0(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 1216).wheel_setups_address() + 336, r9);
+  schema::CarData(uint32_t(r10) - 1216).store_at(1216, 8, r9);
   // std r11,8(r10)
-  guest::StoreU64(schema::CarData(uint32_t(r10) - 1216).wheel_setups_address() + 344, r11);
+  schema::CarData(uint32_t(r10) - 1216).store_at(1224, 8, r11);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820AF584, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45611,30 +42136,30 @@ loc_820AF210:
   { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820AF5CC, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f11,400(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 64);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(400, 4));
   f11 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f10,904(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 24);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_0_6_bits();
   f10 = double(temp.f32);
   // addi r26,r31,64
   r26 = uint64_t(int64_t(int64_t(r31) + 64));
   // lfs f0,672(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 64);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(672, 4));
   f0 = double(temp.f32);
   // lfs f9,1000(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 120);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_1_6_bits();
   f9 = double(temp.f32);
   // fadds f0,f0,f11
   f0 = double(float(f0 + f11));
   // fsubs f9,f10,f9
   f9 = double(float(f10 - f9));
   // lfs f10,1192(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 312);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_3_6_bits();
   f10 = double(temp.f32);
   // lfs f8,1096(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 216);
+  temp.u32 = schema::CarData(uint32_t(r31)).wheel_setups_2_6_bits();
   f8 = double(temp.f32);
   // fsubs f8,f8,f10
   f8 = double(float(f8 - f10));
@@ -45642,31 +42167,31 @@ loc_820AF210:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8680);
   f29 = double(temp.f32);
   // lfs f11,0(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).mass_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).mass_bits();
   f11 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f12,0(r30)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r30) - 112).center_of_mass_air_address());
+  temp.u32 = schema::CarData(uint32_t(r30) - 112).center_of_mass_air_x_bits();
   f12 = double(temp.f32);
   // lfs f13,0(r28)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r28) - 608).rear_axle_address());
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r28) - 608).load_at(608, 4));
   f13 = double(temp.f32);
   // lfs f10,0(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29) - 336).front_axle_address());
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r29) - 336).load_at(336, 4));
   f10 = double(temp.f32);
   // lfs f6,32(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).inertia_factors_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).inertia_factors_x_bits();
   f6 = double(temp.f32);
   // fsubs f7,f10,f12
   f7 = double(float(f10 - f12));
   // lfs f5,36(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).inertia_factors_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r31)).inertia_factors_y_bits();
   f5 = double(temp.f32);
   // fmadds f0,f0,f29,f11
   f0 = ((base::Fmadds(f0, f29, f11)));
   // lfs f4,40(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).inertia_factors_address() + 8);
+  temp.u32 = schema::CarData(uint32_t(r31)).inertia_factors_z_bits();
   f4 = double(temp.f32);
   // fabs f9,f9
   f9 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f9) & ~0x8000000000000000));
@@ -45682,7 +42207,7 @@ loc_820AF210:
   f12 = double(float(f9 * f28));
   // stfs f12,912(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 32, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_0_8_bits(temp.u32);
   // lfs f12,7144(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 7144);
   f12 = double(temp.f32);
@@ -45696,17 +42221,17 @@ loc_820AF210:
   f9 = double(float(f9 * f12));
   // stfs f9,1008(r31)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 128, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_1_8_bits(temp.u32);
   // fmuls f12,f8,f12
   f12 = double(float(f8 * f12));
   // stfs f12,1200(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 320, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_3_8_bits(temp.u32);
   // fmuls f9,f8,f28
   f9 = double(float(f8 * f28));
   // stfs f9,1104(r31)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).wheel_setups_address() + 224, temp.u32);
+  schema::CarData(uint32_t(r31)).set_wheel_setups_2_8_bits(temp.u32);
   // fcmpu cr6,f11,f31
   cr6 = lifted::CompareFloat(f11, f31);
   // lfs f12,4208(r11)
@@ -45718,17 +42243,17 @@ loc_820AF210:
   f10 = double(float(f10 * f12));
   // stfs f10,0(r26)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::CarData(uint32_t(r26) - 64).inertia_address(), temp.u32);
+  schema::CarData(uint32_t(r26) - 64).set_inertia_x_bits(temp.u32);
   // fmuls f10,f6,f12
   f10 = double(float(f6 * f12));
   // stfs f10,68(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).inertia_address() + 4, temp.u32);
+  schema::CarData(uint32_t(r31)).set_inertia_y_bits(temp.u32);
   // fmuls f12,f5,f12
   f12 = double(float(f5 * f12));
   // stfs f12,72(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).inertia_address() + 8, temp.u32);
+  schema::CarData(uint32_t(r31)).set_inertia_z_bits(temp.u32);
   // lfs f12,8748(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8748);
   f12 = double(temp.f32);
@@ -45757,7 +42282,7 @@ loc_820AF6B0:
   lifted::ScalarFloatMode();
   f12 = double(float(f27 / f13));
   // lfs f9,0(r27)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r27) - 80).center_of_mass_offset_address());
+  temp.u32 = schema::CarData(uint32_t(r27) - 80).center_of_mass_offset_x_bits();
   f9 = double(temp.f32);
   // fmsubs f9,f13,f28,f9
   f9 = ((base::Fmadds(f13, f28, -f9)));
@@ -45765,50 +42290,50 @@ loc_820AF6B0:
   temp.f32 = float(f9);
   guest::StoreU32(uint32_t(r1) + 80, temp.u32);
   // lfs f10,312(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).unknown_312_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).unknown_312_bits();
   f10 = double(temp.f32);
   // fmuls f6,f13,f13
   f6 = double(float(f13 * f13));
   // fsubs f5,f27,f10
   f5 = double(float(f27 - f10));
   // lfs f3,132(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_brake_factor_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_brake_factor_bits();
   f3 = double(temp.f32);
   // fmuls f4,f10,f29
   f4 = double(float(f10 * f29));
   // stfs f11,824(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 216, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(824, 4, temp.u32);
   // stfs f7,552(r31)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 216, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(552, 4, temp.u32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f8,148(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).unknown_148_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).unknown_148_bits();
   f8 = double(temp.f32);
   // addi r4,r1,80
   r4 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f2,136(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_brake_factor_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_brake_factor_bits();
   f2 = double(temp.f32);
   // addi r3,r1,224
   r3 = uint64_t(int64_t(int64_t(r1) + 224));
   // stfs f8,272(r31)
   temp.f32 = float(f8);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).unknown_272_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_unknown_272_bits(temp.u32);
   // lfs f8,864(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 256);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(864, 4));
   f8 = double(temp.f32);
   // fmuls f9,f12,f11
   f9 = double(float(f12 * f11));
   // lfs f11,592(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 256);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(592, 4));
   f11 = double(temp.f32);
   // fmuls f12,f12,f7
   f12 = double(float(f12 * f7));
   // lfs f7,84(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).center_of_mass_offset_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r31)).center_of_mass_offset_y_bits();
   f7 = double(temp.f32);
   // stfs f31,92(r1)
   temp.f32 = float(f31);
@@ -45838,19 +42363,19 @@ loc_820AF6B0:
   f10 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f9) & ~0x8000000000000000));
   // stfs f10,568(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 232, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(568, 4, temp.u32);
   // fabs f9,f12
   f9 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f12) & ~0x8000000000000000));
   // stfs f9,840(r31)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 232, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(840, 4, temp.u32);
   // fmuls f12,f5,f29
   f12 = double(float(f5 * f29));
   // fmuls f5,f4,f3
   f5 = double(float(f4 * f3));
   // stfs f5,264(r31)
   temp.f32 = float(f5);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_brake_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_brake_bits(temp.u32);
   // fsubs f5,f7,f11
   f5 = double(float(f7 - f11));
   // stfs f5,84(r1)
@@ -45867,7 +42392,7 @@ loc_820AF6B0:
   f12 = double(float(f12 * f2));
   // stfs f12,268(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_brake_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_brake_bits(temp.u32);
   // fsubs f12,f8,f11
   f12 = double(float(f8 - f11));
   // stfs f12,164(r1)
@@ -45879,12 +42404,12 @@ loc_820AF6B0:
   f10 = double(float(f5 * f0));
   // stfs f10,556(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 220, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(556, 4, temp.u32);
   // fmuls f0,f4,f0
   f0 = double(float(f4 * f0));
   // stfs f0,828(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 220, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(828, 4, temp.u32);
   // fmadds f0,f12,f12,f6
   f0 = ((base::Fmadds(f12, f12, f6)));
   // fmadds f11,f9,f8,f11
@@ -45899,12 +42424,12 @@ loc_820AF6B0:
   f12 = double(float(f0 * f12));
   // stfs f12,16(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).roll_axis_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_roll_axis_x_bits(temp.u32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // stfs f0,20(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).roll_axis_address() + 4, temp.u32);
+  schema::CarData(uint32_t(r31)).set_roll_axis_y_bits(temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820AF7A4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45972,10 +42497,10 @@ loc_820AF6B0:
   f13 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) ^ 0x8000000000000000));
   // stfs f0,16(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).roll_axis_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_roll_axis_x_bits(temp.u32);
   // stfs f13,20(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).roll_axis_address() + 4, temp.u32);
+  schema::CarData(uint32_t(r31)).set_roll_axis_y_bits(temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820AF818, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45984,7 +42509,7 @@ loc_820AF6B0:
   // stfs f30,24(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f30);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).roll_axis_address() + 8, temp.u32);
+  schema::CarData(uint32_t(r31)).set_roll_axis_z_bits(temp.u32);
   // bl 0x820b7928
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Ctor(LIFTED_ARGS(0x820AF824, r31)); r3 = o.r3; f1 = o.f1; }
@@ -45997,7 +42522,7 @@ loc_820AF6B0:
   r3 = uint64_t(int64_t(int64_t(r1) + 352));
   // lfs f1,0(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).mass_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).mass_bits();
   f1 = double(temp.f32);
   // bl 0x820b6698
   // (left out: dead in C++)
@@ -46018,7 +42543,7 @@ loc_820AF6B0:
   { const lifted::Result o = game::RigidBody::SetCenterOfMass(LIFTED_ARGS(0x820AF850, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,0(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29) - 336).front_axle_address());
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r29) - 336).load_at(336, 4));
   f0 = double(temp.f32);
   // stfs f0,96(r1)
   temp.f32 = float(f0);
@@ -46028,7 +42553,7 @@ loc_820AF6B0:
   // addi r4,r31,576
   r4 = uint64_t(int64_t(int64_t(r31) + 576));
   // lfs f0,0(r28)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r28) - 608).rear_axle_address());
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r28) - 608).load_at(608, 4));
   f0 = double(temp.f32);
   // addi r3,r1,352
   r3 = uint64_t(int64_t(int64_t(r1) + 352));
@@ -46067,7 +42592,7 @@ loc_820AF6B0:
   { const lifted::Result o = game::RigidBody::EffectiveMassAt(LIFTED_ARGS(0x820AF898, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,0(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29) - 336).front_axle_address());
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r29) - 336).load_at(336, 4));
   f0 = double(temp.f32);
   // stfs f0,144(r1)
   temp.f32 = float(f0);
@@ -46075,7 +42600,7 @@ loc_820AF6B0:
   // addi r5,r1,144
   r5 = uint64_t(int64_t(int64_t(r1) + 144));
   // lfs f0,344(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 8);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(344, 4));
   f0 = double(temp.f32);
   // addi r4,r1,240
   r4 = uint64_t(int64_t(int64_t(r1) + 240));
@@ -46085,7 +42610,7 @@ loc_820AF6B0:
   // addi r3,r1,352
   r3 = uint64_t(int64_t(int64_t(r1) + 352));
   // lfs f0,340(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 4);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(340, 4));
   f0 = double(temp.f32);
   // stfs f31,204(r1)
   temp.f32 = float(f31);
@@ -46104,7 +42629,7 @@ loc_820AF6B0:
   { const lifted::Result o = game::RigidBody::EffectiveMassAt(LIFTED_ARGS(0x820AF8CC, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,0(r28)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r28) - 608).rear_axle_address());
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r28) - 608).load_at(608, 4));
   f0 = double(temp.f32);
   // addi r5,r1,176
   r5 = uint64_t(int64_t(int64_t(r1) + 176));
@@ -46114,7 +42639,7 @@ loc_820AF6B0:
   // addi r4,r1,192
   r4 = uint64_t(int64_t(int64_t(r1) + 192));
   // lfs f0,340(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 4);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(340, 4));
   f0 = double(temp.f32);
   // addi r3,r1,352
   r3 = uint64_t(int64_t(int64_t(r1) + 352));
@@ -46122,7 +42647,7 @@ loc_820AF6B0:
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r1) + 180, temp.u32);
   // lfs f0,616(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 8);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(616, 4));
   f0 = double(temp.f32);
   // stfs f0,184(r1)
   temp.f32 = float(f0);
@@ -46137,7 +42662,7 @@ loc_820AF6B0:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,1720(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_spring_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_spring_bits();
   f13 = double(temp.f32);
   // lfs f0,244(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 244);
@@ -46148,43 +42673,43 @@ loc_820AF6B0:
   // fdivs f9,f27,f0
   f9 = double(float(f27 / f0));
   // lfs f11,556(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 220);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(556, 4));
   f11 = double(temp.f32);
   // fdivs f8,f27,f12
   f8 = double(float(f27 / f12));
   // stfs f0,432(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 96, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(432, 4, temp.u32);
   // lfs f30,10592(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10592);
   f30 = double(temp.f32);
   // fmuls f13,f13,f30
   f13 = double(float(f13 * f30));
   // lfs f10,828(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 220);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(828, 4));
   f10 = double(temp.f32);
   // stfs f12,704(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 96, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(704, 4, temp.u32);
   // stfs f9,436(r31)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 100, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(436, 4, temp.u32);
   // stfs f8,708(r31)
   temp.f32 = float(f8);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 100, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(708, 4, temp.u32);
   // stfs f11,464(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 128, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(464, 4, temp.u32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // stfs f10,736(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 128, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(736, 4, temp.u32);
   // stfs f13,440(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 104, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(440, 4, temp.u32);
   // lfs f28,8696(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8696);
   f28 = double(temp.f32);
@@ -46195,26 +42720,26 @@ loc_820AF6B0:
   { const lifted::Result o = game::sqrtf(LIFTED_ARGS(0x820AF950, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,1740(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_spring_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_spring_bits();
   f0 = double(temp.f32);
   // fmuls f0,f0,f30
   f0 = double(float(f0 * f30));
   // lfs f13,1724(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_damping_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_damping_bits();
   f13 = double(temp.f32);
   // fmuls f13,f13,f1
   f13 = double(float(f13 * f1));
   // stfs f13,448(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 112, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(448, 4, temp.u32);
   // lfs f13,196(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 196);
   f13 = double(temp.f32);
   // lfs f12,1728(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_damping_2_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_damping_2_bits();
   f12 = double(temp.f32);
   // lfs f11,1732(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_anti_roll_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_anti_roll_bits();
   f11 = double(temp.f32);
   // fmuls f12,f12,f1
   f12 = double(float(f12 * f1));
@@ -46222,13 +42747,13 @@ loc_820AF6B0:
   f11 = double(float(f11 * f30));
   // stfs f12,452(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 116, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(452, 4, temp.u32);
   // stfs f11,468(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 132, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(468, 4, temp.u32);
   // stfs f0,712(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 104, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(712, 4, temp.u32);
   // fmuls f13,f0,f13
   f13 = double(float(f0 * f13));
   // fmuls f1,f13,f28
@@ -46238,49 +42763,49 @@ loc_820AF6B0:
   { const lifted::Result o = game::sqrtf(LIFTED_ARGS(0x820AF990, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f9,1752(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_anti_roll_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_anti_roll_bits();
   f9 = double(temp.f32);
   // lfs f0,440(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 104);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(440, 4));
   f0 = double(temp.f32);
   // fmuls f9,f9,f30
   f9 = double(float(f9 * f30));
   // lfs f13,464(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 128);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(464, 4));
   f13 = double(temp.f32);
   // stfs f9,740(r31)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 132, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(740, 4, temp.u32);
   // fdivs f9,f13,f0
   f9 = double(float(f13 / f0));
   // stfs f0,444(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 108, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(444, 4, temp.u32);
   // lfs f11,1744(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_damping_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_damping_bits();
   f11 = double(temp.f32);
   // lfs f10,1748(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_damping_2_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_damping_2_bits();
   f10 = double(temp.f32);
   // fmuls f11,f11,f1
   f11 = double(float(f11 * f1));
   // lfs f13,460(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 124);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(460, 4));
   f13 = double(temp.f32);
   // stfs f11,720(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 112, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(720, 4, temp.u32);
   // fmuls f11,f10,f1
   f11 = double(float(f10 * f1));
   // lfs f12,712(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 104);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(712, 4));
   f12 = double(temp.f32);
   // stfs f11,724(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 116, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(724, 4, temp.u32);
   // stfs f12,716(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 108, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(716, 4, temp.u32);
   // fneg f0,f9
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f9) ^ 0x8000000000000000));
   // fcmpu cr6,f13,f0
@@ -46302,15 +42827,15 @@ loc_820AF9EC:
 loc_820AF9F0:
   // lfs f13,736(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 128);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(736, 4));
   f13 = double(temp.f32);
   // fdivs f13,f13,f12
   f13 = double(float(f13 / f12));
   // stfs f0,460(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 124, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(460, 4, temp.u32);
   // lfs f0,732(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 124);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(732, 4));
   f0 = double(temp.f32);
   // fneg f13,f13
   f13 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) ^ 0x8000000000000000));
@@ -46333,40 +42858,40 @@ loc_820AFA1C:
 loc_820AFA20:
   // lfs f0,84(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).center_of_mass_offset_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r31)).center_of_mass_offset_y_bits();
   f0 = double(temp.f32);
   // lfs f12,592(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 256);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(592, 4));
   f12 = double(temp.f32);
   // stfs f13,732(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 124, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(732, 4, temp.u32);
   // fsubs f13,f12,f0
   f13 = double(float(f12 - f0));
   // lfs f11,864(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 256);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(864, 4));
   f11 = double(temp.f32);
   // fsubs f0,f11,f0
   f0 = double(float(f11 - f0));
   // stfs f13,472(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 136, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(472, 4, temp.u32);
   // stfs f0,744(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 136, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(744, 4, temp.u32);
   // lfs f13,132(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_brake_factor_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_brake_factor_bits();
   f13 = double(temp.f32);
   // lfs f0,136(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_brake_factor_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_brake_factor_bits();
   f0 = double(temp.f32);
   // fadds f0,f0,f13
   f0 = double(float(f0 + f13));
   // lfs f13,0(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).mass_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).mass_bits();
   f13 = double(temp.f32);
   // lfs f12,464(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 128);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(464, 4));
   f12 = double(temp.f32);
   // fmuls f12,f12,f29
   f12 = double(float(f12 * f29));
@@ -46378,51 +42903,51 @@ loc_820AFA20:
   f0 = double(float(f12 / f0));
   // stfs f0,152(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).unknown_152_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_unknown_152_bits(temp.u32);
   // lfs f0,1800(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).aero_front_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).aero_front_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
   // lfs f0,56(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).width_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).width_bits();
   f0 = double(temp.f32);
   // beq cr6,0x820afa80
   if (cr6.eq) goto loc_820AFA80;
   // lfs f13,1800(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).aero_front_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).aero_front_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
 loc_820AFA80:
   // lfs f13,52(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).height_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).height_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // stfs f0,1800(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).aero_front_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_aero_front_bits(temp.u32);
   // lfs f0,1804(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).aero_side_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).aero_side_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
   // lfs f0,48(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).length_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).length_bits();
   f0 = double(temp.f32);
   // beq cr6,0x820afaa4
   if (cr6.eq) goto loc_820AFAA4;
   // lfs f13,1804(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).aero_side_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).aero_side_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
 loc_820AFAA4:
   // lfs f13,52(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).height_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).height_bits();
   f13 = double(temp.f32);
   // addi r11,r31,1668
   r11 = uint64_t(int64_t(int64_t(r31) + 1668));
@@ -46432,11 +42957,11 @@ loc_820AFAA4:
   r10 = uint64_t(int64_t(9));
   // stfs f0,1804(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).aero_side_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_aero_side_bits(temp.u32);
 loc_820AFAB8:
   // lfs f0,-36(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11) - 1668).shift_times_address());
+  temp.u32 = schema::CarData(uint32_t(r11) - 1668).shift_times_0_bits();
   f0 = double(temp.f32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
@@ -46446,7 +42971,7 @@ loc_820AFAB8:
   f0 = double(float(f27 / f0));
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r11) - 1668).shift_rates_address(), temp.u32);
+  schema::CarData(uint32_t(r11) - 1668).set_shift_rates_0_bits(temp.u32);
   // addi r11,r11,4
   r11 = uint64_t(int64_t(int64_t(r11) + 4));
   // bne 0x820afab8
@@ -46504,10 +43029,10 @@ uint64_t f820AFAE8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   f0 = double(float(f0 / f1));
   // stfs f1,2352(r31)
   temp.f32 = float(f1);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).dt_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_dt_bits(temp.u32);
   // stfs f0,2356(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).inverse_dt_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_inverse_dt_bits(temp.u32);
   // addi r28,r11,14224
   r28 = uint64_t(int64_t(int64_t(r11) + 14224));
 loc_820AFB1C:
@@ -46538,13 +43063,13 @@ loc_820AFB1C:
   r11 = uint64_t(int64_t(4));
   // stfs f0,2448(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2448_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2448_bits(temp.u32);
   // stfs f0,2452(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2452_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2452_bits(temp.u32);
 loc_820AFB4C:
   // lwz r9,0(r10)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 2144).wheel_axles_address());
+  r9 = schema::Vehicle(uint32_t(r10) - 2144).wheel_axles_0_bits();
   // li r8,0
   r8 = uint64_t(int64_t(0));
   // addic. r11,r11,-1
@@ -46554,15 +43079,15 @@ loc_820AFB4C:
   // addi r10,r10,4
   r10 = uint64_t(int64_t(int64_t(r10) + 4));
   // stw r8,116(r9)
-  guest::StoreU32(schema::Vehicle(uint32_t(r9)).ground_forward_address() + 4, uint32_t(r8));
+  schema::Vehicle(uint32_t(r9)).set_ground_forward_y_bits(uint32_t(r8));
   // bne 0x820afb4c
   if (!cr0.eq) goto loc_820AFB4C;
   // lwz r11,3156(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).step_count_address());
+  r11 = schema::Vehicle(uint32_t(r31)).step_count_bits();
   // addi r11,r11,1
   r11 = uint64_t(int64_t(int64_t(r11) + 1));
   // stw r11,3156(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).step_count_address(), uint32_t(r11));
+  schema::Vehicle(uint32_t(r31)).set_step_count_bits(uint32_t(r11));
   // addi r1,r1,128
   r1 = uint64_t(int64_t(int64_t(r1) + 128));
   // b 0x825a6ed8
@@ -46615,14 +43140,14 @@ lifted::Result f820AFBD8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   f30 = double(temp.f32);
 loc_820AFC10:
   // lbz r11,-267(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31) - 700).wheels_address() + 17);
+  r11 = uint8_t(schema::Vehicle(uint32_t(r31) - 700).load_at(433, 1));
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820afd04
   if (cr0.eq) goto loc_820AFD04;
   // lfs f31,0(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 700).wheels_address() + 284);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 700).load_at(700, 4));
   f31 = double(temp.f32);
   // cmplwi cr6,r27,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r27), 0, so);
@@ -46633,13 +43158,13 @@ loc_820AFC10:
   // beq cr6,0x820afc50
   if (cr6.eq) goto loc_820AFC50;
   // lwz r11,272(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r30)).car_data_bits();
   // fcmpu cr6,f31,f30
   cr6 = lifted::CompareFloat(f31, f30);
   // bge cr6,0x820afc48
   if (!cr6.lt) goto loc_820AFC48;
   // lfs f0,1824(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).load_transfer_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r11)).load_transfer_1_bits();
   f0 = double(temp.f32);
 loc_820AFC40:
   // fmuls f31,f0,f31
@@ -46650,7 +43175,7 @@ loc_820AFC40:
 loc_820AFC48:
   // lfs f0,1828(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).load_transfer_address() + 8);
+  temp.u32 = schema::CarData(uint32_t(r11)).load_transfer_2_bits();
   f0 = double(temp.f32);
   // b 0x820afc40
   goto loc_820AFC40;
@@ -46666,9 +43191,9 @@ loc_820AFC50:
   lifted::ScalarFloatMode();
   f13 = double(float(f1 * f31));
   // lwz r11,272(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r30)).car_data_bits();
   // lfs f0,1820(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).load_transfer_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).load_transfer_0_bits();
   f0 = double(temp.f32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
@@ -46694,7 +43219,7 @@ loc_820AFC70:
   { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820AFC8C, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,-276(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 700).wheels_address() + 8);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 700).load_at(424, 4));
   f0 = double(temp.f32);
   // addi r4,r1,80
   r4 = uint64_t(int64_t(int64_t(r1) + 80));
@@ -46716,7 +43241,7 @@ loc_820AFC70:
   guest::StoreU32(uint32_t(r1) + 92, temp.u32);
   // stfs f1,-276(r31)
   temp.f32 = float(f1);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 700).wheels_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 700).store_at(424, 4, temp.u32);
   // bl 0x82294430
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820AFCB4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -46742,7 +43267,7 @@ loc_820AFC70:
   r4 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f1,-276(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 700).wheels_address() + 8);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 700).load_at(424, 4));
   f1 = double(temp.f32);
   // addi r3,r1,160
   r3 = uint64_t(int64_t(int64_t(r1) + 160));
@@ -46763,7 +43288,7 @@ loc_820AFC70:
   // addi r4,r1,112
   r4 = uint64_t(int64_t(int64_t(r1) + 112));
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // bl 0x820b69d8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::AddTorqueAt(LIFTED_ARGS(0x820AFD04, r31)); r3 = o.r3; f1 = o.f1; }
@@ -46801,7 +43326,7 @@ void f820AFD30(uint64_t r3) {
   uint8_t ca = 0, so = 0;
   lifted::Temp temp{};
   // lwz r11,348(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_on_ground_address());
+  r11 = schema::Vehicle(uint32_t(r3)).wheels_on_ground_bits();
   // lis r9,-32256
   r9 = uint64_t(int64_t(-2113929216));
   // cmplwi cr6,r11,0
@@ -46820,7 +43345,7 @@ loc_820AFD4C:
   // stfs f0,0(r10)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r10) - 696).wheels_address() + 280, temp.u32);
+  schema::Vehicle(uint32_t(r10) - 696).store_at(696, 4, temp.u32);
   // addic. r11,r11,-1
   ca = uint32_t(r11) > 0;
   r11 = uint64_t(int64_t(int64_t(r11) + -1));
@@ -46842,14 +43367,14 @@ loc_820AFD60:
   r10 = uint64_t(int64_t(4));
 loc_820AFD6C:
   // lbz r9,-263(r11)
-  r9 = guest::LoadU8(schema::Vehicle(uint32_t(r11) - 696).wheels_address() + 17);
+  r9 = uint8_t(schema::Vehicle(uint32_t(r11) - 696).load_at(433, 1));
   // cmplwi r9,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
   // beq 0x820afd94
   if (cr0.eq) goto loc_820AFD94;
   // lfs f0,-272(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 696).wheels_address() + 8);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 696).load_at(424, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
@@ -46861,7 +43386,7 @@ loc_820AFD88:
   // stfs f0,0(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 696).wheels_address() + 280, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 696).store_at(696, 4, temp.u32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
   // bge cr6,0x820afd98
@@ -46870,7 +43395,7 @@ loc_820AFD94:
   // stfs f13,0(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 696).wheels_address() + 280, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 696).store_at(696, 4, temp.u32);
 loc_820AFD98:
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
@@ -46944,10 +43469,10 @@ void f820AFDA8(uint64_t r1, uint64_t r3) {
 loc_820AFDF8:
   // lfs f0,220(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 444).wheels_address() + 248);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 444).load_at(664, 4));
   f0 = double(temp.f32);
   // lfs f5,2352(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f5 = double(temp.f32);
   // fmuls f0,f0,f5
   f0 = double(float(f0 * f5));
@@ -46972,7 +43497,7 @@ loc_820AFE18:
 loc_820AFE24:
   // lfs f5,0(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 444).wheels_address() + 28);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 444).load_at(444, 4));
   f5 = double(temp.f32);
   // addi r11,r1,-32
   r11 = uint64_t(int64_t(int64_t(r1) + -32));
@@ -46998,7 +43523,7 @@ loc_820AFE24:
   f0 = ((base::FmaddsNegated(f5, f13, -f0)));
   // stfs f0,0(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 444).wheels_address() + 28, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 444).store_at(444, 4, temp.u32);
   // fcmpu cr6,f0,f10
   cr6 = lifted::CompareFloat(f0, f10);
   // ble cr6,0x820afe68
@@ -47019,7 +43544,7 @@ loc_820AFE74:
   // stfs f0,0(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 444).wheels_address() + 28, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 444).store_at(444, 4, temp.u32);
 loc_820AFE78:
   // addic. r30,r30,-1
   ca = uint32_t(r30) > 0;
@@ -47065,7 +43590,7 @@ lifted::Result f820AFE90(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,48(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).speed_bits();
   f13 = double(temp.f32);
   // lfs f0,8680(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8680);
@@ -47094,7 +43619,7 @@ lifted::Result f820AFE90(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lfs f31,2612(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
   f31 = double(temp.f32);
@@ -47110,7 +43635,7 @@ lifted::Result f820AFE90(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // mr r4,r3
   r4 = r3;
   // lwz r5,2984(r31)
-  r5 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).track_position_address());
+  r5 = schema::Vehicle(uint32_t(r31)).track_position_bits();
   // addi r3,r1,288
   r3 = uint64_t(int64_t(int64_t(r1) + 288));
   // bl 0x820b8798
@@ -47309,14 +43834,14 @@ lifted::Result f820AFE90(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // (left out: dead in C++)
   { const lifted::Result o = game::Quaternion::FromMatrix(LIFTED_ARGS(0x820B0018, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b8d00
   // (left out: dead in C++)
   { const lifted::Result o = game::Contact::Position(LIFTED_ARGS(0x820B0020, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lwz r9,272(r31)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r9 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r10,r1,176
   r10 = uint64_t(int64_t(int64_t(r1) + 176));
   // lfs f0,288(r1)
@@ -47326,7 +43851,7 @@ lifted::Result f820AFE90(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // addi r4,r9,96
   r4 = uint64_t(int64_t(int64_t(r9) + 96));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // ld r9,0(r11)
   r9 = guest::LoadU64(schema::PhysicsVector(uint32_t(r11)).xy_address());
   // std r9,0(r10)
@@ -47349,21 +43874,21 @@ lifted::Result f820AFE90(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // addi r4,r1,176
   r4 = uint64_t(int64_t(int64_t(r1) + 176));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b71b0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetCenterOfMassPosition(LIFTED_ARGS(0x820B0064, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r4,r1,272
   r4 = uint64_t(int64_t(int64_t(r1) + 272));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b71e8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetOrientation(LIFTED_ARGS(0x820B0070, r31)); r3 = o.r3; f1 = o.f1; }
   // li r11,0
   r11 = uint64_t(int64_t(0));
   // stb r11,3132(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).upright_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r31)).set_upright_bits(uint8_t(r11));
 loc_820B0078:
   // addi r1,r1,384
   r1 = uint64_t(int64_t(int64_t(r1) + 384));
@@ -47398,15 +43923,15 @@ void f820B0668(uint64_t r3, uint64_t r7, double f1, double f2, double f3) {
   r11 = uint64_t(int64_t(int64_t(r7) + 16));
   // stfs f12,8(r3)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).load_product_address(), temp.u32);
+  schema::SteerRecord(uint32_t(r3)).set_load_product_bits(temp.u32);
   // fmr f0,f1
   f0 = f1;
   // stw r10,4(r3)
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).axle_32_address(), uint32_t(r10));
+  schema::SteerRecord(uint32_t(r3)).set_axle_32_bits(uint32_t(r10));
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // stw r11,0(r3)
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).axle_16_address(), uint32_t(r11));
+  schema::SteerRecord(uint32_t(r3)).set_axle_16_bits(uint32_t(r11));
   // lfs f13,10716(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 10716);
   f13 = double(temp.f32);
@@ -47414,9 +43939,9 @@ void f820B0668(uint64_t r3, uint64_t r7, double f1, double f2, double f3) {
   f11 = double(float(f12 * f13));
   // stfs f11,12(r3)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).scaled_address(), temp.u32);
+  schema::SteerRecord(uint32_t(r3)).set_scaled_bits(temp.u32);
   // lfs f13,12(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 16).body_row1_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r11) - 16).body_row1_w_bits();
   f13 = double(temp.f32);
   // fcmpu cr6,f1,f13
   cr6 = lifted::CompareFloat(f1, f13);
@@ -47436,10 +43961,10 @@ void f820B0668(uint64_t r3, uint64_t r7, double f1, double f2, double f3) {
 loc_820B06B4:
   // lfs f10,0(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 16).body_row1_address());
+  temp.u32 = schema::Vehicle(uint32_t(r11) - 16).body_row1_x_bits();
   f10 = double(temp.f32);
   // lfs f13,4(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 16).body_row1_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r11) - 16).body_row1_y_bits();
   f13 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -47465,7 +43990,7 @@ loc_820B06D8:
   r11 = uint64_t(int64_t(-2113929216));
   // stfs f0,20(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).value_address(), temp.u32);
+  schema::SteerRecord(uint32_t(r3)).set_value_bits(temp.u32);
   // lfs f13,8676(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8676);
   f13 = double(temp.f32);
@@ -47477,22 +44002,22 @@ loc_820B06D8:
   f13 = double(float(f0 * f3));
   // stfs f13,16(r3)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).times_address(), temp.u32);
+  schema::SteerRecord(uint32_t(r3)).set_times_bits(temp.u32);
   // fdivs f12,f0,f12
   f12 = double(float(f0 / f12));
   // stfs f12,24(r3)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).ratio_a_address(), temp.u32);
+  schema::SteerRecord(uint32_t(r3)).set_ratio_a_bits(temp.u32);
   // fdivs f12,f0,f11
   f12 = double(float(f0 / f11));
   // stfs f12,28(r3)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).ratio_b_address(), temp.u32);
+  schema::SteerRecord(uint32_t(r3)).set_ratio_b_bits(temp.u32);
   // fdivs f0,f13,f0
   f0 = double(float(f13 / f0));
   // stfs f0,32(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::SteerRecord(uint32_t(r3)).ratio_c_address(), temp.u32);
+  schema::SteerRecord(uint32_t(r3)).set_ratio_c_bits(temp.u32);
   // blr
   return;
 }
@@ -47531,11 +44056,11 @@ double f820B0718(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // li r11,4
   r11 = uint64_t(int64_t(4));
   // stb r29,2401(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).abs_active_address(), uint8_t(r29));
+  schema::Vehicle(uint32_t(r31)).set_abs_active_bits(uint8_t(r29));
 loc_820B0744:
   // lfs f0,292(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).brake_bits();
   f0 = double(temp.f32);
   // addic. r11,r11,-1
   ca = uint32_t(r11) > 0;
@@ -47543,13 +44068,13 @@ loc_820B0744:
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // stfs f0,0(r10)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r10) - 616).wheels_address() + 200, temp.u32);
+  schema::Vehicle(uint32_t(r10) - 616).store_at(616, 4, temp.u32);
   // addi r10,r10,368
   r10 = uint64_t(int64_t(int64_t(r10) + 368));
   // bne 0x820b0744
   if (!cr0.eq) goto loc_820B0744;
   // lbz r11,2386(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).abs_address());
+  r11 = schema::Vehicle(uint32_t(r31)).abs_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820b0820
@@ -47557,7 +44082,7 @@ loc_820B0744:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,48(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).speed_bits();
   f13 = double(temp.f32);
   // lfs f0,10720(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10720);
@@ -47576,7 +44101,7 @@ loc_820B0744:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,292(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).brake_bits();
   f0 = double(temp.f32);
   // lfs f29,2612(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
@@ -47594,7 +44119,7 @@ loc_820B0744:
   f30 = double(temp.f32);
 loc_820B07A4:
   // lbz r11,-251(r30)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r30) - 684).wheels_address() + 17);
+  r11 = uint8_t(schema::Vehicle(uint32_t(r30) - 684).load_at(433, 1));
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820b0810
@@ -47609,21 +44134,21 @@ loc_820B07A4:
   if (cr6.eq) goto loc_820B07C8;
   // lfs f0,2128(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 112);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(2128, 4));
   f0 = double(temp.f32);
   // b 0x820b07cc
   goto loc_820B07CC;
 loc_820B07C8:
   // lfs f0,2000(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 112);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(2000, 4));
   f0 = double(temp.f32);
 loc_820B07CC:
   // fsubs f31,f30,f0
   lifted::ScalarFloatMode();
   f31 = double(float(f30 - f0));
   // lfs f0,0(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 684).wheels_address() + 268);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 684).load_at(684, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f29
   cr6 = lifted::CompareFloat(f0, f29);
@@ -47632,7 +44157,7 @@ loc_820B07CC:
   // fmuls f0,f0,f0
   f0 = double(float(f0 * f0));
   // lfs f13,-4(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 684).wheels_address() + 264);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 684).load_at(680, 4));
   f13 = double(temp.f32);
   // fmadds f1,f13,f13,f0
   f1 = ((base::Fmadds(f13, f13, f0)));
@@ -47645,24 +44170,24 @@ loc_820B07CC:
   // ble cr6,0x820b0808
   if (!cr6.gt) goto loc_820B0808;
   // lwz r11,-64(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 684).wheels_address() + 204);
+  r11 = uint32_t(schema::Vehicle(uint32_t(r30) - 684).load_at(620, 4));
   // stfs f29,-68(r30)
   temp.f32 = float(f29);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 684).wheels_address() + 200, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 684).store_at(616, 4, temp.u32);
   // addi r11,r11,1
   r11 = uint64_t(int64_t(int64_t(r11) + 1));
   // stw r11,-64(r30)
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 684).wheels_address() + 204, uint32_t(r11));
+  schema::Vehicle(uint32_t(r30) - 684).store_at(620, 4, uint32_t(r11));
   // b 0x820b0810
   goto loc_820B0810;
 loc_820B0808:
   // lfs f0,292(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).brake_bits();
   f0 = double(temp.f32);
   // stfs f0,-68(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 684).wheels_address() + 200, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 684).store_at(616, 4, temp.u32);
 loc_820B0810:
   // addi r29,r29,1
   r29 = uint64_t(int64_t(int64_t(r29) + 1));
@@ -47711,26 +44236,26 @@ loc_820B084C:
   // stfs f0,-4(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 632).wheels_address() + 212, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 632).store_at(628, 4, temp.u32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 632).wheels_address() + 216, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 632).store_at(632, 4, temp.u32);
   // stfs f0,84(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 632).wheels_address() + 300, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 632).store_at(716, 4, temp.u32);
   // addi r11,r11,368
   r11 = uint64_t(int64_t(int64_t(r11) + 368));
   // bne 0x820b084c
   if (!cr0.eq) goto loc_820B084C;
   // lfs f13,296(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).handbrake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).handbrake_bits();
   f13 = double(temp.f32);
   // lfs f12,292(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_bits();
   f12 = double(temp.f32);
   // fadds f12,f12,f13
   f12 = double(float(f12 + f13));
@@ -47739,27 +44264,27 @@ loc_820B084C:
   // beqlr cr6
   if (cr6.eq) return;
   // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // li r10,0
   r10 = uint64_t(int64_t(0));
   // lfs f11,464(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 128);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(464, 4));
   f11 = double(temp.f32);
   // lfs f10,264(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_brake_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).front_brake_bits();
   f10 = double(temp.f32);
   // lfs f0,736(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 128);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(736, 4));
   f0 = double(temp.f32);
   // fmuls f10,f11,f10
   f10 = double(float(f11 * f10));
   // lfs f12,272(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).unknown_272_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).unknown_272_bits();
   f12 = double(temp.f32);
   // fmuls f11,f12,f0
   f11 = double(float(f12 * f0));
   // lfs f9,268(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_brake_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).rear_brake_bits();
   f9 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -47773,7 +44298,7 @@ loc_820B084C:
 loc_820B08AC:
   // lfs f0,2432(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_efficiency_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_efficiency_bits();
   f0 = double(temp.f32);
   // cmplwi cr6,r10,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
@@ -47784,7 +44309,7 @@ loc_820B08AC:
   // beq cr6,0x820b08dc
   if (cr6.eq) goto loc_820B08DC;
   // lfs f13,-16(r9)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r9) - 632).wheels_address() + 200);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r9) - 632).load_at(616, 4));
   f13 = double(temp.f32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
@@ -47796,19 +44321,19 @@ loc_820B08AC:
   f13 = double(float(f13 / f0));
   // stfs f13,0(r9)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 632).wheels_address() + 216, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 632).store_at(632, 4, temp.u32);
   // b 0x820b08ec
   goto loc_820B08EC;
 loc_820B08DC:
   // lfs f13,-16(r9)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r9) - 632).wheels_address() + 200);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r9) - 632).load_at(616, 4));
   f13 = double(temp.f32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
   // stfs f9,0(r9)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 632).wheels_address() + 216, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 632).store_at(632, 4, temp.u32);
   // fmuls f0,f0,f10
   f0 = double(float(f0 * f10));
 loc_820B08EC:
@@ -47817,7 +44342,7 @@ loc_820B08EC:
   // stfs f0,84(r9)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 632).wheels_address() + 300, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 632).store_at(716, 4, temp.u32);
   // addi r9,r9,368
   r9 = uint64_t(int64_t(int64_t(r9) + 368));
   // cmplwi cr6,r10,4
@@ -47857,39 +44382,39 @@ lifted::Result f820B0908(uint64_t r1, uint64_t r13, uint64_t r3) {
 loc_820B0924:
   // lfs f13,2352(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).dt_bits();
   f13 = double(temp.f32);
   // addi r4,r31,-160
   r4 = uint64_t(int64_t(int64_t(r31) + -160));
   // lfs f0,2364(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).substep_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).substep_dt_bits();
   f0 = double(temp.f32);
   // addi r3,r1,96
   r3 = uint64_t(int64_t(int64_t(r1) + 96));
   // fdivs f0,f0,f13
   f0 = double(float(f0 / f13));
   // lfs f12,-4(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 704).wheels_address() + 284);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 704).load_at(700, 4));
   f12 = double(temp.f32);
   // lfs f11,20(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 704).wheels_address() + 308);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 704).load_at(724, 4));
   f11 = double(temp.f32);
   // lfs f13,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 704).wheels_address() + 288);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 704).load_at(704, 4));
   f13 = double(temp.f32);
   // lfs f1,16(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 704).wheels_address() + 304);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 704).load_at(720, 4));
   f1 = double(temp.f32);
   // fmadds f0,f0,f11,f12
   f0 = ((base::Fmadds(f0, f11, f12)));
   // stfs f0,-4(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 704).wheels_address() + 284, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 704).store_at(700, 4, temp.u32);
   // lfs f0,2364(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).substep_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).substep_dt_bits();
   f0 = double(temp.f32);
   // lfs f12,2352(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).dt_bits();
   f12 = double(temp.f32);
   // fdivs f0,f0,f12
   f0 = double(float(f0 / f12));
@@ -47897,7 +44422,7 @@ loc_820B0924:
   f0 = ((base::Fmadds(f0, f1, f13)));
   // stfs f0,0(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 704).wheels_address() + 288, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 704).store_at(704, 4, temp.u32);
   // bl 0x82294430
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B0968, r31)); r3 = o.r3; f1 = o.f1; }
@@ -47907,7 +44432,7 @@ loc_820B0924:
   r4 = uint64_t(int64_t(int64_t(r31) + -144));
   // lfs f1,20(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 704).wheels_address() + 308);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 704).load_at(724, 4));
   f1 = double(temp.f32);
   // addi r3,r1,112
   r3 = uint64_t(int64_t(int64_t(r1) + 112));
@@ -47927,12 +44452,12 @@ loc_820B0924:
   r4 = r3;
   // lfs f0,2364(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).substep_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).substep_dt_bits();
   f0 = double(temp.f32);
   // addi r3,r1,80
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f13,2352(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).dt_bits();
   f13 = double(temp.f32);
   // fdivs f1,f0,f13
   f1 = double(float(f0 / f13));
@@ -48109,10 +44634,10 @@ lifted::Result f820B0EE8(uint64_t r1, uint64_t r13, uint64_t r3) {
   f31 = double(temp.f32);
   // stfs f31,48(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).speed_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_speed_bits(temp.u32);
   // stfs f31,52(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_52_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_52_bits(temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B0F4C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -48121,40 +44646,40 @@ lifted::Result f820B0EE8(uint64_t r1, uint64_t r13, uint64_t r3) {
   // stfs f31,80(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_80_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_80_bits(temp.u32);
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // stfs f31,84(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_84_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_84_bits(temp.u32);
   // stfs f31,88(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).roll_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_roll_bits(temp.u32);
   // addi r3,r31,112
   r3 = uint64_t(int64_t(int64_t(r31) + 112));
   // stfs f31,92(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).slip_term_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_slip_term_bits(temp.u32);
   // mr r4,r29
   r4 = r29;
   // lfs f0,12(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 96).ground_up_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r11) - 96).ground_up_w_bits();
   f0 = double(temp.f32);
   // lfs f30,2608(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 2608);
   f30 = double(temp.f32);
   // stfs f31,0(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 96).ground_up_address(), temp.u32);
+  schema::Vehicle(uint32_t(r11) - 96).set_ground_up_x_bits(temp.u32);
   // stfs f30,4(r11)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 96).ground_up_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 96).set_ground_up_y_bits(temp.u32);
   // stfs f31,8(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 96).ground_up_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 96).set_ground_up_z_bits(temp.u32);
   // stfs f0,12(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 96).ground_up_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 96).set_ground_up_w_bits(temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B0F88, r31)); r3 = o.r3; f1 = o.f1; }
@@ -48182,54 +44707,54 @@ lifted::Result f820B0EE8(uint64_t r1, uint64_t r13, uint64_t r3) {
   // stfs f31,280(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_input_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_input_bits(temp.u32);
   // mr r4,r29
   r4 = r29;
   // stfs f31,284(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).throttle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_throttle_bits(temp.u32);
   // stfs f31,292(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).brake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_brake_bits(temp.u32);
   // stfs f31,296(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).handbrake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_handbrake_bits(temp.u32);
   // stfs f31,300(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_300_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_300_bits(temp.u32);
   // stw r30,272(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).car_data_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_car_data_bits(uint32_t(r30));
   // stfs f31,304(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_bits(temp.u32);
   // stb r30,276(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).speed_sensitive_steering_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_speed_sensitive_steering_bits(uint8_t(r30));
   // stfs f31,308(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_left_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_left_angle_bits(temp.u32);
   // stw r30,348(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_on_ground_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_wheels_on_ground_bits(uint32_t(r30));
   // stfs f31,312(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_right_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_right_angle_bits(temp.u32);
   // stfs f31,316(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_limit_left_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_limit_left_bits(temp.u32);
   // stfs f31,320(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_limit_right_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_limit_right_bits(temp.u32);
   // stfs f31,288(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).reverse_throttle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_reverse_throttle_bits(temp.u32);
   // stfs f31,324(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_smoothed_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_smoothed_bits(temp.u32);
   // stfs f31,328(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_previous_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_previous_bits(temp.u32);
   // stfs f31,332(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_332_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_332_bits(temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B0FF8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -48300,11 +44825,11 @@ loc_820B1060:
   // mr r4,r25
   r4 = r25;
   // stw r30,-16(r28)
-  guest::StoreU32(schema::Vehicle(uint32_t(r28) - 2160).wheel_axles_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r28) - 2160).set_wheel_axles_0_bits(uint32_t(r30));
   // stw r30,0(r28)
-  guest::StoreU32(schema::Vehicle(uint32_t(r28) - 2160).wheel_axle_data_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r28) - 2160).set_wheel_axle_data_0_bits(uint32_t(r30));
   // stw r30,16(r28)
-  guest::StoreU32(schema::Vehicle(uint32_t(r28) - 2160).wheels_by_load_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r28) - 2160).set_wheels_by_load_0_bits(uint32_t(r30));
   // bl 0x82293e68
   // (left out: dead in C++)
   { const lifted::Result o = game::Quaternion::FromAxisAngle(LIFTED_ARGS(0x820B107C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -48321,9 +44846,9 @@ loc_820B1060:
   // addi r27,r31,2204
   r27 = uint64_t(int64_t(int64_t(r31) + 2204));
   // std r30,2176(r31)
-  guest::StoreU64(schema::Vehicle(uint32_t(r31)).wheels_by_load_address(), r30);
+  schema::Vehicle(uint32_t(r31)).store_at(2176, 8, r30);
   // std r30,2184(r31)
-  guest::StoreU64(schema::Vehicle(uint32_t(r31)).wheels_by_load_address() + 8, r30);
+  schema::Vehicle(uint32_t(r31)).store_at(2184, 8, r30);
   // li r5,144
   r5 = uint64_t(int64_t(144));
   // li r4,0
@@ -48333,13 +44858,13 @@ loc_820B1060:
   // stfs f31,2192(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).driven_axle_spin_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_driven_axle_spin_bits(temp.u32);
   // stfs f31,2196(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_spin_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_engine_spin_bits(temp.u32);
   // stfs f31,2200(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_spin_previous_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_engine_spin_previous_bits(temp.u32);
   // bl 0x825a71d0
   // (left out: dead in C++)
   { const lifted::Result o = game::memset(LIFTED_ARGS(0x820B10B4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -48348,27 +44873,27 @@ loc_820B1060:
   // stfs f30,2348(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).direction_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_direction_bits(temp.u32);
   // li r28,1
   r28 = uint64_t(int64_t(1));
   // stfs f30,2396(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).traction_limit_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_traction_limit_bits(temp.u32);
   // li r10,10
   r10 = uint64_t(int64_t(10));
   // stfs f30,2404(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).drag_scale_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_drag_scale_bits(temp.u32);
   // li r9,2
   r9 = uint64_t(int64_t(2));
   // stfs f30,2408(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).grip_scale_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_grip_scale_bits(temp.u32);
   // addi r3,r31,2464
   r3 = uint64_t(int64_t(int64_t(r31) + 2464));
   // stfs f30,2412(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).torque_scale_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_torque_scale_bits(temp.u32);
   // lfs f13,10728(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10728);
   f13 = double(temp.f32);
@@ -48378,22 +44903,22 @@ loc_820B1060:
   r4 = r29;
   // stfs f13,2352(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).dt_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_dt_bits(temp.u32);
   // stfs f30,2416(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).nitrous_factor_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_nitrous_factor_bits(temp.u32);
   // stb r30,2280(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2280_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2280_bits(uint8_t(r30));
   // stfs f31,2420(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).nitrous_value_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_nitrous_value_bits(temp.u32);
   // stb r28,2249(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).automatic_address(), uint8_t(r28));
+  schema::Vehicle(uint32_t(r31)).set_automatic_bits(uint8_t(r28));
   // stfs f30,2428(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).oil_factor_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_oil_factor_bits(temp.u32);
   // stw r10,2368(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).substep_count_address(), uint32_t(r10));
+  schema::Vehicle(uint32_t(r31)).set_substep_count_bits(uint32_t(r10));
   // lfs f0,10616(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10616);
   f0 = double(temp.f32);
@@ -48401,65 +44926,65 @@ loc_820B1060:
   r11 = uint64_t(int64_t(-2113929216));
   // stfs f0,2360(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2360_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2360_bits(temp.u32);
   // stw r9,2372(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).flags_address(), uint32_t(r9));
+  schema::Vehicle(uint32_t(r31)).set_flags_bits(uint32_t(r9));
   // stfs f30,2432(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).brake_efficiency_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_brake_efficiency_bits(temp.u32);
   // stw r30,2376(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).drive_type_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_drive_type_bits(uint32_t(r30));
   // stfs f0,2356(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).inverse_dt_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_inverse_dt_bits(temp.u32);
   // stb r28,2380(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2380_address(), uint8_t(r28));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2380_bits(uint8_t(r28));
   // stfs f30,2436(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2436_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2436_bits(temp.u32);
   // stb r30,2381(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2381_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2381_bits(uint8_t(r30));
   // lfs f12,10724(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10724);
   f12 = double(temp.f32);
   // stb r30,2382(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2382_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2382_bits(uint8_t(r30));
   // stfs f12,2364(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).substep_dt_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_substep_dt_bits(temp.u32);
   // stb r30,2383(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2383_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2383_bits(uint8_t(r30));
   // stfs f31,2440(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).speed_squared_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_speed_squared_bits(temp.u32);
   // stb r30,2384(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).forced_rest_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_forced_rest_bits(uint8_t(r30));
   // stfs f31,2448(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2448_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2448_bits(temp.u32);
   // stb r30,2385(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).value2388_set_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_value2388_set_bits(uint8_t(r30));
   // stfs f31,2452(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2452_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2452_bits(temp.u32);
   // stb r30,2386(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).abs_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_abs_bits(uint8_t(r30));
   // stb r30,2387(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2387_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2387_bits(uint8_t(r30));
   // stw r30,2392(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).traction_counter_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_traction_counter_bits(uint32_t(r30));
   // stb r30,2400(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).traction_active_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_traction_active_bits(uint8_t(r30));
   // stb r30,2401(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).abs_active_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_abs_active_bits(uint8_t(r30));
   // stb r30,2424(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).nitrous_on_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_nitrous_on_bits(uint8_t(r30));
   // stb r30,2444(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2444_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2444_bits(uint8_t(r30));
   // stb r30,2445(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2445_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2445_bits(uint8_t(r30));
   // stb r30,2456(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2456_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2456_bits(uint8_t(r30));
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B1178, r31)); r3 = o.r3; f1 = o.f1; }
@@ -48477,24 +45002,24 @@ loc_820B1060:
   // stfs f31,2500(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).backfire_charge_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_backfire_charge_bits(temp.u32);
   // stfs f31,2508(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).backfire_strength_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_backfire_strength_bits(temp.u32);
   // stw r30,2496(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).tire_wear_mode_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_tire_wear_mode_bits(uint32_t(r30));
   // stfs f31,2516(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).throttle_used_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_throttle_used_bits(temp.u32);
   // stb r30,2504(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).backfire_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_backfire_bits(uint8_t(r30));
   // stfs f31,2520(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).throttle_used_previous_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_throttle_used_previous_bits(temp.u32);
   // stb r30,2512(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2512_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2512_bits(uint8_t(r30));
   // stw r30,2524(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2524_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2524_bits(uint32_t(r30));
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B11B0, r31)); r3 = o.r3; f1 = o.f1; }
@@ -48510,7 +45035,7 @@ loc_820B1060:
   // stfs f31,2628(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2628_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2628_bits(temp.u32);
   // addi r11,r31,2632
   r11 = uint64_t(int64_t(int64_t(r31) + 2632));
   // mr r9,r30
@@ -48518,14 +45043,14 @@ loc_820B1060:
   // li r10,8
   r10 = uint64_t(int64_t(8));
   // stb r28,2624(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2624_address(), uint8_t(r28));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2624_bits(uint8_t(r28));
   // stb r30,2625(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2625_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2625_bits(uint8_t(r30));
   // mtctr r10
   ctr = r10;
 loc_820B11DC:
   // stw r9,0(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2632).shift_up_speeds_address(), uint32_t(r9));
+  schema::Vehicle(uint32_t(r11) - 2632).set_shift_up_speeds_0_bits(uint32_t(r9));
   // addi r11,r11,4
   r11 = uint64_t(int64_t(int64_t(r11) + 4));
   // bdnz 0x820b11dc
@@ -48534,106 +45059,106 @@ loc_820B11DC:
   // addi r11,r31,2796
   r11 = uint64_t(int64_t(int64_t(r31) + 2796));
   // stb r30,2664(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).surfaces_on_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_surfaces_on_bits(uint8_t(r30));
   // li r10,32
   r10 = uint64_t(int64_t(32));
 loc_820B11F4:
   // stw r30,-128(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2796).front_surfaces_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r11) - 2796).set_front_surfaces_0_bits(uint32_t(r30));
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stw r30,0(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2796).rear_surfaces_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r11) - 2796).set_rear_surfaces_0_bits(uint32_t(r30));
   // addi r11,r11,4
   r11 = uint64_t(int64_t(int64_t(r11) + 4));
   // bne 0x820b11f4
   if (!cr0.eq) goto loc_820B11F4;
   // lfs f0,2356(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).inverse_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).inverse_dt_bits();
   f0 = double(temp.f32);
   // stb r30,2928(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).at_rest_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_at_rest_bits(uint8_t(r30));
   // stfs f0,2924(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2924_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2924_bits(temp.u32);
   // stb r30,2948(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).wastegate_open_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_wastegate_open_bits(uint8_t(r30));
   // stfs f31,2932(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2932_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2932_bits(temp.u32);
   // stb r30,2960(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).blow_off_open_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_blow_off_open_bits(uint8_t(r30));
   // stfs f30,2936(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2936_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2936_bits(temp.u32);
   // stw r30,2984(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).track_position_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_track_position_bits(uint32_t(r30));
   // stfs f30,2940(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2940_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2940_bits(temp.u32);
   // li r29,4
   r29 = uint64_t(int64_t(4));
   // stfs f31,2944(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).boost_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_boost_bits(temp.u32);
   // stfs f31,2952(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wastegate_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_wastegate_bits(temp.u32);
   // stfs f30,2956(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).turbo_torque_factor_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_turbo_torque_factor_bits(temp.u32);
   // stfs f31,2964(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).blow_off_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_blow_off_bits(temp.u32);
   // stfs f31,2968(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_0_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_0_bits(temp.u32);
   // stfs f31,2972(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_1_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_1_bits(temp.u32);
   // stfs f30,2980(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_3_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_3_bits(temp.u32);
   // stfs f30,2976(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_2_bits(temp.u32);
   // stfs f31,3108(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_result_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_result_bits(temp.u32);
   // stfs f31,3112(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).yaw_rate_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_yaw_rate_bits(temp.u32);
   // stfs f31,3116(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3116_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_3116_bits(temp.u32);
   // stfs f31,3120(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3120_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_3120_bits(temp.u32);
   // stfs f31,3124(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3124_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_3124_bits(temp.u32);
   // stfs f31,3128(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3128_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_3128_bits(temp.u32);
   // stb r28,3132(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).upright_address(), uint8_t(r28));
+  schema::Vehicle(uint32_t(r31)).set_upright_bits(uint8_t(r28));
   // stw r30,3136(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3136_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_3136_bits(uint32_t(r30));
   // addi r28,r31,3168
   r28 = uint64_t(int64_t(int64_t(r31) + 3168));
   // stw r30,3140(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3140_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_3140_bits(uint32_t(r30));
   // stw r30,3144(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3144_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_3144_bits(uint32_t(r30));
   // stw r30,3148(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3148_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_3148_bits(uint32_t(r30));
   // stw r30,3152(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3152_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_3152_bits(uint32_t(r30));
   // stw r30,3156(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).step_count_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_step_count_bits(uint32_t(r30));
 loc_820B1288:
   // mr r3,r28
   r3 = r28;
@@ -48653,60 +45178,60 @@ loc_820B1288:
   // stfs f31,3232(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).brake_fade_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_brake_fade_bits(temp.u32);
   // addi r11,r31,540
   r11 = uint64_t(int64_t(int64_t(r31) + 540));
   // stfs f31,3236(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).brake_fade_copy_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_brake_fade_copy_bits(temp.u32);
   // stb r30,3240(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).backfire_latch_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_backfire_latch_bits(uint8_t(r30));
   // li r10,4
   r10 = uint64_t(int64_t(4));
   // stb r30,3241(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).tipped_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_tipped_bits(uint8_t(r30));
 loc_820B12B8:
   // stfs f31,168(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 292, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(708, 4, temp.u32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f30,104(r11)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 228, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(644, 4, temp.u32);
   // lfs f0,0(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 124);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 540).load_at(540, 4));
   f0 = double(temp.f32);
   // stfs f31,-12(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 112, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(528, 4, temp.u32);
   // stfs f30,-8(r11)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 116, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(532, 4, temp.u32);
   // stfs f31,-4(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 120, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(536, 4, temp.u32);
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 124, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(540, 4, temp.u32);
   // stfs f31,96(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 220, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(636, 4, temp.u32);
   // stfs f31,-88(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 36, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(452, 4, temp.u32);
   // stfs f31,160(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 284, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(700, 4, temp.u32);
   // stfs f31,164(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 288, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(704, 4, temp.u32);
   // stfs f31,156(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 540).wheels_address() + 280, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 540).store_at(696, 4, temp.u32);
   // addi r11,r11,368
   r11 = uint64_t(int64_t(int64_t(r11) + 368));
   // bne 0x820b12b8
@@ -48717,17 +45242,17 @@ loc_820B12B8:
   r11 = uint64_t(int64_t(int64_t(r1) + 80));
   // stfs f31,2320(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2320_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2320_bits(temp.u32);
   // addi r3,r31,3248
   r3 = uint64_t(int64_t(int64_t(r31) + 3248));
   // stfs f31,2324(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2324_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2324_bits(temp.u32);
   // addi r4,r1,80
   r4 = uint64_t(int64_t(int64_t(r1) + 80));
   // stfs f31,2224(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2224_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2224_bits(temp.u32);
   // li r5,64
   r5 = uint64_t(int64_t(64));
   // vupkd3d128 v0,v127,4
@@ -48742,26 +45267,26 @@ loc_820B12B8:
   v0 = vTemp;
   // stfs f31,0(r27)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r27) - 2204).unknown_2204_address(), temp.u32);
+  schema::Vehicle(uint32_t(r27) - 2204).set_unknown_2204_bits(temp.u32);
   // stfs f31,2208(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_momentum_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_engine_momentum_bits(temp.u32);
   // stfs f31,2216(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2216_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2216_bits(temp.u32);
   // stfs f31,2272(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2272_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2272_bits(temp.u32);
   // stb r30,2285(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).shift_down_request_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_shift_down_request_bits(uint8_t(r30));
   // vpermwi128 v13,v0,234
   simde_mm_store_si128((simde__m128i*)v13.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v0.u32), 0x15));
   // stb r30,2284(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).shift_up_request_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_shift_up_request_bits(uint8_t(r30));
   // vpermwi128 v12,v0,186
   simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v0.u32), 0x45));
   // stb r30,2286(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2286_address(), uint8_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2286_bits(uint8_t(r30));
   // vpermwi128 v11,v0,174
   simde_mm_store_si128((simde__m128i*)v11.u32, simde_mm_shuffle_epi32(simde_mm_load_si128((simde__m128i*)v0.u32), 0x51));
   // vpermwi128 v0,v0,171
@@ -48837,9 +45362,9 @@ loc_820B12B8:
   // stfs f31,2340(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_shake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_engine_shake_bits(temp.u32);
   // stw r30,2344(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_shake_count_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_engine_shake_count_bits(uint32_t(r30));
   // addi r1,r1,240
   r1 = uint64_t(int64_t(int64_t(r1) + 240));
   // li r0,-96
@@ -48867,15 +45392,15 @@ void f820B1790(uint64_t r1, uint64_t r3) {
   // li r10,0
   r10 = uint64_t(int64_t(0));
   // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f11,284(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).throttle_bits();
   f11 = double(temp.f32);
   // stb r10,2400(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).traction_active_address(), uint8_t(r10));
+  schema::Vehicle(uint32_t(r3)).set_traction_active_bits(uint8_t(r10));
   // lfs f13,180(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_torque_share_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).front_torque_share_bits();
   f13 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -48895,7 +45420,7 @@ loc_820B17BC:
   r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(368))));
   // lfs f12,2396(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).traction_limit_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).traction_limit_bits();
   f12 = double(temp.f32);
   // add r11,r11,r3
   r11 = r11 + r3;
@@ -48935,13 +45460,13 @@ loc_820B17BC:
   // ble cr6,0x820b1838
   if (!cr6.gt) goto loc_820B1838;
   // lwz r11,2392(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).traction_counter_address());
+  r11 = schema::Vehicle(uint32_t(r3)).traction_counter_bits();
   // addi r11,r11,1
   r11 = uint64_t(int64_t(int64_t(r11) + 1));
   // extsw r10,r11
   r10 = uint64_t(int64_t(int32_t(r11)));
   // stw r11,2392(r3)
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).traction_counter_address(), uint32_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_traction_counter_bits(uint32_t(r11));
   // std r10,-16(r1)
   guest::StoreU64(uint32_t(r1) + -16, r10);
   // lfd f13,-16(r1)
@@ -48957,27 +45482,27 @@ loc_820B17BC:
   // li r11,30
   r11 = uint64_t(int64_t(30));
   // stw r11,2392(r3)
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).traction_counter_address(), uint32_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_traction_counter_bits(uint32_t(r11));
   // b 0x820b184c
   goto loc_820B184C;
 loc_820B1838:
   // lwz r11,2392(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).traction_counter_address());
+  r11 = schema::Vehicle(uint32_t(r3)).traction_counter_bits();
   // addic. r11,r11,-1
   ca = uint32_t(r11) > 0;
   r11 = uint64_t(int64_t(int64_t(r11) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // stw r11,2392(r3)
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).traction_counter_address(), uint32_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_traction_counter_bits(uint32_t(r11));
   // bge 0x820b184c
   if (!cr0.lt) goto loc_820B184C;
   // stw r10,2392(r3)
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).traction_counter_address(), uint32_t(r10));
+  schema::Vehicle(uint32_t(r3)).set_traction_counter_bits(uint32_t(r10));
 loc_820B184C:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwa r10,2392(r3)
-  r10 = uint64_t(int64_t(int32_t(guest::LoadU32(schema::Vehicle(uint32_t(r3)).traction_counter_address()))));
+  r10 = uint64_t(int64_t(int32_t(schema::Vehicle(uint32_t(r3)).traction_counter_bits())));
   // lfs f13,10732(r11)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10732);
@@ -49026,7 +45551,7 @@ loc_820B189C:
   f0 = double(float(f11 * f0));
   // stfs f0,284(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).throttle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_throttle_bits(temp.u32);
   // fcmpu cr6,f11,f0
   cr6 = lifted::CompareFloat(f11, f0);
   // beqlr cr6
@@ -49034,7 +45559,7 @@ loc_820B189C:
   // li r11,1
   r11 = uint64_t(int64_t(1));
   // stb r11,2400(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).traction_active_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_traction_active_bits(uint8_t(r11));
   // blr
   return;
 }
@@ -49071,10 +45596,10 @@ lifted::Result f820B18B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,48(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).speed_bits();
   f0 = double(temp.f32);
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // fabs f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
   // lfs f13,10736(r10)
@@ -49083,7 +45608,7 @@ lifted::Result f820B18B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f27,324(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).max_steering_angle_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).max_steering_angle_bits();
   f27 = double(temp.f32);
   // fmr f30,f27
   f30 = f27;
@@ -49093,11 +45618,11 @@ lifted::Result f820B18B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // fsubs f0,f0,f13
   f0 = double(float(f0 - f13));
   // lfs f13,304(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).steering_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).steering_bits();
   f13 = double(temp.f32);
   // stfs f13,328(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_previous_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_previous_bits(temp.u32);
   // fcmpu cr6,f0,f29
   cr6 = lifted::CompareFloat(f0, f29);
   // bge cr6,0x820b1914
@@ -49106,14 +45631,14 @@ lifted::Result f820B18B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   f0 = f29;
 loc_820B1914:
   // lbz r10,276(r31)
-  r10 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).speed_sensitive_steering_address());
+  r10 = schema::Vehicle(uint32_t(r31)).speed_sensitive_steering_bits();
   // cmplwi cr6,r10,1
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 1, so);
   // bne cr6,0x820b1930
   if (!cr6.eq) goto loc_820B1930;
   // lfs f13,328(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).steering_328_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).steering_328_bits();
   f13 = double(temp.f32);
   // fadds f0,f13,f0
   f0 = double(float(f13 + f0));
@@ -49144,7 +45669,7 @@ loc_820B194C:
   lifted::ScalarFloatMode();
   f31 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f30) ^ 0x8000000000000000));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // fmr f28,f31
   f28 = f31;
   // bl 0x820b6930
@@ -49153,7 +45678,7 @@ loc_820B194C:
   // mr r11,r3
   r11 = r3;
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lfs f0,24(r11)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(schema::CameraMatrix(uint32_t(r11)).m12_address());
@@ -49190,7 +45715,7 @@ loc_820B194C:
   r11 = uint64_t(int64_t(-2107637760));
   // lfs f12,92(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).slip_term_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).slip_term_bits();
   f12 = double(temp.f32);
   // lfs f0,3384(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 3384);
@@ -49237,7 +45762,7 @@ loc_820B19CC:
 loc_820B19E4:
   // lfs f0,280(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).steering_input_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).steering_input_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f29
   cr6 = lifted::CompareFloat(f0, f29);
@@ -49263,7 +45788,7 @@ loc_820B1A08:
   f31 = f0;
   // stfs f0,304(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_bits(temp.u32);
   // fcmpu cr6,f31,f29
   cr6 = lifted::CompareFloat(f31, f29);
   // beq cr6,0x820b1a68
@@ -49277,12 +45802,12 @@ loc_820B1A08:
   lifted::ScalarFloatMode();
   f13 = double(float(f1));
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lfs f0,4(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).wheelbase_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).wheelbase_bits();
   f0 = double(temp.f32);
   // lfs f12,8(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_track_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).front_track_bits();
   f12 = double(temp.f32);
   // fabs f13,f13
   f13 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) & ~0x8000000000000000));
@@ -49327,33 +45852,33 @@ loc_820B1A68:
   // stfs f31,312(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_right_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_right_angle_bits(temp.u32);
   // stfs f0,308(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_left_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_left_angle_bits(temp.u32);
   // b 0x820b1a84
   goto loc_820B1A84;
 loc_820B1A7C:
   // stfs f0,312(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_right_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_right_angle_bits(temp.u32);
   // stfs f31,308(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_left_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_left_angle_bits(temp.u32);
 loc_820B1A84:
   // fneg f13,f27
   lifted::ScalarFloatMode();
   f13 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f27) ^ 0x8000000000000000));
   // lfs f0,304(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).steering_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).steering_bits();
   f0 = double(temp.f32);
   // stfs f28,316(r31)
   temp.f32 = float(f28);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_limit_left_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_limit_left_bits(temp.u32);
   // stfs f30,320(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_limit_right_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_limit_right_bits(temp.u32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
   // blt cr6,0x820b1ab0
@@ -49373,16 +45898,16 @@ loc_820B1AAC:
 loc_820B1AB0:
   // lfs f11,324(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).steering_smoothed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).steering_smoothed_bits();
   f11 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // fadds f11,f11,f13
   f11 = double(float(f11 + f13));
   // lwz r10,272(r31)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r10 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lfs f12,384(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_velocity_x_bits();
   f12 = double(temp.f32);
   // lfs f13,7140(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 7140);
@@ -49391,9 +45916,9 @@ loc_820B1AB0:
   f13 = double(float(f11 * f13));
   // stfs f13,324(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_smoothed_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_smoothed_bits(temp.u32);
   // lfs f13,4(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).wheelbase_address());
+  temp.u32 = schema::CarData(uint32_t(r10)).wheelbase_bits();
   f13 = double(temp.f32);
   // fdivs f13,f12,f13
   f13 = double(float(f12 / f13));
@@ -49401,7 +45926,7 @@ loc_820B1AB0:
   f0 = double(float(f13 * f0));
   // stfs f0,3116(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_3116_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_3116_bits(temp.u32);
   // addi r1,r1,160
   r1 = uint64_t(int64_t(int64_t(r1) + 160));
   // addi r12,r1,-24
@@ -49451,22 +45976,22 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   // addi r29,r31,128
   r29 = uint64_t(int64_t(int64_t(r31) + 128));
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lfs f2,440(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 24);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(440, 4));
   f2 = double(temp.f32);
   // lfs f1,416(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(416, 4));
   f1 = double(temp.f32);
   // lfs f28,312(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).front_right_angle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).front_right_angle_bits();
   f28 = double(temp.f32);
   // lfs f29,308(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).front_left_angle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).front_left_angle_bits();
   f29 = double(temp.f32);
   // lfs f31,548(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 212);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(548, 4));
   f31 = double(temp.f32);
   // bl 0x825a8770
   // (left out: dead in C++)
@@ -49475,10 +46000,10 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,808(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 392);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(808, 4));
   f13 = double(temp.f32);
   // lfs f1,784(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 368);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(784, 4));
   f1 = double(temp.f32);
   // fneg f2,f13
   f2 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) ^ 0x8000000000000000));
@@ -49491,10 +46016,10 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,704(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 288);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(704, 4));
   f13 = double(temp.f32);
   // lfs f11,1072(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 656);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1072, 4));
   f11 = double(temp.f32);
   // addi r5,r1,84
   r5 = uint64_t(int64_t(int64_t(r1) + 84));
@@ -49520,7 +46045,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   f13 = double(float(f13 + f31));
   // stfs f13,452(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 36, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(452, 4, temp.u32);
   // fadds f1,f13,f29
   f1 = double(float(f13 + f29));
   // lfs f29,8124(r11)
@@ -49534,7 +46059,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   f0 = double(float(f0 - f31));
   // stfs f0,820(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 404, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(820, 4, temp.u32);
   // bl 0x820b0e10
   // (left out: dead in C++)
   { const lifted::Result o = game::SinCos(LIFTED_ARGS(0x820B1BA8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -49622,7 +46147,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B1C30, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,820(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 404);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(820, 4));
   f0 = double(temp.f32);
   // addi r5,r1,84
   r5 = uint64_t(int64_t(int64_t(r1) + 84));
@@ -49719,7 +46244,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,304(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).steering_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).steering_bits();
   f13 = double(temp.f32);
   // mr r4,r30
   r4 = r30;
@@ -49741,16 +46266,16 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B1CF4, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lfs f2,1176(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 760);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1176, 4));
   f2 = double(temp.f32);
   // lfs f1,1152(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 736);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1152, 4));
   f1 = double(temp.f32);
   // lfs f28,820(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 212);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(820, 4));
   f28 = double(temp.f32);
   // bl 0x825a8770
   // (left out: dead in C++)
@@ -49759,10 +46284,10 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,1544(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1128);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1544, 4));
   f13 = double(temp.f32);
   // lfs f1,1520(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1104);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1520, 4));
   f1 = double(temp.f32);
   // fneg f2,f13
   f2 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) ^ 0x8000000000000000));
@@ -49775,10 +46300,10 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,1440(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1024);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1440, 4));
   f13 = double(temp.f32);
   // lfs f12,1808(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1392);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1808, 4));
   f12 = double(temp.f32);
   // addi r5,r1,84
   r5 = uint64_t(int64_t(int64_t(r1) + 84));
@@ -49799,7 +46324,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   f0 = double(float(f0 + f28));
   // stfs f0,1188(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 772, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1188, 4, temp.u32);
   // fadds f1,f0,f31
   f1 = double(float(f0 + f31));
   // fmsubs f0,f13,f30,f12
@@ -49808,7 +46333,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   f0 = double(float(f0 - f28));
   // stfs f0,1556(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1140, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1556, 4, temp.u32);
   // bl 0x820b0e10
   // (left out: dead in C++)
   { const lifted::Result o = game::SinCos(LIFTED_ARGS(0x820B1D64, r31)); r3 = o.r3; f1 = o.f1; }
@@ -49896,7 +46421,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B1DEC, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,1556(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1140);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1556, 4));
   f0 = double(temp.f32);
   // addi r5,r1,84
   r5 = uint64_t(int64_t(int64_t(r1) + 84));
@@ -50002,7 +46527,7 @@ lifted::Result f820B1B00(uint64_t r1, uint64_t r13, uint64_t r3) {
 loc_820B1E9C:
   // lfs f0,160(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 320);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(736, 4));
   f0 = double(temp.f32);
   // mr r5,r30
   r5 = r30;
@@ -50010,11 +46535,11 @@ loc_820B1E9C:
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // stfs f0,164(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 324, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 576).store_at(740, 4, temp.u32);
   // lwz r26,0(r28)
-  r26 = guest::LoadU32(schema::Vehicle(uint32_t(r28) - 2160).wheel_axle_data_address());
+  r26 = schema::Vehicle(uint32_t(r28) - 2160).wheel_axle_data_0_bits();
   // lwz r4,336(r31)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r4 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b68c0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::PointVelocity(LIFTED_ARGS(0x820B1EB8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -50041,14 +46566,14 @@ loc_820B1E9C:
   // stfs f1,160(r30)
   lifted::ScalarFloatMode();
   temp.f32 = float(f1);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 320, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 576).store_at(736, 4, temp.u32);
   // bl 0x82294608
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::DotOf(LIFTED_ARGS(0x820B1EE4, r31)); r3 = o.r3; f1 = o.f1; }
   // stfs f1,168(r30)
   lifted::ScalarFloatMode();
   temp.f32 = float(f1);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 328, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 576).store_at(744, 4, temp.u32);
   // cmplwi cr6,r29,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r29), 0, so);
   // beq cr6,0x820b1f44
@@ -50058,10 +46583,10 @@ loc_820B1E9C:
   // beq cr6,0x820b1f44
   if (cr6.eq) goto loc_820B1F44;
   // lfs f0,-136(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 24);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(440, 4));
   f0 = double(temp.f32);
   // lfs f1,-160(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(416, 4));
   f1 = double(temp.f32);
   // fneg f2,f0
   f2 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) ^ 0x8000000000000000));
@@ -50072,18 +46597,18 @@ loc_820B1E9C:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,-136(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 24);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(440, 4));
   f13 = double(temp.f32);
   // fneg f2,f13
   f2 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) ^ 0x8000000000000000));
   // lfs f12,48(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r26)).speed_bits();
   f12 = double(temp.f32);
   // lfs f13,204(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).ground_matrix_address() + 60);
+  temp.u32 = schema::Vehicle(uint32_t(r26)).ground_matrix_m33_bits();
   f13 = double(temp.f32);
   // lfs f1,-160(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(416, 4));
   f1 = double(temp.f32);
   // frsp f0,f0
   f0 = double(float(f0));
@@ -50091,7 +46616,7 @@ loc_820B1E9C:
   f0 = ((base::Fmadds(f0, f12, -f13)));
   // stfs f0,-128(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 32, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 576).store_at(448, 4, temp.u32);
   // bl 0x825a8770
   // (left out: dead in C++)
   { const lifted::Result o = game::atan2(LIFTED_ARGS(0x820B1F30, r31)); r3 = o.r3; f1 = o.f1; }
@@ -50099,10 +46624,10 @@ loc_820B1E9C:
   lifted::ScalarFloatMode();
   f12 = double(float(f1));
   // lfs f0,48(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r26)).speed_bits();
   f0 = double(temp.f32);
   // lfs f13,208(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).body_matrix_address());
+  temp.u32 = schema::Vehicle(uint32_t(r26)).body_matrix_m00_bits();
   f13 = double(temp.f32);
   // fmsubs f1,f12,f0,f13
   f1 = ((base::Fmadds(f12, f0, -f13)));
@@ -50111,10 +46636,10 @@ loc_820B1E9C:
 loc_820B1F44:
   // lfs f2,-136(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 24);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(440, 4));
   f2 = double(temp.f32);
   // lfs f1,-160(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(416, 4));
   f1 = double(temp.f32);
   // bl 0x825a8770
   // (left out: dead in C++)
@@ -50123,16 +46648,16 @@ loc_820B1F44:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,204(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).ground_matrix_address() + 60);
+  temp.u32 = schema::Vehicle(uint32_t(r26)).ground_matrix_m33_bits();
   f13 = double(temp.f32);
   // lfs f12,48(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r26)).speed_bits();
   f12 = double(temp.f32);
   // lfs f2,-136(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 24);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(440, 4));
   f2 = double(temp.f32);
   // lfs f1,-160(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 576).load_at(416, 4));
   f1 = double(temp.f32);
   // frsp f0,f0
   f0 = double(float(f0));
@@ -50140,7 +46665,7 @@ loc_820B1F44:
   f0 = ((base::FmaddsNegated(f0, f12, -f13)));
   // stfs f0,-128(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 576).wheels_address() + 32, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 576).store_at(448, 4, temp.u32);
   // bl 0x825a8770
   // (left out: dead in C++)
   { const lifted::Result o = game::atan2(LIFTED_ARGS(0x820B1F74, r31)); r3 = o.r3; f1 = o.f1; }
@@ -50148,10 +46673,10 @@ loc_820B1F44:
   lifted::ScalarFloatMode();
   f12 = double(float(f1));
   // lfs f0,48(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r26)).speed_bits();
   f0 = double(temp.f32);
   // lfs f13,208(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26)).body_matrix_address());
+  temp.u32 = schema::Vehicle(uint32_t(r26)).body_matrix_m00_bits();
   f13 = double(temp.f32);
   // fnmsubs f1,f12,f0,f13
   f1 = ((base::FmaddsNegated(f12, f0, -f13)));
@@ -50248,7 +46773,7 @@ lifted::Result f820B1FB8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   r25 = uint64_t(int64_t(int64_t(r11) + 3296));
 loc_820B200C:
   // lbz r11,-15(r30)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r30) - 448).wheels_address() + 17);
+  r11 = uint8_t(schema::Vehicle(uint32_t(r30) - 448).load_at(433, 1));
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // bne 0x820b2024
@@ -50256,45 +46781,45 @@ loc_820B200C:
   // stfs f28,204(r30)
   lifted::ScalarFloatMode();
   temp.f32 = float(f28);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 448).wheels_address() + 236, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 448).store_at(652, 4, temp.u32);
   // stfs f28,284(r30)
   temp.f32 = float(f28);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 448).wheels_address() + 316, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 448).store_at(732, 4, temp.u32);
   // b 0x820b20d8
   goto loc_820B20D8;
 loc_820B2024:
   // mr r4,r26
   r4 = r26;
   // lwz r28,-16(r27)
-  r28 = guest::LoadU32(schema::Vehicle(uint32_t(r27) - 2160).wheel_axles_address());
+  r28 = schema::Vehicle(uint32_t(r27) - 2160).wheel_axles_0_bits();
   // mr r3,r29
   r3 = r29;
   // lwz r31,0(r27)
-  r31 = guest::LoadU32(schema::Vehicle(uint32_t(r27) - 2160).wheel_axle_data_address());
+  r31 = schema::Vehicle(uint32_t(r27) - 2160).wheel_axle_data_0_bits();
   // bl 0x820b05b8
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SurfaceValue12(LIFTED_ARGS(0x820B2038, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f13,0(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 448).wheels_address() + 32);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 448).load_at(448, 4));
   f13 = double(temp.f32);
   // lfs f0,88(r29)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29)).roll_address());
+  temp.u32 = schema::Vehicle(uint32_t(r29)).roll_bits();
   f0 = double(temp.f32);
   // fmr f31,f1
   f31 = f1;
   // lfs f12,144(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m00_bits();
   f12 = double(temp.f32);
   // fadds f0,f0,f13
   f0 = double(float(f0 + f13));
   // lfs f11,140(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_side_w_bits();
   f11 = double(temp.f32);
   // fmuls f12,f11,f12
   f12 = double(float(f11 * f12));
   // lfs f13,248(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 448).wheels_address() + 280);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30) - 448).load_at(696, 4));
   f13 = double(temp.f32);
   // fmuls f0,f0,f27
   f0 = double(float(f0 * f27));
@@ -50332,7 +46857,7 @@ loc_820B2088:
   { const lifted::Result o = game::Tire::MagicFormula(LIFTED_ARGS(0x820B2094, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,148(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m01_bits();
   f0 = double(temp.f32);
   // fmuls f0,f0,f1
   f0 = double(float(f0 * f1));
@@ -50349,23 +46874,23 @@ loc_820B2088:
 loc_820B20B0:
   // lfs f13,96(r28)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r28)).ground_up_address());
+  temp.u32 = schema::Vehicle(uint32_t(r28)).ground_up_x_bits();
   f13 = double(temp.f32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
   // stfs f0,204(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 448).wheels_address() + 236, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 448).store_at(652, 4, temp.u32);
   // lfs f12,144(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m00_bits();
   f12 = double(temp.f32);
   // lfs f13,140(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_side_w_bits();
   f13 = double(temp.f32);
   // fmuls f13,f13,f12
   f13 = double(float(f13 * f12));
   // lfs f12,2408(r29)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29)).grip_scale_address());
+  temp.u32 = schema::Vehicle(uint32_t(r29)).grip_scale_bits();
   f12 = double(temp.f32);
   // fmuls f13,f13,f12
   f13 = double(float(f13 * f12));
@@ -50373,7 +46898,7 @@ loc_820B20B0:
   f0 = double(float(f13 * f0));
   // stfs f0,284(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 448).wheels_address() + 316, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 448).store_at(732, 4, temp.u32);
 loc_820B20D8:
   // addi r26,r26,1
   r26 = uint64_t(int64_t(int64_t(r26) + 1));
@@ -50400,8 +46925,8 @@ loc_820B20D8:
 // sub_820B2100 game::Vehicle::UpdateTorqueSplit: lifted from generated/ by lift.py.
 double f820B2100(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   ITC_NATIVE_RUNNING("sub_820B2100 (lifted)");
-  uint64_t r10 = 0, r11 = 0, r12 = 0;
-  double f0 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
+  uint64_t r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
+  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   lifted::Cr cr6;
   uint8_t so = 0;
   lifted::Temp temp{};
@@ -50417,7 +46942,7 @@ double f820B2100(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f8,2608(r10)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r10) + 2608);
@@ -50425,16 +46950,16 @@ double f820B2100(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,180(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_torque_share_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).front_torque_share_bits();
   f0 = double(temp.f32);
   // fsubs f12,f8,f0
   f12 = double(float(f8 - f0));
   // stfs f0,1988(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).front_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(1988, 4, temp.u32);
   // stfs f12,2116(r3)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rear_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(2116, 4, temp.u32);
   // lfs f13,2612(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 2612);
   f13 = double(temp.f32);
@@ -50447,7 +46972,7 @@ double f820B2100(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // beq cr6,0x820b22c4
   if (cr6.eq) goto loc_820B22C4;
   // lwz r10,2376(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).drive_type_address());
+  r10 = schema::Vehicle(uint32_t(r3)).drive_type_bits();
   // cmplwi cr6,r10,2
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 2, so);
   // beq cr6,0x820b224c
@@ -50463,29 +46988,29 @@ double f820B2100(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // bgt cr6,0x820b22c4
   if (cr6.gt) goto loc_820B22C4;
   // lwz r10,2252(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r10 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // lfs f12,180(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_torque_share_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).front_torque_share_bits();
   f12 = double(temp.f32);
   // cmpwi cr6,r10,0
   cr6 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // ble cr6,0x820b21c8
   if (!cr6.gt) goto loc_820B21C8;
   // lfs f12,1432(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 1016);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1432, 4));
   f12 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,1800(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1800, 4));
   f0 = double(temp.f32);
   // fadds f0,f0,f12
   f0 = double(float(f0 + f12));
   // lfs f12,1064(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 648);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1064, 4));
   f12 = double(temp.f32);
   // lfs f11,696(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 280);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(696, 4));
   f11 = double(temp.f32);
   // fadds f11,f12,f11
   f11 = double(float(f12 + f11));
@@ -50526,7 +47051,7 @@ loc_820B21C8:
   // stfs f12,1988(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).front_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(1988, 4, temp.u32);
   // fsubs f0,f8,f12
   f0 = double(float(f8 - f12));
   // b 0x820b2244
@@ -50534,18 +47059,18 @@ loc_820B21C8:
 loc_820B21D4:
   // lfs f12,696(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 280);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(696, 4));
   f12 = double(temp.f32);
   // lfs f0,1064(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 648);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1064, 4));
   f0 = double(temp.f32);
   // fadds f0,f0,f12
   f0 = double(float(f0 + f12));
   // lfs f11,1432(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 1016);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1432, 4));
   f11 = double(temp.f32);
   // lfs f12,1800(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1800, 4));
   f12 = double(temp.f32);
   // fadds f12,f12,f11
   f12 = double(float(f12 + f11));
@@ -50603,14 +47128,14 @@ loc_820B223C:
   // stfs f0,1988(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).front_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(1988, 4, temp.u32);
   // fsubs f0,f8,f0
   f0 = double(float(f8 - f0));
 loc_820B2244:
   // stfs f0,2116(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rear_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(2116, 4, temp.u32);
   // b 0x820b22c4
   goto loc_820B22C4;
 loc_820B224C:
@@ -50619,7 +47144,7 @@ loc_820B224C:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 180);
   f9 = double(temp.f32);
   // lwz r11,2252(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // fsubs f8,f8,f9
   f8 = double(float(f8 - f9));
   // cmpwi cr6,r11,0
@@ -50627,23 +47152,23 @@ loc_820B224C:
   // ble cr6,0x820b22bc
   if (!cr6.gt) goto loc_820B22BC;
   // lfs f0,80(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_80_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_80_bits();
   f0 = double(temp.f32);
   // fabs f1,f0
   f1 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
   // lfs f13,1400(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 984);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1400, 4));
   f13 = double(temp.f32);
   // lfs f0,1768(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 1352);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1768, 4));
   f0 = double(temp.f32);
   // fadds f0,f0,f13
   f0 = double(float(f0 + f13));
   // lfs f12,1032(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 616);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(1032, 4));
   f12 = double(temp.f32);
   // lfs f13,664(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_address() + 248);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(664, 4));
   f13 = double(temp.f32);
   // fadds f13,f12,f13
   f13 = double(float(f12 + f13));
@@ -50653,7 +47178,7 @@ loc_820B224C:
   f7 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
   // bl 0x820b0340
   // (left out: dead in C++)
-  f1 = f820B0340(r1, r3, f1);
+  { const lifted::Result o = game::Vehicle::AxleTableShare(LIFTED_ARGS(0x820B228C, r31)); r3 = o.r3; f1 = o.f1; }
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,7140(r11)
@@ -50686,10 +47211,10 @@ loc_820B22BC:
   // stfs f9,1988(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f9);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).front_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(1988, 4, temp.u32);
   // stfs f8,2116(r3)
   temp.f32 = float(f8);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rear_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(2116, 4, temp.u32);
 loc_820B22C4:
   // addi r1,r1,96
   r1 = uint64_t(int64_t(int64_t(r1) + 96));
@@ -50719,33 +47244,33 @@ double f820B22D8(uint64_t r1, uint64_t r13, uint64_t r3) {
   guest::StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   // lwz r5,272(r3)
-  r5 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r5 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lwz r7,2252(r3)
-  r7 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r7 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // cmpwi cr6,r7,-1
   cr6 = lifted::Compare<int32_t>(int32_t(r7), -1, so);
   // lfs f5,1284(r5)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r5)).rev_limit_normalized_address());
+  temp.u32 = schema::CarData(uint32_t(r5)).rev_limit_normalized_bits();
   f5 = double(temp.f32);
   // bne cr6,0x820b2300
   if (!cr6.eq) goto loc_820B2300;
   // lfs f9,288(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).reverse_throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).reverse_throttle_bits();
   f9 = double(temp.f32);
   // b 0x820b2304
   goto loc_820B2304;
 loc_820B2300:
   // lfs f9,284(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).throttle_bits();
   f9 = double(temp.f32);
 loc_820B2304:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,2244(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).rev_limiter_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).rev_limiter_bits();
   f0 = double(temp.f32);
   // li r6,0
   r6 = uint64_t(int64_t(0));
@@ -50757,19 +47282,19 @@ loc_820B2304:
   // ble cr6,0x820b233c
   if (!cr6.gt) goto loc_820B233C;
   // lfs f13,2352(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f13 = double(temp.f32);
   // fsubs f0,f0,f13
   f0 = double(float(f0 - f13));
   // stfs f0,2244(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rev_limiter_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_rev_limiter_bits(temp.u32);
   // fcmpu cr6,f0,f7
   cr6 = lifted::CompareFloat(f0, f7);
   // bge cr6,0x820b2334
   if (!cr6.lt) goto loc_820B2334;
   // stb r6,2248(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).unknown_2248_address(), uint8_t(r6));
+  schema::Vehicle(uint32_t(r3)).set_unknown_2248_bits(uint8_t(r6));
 loc_820B2334:
   // fmr f9,f7
   lifted::ScalarFloatMode();
@@ -50779,7 +47304,7 @@ loc_820B2334:
 loc_820B233C:
   // lfs f0,2228(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).rpm_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).rpm_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f5
   cr6 = lifted::CompareFloat(f0, f5);
@@ -50794,24 +47319,24 @@ loc_820B233C:
   f0 = double(temp.f32);
   // stfs f0,2244(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rev_limiter_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_rev_limiter_bits(temp.u32);
   // stb r10,2248(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).unknown_2248_address(), uint8_t(r10));
+  schema::Vehicle(uint32_t(r3)).set_unknown_2248_bits(uint8_t(r10));
   // b 0x820b2368
   goto loc_820B2368;
 loc_820B2360:
   // stfs f7,2244(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f7);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rev_limiter_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_rev_limiter_bits(temp.u32);
   // stb r6,2248(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).unknown_2248_address(), uint8_t(r6));
+  schema::Vehicle(uint32_t(r3)).set_unknown_2248_bits(uint8_t(r6));
 loc_820B2368:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f4,2264(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).clutch_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).clutch_bits();
   f4 = double(temp.f32);
   // lfs f6,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
@@ -50821,14 +47346,14 @@ loc_820B2368:
   // beq cr6,0x820b23a8
   if (cr6.eq) goto loc_820B23A8;
   // lfs f0,296(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).handbrake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).handbrake_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f7
   cr6 = lifted::CompareFloat(f0, f7);
   // bne cr6,0x820b23a8
   if (!cr6.eq) goto loc_820B23A8;
   // lwz r11,2256(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_previous_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_previous_bits();
   // cmpwi r11,0
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // beq 0x820b23a8
@@ -50846,11 +47371,11 @@ loc_820B2368:
 loc_820B23A8:
   // lfs f8,2228(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).rpm_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).rpm_bits();
   f8 = double(temp.f32);
   // stfs f9,2516(r3)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).throttle_used_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_throttle_used_bits(temp.u32);
   // fmr f1,f8
   f1 = f8;
   // bl 0x820b00c8
@@ -50863,10 +47388,10 @@ loc_820B23A8:
   // fmuls f12,f0,f1
   f12 = double(float(f0 * f1));
   // lfs f13,2412(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).torque_scale_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).torque_scale_bits();
   f13 = double(temp.f32);
   // lbz r11,2424(r3)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).nitrous_on_address());
+  r11 = schema::Vehicle(uint32_t(r3)).nitrous_on_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // fmuls f0,f13,f12
@@ -50890,7 +47415,7 @@ loc_820B23A8:
   // bge cr6,0x820b242c
   if (!cr6.lt) goto loc_820B242C;
   // lfs f0,2420(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).nitrous_value_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).nitrous_value_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f7
   cr6 = lifted::CompareFloat(f0, f7);
@@ -50906,7 +47431,7 @@ loc_820B23A8:
   // ble cr6,0x820b2430
   if (!cr6.gt) goto loc_820B2430;
   // lfs f11,2416(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).nitrous_factor_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).nitrous_factor_bits();
   f11 = double(temp.f32);
   // fsubs f0,f0,f9
   f0 = double(float(f0 - f9));
@@ -50914,7 +47439,7 @@ loc_820B23A8:
   f11 = double(float(f11 * f9));
   // stfs f0,2420(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).nitrous_value_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_nitrous_value_bits(temp.u32);
   // fcmpu cr6,f0,f7
   cr6 = lifted::CompareFloat(f0, f7);
   // fmuls f13,f11,f13
@@ -50923,16 +47448,16 @@ loc_820B23A8:
   if (cr6.gt) goto loc_820B2430;
   // stfs f7,2420(r3)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).nitrous_value_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_nitrous_value_bits(temp.u32);
 loc_820B242C:
   // stb r6,2424(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).nitrous_on_address(), uint8_t(r6));
+  schema::Vehicle(uint32_t(r3)).set_nitrous_on_bits(uint8_t(r6));
 loc_820B2430:
   // fsubs f11,f6,f9
   lifted::ScalarFloatMode();
   f11 = double(float(f6 - f9));
   // lfs f9,2428(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).oil_factor_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).oil_factor_bits();
   f9 = double(temp.f32);
   // lfs f0,1628(r5)
   temp.u32 = guest::LoadU32(uint32_t(r5) + 1628);
@@ -50960,10 +47485,10 @@ loc_820B2430:
   f0 = double(float(f13 - f0));
   // stfs f0,2240(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).engine_torque_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_engine_torque_bits(temp.u32);
   // stfs f0,2236(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).engine_torque_2236_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_engine_torque_2236_bits(temp.u32);
   // beq cr6,0x820b2490
   if (cr6.eq) goto loc_820B2490;
   // fcmpu cr6,f4,f7
@@ -50972,7 +47497,7 @@ loc_820B2430:
   if (cr6.eq) goto loc_820B2490;
   // stfs f0,2236(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).engine_torque_2236_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_engine_torque_2236_bits(temp.u32);
   // cmpwi cr6,r7,-1
   cr6 = lifted::Compare<int32_t>(int32_t(r7), -1, so);
   // bne cr6,0x820b2494
@@ -50988,7 +47513,7 @@ loc_820B2490:
   // stfs f0,2236(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).engine_torque_2236_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_engine_torque_2236_bits(temp.u32);
 loc_820B2494:
   // addi r1,r1,96
   r1 = uint64_t(int64_t(int64_t(r1) + 96));
@@ -51009,11 +47534,11 @@ void f820B24A8(uint64_t r3) {
   uint8_t so = 0;
   lifted::Temp temp{};
   // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // addi r9,r11,1268
   r9 = uint64_t(int64_t(int64_t(r11) + 1268));
   // lbz r11,336(r9)
-  r11 = guest::LoadU8(schema::CarData(uint32_t(r9) - 1268).turbo_address());
+  r11 = schema::CarData(uint32_t(r9) - 1268).turbo_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // lis r11,-32256
@@ -51031,16 +47556,16 @@ void f820B24A8(uint64_t r3) {
 loc_820B24CC:
   // lfs f4,352(r9)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r9) - 1268).boost_1620_address());
+  temp.u32 = schema::CarData(uint32_t(r9) - 1268).boost_1620_bits();
   f4 = double(temp.f32);
 loc_820B24D0:
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lwz r11,2252(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // lfs f12,2944(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).boost_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).boost_bits();
   f12 = double(temp.f32);
   // cmpwi cr6,r11,-1
   cr6 = lifted::Compare<int32_t>(int32_t(r11), -1, so);
@@ -51050,7 +47575,7 @@ loc_820B24D0:
   // bne cr6,0x820b250c
   if (!cr6.eq) goto loc_820B250C;
   // lfs f9,288(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).reverse_throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).reverse_throttle_bits();
   f9 = double(temp.f32);
 loc_820B24EC:
   // fmr f6,f7
@@ -51059,12 +47584,12 @@ loc_820B24EC:
 loc_820B24F0:
   // lfs f0,2228(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).rpm_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).rpm_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f12,f7
   cr6 = lifted::CompareFloat(f12, f7);
   // lfs f13,348(r9)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r9) - 1268).boost_1616_address());
+  temp.u32 = schema::CarData(uint32_t(r9) - 1268).boost_1616_bits();
   f13 = double(temp.f32);
   // ble cr6,0x820b2538
   if (!cr6.gt) goto loc_820B2538;
@@ -51077,7 +47602,7 @@ loc_820B24F0:
 loc_820B250C:
   // lfs f9,284(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).throttle_bits();
   f9 = double(temp.f32);
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -51088,7 +47613,7 @@ loc_820B250C:
   // beq cr6,0x820b2530
   if (cr6.eq) goto loc_820B2530;
   // lfs f0,2268(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).shift_timer_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).shift_timer_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f5
   cr6 = lifted::CompareFloat(f0, f5);
@@ -51145,7 +47670,7 @@ loc_820B255C:
   f8 = double(temp.f32);
   // stfs f0,2944(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).boost_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_boost_bits(temp.u32);
   // fcmpu cr6,f0,f6
   cr6 = lifted::CompareFloat(f0, f6);
   // ble cr6,0x820b258c
@@ -51156,10 +47681,10 @@ loc_820B255C:
   f0 = ((base::Fmadds(f11, f8, f0)));
   // stfs f0,2944(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).boost_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_boost_bits(temp.u32);
 loc_820B258C:
   // lbz r11,336(r9)
-  r11 = guest::LoadU8(schema::CarData(uint32_t(r9) - 1268).turbo_address());
+  r11 = schema::CarData(uint32_t(r9) - 1268).turbo_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beqlr
@@ -51167,9 +47692,9 @@ loc_820B258C:
   // li r11,0
   r11 = uint64_t(int64_t(0));
   // stb r11,2960(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).blow_off_open_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_blow_off_open_bits(uint8_t(r11));
   // lbz r10,337(r9)
-  r10 = guest::LoadU8(schema::CarData(uint32_t(r9) - 1268).blow_off_address());
+  r10 = schema::CarData(uint32_t(r9) - 1268).blow_off_bits();
   // cmplwi r10,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
   // beq 0x820b26b8
@@ -51182,7 +47707,7 @@ loc_820B258C:
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f13,2964(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).blow_off_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).blow_off_bits();
   f13 = double(temp.f32);
   // lfs f0,8676(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 8676);
@@ -51194,7 +47719,7 @@ loc_820B258C:
 loc_820B25C8:
   // lfs f0,2964(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).blow_off_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).blow_off_bits();
   f0 = double(temp.f32);
   // fadds f0,f0,f9
   f0 = double(float(f0 + f9));
@@ -51202,7 +47727,7 @@ loc_820B25D0:
   // stfs f0,2964(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).blow_off_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_blow_off_bits(temp.u32);
   // fcmpu cr6,f0,f5
   cr6 = lifted::CompareFloat(f0, f5);
   // bge cr6,0x820b25e4
@@ -51229,11 +47754,11 @@ loc_820B25F8:
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,2944(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).boost_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).boost_bits();
   f0 = double(temp.f32);
   // stfs f10,2964(r3)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).blow_off_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_blow_off_bits(temp.u32);
   // lfs f13,4208(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 4208);
   f13 = double(temp.f32);
@@ -51265,12 +47790,12 @@ loc_820B25F8:
   // ble cr6,0x820b2718
   if (!cr6.gt) goto loc_820B2718;
   // lfs f13,12(r9)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r9) - 1268).rev_limit_address());
+  temp.u32 = schema::CarData(uint32_t(r9) - 1268).rev_limit_bits();
   f13 = double(temp.f32);
   // fmuls f13,f13,f11
   f13 = double(float(f13 * f11));
   // lfs f12,2220(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2220_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_2220_bits();
   f12 = double(temp.f32);
   // fcmpu cr6,f12,f13
   cr6 = lifted::CompareFloat(f12, f13);
@@ -51307,10 +47832,10 @@ loc_820B2680:
   // li r11,1
   r11 = uint64_t(int64_t(1));
   // stb r11,2960(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).blow_off_open_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_blow_off_open_bits(uint8_t(r11));
 loc_820B2688:
   // lbz r11,2960(r3)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).blow_off_open_address());
+  r11 = schema::Vehicle(uint32_t(r3)).blow_off_open_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820b2718
@@ -51322,7 +47847,7 @@ loc_820B2688:
   f0 = ((base::Fmadds(f13, f8, f0)));
   // stfs f0,2944(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).boost_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_boost_bits(temp.u32);
   // fcmpu cr6,f0,f6
   cr6 = lifted::CompareFloat(f0, f6);
   // ble cr6,0x820b2718
@@ -51333,7 +47858,7 @@ loc_820B2688:
   f0 = ((base::Fmadds(f13, f8, f0)));
   // stfs f0,2944(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).boost_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_boost_bits(temp.u32);
   // b 0x820b2718
   goto loc_820B2718;
 loc_820B26B8:
@@ -51384,7 +47909,7 @@ loc_820B2704:
   // stfs f0,2952(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).wastegate_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_wastegate_bits(temp.u32);
   // li r11,1
   r11 = uint64_t(int64_t(1));
   // b 0x820b2714
@@ -51393,21 +47918,21 @@ loc_820B2710:
   // stfs f5,2952(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f5);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).wastegate_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_wastegate_bits(temp.u32);
 loc_820B2714:
   // stb r11,2948(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).wastegate_open_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_wastegate_open_bits(uint8_t(r11));
 loc_820B2718:
   // lfs f0,2944(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).boost_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).boost_bits();
   f0 = double(temp.f32);
   // fsubs f13,f4,f3
   f13 = double(float(f4 - f3));
   // fsubs f0,f4,f0
   f0 = double(float(f4 - f0));
   // lfs f12,344(r9)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r9) - 1268).boost_1612_address());
+  temp.u32 = schema::CarData(uint32_t(r9) - 1268).boost_1612_bits();
   f12 = double(temp.f32);
   // fdivs f0,f0,f13
   f0 = double(float(f0 / f13));
@@ -51415,14 +47940,14 @@ loc_820B2718:
   f0 = ((base::FmaddsNegated(f0, f12, -f7)));
   // stfs f0,2956(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).turbo_torque_factor_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_turbo_torque_factor_bits(temp.u32);
   // fcmpu cr6,f0,f7
   cr6 = lifted::CompareFloat(f0, f7);
   // blelr cr6
   if (!cr6.gt) return;
   // stfs f7,2956(r3)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).turbo_torque_factor_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_turbo_torque_factor_bits(temp.u32);
   // blr
   return;
 }
@@ -51436,7 +47961,7 @@ void f820B2748(uint64_t r3) {
   uint8_t ca = 0, so = 0;
   lifted::Temp temp{};
   // lwz r11,348(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheels_on_ground_address());
+  r11 = schema::Vehicle(uint32_t(r3)).wheels_on_ground_bits();
   // cmplwi cr6,r11,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beqlr cr6
@@ -51465,34 +47990,34 @@ void f820B2748(uint64_t r3) {
   f11 = double(temp.f32);
 loc_820B2778:
   // lbz r9,-231(r11)
-  r9 = guest::LoadU8(schema::Vehicle(uint32_t(r11) - 664).wheels_address() + 17);
+  r9 = uint8_t(schema::Vehicle(uint32_t(r11) - 664).load_at(433, 1));
   // cmplwi r9,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
   // beq 0x820b27f0
   if (cr0.eq) goto loc_820B27F0;
   // lfs f0,32(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 664).wheels_address() + 280);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 664).load_at(696, 4));
   f0 = double(temp.f32);
   // lwz r9,16(r10)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 2144).wheel_axle_data_address());
+  r9 = schema::Vehicle(uint32_t(r10) - 2144).wheel_axle_data_0_bits();
   // fmuls f12,f0,f11
   f12 = double(float(f0 * f11));
   // lwz r8,0(r10)
-  r8 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 2144).wheel_axles_address());
+  r8 = schema::Vehicle(uint32_t(r10) - 2144).wheel_axles_0_bits();
   // lfs f9,2364(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).substep_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).substep_dt_bits();
   f9 = double(temp.f32);
   // lfs f0,0(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 664).wheels_address() + 248);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 664).load_at(664, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
   // lfs f8,52(r9)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r9)).unknown_52_address());
+  temp.u32 = schema::Vehicle(uint32_t(r9)).unknown_52_bits();
   f8 = double(temp.f32);
   // lfs f7,108(r8)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r8)).ground_up_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r8)).ground_up_w_bits();
   f7 = double(temp.f32);
   // fmuls f7,f7,f10
   f7 = double(float(f7 * f10));
@@ -51510,7 +48035,7 @@ loc_820B2778:
   f0 = double(float(f0 + f12));
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 664).wheels_address() + 248, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 664).store_at(664, 4, temp.u32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
   // ble cr6,0x820b27f0
@@ -51527,7 +48052,7 @@ loc_820B27D4:
   f0 = double(float(f0 - f12));
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 664).wheels_address() + 248, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 664).store_at(664, 4, temp.u32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
   // bge cr6,0x820b27f0
@@ -51536,7 +48061,7 @@ loc_820B27EC:
   // stfs f13,0(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 664).wheels_address() + 248, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 664).store_at(664, 4, temp.u32);
 loc_820B27F0:
   // addic. r6,r6,-1
   ca = uint32_t(r6) > 0;
@@ -51580,7 +48105,7 @@ lifted::Result f820B2808(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // li r29,1
   r29 = uint64_t(int64_t(1));
   // lbz r11,2384(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).forced_rest_address());
+  r11 = schema::Vehicle(uint32_t(r31)).forced_rest_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // lis r11,-32256
@@ -51591,12 +48116,12 @@ lifted::Result f820B2808(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   // beq 0x820b2840
   if (cr0.eq) goto loc_820B2840;
   // stb r29,2928(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).at_rest_address(), uint8_t(r29));
+  schema::Vehicle(uint32_t(r31)).set_at_rest_bits(uint8_t(r29));
   // b 0x820b290c
   goto loc_820B290C;
 loc_820B2840:
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // beq 0x820b2a3c
@@ -51605,7 +48130,7 @@ loc_820B2840:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,48(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).speed_bits();
   f13 = double(temp.f32);
   // lfs f0,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
@@ -51615,14 +48140,14 @@ loc_820B2840:
   // bge cr6,0x820b2908
   if (!cr6.lt) goto loc_820B2908;
   // lfs f0,284(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).throttle_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
   // bne cr6,0x820b2908
   if (!cr6.eq) goto loc_820B2908;
   // lfs f0,288(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).reverse_throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).reverse_throttle_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
@@ -51654,7 +48179,7 @@ loc_820B2840:
   // bge cr6,0x820b290c
   if (!cr6.lt) goto loc_820B290C;
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6928
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B6928(LIFTED_ARGS(0x820B28A8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -51718,19 +48243,19 @@ loc_820B2840:
   r11 = r28;
 loc_820B2900:
   // stb r11,2928(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).at_rest_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r31)).set_at_rest_bits(uint8_t(r11));
   // b 0x820b290c
   goto loc_820B290C;
 loc_820B2908:
   // stb r28,2928(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).at_rest_address(), uint8_t(r28));
+  schema::Vehicle(uint32_t(r31)).set_at_rest_bits(uint8_t(r28));
 loc_820B290C:
   // lfs f0,48(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).speed_bits();
   f0 = double(temp.f32);
   // lfs f13,288(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).reverse_throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).reverse_throttle_bits();
   f13 = double(temp.f32);
   // fabs f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
@@ -51739,7 +48264,7 @@ loc_820B290C:
   // bne cr6,0x820b292c
   if (!cr6.eq) goto loc_820B292C;
   // lfs f13,284(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).throttle_bits();
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f31
   cr6 = lifted::CompareFloat(f13, f31);
@@ -51747,14 +48272,14 @@ loc_820B290C:
   if (cr6.eq) goto loc_820B2938;
 loc_820B292C:
   // lwz r11,2252(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r31)).gear_bits();
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // bne cr6,0x820b295c
   if (!cr6.eq) goto loc_820B295C;
 loc_820B2938:
   // lwz r11,348(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_on_ground_address());
+  r11 = schema::Vehicle(uint32_t(r31)).wheels_on_ground_bits();
   // cmplwi cr6,r11,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq cr6,0x820b295c
@@ -51772,55 +48297,55 @@ loc_820B2938:
   // bge cr6,0x820b295c
   if (!cr6.lt) goto loc_820B295C;
   // stb r29,2928(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).at_rest_address(), uint8_t(r29));
+  schema::Vehicle(uint32_t(r31)).set_at_rest_bits(uint8_t(r29));
 loc_820B295C:
   // lbz r11,2928(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).at_rest_address());
+  r11 = schema::Vehicle(uint32_t(r31)).at_rest_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820b2a3c
   if (cr0.eq) goto loc_820B2A3C;
   // lwz r9,2252(r31)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).gear_address());
+  r9 = schema::Vehicle(uint32_t(r31)).gear_bits();
   // addi r11,r31,668
   r11 = uint64_t(int64_t(int64_t(r31) + 668));
   // li r10,4
   r10 = uint64_t(int64_t(4));
   // stw r28,2252(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gear_address(), uint32_t(r28));
+  schema::Vehicle(uint32_t(r31)).set_gear_bits(uint32_t(r28));
   // stw r9,2256(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gear_previous_address(), uint32_t(r9));
+  schema::Vehicle(uint32_t(r31)).set_gear_previous_bits(uint32_t(r9));
 loc_820B297C:
   // stfs f31,-4(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 668).wheels_address() + 248, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 668).store_at(664, 4, temp.u32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f31,0(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 668).wheels_address() + 252, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 668).store_at(668, 4, temp.u32);
   // stfs f31,56(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 668).wheels_address() + 308, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 668).store_at(724, 4, temp.u32);
   // stfs f31,52(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 668).wheels_address() + 304, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 668).store_at(720, 4, temp.u32);
   // addi r11,r11,368
   r11 = uint64_t(int64_t(int64_t(r11) + 368));
   // bne 0x820b297c
   if (!cr0.eq) goto loc_820B297C;
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6888
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Velocity(LIFTED_ARGS(0x820B29A0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r10,r1,128
   r10 = uint64_t(int64_t(int64_t(r1) + 128));
   // addi r4,r1,128
@@ -51844,14 +48369,14 @@ loc_820B297C:
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetVelocity(LIFTED_ARGS(0x820B29CC, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6940
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x820B6940, LIFTED_ARGS(0x820B29D4, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r10,r1,96
   r10 = uint64_t(int64_t(int64_t(r1) + 96));
   // addi r4,r1,96
@@ -51878,14 +48403,14 @@ loc_820B297C:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x820B6938, LIFTED_ARGS(0x820B2A04, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6948
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::AngularVelocity(LIFTED_ARGS(0x820B2A0C, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r10,r1,112
   r10 = uint64_t(int64_t(int64_t(r1) + 112));
   // addi r4,r1,112
@@ -51955,10 +48480,10 @@ lifted::Result f820B2A48(uint64_t r1, uint64_t r13, uint64_t r3) {
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,384(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_velocity_x_bits();
   f0 = double(temp.f32);
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // fmuls f29,f0,f0
   f29 = double(float(f0 * f0));
   // lfs f31,2612(r10)
@@ -51967,15 +48492,15 @@ lifted::Result f820B2A48(uint64_t r1, uint64_t r13, uint64_t r3) {
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
   // lfs f13,2404(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).drag_scale_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).drag_scale_bits();
   f13 = double(temp.f32);
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f12,1808(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).unknown_1808_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).unknown_1808_bits();
   f12 = double(temp.f32);
   // lfs f0,1800(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).aero_front_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).aero_front_bits();
   f0 = double(temp.f32);
   // fmuls f13,f12,f13
   f13 = double(float(f12 * f13));
@@ -52000,12 +48525,12 @@ lifted::Result f820B2A48(uint64_t r1, uint64_t r13, uint64_t r3) {
 loc_820B2AB8:
   // lfs f0,392(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_velocity_z_bits();
   f0 = double(temp.f32);
   // fmuls f9,f0,f0
   f9 = double(float(f0 * f0));
   // lfs f10,1804(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).aero_side_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).aero_side_bits();
   f10 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
@@ -52057,7 +48582,7 @@ loc_820B2ADC:
   { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B2B18, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,384(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_velocity_x_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
@@ -52066,7 +48591,7 @@ loc_820B2ADC:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,100(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_up_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_up_y_bits();
   f13 = double(temp.f32);
   // addi r4,r1,96
   r4 = uint64_t(int64_t(int64_t(r1) + 96));
@@ -52086,7 +48611,7 @@ loc_820B2ADC:
   // fmuls f1,f29,f0
   f1 = double(float(f29 * f0));
   // lfs f0,96(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_up_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_up_x_bits();
   f0 = double(temp.f32);
   // fneg f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) ^ 0x8000000000000000));
@@ -52094,7 +48619,7 @@ loc_820B2ADC:
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r1) + 96, temp.u32);
   // lfs f0,104(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_up_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_up_z_bits();
   f0 = double(temp.f32);
   // fneg f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) ^ 0x8000000000000000));
@@ -52105,27 +48630,27 @@ loc_820B2ADC:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B2B64, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r4,r1,112
   r4 = uint64_t(int64_t(int64_t(r1) + 112));
   // addi r3,r1,128
   r3 = uint64_t(int64_t(int64_t(r1) + 128));
   // lfs f1,1812(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).unknown_1812_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).unknown_1812_bits();
   f1 = double(temp.f32);
   // bl 0x82294430
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B2B78, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r4,r1,112
   r4 = uint64_t(int64_t(int64_t(r1) + 112));
   // addi r3,r1,144
   r3 = uint64_t(int64_t(int64_t(r1) + 144));
   // lfs f1,1816(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).unknown_1816_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).unknown_1816_bits();
   f1 = double(temp.f32);
   // bl 0x82294430
   // (left out: dead in C++)
@@ -52161,12 +48686,12 @@ loc_820B2ADC:
 loc_820B2BBC:
   // lfs f9,2228(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).rpm_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).rpm_bits();
   f9 = double(temp.f32);
   // mr r3,r31
   r3 = r31;
   // lwz r7,272(r31)
-  r7 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r7 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stfs f31,92(r1)
   temp.f32 = float(f31);
   guest::StoreU32(uint32_t(r1) + 92, temp.u32);
@@ -52206,13 +48731,13 @@ loc_820B2BBC:
   // fmadds f10,f10,f13,f12
   f10 = ((base::Fmadds(f10, f13, f12)));
   // lfs f12,2340(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).engine_shake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).engine_shake_bits();
   f12 = double(temp.f32);
   // fmadds f12,f9,f13,f12
   f12 = ((base::Fmadds(f9, f13, f12)));
   // stfs f12,2340(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_shake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_engine_shake_bits(temp.u32);
   // fmuls f10,f10,f11
   f10 = double(float(f10 * f11));
   // lfs f11,10792(r11)
@@ -52225,7 +48750,7 @@ loc_820B2BBC:
   // blt cr6,0x820b2c9c
   if (cr6.lt) goto loc_820B2C9C;
   // lwz r11,2344(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).engine_shake_count_address());
+  r11 = schema::Vehicle(uint32_t(r31)).engine_shake_count_bits();
   // stfs f31,80(r1)
   temp.f32 = float(f31);
   guest::StoreU32(uint32_t(r1) + 80, temp.u32);
@@ -52287,11 +48812,11 @@ loc_820B2C64:
   { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B2C80, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820B2C80:
   // lwz r11,2344(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).engine_shake_count_address());
+  r11 = schema::Vehicle(uint32_t(r31)).engine_shake_count_bits();
   // stfs f31,2340(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_shake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_engine_shake_bits(temp.u32);
   // cmpwi cr6,r11,4
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 4, so);
   // addi r11,r11,1
@@ -52302,7 +48827,7 @@ loc_820B2C80:
   r11 = uint64_t(int64_t(0));
 loc_820B2C98:
   // stw r11,2344(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).engine_shake_count_address(), uint32_t(r11));
+  schema::Vehicle(uint32_t(r31)).set_engine_shake_count_bits(uint32_t(r11));
 loc_820B2C9C:
   // addi r1,r1,240
   r1 = uint64_t(int64_t(int64_t(r1) + 240));
@@ -52355,20 +48880,20 @@ lifted::Result f820B2CC0(uint64_t r1, uint64_t r13, uint64_t r3) {
   // li r21,1
   r21 = uint64_t(int64_t(1));
   // lwz r11,348(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_on_ground_address());
+  r11 = schema::Vehicle(uint32_t(r31)).wheels_on_ground_bits();
   // lfs f0,48(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).speed_bits();
   f0 = double(temp.f32);
   // fmuls f0,f0,f0
   f0 = double(float(f0 * f0));
   // stfs f0,2440(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).speed_squared_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_speed_squared_bits(temp.u32);
   // cmplwi cr6,r11,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // lbz r11,3132(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).upright_address());
+  r11 = schema::Vehicle(uint32_t(r31)).upright_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq cr6,0x820b2d14
@@ -52376,9 +48901,9 @@ lifted::Result f820B2CC0(uint64_t r1, uint64_t r13, uint64_t r3) {
   // beq 0x820b2d2c
   if (cr0.eq) goto loc_820B2D2C;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stb r22,3132(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).upright_address(), uint8_t(r22));
+  schema::Vehicle(uint32_t(r31)).set_upright_bits(uint8_t(r22));
   // addi r4,r11,96
   r4 = uint64_t(int64_t(int64_t(r11) + 96));
   // b 0x820b2d24
@@ -52387,14 +48912,14 @@ loc_820B2D14:
   // bne 0x820b2d2c
   if (!cr0.eq) goto loc_820B2D2C;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stb r21,3132(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).upright_address(), uint8_t(r21));
+  schema::Vehicle(uint32_t(r31)).set_upright_bits(uint8_t(r21));
   // addi r4,r11,112
   r4 = uint64_t(int64_t(int64_t(r11) + 112));
 loc_820B2D24:
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b67e0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetCenterOfMass(LIFTED_ARGS(0x820B2D2C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -52492,15 +49017,15 @@ loc_820B2DA8:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B2DC4, r31)); r3 = o.r3; f1 = o.f1; }
   // ld r10,0(r27)
-  r10 = guest::LoadU64(schema::Vehicle(uint32_t(r27) - 576).wheels_address() + 160);
+  r10 = uint64_t(schema::Vehicle(uint32_t(r27) - 576).load_at(576, 8));
   // addi r11,r1,128
   r11 = uint64_t(int64_t(int64_t(r1) + 128));
   // ld r9,8(r27)
-  r9 = guest::LoadU64(schema::Vehicle(uint32_t(r27) - 576).wheels_address() + 168);
+  r9 = uint64_t(schema::Vehicle(uint32_t(r27) - 576).load_at(584, 8));
   // addi r5,r1,128
   r5 = uint64_t(int64_t(int64_t(r1) + 128));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // mr r4,r28
   r4 = r28;
   // std r10,0(r11)
@@ -52511,7 +49036,7 @@ loc_820B2DA8:
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::AddForceAt(LIFTED_ARGS(0x820B2DE8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,348(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_on_ground_address());
+  r11 = schema::Vehicle(uint32_t(r31)).wheels_on_ground_bits();
   // mr r3,r30
   r3 = r30;
   // cmplwi cr6,r11,0
@@ -52521,7 +49046,7 @@ loc_820B2DA8:
   // beq cr6,0x820b2e24
   if (cr6.eq) goto loc_820B2E24;
   // stb r22,3241(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).tipped_address(), uint8_t(r22));
+  schema::Vehicle(uint32_t(r31)).set_tipped_bits(uint8_t(r22));
   // bl 0x82294608
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::DotOf(LIFTED_ARGS(0x820B2E04, r31)); r3 = o.r3; f1 = o.f1; }
@@ -52546,7 +49071,7 @@ loc_820B2E10:
   goto loc_820B2EA0;
 loc_820B2E24:
   // lbz r11,3241(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).tipped_address());
+  r11 = schema::Vehicle(uint32_t(r31)).tipped_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // bne 0x820b2e4c
@@ -52565,7 +49090,7 @@ loc_820B2E24:
   goto loc_820B2E10;
 loc_820B2E44:
   // stb r21,3241(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).tipped_address(), uint8_t(r21));
+  schema::Vehicle(uint32_t(r31)).set_tipped_bits(uint8_t(r21));
   // b 0x820b2ea8
   goto loc_820B2EA8;
 loc_820B2E4C:
@@ -52582,7 +49107,7 @@ loc_820B2E4C:
   // mr r10,r25
   r10 = r25;
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r11,r1,144
   r11 = uint64_t(int64_t(int64_t(r1) + 144));
   // ld r9,0(r10)
@@ -52619,7 +49144,7 @@ loc_820B2E4C:
   r4 = uint64_t(int64_t(int64_t(r1) + 144));
 loc_820B2EA0:
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b7500
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetAngularVelocity(LIFTED_ARGS(0x820B2EA8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -52636,29 +49161,29 @@ loc_820B2EA8:
   if (!cr0.eq) goto loc_820B2DA8;
   // lfs f13,376(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheel_forces_ground_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).wheel_forces_ground_z_bits();
   f13 = double(temp.f32);
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lfs f0,2976(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).gauge_2_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).gauge_2_bits();
   f0 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // lfs f12,2980(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).gauge_3_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).gauge_3_bits();
   f12 = double(temp.f32);
   // lfs f13,0(r26)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r26) - 368).wheel_forces_ground_address());
+  temp.u32 = schema::Vehicle(uint32_t(r26) - 368).wheel_forces_ground_x_bits();
   f13 = double(temp.f32);
   // fmuls f13,f12,f13
   f13 = double(float(f12 * f13));
   // stfs f0,80(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_80_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_80_bits(temp.u32);
   // stfs f13,84(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_84_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_84_bits(temp.u32);
   // bl 0x820988c0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Force(LIFTED_ARGS(0x820B2EE0, r31)); r3 = o.r3; f1 = o.f1; }
@@ -52674,17 +49199,17 @@ loc_820B2EA8:
   // addi r4,r31,2608
   r4 = uint64_t(int64_t(int64_t(r31) + 2608));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6958
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::AddForce(LIFTED_ARGS(0x820B2EFC, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820988c0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Force(LIFTED_ARGS(0x820B2F04, r31)); r3 = o.r3; f1 = o.f1; }
   // lbz r10,2928(r31)
-  r10 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).at_rest_address());
+  r10 = schema::Vehicle(uint32_t(r31)).at_rest_bits();
   // addi r11,r1,112
   r11 = uint64_t(int64_t(int64_t(r1) + 112));
   // ld r9,8(r3)
@@ -52714,7 +49239,7 @@ loc_820B2EA8:
   temp.u32 = guest::LoadU32(uint32_t(r1) + 120);
   f0 = double(temp.f32);
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // fneg f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) ^ 0x8000000000000000));
   // stfs f29,100(r1)
@@ -52732,13 +49257,13 @@ loc_820B2EA8:
   // stfs f29,0(r30)
   lifted::ScalarFloatMode();
   temp.f32 = float(f29);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 2464).body_force_address(), temp.u32);
+  schema::Vehicle(uint32_t(r30) - 2464).set_body_force_x_bits(temp.u32);
   // stfs f29,2472(r31)
   temp.f32 = float(f29);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_force_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_force_z_bits(temp.u32);
 loc_820B2F58:
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x82379328
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Torque(LIFTED_ARGS(0x820B2F60, r31)); r3 = o.r3; f1 = o.f1; }
@@ -52751,17 +49276,17 @@ loc_820B2F58:
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B2F6C, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f1,2352(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).dt_bits();
   f1 = double(temp.f32);
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b7658
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Integrate(LIFTED_ARGS(0x820B2F78, r31)); r3 = o.r3; f1 = o.f1; }
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lwz r11,2252(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r31)).gear_bits();
   // cmpwi r11,0
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // lfs f0,7140(r10)
@@ -52771,7 +49296,7 @@ loc_820B2F58:
   // ble 0x820b2f98
   if (!cr0.gt) goto loc_820B2F98;
   // lfs f13,284(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).throttle_bits();
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f0
   cr6 = lifted::CompareFloat(f13, f0);
@@ -52784,7 +49309,7 @@ loc_820B2F98:
   if (!cr6.lt) goto loc_820B2FB4;
   // lfs f13,288(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).reverse_throttle_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).reverse_throttle_bits();
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f0
   cr6 = lifted::CompareFloat(f13, f0);
@@ -52803,7 +49328,7 @@ loc_820B2FB8:
   r10 = uint32_t(r11) & 0xFF;
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // lwz r11,336(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r11 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lwz r10,516(r11)
   r10 = schema::RigidBody(uint32_t(r11)).flags_bits();
   // beq 0x820b2fd0
@@ -52819,9 +49344,9 @@ loc_820B2FD4:
   // stw r10,516(r11)
   schema::RigidBody(uint32_t(r11)).set_flags_bits(uint32_t(r10));
   // lwz r11,336(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r11 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lwz r10,348(r31)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_on_ground_address());
+  r10 = schema::Vehicle(uint32_t(r31)).wheels_on_ground_bits();
   // cmplwi cr6,r10,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
   // lwz r10,516(r11)
@@ -52860,7 +49385,7 @@ void f820B35C8(uint64_t r3) {
   lifted::Temp temp{};
   // lfs f0,48(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).speed_bits();
   f0 = double(temp.f32);
   // lis r11,-32148
   r11 = uint64_t(int64_t(-2106851328));
@@ -52871,7 +49396,7 @@ void f820B35C8(uint64_t r3) {
   // lis r8,-32256
   r8 = uint64_t(int64_t(-2113929216));
   // lfs f9,2352(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f9 = double(temp.f32);
   // lis r9,-32256
   r9 = uint64_t(int64_t(-2113929216));
@@ -52920,32 +49445,32 @@ loc_820B361C:
   if (cr6.eq) goto loc_820B3644;
   // lfs f0,292(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f12
   cr6 = lifted::CompareFloat(f0, f12);
   // ble cr6,0x820b3684
   if (!cr6.gt) goto loc_820B3684;
   // lwz r10,272(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r10 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f0,268(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).rear_brake_address());
+  temp.u32 = schema::CarData(uint32_t(r10)).rear_brake_bits();
   f0 = double(temp.f32);
   // b 0x820b3658
   goto loc_820B3658;
 loc_820B3644:
   // lfs f0,292(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f12
   cr6 = lifted::CompareFloat(f0, f12);
   // ble cr6,0x820b3684
   if (!cr6.gt) goto loc_820B3684;
   // lwz r10,272(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r10 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f0,264(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).front_brake_address());
+  temp.u32 = schema::CarData(uint32_t(r10)).front_brake_bits();
   f0 = double(temp.f32);
 loc_820B3658:
   // fcmpu cr6,f0,f12
@@ -52954,18 +49479,18 @@ loc_820B3658:
   // ble cr6,0x820b3684
   if (!cr6.gt) goto loc_820B3684;
   // lfs f10,28(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 636).wheels_address() + 248);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 636).load_at(664, 4));
   f10 = double(temp.f32);
   // lfs f0,388(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r10)).load_at(388, 4));
   f0 = double(temp.f32);
   // fmuls f0,f10,f0
   f0 = double(float(f10 * f0));
   // lfs f10,-8(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 636).wheels_address() + 212);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 636).load_at(628, 4));
   f10 = double(temp.f32);
   // lfs f13,2352(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f10
   f0 = double(float(f0 * f10));
@@ -52979,17 +49504,17 @@ loc_820B3658:
 loc_820B3684:
   // lfs f0,0(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 636).wheels_address() + 220);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 636).load_at(636, 4));
   f0 = double(temp.f32);
   // fadds f0,f10,f0
   f0 = double(float(f10 + f0));
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 636).wheels_address() + 220, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 636).store_at(636, 4, temp.u32);
   // lwz r10,272(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r10 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f6,164(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).brake_heat_limit_address());
+  temp.u32 = schema::CarData(uint32_t(r10)).brake_heat_limit_bits();
   f6 = double(temp.f32);
   // fsubs f6,f6,f11
   f6 = double(float(f6 - f11));
@@ -53003,11 +49528,11 @@ loc_820B3684:
   f0 = double(float(f0 - f13));
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 636).wheels_address() + 220, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 636).store_at(636, 4, temp.u32);
   // lwz r10,272(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r10 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f13,164(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).brake_heat_limit_address());
+  temp.u32 = schema::CarData(uint32_t(r10)).brake_heat_limit_bits();
   f13 = double(temp.f32);
   // fcmpu cr6,f0,f11
   cr6 = lifted::CompareFloat(f0, f11);
@@ -53029,9 +49554,9 @@ loc_820B36D4:
   // stfs f0,0(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 636).wheels_address() + 220, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 636).store_at(636, 4, temp.u32);
   // lfs f13,292(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_bits();
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f12
   cr6 = lifted::CompareFloat(f13, f12);
@@ -53042,9 +49567,9 @@ loc_820B36D4:
   // ble cr6,0x820b3734
   if (!cr6.gt) goto loc_820B3734;
   // lwz r10,272(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r10 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f13,168(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).brake_heat_start_address());
+  temp.u32 = schema::CarData(uint32_t(r10)).brake_heat_start_bits();
   f13 = double(temp.f32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
@@ -53053,18 +49578,18 @@ loc_820B36D4:
   // fsubs f0,f0,f13
   f0 = double(float(f0 - f13));
   // lfs f13,164(r10)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10)).brake_heat_limit_address());
+  temp.u32 = schema::CarData(uint32_t(r10)).brake_heat_limit_bits();
   f13 = double(temp.f32);
   // fdivs f0,f0,f13
   f0 = double(float(f0 / f13));
   // lfs f13,3232(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_fade_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_fade_bits();
   f13 = double(temp.f32);
   // fmadds f0,f0,f8,f13
   f0 = ((base::Fmadds(f0, f8, f13)));
   // stfs f0,3232(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_fade_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_brake_fade_bits(temp.u32);
   // fcmpu cr6,f0,f12
   cr6 = lifted::CompareFloat(f0, f12);
   // bge cr6,0x820b3724
@@ -53085,7 +49610,7 @@ loc_820B3730:
   // stfs f0,3232(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_fade_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_brake_fade_bits(temp.u32);
 loc_820B3734:
   // addi r6,r6,1
   r6 = uint64_t(int64_t(int64_t(r6) + 1));
@@ -53099,10 +49624,10 @@ loc_820B3734:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f11,3232(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_fade_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_fade_bits();
   f11 = double(temp.f32);
   // lfs f13,2352(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f13 = double(temp.f32);
   // lfs f0,7140(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 7140);
@@ -53111,7 +49636,7 @@ loc_820B3734:
   f0 = ((base::FmaddsNegated(f13, f0, -f11)));
   // stfs f0,3232(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_fade_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_brake_fade_bits(temp.u32);
   // fcmpu cr6,f0,f12
   cr6 = lifted::CompareFloat(f0, f12);
   // bge cr6,0x820b376c
@@ -53132,10 +49657,10 @@ loc_820B3778:
   // stfs f0,3232(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_fade_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_brake_fade_bits(temp.u32);
   // stfs f0,3236(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_fade_copy_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_brake_fade_copy_bits(temp.u32);
   // blr
   return;
 }
@@ -53149,9 +49674,9 @@ void f820B3788(uint64_t r1, uint64_t r3) {
   uint8_t so = 0;
   lifted::Temp temp{};
   // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lbz r9,2512(r3)
-  r9 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).unknown_2512_address());
+  r9 = schema::Vehicle(uint32_t(r3)).unknown_2512_bits();
   // addi r10,r11,1268
   r10 = uint64_t(int64_t(int64_t(r11) + 1268));
   // lis r11,-32256
@@ -53160,7 +49685,7 @@ void f820B3788(uint64_t r1, uint64_t r3) {
   cr0 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
   // lfs f0,16(r10)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10) - 1268).rev_limit_normalized_address());
+  temp.u32 = schema::CarData(uint32_t(r10) - 1268).rev_limit_normalized_bits();
   f0 = double(temp.f32);
   // lfs f13,10812(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10812);
@@ -53185,12 +49710,12 @@ void f820B3788(uint64_t r1, uint64_t r3) {
   f0 = double(temp.f32);
   // stfs f0,2508(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_strength_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_strength_bits(temp.u32);
   // stb r10,2504(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).backfire_address(), uint8_t(r10));
+  schema::Vehicle(uint32_t(r3)).set_backfire_bits(uint8_t(r10));
   // stfs f0,2500(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_charge_bits(temp.u32);
   // blr
   return;
 loc_820B37D4:
@@ -53198,7 +49723,7 @@ loc_820B37D4:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f7,2516(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).throttle_used_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).throttle_used_bits();
   f7 = double(temp.f32);
   // lfs f0,4208(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 4208);
@@ -53208,20 +49733,20 @@ loc_820B37D4:
   // ble cr6,0x820b387c
   if (!cr6.gt) goto loc_820B387C;
   // lfs f0,2228(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).rpm_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).rpm_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
   // ble cr6,0x820b387c
   if (!cr6.gt) goto loc_820B387C;
   // lwz r11,2252(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // cmpwi r11,0
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // ble 0x820b387c
   if (!cr0.gt) goto loc_820B387C;
   // lbz r9,3240(r3)
-  r9 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).backfire_latch_address());
+  r9 = schema::Vehicle(uint32_t(r3)).backfire_latch_bits();
   // cmplwi r9,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
   // bne 0x820b387c
@@ -53233,7 +49758,7 @@ loc_820B37D4:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,2352(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f13 = double(temp.f32);
   // cmplwi r9,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r9), 0, so);
@@ -53241,7 +49766,7 @@ loc_820B37D4:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10808);
   f0 = double(temp.f32);
   // lwa r9,2524(r3)
-  r9 = uint64_t(int64_t(int32_t(guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2524_address()))));
+  r9 = uint64_t(int64_t(int32_t(schema::Vehicle(uint32_t(r3)).unknown_2524_bits())));
   // beq 0x820b3868
   if (cr0.eq) goto loc_820B3868;
   // std r8,-16(r1)
@@ -53262,7 +49787,7 @@ loc_820B3844:
   lifted::ScalarFloatMode();
   f10 = double(std::bit_cast<int64_t>(f10));
   // lfs f12,2500(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).backfire_charge_bits();
   f12 = double(temp.f32);
   // fcfid f11,f11
   f11 = double(std::bit_cast<int64_t>(f11));
@@ -53293,10 +49818,10 @@ loc_820B3868:
 loc_820B387C:
   // lfs f13,2352(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f13 = double(temp.f32);
   // lfs f0,2500(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).backfire_charge_bits();
   f0 = double(temp.f32);
   // fsubs f0,f0,f13
   f0 = double(float(f0 - f13));
@@ -53304,11 +49829,11 @@ loc_820B3888:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwa r9,2524(r3)
-  r9 = uint64_t(int64_t(int32_t(guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2524_address()))));
+  r9 = uint64_t(int64_t(int32_t(schema::Vehicle(uint32_t(r3)).unknown_2524_bits())));
   // stfs f0,2500(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_charge_bits(temp.u32);
   // lfs f12,8696(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8696);
   f12 = double(temp.f32);
@@ -53356,7 +49881,7 @@ loc_820B38E0:
   // stfs f0,2500(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_charge_bits(temp.u32);
   // fcmpu cr6,f0,f10
   cr6 = lifted::CompareFloat(f0, f10);
   // bge cr6,0x820b3910
@@ -53364,28 +49889,28 @@ loc_820B38E0:
   // li r11,0
   r11 = uint64_t(int64_t(0));
   // lbz r10,3240(r3)
-  r10 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).backfire_latch_address());
+  r10 = schema::Vehicle(uint32_t(r3)).backfire_latch_bits();
   // stfs f11,2508(r3)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_strength_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_strength_bits(temp.u32);
   // cmplwi r10,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
   // stb r11,2504(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).backfire_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_backfire_bits(uint8_t(r11));
   // beq 0x820b3908
   if (cr0.eq) goto loc_820B3908;
   // stfs f11,2500(r3)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_charge_bits(temp.u32);
 loc_820B3908:
   // stb r11,3240(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).backfire_latch_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_backfire_latch_bits(uint8_t(r11));
   // blr
   return;
 loc_820B3910:
   // lfs f0,2520(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).throttle_used_previous_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).throttle_used_previous_bits();
   f0 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -53399,39 +49924,39 @@ loc_820B3910:
   // bgt cr6,0x820b3954
   if (cr6.gt) goto loc_820B3954;
   // lbz r11,2281(r3)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).unknown_2281_address());
+  r11 = schema::Vehicle(uint32_t(r3)).unknown_2281_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x820b3940
   if (cr0.eq) goto loc_820B3940;
   // lwz r11,2256(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_previous_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_previous_bits();
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // bne cr6,0x820b3954
   if (!cr6.eq) goto loc_820B3954;
 loc_820B3940:
   // lbz r11,3240(r3)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).backfire_latch_address());
+  r11 = schema::Vehicle(uint32_t(r3)).backfire_latch_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // bne 0x820b3954
   if (!cr0.eq) goto loc_820B3954;
   // stb r11,3240(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).backfire_latch_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_backfire_latch_bits(uint8_t(r11));
   // b 0x820b39b8
   goto loc_820B39B8;
 loc_820B3954:
   // lfs f0,2228(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).rpm_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).rpm_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f8
   cr6 = lifted::CompareFloat(f0, f8);
   // ble cr6,0x820b39b0
   if (!cr6.gt) goto loc_820B39B0;
   // lwz r11,2252(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // cmpwi r11,0
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // ble 0x820b39b0
@@ -53447,15 +49972,15 @@ loc_820B3954:
   // std r11,-8(r1)
   guest::StoreU64(uint32_t(r1) + -8, r11);
   // stb r9,2504(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).backfire_address(), uint8_t(r9));
+  schema::Vehicle(uint32_t(r3)).set_backfire_bits(uint8_t(r9));
   // lfs f13,16(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 16);
   f13 = double(temp.f32);
   // stfs f11,2500(r3)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_charge_bits(temp.u32);
   // stb r8,3240(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).backfire_latch_address(), uint8_t(r8));
+  schema::Vehicle(uint32_t(r3)).set_backfire_latch_bits(uint8_t(r8));
   // fdivs f0,f0,f13
   f0 = double(float(f0 / f13));
   // fmuls f0,f0,f9
@@ -53470,23 +49995,23 @@ loc_820B3954:
   f0 = double(float(f0 / f13));
   // stfs f0,2508(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_strength_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_strength_bits(temp.u32);
   // blr
   return;
 loc_820B39B0:
   // stfs f11,2500(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_charge_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_charge_bits(temp.u32);
   // li r11,0
   r11 = uint64_t(int64_t(0));
 loc_820B39B8:
   // stfs f11,2508(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).backfire_strength_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_backfire_strength_bits(temp.u32);
   // stb r11,2504(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).backfire_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r3)).set_backfire_bits(uint8_t(r11));
   // blr
   return;
 }
@@ -53511,7 +50036,7 @@ double f820B39C8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   guest::StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   // lwz r11,2496(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).tire_wear_mode_address());
+  r11 = schema::Vehicle(uint32_t(r3)).tire_wear_mode_bits();
   // cmplwi cr6,r11,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // lis r11,-32256
@@ -53573,14 +50098,14 @@ double f820B39C8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
 loc_820B3A40:
   // lfs f0,-64(r8)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r8) - 772).wheels_address() + 292);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r8) - 772).load_at(708, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f7
   cr6 = lifted::CompareFloat(f0, f7);
   // bge cr6,0x820b3ac4
   if (!cr6.lt) goto loc_820B3AC4;
   // lwz r7,0(r5)
-  r7 = guest::LoadU32(schema::Vehicle(uint32_t(r5) - 2160).wheel_axle_data_address());
+  r7 = schema::Vehicle(uint32_t(r5) - 2160).wheel_axle_data_0_bits();
   // bl 0x820b0610
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SurfaceValue16(LIFTED_ARGS(0x820B3A54, r31)); r3 = o.r3; f1 = o.f1; }
@@ -53594,10 +50119,10 @@ loc_820B3A40:
   // fmuls f0,f0,f6
   f0 = double(float(f0 * f6));
   // lfs f6,2436(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2436_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_2436_bits();
   f6 = double(temp.f32);
   // lfs f5,2352(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).dt_bits();
   f5 = double(temp.f32);
   // lfs f4,180(r7)
   temp.u32 = guest::LoadU32(uint32_t(r7) + 180);
@@ -53632,7 +50157,7 @@ loc_820B3A94:
   f0 = f11;
 loc_820B3AA0:
   // lwz r11,2496(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).tire_wear_mode_address());
+  r11 = schema::Vehicle(uint32_t(r3)).tire_wear_mode_bits();
   // cmplwi cr6,r11,2
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 2, so);
   // bne cr6,0x820b3ab4
@@ -53706,20 +50231,20 @@ loc_820B3AE8:
 loc_820B3B14:
   // lfs f0,0(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 708).wheels_address() + 292);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 708).load_at(708, 4));
   f0 = double(temp.f32);
   // fadds f0,f0,f13
   f0 = double(float(f0 + f13));
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 708).wheels_address() + 292, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 708).store_at(708, 4, temp.u32);
   // fcmpu cr6,f0,f7
   cr6 = lifted::CompareFloat(f0, f7);
   // ble cr6,0x820b3b2c
   if (!cr6.gt) goto loc_820B3B2C;
   // stfs f7,0(r11)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 708).wheels_address() + 292, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 708).store_at(708, 4, temp.u32);
 loc_820B3B2C:
   // addic. r9,r9,-1
   ca = uint32_t(r9) > 0;
@@ -53750,7 +50275,7 @@ loc_820B3B54:
   // stfs f8,0(r8)
   lifted::ScalarFloatMode();
   temp.f32 = float(f8);
-  guest::StoreU32(schema::Vehicle(uint32_t(r8) - 708).wheels_address() + 292, temp.u32);
+  schema::Vehicle(uint32_t(r8) - 708).store_at(708, 4, temp.u32);
   // addic. r11,r11,-1
   ca = uint32_t(r11) > 0;
   r11 = uint64_t(int64_t(int64_t(r11) + -1));
@@ -53778,33 +50303,33 @@ loc_820B3B64:
 loc_820B3B7C:
   // lfs f0,368(r10)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 708).wheels_address() + 660);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r10) - 708).load_at(1076, 4));
   f0 = double(temp.f32);
   // lwz r8,0(r11)
-  r8 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 2160).wheel_axle_data_address());
+  r8 = schema::Vehicle(uint32_t(r11) - 2160).wheel_axle_data_0_bits();
   // lfs f13,0(r10)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 708).wheels_address() + 292);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r10) - 708).load_at(708, 4));
   f13 = double(temp.f32);
   // lbz r6,2625(r3)
-  r6 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).unknown_2625_address());
+  r6 = schema::Vehicle(uint32_t(r3)).unknown_2625_bits();
   // fadds f13,f0,f13
   f13 = double(float(f0 + f13));
   // lfs f0,2628(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2628_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_2628_bits();
   f0 = double(temp.f32);
   // fsubs f6,f7,f0
   f6 = double(float(f7 - f0));
   // lwz r9,-16(r11)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 2160).wheel_axles_address());
+  r9 = schema::Vehicle(uint32_t(r11) - 2160).wheel_axles_0_bits();
   // cmplwi r6,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r6), 0, so);
   // lfs f10,192(r8)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r8)).ground_matrix_address() + 48);
+  temp.u32 = schema::Vehicle(uint32_t(r8)).ground_matrix_m30_bits();
   f10 = double(temp.f32);
   // fmuls f10,f10,f0
   f10 = double(float(f10 * f0));
   // lfs f9,188(r8)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r8)).ground_matrix_address() + 44);
+  temp.u32 = schema::Vehicle(uint32_t(r8)).ground_matrix_m23_bits();
   f9 = double(temp.f32);
   // fmuls f13,f13,f12
   f13 = double(float(f13 * f12));
@@ -53822,15 +50347,15 @@ loc_820B3BC4:
   // stfs f13,96(r9)
   lifted::ScalarFloatMode();
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9)).ground_up_address(), temp.u32);
+  schema::Vehicle(uint32_t(r9)).set_ground_up_x_bits(temp.u32);
   // lbz r6,2383(r3)
-  r6 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).unknown_2383_address());
+  r6 = schema::Vehicle(uint32_t(r3)).unknown_2383_bits();
   // cmplwi r6,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r6), 0, so);
   // beq 0x820b3be8
   if (cr0.eq) goto loc_820B3BE8;
   // lfs f10,292(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).brake_bits();
   f10 = double(temp.f32);
   // fcmpu cr6,f10,f7
   cr6 = lifted::CompareFloat(f10, f7);
@@ -53840,11 +50365,11 @@ loc_820B3BC4:
   f13 = double(float(f13 * f11));
   // stfs f13,96(r9)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9)).ground_up_address(), temp.u32);
+  schema::Vehicle(uint32_t(r9)).set_ground_up_x_bits(temp.u32);
 loc_820B3BE8:
   // lfs f13,184(r8)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r8)).ground_matrix_address() + 40);
+  temp.u32 = schema::Vehicle(uint32_t(r8)).ground_matrix_m22_bits();
   f13 = double(temp.f32);
   // addic. r7,r7,-1
   ca = uint32_t(r7) > 0;
@@ -53853,7 +50378,7 @@ loc_820B3BE8:
   // fnmsubs f0,f13,f0,f7
   f0 = ((base::FmaddsNegated(f13, f0, -f7)));
   // lfs f10,96(r9)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r9)).ground_up_address());
+  temp.u32 = schema::Vehicle(uint32_t(r9)).ground_up_x_bits();
   f10 = double(temp.f32);
   // addi r11,r11,8
   r11 = uint64_t(int64_t(int64_t(r11) + 8));
@@ -53863,7 +50388,7 @@ loc_820B3BE8:
   f0 = double(float(f0 * f10));
   // stfs f0,96(r9)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9)).ground_up_address(), temp.u32);
+  schema::Vehicle(uint32_t(r9)).set_ground_up_x_bits(temp.u32);
   // bne 0x820b3b7c
   if (!cr0.eq) goto loc_820B3B7C;
   // addi r1,r1,112
@@ -53936,12 +50461,12 @@ loc_820B3EDC:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f12,16(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::SteerRecord(uint32_t(r31)).times_address());
+  temp.u32 = schema::SteerRecord(uint32_t(r31)).times_bits();
   f12 = double(temp.f32);
   // frsp f7,f1
   f7 = double(float(f1));
   // lfs f13,8(r31)
-  temp.u32 = guest::LoadU32(schema::SteerRecord(uint32_t(r31)).load_product_address());
+  temp.u32 = schema::SteerRecord(uint32_t(r31)).load_product_bits();
   f13 = double(temp.f32);
   // lfs f0,7140(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 7140);
@@ -54056,10 +50581,10 @@ lifted::Result f820B3F80(uint64_t r1, uint64_t r13, uint64_t r3) {
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,2264(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).clutch_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).clutch_bits();
   f0 = double(temp.f32);
   // lwz r11,2376(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).drive_type_address());
+  r11 = schema::Vehicle(uint32_t(r30)).drive_type_bits();
   // lfs f29,2608(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 2608);
   f29 = double(temp.f32);
@@ -54068,12 +50593,12 @@ lifted::Result f820B3F80(uint64_t r1, uint64_t r13, uint64_t r3) {
   // fsubs f0,f29,f0
   f0 = double(float(f29 - f0));
   // lfs f13,2320(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).unknown_2320_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).unknown_2320_bits();
   f13 = double(temp.f32);
   // cmplwi cr6,r11,1
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
   // lwz r11,272(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r30)).car_data_bits();
   // fmuls f13,f0,f13
   f13 = double(float(f0 * f13));
   // lfs f0,7140(r10)
@@ -54086,21 +50611,21 @@ lifted::Result f820B3F80(uint64_t r1, uint64_t r13, uint64_t r3) {
   // beq cr6,0x820b3ff0
   if (cr6.eq) goto loc_820B3FF0;
   // lfs f11,536(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(536, 4));
   f11 = double(temp.f32);
   // lfs f13,1988(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).front_axle_address() + 100);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(1988, 4));
   f13 = double(temp.f32);
   // fmadds f13,f13,f0,f11
   f13 = ((base::Fmadds(f13, f0, f11)));
   // stfs f13,1996(r30)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30)).front_axle_address() + 108, temp.u32);
+  schema::Vehicle(uint32_t(r30)).store_at(1996, 4, temp.u32);
   // lfs f12,2116(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).rear_axle_address() + 100);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(2116, 4));
   f12 = double(temp.f32);
   // lfs f13,808(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(808, 4));
   f13 = double(temp.f32);
   // fmadds f0,f12,f0,f13
   f0 = ((base::Fmadds(f12, f0, f13)));
@@ -54109,16 +50634,16 @@ lifted::Result f820B3F80(uint64_t r1, uint64_t r13, uint64_t r3) {
 loc_820B3FF0:
   // lfs f12,536(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(536, 4));
   f12 = double(temp.f32);
   // stfs f12,1996(r30)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30)).front_axle_address() + 108, temp.u32);
+  schema::Vehicle(uint32_t(r30)).store_at(1996, 4, temp.u32);
   // lfs f13,2116(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).rear_axle_address() + 100);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(2116, 4));
   f13 = double(temp.f32);
   // lfs f12,808(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(808, 4));
   f12 = double(temp.f32);
   // fmadds f0,f13,f0,f12
   f0 = ((base::Fmadds(f13, f0, f12)));
@@ -54127,18 +50652,18 @@ loc_820B3FF0:
 loc_820B4008:
   // lfs f12,536(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(536, 4));
   f12 = double(temp.f32);
   // lfs f13,1988(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).front_axle_address() + 100);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(1988, 4));
   f13 = double(temp.f32);
   // fmadds f0,f13,f0,f12
   f0 = ((base::Fmadds(f13, f0, f12)));
   // stfs f0,1996(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30)).front_axle_address() + 108, temp.u32);
+  schema::Vehicle(uint32_t(r30)).store_at(1996, 4, temp.u32);
   // lfs f0,808(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(808, 4));
   f0 = double(temp.f32);
 loc_820B401C:
   // lis r8,-32256
@@ -54146,7 +50671,7 @@ loc_820B401C:
   // stfs f0,2124(r30)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30)).rear_axle_address() + 108, temp.u32);
+  schema::Vehicle(uint32_t(r30)).store_at(2124, 4, temp.u32);
   // lis r9,-32256
   r9 = uint64_t(int64_t(-2113929216));
   // lis r10,-32256
@@ -54172,19 +50697,19 @@ loc_820B401C:
   r27 = uint64_t(int64_t(int64_t(r11) + 3296));
 loc_820B404C:
   // lwz r11,0(r28)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r28) - 2160).wheel_axle_data_address());
+  r11 = schema::Vehicle(uint32_t(r28) - 2160).wheel_axle_data_0_bits();
   // lfs f13,104(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 248);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 560).load_at(664, 4));
   f13 = double(temp.f32);
   // addi r5,r31,-64
   r5 = uint64_t(int64_t(int64_t(r31) + -64));
   // lwz r4,336(r30)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r4 = schema::Vehicle(uint32_t(r30)).body_bits();
   // addi r3,r1,144
   r3 = uint64_t(int64_t(int64_t(r1) + 144));
   // lfs f0,52(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11)).unknown_52_address());
+  temp.u32 = schema::Vehicle(uint32_t(r11)).unknown_52_bits();
   f0 = double(temp.f32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
@@ -54289,32 +50814,32 @@ loc_820B40D8:
   f26 = f1;
   // stfs f26,212(r31)
   temp.f32 = float(f26);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 356, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(772, 4, temp.u32);
   // fcmpu cr6,f26,f27
   cr6 = lifted::CompareFloat(f26, f27);
   // bne cr6,0x820b4120
   if (!cr6.eq) goto loc_820B4120;
   // stfs f27,160(r31)
   temp.f32 = float(f27);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 304, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(720, 4, temp.u32);
   // stfs f27,124(r31)
   temp.f32 = float(f27);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 268, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(684, 4, temp.u32);
   // stfs f27,120(r31)
   temp.f32 = float(f27);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 264, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(680, 4, temp.u32);
   // stfs f27,188(r31)
   temp.f32 = float(f27);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 332, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(748, 4, temp.u32);
   // stfs f27,164(r31)
   temp.f32 = float(f27);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 308, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(724, 4, temp.u32);
   // b 0x820b4298
   goto loc_820B4298;
 loc_820B4120:
   // lfs f0,2364(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).substep_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).substep_dt_bits();
   f0 = double(temp.f32);
   // fdivs f0,f24,f0
   f0 = double(float(f24 / f0));
@@ -54413,28 +50938,28 @@ loc_820B418C:
   cr6 = lifted::CompareFloat(f13, f27);
   // stfs f30,124(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 268, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(684, 4, temp.u32);
   // frsp f13,f1
   f13 = double(float(f1));
   // fsubs f0,f0,f13
   f0 = double(float(f0 - f13));
   // stfs f0,116(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 260, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(676, 4, temp.u32);
   // bge cr6,0x820b41d0
   if (!cr6.lt) goto loc_820B41D0;
   // fmuls f0,f30,f25
   f0 = double(float(f30 * f25));
   // stfs f0,124(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 268, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(684, 4, temp.u32);
 loc_820B41D0:
   // mr r3,r30
   r3 = r30;
   // stfs f31,120(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 264, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(680, 4, temp.u32);
   // addi r4,r27,32
   r4 = uint64_t(int64_t(int64_t(r27) + 32));
   // fmr f1,f30
@@ -54496,14 +51021,14 @@ loc_820B41D0:
 loc_820B423C:
   // lfs f0,136(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 280);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 560).load_at(696, 4));
   f0 = double(temp.f32);
   // mr r4,r29
   r4 = r29;
   // fnmsubs f0,f0,f27,f29
   f0 = ((base::FmaddsNegated(f0, f27, -f29)));
   // lfs f13,172(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 316);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 560).load_at(732, 4));
   f13 = double(temp.f32);
   // mr r3,r30
   r3 = r30;
@@ -54520,7 +51045,7 @@ loc_820B423C:
   { const lifted::Result o = game::Vehicle::SurfaceValue20(LIFTED_ARGS(0x820B4264, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f11,172(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 316);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 560).load_at(732, 4));
   f11 = double(temp.f32);
   // fmuls f11,f1,f11
   f11 = double(float(f1 * f11));
@@ -54536,7 +51061,7 @@ loc_820B423C:
   { const lifted::Result o = game::Vehicle::SurfaceValue20(LIFTED_ARGS(0x820B427C, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f11,172(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 316);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 560).load_at(732, 4));
   f11 = double(temp.f32);
   // fmuls f11,f1,f11
   f11 = double(float(f1 * f11));
@@ -54545,24 +51070,24 @@ loc_820B423C:
   f12 = double(temp.f32);
   // stfs f0,164(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 308, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(724, 4, temp.u32);
   // fmuls f0,f11,f12
   f0 = double(float(f11 * f12));
   // fnmsubs f0,f0,f12,f13
   f0 = ((base::FmaddsNegated(f0, f12, -f13)));
   // stfs f0,160(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 304, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(720, 4, temp.u32);
 loc_820B4298:
   // addi r29,r29,1
   r29 = uint64_t(int64_t(int64_t(r29) + 1));
   // lfs f0,164(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 308);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31) - 560).load_at(724, 4));
   f0 = double(temp.f32);
   // stfs f0,188(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31) - 560).wheels_address() + 332, temp.u32);
+  schema::Vehicle(uint32_t(r31) - 560).store_at(748, 4, temp.u32);
   // addi r28,r28,4
   r28 = uint64_t(int64_t(int64_t(r28) + 4));
   // addi r31,r31,368
@@ -54620,25 +51145,25 @@ lifted::Result f820B4420(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
   f30 = double(temp.f32);
   // lfs f0,12(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r30) - 96).ground_up_w_bits();
   f0 = double(temp.f32);
   // stfs f30,0(r30)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address(), temp.u32);
+  schema::Vehicle(uint32_t(r30) - 96).set_ground_up_x_bits(temp.u32);
   // stfs f30,4(r30)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 96).set_ground_up_y_bits(temp.u32);
   // stfs f30,8(r30)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 96).set_ground_up_z_bits(temp.u32);
   // stfs f0,12(r30)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r30) - 96).set_ground_up_w_bits(temp.u32);
 loc_820B4460:
   // addi r4,r29,60
   r4 = uint64_t(int64_t(int64_t(r29) + 60));
   // lwz r5,0(r29)
-  r5 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 20);
+  r5 = uint32_t(schema::Vehicle(uint32_t(r29) - 436).load_at(436, 4));
   // addi r3,r1,176
   r3 = uint64_t(int64_t(int64_t(r1) + 176));
   // stfs f30,204(r1)
@@ -54668,7 +51193,7 @@ loc_820B4460:
   f0 = double(float(f0 * f13));
   // stfs f0,76(r29)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 96, temp.u32);
+  schema::Vehicle(uint32_t(r29) - 436).store_at(512, 4, temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B4498, r31)); r3 = o.r3; f1 = o.f1; }
@@ -54681,15 +51206,15 @@ loc_820B4460:
   // mr r3,r31
   r3 = r31;
   // stw r11,0(r29)
-  guest::StoreU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 20, uint32_t(r11));
+  schema::Vehicle(uint32_t(r29) - 436).store_at(436, 4, uint32_t(r11));
   // stw r10,156(r29)
-  guest::StoreU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 176, uint32_t(r10));
+  schema::Vehicle(uint32_t(r29) - 436).store_at(592, 4, uint32_t(r10));
   // bl 0x820b0508
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SurfaceValue(LIFTED_ARGS(0x820B44B4, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,76(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 96);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r29) - 436).load_at(512, 4));
   f0 = double(temp.f32);
   // addi r4,r29,44
   r4 = uint64_t(int64_t(int64_t(r29) + 44));
@@ -54699,16 +51224,16 @@ loc_820B4460:
   f0 = double(float(f0 + f1));
   // stfs f0,76(r29)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 96, temp.u32);
+  schema::Vehicle(uint32_t(r29) - 436).store_at(512, 4, temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B44CC, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f13,144(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 164);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r29) - 436).load_at(580, 4));
   f13 = double(temp.f32);
   // lfs f0,76(r29)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 96);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r29) - 436).load_at(512, 4));
   f0 = double(temp.f32);
   // mr r4,r27
   r4 = r27;
@@ -54718,7 +51243,7 @@ loc_820B4460:
   f0 = double(float(f13 - f0));
   // stfs f0,144(r29)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r29) - 436).wheels_address() + 164, temp.u32);
+  schema::Vehicle(uint32_t(r29) - 436).store_at(580, 4, temp.u32);
   // bl 0x82294320
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B44E8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -54842,7 +51367,7 @@ loc_820B4460:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,0(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 112).ground_forward_address());
+  temp.u32 = schema::Vehicle(uint32_t(r29) - 112).ground_forward_x_bits();
   f0 = double(temp.f32);
   // addi r27,r31,144
   r27 = uint64_t(int64_t(int64_t(r31) + 144));
@@ -54852,7 +51377,7 @@ loc_820B4460:
   // addi r4,r1,112
   r4 = uint64_t(int64_t(int64_t(r1) + 112));
   // lfs f0,4(r29)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 112).ground_forward_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r29) - 112).ground_forward_y_bits();
   f0 = double(temp.f32);
   // mr r3,r27
   r3 = r27;
@@ -54863,7 +51388,7 @@ loc_820B4460:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
   f31 = double(temp.f32);
   // lfs f0,8(r29)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 112).ground_forward_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r29) - 112).ground_forward_z_bits();
   f0 = double(temp.f32);
   // stfs f31,124(r1)
   temp.f32 = float(f31);
@@ -54876,7 +51401,7 @@ loc_820B4460:
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B45E4, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,0(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30) - 96).ground_up_x_bits();
   f0 = double(temp.f32);
   // addi r4,r1,128
   r4 = uint64_t(int64_t(int64_t(r1) + 128));
@@ -54886,13 +51411,13 @@ loc_820B4460:
   // addi r3,r31,160
   r3 = uint64_t(int64_t(int64_t(r31) + 160));
   // lfs f0,4(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r30) - 96).ground_up_y_bits();
   f0 = double(temp.f32);
   // stfs f0,132(r1)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r1) + 132, temp.u32);
   // lfs f0,8(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30) - 96).ground_up_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r30) - 96).ground_up_z_bits();
   f0 = double(temp.f32);
   // stfs f31,140(r1)
   temp.f32 = float(f31);
@@ -54905,7 +51430,7 @@ loc_820B4460:
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B460C, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,0(r28)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r28) - 128).ground_side_address());
+  temp.u32 = schema::Vehicle(uint32_t(r28) - 128).ground_side_x_bits();
   f0 = double(temp.f32);
   // addi r4,r1,144
   r4 = uint64_t(int64_t(int64_t(r1) + 144));
@@ -54915,13 +51440,13 @@ loc_820B4460:
   // addi r3,r31,176
   r3 = uint64_t(int64_t(int64_t(r31) + 176));
   // lfs f0,4(r28)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r28) - 128).ground_side_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r28) - 128).ground_side_y_bits();
   f0 = double(temp.f32);
   // stfs f0,148(r1)
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r1) + 148, temp.u32);
   // lfs f0,8(r28)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r28) - 128).ground_side_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r28) - 128).ground_side_z_bits();
   f0 = double(temp.f32);
   // stfs f31,156(r1)
   temp.f32 = float(f31);
@@ -54933,7 +51458,7 @@ loc_820B4460:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B4634, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6888
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Velocity(LIFTED_ARGS(0x820B463C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -54956,7 +51481,7 @@ loc_820B4460:
   // stfs f30,92(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).slip_term_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_slip_term_bits(temp.u32);
   // bl 0x82294170
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::Dot(LIFTED_ARGS(0x820B4664, r31)); r3 = o.r3; f1 = o.f1; }
@@ -55036,7 +51561,7 @@ loc_820B46C4:
   f0 = double(float(f13 * f0));
   // stfs f0,92(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).slip_term_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_slip_term_bits(temp.u32);
   // bl 0x82294608
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::DotOf(LIFTED_ARGS(0x820B46E4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -55045,11 +51570,11 @@ loc_820B46C4:
   // addi r3,r1,80
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
   // lwz r4,336(r31)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r4 = schema::Vehicle(uint32_t(r31)).body_bits();
   // stfs f1,3112(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f1);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).yaw_rate_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_yaw_rate_bits(temp.u32);
   // bl 0x820b68c0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::PointVelocity(LIFTED_ARGS(0x820B46F8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -55065,7 +51590,7 @@ loc_820B46C4:
   // addi r3,r1,80
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
   // lwz r4,336(r31)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r4 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b68c0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::PointVelocity(LIFTED_ARGS(0x820B4714, r31)); r3 = o.r3; f1 = o.f1; }
@@ -55077,7 +51602,7 @@ loc_820B46C4:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B4720, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6888
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Velocity(LIFTED_ARGS(0x820B4728, r31)); r3 = o.r3; f1 = o.f1; }
@@ -55116,7 +51641,7 @@ loc_820B46C4:
   // stfs f1,88(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f1);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).roll_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_roll_bits(temp.u32);
   // addi r1,r1,304
   r1 = uint64_t(int64_t(int64_t(r1) + 304));
   // lfd f30,-64(r1)
@@ -55153,21 +51678,21 @@ double f820B4778(uint64_t r1, uint64_t r13, uint64_t r3) {
   guest::StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   // lwz r10,272(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r10 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lfs f0,2196(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).engine_spin_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).engine_spin_bits();
   f0 = double(temp.f32);
   // lwz r11,2252(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // lfs f5,2304(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).total_ratio_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).total_ratio_bits();
   f5 = double(temp.f32);
   // addi r31,r10,1268
   r31 = uint64_t(int64_t(int64_t(r10) + 1268));
   // stfs f0,2200(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).engine_spin_previous_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_engine_spin_previous_bits(temp.u32);
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // cmpwi r11,0
@@ -55178,7 +51703,7 @@ double f820B4778(uint64_t r1, uint64_t r13, uint64_t r3) {
   // beq 0x820b47d8
   if (cr0.eq) goto loc_820B47D8;
   // lfs f0,2264(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).clutch_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).clutch_bits();
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f4
   cr6 = lifted::CompareFloat(f0, f4);
@@ -55202,7 +51727,7 @@ loc_820B47D8:
   f27 = f4;
 loc_820B47DC:
   // lwz r11,2376(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).drive_type_address());
+  r11 = schema::Vehicle(uint32_t(r3)).drive_type_bits();
   // li r4,0
   r4 = uint64_t(int64_t(0));
   // cmplwi cr6,r11,1
@@ -55223,21 +51748,21 @@ loc_820B47DC:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::AxleReactionTorque(LIFTED_ARGS(0x820B4800, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,2144(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheel_axles_address());
+  r11 = schema::Vehicle(uint32_t(r3)).wheel_axles_0_bits();
   // lwz r9,2152(r3)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheel_axles_address() + 8);
+  r9 = schema::Vehicle(uint32_t(r3)).wheel_axles_2_bits();
   // fmr f24,f1
   lifted::ScalarFloatMode();
   f24 = f1;
   // li r10,1
   r10 = uint64_t(int64_t(1));
   // lfs f13,108(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11)).ground_up_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r11)).ground_up_w_bits();
   f13 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f12,108(r9)
-  temp.u32 = guest::LoadU32(schema::VehicleAxle(uint32_t(r9)).inertia_address());
+  temp.u32 = schema::VehicleAxle(uint32_t(r9)).inertia_bits();
   f12 = double(temp.f32);
   // addi r11,r11,7140
   r11 = uint64_t(int64_t(int64_t(r11) + 7140));
@@ -55272,7 +51797,7 @@ loc_820B4840:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::AxleReactionTorque(LIFTED_ARGS(0x820B484C, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,2152(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheel_axles_address() + 8);
+  r11 = schema::Vehicle(uint32_t(r3)).wheel_axles_2_bits();
   // b 0x820b4864
   goto loc_820B4864;
 loc_820B4854:
@@ -55285,11 +51810,11 @@ loc_820B4854:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::UpdateFreeAxle(LIFTED_ARGS(0x820B4860, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,2144(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheel_axles_address());
+  r11 = schema::Vehicle(uint32_t(r3)).wheel_axles_0_bits();
 loc_820B4864:
   // lfs f13,108(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11)).ground_up_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r11)).ground_up_w_bits();
   f13 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -55313,25 +51838,25 @@ loc_820B4884:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f12,292(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).inertia_2_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).inertia_2_bits();
   f12 = double(temp.f32);
   // lfs f11,280(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).engine_inertia_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).engine_inertia_bits();
   f11 = double(temp.f32);
   // cmplwi cr6,r10,1
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 1, so);
   // fadds f30,f12,f11
   f30 = double(float(f12 + f11));
   // lfs f12,2192(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).driven_axle_spin_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).driven_axle_spin_bits();
   f12 = double(temp.f32);
   // lfs f29,2240(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).engine_torque_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).engine_torque_bits();
   f29 = double(temp.f32);
   // li r4,0
   r4 = uint64_t(int64_t(0));
   // lfs f11,2364(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).substep_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).substep_dt_bits();
   f11 = double(temp.f32);
   // lfs f10,8680(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8680);
@@ -55339,13 +51864,13 @@ loc_820B4884:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f9,2212(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2212_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_2212_bits();
   f9 = double(temp.f32);
   // fmuls f8,f12,f10
   f8 = double(float(f12 * f10));
   // stfs f4,2192(r3)
   temp.f32 = float(f4);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).driven_axle_spin_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_driven_axle_spin_bits(temp.u32);
   // lfs f23,8696(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8696);
   f23 = double(temp.f32);
@@ -55357,14 +51882,14 @@ loc_820B4884:
   temp.u32 = guest::LoadU32(uint32_t(r1) + 84);
   f12 = double(temp.f32);
   // lwz r9,2152(r3)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheel_axles_address() + 8);
+  r9 = schema::Vehicle(uint32_t(r3)).wheel_axles_2_bits();
   // fmuls f10,f8,f10
   f10 = double(float(f8 * f10));
   // lfs f0,80(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 80);
   f0 = double(temp.f32);
   // lwz r10,2144(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).wheel_axles_address());
+  r10 = schema::Vehicle(uint32_t(r3)).wheel_axles_0_bits();
   // fmuls f9,f9,f23
   f9 = double(float(f9 * f23));
   // lfs f13,2608(r11)
@@ -55373,12 +51898,12 @@ loc_820B4884:
   // fdivs f31,f13,f12
   f31 = double(float(f13 / f12));
   // lfs f28,100(r9)
-  temp.u32 = guest::LoadU32(schema::VehicleAxle(uint32_t(r9)).torque_share_address());
+  temp.u32 = schema::VehicleAxle(uint32_t(r9)).torque_share_bits();
   f28 = double(temp.f32);
   // fmuls f8,f28,f29
   f8 = double(float(f28 * f29));
   // lfs f12,100(r10)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r10)).ground_up_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r10)).ground_up_y_bits();
   f12 = double(temp.f32);
   // fdivs f0,f13,f0
   f0 = double(float(f13 / f0));
@@ -55447,7 +51972,7 @@ loc_820B496C:
   lifted::ScalarFloatMode();
   f8 = double(float(f8 * f5));
   // lwz r11,2376(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).drive_type_address());
+  r11 = schema::Vehicle(uint32_t(r3)).drive_type_bits();
   // fmuls f13,f13,f10
   f13 = double(float(f13 * f10));
   // fmuls f10,f30,f5
@@ -55496,10 +52021,10 @@ loc_820B49BC:
   // fdivs f0,f29,f30
   f0 = double(float(f29 / f30));
   // lfs f13,2364(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).substep_dt_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).substep_dt_bits();
   f13 = double(temp.f32);
   // lfs f12,2212(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2212_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_2212_bits();
   f12 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -55513,12 +52038,12 @@ loc_820B49BC:
   f13 = double(float(f0 * f30));
   // stfs f13,2208(r3)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).engine_momentum_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_engine_momentum_bits(temp.u32);
   // lfs f13,4(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).max_rpm_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).max_rpm_bits();
   f13 = double(temp.f32);
   // lfs f12,360(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).idle_rpm_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).idle_rpm_bits();
   f12 = double(temp.f32);
   // fmuls f10,f13,f12
   f10 = double(float(f13 * f12));
@@ -55548,7 +52073,7 @@ loc_820B4A10:
 loc_820B4A1C:
   // lfs f13,4(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).max_rpm_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).max_rpm_bits();
   f13 = double(temp.f32);
   // fdivs f13,f0,f13
   f13 = double(float(f0 / f13));
@@ -55559,12 +52084,12 @@ loc_820B4A1C:
   f0 = double(float(f13 * f0));
   // stfs f0,2228(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rpm_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_rpm_bits(temp.u32);
   // lfs f13,360(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).idle_rpm_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).idle_rpm_bits();
   f13 = double(temp.f32);
   // lfs f11,16(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).rev_limit_normalized_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).rev_limit_normalized_bits();
   f11 = double(temp.f32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
@@ -55586,30 +52111,30 @@ loc_820B4A54:
   // stfs f0,2228(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).rpm_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_rpm_bits(temp.u32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,4(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31) - 1268).max_rpm_address());
+  temp.u32 = schema::CarData(uint32_t(r31) - 1268).max_rpm_bits();
   f13 = double(temp.f32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
   // stfs f0,2220(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).unknown_2220_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_unknown_2220_bits(temp.u32);
   // lfs f13,2224(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2224_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_2224_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f12
   f0 = double(float(f0 * f12));
   // lfs f12,2220(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).unknown_2220_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).unknown_2220_bits();
   f12 = double(temp.f32);
   // fmadds f13,f12,f23,f13
   f13 = ((base::Fmadds(f12, f23, f13)));
   // stfs f0,2212(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).unknown_2212_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_unknown_2212_bits(temp.u32);
   // lfd f0,10840(r11)
   f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 10840)));
   // fmul f0,f13,f0
@@ -55618,7 +52143,7 @@ loc_820B4A54:
   f0 = double(float(f0));
   // stfs f0,2224(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).unknown_2224_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_unknown_2224_bits(temp.u32);
   // addi r1,r1,176
   r1 = uint64_t(int64_t(int64_t(r1) + 176));
   // addi r12,r1,-16
@@ -55661,9 +52186,9 @@ double f820B4AA8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   guest::StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // lwz r10,2376(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).drive_type_address());
+  r10 = schema::Vehicle(uint32_t(r3)).drive_type_bits();
   // addi r7,r11,1268
   r7 = uint64_t(int64_t(int64_t(r11) + 1268));
   // cmplwi cr6,r10,1
@@ -55672,18 +52197,18 @@ double f820B4AA8(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   if (cr6.lt) goto loc_820B4AFC;
   // lfs f0,660(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(660, 4));
   f0 = double(temp.f32);
   // stfs f0,2332(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).driven_wheel_radius_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_driven_wheel_radius_bits(temp.u32);
   // lfs f0,808(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(808, 4));
   f0 = double(temp.f32);
   // beq cr6,0x820b4b08
   if (cr6.eq) goto loc_820B4B08;
   // lfs f13,536(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 200);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(536, 4));
   f13 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -55703,7 +52228,7 @@ loc_820B4AFC:
   f0 = double(temp.f32);
   // stfs f0,2332(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).driven_wheel_radius_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_driven_wheel_radius_bits(temp.u32);
   // lfs f0,536(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 536);
   f0 = double(temp.f32);
@@ -55711,12 +52236,12 @@ loc_820B4B08:
   // stfs f0,2336(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).axle_radius_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_axle_radius_bits(temp.u32);
   // lfs f0,332(r7)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r7) - 1268).final_drive_copy_address());
+  temp.u32 = schema::CarData(uint32_t(r7) - 1268).final_drive_copy_bits();
   f0 = double(temp.f32);
   // lfs f13,272(r7)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r7) - 1268).unknown_1540_address());
+  temp.u32 = schema::CarData(uint32_t(r7) - 1268).unknown_1540_bits();
   f13 = double(temp.f32);
   // fmuls f13,f13,f0
   f13 = double(float(f13 * f0));
@@ -55724,7 +52249,7 @@ loc_820B4B08:
   f0 = double(float(f13 * f0));
   // stfs f0,2328(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).unknown_2328_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_unknown_2328_bits(temp.u32);
   // bl 0x820b3c90
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SetGearValues(LIFTED_ARGS(0x820B4B24, r31)); r3 = o.r3; f1 = o.f1; }
@@ -55737,7 +52262,7 @@ loc_820B4B08:
   // li r4,1
   r4 = uint64_t(int64_t(1));
   // lfs f0,2332(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).driven_wheel_radius_address());
+  temp.u32 = schema::Vehicle(uint32_t(r3)).driven_wheel_radius_bits();
   f0 = double(temp.f32);
   // lfs f29,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
@@ -55751,7 +52276,7 @@ loc_820B4B08:
   f30 = double(temp.f32);
   // stfs f30,2632(r3)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).shift_up_speeds_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_shift_up_speeds_0_bits(temp.u32);
   // lwz r11,0(r7)
   r11 = guest::LoadU32(uint32_t(r7) + 0);
   // addi r11,r11,658
@@ -55929,7 +52454,7 @@ loc_820B4C44:
   f13 = double(float(f13 + f12));
   // stfs f13,2300(r3)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).unknown_2300_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_unknown_2300_bits(temp.u32);
 loc_820B4C6C:
   // lfs f13,0(r9)
   lifted::ScalarFloatMode();
@@ -55982,7 +52507,7 @@ loc_820B4C80:
   f12 = double(temp.f32);
   // stfs f0,2296(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).unknown_2296_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_unknown_2296_bits(temp.u32);
   // fmuls f12,f0,f12
   f12 = double(float(f0 * f12));
   // lfs f0,360(r7)
@@ -55992,7 +52517,7 @@ loc_820B4C80:
   f0 = ((base::Fmadds(f0, f13, f12)));
   // stfs f0,2292(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).unknown_2292_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_unknown_2292_bits(temp.u32);
   // addi r1,r1,176
   r1 = uint64_t(int64_t(int64_t(r1) + 176));
   // addi r12,r1,-16
@@ -56062,13 +52587,13 @@ lifted::Result f820B5670(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // li r25,0
   r25 = uint64_t(int64_t(0));
   // stw r29,272(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).car_data_address(), uint32_t(r29));
+  schema::Vehicle(uint32_t(r31)).set_car_data_bits(uint32_t(r29));
   // addi r11,r31,2144
   r11 = uint64_t(int64_t(int64_t(r31) + 2144));
   // mr r10,r25
   r10 = r25;
   // stb r9,2624(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2624_address(), uint8_t(r9));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2624_bits(uint8_t(r9));
 loc_820B56C8:
   // cmplwi cr6,r10,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
@@ -56079,7 +52604,7 @@ loc_820B56C8:
   // beq cr6,0x820b56e8
   if (cr6.eq) goto loc_820B56E8;
   // lwz r9,272(r31)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r9 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r8,r31,2016
   r8 = uint64_t(int64_t(int64_t(r31) + 2016));
   // addi r9,r9,608
@@ -56088,7 +52613,7 @@ loc_820B56C8:
   goto loc_820B56F4;
 loc_820B56E8:
   // lwz r9,272(r31)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r9 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r8,r31,1888
   r8 = uint64_t(int64_t(int64_t(r31) + 1888));
   // addi r9,r9,336
@@ -56097,9 +52622,9 @@ loc_820B56F4:
   // addi r10,r10,1
   r10 = uint64_t(int64_t(int64_t(r10) + 1));
   // stw r9,16(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2144).wheel_axle_data_address(), uint32_t(r9));
+  schema::Vehicle(uint32_t(r11) - 2144).set_wheel_axle_data_0_bits(uint32_t(r9));
   // stw r8,0(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2144).wheel_axles_address(), uint32_t(r8));
+  schema::Vehicle(uint32_t(r11) - 2144).set_wheel_axles_0_bits(uint32_t(r8));
   // addi r11,r11,4
   r11 = uint64_t(int64_t(int64_t(r11) + 4));
   // cmplwi cr6,r10,4
@@ -56107,22 +52632,22 @@ loc_820B56F4:
   // blt cr6,0x820b56c8
   if (cr6.lt) goto loc_820B56C8;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // li r3,528
   r3 = uint64_t(int64_t(528));
   // lfs f12,400(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 64);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(400, 4));
   f12 = double(temp.f32);
   // lfs f13,672(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 64);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(672, 4));
   f13 = double(temp.f32);
   // fadds f13,f13,f12
   f13 = double(float(f13 + f12));
   // lfs f12,0(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).mass_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).mass_bits();
   f12 = double(temp.f32);
   // lfs f0,8680(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 8680);
@@ -56131,7 +52656,7 @@ loc_820B56F4:
   f0 = ((base::Fmadds(f13, f0, f12)));
   // stfs f0,52(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_52_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_52_bits(temp.u32);
   // bl 0x825a6880
   // (left out: dead in C++)
   { r3 = schema::RigidBody::New().address; f1 = 0; }  // host_alloc 0x820B5738 (RigidBody)
@@ -56149,32 +52674,32 @@ loc_820B5748:
   r3 = r25;
 loc_820B574C:
   // stw r3,336(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_address(), uint32_t(r3));
+  schema::Vehicle(uint32_t(r31)).set_body_bits(uint32_t(r3));
   // bl 0x820b77d0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Reset(LIFTED_ARGS(0x820B5754, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f1,52(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_52_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_52_bits();
   f1 = double(temp.f32);
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6698
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetMass(LIFTED_ARGS(0x820B5760, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r4,r11,64
   r4 = uint64_t(int64_t(int64_t(r11) + 64));
   // bl 0x820b7280
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetInertia(LIFTED_ARGS(0x820B5770, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r4,r11,96
   r4 = uint64_t(int64_t(int64_t(r11) + 96));
   // bl 0x820b67e0
@@ -56183,7 +52708,7 @@ loc_820B574C:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r28,r11,10624
   r28 = uint64_t(int64_t(int64_t(r11) + 10624));
   // addi r4,r28,-4
@@ -56194,7 +52719,7 @@ loc_820B574C:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lfs f1,8696(r11)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8696);
@@ -56205,7 +52730,7 @@ loc_820B574C:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r4,r1,80
   r4 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f30,2612(r11)
@@ -56242,7 +52767,7 @@ loc_820B574C:
   // beq 0x820b57f4
   if (cr0.eq) goto loc_820B57F4;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r5,r11,1776
   r5 = uint64_t(int64_t(int64_t(r11) + 1776));
   // addi r4,r11,1760
@@ -56257,45 +52782,45 @@ loc_820B57F4:
   r3 = r25;
 loc_820B57F8:
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stw r3,344(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).box_address(), uint32_t(r3));
+  schema::Vehicle(uint32_t(r31)).set_box_bits(uint32_t(r3));
   // lfs f1,1792(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1792_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1792_bits();
   f1 = double(temp.f32);
   // bl 0x820b9660
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B9660(LIFTED_ARGS(0x820B5808, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lfs f1,1796(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1796_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1796_bits();
   f1 = double(temp.f32);
   // bl 0x820b9658
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B9658(LIFTED_ARGS(0x820B5818, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lfs f1,1792(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1792_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1792_bits();
   f1 = double(temp.f32);
   // bl 0x820b9678
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B9678(LIFTED_ARGS(0x820B5828, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lfs f1,1796(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1796_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1796_bits();
   f1 = double(temp.f32);
   // bl 0x820b9670
   // (left out: dead in C++)
@@ -56303,9 +52828,9 @@ loc_820B57F8:
   // mr r5,r27
   r5 = r27;
   // lwz r4,344(r31)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r4 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b9570
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionWorld::AddObject(LIFTED_ARGS(0x820B5848, r31)); r3 = o.r3; f1 = o.f1; }
@@ -56318,7 +52843,7 @@ loc_820B57F8:
   temp.f32 = float(f30);
   guest::StoreU32(uint32_t(r1) + 108, temp.u32);
   // stw r3,340(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).collision_object_address(), uint32_t(r3));
+  schema::Vehicle(uint32_t(r31)).set_collision_object_bits(uint32_t(r3));
   // lfs f31,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
   f31 = double(temp.f32);
@@ -56342,7 +52867,7 @@ loc_820B57F8:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // lfs f1,8712(r11)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8712);
@@ -56353,7 +52878,7 @@ loc_820B57F8:
   // li r30,-1
   r30 = uint64_t(int64_t(-1));
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // mr r4,r30
   r4 = r30;
   // bl 0x820b7cf0
@@ -56362,28 +52887,28 @@ loc_820B57F8:
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d38
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D38(LIFTED_ARGS(0x820B58A0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d58
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D58(LIFTED_ARGS(0x820B58AC, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d18
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D18(LIFTED_ARGS(0x820B58B8, r31)); r3 = o.r3; f1 = o.f1; }
   // oris r30,r27,1792
   r30 = r27 | 117440512;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // mr r4,r30
   r4 = r30;
   // bl 0x820b7cc8
@@ -56392,21 +52917,21 @@ loc_820B57F8:
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d28
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D28(LIFTED_ARGS(0x820B58D4, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d48
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D48(LIFTED_ARGS(0x820B58E0, r31)); r3 = o.r3; f1 = o.f1; }
   // lis r4,256
   r4 = uint64_t(int64_t(16777216));
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d18
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D18(LIFTED_ARGS(0x820B58EC, r31)); r3 = o.r3; f1 = o.f1; }
@@ -56417,28 +52942,28 @@ loc_820B57F8:
   // stfs f30,280(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_input_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_input_bits(temp.u32);
   // mr r3,r26
   r3 = r26;
   // stfs f30,284(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).throttle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_throttle_bits(temp.u32);
   // stfs f30,292(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).brake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_brake_bits(temp.u32);
   // stb r25,3132(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).upright_address(), uint8_t(r25));
+  schema::Vehicle(uint32_t(r31)).set_upright_bits(uint8_t(r25));
   // stfs f30,296(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).handbrake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_handbrake_bits(temp.u32);
   // stb r25,276(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).speed_sensitive_steering_address(), uint8_t(r25));
+  schema::Vehicle(uint32_t(r31)).set_speed_sensitive_steering_bits(uint8_t(r25));
   // stfs f30,304(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_bits(temp.u32);
   // stfs f30,324(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_smoothed_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_smoothed_bits(temp.u32);
   // bl 0x825a71d0
   // (left out: dead in C++)
   { const lifted::Result o = game::memset(LIFTED_ARGS(0x820B591C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -56477,41 +53002,41 @@ loc_820B5954:
   // stfs f31,-64(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 708).wheels_address() + 228, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 708).store_at(644, 4, temp.u32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f30,0(r11)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 708).wheels_address() + 292, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 708).store_at(708, 4, temp.u32);
   // addi r11,r11,368
   r11 = uint64_t(int64_t(int64_t(r11) + 368));
   // bne 0x820b5954
   if (!cr0.eq) goto loc_820B5954;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stfs f31,1984(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 96, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1984, 4, temp.u32);
   // stfs f31,2112(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 96, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2112, 4, temp.u32);
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,52(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_52_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_52_bits();
   f0 = double(temp.f32);
   // lfs f11,480(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 144);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(480, 4));
   f11 = double(temp.f32);
   // lfs f13,752(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 144);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(752, 4));
   f13 = double(temp.f32);
   // fadds f13,f13,f11
   f13 = double(float(f13 + f11));
   // lfs f11,1836(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).front_mass_share_bits();
   f11 = double(temp.f32);
   // fmuls f11,f11,f0
   f11 = double(float(f11 * f0));
@@ -56527,9 +53052,9 @@ loc_820B5954:
   f11 = double(float(f11 * f13));
   // stfs f11,2968(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_0_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_0_bits(temp.u32);
   // lfs f11,1840(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).rear_mass_share_bits();
   f11 = double(temp.f32);
   // fmuls f0,f11,f0
   f0 = double(float(f11 * f0));
@@ -56539,33 +53064,33 @@ loc_820B5954:
   f0 = double(float(f0 * f13));
   // stfs f0,2972(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_1_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_1_bits(temp.u32);
   // lfs f0,1836(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).front_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).front_mass_share_bits();
   f0 = double(temp.f32);
   // fdivs f0,f0,f12
   f0 = double(float(f0 / f12));
   // stfs f0,2976(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_2_bits(temp.u32);
   // lfs f13,1840(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).rear_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).rear_mass_share_bits();
   f13 = double(temp.f32);
   // fdivs f13,f13,f12
   f13 = double(float(f13 / f12));
   // stfs f13,2980(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_3_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_3_bits(temp.u32);
   // fabs f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
   // stfs f0,2976(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_2_bits(temp.u32);
   // fabs f13,f13
   f13 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) & ~0x8000000000000000));
   // stfs f13,2980(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_3_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_3_bits(temp.u32);
   // fcmpu cr6,f0,f30
   cr6 = lifted::CompareFloat(f0, f30);
   // bge cr6,0x820b59f0
@@ -56586,7 +53111,7 @@ loc_820B59FC:
   // stfs f0,2976(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_2_bits(temp.u32);
   // fcmpu cr6,f13,f30
   cr6 = lifted::CompareFloat(f13, f30);
   // bge cr6,0x820b5a10
@@ -56609,9 +53134,9 @@ loc_820B5A1C:
   // stfs f13,2980(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_3_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_3_bits(temp.u32);
   // stb r24,2249(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).automatic_address(), uint8_t(r24));
+  schema::Vehicle(uint32_t(r31)).set_automatic_bits(uint8_t(r24));
   // bl 0x820b4aa8
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SetUpGearing(LIFTED_ARGS(0x820B5A2C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -56624,30 +53149,30 @@ loc_820B5A1C:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::ProbeGround(LIFTED_ARGS(0x820B5A38, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r9,172(r29)
-  r9 = guest::LoadU32(schema::CarData(uint32_t(r29)).drive_type_address());
+  r9 = schema::CarData(uint32_t(r29)).drive_type_bits();
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // addi r10,r31,620
   r10 = uint64_t(int64_t(int64_t(r31) + 620));
   // stw r9,2376(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).drive_type_address(), uint32_t(r9));
+  schema::Vehicle(uint32_t(r31)).set_drive_type_bits(uint32_t(r9));
   // lfs f13,180(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).front_torque_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).front_torque_share_bits();
   f13 = double(temp.f32);
   // stfs f13,1988(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1988, 4, temp.u32);
   // lfs f13,180(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).front_torque_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).front_torque_share_bits();
   f13 = double(temp.f32);
   // fsubs f13,f31,f13
   f13 = double(float(f31 - f13));
   // stfs f13,2116(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2116, 4, temp.u32);
   // lfs f13,1832(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).unknown_1832_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).unknown_1832_bits();
   f13 = double(temp.f32);
   // fsubs f13,f31,f13
   f13 = double(float(f31 - f13));
@@ -56660,9 +53185,9 @@ loc_820B5A1C:
   f0 = ((base::Fmadds(f13, f0, f31)));
   // stfs f0,2936(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2936_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2936_bits(temp.u32);
   // lfs f0,1832(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).unknown_1832_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).unknown_1832_bits();
   f0 = double(temp.f32);
   // fsubs f0,f31,f0
   f0 = double(float(f31 - f0));
@@ -56670,10 +53195,10 @@ loc_820B5A1C:
   f0 = ((base::FmaddsNegated(f0, f29, -f31)));
   // stfs f0,2940(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2940_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2940_bits(temp.u32);
 loc_820B5A84:
   // stw r25,0(r10)
-  guest::StoreU32(schema::Vehicle(uint32_t(r10) - 620).wheels_address() + 204, uint32_t(r25));
+  schema::Vehicle(uint32_t(r10) - 620).store_at(620, 4, uint32_t(r25));
   // addic. r11,r11,-1
   ca = uint32_t(r11) > 0;
   r11 = uint64_t(int64_t(int64_t(r11) + -1));
@@ -56683,70 +53208,70 @@ loc_820B5A84:
   // bne 0x820b5a84
   if (!cr0.eq) goto loc_820B5A84;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lfs f0,140(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).abs_front_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).abs_front_bits();
   f0 = double(temp.f32);
   // stfs f0,2000(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 112, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2000, 4, temp.u32);
   // lfs f0,144(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).abs_rear_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).abs_rear_bits();
   f0 = double(temp.f32);
   // stfs f0,2128(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 112, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2128, 4, temp.u32);
   // lwz r10,1268(r11)
-  r10 = guest::LoadU32(schema::CarData(uint32_t(r11)).gear_count_address());
+  r10 = schema::CarData(uint32_t(r11)).gear_count_bits();
   // cmpwi cr6,r10,1
   cr6 = lifted::Compare<int32_t>(int32_t(r10), 1, so);
   // bne cr6,0x820b5af4
   if (!cr6.eq) goto loc_820B5AF4;
   // lfs f0,1568(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).gear_ratios_copy_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r11)).gear_ratios_copy_1_bits();
   f0 = double(temp.f32);
   // stfs f0,2288(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).cvt_ratio_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_cvt_ratio_bits(temp.u32);
   // lfs f11,1600(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).final_drive_copy_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).final_drive_copy_bits();
   f11 = double(temp.f32);
   // fmuls f0,f11,f0
   f0 = double(float(f11 * f0));
   // lfs f13,2328(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_2328_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_2328_bits();
   f13 = double(temp.f32);
   // lfs f12,2336(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).axle_radius_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).axle_radius_bits();
   f12 = double(temp.f32);
   // fadds f12,f12,f13
   f12 = double(float(f12 + f13));
   // stfs f30,2320(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2320_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2320_bits(temp.u32);
   // stfs f13,2324(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2324_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2324_bits(temp.u32);
   // stfs f12,2312(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2312_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2312_bits(temp.u32);
   // fabs f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
   // stfs f0,2304(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).total_ratio_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_total_ratio_bits(temp.u32);
   // lfs f0,1544(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).unknown_1544_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).unknown_1544_bits();
   f0 = double(temp.f32);
   // lfs f13,1504(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).gear_table_3_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r11)).gear_table_3_1_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // stfs f0,2308(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gear_value_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gear_value_bits(temp.u32);
 loc_820B5AF4:
   // addi r1,r1,208
   r1 = uint64_t(int64_t(int64_t(r1) + 208));
@@ -56812,13 +53337,13 @@ lifted::Result f820B5B08(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // li r27,0
   r27 = uint64_t(int64_t(0));
   // stw r29,272(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).car_data_address(), uint32_t(r29));
+  schema::Vehicle(uint32_t(r31)).set_car_data_bits(uint32_t(r29));
   // addi r11,r31,2144
   r11 = uint64_t(int64_t(int64_t(r31) + 2144));
   // mr r10,r27
   r10 = r27;
   // stb r24,2624(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2624_address(), uint8_t(r24));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2624_bits(uint8_t(r24));
 loc_820B5B5C:
   // cmplwi cr6,r10,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
@@ -56829,7 +53354,7 @@ loc_820B5B5C:
   // beq cr6,0x820b5b7c
   if (cr6.eq) goto loc_820B5B7C;
   // lwz r9,272(r31)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r9 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r8,r31,2016
   r8 = uint64_t(int64_t(int64_t(r31) + 2016));
   // addi r9,r9,608
@@ -56838,7 +53363,7 @@ loc_820B5B5C:
   goto loc_820B5B88;
 loc_820B5B7C:
   // lwz r9,272(r31)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r9 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r8,r31,1888
   r8 = uint64_t(int64_t(int64_t(r31) + 1888));
   // addi r9,r9,336
@@ -56847,9 +53372,9 @@ loc_820B5B88:
   // addi r10,r10,1
   r10 = uint64_t(int64_t(int64_t(r10) + 1));
   // stw r9,16(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2144).wheel_axle_data_address(), uint32_t(r9));
+  schema::Vehicle(uint32_t(r11) - 2144).set_wheel_axle_data_0_bits(uint32_t(r9));
   // stw r8,0(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2144).wheel_axles_address(), uint32_t(r8));
+  schema::Vehicle(uint32_t(r11) - 2144).set_wheel_axles_0_bits(uint32_t(r8));
   // addi r11,r11,4
   r11 = uint64_t(int64_t(int64_t(r11) + 4));
   // cmplwi cr6,r10,4
@@ -56857,22 +53382,22 @@ loc_820B5B88:
   // blt cr6,0x820b5b5c
   if (cr6.lt) goto loc_820B5B5C;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lfs f12,400(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 64);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(400, 4));
   f12 = double(temp.f32);
   // lfs f13,672(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 64);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(672, 4));
   f13 = double(temp.f32);
   // fadds f13,f13,f12
   f13 = double(float(f13 + f12));
   // lfs f12,0(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).mass_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).mass_bits();
   f12 = double(temp.f32);
   // lfs f0,8680(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 8680);
@@ -56881,32 +53406,32 @@ loc_820B5B88:
   f0 = ((base::Fmadds(f13, f0, f12)));
   // stfs f0,52(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_52_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_52_bits(temp.u32);
   // bl 0x820b77d0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Reset(LIFTED_ARGS(0x820B5BCC, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f1,52(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_52_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_52_bits();
   f1 = double(temp.f32);
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b6698
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetMass(LIFTED_ARGS(0x820B5BD8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r4,r11,64
   r4 = uint64_t(int64_t(int64_t(r11) + 64));
   // bl 0x820b7280
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetInertia(LIFTED_ARGS(0x820B5BE8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r4,r11,96
   r4 = uint64_t(int64_t(int64_t(r11) + 96));
   // bl 0x820b67e0
@@ -56915,7 +53440,7 @@ loc_820B5B88:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r25,r11,10624
   r25 = uint64_t(int64_t(int64_t(r11) + 10624));
   // addi r4,r25,-4
@@ -56926,7 +53451,7 @@ loc_820B5B88:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // lfs f1,8696(r11)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8696);
@@ -56937,7 +53462,7 @@ loc_820B5B88:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // addi r4,r1,80
   r4 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f30,2612(r11)
@@ -56965,7 +53490,7 @@ loc_820B5B88:
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetGravity(LIFTED_ARGS(0x820B5C48, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // beq 0x820b5c58
@@ -56975,9 +53500,9 @@ loc_820B5B88:
   { const lifted::Result o = game::CollisionWorld::RemoveObject(LIFTED_ARGS(0x820B5C58, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820B5C58:
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // stw r27,340(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).collision_object_address(), uint32_t(r27));
+  schema::Vehicle(uint32_t(r31)).set_collision_object_bits(uint32_t(r27));
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // beq 0x820b5c80
@@ -56994,7 +53519,7 @@ loc_820B5C58:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x820B5C7C, r31)); r3 = o.r3; f1 = o.f1; }
   // stw r27,344(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).box_address(), uint32_t(r27));
+  schema::Vehicle(uint32_t(r31)).set_box_bits(uint32_t(r27));
 loc_820B5C80:
   // li r3,496
   r3 = uint64_t(int64_t(496));
@@ -57006,7 +53531,7 @@ loc_820B5C80:
   // beq 0x820b5ca4
   if (cr0.eq) goto loc_820B5CA4;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // addi r5,r11,1776
   r5 = uint64_t(int64_t(int64_t(r11) + 1776));
   // addi r4,r11,1760
@@ -57021,45 +53546,45 @@ loc_820B5CA4:
   r3 = r27;
 loc_820B5CA8:
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stw r3,344(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).box_address(), uint32_t(r3));
+  schema::Vehicle(uint32_t(r31)).set_box_bits(uint32_t(r3));
   // lfs f1,1792(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1792_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1792_bits();
   f1 = double(temp.f32);
   // bl 0x820b9660
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B9660(LIFTED_ARGS(0x820B5CB8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lfs f1,1796(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1796_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1796_bits();
   f1 = double(temp.f32);
   // bl 0x820b9658
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B9658(LIFTED_ARGS(0x820B5CC8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lfs f1,1792(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1792_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1792_bits();
   f1 = double(temp.f32);
   // bl 0x820b9678
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B9678(LIFTED_ARGS(0x820B5CD8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lfs f1,1796(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).box_value_1796_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).box_value_1796_bits();
   f1 = double(temp.f32);
   // bl 0x820b9670
   // (left out: dead in C++)
@@ -57067,9 +53592,9 @@ loc_820B5CA8:
   // mr r5,r28
   r5 = r28;
   // lwz r4,344(r31)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r4 = schema::Vehicle(uint32_t(r31)).box_bits();
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b9570
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionWorld::AddObject(LIFTED_ARGS(0x820B5CF8, r31)); r3 = o.r3; f1 = o.f1; }
@@ -57082,7 +53607,7 @@ loc_820B5CA8:
   temp.f32 = float(f30);
   guest::StoreU32(uint32_t(r1) + 108, temp.u32);
   // stw r3,340(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).collision_object_address(), uint32_t(r3));
+  schema::Vehicle(uint32_t(r31)).set_collision_object_bits(uint32_t(r3));
   // lfs f31,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
   f31 = double(temp.f32);
@@ -57106,7 +53631,7 @@ loc_820B5CA8:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // lfs f1,8712(r11)
   lifted::ScalarFloatMode();
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8712);
@@ -57117,7 +53642,7 @@ loc_820B5CA8:
   // li r30,-1
   r30 = uint64_t(int64_t(-1));
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // mr r4,r30
   r4 = r30;
   // bl 0x820b7cf0
@@ -57126,28 +53651,28 @@ loc_820B5CA8:
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d38
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D38(LIFTED_ARGS(0x820B5D50, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d58
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D58(LIFTED_ARGS(0x820B5D5C, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d18
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D18(LIFTED_ARGS(0x820B5D68, r31)); r3 = o.r3; f1 = o.f1; }
   // oris r30,r28,1792
   r30 = r28 | 117440512;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // mr r4,r30
   r4 = r30;
   // bl 0x820b7cc8
@@ -57156,21 +53681,21 @@ loc_820B5CA8:
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d28
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D28(LIFTED_ARGS(0x820B5D84, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r4,r30
   r4 = r30;
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d48
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D48(LIFTED_ARGS(0x820B5D90, r31)); r3 = o.r3; f1 = o.f1; }
   // lis r4,256
   r4 = uint64_t(int64_t(16777216));
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7d18
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B7D18(LIFTED_ARGS(0x820B5D9C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -57181,30 +53706,30 @@ loc_820B5CA8:
   // stfs f30,280(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_input_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_input_bits(temp.u32);
   // addi r30,r11,14224
   r30 = uint64_t(int64_t(int64_t(r11) + 14224));
   // stfs f30,284(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).throttle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_throttle_bits(temp.u32);
   // stfs f30,292(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).brake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_brake_bits(temp.u32);
   // stb r27,3132(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).upright_address(), uint8_t(r27));
+  schema::Vehicle(uint32_t(r31)).set_upright_bits(uint8_t(r27));
   // mr r4,r30
   r4 = r30;
   // stfs f30,296(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).handbrake_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_handbrake_bits(temp.u32);
   // stfs f30,304(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_bits(temp.u32);
   // stb r27,276(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).speed_sensitive_steering_address(), uint8_t(r27));
+  schema::Vehicle(uint32_t(r31)).set_speed_sensitive_steering_bits(uint8_t(r27));
   // stfs f30,324(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_smoothed_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_smoothed_bits(temp.u32);
   // bl 0x822940e0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B5DD0, r31)); r3 = o.r3; f1 = o.f1; }
@@ -57259,41 +53784,41 @@ loc_820B5E24:
   // stfs f31,-64(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 708).wheels_address() + 228, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 708).store_at(644, 4, temp.u32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f30,0(r11)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 708).wheels_address() + 292, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 708).store_at(708, 4, temp.u32);
   // addi r11,r11,368
   r11 = uint64_t(int64_t(int64_t(r11) + 368));
   // bne 0x820b5e24
   if (!cr0.eq) goto loc_820B5E24;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stfs f31,1984(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 96, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1984, 4, temp.u32);
   // stfs f31,2112(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 96, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2112, 4, temp.u32);
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,52(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_52_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_52_bits();
   f0 = double(temp.f32);
   // lfs f11,480(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 144);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(480, 4));
   f11 = double(temp.f32);
   // lfs f13,752(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_axle_address() + 144);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(752, 4));
   f13 = double(temp.f32);
   // fadds f13,f13,f11
   f13 = double(float(f13 + f11));
   // lfs f11,1836(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).front_mass_share_bits();
   f11 = double(temp.f32);
   // fmuls f11,f11,f0
   f11 = double(float(f11 * f0));
@@ -57309,9 +53834,9 @@ loc_820B5E24:
   f11 = double(float(f11 * f13));
   // stfs f11,2968(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_0_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_0_bits(temp.u32);
   // lfs f11,1840(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).rear_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).rear_mass_share_bits();
   f11 = double(temp.f32);
   // fmuls f0,f11,f0
   f0 = double(float(f11 * f0));
@@ -57321,33 +53846,33 @@ loc_820B5E24:
   f0 = double(float(f0 * f13));
   // stfs f0,2972(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_1_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_1_bits(temp.u32);
   // lfs f0,1836(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).front_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).front_mass_share_bits();
   f0 = double(temp.f32);
   // fdivs f0,f0,f12
   f0 = double(float(f0 / f12));
   // stfs f0,2976(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_2_bits(temp.u32);
   // lfs f13,1840(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).rear_mass_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).rear_mass_share_bits();
   f13 = double(temp.f32);
   // fdivs f13,f13,f12
   f13 = double(float(f13 / f12));
   // stfs f13,2980(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_3_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_3_bits(temp.u32);
   // fabs f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
   // stfs f0,2976(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_2_bits(temp.u32);
   // fabs f13,f13
   f13 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f13) & ~0x8000000000000000));
   // stfs f13,2980(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_3_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_3_bits(temp.u32);
   // fcmpu cr6,f0,f30
   cr6 = lifted::CompareFloat(f0, f30);
   // bge cr6,0x820b5ec0
@@ -57368,7 +53893,7 @@ loc_820B5ECC:
   // stfs f0,2976(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_2_bits(temp.u32);
   // fcmpu cr6,f13,f30
   cr6 = lifted::CompareFloat(f13, f30);
   // bge cr6,0x820b5ee0
@@ -57391,9 +53916,9 @@ loc_820B5EEC:
   // stfs f13,2980(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gauge_3_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gauge_3_bits(temp.u32);
   // stb r24,2249(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).automatic_address(), uint8_t(r24));
+  schema::Vehicle(uint32_t(r31)).set_automatic_bits(uint8_t(r24));
   // bl 0x820b4aa8
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SetUpGearing(LIFTED_ARGS(0x820B5EFC, r31)); r3 = o.r3; f1 = o.f1; }
@@ -57406,30 +53931,30 @@ loc_820B5EEC:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::ProbeGround(LIFTED_ARGS(0x820B5F08, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r9,172(r29)
-  r9 = guest::LoadU32(schema::CarData(uint32_t(r29)).drive_type_address());
+  r9 = schema::CarData(uint32_t(r29)).drive_type_bits();
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // addi r10,r31,620
   r10 = uint64_t(int64_t(int64_t(r31) + 620));
   // stw r9,2376(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).drive_type_address(), uint32_t(r9));
+  schema::Vehicle(uint32_t(r31)).set_drive_type_bits(uint32_t(r9));
   // lfs f13,180(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).front_torque_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).front_torque_share_bits();
   f13 = double(temp.f32);
   // stfs f13,1988(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1988, 4, temp.u32);
   // lfs f13,180(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).front_torque_share_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).front_torque_share_bits();
   f13 = double(temp.f32);
   // fsubs f13,f31,f13
   f13 = double(float(f31 - f13));
   // stfs f13,2116(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 100, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2116, 4, temp.u32);
   // lfs f13,1832(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).unknown_1832_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).unknown_1832_bits();
   f13 = double(temp.f32);
   // fsubs f13,f31,f13
   f13 = double(float(f31 - f13));
@@ -57442,9 +53967,9 @@ loc_820B5EEC:
   f0 = ((base::Fmadds(f13, f0, f31)));
   // stfs f0,2936(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2936_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2936_bits(temp.u32);
   // lfs f0,1832(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).unknown_1832_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).unknown_1832_bits();
   f0 = double(temp.f32);
   // fsubs f0,f31,f0
   f0 = double(float(f31 - f0));
@@ -57452,10 +53977,10 @@ loc_820B5EEC:
   f0 = ((base::FmaddsNegated(f0, f29, -f31)));
   // stfs f0,2940(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2940_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2940_bits(temp.u32);
 loc_820B5F54:
   // stw r27,0(r10)
-  guest::StoreU32(schema::Vehicle(uint32_t(r10) - 620).wheels_address() + 204, uint32_t(r27));
+  schema::Vehicle(uint32_t(r10) - 620).store_at(620, 4, uint32_t(r27));
   // addic. r11,r11,-1
   ca = uint32_t(r11) > 0;
   r11 = uint64_t(int64_t(int64_t(r11) + -1));
@@ -57465,70 +53990,70 @@ loc_820B5F54:
   // bne 0x820b5f54
   if (!cr0.eq) goto loc_820B5F54;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // lfs f0,140(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).abs_front_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).abs_front_bits();
   f0 = double(temp.f32);
   // stfs f0,2000(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 112, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2000, 4, temp.u32);
   // lfs f0,144(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).abs_rear_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).abs_rear_bits();
   f0 = double(temp.f32);
   // stfs f0,2128(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 112, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2128, 4, temp.u32);
   // lwz r10,1268(r11)
-  r10 = guest::LoadU32(schema::CarData(uint32_t(r11)).gear_count_address());
+  r10 = schema::CarData(uint32_t(r11)).gear_count_bits();
   // cmpwi cr6,r10,1
   cr6 = lifted::Compare<int32_t>(int32_t(r10), 1, so);
   // bne cr6,0x820b5fc4
   if (!cr6.eq) goto loc_820B5FC4;
   // lfs f0,1568(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).gear_ratios_copy_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r11)).gear_ratios_copy_1_bits();
   f0 = double(temp.f32);
   // stfs f0,2288(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).cvt_ratio_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_cvt_ratio_bits(temp.u32);
   // lfs f11,1600(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).final_drive_copy_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).final_drive_copy_bits();
   f11 = double(temp.f32);
   // fmuls f0,f11,f0
   f0 = double(float(f11 * f0));
   // lfs f13,2328(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_2328_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_2328_bits();
   f13 = double(temp.f32);
   // lfs f12,2336(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).axle_radius_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).axle_radius_bits();
   f12 = double(temp.f32);
   // fadds f12,f12,f13
   f12 = double(float(f12 + f13));
   // stfs f30,2320(r31)
   temp.f32 = float(f30);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2320_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2320_bits(temp.u32);
   // stfs f13,2324(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2324_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2324_bits(temp.u32);
   // stfs f12,2312(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_2312_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_2312_bits(temp.u32);
   // fabs f0,f0
   f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
   // stfs f0,2304(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).total_ratio_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_total_ratio_bits(temp.u32);
   // lfs f0,1544(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).unknown_1544_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).unknown_1544_bits();
   f0 = double(temp.f32);
   // lfs f13,1504(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).gear_table_3_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r11)).gear_table_3_1_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // stfs f0,2308(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).gear_value_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_gear_value_bits(temp.u32);
 loc_820B5FC4:
   // addi r1,r1,208
   r1 = uint64_t(int64_t(int64_t(r1) + 208));
@@ -57583,16 +54108,16 @@ lifted::Result f820B5FD8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r9 = uint32_t(r4) & 0xFF;
   cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // stb r10,276(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).speed_sensitive_steering_address(), uint8_t(r10));
+  schema::Vehicle(uint32_t(r31)).set_speed_sensitive_steering_bits(uint8_t(r10));
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f0,316(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).steering_316_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).steering_316_bits();
   f0 = double(temp.f32);
   // lfs f13,320(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).steering_320_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).steering_320_bits();
   f13 = double(temp.f32);
   // fmuls f10,f0,f2
   f10 = double(float(f0 * f2));
@@ -57622,7 +54147,7 @@ loc_820B6030:
 loc_820B6044:
   // lfs f0,48(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).speed_bits();
   f0 = double(temp.f32);
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
@@ -57647,30 +54172,30 @@ loc_820B6044:
 loc_820B606C:
   // lfs f13,1048(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 632);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1048, 4));
   f13 = double(temp.f32);
   // addi r7,r11,336
   r7 = uint64_t(int64_t(int64_t(r11) + 336));
   // lfs f9,680(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 264);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(680, 4));
   f9 = double(temp.f32);
   // addi r3,r31,2988
   r3 = uint64_t(int64_t(int64_t(r31) + 2988));
   // fadds f9,f13,f9
   f9 = double(float(f13 + f9));
   // lfs f13,696(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 280);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(696, 4));
   f13 = double(temp.f32);
   // lfs f7,1064(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 648);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1064, 4));
   f7 = double(temp.f32);
   // fadds f7,f7,f13
   f7 = double(float(f7 + f13));
   // lfs f0,328(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).steering_328_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).steering_328_bits();
   f0 = double(temp.f32);
   // lfs f3,484(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).front_axle_address() + 148);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r11)).load_at(484, 4));
   f3 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -57704,21 +54229,21 @@ loc_820B606C:
   { const lifted::Result o = game::SteerRecord::Curve(LIFTED_ARGS(0x820B60C8, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,304(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).steering_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).steering_bits();
   f0 = double(temp.f32);
   // lfs f13,92(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).slip_term_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).slip_term_bits();
   f13 = double(temp.f32);
   // fsubs f12,f0,f13
   f12 = double(float(f0 - f13));
   // lfs f13,280(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).steering_input_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).steering_input_bits();
   f13 = double(temp.f32);
   // fsubs f0,f29,f13
   f0 = double(float(f29 - f13));
   // stfs f1,3108(r31)
   temp.f32 = float(f1);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_result_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_result_bits(temp.u32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
   // ble cr6,0x820b6104
@@ -57763,7 +54288,7 @@ loc_820B6120:
   f0 = double(float(f13 + f0));
   // stfs f0,280(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_input_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_input_bits(temp.u32);
   // fcmpu cr6,f0,f27
   cr6 = lifted::CompareFloat(f0, f27);
   // bge cr6,0x820b6138
@@ -57787,7 +54312,7 @@ loc_820B6148:
   // stfs f0,280(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_input_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_input_bits(temp.u32);
   // addi r1,r1,144
   r1 = uint64_t(int64_t(int64_t(r1) + 144));
   // addi r12,r1,-24
@@ -57881,7 +54406,7 @@ lifted::Result f820B6328(uint64_t r1, uint64_t r13, uint64_t r3) {
   // mr r9,r29
   r9 = r29;
   // stw r6,348(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_on_ground_address(), uint32_t(r6));
+  schema::Vehicle(uint32_t(r31)).set_wheels_on_ground_bits(uint32_t(r6));
 loc_820B6350:
   // mr r8,r11
   r8 = r11;
@@ -57890,14 +54415,14 @@ loc_820B6350:
   // cmplwi cr6,r11,4
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 4, so);
   // stw r8,0(r9)
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 2176).wheels_by_load_address(), uint32_t(r8));
+  schema::Vehicle(uint32_t(r9) - 2176).set_wheels_by_load_0_bits(uint32_t(r8));
   // lfs f0,-12(r10)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 428).wheels_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r10) - 428).load_at(416, 4));
   f0 = double(temp.f32);
   // stfs f0,0(r10)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r10) - 428).wheels_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r10) - 428).store_at(428, 4, temp.u32);
   // addi r9,r9,4
   r9 = uint64_t(int64_t(int64_t(r9) + 4));
   // addi r10,r10,368
@@ -57916,9 +54441,9 @@ loc_820B6374:
   r7 = static_cast<uint64_t>(3) - r6;
 loc_820B6384:
   // lwz r10,0(r11)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 2184).wheels_by_load_address() + 8);
+  r10 = schema::Vehicle(uint32_t(r11) - 2184).wheels_by_load_2_bits();
   // lwz r9,4(r11)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 2184).wheels_by_load_address() + 12);
+  r9 = schema::Vehicle(uint32_t(r11) - 2184).wheels_by_load_3_bits();
   // mulli r8,r10,368
   r8 = uint64_t(int64_t(static_cast<int64_t>(r10 * static_cast<uint64_t>(368))));
   // add r8,r8,r31
@@ -57939,9 +54464,9 @@ loc_820B6384:
   // ble cr6,0x820b63b4
   if (!cr6.gt) goto loc_820B63B4;
   // stw r10,4(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2184).wheels_by_load_address() + 12, uint32_t(r10));
+  schema::Vehicle(uint32_t(r11) - 2184).set_wheels_by_load_3_bits(uint32_t(r10));
   // stw r9,0(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 2184).wheels_by_load_address() + 8, uint32_t(r9));
+  schema::Vehicle(uint32_t(r11) - 2184).set_wheels_by_load_2_bits(uint32_t(r9));
 loc_820B63B4:
   // addic. r7,r7,-1
   ca = uint32_t(r7) > 0;
@@ -57964,7 +54489,7 @@ loc_820B63D0:
   // mr r3,r31
   r3 = r31;
   // lwz r4,0(r29)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 2176).wheels_by_load_address());
+  r4 = schema::Vehicle(uint32_t(r29) - 2176).wheels_by_load_0_bits();
   // bl 0x820b5588
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::UpdateWheelSuspension(LIFTED_ARGS(0x820B63DC, r31)); r3 = o.r3; f1 = o.f1; }
@@ -57989,7 +54514,7 @@ loc_820B63F8:
   r4 = r28;
   // lfs f1,0(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r29) - 424).wheels_address() + 8);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r29) - 424).load_at(424, 4));
   f1 = double(temp.f32);
   // addi r3,r1,80
   r3 = uint64_t(int64_t(int64_t(r1) + 80));
@@ -58038,17 +54563,17 @@ void f820B6430(uint64_t r1, uint64_t r13, uint64_t r3) {
   guest::StoreU32(ea, uint32_t(r1));
   r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
   // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_data_bits();
   // li r4,0
   r4 = uint64_t(int64_t(0));
   // lwz r11,1268(r11)
-  r11 = guest::LoadU32(schema::CarData(uint32_t(r11)).gear_count_address());
+  r11 = schema::CarData(uint32_t(r11)).gear_count_bits();
   // cmpwi cr6,r11,1
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
   // beq cr6,0x820b6460
   if (cr6.eq) goto loc_820B6460;
   // lbz r11,2249(r3)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r3)).automatic_address());
+  r11 = schema::Vehicle(uint32_t(r3)).automatic_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // bne 0x820b6460
@@ -58060,7 +54585,7 @@ loc_820B6460:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::UpdateGearbox(LIFTED_ARGS(0x820B6464, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,2252(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
+  r11 = schema::Vehicle(uint32_t(r3)).gear_bits();
   // cmpwi cr6,r11,-1
   cr6 = lifted::Compare<int32_t>(int32_t(r11), -1, so);
   // bne cr6,0x820b647c
@@ -58084,7 +54609,7 @@ loc_820B6484:
   // stfs f0,2348(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).direction_address(), temp.u32);
+  schema::Vehicle(uint32_t(r3)).set_direction_bits(temp.u32);
   // addi r1,r1,96
   r1 = uint64_t(int64_t(int64_t(r1) + 96));
   // lwz r12,-8(r1)
@@ -58123,7 +54648,7 @@ lifted::Result f820B6498(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   // mr r3,r31
   r3 = r31;
   // stb r11,2456(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2456_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2456_bits(uint8_t(r11));
   // bl 0x820b13c8
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SyncFromBody(LIFTED_ARGS(0x820B64BC, r31)); r3 = o.r3; f1 = o.f1; }
@@ -58150,7 +54675,7 @@ lifted::Result f820B6498(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
 loc_820B64DC:
   // lfs f13,0(r10)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 416).wheels_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r10) - 416).load_at(416, 4));
   f13 = double(temp.f32);
   // fcmpu cr6,f0,f13
   cr6 = lifted::CompareFloat(f0, f13);
@@ -58168,7 +54693,7 @@ loc_820B64EC:
   // bne 0x820b64dc
   if (!cr0.eq) goto loc_820B64DC;
   // lwz r11,340(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r11 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // mr r3,r31
   r3 = r31;
   // fneg f0,f0
@@ -58232,14 +54757,14 @@ loc_820B6554:
   // stfs f0,-4(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 704).wheels_address() + 284, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 704).store_at(700, 4, temp.u32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 704).wheels_address() + 288, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 704).store_at(704, 4, temp.u32);
   // addi r11,r11,368
   r11 = uint64_t(int64_t(int64_t(r11) + 368));
   // bne 0x820b6554
@@ -58252,7 +54777,7 @@ loc_820B6554:
   r29 = uint64_t(int64_t(0));
 loc_820B6574:
   // stw r29,0(r10)
-  guest::StoreU32(schema::Vehicle(uint32_t(r10) - 620).wheels_address() + 204, uint32_t(r29));
+  schema::Vehicle(uint32_t(r10) - 620).store_at(620, 4, uint32_t(r29));
   // addic. r11,r11,-1
   ca = uint32_t(r11) > 0;
   r11 = uint64_t(int64_t(int64_t(r11) + -1));
@@ -58262,26 +54787,26 @@ loc_820B6574:
   // bne 0x820b6574
   if (!cr0.eq) goto loc_820B6574;
   // lwz r11,272(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_data_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_data_bits();
   // mr r30,r29
   r30 = r29;
   // lwz r10,2368(r31)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).substep_count_address());
+  r10 = schema::Vehicle(uint32_t(r31)).substep_count_bits();
   // cmplwi cr6,r10,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
   // lfs f0,140(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).abs_front_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).abs_front_bits();
   f0 = double(temp.f32);
   // stfs f0,2000(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_axle_address() + 112, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2000, 4, temp.u32);
   // lfs f0,144(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).abs_rear_address());
+  temp.u32 = schema::CarData(uint32_t(r11)).abs_rear_bits();
   f0 = double(temp.f32);
   // stfs f0,2128(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).rear_axle_address() + 112, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(2128, 4, temp.u32);
   // ble cr6,0x820b65e0
   if (!cr6.gt) goto loc_820B65E0;
 loc_820B65A8:
@@ -58312,7 +54837,7 @@ loc_820B65A8:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::UpdateDrivetrain(LIFTED_ARGS(0x820B65D0, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,2368(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).substep_count_address());
+  r11 = schema::Vehicle(uint32_t(r31)).substep_count_bits();
   // addi r30,r30,1
   r30 = uint64_t(int64_t(int64_t(r30) + 1));
   // cmplw cr6,r30,r11
@@ -58364,15 +54889,15 @@ loc_820B65E0:
   { const lifted::Result o = game::Vehicle::Unflip(LIFTED_ARGS(0x820B6620, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,2516(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).throttle_used_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).throttle_used_bits();
   f0 = double(temp.f32);
   // stfs f0,2520(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).throttle_used_previous_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_throttle_used_previous_bits(temp.u32);
   // stb r29,2444(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2444_address(), uint8_t(r29));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2444_bits(uint8_t(r29));
   // stb r29,2445(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).unknown_2445_address(), uint8_t(r29));
+  schema::Vehicle(uint32_t(r31)).set_unknown_2445_bits(uint8_t(r29));
   // addi r1,r1,112
   r1 = uint64_t(int64_t(int64_t(r1) + 112));
   // b 0x825a6edc
@@ -58588,7 +55113,7 @@ uint64_t f820B67E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   { const lifted::Result o = game::Matrix::SetTranslation(LIFTED_ARGS(0x820B6848, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,272(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r31)).load_at(272, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r31)).orientation_matrix_m30_bits();
   f0 = double(temp.f32);
   // stfs f0,80(r1)
   temp.f32 = float(f0);
@@ -58596,7 +55121,7 @@ uint64_t f820B67E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   // addi r4,r1,80
   r4 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f0,276(r31)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r31)).load_at(276, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r31)).orientation_matrix_m31_bits();
   f0 = double(temp.f32);
   // addi r3,r31,16
   r3 = uint64_t(int64_t(int64_t(r31) + 16));
@@ -58604,7 +55129,7 @@ uint64_t f820B67E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r1) + 84, temp.u32);
   // lfs f0,280(r31)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r31)).load_at(280, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r31)).orientation_matrix_m32_bits();
   f0 = double(temp.f32);
   // stfs f31,92(r1)
   temp.f32 = float(f31);
@@ -59029,283 +55554,15 @@ lifted::Result f820B7280(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   f0 = double(float(f0 / f11));
   // stfs f13,368(r3)
   temp.f32 = float(f13);
-  schema::RigidBody(uint32_t(r3)).store_at(368, 4, temp.u32);
+  schema::RigidBody(uint32_t(r3)).set_inverse_inertia_x_bits(temp.u32);
   // stfs f12,372(r3)
   temp.f32 = float(f12);
-  schema::RigidBody(uint32_t(r3)).store_at(372, 4, temp.u32);
+  schema::RigidBody(uint32_t(r3)).set_inverse_inertia_y_bits(temp.u32);
   // stfs f0,376(r3)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r3)).store_at(376, 4, temp.u32);
+  schema::RigidBody(uint32_t(r3)).set_inverse_inertia_z_bits(temp.u32);
   // b 0x820b6f38
   { const lifted::Result o = game::RigidBody::UpdateOrientation(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
-}
-
-// sub_820B72C8 game::RigidBody::ContactImpulseWith: lifted from generated/ by lift.py.
-lifted::Result f820B72C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6) {
-  ITC_NATIVE_RUNNING("sub_820B72C8 (lifted)");
-  uint64_t r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e88
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stfd f30,-56(r1)
-  lifted::ScalarFloatMode();
-  guest::StoreU64(uint32_t(r1) + -56, std::bit_cast<uint64_t>(f30));
-  // stfd f31,-48(r1)
-  guest::StoreU64(uint32_t(r1) + -48, std::bit_cast<uint64_t>(f31));
-  // stwu r1,-272(r1)
-  ea = -272 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r30,r4
-  r30 = r4;
-  // mr r29,r5
-  r29 = r5;
-  // mr r5,r30
-  r5 = r30;
-  // mr r4,r31
-  r4 = r31;
-  // addi r3,r1,144
-  r3 = uint64_t(int64_t(int64_t(r1) + 144));
-  // mr r28,r6
-  r28 = r6;
-  // bl 0x820b68c0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::PointVelocity(LIFTED_ARGS(0x820B72FC, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r5,r30
-  r5 = r30;
-  // mr r4,r28
-  r4 = r28;
-  // addi r3,r1,128
-  r3 = uint64_t(int64_t(int64_t(r1) + 128));
-  // bl 0x820b68c0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::PointVelocity(LIFTED_ARGS(0x820B730C, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,128
-  r5 = uint64_t(int64_t(int64_t(r1) + 128));
-  // addi r4,r1,144
-  r4 = uint64_t(int64_t(int64_t(r1) + 144));
-  // addi r3,r1,160
-  r3 = uint64_t(int64_t(int64_t(r1) + 160));
-  // bl 0x822942e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::Difference(LIFTED_ARGS(0x820B731C, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r29
-  r4 = r29;
-  // addi r3,r1,160
-  r3 = uint64_t(int64_t(int64_t(r1) + 160));
-  // bl 0x82294608
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::DotOf(LIFTED_ARGS(0x820B7328, r31)); r3 = o.r3; f1 = o.f1; }
-  // fneg f30,f1
-  lifted::ScalarFloatMode();
-  f30 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f1) ^ 0x8000000000000000));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f31,2612(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f31 = double(temp.f32);
-  // fcmpu cr6,f30,f31
-  cr6 = lifted::CompareFloat(f30, f31);
-  // bgt cr6,0x820b7344
-  if (cr6.gt) goto loc_820B7344;
-  // fmr f1,f31
-  f1 = f31;
-  // b 0x820b7468
-  goto loc_820B7468;
-loc_820B7344:
-  // lbz r11,0(r31)
-  r11 = schema::RigidBody(uint32_t(r31)).fixed_bits();
-  // stfs f31,92(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 92, temp.u32);
-  // cmplwi cr6,r11,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
-  // beq cr6,0x820b73b8
-  if (cr6.eq) goto loc_820B73B8;
-  // addi r5,r31,16
-  r5 = uint64_t(int64_t(int64_t(r31) + 16));
-  // mr r4,r30
-  r4 = r30;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x822942e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::Difference(LIFTED_ARGS(0x820B7364, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r5,r29
-  r5 = r29;
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r3,r1,192
-  r3 = uint64_t(int64_t(int64_t(r1) + 192));
-  // bl 0x82294518
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::Cross(LIFTED_ARGS(0x820B7374, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B7380, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,80
-  r5 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r4,r31,416
-  r4 = uint64_t(int64_t(int64_t(r31) + 416));
-  // addi r3,r1,192
-  r3 = uint64_t(int64_t(int64_t(r1) + 192));
-  // bl 0x82293880
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Matrix::Rotate(LIFTED_ARGS(0x820B7390, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B739C, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,112
-  r5 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r3,r1,192
-  r3 = uint64_t(int64_t(int64_t(r1) + 192));
-  // bl 0x82294518
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::Cross(LIFTED_ARGS(0x820B73AC, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B73B8, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820B73B8:
-  // lbz r11,0(r28)
-  r11 = schema::RigidBody(uint32_t(r28)).fixed_bits();
-  // stfs f31,108(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-  // cmplwi cr6,r11,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
-  // beq cr6,0x820b742c
-  if (cr6.eq) goto loc_820B742C;
-  // addi r5,r28,16
-  r5 = uint64_t(int64_t(int64_t(r28) + 16));
-  // mr r4,r30
-  r4 = r30;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x822942e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::Difference(LIFTED_ARGS(0x820B73D8, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r5,r29
-  r5 = r29;
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r3,r1,192
-  r3 = uint64_t(int64_t(int64_t(r1) + 192));
-  // bl 0x82294518
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::Cross(LIFTED_ARGS(0x820B73E8, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B73F4, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,96
-  r5 = uint64_t(int64_t(int64_t(r1) + 96));
-  // addi r4,r28,416
-  r4 = uint64_t(int64_t(int64_t(r28) + 416));
-  // addi r3,r1,176
-  r3 = uint64_t(int64_t(int64_t(r1) + 176));
-  // bl 0x82293880
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Matrix::Rotate(LIFTED_ARGS(0x820B7404, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r4,r1,176
-  r4 = uint64_t(int64_t(int64_t(r1) + 176));
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B7410, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,112
-  r5 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r4,r1,96
-  r4 = uint64_t(int64_t(int64_t(r1) + 96));
-  // addi r3,r1,192
-  r3 = uint64_t(int64_t(int64_t(r1) + 192));
-  // bl 0x82294518
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::Cross(LIFTED_ARGS(0x820B7420, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B742C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820B742C:
-  // addi r4,r1,96
-  r4 = uint64_t(int64_t(int64_t(r1) + 96));
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x82294320
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B7438, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r29
-  r4 = r29;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x82294608
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::DotOf(LIFTED_ARGS(0x820B7444, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f0,8(r28)
-  lifted::ScalarFloatMode();
-  temp.u32 = schema::RigidBody(uint32_t(r28)).inverse_mass_bits();
-  f0 = double(temp.f32);
-  // lfs f13,8(r31)
-  temp.u32 = schema::RigidBody(uint32_t(r31)).inverse_mass_bits();
-  f13 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // fadds f0,f0,f13
-  f0 = double(float(f0 + f13));
-  // fadds f13,f0,f1
-  f13 = double(float(f0 + f1));
-  // lfs f0,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f0 = double(temp.f32);
-  // fdivs f0,f0,f13
-  f0 = double(float(f0 / f13));
-  // stfs f0,512(r31)
-  temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).set_effective_mass_bits(temp.u32);
-  // fmuls f1,f0,f30
-  f1 = double(float(f0 * f30));
-loc_820B7468:
-  // addi r1,r1,272
-  r1 = uint64_t(int64_t(int64_t(r1) + 272));
-  // lfd f30,-56(r1)
-  lifted::ScalarFloatMode();
-  f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -56)));
-  // lfd f31,-48(r1)
-  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -48)));
-  // b 0x825a6ed8
-  // (left out: dead in C++)
   return {r3, f1};
 }
 
@@ -59668,37 +55925,37 @@ lifted::Result f820B7928(uint64_t r1, uint64_t r13, uint64_t r3) {
   f0 = double(temp.f32);
   // stfs f0,28(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(28, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_center_of_mass_w_bits(temp.u32);
   // stfs f0,44(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(44, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_velocity_w_bits(temp.u32);
   // stfs f0,76(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).store_at(76, 4, temp.u32);
   // stfs f0,108(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(108, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_angular_velocity_w_bits(temp.u32);
   // stfs f0,140(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).store_at(140, 4, temp.u32);
   // stfs f0,156(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(156, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_velocity_direction_w_bits(temp.u32);
   // stfs f0,188(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(188, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_momentum_w_bits(temp.u32);
   // stfs f0,204(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).store_at(204, 4, temp.u32);
   // stfs f0,220(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(220, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_origin_w_bits(temp.u32);
   // stfs f0,364(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).store_at(364, 4, temp.u32);
   // stfs f0,380(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(380, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_inverse_inertia_w_bits(temp.u32);
   // stfs f0,412(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).store_at(412, 4, temp.u32);
@@ -59928,91 +56185,6 @@ lifted::Result f820B7A00(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r1 = uint64_t(int64_t(int64_t(r1) + 112));
   // b 0x825a6edc
   // (left out: dead in C++)
-  return {r3, f1};
-}
-
-// sub_820B7B60 game::CollisionObject::Translate: lifted from generated/ by lift.py.
-lifted::Result f820B7B60(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8) {
-  ITC_NATIVE_RUNNING("sub_820B7B60 (lifted)");
-  uint64_t r9 = 0, r10 = 0, r11 = 0, r12 = 0, r30 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r30,-24(r1)
-  guest::StoreU64(uint32_t(r1) + -24, r30);
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-128(r1)
-  ea = -128 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r30,r4
-  r30 = r4;
-  // lwz r3,16(r31)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r31)).body_address());
-  // bl 0x820b8d00
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Contact::Position(LIFTED_ARGS(0x820B7B84, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r11,r3
-  r11 = r3;
-  // addi r10,r1,80
-  r10 = uint64_t(int64_t(int64_t(r1) + 80));
-  // mr r4,r30
-  r4 = r30;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // ld r9,0(r11)
-  r9 = guest::LoadU64(schema::PhysicsVector(uint32_t(r11)).xy_address());
-  // std r9,0(r10)
-  guest::StoreU64(uint32_t(r10) + 0, r9);
-  // ld r11,8(r11)
-  r11 = guest::LoadU64(schema::PhysicsVector(uint32_t(r11)).zw_address());
-  // std r11,8(r10)
-  guest::StoreU64(uint32_t(r10) + 8, r11);
-  // bl 0x82294320
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B7BA8, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lwz r3,16(r31)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r31)).body_address());
-  // bl 0x820b71b0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::SetCenterOfMassPosition(LIFTED_ARGS(0x820B7BB4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r30
-  r4 = r30;
-  // addi r3,r31,32
-  r3 = uint64_t(int64_t(int64_t(r31) + 32));
-  // bl 0x820bacd0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionShape::Translate(LIFTED_ARGS(0x820B7BC0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r30
-  r4 = r30;
-  // addi r3,r31,304
-  r3 = uint64_t(int64_t(int64_t(r31) + 304));
-  // bl 0x82294320
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B7BCC, r31)); r3 = o.r3; f1 = o.f1; }
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // stw r11,284(r31)
-  guest::StoreU32(schema::CollisionObject(uint32_t(r31)).unmoved_address(), uint32_t(r11));
-  // addi r1,r1,128
-  r1 = uint64_t(int64_t(int64_t(r1) + 128));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r30,-24(r1)
-  r30 = guest::LoadU64(uint32_t(r1) + -24);
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
   return {r3, f1};
 }
 
@@ -60642,572 +56814,6 @@ loc_820B81B0:
   return {r3, f1};
 }
 
-// sub_820B81C8: lifted from generated/ by lift.py.
-lifted::Result f820B81C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, double f1) {
-  ITC_NATIVE_RUNNING("sub_820B81C8 (lifted)");
-  uint64_t r9 = 0, r10 = 0, r11 = 0, r12 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f22 = 0.0, f23 = 0.0, f24 = 0.0, f25 = 0.0, f26 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e7c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-64
-  r12 = uint64_t(int64_t(int64_t(r1) + -64));
-  // bl 0x825a7900
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-416(r1)
-  ea = -416 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // mr r30,r3
-  r30 = r3;
-  // mr r31,r4
-  r31 = r4;
-  // mr r29,r5
-  r29 = r5;
-  // mr r28,r6
-  r28 = r6;
-  // lfs f27,2612(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f27 = double(temp.f32);
-  // stfs f27,140(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 140, temp.u32);
-  // stfs f27,156(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 156, temp.u32);
-  // stfs f27,172(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 172, temp.u32);
-  // bl 0x820b8cb0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820B8CB0(LIFTED_ARGS(0x820B8204, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r6,r29
-  r6 = r29;
-  // mr r5,r31
-  r5 = r31;
-  // addi r4,r1,128
-  r4 = uint64_t(int64_t(int64_t(r1) + 128));
-  // mr r27,r3
-  r27 = r3;
-  // li r25,0
-  r25 = uint64_t(int64_t(0));
-  // bl 0x820b7ed0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionRecords::Merge(LIFTED_ARGS(0x820B821C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f23,7140(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 7140);
-  f23 = double(temp.f32);
-  // mr. r31,r3
-  r31 = r3;
-  cr0 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // beq 0x820b82cc
-  if (cr0.eq) goto loc_820B82CC;
-  // lwz r11,184(r1)
-  r11 = guest::LoadU32(uint32_t(r1) + 184);
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // rlwinm r29,r11,0,5,7
-  r29 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x7000000;
-  // bl 0x820b6890
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820B6890(LIFTED_ARGS(0x820B823C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r28)
-  r11 = guest::LoadU32(schema::CollisionSkipFlag(uint32_t(r28)).set_address());
-  // mr r4,r3
-  r4 = r3;
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x820b82a4
-  if (cr6.eq) goto loc_820B82A4;
-  // addi r3,r1,144
-  r3 = uint64_t(int64_t(int64_t(r1) + 144));
-  // bl 0x82294608
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::DotOf(LIFTED_ARGS(0x820B8254, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r28)
-  r11 = guest::LoadU32(schema::CollisionSkipFlag(uint32_t(r28)).set_address());
-  // fabs f31,f1
-  lifted::ScalarFloatMode();
-  f31 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f1) & ~0x8000000000000000));
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x820b82a4
-  if (cr6.eq) goto loc_820B82A4;
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // lwz r11,516(r3)
-  r11 = schema::RigidBody(uint32_t(r3)).flags_bits();
-  // clrlwi. r10,r11,31
-  r10 = uint32_t(r11) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // beq 0x820b82a4
-  if (cr0.eq) goto loc_820B82A4;
-  // rlwinm. r11,r11,31,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 31) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820b82a4
-  if (cr0.eq) goto loc_820B82A4;
-  // bl 0x820b6898
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820B6898(LIFTED_ARGS(0x820B8280, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f0,0(r3)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::PhysicsVector(uint32_t(r3)).x_address());
-  f0 = double(temp.f32);
-  // fabs f0,f0
-  f0 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) & ~0x8000000000000000));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f13,8696(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8696);
-  f13 = double(temp.f32);
-  // fcmpu cr6,f0,f13
-  cr6 = lifted::CompareFloat(f0, f13);
-  // bge cr6,0x820b82a4
-  if (!cr6.lt) goto loc_820B82A4;
-  // fcmpu cr6,f31,f23
-  cr6 = lifted::CompareFloat(f31, f23);
-  // ble cr6,0x820b82a4
-  if (!cr6.gt) goto loc_820B82A4;
-  // li r25,1
-  r25 = uint64_t(int64_t(1));
-loc_820B82A4:
-  // lwz r11,260(r30)
-  r11 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).push_out_bits_address());
-  // and. r11,r11,r29
-  r11 = r11 & r29;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820b82cc
-  if (cr0.eq) goto loc_820B82CC;
-  // addi r4,r1,160
-  r4 = uint64_t(int64_t(int64_t(r1) + 160));
-  // lfs f1,176(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 176);
-  f1 = double(temp.f32);
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B82C0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820b7b60
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionObject::Translate(LIFTED_ARGS(0x820B82CC, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820B82CC:
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // bl 0x820b6898
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820B6898(LIFTED_ARGS(0x820B82D4, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f22,0(r3)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::PhysicsVector(uint32_t(r3)).x_address());
-  f22 = double(temp.f32);
-  // cmplwi cr6,r31,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r31), 0, so);
-  // beq cr6,0x820b8538
-  if (cr6.eq) goto loc_820B8538;
-  // lis r9,-32256
-  r9 = uint64_t(int64_t(-2113929216));
-  // lis r10,-32256
-  r10 = uint64_t(int64_t(-2113929216));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // addi r29,r27,56
-  r29 = uint64_t(int64_t(int64_t(r27) + 56));
-  // mr r26,r31
-  r26 = r31;
-  // lfd f24,10904(r9)
-  f24 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r9) + 10904)));
-  // lfs f28,2608(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 2608);
-  f28 = double(temp.f32);
-  // lfs f25,8124(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8124);
-  f25 = double(temp.f32);
-loc_820B8300:
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(schema::CollisionHitRecords(uint32_t(r29) - 56).surface_bits_address());
-  // stfs f27,80(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 80, temp.u32);
-  // lwz r10,256(r30)
-  r10 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).response_bits_address());
-  // stfs f27,84(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 84, temp.u32);
-  // rlwinm r31,r11,0,5,7
-  r31 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x7000000;
-  // stfs f27,88(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 88, temp.u32);
-  // stfs f27,92(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 92, temp.u32);
-  // stfs f27,108(r1)
-  temp.f32 = float(f27);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-  // and. r11,r10,r31
-  r11 = r10 & r31;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820b852c
-  if (cr0.eq) goto loc_820B852C;
-  // cmplwi cr6,r25,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r25), 0, so);
-  // bne cr6,0x820b852c
-  if (!cr6.eq) goto loc_820B852C;
-  // rlwinm. r11,r31,0,7,7
-  r11 = __builtin_rotateleft64(uint32_t(r31) | (r31 << 32), 0) & 0x1000000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820b8348
-  if (cr0.eq) goto loc_820B8348;
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // bl 0x820b8d00
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Contact::Position(LIFTED_ARGS(0x820B8340, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f0,4(r3)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::PhysicsVector(uint32_t(r3)).y_address());
-  f0 = double(temp.f32);
-  // stfs f0,-52(r29)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::CollisionHitRecords(uint32_t(r29) - 56).point_address() + 4, temp.u32);
-loc_820B8348:
-  // addi r28,r29,-24
-  r28 = uint64_t(int64_t(int64_t(r29) + -24));
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // addi r27,r29,-56
-  r27 = uint64_t(int64_t(int64_t(r29) + -56));
-  // mr r5,r28
-  r5 = r28;
-  // mr r4,r27
-  r4 = r27;
-  // bl 0x820b6c78
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::ContactImpulse(LIFTED_ARGS(0x820B8360, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f26,f1
-  lifted::ScalarFloatMode();
-  f26 = f1;
-  // fcmpu cr6,f26,f27
-  cr6 = lifted::CompareFloat(f26, f27);
-  // ble cr6,0x820b852c
-  if (!cr6.gt) goto loc_820B852C;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820bc530
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionSurface::OfC(LIFTED_ARGS(0x820B8374, r31)); r3 = o.r3; f1 = o.f1; }
-  // fadds f0,f1,f25
-  lifted::ScalarFloatMode();
-  f0 = double(float(f1 + f25));
-  // fmuls f0,f0,f23
-  f0 = double(float(f0 * f23));
-  // fcmpu cr6,f0,f27
-  cr6 = lifted::CompareFloat(f0, f27);
-  // blt cr6,0x820b8394
-  if (cr6.lt) goto loc_820B8394;
-  // fcmpu cr6,f0,f28
-  cr6 = lifted::CompareFloat(f0, f28);
-  // ble cr6,0x820b8398
-  if (!cr6.gt) goto loc_820B8398;
-  // fmr f0,f28
-  f0 = f28;
-  // b 0x820b8398
-  goto loc_820B8398;
-loc_820B8394:
-  // fmr f0,f27
-  lifted::ScalarFloatMode();
-  f0 = f27;
-loc_820B8398:
-  // fadds f0,f0,f28
-  lifted::ScalarFloatMode();
-  f0 = double(float(f0 + f28));
-  // mr r4,r28
-  r4 = r28;
-  // addi r3,r1,208
-  r3 = uint64_t(int64_t(int64_t(r1) + 208));
-  // fmuls f30,f0,f26
-  f30 = double(float(f0 * f26));
-  // fmr f1,f30
-  f1 = f30;
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B83B0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B83BC, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,20(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).shape_address());
-  // bl 0x820b9668
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820B9668(LIFTED_ARGS(0x820B83C4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r31
-  r3 = r31;
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // bl 0x820bc540
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionSurface::OfA(LIFTED_ARGS(0x820B83D0, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,280(r30)
-  r11 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).box_friction_address());
-  // fadds f31,f1,f31
-  lifted::ScalarFloatMode();
-  f31 = double(float(f1 + f31));
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x820b83ec
-  if (cr6.eq) goto loc_820B83EC;
-  // lwz r3,20(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).shape_address());
-  // bl 0x820b9668
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820B9668(LIFTED_ARGS(0x820B83E8, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-loc_820B83EC:
-  // fmr f2,f22
-  lifted::ScalarFloatMode();
-  f2 = f22;
-  // fmr f1,f24
-  f1 = f24;
-  // bl 0x825a8ed0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::pow(LIFTED_ARGS(0x820B83F8, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f29,f1
-  lifted::ScalarFloatMode();
-  f29 = f1;
-  // rlwinm. r11,r31,0,5,5
-  r11 = __builtin_rotateleft64(uint32_t(r31) | (r31 << 32), 0) & 0x4000000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820b842c
-  if (!cr0.eq) goto loc_820B842C;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820bc538
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionSurface::OfD(LIFTED_ARGS(0x820B840C, r31)); r3 = o.r3; f1 = o.f1; }
-  // frsp f0,f29
-  lifted::ScalarFloatMode();
-  f0 = double(float(f29));
-  // addi r4,r1,96
-  r4 = uint64_t(int64_t(int64_t(r1) + 96));
-  // addi r3,r1,256
-  r3 = uint64_t(int64_t(int64_t(r1) + 256));
-  // fmuls f1,f1,f0
-  f1 = double(float(f1 * f0));
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B8420, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B842C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820B842C:
-  // fcmpu cr6,f31,f27
-  lifted::ScalarFloatMode();
-  cr6 = lifted::CompareFloat(f31, f27);
-  // ble cr6,0x820b84b0
-  if (!cr6.gt) goto loc_820B84B0;
-  // mr r6,r28
-  r6 = r28;
-  // lwz r4,16(r30)
-  r4 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // mr r5,r27
-  r5 = r27;
-  // fmr f2,f31
-  f2 = f31;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // fmr f1,f30
-  f1 = f30;
-  // bl 0x820b6d48
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::FrictionImpulse(LIFTED_ARGS(0x820B8450, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820bc548
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionSurface::OfB(LIFTED_ARGS(0x820B8458, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // rlwinm. r11,r31,0,6,6
-  r11 = __builtin_rotateleft64(uint32_t(r31) | (r31 << 32), 0) & 0x2000000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820b8490
-  if (cr0.eq) goto loc_820B8490;
-  // bl 0x82294330
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x82294330, LIFTED_ARGS(0x820B8470, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r3,r1,240
-  r3 = uint64_t(int64_t(int64_t(r1) + 240));
-  // fmr f1,f31
-  lifted::ScalarFloatMode();
-  f1 = f31;
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B8480, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x82294330
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x82294330, LIFTED_ARGS(0x820B848C, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x820b84b0
-  goto loc_820B84B0;
-loc_820B8490:
-  // bl 0x82294320
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B8494, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r4,r1,112
-  r4 = uint64_t(int64_t(int64_t(r1) + 112));
-  // addi r3,r1,224
-  r3 = uint64_t(int64_t(int64_t(r1) + 224));
-  // fmr f1,f31
-  lifted::ScalarFloatMode();
-  f1 = f31;
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820B84A4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x82294320
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec3::AddTo(LIFTED_ARGS(0x820B84B0, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820B84B0:
-  // addi r4,r1,96
-  r4 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // bl 0x820b6958
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::AddForce(LIFTED_ARGS(0x820B84BC, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r5,r27
-  r5 = r27;
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // bl 0x820b69d8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::AddTorqueAt(LIFTED_ARGS(0x820B84CC, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).body_address());
-  // fmr f1,f28
-  lifted::ScalarFloatMode();
-  f1 = f28;
-  // bl 0x820b75b8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::ApplyImpulses(LIFTED_ARGS(0x820B84D8, r31)); r3 = o.r3; f1 = o.f1; }
-  // bl 0x820b8a48
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionWorld::NewContact(LIFTED_ARGS(0x820B84DC, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr. r31,r3
-  r31 = r3;
-  cr0 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // beq 0x820b852c
-  if (cr0.eq) goto loc_820B852C;
-  // lwz r11,240(r30)
-  r11 = guest::LoadU32(schema::CollisionObject(uint32_t(r30)).first_contact_address());
-  // mr r4,r27
-  r4 = r27;
-  // addi r3,r31,16
-  r3 = uint64_t(int64_t(int64_t(r31) + 16));
-  // stw r11,68(r31)
-  schema::CollisionContact(uint32_t(r31)).set_next_bits(uint32_t(r11));
-  // stw r31,240(r30)
-  guest::StoreU32(schema::CollisionObject(uint32_t(r30)).first_contact_address(), uint32_t(r31));
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(schema::CollisionHitRecords(uint32_t(r29) - 56).surface_bits_address());
-  // rlwinm r11,r11,0,8,0
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0xFFFFFFFF80FFFFFF;
-  // stw r11,0(r31)
-  schema::CollisionContact(uint32_t(r31)).set_other_bits(uint32_t(r11));
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(schema::CollisionHitRecords(uint32_t(r29) - 56).surface_bits_address());
-  // stfs f26,64(r31)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f26);
-  schema::CollisionContact(uint32_t(r31)).set_strength_bits(temp.u32);
-  // stw r11,4(r31)
-  schema::CollisionContact(uint32_t(r31)).set_flags_bits(uint32_t(r11));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B8514, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r4,r29,-40
-  r4 = uint64_t(int64_t(int64_t(r29) + -40));
-  // addi r3,r31,32
-  r3 = uint64_t(int64_t(int64_t(r31) + 32));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B8520, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r28
-  r4 = r28;
-  // addi r3,r31,48
-  r3 = uint64_t(int64_t(int64_t(r31) + 48));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820B852C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820B852C:
-  // addic. r26,r26,-1
-  ca = uint32_t(r26) > 0;
-  r26 = uint64_t(int64_t(int64_t(r26) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r26), 0, so);
-  // addi r29,r29,80
-  r29 = uint64_t(int64_t(int64_t(r29) + 80));
-  // bne 0x820b8300
-  if (!cr0.eq) goto loc_820B8300;
-loc_820B8538:
-  // addi r1,r1,416
-  r1 = uint64_t(int64_t(int64_t(r1) + 416));
-  // addi r12,r1,-64
-  r12 = uint64_t(int64_t(int64_t(r1) + -64));
-  // bl 0x825a794c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6ecc
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_820B86B8 game::CollisionWorld::Destroy: lifted from generated/ by lift.py.
 lifted::Result f820B86B8(uint64_t r1, uint64_t r13, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_820B86B8 (lifted)");
@@ -61498,7 +57104,7 @@ loc_820B8B2C:
   // beq 0x820b8b8c
   if (cr0.eq) goto loc_820B8B8C;
   // lwz r9,244(r9)
-  r9 = uint32_t(schema::RigidBody(uint32_t(r9)).load_at(244, 4));
+  r9 = schema::RigidBody(uint32_t(r9)).orientation_matrix_m11_bits();
   // lwz r10,248(r10)
   r10 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r10)).collides_with_address());
 loc_820B8B50:
@@ -64834,436 +60440,6 @@ loc_820BB828:
   return {r3, f1};
 }
 
-// sub_820BB868 game::CollisionPair::Respond: lifted from generated/ by lift.py.
-lifted::Result f820BB868(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, double f1) {
-  ITC_NATIVE_RUNNING("sub_820BB868 (lifted)");
-  uint64_t r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e7c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-64
-  r12 = uint64_t(int64_t(int64_t(r1) + -64));
-  // bl 0x825a7914
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-240(r1)
-  ea = -240 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // mr r30,r3
-  r30 = r3;
-  // mr r31,r4
-  r31 = r4;
-  // mr r29,r5
-  r29 = r5;
-  // lfs f0,8748(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8748);
-  f0 = double(temp.f32);
-  // addi r25,r29,16
-  r25 = uint64_t(int64_t(int64_t(r29) + 16));
-  // lwz r10,260(r30)
-  r10 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).object_push_out_bits_address());
-  // addi r27,r29,32
-  r27 = uint64_t(int64_t(int64_t(r29) + 32));
-  // lwz r11,244(r31)
-  r11 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).groups_address());
-  // lwz r9,260(r31)
-  r9 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).push_out_bits_address());
-  // lfs f13,48(r29)
-  temp.u32 = guest::LoadU32(schema::QueryContact(uint32_t(r29)).depth_address());
-  f13 = double(temp.f32);
-  // lwz r8,244(r30)
-  r8 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).object_groups_address());
-  // and r11,r10,r11
-  r11 = r10 & r11;
-  // fadds f28,f13,f0
-  f28 = double(float(f13 + f0));
-  // and r10,r9,r8
-  r10 = r9 & r8;
-  // cntlzw r11,r11
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  // cntlzw r10,r10
-  r10 = uint32_t(r10) == 0 ? 32 : __builtin_clz(uint32_t(r10));
-  // rlwinm r11,r11,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  // rlwinm r10,r10,27,31,31
-  r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 27) & 0x1;
-  // xori r28,r11,1
-  r28 = r11 ^ 1;
-  // xori r26,r10,1
-  r26 = r10 ^ 1;
-  // lis r10,-32256
-  r10 = uint64_t(int64_t(-2113929216));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // cmplwi r28,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r28), 0, so);
-  // lfs f31,2612(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 2612);
-  f31 = double(temp.f32);
-  // lfs f27,7136(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 7136);
-  f27 = double(temp.f32);
-  // bne 0x820bb8f0
-  if (!cr0.eq) goto loc_820BB8F0;
-  // cmplwi cr6,r26,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r26), 0, so);
-  // beq cr6,0x820bb9d0
-  if (cr6.eq) goto loc_820BB9D0;
-loc_820BB8F0:
-  // fcmpu cr6,f28,f31
-  lifted::ScalarFloatMode();
-  cr6 = lifted::CompareFloat(f28, f31);
-  // ble cr6,0x820bb9d0
-  if (!cr6.gt) goto loc_820BB9D0;
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).a_address());
-  // bl 0x820b6708
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::Mass(LIFTED_ARGS(0x820BB900, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,16(r31)
-  r3 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).body_address());
-  // fmr f30,f1
-  lifted::ScalarFloatMode();
-  f30 = f1;
-  // bl 0x820b6708
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::Mass(LIFTED_ARGS(0x820BB90C, r31)); r3 = o.r3; f1 = o.f1; }
-  // fadds f0,f1,f30
-  lifted::ScalarFloatMode();
-  f0 = double(float(f1 + f30));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lwz r3,16(r31)
-  r3 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).body_address());
-  // lfs f30,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f30 = double(temp.f32);
-  // fdivs f29,f30,f0
-  f29 = double(float(f30 / f0));
-  // bl 0x820b6638
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::IsFixed(LIFTED_ARGS(0x820BB924, r31)); r3 = o.r3; f1 = o.f1; }
-  // clrlwi. r11,r3,24
-  r11 = uint32_t(r3) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820bb934
-  if (cr0.eq) goto loc_820BB934;
-  // li r26,0
-  r26 = uint64_t(int64_t(0));
-  // b 0x820bb940
-  goto loc_820BB940;
-loc_820BB934:
-  // lwz r3,16(r31)
-  r3 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).body_address());
-  // bl 0x820b6708
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::Mass(LIFTED_ARGS(0x820BB93C, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmuls f30,f1,f29
-  lifted::ScalarFloatMode();
-  f30 = double(float(f1 * f29));
-loc_820BB940:
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).a_address());
-  // bl 0x820b6638
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::IsFixed(LIFTED_ARGS(0x820BB948, r31)); r3 = o.r3; f1 = o.f1; }
-  // clrlwi. r11,r3,24
-  r11 = uint32_t(r3) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820bb958
-  if (cr0.eq) goto loc_820BB958;
-  // fmr f29,f27
-  lifted::ScalarFloatMode();
-  f29 = f27;
-  // b 0x820bb99c
-  goto loc_820BB99C;
-loc_820BB958:
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).a_address());
-  // bl 0x820b6708
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::Mass(LIFTED_ARGS(0x820BB960, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmuls f0,f1,f29
-  lifted::ScalarFloatMode();
-  f0 = double(float(f1 * f29));
-  // cmplwi cr6,r28,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r28), 0, so);
-  // fneg f29,f0
-  f29 = std::bit_cast<double>(uint64_t(std::bit_cast<uint64_t>(f0) ^ 0x8000000000000000));
-  // beq cr6,0x820bb99c
-  if (cr6.eq) goto loc_820BB99C;
-  // mr r4,r27
-  r4 = r27;
-  // fmr f1,f28
-  f1 = f28;
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820BB980, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // fmr f1,f30
-  lifted::ScalarFloatMode();
-  f1 = f30;
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820BB990, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820b7b60
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionObject::Translate(LIFTED_ARGS(0x820BB99C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820BB99C:
-  // cmplwi cr6,r26,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r26), 0, so);
-  // beq cr6,0x820bb9d0
-  if (cr6.eq) goto loc_820BB9D0;
-  // mr r4,r27
-  r4 = r27;
-  // fmr f1,f28
-  lifted::ScalarFloatMode();
-  f1 = f28;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820BB9B4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // fmr f1,f29
-  lifted::ScalarFloatMode();
-  f1 = f29;
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820BB9C4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820b7b60
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionObject::Translate(LIFTED_ARGS(0x820BB9D0, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820BB9D0:
-  // lwz r10,244(r31)
-  r10 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).groups_address());
-  // lwz r11,256(r30)
-  r11 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).object_response_bits_address());
-  // lwz r9,256(r31)
-  r9 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).response_bits_address());
-  // and r11,r11,r10
-  r11 = r11 & r10;
-  // lwz r10,244(r30)
-  r10 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).object_groups_address());
-  // cntlzw r11,r11
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  // and r10,r9,r10
-  r10 = r9 & r10;
-  // rlwinm r11,r11,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  // cntlzw r10,r10
-  r10 = uint32_t(r10) == 0 ? 32 : __builtin_clz(uint32_t(r10));
-  // xori r28,r11,1
-  r28 = r11 ^ 1;
-  // rlwinm r11,r10,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 27) & 0x1;
-  // cmplwi r28,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r28), 0, so);
-  // xori r27,r11,1
-  r27 = r11 ^ 1;
-  // bne 0x820bba10
-  if (!cr0.eq) goto loc_820BBA10;
-  // cmplwi cr6,r27,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r27), 0, so);
-  // beq cr6,0x820bba90
-  if (cr6.eq) goto loc_820BBA90;
-loc_820BBA10:
-  // mr r5,r25
-  r5 = r25;
-  // lwz r6,16(r31)
-  r6 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).body_address());
-  // mr r4,r29
-  r4 = r29;
-  // lwz r3,16(r30)
-  r3 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).a_address());
-  // stfs f31,92(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 92, temp.u32);
-  // bl 0x820b72c8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RigidBody::ContactImpulseWith(LIFTED_ARGS(0x820BBA28, r31)); r3 = o.r3; f1 = o.f1; }
-  // fmr f31,f1
-  lifted::ScalarFloatMode();
-  f31 = f1;
-  // lis r11,-32160
-  r11 = uint64_t(int64_t(-2107637760));
-  // mr r4,r25
-  r4 = r25;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lfs f0,3716(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 3716);
-  f0 = double(temp.f32);
-  // fmuls f1,f0,f31
-  f1 = double(float(f0 * f31));
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820BBA44, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820BBA50, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmplwi cr6,r28,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r28), 0, so);
-  // beq cr6,0x820bba68
-  if (cr6.eq) goto loc_820BBA68;
-  // addi r5,r1,80
-  r5 = uint64_t(int64_t(int64_t(r1) + 80));
-  // mr r4,r29
-  r4 = r29;
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820b7df8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionObject::AccumulateForce(LIFTED_ARGS(0x820BBA68, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820BBA68:
-  // cmplwi cr6,r27,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r27), 0, so);
-  // beq cr6,0x820bba90
-  if (cr6.eq) goto loc_820BBA90;
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820BBA80, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r5,r3
-  r5 = r3;
-  // mr r4,r29
-  r4 = r29;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820b7df8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionObject::AccumulateForce(LIFTED_ARGS(0x820BBA90, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820BBA90:
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820b7c50
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionObject::AddContact(LIFTED_ARGS(0x820BBA98, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr. r28,r3
-  r28 = r3;
-  cr0 = lifted::Compare<int32_t>(int32_t(r28), 0, so);
-  // beq 0x820bbac8
-  if (cr0.eq) goto loc_820BBAC8;
-  // mr r4,r25
-  r4 = r25;
-  // addi r3,r28,32
-  r3 = uint64_t(int64_t(int64_t(r28) + 32));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820BBAAC, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r29
-  r4 = r29;
-  // addi r3,r28,16
-  r3 = uint64_t(int64_t(int64_t(r28) + 16));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820BBAB8, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,244(r31)
-  r11 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r31)).groups_address());
-  // stfs f31,64(r28)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  schema::CollisionContact(uint32_t(r28)).set_strength_bits(temp.u32);
-  // stw r31,0(r28)
-  schema::CollisionContact(uint32_t(r28)).set_other_bits(uint32_t(r31));
-  // stw r11,4(r28)
-  schema::CollisionContact(uint32_t(r28)).set_flags_bits(uint32_t(r11));
-loc_820BBAC8:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820b7c50
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CollisionObject::AddContact(LIFTED_ARGS(0x820BBAD0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr. r31,r3
-  r31 = r3;
-  cr0 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // beq 0x820bbb10
-  if (cr0.eq) goto loc_820BBB10;
-  // mr r4,r25
-  r4 = r25;
-  // fmr f1,f27
-  lifted::ScalarFloatMode();
-  f1 = f27;
-  // addi r3,r1,112
-  r3 = uint64_t(int64_t(int64_t(r1) + 112));
-  // bl 0x82294430
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Scaled(LIFTED_ARGS(0x820BBAE8, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r3
-  r4 = r3;
-  // addi r3,r31,32
-  r3 = uint64_t(int64_t(int64_t(r31) + 32));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820BBAF4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r29
-  r4 = r29;
-  // addi r3,r31,16
-  r3 = uint64_t(int64_t(int64_t(r31) + 16));
-  // bl 0x822940e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820BBB00, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,244(r30)
-  r11 = guest::LoadU32(schema::CollisionPair(uint32_t(r30)).object_groups_address());
-  // stfs f31,64(r31)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  schema::CollisionContact(uint32_t(r31)).set_strength_bits(temp.u32);
-  // stw r30,0(r31)
-  schema::CollisionContact(uint32_t(r31)).set_other_bits(uint32_t(r30));
-  // stw r11,4(r31)
-  schema::CollisionContact(uint32_t(r31)).set_flags_bits(uint32_t(r11));
-loc_820BBB10:
-  // addi r1,r1,240
-  r1 = uint64_t(int64_t(int64_t(r1) + 240));
-  // addi r12,r1,-64
-  r12 = uint64_t(int64_t(int64_t(r1) + -64));
-  // bl 0x825a7960
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6ecc
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_820BBD30 game::CollisionWorld::MovePair: lifted from generated/ by lift.py.
 uint64_t f820BBD30(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   ITC_NATIVE_RUNNING("sub_820BBD30 (lifted)");
@@ -65509,7 +60685,7 @@ loc_820BBE88:
   // lwz r10,20(r31)
   r10 = guest::LoadU32(schema::CollisionPair(uint32_t(r31)).b_address());
   // lwz r9,260(r11)
-  r9 = uint32_t(schema::RigidBody(uint32_t(r11)).load_at(260, 4));
+  r9 = schema::RigidBody(uint32_t(r11)).orientation_matrix_m21_bits();
   // lwz r8,244(r10)
   r8 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r10)).groups_address());
   // and. r9,r9,r8
@@ -65518,7 +60694,7 @@ loc_820BBE88:
   // beq 0x820bc05c
   if (cr0.eq) goto loc_820BC05C;
   // lwz r11,244(r11)
-  r11 = uint32_t(schema::RigidBody(uint32_t(r11)).load_at(244, 4));
+  r11 = schema::RigidBody(uint32_t(r11)).orientation_matrix_m11_bits();
   // lwz r10,260(r10)
   r10 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r10)).push_out_bits_address());
   // and. r11,r11,r10
@@ -65596,7 +60772,7 @@ loc_820BBEF8:
   temp.u32 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r11)).push_out_scale_x_address());
   f0 = double(temp.f32);
   // lfs f13,208(r10)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r10)).load_at(208, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r10)).origin_x_bits();
   f13 = double(temp.f32);
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
@@ -65612,7 +60788,7 @@ loc_820BBEF8:
   temp.u32 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r11)).push_out_scale_y_address());
   f13 = double(temp.f32);
   // lfs f0,212(r10)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r10)).load_at(212, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r10)).origin_y_bits();
   f0 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
@@ -65628,7 +60804,7 @@ loc_820BBEF8:
   temp.u32 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r11)).push_out_scale_z_address());
   f13 = double(temp.f32);
   // lfs f0,216(r10)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r10)).load_at(216, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r10)).origin_z_bits();
   f0 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
@@ -65718,7 +60894,7 @@ loc_820BBFD8:
   // lwz r10,20(r31)
   r10 = guest::LoadU32(schema::CollisionPair(uint32_t(r31)).b_address());
   // lwz r9,260(r11)
-  r9 = uint32_t(schema::RigidBody(uint32_t(r11)).load_at(260, 4));
+  r9 = schema::RigidBody(uint32_t(r11)).orientation_matrix_m21_bits();
   // lwz r8,244(r10)
   r8 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r10)).groups_address());
   // and. r9,r9,r8
@@ -65727,7 +60903,7 @@ loc_820BBFD8:
   // beq 0x820bc05c
   if (cr0.eq) goto loc_820BC05C;
   // lwz r11,244(r11)
-  r11 = uint32_t(schema::RigidBody(uint32_t(r11)).load_at(244, 4));
+  r11 = schema::RigidBody(uint32_t(r11)).orientation_matrix_m11_bits();
   // lwz r10,260(r10)
   r10 = guest::LoadU32(schema::CollisionPairObject(uint32_t(r10)).push_out_bits_address());
   // and. r11,r11,r10
@@ -69407,594 +64583,6 @@ loc_820BFB94:
   return {r3, f1};
 }
 
-// sub_820BFD30: lifted from generated/ by lift.py.
-lifted::Result f820BFD30(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6) {
-  ITC_NATIVE_RUNNING("sub_820BFD30 (lifted)");
-  uint64_t r5 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f27 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e8c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-32
-  r12 = uint64_t(int64_t(int64_t(r1) + -32));
-  // bl 0x825a7914
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-176(r1)
-  ea = -176 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r4
-  r31 = r4;
-  // lis r11,-32160
-  r11 = uint64_t(int64_t(-2107637760));
-  // lis r7,-32256
-  r7 = uint64_t(int64_t(-2113929216));
-  // lis r8,-32256
-  r8 = uint64_t(int64_t(-2113929216));
-  // lis r9,-32256
-  r9 = uint64_t(int64_t(-2113929216));
-  // lbz r10,17(r31)
-  r10 = schema::CarInput(uint32_t(r31)).kind_bits();
-  // mr r30,r3
-  r30 = r3;
-  // lfs f31,6200(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 6200);
-  f31 = double(temp.f32);
-  // lis r29,-32256
-  r29 = uint64_t(int64_t(-2113929216));
-  // extsb r11,r10
-  r11 = uint64_t(int64_t(int8_t(r10)));
-  // lfs f27,2612(r7)
-  temp.u32 = guest::LoadU32(uint32_t(r7) + 2612);
-  f27 = double(temp.f32);
-  // lis r10,-32256
-  r10 = uint64_t(int64_t(-2113929216));
-  // lfs f29,2608(r8)
-  temp.u32 = guest::LoadU32(uint32_t(r8) + 2608);
-  f29 = double(temp.f32);
-  // lfs f30,8708(r9)
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 8708);
-  f30 = double(temp.f32);
-  // cmplwi cr6,r11,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
-  // lfs f28,11220(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 11220);
-  f28 = double(temp.f32);
-  // blt cr6,0x820bfe18
-  if (cr6.lt) goto loc_820BFE18;
-  // beq cr6,0x820bfdb8
-  if (cr6.eq) goto loc_820BFDB8;
-  // cmplwi cr6,r11,3
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 3, so);
-  // bge cr6,0x820bfeb4
-  if (!cr6.lt) goto loc_820BFEB4;
-  // lha r11,8(r31)
-  r11 = uint64_t(int64_t(int16_t(schema::CarInput(uint32_t(r31)).steering_bits())));
-  // fmr f2,f31
-  f2 = f31;
-  // std r11,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r11);
-  // lfd f0,80(r1)
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 80)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f0,f0
-  f0 = double(float(f0));
-  // fmuls f1,f0,f28
-  f1 = double(float(f0 * f28));
-  // bl 0x820b3d10
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::SetSteering(LIFTED_ARGS(0x820BFDB4, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x820bfeb4
-  goto loc_820BFEB4;
-loc_820BFDB8:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lbz r10,16(r31)
-  r10 = schema::CarInput(uint32_t(r31)).steering_rate_bits();
-  // lha r9,8(r31)
-  r9 = uint64_t(int64_t(int16_t(schema::CarInput(uint32_t(r31)).steering_bits())));
-  // mr r3,r30
-  r3 = r30;
-  // fmr f2,f31
-  lifted::ScalarFloatMode();
-  f2 = f31;
-  // lfs f0,10152(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 10152);
-  f0 = double(temp.f32);
-  // extsb r11,r10
-  r11 = uint64_t(int64_t(int8_t(r10)));
-  // mr r10,r9
-  r10 = r9;
-  // addi r11,r11,10
-  r11 = uint64_t(int64_t(int64_t(r11) + 10));
-  // clrldi r11,r11,32
-  r11 = r11 & 0xFFFFFFFF;
-  // std r10,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r10);
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // lfd f13,80(r1)
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 80)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // lfd f12,88(r1)
-  f12 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f12,f12
-  f12 = double(std::bit_cast<int64_t>(f12));
-  // frsp f13,f13
-  f13 = double(float(f13));
-  // frsp f12,f12
-  f12 = double(float(f12));
-  // fmuls f1,f13,f28
-  f1 = double(float(f13 * f28));
-  // lfs f13,11200(r29)
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 11200);
-  f13 = double(temp.f32);
-  // fnmsubs f12,f12,f30,f29
-  f12 = ((base::FmaddsNegated(f12, f30, -f29)));
-  // fmadds f3,f12,f0,f13
-  f3 = ((base::Fmadds(f12, f0, f13)));
-  // bl 0x820b6170
-  // (left out: dead in C++)
-  { const lifted::Result o = f820B6170(r1, r13, r3, r6, r8, r9, f1, f2, f3); r3 = o.r3; f1 = o.f1; }
-  // b 0x820bfeb4
-  goto loc_820BFEB4;
-loc_820BFE18:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lbz r10,16(r31)
-  r10 = schema::CarInput(uint32_t(r31)).steering_rate_bits();
-  // lwz r9,0(r31)
-  r9 = schema::CarInput(uint32_t(r31)).flags_bits();
-  // lfs f0,10152(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 10152);
-  f0 = double(temp.f32);
-  // extsb r11,r10
-  r11 = uint64_t(int64_t(int8_t(r10)));
-  // addi r11,r11,10
-  r11 = uint64_t(int64_t(int64_t(r11) + 10));
-  // clrldi r11,r11,32
-  r11 = r11 & 0xFFFFFFFF;
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // rlwinm. r10,r9,0,6,6
-  r10 = __builtin_rotateleft64(uint32_t(r9) | (r9 << 32), 0) & 0x2000000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // lha r11,8(r31)
-  r11 = uint64_t(int64_t(int16_t(schema::CarInput(uint32_t(r31)).steering_bits())));
-  // lfd f13,88(r1)
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // frsp f13,f13
-  f13 = double(float(f13));
-  // fnmsubs f12,f13,f30,f29
-  f12 = ((base::FmaddsNegated(f13, f30, -f29)));
-  // lfs f13,11200(r29)
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 11200);
-  f13 = double(temp.f32);
-  // fmadds f3,f12,f0,f13
-  f3 = ((base::Fmadds(f12, f0, f13)));
-  // beq 0x820bfe8c
-  if (cr0.eq) goto loc_820BFE8C;
-  // cmpwi cr6,r11,-32767
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), -32767, so);
-  // fmr f1,f27
-  f1 = f27;
-  // bne cr6,0x820bfe70
-  if (!cr6.eq) goto loc_820BFE70;
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // b 0x820bfea4
-  goto loc_820BFEA4;
-loc_820BFE70:
-  // cmpwi cr6,r11,32767
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 32767, so);
-  // fmr f2,f31
-  lifted::ScalarFloatMode();
-  f2 = f31;
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-  // mr r3,r30
-  r3 = r30;
-  // bne cr6,0x820bfeac
-  if (!cr6.eq) goto loc_820BFEAC;
-  // li r5,1
-  r5 = uint64_t(int64_t(1));
-  // b 0x820bfeb0
-  goto loc_820BFEB0;
-loc_820BFE8C:
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-  // lfd f0,88(r1)
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f0,f0
-  f0 = double(float(f0));
-  // fmuls f1,f0,f28
-  f1 = double(float(f0 * f28));
-loc_820BFEA4:
-  // fmr f2,f31
-  lifted::ScalarFloatMode();
-  f2 = f31;
-  // mr r3,r30
-  r3 = r30;
-loc_820BFEAC:
-  // li r5,0
-  r5 = uint64_t(int64_t(0));
-loc_820BFEB0:
-  // bl 0x820b5fd8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::SteerTowards(LIFTED_ARGS(0x820BFEB4, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820BFEB4:
-  // lwz r11,0(r31)
-  r11 = schema::CarInput(uint32_t(r31)).flags_bits();
-  // mr r3,r30
-  r3 = r30;
-  // rlwinm. r11,r11,0,2,2
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x20000000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820bff10
-  if (cr0.eq) goto loc_820BFF10;
-  // lbz r11,15(r31)
-  r11 = schema::CarInput(uint32_t(r31)).brake_rate_bits();
-  // lfs f0,11200(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 11200);
-  f0 = double(temp.f32);
-  // lhz r10,6(r31)
-  r10 = schema::CarInput(uint32_t(r31)).brake_bits();
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // extsb r11,r11
-  r11 = uint64_t(int64_t(int8_t(r11)));
-  // cmplwi cr6,r10,32767
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 32767, so);
-  // addi r11,r11,10
-  r11 = uint64_t(int64_t(int64_t(r11) + 10));
-  // clrldi r11,r11,32
-  r11 = r11 & 0xFFFFFFFF;
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // lfd f13,88(r1)
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // frsp f13,f13
-  f13 = double(float(f13));
-  // fmuls f13,f13,f30
-  f13 = double(float(f13 * f30));
-  // fmadds f0,f13,f0,f29
-  f0 = ((base::Fmadds(f13, f0, f29)));
-  // fmuls f1,f0,f31
-  f1 = double(float(f0 * f31));
-  // beq cr6,0x820bff08
-  if (cr6.eq) goto loc_820BFF08;
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-loc_820BFF08:
-  // bl 0x820b03e0
-  // (left out: dead in C++)
-  f820B03E0(r3, r4, f1);
-  // b 0x820bff68
-  goto loc_820BFF68;
-loc_820BFF10:
-  // lbz r10,15(r31)
-  r10 = schema::CarInput(uint32_t(r31)).brake_rate_bits();
-  // lha r9,6(r31)
-  r9 = uint64_t(int64_t(int16_t(schema::CarInput(uint32_t(r31)).brake_bits())));
-  // extsb r11,r10
-  r11 = uint64_t(int64_t(int8_t(r10)));
-  // mr r10,r9
-  r10 = r9;
-  // addi r11,r11,10
-  r11 = uint64_t(int64_t(int64_t(r11) + 10));
-  // clrldi r11,r11,32
-  r11 = r11 & 0xFFFFFFFF;
-  // std r10,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r10);
-  // std r11,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r11);
-  // lfd f0,88(r1)
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // lfd f13,80(r1)
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 80)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // frsp f0,f0
-  f0 = double(float(f0));
-  // frsp f13,f13
-  f13 = double(float(f13));
-  // fmuls f0,f0,f28
-  f0 = double(float(f0 * f28));
-  // fmuls f12,f13,f30
-  f12 = double(float(f13 * f30));
-  // fmuls f13,f0,f0
-  f13 = double(float(f0 * f0));
-  // fsubs f11,f0,f13
-  f11 = double(float(f0 - f13));
-  // fadds f0,f11,f0
-  f0 = double(float(f11 + f0));
-  // fsubs f0,f0,f13
-  f0 = double(float(f0 - f13));
-  // fmadds f1,f0,f12,f13
-  f1 = ((base::Fmadds(f0, f12, f13)));
-  // bl 0x820b3e08
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::SetBrake(LIFTED_ARGS(0x820BFF68, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820BFF68:
-  // lwz r11,0(r31)
-  r11 = schema::CarInput(uint32_t(r31)).flags_bits();
-  // mr r3,r30
-  r3 = r30;
-  // rlwinm. r11,r11,0,4,4
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x8000000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820bffc4
-  if (cr0.eq) goto loc_820BFFC4;
-  // lbz r11,14(r31)
-  r11 = schema::CarInput(uint32_t(r31)).throttle_rate_bits();
-  // lfs f0,11200(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 11200);
-  f0 = double(temp.f32);
-  // lhz r10,4(r31)
-  r10 = schema::CarInput(uint32_t(r31)).throttle_bits();
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // extsb r11,r11
-  r11 = uint64_t(int64_t(int8_t(r11)));
-  // cmplwi cr6,r10,32767
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 32767, so);
-  // addi r11,r11,10
-  r11 = uint64_t(int64_t(int64_t(r11) + 10));
-  // clrldi r11,r11,32
-  r11 = r11 & 0xFFFFFFFF;
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // lfd f13,88(r1)
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // frsp f13,f13
-  f13 = double(float(f13));
-  // fmuls f13,f13,f30
-  f13 = double(float(f13 * f30));
-  // fmadds f0,f13,f0,f29
-  f0 = ((base::Fmadds(f13, f0, f29)));
-  // fmuls f1,f0,f31
-  f1 = double(float(f0 * f31));
-  // beq cr6,0x820bffbc
-  if (cr6.eq) goto loc_820BFFBC;
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-loc_820BFFBC:
-  // bl 0x820b0428
-  // (left out: dead in C++)
-  f820B0428(r3, r4, f1);
-  // b 0x820c001c
-  goto loc_820C001C;
-loc_820BFFC4:
-  // lbz r10,14(r31)
-  r10 = schema::CarInput(uint32_t(r31)).throttle_rate_bits();
-  // lha r9,4(r31)
-  r9 = uint64_t(int64_t(int16_t(schema::CarInput(uint32_t(r31)).throttle_bits())));
-  // extsb r11,r10
-  r11 = uint64_t(int64_t(int8_t(r10)));
-  // mr r10,r9
-  r10 = r9;
-  // addi r11,r11,10
-  r11 = uint64_t(int64_t(int64_t(r11) + 10));
-  // clrldi r11,r11,32
-  r11 = r11 & 0xFFFFFFFF;
-  // std r10,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r10);
-  // std r11,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r11);
-  // lfd f0,88(r1)
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // lfd f13,80(r1)
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 80)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // frsp f0,f0
-  f0 = double(float(f0));
-  // frsp f13,f13
-  f13 = double(float(f13));
-  // fmuls f0,f0,f28
-  f0 = double(float(f0 * f28));
-  // fmuls f12,f13,f30
-  f12 = double(float(f13 * f30));
-  // fmuls f13,f0,f0
-  f13 = double(float(f0 * f0));
-  // fsubs f11,f0,f13
-  f11 = double(float(f0 - f13));
-  // fadds f0,f11,f0
-  f0 = double(float(f11 + f0));
-  // fsubs f0,f0,f13
-  f0 = double(float(f0 - f13));
-  // fmadds f1,f0,f12,f13
-  f1 = ((base::Fmadds(f0, f12, f13)));
-  // bl 0x820b3e68
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::SetThrottle(LIFTED_ARGS(0x820C001C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820C001C:
-  // lwz r11,0(r31)
-  r11 = schema::CarInput(uint32_t(r31)).flags_bits();
-  // mr r3,r30
-  r3 = r30;
-  // rlwinm. r11,r11,0,0,0
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x80000000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820c0054
-  if (cr0.eq) goto loc_820C0054;
-  // lhz r11,10(r31)
-  r11 = schema::CarInput(uint32_t(r31)).handbrake_bits();
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // cmplwi cr6,r11,32767
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 32767, so);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f0,8696(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8696);
-  f0 = double(temp.f32);
-  // fmuls f1,f31,f0
-  f1 = double(float(f31 * f0));
-  // beq cr6,0x820c004c
-  if (cr6.eq) goto loc_820C004C;
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-loc_820C004C:
-  // bl 0x820b04c0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::RampHandbrake(LIFTED_ARGS(0x820C0050, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x820c006c
-  goto loc_820C006C;
-loc_820C0054:
-  // lha r11,10(r31)
-  r11 = uint64_t(int64_t(int16_t(schema::CarInput(uint32_t(r31)).handbrake_bits())));
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // lfd f0,88(r1)
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f1,f0
-  f1 = double(float(f0));
-  // bl 0x820b3e38
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::SetHandbrake(LIFTED_ARGS(0x820C006C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_820C006C:
-  // lwz r11,0(r31)
-  r11 = schema::CarInput(uint32_t(r31)).flags_bits();
-  // mr r3,r30
-  r3 = r30;
-  // fmr f1,f31
-  lifted::ScalarFloatMode();
-  f1 = f31;
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // rlwinm. r11,r11,0,22,22
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x200;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x820c0088
-  if (!cr0.eq) goto loc_820C0088;
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-loc_820C0088:
-  // bl 0x820b0478
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::RampReverseThrottle(LIFTED_ARGS(0x820C008C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lbz r11,2249(r30)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r30)).automatic_address());
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // lwz r11,0(r31)
-  r11 = schema::CarInput(uint32_t(r31)).flags_bits();
-  // beq 0x820c00b0
-  if (cr0.eq) goto loc_820C00B0;
-  // rlwinm. r11,r11,0,18,18
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x2000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820c00d4
-  if (cr0.eq) goto loc_820C00D4;
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820b00b8
-  // (left out: dead in C++)
-  f820B00B8(r3);
-  // b 0x820c00d4
-  goto loc_820C00D4;
-loc_820C00B0:
-  // clrlwi. r10,r11,31
-  r10 = uint32_t(r11) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // beq 0x820c00c4
-  if (cr0.eq) goto loc_820C00C4;
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820b0098
-  // (left out: dead in C++)
-  f820B0098(r3);
-  // b 0x820c00d4
-  goto loc_820C00D4;
-loc_820C00C4:
-  // rlwinm. r11,r11,0,30,30
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x2;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820c00d4
-  if (cr0.eq) goto loc_820C00D4;
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820b00a8
-  // (left out: dead in C++)
-  f820B00A8(r3);
-loc_820C00D4:
-  // lwz r11,0(r31)
-  r11 = schema::CarInput(uint32_t(r31)).flags_bits();
-  // rlwinm. r11,r11,0,15,15
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x10000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820c0104
-  if (cr0.eq) goto loc_820C0104;
-  // lbz r11,2424(r30)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r30)).nitrous_on_address());
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne 0x820c00fc
-  if (!cr0.eq) goto loc_820C00FC;
-  // lfs f0,2420(r30)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).nitrous_value_address());
-  f0 = double(temp.f32);
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // fcmpu cr6,f0,f27
-  cr6 = lifted::CompareFloat(f0, f27);
-  // bgt cr6,0x820c0100
-  if (cr6.gt) goto loc_820C0100;
-loc_820C00FC:
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-loc_820C0100:
-  // stb r11,2424(r30)
-  guest::StoreU8(schema::Vehicle(uint32_t(r30)).nitrous_on_address(), uint8_t(r11));
-loc_820C0104:
-  // addi r1,r1,176
-  r1 = uint64_t(int64_t(int64_t(r1) + 176));
-  // addi r12,r1,-32
-  r12 = uint64_t(int64_t(int64_t(r1) + -32));
-  // bl 0x825a7960
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6edc
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_820C0118 game::Vehicle::Refresh: lifted from generated/ by lift.py.
 lifted::Result f820C0118(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
   ITC_NATIVE_RUNNING("sub_820C0118 (lifted)");
@@ -70070,10 +64658,10 @@ lifted::Result f820C05C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f12,1716(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).unknown_1716_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).unknown_1716_bits();
   f12 = double(temp.f32);
   // lfs f11,1800(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).aero_front_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).aero_front_bits();
   f11 = double(temp.f32);
   // lfs f0,11252(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 11252);
@@ -70099,7 +64687,7 @@ lifted::Result f820C05C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   f0 = ((base::FmaddsNegated(f10, f0, -f12)));
   // stfs f0,1716(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).unknown_1716_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_unknown_1716_bits(temp.u32);
   // lbz r11,78(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 22);
   // extsb r11,r11
@@ -70121,13 +64709,13 @@ lifted::Result f820C05C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   f0 = double(float(f0 * f11));
   // stfs f0,1800(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).aero_front_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_aero_front_bits(temp.u32);
 loc_820C0660:
   // lbz r11,62(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 6);
   // lfs f0,388(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(388, 4));
   f0 = double(temp.f32);
   // extsb r11,r11
   r11 = uint64_t(int64_t(int8_t(r11)));
@@ -70166,10 +64754,10 @@ loc_820C0660:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,660(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 52);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(660, 4));
   f0 = double(temp.f32);
   // lfs f12,548(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 212);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(548, 4));
   f12 = double(temp.f32);
   // fmuls f11,f0,f31
   f11 = double(float(f0 * f31));
@@ -70180,7 +64768,7 @@ loc_820C0660:
   f0 = ((base::Fmadds(f13, f30, f12)));
   // stfs f0,548(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 212, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(548, 4, temp.u32);
   // lbz r11,63(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 7);
   // extsb r11,r11
@@ -70204,18 +64792,18 @@ loc_820C0660:
   lifted::ScalarFloatMode();
   f13 = double(float(f1));
   // lfs f12,820(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 212);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(820, 4));
   f12 = double(temp.f32);
   // lfs f11,544(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 208);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(544, 4));
   f11 = double(temp.f32);
   // lis r26,-32256
   r26 = uint64_t(int64_t(-2113929216));
   // lfs f10,816(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 208);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(816, 4));
   f10 = double(temp.f32);
   // lfs f9,540(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_axle_address() + 204);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(540, 4));
   f9 = double(temp.f32);
   // lfs f0,10600(r26)
   temp.u32 = guest::LoadU32(uint32_t(r26) + 10600);
@@ -70224,11 +64812,11 @@ loc_820C0660:
   f13 = ((base::Fmadds(f13, f30, f12)));
   // stfs f13,820(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 212, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(820, 4, temp.u32);
   // lbz r11,64(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 8);
   // lfs f12,812(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 204);
+  temp.u32 = uint32_t(schema::CarData(uint32_t(r31)).load_at(812, 4));
   f12 = double(temp.f32);
   // extsb r11,r11
   r11 = uint64_t(int64_t(int8_t(r11)));
@@ -70244,7 +64832,7 @@ loc_820C0660:
   f13 = double(float(f13 + f11));
   // stfs f13,544(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 208, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(544, 4, temp.u32);
   // lbz r11,65(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 9);
   // extsb r11,r11
@@ -70261,7 +64849,7 @@ loc_820C0660:
   f13 = double(float(f13 + f10));
   // stfs f13,816(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 208, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(816, 4, temp.u32);
   // lbz r11,64(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 8);
   // extsb r11,r11
@@ -70278,7 +64866,7 @@ loc_820C0660:
   f13 = ((base::Fmadds(f13, f0, f9)));
   // stfs f13,540(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 204, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(540, 4, temp.u32);
   // lbz r11,65(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 9);
   // extsb r11,r11
@@ -70295,14 +64883,14 @@ loc_820C0660:
   f0 = ((base::Fmadds(f13, f0, f12)));
   // stfs f0,812(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 204, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(812, 4, temp.u32);
   // lbz r11,66(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 10);
   // lfs f0,1720(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_spring_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_spring_bits();
   f0 = double(temp.f32);
   // lfs f13,1732(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_anti_roll_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_anti_roll_bits();
   f13 = double(temp.f32);
   // extsb r11,r11
   r11 = uint64_t(int64_t(int8_t(r11)));
@@ -70330,7 +64918,7 @@ loc_820C0660:
   f0 = ((base::Fmadds(f10, f12, f0)));
   // stfs f0,1720(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_spring_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_spring_bits(temp.u32);
   // fcmpu cr6,f0,f30
   cr6 = lifted::CompareFloat(f0, f30);
   // bge cr6,0x820c07d4
@@ -70341,7 +64929,7 @@ loc_820C07D4:
   // stfs f0,1720(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_spring_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_spring_bits(temp.u32);
   // lbz r11,70(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 14);
   // extsb r11,r11
@@ -70360,7 +64948,7 @@ loc_820C07D4:
   f0 = ((base::Fmadds(f0, f12, f13)));
   // stfs f0,1732(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_anti_roll_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_anti_roll_bits(temp.u32);
   // fcmpu cr6,f0,f30
   cr6 = lifted::CompareFloat(f0, f30);
   // bge cr6,0x820c0808
@@ -70371,16 +64959,16 @@ loc_820C0808:
   // stfs f0,1732(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_anti_roll_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_anti_roll_bits(temp.u32);
   // lbz r11,67(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 11);
   // lfs f0,1740(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_spring_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_spring_bits();
   f0 = double(temp.f32);
   // extsb r11,r11
   r11 = uint64_t(int64_t(int8_t(r11)));
   // lfs f13,1752(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_anti_roll_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_anti_roll_bits();
   f13 = double(temp.f32);
   // std r11,80(r1)
   guest::StoreU64(uint32_t(r1) + 80, r11);
@@ -70398,7 +64986,7 @@ loc_820C0808:
   f0 = ((base::Fmadds(f10, f12, f0)));
   // stfs f0,1740(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_spring_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_spring_bits(temp.u32);
   // fcmpu cr6,f0,f30
   cr6 = lifted::CompareFloat(f0, f30);
   // bge cr6,0x820c0848
@@ -70409,7 +64997,7 @@ loc_820C0848:
   // stfs f0,1740(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_spring_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_spring_bits(temp.u32);
   // lbz r11,71(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 15);
   // extsb r11,r11
@@ -70428,7 +65016,7 @@ loc_820C0848:
   f0 = ((base::Fmadds(f0, f12, f13)));
   // stfs f0,1752(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_anti_roll_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_anti_roll_bits(temp.u32);
   // fcmpu cr6,f0,f30
   cr6 = lifted::CompareFloat(f0, f30);
   // bge cr6,0x820c087c
@@ -70441,7 +65029,7 @@ loc_820C087C:
   // stfs f0,1752(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_anti_roll_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_anti_roll_bits(temp.u32);
   // lfd f31,11240(r11)
   f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r11) + 11240)));
   // lbz r11,68(r30)
@@ -70465,7 +65053,7 @@ loc_820C087C:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,1724(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_damping_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_damping_bits();
   f13 = double(temp.f32);
   // fmr f1,f31
   f1 = f31;
@@ -70475,7 +65063,7 @@ loc_820C087C:
   f0 = double(float(f0 * f13));
   // stfs f0,1724(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_damping_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_damping_bits(temp.u32);
   // lbz r11,68(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 12);
   // extsb r11,r11
@@ -70493,7 +65081,7 @@ loc_820C087C:
   { const lifted::Result o = game::pow(LIFTED_ARGS(0x820C08DC, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f13,1724(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_damping_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_damping_bits();
   f13 = double(temp.f32);
   // lfs f0,2608(r28)
   temp.u32 = guest::LoadU32(uint32_t(r28) + 2608);
@@ -70501,7 +65089,7 @@ loc_820C087C:
   // fcmpu cr6,f13,f0
   cr6 = lifted::CompareFloat(f13, f0);
   // lfs f12,1728(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_damping_2_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_damping_2_bits();
   f12 = double(temp.f32);
   // frsp f13,f1
   f13 = double(float(f1));
@@ -70509,12 +65097,12 @@ loc_820C087C:
   f13 = double(float(f13 * f12));
   // stfs f13,1728(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_damping_2_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_damping_2_bits(temp.u32);
   // ble cr6,0x820c0900
   if (!cr6.gt) goto loc_820C0900;
   // stfs f0,1724(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_damping_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_damping_bits(temp.u32);
 loc_820C0900:
   // fcmpu cr6,f13,f0
   lifted::ScalarFloatMode();
@@ -70523,7 +65111,7 @@ loc_820C0900:
   if (!cr6.gt) goto loc_820C090C;
   // stfs f0,1728(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_damping_2_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_damping_2_bits(temp.u32);
 loc_820C090C:
   // lbz r11,69(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 13);
@@ -70547,7 +65135,7 @@ loc_820C090C:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,1744(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_damping_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_damping_bits();
   f13 = double(temp.f32);
   // fmr f1,f31
   f1 = f31;
@@ -70557,7 +65145,7 @@ loc_820C090C:
   f0 = double(float(f0 * f13));
   // stfs f0,1744(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_damping_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_damping_bits(temp.u32);
   // lbz r11,69(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 13);
   // extsb r11,r11
@@ -70575,7 +65163,7 @@ loc_820C090C:
   { const lifted::Result o = game::pow(LIFTED_ARGS(0x820C0960, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f13,1744(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_damping_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_damping_bits();
   f13 = double(temp.f32);
   // lfs f0,2608(r28)
   temp.u32 = guest::LoadU32(uint32_t(r28) + 2608);
@@ -70583,7 +65171,7 @@ loc_820C090C:
   // fcmpu cr6,f13,f0
   cr6 = lifted::CompareFloat(f13, f0);
   // lfs f12,1748(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_damping_2_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_damping_2_bits();
   f12 = double(temp.f32);
   // frsp f13,f1
   f13 = double(float(f1));
@@ -70591,12 +65179,12 @@ loc_820C090C:
   f13 = double(float(f13 * f12));
   // stfs f13,1748(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_damping_2_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_damping_2_bits(temp.u32);
   // ble cr6,0x820c0984
   if (!cr6.gt) goto loc_820C0984;
   // stfs f0,1744(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_damping_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_damping_bits(temp.u32);
 loc_820C0984:
   // fcmpu cr6,f13,f0
   lifted::ScalarFloatMode();
@@ -70605,7 +65193,7 @@ loc_820C0984:
   if (!cr6.gt) goto loc_820C0990;
   // stfs f0,1748(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_damping_2_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_damping_2_bits(temp.u32);
 loc_820C0990:
   // lbz r11,72(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 16);
@@ -70661,7 +65249,7 @@ loc_820C09D4:
 loc_820C09E4:
   // lfs f10,1736(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_height_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_height_bits();
   f10 = double(temp.f32);
   // fmr f13,f30
   f13 = f30;
@@ -70669,7 +65257,7 @@ loc_820C09E4:
   f10 = double(float(f10 - f12));
   // stfs f10,1736(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_height_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_height_bits(temp.u32);
   // lbz r11,73(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 17);
   // extsb. r11,r11
@@ -70718,37 +65306,37 @@ loc_820C0A3C:
   lifted::ScalarFloatMode();
   f11 = double(float(f13 + f12));
   // lfs f10,1756(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_height_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_height_bits();
   f10 = double(temp.f32);
   // lfs f9,84(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).center_of_mass_offset_address() + 4);
+  temp.u32 = schema::CarData(uint32_t(r31)).center_of_mass_offset_y_bits();
   f9 = double(temp.f32);
   // fsubs f13,f10,f13
   f13 = double(float(f10 - f13));
   // stfs f13,1756(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_height_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_height_bits(temp.u32);
   // stfs f29,312(r31)
   temp.f32 = float(f29);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).unknown_312_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_unknown_312_bits(temp.u32);
   // lfs f12,-4(r29)
   temp.u32 = guest::LoadU32(uint32_t(r29) + -4);
   f12 = double(temp.f32);
   // lfs f10,136(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).rear_brake_factor_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).rear_brake_factor_bits();
   f10 = double(temp.f32);
   // fmadds f11,f11,f29,f9
   f11 = ((base::Fmadds(f11, f29, f9)));
   // stfs f11,84(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).center_of_mass_offset_address() + 4, temp.u32);
+  schema::CarData(uint32_t(r31)).set_center_of_mass_offset_y_bits(temp.u32);
   // lbz r11,74(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 18);
   // lfs f9,148(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).unknown_148_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).unknown_148_bits();
   f9 = double(temp.f32);
   // lfs f11,132(r31)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r31)).front_brake_factor_address());
+  temp.u32 = schema::CarData(uint32_t(r31)).front_brake_factor_bits();
   f11 = double(temp.f32);
   // extsb r10,r11
   r10 = uint64_t(int64_t(int8_t(r11)));
@@ -70762,7 +65350,7 @@ loc_820C0A3C:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8692);
   f13 = double(temp.f32);
   // lwz r11,172(r31)
-  r11 = guest::LoadU32(schema::CarData(uint32_t(r31)).drive_type_address());
+  r11 = schema::CarData(uint32_t(r31)).drive_type_bits();
   // fmuls f9,f9,f13
   f9 = double(float(f9 * f13));
   // lfd f13,80(r1)
@@ -70784,12 +65372,12 @@ loc_820C0A3C:
   f11 = double(float(f8 * f11));
   // stfs f11,132(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_brake_factor_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_brake_factor_bits(temp.u32);
   // lbz r10,75(r30)
   r10 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 19);
   // stfs f9,148(r31)
   temp.f32 = float(f9);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).unknown_148_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_unknown_148_bits(temp.u32);
   // extsb r10,r10
   r10 = uint64_t(int64_t(int8_t(r10)));
   // std r10,80(r1)
@@ -70808,7 +65396,7 @@ loc_820C0A3C:
   f13 = double(float(f13 * f10));
   // stfs f13,136(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_brake_factor_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_rear_brake_factor_bits(temp.u32);
   // lbz r10,61(r30)
   r10 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 5);
   // extsb r10,r10
@@ -70828,7 +65416,7 @@ loc_820C0A3C:
   f11 = double(float(f11 * f13));
   // stfs f11,140(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).abs_front_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_abs_front_bits(temp.u32);
   // lbz r10,61(r30)
   r10 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 5);
   // extsb r10,r10
@@ -70845,7 +65433,7 @@ loc_820C0A3C:
   f13 = double(float(f11 * f13));
   // stfs f13,144(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).abs_rear_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_abs_rear_bits(temp.u32);
   // beq 0x820c0ba0
   if (cr0.eq) goto loc_820C0BA0;
   // cmplwi cr6,r11,1
@@ -70864,7 +65452,7 @@ loc_820C0A3C:
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8708);
   f13 = double(temp.f32);
   // lwz r11,176(r31)
-  r11 = guest::LoadU32(schema::CarData(uint32_t(r31)).axle_table_index_address());
+  r11 = schema::CarData(uint32_t(r31)).axle_table_index_bits();
   // cmplwi cr6,r11,1
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
   // lbz r11,77(r30)
@@ -70883,7 +65471,7 @@ loc_820C0A3C:
   f13 = ((base::FmaddsNegated(f11, f13, -f0)));
   // stfs f13,180(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_torque_share_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_front_torque_share_bits(temp.u32);
   // bne cr6,0x820c0ba0
   if (!cr6.eq) goto loc_820C0BA0;
   // lbz r11,77(r30)
@@ -70915,7 +65503,7 @@ loc_820C0B94:
   f13 = double(float(f13 + f0));
   // stfs f13,260(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).axle_table_record_address() + 76, temp.u32);
+  schema::CarData(uint32_t(r31)).set_axle_table_record_19_bits(temp.u32);
 loc_820C0BA0:
   // lfs f13,20(r30)
   lifted::ScalarFloatMode();
@@ -70925,7 +65513,7 @@ loc_820C0BA0:
   r9 = uint64_t(int64_t(int64_t(r31) + 1432));
   // stfs f13,1536(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).final_drive_address(), temp.u32);
+  schema::CarData(uint32_t(r31)).set_final_drive_bits(temp.u32);
   // addi r10,r30,24
   r10 = uint64_t(int64_t(int64_t(r30) + 24));
   // li r11,8
@@ -70941,7 +65529,7 @@ loc_820C0BB4:
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // stfs f13,0(r9)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r9) - 1432).gear_ratios_address() + 4, temp.u32);
+  schema::CarData(uint32_t(r9) - 1432).set_gear_ratios_1_bits(temp.u32);
   // addi r10,r10,4
   r10 = uint64_t(int64_t(int64_t(r10) + 4));
   // addi r9,r9,4
@@ -70989,7 +65577,7 @@ loc_820C0BFC:
   // addi r8,r1,80
   r8 = uint64_t(int64_t(int64_t(r1) + 80));
   // lwz r10,172(r31)
-  r10 = guest::LoadU32(schema::CarData(uint32_t(r31)).drive_type_address());
+  r10 = schema::CarData(uint32_t(r31)).drive_type_bits();
   // cmplwi cr6,r10,1
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 1, so);
   // lfs f0,10152(r11)
@@ -71037,7 +65625,7 @@ loc_820C0BFC:
   f11 = double(float(f11 * f13));
   // stfs f11,604(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 268, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(604, 4, temp.u32);
   // lbz r11,58(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 2);
   // extsb r11,r11
@@ -71054,7 +65642,7 @@ loc_820C0BFC:
   f11 = double(float(f11 * f0));
   // stfs f11,596(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 260, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(596, 4, temp.u32);
   // lbz r11,58(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 2);
   // extsb r11,r11
@@ -71073,7 +65661,7 @@ loc_820C0BFC:
   f11 = double(float(f11 * f0));
   // stfs f11,600(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).front_axle_address() + 264, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(600, 4, temp.u32);
 loc_820C0CA8:
   // cmplwi cr6,r10,0
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
@@ -71096,7 +65684,7 @@ loc_820C0CA8:
   f13 = double(float(f11 * f13));
   // stfs f13,876(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 268, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(876, 4, temp.u32);
   // lbz r11,59(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 3);
   // extsb r11,r11
@@ -71113,7 +65701,7 @@ loc_820C0CA8:
   f13 = double(float(f13 * f0));
   // stfs f13,868(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 260, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(868, 4, temp.u32);
   // lbz r11,59(r30)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r30) - 16).settings_address() + 3);
   // extsb r11,r11
@@ -71132,7 +65720,7 @@ loc_820C0CA8:
   f0 = double(float(f13 * f0));
   // stfs f0,872(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::CarData(uint32_t(r31)).rear_axle_address() + 264, temp.u32);
+  schema::CarData(uint32_t(r31)).store_at(872, 4, temp.u32);
 loc_820C0D14:
   // addi r1,r1,192
   r1 = uint64_t(int64_t(int64_t(r1) + 192));
@@ -71212,7 +65800,7 @@ lifted::Result f820C0D28(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   r30 = uint64_t(int64_t(-2113929216));
   // lfs f3,1420(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1004);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1420, 4));
   f3 = double(temp.f32);
   // lis r4,-32256
   r4 = uint64_t(int64_t(-2113929216));
@@ -71440,14 +66028,14 @@ loc_820C0ED8:
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f10,1288(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 872);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1288, 4));
   f10 = double(temp.f32);
   // fdivs f10,f10,f0
   f10 = double(float(f10 / f0));
   // addi r9,r1,208
   r9 = uint64_t(int64_t(int64_t(r1) + 208));
   // lfs f9,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f9 = double(temp.f32);
   // addi r8,r1,208
   r8 = uint64_t(int64_t(int64_t(r1) + 208));
@@ -71579,23 +66167,23 @@ loc_820C0ED8:
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
   // lfs f13,1548(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1132);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1548, 4));
   f13 = double(temp.f32);
   // fmuls f13,f10,f13
   f13 = double(float(f10 * f13));
   // stfs f13,1548(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1132, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1548, 4, temp.u32);
   // fmuls f29,f0,f11
   f29 = double(float(f0 * f11));
   // lfs f0,1628(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1212);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1628, 4));
   f0 = double(temp.f32);
   // fadds f0,f9,f0
   f0 = double(float(f9 + f0));
   // stfs f0,1628(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1212, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1628, 4, temp.u32);
 loc_820C0FC8:
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
@@ -71829,9 +66417,9 @@ loc_820C1118:
   f13 = double(float(f3 * f13));
   // stfs f13,1420(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1004, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1420, 4, temp.u32);
   // lfs f5,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f5 = double(temp.f32);
   // std r11,80(r1)
   guest::StoreU64(uint32_t(r1) + 80, r11);
@@ -72003,16 +66591,16 @@ loc_820C1228:
   lifted::ScalarFloatMode();
   f9 = double(float(f9 - f31));
   // lfs f7,1420(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1004);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1420, 4));
   f7 = double(temp.f32);
   // lfs f8,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f8 = double(temp.f32);
   // fmuls f10,f7,f10
   f10 = double(float(f7 * f10));
   // stfs f10,1420(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1004, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1420, 4, temp.u32);
   // fmuls f10,f9,f8
   f10 = double(float(f9 * f8));
   // fmuls f11,f10,f11
@@ -72032,12 +66620,12 @@ loc_820C1248:
   r10 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
   // lfs f11,4(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_y_bits();
   f11 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f6,80(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_80_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_80_bits();
   f6 = double(temp.f32);
   // fmadds f6,f11,f26,f6
   f6 = ((base::Fmadds(f11, f26, f6)));
@@ -72084,7 +66672,7 @@ loc_820C1248:
   // fdivs f11,f6,f11
   f11 = double(float(f6 / f11));
   // lfs f10,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f10 = double(temp.f32);
   // lfs f7,28(r28)
   temp.u32 = guest::LoadU32(uint32_t(r28) + 28);
@@ -72162,14 +66750,14 @@ loc_820C1314:
   f11 = double(temp.f32);
   // stfs f11,0(r9)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 1632).wheels_address() + 1216, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 1632).store_at(1632, 4, temp.u32);
   // fcmpu cr6,f11,f7
   cr6 = lifted::CompareFloat(f11, f7);
   // bge cr6,0x820c1334
   if (!cr6.lt) goto loc_820C1334;
   // stfs f7,0(r9)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 1632).wheels_address() + 1216, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 1632).store_at(1632, 4, temp.u32);
 loc_820C1334:
   // addi r8,r8,1
   r8 = uint64_t(int64_t(int64_t(r8) + 1));
@@ -72313,7 +66901,7 @@ loc_820C1344:
 loc_820C1400:
   // lfs f10,0(r9)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r9) - 1500).wheels_address() + 1084);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r9) - 1500).load_at(1500, 4));
   f10 = double(temp.f32);
   // addic. r8,r8,-1
   ca = uint32_t(r8) > 0;
@@ -72323,33 +66911,33 @@ loc_820C1400:
   f10 = double(float(f11 + f10));
   // stfs f10,0(r9)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 1500).wheels_address() + 1084, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 1500).store_at(1500, 4, temp.u32);
   // addi r9,r9,4
   r9 = uint64_t(int64_t(int64_t(r9) + 4));
   // bne 0x820c1400
   if (!cr0.eq) goto loc_820C1400;
   // lfs f11,4(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_y_bits();
   f11 = double(temp.f32);
   // addi r10,r1,160
   r10 = uint64_t(int64_t(int64_t(r1) + 160));
   // lfs f8,80(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_80_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_80_bits();
   f8 = double(temp.f32);
   // addi r9,r1,128
   r9 = uint64_t(int64_t(int64_t(r1) + 128));
   // fmadds f8,f11,f26,f8
   f8 = ((base::Fmadds(f11, f26, f8)));
   // lfs f15,1552(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1552, 4));
   f15 = double(temp.f32);
   // lfs f10,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f10 = double(temp.f32);
   // addi r8,r1,96
   r8 = uint64_t(int64_t(int64_t(r1) + 96));
   // lfs f14,1560(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1144);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1560, 4));
   f14 = double(temp.f32);
   // lfsx f9,r11,r10
   temp.u32 = guest::LoadU32(uint32_t(r11) + uint32_t(r10));
@@ -72363,7 +66951,7 @@ loc_820C1400:
   f7 = double(float(f7 + f15));
   // stfs f7,1552(r31)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1552, 4, temp.u32);
   // lfsx f4,r11,r8
   temp.u32 = guest::LoadU32(uint32_t(r11) + uint32_t(r8));
   f4 = double(temp.f32);
@@ -72371,7 +66959,7 @@ loc_820C1400:
   f4 = double(float(f4 * f14));
   // stfs f4,1560(r31)
   temp.f32 = float(f4);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1144, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1560, 4, temp.u32);
   // fdivs f11,f8,f11
   f11 = double(float(f8 / f11));
   // fmuls f7,f9,f10
@@ -72447,7 +67035,7 @@ loc_820C147C:
   // fsubs f10,f10,f31
   f10 = double(float(f10 - f31));
   // lfs f11,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f11 = double(temp.f32);
   // stfs f25,168(r1)
   temp.f32 = float(f25);
@@ -72471,7 +67059,7 @@ loc_820C147C:
   temp.u32 = guest::LoadU32(uint32_t(r11) + uint32_t(r8));
   f9 = double(temp.f32);
   // lfs f4,1720(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1304);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1720, 4));
   f4 = double(temp.f32);
   // stfs f25,136(r1)
   temp.f32 = float(f25);
@@ -72501,34 +67089,34 @@ loc_820C147C:
   temp.u32 = guest::LoadU32(uint32_t(r11) + uint32_t(r7));
   f8 = double(temp.f32);
   // lfs f25,1732(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1316);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1732, 4));
   f25 = double(temp.f32);
   // stfs f10,1720(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1304, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1720, 4, temp.u32);
   // fmuls f10,f25,f8
   f10 = double(float(f25 * f8));
   // lfs f24,1740(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1324);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1740, 4));
   f24 = double(temp.f32);
   // stfs f10,1732(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1316, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1732, 4, temp.u32);
   // fmuls f10,f9,f24
   f10 = double(float(f9 * f24));
   // lfs f23,1752(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1336);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1752, 4));
   f23 = double(temp.f32);
   // fmadds f29,f15,f6,f29
   f29 = ((base::Fmadds(f15, f6, f29)));
   // stfs f10,1740(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1324, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1740, 4, temp.u32);
   // fmuls f10,f8,f23
   f10 = double(float(f8 * f23));
   // stfs f10,1752(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1336, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1752, 4, temp.u32);
   // fmadds f30,f11,f6,f30
   f30 = ((base::Fmadds(f11, f6, f30)));
 loc_820C1550:
@@ -72557,7 +67145,7 @@ loc_820C1550:
   // addi r8,r1,160
   r8 = uint64_t(int64_t(int64_t(r1) + 160));
   // lfs f9,168(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 24);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m12_bits();
   f9 = double(temp.f32);
   // stfs f7,180(r1)
   temp.f32 = float(f7);
@@ -72574,10 +67162,10 @@ loc_820C1550:
   temp.f32 = float(f31);
   guest::StoreU32(uint32_t(r1) + 160, temp.u32);
   // lfs f7,132(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_side_y_bits();
   f7 = double(temp.f32);
   // lfs f4,136(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_side_z_bits();
   f4 = double(temp.f32);
   // lfs f11,11320(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 11320);
@@ -72588,13 +67176,13 @@ loc_820C1550:
   temp.f32 = float(f11);
   guest::StoreU32(uint32_t(r1) + 220, temp.u32);
   // lfs f25,156(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m03_bits();
   f25 = double(temp.f32);
   // lfs f24,160(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 16);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m10_bits();
   f24 = double(temp.f32);
   // lfs f8,164(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 20);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m11_bits();
   f8 = double(temp.f32);
   // lfs f11,11316(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 11316);
@@ -72622,7 +67210,7 @@ loc_820C1550:
   f10 = double(float(f10 + f9));
   // stfs f10,168(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 24, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m12_bits(temp.u32);
   // lfs f11,11308(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 11308);
   f11 = double(temp.f32);
@@ -72672,22 +67260,22 @@ loc_820C1550:
   f7 = double(float(f11 * f7));
   // stfs f7,132(r31)
   temp.f32 = float(f7);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_side_y_bits(temp.u32);
   // fmuls f11,f4,f11
   f11 = double(float(f4 * f11));
   // stfs f11,136(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_side_z_bits(temp.u32);
   // fmuls f11,f25,f9
   f11 = double(float(f25 * f9));
   // stfs f11,156(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m03_bits(temp.u32);
   // fmuls f11,f24,f9
   f11 = double(float(f24 * f9));
   // stfs f11,160(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 16, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m10_bits(temp.u32);
   // bge cr6,0x820c1648
   if (!cr6.lt) goto loc_820C1648;
   // fmr f10,f28
@@ -72733,16 +67321,16 @@ loc_820C1654:
   // fsubs f9,f9,f31
   f9 = double(float(f9 - f31));
   // lfs f11,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f11 = double(temp.f32);
   // stfs f10,168(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 24, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m12_bits(temp.u32);
   // lfs f10,400(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_400_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_400_x_bits();
   f10 = double(temp.f32);
   // lfs f8,672(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 256);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(672, 4));
   f8 = double(temp.f32);
   // fmuls f7,f11,f9
   f7 = double(float(f11 * f9));
@@ -72752,12 +67340,12 @@ loc_820C1654:
   f10 = ((base::Fmadds(f7, f1, f10)));
   // stfs f10,400(r31)
   temp.f32 = float(f10);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_400_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_400_x_bits(temp.u32);
   // fmadds f11,f11,f1,f8
   f11 = ((base::Fmadds(f11, f1, f8)));
   // stfs f11,672(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 256, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(672, 4, temp.u32);
 loc_820C16A4:
   // lwz r11,80(r26)
   r11 = guest::LoadU32(schema::PhysicsCar(uint32_t(r26) - 1648).tuning_address() + 80);
@@ -72767,13 +67355,13 @@ loc_820C16A4:
   if (cr6.eq) goto loc_820C16D8;
   // lfs f11,400(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_400_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_400_x_bits();
   f11 = double(temp.f32);
   // fsubs f11,f11,f18
   f11 = double(float(f11 - f18));
   // stfs f11,400(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_400_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_400_x_bits(temp.u32);
   // lwa r11,84(r26)
   r11 = uint64_t(int64_t(int32_t(guest::LoadU32(schema::PhysicsCar(uint32_t(r26) - 1648).tuning_address() + 84))));
   // std r11,80(r1)
@@ -72788,7 +67376,7 @@ loc_820C16A4:
   f11 = double(float(f10 + f11));
   // stfs f11,400(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_400_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_400_x_bits(temp.u32);
 loc_820C16D8:
   // lwz r11,88(r26)
   r11 = guest::LoadU32(schema::PhysicsCar(uint32_t(r26) - 1648).tuning_address() + 88);
@@ -72798,17 +67386,17 @@ loc_820C16D8:
   if (cr6.eq) goto loc_820C1710;
   // lfs f11,672(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 256);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(672, 4));
   f11 = double(temp.f32);
   // fsubs f11,f11,f18
   f11 = double(float(f11 - f18));
   // stfs f11,672(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 256, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(672, 4, temp.u32);
   // lwa r11,92(r26)
   r11 = uint64_t(int64_t(int32_t(guest::LoadU32(schema::PhysicsCar(uint32_t(r26) - 1648).tuning_address() + 92))));
   // lfs f11,400(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_400_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_400_x_bits();
   f11 = double(temp.f32);
   // std r11,80(r1)
   guest::StoreU64(uint32_t(r1) + 80, r11);
@@ -72822,22 +67410,22 @@ loc_820C16D8:
   f11 = double(float(f10 + f11));
   // stfs f11,400(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_400_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_400_x_bits(temp.u32);
 loc_820C1710:
   // lfs f11,388(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_velocity_y_bits();
   f11 = double(temp.f32);
   // lfs f9,400(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_400_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_400_x_bits();
   f9 = double(temp.f32);
   // lfs f10,660(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 244);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(660, 4));
   f10 = double(temp.f32);
   // fmuls f9,f9,f11
   f9 = double(float(f9 * f11));
   // lfs f8,672(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 256);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(672, 4));
   f8 = double(temp.f32);
   // fmuls f8,f8,f10
   f8 = double(float(f8 * f10));
@@ -72845,12 +67433,12 @@ loc_820C1710:
   f11 = double(float(f9 * f11));
   // stfs f11,536(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 120, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(536, 4, temp.u32);
   // fmuls f11,f8,f10
   f11 = double(float(f8 * f10));
   // stfs f11,808(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 392, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(808, 4, temp.u32);
   // lwz r11,152(r26)
   r11 = guest::LoadU32(schema::PhysicsCar(uint32_t(r26) - 1648).tuning_address() + 152);
   // cmpwi cr6,r11,0
@@ -72898,7 +67486,7 @@ loc_820C1748:
   temp.f32 = float(f20);
   guest::StoreU32(uint32_t(r1) + 228, temp.u32);
   // lfs f11,1552(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1552, 4));
   f11 = double(temp.f32);
   // lfsx f10,r11,r9
   temp.u32 = guest::LoadU32(uint32_t(r11) + uint32_t(r9));
@@ -72907,14 +67495,14 @@ loc_820C1748:
   f11 = double(float(f10 + f11));
   // stfs f11,1552(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1552, 4, temp.u32);
   // fcmpu cr6,f11,f31
   cr6 = lifted::CompareFloat(f11, f31);
   // ble cr6,0x820c179c
   if (!cr6.gt) goto loc_820C179C;
   // stfs f31,1552(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1552, 4, temp.u32);
 loc_820C179C:
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
@@ -72947,13 +67535,13 @@ loc_820C179C:
   temp.f32 = float(f12);
   guest::StoreU32(uint32_t(r1) + 220, temp.u32);
   // lfs f11,4(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_y_bits();
   f11 = double(temp.f32);
   // lfs f9,80(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_80_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_80_bits();
   f9 = double(temp.f32);
   // lfs f10,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f10 = double(temp.f32);
   // lfs f13,11284(r10)
   temp.u32 = guest::LoadU32(uint32_t(r10) + 11284);
@@ -73037,10 +67625,10 @@ loc_820C1850:
   // stfs f31,1800(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // stfs f31,1804(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lbz r11,131(r24)
   r11 = guest::LoadU8(schema::CarSpecCopies(uint32_t(r24)).list_kind_address());
   // cmplwi cr6,r11,0
@@ -73120,7 +67708,7 @@ loc_820C18BC:
   f13 = double(float(f13 + f30));
   // stfs f12,1800(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // mr r11,r30
   r11 = r30;
   // lfs f12,20(r27)
@@ -73128,29 +67716,29 @@ loc_820C18BC:
   f12 = double(temp.f32);
   // stfs f12,1804(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lfs f12,8(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 8);
   f12 = double(temp.f32);
   // lfs f9,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f9 = double(temp.f32);
   // fnmsubs f12,f12,f28,f9
   f12 = ((base::FmaddsNegated(f12, f28, -f9)));
   // stfs f12,1712(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // lfs f12,12(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 12);
   f12 = double(temp.f32);
   // lfs f9,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f9 = double(temp.f32);
   // fnmsubs f12,f12,f28,f9
   f12 = ((base::FmaddsNegated(f12, f28, -f9)));
   // stfs f12,1716(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
   // lfs f12,28(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 28);
   f12 = double(temp.f32);
@@ -73160,7 +67748,7 @@ loc_820C18BC:
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 44);
   f12 = double(temp.f32);
   // lfs f11,1800(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1800, 4));
   f11 = double(temp.f32);
   // fmuls f12,f12,f11
   f12 = double(float(f12 * f11));
@@ -73169,47 +67757,47 @@ loc_820C18BC:
   f9 = double(temp.f32);
   // stfs f12,1800(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // fadds f13,f9,f13
   f13 = double(float(f9 + f13));
   // lfs f12,48(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 48);
   f12 = double(temp.f32);
   // lfs f10,1804(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1804, 4));
   f10 = double(temp.f32);
   // fmuls f12,f12,f10
   f12 = double(float(f12 * f10));
   // stfs f12,1804(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lfs f12,36(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 36);
   f12 = double(temp.f32);
   // lfs f11,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f11 = double(temp.f32);
   // fnmsubs f12,f12,f28,f11
   f12 = ((base::FmaddsNegated(f12, f28, -f11)));
   // stfs f12,1712(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // lfs f12,40(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 40);
   f12 = double(temp.f32);
   // lfs f11,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f11 = double(temp.f32);
   // fnmsubs f12,f12,f28,f11
   f12 = ((base::FmaddsNegated(f12, f28, -f11)));
   // stfs f12,1716(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
   // lfs f12,72(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 72);
   f12 = double(temp.f32);
   // lfs f11,1800(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1800, 4));
   f11 = double(temp.f32);
   // fmuls f12,f12,f11
   f12 = double(float(f12 * f11));
@@ -73223,42 +67811,42 @@ loc_820C18BC:
   f29 = double(float(f10 + f0));
   // stfs f12,1800(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // fadds f30,f11,f13
   f30 = double(float(f11 + f13));
   // lfs f12,76(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 76);
   f12 = double(temp.f32);
   // lfs f9,1804(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1804, 4));
   f9 = double(temp.f32);
   // fmuls f12,f12,f9
   f12 = double(float(f12 * f9));
   // stfs f12,1804(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lfs f12,64(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 64);
   f12 = double(temp.f32);
   // lfs f9,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f9 = double(temp.f32);
   // fnmsubs f12,f12,f28,f9
   f12 = ((base::FmaddsNegated(f12, f28, -f9)));
   // stfs f12,1712(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // lfs f12,68(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 68);
   f12 = double(temp.f32);
   // lfs f9,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f9 = double(temp.f32);
   // fnmsubs f12,f12,f28,f9
   f12 = ((base::FmaddsNegated(f12, f28, -f9)));
   // stfs f12,1716(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
   // b 0x820c18a0
   goto loc_820C18A0;
 loc_820C19AC:
@@ -73267,7 +67855,7 @@ loc_820C19AC:
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 100);
   f0 = double(temp.f32);
   // lfs f13,1800(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1800, 4));
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
@@ -73281,42 +67869,42 @@ loc_820C19AC:
   f30 = double(float(f13 + f30));
   // stfs f0,1800(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // fadds f29,f12,f29
   f29 = double(float(f12 + f29));
   // lfs f0,104(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 104);
   f0 = double(temp.f32);
   // lfs f13,1804(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1804, 4));
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // stfs f0,1804(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lfs f0,92(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 92);
   f0 = double(temp.f32);
   // lfs f13,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f13 = double(temp.f32);
   // fnmsubs f0,f0,f28,f13
   f0 = ((base::FmaddsNegated(f0, f28, -f13)));
   // stfs f0,1712(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // lfs f0,96(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 96);
   f0 = double(temp.f32);
   // lfs f13,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f13 = double(temp.f32);
   // fnmsubs f0,f0,f28,f13
   f0 = ((base::FmaddsNegated(f0, f28, -f13)));
   // stfs f0,1716(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
 loc_820C19FC:
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -73336,7 +67924,7 @@ loc_820C1A10:
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 128);
   f0 = double(temp.f32);
   // lfs f13,1800(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1800, 4));
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
@@ -73350,42 +67938,42 @@ loc_820C1A10:
   f30 = double(float(f13 + f30));
   // stfs f0,1800(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // fadds f29,f12,f29
   f29 = double(float(f12 + f29));
   // lfs f0,132(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 132);
   f0 = double(temp.f32);
   // lfs f13,1804(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1804, 4));
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // stfs f0,1804(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lfs f0,120(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 120);
   f0 = double(temp.f32);
   // lfs f13,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f13 = double(temp.f32);
   // fnmsubs f0,f0,f28,f13
   f0 = ((base::FmaddsNegated(f0, f28, -f13)));
   // stfs f0,1712(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // lfs f0,124(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 124);
   f0 = double(temp.f32);
   // lfs f13,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f13 = double(temp.f32);
   // fnmsubs f0,f0,f28,f13
   f0 = ((base::FmaddsNegated(f0, f28, -f13)));
   // stfs f0,1716(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
 loc_820C1A60:
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -73396,7 +67984,7 @@ loc_820C1A60:
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 156);
   f0 = double(temp.f32);
   // lfs f13,1800(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1800, 4));
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
@@ -73410,46 +67998,46 @@ loc_820C1A60:
   f30 = double(float(f13 + f30));
   // stfs f0,1800(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // fadds f29,f12,f29
   f29 = double(float(f12 + f29));
   // lfs f0,160(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 160);
   f0 = double(temp.f32);
   // lfs f13,1804(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1804, 4));
   f13 = double(temp.f32);
   // fmuls f0,f0,f13
   f0 = double(float(f0 * f13));
   // stfs f0,1804(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lfs f0,148(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 148);
   f0 = double(temp.f32);
   // lfs f13,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f13 = double(temp.f32);
   // fnmsubs f0,f0,f28,f13
   f0 = ((base::FmaddsNegated(f0, f28, -f13)));
   // stfs f0,1712(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // lfs f0,152(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27) - 3636).aero_parts_address() + 152);
   f0 = double(temp.f32);
   // lfs f13,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f13 = double(temp.f32);
   // fnmsubs f0,f0,f28,f13
   f0 = ((base::FmaddsNegated(f0, f28, -f13)));
   // stfs f0,1716(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
 loc_820C1AB8:
   // lfs f11,1800(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1800, 4));
   f11 = double(temp.f32);
   // lfs f8,224(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 224);
@@ -73458,9 +68046,9 @@ loc_820C1AB8:
   f11 = double(float(f8 * f11));
   // stfs f11,1800(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1384, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1800, 4, temp.u32);
   // lfs f10,1804(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1804, 4));
   f10 = double(temp.f32);
   // lfs f11,228(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 228);
@@ -73469,7 +68057,7 @@ loc_820C1AB8:
   f11 = double(float(f10 * f11));
   // stfs f11,1804(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1388, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1804, 4, temp.u32);
   // lfs f11,208(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 208);
   f11 = double(temp.f32);
@@ -73481,13 +68069,13 @@ loc_820C1AB8:
   // fadds f30,f11,f30
   f30 = double(float(f11 + f30));
   // lfs f11,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f11 = double(temp.f32);
   // lfs f0,216(r1)
   temp.u32 = guest::LoadU32(uint32_t(r1) + 216);
   f0 = double(temp.f32);
   // lfs f10,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f10 = double(temp.f32);
   // fnmsubs f0,f0,f28,f11
   f0 = ((base::FmaddsNegated(f0, f28, -f11)));
@@ -73495,7 +68083,7 @@ loc_820C1AB8:
   temp.u32 = guest::LoadU32(uint32_t(r1) + 220);
   f13 = double(temp.f32);
   // lfs f11,8(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_z_bits();
   f11 = double(temp.f32);
   // fnmsubs f13,f13,f28,f10
   f13 = ((base::FmaddsNegated(f13, f28, -f10)));
@@ -73503,7 +68091,7 @@ loc_820C1AB8:
   temp.u32 = guest::LoadU32(uint32_t(r1) + 236);
   f12 = double(temp.f32);
   // lfs f10,12(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_w_bits();
   f10 = double(temp.f32);
   // fmadds f12,f12,f27,f11
   f12 = ((base::Fmadds(f12, f27, f11)));
@@ -73514,16 +68102,16 @@ loc_820C1AB8:
   f11 = ((base::Fmadds(f9, f27, f10)));
   // stfs f0,1712(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // stfs f13,1716(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
   // stfs f12,8(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_z_bits(temp.u32);
   // stfs f11,12(r31)
   temp.f32 = float(f11);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_w_bits(temp.u32);
 loc_820C1B28:
   // lwz r11,80(r26)
   r11 = guest::LoadU32(schema::PhysicsCar(uint32_t(r26) - 1648).tuning_address() + 80);
@@ -73538,7 +68126,7 @@ loc_820C1B28:
   { const lifted::Result o = lifted::entry::e820C4550(LIFTED_ARGS(0x820C1B3C, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,8(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_z_bits();
   f0 = double(temp.f32);
   // lfs f13,900(r3)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r3)).b1_float_548_address());
@@ -73547,7 +68135,7 @@ loc_820C1B28:
   f0 = ((base::Fmadds(f13, f27, f0)));
   // stfs f0,8(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_z_bits(temp.u32);
 loc_820C1B4C:
   // lwz r11,88(r26)
   r11 = guest::LoadU32(schema::PhysicsCar(uint32_t(r26) - 1648).tuning_address() + 88);
@@ -73562,7 +68150,7 @@ loc_820C1B4C:
   { const lifted::Result o = lifted::entry::e820C4550(LIFTED_ARGS(0x820C1B60, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,8(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_z_bits();
   f0 = double(temp.f32);
   // lfs f13,904(r3)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r3)).b1_float_552_address());
@@ -73571,26 +68159,26 @@ loc_820C1B4C:
   f0 = ((base::Fmadds(f13, f27, f0)));
   // stfs f0,8(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_z_bits(temp.u32);
 loc_820C1B70:
   // lis r10,-32256
   r10 = uint64_t(int64_t(-2113929216));
   // lfs f13,4(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_y_bits();
   f13 = double(temp.f32);
   // fmuls f11,f13,f26
   f11 = double(float(f13 * f26));
   // lfs f0,0(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_x_bits();
   f0 = double(temp.f32);
   // lfs f9,80(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_80_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_80_bits();
   f9 = double(temp.f32);
   // fmr f10,f0
   f10 = f0;
   // lfs f8,36(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row2_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row2_y_bits();
   f8 = double(temp.f32);
   // addi r11,r31,1500
   r11 = uint64_t(int64_t(int64_t(r31) + 1500));
@@ -73602,13 +68190,13 @@ loc_820C1B70:
   // fmuls f12,f13,f12
   f12 = double(float(f13 * f12));
   // lfs f13,84(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_84_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_84_bits();
   f13 = double(temp.f32);
   // fadds f13,f13,f17
   f13 = double(float(f13 + f17));
   // stfs f13,84(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_84_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_84_bits(temp.u32);
   // fmuls f13,f0,f12
   f13 = double(float(f0 * f12));
   // fmsubs f13,f0,f9,f13
@@ -73627,7 +68215,7 @@ loc_820C1B70:
   f13 = double(float(f9 + f10));
   // stfs f13,0(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_x_bits(temp.u32);
   // fmuls f12,f9,f12
   f12 = double(float(f9 * f12));
   // fdivs f0,f13,f0
@@ -73638,16 +68226,16 @@ loc_820C1B70:
   f0 = double(float(f0 * f8));
   // stfs f0,36(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row2_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row2_y_bits(temp.u32);
   // fdivs f13,f12,f13
   f13 = double(float(f12 / f13));
   // stfs f13,80(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_80_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_80_bits(temp.u32);
 loc_820C1BE8:
   // lfs f0,0(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 1500).wheels_address() + 1084);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 1500).load_at(1500, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
@@ -73655,7 +68243,7 @@ loc_820C1BE8:
   if (!cr6.gt) goto loc_820C1BF8;
   // stfs f31,0(r11)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 1500).wheels_address() + 1084, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 1500).store_at(1500, 4, temp.u32);
 loc_820C1BF8:
   // addic. r9,r9,-1
   ca = uint32_t(r9) > 0;
@@ -73667,7 +68255,7 @@ loc_820C1BF8:
   if (!cr0.eq) goto loc_820C1BE8;
   // lfs f0,1552(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1552, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
@@ -73675,11 +68263,11 @@ loc_820C1BF8:
   if (!cr6.gt) goto loc_820C1C14;
   // stfs f31,1552(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1552, 4, temp.u32);
 loc_820C1C14:
   // lfs f0,1832(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1416);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1832, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
@@ -73687,7 +68275,7 @@ loc_820C1C14:
   if (!cr6.gt) goto loc_820C1C24;
   // stfs f31,1832(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1416, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1832, 4, temp.u32);
 loc_820C1C24:
   // li r10,10
   r10 = uint64_t(int64_t(10));
@@ -73738,7 +68326,7 @@ loc_820C1C60:
 loc_820C1C78:
   // lfs f0,0(r10)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r10) - 1296).wheels_address() + 880);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r10) - 1296).load_at(1296, 4));
   f0 = double(temp.f32);
   // fcmpu cr6,f0,f31
   cr6 = lifted::CompareFloat(f0, f31);
@@ -73779,12 +68367,12 @@ loc_820C1CB4:
   if (!cr6.gt) goto loc_820C1CE8;
   // lfs f0,-4(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 1292).wheels_address() + 872);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 1292).load_at(1288, 4));
   f0 = double(temp.f32);
   // fmuls f0,f0,f12
   f0 = double(float(f0 * f12));
   // lfs f13,0(r11)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11) - 1292).wheels_address() + 876);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11) - 1292).load_at(1292, 4));
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f0
   cr6 = lifted::CompareFloat(f13, f0);
@@ -73798,14 +68386,14 @@ loc_820C1CB4:
   if (!cr6.lt) goto loc_820C1CE4;
   // stfs f13,0(r11)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 1292).wheels_address() + 876, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 1292).store_at(1292, 4, temp.u32);
   // b 0x820c1ce8
   goto loc_820C1CE8;
 loc_820C1CE4:
   // stfs f0,0(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 1292).wheels_address() + 876, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 1292).store_at(1292, 4, temp.u32);
 loc_820C1CE8:
   // addi r10,r10,1
   r10 = uint64_t(int64_t(int64_t(r10) + 1));
@@ -73848,7 +68436,7 @@ lifted::Result f820C1D08(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // mr r31,r3
   r31 = r3;
   // lwz r11,340(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r11 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // addi r3,r11,32
   r3 = uint64_t(int64_t(int64_t(r11) + 32));
   // bl 0x820bae38
@@ -73865,10 +68453,10 @@ lifted::Result f820C1D08(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // addi r29,r31,5328
   r29 = uint64_t(int64_t(int64_t(r31) + 5328));
   // stw r11,2984(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).track_position_address(), uint32_t(r11));
+  schema::Vehicle(uint32_t(r31)).set_track_position_bits(uint32_t(r11));
 loc_820C1D3C:
   // stw r29,0(r28)
-  guest::StoreU32(schema::Vehicle(uint32_t(r28) - 436).wheels_address() + 20, uint32_t(r29));
+  schema::Vehicle(uint32_t(r28) - 436).store_at(436, 4, uint32_t(r29));
   // mr r5,r29
   r5 = r29;
   // lwz r11,0(r27)
@@ -73926,9 +68514,9 @@ lifted::Result f820C20E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   // li r30,0
   r30 = uint64_t(int64_t(0));
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // stw r30,6148(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).car_flags_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_car_flags_bits(uint32_t(r30));
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // beq 0x820c2114
@@ -73937,10 +68525,10 @@ lifted::Result f820C20E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionWorld::RemoveObject(LIFTED_ARGS(0x820C2110, r31)); r3 = o.r3; f1 = o.f1; }
   // stw r30,340(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).collision_object_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_collision_object_bits(uint32_t(r30));
 loc_820C2114:
   // lwz r3,344(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).box_address());
+  r3 = schema::Vehicle(uint32_t(r31)).box_bits();
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // beq 0x820c2134
@@ -73958,7 +68546,7 @@ loc_820C2114:
   { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x820C2134, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820C2134:
   // stw r30,344(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).box_address(), uint32_t(r30));
+  schema::Vehicle(uint32_t(r31)).set_box_bits(uint32_t(r30));
   // addi r1,r1,112
   r1 = uint64_t(int64_t(int64_t(r1) + 112));
   // lwz r12,-8(r1)
@@ -74085,7 +68673,7 @@ lifted::Result f820C23E8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // lwz r11,212(r1)
   r11 = guest::LoadU32(uint32_t(r1) + 212);
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // stw r11,80(r1)
   guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
   // bl 0x820b67d8
@@ -74186,7 +68774,7 @@ lifted::Result f820C23E8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   if (!cr6.eq) goto loc_820C24D8;
   // stfs f31,68(r31)
   temp.f32 = float(f31);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).along_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_along_bits(temp.u32);
   // b 0x820c24ec
   goto loc_820C24EC;
 loc_820C24D8:
@@ -74202,13 +68790,13 @@ loc_820C24D8:
   f0 = double(float(f1 / f30));
   // stfs f0,68(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).along_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_along_bits(temp.u32);
 loc_820C24EC:
   // addi r29,r31,48
   r29 = uint64_t(int64_t(int64_t(r31) + 48));
   // lfs f1,68(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).along_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).along_bits();
   f1 = double(temp.f32);
   // mr r4,r28
   r4 = r28;
@@ -74242,7 +68830,7 @@ loc_820C24EC:
   // stfs f1,64(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f1);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).across_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_across_bits(temp.u32);
   // addi r3,r1,96
   r3 = uint64_t(int64_t(int64_t(r1) + 96));
   // bl 0x82294108
@@ -74259,7 +68847,7 @@ loc_820C24EC:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,64(r31)
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).across_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).across_bits();
   f13 = double(temp.f32);
   // lfs f0,7136(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 7136);
@@ -74268,10 +68856,10 @@ loc_820C24EC:
   f0 = double(float(f13 * f0));
   // stfs f0,64(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).across_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_across_bits(temp.u32);
 loc_820C2554:
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // bl 0x820b6880
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B6880(LIFTED_ARGS(0x820C255C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -74291,7 +68879,7 @@ loc_820C2554:
   // stfs f31,20(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).heading_y_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_heading_y_bits(temp.u32);
   // bl 0x822941b0
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::Normalize(LIFTED_ARGS(0x820C257C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -74303,7 +68891,7 @@ loc_820C2554:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::Dot(LIFTED_ARGS(0x820C2588, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,8(r31)
-  r11 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).wrong_way_address());
+  r11 = schema::VehicleStatus(uint32_t(r31)).wrong_way_bits();
   // fmr f31,f1
   lifted::ScalarFloatMode();
   f31 = f1;
@@ -74353,7 +68941,7 @@ loc_820C25BC:
   r11 = uint64_t(int64_t(1));
 loc_820C25DC:
   // stw r11,8(r31)
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).wrong_way_address(), uint32_t(r11));
+  schema::VehicleStatus(uint32_t(r31)).set_wrong_way_bits(uint32_t(r11));
 loc_820C25E0:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -74366,14 +68954,14 @@ loc_820C25E0:
   // beq cr6,0x820c261c
   if (cr6.eq) goto loc_820C261C;
   // lfs f0,48(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).speed_bits();
   f0 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // fmuls f13,f0,f30
   f13 = double(float(f0 * f30));
   // lfs f12,84(r31)
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).trip_km_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).trip_km_bits();
   f12 = double(temp.f32);
   // lfs f0,10712(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10712);
@@ -74381,18 +68969,18 @@ loc_820C25E0:
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
   // lfs f13,88(r31)
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).total_km_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).total_km_bits();
   f13 = double(temp.f32);
   // fadds f13,f13,f0
   f13 = double(float(f13 + f0));
   // stfs f13,88(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).total_km_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_total_km_bits(temp.u32);
   // fadds f0,f12,f0
   f0 = double(float(f12 + f0));
   // stfs f0,84(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).trip_km_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_trip_km_bits(temp.u32);
 loc_820C261C:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
@@ -74413,22 +69001,22 @@ loc_820C261C:
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f0,4648(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_data_block_address() + 1272);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(4648, 4));
   f0 = double(temp.f32);
   // lwa r10,1664(r27)
   r10 = uint64_t(int64_t(int32_t(guest::LoadU32(schema::VehicleCarObject(uint32_t(r27)).engine_part_address()))));
   // lfs f13,2224(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).unknown_2224_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).unknown_2224_bits();
   f13 = double(temp.f32);
   // mr r3,r30
   r3 = r30;
   // fdivs f11,f13,f0
   f11 = double(float(f13 / f0));
   // lfs f0,92(r31)
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).water_temperature_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).water_temperature_bits();
   f0 = double(temp.f32);
   // lfs f13,96(r31)
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).oil_temperature_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).oil_temperature_bits();
   f13 = double(temp.f32);
   // std r9,144(r1)
   guest::StoreU64(uint32_t(r1) + 144, r9);
@@ -74518,14 +69106,14 @@ loc_820C261C:
   f0 = ((base::Fmadds(f11, f30, f0)));
   // stfs f0,92(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).water_temperature_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_water_temperature_bits(temp.u32);
   // fmadds f0,f12,f30,f13
   f0 = ((base::Fmadds(f12, f30, f13)));
   // stfs f0,96(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).oil_temperature_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_oil_temperature_bits(temp.u32);
   // lfs f1,2228(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).rpm_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).rpm_bits();
   f1 = double(temp.f32);
   // fnmsubs f0,f1,f1,f1
   f0 = ((base::FmaddsNegated(f1, f1, -f1)));
@@ -74545,10 +69133,10 @@ loc_820C261C:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f12,96(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).oil_temperature_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).oil_temperature_bits();
   f12 = double(temp.f32);
   // lfs f13,104(r31)
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).torque_scale_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).torque_scale_bits();
   f13 = double(temp.f32);
   // lfs f0,10148(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 10148);
@@ -74572,29 +69160,29 @@ loc_820C261C:
   f0 = double(float(f0 * f31));
   // stfs f0,100(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::VehicleStatus(uint32_t(r31)).engine_output_address(), temp.u32);
+  schema::VehicleStatus(uint32_t(r31)).set_engine_output_bits(temp.u32);
 loc_820C2750:
   // lfs f0,48(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).speed_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).speed_bits();
   f0 = double(temp.f32);
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // fmuls f13,f0,f30
   f13 = double(float(f0 * f30));
   // lfs f10,3544(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_data_block_address() + 168);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(3544, 4));
   f10 = double(temp.f32);
   // lfs f0,3540(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_data_block_address() + 164);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(3540, 4));
   f0 = double(temp.f32);
   // fsubs f0,f0,f10
   f0 = double(float(f0 - f10));
   // lfs f12,292(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).brake_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).brake_bits();
   f12 = double(temp.f32);
   // lfs f11,2432(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).brake_efficiency_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).brake_efficiency_bits();
   f11 = double(temp.f32);
   // fmuls f10,f0,f31
   f10 = double(float(f0 * f31));
@@ -74626,9 +69214,9 @@ loc_820C279C:
   // stfs f0,2432(r30)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30)).brake_efficiency_address(), temp.u32);
+  schema::Vehicle(uint32_t(r30)).set_brake_efficiency_bits(temp.u32);
   // lfs f13,96(r31)
-  temp.u32 = guest::LoadU32(schema::VehicleStatus(uint32_t(r31)).oil_temperature_address());
+  temp.u32 = schema::VehicleStatus(uint32_t(r31)).oil_temperature_bits();
   f13 = double(temp.f32);
   // lfs f0,11464(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 11464);
@@ -74638,7 +69226,7 @@ loc_820C279C:
   // fmuls f0,f13,f0
   f0 = double(float(f13 * f0));
   // lfs f13,2428(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).oil_factor_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).oil_factor_bits();
   f13 = double(temp.f32);
   // fmuls f0,f0,f31
   f0 = double(float(f0 * f31));
@@ -74657,7 +69245,7 @@ loc_820C27D0:
   // stfs f0,2428(r30)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r30)).oil_factor_address(), temp.u32);
+  schema::Vehicle(uint32_t(r30)).set_oil_factor_bits(temp.u32);
   // addi r1,r1,384
   r1 = uint64_t(int64_t(int64_t(r1) + 384));
   // lfd f29,-80(r1)
@@ -74726,211 +69314,211 @@ lifted::Result f820C27E8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   f13 = double(temp.f32);
   // stfs f13,32(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row2_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row2_x_bits(temp.u32);
   // lfs f13,20(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_inertia_factor_y_address());
   f13 = double(temp.f32);
   // stfs f13,36(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row2_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row2_y_bits(temp.u32);
   // lfs f13,24(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_inertia_factor_z_address());
   f13 = double(temp.f32);
   // stfs f13,40(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row2_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row2_z_bits(temp.u32);
   // lfs f13,32(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_length_address());
   f13 = double(temp.f32);
   // stfs f13,48(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).speed_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_speed_bits(temp.u32);
   // lfs f13,36(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_height_address());
   f13 = double(temp.f32);
   // stfs f13,52(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_52_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_52_bits(temp.u32);
   // lfs f13,40(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_width_address());
   f13 = double(temp.f32);
   // stfs f13,56(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_56_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_56_bits(temp.u32);
   // lfs f13,596(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_596_address());
   f13 = double(temp.f32);
   // stfs f13,28(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row1_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row1_w_bits(temp.u32);
   // lfs f13,532(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_mass_address());
   f13 = double(temp.f32);
   // stfs f13,0(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_x_bits(temp.u32);
   // lfs f13,536(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_wheelbase_address());
   f13 = double(temp.f32);
   // stfs f13,4(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_y_bits(temp.u32);
   // lfs f13,540(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_front_track_address());
   f13 = double(temp.f32);
   // stfs f13,8(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_z_bits(temp.u32);
   // lfs f13,544(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_rear_track_address());
   f13 = double(temp.f32);
   // stfs f13,12(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_row0_w_bits(temp.u32);
   // lfs f13,48(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_center_of_mass_x_address());
   f13 = double(temp.f32);
   // stfs f13,80(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_80_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_80_bits(temp.u32);
   // lfs f13,52(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_center_of_mass_y_address());
   f13 = double(temp.f32);
   // stfs f13,84(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_84_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_84_bits(temp.u32);
   // lfs f13,56(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_center_of_mass_z_address());
   f13 = double(temp.f32);
   // stfs f13,88(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).roll_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_roll_bits(temp.u32);
   // lfs f13,556(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_reverse_ramp_address());
   f13 = double(temp.f32);
   // stfs f13,1264(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 848, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1264, 4, temp.u32);
   // lfs f13,560(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_560_address());
   f13 = double(temp.f32);
   // stfs f13,1712(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1712, 4, temp.u32);
   // lfs f13,564(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_564_address());
   f13 = double(temp.f32);
   // stfs f13,1716(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1716, 4, temp.u32);
   // lfs f13,568(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_568_address());
   f13 = double(temp.f32);
   // stfs f13,1708(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1292, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1708, 4, temp.u32);
   // lfs f13,572(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_572_address());
   f13 = double(temp.f32);
   // stfs f13,1704(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1288, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1704, 4, temp.u32);
   // lfs f13,64(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_box_min_x_address());
   f13 = double(temp.f32);
   // stfs f13,1760(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1344, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1760, 4, temp.u32);
   // lfs f13,68(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_box_min_y_address());
   f13 = double(temp.f32);
   // stfs f13,1764(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1348, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1764, 4, temp.u32);
   // lfs f13,72(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_box_min_z_address());
   f13 = double(temp.f32);
   // stfs f13,1768(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1352, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1768, 4, temp.u32);
   // stfs f0,1772(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1356, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1772, 4, temp.u32);
   // lfs f13,80(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_box_max_x_address());
   f13 = double(temp.f32);
   // stfs f13,1776(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1360, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1776, 4, temp.u32);
   // lfs f13,84(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_box_max_y_address());
   f13 = double(temp.f32);
   // stfs f13,1780(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1364, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1780, 4, temp.u32);
   // lfs f13,88(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_box_max_z_address());
   f13 = double(temp.f32);
   // stfs f13,1784(r31)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1368, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1784, 4, temp.u32);
   // stfs f0,1788(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1372, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1788, 4, temp.u32);
   // lfs f0,576(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_576_address());
   f0 = double(temp.f32);
   // stfs f0,1792(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1376, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1792, 4, temp.u32);
   // lfs f0,580(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_580_address());
   f0 = double(temp.f32);
   // stfs f0,1796(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1380, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1796, 4, temp.u32);
   // lfs f0,616(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_steering_address());
   f0 = double(temp.f32);
   // stfs f0,316(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_limit_left_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_limit_left_bits(temp.u32);
   // lfs f0,620(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_620_address());
   f0 = double(temp.f32);
   // stfs f0,320(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_limit_right_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_limit_right_bits(temp.u32);
   // lfs f0,628(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_628_address());
   f0 = double(temp.f32);
   // stfs f0,324(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_smoothed_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_smoothed_bits(temp.u32);
   // lfs f0,624(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_624_address());
   f0 = double(temp.f32);
   // stfs f0,328(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).steering_previous_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_steering_previous_bits(temp.u32);
   // lfs f0,304(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_10_address());
   f0 = double(temp.f32);
   // stfs f0,332(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_332_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_332_bits(temp.u32);
   // lfs f0,112(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_4_address());
   f0 = double(temp.f32);
   // stfs f0,488(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 72, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(488, 4, temp.u32);
   // lfs f0,116(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_5_address());
   f0 = double(temp.f32);
   // stfs f0,492(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 76, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(492, 4, temp.u32);
   // lfs f0,96(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_0_address());
   f0 = double(temp.f32);
@@ -74938,7 +69526,7 @@ lifted::Result f820C27E8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   r7 = uint64_t(int64_t(int64_t(r31) + 276));
   // stfs f0,540(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 124, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(540, 4, temp.u32);
   // addi r8,r30,324
   r8 = uint64_t(int64_t(int64_t(r30) + 324));
   // lfs f0,96(r30)
@@ -74948,321 +69536,321 @@ lifted::Result f820C27E8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   r9 = uint64_t(int64_t(8));
   // stfs f0,544(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 128, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(544, 4, temp.u32);
   // lfs f0,100(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_1_address());
   f0 = double(temp.f32);
   // stfs f0,548(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 132, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(548, 4, temp.u32);
   // lfs f0,136(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_10_address());
   f0 = double(temp.f32);
   // stfs f0,596(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 180, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(596, 4, temp.u32);
   // lfs f0,140(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_11_address());
   f0 = double(temp.f32);
   // stfs f0,600(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 184, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(600, 4, temp.u32);
   // lfs f0,144(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_12_address());
   f0 = double(temp.f32);
   // stfs f0,604(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 188, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(604, 4, temp.u32);
   // lfs f0,108(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_3_address());
   f0 = double(temp.f32);
   // stfs f0,484(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 68, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(484, 4, temp.u32);
   // lfs f0,104(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_2_address());
   f0 = double(temp.f32);
   // stfs f0,384(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_velocity_x_bits(temp.u32);
   // lfs f0,176(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_4_address());
   f0 = double(temp.f32);
   // stfs f0,760(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 344, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(760, 4, temp.u32);
   // lfs f0,180(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_5_address());
   f0 = double(temp.f32);
   // stfs f0,764(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 348, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(764, 4, temp.u32);
   // lfs f0,160(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_0_address());
   f0 = double(temp.f32);
   // stfs f0,812(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 396, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(812, 4, temp.u32);
   // lfs f0,160(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_0_address());
   f0 = double(temp.f32);
   // stfs f0,816(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 400, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(816, 4, temp.u32);
   // lfs f0,164(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_1_address());
   f0 = double(temp.f32);
   // stfs f0,820(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 404, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(820, 4, temp.u32);
   // lfs f0,200(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_10_address());
   f0 = double(temp.f32);
   // stfs f0,868(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 452, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(868, 4, temp.u32);
   // lfs f0,204(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_11_address());
   f0 = double(temp.f32);
   // stfs f0,872(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 456, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(872, 4, temp.u32);
   // lfs f0,208(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_12_address());
   f0 = double(temp.f32);
   // stfs f0,876(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 460, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(876, 4, temp.u32);
   // lfs f0,172(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_3_address());
   f0 = double(temp.f32);
   // stfs f0,756(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 340, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(756, 4, temp.u32);
   // lfs f0,168(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_2_address());
   f0 = double(temp.f32);
   // stfs f0,656(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 240, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(656, 4, temp.u32);
   // lfs f0,224(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_224_0_address());
   f0 = double(temp.f32);
   // stfs f0,1720(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1304, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1720, 4, temp.u32);
   // lfs f0,228(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_224_1_address());
   f0 = double(temp.f32);
   // stfs f0,1724(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1308, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1724, 4, temp.u32);
   // lfs f0,232(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_224_2_address());
   f0 = double(temp.f32);
   // stfs f0,1728(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1312, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1728, 4, temp.u32);
   // lfs f0,236(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_224_3_address());
   f0 = double(temp.f32);
   // stfs f0,1736(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1320, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1736, 4, temp.u32);
   // lfs f0,152(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_14_address());
   f0 = double(temp.f32);
   // stfs f0,456(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 40, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(456, 4, temp.u32);
   // lfs f0,156(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_15_address());
   f0 = double(temp.f32);
   // stfs f0,460(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 44, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(460, 4, temp.u32);
   // lfs f0,148(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_96_13_address());
   f0 = double(temp.f32);
   // stfs f0,592(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 176, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(592, 4, temp.u32);
   // lfs f0,240(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_224_4_address());
   f0 = double(temp.f32);
   // stfs f0,1732(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1316, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1732, 4, temp.u32);
   // lfs f0,244(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_244_0_address());
   f0 = double(temp.f32);
   // stfs f0,1740(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1324, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1740, 4, temp.u32);
   // lfs f0,248(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_244_1_address());
   f0 = double(temp.f32);
   // stfs f0,1744(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1328, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1744, 4, temp.u32);
   // lfs f0,252(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_244_2_address());
   f0 = double(temp.f32);
   // stfs f0,1748(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1332, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1748, 4, temp.u32);
   // lfs f0,256(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_244_3_address());
   f0 = double(temp.f32);
   // stfs f0,1756(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1340, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1756, 4, temp.u32);
   // lfs f0,216(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_14_address());
   f0 = double(temp.f32);
   // stfs f0,728(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 312, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(728, 4, temp.u32);
   // lfs f0,220(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_15_address());
   f0 = double(temp.f32);
   // stfs f0,732(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 316, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(732, 4, temp.u32);
   // lfs f0,212(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_matrix_160_13_address());
   f0 = double(temp.f32);
   // stfs f0,864(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 448, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(864, 4, temp.u32);
   // lfs f0,260(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_floats_244_4_address());
   f0 = double(temp.f32);
   // stfs f0,1752(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1336, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1752, 4, temp.u32);
   // lfs f0,584(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_584_address());
   f0 = double(temp.f32);
   // stfs f0,1820(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1404, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1820, 4, temp.u32);
   // lfs f0,588(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_588_address());
   f0 = double(temp.f32);
   // stfs f0,1824(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1408, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1824, 4, temp.u32);
   // lfs f0,592(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_592_address());
   f0 = double(temp.f32);
   // stfs f0,1828(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1412, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1828, 4, temp.u32);
   // lwz r6,356(r30)
   r6 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_drive_type_address());
   // stw r6,172(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 28, uint32_t(r6));
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m13_bits(uint32_t(r6));
   // lwz r6,360(r30)
   r6 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_drive_record_address());
   // stw r6,176(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 32, uint32_t(r6));
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m20_bits(uint32_t(r6));
   // lfs f0,364(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_front_torque_share_address());
   f0 = double(temp.f32);
   // stfs f0,180(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 36, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m21_bits(temp.u32);
   // lfs f0,308(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_11_address());
   f0 = double(temp.f32);
   // stfs f0,128(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_side_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_side_x_bits(temp.u32);
   // lfs f0,268(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_1_address());
   f0 = double(temp.f32);
   // stfs f0,132(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_side_y_bits(temp.u32);
   // lfs f0,284(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_5_address());
   f0 = double(temp.f32);
   // stfs f0,136(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 8, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_side_z_bits(temp.u32);
   // lfs f0,312(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_12_address());
   f0 = double(temp.f32);
   // stfs f0,148(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 4, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m01_bits(temp.u32);
   // lfs f0,316(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_13_address());
   f0 = double(temp.f32);
   // stfs f0,308(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_left_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_left_angle_bits(temp.u32);
   // lfs f0,264(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_0_address());
   f0 = double(temp.f32);
   // stfs f0,156(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m03_bits(temp.u32);
   // lfs f0,280(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_4_address());
   f0 = double(temp.f32);
   // stfs f0,160(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 16, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m10_bits(temp.u32);
   // lfs f0,272(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_2_address());
   f0 = double(temp.f32);
   // stfs f0,140(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 12, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_side_w_bits(temp.u32);
   // lfs f0,288(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_6_address());
   f0 = double(temp.f32);
   // stfs f0,144(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m00_bits(temp.u32);
   // lfs f0,320(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_14_address());
   f0 = double(temp.f32);
   // stfs f0,312(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).front_right_angle_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_front_right_angle_bits(temp.u32);
   // lfs f0,604(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_604_address());
   f0 = double(temp.f32);
   // stfs f0,1832(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1416, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1832, 4, temp.u32);
   // lfs f0,608(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_608_address());
   f0 = double(temp.f32);
   // stfs f0,1836(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1420, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1836, 4, temp.u32);
   // lfs f0,612(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_float_612_address());
   f0 = double(temp.f32);
   // stfs f0,1840(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1424, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1840, 4, temp.u32);
   // lfs f0,296(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_8_address());
   f0 = double(temp.f32);
   // stfs f0,164(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 20, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m11_bits(temp.u32);
   // lfs f0,300(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_record_264_9_address());
   f0 = double(temp.f32);
   // stfs f0,168(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 24, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m12_bits(temp.u32);
 loc_820C2B08:
   // lfs f0,0(r8)
   lifted::ScalarFloatMode();
@@ -75274,7 +69862,7 @@ loc_820C2B08:
   cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
   // stfs f0,0(r7)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r7) - 276).car_data_276_address(), temp.u32);
+  schema::Vehicle(uint32_t(r7) - 276).set_car_data_276_bits(temp.u32);
   // addi r8,r8,4
   r8 = uint64_t(int64_t(int64_t(r8) + 4));
   // addi r7,r7,4
@@ -75292,7 +69880,7 @@ loc_820C2B08:
   // li r7,9
   r7 = uint64_t(int64_t(9));
   // stw r9,1268(r31)
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 852, uint32_t(r9));
+  schema::Vehicle(uint32_t(r31)).store_at(1268, 4, uint32_t(r9));
   // lfs f29,2612(r6)
   temp.u32 = guest::LoadU32(uint32_t(r6) + 2612);
   f29 = double(temp.f32);
@@ -75313,7 +69901,7 @@ loc_820C2B50:
   // stfs f0,0(r9)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 1428).wheels_address() + 1012, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 1428).store_at(1428, 4, temp.u32);
   // addic. r7,r7,-1
   ca = uint32_t(r7) > 0;
   r7 = uint64_t(int64_t(int64_t(r7) + -1));
@@ -75323,13 +69911,13 @@ loc_820C2B50:
   f0 = double(temp.f32);
   // stfs f0,36(r9)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 1428).wheels_address() + 1048, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 1428).store_at(1464, 4, temp.u32);
   // lfs f0,72(r8)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r8) - 736).b1_gear_table_456_address());
   f0 = double(temp.f32);
   // stfs f0,72(r9)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 1428).wheels_address() + 1084, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 1428).store_at(1500, 4, temp.u32);
   // lfs f0,108(r8)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r8) - 736).b1_shift_time_0_address());
   f0 = double(temp.f32);
@@ -75337,7 +69925,7 @@ loc_820C2B50:
   r8 = uint64_t(int64_t(int64_t(r8) + 4));
   // stfs f0,204(r9)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r9) - 1428).wheels_address() + 1216, temp.u32);
+  schema::Vehicle(uint32_t(r9) - 1428).store_at(1632, 4, temp.u32);
   // addi r9,r9,4
   r9 = uint64_t(int64_t(int64_t(r9) + 4));
   // bne 0x820c2b40
@@ -75349,7 +69937,7 @@ loc_820C2B50:
   r6 = uint64_t(int64_t(int64_t(r31) + 1292));
   // stfs f0,1536(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1120, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1536, 4, temp.u32);
   // addi r5,r11,28
   r5 = uint64_t(int64_t(int64_t(r11) + 28));
   // lfs f0,376(r30)
@@ -75359,7 +69947,7 @@ loc_820C2B50:
   r9 = uint64_t(int64_t(32));
   // stfs f0,1540(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1124, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1540, 4, temp.u32);
   // mr r7,r6
   r7 = r6;
   // lfs f0,380(r30)
@@ -75369,37 +69957,37 @@ loc_820C2B50:
   r8 = r5;
   // stfs f0,1544(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1128, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1544, 4, temp.u32);
   // lfs f0,600(r30)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r30) - 352).b1_idle_rpm_address());
   f0 = double(temp.f32);
   // stfs f0,1628(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1212, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1628, 4, temp.u32);
   // lfs f0,12(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_max_rpm_address());
   f0 = double(temp.f32);
   // stfs f0,1272(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 856, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1272, 4, temp.u32);
   // lfs f0,16(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_16_address());
   f0 = double(temp.f32);
   // stfs f0,1276(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 860, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1276, 4, temp.u32);
   // lfs f0,20(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_rev_limit_address());
   f0 = double(temp.f32);
   // stfs f0,1280(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 864, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1280, 4, temp.u32);
   // lfs f0,24(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_torque_x10_address());
   f0 = double(temp.f32);
   // stfs f0,1420(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1004, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1420, 4, temp.u32);
   // lwz r4,8(r28)
   r4 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r28)).displacement_address());
   // std r4,80(r1)
@@ -75412,7 +70000,7 @@ loc_820C2B50:
   f0 = double(float(f0));
   // stfs f0,1288(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 872, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1288, 4, temp.u32);
 loc_820C2BE8:
   // lfs f0,0(r8)
   lifted::ScalarFloatMode();
@@ -75424,7 +70012,7 @@ loc_820C2BE8:
   cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
   // stfs f0,0(r7)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r7) - 1292).wheels_address() + 876, temp.u32);
+  schema::Vehicle(uint32_t(r7) - 1292).store_at(1292, 4, temp.u32);
   // addi r8,r8,4
   r8 = uint64_t(int64_t(int64_t(r8) + 4));
   // addi r7,r7,4
@@ -75434,7 +70022,7 @@ loc_820C2BE8:
   // lis r9,-32256
   r9 = uint64_t(int64_t(-2113929216));
   // lfs f13,1280(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 864);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1280, 4));
   f13 = double(temp.f32);
   // li r7,0
   r7 = uint64_t(int64_t(0));
@@ -75468,11 +70056,11 @@ loc_820C2C34:
   r6 = uint64_t(int64_t(int64_t(r1) + 80));
   // stfs f13,0(r8)
   temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r8) - 1292).wheels_address() + 876, temp.u32);
+  schema::Vehicle(uint32_t(r8) - 1292).store_at(1292, 4, temp.u32);
   // addi r7,r7,1
   r7 = uint64_t(int64_t(int64_t(r7) + 1));
   // lfs f13,1280(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 864);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1280, 4));
   f13 = double(temp.f32);
   // addi r9,r9,4
   r9 = uint64_t(int64_t(int64_t(r9) + 4));
@@ -75499,7 +70087,7 @@ loc_820C2C68:
   r8 = uint64_t(int64_t(int64_t(r1) + 144));
   // stfs f0,1548(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1132, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1548, 4, temp.u32);
   // addi r9,r10,24
   r9 = uint64_t(int64_t(int64_t(r10) + 24));
   // lfs f0,160(r11)
@@ -75509,19 +70097,19 @@ loc_820C2C68:
   r7 = uint64_t(int64_t(4));
   // stfs f0,1552(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1136, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1552, 4, temp.u32);
   // lfs f0,164(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_164_address());
   f0 = double(temp.f32);
   // stfs f0,1556(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1140, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1556, 4, temp.u32);
   // lfs f0,168(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_168_address());
   f0 = double(temp.f32);
   // stfs f0,1560(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1144, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1560, 4, temp.u32);
   // lwz r6,172(r11)
   r6 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_turbo_address());
   // cntlzw r6,r6
@@ -75531,31 +70119,31 @@ loc_820C2C68:
   // xori r6,r6,1
   r6 = r6 ^ 1;
   // stb r6,1604(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).wheels_address() + 1188, uint8_t(r6));
+  schema::Vehicle(uint32_t(r31)).store_at(1604, 1, uint8_t(r6));
   // lfs f0,176(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_boost_address());
   f0 = double(temp.f32);
   // stfs f0,1616(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1200, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1616, 4, temp.u32);
   // lfs f0,180(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_boost_2_address());
   f0 = double(temp.f32);
   // stfs f0,1620(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1204, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1620, 4, temp.u32);
   // lfs f0,184(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_boost_3_address());
   f0 = double(temp.f32);
   // stfs f0,1624(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1208, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1624, 4, temp.u32);
   // lfs f0,188(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_188_address());
   f0 = double(temp.f32);
   // stfs f0,1612(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1196, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1612, 4, temp.u32);
   // lwz r6,192(r11)
   r6 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_blow_off_address());
   // cntlzw r6,r6
@@ -75565,13 +70153,13 @@ loc_820C2C68:
   // xori r6,r6,1
   r6 = r6 ^ 1;
   // stb r6,1605(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).wheels_address() + 1189, uint8_t(r6));
+  schema::Vehicle(uint32_t(r31)).store_at(1605, 1, uint8_t(r6));
   // lfs f0,196(r11)
   temp.u32 = guest::LoadU32(schema::CarSpecCopies(uint32_t(r11) - 992).stage_196_address());
   f0 = double(temp.f32);
   // stfs f0,1608(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1192, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1608, 4, temp.u32);
 loc_820C2CE4:
   // lfs f0,-16(r9)
   lifted::ScalarFloatMode();
@@ -75753,7 +70341,7 @@ loc_820C2D68:
   // (left out: dead in C++)
   { const lifted::Result o = game::CarData::FillAxle(LIFTED_ARGS(0x820C2DE0, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r10,176(r31)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 32);
+  r10 = schema::Vehicle(uint32_t(r31)).ground_matrix_m20_bits();
   // lis r11,-32160
   r11 = uint64_t(int64_t(-2107637760));
   // addi r8,r31,192
@@ -75774,13 +70362,13 @@ loc_820C2D68:
   f0 = double(temp.f32);
   // stfs f0,184(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 40, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m22_bits(temp.u32);
   // lfs f0,8(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 8);
   f0 = double(temp.f32);
   // stfs f0,188(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 44, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m23_bits(temp.u32);
 loc_820C2E10:
   // lfs f0,0(r9)
   lifted::ScalarFloatMode();
@@ -75792,7 +70380,7 @@ loc_820C2E10:
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f0,0(r8)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r8) - 192).ground_matrix_address() + 48, temp.u32);
+  schema::Vehicle(uint32_t(r8) - 192).set_ground_matrix_m30_bits(temp.u32);
   // addi r9,r9,4
   r9 = uint64_t(int64_t(int64_t(r9) + 4));
   // addi r8,r8,4
@@ -75806,7 +70394,7 @@ loc_820C2E10:
   r4 = r27;
   // stfs f0,256(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_matrix_address() + 48, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_matrix_m30_bits(temp.u32);
   // mr r3,r31
   r3 = r31;
   // lfs f0,80(r11)
@@ -75814,7 +70402,7 @@ loc_820C2E10:
   f0 = double(temp.f32);
   // stfs f0,260(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_matrix_address() + 52, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_matrix_m31_bits(temp.u32);
   // bl 0x820c0d28
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::ApplyTuning(LIFTED_ARGS(0x820C2E44, r31)); r3 = o.r3; f1 = o.f1; }
@@ -75838,14 +70426,14 @@ loc_820C2E10:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,84(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).unknown_84_address());
+  temp.u32 = schema::Vehicle(uint32_t(r31)).unknown_84_bits();
   f13 = double(temp.f32);
   // lfs f12,164(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 20);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m11_bits();
   f12 = double(temp.f32);
   // stfs f12,168(r31)
   temp.f32 = float(f12);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 24, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_ground_matrix_m12_bits(temp.u32);
   // lfs f0,4208(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 4208);
   f0 = double(temp.f32);
@@ -75853,7 +70441,7 @@ loc_820C2E10:
   f0 = double(float(f13 * f0));
   // stfs f0,84(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).unknown_84_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_unknown_84_bits(temp.u32);
 loc_820C2E7C:
   // lbz r11,80(r27)
   r11 = guest::LoadU8(schema::PhysicsCar(uint32_t(r27)).settings_address() + 8);
@@ -75881,12 +70469,12 @@ loc_820C2E7C:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,544(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 128);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(544, 4));
   f13 = double(temp.f32);
   // fmuls f1,f13,f31
   f1 = double(float(f13 * f31));
   // lfs f13,388(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_velocity_y_bits();
   f13 = double(temp.f32);
   // frsp f0,f0
   f0 = double(float(f0));
@@ -75901,7 +70489,7 @@ loc_820C2E7C:
   lifted::ScalarFloatMode();
   f13 = double(float(f1));
   // lfs f0,388(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_velocity_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_velocity_y_bits();
   f0 = double(temp.f32);
   // fmadds f0,f13,f0,f30
   f0 = ((base::Fmadds(f13, f0, f30)));
@@ -75910,7 +70498,7 @@ loc_820C2ECC:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,8(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_z_bits();
   f13 = double(temp.f32);
   // lfs f12,3876(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27)).front_axle_z_address());
@@ -75918,12 +70506,12 @@ loc_820C2ECC:
   // addi r4,r1,112
   r4 = uint64_t(int64_t(int64_t(r1) + 112));
   // lfs f11,4(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_y_bits();
   f11 = double(temp.f32);
   // addi r3,r31,336
   r3 = uint64_t(int64_t(int64_t(r31) + 336));
   // lfs f10,1736(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1320);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1736, 4));
   f10 = double(temp.f32);
   // stfs f10,116(r1)
   temp.f32 = float(f10);
@@ -75970,12 +70558,12 @@ loc_820C2ECC:
   lifted::ScalarFloatMode();
   f0 = f1;
   // lfs f13,816(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 400);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(816, 4));
   f13 = double(temp.f32);
   // fmuls f1,f13,f31
   f1 = double(float(f13 * f31));
   // lfs f13,660(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 244);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(660, 4));
   f13 = double(temp.f32);
   // frsp f0,f0
   f0 = double(float(f0));
@@ -75990,7 +70578,7 @@ loc_820C2ECC:
   lifted::ScalarFloatMode();
   f13 = double(float(f1));
   // lfs f0,660(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 244);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(660, 4));
   f0 = double(temp.f32);
   // fmadds f0,f13,f0,f31
   f0 = ((base::Fmadds(f13, f0, f31)));
@@ -75999,7 +70587,7 @@ loc_820C2F54:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f13,1756(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1340);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1756, 4));
   f13 = double(temp.f32);
   // stfs f13,100(r1)
   temp.f32 = float(f13);
@@ -76007,12 +70595,12 @@ loc_820C2F54:
   // addi r4,r1,96
   r4 = uint64_t(int64_t(int64_t(r1) + 96));
   // lfs f10,4(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_y_bits();
   f10 = double(temp.f32);
   // addi r3,r31,608
   r3 = uint64_t(int64_t(int64_t(r31) + 608));
   // lfs f12,12(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_row0_address() + 12);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).body_row0_w_bits();
   f12 = double(temp.f32);
   // lfs f11,3880(r27)
   temp.u32 = guest::LoadU32(schema::PhysicsCar(uint32_t(r27)).rear_axle_z_address());
@@ -76040,56 +70628,56 @@ loc_820C2F54:
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x820C2F94, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f0,1704(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1288);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1704, 4));
   f0 = double(temp.f32);
   // stfs f0,1808(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1392, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1808, 4, temp.u32);
   // addi r11,r31,1564
   r11 = uint64_t(int64_t(int64_t(r31) + 1564));
   // lfs f0,1712(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1296);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1712, 4));
   f0 = double(temp.f32);
   // li r10,9
   r10 = uint64_t(int64_t(9));
   // stfs f0,1812(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1396, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1812, 4, temp.u32);
   // mr r9,r26
   r9 = r26;
   // lfs f0,1716(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1300);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1716, 4));
   f0 = double(temp.f32);
   // stfs f0,1816(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1400, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1816, 4, temp.u32);
   // lfs f0,132(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_side_y_bits();
   f0 = double(temp.f32);
   // stfs f0,264(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_matrix_address() + 56, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_matrix_m32_bits(temp.u32);
   // lfs f0,136(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_side_address() + 8);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_side_z_bits();
   f0 = double(temp.f32);
   // stfs f0,268(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).body_matrix_address() + 60, temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_body_matrix_m33_bits(temp.u32);
   // lfs f0,148(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).ground_matrix_address() + 4);
+  temp.u32 = schema::Vehicle(uint32_t(r31)).ground_matrix_m01_bits();
   f0 = double(temp.f32);
   // stfs f0,272(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).car_data_address(), temp.u32);
+  schema::Vehicle(uint32_t(r31)).set_car_data_bits(temp.u32);
   // mtctr r10
   ctr = r10;
 loc_820C2FD4:
   // lwz r10,0(r9)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r9) - 1428).wheels_address() + 1012);
+  r10 = uint32_t(schema::Vehicle(uint32_t(r9) - 1428).load_at(1428, 4));
   // addi r9,r9,4
   r9 = uint64_t(int64_t(int64_t(r9) + 4));
   // stw r10,0(r11)
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 1564).wheels_address() + 1148, uint32_t(r10));
+  schema::Vehicle(uint32_t(r11) - 1564).store_at(1564, 4, uint32_t(r10));
   // addi r11,r11,4
   r11 = uint64_t(int64_t(int64_t(r11) + 4));
   // bdnz 0x820c2fd4
@@ -76097,19 +70685,19 @@ loc_820C2FD4:
   if (uint32_t(ctr) != 0) goto loc_820C2FD4;
   // lfs f0,1420(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1004);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1420, 4));
   f0 = double(temp.f32);
   // mr r3,r31
   r3 = r31;
   // stfs f0,1424(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1008, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1424, 4, temp.u32);
   // lfs f0,1536(r31)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1120);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(1536, 4));
   f0 = double(temp.f32);
   // stfs f0,1600(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).wheels_address() + 1184, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(1600, 4, temp.u32);
   // bl 0x820af018
   // (left out: dead in C++)
   { const lifted::Result o = game::CarData::ConvertUnits(LIFTED_ARGS(0x820C3000, r31)); r3 = o.r3; f1 = o.f1; }
@@ -76175,34 +70763,34 @@ lifted::Result f820C30D8(uint64_t r1, uint64_t r13, uint64_t r3) {
   r10 = uint64_t(int64_t(3));
   // stfs f0,5260(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).own_track_position_address() + 28, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(5260, 4, temp.u32);
   // stfs f0,5276(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).own_track_position_address() + 44, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(5276, 4, temp.u32);
   // stfs f0,5292(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).own_track_position_address() + 60, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(5292, 4, temp.u32);
   // stfs f0,5308(r31)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r31)).own_track_position_address() + 76, temp.u32);
+  schema::Vehicle(uint32_t(r31)).store_at(5308, 4, temp.u32);
 loc_820C311C:
   // stfs f0,-16(r11)
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 5372).wheel_track_positions_address() + 28, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 5372).store_at(5356, 4, temp.u32);
   // addic. r10,r10,-1
   ca = uint32_t(r10) > 0;
   r10 = uint64_t(int64_t(int64_t(r10) + -1));
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // stfs f0,0(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 5372).wheel_track_positions_address() + 44, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 5372).store_at(5372, 4, temp.u32);
   // stfs f0,16(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 5372).wheel_track_positions_address() + 60, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 5372).store_at(5388, 4, temp.u32);
   // stfs f0,32(r11)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r11) - 5372).wheel_track_positions_address() + 76, temp.u32);
+  schema::Vehicle(uint32_t(r11) - 5372).store_at(5404, 4, temp.u32);
   // addi r11,r11,96
   r11 = uint64_t(int64_t(int64_t(r11) + 96));
   // bge 0x820c311c
@@ -76303,11 +70891,11 @@ lifted::Result f820C3608(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // fcmpu cr6,f30,f27
   cr6 = lifted::CompareFloat(f30, f27);
   // sth r10,0(r11)
-  guest::StoreU16(schema::Vehicle(uint32_t(r11) - 5236).own_track_position_address() + 4, uint16_t(r10));
+  schema::Vehicle(uint32_t(r11) - 5236).store_at(5236, 2, uint16_t(r10));
   // lhz r10,2(r31)
   r10 = guest::LoadU16(schema::RoutePosition(uint32_t(r31)).slice_address());
   // sth r10,2(r11)
-  guest::StoreU16(schema::Vehicle(uint32_t(r11) - 5236).own_track_position_address() + 6, uint16_t(r10));
+  schema::Vehicle(uint32_t(r11) - 5236).store_at(5238, 2, uint16_t(r10));
   // bne cr6,0x820c369c
   if (!cr6.eq) goto loc_820C369C;
   // bl 0x820f8578
@@ -76868,7 +71456,7 @@ loc_820C3894:
   // addi r4,r1,320
   r4 = uint64_t(int64_t(int64_t(r1) + 320));
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // bl 0x820b71e8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetOrientation(LIFTED_ARGS(0x820C3A0C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -76878,7 +71466,7 @@ loc_820C3894:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SyncFromBody(LIFTED_ARGS(0x820C3A14, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r30)).collision_object_bits();
   // bl 0x820b7998
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionObject::ResetTransform(LIFTED_ARGS(0x820C3A1C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -76933,7 +71521,7 @@ loc_820C3894:
   // addi r4,r1,336
   r4 = uint64_t(int64_t(int64_t(r1) + 336));
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // bl 0x820b7238
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetVelocity(LIFTED_ARGS(0x820C3A70, r31)); r3 = o.r3; f1 = o.f1; }
@@ -77015,7 +71603,7 @@ loc_820C3AD4:
   temp.u32 = guest::LoadU32(uint32_t(r1) + 228);
   f13 = double(temp.f32);
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // stfs f27,300(r1)
   temp.f32 = float(f27);
   guest::StoreU32(uint32_t(r1) + 300, temp.u32);
@@ -77042,7 +71630,7 @@ loc_820C3AD4:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SyncFromBody(LIFTED_ARGS(0x820C3B10, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r30)).collision_object_bits();
   // bl 0x820b7998
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionObject::ResetTransform(LIFTED_ARGS(0x820C3B18, r31)); r3 = o.r3; f1 = o.f1; }
@@ -77078,7 +71666,7 @@ loc_820C3B20:
   // addi r4,r1,304
   r4 = uint64_t(int64_t(int64_t(r1) + 304));
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // stfs f27,304(r1)
   lifted::ScalarFloatMode();
   temp.f32 = float(f27);
@@ -77187,7 +71775,7 @@ lifted::Result f820C3BD0(uint64_t r1, uint64_t r13, uint64_t r4, uint64_t r5, ui
   r3 = r3 | 43904;
   // bl 0x825a6880
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e825A6880(LIFTED_ARGS(0x820C3BE8, r31)); r3 = o.r3; f1 = o.f1; }
+  { r3 = schema::Vehicle::NewArray(uint32_t(r3) / schema::Vehicle::kSize).address; f1 = 0; }  // host_alloc 0x820C3BE8 (Vehicle, an array)
   // mr. r29,r3
   r29 = r3;
   cr0 = lifted::Compare<int32_t>(int32_t(r29), 0, so);
@@ -145476,667 +140064,6 @@ loc_820F4038:
   return {r3, f1};
 }
 
-// sub_820F4128 game::Lights::FindNearest: lifted from generated/ by lift.py.
-uint64_t f820F4128(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r9, double f1, double f2, double f3) {
-  ITC_NATIVE_RUNNING("sub_820F4128 (lifted)");
-  uint64_t r7 = 0, r8 = 0, r10 = 0, r11 = 0, r12 = 0, r14 = 0, r15 = 0, r16 = 0, r17 = 0, r18 = 0, r19 = 0, r20 = 0, r21 = 0, r22 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Vec v0{}, v7{}, v8{}, v9{}, v10{}, v11{}, v12{}, v13{};
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e50
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-152
-  r12 = uint64_t(int64_t(int64_t(r1) + -152));
-  // bl 0x825a7918
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-1984(r1)
-  ea = -1984 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // addi r22,r3,216
-  r22 = uint64_t(int64_t(int64_t(r3) + 216));
-  // fmr f30,f1
-  lifted::ScalarFloatMode();
-  f30 = f1;
-  // mr r20,r4
-  r20 = r4;
-  // fmr f29,f2
-  f29 = f2;
-  // mr r25,r5
-  r25 = r5;
-  // fmr f28,f3
-  f28 = f3;
-  // mr r21,r6
-  r21 = r6;
-  // mr r19,r9
-  r19 = r9;
-  // lwz r11,0(r22)
-  r11 = guest::LoadU32(schema::Scenery(uint32_t(r22) - 216).visible_count_address());
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bgt cr6,0x820f4170
-  if (cr6.gt) goto loc_820F4170;
-loc_820F4168:
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // b 0x820f44f4
-  goto loc_820F44F4;
-loc_820F4170:
-  // cmpwi cr6,r21,32
-  cr6 = lifted::Compare<int32_t>(int32_t(r21), 32, so);
-  // bgt cr6,0x820f4168
-  if (cr6.gt) goto loc_820F4168;
-  // lis r9,-32256
-  r9 = uint64_t(int64_t(-2113929216));
-  // li r10,32
-  r10 = uint64_t(int64_t(32));
-  // addi r11,r1,236
-  r11 = uint64_t(int64_t(int64_t(r1) + 236));
-  // lfs f31,2608(r9)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r9) + 2608);
-  f31 = double(temp.f32);
-loc_820F4188:
-  // stfs f31,-16(r11)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + -16, temp.u32);
-  // addic. r10,r10,-1
-  ca = uint32_t(r10) > 0;
-  r10 = uint64_t(int64_t(int64_t(r10) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // stfs f31,0(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 0, temp.u32);
-  // addi r11,r11,48
-  r11 = uint64_t(int64_t(int64_t(r11) + 48));
-  // bge 0x820f4188
-  if (!cr0.lt) goto loc_820F4188;
-  // li r31,0
-  r31 = uint64_t(int64_t(0));
-  // li r23,0
-  r23 = uint64_t(int64_t(0));
-  // li r24,0
-  r24 = uint64_t(int64_t(0));
-loc_820F41A8:
-  // lwz r11,8(r22)
-  r11 = guest::LoadU32(schema::Scenery(uint32_t(r22) - 216).visible_areas_address());
-  // add r11,r24,r11
-  r11 = r24 + r11;
-  // lwz r11,12(r11)
-  r11 = guest::LoadU32(schema::SceneryVisibleArea(uint32_t(r11)).lights_address());
-  // lwz r29,80(r11)
-  r29 = guest::LoadU32(schema::AreaLights(uint32_t(r11)).light_file_address());
-  // cmplwi r29,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r29), 0, so);
-  // beq 0x820f4474
-  if (cr0.eq) goto loc_820F4474;
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(schema::SceneryDataFile(uint32_t(r29)).count_address());
-  // li r27,0
-  r27 = uint64_t(int64_t(0));
-  // lbz r10,0(r29)
-  r10 = guest::LoadU8(schema::SceneryDataFile(uint32_t(r29)).count_byte_address());
-  // mr r9,r11
-  r9 = r11;
-  // rlwinm r8,r11,24,16,23
-  r8 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 24) & 0xFF00;
-  // rlwimi r9,r11,16,0,15
-  r9 = (__builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 16) & 0xFFFF0000) | (r9 & 0xFFFFFFFF0000FFFF);
-  // rlwinm r11,r9,8,0,15
-  r11 = __builtin_rotateleft64(uint32_t(r9) | (r9 << 32), 8) & 0xFFFF0000;
-  // or r11,r11,r8
-  r11 = r11 | r8;
-  // or. r11,r11,r10
-  r11 = r11 | r10;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820f4474
-  if (cr0.eq) goto loc_820F4474;
-loc_820F41E8:
-  // li r5,0
-  r5 = uint64_t(int64_t(0));
-  // mr r4,r27
-  r4 = r27;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82294730
-  // (left out: dead in C++)
-  { const lifted::Result o = game::DataFile::GetEntry(LIFTED_ARGS(0x820F41F8, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r10,0(r3)
-  r10 = guest::LoadU32(schema::SceneryFileEntry(uint32_t(r3)).count_address());
-  // addi r11,r3,16
-  r11 = uint64_t(int64_t(int64_t(r3) + 16));
-  // cmplwi r10,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
-  // beq 0x820f4448
-  if (cr0.eq) goto loc_820F4448;
-  // addi r11,r11,44
-  r11 = uint64_t(int64_t(int64_t(r11) + 44));
-  // mr r26,r10
-  r26 = r10;
-  // addi r28,r11,16
-  r28 = uint64_t(int64_t(int64_t(r11) + 16));
-  // lwz r30,0(r11)
-  r30 = guest::LoadU32(schema::SceneryFileEntry(uint32_t(r11) - 60).light_count_address());
-loc_820F4218:
-  // cmplwi cr6,r30,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r30), 0, so);
-  // beq cr6,0x820f4440
-  if (cr6.eq) goto loc_820F4440;
-  // mulli r11,r31,48
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r31 * static_cast<uint64_t>(48))));
-  // lfs f9,0(r25)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::NearestLightPoint(uint32_t(r25)).x_address());
-  f9 = double(temp.f32);
-  // addi r10,r1,216
-  r10 = uint64_t(int64_t(int64_t(r1) + 216));
-  // lfs f8,4(r25)
-  temp.u32 = guest::LoadU32(schema::NearestLightPoint(uint32_t(r25)).y_address());
-  f8 = double(temp.f32);
-  // lfs f7,8(r25)
-  temp.u32 = guest::LoadU32(schema::NearestLightPoint(uint32_t(r25)).z_address());
-  f7 = double(temp.f32);
-  // stfs f31,92(r1)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 92, temp.u32);
-  // addi r4,r28,8
-  r4 = uint64_t(int64_t(int64_t(r28) + 8));
-  // mr r3,r30
-  r3 = r30;
-  // add r10,r11,r10
-  r10 = r11 + r10;
-loc_820F4244:
-  // lfs f0,-4(r4)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::SceneryFileEntry(uint32_t(r4) - 84).light_y_address());
-  f0 = double(temp.f32);
-  // lfs f13,0(r4)
-  temp.u32 = guest::LoadU32(schema::SceneryFileEntry(uint32_t(r4) - 84).light_z_address());
-  f13 = double(temp.f32);
-  // fsubs f0,f0,f8
-  f0 = double(float(f0 - f8));
-  // stfs f0,84(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 84, temp.u32);
-  // fsubs f0,f13,f7
-  f0 = double(float(f13 - f7));
-  // stfs f0,88(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 88, temp.u32);
-  // lfs f0,-8(r4)
-  temp.u32 = guest::LoadU32(schema::SceneryFileEntry(uint32_t(r4) - 84).light_x_address());
-  f0 = double(temp.f32);
-  // fsubs f0,f0,f9
-  f0 = double(float(f0 - f9));
-  // stfs f0,80(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 80, temp.u32);
-  // addi r11,r1,80
-  r11 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lvx128 v7,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v7.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r11,r1,144
-  r11 = uint64_t(int64_t(int64_t(r1) + 144));
-  // vmsum3fp128 v13,v7,v7
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v13.f32, simde_mm_dp_ps(simde_mm_load_ps(v7.f32), simde_mm_load_ps(v7.f32), 0xEF));
-  // stvx v13,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v13.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // lfs f10,144(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 144);
-  f10 = double(temp.f32);
-  // fcmpu cr6,f10,f29
-  cr6 = lifted::CompareFloat(f10, f29);
-  // bgt cr6,0x820f4434
-  if (cr6.gt) goto loc_820F4434;
-  // vspltisw v12,1
-  simde_mm_store_si128((simde__m128i*)v12.u32, simde_mm_set1_epi32(int(0x1)));
-  // vrsqrtefp v0,v13
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v0.f32, simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(simde_mm_load_ps(v13.f32))));
-  // vspltisw v9,0
-  simde_mm_store_si128((simde__m128i*)v9.u32, simde_mm_set1_epi32(int(0x0)));
-  // lvx128 v10,r0,r19
-  ea = (uint32_t(r19)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v10.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r11,r1,112
-  r11 = uint64_t(int64_t(int64_t(r1) + 112));
-  // vcfsx v11,v12,1
-  simde_mm_store_ps(v11.f32, simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_load_si128((simde__m128i*)v12.u32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000)))));
-  // vcmpeqfp v12,v13,v9
-  simde_mm_store_ps(v12.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v9.f32)));
-  // vmulfp128 v9,v0,v0
-  simde_mm_store_ps(v9.f32, simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v0.f32)));
-  // vmulfp128 v8,v13,v11
-  simde_mm_store_ps(v8.f32, simde_mm_mul_ps(simde_mm_load_ps(v13.f32), simde_mm_load_ps(v11.f32)));
-  // vnmsubfp v11,v8,v9,v11
-  simde_mm_store_ps(v11.f32, simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps(v8.f32), simde_mm_load_ps(v9.f32)), simde_mm_load_ps(v11.f32)), simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));
-  // vmaddfp v0,v0,v11,v0
-  simde_mm_store_ps(v0.f32, simde_mm_add_ps(simde_mm_mul_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v11.f32)), simde_mm_load_ps(v0.f32)));
-  // vmulfp128 v0,v7,v0
-  simde_mm_store_ps(v0.f32, simde_mm_mul_ps(simde_mm_load_ps(v7.f32), simde_mm_load_ps(v0.f32)));
-  // vsel v12,v0,v13,v12
-  simde_mm_store_si128((simde__m128i*)v12.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)v0.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)v12.u8), simde_mm_load_si128((simde__m128i*)v13.u8))));
-  // vmsum3fp128 v0,v12,v10
-  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v12.f32), simde_mm_load_ps(v10.f32), 0xEF));
-  // stvx v0,r0,r11
-  ea = (uint32_t(r11)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // lfs f0,112(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 112);
-  f0 = double(temp.f32);
-  // fcmpu cr6,f0,f28
-  cr6 = lifted::CompareFloat(f0, f28);
-  // blt cr6,0x820f4434
-  if (cr6.lt) goto loc_820F4434;
-  // addi r11,r4,8
-  r11 = uint64_t(int64_t(int64_t(r4) + 8));
-  // ld r8,-8(r4)
-  r8 = guest::LoadU64(schema::SceneryFileEntry(uint32_t(r4) - 84).light_xy_address());
-  // ld r7,0(r4)
-  r7 = guest::LoadU64(schema::SceneryFileEntry(uint32_t(r4) - 84).light_zw_address());
-  // mr r9,r31
-  r9 = r31;
-  // cmpwi cr6,r31,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // ld r6,0(r11)
-  r6 = guest::LoadU64(schema::SceneryFileEntry(uint32_t(r11) - 92).light_16_address());
-  // ld r11,8(r11)
-  r11 = guest::LoadU64(schema::SceneryFileEntry(uint32_t(r11) - 92).light_24_address());
-  // std r8,-8(r10)
-  guest::StoreU64(uint32_t(r10) + -8, r8);
-  // std r7,0(r10)
-  guest::StoreU64(uint32_t(r10) + 0, r7);
-  // std r6,8(r10)
-  guest::StoreU64(uint32_t(r10) + 8, r6);
-  // std r11,16(r10)
-  guest::StoreU64(uint32_t(r10) + 16, r11);
-  // stfs f10,24(r10)
-  temp.f32 = float(f10);
-  guest::StoreU32(uint32_t(r10) + 24, temp.u32);
-  // ble cr6,0x820f436c
-  if (!cr6.gt) goto loc_820F436C;
-  // lfs f0,-8(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + -8);
-  f0 = double(temp.f32);
-  // fmuls f11,f30,f30
-  f11 = double(float(f30 * f30));
-  // lfs f13,-4(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + -4);
-  f13 = double(temp.f32);
-  // addi r11,r10,-48
-  r11 = uint64_t(int64_t(int64_t(r10) + -48));
-  // lfs f12,0(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 0);
-  f12 = double(temp.f32);
-  // stfs f31,108(r1)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-loc_820F431C:
-  // lfs f6,-8(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + -8);
-  f6 = double(temp.f32);
-  // fsubs f6,f0,f6
-  f6 = double(float(f0 - f6));
-  // stfs f6,96(r1)
-  temp.f32 = float(f6);
-  guest::StoreU32(uint32_t(r1) + 96, temp.u32);
-  // lfs f5,-4(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + -4);
-  f5 = double(temp.f32);
-  // lfs f6,0(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 0);
-  f6 = double(temp.f32);
-  // fsubs f5,f13,f5
-  f5 = double(float(f13 - f5));
-  // fsubs f6,f12,f6
-  f6 = double(float(f12 - f6));
-  // stfs f6,104(r1)
-  temp.f32 = float(f6);
-  guest::StoreU32(uint32_t(r1) + 104, temp.u32);
-  // stfs f5,100(r1)
-  temp.f32 = float(f5);
-  guest::StoreU32(uint32_t(r1) + 100, temp.u32);
-  // addi r8,r1,96
-  r8 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lvx128 v0,r0,r8
-  ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)v0.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)guest::Pointer(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // addi r8,r1,128
-  r8 = uint64_t(int64_t(int64_t(r1) + 128));
-  // vmsum3fp128 v0,v0,v0
-  lifted::VectorFloatMode();
-  simde_mm_store_ps(v0.f32, simde_mm_dp_ps(simde_mm_load_ps(v0.f32), simde_mm_load_ps(v0.f32), 0xEF));
-  // stvx v0,r0,r8
-  ea = (uint32_t(r8)) & ~0xF;
-  simde_mm_store_si128((simde__m128i*)guest::Pointer(ea), simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)v0.u8), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
-  // lfs f6,128(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 128);
-  f6 = double(temp.f32);
-  // fcmpu cr6,f6,f11
-  cr6 = lifted::CompareFloat(f6, f11);
-  // ble cr6,0x820f4504
-  if (!cr6.gt) goto loc_820F4504;
-  // addic. r9,r9,-1
-  ca = uint32_t(r9) > 0;
-  r9 = uint64_t(int64_t(int64_t(r9) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
-  // addi r11,r11,-48
-  r11 = uint64_t(int64_t(int64_t(r11) + -48));
-  // bgt 0x820f431c
-  if (cr0.gt) goto loc_820F431C;
-loc_820F436C:
-  // mr r5,r31
-  r5 = r31;
-  // cmpwi cr6,r31,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // ble cr6,0x820f4424
-  if (!cr6.gt) goto loc_820F4424;
-  // addi r11,r10,-24
-  r11 = uint64_t(int64_t(int64_t(r10) + -24));
-loc_820F437C:
-  // lfs f0,0(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 0);
-  f0 = double(temp.f32);
-  // lfs f13,48(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 48);
-  f13 = double(temp.f32);
-  // fcmpu cr6,f0,f13
-  cr6 = lifted::CompareFloat(f0, f13);
-  // ble cr6,0x820f4424
-  if (!cr6.gt) goto loc_820F4424;
-  // ld r18,16(r11)
-  r18 = guest::LoadU64(uint32_t(r11) + 16);
-  // addi r9,r1,160
-  r9 = uint64_t(int64_t(int64_t(r1) + 160));
-  // ld r17,24(r11)
-  r17 = guest::LoadU64(uint32_t(r11) + 24);
-  // addi r8,r1,176
-  r8 = uint64_t(int64_t(int64_t(r1) + 176));
-  // ld r16,32(r11)
-  r16 = guest::LoadU64(uint32_t(r11) + 32);
-  // stfs f31,172(r1)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 172, temp.u32);
-  // ld r15,40(r11)
-  r15 = guest::LoadU64(uint32_t(r11) + 40);
-  // stfs f31,188(r1)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 188, temp.u32);
-  // ld r14,-32(r11)
-  r14 = guest::LoadU64(uint32_t(r11) + -32);
-  // addi r7,r1,160
-  r7 = uint64_t(int64_t(int64_t(r1) + 160));
-  // std r18,0(r9)
-  guest::StoreU64(uint32_t(r9) + 0, r18);
-  // addi r6,r1,176
-  r6 = uint64_t(int64_t(int64_t(r1) + 176));
-  // std r17,8(r9)
-  guest::StoreU64(uint32_t(r9) + 8, r17);
-  // std r16,0(r8)
-  guest::StoreU64(uint32_t(r8) + 0, r16);
-  // fmr f0,f13
-  f0 = f13;
-  // std r15,8(r8)
-  guest::StoreU64(uint32_t(r8) + 8, r15);
-  // std r14,16(r11)
-  guest::StoreU64(uint32_t(r11) + 16, r14);
-  // stfs f0,192(r1)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r1) + 192, temp.u32);
-  // ld r9,-24(r11)
-  r9 = guest::LoadU64(uint32_t(r11) + -24);
-  // addic. r5,r5,-1
-  ca = uint32_t(r5) > 0;
-  r5 = uint64_t(int64_t(int64_t(r5) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r5), 0, so);
-  // ld r8,0(r7)
-  r8 = guest::LoadU64(uint32_t(r7) + 0);
-  // ld r7,8(r7)
-  r7 = guest::LoadU64(uint32_t(r7) + 8);
-  // ld r18,0(r6)
-  r18 = guest::LoadU64(uint32_t(r6) + 0);
-  // ld r6,8(r6)
-  r6 = guest::LoadU64(uint32_t(r6) + 8);
-  // std r9,24(r11)
-  guest::StoreU64(uint32_t(r11) + 24, r9);
-  // ld r9,-16(r11)
-  r9 = guest::LoadU64(uint32_t(r11) + -16);
-  // std r9,32(r11)
-  guest::StoreU64(uint32_t(r11) + 32, r9);
-  // ld r9,-8(r11)
-  r9 = guest::LoadU64(uint32_t(r11) + -8);
-  // std r9,40(r11)
-  guest::StoreU64(uint32_t(r11) + 40, r9);
-  // lfs f13,0(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 0);
-  f13 = double(temp.f32);
-  // stfs f13,48(r11)
-  temp.f32 = float(f13);
-  guest::StoreU32(uint32_t(r11) + 48, temp.u32);
-  // std r8,-32(r11)
-  guest::StoreU64(uint32_t(r11) + -32, r8);
-  // std r7,-24(r11)
-  guest::StoreU64(uint32_t(r11) + -24, r7);
-  // std r18,-16(r11)
-  guest::StoreU64(uint32_t(r11) + -16, r18);
-  // std r6,-8(r11)
-  guest::StoreU64(uint32_t(r11) + -8, r6);
-  // stfs f0,0(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r11) + 0, temp.u32);
-  // addi r11,r11,-48
-  r11 = uint64_t(int64_t(int64_t(r11) + -48));
-  // bgt 0x820f437c
-  if (cr0.gt) goto loc_820F437C;
-loc_820F4424:
-  // cmpw cr6,r31,r21
-  cr6 = lifted::Compare<int32_t>(int32_t(r31), int32_t(r21), so);
-  // bge cr6,0x820f4434
-  if (!cr6.lt) goto loc_820F4434;
-  // addi r31,r31,1
-  r31 = uint64_t(int64_t(int64_t(r31) + 1));
-  // addi r10,r10,48
-  r10 = uint64_t(int64_t(int64_t(r10) + 48));
-loc_820F4434:
-  // addic. r3,r3,-1
-  ca = uint32_t(r3) > 0;
-  r3 = uint64_t(int64_t(int64_t(r3) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // addi r4,r4,48
-  r4 = uint64_t(int64_t(int64_t(r4) + 48));
-  // bne 0x820f4244
-  if (!cr0.eq) goto loc_820F4244;
-loc_820F4440:
-  // addic. r26,r26,-1
-  ca = uint32_t(r26) > 0;
-  r26 = uint64_t(int64_t(int64_t(r26) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r26), 0, so);
-  // bne 0x820f4218
-  if (!cr0.eq) goto loc_820F4218;
-loc_820F4448:
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(schema::SceneryDataFile(uint32_t(r29)).count_address());
-  // addi r27,r27,1
-  r27 = uint64_t(int64_t(int64_t(r27) + 1));
-  // lbz r10,0(r29)
-  r10 = guest::LoadU8(schema::SceneryDataFile(uint32_t(r29)).count_byte_address());
-  // mr r9,r11
-  r9 = r11;
-  // rlwinm r8,r11,24,16,23
-  r8 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 24) & 0xFF00;
-  // rlwimi r9,r11,16,0,15
-  r9 = (__builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 16) & 0xFFFF0000) | (r9 & 0xFFFFFFFF0000FFFF);
-  // rlwinm r11,r9,8,0,15
-  r11 = __builtin_rotateleft64(uint32_t(r9) | (r9 << 32), 8) & 0xFFFF0000;
-  // or r11,r11,r8
-  r11 = r11 | r8;
-  // or r11,r11,r10
-  r11 = r11 | r10;
-  // cmplw cr6,r27,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r27), uint32_t(r11), so);
-  // blt cr6,0x820f41e8
-  if (cr6.lt) goto loc_820F41E8;
-loc_820F4474:
-  // lwz r11,0(r22)
-  r11 = guest::LoadU32(schema::Scenery(uint32_t(r22) - 216).visible_count_address());
-  // addi r23,r23,1
-  r23 = uint64_t(int64_t(int64_t(r23) + 1));
-  // addi r24,r24,272
-  r24 = uint64_t(int64_t(int64_t(r24) + 272));
-  // cmplw cr6,r23,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r23), uint32_t(r11), so);
-  // blt cr6,0x820f41a8
-  if (cr6.lt) goto loc_820F41A8;
-  // cmpwi cr6,r31,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // ble cr6,0x820f44f0
-  if (!cr6.gt) goto loc_820F44F0;
-  // addi r10,r1,216
-  r10 = uint64_t(int64_t(int64_t(r1) + 216));
-  // addi r11,r20,24
-  r11 = uint64_t(int64_t(int64_t(r20) + 24));
-  // mr r9,r31
-  r9 = r31;
-loc_820F449C:
-  // lfs f0,-8(r10)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r10) + -8);
-  f0 = double(temp.f32);
-  // addic. r9,r9,-1
-  ca = uint32_t(r9) > 0;
-  r9 = uint64_t(int64_t(int64_t(r9) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
-  // lfs f13,-4(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + -4);
-  f13 = double(temp.f32);
-  // lfs f12,0(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 0);
-  f12 = double(temp.f32);
-  // lfs f11,4(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 4);
-  f11 = double(temp.f32);
-  // stfs f0,-24(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).x_address(), temp.u32);
-  // stfs f13,-20(r11)
-  temp.f32 = float(f13);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).y_address(), temp.u32);
-  // stfs f12,-16(r11)
-  temp.f32 = float(f12);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).z_address(), temp.u32);
-  // stfs f11,-12(r11)
-  temp.f32 = float(f11);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).w_address(), temp.u32);
-  // lfs f0,8(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 8);
-  f0 = double(temp.f32);
-  // lfs f13,12(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 12);
-  f13 = double(temp.f32);
-  // lfs f12,16(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 16);
-  f12 = double(temp.f32);
-  // lfs f10,20(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 20);
-  f10 = double(temp.f32);
-  // addi r10,r10,48
-  r10 = uint64_t(int64_t(int64_t(r10) + 48));
-  // stfs f31,-12(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).w_address(), temp.u32);
-  // stfs f0,-8(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).f16_address(), temp.u32);
-  // stfs f13,-4(r11)
-  temp.f32 = float(f13);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).f20_address(), temp.u32);
-  // stfs f12,0(r11)
-  temp.f32 = float(f12);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).f24_address(), temp.u32);
-  // stfs f10,4(r11)
-  temp.f32 = float(f10);
-  guest::StoreU32(schema::NearestLight(uint32_t(r11) - 24).f28_address(), temp.u32);
-  // addi r11,r11,32
-  r11 = uint64_t(int64_t(int64_t(r11) + 32));
-  // bne 0x820f449c
-  if (!cr0.eq) goto loc_820F449C;
-loc_820F44F0:
-  // mr r3,r31
-  r3 = r31;
-loc_820F44F4:
-  // addi r1,r1,1984
-  r1 = uint64_t(int64_t(int64_t(r1) + 1984));
-  // addi r12,r1,-152
-  r12 = uint64_t(int64_t(int64_t(r1) + -152));
-  // bl 0x825a7964
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6ea0
-  // (left out: dead in C++)
-  return r3;
-loc_820F4504:
-  // mulli r11,r9,48
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r9 * static_cast<uint64_t>(48))));
-  // addi r9,r1,240
-  r9 = uint64_t(int64_t(int64_t(r1) + 240));
-  // add r9,r11,r9
-  r9 = r11 + r9;
-  // lfs f0,-48(r9)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r9) + -48);
-  f0 = double(temp.f32);
-  // fcmpu cr6,f10,f0
-  cr6 = lifted::CompareFloat(f10, f0);
-  // bge cr6,0x820f4434
-  if (!cr6.lt) goto loc_820F4434;
-  // addi r9,r1,208
-  r9 = uint64_t(int64_t(int64_t(r1) + 208));
-  // add r11,r11,r9
-  r11 = r11 + r9;
-  // ld r9,-8(r10)
-  r9 = guest::LoadU64(uint32_t(r10) + -8);
-  // addi r11,r11,-48
-  r11 = uint64_t(int64_t(int64_t(r11) + -48));
-  // std r9,0(r11)
-  guest::StoreU64(uint32_t(r11) + 0, r9);
-  // ld r9,0(r10)
-  r9 = guest::LoadU64(uint32_t(r10) + 0);
-  // std r9,8(r11)
-  guest::StoreU64(uint32_t(r11) + 8, r9);
-  // ld r9,8(r10)
-  r9 = guest::LoadU64(uint32_t(r10) + 8);
-  // std r9,16(r11)
-  guest::StoreU64(uint32_t(r11) + 16, r9);
-  // ld r9,16(r10)
-  r9 = guest::LoadU64(uint32_t(r10) + 16);
-  // std r9,24(r11)
-  guest::StoreU64(uint32_t(r11) + 24, r9);
-  // lfs f0,24(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 24);
-  f0 = double(temp.f32);
-  // stfs f0,32(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r11) + 32, temp.u32);
-  // b 0x820f4434
-  goto loc_820F4434;
-}
-
 // sub_820F4888 game::Minimap::DrawCarMarker: lifted from generated/ by lift.py.
 lifted::Result f820F4888(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, double f1) {
   ITC_NATIVE_RUNNING("sub_820F4888 (lifted)");
@@ -160646,7 +154573,7 @@ uint64_t f821044D8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   // addi r3,r31,608
   r3 = uint64_t(int64_t(int64_t(r31) + 608));
   // lwz r4,336(r30)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r4 = schema::Vehicle(uint32_t(r30)).body_bits();
   // bl 0x821031a0
   // (left out: dead in C++)
   { const lifted::Result o = game::BodyState::Restore(LIFTED_ARGS(0x82104504, r31)); r3 = o.r3; f1 = o.f1; }
@@ -160660,7 +154587,7 @@ uint64_t f821044D8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   // addi r3,r31,4080
   r3 = uint64_t(int64_t(int64_t(r31) + 4080));
   // lwz r4,340(r30)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).collision_object_address());
+  r4 = schema::Vehicle(uint32_t(r30)).collision_object_bits();
   // bl 0x82102b98
   // (left out: dead in C++)
   { const lifted::Result o = game::Member4080::Restore(LIFTED_ARGS(0x8210451C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -160886,7 +154813,7 @@ loc_82104820:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::LinkTrackPositions(LIFTED_ARGS(0x8210485C, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7998
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionObject::ResetTransform(LIFTED_ARGS(0x82104864, r31)); r3 = o.r3; f1 = o.f1; }
@@ -161136,7 +155063,7 @@ loc_821049D0:
   // (left out: dead in C++)
   { const lifted::Result o = game::Record5232::Restore(LIFTED_ARGS(0x82104A04, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,6148(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_flags_bits();
   // andi. r11,r11,129
   r11 = r11 & 129;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -161145,7 +155072,7 @@ loc_821049D0:
   // beq 0x82104a20
   if (cr0.eq) goto loc_82104A20;
   // lwz r11,6152(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_flags_address());
+  r11 = schema::Vehicle(uint32_t(r31)).collision_flags_bits();
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // beq cr6,0x82104a68
@@ -161153,7 +155080,7 @@ loc_821049D0:
 loc_82104A20:
   // lfs f0,6224(r31)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).status_address() + 64);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r31)).load_at(6224, 4));
   f0 = double(temp.f32);
   // li r28,0
   r28 = uint64_t(int64_t(0));
@@ -161202,7 +155129,7 @@ loc_82104A68:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::LinkTrackPositions(LIFTED_ARGS(0x82104A70, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r31)).collision_object_bits();
   // bl 0x820b7998
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionObject::ResetTransform(LIFTED_ARGS(0x82104A78, r31)); r3 = o.r3; f1 = o.f1; }
@@ -161276,7 +155203,7 @@ loc_82104AD4:
   // mr r4,r3
   r4 = r3;
   // lwz r11,6148(r4)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r4)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r4)).car_flags_bits();
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // beq cr6,0x82104af4
@@ -161695,7 +155622,7 @@ loc_82104E04:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::LinkTrackPositions(LIFTED_ARGS(0x82104E40, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r29)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r29)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r29)).collision_object_bits();
   // bl 0x820b7998
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionObject::ResetTransform(LIFTED_ARGS(0x82104E48, r31)); r3 = o.r3; f1 = o.f1; }
@@ -184193,7 +178120,8 @@ loc_82118C0C:
 // sub_82118C18 game::AudioManager::RemoveStoppedSounds: lifted from generated/ by lift.py.
 lifted::Result f82118C18(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, double f1) {
   ITC_NATIVE_RUNNING("sub_82118C18 (lifted)");
-  uint64_t r4 = 0, r5 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0;
+  uint64_t r4 = 0, r5 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
+  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   uint32_t ea{};
   // mflr r12
   r12 = 0;
@@ -184231,7 +178159,7 @@ lifted::Result f82118C18(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   r5 = guest::LoadU64(uint32_t(r9) + 8);
   // bl 0x82118850
   // (left out: dead in C++)
-  { const lifted::Result o = f82118850(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82118850(LIFTED_ARGS(0x82118C5C, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r1,r1,112
   r1 = uint64_t(int64_t(int64_t(r1) + 112));
   // lwz r12,-8(r1)
@@ -207408,7 +201336,7 @@ lifted::Result f8212FCC8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // fmr f31,f1
   f31 = f1;
   // lbz r11,24(r31)
-  r11 = guest::LoadU8(uint32_t(r31) + 24);
+  r11 = guest::LoadU8(schema::ScreenObject(uint32_t(r31)).running_address());
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // lis r11,-32256
@@ -207435,7 +201363,7 @@ loc_8212FD04:
   // fcmpu cr6,f31,f0
   cr6 = lifted::CompareFloat(f31, f0);
   // stb r10,27(r31)
-  guest::StoreU8(uint32_t(r31) + 27, uint8_t(r10));
+  guest::StoreU8(schema::ScreenObject(uint32_t(r31)).speed_set_address(), uint8_t(r10));
   // ble cr6,0x8212fd24
   if (!cr6.gt) goto loc_8212FD24;
   // fmr f31,f0
@@ -207454,7 +201382,7 @@ loc_8212FD30:
   // stfs f31,76(r31)
   lifted::ScalarFloatMode();
   temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r31) + 76, temp.u32);
+  guest::StoreU32(schema::ScreenObject(uint32_t(r31)).strength_address(), temp.u32);
   // addi r1,r1,112
   r1 = uint64_t(int64_t(int64_t(r1) + 112));
   // lwz r12,-8(r1)
@@ -223180,230 +217108,6 @@ loc_82139544:
   return r3;
 }
 
-// sub_82139628 game::AiDrivers::UpdateAll: lifted from generated/ by lift.py.
-lifted::Result f82139628(uint64_t r1, uint64_t r13, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_82139628 (lifted)");
-  uint64_t r3 = 0, r10 = 0, r11 = 0, r12 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e74
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-176(r1)
-  ea = -176 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // bl 0x821705f8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Race::RacerCount(LIFTED_ARGS(0x82139638, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r25,-32148
-  r25 = uint64_t(int64_t(-2106851328));
-  // mr r27,r3
-  r27 = r3;
-  // lwz r11,24692(r25)
-  r11 = guest::LoadU32(uint32_t(r25) + 24692);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x8213971c
-  if (cr6.eq) goto loc_8213971C;
-  // cmpwi cr6,r27,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r27), 0, so);
-  // lis r24,-32146
-  r24 = uint64_t(int64_t(-2106720256));
-  // ble cr6,0x8213971c
-  if (!cr6.gt) goto loc_8213971C;
-  // li r30,2308
-  r30 = uint64_t(int64_t(2308));
-  // mr r31,r27
-  r31 = r27;
-loc_82139660:
-  // lwz r11,-32012(r24)
-  r11 = guest::LoadU32(uint32_t(r24) + -32012);
-  // lwz r10,24692(r25)
-  r10 = guest::LoadU32(uint32_t(r25) + 24692);
-  // lwzx r11,r30,r11
-  r11 = guest::LoadU32(uint32_t(r30) + uint32_t(r11));
-  // lwz r11,20(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 20);
-  // mulli r11,r11,6160
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(6160))));
-  // add r3,r11,r10
-  r3 = r11 + r10;
-  // lwz r11,6148(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 6148);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82139684, r31)); r3 = o.r3; f1 = o.f1; }
-  // addic. r31,r31,-1
-  ca = uint32_t(r31) > 0;
-  r31 = uint64_t(int64_t(int64_t(r31) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // addi r30,r30,4
-  r30 = uint64_t(int64_t(int64_t(r30) + 4));
-  // bne 0x82139660
-  if (!cr0.eq) goto loc_82139660;
-  // cmpwi cr6,r27,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r27), 0, so);
-  // ble cr6,0x8213971c
-  if (!cr6.gt) goto loc_8213971C;
-  // li r29,1
-  r29 = uint64_t(int64_t(1));
-  // li r30,2308
-  r30 = uint64_t(int64_t(2308));
-  // mr r23,r27
-  r23 = r27;
-loc_821396A4:
-  // lwz r11,-32012(r24)
-  r11 = guest::LoadU32(uint32_t(r24) + -32012);
-  // cmpw cr6,r29,r27
-  cr6 = lifted::Compare<int32_t>(int32_t(r29), int32_t(r27), so);
-  // lwzx r11,r30,r11
-  r11 = guest::LoadU32(uint32_t(r30) + uint32_t(r11));
-  // lwz r31,20(r11)
-  r31 = guest::LoadU32(uint32_t(r11) + 20);
-  // bge cr6,0x8213970c
-  if (!cr6.lt) goto loc_8213970C;
-  // addi r28,r30,4
-  r28 = uint64_t(int64_t(int64_t(r30) + 4));
-  // subf r26,r29,r27
-  r26 = r27 - r29;
-loc_821396C0:
-  // lwz r11,-32012(r24)
-  r11 = guest::LoadU32(uint32_t(r24) + -32012);
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lwzx r11,r28,r11
-  r11 = guest::LoadU32(uint32_t(r28) + uint32_t(r11));
-  // lwz r11,20(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 20);
-  // cmpw cr6,r31,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r31), int32_t(r11), so);
-  // bge cr6,0x821396ec
-  if (!cr6.lt) goto loc_821396EC;
-  // lwz r9,24692(r25)
-  r9 = guest::LoadU32(uint32_t(r25) + 24692);
-  // mulli r10,r31,6160
-  r10 = uint64_t(int64_t(static_cast<int64_t>(r31 * static_cast<uint64_t>(6160))));
-  // stw r11,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
-  // add r3,r10,r9
-  r3 = r10 + r9;
-  // b 0x821396fc
-  goto loc_821396FC;
-loc_821396EC:
-  // lwz r10,24692(r25)
-  r10 = guest::LoadU32(uint32_t(r25) + 24692);
-  // mulli r11,r11,6160
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(6160))));
-  // stw r31,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r31));
-  // add r3,r11,r10
-  r3 = r11 + r10;
-loc_821396FC:
-  // bl 0x82145b08
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::CompareWith(LIFTED_ARGS(0x82139700, r31)); r3 = o.r3; f1 = o.f1; }
-  // addic. r26,r26,-1
-  ca = uint32_t(r26) > 0;
-  r26 = uint64_t(int64_t(int64_t(r26) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r26), 0, so);
-  // addi r28,r28,4
-  r28 = uint64_t(int64_t(int64_t(r28) + 4));
-  // bne 0x821396c0
-  if (!cr0.eq) goto loc_821396C0;
-loc_8213970C:
-  // addic. r23,r23,-1
-  ca = uint32_t(r23) > 0;
-  r23 = uint64_t(int64_t(int64_t(r23) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r23), 0, so);
-  // addi r30,r30,4
-  r30 = uint64_t(int64_t(int64_t(r30) + 4));
-  // addi r29,r29,1
-  r29 = uint64_t(int64_t(int64_t(r29) + 1));
-  // bne 0x821396a4
-  if (!cr0.eq) goto loc_821396A4;
-loc_8213971C:
-  // addi r1,r1,176
-  r1 = uint64_t(int64_t(int64_t(r1) + 176));
-  // b 0x825a6ec4
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
-// sub_821399A8 game::AiDriver::UpdateIdle: lifted from generated/ by lift.py.
-lifted::Result f821399A8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_821399A8 (lifted)");
-  uint64_t r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // lwz r11,16(r31)
-  r11 = guest::LoadU32(schema::AiDriver(uint32_t(r31)).flags_address());
-  // rlwinm. r11,r11,0,30,30
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x2;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x821399cc
-  if (cr0.eq) goto loc_821399CC;
-  // bl 0x821394f0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::ResetToMode0(LIFTED_ARGS(0x821399CC, r31)); r3 = o.r3; f1 = o.f1; }
-loc_821399CC:
-  // addi r3,r31,512
-  r3 = uint64_t(int64_t(int64_t(r31) + 512));
-  // bl 0x8213f530
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::Update(LIFTED_ARGS(0x821399D4, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // li r10,0
-  r10 = uint64_t(int64_t(0));
-  // lfs f0,2612(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f0 = double(temp.f32);
-  // stfs f0,6120(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::AiDriver(uint32_t(r31)).steering_address(), temp.u32);
-  // stb r10,6132(r31)
-  guest::StoreU8(schema::AiDriver(uint32_t(r31)).handbrake_address(), uint8_t(r10));
-  // stfs f0,6124(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::AiDriver(uint32_t(r31)).throttle_address(), temp.u32);
-  // stfs f0,6128(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::AiDriver(uint32_t(r31)).brake_address(), temp.u32);
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
 // sub_8213AD48 game::AiDriver::InitPath: lifted from generated/ by lift.py.
 void f8213AD48(uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_8213AD48 (lifted)");
@@ -223515,442 +217219,6 @@ loc_8213ADBC:
   cr0 = lifted::Compare<int32_t>(int32_t(r30), 0, so);
   // bge 0x8213adbc
   if (!cr0.lt) goto loc_8213ADBC;
-  // addi r1,r1,112
-  r1 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r30,-24(r1)
-  r30 = guest::LoadU64(uint32_t(r1) + -24);
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
-// sub_8213ADF8 game::AiDrivers::AllSettled: lifted from generated/ by lift.py.
-uint64_t f8213ADF8(uint64_t r1, uint64_t r13) {
-  ITC_NATIVE_RUNNING("sub_8213ADF8 (lifted)");
-  uint64_t r3 = 0, r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e7c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stfd f31,-72(r1)
-  lifted::ScalarFloatMode();
-  guest::StoreU64(uint32_t(r1) + -72, std::bit_cast<uint64_t>(f31));
-  // ld r12,-4096(r1)
-  r12 = guest::LoadU64(uint32_t(r1) + -4096);
-  // stwu r1,-6320(r1)
-  ea = -6320 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // bl 0x821705f8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Race::RacerCount(LIFTED_ARGS(0x8213AE10, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r27,-32148
-  r27 = uint64_t(int64_t(-2106851328));
-  // lis r25,-32255
-  r25 = uint64_t(int64_t(-2113863680));
-  // mr r28,r3
-  r28 = r3;
-  // li r31,0
-  r31 = uint64_t(int64_t(0));
-  // lwz r10,24692(r27)
-  r10 = guest::LoadU32(uint32_t(r27) + 24692);
-  // lfs f0,-30416(r25)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r25) + -30416);
-  f0 = double(temp.f32);
-  // fmr f31,f0
-  f31 = f0;
-  // cmplwi cr6,r10,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
-  // beq cr6,0x8213aec8
-  if (cr6.eq) goto loc_8213AEC8;
-  // li r29,0
-  r29 = uint64_t(int64_t(0));
-  // cmpwi cr6,r28,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r28), 0, so);
-  // ble cr6,0x8213aec8
-  if (!cr6.gt) goto loc_8213AEC8;
-  // li r30,2308
-  r30 = uint64_t(int64_t(2308));
-  // lis r26,-32146
-  r26 = uint64_t(int64_t(-2106720256));
-loc_8213AE48:
-  // lwz r11,-32012(r26)
-  r11 = guest::LoadU32(uint32_t(r26) + -32012);
-  // lwzx r11,r30,r11
-  r11 = guest::LoadU32(uint32_t(r30) + uint32_t(r11));
-  // lwz r9,0(r11)
-  r9 = guest::LoadU32(uint32_t(r11) + 0);
-  // rlwinm. r9,r9,0,27,27
-  r9 = __builtin_rotateleft64(uint32_t(r9) | (r9 << 32), 0) & 0x10;
-  cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
-  // beq 0x8213aea4
-  if (cr0.eq) goto loc_8213AEA4;
-  // lwz r11,20(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 20);
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // blt 0x8213aea4
-  if (cr0.lt) goto loc_8213AEA4;
-  // mulli r11,r11,6160
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(6160))));
-  // add r4,r11,r10
-  r4 = r11 + r10;
-  // li r5,6160
-  r5 = uint64_t(int64_t(6160));
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x825a7410
-  // (left out: dead in C++)
-  { const lifted::Result o = game::memcpy_825A7410(LIFTED_ARGS(0x8213AE7C, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r31,r31,1
-  r31 = uint64_t(int64_t(int64_t(r31) + 1));
-  // bl 0x82146408
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::IsSettled(LIFTED_ARGS(0x8213AE88, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmpwi r3,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // beq 0x8213aee0
-  if (cr0.eq) goto loc_8213AEE0;
-  // lfs f0,180(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 180);
-  f0 = double(temp.f32);
-  // fcmpu cr6,f31,f0
-  cr6 = lifted::CompareFloat(f31, f0);
-  // ble cr6,0x8213aea0
-  if (!cr6.gt) goto loc_8213AEA0;
-  // fmr f31,f0
-  f31 = f0;
-loc_8213AEA0:
-  // lwz r10,24692(r27)
-  r10 = guest::LoadU32(uint32_t(r27) + 24692);
-loc_8213AEA4:
-  // addi r29,r29,1
-  r29 = uint64_t(int64_t(int64_t(r29) + 1));
-  // addi r30,r30,4
-  r30 = uint64_t(int64_t(int64_t(r30) + 4));
-  // cmpw cr6,r29,r28
-  cr6 = lifted::Compare<int32_t>(int32_t(r29), int32_t(r28), so);
-  // blt cr6,0x8213ae48
-  if (cr6.lt) goto loc_8213AE48;
-  // cmpwi cr6,r31,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r31), 1, so);
-  // bne cr6,0x8213aec4
-  if (!cr6.eq) goto loc_8213AEC4;
-  // li r3,1
-  r3 = uint64_t(int64_t(1));
-  // b 0x8213aee4
-  goto loc_8213AEE4;
-loc_8213AEC4:
-  // lfs f0,-30416(r25)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r25) + -30416);
-  f0 = double(temp.f32);
-loc_8213AEC8:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // li r3,1
-  r3 = uint64_t(int64_t(1));
-  // lfs f13,8692(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8692);
-  f13 = double(temp.f32);
-  // fadds f13,f31,f13
-  f13 = double(float(f31 + f13));
-  // fcmpu cr6,f13,f0
-  cr6 = lifted::CompareFloat(f13, f0);
-  // bgt cr6,0x8213aee4
-  if (cr6.gt) goto loc_8213AEE4;
-loc_8213AEE0:
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-loc_8213AEE4:
-  // addi r1,r1,6320
-  r1 = uint64_t(int64_t(int64_t(r1) + 6320));
-  // lfd f31,-72(r1)
-  lifted::ScalarFloatMode();
-  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -72)));
-  // b 0x825a6ecc
-  // (left out: dead in C++)
-  return r3;
-}
-
-// sub_8213B1E0 game::AiDrivers::Create: lifted from generated/ by lift.py.
-lifted::Result f8213B1E0(uint64_t r1, uint64_t r13, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  ITC_NATIVE_RUNNING("sub_8213B1E0 (lifted)");
-  uint64_t r3 = 0, r11 = 0, r12 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e84
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-128(r1)
-  ea = -128 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r3,0
-  r3 = uint64_t(int64_t(0));
-  // ori r3,r3,43120
-  r3 = r3 | 43120;
-  // bl 0x825a6880
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e825A6880(LIFTED_ARGS(0x8213B1F8, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr. r31,r3
-  r31 = r3;
-  cr0 = lifted::Compare<int32_t>(int32_t(r31), 0, so);
-  // beq 0x8213b224
-  if (cr0.eq) goto loc_8213B224;
-  // mr r29,r31
-  r29 = r31;
-  // li r30,6
-  r30 = uint64_t(int64_t(6));
-loc_8213B208:
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x8213ad48
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::InitPath(LIFTED_ARGS(0x8213B210, r31)); r3 = o.r3; f1 = o.f1; }
-  // addic. r30,r30,-1
-  ca = uint32_t(r30) > 0;
-  r30 = uint64_t(int64_t(int64_t(r30) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r30), 0, so);
-  // addi r29,r29,6160
-  r29 = uint64_t(int64_t(int64_t(r29) + 6160));
-  // bge 0x8213b208
-  if (!cr0.lt) goto loc_8213B208;
-  // mr r3,r31
-  r3 = r31;
-  // b 0x8213b228
-  goto loc_8213B228;
-loc_8213B224:
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-loc_8213B228:
-  // lis r11,-32148
-  r11 = uint64_t(int64_t(-2106851328));
-  // cmplwi cr6,r3,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  // addi r29,r11,24692
-  r29 = uint64_t(int64_t(int64_t(r11) + 24692));
-  // stw r3,0(r29)
-  guest::StoreU32(uint32_t(r29) + 0, uint32_t(r3));
-  // beq cr6,0x8213b2ac
-  if (cr6.eq) goto loc_8213B2AC;
-  // lis r5,0
-  r5 = uint64_t(int64_t(0));
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-  // ori r5,r5,43120
-  r5 = r5 | 43120;
-  // bl 0x825a71d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::memset(LIFTED_ARGS(0x8213B24C, r31)); r3 = o.r3; f1 = o.f1; }
-  // li r28,0
-  r28 = uint64_t(int64_t(0));
-  // li r30,0
-  r30 = uint64_t(int64_t(0));
-loc_8213B254:
-  // mr r3,r28
-  r3 = r28;
-  // bl 0x820c0468
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x8213B25C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 0);
-  // mr r27,r3
-  r27 = r3;
-  // add r31,r30,r11
-  r31 = r30 + r11;
-  // addi r3,r31,6048
-  r3 = uint64_t(int64_t(int64_t(r31) + 6048));
-  // bl 0x8213f700
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiSkill::Clear(LIFTED_ARGS(0x8213B270, r31)); r3 = o.r3; f1 = o.f1; }
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // mr r3,r31
-  r3 = r31;
-  // stw r11,500(r31)
-  guest::StoreU32(schema::AiDriver(uint32_t(r31)).profile_address(), uint32_t(r11));
-  // bl 0x8213aaa8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::Reset(LIFTED_ARGS(0x8213B280, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 0);
-  // cmplwi cr6,r27,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r27), 0, so);
-  // stwx r28,r30,r11
-  guest::StoreU32(uint32_t(r30) + uint32_t(r11), uint32_t(r28));
-  // beq cr6,0x8213b29c
-  if (cr6.eq) goto loc_8213B29C;
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 0);
-  // add r11,r30,r11
-  r11 = r30 + r11;
-  // stw r27,160(r11)
-  guest::StoreU32(schema::AiDriver(uint32_t(r11)).vehicle_address(), uint32_t(r27));
-loc_8213B29C:
-  // addi r30,r30,6160
-  r30 = uint64_t(int64_t(int64_t(r30) + 6160));
-  // addi r28,r28,1
-  r28 = uint64_t(int64_t(int64_t(r28) + 1));
-  // cmplwi cr6,r30,43120
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r30), 43120, so);
-  // blt cr6,0x8213b254
-  if (cr6.lt) goto loc_8213B254;
-loc_8213B2AC:
-  // addi r1,r1,128
-  r1 = uint64_t(int64_t(int64_t(r1) + 128));
-  // b 0x825a6ed4
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
-// sub_8213B2B8 game::AiDrivers::Destroy: lifted from generated/ by lift.py.
-lifted::Result f8213B2B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  ITC_NATIVE_RUNNING("sub_8213B2B8 (lifted)");
-  uint64_t r4 = 0, r5 = 0, r11 = 0, r12 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r30,-24(r1)
-  guest::StoreU64(uint32_t(r1) + -24, r30);
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-112(r1)
-  ea = -112 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // lis r30,-32148
-  r30 = uint64_t(int64_t(-2106851328));
-  // lwz r31,24692(r30)
-  r31 = guest::LoadU32(uint32_t(r30) + 24692);
-  // cmplwi cr6,r31,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r31), 0, so);
-  // beq cr6,0x8213b2ec
-  if (cr6.eq) goto loc_8213B2EC;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213ad98
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDrivers::DestroyRings(LIFTED_ARGS(0x8213B2E4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x825a70e8
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e825A70E8(LIFTED_ARGS(0x8213B2EC, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8213B2EC:
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // stw r11,24692(r30)
-  guest::StoreU32(uint32_t(r30) + 24692, uint32_t(r11));
-  // addi r1,r1,112
-  r1 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r30,-24(r1)
-  r30 = guest::LoadU64(uint32_t(r1) + -24);
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
-// sub_8213B310 game::AiDriver::Update: lifted from generated/ by lift.py.
-lifted::Result f8213B310(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_8213B310 (lifted)");
-  uint64_t r6 = 0, r7 = 0, r8 = 0, r10 = 0, r11 = 0, r12 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r30,-24(r1)
-  guest::StoreU64(uint32_t(r1) + -24, r30);
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-112(r1)
-  ea = -112 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r30,r4
-  r30 = r4;
-  // lwz r11,16(r31)
-  r11 = guest::LoadU32(schema::AiDriver(uint32_t(r31)).flags_address());
-  // rlwinm. r10,r11,0,30,30
-  r10 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x2;
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // beq 0x8213b348
-  if (cr0.eq) goto loc_8213B348;
-  // lwz r10,0(r5)
-  r10 = guest::LoadU32(uint32_t(r5) + 0);
-  // rlwinm r11,r11,30,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 30) & 0x1;
-  // cmpw cr6,r10,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r10), int32_t(r11), so);
-  // bne cr6,0x8213b364
-  if (!cr6.eq) goto loc_8213B364;
-loc_8213B348:
-  // lwz r11,0(r5)
-  r11 = guest::LoadU32(uint32_t(r5) + 0);
-  // mr r3,r31
-  r3 = r31;
-  // cmpwi cr6,r11,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq cr6,0x8213b360
-  if (cr6.eq) goto loc_8213B360;
-  // bl 0x82139580
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::ResetControl(LIFTED_ARGS(0x8213B35C, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x8213b364
-  goto loc_8213B364;
-loc_8213B360:
-  // bl 0x82139da0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::StartRace(LIFTED_ARGS(0x8213B364, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8213B364:
-  // addi r3,r31,512
-  r3 = uint64_t(int64_t(int64_t(r31) + 512));
-  // bl 0x8213f530
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::Update(LIFTED_ARGS(0x8213B36C, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r30
-  r4 = r30;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213b058
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::Drive(LIFTED_ARGS(0x8213B378, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r1,r1,112
   r1 = uint64_t(int64_t(int64_t(r1) + 112));
   // lwz r12,-8(r1)
@@ -224618,695 +217886,6 @@ loc_8213CF48:
   // b 0x825a6ed8
   // (left out: dead in C++)
   return r3;
-}
-
-// sub_8213D020 game::AiPath::AdvanceCorners: lifted from generated/ by lift.py.
-uint64_t f8213D020(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_8213D020 (lifted)");
-  uint64_t r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e7c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stfd f30,-80(r1)
-  lifted::ScalarFloatMode();
-  guest::StoreU64(uint32_t(r1) + -80, std::bit_cast<uint64_t>(f30));
-  // stfd f31,-72(r1)
-  guest::StoreU64(uint32_t(r1) + -72, std::bit_cast<uint64_t>(f31));
-  // stwu r1,-160(r1)
-  ea = -160 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r30,r3
-  r30 = r3;
-  // mr r25,r4
-  r25 = r4;
-  // lha r11,5162(r30)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r30)).unknown_5162_address()))));
-  // addic. r27,r11,-1
-  ca = uint32_t(r11) > 0;
-  r27 = uint64_t(int64_t(int64_t(r11) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r27), 0, so);
-  // blt 0x8213d12c
-  if (cr0.lt) goto loc_8213D12C;
-  // mulli r11,r27,44
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r27 * static_cast<uint64_t>(44))));
-  // add r11,r11,r30
-  r11 = r11 + r30;
-  // lis r10,-32256
-  r10 = uint64_t(int64_t(-2113929216));
-  // li r31,0
-  r31 = uint64_t(int64_t(0));
-  // addi r26,r11,5176
-  r26 = uint64_t(int64_t(int64_t(r11) + 5176));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f31,2612(r10)
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 2612);
-  f31 = double(temp.f32);
-  // lfs f30,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f30 = double(temp.f32);
-loc_8213D068:
-  // lhz r10,0(r26)
-  r10 = guest::LoadU16(uint32_t(r26) + 0);
-  // lhz r11,0(r25)
-  r11 = guest::LoadU16(uint32_t(r25) + 0);
-  // subf r11,r11,r10
-  r11 = r10 - r11;
-  // sth r11,0(r26)
-  guest::StoreU16(uint32_t(r26) + 0, uint16_t(r11));
-  // lhz r11,0(r25)
-  r11 = guest::LoadU16(uint32_t(r25) + 0);
-  // lha r10,0(r26)
-  r10 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r26) + 0))));
-  // cmpwi r10,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // lhz r10,-2(r26)
-  r10 = guest::LoadU16(uint32_t(r26) + -2);
-  // subf r11,r11,r10
-  r11 = r10 - r11;
-  // sth r11,-2(r26)
-  guest::StoreU16(uint32_t(r26) + -2, uint16_t(r11));
-  // bgt 0x8213d120
-  if (cr0.gt) goto loc_8213D120;
-  // lha r11,5162(r30)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r30)).unknown_5162_address()))));
-  // mr r29,r27
-  r29 = r27;
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  // cmpw cr6,r27,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r27), int32_t(r11), so);
-  // bge cr6,0x8213d0d4
-  if (!cr6.lt) goto loc_8213D0D4;
-  // addi r28,r26,-12
-  r28 = uint64_t(int64_t(int64_t(r26) + -12));
-loc_8213D0AC:
-  // addi r4,r28,44
-  r4 = uint64_t(int64_t(int64_t(r28) + 44));
-  // li r5,44
-  r5 = uint64_t(int64_t(44));
-  // mr r3,r28
-  r3 = r28;
-  // bl 0x825a7410
-  // (left out: dead in C++)
-  { const lifted::Result o = game::memcpy_825A7410(LIFTED_ARGS(0x8213D0BC, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r29,r29,1
-  r29 = uint64_t(int64_t(int64_t(r29) + 1));
-  // addi r28,r28,44
-  r28 = uint64_t(int64_t(int64_t(r28) + 44));
-  // lha r11,5162(r30)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r30)).unknown_5162_address()))));
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  // cmpw cr6,r29,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r29), int32_t(r11), so);
-  // blt cr6,0x8213d0ac
-  if (cr6.lt) goto loc_8213D0AC;
-loc_8213D0D4:
-  // mulli r11,r29,44
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r29 * static_cast<uint64_t>(44))));
-  // add r11,r11,r30
-  r11 = r11 + r30;
-  // stfs f30,5180(r11)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r11) + 5180, temp.u32);
-  // stw r31,5164(r11)
-  guest::StoreU32(uint32_t(r11) + 5164, uint32_t(r31));
-  // stfs f31,5184(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 5184, temp.u32);
-  // stw r31,5168(r11)
-  guest::StoreU32(uint32_t(r11) + 5168, uint32_t(r31));
-  // stfs f31,5192(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 5192, temp.u32);
-  // sth r31,5172(r11)
-  guest::StoreU16(uint32_t(r11) + 5172, uint16_t(r31));
-  // stfs f31,5196(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 5196, temp.u32);
-  // sth r31,5174(r11)
-  guest::StoreU16(uint32_t(r11) + 5174, uint16_t(r31));
-  // sth r31,5176(r11)
-  guest::StoreU16(uint32_t(r11) + 5176, uint16_t(r31));
-  // sth r31,5178(r11)
-  guest::StoreU16(uint32_t(r11) + 5178, uint16_t(r31));
-  // stw r31,5188(r11)
-  guest::StoreU32(uint32_t(r11) + 5188, uint32_t(r31));
-  // stb r31,5200(r11)
-  guest::StoreU8(uint32_t(r11) + 5200, uint8_t(r31));
-  // stb r31,5201(r11)
-  guest::StoreU8(uint32_t(r11) + 5201, uint8_t(r31));
-  // stw r31,5204(r11)
-  guest::StoreU32(uint32_t(r11) + 5204, uint32_t(r31));
-  // lhz r11,5162(r30)
-  r11 = guest::LoadU16(schema::AiPathAt512(uint32_t(r30)).unknown_5162_address());
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  // sth r11,5162(r30)
-  guest::StoreU16(schema::AiPathAt512(uint32_t(r30)).unknown_5162_address(), uint16_t(r11));
-loc_8213D120:
-  // addic. r27,r27,-1
-  ca = uint32_t(r27) > 0;
-  r27 = uint64_t(int64_t(int64_t(r27) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r27), 0, so);
-  // addi r26,r26,-44
-  r26 = uint64_t(int64_t(int64_t(r26) + -44));
-  // bge 0x8213d068
-  if (!cr0.lt) goto loc_8213D068;
-loc_8213D12C:
-  // addi r1,r1,160
-  r1 = uint64_t(int64_t(int64_t(r1) + 160));
-  // lfd f30,-80(r1)
-  lifted::ScalarFloatMode();
-  f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -80)));
-  // lfd f31,-72(r1)
-  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -72)));
-  // b 0x825a6ecc
-  // (left out: dead in C++)
-  return r3;
-}
-
-// sub_8213F2E0 game::AiPath::DropPassed: lifted from generated/ by lift.py.
-uint64_t f8213F2E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_8213F2E0 (lifted)");
-  uint64_t r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e84
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stfd f30,-64(r1)
-  lifted::ScalarFloatMode();
-  guest::StoreU64(uint32_t(r1) + -64, std::bit_cast<uint64_t>(f30));
-  // stfd f31,-56(r1)
-  guest::StoreU64(uint32_t(r1) + -56, std::bit_cast<uint64_t>(f31));
-  // stwu r1,-160(r1)
-  ea = -160 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r29,r4
-  r29 = r4;
-  // lhz r11,5138(r31)
-  r11 = guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5138_address());
-  // cmplwi cr6,r11,32768
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 32768, so);
-  // bge cr6,0x8213f4a0
-  if (!cr6.lt) goto loc_8213F4A0;
-  // lha r11,5136(r31)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5136_address()))));
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // ble 0x8213f4a0
-  if (!cr0.gt) goto loc_8213F4A0;
-  // lha r11,5138(r31)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5138_address()))));
-  // lhz r28,5136(r31)
-  r28 = guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5136_address());
-  // rlwinm r11,r11,6,0,25
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 6) & 0xFFFFFFC0;
-  // add r11,r11,r31
-  r11 = r11 + r31;
-  // addi r5,r11,16
-  r5 = uint64_t(int64_t(int64_t(r11) + 16));
-  // bl 0x8213f140
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::LeftEntry(LIFTED_ARGS(0x8213F32C, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmpwi r3,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // beq 0x8213f4a0
-  if (cr0.eq) goto loc_8213F4A0;
-  // li r30,-1
-  r30 = uint64_t(int64_t(-1));
-  // lis r10,-32256
-  r10 = uint64_t(int64_t(-2113929216));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // li r27,5
-  r27 = uint64_t(int64_t(5));
-  // sth r30,80(r1)
-  guest::StoreU16(uint32_t(r1) + 80, uint16_t(r30));
-  // lfs f30,2608(r10)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r10) + 2608);
-  f30 = double(temp.f32);
-  // sth r30,82(r1)
-  guest::StoreU16(uint32_t(r1) + 82, uint16_t(r30));
-  // lfs f31,2612(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f31 = double(temp.f32);
-loc_8213F354:
-  // lha r11,5138(r31)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5138_address()))));
-  // li r10,0
-  r10 = uint64_t(int64_t(0));
-  // lwz r9,80(r1)
-  r9 = guest::LoadU32(uint32_t(r1) + 80);
-  // rlwinm r11,r11,6,0,25
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 6) & 0xFFFFFFC0;
-  // add r11,r11,r31
-  r11 = r11 + r31;
-  // stfs f31,16(r11)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 16, temp.u32);
-  // stw r9,32(r11)
-  guest::StoreU32(uint32_t(r11) + 32, uint32_t(r9));
-  // stfs f31,20(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 20, temp.u32);
-  // stw r30,36(r11)
-  guest::StoreU32(uint32_t(r11) + 36, uint32_t(r30));
-  // stfs f31,24(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 24, temp.u32);
-  // stw r10,68(r11)
-  guest::StoreU32(uint32_t(r11) + 68, uint32_t(r10));
-  // stfs f30,28(r11)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r11) + 28, temp.u32);
-  // stfs f31,40(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 40, temp.u32);
-  // stfs f31,64(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 64, temp.u32);
-  // stfs f31,44(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 44, temp.u32);
-  // stfs f31,48(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 48, temp.u32);
-  // stfs f31,52(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 52, temp.u32);
-  // stfs f31,56(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 56, temp.u32);
-  // stfs f31,60(r11)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r11) + 60, temp.u32);
-  // lhz r11,5136(r31)
-  r11 = guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5136_address());
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  // extsh. r11,r11
-  r11 = uint64_t(int64_t(int16_t(r11)));
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // sth r11,5136(r31)
-  guest::StoreU16(schema::AiPathAt512(uint32_t(r31)).unknown_5136_address(), uint16_t(r11));
-  // ble 0x8213f498
-  if (!cr0.gt) goto loc_8213F498;
-  // addic. r27,r27,-1
-  ca = uint32_t(r27) > 0;
-  r27 = uint64_t(int64_t(int64_t(r27) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r27), 0, so);
-  // blt 0x8213f498
-  if (cr0.lt) goto loc_8213F498;
-  // lha r11,5138(r31)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5138_address()))));
-  // li r10,80
-  r10 = uint64_t(int64_t(80));
-  // mr r4,r29
-  r4 = r29;
-  // addi r11,r11,1
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  // mr r3,r31
-  r3 = r31;
-  // divw r10,r11,r10
-  r10 = uint32_t((int32_t(r10) && !(int32_t(r11) == INT32_MIN && int32_t(r10) == -1)) ? int32_t(r11) / int32_t(r10) : 0);
-  // mulli r10,r10,80
-  r10 = uint64_t(int64_t(static_cast<int64_t>(r10 * static_cast<uint64_t>(80))));
-  // subf r11,r10,r11
-  r11 = r11 - r10;
-  // extsh r11,r11
-  r11 = uint64_t(int64_t(int16_t(r11)));
-  // rlwinm r10,r11,6,0,25
-  r10 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 6) & 0xFFFFFFC0;
-  // add r10,r10,r31
-  r10 = r10 + r31;
-  // sth r11,5138(r31)
-  guest::StoreU16(schema::AiPathAt512(uint32_t(r31)).unknown_5138_address(), uint16_t(r11));
-  // addi r5,r10,16
-  r5 = uint64_t(int64_t(int64_t(r10) + 16));
-  // bl 0x8213f140
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::LeftEntry(LIFTED_ARGS(0x8213F3F4, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmpwi r3,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // bne 0x8213f354
-  if (!cr0.eq) goto loc_8213F354;
-  // lha r11,5136(r31)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5136_address()))));
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // ble 0x8213f4a0
-  if (!cr0.gt) goto loc_8213F4A0;
-  // lha r11,5138(r31)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5138_address()))));
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lhz r10,5136(r31)
-  r10 = guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5136_address());
-  // mr r3,r31
-  r3 = r31;
-  // rlwinm r11,r11,6,0,25
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 6) & 0xFFFFFFC0;
-  // subf r10,r10,r28
-  r10 = r28 - r10;
-  // add r11,r11,r31
-  r11 = r11 + r31;
-  // addi r30,r11,16
-  r30 = uint64_t(int64_t(int64_t(r11) + 16));
-  // sth r10,80(r1)
-  guest::StoreU16(uint32_t(r1) + 80, uint16_t(r10));
-  // bl 0x8213d020
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::AdvanceCorners(LIFTED_ARGS(0x8213F430, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213ba48
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::DropPassedSections(LIFTED_ARGS(0x8213F438, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,52(r30)
-  r11 = guest::LoadU32(uint32_t(r30) + 52);
-  // lfs f0,0(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::AiDriverAt80(uint32_t(r29)).unknown_0_address());
-  f0 = double(temp.f32);
-  // lfs f13,8(r29)
-  temp.u32 = guest::LoadU32(schema::AiDriverAt80(uint32_t(r29)).unknown_8_address());
-  f13 = double(temp.f32);
-  // lfs f12,0(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 0);
-  f12 = double(temp.f32);
-  // fsubs f0,f0,f12
-  f0 = double(float(f0 - f12));
-  // lfs f11,36(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 36);
-  f11 = double(temp.f32);
-  // lfs f12,8(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8);
-  f12 = double(temp.f32);
-  // fsubs f13,f13,f12
-  f13 = double(float(f13 - f12));
-  // lfs f12,40(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 40);
-  f12 = double(temp.f32);
-  // fmuls f0,f0,f11
-  f0 = double(float(f0 * f11));
-  // fmadds f0,f13,f12,f0
-  f0 = ((base::Fmadds(f13, f12, f0)));
-  // stfs f0,24(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r30) + 24, temp.u32);
-  // lfs f13,36(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 36);
-  f13 = double(temp.f32);
-  // lfs f12,0(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 0);
-  f12 = double(temp.f32);
-  // fmr f11,f0
-  f11 = f0;
-  // fmadds f0,f13,f0,f12
-  f0 = ((base::Fmadds(f13, f0, f12)));
-  // stfs f0,0(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r30) + 0, temp.u32);
-  // lfs f0,4(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 4);
-  f0 = double(temp.f32);
-  // stfs f0,4(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r30) + 4, temp.u32);
-  // lfs f0,40(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 40);
-  f0 = double(temp.f32);
-  // lfs f13,8(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8);
-  f13 = double(temp.f32);
-  // fmadds f0,f0,f11,f13
-  f0 = ((base::Fmadds(f0, f11, f13)));
-  // stfs f0,8(r30)
-  temp.f32 = float(f0);
-  guest::StoreU32(uint32_t(r30) + 8, temp.u32);
-  // b 0x8213f4a0
-  goto loc_8213F4A0;
-loc_8213F498:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213d438
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::Reset(LIFTED_ARGS(0x8213F4A0, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8213F4A0:
-  // addi r1,r1,160
-  r1 = uint64_t(int64_t(int64_t(r1) + 160));
-  // lfd f30,-64(r1)
-  lifted::ScalarFloatMode();
-  f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -64)));
-  // lfd f31,-56(r1)
-  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -56)));
-  // b 0x825a6ed4
-  // (left out: dead in C++)
-  return r3;
-}
-
-// sub_8213F530 game::AiPath::Update: lifted from generated/ by lift.py.
-lifted::Result f8213F530(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_8213F530 (lifted)");
-  uint64_t r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r10 = 0, r11 = 0, r12 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e88
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-144(r1)
-  ea = -144 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // li r10,0
-  r10 = uint64_t(int64_t(0));
-  // lis r28,-32148
-  r28 = uint64_t(int64_t(-2106851328));
-  // lwz r11,0(r31)
-  r11 = guest::LoadU32(schema::AiPathAt512(uint32_t(r31)).unknown_0_address());
-  // stw r10,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r10));
-  // lwz r29,23312(r28)
-  r29 = guest::LoadU32(uint32_t(r28) + 23312);
-  // addi r30,r11,80
-  r30 = uint64_t(int64_t(int64_t(r11) + 80));
-  // lhz r10,8(r11)
-  r10 = guest::LoadU16(schema::AiDriver(uint32_t(r11)).lane_address());
-  // cmplwi cr6,r10,32768
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), 32768, so);
-  // bge cr6,0x8213f690
-  if (!cr6.lt) goto loc_8213F690;
-  // bl 0x8213eb48
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::FollowLeaderBranch(LIFTED_ARGS(0x8213F568, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r30
-  r4 = r30;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213f2e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::DropPassed(LIFTED_ARGS(0x8213F574, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r30
-  r4 = r30;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213ecf8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::Extend(LIFTED_ARGS(0x8213F580, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32255
-  r11 = uint64_t(int64_t(-2113863680));
-  // lfs f13,8(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 8);
-  f13 = double(temp.f32);
-  // lhz r9,5136(r31)
-  r9 = guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5136_address());
-  // extsh r10,r9
-  r10 = uint64_t(int64_t(int16_t(r9)));
-  // lfs f0,-29372(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + -29372);
-  f0 = double(temp.f32);
-  // lhz r11,5142(r31)
-  r11 = guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5142_address());
-  // fdivs f0,f0,f13
-  f0 = double(float(f0 / f13));
-  // fctiwz f0,f0
-  f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f0) ? int64_t(0x80000000U) : (f0 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f0)))));
-  // stfd f0,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, std::bit_cast<uint64_t>(f0));
-  // lhz r8,94(r1)
-  r8 = guest::LoadU16(uint32_t(r1) + 94);
-  // subf r11,r8,r11
-  r11 = r11 - r8;
-  // addi r11,r11,1
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  // extsh r8,r11
-  r8 = uint64_t(int64_t(int16_t(r11)));
-  // cmpw cr6,r8,r10
-  cr6 = lifted::Compare<int32_t>(int32_t(r8), int32_t(r10), so);
-  // sth r11,5140(r31)
-  guest::StoreU16(schema::AiPathAt512(uint32_t(r31)).unknown_5140_address(), uint16_t(r11));
-  // ble cr6,0x8213f5c4
-  if (!cr6.gt) goto loc_8213F5C4;
-  // sth r9,5140(r31)
-  guest::StoreU16(schema::AiPathAt512(uint32_t(r31)).unknown_5140_address(), uint16_t(r9));
-loc_8213F5C4:
-  // cmpwi cr6,r10,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r10), 1, so);
-  // ble cr6,0x8213f690
-  if (!cr6.gt) goto loc_8213F690;
-  // lwz r11,0(r31)
-  r11 = guest::LoadU32(schema::AiPathAt512(uint32_t(r31)).unknown_0_address());
-  // lwz r9,16(r11)
-  r9 = guest::LoadU32(schema::AiDriver(uint32_t(r11)).flags_address());
-  // clrlwi. r9,r9,31
-  r9 = uint32_t(r9) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
-  // bne 0x8213f690
-  if (!cr0.eq) goto loc_8213F690;
-  // lfs f13,100(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::AiDriver(uint32_t(r11)).speed_kmh_address());
-  f13 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f0,9576(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 9576);
-  f0 = double(temp.f32);
-  // lwz r11,23312(r28)
-  r11 = guest::LoadU32(uint32_t(r28) + 23312);
-  // fadds f0,f13,f0
-  f0 = double(float(f13 + f0));
-  // lfs f13,8(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 8);
-  f13 = double(temp.f32);
-  // fdivs f13,f13,f0
-  f13 = double(float(f13 / f0));
-  // lha r11,5140(r31)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(schema::AiPathAt512(uint32_t(r31)).unknown_5140_address()))));
-  // rlwinm r11,r11,2,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
-  // cmpw cr6,r11,r10
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), int32_t(r10), so);
-  // stw r11,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f0,11384(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 11384);
-  f0 = double(temp.f32);
-  // fmuls f0,f13,f0
-  f0 = double(float(f13 * f0));
-  // stfs f0,5516(r31)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::AiPathAt512(uint32_t(r31)).unknown_5516_address(), temp.u32);
-  // ble cr6,0x8213f620
-  if (!cr6.gt) goto loc_8213F620;
-  // stw r10,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r10));
-loc_8213F620:
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213d670
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::SetRanges(LIFTED_ARGS(0x8213F62C, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // lwz r3,0(r31)
-  r3 = guest::LoadU32(schema::AiPathAt512(uint32_t(r31)).unknown_0_address());
-  // bl 0x82145ca8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::ReactToOthers(LIFTED_ARGS(0x8213F638, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r31)
-  r11 = guest::LoadU32(schema::AiPathAt512(uint32_t(r31)).unknown_0_address());
-  // lwz r10,452(r11)
-  r10 = guest::LoadU32(schema::AiDriver(uint32_t(r11)).reacting_address());
-  // cmpwi r10,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // blt 0x8213f658
-  if (cr0.lt) goto loc_8213F658;
-  // mulli r10,r10,40
-  r10 = uint64_t(int64_t(static_cast<int64_t>(r10 * static_cast<uint64_t>(40))));
-  // add r11,r10,r11
-  r11 = r10 + r11;
-  // lha r11,198(r11)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r11) + 198))));
-  // b 0x8213f65c
-  goto loc_8213F65C;
-loc_8213F658:
-  // li r11,-1
-  r11 = uint64_t(int64_t(-1));
-loc_8213F65C:
-  // cmpwi cr6,r11,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // blt cr6,0x8213f66c
-  if (cr6.lt) goto loc_8213F66C;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213e690
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::AvoidOthers(LIFTED_ARGS(0x8213F66C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8213F66C:
-  // lwz r11,5520(r31)
-  r11 = guest::LoadU32(schema::AiPathAt512(uint32_t(r31)).unknown_5520_address());
-  // mr r3,r31
-  r3 = r31;
-  // cmpwi cr6,r11,1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 1, so);
-  // bne cr6,0x8213f684
-  if (!cr6.eq) goto loc_8213F684;
-  // bl 0x8213d9d8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::FollowTargets(LIFTED_ARGS(0x8213F680, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x8213f688
-  goto loc_8213F688;
-loc_8213F684:
-  // bl 0x8213f4b0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::PlanLine(LIFTED_ARGS(0x8213F688, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8213F688:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8213b5d8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiPath::RefreshPoints(LIFTED_ARGS(0x8213F690, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8213F690:
-  // addi r1,r1,144
-  r1 = uint64_t(int64_t(int64_t(r1) + 144));
-  // b 0x825a6ed8
-  // (left out: dead in C++)
-  return {r3, f1};
 }
 
 // sub_8213F700 game::AiSkill::Clear: lifted from generated/ by lift.py.
@@ -227654,69 +220233,6 @@ void f82146AA8(uint64_t r3) {
   guest::StoreU32(schema::SceneryModel(uint32_t(r3)).unknown_440_address(), uint32_t(r11));
   // blr
   return;
-}
-
-// sub_82146B20 game::AnimationSet::Advance: lifted from generated/ by lift.py.
-uint64_t f82146B20(uint64_t r1, uint64_t r13, uint64_t r3) {
-  ITC_NATIVE_RUNNING("sub_82146B20 (lifted)");
-  uint64_t r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r6,r3
-  r6 = r3;
-  // li r7,0
-  r7 = uint64_t(int64_t(0));
-  // lwz r11,0(r6)
-  r11 = guest::LoadU32(schema::AnimationSet(uint32_t(r6)).count_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // ble 0x82146b70
-  if (!cr0.gt) goto loc_82146B70;
-  // addi r8,r6,4
-  r8 = uint64_t(int64_t(int64_t(r6) + 4));
-loc_82146B44:
-  // addi r11,r11,1
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  // lwz r10,0(r8)
-  r10 = guest::LoadU32(schema::AnimationSet(uint32_t(r8) - 4).first_offset_address());
-  // rlwinm r11,r11,2,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // add r3,r11,r6
-  r3 = r11 + r6;
-  // bl 0x82146ac0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Animation::Advance(LIFTED_ARGS(0x82146B5C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r6)
-  r11 = guest::LoadU32(uint32_t(r6) + 0);
-  // addi r7,r7,1
-  r7 = uint64_t(int64_t(int64_t(r7) + 1));
-  // addi r8,r8,4
-  r8 = uint64_t(int64_t(int64_t(r8) + 4));
-  // cmpw cr6,r7,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r7), int32_t(r11), so);
-  // blt cr6,0x82146b44
-  if (cr6.lt) goto loc_82146B44;
-loc_82146B70:
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // blr
-  return r3;
 }
 
 // sub_82146BD0 game::SceneryModel::RecordShape: lifted from generated/ by lift.py.
@@ -231658,175 +224174,6 @@ void f82148650(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
   return;
 }
 
-// sub_82148658 game::LightGroups::Draw: lifted from generated/ by lift.py.
-lifted::Result f82148658(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_82148658 (lifted)");
-  uint64_t r10 = 0, r11 = 0, r12 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e78
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-192(r1)
-  ea = -192 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r28,r4
-  r28 = r4;
-  // mr r25,r3
-  r25 = r3;
-  // mr r24,r5
-  r24 = r5;
-  // mr r26,r6
-  r26 = r6;
-  // addi r31,r28,16
-  r31 = uint64_t(int64_t(int64_t(r28) + 16));
-  // lwz r11,0(r28)
-  r11 = guest::LoadU32(schema::LightGroups(uint32_t(r28)).count_address());
-  // li r30,0
-  r30 = uint64_t(int64_t(0));
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // ble cr6,0x8214875c
-  if (!cr6.gt) goto loc_8214875C;
-loc_82148688:
-  // addi r29,r31,44
-  r29 = uint64_t(int64_t(int64_t(r31) + 44));
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r27,r29,16
-  r27 = uint64_t(int64_t(int64_t(r29) + 16));
-  // bl 0x8209f5a0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::BillboardMaterial::Init(LIFTED_ARGS(0x82148698, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r31)
-  r11 = guest::LoadU32(schema::LightGroups(uint32_t(r31) - 16).first_group_address());
-  // rlwinm. r10,r11,0,22,22
-  r10 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x200;
-  cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
-  // beq 0x821486ac
-  if (cr0.eq) goto loc_821486AC;
-  // li r11,1024
-  r11 = uint64_t(int64_t(1024));
-  // b 0x821486c0
-  goto loc_821486C0;
-loc_821486AC:
-  // rlwinm r11,r11,0,27,27
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x10;
-  // subfic r11,r11,0
-  ca = uint32_t(r11) <= 0;
-  r11 = static_cast<uint64_t>(0) - r11;
-  // subfe r11,r11,r11
-  temp.u8 = (~uint32_t(r11) + uint32_t(r11) < ~uint32_t(r11)) | (~uint32_t(r11) + uint32_t(r11) + ca < ca);
-  r11 = ~r11 + r11 + ca;
-  ca = temp.u8;
-  // rlwinm r11,r11,0,26,26
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x20;
-  // addi r11,r11,32
-  r11 = uint64_t(int64_t(int64_t(r11) + 32));
-loc_821486C0:
-  // stw r11,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
-  // cmplwi cr6,r24,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r24), 0, so);
-  // lwz r11,0(r31)
-  r11 = guest::LoadU32(schema::LightGroups(uint32_t(r31) - 16).first_group_address());
-  // rlwinm r11,r11,0,25,25
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x40;
-  // subfic r11,r11,0
-  ca = uint32_t(r11) <= 0;
-  r11 = static_cast<uint64_t>(0) - r11;
-  // subfe r11,r11,r11
-  temp.u8 = (~uint32_t(r11) + uint32_t(r11) < ~uint32_t(r11)) | (~uint32_t(r11) + uint32_t(r11) + ca < ca);
-  r11 = ~r11 + r11 + ca;
-  ca = temp.u8;
-  // rlwinm r11,r11,0,0,30
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0xFFFFFFFE;
-  // addi r11,r11,4
-  r11 = uint64_t(int64_t(int64_t(r11) + 4));
-  // stw r11,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r11));
-  // beq cr6,0x82148724
-  if (cr6.eq) goto loc_82148724;
-  // lwz r31,4(r31)
-  r31 = guest::LoadU32(schema::LightGroups(uint32_t(r31) - 16).first_group_address() + 4);
-  // cmplwi cr6,r26,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r26), 0, so);
-  // beq cr6,0x82148714
-  if (cr6.eq) goto loc_82148714;
-  // mr r4,r31
-  r4 = r31;
-  // mr r3,r26
-  r3 = r26;
-  // bl 0x82146a38
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AnimationSet::FindByTexture(LIFTED_ARGS(0x82148700, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr. r4,r3
-  r4 = r3;
-  cr0 = lifted::Compare<int32_t>(int32_t(r4), 0, so);
-  // blt 0x82148714
-  if (cr0.lt) goto loc_82148714;
-  // mr r3,r26
-  r3 = r26;
-  // bl 0x82146b80
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AnimationSet::CurrentFrame(LIFTED_ARGS(0x82148710, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r31,4(r3)
-  r31 = guest::LoadU32(schema::AnimationFrameEntry(uint32_t(r3)).texture_id_address());
-loc_82148714:
-  // mr r4,r31
-  r4 = r31;
-  // mr r3,r24
-  r3 = r24;
-  // bl 0x82597118
-  // (left out: dead in C++)
-  { const lifted::Result o = game::XPR::GetTexture(LIFTED_ARGS(0x82148720, r31)); r3 = o.r3; f1 = o.f1; }
-  // stw r3,92(r1)
-  guest::StoreU32(uint32_t(r1) + 92, uint32_t(r3));
-loc_82148724:
-  // mr r5,r27
-  r5 = r27;
-  // lwz r4,0(r29)
-  r4 = guest::LoadU32(schema::LightGroups(uint32_t(r29) - 60).first_group_address() + 44);
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x8209f5c8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::BillboardMaterial::SetLights(LIFTED_ARGS(0x82148734, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // mr r3,r25
-  r3 = r25;
-  // bl 0x8209cdb0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Billboards::Draw(LIFTED_ARGS(0x82148740, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(schema::LightGroups(uint32_t(r29) - 60).first_group_address() + 44);
-  // lwz r10,0(r28)
-  r10 = guest::LoadU32(schema::LightGroups(uint32_t(r28)).count_address());
-  // addi r30,r30,1
-  r30 = uint64_t(int64_t(int64_t(r30) + 1));
-  // mulli r11,r11,48
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(48))));
-  // add r31,r11,r27
-  r31 = r11 + r27;
-  // cmplw cr6,r30,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r30), uint32_t(r10), so);
-  // blt cr6,0x82148688
-  if (cr6.lt) goto loc_82148688;
-loc_8214875C:
-  // addi r1,r1,192
-  r1 = uint64_t(int64_t(int64_t(r1) + 192));
-  // b 0x825a6ec8
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_82148810: lifted from generated/ by lift.py.
 uint64_t f82148810(uint64_t r1, uint64_t r13, uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_82148810 (lifted)");
@@ -235240,79 +227587,6 @@ lifted::Result f82152D80(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // ld r31,-16(r1)
   r31 = guest::LoadU64(uint32_t(r1) + -16);
   // blr
-  return {r3, f1};
-}
-
-// sub_82152E08 game::CameraPath::Request: lifted from generated/ by lift.py.
-lifted::Result f82152E08(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  ITC_NATIVE_RUNNING("sub_82152E08 (lifted)");
-  uint64_t r10 = 0, r11 = 0, r12 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e8c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-112(r1)
-  ea = -112 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r30,r5
-  r30 = r5;
-  // mr r31,r4
-  r31 = r4;
-  // cmpwi cr6,r30,-1
-  cr6 = lifted::Compare<int32_t>(int32_t(r30), -1, so);
-  // beq cr6,0x82152e6c
-  if (cr6.eq) goto loc_82152E6C;
-  // lwz r11,24(r31)
-  r11 = guest::LoadU32(schema::CameraPathKeyAt43016(uint32_t(r31)).unknown_24_address());
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x82152e38
-  if (cr0.eq) goto loc_82152E38;
-  // cmpwi cr6,r11,3
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 3, so);
-  // bne cr6,0x82152e6c
-  if (!cr6.eq) goto loc_82152E6C;
-loc_82152E38:
-  // lis r11,-32158
-  r11 = uint64_t(int64_t(-2107506688));
-  // rlwinm r10,r30,2,0,29
-  r10 = __builtin_rotateleft64(uint32_t(r30) | (r30 << 32), 2) & 0xFFFFFFFC;
-  // addi r11,r11,-29392
-  r11 = uint64_t(int64_t(int64_t(r11) + -29392));
-  // mr r3,r31
-  r3 = r31;
-  // lwzx r11,r10,r11
-  r11 = guest::LoadU32(uint32_t(r10) + uint32_t(r11));
-  // lwz r29,0(r11)
-  r29 = guest::LoadU32(uint32_t(r11) + 0);
-  // bl 0x82152028
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Buffer28::Free(LIFTED_ARGS(0x82152E54, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x82152d38
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Buffer28::Reset(LIFTED_ARGS(0x82152E5C, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r4,r29
-  r4 = r29;
-  // mr r3,r31
-  r3 = r31;
-  // stw r30,12(r31)
-  guest::StoreU32(schema::CameraPathKeyAt43016(uint32_t(r31)).unknown_12_address(), uint32_t(r30));
-  // bl 0x82152d80
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPath::Load(LIFTED_ARGS(0x82152E6C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_82152E6C:
-  // addi r1,r1,112
-  r1 = uint64_t(int64_t(int64_t(r1) + 112));
-  // b 0x825a6edc
-  // (left out: dead in C++)
   return {r3, f1};
 }
 
@@ -242065,1005 +234339,6 @@ loc_821561DC:
   return {r3, f1};
 }
 
-// sub_821562F8 game::TvCamera::Step: lifted from generated/ by lift.py.
-lifted::Result f821562F8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, uint64_t r8, double f1) {
-  ITC_NATIVE_RUNNING("sub_821562F8 (lifted)");
-  uint64_t r4 = 0, r5 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r20 = 0, r21 = 0, r22 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e68
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stfd f30,-120(r1)
-  lifted::ScalarFloatMode();
-  guest::StoreU64(uint32_t(r1) + -120, std::bit_cast<uint64_t>(f30));
-  // stfd f31,-112(r1)
-  guest::StoreU64(uint32_t(r1) + -112, std::bit_cast<uint64_t>(f31));
-  // stwu r1,-720(r1)
-  ea = -720 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // addi r27,r31,32
-  r27 = uint64_t(int64_t(int64_t(r31) + 32));
-  // mr r3,r27
-  r3 = r27;
-  // lwz r4,16(r31)
-  r4 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).vehicle_address());
-  // bl 0x82153290
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraTarget::Track(LIFTED_ARGS(0x82156320, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r10,260(r31)
-  r10 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).tracker_address() + 228);
-  // addi r11,r1,176
-  r11 = uint64_t(int64_t(int64_t(r1) + 176));
-  // ld r9,8(r27)
-  r9 = guest::LoadU64(schema::TvCamera(uint32_t(r27) - 32).tracker_address() + 8);
-  // addi r4,r31,96
-  r4 = uint64_t(int64_t(int64_t(r31) + 96));
-  // addi r3,r1,192
-  r3 = uint64_t(int64_t(int64_t(r1) + 192));
-  // li r5,64
-  r5 = uint64_t(int64_t(64));
-  // stw r10,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r10));
-  // ld r10,0(r27)
-  r10 = guest::LoadU64(schema::TvCamera(uint32_t(r27) - 32).tracker_address());
-  // std r10,0(r11)
-  guest::StoreU64(uint32_t(r11) + 0, r10);
-  // std r9,8(r11)
-  guest::StoreU64(uint32_t(r11) + 8, r9);
-  // bl 0x825a7410
-  // (left out: dead in C++)
-  { const lifted::Result o = game::memcpy_825A7410(LIFTED_ARGS(0x8215634C, r31)); r3 = o.r3; f1 = o.f1; }
-  // li r21,0
-  r21 = uint64_t(int64_t(0));
-  // addi r10,r1,256
-  r10 = uint64_t(int64_t(int64_t(r1) + 256));
-  // mr r11,r21
-  r11 = r21;
-loc_82156358:
-  // addi r9,r11,1
-  r9 = uint64_t(int64_t(int64_t(r11) + 1));
-  // sth r11,2(r10)
-  guest::StoreU16(uint32_t(r10) + 2, uint16_t(r11));
-  // mr r11,r9
-  r11 = r9;
-  // cmpwi cr6,r11,40
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 40, so);
-  // sth r9,0(r10)
-  guest::StoreU16(uint32_t(r10) + 0, uint16_t(r9));
-  // addi r10,r10,4
-  r10 = uint64_t(int64_t(int64_t(r10) + 4));
-  // blt cr6,0x82156358
-  if (cr6.lt) goto loc_82156358;
-  // li r20,-1
-  r20 = uint64_t(int64_t(-1));
-  // lwz r11,452(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).range_count_address());
-  // mr r29,r21
-  r29 = r21;
-  // sth r21,416(r1)
-  guest::StoreU16(uint32_t(r1) + 416, uint16_t(r21));
-  // mr r5,r20
-  r5 = r20;
-  // mr r30,r21
-  r30 = r21;
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // sth r20,412(r1)
-  guest::StoreU16(uint32_t(r1) + 412, uint16_t(r20));
-  // sth r20,422(r1)
-  guest::StoreU16(uint32_t(r1) + 422, uint16_t(r20));
-  // sth r5,420(r1)
-  guest::StoreU16(uint32_t(r1) + 420, uint16_t(r5));
-  // sth r20,418(r1)
-  guest::StoreU16(uint32_t(r1) + 418, uint16_t(r20));
-  // sth r29,424(r1)
-  guest::StoreU16(uint32_t(r1) + 424, uint16_t(r29));
-  // stw r30,88(r1)
-  guest::StoreU32(uint32_t(r1) + 88, uint32_t(r30));
-  // ble cr6,0x821563f4
-  if (!cr6.gt) goto loc_821563F4;
-loc_821563AC:
-  // mulli r11,r30,1064
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r30 * static_cast<uint64_t>(1064))));
-  // add r11,r11,r31
-  r11 = r11 + r31;
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r3,r11,456
-  r3 = uint64_t(int64_t(int64_t(r11) + 456));
-  // bl 0x820fe878
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RouteRange::Update(LIFTED_ARGS(0x821563C0, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmpwi r3,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // beq 0x821563dc
-  if (cr0.eq) goto loc_821563DC;
-  // extsh r5,r29
-  r5 = uint64_t(int64_t(int16_t(r29)));
-  // addi r4,r1,88
-  r4 = uint64_t(int64_t(int64_t(r1) + 88));
-  // addi r3,r1,256
-  r3 = uint64_t(int64_t(int64_t(r1) + 256));
-  // bl 0x821544e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::List40::Insert(LIFTED_ARGS(0x821563D8, r31)); r3 = o.r3; f1 = o.f1; }
-  // lhz r29,424(r1)
-  r29 = guest::LoadU16(uint32_t(r1) + 424);
-loc_821563DC:
-  // addi r30,r30,1
-  r30 = uint64_t(int64_t(int64_t(r30) + 1));
-  // lwz r11,452(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).range_count_address());
-  // cmplw cr6,r30,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r30), uint32_t(r11), so);
-  // stw r30,88(r1)
-  guest::StoreU32(uint32_t(r1) + 88, uint32_t(r30));
-  // blt cr6,0x821563ac
-  if (cr6.lt) goto loc_821563AC;
-  // lhz r5,420(r1)
-  r5 = guest::LoadU16(uint32_t(r1) + 420);
-loc_821563F4:
-  // extsh. r4,r29
-  r4 = uint64_t(int64_t(int16_t(r29)));
-  cr0 = lifted::Compare<int32_t>(int32_t(r4), 0, so);
-  // beq 0x82156970
-  if (cr0.eq) goto loc_82156970;
-  // cmplwi cr6,r4,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r4), 1, so);
-  // ble cr6,0x82156480
-  if (!cr6.gt) goto loc_82156480;
-  // mr r8,r21
-  r8 = r21;
-  // cmplwi r4,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r4), 0, so);
-  // beq 0x82156480
-  if (cr0.eq) goto loc_82156480;
-  // extsh r11,r5
-  r11 = uint64_t(int64_t(int16_t(r5)));
-  // lwz r6,360(r31)
-  r6 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).spot_address());
-  // addi r10,r1,256
-  r10 = uint64_t(int64_t(int64_t(r1) + 256));
-  // rlwinm r11,r11,2,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
-  // add r7,r11,r10
-  r7 = r11 + r10;
-loc_82156424:
-  // mr r11,r8
-  r11 = r8;
-  // mr r10,r7
-  r10 = r7;
-  // cmplwi cr6,r8,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r8), 0, so);
-  // beq cr6,0x8215644c
-  if (cr6.eq) goto loc_8215644C;
-loc_82156434:
-  // lha r10,0(r10)
-  r10 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r10) + 0))));
-  // addi r9,r1,256
-  r9 = uint64_t(int64_t(int64_t(r1) + 256));
-  // addic. r11,r11,-1
-  ca = uint32_t(r11) > 0;
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // rlwinm r10,r10,2,0,29
-  r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 2) & 0xFFFFFFFC;
-  // add r10,r10,r9
-  r10 = r10 + r9;
-  // bne 0x82156434
-  if (!cr0.eq) goto loc_82156434;
-loc_8215644C:
-  // lha r11,2(r10)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r10) + 2))));
-  // addi r10,r1,428
-  r10 = uint64_t(int64_t(int64_t(r1) + 428));
-  // rlwinm r11,r11,2,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
-  // lwzx r11,r11,r10
-  r11 = guest::LoadU32(uint32_t(r11) + uint32_t(r10));
-  // cmplw cr6,r6,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r6), uint32_t(r11), so);
-  // beq cr6,0x82156474
-  if (cr6.eq) goto loc_82156474;
-  // addi r8,r8,1
-  r8 = uint64_t(int64_t(int64_t(r8) + 1));
-  // cmplw cr6,r8,r4
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r8), uint32_t(r4), so);
-  // blt cr6,0x82156424
-  if (cr6.lt) goto loc_82156424;
-  // b 0x82156480
-  goto loc_82156480;
-loc_82156474:
-  // mr r23,r6
-  r23 = r6;
-  // cmpwi cr6,r23,-1
-  cr6 = lifted::Compare<int32_t>(int32_t(r23), -1, so);
-  // bne cr6,0x821564a0
-  if (!cr6.eq) goto loc_821564A0;
-loc_82156480:
-  // extsh r11,r5
-  r11 = uint64_t(int64_t(int16_t(r5)));
-  // addi r10,r1,256
-  r10 = uint64_t(int64_t(int64_t(r1) + 256));
-  // rlwinm r11,r11,2,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
-  // addi r9,r1,428
-  r9 = uint64_t(int64_t(int64_t(r1) + 428));
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // lha r11,2(r11)
-  r11 = uint64_t(int64_t(int16_t(guest::LoadU16(uint32_t(r11) + 2))));
-  // rlwinm r11,r11,2,0,29
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
-  // lwzx r23,r11,r9
-  r23 = guest::LoadU32(uint32_t(r11) + uint32_t(r9));
-loc_821564A0:
-  // mulli r11,r23,1064
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r23 * static_cast<uint64_t>(1064))));
-  // stw r23,360(r31)
-  guest::StoreU32(schema::TvCamera(uint32_t(r31)).spot_address(), uint32_t(r23));
-  // add r11,r11,r31
-  r11 = r11 + r31;
-  // addi r4,r1,80
-  r4 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r26,r11,456
-  r26 = uint64_t(int64_t(int64_t(r11) + 456));
-  // mr r3,r26
-  r3 = r26;
-  // bl 0x820fe830
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RouteRange::CameraAt(LIFTED_ARGS(0x821564BC, r31)); r3 = o.r3; f1 = o.f1; }
-  // addis r22,r31,1
-  r22 = uint64_t(int64_t(int64_t(r31) + 65536));
-  // mr r24,r3
-  r24 = r3;
-  // addi r22,r22,-22508
-  r22 = uint64_t(int64_t(int64_t(r22) + -22508));
-  // mr r11,r21
-  r11 = r21;
-  // mr r10,r22
-  r10 = r22;
-loc_821564D0:
-  // lwz r9,0(r10)
-  r9 = guest::LoadU32(schema::TvCamera(uint32_t(r10) - 43028).buffers_address() + 12);
-  // cmpw cr6,r9,r23
-  cr6 = lifted::Compare<int32_t>(int32_t(r9), int32_t(r23), so);
-  // beq cr6,0x821564f0
-  if (cr6.eq) goto loc_821564F0;
-  // addi r11,r11,1
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  // addi r10,r10,28
-  r10 = uint64_t(int64_t(int64_t(r10) + 28));
-  // cmpwi cr6,r11,4
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 4, so);
-  // blt cr6,0x821564d0
-  if (cr6.lt) goto loc_821564D0;
-  // b 0x82156504
-  goto loc_82156504;
-loc_821564F0:
-  // mulli r11,r11,28
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(28))));
-  // add r11,r11,r31
-  r11 = r11 + r31;
-  // addis r25,r11,1
-  r25 = uint64_t(int64_t(int64_t(r11) + 65536));
-  // addic. r25,r25,-22520
-  ca = uint32_t(r25) > 22519;
-  r25 = uint64_t(int64_t(int64_t(r25) + -22520));
-  cr0 = lifted::Compare<int32_t>(int32_t(r25), 0, so);
-  // bne 0x82156554
-  if (!cr0.eq) goto loc_82156554;
-loc_82156504:
-  // addis r30,r31,1
-  r30 = uint64_t(int64_t(int64_t(r31) + 65536));
-  // li r29,4
-  r29 = uint64_t(int64_t(4));
-  // addi r30,r30,-22496
-  r30 = uint64_t(int64_t(int64_t(r30) + -22496));
-loc_82156510:
-  // lwz r11,0(r30)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r30) - 43040).buffers_address() + 24);
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x82156524
-  if (cr0.eq) goto loc_82156524;
-  // cmpwi cr6,r11,3
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 3, so);
-  // bne cr6,0x82156544
-  if (!cr6.eq) goto loc_82156544;
-loc_82156524:
-  // lwz r11,360(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).spot_address());
-  // lwz r10,-12(r30)
-  r10 = guest::LoadU32(schema::TvCamera(uint32_t(r30) - 43040).buffers_address() + 12);
-  // cmpw cr6,r11,r10
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), int32_t(r10), so);
-  // beq cr6,0x82156544
-  if (cr6.eq) goto loc_82156544;
-  // mr r5,r23
-  r5 = r23;
-  // addi r4,r30,-24
-  r4 = uint64_t(int64_t(int64_t(r30) + -24));
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x82152e08
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPath::Request(LIFTED_ARGS(0x82156544, r31)); r3 = o.r3; f1 = o.f1; }
-loc_82156544:
-  // addic. r29,r29,-1
-  ca = uint32_t(r29) > 0;
-  r29 = uint64_t(int64_t(int64_t(r29) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r29), 0, so);
-  // addi r30,r30,28
-  r30 = uint64_t(int64_t(int64_t(r30) + 28));
-  // bne 0x82156510
-  if (!cr0.eq) goto loc_82156510;
-  // b 0x82156970
-  goto loc_82156970;
-loc_82156554:
-  // lwz r11,24(r25)
-  r11 = guest::LoadU32(uint32_t(r25) + 24);
-  // cmpwi cr6,r11,3
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 3, so);
-  // bne cr6,0x82156970
-  if (!cr6.eq) goto loc_82156970;
-  // lwz r28,4(r25)
-  r28 = guest::LoadU32(uint32_t(r25) + 4);
-loc_82156564:
-  // lwz r11,0(r28)
-  r11 = guest::LoadU32(uint32_t(r28) + 0);
-  // cmplw cr6,r24,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r24), uint32_t(r11), so);
-  // blt cr6,0x82156584
-  if (cr6.lt) goto loc_82156584;
-  // lwz r10,4(r28)
-  r10 = guest::LoadU32(uint32_t(r28) + 4);
-  // cmplw cr6,r10,r24
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r24), so);
-  // bgt cr6,0x821565a4
-  if (cr6.gt) goto loc_821565A4;
-  // cmplw cr6,r24,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r24), uint32_t(r11), so);
-  // bgt cr6,0x82156590
-  if (cr6.gt) goto loc_82156590;
-loc_82156584:
-  // lwz r10,4(r28)
-  r10 = guest::LoadU32(uint32_t(r28) + 4);
-  // cmplw cr6,r10,r24
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r24), so);
-  // blt cr6,0x821565a4
-  if (cr6.lt) goto loc_821565A4;
-loc_82156590:
-  // lwz r11,8(r25)
-  r11 = guest::LoadU32(uint32_t(r25) + 8);
-  // addi r28,r28,20
-  r28 = uint64_t(int64_t(int64_t(r28) + 20));
-  // cmplw cr6,r28,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r28), uint32_t(r11), so);
-  // ble cr6,0x82156564
-  if (!cr6.gt) goto loc_82156564;
-  // b 0x82156970
-  goto loc_82156970;
-loc_821565A4:
-  // lwz r10,4(r28)
-  r10 = guest::LoadU32(uint32_t(r28) + 4);
-  // cmplw cr6,r10,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r11), so);
-  // ble cr6,0x821565bc
-  if (!cr6.gt) goto loc_821565BC;
-  // mr r30,r11
-  r30 = r11;
-  // mr r29,r10
-  r29 = r10;
-  // b 0x821565c4
-  goto loc_821565C4;
-loc_821565BC:
-  // mr r30,r10
-  r30 = r10;
-  // mr r29,r11
-  r29 = r11;
-loc_821565C4:
-  // subf r11,r30,r29
-  r11 = r29 - r30;
-  // mr r4,r27
-  r4 = r27;
-  // extsw r11,r11
-  r11 = uint64_t(int64_t(int32_t(r11)));
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // lfd f0,88(r1)
-  lifted::ScalarFloatMode();
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f31,f0
-  f31 = double(float(f0));
-  // bl 0x820f9b48
-  // (left out: dead in C++)
-  { const lifted::Result o = game::TrackRoute::SliceFraction(LIFTED_ARGS(0x821565E8, r31)); r3 = o.r3; f1 = o.f1; }
-  // subf r11,r30,r24
-  r11 = r24 - r30;
-  // fdivs f0,f1,f31
-  lifted::ScalarFloatMode();
-  f0 = double(float(f1 / f31));
-  // clrldi r11,r11,32
-  r11 = r11 & 0xFFFFFFFF;
-  // std r11,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r11);
-  // lfd f13,88(r1)
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 88)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f30,2612(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f30 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // frsp f13,f13
-  f13 = double(float(f13));
-  // fdivs f13,f13,f31
-  f13 = double(float(f13 / f31));
-  // lfs f31,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f31 = double(temp.f32);
-  // fadds f0,f0,f13
-  f0 = double(float(f0 + f13));
-  // fcmpu cr6,f0,f30
-  cr6 = lifted::CompareFloat(f0, f30);
-  // bge cr6,0x8215662c
-  if (!cr6.lt) goto loc_8215662C;
-  // fmr f0,f30
-  f0 = f30;
-  // b 0x82156638
-  goto loc_82156638;
-loc_8215662C:
-  // fcmpu cr6,f0,f31
-  lifted::ScalarFloatMode();
-  cr6 = lifted::CompareFloat(f0, f31);
-  // ble cr6,0x82156638
-  if (!cr6.gt) goto loc_82156638;
-  // fmr f0,f31
-  f0 = f31;
-loc_82156638:
-  // addis r10,r31,1
-  r10 = uint64_t(int64_t(int64_t(r31) + 65536));
-  // addi r10,r10,-22016
-  r10 = uint64_t(int64_t(int64_t(r10) + -22016));
-  // lwz r11,0(r10)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r10) - 43520).filter_state_address());
-  // cmplwi cr6,r11,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
-  // blt cr6,0x8215667c
-  if (cr6.lt) goto loc_8215667C;
-  // beq cr6,0x82156668
-  if (cr6.eq) goto loc_82156668;
-  // cmplwi cr6,r11,3
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 3, so);
-  // bge cr6,0x82156684
-  if (!cr6.lt) goto loc_82156684;
-  // cmpw cr6,r30,r24
-  cr6 = lifted::Compare<int32_t>(int32_t(r30), int32_t(r24), so);
-  // blt cr6,0x82156684
-  if (cr6.lt) goto loc_82156684;
-  // stw r21,0(r10)
-  guest::StoreU32(schema::TvCamera(uint32_t(r10) - 43520).filter_state_address(), uint32_t(r21));
-  // b 0x82156684
-  goto loc_82156684;
-loc_82156668:
-  // addi r11,r29,-1
-  r11 = uint64_t(int64_t(int64_t(r29) + -1));
-  // cmpw cr6,r11,r24
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), int32_t(r24), so);
-  // bgt cr6,0x82156684
-  if (cr6.gt) goto loc_82156684;
-  // li r11,2
-  r11 = uint64_t(int64_t(2));
-  // b 0x82156680
-  goto loc_82156680;
-loc_8215667C:
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-loc_82156680:
-  // stw r11,0(r10)
-  guest::StoreU32(schema::TvCamera(uint32_t(r10) - 43520).filter_state_address(), uint32_t(r11));
-loc_82156684:
-  // addi r6,r1,176
-  r6 = uint64_t(int64_t(int64_t(r1) + 176));
-  // lwz r3,16(r28)
-  r3 = guest::LoadU32(uint32_t(r28) + 16);
-  // mr r5,r26
-  r5 = r26;
-  // fmr f1,f0
-  lifted::ScalarFloatMode();
-  f1 = f0;
-  // addi r4,r31,368
-  r4 = uint64_t(int64_t(int64_t(r31) + 368));
-  // bl 0x820ac248
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPath::Evaluate(LIFTED_ARGS(0x8215669C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f1,436(r31)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).zoom_address());
-  f1 = double(temp.f32);
-  // lwz r3,20(r31)
-  r3 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // bl 0x820aae90
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Viewport::SetZoom(LIFTED_ARGS(0x821566A8, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,20(r31)
-  r3 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // lfs f0,436(r31)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).zoom_address());
-  f0 = double(temp.f32);
-  // lfs f13,1868(r3)
-  temp.u32 = guest::LoadU32(schema::Viewport(uint32_t(r3)).near_address());
-  f13 = double(temp.f32);
-  // lfs f12,1864(r3)
-  temp.u32 = guest::LoadU32(schema::Viewport(uint32_t(r3)).zoom_address());
-  f12 = double(temp.f32);
-  // fdivs f13,f13,f12
-  f13 = double(float(f13 / f12));
-  // fmuls f1,f13,f0
-  f1 = double(float(f13 * f0));
-  // bl 0x820aa368
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPasses::SetNear(LIFTED_ARGS(0x821566C4, r31)); r3 = o.r3; f1 = o.f1; }
-  // lfs f1,432(r31)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).roll_address());
-  f1 = double(temp.f32);
-  // lwz r3,20(r31)
-  r3 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // bl 0x820aa2d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Viewport::SetRoll(LIFTED_ARGS(0x821566D0, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // lfs f0,384(r31)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_x_address());
-  f0 = double(temp.f32);
-  // stfs f0,1600(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).eye_x_address(), temp.u32);
-  // lfs f0,388(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_y_address());
-  f0 = double(temp.f32);
-  // stfs f0,1604(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).eye_y_address(), temp.u32);
-  // lfs f0,392(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_z_address());
-  f0 = double(temp.f32);
-  // stfs f0,1608(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).eye_z_address(), temp.u32);
-  // lfs f0,396(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_w_address());
-  f0 = double(temp.f32);
-  // stfs f0,1612(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).eye_w_address(), temp.u32);
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // lfs f0,400(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).target_x_address());
-  f0 = double(temp.f32);
-  // stfs f0,1616(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).target_x_address(), temp.u32);
-  // lfs f0,404(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).target_y_address());
-  f0 = double(temp.f32);
-  // stfs f0,1620(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).target_y_address(), temp.u32);
-  // lfs f0,408(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).target_z_address());
-  f0 = double(temp.f32);
-  // stfs f0,1624(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).target_z_address(), temp.u32);
-  // lfs f0,412(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).target_w_address());
-  f0 = double(temp.f32);
-  // stfs f0,1628(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).target_w_address(), temp.u32);
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // lfs f0,1712(r11)
-  temp.u32 = guest::LoadU32(schema::Viewport(uint32_t(r11)).base_up_x_address());
-  f0 = double(temp.f32);
-  // stfs f0,1632(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).up_x_address(), temp.u32);
-  // lfs f0,1716(r11)
-  temp.u32 = guest::LoadU32(schema::Viewport(uint32_t(r11)).base_up_y_address());
-  f0 = double(temp.f32);
-  // stfs f0,1636(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).up_y_address(), temp.u32);
-  // lfs f0,1720(r11)
-  temp.u32 = guest::LoadU32(schema::Viewport(uint32_t(r11)).base_up_z_address());
-  f0 = double(temp.f32);
-  // stfs f0,1640(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).up_z_address(), temp.u32);
-  // lfs f0,1724(r11)
-  temp.u32 = guest::LoadU32(schema::Viewport(uint32_t(r11)).base_up_w_address());
-  f0 = double(temp.f32);
-  // stfs f0,1644(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).up_w_address(), temp.u32);
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // lfs f0,0(r27)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r27) - 32).tracker_address());
-  f0 = double(temp.f32);
-  // stfs f0,1648(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).look_x_address(), temp.u32);
-  // lfs f0,4(r27)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r27) - 32).tracker_address() + 4);
-  f0 = double(temp.f32);
-  // stfs f0,1652(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).look_y_address(), temp.u32);
-  // lfs f0,8(r27)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r27) - 32).tracker_address() + 8);
-  f0 = double(temp.f32);
-  // stfs f0,1656(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).look_z_address(), temp.u32);
-  // lfs f0,12(r27)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r27) - 32).tracker_address() + 12);
-  f0 = double(temp.f32);
-  // stfs f0,1660(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).look_w_address(), temp.u32);
-  // lwz r11,352(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).slice_address());
-  // cmpw cr6,r24,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r24), int32_t(r11), so);
-  // beq cr6,0x82156970
-  if (cr6.eq) goto loc_82156970;
-  // ble cr6,0x8215678c
-  if (!cr6.gt) goto loc_8215678C;
-  // lwz r11,0(r28)
-  r11 = guest::LoadU32(uint32_t(r28) + 0);
-  // lwz r10,4(r28)
-  r10 = guest::LoadU32(uint32_t(r28) + 4);
-  // cmplw cr6,r11,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
-  // bgt cr6,0x82156784
-  if (cr6.gt) goto loc_82156784;
-  // mr r11,r10
-  r11 = r10;
-loc_82156784:
-  // addi r11,r11,1
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  // b 0x821567ac
-  goto loc_821567AC;
-loc_8215678C:
-  // cmpw cr6,r24,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r24), int32_t(r11), so);
-  // bge cr6,0x821567b0
-  if (!cr6.lt) goto loc_821567B0;
-  // lwz r11,0(r28)
-  r11 = guest::LoadU32(uint32_t(r28) + 0);
-  // lwz r10,4(r28)
-  r10 = guest::LoadU32(uint32_t(r28) + 4);
-  // cmplw cr6,r11,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
-  // blt cr6,0x821567a8
-  if (cr6.lt) goto loc_821567A8;
-  // mr r11,r10
-  r11 = r10;
-loc_821567A8:
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-loc_821567AC:
-  // stw r11,356(r31)
-  guest::StoreU32(schema::TvCamera(uint32_t(r31)).next_address(), uint32_t(r11));
-loc_821567B0:
-  // lwz r10,356(r31)
-  r10 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).next_address());
-  // lwz r11,4(r25)
-  r11 = guest::LoadU32(uint32_t(r25) + 4);
-loc_821567B8:
-  // lwz r9,0(r11)
-  r9 = guest::LoadU32(uint32_t(r11) + 0);
-  // cmplw cr6,r10,r9
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r9), so);
-  // blt cr6,0x821567d8
-  if (cr6.lt) goto loc_821567D8;
-  // lwz r8,4(r11)
-  r8 = guest::LoadU32(uint32_t(r11) + 4);
-  // cmplw cr6,r8,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r8), uint32_t(r10), so);
-  // bgt cr6,0x82156914
-  if (cr6.gt) goto loc_82156914;
-  // cmplw cr6,r10,r9
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r9), so);
-  // bgt cr6,0x821567e4
-  if (cr6.gt) goto loc_821567E4;
-loc_821567D8:
-  // lwz r9,4(r11)
-  r9 = guest::LoadU32(uint32_t(r11) + 4);
-  // cmplw cr6,r9,r10
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r9), uint32_t(r10), so);
-  // blt cr6,0x82156914
-  if (cr6.lt) goto loc_82156914;
-loc_821567E4:
-  // lwz r9,8(r25)
-  r9 = guest::LoadU32(uint32_t(r25) + 8);
-  // addi r11,r11,20
-  r11 = uint64_t(int64_t(int64_t(r11) + 20));
-  // cmplw cr6,r11,r9
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r9), so);
-  // ble cr6,0x821567b8
-  if (!cr6.gt) goto loc_821567B8;
-  // lis r11,-32148
-  r11 = uint64_t(int64_t(-2106851328));
-  // lhz r10,80(r1)
-  r10 = guest::LoadU16(uint32_t(r1) + 80);
-  // li r26,12
-  r26 = uint64_t(int64_t(12));
-  // rotlwi r10,r10,2
-  r10 = __builtin_rotateleft32(uint32_t(r10), 2);
-  // lwz r11,23312(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 23312);
-  // lwz r11,12(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 12);
-  // lwzx r11,r10,r11
-  r11 = guest::LoadU32(uint32_t(r10) + uint32_t(r11));
-  // addi r27,r11,30
-  r27 = uint64_t(int64_t(int64_t(r11) + 30));
-loc_82156814:
-  // lhz r11,-2(r27)
-  r11 = guest::LoadU16(uint32_t(r27) + -2);
-  // mr r28,r20
-  r28 = r20;
-  // lhz r10,0(r27)
-  r10 = guest::LoadU16(uint32_t(r27) + 0);
-  // sth r11,88(r1)
-  guest::StoreU16(uint32_t(r1) + 88, uint16_t(r11));
-  // extsh r11,r11
-  r11 = uint64_t(int64_t(int16_t(r11)));
-  // sth r10,90(r1)
-  guest::StoreU16(uint32_t(r1) + 90, uint16_t(r10));
-  // cmpwi cr6,r11,-1
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), -1, so);
-  // beq cr6,0x821568e4
-  if (cr6.eq) goto loc_821568E4;
-  // lwz r11,452(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).range_count_address());
-  // mr r30,r21
-  r30 = r21;
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // ble cr6,0x82156878
-  if (!cr6.gt) goto loc_82156878;
-  // addi r29,r31,456
-  r29 = uint64_t(int64_t(int64_t(r31) + 456));
-loc_82156848:
-  // addi r4,r1,88
-  r4 = uint64_t(int64_t(int64_t(r1) + 88));
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x820fe6f8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RouteRange::Test(LIFTED_ARGS(0x82156854, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmplwi cr6,r3,2
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r3), 2, so);
-  // beq cr6,0x82156874
-  if (cr6.eq) goto loc_82156874;
-  // lwz r11,452(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).range_count_address());
-  // addi r30,r30,1
-  r30 = uint64_t(int64_t(int64_t(r30) + 1));
-  // addi r29,r29,1064
-  r29 = uint64_t(int64_t(int64_t(r29) + 1064));
-  // cmplw cr6,r30,r11
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r30), uint32_t(r11), so);
-  // blt cr6,0x82156848
-  if (cr6.lt) goto loc_82156848;
-  // b 0x82156878
-  goto loc_82156878;
-loc_82156874:
-  // mr r28,r30
-  r28 = r30;
-loc_82156878:
-  // mr r10,r21
-  r10 = r21;
-  // mr r11,r22
-  r11 = r22;
-loc_82156880:
-  // lwz r9,0(r11)
-  r9 = guest::LoadU32(schema::TvCamera(uint32_t(r11) - 43028).buffers_address() + 12);
-  // cmpw cr6,r28,r9
-  cr6 = lifted::Compare<int32_t>(int32_t(r28), int32_t(r9), so);
-  // beq cr6,0x821568e4
-  if (cr6.eq) goto loc_821568E4;
-  // addi r10,r10,1
-  r10 = uint64_t(int64_t(int64_t(r10) + 1));
-  // addi r11,r11,28
-  r11 = uint64_t(int64_t(int64_t(r11) + 28));
-  // cmpwi cr6,r10,4
-  cr6 = lifted::Compare<int32_t>(int32_t(r10), 4, so);
-  // blt cr6,0x82156880
-  if (cr6.lt) goto loc_82156880;
-  // addis r30,r31,1
-  r30 = uint64_t(int64_t(int64_t(r31) + 65536));
-  // li r29,4
-  r29 = uint64_t(int64_t(4));
-  // addi r30,r30,-22496
-  r30 = uint64_t(int64_t(int64_t(r30) + -22496));
-loc_821568A8:
-  // lwz r11,0(r30)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r30) - 43040).buffers_address() + 24);
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x821568bc
-  if (cr0.eq) goto loc_821568BC;
-  // cmpwi cr6,r11,3
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 3, so);
-  // bne cr6,0x821568d8
-  if (!cr6.eq) goto loc_821568D8;
-loc_821568BC:
-  // lwz r11,-12(r30)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r30) - 43040).buffers_address() + 12);
-  // cmpw cr6,r23,r11
-  cr6 = lifted::Compare<int32_t>(int32_t(r23), int32_t(r11), so);
-  // beq cr6,0x821568d8
-  if (cr6.eq) goto loc_821568D8;
-  // mr r5,r28
-  r5 = r28;
-  // addi r4,r30,-24
-  r4 = uint64_t(int64_t(int64_t(r30) + -24));
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x82152e08
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPath::Request(LIFTED_ARGS(0x821568D8, r31)); r3 = o.r3; f1 = o.f1; }
-loc_821568D8:
-  // addic. r29,r29,-1
-  ca = uint32_t(r29) > 0;
-  r29 = uint64_t(int64_t(int64_t(r29) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r29), 0, so);
-  // addi r30,r30,28
-  r30 = uint64_t(int64_t(int64_t(r30) + 28));
-  // bne 0x821568a8
-  if (!cr0.eq) goto loc_821568A8;
-loc_821568E4:
-  // addic. r26,r26,-1
-  ca = uint32_t(r26) > 0;
-  r26 = uint64_t(int64_t(int64_t(r26) + -1));
-  cr0 = lifted::Compare<int32_t>(int32_t(r26), 0, so);
-  // addi r27,r27,4
-  r27 = uint64_t(int64_t(int64_t(r27) + 4));
-  // bne 0x82156814
-  if (!cr0.eq) goto loc_82156814;
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // lfs f0,384(r31)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_x_address());
-  f0 = double(temp.f32);
-  // stfs f0,1840(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).next_eye_x_address(), temp.u32);
-  // lfs f0,388(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_y_address());
-  f0 = double(temp.f32);
-  // stfs f0,1844(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).next_eye_y_address(), temp.u32);
-  // lfs f0,392(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_z_address());
-  f0 = double(temp.f32);
-  // stfs f0,1848(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).next_eye_z_address(), temp.u32);
-  // lfs f0,396(r31)
-  temp.u32 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).eye_w_address());
-  f0 = double(temp.f32);
-  // b 0x82156968
-  goto loc_82156968;
-loc_82156914:
-  // stfs f31,124(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 124, temp.u32);
-  // cmplw cr6,r11,r28
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r28), so);
-  // stfs f31,140(r1)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 140, temp.u32);
-  // stfs f31,156(r1)
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 156, temp.u32);
-  // bge cr6,0x82156930
-  if (!cr6.lt) goto loc_82156930;
-  // fmr f1,f31
-  f1 = f31;
-  // b 0x82156934
-  goto loc_82156934;
-loc_82156930:
-  // fmr f1,f30
-  lifted::ScalarFloatMode();
-  f1 = f30;
-loc_82156934:
-  // addi r6,r1,176
-  r6 = uint64_t(int64_t(int64_t(r1) + 176));
-  // lwz r3,16(r11)
-  r3 = guest::LoadU32(schema::Viewport(uint32_t(r11)).entries_address() + 16);
-  // mr r5,r26
-  r5 = r26;
-  // addi r4,r1,96
-  r4 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x820ac248
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CameraPath::Evaluate(LIFTED_ARGS(0x82156948, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,20(r31)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r31)).viewport_address());
-  // lfs f0,112(r1)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 112);
-  f0 = double(temp.f32);
-  // stfs f0,1840(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).next_eye_x_address(), temp.u32);
-  // lfs f0,116(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 116);
-  f0 = double(temp.f32);
-  // stfs f0,1844(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).next_eye_y_address(), temp.u32);
-  // lfs f0,120(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 120);
-  f0 = double(temp.f32);
-  // stfs f0,1848(r11)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).next_eye_z_address(), temp.u32);
-  // lfs f0,124(r1)
-  temp.u32 = guest::LoadU32(uint32_t(r1) + 124);
-  f0 = double(temp.f32);
-loc_82156968:
-  // stfs f0,1852(r11)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Viewport(uint32_t(r11)).next_eye_w_address(), temp.u32);
-  // stw r24,352(r31)
-  guest::StoreU32(schema::TvCamera(uint32_t(r31)).slice_address(), uint32_t(r24));
-loc_82156970:
-  // addi r1,r1,720
-  r1 = uint64_t(int64_t(int64_t(r1) + 720));
-  // lfd f30,-120(r1)
-  lifted::ScalarFloatMode();
-  f30 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -120)));
-  // lfd f31,-112(r1)
-  f31 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + -112)));
-  // b 0x825a6eb8
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_82156B68 game::CutsceneShot::Init: lifted from generated/ by lift.py.
 lifted::Result f82156B68(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
   ITC_NATIVE_RUNNING("sub_82156B68 (lifted)");
@@ -248546,142 +239821,6 @@ loc_821591E0:
   return {r3, f1};
 }
 
-// sub_821593D8 game::TvCamera::Update: lifted from generated/ by lift.py.
-lifted::Result f821593D8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10) {
-  ITC_NATIVE_RUNNING("sub_821593D8 (lifted)");
-  uint64_t r11 = 0, r12 = 0, r30 = 0, r31 = 0, ctr = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t ca = 0, so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r30,-24(r1)
-  guest::StoreU64(uint32_t(r1) + -24, r30);
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-128(r1)
-  ea = -128 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r30,r3
-  r30 = r3;
-  // addis r3,r30,1
-  r3 = uint64_t(int64_t(int64_t(r30) + 65536));
-  // addi r3,r3,-22400
-  r3 = uint64_t(int64_t(int64_t(r3) + -22400));
-  // lwz r11,0(r3)
-  r11 = lifted::VtableWord(uint32_t(r3));
-  // lwz r11,0(r11)
-  r11 = guest::LoadU32(schema::ChaseCamera(uint32_t(r11)).vtable_address());
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS(0x82159408, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,448(r30)
-  r11 = guest::LoadU32(schema::TvCamera(uint32_t(r30)).paused_address());
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne cr6,0x8215941c
-  if (!cr6.eq) goto loc_8215941C;
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x821562f8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::TvCamera::Step(LIFTED_ARGS(0x8215941C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8215941C:
-  // lis r10,-32146
-  r10 = uint64_t(int64_t(-2106720256));
-  // lwz r11,-32052(r10)
-  r11 = guest::LoadU32(uint32_t(r10) + -32052);
-  // clrlwi. r9,r11,31
-  r9 = uint32_t(r11) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
-  // lis r9,-32146
-  r9 = uint64_t(int64_t(-2106720256));
-  // addi r31,r9,-32056
-  r31 = uint64_t(int64_t(int64_t(r9) + -32056));
-  // bne 0x82159444
-  if (!cr0.eq) goto loc_82159444;
-  // ori r11,r11,1
-  r11 = r11 | 1;
-  // stw r11,-32052(r10)
-  guest::StoreU32(uint32_t(r10) + -32052, uint32_t(r11));
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // stw r11,0(r31)
-  guest::StoreU32(uint32_t(r31) + 0, uint32_t(r11));
-loc_82159444:
-  // lis r11,0
-  r11 = uint64_t(int64_t(0));
-  // ori r11,r11,43520
-  r11 = r11 | 43520;
-  // lwzx r11,r30,r11
-  r11 = guest::LoadU32(uint32_t(r30) + uint32_t(r11));
-  // cmpwi cr6,r11,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne cr6,0x82159498
-  if (!cr6.eq) goto loc_82159498;
-  // stw r11,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // stw r11,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r11));
-  // li r11,2
-  r11 = uint64_t(int64_t(2));
-  // stw r11,88(r1)
-  guest::StoreU32(uint32_t(r1) + 88, uint32_t(r11));
-  // li r11,3
-  r11 = uint64_t(int64_t(3));
-  // stw r11,92(r1)
-  guest::StoreU32(uint32_t(r1) + 92, uint32_t(r11));
-  // bl 0x82293568
-  // (left out: dead in C++)
-  { const lifted::Result o = game::rand_82293568(LIFTED_ARGS(0x82159478, r31)); r3 = o.r3; f1 = o.f1; }
-  // srawi r10,r3,2
-  ca = (int32_t(r3) < 0) & ((uint32_t(r3) & 0x3) != 0);
-  r10 = uint64_t(int64_t(int32_t(r3) >> 2));
-  // addi r11,r1,80
-  r11 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addze r10,r10
-  temp.s64 = int64_t(r10) + ca;
-  ca = temp.u32 < uint32_t(r10);
-  r10 = uint64_t(int64_t(temp.s64));
-  // rlwinm r10,r10,2,0,29
-  r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 2) & 0xFFFFFFFC;
-  // subf r10,r10,r3
-  r10 = r3 - r10;
-  // rlwinm r10,r10,2,0,29
-  r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 2) & 0xFFFFFFFC;
-  // lwzx r11,r10,r11
-  r11 = guest::LoadU32(uint32_t(r10) + uint32_t(r11));
-  // stw r11,0(r31)
-  guest::StoreU32(uint32_t(r31) + 0, uint32_t(r11));
-loc_82159498:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x82152108
-  // (left out: dead in C++)
-  { const lifted::Result o = game::ColorFilter::SetStyle(LIFTED_ARGS(0x821594A0, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r1,r1,128
-  r1 = uint64_t(int64_t(int64_t(r1) + 128));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r30,-24(r1)
-  r30 = guest::LoadU64(uint32_t(r1) + -24);
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
 // sub_821594B8 game::CameraDirector::Update: lifted from generated/ by lift.py.
 lifted::Result f821594B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, uint64_t r6, double f1) {
   ITC_NATIVE_RUNNING("sub_821594B8 (lifted)");
@@ -252919,118 +244058,6 @@ lifted::Result f8215F5E8(uint64_t r1, uint64_t r13, uint64_t r6, uint64_t r7, ui
   return {r3, f1};
 }
 
-// sub_8215F678 game::AiDriver::DriveCar: lifted from generated/ by lift.py.
-lifted::Result f8215F678(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r9) {
-  ITC_NATIVE_RUNNING("sub_8215F678 (lifted)");
-  uint64_t r6 = 0, r7 = 0, r8 = 0, r10 = 0, r11 = 0, r12 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e88
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-144(r1)
-  ea = -144 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r29,r4
-  r29 = r4;
-  // mr r30,r3
-  r30 = r3;
-  // mr r3,r29
-  r3 = r29;
-  // mr r28,r5
-  r28 = r5;
-  // bl 0x820c0468
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x8215F698, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r31,r3
-  r31 = r3;
-  // bl 0x820c0168
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::Identity(LIFTED_ARGS(0x8215F6A0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r11,r3
-  r11 = r3;
-  // addi r3,r1,88
-  r3 = uint64_t(int64_t(int64_t(r1) + 88));
-  // lwz r4,4(r11)
-  r4 = guest::LoadU32(uint32_t(r11) + 4);
-  // bl 0x820f8420
-  // (left out: dead in C++)
-  { const lifted::Result o = game::TrackRoute::ClampPosition(LIFTED_ARGS(0x8215F6B0, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820c0128
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::GetSpeedKmh(LIFTED_ARGS(0x8215F6B8, r31)); r3 = o.r3; f1 = o.f1; }
-  // lbz r11,2249(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).automatic_address());
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne 0x8215f6cc
-  if (!cr0.eq) goto loc_8215F6CC;
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // stb r11,2249(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).automatic_address(), uint8_t(r11));
-loc_8215F6CC:
-  // lwz r11,6148(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_flags_address());
-  // andi. r11,r11,129
-  r11 = r11 & 129;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // cmpwi r11,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x8215f6f0
-  if (cr0.eq) goto loc_8215F6F0;
-  // lbz r11,2424(r31)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r31)).nitrous_on_address());
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq 0x8215f6f0
-  if (cr0.eq) goto loc_8215F6F0;
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // stb r11,2424(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).nitrous_on_address(), uint8_t(r11));
-loc_8215F6F0:
-  // mr r3,r30
-  r3 = r30;
-  // bl 0x820c96e8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::CarInput::Clear(LIFTED_ARGS(0x8215F6F8, r31)); r3 = o.r3; f1 = o.f1; }
-  // li r11,2
-  r11 = uint64_t(int64_t(2));
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // stw r28,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r28));
-  // stw r29,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r29));
-  // stb r11,17(r30)
-  guest::StoreU8(schema::AiDriver(uint32_t(r30)).fault_input_kind_address(), uint8_t(r11));
-  // bl 0x82139728
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::Of(LIFTED_ARGS(0x8215F710, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r5,r1,84
-  r5 = uint64_t(int64_t(int64_t(r1) + 84));
-  // mr r4,r30
-  r4 = r30;
-  // bl 0x8213b310
-  // (left out: dead in C++)
-  { const lifted::Result o = game::AiDriver::Update(LIFTED_ARGS(0x8215F71C, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r30
-  r3 = r30;
-  // addi r1,r1,144
-  r1 = uint64_t(int64_t(int64_t(r1) + 144));
-  // b 0x825a6ed8
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_8215F728 game::RaceFlow::OnSetUp: lifted from generated/ by lift.py.
 lifted::Result f8215F728(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_8215F728 (lifted)");
@@ -255360,7 +246387,7 @@ lifted::Result f82163140(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x8216316C, r31)); r3 = o.r3; f1 = o.f1; }
   // lfs f31,6228(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).status_address() + 68);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(6228, 4));
   f31 = double(temp.f32);
   // bl 0x820c0150
   // (left out: dead in C++)
@@ -256544,7 +247571,7 @@ loc_82163D04:
   guest::StoreU32(uint32_t(r11) + 3156, uint32_t(r22));
 loc_82163D10:
   // lbz r11,2424(r23)
-  r11 = guest::LoadU8(schema::Vehicle(uint32_t(r23)).nitrous_on_address());
+  r11 = schema::Vehicle(uint32_t(r23)).nitrous_on_bits();
   // cmplwi r11,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   // beq 0x82163d30
@@ -256994,7 +248021,7 @@ loc_82164024:
   r6 = uint64_t(int64_t(int64_t(r31) + 12));
   // lfs f0,6228(r23)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r23)).status_address() + 68);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r23)).load_at(6228, 4));
   f0 = double(temp.f32);
   // lwz r5,80(r1)
   r5 = guest::LoadU32(uint32_t(r1) + 80);
@@ -257332,7 +248359,7 @@ lifted::Result f82164228(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x8216425C, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,6148(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_flags_bits();
   // andi. r11,r11,129
   r11 = r11 & 129;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -257364,7 +248391,7 @@ lifted::Result f82164228(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   goto loc_82164394;
 loc_82164298:
   // lwz r11,340(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).collision_object_address());
+  r11 = schema::Vehicle(uint32_t(r3)).collision_object_bits();
   // li r27,0
   r27 = uint64_t(int64_t(0));
   // lwz r30,240(r11)
@@ -257788,7 +248815,7 @@ loc_82164AB8:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x82164AC8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,340(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).collision_object_address());
+  r11 = schema::Vehicle(uint32_t(r3)).collision_object_bits();
   // lwz r11,240(r11)
   r11 = guest::LoadU32(uint32_t(r11) + 240);
   // cmplwi cr6,r11,0
@@ -257796,7 +248823,7 @@ loc_82164AB8:
   // bne cr6,0x82164b44
   if (!cr6.eq) goto loc_82164B44;
   // lwz r11,6152(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).collision_flags_address());
+  r11 = schema::Vehicle(uint32_t(r3)).collision_flags_bits();
   // clrlwi. r11,r11,29
   r11 = uint32_t(r11) & 0x7;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -258033,7 +249060,7 @@ lifted::Result f82164E18(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // stw r11,2204(r29)
   guest::StoreU32(uint32_t(r29) + 2204, uint32_t(r11));
   // lwz r11,6148(r28)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r28)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r28)).car_flags_bits();
   // clrlwi. r11,r11,31
   r11 = uint32_t(r11) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -258123,7 +249150,7 @@ loc_82164F54:
   r7 = r5;
 loc_82164F58:
   // lwz r11,6152(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).collision_flags_address());
+  r11 = schema::Vehicle(uint32_t(r3)).collision_flags_bits();
   // li r6,15
   r6 = uint64_t(int64_t(15));
   // li r8,1
@@ -258140,7 +249167,7 @@ loc_82164F58:
   // beq 0x82164f9c
   if (cr0.eq) goto loc_82164F9C;
   // lfs f13,6160(r3)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).status_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(6160, 4));
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f0
   cr6 = lifted::CompareFloat(f13, f0);
@@ -258216,7 +249243,7 @@ loc_82164FEC:
   guest::StoreU32(uint32_t(r10) + 2996, uint32_t(r11));
 loc_82164FF8:
   // lwz r11,6152(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).collision_flags_address());
+  r11 = schema::Vehicle(uint32_t(r3)).collision_flags_bits();
   // clrlwi. r11,r11,31
   r11 = uint32_t(r11) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -258224,7 +249251,7 @@ loc_82164FF8:
   if (cr0.eq) goto loc_8216502C;
   // lfs f13,6160(r3)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).status_address());
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r3)).load_at(6160, 4));
   f13 = double(temp.f32);
   // fcmpu cr6,f13,f0
   cr6 = lifted::CompareFloat(f13, f0);
@@ -258426,14 +249453,14 @@ loc_82165124:
   // bge cr6,0x8216524c
   if (!cr6.lt) goto loc_8216524C;
   // lwz r11,6148(r25)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r25)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r25)).car_flags_bits();
   // clrlwi. r10,r11,31
   r10 = uint32_t(r11) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
   // beq 0x8216516c
   if (cr0.eq) goto loc_8216516C;
   // lwz r9,6148(r3)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_flags_address());
+  r9 = schema::Vehicle(uint32_t(r3)).car_flags_bits();
   // rlwinm. r9,r9,31,31,31
   r9 = __builtin_rotateleft64(uint32_t(r9) | (r9 << 32), 31) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
@@ -258446,7 +249473,7 @@ loc_8216516C:
   // beq 0x82165180
   if (cr0.eq) goto loc_82165180;
   // lwz r9,6148(r3)
-  r9 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_flags_address());
+  r9 = schema::Vehicle(uint32_t(r3)).car_flags_bits();
   // clrlwi. r9,r9,31
   r9 = uint32_t(r9) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
@@ -258458,7 +249485,7 @@ loc_82165180:
   // beq cr6,0x82165194
   if (cr6.eq) goto loc_82165194;
   // lwz r10,6148(r3)
-  r10 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_flags_address());
+  r10 = schema::Vehicle(uint32_t(r3)).car_flags_bits();
   // rlwinm. r10,r10,25,31,31
   r10 = __builtin_rotateleft64(uint32_t(r10) | (r10 << 32), 25) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r10), 0, so);
@@ -258471,7 +249498,7 @@ loc_82165194:
   // beq 0x8216524c
   if (cr0.eq) goto loc_8216524C;
   // lwz r11,6148(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r3)).car_flags_bits();
   // clrlwi. r11,r11,31
   r11 = uint32_t(r11) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -268649,7 +259676,7 @@ loc_8216D51C:
   r11 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f0,2420(r27)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r27)).nitrous_value_address());
+  temp.u32 = schema::Vehicle(uint32_t(r27)).nitrous_value_bits();
   f0 = double(temp.f32);
   // mr r4,r31
   r4 = r31;
@@ -271338,7 +262365,7 @@ loc_82170780:
   // bne cr6,0x821707c4
   if (!cr6.eq) goto loc_821707C4;
   // stb r26,2384(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).forced_rest_address(), uint8_t(r26));
+  schema::Vehicle(uint32_t(r31)).set_forced_rest_bits(uint8_t(r26));
   // b 0x821707c4
   goto loc_821707C4;
 loc_821707B4:
@@ -271512,7 +262539,7 @@ loc_8217129C:
   r4 = guest::LoadU32(uint32_t(r30) + 23340);
   // lfs f1,6244(r11)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r11)).status_address() + 84);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r11)).load_at(6244, 4));
   f1 = double(temp.f32);
   // bl 0x82116c38
   // (left out: dead in C++)
@@ -272164,7 +263191,7 @@ loc_82172FD0:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x82172FE8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r3)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).body_address());
+  r3 = schema::Vehicle(uint32_t(r3)).body_bits();
   // bl 0x820b67d8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Position(LIFTED_ARGS(0x82172FF0, r31)); r3 = o.r3; f1 = o.f1; }
@@ -273581,7 +264608,7 @@ loc_82173C4C:
   r11 = uint64_t(int64_t(0));
 loc_82173C50:
   // stb r11,2384(r31)
-  guest::StoreU8(schema::Vehicle(uint32_t(r31)).forced_rest_address(), uint8_t(r11));
+  schema::Vehicle(uint32_t(r31)).set_forced_rest_bits(uint8_t(r11));
   // lis r11,10
   r11 = uint64_t(int64_t(655360));
   // ori r10,r11,15092
@@ -273814,7 +264841,7 @@ loc_82173DC0:
   f0 = double(temp.f32);
   // stfs f0,6244(r3)
   temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).status_address() + 84, temp.u32);
+  schema::Vehicle(uint32_t(r3)).store_at(6244, 4, temp.u32);
   // lwz r3,-32012(r27)
   r3 = guest::LoadU32(uint32_t(r27) + -32012);
   // lwz r11,2364(r3)
@@ -273963,7 +264990,7 @@ loc_82174440:
   // mr r24,r3
   r24 = r3;
   // lwz r3,336(r24)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r24)).body_address());
+  r3 = schema::Vehicle(uint32_t(r24)).body_bits();
   // bl 0x820b67d8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Position(LIFTED_ARGS(0x82174468, r31)); r3 = o.r3; f1 = o.f1; }
@@ -273975,7 +265002,7 @@ loc_82174440:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec4::Copy(LIFTED_ARGS(0x82174474, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r24)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r24)).body_address());
+  r3 = schema::Vehicle(uint32_t(r24)).body_bits();
   // bl 0x820b6880
   // (left out: dead in C++)
   { const lifted::Result o = lifted::entry::e820B6880(LIFTED_ARGS(0x8217447C, r31)); r3 = o.r3; f1 = o.f1; }
@@ -274477,7 +265504,7 @@ loc_82174790:
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r1) + 120, temp.u32);
   // lwz r3,336(r24)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r24)).body_address());
+  r3 = schema::Vehicle(uint32_t(r24)).body_bits();
   // bl 0x820b6710
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetPosition(LIFTED_ARGS(0x821747F4, r31)); r3 = o.r3; f1 = o.f1; }
@@ -274487,7 +265514,7 @@ loc_82174790:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SyncFromBody(LIFTED_ARGS(0x821747FC, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r24)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r24)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r24)).collision_object_bits();
   // bl 0x820b7998
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionObject::ResetTransform(LIFTED_ARGS(0x82174804, r31)); r3 = o.r3; f1 = o.f1; }
@@ -274535,7 +265562,7 @@ loc_82174790:
   temp.f32 = float(f0);
   guest::StoreU32(uint32_t(r1) + 108, temp.u32);
   // lwz r3,336(r24)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r24)).body_address());
+  r3 = schema::Vehicle(uint32_t(r24)).body_bits();
   // bl 0x820b71e8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::SetOrientation(LIFTED_ARGS(0x82174850, r31)); r3 = o.r3; f1 = o.f1; }
@@ -274545,7 +265572,7 @@ loc_82174790:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::SyncFromBody(LIFTED_ARGS(0x82174858, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r24)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r24)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r24)).collision_object_bits();
   // bl 0x820b7998
   // (left out: dead in C++)
   { const lifted::Result o = game::CollisionObject::ResetTransform(LIFTED_ARGS(0x82174860, r31)); r3 = o.r3; f1 = o.f1; }
@@ -281223,7 +272250,7 @@ loc_8217C7F0:
   // lis r6,-32255
   r6 = uint64_t(int64_t(-2113863680));
   // lfs f9,1420(r29)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).torque_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).torque_bits();
   f9 = double(temp.f32);
   // lis r7,-32255
   r7 = uint64_t(int64_t(-2113863680));
@@ -281249,7 +272276,7 @@ loc_8217C854:
   r9 = uint64_t(int64_t(int64_t(r9) + 1));
   // lfs f0,0(r10)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r10) - 1292).torque_curve_address());
+  temp.u32 = schema::CarData(uint32_t(r10) - 1292).torque_curve_0_bits();
   f0 = double(temp.f32);
   // addi r7,r1,80
   r7 = uint64_t(int64_t(int64_t(r1) + 80));
@@ -281437,7 +272464,7 @@ loc_8217C940:
   r11 = uint64_t(int64_t(-2113929216));
   // lfs f12,1280(r29)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r29)).rev_limit_address());
+  temp.u32 = schema::CarData(uint32_t(r29)).rev_limit_bits();
   f12 = double(temp.f32);
   // addi r10,r1,80
   r10 = uint64_t(int64_t(int64_t(r1) + 80));
@@ -320689,7 +311716,7 @@ uint64_t f82215820(uint64_t r1, uint64_t r13, uint64_t r4) {
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x82215834, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,340(r3)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).collision_object_address());
+  r3 = schema::Vehicle(uint32_t(r3)).collision_object_bits();
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // beq 0x82215850
@@ -320997,19 +312024,19 @@ loc_82217B30:
   r11 = uint64_t(int64_t(int64_t(r1) + 80));
   // lfs f0,6252(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).status_address() + 92);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(6252, 4));
   f0 = double(temp.f32);
   // fctiwz f0,f0
   f0 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f0) ? int64_t(0x80000000U) : (f0 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f0)))));
   // lfs f13,6256(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).status_address() + 96);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(6256, 4));
   f13 = double(temp.f32);
   // fctiwz f13,f13
   f13 = std::bit_cast<double>(uint64_t(int64_t(std::isnan(f13) ? int64_t(0x80000000U) : (f13 >= double(INT_MAX)) ? INT_MAX : simde_mm_cvttsd_si32(simde_mm_load_sd(&f13)))));
   // mr r3,r31
   r3 = r31;
   // lfs f1,6260(r30)
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).status_address() + 100);
+  temp.u32 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(6260, 4));
   f1 = double(temp.f32);
   // stfiwx f0,0,r11
   guest::StoreU32(uint32_t(r11), uint32_t(std::bit_cast<uint64_t>(f0)));
@@ -321027,7 +312054,7 @@ loc_82217B30:
   // mr r3,r31
   r3 = r31;
   // lwz r4,2252(r30)
-  r4 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).gear_address());
+  r4 = schema::Vehicle(uint32_t(r30)).gear_bits();
   // bl 0x82217460
   // (left out: dead in C++)
   { const lifted::Result o = game::AltHud::SetGear(LIFTED_ARGS(0x82217BBC, r31)); r3 = o.r3; f1 = o.f1; }
@@ -321045,7 +312072,7 @@ loc_82217B30:
   r3 = r31;
   // lfs f1,2420(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).nitrous_value_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).nitrous_value_bits();
   f1 = double(temp.f32);
   // bl 0x822175a0
   // (left out: dead in C++)
@@ -321054,13 +312081,13 @@ loc_82217B30:
   r3 = r31;
   // lfs f1,2944(r30)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).boost_address());
+  temp.u32 = schema::Vehicle(uint32_t(r30)).boost_bits();
   f1 = double(temp.f32);
   // bl 0x82217538
   // (left out: dead in C++)
   { const lifted::Result o = game::AltHud::SetBoost(LIFTED_ARGS(0x82217BE4, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,5712(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_address());
+  r11 = schema::Vehicle(uint32_t(r30)).car_bits();
   // mr r3,r31
   r3 = r31;
   // lwz r4,3892(r11)
@@ -388151,175 +379178,6 @@ loc_824816F4:
   return {r3, f1};
 }
 
-// sub_82481880 game::X3DAudioCalculate: lifted from generated/ by lift.py.
-lifted::Result f82481880(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7) {
-  ITC_NATIVE_RUNNING("sub_82481880 (lifted)");
-  uint64_t r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e84
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-144(r1)
-  ea = -144 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r28,r4
-  r28 = r4;
-  // mr r31,r5
-  r31 = r5;
-  // mr r29,r3
-  r29 = r3;
-  // addi r5,r1,80
-  r5 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r4,r31,28
-  r4 = uint64_t(int64_t(int64_t(r31) + 28));
-  // addi r3,r28,24
-  r3 = uint64_t(int64_t(int64_t(r28) + 24));
-  // mr r27,r6
-  r27 = r6;
-  // mr r30,r7
-  r30 = r7;
-  // bl 0x824819e0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DVec::Sub(LIFTED_ARGS(0x824818B0, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r3,r1,80
-  r3 = uint64_t(int64_t(int64_t(r1) + 80));
-  // bl 0x82481998
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DVec::Length(LIFTED_ARGS(0x824818B8, r31)); r3 = o.r3; f1 = o.f1; }
-  // rlwinm r11,r27,0,25,25
-  r11 = __builtin_rotateleft64(uint32_t(r27) | (r27 << 32), 0) & 0x40;
-  // stfs f1,36(r30)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f1);
-  schema::X3DAudioDspSettings(uint32_t(r30)).set_distance_bits(temp.u32);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x824818dc
-  if (cr6.eq) goto loc_824818DC;
-  // mr r6,r30
-  r6 = r30;
-  // mr r5,r31
-  r5 = r31;
-  // mr r4,r28
-  r4 = r28;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82480780
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DAudio::EmitterAngle(r1, r13, r3, r4, r5, r6); r3 = o.r3; f1 = o.f1; }
-loc_824818DC:
-  // andi. r11,r27,29
-  r11 = r27 & 29;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x8248194c
-  if (cr6.eq) goto loc_8248194C;
-  // mr r6,r30
-  r6 = r30;
-  // mr r5,r27
-  r5 = r27;
-  // mr r4,r31
-  r4 = r31;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82480918
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DAudio::Curves(LIFTED_ARGS(0x824818FC, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,52(r31)
-  r11 = schema::X3DAudioEmitter(uint32_t(r31)).channel_count_bits();
-  // cmplwi cr6,r11,1
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 1, so);
-  // bne cr6,0x8248192c
-  if (!cr6.eq) goto loc_8248192C;
-  // lwz r11,0(r31)
-  r11 = schema::X3DAudioEmitter(uint32_t(r31)).cone_bits();
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x8248192c
-  if (cr6.eq) goto loc_8248192C;
-  // mr r7,r30
-  r7 = r30;
-  // mr r6,r27
-  r6 = r27;
-  // mr r5,r31
-  r5 = r31;
-  // mr r4,r28
-  r4 = r28;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82480ba8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DAudio::Cone(LIFTED_ARGS(0x8248192C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8248192C:
-  // clrlwi r11,r27,31
-  r11 = uint32_t(r27) & 0x1;
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x8248194c
-  if (cr6.eq) goto loc_8248194C;
-  // mr r6,r30
-  r6 = r30;
-  // mr r5,r31
-  r5 = r31;
-  // mr r4,r28
-  r4 = r28;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82481390
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DAudio::Matrix(LIFTED_ARGS(0x8248194C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8248194C:
-  // rlwinm r11,r27,0,30,30
-  r11 = __builtin_rotateleft64(uint32_t(r27) | (r27 << 32), 0) & 0x2;
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x8248196c
-  if (cr6.eq) goto loc_8248196C;
-  // mr r6,r30
-  r6 = r30;
-  // mr r5,r31
-  r5 = r31;
-  // mr r4,r28
-  r4 = r28;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82481708
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DAudio::Delay(r1, r13, r4, r5, r6, f1); r3 = o.r3; f1 = o.f1; }
-loc_8248196C:
-  // rlwinm r11,r27,0,26,26
-  r11 = __builtin_rotateleft64(uint32_t(r27) | (r27 << 32), 0) & 0x20;
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x8248198c
-  if (cr6.eq) goto loc_8248198C;
-  // mr r6,r30
-  r6 = r30;
-  // mr r5,r31
-  r5 = r31;
-  // mr r4,r28
-  r4 = r28;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82480e90
-  // (left out: dead in C++)
-  { const lifted::Result o = game::X3DAudio::Doppler(LIFTED_ARGS(0x8248198C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8248198C:
-  // addi r1,r1,144
-  r1 = uint64_t(int64_t(int64_t(r1) + 144));
-  // b 0x825a6ed4
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_82481998 game::X3DVec::Length: lifted from generated/ by lift.py.
 double f82481998(uint64_t r3) {
   ITC_NATIVE_RUNNING("sub_82481998 (lifted)");
@@ -398035,7 +388893,7 @@ void f8258EB38(uint64_t r3) {
   lifted::Cr cr6;
   uint8_t so = 0;
   // lwz r11,12(r3)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r3)).bucket_count_address());
+  r11 = schema::PassList(uint32_t(r3)).bucket_count_bits();
   // li r9,0
   r9 = uint64_t(int64_t(0));
   // mr r10,r9
@@ -398048,32 +388906,32 @@ void f8258EB38(uint64_t r3) {
   r11 = r9;
 loc_8258EB50:
   // lwz r8,24(r3)
-  r8 = guest::LoadU32(schema::PassList(uint32_t(r3)).buckets_address());
+  r8 = schema::PassList(uint32_t(r3)).buckets_bits();
   // addi r10,r10,1
   r10 = uint64_t(int64_t(int64_t(r10) + 1));
   // stwx r9,r8,r11
   guest::StoreU32(uint32_t(r8) + uint32_t(r11), uint32_t(r9));
   // lwz r8,24(r3)
-  r8 = guest::LoadU32(schema::PassList(uint32_t(r3)).buckets_address());
+  r8 = schema::PassList(uint32_t(r3)).buckets_bits();
   // add r8,r8,r11
   r8 = r8 + r11;
   // addi r11,r11,16
   r11 = uint64_t(int64_t(int64_t(r11) + 16));
   // stw r9,4(r8)
-  guest::StoreU32(schema::PassListBucket(uint32_t(r8)).last_address(), uint32_t(r9));
+  schema::PassListBucket(uint32_t(r8)).set_last_bits(uint32_t(r9));
   // lwz r8,12(r3)
-  r8 = guest::LoadU32(schema::PassList(uint32_t(r3)).bucket_count_address());
+  r8 = schema::PassList(uint32_t(r3)).bucket_count_bits();
   // cmplw cr6,r10,r8
   cr6 = lifted::Compare<uint32_t>(uint32_t(r10), uint32_t(r8), so);
   // blt cr6,0x8258eb50
   if (cr6.lt) goto loc_8258EB50;
 loc_8258EB78:
   // stw r9,16(r3)
-  guest::StoreU32(schema::PassList(uint32_t(r3)).items_used_address(), uint32_t(r9));
+  schema::PassList(uint32_t(r3)).set_items_used_bits(uint32_t(r9));
   // stw r9,28(r3)
-  guest::StoreU32(schema::PassList(uint32_t(r3)).cleared_28_address(), uint32_t(r9));
+  schema::PassList(uint32_t(r3)).set_cleared_28_bits(uint32_t(r9));
   // stw r9,32(r3)
-  guest::StoreU32(schema::PassList(uint32_t(r3)).current_item_address(), uint32_t(r9));
+  schema::PassList(uint32_t(r3)).set_current_item_bits(uint32_t(r9));
   // blr
   return;
 }
@@ -398093,7 +388951,7 @@ uint64_t f8258EB88(uint64_t r1, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t 
   // std r5,40(r1)
   guest::StoreU64(uint32_t(r1) + 40, r5);
   // lwz r11,12(r9)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r9)).bucket_count_address());
+  r11 = schema::PassList(uint32_t(r9)).bucket_count_bits();
   // cmplw cr6,r6,r11
   cr6 = lifted::Compare<uint32_t>(uint32_t(r6), uint32_t(r11), so);
   // blt cr6,0x8258eba8
@@ -398105,9 +388963,9 @@ loc_8258EBA0:
   return r3;
 loc_8258EBA8:
   // lwz r10,8(r9)
-  r10 = guest::LoadU32(schema::PassList(uint32_t(r9)).item_count_address());
+  r10 = schema::PassList(uint32_t(r9)).item_count_bits();
   // lwz r11,16(r9)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r9)).items_used_address());
+  r11 = schema::PassList(uint32_t(r9)).items_used_bits();
   // cmplw cr6,r11,r10
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), uint32_t(r10), so);
   // bge cr6,0x8258eba0
@@ -398115,11 +388973,11 @@ loc_8258EBA8:
   // rlwinm r5,r11,2,0,29
   r5 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 2) & 0xFFFFFFFC;
   // lwz r7,24(r9)
-  r7 = guest::LoadU32(schema::PassList(uint32_t(r9)).buckets_address());
+  r7 = schema::PassList(uint32_t(r9)).buckets_bits();
   // rlwinm r10,r6,4,0,27
   r10 = __builtin_rotateleft64(uint32_t(r6) | (r6 << 32), 4) & 0xFFFFFFF0;
   // lwz r8,20(r9)
-  r8 = guest::LoadU32(schema::PassList(uint32_t(r9)).items_address());
+  r8 = schema::PassList(uint32_t(r9)).items_bits();
   // add r11,r11,r5
   r11 = r11 + r5;
   // lfs f0,36(r1)
@@ -398176,11 +389034,11 @@ loc_8258EC14:
   // stw r11,12(r10)
   guest::StoreU32(uint32_t(r10) + 12, uint32_t(r11));
   // lwz r11,16(r9)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r9)).items_used_address());
+  r11 = schema::PassList(uint32_t(r9)).items_used_bits();
   // addi r11,r11,1
   r11 = uint64_t(int64_t(int64_t(r11) + 1));
   // stw r11,16(r9)
-  guest::StoreU32(schema::PassList(uint32_t(r9)).items_used_address(), uint32_t(r11));
+  schema::PassList(uint32_t(r9)).set_items_used_bits(uint32_t(r11));
   // blr
   return r3;
 }
@@ -401045,21 +391903,21 @@ lifted::Result f82590B38(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // lis r9,3276
   r9 = uint64_t(int64_t(214695936));
   // stw r4,8(r31)
-  guest::StoreU32(schema::PassList(uint32_t(r31)).item_count_address(), uint32_t(r4));
+  schema::PassList(uint32_t(r31)).set_item_count_bits(uint32_t(r4));
   // li r29,-1
   r29 = uint64_t(int64_t(-1));
   // ori r9,r9,52428
   r9 = r9 | 52428;
   // stw r11,0(r31)
-  guest::StoreU32(schema::PassList(uint32_t(r31)).vtable_address(), uint32_t(r11));
+  schema::PassList(uint32_t(r31)).set_vtable_bits(uint32_t(r11));
   // stw r30,16(r31)
-  guest::StoreU32(schema::PassList(uint32_t(r31)).items_used_address(), uint32_t(r30));
+  schema::PassList(uint32_t(r31)).set_items_used_bits(uint32_t(r30));
   // cmplw cr6,r4,r9
   cr6 = lifted::Compare<uint32_t>(uint32_t(r4), uint32_t(r9), so);
   // stb r10,4(r31)
-  guest::StoreU8(schema::PassList(uint32_t(r31)).bucket_done_address(), uint8_t(r10));
+  schema::PassList(uint32_t(r31)).set_bucket_done_bits(uint8_t(r10));
   // stw r5,12(r31)
-  guest::StoreU32(schema::PassList(uint32_t(r31)).bucket_count_address(), uint32_t(r5));
+  schema::PassList(uint32_t(r31)).set_bucket_count_bits(uint32_t(r5));
   // bgt cr6,0x82590b90
   if (cr6.gt) goto loc_82590B90;
   // rlwinm r11,r4,2,0,29
@@ -401080,11 +391938,11 @@ loc_82590B94:
   // lis r10,4095
   r10 = uint64_t(int64_t(268369920));
   // lwz r11,12(r31)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r31)).bucket_count_address());
+  r11 = schema::PassList(uint32_t(r31)).bucket_count_bits();
   // ori r10,r10,65535
   r10 = r10 | 65535;
   // stw r3,20(r31)
-  guest::StoreU32(schema::PassList(uint32_t(r31)).items_address(), uint32_t(r3));
+  schema::PassList(uint32_t(r31)).set_items_bits(uint32_t(r3));
   // rlwinm r3,r11,4,0,27
   r3 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 4) & 0xFFFFFFF0;
   // cmplw cr6,r11,r10
@@ -401102,12 +391960,12 @@ loc_82590BB8:
   // mr r3,r31
   r3 = r31;
   // stw r11,24(r31)
-  guest::StoreU32(schema::PassList(uint32_t(r31)).buckets_address(), uint32_t(r11));
+  schema::PassList(uint32_t(r31)).set_buckets_bits(uint32_t(r11));
   // bl 0x8258eb38
   // (left out: dead in C++)
   { const lifted::Result o = game::PassList::Clear(LIFTED_ARGS(0x82590BCC, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,12(r31)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r31)).bucket_count_address());
+  r11 = schema::PassList(uint32_t(r31)).bucket_count_bits();
   // mr r10,r30
   r10 = r30;
   // addic. r11,r11,-1
@@ -401120,7 +391978,7 @@ loc_82590BB8:
   r11 = r30;
 loc_82590BE0:
   // lwz r9,24(r31)
-  r9 = guest::LoadU32(schema::PassList(uint32_t(r31)).buckets_address());
+  r9 = schema::PassList(uint32_t(r31)).buckets_bits();
   // addi r10,r10,1
   r10 = uint64_t(int64_t(int64_t(r10) + 1));
   // add r9,r9,r11
@@ -401128,17 +391986,17 @@ loc_82590BE0:
   // addi r8,r9,16
   r8 = uint64_t(int64_t(int64_t(r9) + 16));
   // stw r8,8(r9)
-  guest::StoreU32(schema::PassListBucket(uint32_t(r9)).next_address(), uint32_t(r8));
+  schema::PassListBucket(uint32_t(r9)).set_next_bits(uint32_t(r8));
   // lwz r9,24(r31)
-  r9 = guest::LoadU32(schema::PassList(uint32_t(r31)).buckets_address());
+  r9 = schema::PassList(uint32_t(r31)).buckets_bits();
   // add r9,r9,r11
   r9 = r9 + r11;
   // addi r11,r11,16
   r11 = uint64_t(int64_t(int64_t(r11) + 16));
   // stw r30,12(r9)
-  guest::StoreU32(schema::PassListBucket(uint32_t(r9)).count_address(), uint32_t(r30));
+  schema::PassListBucket(uint32_t(r9)).set_count_bits(uint32_t(r30));
   // lwz r9,12(r31)
-  r9 = guest::LoadU32(schema::PassList(uint32_t(r31)).bucket_count_address());
+  r9 = schema::PassList(uint32_t(r31)).bucket_count_bits();
   // addi r9,r9,-1
   r9 = uint64_t(int64_t(int64_t(r9) + -1));
   // cmplw cr6,r10,r9
@@ -401147,11 +392005,11 @@ loc_82590BE0:
   if (cr6.lt) goto loc_82590BE0;
 loc_82590C14:
   // lwz r11,12(r31)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r31)).bucket_count_address());
+  r11 = schema::PassList(uint32_t(r31)).bucket_count_bits();
   // mr r3,r31
   r3 = r31;
   // lwz r10,24(r31)
-  r10 = guest::LoadU32(schema::PassList(uint32_t(r31)).buckets_address());
+  r10 = schema::PassList(uint32_t(r31)).buckets_bits();
   // rlwinm r11,r11,4,0,27
   r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 4) & 0xFFFFFFF0;
   // add r11,r11,r10
@@ -401159,9 +392017,9 @@ loc_82590C14:
   // stw r30,-8(r11)
   guest::StoreU32(uint32_t(r11) + -8, uint32_t(r30));
   // lwz r11,12(r31)
-  r11 = guest::LoadU32(schema::PassList(uint32_t(r31)).bucket_count_address());
+  r11 = schema::PassList(uint32_t(r31)).bucket_count_bits();
   // lwz r10,24(r31)
-  r10 = guest::LoadU32(schema::PassList(uint32_t(r31)).buckets_address());
+  r10 = schema::PassList(uint32_t(r31)).buckets_bits();
   // rlwinm r11,r11,4,0,27
   r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 4) & 0xFFFFFFF0;
   // add r11,r11,r10
@@ -460678,10 +451536,6 @@ lifted::Result e8209A930(const lifted::Args& a) {
   return f8209A930(a.r1, a.r13, a.r[0], a.r[1], a.r[4], a.f[0]);
 }
 
-lifted::Result e8209A9F0(const lifted::Args& a) {
-  return f8209A9F0(a.r1, a.r13, a.r[0], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
 lifted::Result e8209AAA8(const lifted::Args& a) {
   return f8209AAA8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6]);
 }
@@ -460740,10 +451594,6 @@ lifted::Result e8209BE88(const lifted::Args& a) {
 
 lifted::Result e8209C1A0(const lifted::Args& a) {
   return f8209C1A0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.f[0]);
-}
-
-lifted::Result e8209C6E0(const lifted::Args& a) {
-  return f8209C6E0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.f[0]);
 }
 
 lifted::Result e8209CC38(const lifted::Args& a) {
@@ -461146,26 +451996,6 @@ lifted::Result e820AB560(const lifted::Args& a) {
   return {a.r[0], a.f[0]};
 }
 
-lifted::Result e820AB6A0(const lifted::Args& a) {
-  return f820AB6A0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.f[0]);
-}
-
-lifted::Result e820ABDA8(const lifted::Args& a) {
-  return f820ABDA8(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.f[0]);
-}
-
-lifted::Result e820AC060(const lifted::Args& a) {
-  return f820AC060(a.r1, a.r13, a.r[0], a.r[1], a.f[0]);
-}
-
-lifted::Result e820AC1D0(const lifted::Args& a) {
-  return f820AC1D0(a.r1, a.r13, a.r[0], a.r[1], a.f[0]);
-}
-
-lifted::Result e820AC248(const lifted::Args& a) {
-  return f820AC248(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.f[0]);
-}
-
 lifted::Result e820AC7F0(const lifted::Args& a) {
   return f820AC7F0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
@@ -461260,10 +452090,6 @@ lifted::Result e820ADE68(const lifted::Args& a) {
 
 lifted::Result e820AE130(const lifted::Args& a) {
   return f820AE130(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
-lifted::Result e820AE1C8(const lifted::Args& a) {
-  return f820AE1C8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
 }
 
 lifted::Result e820AE348(const lifted::Args& a) {
@@ -461494,10 +452320,6 @@ lifted::Result e820B7280(const lifted::Args& a) {
   return f820B7280(a.r1, a.r13, a.r[0], a.r[1], a.lr);
 }
 
-lifted::Result e820B72C8(const lifted::Args& a) {
-  return f820B72C8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3]);
-}
-
 lifted::Result e820B75B8(const lifted::Args& a) {
   return f820B75B8(a.r1, a.r13, a.r[0], a.f[0]);
 }
@@ -461516,10 +452338,6 @@ lifted::Result e820B7998(const lifted::Args& a) {
 
 lifted::Result e820B7A00(const lifted::Args& a) {
   return f820B7A00(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7]);
-}
-
-lifted::Result e820B7B60(const lifted::Args& a) {
-  return f820B7B60(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5]);
 }
 
 lifted::Result e820B7CC8(const lifted::Args& a) {
@@ -461566,10 +452384,6 @@ lifted::Result e820B7D70(const lifted::Args& a) {
 
 lifted::Result e820B7ED0(const lifted::Args& a) {
   return f820B7ED0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.f[0]);
-}
-
-lifted::Result e820B81C8(const lifted::Args& a) {
-  return f820B81C8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.f[0]);
 }
 
 lifted::Result e820B86B8(const lifted::Args& a) {
@@ -461703,10 +452517,6 @@ lifted::Result e820BB758(const lifted::Args& a) {
   return f820BB758(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6]);
 }
 
-lifted::Result e820BB868(const lifted::Args& a) {
-  return f820BB868(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.f[0]);
-}
-
 lifted::Result e820BBD30(const lifted::Args& a) {
   return {f820BBD30(a.r1, a.r13, a.r[0], a.r[1]), a.f[0]};
 }
@@ -461823,10 +452633,6 @@ lifted::Result e820BF320(const lifted::Args& a) {
 
 lifted::Result e820BFB28(const lifted::Args& a) {
   return f820BFB28(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
-lifted::Result e820BFD30(const lifted::Args& a) {
-  return f820BFD30(a.r1, a.r13, a.r[0], a.r[1], a.r[3]);
 }
 
 lifted::Result e820C0118(const lifted::Args& a) {
@@ -463657,10 +454463,6 @@ lifted::Result e820F3B70(const lifted::Args& a) {
   return f820F3B70(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.f[0]);
 }
 
-lifted::Result e820F4128(const lifted::Args& a) {
-  return {f820F4128(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[6], a.f[0], a.f[1], a.f[2]), a.f[0]};
-}
-
 lifted::Result e820F4888(const lifted::Args& a) {
   return f820F4888(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.f[0]);
 }
@@ -465430,14 +456232,6 @@ lifted::Result e821394F0(const lifted::Args& a) {
   return {f821394F0(a.r1, a.r13, a.r[0]), a.f[0]};
 }
 
-lifted::Result e82139628(const lifted::Args& a) {
-  return f82139628(a.r1, a.r13, a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
-}
-
-lifted::Result e821399A8(const lifted::Args& a) {
-  return f821399A8(a.r1, a.r13, a.r[0], a.r[6], a.f[0]);
-}
-
 lifted::Result e8213AD48(const lifted::Args& a) {
   f8213AD48(a.r[0]);
   return {a.r[0], a.f[0]};
@@ -465447,40 +456241,12 @@ lifted::Result e8213AD98(const lifted::Args& a) {
   return f8213AD98(a.r1, a.r13, a.r[0], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
 
-lifted::Result e8213ADF8(const lifted::Args& a) {
-  return {f8213ADF8(a.r1, a.r13), a.f[0]};
-}
-
-lifted::Result e8213B1E0(const lifted::Args& a) {
-  return f8213B1E0(a.r1, a.r13, a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
-lifted::Result e8213B2B8(const lifted::Args& a) {
-  return f8213B2B8(a.r1, a.r13, a.r[0], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
-lifted::Result e8213B310(const lifted::Args& a) {
-  return f8213B310(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[6], a.f[0]);
-}
-
 lifted::Result e8213CB30(const lifted::Args& a) {
   return {f8213CB30(a.r1, a.r13, a.r[0], a.r[1], a.r[2]), a.f[0]};
 }
 
 lifted::Result e8213CD50(const lifted::Args& a) {
   return {f8213CD50(a.r1, a.r13, a.r[0], a.r[1], a.r[2]), a.f[0]};
-}
-
-lifted::Result e8213D020(const lifted::Args& a) {
-  return {f8213D020(a.r1, a.r13, a.r[0], a.r[1]), a.f[0]};
-}
-
-lifted::Result e8213F2E0(const lifted::Args& a) {
-  return {f8213F2E0(a.r1, a.r13, a.r[0], a.r[1]), a.f[0]};
-}
-
-lifted::Result e8213F530(const lifted::Args& a) {
-  return f8213F530(a.r1, a.r13, a.r[0], a.r[6], a.f[0]);
 }
 
 lifted::Result e8213F700(const lifted::Args& a) {
@@ -465573,10 +456339,6 @@ lifted::Result e82146AA8(const lifted::Args& a) {
   return {a.r[0], a.f[0]};
 }
 
-lifted::Result e82146B20(const lifted::Args& a) {
-  return {f82146B20(a.r1, a.r13, a.r[0]), a.f[0]};
-}
-
 lifted::Result e82146BD0(const lifted::Args& a) {
   return f82146BD0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
 }
@@ -465617,10 +456379,6 @@ lifted::Result e82148528(const lifted::Args& a) {
 lifted::Result e82148650(const lifted::Args& a) {
   f82148650(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.lr);
   return {a.r[0], a.f[0]};
-}
-
-lifted::Result e82148658(const lifted::Args& a) {
-  return f82148658(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
 }
 
 lifted::Result e82148810(const lifted::Args& a) {
@@ -465725,10 +456483,6 @@ lifted::Result e82152D80(const lifted::Args& a) {
   return f82152D80(a.r1, a.r13, a.r[0], a.r[1], a.r[5], a.r[6], a.r[7]);
 }
 
-lifted::Result e82152E08(const lifted::Args& a) {
-  return f82152E08(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
-}
-
 lifted::Result e82152E78(const lifted::Args& a) {
   return {f82152E78(a.r1, a.r13, a.r[0]), a.f[0]};
 }
@@ -465799,10 +456553,6 @@ lifted::Result e82155E58(const lifted::Args& a) {
   return f82155E58(a.r1, a.r13, a.r[0], a.f[0]);
 }
 
-lifted::Result e821562F8(const lifted::Args& a) {
-  return f821562F8(a.r1, a.r13, a.r[0], a.r[3], a.r[4], a.r[5], a.f[0]);
-}
-
 lifted::Result e82156B68(const lifted::Args& a) {
   return f82156B68(a.r1, a.r13, a.r[0], a.r[1]);
 }
@@ -465813,10 +456563,6 @@ lifted::Result e82156CC0(const lifted::Args& a) {
 
 lifted::Result e82158F70(const lifted::Args& a) {
   return f82158F70(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.f[0]);
-}
-
-lifted::Result e821593D8(const lifted::Args& a) {
-  return f821593D8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7]);
 }
 
 lifted::Result e821594B8(const lifted::Args& a) {
@@ -465875,10 +456621,6 @@ lifted::Result e8215D808(const lifted::Args& a) {
 
 lifted::Result e8215F5E8(const lifted::Args& a) {
   return f8215F5E8(a.r1, a.r13, a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0], a.lr);
-}
-
-lifted::Result e8215F678(const lifted::Args& a) {
-  return f8215F678(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[6]);
 }
 
 lifted::Result e8215F728(const lifted::Args& a) {
@@ -468551,10 +459293,6 @@ lifted::Result e82481390(const lifted::Args& a) {
   return f82481390(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.f[0]);
 }
 
-lifted::Result e82481880(const lifted::Args& a) {
-  return f82481880(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4]);
-}
-
 lifted::Result e82481998(const lifted::Args& a) {
   return {a.r[0], f82481998(a.r[0])};
 }
@@ -470617,7 +461355,6 @@ const Registration kFallbacks[] = {
     {0x8209A458, e8209A458},
     {0x8209A600, e8209A600},
     {0x8209A930, e8209A930},
-    {0x8209A9F0, e8209A9F0},
     {0x8209AAA8, e8209AAA8},
     {0x8209AB48, e8209AB48},
     {0x8209AC30, e8209AC30},
@@ -470632,7 +461369,6 @@ const Registration kFallbacks[] = {
     {0x8209BD50, e8209BD50},
     {0x8209BE88, e8209BE88},
     {0x8209C1A0, e8209C1A0},
-    {0x8209C6E0, e8209C6E0},
     {0x8209CC38, e8209CC38},
     {0x8209CE68, e8209CE68},
     {0x8209D130, e8209D130},
@@ -470730,11 +461466,6 @@ const Registration kFallbacks[] = {
     {0x820AB358, e820AB358},
     {0x820AB498, e820AB498},
     {0x820AB560, e820AB560},
-    {0x820AB6A0, e820AB6A0},
-    {0x820ABDA8, e820ABDA8},
-    {0x820AC060, e820AC060},
-    {0x820AC1D0, e820AC1D0},
-    {0x820AC248, e820AC248},
     {0x820AC7F0, e820AC7F0},
     {0x820AC848, e820AC848},
     {0x820AC8A0, e820AC8A0},
@@ -470759,7 +461490,6 @@ const Registration kFallbacks[] = {
     {0x820ADC60, e820ADC60},
     {0x820ADE68, e820ADE68},
     {0x820AE130, e820AE130},
-    {0x820AE1C8, e820AE1C8},
     {0x820AE348, e820AE348},
     {0x820AE498, e820AE498},
     {0x820AE958, e820AE958},
@@ -470814,13 +461544,11 @@ const Registration kFallbacks[] = {
     {0x820B6C78, e820B6C78},
     {0x820B6D48, e820B6D48},
     {0x820B7280, e820B7280},
-    {0x820B72C8, e820B72C8},
     {0x820B75B8, e820B75B8},
     {0x820B77D0, e820B77D0},
     {0x820B7928, e820B7928},
     {0x820B7998, e820B7998},
     {0x820B7A00, e820B7A00},
-    {0x820B7B60, e820B7B60},
     {0x820B7CC8, e820B7CC8},
     {0x820B7CF0, e820B7CF0},
     {0x820B7D18, e820B7D18},
@@ -470831,7 +461559,6 @@ const Registration kFallbacks[] = {
     {0x820B7D68, e820B7D68},
     {0x820B7D70, e820B7D70},
     {0x820B7ED0, e820B7ED0},
-    {0x820B81C8, e820B81C8},
     {0x820B86B8, e820B86B8},
     {0x820B8768, e820B8768},
     {0x820B8778, e820B8778},
@@ -470863,7 +461590,6 @@ const Registration kFallbacks[] = {
     {0x820BB580, e820BB580},
     {0x820BB688, e820BB688},
     {0x820BB758, e820BB758},
-    {0x820BB868, e820BB868},
     {0x820BBD30, e820BBD30},
     {0x820BBE30, e820BBE30},
     {0x820BC318, e820BC318},
@@ -470892,7 +461618,6 @@ const Registration kFallbacks[] = {
     {0x820BF038, e820BF038},
     {0x820BF320, e820BF320},
     {0x820BFB28, e820BFB28},
-    {0x820BFD30, e820BFD30},
     {0x820C0118, e820C0118},
     {0x820C0170, e820C0170},
     {0x820C05C8, e820C05C8},
@@ -471344,7 +462069,6 @@ const Registration kFallbacks[] = {
     {0x820F3020, e820F3020},
     {0x820F34C8, e820F34C8},
     {0x820F3B70, e820F3B70},
-    {0x820F4128, e820F4128},
     {0x820F4888, e820F4888},
     {0x820F4BA8, e820F4BA8},
     {0x820F51A8, e820F51A8},
@@ -471777,19 +462501,10 @@ const Registration kFallbacks[] = {
     {0x82138C38, e82138C38},
     {0x82138F00, e82138F00},
     {0x821394F0, e821394F0},
-    {0x82139628, e82139628},
-    {0x821399A8, e821399A8},
     {0x8213AD48, e8213AD48},
     {0x8213AD98, e8213AD98},
-    {0x8213ADF8, e8213ADF8},
-    {0x8213B1E0, e8213B1E0},
-    {0x8213B2B8, e8213B2B8},
-    {0x8213B310, e8213B310},
     {0x8213CB30, e8213CB30},
     {0x8213CD50, e8213CD50},
-    {0x8213D020, e8213D020},
-    {0x8213F2E0, e8213F2E0},
-    {0x8213F530, e8213F530},
     {0x8213F700, e8213F700},
     {0x82140308, e82140308},
     {0x82140400, e82140400},
@@ -471811,7 +462526,6 @@ const Registration kFallbacks[] = {
     {0x82145B08, e82145B08},
     {0x82146408, e82146408},
     {0x82146AA8, e82146AA8},
-    {0x82146B20, e82146B20},
     {0x82146BD0, e82146BD0},
     {0x82147850, e82147850},
     {0x82147958, e82147958},
@@ -471822,7 +462536,6 @@ const Registration kFallbacks[] = {
     {0x82148428, e82148428},
     {0x82148528, e82148528},
     {0x82148650, e82148650},
-    {0x82148658, e82148658},
     {0x82148810, e82148810},
     {0x82148868, e82148868},
     {0x8214AA70, e8214AA70},
@@ -471848,7 +462561,6 @@ const Registration kFallbacks[] = {
     {0x82152CD8, e82152CD8},
     {0x82152D38, e82152D38},
     {0x82152D80, e82152D80},
-    {0x82152E08, e82152E08},
     {0x82152E78, e82152E78},
     {0x82153290, e82153290},
     {0x82153478, e82153478},
@@ -471866,11 +462578,9 @@ const Registration kFallbacks[] = {
     {0x82154D38, e82154D38},
     {0x82155288, e82155288},
     {0x82155E58, e82155E58},
-    {0x821562F8, e821562F8},
     {0x82156B68, e82156B68},
     {0x82156CC0, e82156CC0},
     {0x82158F70, e82158F70},
-    {0x821593D8, e821593D8},
     {0x821594B8, e821594B8},
     {0x821597F0, e821597F0},
     {0x8215AC70, e8215AC70},
@@ -471885,7 +462595,6 @@ const Registration kFallbacks[] = {
     {0x8215D790, e8215D790},
     {0x8215D808, e8215D808},
     {0x8215F5E8, e8215F5E8},
-    {0x8215F678, e8215F678},
     {0x8215F728, e8215F728},
     {0x8215F968, e8215F968},
     {0x821604C8, e821604C8},
@@ -472546,7 +463255,6 @@ const Registration kFallbacks[] = {
     {0x82480BA8, e82480BA8},
     {0x82480E90, e82480E90},
     {0x82481390, e82481390},
-    {0x82481880, e82481880},
     {0x82481998, e82481998},
     {0x824819B8, e824819B8},
     {0x824819E0, e824819E0},

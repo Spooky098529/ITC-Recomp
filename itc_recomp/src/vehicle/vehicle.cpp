@@ -3,6 +3,7 @@
 // lifetime. See vehicle.h.
 
 #include "vehicle/vehicle.h"
+#include "car_physics/vehicle_host.h"
 
 #include "car_physics/car_physics.h"
 #include "car_physics/float_ops.h"
@@ -26,6 +27,7 @@
 #include "schema/track_route.h"
 #include "schema/race_states.h"
 #include "schema/ai_drivers.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -33,6 +35,7 @@
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
 
+#include <bit>
 #include <cstring>
 
 namespace vehicle {
@@ -43,6 +46,11 @@ namespace co = collision;
 namespace tc = track_collision;
 namespace va = vehicle_accessors;
 namespace vl = vector_library;
+using car_physics::HCarData;
+using car_physics::HStatus;
+using car_physics::HWheel;
+using car_physics::HVec;
+using car_physics::SetHVec;
 
 namespace {
 
@@ -74,15 +82,106 @@ void MatrixFromRows(uint32_t out, uint32_t a, uint32_t b, uint32_t c,
   for (uint32_t row = 0; row < 4; row++) {
     const schema::VehicleMatrixRow from(rows[row]);
     const uint32_t to = out + 16 * row;
-    guest::StoreU32(to + 0, from.x_bits());
-    guest::StoreU32(to + 4, from.y_bits());
-    guest::StoreU32(to + 8, from.z_bits());
-    guest::StoreU32(to + 12, from.w_bits());
+    vector_library::StoreWord(to + 0, from.x_bits());
+    vector_library::StoreWord(to + 4, from.y_bits());
+    vector_library::StoreWord(to + 8, from.z_bits());
+    vector_library::StoreWord(to + 12, from.w_bits());
   }
 }
 
+namespace {
+
+// TrackPosition::Copy's fields (bytes 0 to 7 and 16 to 83) between a
+// vehicle's track position (a host struct, host order since the host-order
+// plan's track position follow-up) and guest-order bytes: each field's value
+// the same as the field copies give (the 360's big-endian bytes there).
+template <typename T>
+T BigAt(const uint8_t* p) {
+  T v;
+  std::memcpy(&v, p, sizeof(T));
+  if constexpr (sizeof(T) == 2) {
+    return T(__builtin_bswap16(v));
+  } else if constexpr (sizeof(T) == 4) {
+    return T(__builtin_bswap32(v));
+  } else {
+    return T(__builtin_bswap64(v));
+  }
+}
+template <typename T>
+void SetBigAt(uint8_t* p, T v) {
+  if constexpr (sizeof(T) == 2) {
+    v = T(__builtin_bswap16(v));
+  } else if constexpr (sizeof(T) == 4) {
+    v = T(__builtin_bswap32(v));
+  } else {
+    v = T(__builtin_bswap64(v));
+  }
+  std::memcpy(p, &v, sizeof(T));
+}
+void TrackPositionToBytes(uint8_t* d, const schema::TrackPositionData& h) {
+  SetBigAt<uint16_t>(d + 0, h.section);
+  SetBigAt<uint16_t>(d + 2, h.slice);
+  SetBigAt<uint16_t>(d + 4, h.route_section);
+  SetBigAt<uint16_t>(d + 6, h.route_slice);
+  const float* const vectors = &h.point_x;  // +16 to +63, twelve f32
+  for (uint32_t k = 0; k < 12; k++) {
+    SetBigAt<uint32_t>(d + 16 + 4 * k, std::bit_cast<uint32_t>(vectors[k]));
+  }
+  SetBigAt<uint64_t>(d + 64, h.unknown_64);
+  SetBigAt<uint64_t>(d + 72, h.unknown_72);
+  SetBigAt<uint16_t>(d + 80, h.surface_kind);
+  SetBigAt<uint16_t>(d + 82, h.flags);
+}
+void TrackPositionFromBytes(schema::TrackPositionData& h, const uint8_t* s) {
+  h.section = BigAt<uint16_t>(s + 0);
+  h.slice = BigAt<uint16_t>(s + 2);
+  h.route_section = BigAt<uint16_t>(s + 4);
+  h.route_slice = BigAt<uint16_t>(s + 6);
+  float* const vectors = &h.point_x;
+  for (uint32_t k = 0; k < 12; k++) {
+    vectors[k] = std::bit_cast<float>(BigAt<uint32_t>(s + 16 + 4 * k));
+  }
+  h.unknown_64 = BigAt<uint64_t>(s + 64);
+  h.unknown_72 = BigAt<uint64_t>(s + 72);
+  h.surface_kind = BigAt<uint16_t>(s + 80);
+  h.flags = BigAt<uint16_t>(s + 82);
+}
+
+}  // namespace
+
 void TrackPositionCopy(uint32_t out, uint32_t from) {
   ITC_NATIVE_RUNNING("sub_820C2150 TrackPosition::Copy");
+  // A vehicle's track position on either side (the camera mode's tracker
+  // from the car's, the wheels' from PlaceOnRoute's stack copy): its host
+  // struct's members, the other side's guest-order bytes or struct (they
+  // can't overlap: the vehicles' track positions hold no guest-order bytes).
+  {
+    schema::TrackPositionData* const ho = tc::TrackPositionIn(out);
+    const schema::TrackPositionData* const hf = tc::TrackPositionIn(from);
+    if (ho || hf) {
+      constexpr uint32_t kBytes = 84;
+      bool host_order = false;
+      if (ho && hf) {
+        if (ho != hf) {
+          const schema::TrackPositionData copy = *hf;
+          std::memcpy(ho, &copy, 8);
+          std::memcpy(reinterpret_cast<uint8_t*>(ho) + 16,
+                      reinterpret_cast<const uint8_t*>(&copy) + 16, kBytes - 16);
+        }
+        return;
+      }
+      if (hf) {
+        if (uint8_t* const d = vl::ObjectBytes(out, kBytes, &host_order); d && !host_order) {
+          TrackPositionToBytes(d, *hf);
+          return;
+        }
+      } else if (const uint8_t* const s = vl::ObjectBytes(from, kBytes, &host_order);
+                 s && !host_order) {
+        TrackPositionFromBytes(*ho, s);
+        return;
+      }
+    }
+  }
   // Both positions found once: in one guest-order piece each (guest memory,
   // a blob, a host object's bytes field such as a camera mode's tracker),
   // not overlapping, the fields below are bytes 0 to 7 and 16 to 83 at the
@@ -139,11 +238,12 @@ void CameraCurveLoad(uint32_t object, uint32_t index, uint32_t word) {
 uint32_t RoutePositionStep(uint32_t position, uint32_t step, uint32_t kind,
                            uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82170F90 RoutePosition::Step");
-  guest::StoreU32(frame + 80, uint32_t(int32_t(int16_t(kind))));
+  vector_library::StoreWord(frame + 80, uint32_t(int32_t(int16_t(kind))));
   const uint32_t masks = ai_drivers::BranchMasksFor(frame + 80);
   const schema::RoutePosition p(position);
   p.set_slice(uint16_t(p.slice() + step));
-  return track_route::Normalize(G::route_address(), position, masks);
+  return track_route::Normalize(track_route::RouteFile::OfRoute(G::route_address()),
+                               track_route::RoutePos::At(position), masks);
 }
 
 // --- The vehicle's track positions and world ---
@@ -151,19 +251,25 @@ uint32_t RoutePositionStep(uint32_t position, uint32_t step, uint32_t kind,
 void VehicleUpdateTrackPositions(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820C1D78 Vehicle::UpdateTrackPositions");
   const schema::Vehicle veh(vehicle);
-  const schema::TrackPosition car(veh.own_track_position_address());
   const schema::VehicleBodyPosition position(va::RigidBodyPosition(veh.body().address));
-  CopyWord(position.x_address(), car.point_x_address());
-  CopyWord(position.y_address(), car.point_y_address());
-  CopyWord(position.z_address(), car.point_z_address());
-  tc::TrackPositionUpdate(car.address, frame - 144);
+  // The track positions (+5232, +5328) are host structs inside the vehicle
+  // (host order since the host-order plan's track position follow-up): the
+  // points' words stored as their bits, and Update handed the structs.
+  schema::VehicleData* const h = cp::HVehicle(vehicle);
+  schema::TrackPositionData* const car = tc::OwnTrackPosition(h);
+  cp::SetHBits(car->point_x, vector_library::LoadWord(position.x_address()));
+  cp::SetHBits(car->point_y, vector_library::LoadWord(position.y_address()));
+  cp::SetHBits(car->point_z, vector_library::LoadWord(position.z_address()));
+  tc::TrackPositionUpdate(tc::Pos(car, veh.own_track_position_address()), frame - 144);
   for (uint32_t i = 0; i < 4; i++) {
-    const uint32_t mount = schema::VehicleWheel(veh.wheels_address() + 368 * i).mount_point_address();
-    const schema::TrackPosition wheel(veh.wheel_track_positions_address() + 96 * i);
-    CopyWord(mount + 0, wheel.point_x_address());
-    CopyWord(mount + 4, wheel.point_y_address());
-    CopyWord(mount + 8, wheel.point_z_address());
-    tc::TrackPositionUpdate(wheel.address, frame - 144);
+    const schema::VehicleWheelData* const hw = cp::HWheelOf(h, i);
+    schema::TrackPositionData* const wheel = tc::WheelTrackPosition(h, i);
+    cp::SetHBits(wheel->point_x, cp::HBits(hw->mount_point_x));
+    cp::SetHBits(wheel->point_y, cp::HBits(hw->mount_point_y));
+    cp::SetHBits(wheel->point_z, cp::HBits(hw->mount_point_z));
+    tc::TrackPositionUpdate(
+        tc::Pos(wheel, veh.wheel_track_positions_address() + schema::TrackPosition::kSize * i),
+        frame - 144);
   }
 }
 
@@ -180,7 +286,7 @@ bool VehicleLinkTrackPositions(uint32_t vehicle, uint32_t* r3) {
   veh.set_track_position(veh.own_track_position_address());
   for (uint32_t i = 0; i < 4; i++) {
     const uint32_t position = veh.wheel_track_positions_address() + 96 * i;
-    schema::VehicleWheel(veh.wheels_address() + 368 * i).set_track_position(position);
+    HWheel(veh.wheels_address() + 368 * i)->track_position = position;
     co::BoxSetCacheWord(shape, i, position);
   }
   *r3 = shape;
@@ -193,7 +299,7 @@ bool VehicleRefresh(uint32_t vehicle, uint32_t frame, double* f1, uint32_t* r3) 
   }
   ITC_NATIVE_RUNNING("sub_820C0118 Vehicle::Refresh");
   *f1 = double(G::step_seconds());
-  *r3 = cp::VehicleRefreshFromBody(vehicle, frame);
+  *r3 = cp::VehicleR3(vehicle, cp::VehicleRefreshFromBody(cp::HVehicle(vehicle), frame));
   return true;
 }
 
@@ -231,7 +337,9 @@ void VehicleConstructAll(uint32_t vehicle, uint32_t frame) {
   const schema::Vehicle veh(vehicle);
   cp::CarDataConstruct(veh.car_data_block_address(), frame - 96);
   const double one = Lfs(kOne);
-  // The track positions' w words (+28, +44, +60, +76: no f32 fields there).
+  // The track positions' w words (+28, +44, +60, +76: the point's, color's
+  // and normal's w and the low word of unknown_72, stored through the
+  // vehicle's layout).
   const uint32_t own = veh.own_track_position_address();
   Stfs(own + 28, one);
   Stfs(own + 44, one);
@@ -247,22 +355,19 @@ void VehicleConstructAll(uint32_t vehicle, uint32_t frame) {
 }
 
 std::optional<uint32_t> VehiclesCreate(uint32_t frame) {
-  const auto block = memory::crt::OperatorNew(kVehiclesBytes);
-  if (!block) {
-    return std::nullopt;
-  }
+  // The seven vehicles as one host array (the host-order plan's wave C): the
+  // original's operator new of 43,904 bytes, whose error path a host
+  // allocation never takes.
+  static_assert(schema::Vehicle::kSize == kVehicleBytes && 7 * sizeof(schema::VehicleData) == kVehiclesBytes);
+  const uint32_t block = schema::Vehicle::NewArray<kVehicleBytes>(7).address;
   ITC_NATIVE_RUNNING("sub_820C3BD0 Vehicles::Create");
-  if (*block != 0) {
-    for (uint32_t i = 0; i < 7; i++) {
-      VehicleConstructAll(*block + kVehicleBytes * i, frame - 96);
-    }
+  for (uint32_t i = 0; i < 7; i++) {
+    VehicleConstructAll(block + kVehicleBytes * i, frame - 96);
   }
-  G::set_vehicles(*block);
-  guest::ForEachHostPart(*block, kVehiclesBytes,
-                         [](uint8_t* host, uint32_t, uint32_t bytes) {
-                           std::memset(host, 0, bytes);
-                         });
-  return *block;
+  G::set_vehicles(block);
+  // memset(block, 0, 43,904): zero bytes read the same in either order.
+  std::memset(schema::Vehicle(block).data(), 0, kVehiclesBytes);
+  return block;
 }
 
 namespace {
@@ -331,8 +436,8 @@ constexpr uint32_t kPerKmh = 0x82002BD8;       // 1/3.6
 // std then lfd then fcfid then frsp: a 64-bit integer through the stack
 // (its doubleword written) to a single.
 double IntThroughStack(uint32_t at, uint64_t value) {
-  guest::StoreU32(at, uint32_t(value >> 32));
-  guest::StoreU32(at + 4, uint32_t(value));
+  vector_library::StoreWord(at, uint32_t(value >> 32));
+  vector_library::StoreWord(at + 4, uint32_t(value));
   return double(float(double(int64_t(value))));
 }
 // extsb, addi 10, clrldi 32: a rate byte's word.
@@ -357,20 +462,15 @@ double PedalCurve(const schema::CarInput& in, InputHalf pedal, InputByte rate_of
 
 }  // namespace
 
-bool VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
+void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original) {
   const uint32_t v = vehicle;
   const schema::Vehicle veh(v);
+  // The vehicle's host struct for the physics' setters (found once).
+  schema::VehicleData* const h = cp::HVehicle(v);
   const schema::CarInput in(input);
   const uint32_t kind = uint32_t(int32_t(int8_t(in.kind())));
   const uint32_t flags = in.flags();
-  // The callees never seen in play: decided first (the setters before them
-  // don't write the flags or +2249).
-  const bool shifts = veh.automatic() != 0 ? (flags & 0x2000) != 0
-                                                          : (flags & 0x3) != 0;
-  if (kind == 1 || (flags & 0x20000000) != 0 || (flags & 0x08000000) != 0 || shifts) {
-    return false;
-  }
   ITC_NATIVE_RUNNING("sub_820BFD30 Vehicle::ApplyInput");
   const double dt = double(G::step_seconds());
   const double zero = Lfs(kZero);
@@ -394,28 +494,69 @@ bool VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
       target = Fmuls(IntThroughStack(frame + 88, uint64_t(int64_t(steer))), scale);
     }
     double f1 = 0.0;
-    if (!cp::VehicleSteerTowards(v, target, dt, f3, left, right, &f1)) {
+    if (!cp::VehicleSteerTowards(h, target, dt, f3, left, right, &f1)) {
       steer_original(target, dt, f3, left, right);
+    }
+  } else if (kind == 1) {
+    // A steering wheel's (sub_820B6170, never seen in play): the steering
+    // (+80) and the rate byte (+88) through the stack, then SteerTowards'
+    // steps with neither byte set (sub_820B6170's own; where tan would fail,
+    // SteerTowards' original with them clear, the same work).
+    const double steer =
+        IntThroughStack(frame + 80, uint64_t(int64_t(int16_t(in.steering()))));
+    const double rate = IntThroughStack(frame + 88, RateOf(in.steering_rate()));
+    const double target = Fmuls(steer, scale);
+    const double f3 = Fmadds(Fnmsubs(rate, twentieth, one), Lfs(kOneAndHalf), Lfs(kHalf));
+    double f1 = 0.0;
+    if (!cp::VehicleSteerTowards(h, target, dt, f3, 0, 0, &f1)) {
+      steer_original(target, dt, f3, 0, 0);
     }
   } else if (kind == 2) {
     // An AI driver's.
     const int64_t steer = int16_t(in.steering());
-    cp::VehicleSetSteering(v, Fmuls(IntThroughStack(frame + 80, uint64_t(steer)), scale));
+    cp::VehicleSetSteering(h, Fmuls(IntThroughStack(frame + 80, uint64_t(steer)), scale));
   }
-  cp::VehicleSetBrake(v,
-                      PedalCurve(in, &schema::CarInput::brake,
-                                 &schema::CarInput::brake_rate, frame));
-  cp::VehicleSetThrottle(v,
-                         PedalCurve(in, &schema::CarInput::throttle,
-                                    &schema::CarInput::throttle_rate, frame));
+  if ((flags & 0x20000000) != 0) {
+    // The digital brake (never seen in play): its ramp at the rate byte's
+    // (rate x 0.05 x 0.5 + 1.0) x dt.
+    const double rate = IntThroughStack(frame + 88, RateOf(in.brake_rate()));
+    const uint32_t on = in.brake() == 32767 ? 1 : 0;
+    const double k = Fmadds(Fmuls(rate, twentieth), Lfs(kHalf), one);
+    cp::VehicleRampBrake(h, on, Fmuls(k, dt));
+  } else {
+    cp::VehicleSetBrake(h,
+                        PedalCurve(in, &schema::CarInput::brake,
+                                   &schema::CarInput::brake_rate, frame));
+  }
+  if ((flags & 0x08000000) != 0) {
+    // The digital throttle (never seen in play), as the brake's.
+    const double rate = IntThroughStack(frame + 88, RateOf(in.throttle_rate()));
+    const uint32_t on = in.throttle() == 32767 ? 1 : 0;
+    const double k = Fmadds(Fmuls(rate, twentieth), Lfs(kHalf), one);
+    cp::VehicleRampThrottle(h, on, Fmuls(k, dt));
+  } else {
+    cp::VehicleSetThrottle(h,
+                           PedalCurve(in, &schema::CarInput::throttle,
+                                      &schema::CarInput::throttle_rate, frame));
+  }
   if ((flags & 0x80000000) != 0) {
     const uint32_t on = in.handbrake() == 32767 ? 1 : 0;
-    cp::VehicleRampHandbrake(v, on, Fmuls(dt, Lfs(kFour)));
+    cp::VehicleRampHandbrake(h, on, Fmuls(dt, Lfs(kFour)));
   } else {
     const int64_t value = int16_t(in.handbrake());
-    cp::VehicleSetHandbrake(v, IntThroughStack(frame + 88, uint64_t(value)));
+    cp::VehicleSetHandbrake(h, IntThroughStack(frame + 88, uint64_t(value)));
   }
-  cp::VehicleRampReverseThrottle(v, (flags & 0x200) != 0 ? 1 : 0, dt);
+  cp::VehicleRampReverseThrottle(h, (flags & 0x200) != 0 ? 1 : 0, dt);
+  // The shift requests (never seen in play).
+  if (veh.automatic() != 0) {
+    if ((flags & 0x2000) != 0) {
+      cp::VehicleRequest2286(h);
+    }
+  } else if ((flags & 0x1) != 0) {
+    cp::VehicleRequestShiftUp(h);
+  } else if ((flags & 0x2) != 0) {
+    cp::VehicleRequestShiftDown(h);
+  }
   if ((flags & 0x10000) != 0) {
     uint8_t on = 0;
     if (veh.nitrous_on() == 0 && double(veh.nitrous_value()) > zero) {
@@ -423,7 +564,6 @@ bool VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
     }
     veh.set_nitrous_on(on);
   }
-  return true;
 }
 
 double VehicleSlipWheelValue(uint32_t vehicle, double speed, uint32_t frame) {
@@ -439,31 +579,38 @@ double VehicleSlipWheelValue(uint32_t vehicle, double speed, uint32_t frame) {
   double best = zero, most = zero;
   for (uint32_t i = 0; i < 4; i++) {
     const schema::VehicleWheel wheel(veh.wheels_address() + 368 * i);
-    if (wheel.on_ground() == 0) {
+    if (HWheel(wheel.address)->on_ground == 0) {
       continue;
     }
     // Each wheel's axle record in the car data (+2160 + 4 i).
-    const schema::CarDataAxle data(guest::LoadU32(veh.wheel_axle_data_address() + 4 * i));
+    const schema::VehicleWheelData* const hw = cp::HWheelOf(cp::HVehicle(v), i);
+    const schema::CarDataAxle data(cp::HAt(cp::HVehicle(v)->wheel_axle_data_0, 4 * i));
     Stfs(f + 124, zero);
     Stfs(f + 92, zero);
     Stfs(f + 108, zero);
-    const double spin = double(wheel.spin());
+    const double spin = double(HWheel(wheel.address)->spin);
     const uint32_t body = veh.body().address;
     const double rolled = Fmuls(double(data.radius()), spin);
     Stfs(f + 84, zero);
     Stfs(f + 80, rolled);
     Stfs(f + 88, zero);
-    va::RigidBodyPointVelocity(f + 144, body, wheel.mount_point_address());
+    {
+      // The mount point and the axes read from the wheel's host struct; the
+      // frame's words written as before.
+      vl::Vector velocity;
+      va::RigidBodyPointVelocity(velocity, body, HVec(hw->mount_point_x));
+      vl::StoreVector(f + 144, velocity);
+    }
     vl::Vec4Copy(f + 112, f + 144);
-    Stfs(f + 96, double(vl::Vec3DotOf(f + 112, wheel.forward_axis_address())));
+    Stfs(f + 96, double(vl::Vec3DotOf(vl::LoadVector(f + 112), HVec(hw->forward_axis_x))));
     Stfs(f + 100, zero);
-    Stfs(f + 104, double(vl::Vec3DotOf(f + 112, wheel.side_axis_address())));
+    Stfs(f + 104, double(vl::Vec3DotOf(vl::LoadVector(f + 112), HVec(hw->side_axis_x))));
     vl::Vec3Difference(f + 128, f + 96, f + 80);
     const double slip = double(vl::Sqrtf(double(vl::Vec3DotOf(f + 128, f + 128))));
     // bge on both: on only when the threshold and the most so far are below
     // it (a NaN keeps the wheel so far).
     if (double(G::slip_threshold()) < slip && most < slip) {
-      best = double(wheel.slip_long());
+      best = double(HWheel(wheel.address)->slip_long);
       most = slip;
     }
   }
@@ -477,7 +624,7 @@ uint32_t RacersNearestHumanVehicle(uint32_t point, uint32_t n, uint32_t frame) {
   const double zero = Lfs(kZero);
   for (uint32_t k = 0; k < 7; k++) {
     Stfs(f + 96 + 8 * k, zero);
-    guest::StoreU32(f + 100 + 8 * k, 0);
+    vector_library::StoreWord(f + 100 + 8 * k, 0);
   }
   Stfs(f + 92, zero);
   CopyWord(point + 8, f + 88);
@@ -487,18 +634,18 @@ uint32_t RacersNearestHumanVehicle(uint32_t point, uint32_t n, uint32_t frame) {
   for (int32_t racer = 0; racer < count; racer++) {
     const uint32_t flags = schema::Vehicle(minimap::RaceRacerVehicle(racer)).car_flags();
     if ((flags & 0x1) != 0 || (flags & 0x80) != 0) {
-      guest::StoreU32(f + 160 + 4 * found, uint32_t(racer));
+      vector_library::StoreWord(f + 160 + 4 * found, uint32_t(racer));
       found++;
     }
   }
   for (uint32_t j = 0; j < found; j++) {
-    const uint32_t racer = guest::LoadU32(f + 160 + 4 * j);
+    const uint32_t racer = vector_library::LoadWord(f + 160 + 4 * j);
     const schema::Vehicle vehicle(minimap::RaceRacerVehicle(racer));
     const uint32_t body = vehicle.body().address;
     vl::Vec3Difference(f + 208, f + 80, va::RigidBodyPosition(body));
     vl::Vec3Difference(f + 192, f + 80, va::RigidBodyPosition(vehicle.body().address));
     Stfs(f + 96 + 8 * j, double(vl::Vec3DotOf(f + 192, f + 208)));
-    guest::StoreU32(f + 100 + 8 * j, racer);
+    vector_library::StoreWord(f + 100 + 8 * j, racer);
   }
   // The selection sort: a pass per racer found, each over the racer count.
   int32_t next = 1;
@@ -512,14 +659,14 @@ uint32_t RacersNearestHumanVehicle(uint32_t point, uint32_t n, uint32_t frame) {
         }
       }
     }
-    const uint32_t a0 = guest::LoadU32(at);
-    const uint32_t m0 = guest::LoadU32(least), m1 = guest::LoadU32(least + 4);
-    guest::StoreU32(least, a0);
-    guest::StoreU32(least + 4, guest::LoadU32(at + 4));
-    guest::StoreU32(at, m0);
-    guest::StoreU32(at + 4, m1);
+    const uint32_t a0 = vector_library::LoadWord(at);
+    const uint32_t m0 = vector_library::LoadWord(least), m1 = vector_library::LoadWord(least + 4);
+    vector_library::StoreWord(least, a0);
+    vector_library::StoreWord(least + 4, vector_library::LoadWord(at + 4));
+    vector_library::StoreWord(at, m0);
+    vector_library::StoreWord(at + 4, m1);
   }
-  const uint32_t racer = guest::LoadU32(f + 100 + ((n << 3) & 0xFFFFFFF8u));
+  const uint32_t racer = vector_library::LoadWord(f + 100 + ((n << 3) & 0xFFFFFFF8u));
   return minimap::RaceRacerVehicle(racer);
 }
 
@@ -583,9 +730,9 @@ void PowerCurveShiftPeak(uint32_t curve, uint32_t shift, uint32_t r1) {
         Stfs(at, top);
       }
       const double remapped = Lfs(at);
-      const uint32_t torque = guest::LoadU32(pc.entries_address() + 4 + 16 * uint32_t(i));
+      const uint32_t torque = vector_library::LoadWord(pc.entries_address() + 4 + 16 * uint32_t(i));
       Stfs(at, Fadds(remapped, step));
-      guest::StoreU32(at + 4, torque);  // lfs then stfs: its bits
+      vector_library::StoreWord(at + 4, torque);  // lfs then stfs: its bits
     }
   }
   // Each point's torque looked up at its rpm on the remapped axis.
@@ -706,20 +853,20 @@ uint32_t VehicleStatusReset(uint32_t status, uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820BFC48 VehicleStatus::Reset");
   const schema::VehicleStatus st(status);
   const float zero = guest::LoadFloat(kZero);
-  st.set_unknown_76(zero);
-  st.set_speed_kmh(zero);
-  st.set_landing_ticks(0);
-  st.set_trip_km(zero);
-  st.set_unknown_80(0);
-  st.set_total_km(zero);
-  st.set_wrong_way(0);
+  HStatus(st.address)->unknown_76 = zero;
+  HStatus(st.address)->speed_kmh = zero;
+  HStatus(st.address)->landing_ticks = 0;
+  HStatus(st.address)->trip_km = zero;
+  HStatus(st.address)->unknown_80 = 0;
+  HStatus(st.address)->total_km = zero;
+  HStatus(st.address)->wrong_way = 0;
   const float eighty = guest::LoadFloat(0x82001E8C);
-  st.set_water_temperature(eighty);
-  st.set_unknown_12(0);
-  st.set_oil_temperature(eighty);
-  st.set_route_section(0xFFFF);
-  st.set_route_slice(0xFFFF);
-  st.set_engine_output(guest::LoadFloat(kOne));
+  HStatus(st.address)->water_temperature = eighty;
+  HStatus(st.address)->unknown_12 = 0;
+  HStatus(st.address)->oil_temperature = eighty;
+  HStatus(st.address)->route_section = 0xFFFF;
+  HStatus(st.address)->route_slice = 0xFFFF;
+  HStatus(st.address)->engine_output = guest::LoadFloat(kOne);
   const schema::PowerCurve curve(frame + 80);  // on its stack
   // The car data's engine record (its +1268, the vehicle's +4644).
   const schema::CarData data(schema::Vehicle(vehicle).car_data_block_address());
@@ -825,7 +972,7 @@ uint32_t VehicleSetUpSurfaceGrip(uint32_t vehicle, uint32_t car, uint32_t frame)
       }
       const uint32_t surfaces =
           axle == 0 ? veh.front_surfaces_address() : veh.rear_surfaces_address();
-      guest::StoreU32(surfaces + 4 * j, record);
+      vector_library::StoreWord(surfaces + 4 * j, record);
       r3 = record;
     }
   }
@@ -876,7 +1023,7 @@ uint32_t VehicleSetUp(uint32_t vehicle, uint32_t car, uint32_t frame, bool reset
     on = 1;
     value = Fmuls(IntThroughStack(f + 80, uint64_t(int64_t(extra))), Lfs(0x82002BBC));
   }
-  cp::VehicleSetValue2388(v, value, on);
+  cp::VehicleSetValue2388(cp::HVehicle(v), value, on);
   veh.set_abs(int8_t(car_object.setting_77()) != 0 ? 1 : 0);
   uint32_t mode = 0;
   uint8_t boosted = 0;
@@ -892,13 +1039,13 @@ uint32_t VehicleSetUp(uint32_t vehicle, uint32_t car, uint32_t frame, bool reset
   if (block2.turbo() == 1) {
     const schema::CarData car_data(data);
     if (int32_t(car_object.engine_stage()) >= 8) {
-      car_data.set_blow_off(1);
+      HCarData(car_data.address)->blow_off = 1;
       if (!reset) {
         veh.set_unknown_2512(1);
         veh.set_unknown_2524(int32_t(mode) < 3 ? 3 : mode);
       }
     } else {
-      car_data.set_blow_off(0);
+      HCarData(car_data.address)->blow_off = 0;
     }
   }
   veh.set_flags(veh.flags() | 2);
@@ -907,24 +1054,24 @@ uint32_t VehicleSetUp(uint32_t vehicle, uint32_t car, uint32_t frame, bool reset
   veh.set_unknown_2380(1);
   veh.set_forced_rest(0);
   // The nitrous' tables (probably), in the original's order.
-  guest::StoreU32(f + 96, 0);
+  vector_library::StoreWord(f + 96, 0);
   const uint32_t box = veh.box();
   Stfs(f + 128, Lfs(kOne));
-  guest::StoreU32(f + 112, 570);
+  vector_library::StoreWord(f + 112, 570);
   Stfs(f + 132, Lfs(kOneAndHalf));
-  guest::StoreU32(f + 116, 630);
+  vector_library::StoreWord(f + 116, 630);
   Stfs(f + 136, Lfs(0x82002CF4));
-  guest::StoreU32(f + 100, 390);
+  vector_library::StoreWord(f + 100, 390);
   Stfs(f + 140, Lfs(0x82002C40));
   Stfs(f + 144, Lfs(0x82002C1C));
-  guest::StoreU32(f + 104, 450);
-  guest::StoreU32(f + 120, 690);
-  guest::StoreU32(f + 108, 510);
+  vector_library::StoreWord(f + 104, 450);
+  vector_library::StoreWord(f + 120, 690);
+  vector_library::StoreWord(f + 108, 510);
   const uint32_t level = (car_object.nitrous() << 2) & 0xFFFFFFFCu;
   Stfs(f + 148, Lfs(0x82002CF0));
   Stfs(f + 152, Lfs(0x82002CEC));
   CopyWord(f + 128 + level, veh.nitrous_factor_address());
-  const int64_t extra_rpm = int32_t(guest::LoadU32(f + 96 + level));
+  const int64_t extra_rpm = int32_t(vector_library::LoadWord(f + 96 + level));
   veh.set_nitrous_value(float(IntThroughStack(f + 80, uint64_t(extra_rpm))));
   *f1 = value;
   if (box != 0) {
@@ -952,13 +1099,13 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
     return false;
   }
   ITC_NATIVE_RUNNING("sub_820C23E8 VehicleStatus::Update");
-  guest::StoreU32(f + 80, guest::LoadU32(f + 212));
+  vector_library::StoreWord(f + 80, vector_library::LoadWord(f + 212));
   const uint32_t body = veh.body().address;
   const schema::VehicleBodyPosition position(va::RigidBodyPosition(body));
-  guest::StoreU32(f + 128, guest::LoadU32(position.x_address()));
-  guest::StoreU32(f + 132, guest::LoadU32(position.y_address()));
-  guest::StoreU32(f + 136, guest::LoadU32(position.z_address()));
-  guest::StoreU32(f + 140, guest::LoadU32(position.w_address()));
+  vector_library::StoreWord(f + 128, vector_library::LoadWord(position.x_address()));
+  vector_library::StoreWord(f + 132, vector_library::LoadWord(position.y_address()));
+  vector_library::StoreWord(f + 136, vector_library::LoadWord(position.z_address()));
+  vector_library::StoreWord(f + 140, vector_library::LoadWord(position.w_address()));
   RoutePositionStep(f + 80, 1, 0xFFFFFFFFu, f - 112);
   auto lha = [&](uint32_t at) { return uint32_t(int32_t(int16_t(guest::LoadU16(at)))); };
   track_route::SlicePoint(f + 112, 0, lha(f + 212), lha(f + 214));
@@ -968,50 +1115,64 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
   Stfs(f + 116, zero);
   Stfs(f + 180, zero);
   vl::Vec3Sub(f + 160, f + 176, f + 112);
-  const uint32_t direction = st.direction_address();
-  const double length = double(vl::Vec3Normalize(direction, f + 160));
+  // The status's vectors (host members since the host-order plan's wave C;
+  // the frame's still at their addresses).
+  schema::VehicleStatusData* const hs = HStatus(st.address);
+  double length;
+  {
+    vl::Vector direction;
+    length = double(vl::Vec3Normalize(direction, vl::LoadVector(f + 160)));
+    SetHVec(hs->direction_x, direction);
+  }
   vl::Vec3Sub(f + 192, f + 128, f + 112);
   if (length == zero) {
-    st.set_along(float(zero));
+    HStatus(st.address)->along = float(zero);
   } else {
-    st.set_along(float(Fdivs(double(vl::Vec3Dot(f + 160, f + 192)), length)));
+    HStatus(st.address)->along = float(Fdivs(double(vl::Vec3Dot(f + 160, f + 192)), length));
   }
-  const uint32_t point = st.slice_point_address();
-  vl::Vec4ScaleTo(point, direction, double(st.along()));
-  vl::Vec3Add(point, point, f + 112);
-  st.set_across(vl::Vec3Direction(f + 96, point, f + 128));
+  {
+    vl::Vector point;
+    vl::Vec4ScaleTo(point, HVec(hs->direction_x), double(hs->along));
+    vl::Vec3Add(point, point, vl::LoadVector(f + 112));
+    SetHVec(hs->slice_point_x, point);
+    vl::Vector towards;  // the frame's +96 (all four words written)
+    hs->across = vl::Vec3Direction(towards, point, vl::LoadVector(f + 128));
+    vl::StoreVector(f + 96, towards);
+  }
   vl::Vec3CrossW1(f + 96, f + 160, f + 192);
   if (Lfs(f + 100) < zero) {
-    st.set_across(float(Fmuls(double(st.across()), Lfs(0x82001BE0))));
+    HStatus(st.address)->across = float(Fmuls(double(HStatus(st.address)->across), Lfs(0x82001BE0)));
   }
   const uint32_t axis = st.heading_address();
   matrix_math::QuaternionXAxis(axis, va::RigidBodyField80(veh.body().address),
                                f - 96);
-  st.set_heading_y(float(zero));
-  vl::Vec3Normalize(axis, axis);
-  const double along = double(vl::Vec3Dot(axis, direction));
+  HStatus(st.address)->heading_y = float(zero);
+  vl::Vector heading = HVec(hs->heading_x);
+  vl::Vec3Normalize(heading, heading);
+  SetHVec(hs->heading_x, heading);
+  const double along = double(vl::Vec3Dot(heading, HVec(hs->direction_x)));
   // Probably wrong way, with hysteresis.
-  if (st.wrong_way() != 0) {
+  if (HStatus(st.address)->wrong_way != 0) {
     const double limit = Fneg(double(float(c_runtime::Cos(
-        std::bit_cast<double>((uint64_t(guest::LoadU32(0x82002CE0)) << 32) |
-                              guest::LoadU32(0x82002CE4))))));
+        std::bit_cast<double>((uint64_t(vector_library::LoadWord(0x82002CE0)) << 32) |
+                              vector_library::LoadWord(0x82002CE4))))));
     if (along > limit) {
-      st.set_wrong_way(0);
+      HStatus(st.address)->wrong_way = 0;
     }
   } else {
     const double limit = Fneg(double(float(c_runtime::Cos(
-        std::bit_cast<double>((uint64_t(guest::LoadU32(0x82002CD8)) << 32) |
-                              guest::LoadU32(0x82002CDC))))));
+        std::bit_cast<double>((uint64_t(vector_library::LoadWord(0x82002CD8)) << 32) |
+                              vector_library::LoadWord(0x82002CDC))))));
     if (along < limit) {  // bge: a NaN leaves it
-      st.set_wrong_way(1);
+      HStatus(st.address)->wrong_way = 1;
     }
   }
   const double per_tick = Lfs(0x820029EC);  // 1/30
   if (flag != 0) {
     const double moved = Fmuls(Fmuls(double(veh.speed()), per_tick), Lfs(0x820029D8));
-    const double trip = double(st.trip_km());
-    st.set_total_km(float(Fadds(double(st.total_km()), moved)));
-    st.set_trip_km(float(Fadds(trip, moved)));
+    const double trip = double(HStatus(st.address)->trip_km);
+    HStatus(st.address)->total_km = float(Fadds(double(HStatus(st.address)->total_km), moved));
+    HStatus(st.address)->trip_km = float(Fadds(trip, moved));
   }
   const double hundredth = Lfs(kHundredth);
   if (car != 0) {
@@ -1019,17 +1180,17 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
     const schema::VehicleCarObject car_object(car);
     const int64_t stage = int32_t(car_object.engine_stage());
     const double top =
-        double(schema::CarData(veh.car_data_block_address()).max_rpm());
+        double(HCarData(veh.car_data_block_address())->max_rpm);
     const int64_t part = int32_t(car_object.engine_part());
     const double rpm = double(veh.unknown_2224());
     const double ratio = Fdivs(rpm, top);
-    const double water = double(st.water_temperature());
-    const double oil = double(st.oil_temperature());
-    guest::StoreU32(f + 144, uint32_t(uint64_t(stage) >> 32));
-    guest::StoreU32(f + 148, uint32_t(uint64_t(stage)));
+    const double water = double(HStatus(st.address)->water_temperature);
+    const double oil = double(HStatus(st.address)->oil_temperature);
+    vector_library::StoreWord(f + 144, uint32_t(uint64_t(stage) >> 32));
+    vector_library::StoreWord(f + 148, uint32_t(uint64_t(stage)));
     const double f9a = Lfs(0x8200257C);
-    guest::StoreU32(f + 96, uint32_t(uint64_t(part) >> 32));
-    guest::StoreU32(f + 100, uint32_t(uint64_t(part)));
+    vector_library::StoreWord(f + 96, uint32_t(uint64_t(part) >> 32));
+    vector_library::StoreWord(f + 100, uint32_t(uint64_t(part)));
     const double part_f = double(float(double(part)));
     const double eighty = Lfs(0x82001E8C);
     const double f7a = Lfs(0x82002CD0);
@@ -1050,23 +1211,23 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
     const double target_b = Fmadds(load, eighty, f12c);
     const double da = Fmuls(Fsubs(target_a, water), rate_a);
     const double db = Fmuls(Fsubs(target_b, oil), rate_b);
-    st.set_water_temperature(float(Fmadds(da, per_tick, water)));
-    st.set_oil_temperature(float(Fmadds(db, per_tick, oil)));
+    HStatus(st.address)->water_temperature = float(Fmadds(da, per_tick, water));
+    HStatus(st.address)->oil_temperature = float(Fmadds(db, per_tick, oil));
     const double rpm2 = double(veh.rpm());
     const double curve = Fadds(Fnmsubs(rpm2, rpm2, rpm2), rpm2);
     const double root = double(float(std::sqrt(Fmuls(curve, Lfs(0x82002814)))));
-    const double torque = cp::VehicleEngineTorque(v, rpm2, f);
-    const double heat = Fsubs(Lfs(0x820027A4), double(st.oil_temperature()));
-    const double ratio2 = double(float(std::sqrt(Fdivs(torque, double(st.torque_scale())))));
+    const double torque = cp::VehicleEngineTorque(cp::HVehicle(v), rpm2);
+    const double heat = Fsubs(Lfs(0x820027A4), double(HStatus(st.address)->oil_temperature));
+    const double ratio2 = double(float(std::sqrt(Fdivs(torque, double(HStatus(st.address)->torque_scale)))));
     double value = Fmuls(Fmuls(ratio2, root), Lfs(0x82002BA4));
     value = Fmuls(Fmuls(value, heat), hundredth);
-    st.set_engine_output(float(value));
+    HStatus(st.address)->engine_output = float(value);
   }
   // The brakes' efficiency (+2432) and +2428, lowered.
   const schema::CarData car_data(veh.car_data_block_address());
   const double speed = Fmuls(double(veh.speed()), per_tick);
-  const double a = double(car_data.brake_heat_start());
-  const double fade = Fsubs(double(car_data.brake_heat_limit()), a);
+  const double a = double(HCarData(car_data.address)->brake_heat_start);
+  const double fade = Fsubs(double(HCarData(car_data.address)->brake_heat_limit), a);
   const double brake = double(veh.brake());
   const double efficiency = double(veh.brake_efficiency());
   double lowered = Fmuls(Fmuls(Fmuls(fade, hundredth), Lfs(0x82002A44)), speed);
@@ -1076,7 +1237,7 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
     lowered = least;
   }
   veh.set_brake_efficiency(float(lowered));
-  double wear = Fmuls(double(st.oil_temperature()), Lfs(0x82002CC8));
+  double wear = Fmuls(double(HStatus(st.address)->oil_temperature), Lfs(0x82002CC8));
   wear = Fsubs(double(veh.oil_factor()), Fmuls(wear, hundredth));
   const double floor = Lfs(0x82002A3C);
   if (wear < floor) {
@@ -1094,11 +1255,11 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
   const uint32_t s = veh.status_address();
   const schema::VehicleStatus st(s);
   const double kmh = Fmuls(double(veh.speed()), Lfs(kKmh));
-  const uint32_t input = guest::LoadU32(G::input_records_address() + ((racer << 2) & 0x3FCu));
-  st.set_speed_kmh(float(kmh));
-  const schema::TrackPosition own(veh.own_track_position_address());
-  st.set_route_section(own.route_section());
-  st.set_route_slice(own.route_slice());
+  const uint32_t input = vector_library::LoadWord(G::input_records_address() + ((racer << 2) & 0x3FCu));
+  HStatus(st.address)->speed_kmh = float(kmh);
+  const schema::TrackPositionData* const own = tc::OwnTrackPosition(cp::HVehicle(v));
+  HStatus(st.address)->route_section = own->route_section;
+  HStatus(st.address)->route_slice = own->route_slice;
   for (int step = 0; step < 2; step++) {
     const uint32_t input_frame = f - 176;
     auto steer = [&](double target, double dt, double f3, uint32_t left, uint32_t right) {
@@ -1111,19 +1272,14 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
       r.f3 = f3;
       call(0x820B5FD8, input_frame, r);
     };
-    if (!VehicleApplyInput(v, input, input_frame, steer)) {
-      GuestRegisters r;
-      r.r3 = v;
-      r.r4 = input;
-      call(0x820BFD30, f, r);
-    }
+    VehicleApplyInput(v, input, input_frame, steer);
     {
       const schema::CarInput in(input);
       in.set_flags(in.flags() & 0xFFFFFFFCu & ~0x10000u);
     }
     const double dt = double(G::step_seconds());
     if (cp::CollisionWorldCallbackKnown()) {
-      cp::VehiclePhysicsStep(v, dt, f - 112, [&](uint32_t address) {
+      cp::VehiclePhysicsStep(cp::HVehicle(v), dt, f - 112, [&](uint32_t address) {
         GuestRegisters r;
         r.r3 = v;
         call(address, f - 112, r);
@@ -1165,17 +1321,17 @@ uint32_t S16At(uint32_t address) {
 simde__m128 LoadLanes(uint32_t address) {
   const uint32_t a = address & ~0xFu;
   return simde_mm_castsi128_ps(
-      simde_mm_set_epi32(int(guest::LoadU32(a + 0)), int(guest::LoadU32(a + 4)),
-                         int(guest::LoadU32(a + 8)), int(guest::LoadU32(a + 12))));
+      simde_mm_set_epi32(int(vector_library::LoadWord(a + 0)), int(vector_library::LoadWord(a + 4)),
+                         int(vector_library::LoadWord(a + 8)), int(vector_library::LoadWord(a + 12))));
 }
 void StoreLanes(uint32_t address, simde__m128 v) {
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), simde_mm_castps_si128(v));
   const uint32_t a = address & ~0xFu;
-  guest::StoreU32(a + 0, lanes[3]);
-  guest::StoreU32(a + 4, lanes[2]);
-  guest::StoreU32(a + 8, lanes[1]);
-  guest::StoreU32(a + 12, lanes[0]);
+  vector_library::StoreWord(a + 0, lanes[3]);
+  vector_library::StoreWord(a + 4, lanes[2]);
+  vector_library::StoreWord(a + 8, lanes[1]);
+  vector_library::StoreWord(a + 12, lanes[0]);
 }
 
 // The vector unit's part of the orientation (flush-to-zero on, as the
@@ -1286,9 +1442,9 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
   // The route positions: back (+80), on (+144) and its own (+176).
   const schema::RoutePosition route_position(position);
   const uint32_t word = route_position.word();
-  guest::StoreU32(f + 176, word);
-  guest::StoreU32(f + 80, word);
-  guest::StoreU32(f + 144, word);
+  vector_library::StoreWord(f + 176, word);
+  vector_library::StoreWord(f + 80, word);
+  vector_library::StoreWord(f + 144, word);
   RoutePositionStep(f + 80, uint32_t(-1), uint32_t(-1), f - 112);
   RoutePositionStep(f + 144, 1, uint32_t(-1), f - 112);
   const schema::TrackPosition car_position(car);
@@ -1332,10 +1488,10 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
     across_at = f + 96;
   }
   for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(f + 112 + i, guest::LoadU32(forward_at + i));
+    vector_library::StoreWord(f + 112 + i, vector_library::LoadWord(forward_at + i));
   }
   for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(f + 128 + i, guest::LoadU32(across_at + i));
+    vector_library::StoreWord(f + 128 + i, vector_library::LoadWord(across_at + i));
   }
   // The rows: +160 forward, +128 up, +112 the side, as the original leaves
   // its stores (the vector unit's work in between).
@@ -1362,7 +1518,7 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
   MatrixFromRows(f + 352, f + 160, f + 128, f + 112, G::last_row_address());
   matrix_math::QuaternionFromMatrix(f + 320, f + 352);
   cp::RigidBodySetOrientation(veh.body().address, f + 320, f - 96);
-  cp::VehicleSyncFromBody(v, f - 368);
+  cp::VehicleSyncFromBody(cp::HVehicle(v), f - 368);
   reset_transform();
   // The velocity: forward x the speed x 1000 / 3600.
   Stfs(f + 272, fx);
@@ -1376,11 +1532,12 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
   // The position: the lane's point or the slice back's center, 0.3 higher.
   Stfs(f + 236, zero);
   if (lane >= 0) {
-    track_route::LanePoint(G::route_address(), f + 224, f + 80, lane);
+    track_route::LanePoint(track_route::RouteFile::OfRoute(G::route_address()), f + 224,
+                           track_route::RoutePos::At(f + 80), lane);
   } else {
     const uint32_t sections = schema::TrackRouteFile(G::route()).sections();
     // The section's slice records start at its +124 (TrackRouteSection::slices).
-    const schema::TrackRouteSlice record(guest::LoadU32((uint32_t(guest::LoadU16(f + 80)) << 2) + sections) +
+    const schema::TrackRouteSlice record(vector_library::LoadWord((uint32_t(guest::LoadU16(f + 80)) << 2) + sections) +
             S16At(f + 82) * 84u + 124);
     Stfs(f + 224, double(record.center_x()));
     Stfs(f + 228, double(record.center_y()));
@@ -1393,7 +1550,7 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
   Stfs(f + 292, Fadds(y, Lfs(kRaise)));
   Stfs(f + 296, Lfs(f + 232));
   cp::RigidBodySetPosition(veh.body().address, f + 288, f - 192);
-  cp::VehicleSyncFromBody(v, f - 368);
+  cp::VehicleSyncFromBody(cp::HVehicle(v), f - 368);
   reset_transform();
   // The wheels' track positions: copies of the car's.
   for (uint32_t i = 0; i < 4; i++) {

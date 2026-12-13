@@ -406,28 +406,45 @@ uint64_t DrawLightGroups(const car_scene_draw::SceneDrawCalls& calls,
   const schema::LightGroups list(groups);
   const Material m(material);
   uint32_t group = list.first_group_address();  // the original's r31
-  if (list.count() == 0) {
+  // A word of the light file (host order since its parse,
+  // course_scenery::LightFileToHostOrder) read through a host pointer
+  // translated once, else translated here: read again each time, as the
+  // original does.
+  auto file_word = [](const uint8_t* bytes, uint32_t offset, uint32_t address) {
+    uint32_t v;
+    std::memcpy(&v, bytes != nullptr ? bytes + offset : guest::Pointer(address + offset), 4);
+    return v;
+  };
+  // The group count (the file's first word), translated once.
+  const uint8_t* const list_bytes = guest::PlainRange(groups, 4);
+  if (file_word(list_bytes, 0, groups) == 0) {
     return r3;
   }
+  // A group's flags (+0), texture id (+4) and light count (+44).
+  constexpr uint32_t kGroupReadBytes = 48;
   for (uint32_t i = 0;;) {
-    const schema::LightGroup g(group);
-    const uint32_t count_at = g.light_count_address();  // r29
+    const uint32_t count_at = group + 44;  // r29: the group's light count
     const uint32_t lights = count_at + 16;  // r27
-    // The material (this frame's) and the group's flags and texture id (file
-    // data) each translated once, where both are plain and apart (the
-    // material's stores then can't change the flags read twice): the same
-    // stores in the same order as InitBillboardMaterial's and the setters',
-    // then the same reads. Else field by field, as before.
+    // The material (this frame's) and the group's flags, texture id and
+    // light count (file data) each translated once, where both are plain
+    // and apart (the material's stores then can't change the words read):
+    // the same stores in the same order as InitBillboardMaterial's and the
+    // setters', then the same reads. Else field by field, as before.
     uint8_t* const material_bytes = guest::PlainRange(material, Material::kSize);
-    const uint8_t* const group_bytes = guest::PlainRange(group, 8);
+    const uint8_t* const group_bytes = guest::PlainRange(group, kGroupReadBytes);
     const bool apart = uint64_t(material) + Material::kSize <= group ||
-                       uint64_t(group) + 8 <= material;
+                       uint64_t(group) + kGroupReadBytes <= material;
+    // The group's words read through `group_bytes` where the fast path
+    // below takes it (each read again, as the original does), else through
+    // the view.
+    const uint8_t* const group_read =
+        material_bytes != nullptr && group_bytes != nullptr && apart ? group_bytes : nullptr;
     uint32_t texture_id = 0;
-    if (material_bytes != nullptr && group_bytes != nullptr && apart) [[likely]] {
+    if (group_read != nullptr) [[likely]] {
       auto word = [&](uint32_t offset) {
         uint32_t v;
         std::memcpy(&v, group_bytes + offset, 4);
-        return __builtin_bswap32(v);
+        return v;
       };
       // InitBillboardMaterial's stores.
       guest::StoreU32At(material_bytes + 8, 0);
@@ -445,11 +462,11 @@ uint64_t DrawLightGroups(const car_scene_draw::SceneDrawCalls& calls,
       }
     } else {
       InitBillboardMaterial(material);
-      const uint32_t flags = g.flags();
+      const uint32_t flags = file_word(nullptr, 0, group);
       m.set_alpha_mode((flags & 0x200) ? 1024u : (flags & 0x10) ? 64u : 32u);
-      m.set_blend_mode((g.flags() & 0x40) ? 2u : 4u);
+      m.set_blend_mode((file_word(nullptr, 0, group) & 0x40) ? 2u : 4u);
       if (xpr != 0) {
-        texture_id = g.texture_id();
+        texture_id = file_word(nullptr, 4, group);
       }
     }
     if (xpr != 0) {
@@ -457,9 +474,9 @@ uint64_t DrawLightGroups(const car_scene_draw::SceneDrawCalls& calls,
       if (animations != 0) {
         const uint64_t index = course_scenery::FindAnimationByTexture(animations, texture);
         if (int32_t(index) >= 0) {
-          texture = schema::AnimationFrameEntry(scenery_lists::AnimationCurrentFrame(animations,
-                                                                   uint32_t(index)))
-                        .texture_id();
+          // The frame entry's texture id (+4, host order).
+          texture = scenery_lists::AnimationWord(
+              scenery_lists::AnimationCurrentFrame(animations, uint32_t(index)) + 4);
         }
       }
       // XPR::GetTexture inside its wrap's checks (r3 left as the XPR when
@@ -472,11 +489,11 @@ uint64_t DrawLightGroups(const car_scene_draw::SceneDrawCalls& calls,
       }
       m.set_texture(uint32_t(got));
     }
-    SetBillboardLights(material, g.light_count(), lights);
+    SetBillboardLights(material, file_word(group_read, 44, group), lights);
     r3 = DrawBillboards(calls, f, set, material);
     i++;
-    group = g.light_count() * 48 + lights;
-    if (i >= list.count()) {
+    group = file_word(group_read, 44, group) * 48 + lights;
+    if (i >= file_word(list_bytes, 0, groups)) {
       break;
     }
   }

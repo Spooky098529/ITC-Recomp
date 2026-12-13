@@ -67,8 +67,12 @@ uint32_t StateMachineAdd(uint32_t machine, uint32_t key, uint32_t functor,
 uint32_t StateMachineFind(uint32_t machine, const StateKey& key, bool* found);
 // sub_82106280 StateMachine::Handle: the functor part for the current state
 // and the 12-byte message at `message`; the state moved to the transition's
-// next one when that isn't 0.
-uint32_t StateMachineHandle(uint32_t machine, uint32_t message, bool* found);
+// next one when that isn't 0. Given `part_bytes`, it gets the found part's
+// first 20 bytes (the functor pointer and its storage, the guest's order) in
+// the machine's host table where they read as plain bytes, else nullptr
+// (the default part, or a table a member overlaps: read by address).
+uint32_t StateMachineHandle(uint32_t machine, uint32_t message, bool* found,
+                            const uint8_t** part_bytes = nullptr);
 // sub_82107108 StateMachine::StateMachine: the 200 transitions emptied.
 void StateMachineConstruct(uint32_t machine);
 

@@ -12,7 +12,10 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <optional>
+
+#include "guest.h"
 
 #include "models/model_load.h"
 
@@ -89,8 +92,23 @@ void ResetDrawState(uint32_t model);
 
 // AnimationSet::CurrentFrame (sub_82146B80): the current frame's 8-byte
 // entry of animation `index` in `set`, or 0 when the current frame isn't
-// below the frame count (signed).
+// below the frame count (signed). The entry's words (+0, the texture id at
+// +4) are host order: read them with AnimationWord.
 uint32_t AnimationCurrentFrame(uint32_t set, uint32_t index);
+
+// A word of a texture animation set (the course set's +1060, AnimationSet
+// and its Animations and frame entries): the file's data made host order
+// once where CourseSet::Parse stores it
+// (course_scenery::AnimationSetToHostOrder; wave C of
+// docs/hot-path-host-order.md), read and written in host order.
+inline uint32_t AnimationWord(uint32_t address) {
+  uint32_t v;
+  std::memcpy(&v, guest::Pointer(address), 4);
+  return v;
+}
+inline void SetAnimationWord(uint32_t address, uint32_t value) {
+  std::memcpy(guest::Pointer(address), &value, 4);
+}
 
 // --- The race's picks ---
 

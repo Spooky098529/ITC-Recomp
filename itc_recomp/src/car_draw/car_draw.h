@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include "car_draw/noted_matrices.h"
 #include "scenery_lists/scenery_lists.h"
 
 #include <bit>
@@ -54,12 +55,6 @@ struct Calls {
   // where native::Buffers_Memcpy declines.
   std::function<void(uint32_t to, uint32_t from, uint32_t bytes, uint32_t sp, uint32_t lr)>
       memcpy;
-  // Lights::FindNearest's original (sub_820F4128; r3 to r9 `regs`, f1 to
-  // f3) from the frame at `sp` with `lr`, where its plain C++ declines (a
-  // NaN cone); its r3.
-  std::function<uint64_t(const uint64_t regs[7], double f1, double f2, double f3, uint32_t sp,
-                         uint32_t lr)>
-      find_nearest;
   // Any guest function `function` from the frame at `sp` with `lr`, r3 on
   // from `regs` (`count` of them, all 64 bits); its r3 (64 bits). The
   // callees still recompiled (the morph's job maker, the light kit's LEDs
@@ -154,7 +149,8 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 // in guest order), else through the layout (memory::LoadOverlay), as a raw
 // load gives it. A record
 // in guest memory, in a blob or not inside one host object or array element
-// is read by address (guest::LoadU32), as before.
+// is read by address (guest::LoadU32), as before. Under an OwnerScope
+// whose owner holds the record, the owner is the scope's (no lookup).
 class OwnedWords {
  public:
   explicit OwnedWords(uint32_t record);
@@ -168,6 +164,37 @@ class OwnedWords {
   const owner_fields::Classes* classes_ = nullptr;  // its bytes' classes
   uint32_t inside_ = 0;               // the record's offset in the element
   uint32_t size_ = 0;                 // the element's size
+};
+
+// A typed host owner (a SceneParts or SceneTraffic found through its view's
+// direct()) whose records the draws under it read (car_draw.cpp): while it
+// lives, OwnedWords on an address inside the owner takes the owner from
+// here, by arithmetic, instead of looking it up (memory::DescribeHandle,
+// the element's division, the layout's classes) per record. The words read
+// are the same: the owner is the object the lookup would find (a host
+// object's handle span names it alone, and `object` is its start). The
+// calling thread's; scopes nest. Nothing is set when `object` is null (not
+// that type's own handle): OwnedWords looks the owner up as before. Only
+// for a draw: the owner isn't freed while it draws.
+class OwnerScope {
+ public:
+  OwnerScope(uint32_t owner, const void* object, uint32_t size, const memory::Layout& layout);
+  ~OwnerScope();
+  OwnerScope(const OwnerScope&) = delete;
+  OwnerScope& operator=(const OwnerScope&) = delete;
+
+  struct Span {
+    uint32_t start = 0;  // the owner's handle
+    uint32_t size = 0;   // its size
+    const uint8_t* object = nullptr;
+    const memory::Layout* layout = nullptr;
+    const owner_fields::Classes* classes = nullptr;
+  };
+
+ private:
+  Span span_;
+  const Span* previous_ = nullptr;
+  bool set_ = false;
 };
 
 // --- The lighting (lighting.cpp) ---
@@ -190,9 +217,8 @@ constexpr uint32_t kGatherFrame = 864;
 // the row in car-draw.md. Its temporaries in its 864-byte frame as the
 // original's (the scene's lighting vectors at +224 to +287, the point at
 // +112, the 10 lights' list at +288), r3 and r5 saved in the caller's frame
-// (`stack` + 20, + 36). Lights::FindNearest (its original where it declines,
-// return address 0x820C92F8), Vec4::Transform (debug::Vec4Transform) and cos
-// as plain C++. Returns r3 as the original leaves it (64 bits).
+// (`stack` + 20, + 36). Lights::FindNearest, Vec4::Transform
+// (debug::Vec4Transform) and cos as plain C++. Returns r3 as the original leaves it (64 bits).
 uint64_t CarLightingGather(const Calls& calls, uint32_t stack, uint64_t out,
                            uint32_t world, uint32_t flag);
 
@@ -772,6 +798,8 @@ void CopyDoublewords(uint32_t to, uint32_t from, uint32_t bytes);
 // or nullptr when the block isn't a host scene model's (then every matrix is
 // read by address, as before).
 struct BlockMatrices {
+  // No block: every matrix by address.
+  BlockMatrices() = default;
   explicit BlockMatrices(uint32_t block);
   uint32_t block = 0;
   const uint8_t* bytes = nullptr;
@@ -796,6 +824,11 @@ void MultiplyMatrices(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t
 // matrix_math::Copy(to, from) with `from` read through `m` (an overlapping
 // copy goes to matrix_math::Copy); not noted.
 void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from);
+// noted_matrices.h's notes with the operands' guest-order bytes found
+// through `m` (the block's from its host bytes, the rest by address), after
+// the work (lamps.cpp).
+void NoteMultiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr);
+void NoteCopy(const BlockMatrices& m, uint32_t dst, uint32_t src, uint32_t lr);
 
 // TrafficPoints::DrawBody (sub_820E55A0, 144): r3 = the body's records (the
 // point block + 16), r4 = the block, r5 = the camera pass: records 0 to 3

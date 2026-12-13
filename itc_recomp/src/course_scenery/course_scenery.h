@@ -10,10 +10,13 @@
 
 #pragma once
 
+#include <bit>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 
 #include "archive/archive.h"
+#include "guest.h"
 
 namespace scenery_lists {
 struct DrawCalls;
@@ -171,6 +174,70 @@ uint32_t ModelAsset(uint32_t config, uint32_t area, uint32_t model);
 // light entry (zero-extended) or -1 that ended the areas.
 uint64_t PoolSizes(uint32_t area_counts, uint32_t model_counts, uint32_t out[5],
                    uint32_t config);
+// The lists' items and pointer arrays (Scenery::Setup's blocks in the
+// heap's pages; wave A1 of docs/hot-path-host-order.md): only the
+// functions here read and write them. A pointer array's slots hold the
+// items' addresses in host order. An item (schema::SceneryListItem's 16
+// bytes) holds its distance (+0, a float), mask (+4) and pool object (+12)
+// in host order; its key (+8: the area's and the model's halfwords) stays
+// in the guest's order, as Acquire and Find copy and compare it bytewise
+// with the pool objects' keys and the tables' entries. Each address is
+// translated by guest::Pointer (an address in no block stops the program,
+// as the views' loads did).
+namespace list_items {
+
+inline uint32_t HostWord(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return v;
+}
+inline void SetHostWord(uint8_t* p, uint32_t value) {
+  std::memcpy(p, &value, 4);
+}
+// A pointer array's slot at `address`.
+inline uint32_t Slot(uint32_t address) {
+  return HostWord(guest::Pointer(address));
+}
+inline void SetSlot(uint32_t address, uint32_t item) {
+  SetHostWord(guest::Pointer(address), item);
+}
+
+struct Item {
+  static constexpr uint32_t kSize = 16;
+  uint32_t address;
+  uint8_t* p;
+  explicit Item(uint32_t item) : address(item), p(guest::Pointer(item)) {}
+  float distance() const { return std::bit_cast<float>(HostWord(p + 0)); }
+  void set_distance(float v) const { SetHostWord(p + 0, std::bit_cast<uint32_t>(v)); }
+  uint32_t mask() const { return HostWord(p + 4); }
+  void set_mask(uint32_t v) const { SetHostWord(p + 4, v); }
+  // The key's word and halfwords as the guest reads them (big-endian).
+  uint32_t key() const { return __builtin_bswap32(HostWord(p + 8)); }
+  uint32_t key_address() const { return address + 8; }
+  uint16_t area() const {
+    uint16_t v;
+    std::memcpy(&v, p + 8, 2);
+    return __builtin_bswap16(v);
+  }
+  uint16_t model() const {
+    uint16_t v;
+    std::memcpy(&v, p + 10, 2);
+    return __builtin_bswap16(v);
+  }
+  void set_area(uint16_t v) const {
+    const uint16_t s = __builtin_bswap16(v);
+    std::memcpy(p + 8, &s, 2);
+  }
+  void set_model(uint16_t v) const {
+    const uint16_t s = __builtin_bswap16(v);
+    std::memcpy(p + 10, &s, 2);
+  }
+  uint32_t object() const { return HostWord(p + 12); }
+  void set_object(uint32_t v) const { SetHostWord(p + 12, v); }
+};
+
+}  // namespace list_items
+
 // SceneryList::Clear (sub_820F1588): the items done and the count = 0.
 void ListClear(uint32_t list);
 // SceneryList::Add (sub_820F1888): the item with this area and model (the
@@ -536,6 +603,15 @@ uint32_t CourseSetParse(const Calls& calls, uint32_t stack, uint32_t set);
 // AreaLights::Parse (sub_820F11C0): +80 = entry 0 of the file at +4 when
 // there is one. Returns that entry (0 for none).
 uint32_t AreaLightsParse(uint32_t lights);
+// The light file (a data file: little-endian count and offsets, kept as
+// they are; each entry a LightGroups: its count, three words, then its
+// groups, each 60 bytes of words and its lights, 48 bytes of words each)
+// made host order in place, every word of its entries swapped once (wave C
+// of docs/hot-path-host-order.md). Called once a file is loaded, where it's
+// parsed (CourseSet::Parse's entry 2 of the second file, AreaLights::Parse's
+// entry 0); its readers (Lights::FindNearest, LightGroups::Draw,
+// Billboards::BuildVertices) read the words in host order. 0: nothing.
+void LightFileToHostOrder(uint32_t file);
 // AreaModel::Parse (sub_820F1258): from the file at the manager's +188:
 // entry 0 into the model at +80 (Model::Load, r5 = 0) and +56 = +80, else
 // +56 = 0; entry 1 into the XPR at +528 (XPR::Create) and +60 = +528, else
@@ -644,8 +720,15 @@ uint32_t AdvanceAnimationSet(uint32_t set);
 // AnimationSet::FindByTexture (sub_82146A38; probably): the index of the
 // set's first animation whose texture word (+20 + 4 x its frame count; for
 // a count not above 0 the word at guest address 4, as the original reads
-// it) equals `texture`, or -1 (the original's r3, 64 bits).
+// it) equals `texture`, or -1 (the original's r3, 64 bits). The set's words
+// in host order (AnimationSetToHostOrder).
 uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture);
+// A texture animation set (the course set's +1060: its count, the offsets,
+// each animation's four words, start ticks and 8-byte frame entries) made
+// host order in place, each word swapped once, where CourseSet::Parse
+// stores it (wave C of docs/hot-path-host-order.md). Its readers and Advance
+// use scenery_lists::AnimationWord. 0: nothing.
+void AnimationSetToHostOrder(uint32_t set);
 // Animation::Advance (sub_82146AC0): a flipbook animation (+0 the frame
 // count, +4 the current frame, +8 the tick, +12 the length, +16 each frame's
 // start tick): back to the start past its length, the next frame when its

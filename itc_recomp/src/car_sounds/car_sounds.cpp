@@ -285,6 +285,14 @@ Destroyed CarSoundsDestroy(uint32_t sound, uint32_t flags) {
   return {sound, (flags & 1) != 0 ? sound : 0, false};
 }
 
+Destroyed EngineLayerDestroy(uint32_t layer, uint32_t flags) {
+  ITC_NATIVE_RUNNING("sub_8210CDE8 EngineLayer::Dtor");
+  const schema::CarSoundEngineLayer l(layer);
+  l.set_vtable(kLayerVtable);
+  schema::CarSoundVoiceHolder(l.holder_address()).set_vtable(kHolderVtable);
+  return {layer, (flags & 1) != 0 ? layer : 0, false};
+}
+
 uint32_t SetUp(uint32_t sound, uint32_t matrix) {
   ITC_NATIVE_RUNNING("sub_8210DDC8 CarSound::SetUp");
   constexpr uint32_t kA = 0x82000A34;
