@@ -203,6 +203,14 @@ void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from) {
   matrix_math::Copy(to, from);
 }
 
+void NoteMultiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
+  NoteMultiply(out, MatrixAt(m, out), a, MatrixAt(m, a), b, MatrixAt(m, b), lr);
+}
+
+void NoteCopy(const BlockMatrices& m, uint32_t dst, uint32_t src, uint32_t lr) {
+  NoteCopy(dst, MatrixAt(m, dst), src, MatrixAt(m, src), lr);
+}
+
 namespace {
 
 using G = schema::CarDrawGlobals;
@@ -272,25 +280,24 @@ void FreshIdentity(uint32_t to, uint32_t at) {
 
 // Matrix::Multiply and Matrix::Copy, noted as their wrappers note the
 // originals' calls returning to `lr`; r3 their out.
+// (The notes with the operands' data: noted_matrices.h.)
 Left Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-  matrix_math::Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, lr);
+  MultiplyNoted(out, a, b, lr);
   return Left{false, out};
 }
 Left CopyMatrix(uint32_t to, uint32_t from, uint32_t lr) {
-  matrix_math::Copy(to, from);
-  interpolation::BlendState_OnCopy(to, from, lr);
+  CopyNoted(to, from, lr);
   return Left{false, to};
 }
 // The same with the block's matrices (its world) read typed.
 Left Multiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
   MultiplyMatrices(m, out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, lr);
+  NoteMultiply(m, out, a, b, lr);
   return Left{false, out};
 }
 Left CopyMatrix(const BlockMatrices& m, uint32_t to, uint32_t from, uint32_t lr) {
   CopyMatrixFrom(m, to, from);
-  interpolation::BlendState_OnCopy(to, from, lr);
+  NoteCopy(m, to, from, lr);
   return Left{false, to};
 }
 

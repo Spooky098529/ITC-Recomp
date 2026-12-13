@@ -50,8 +50,9 @@ uint32_t CarData(uint32_t vehicle) {
 
 double VehicleSyncFromBody(schema::VehicleData* h, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B13C8 Vehicle::SyncFromBody");
-  // The vehicle's address for the matrix calls interpolation notes by their
-  // operands' addresses (+208, +3248, +3312), and the body's word +12.
+  // The vehicle's handle address: the identities interpolation notes the
+  // matrix products' operands under (+208, +3248, +3312), and the body's
+  // word +12.
   const uint32_t v = VehicleAddressOf(h), f = frame;
   // The body's vectors and matrices read through its host struct when it
   // has one (the same words).
@@ -69,8 +70,8 @@ double VehicleSyncFromBody(schema::VehicleData* h, uint32_t frame) {
     std::memcpy(&to_x, w, 16);
   };
   // The original's frame temporaries (+80 to +287) are host vectors here;
-  // only MultiplyTranslation's own frame (below this one) stays, its matrix
-  // noted by interpolation at its address.
+  // MultiplyTranslation's translation (its own frame's +112, below this one)
+  // is a host matrix noted under that address (nothing written there).
   // The body matrix's rows 0-2 (w 0.0) into +0, +16 and +32.
   for (uint32_t row = 0; row < 3; row++) {
     const uint32_t m = kBodyMatrix + 16 * row;
@@ -152,11 +153,25 @@ double VehicleSyncFromBody(schema::VehicleData* h, uint32_t frame) {
   vl::Vector position, negated;
   std::memcpy(&position, position_words, 16);
   std::memcpy(&negated, negated_words, 16);
-  MatrixMultiplyTranslation(schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).body_matrix_address(), negated, f - 192);
-  mm::Multiply(schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3248_address());
-  interpolation::BlendState_OnMultiply(schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3248_address(), 0x820B16EC);
-  MatrixMultiplyTranslation(schema::Vehicle(v).matrix_3312_address(), schema::Vehicle(v).matrix_3312_address(), position, f - 192);
-  schema::RigidBody(words.body).set_vehicle_matrix(schema::Vehicle(v).matrix_3312_address());
+  // On the vehicle's host matrices (the host-order plan's wave D), each
+  // product noted with its data under the fields' handle addresses, as the
+  // address calls noted them (MultiplyTranslation's translation under its
+  // frame's +112).
+  {
+    const schema::Vehicle view(v);
+    const uint32_t id_3312 = view.matrix_3312_address();
+    const uint32_t id_3248 = view.matrix_3248_address();
+    const uint32_t id_body = view.body_matrix_address();
+    const vl::Mat4 body = HMat(h->body_matrix_m00);
+    vl::Mat4 m;
+    MatrixMultiplyTranslation(m, body, negated, {id_3312, id_body}, f - 192);
+    SetHMat(h->matrix_3312_m00, m);
+    mm::Multiply(m, m, HMat(h->matrix_3248_m00), {id_3312, id_3312, id_3248}, 0x820B16EC);
+    SetHMat(h->matrix_3312_m00, m);
+    MatrixMultiplyTranslation(m, m, position, {id_3312, id_3312}, f - 192);
+    SetHMat(h->matrix_3312_m00, m);
+    schema::RigidBody(words.body).set_vehicle_matrix(id_3312);
+  }
   // The axle records: the mounts' midpoints (+1888, +2016) and the tracks
   // (+1992, +2120).
   const double half = rdata::Float(0x82001BE4);

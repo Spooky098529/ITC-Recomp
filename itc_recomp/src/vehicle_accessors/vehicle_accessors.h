@@ -11,6 +11,7 @@
 
 namespace vector_library {
 struct Vector;
+struct Mat4;
 }  // namespace vector_library
 
 namespace vehicle_accessors {
@@ -51,6 +52,12 @@ void QuaternionToMatrix(uint32_t out, uint32_t quaternion);
 // caller from a host struct; `quaternion` its address, for the alignment:
 // one not on 16 bytes goes the address way).
 void QuaternionToMatrix(uint32_t out, uint32_t quaternion, const vector_library::Vector& q);
+// The same into a host matrix (`out`: the rotation's rows 0 to 2, their w
+// left, and the fourth row (0, 0, 0, 1); the host-order plan's wave D), the
+// quaternion's words held on the host (q; `quaternion` its address, for
+// lvx128's alignment).
+void QuaternionToMatrix(vector_library::Mat4& out, uint32_t quaternion,
+                        const vector_library::Vector& q);
 // sub_820C0590: out +0 = speed x 3.6 (the float at 0x820029E0), out +4 and
 // +6 = the vehicle's halfwords +5236 and +5238.
 void VehicleSpeedRecord(uint32_t out, uint32_t vehicle);

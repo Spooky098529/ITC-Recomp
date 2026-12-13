@@ -21,6 +21,7 @@
 
 namespace vector_library {
 struct Vector;
+struct Mat4;
 }  // namespace vector_library
 
 namespace schema {
@@ -283,6 +284,22 @@ void MatrixMultiplyTranslation(uint32_t out, uint32_t m, uint32_t vector,
 // The same with the vector held on the host (its x, y, z words).
 void MatrixMultiplyTranslation(uint32_t out, uint32_t m, const vector_library::Vector& vector,
                                uint32_t frame);
+// The same on host-order matrices (the host-order plan's wave D): out = m x
+// the translation (out may be m), noted with the matrices' data under the
+// addresses they were noted under before (ids.out and ids.m; the
+// translation's `frame` + 112, the original's frame: nothing is written
+// there).
+struct TranslationIds {
+  uint32_t out, m;
+};
+void MatrixMultiplyTranslation(vector_library::Mat4& out, const vector_library::Mat4& m,
+                               const vector_library::Vector& vector, const TranslationIds& ids,
+                               uint32_t frame);
+// The same with the product stored at `out` (a matrix in another area's
+// object, Matrix::Multiply's store) and `m` held on the host (noted under
+// `m_id`).
+void MatrixMultiplyTranslation(uint32_t out, const vector_library::Mat4& m, uint32_t m_id,
+                               const vector_library::Vector& vector, uint32_t frame);
 // Vehicle::TractionControl (sub_820B1790): byte +2400 = 0; the driven
 // pair's mean slip and spin raise the counter +2392 (to 30 past the float
 // at 0x82000D44) or lower it (not below 0); the throttle +284 x= clamp(1 -

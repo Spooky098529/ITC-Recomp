@@ -849,6 +849,7 @@ namespace game::AudioRenderDriver {
 inline constexpr auto& Create = lifted::f82465970;  // sub_82465970
 inline constexpr auto& Destroy = lifted::entry::e824658C8;  // sub_824658C8
 inline constexpr auto& Register = lifted::entry::e824657E0;  // sub_824657E0
+inline constexpr auto& Size = lifted::entry::e824658B8;  // sub_824658B8
 inline constexpr auto& Submit = lifted::entry::e82465870;  // sub_82465870
 }  // namespace game::AudioRenderDriver
 
@@ -1102,6 +1103,7 @@ inline constexpr auto& OnRaceStart = lifted::entry::e821596B0;  // sub_821596B0
 inline constexpr auto& Release = lifted::entry::e82153098;  // sub_82153098
 inline constexpr auto& Resume = lifted::entry::e821597F0;  // sub_821597F0
 inline constexpr auto& SetMode = lifted::entry::e821591F0;  // sub_821591F0
+inline constexpr auto& SetState3 = lifted::entry::e82153150;  // sub_82153150
 inline constexpr auto& Start = lifted::entry::e82152338;  // sub_82152338
 inline constexpr auto& ToView3 = lifted::entry::e821524D8;  // sub_821524D8
 inline constexpr auto& ToView3IfCourse = lifted::entry::e82153160;  // sub_82153160
@@ -2874,8 +2876,10 @@ namespace game::LightSprite {
 inline constexpr auto& Ctor = lifted::entry::e8211F060;  // sub_8211F060
 inline constexpr auto& Dtor = lifted::f8211F0C0;  // sub_8211F0C0
 inline constexpr auto& Init = lifted::f8211E8A8;  // sub_8211E8A8
+inline constexpr auto& Record = lifted::entry::e8211EC18;  // sub_8211EC18
 inline constexpr auto& Reset = lifted::entry::e8211E9F0;  // sub_8211E9F0
 inline constexpr auto& SetTextures = lifted::entry::e8211E9C8;  // sub_8211E9C8
+inline constexpr auto& Update = lifted::entry::e8211E8C0;  // sub_8211E8C0
 }  // namespace game::LightSprite
 
 namespace game::Lights {
@@ -3163,6 +3167,7 @@ namespace game::Marker {
 inline constexpr auto& Ctor = lifted::entry::e8212D620;  // sub_8212D620
 inline constexpr auto& Dtor = lifted::f8212D680;  // sub_8212D680
 inline constexpr auto& Init = lifted::f8212CBC8;  // sub_8212CBC8
+inline constexpr auto& Record = lifted::entry::e8212CE40;  // sub_8212CE40
 inline constexpr auto& Reset = lifted::entry::e8212CC38;  // sub_8212CC38
 inline constexpr auto& Set = lifted::entry::e8212CCE0;  // sub_8212CCE0
 inline constexpr auto& SetCameraPosition = lifted::entry::e8212CE18;  // sub_8212CE18
@@ -3417,6 +3422,7 @@ inline constexpr auto& RecordShape = lifted::entry::e82595550;  // sub_82595550
 inline constexpr auto& RecordShapeDepth = lifted::entry::e825960D0;  // sub_825960D0
 inline constexpr auto& Release = lifted::entry::e82594970;  // sub_82594970
 inline constexpr auto& SetVinylTextures = lifted::entry::e820CE9F8;  // sub_820CE9F8
+inline constexpr auto& SkinShape = lifted::entry::e82594FD0;  // sub_82594FD0
 inline constexpr auto& StreamData = lifted::entry::e82594A60;  // sub_82594A60
 inline constexpr auto& StreamData2 = lifted::entry::e82594A90;  // sub_82594A90
 inline constexpr auto& StreamSize = lifted::entry::e82594A78;  // sub_82594A78
@@ -3446,6 +3452,7 @@ inline constexpr auto& PlaceHidden = lifted::entry::e82121560;  // sub_82121560
 inline constexpr auto& Record = lifted::entry::e821225D8;  // sub_821225D8
 inline constexpr auto& Reset = lifted::entry::e8211F430;  // sub_8211F430
 inline constexpr auto& SetTextures = lifted::entry::e8211F408;  // sub_8211F408
+inline constexpr auto& Update = lifted::entry::e82121CC0;  // sub_82121CC0
 }  // namespace game::ModelSprite
 
 namespace game::Modes {
@@ -4612,6 +4619,7 @@ inline constexpr auto& OnState22 = lifted::entry::e82160948;  // sub_82160948
 inline constexpr auto& OnState23 = lifted::entry::e821609E0;  // sub_821609E0
 inline constexpr auto& OnState34 = lifted::entry::e8215FC38;  // sub_8215FC38
 inline constexpr auto& OnState7 = lifted::entry::e82160940;  // sub_82160940
+inline constexpr auto& PlayersAndAiNoPause = lifted::entry::e82160880;  // sub_82160880
 }  // namespace game::RaceFlow
 
 namespace game::RaceHud {
@@ -5837,6 +5845,7 @@ namespace game::Sparks {
 inline constexpr auto& Ctor = lifted::entry::e8212E9A0;  // sub_8212E9A0
 inline constexpr auto& Dtor = lifted::f8212EA40;  // sub_8212EA40
 inline constexpr auto& Emit = lifted::entry::e8212D818;  // sub_8212D818
+inline constexpr auto& Record = lifted::entry::e8212DFB8;  // sub_8212DFB8
 inline constexpr auto& Reset = lifted::entry::e8212D6E0;  // sub_8212D6E0
 inline constexpr auto& SetPosition = lifted::entry::e8212DF90;  // sub_8212DF90
 inline constexpr auto& Update = lifted::entry::e8212DDC8;  // sub_8212DDC8
@@ -6363,6 +6372,7 @@ inline constexpr auto& AddPoint = lifted::entry::e82129598;  // sub_82129598
 inline constexpr auto& Ctor = lifted::entry::e8212A140;  // sub_8212A140
 inline constexpr auto& Dtor = lifted::f8212A1C0;  // sub_8212A1C0
 inline constexpr auto& Init = lifted::f821292C8;  // sub_821292C8
+inline constexpr auto& Record = lifted::entry::e82129A08;  // sub_82129A08
 inline constexpr auto& Reset = lifted::entry::e82129498;  // sub_82129498
 inline constexpr auto& SetLastPosition = lifted::entry::e821299D8;  // sub_821299D8
 inline constexpr auto& TurnSide = lifted::entry::e82129940;  // sub_82129940
@@ -7236,6 +7246,7 @@ inline constexpr auto& AntiLock = lifted::entry::e820B0718;  // sub_820B0718
 inline constexpr auto& ApplyForces = lifted::entry::e820B2CC0;  // sub_820B2CC0
 inline constexpr auto& ApplyTuning = lifted::entry::e820C0D28;  // sub_820C0D28
 inline constexpr auto& AxleReactionTorque = lifted::entry::e820B3130;  // sub_820B3130
+inline constexpr auto& AxleTableShare = lifted::entry::e820B0340;  // sub_820B0340
 inline constexpr auto& BeginStep = lifted::entry::e820AFAE8;  // sub_820AFAE8
 inline constexpr auto& BrakeTorques = lifted::entry::e820B0838;  // sub_820B0838
 inline constexpr auto& Construct = lifted::entry::e820C30D8;  // sub_820C30D8
@@ -7251,11 +7262,16 @@ inline constexpr auto& MaxWheelSlip = lifted::entry::e820C0290;  // sub_820C0290
 inline constexpr auto& PhysicsStep = lifted::entry::e820B6498;  // sub_820B6498
 inline constexpr auto& PlaceOnRoute = lifted::entry::e820C3608;  // sub_820C3608
 inline constexpr auto& ProbeGround = lifted::entry::e820B4420;  // sub_820B4420
+inline constexpr auto& RampBrake = lifted::entry::e820B03E0;  // sub_820B03E0
 inline constexpr auto& RampHandbrake = lifted::entry::e820B04C0;  // sub_820B04C0
 inline constexpr auto& RampReverseThrottle = lifted::entry::e820B0478;  // sub_820B0478
+inline constexpr auto& RampThrottle = lifted::entry::e820B0428;  // sub_820B0428
 inline constexpr auto& Refresh = lifted::entry::e820C0118;  // sub_820C0118
 inline constexpr auto& RefreshFromBody = lifted::entry::e820B62E8;  // sub_820B62E8
 inline constexpr auto& RemoveFromWorld = lifted::entry::e820C20E0;  // sub_820C20E0
+inline constexpr auto& Request2286 = lifted::entry::e820B00B8;  // sub_820B00B8
+inline constexpr auto& RequestShiftDown = lifted::entry::e820B00A8;  // sub_820B00A8
+inline constexpr auto& RequestShiftUp = lifted::entry::e820B0098;  // sub_820B0098
 inline constexpr auto& Reset = lifted::entry::e820B0EE8;  // sub_820B0EE8
 inline constexpr auto& ResetForCar = lifted::entry::e820C33B8;  // sub_820C33B8
 inline constexpr auto& ResetPhysics = lifted::entry::e820B5B08;  // sub_820B5B08
@@ -7274,6 +7290,7 @@ inline constexpr auto& ShiftGears = lifted::entry::e820B6430;  // sub_820B6430
 inline constexpr auto& SlipWheelValue = lifted::entry::e820C0310;  // sub_820C0310
 inline constexpr auto& Speed = lifted::entry::e820C0148;  // sub_820C0148
 inline constexpr auto& SteerTowards = lifted::entry::e820B5FD8;  // sub_820B5FD8
+inline constexpr auto& SteerWheel = lifted::entry::e820B6170;  // sub_820B6170
 inline constexpr auto& SurfaceValue = lifted::entry::e820B0508;  // sub_820B0508
 inline constexpr auto& SurfaceValue12 = lifted::entry::e820B05B8;  // sub_820B05B8
 inline constexpr auto& SurfaceValue16 = lifted::entry::e820B0610;  // sub_820B0610
@@ -8016,8 +8033,10 @@ inline constexpr auto& WorkerThread = lifted::entry::e8245BED0;  // sub_8245BED0
 
 namespace game::XAudioAllocator {
 inline constexpr auto& Alloc = lifted::entry::e82460288;  // sub_82460288
+inline constexpr auto& Commit = lifted::entry::e82460210;  // sub_82460210
 inline constexpr auto& Dtor = lifted::entry::e824602F8;  // sub_824602F8
 inline constexpr auto& Remaining = lifted::entry::e82460388;  // sub_82460388
+inline constexpr auto& Reserve = lifted::entry::e824601F8;  // sub_824601F8
 }  // namespace game::XAudioAllocator
 
 namespace game::XAudioBuffer {
@@ -8096,6 +8115,7 @@ inline constexpr auto& Swap = lifted::entry::e8245B208;  // sub_8245B208
 
 namespace game::XAudioSubmixVoice {
 inline constexpr auto& DeletingDestructor = lifted::entry::e8245F3A0;  // sub_8245F3A0
+inline constexpr auto& GetState = lifted::entry::e8245F218;  // sub_8245F218
 inline constexpr auto& Pass = lifted::entry::e8245EFA0;  // sub_8245EFA0
 inline constexpr auto& SetFormat = lifted::f8245F090;  // sub_8245F090
 }  // namespace game::XAudioSubmixVoice
@@ -8109,6 +8129,9 @@ inline constexpr auto& Construct = lifted::entry::e82461500;  // sub_82461500
 inline constexpr auto& Deactivate = lifted::entry::e82460D50;  // sub_82460D50
 inline constexpr auto& Destroy = lifted::entry::e82461240;  // sub_82461240
 inline constexpr auto& EngineBuffer = lifted::entry::e8245DEB0;  // sub_8245DEB0
+inline constexpr auto& GetCallbackContext = lifted::entry::e8245E308;  // sub_8245E308
+inline constexpr auto& GetEffectEnabled = lifted::entry::e82461490;  // sub_82461490
+inline constexpr auto& GetEffectParameters = lifted::entry::e824613A0;  // sub_824613A0
 inline constexpr auto& GetFormat = lifted::entry::e8245E328;  // sub_8245E328
 inline constexpr auto& GetOutputFormat = lifted::entry::e8245A3B8;  // sub_8245A3B8
 inline constexpr auto& GetType = lifted::entry::e8245E318;  // sub_8245E318
@@ -8120,6 +8143,7 @@ inline constexpr auto& ProcessEffects = lifted::entry::e82461E88;  // sub_82461E
 inline constexpr auto& ReleaseOutputs = lifted::entry::e82460A58;  // sub_82460A58
 inline constexpr auto& Release_82459E18 = lifted::entry::e82459E18;  // sub_82459E18
 inline constexpr auto& Release_8245F878 = lifted::entry::e8245F878;  // sub_8245F878
+inline constexpr auto& SetEffectEnabled = lifted::entry::e824614C8;  // sub_824614C8
 inline constexpr auto& SetEffectParameters_82459E80 = lifted::entry::e82459E80;  // sub_82459E80
 inline constexpr auto& SetEffectParameters_82461418 = lifted::entry::e82461418;  // sub_82461418
 inline constexpr auto& SetFormat = lifted::entry::e82460778;  // sub_82460778
@@ -8138,6 +8162,7 @@ inline constexpr auto& Create = lifted::entry::e82596F68;  // sub_82596F68
 inline constexpr auto& Ctor = lifted::entry::e82596E68;  // sub_82596E68
 inline constexpr auto& Dtor = lifted::entry::e82597148;  // sub_82597148
 inline constexpr auto& FindByName = lifted::entry::e820D09B8;  // sub_820D09B8
+inline constexpr auto& FindTexture = lifted::entry::e82596E88;  // sub_82596E88
 inline constexpr auto& GetTexture = lifted::entry::e82597118;  // sub_82597118
 inline constexpr auto& Release_82108860 = lifted::entry::e82108860;  // sub_82108860
 inline constexpr auto& Release_825970A8 = lifted::entry::e825970A8;  // sub_825970A8

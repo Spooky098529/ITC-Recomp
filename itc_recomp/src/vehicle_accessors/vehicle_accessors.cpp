@@ -573,10 +573,15 @@ uint32_t VehicleSetObjectHalf114(uint32_t vehicle, uint32_t value) {
 
 namespace {
 
+// The rotation's nine words (rows 0 to 2, x to z), as ToMatrix3 computes
+// them.
+struct QuaternionRows {
+  float m00, m01, m02, m10, m11, m12, m20, m21, m22;
+};
 // Quaternion::ToMatrix3's steps from its words: `aligned` the four words at
 // the quaternion rounded down to 16 (lvx128's), x, y, z and w its own.
-void QuaternionToMatrix3Of(uint32_t out, const uint32_t aligned[4], float qx, float qy,
-                           float qz, float qw) {
+QuaternionRows QuaternionRowsOf(const uint32_t aligned[4], float qx, float qy, float qz,
+                                float qw) {
   using Fpscr = ::base::FloatMode;
   // The squared length: vmsum4fp128 on the 16 bytes at the quaternion
   // rounded down to 16 (lvx128), with flush-to-zero on.
@@ -612,21 +617,40 @@ void QuaternionToMatrix3Of(uint32_t out, const uint32_t aligned[4], float qx, fl
   const double zz_yy = adds(zz, yy);
   const double zz_xx = adds(zz, xx);
   const double yy_xx = adds(yy, xx);
-  const Matrix m(out);
-  m.set_m01(float(adds(xy, wz)));
-  m.set_m02(float(subs(xz, wy)));
-  m.set_m20(float(adds(xz, wy)));
+  QuaternionRows r;
+  r.m01 = float(adds(xy, wz));
+  r.m02 = float(subs(xz, wy));
+  r.m20 = float(adds(xz, wy));
   const double one = double(G::one());
-  m.set_m10(float(subs(xy, wz)));
+  r.m10 = float(subs(xy, wz));
   const double yz_wx = adds(yz, wx);
-  m.set_m00(float(subs(one, zz_yy)));
+  r.m00 = float(subs(one, zz_yy));
   const double row1 = subs(one, zz_xx);
-  m.set_m12(float(yz_wx));
+  r.m12 = float(yz_wx);
   const double yz_less_wx = subs(yz, wx);
-  m.set_m11(float(row1));
+  r.m11 = float(row1);
   const double row2 = subs(one, yy_xx);
-  m.set_m21(float(yz_less_wx));
-  m.set_m22(float(row2));
+  r.m21 = float(yz_less_wx);
+  r.m22 = float(row2);
+  return r;
+}
+
+void QuaternionToMatrix3Of(uint32_t out, const uint32_t aligned[4], float qx, float qy,
+                           float qz, float qw) {
+  const QuaternionRows r = QuaternionRowsOf(aligned, qx, qy, qz, qw);
+  // Stored in the original's order (nothing it reads after the first store
+  // can be the matrix: the quaternion is read before, the 1.0 is the
+  // image's).
+  const Matrix m(out);
+  m.set_m01(r.m01);
+  m.set_m02(r.m02);
+  m.set_m20(r.m20);
+  m.set_m10(r.m10);
+  m.set_m00(r.m00);
+  m.set_m12(r.m12);
+  m.set_m11(r.m11);
+  m.set_m21(r.m21);
+  m.set_m22(r.m22);
 }
 
 }  // namespace
@@ -660,6 +684,37 @@ void QuaternionToMatrix(uint32_t out, uint32_t quaternion, const vl::Vector& q) 
   matrix.set_m31_bits(zero);
   matrix.set_m30_bits(zero);
   matrix.set_m33_bits(G::one_bits());
+}
+
+void QuaternionToMatrix(vl::Mat4& out, uint32_t quaternion, const vl::Vector& q) {
+  ITC_NATIVE_RUNNING("sub_820C0550 Quaternion::ToMatrix");
+  ITC_NATIVE_RUNNING("sub_820C0490 Quaternion::ToMatrix3");
+  // lvx128's 16 bytes at the quaternion rounded down to 16: q itself where
+  // it's aligned, else the words there (as QuaternionToMatrix3 reads them).
+  uint32_t words[4];
+  if ((quaternion & 0xFu) == 0) {
+    std::memcpy(words, &q, 16);
+  } else {
+    const uint32_t aligned = quaternion & ~0xFu;
+    for (uint32_t i = 0; i < 4; i++) {
+      words[i] = vector_library::LoadWord(aligned + 4 * i);
+    }
+  }
+  const QuaternionRows r = QuaternionRowsOf(words, q.x, q.y, q.z, q.w);
+  out.r[0].x = r.m00;
+  out.r[0].y = r.m01;
+  out.r[0].z = r.m02;
+  out.r[1].x = r.m10;
+  out.r[1].y = r.m11;
+  out.r[1].z = r.m12;
+  out.r[2].x = r.m20;
+  out.r[2].y = r.m21;
+  out.r[2].z = r.m22;
+  const float zero = std::bit_cast<float>(G::zero_bits());
+  out.r[3].x = zero;
+  out.r[3].y = zero;
+  out.r[3].z = zero;
+  out.r[3].w = std::bit_cast<float>(G::one_bits());
 }
 
 void QuaternionToMatrix(uint32_t out, uint32_t quaternion) {

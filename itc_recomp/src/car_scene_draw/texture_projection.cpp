@@ -10,6 +10,7 @@
 #include "car_scene_draw/car_scene_draw.h"
 #include "base/fmadds.h"
 
+#include "car_draw/noted_matrices.h"
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
@@ -50,8 +51,7 @@ constexpr uint32_t kMultiplyBias = 0x82599720;
 constexpr uint32_t kPushBackReturn = 0x82598F58;
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller) {
-  matrix_math::Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, caller);
+  car_draw::MultiplyNoted(out, a, b, caller);
 }
 
 double Fnmadds(double a, double b, double c) { return double(float(-base::Fma(a, b, c))); }

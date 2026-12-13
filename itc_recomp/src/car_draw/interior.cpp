@@ -270,10 +270,8 @@ void SeatWorld(uint32_t frame, uint32_t m, uint32_t out, uint32_t position,
     FlushToZero ftz;
     Stvx(m + 48, simde_mm_add_ps(VectorOf(0, 0, 0, kOneBits), seat));
   }
-  matrix_math::Multiply(out, m, world);
-  interpolation::BlendState_OnMultiply(out, m, world, multiply_lr);
-  matrix_math::Copy(m, out);
-  interpolation::BlendState_OnCopy(m, out, copy_lr);
+  MultiplyNoted(out, m, world, multiply_lr);
+  CopyNoted(m, out, copy_lr);
 }
 
 }  // namespace

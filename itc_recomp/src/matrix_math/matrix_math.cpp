@@ -53,6 +53,10 @@ ITC_MM_RUNNING(RunQuaternionMultiply, "sub_82293D78 Quaternion::Multiply")
 ITC_MM_RUNNING(RunQuaternionFromAxisAngle, "sub_82293E68 Quaternion::FromAxisAngle")
 ITC_MM_RUNNING(RunQuaternionNormalizeSelf, "sub_82293F10 Quaternion::NormalizeSelf")
 ITC_MM_RUNNING(RunSinCos, "sub_820B0E10 SinCos")
+ITC_MM_RUNNING(RunCopy, "sub_820A0AC0 Matrix::Copy")
+ITC_MM_RUNNING(RunRotateX, "sub_820A65F0 Matrix::RotateX")
+ITC_MM_RUNNING(RunRotateY, "sub_820A67F8 Matrix::RotateY")
+ITC_MM_RUNNING(RunRotateZ, "sub_820A2D30 Matrix::RotateZ")
 #undef ITC_MM_RUNNING
 
 // --- Scalar steps, as the translated code's doubles ---
@@ -627,13 +631,15 @@ inline void MultiplyAt(uint32_t out, uint32_t a, uint32_t b, const Operands& at)
 // address of their call to Matrix::Multiply.
 enum class Axis { kX, kY, kZ };
 
+// The turn's four rows for the angle's float (as the original reads it from
+// its address).
 template <Axis kAxis>
-void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
+void TurnRows(float angle, simde__m128i rows[4]) {
   // The angle into [-pi, pi]: pi with the angle's sign (its bits ORed into
   // 0x40490FDB, from the stored float), added, times 1 / (2 pi), truncated
   // (fctiwz: NaN gives INT_MIN, INT_MAX and above INT_MAX), that many 2 pi
   // taken off (fnmsubs).
-  double x = double(MatrixMathFloat(angle).value());
+  double x = double(angle);
   const double two_pi = double(G::two_pi());
   const uint32_t one = std::bit_cast<uint32_t>(G::one());
   const uint32_t stored = std::bit_cast<uint32_t>(float(x));
@@ -709,7 +715,6 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
   // (3.0, 3.0, 0.0, 1.0) (the 0.0 and 1.0).
   const simde__m128i sc = I(VectorOf(s, minus_s, c, zero));
   const simde__m128i k = I(simde_mm_set_ps(3.0f, 3.0f, 0.0f, 1.0f));
-  simde__m128i rows[4];
   if constexpr (kAxis == Axis::kZ) {
     rows[0] = simde_mm_shuffle_epi32(sc, 0x70);
     rows[1] = simde_mm_shuffle_epi32(sc, 0x90);
@@ -724,16 +729,46 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
     rows[2] = simde_mm_shuffle_epi32(sc, 0xC4);
   }
   rows[3] = simde_mm_shuffle_epi32(k, 0x54);
+}
+
+// The return address of each Rotate's call to Matrix::Multiply (what
+// interpolation notes the product under).
+template <Axis kAxis>
+constexpr uint32_t kRotateReturn = kAxis == Axis::kZ   ? 0x820A2F28
+                                   : kAxis == Axis::kX ? 0x820A67E8
+                                                       : 0x820A69F0;
+
+template <Axis kAxis>
+void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
+  simde__m128i rows[4];
+  TurnRows<kAxis>(MatrixMathFloat(angle).value(), rows);
   const uint32_t at = turn & ~0xFu;
   for (uint32_t i = 0; i < 4; i++) {
     StoreVector(at + 16 * i, F(rows[i]));
   }
   // out = in * the turn, noted for interpolation as the original's call.
   Multiply(out, in, turn);
-  constexpr uint32_t kReturn = kAxis == Axis::kZ   ? 0x820A2F28
-                               : kAxis == Axis::kX ? 0x820A67E8
-                                                   : 0x820A69F0;
-  interpolation::BlendState_OnMultiply(out, in, turn, kReturn);
+  interpolation::BlendState_OnMultiply(out, in, turn, kRotateReturn<kAxis>);
+}
+
+// The same on host-order matrices: the turn built in `turn` (a host Mat4
+// the caller keeps, where the original's stack frame had it), the product
+// noted with the matrices' data under the identities given.
+template <Axis kAxis>
+void Rotate(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,
+            const RotateIds& ids) {
+  simde__m128i rows[4];
+  TurnRows<kAxis>(angle, rows);
+  for (uint32_t i = 0; i < 4; i++) {
+    uint32_t w[4];
+    for (int j = 0; j < 4; j++) {
+      w[j] = WordOf(F(rows[i]), j);
+    }
+    std::memcpy(&turn.r[i], w, 16);
+  }
+  Multiply(out, in, turn);
+  interpolation::BlendState_OnMultiply({ids.out, out}, {ids.in, in}, {ids.turn, turn},
+                                       kRotateReturn<kAxis>);
 }
 
 }  // namespace
@@ -824,7 +859,7 @@ void MultiplyWords(uint32_t* out, const uint32_t* a, const uint32_t* b) {
 }
 
 void Copy(uint32_t dst, uint32_t src) {
-  ITC_NATIVE_RUNNING("sub_820A0AC0 Matrix::Copy");
+  RunCopy();
   // Apart (or the same matrix), the five passes leave a plain copy: one
   // read and one write of the range (guest::LoadWords: once in itc-compat).
   if (dst == src || dst + 64 <= src || src + 64 <= dst) {
@@ -1017,17 +1052,17 @@ void Inverse(uint32_t out, uint32_t in) {
 }
 
 void RotateX(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
-  ITC_NATIVE_RUNNING("sub_820A65F0 Matrix::RotateX");
+  RunRotateX();
   Rotate<Axis::kX>(out, in, angle, turn);
 }
 
 void RotateY(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
-  ITC_NATIVE_RUNNING("sub_820A67F8 Matrix::RotateY");
+  RunRotateY();
   Rotate<Axis::kY>(out, in, angle, turn);
 }
 
 void RotateZ(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
-  ITC_NATIVE_RUNNING("sub_820A2D30 Matrix::RotateZ");
+  RunRotateZ();
   Rotate<Axis::kZ>(out, in, angle, turn);
 }
 
@@ -1580,6 +1615,42 @@ void Multiply(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b) {
   std::memcpy(aw, &a, 64);
   MultiplyWords(product, aw, bw);
   std::memcpy(&out, product, 64);
+}
+
+void Multiply(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b, const MultiplyIds& ids,
+              uint32_t caller) {
+  Multiply(out, a, b);
+  interpolation::BlendState_OnMultiply({ids.out, out}, {ids.a, a}, {ids.b, b}, caller);
+}
+
+void Copy(vl::Mat4& dst, const vl::Mat4& src) {
+  RunCopy();
+  // Two host matrices are the same object or apart: the five passes leave a
+  // plain copy (as the address version's apart case).
+  std::memmove(&dst, &src, 64);
+}
+
+void Copy(vl::Mat4& dst, const vl::Mat4& src, const CopyIds& ids, uint32_t caller) {
+  Copy(dst, src);
+  interpolation::BlendState_OnCopy({ids.dst, dst}, {ids.src, src}, caller);
+}
+
+void RotateX(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,
+             const RotateIds& ids) {
+  RunRotateX();
+  Rotate<Axis::kX>(out, in, angle, turn, ids);
+}
+
+void RotateY(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,
+             const RotateIds& ids) {
+  RunRotateY();
+  Rotate<Axis::kY>(out, in, angle, turn, ids);
+}
+
+void RotateZ(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,
+             const RotateIds& ids) {
+  RunRotateZ();
+  Rotate<Axis::kZ>(out, in, angle, turn, ids);
 }
 
 void MultiplyReversed(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b) {

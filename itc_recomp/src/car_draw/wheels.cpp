@@ -165,20 +165,19 @@ uint32_t Chain(std::initializer_list<uint32_t> factors, const uint32_t* outs,
       Stfs(out + at, one);
     }
     MultiplyMatrices(block, out, left, f[i]);
-    interpolation::BlendState_OnMultiply(out, left, f[i], lrs[i - 1]);
+    NoteMultiply(block, out, left, f[i], lrs[i - 1]);
     left = out;
   }
   return left;
 }
 
 void NotedCopy(uint32_t to, uint32_t from, uint32_t lr) {
-  matrix_math::Copy(to, from);
-  interpolation::BlendState_OnCopy(to, from, lr);
+  CopyNoted(to, from, lr);
 }
 // The same with `from` read through the block's matrices (its world).
 void NotedCopy(const BlockMatrices& block, uint32_t to, uint32_t from, uint32_t lr) {
   CopyMatrixFrom(block, to, from);
-  interpolation::BlendState_OnCopy(to, from, lr);
+  NoteCopy(block, to, from, lr);
 }
 
 // The second rear tire's (and rim's) shift: T's x (at `x`) +=

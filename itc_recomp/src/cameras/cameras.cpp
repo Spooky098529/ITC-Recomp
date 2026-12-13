@@ -282,6 +282,42 @@ uint32_t Through(uint32_t word) {
   return word;
 }
 
+// --- Host-order matrices (the host-order plan's wave D) ---
+
+namespace vl = vector_library;
+
+// A host matrix's row as the vector unit holds it (word 0 the top lane).
+simde__m128 RowVector(const vl::Vector& row) {
+  return VectorOf(std::bit_cast<uint32_t>(row.x), std::bit_cast<uint32_t>(row.y),
+                  std::bit_cast<uint32_t>(row.z), std::bit_cast<uint32_t>(row.w));
+}
+// The 16 words at `address` (a camera's matrix field: the image's passes,
+// an app camera's bytes field), their bits, as a host matrix: what
+// Matrix::Multiply and Copy read there (guest::LoadWords).
+vl::Mat4 LoadMatrix(uint32_t address) {
+  uint32_t w[16];
+  guest::LoadWords(address, 16, w);
+  vl::Mat4 m;
+  std::memcpy(&m, w, sizeof(m));
+  return m;
+}
+// A host matrix's words stored at `address`, as Matrix::Copy and Multiply
+// store them there (guest::StoreWords; Multiply's `address` 16-aligned).
+void StoreMatrix(uint32_t address, const vl::Mat4& m) {
+  uint32_t w[16];
+  std::memcpy(w, &m, sizeof(w));
+  guest::StoreWords(address, 16, w);
+}
+// The identity (rows of 1.0 and 0.0 words).
+vl::Mat4 IdentityMatrix() {
+  vl::Mat4 m;
+  float* f = reinterpret_cast<float*>(&m);
+  for (uint32_t i = 0; i < 16; i++) {
+    f[i] = std::bit_cast<float>(i % 5 == 0 ? 0x3F800000u : 0u);
+  }
+  return m;
+}
+
 // Flush-to-zero on while alive (the vector unit's mode), put back after.
 class FlushToZero {
  public:
@@ -399,28 +435,27 @@ simde__m128 Unpacklo(simde__m128 a, simde__m128 b) {
 void Update(uint32_t camera, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82593568 Camera::Update");
   const Cam c(camera);
-  // The identity at frame + 112 (vupkd3d128's (0, 0, 0, 1) shuffled into
-  // each row), turned by the negated angles.
-  const uint32_t m = frame + 112;
-  for (uint32_t row = 0; row < 4; row++) {
-    for (uint32_t column = 0; column < 4; column++) {
-      guest::StoreU32(m + 16 * row + 4 * column, row == column ? 0x3F800000u : 0);
-    }
-  }
-  const uint32_t angle = frame + 80, turn = frame - 80;
-  Stfs(angle, Fneg(Lfs(c.angles_y_address())));
-  matrix_math::RotateY(m, m, angle, turn);
-  Stfs(angle, Fneg(Lfs(c.angles_x_address())));
-  matrix_math::RotateX(m, m, angle, turn);
-  Stfs(angle, Fneg(Lfs(c.angles_z_address())));
-  matrix_math::RotateZ(m, m, angle, turn);
+  // The identity (the original's frame + 112: vupkd3d128's (0, 0, 0, 1)
+  // shuffled into each row), turned by the negated angles. A host matrix
+  // (the host-order plan's wave D), noted under its frame address as before;
+  // the angle (frame + 80, each Stfs'd there and read back as a float) a
+  // host float, the turns (frame - 80) a host matrix noted at their address.
+  const uint32_t m_id = frame + 112, turn_id = frame - 80;
+  vl::Mat4 m = IdentityMatrix();
+  vl::Mat4 turn;
+  matrix_math::RotateY(m, m, float(Fneg(Lfs(c.angles_y_address()))), turn,
+                       {m_id, m_id, turn_id});
+  matrix_math::RotateX(m, m, float(Fneg(Lfs(c.angles_x_address()))), turn,
+                       {m_id, m_id, turn_id});
+  matrix_math::RotateZ(m, m, float(Fneg(Lfs(c.angles_z_address()))), turn,
+                       {m_id, m_id, turn_id});
   // The position (+272) dotted with the turned matrix's columns, as the
   // translation's merges and dot products do it (the original's frame + 96,
   // held here); its x, y and z negated into the fourth row.
   simde__m128 dots;
   {
-    simde__m128 v9 = Lvx(m + 48), v11 = Lvx(m + 32), v8 = Lvx(m + 16),
-                v10 = Lvx(m);
+    simde__m128 v9 = RowVector(m.r[3]), v11 = RowVector(m.r[2]), v8 = RowVector(m.r[1]),
+                v10 = RowVector(m.r[0]);
     simde__m128 v12 = Unpackhi(v9, v8);
     simde__m128 v13 = Unpackhi(v11, v10);
     v11 = Unpacklo(v11, v10);
@@ -441,19 +476,30 @@ void Update(uint32_t camera, uint32_t frame) {
     v0 = Unpackhi(v0, v13);
     dots = Unpackhi(v0, v12);
   }
-  for (int i = 0; i < 3; i++) {
-    Stfs(m + 48 + 4 * i, Fneg(double(std::bit_cast<float>(WordOf(dots, i)))));
-  }
-  matrix_math::Copy(c.view_built_address(), m);
-  interpolation::BlendState_OnCopy(c.view_built_address(), m, 0x825936C4);
-  matrix_math::Copy(c.view_address(), c.view_built_address());
-  interpolation::BlendState_OnCopy(c.view_address(), c.view_built_address(), 0x825936D4);
+  // (Each an Stfs into the fourth row: the float's bits.)
+  m.r[3].x = float(Fneg(double(std::bit_cast<float>(WordOf(dots, 0)))));
+  m.r[3].y = float(Fneg(double(std::bit_cast<float>(WordOf(dots, 1)))));
+  m.r[3].z = float(Fneg(double(std::bit_cast<float>(WordOf(dots, 2)))));
+  // Copied to +208, then +208 to +16 (Matrix::Copy twice, apart: the words
+  // stored), noted with the matrices' data under their addresses.
+  StoreMatrix(c.view_built_address(), m);
+  interpolation::BlendState_OnCopy({c.view_built_address(), m}, {m_id, m}, 0x825936C4);
+  StoreMatrix(c.view_address(), m);
+  interpolation::BlendState_OnCopy({c.view_address(), m}, {c.view_built_address(), m},
+                                   0x825936D4);
   Stfs(c.aspect_address(), Fdivs(Lfs(c.width_address()), Lfs(c.height_address())));
   BuildProjection(camera, c.field_of_view_address(), c.aspect_address(), c.far_address(),
                   c.near_address());
-  matrix_math::Multiply(c.view_projection_address(), c.view_address(), c.projection_address());
-  interpolation::BlendState_OnMultiply(c.view_projection_address(), c.view_address(),
-                                       c.projection_address(), 0x82593798);
+  // +144 = the view (+16, still m's words) x the projection (+80).
+  {
+    const vl::Mat4 projection = LoadMatrix(c.projection_address());
+    vl::Mat4 product;
+    matrix_math::Multiply(product, m, projection);
+    StoreMatrix(c.view_projection_address() & ~0xFu, product);
+    interpolation::BlendState_OnMultiply({c.view_projection_address(), product},
+                                         {c.view_address(), m},
+                                         {c.projection_address(), projection}, 0x82593798);
+  }
   // +372: the half field of view's polynomials, as BuildProjection's (the
   // translation's steps in its order; the original's stack words held here).
   const double half = kHalf;
@@ -1464,26 +1510,37 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
     dots[1] = Dot3(minus_eye, up2);
     dots[2] = Dot3(minus_eye, forward);
   }
-  // The view at frame + 128: the right, up and forward as columns, -eye's
-  // dots as the fourth row.
-  const uint32_t view = frame + 128;
-  const simde__m128 columns[3] = {right, up2, forward};
-  for (uint32_t row = 0; row < 3; row++) {
-    for (uint32_t column = 0; column < 3; column++) {
-      guest::StoreU32(view + 16 * row + 4 * column, Through(WordOf(columns[column], int(row))));
+  // The view (the original's frame + 128, a host matrix noted under that
+  // address: the host-order plan's wave D): the right, up and forward as
+  // columns, -eye's dots as the fourth row.
+  const uint32_t view_id = frame + 128;
+  vl::Mat4 view;
+  {
+    uint32_t w[16];
+    const simde__m128 columns[3] = {right, up2, forward};
+    for (uint32_t row = 0; row < 3; row++) {
+      for (uint32_t column = 0; column < 3; column++) {
+        w[4 * row + column] = Through(WordOf(columns[column], int(row)));
+      }
+      w[4 * row + 3] = zero;
     }
-    guest::StoreU32(view + 16 * row + 12, zero);
+    for (uint32_t column = 0; column < 3; column++) {
+      w[12 + column] = Through(WordOf(dots[column], 0));
+    }
+    w[15] = one;
+    std::memcpy(&view, w, sizeof(view));
   }
-  for (uint32_t column = 0; column < 3; column++) {
-    guest::StoreU32(view + 48 + 4 * column, Through(WordOf(dots[column], 0)));
-  }
-  guest::StoreU32(view + 60, one);
-  // Copied to +16 and turned by the roll, as the original's calls (noted for
-  // interpolation).
+  // Copied to +16 (Matrix::Copy, apart: the words stored) and turned by the
+  // roll (Matrix::RotateZ, its turn the original's frame - 80, a host
+  // matrix), as the original's calls, noted with the data under the
+  // addresses they had.
   const uint32_t view_out = p.view_address();
-  matrix_math::Copy(view_out, view);
-  interpolation::BlendState_OnCopy(view_out, view, 0x820A3D18);
-  matrix_math::RotateZ(view_out, view_out, p.roll_address(), frame - 80);
+  StoreMatrix(view_out, view);
+  interpolation::BlendState_OnCopy({view_out, view}, {view_id, view}, 0x820A3D18);
+  vl::Mat4 turn;
+  matrix_math::RotateZ(view, view, guest::LoadFloat(p.roll_address()), turn,
+                       {view_out, view_out, frame - 80});
+  StoreMatrix(view_out & ~0xFu, view);
   // +480: the up again, from the forward at +464 (w 1.0) and +432.
   {
     FlushToZero flush;
@@ -1493,9 +1550,14 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
          NegMulSub(Shuffle<0x78>(u), Shuffle<0x9C>(f), Mul(Shuffle<0x9C>(u), Shuffle<0x78>(f))));
     Stvx(p.up_again_address(), Normalize(Lvx(p.up_again_address())));
   }
-  matrix_math::Multiply(p.view_projection_address(), view_out, p.projection_address());
-  interpolation::BlendState_OnMultiply(p.view_projection_address(), view_out,
-                                       p.projection_address(), 0x820A3D90);
+  // +144 = the view (+16, `view`'s words) x the projection (+80).
+  const vl::Mat4 projection = LoadMatrix(p.projection_address());
+  vl::Mat4 product;
+  matrix_math::Multiply(product, view, projection);
+  StoreMatrix(p.view_projection_address() & ~0xFu, product);
+  interpolation::BlendState_OnMultiply({p.view_projection_address(), product},
+                                       {view_out, view}, {p.projection_address(), projection},
+                                       0x820A3D90);
   return true;
 }
 

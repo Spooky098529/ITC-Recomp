@@ -5,6 +5,7 @@
 
 #include "action_mappers/action_mappers.h"
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
 #include "guest.h"
@@ -313,6 +314,7 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 uint32_t SceneModelIsNearPlayerHeight(const Calls& calls, uint32_t stack,
                                       uint32_t pass, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820DAB58 SceneModel::IsNearPlayerHeight");
+  static_cast<void>(calls);  // (its memcpy's original no longer needed)
   constexpr uint32_t kHeightApart = 0x82002DF4;
   const uint32_t frame = Frame(stack, kNearPlayerHeightFrame);
   if (vehicle_accessors::VehicleGet(0) == 0) {
@@ -339,8 +341,14 @@ uint32_t SceneModelIsNearPlayerHeight(const Calls& calls, uint32_t stack,
   guest::StoreFloat(frame + 84, zero);
   guest::StoreFloat(frame + 88, zero);
   guest::StoreFloat(frame + 92, guest::LoadFloat(kOne));
-  if (!native::Buffers_Memcpy(frame + 96, vehicle + 3312, 64, 0x820DAC1C)) {
-    calls.memcpy(frame + 96, vehicle + 3312, 64, frame, 0x820DAC1C);
+  // memcpy (0x820DAC1C) of the vehicle's +3312 into the frame's +96: the
+  // vehicle's host struct's 16 f32 fields (host order) stored as the guest's
+  // words, what the copy through its handle gave.
+  {
+    const schema::VehicleData* h = car_physics::HVehicle(vehicle);
+    uint32_t words[16];
+    std::memcpy(words, &h->matrix_3312_m00, sizeof(words));
+    guest::StoreWords(frame + 96, 16, words);
   }
   debug::Vec4Transform(frame + 80, frame + 96, frame + 80);
   const double y = Lfs(frame + 84);

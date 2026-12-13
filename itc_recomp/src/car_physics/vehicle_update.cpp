@@ -79,6 +79,18 @@ void RunMultiplyTranslation() {
   ITC_NATIVE_RUNNING("sub_820B0D68 Matrix::MultiplyTranslation");
 }
 
+// The translation matrix MultiplyTranslationWords builds (its rows' words),
+// as a host matrix (the host-order plan's wave D).
+vl::Mat4 TranslationMatrix(const vl::Vector& vector) {
+  const uint32_t rows[16] = {kOneBits, 0, 0, 0, 0, kOneBits, 0, 0,
+                             0, 0, kOneBits, 0, std::bit_cast<uint32_t>(vector.x),
+                             std::bit_cast<uint32_t>(vector.y),
+                             std::bit_cast<uint32_t>(vector.z), kOneBits};
+  vl::Mat4 t;
+  std::memcpy(&t, rows, sizeof(t));
+  return t;
+}
+
 }  // namespace
 
 void MatrixCopyRows(uint32_t out, uint32_t in) {
@@ -114,6 +126,31 @@ void MatrixMultiplyTranslation(uint32_t out, uint32_t m, const vl::Vector& vecto
   MultiplyTranslationWords(out, m, std::bit_cast<uint32_t>(vector.x),
                            std::bit_cast<uint32_t>(vector.y), std::bit_cast<uint32_t>(vector.z),
                            frame);
+}
+
+void MatrixMultiplyTranslation(vl::Mat4& out, const vl::Mat4& m, const vl::Vector& vector,
+                               const TranslationIds& ids, uint32_t frame) {
+  RunMultiplyTranslation();
+  // The translation's words (the vector's bits read before out is written:
+  // it may be one of out's rows), then out = m x it, noted as the original's
+  // call with the data under the addresses the operands had (the
+  // translation's the original's frame + 112).
+  const vl::Mat4 t = TranslationMatrix(vector);
+  mm::Multiply(out, m, t, {ids.out, ids.m, frame + 112}, 0x820B0E00);
+}
+
+void MatrixMultiplyTranslation(uint32_t out, const vl::Mat4& m, uint32_t m_id,
+                               const vl::Vector& vector, uint32_t frame) {
+  RunMultiplyTranslation();
+  const vl::Mat4 t = TranslationMatrix(vector);
+  vl::Mat4 product;
+  mm::Multiply(product, m, t);
+  // Stored as Matrix::Multiply stores it (at `out` rounded down to 16), then
+  // noted.
+  uint32_t w[16];
+  std::memcpy(w, &product, sizeof(w));
+  guest::StoreWords(out & ~0xFu, 16, w);
+  interpolation::BlendState_OnMultiply({out, product}, {m_id, m}, {frame + 112, t}, 0x820B0E00);
 }
 
 void VehicleTractionControl(schema::VehicleData* h, uint32_t frame) {

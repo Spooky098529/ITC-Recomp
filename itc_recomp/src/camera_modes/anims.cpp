@@ -19,6 +19,7 @@
 #include "memory/heap.h"
 #include "models/xpr.h"
 
+#include <bit>
 #include <cstring>
 #include "ui_movies/game.h"
 #include "schema/camera_modes.h"
@@ -434,22 +435,39 @@ void AnimMatrix(uint32_t object, uint32_t out, uint32_t time, uint32_t frame,
       default: break;
     }
   }
-  const uint32_t m = frame + 160, angle = frame + 80, turn = frame - 80;
-  identity(frame + 96);
-  for (uint32_t i = 0; i < 64; i += 4) {
-    guest::StoreU32(m + i, guest::LoadU32(frame + 96 + i));
+  // The turned identity (the original's frame + 160, copied from a second
+  // identity at + 96), the angles (+80) and their turn (-80): host values
+  // (the host-order plan's wave D), noted under those frame addresses.
+  // (The second identity at +96 was read only for that copy: not written.)
+  const uint32_t m_id = frame + 160, turn_id = frame - 80;
+  vector_library::Mat4 m;
+  {
+    float* w = reinterpret_cast<float*>(&m);
+    for (uint32_t i = 0; i < 16; i++) {
+      w[i] = std::bit_cast<float>(i % 5 == 0 ? 0x3F800000u : 0u);
+    }
   }
-  Stfs(angle, Lfs(kFirstTurn));
-  matrix_math::RotateY(m, m, angle, turn);
+  vector_library::Mat4 turn;
+  const matrix_math::RotateIds ids{m_id, m_id, turn_id};
+  // Each angle as its Stfs to +80 leaves it.
+  matrix_math::RotateY(m, m, float(Lfs(kFirstTurn)), turn, ids);
   const double degrees = Lfs(kRadiansPerDegree);
-  Stfs(angle, Fmuls(Fneg(turn_x), degrees));
-  matrix_math::RotateX(m, m, angle, turn);
-  Stfs(angle, Fmuls(Fneg(turn_y), degrees));
-  matrix_math::RotateY(m, m, angle, turn);
-  Stfs(angle, Fmuls(Fneg(turn_z), degrees));
-  matrix_math::RotateZ(m, m, angle, turn);
-  matrix_math::Multiply(out, out, m);
-  interpolation::BlendState_OnMultiply(out, out, m, 0x821507B0);
+  matrix_math::RotateX(m, m, float(Fmuls(Fneg(turn_x), degrees)), turn, ids);
+  matrix_math::RotateY(m, m, float(Fmuls(Fneg(turn_y), degrees)), turn, ids);
+  matrix_math::RotateZ(m, m, float(Fmuls(Fneg(turn_z), degrees)), turn, ids);
+  // out = out x m (Matrix::Multiply: out's words read, the product stored at
+  // out rounded down to 16), noted with the data (out the product, as the
+  // operand that is also the output).
+  {
+    uint32_t w[16];
+    guest::LoadWords(out, 16, w);
+    vector_library::Mat4 product;
+    std::memcpy(&product, w, sizeof(product));
+    matrix_math::Multiply(product, product, m);
+    std::memcpy(w, &product, sizeof(w));
+    guest::StoreWords(out & ~0xFu, 16, w);
+    interpolation::BlendState_OnMultiply({out, product}, {out, product}, {m_id, m}, 0x821507B0);
+  }
   to.set_m30(float(x));
   to.set_m31(float(y));
   to.set_m32(float(z));

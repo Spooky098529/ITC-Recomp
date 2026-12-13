@@ -453,10 +453,6 @@ inline void c8209BE88(Regs& regs) { regs.Apply(e8209BE88(regs.ToArgs())); }
 Result e8209C1A0(const Args& a);
 // The same on a register view (in place of __imp__sub_8209C1A0).
 inline void c8209C1A0(Regs& regs) { regs.Apply(e8209C1A0(regs.ToArgs())); }
-// sub_8209C6E0's original.
-Result e8209C6E0(const Args& a);
-// The same on a register view (in place of __imp__sub_8209C6E0).
-inline void c8209C6E0(Regs& regs) { regs.Apply(e8209C6E0(regs.ToArgs())); }
 // sub_8209CC38's original.
 Result e8209CC38(const Args& a);
 // The same on a register view (in place of __imp__sub_8209CC38).

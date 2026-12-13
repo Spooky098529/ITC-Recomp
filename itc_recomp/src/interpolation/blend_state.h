@@ -20,7 +20,29 @@
 
 #include "sprites/billboards.h"
 
+namespace vector_library {
+struct Mat4;
+}  // namespace vector_library
+
 namespace interpolation {
+
+// A matrix operand handed to the notes (the host-order plan's wave D): its
+// identity and its data, apart.
+// - `id`: the 32-bit number interpolation keys and pairs the operand by,
+//   exactly the number it was before (its 360 address: a heap or image
+//   address, a handle, or a guest stack frame address). Only a key: nothing
+//   is read or stored there.
+// - `data`: its 16 floats in host order (row-major, 16-byte rows, as
+//   vector_library::Mat4), as they are after the multiply or copy (an
+//   operand that is also the output holds the output). Read during the call
+//   only.
+struct NotedMatrix {
+  uint32_t id;
+  const float* data;
+  NotedMatrix(uint32_t id, const float* data) : id(id), data(data) {}
+  NotedMatrix(uint32_t id, const vector_library::Mat4& m)
+      : id(id), data(reinterpret_cast<const float*>(&m)) {}
+};
 
 // Main thread, before a logic pass (one that runs game logic) starts.
 void BlendState_OnLogicPassStart();
@@ -31,6 +53,12 @@ void BlendState_OnLogicPassStart();
 // replaces (any thread: only the main thread's are noted).
 void BlendState_OnMultiply(uint32_t out, uint32_t a, uint32_t b,
                            uint32_t caller);
+// The same with the operands' data from the caller (NotedMatrix): for a
+// product whose matrices are host-order values (a host struct's fields, host
+// locals), noted under the identities they had. Notes exactly what the
+// address version notes when the bytes at the identities, read in the 360's
+// order, would be these matrices.
+void BlendState_OnMultiply(NotedMatrix out, NotedMatrix a, NotedMatrix b, uint32_t caller);
 
 // After a matrix copy dst = src (Matrix::Copy, sub_820A0AC0) done by native
 // code calling matrix_math::Copy directly: notes it as the copy's wrapper
@@ -38,6 +66,8 @@ void BlendState_OnMultiply(uint32_t out, uint32_t a, uint32_t b,
 // thread: only the main thread's are noted). Not for the motion blur's copy
 // (caller 0x8213653C), which the wrapper notes under another source.
 void BlendState_OnCopy(uint32_t dst, uint32_t src, uint32_t caller);
+// The same with the data from the caller (NotedMatrix, after the copy).
+void BlendState_OnCopy(NotedMatrix dst, NotedMatrix src, uint32_t caller);
 
 // Billboards::BuildVertices (sub_8209C6E0) for a native caller
 // (Billboards::Record): sprites::BuildBillboardVertices between the frame's
@@ -51,6 +81,13 @@ uint32_t BlendState_BuildBillboardVertices(uint32_t set, uint32_t material,
 // native code: logged and noted as the copy's wrapper does it for that
 // caller, the copy made natively (matrix_math::Copy).
 void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src);
+// The same for host-order matrices: `dst` = `src` copied here
+// (matrix_math::Copy's host overload), noted under `dst_id` and `src_id`.
+// When the copy is noted under the logic pass's source instead
+// (--motion_blur_by_tick), that source is read by its identity (a handle or
+// 360-order memory: interpolation's LoadMatrix takes either).
+void BlendState_MotionBlurCopy(uint32_t view, vector_library::Mat4& dst, uint32_t dst_id,
+                               const vector_library::Mat4& src, uint32_t src_id);
 
 // Main thread: the message handler being run (its target), 0 after it.
 // Diagnostics (--log_overlay_uploads): after the race overlays recorded on a
