@@ -987,6 +987,35 @@ The entries above stay in the list as they were written; what keeps each is:
   a typed rewrite onto VehicleData/CarDataData members.
 
 
+### Next leads (2026-12-13, after the plan)
+
+From a main-thread profile of the finished plan (an uncapped attract race,
+`ITC_THREAD=main tools/profile_render_thread.sh`), three leads, none started:
+
+- **The address lookups left:** about 3 to 4% of the main thread in the
+  lookup functions still visible: `memory::LoadOverlay` 1.4% (a field read
+  across other fields of a host object: unions, halves of words),
+  `vector_library::HostObjectBytes` 0.75% (address-path accesses to host
+  objects), the part models' and providers' words (`ObjectWordsAt`,
+  `SlotGet`, XPR's lookups, about 1%: Model, PartModel and the XPR words
+  still in 360 order), `memory::RawObject` 0.45% (lifted code's raw reads of
+  host objects: step 10), the rest about 0.5%. Pointers everywhere would win
+  a few percent at most; `LoadOverlay` and the part models are most of it.
+  The once-per-call lookups (`direct()`, `ListAccess`, `OwnerScope`) are
+  inlined and cheap.
+- **`base::Fma`:** 3.4% of the main thread as a function of its own: it
+  appears to be called rather than inlined as one instruction. With no FMA
+  target (no `-march=native`; the Athlon has no FMA) each call may be a
+  software fma. To check: what `base::Fma` compiles to in the release and
+  compat builds, how many calls a tick, and whether a cheaper exact form
+  exists for the cases the game uses (the result must stay bit-identical:
+  the lifted fmadds/fmsubs semantics).
+- **Interpolation's bookkeeping:** about 13% of the main thread:
+  `DrawState::AfterDraw` 5.7%, `DrawState::Note` 4.4%, `CameraIds::Of` 1.6%,
+  `ScaledTransformFromWorldMatrix` 1.4%. Per-draw and per-multiply work on
+  the logic passes; see "DrawState::Note and AfterDraw" in
+  `docs/native-renderer.md` for what was done before.
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
