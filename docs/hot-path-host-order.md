@@ -237,7 +237,7 @@ Two small wins need no storage change:
 
 ### 5. Open questions for the user
 
-1. **Scope:** A1 only (about 1.8%), A1 plus A2 (about 3.1%), or through wave B (about 6.4%, plus 58 lifted rewrites)?
+1. **Scope:** answered 2026-12-13: every wave, in order, A1, A2, B, C, then D (interpolation's types) last.
 2. **Lifted originals the hand ports fall back to** (25 for models and providers, 4 for Vehicle, WallHits and others): delete them, rewrite them as typed C++, or show by logging that they never run, and then let the layout change?
 3. **Vehicle and the tick-replay digest:** keep the digest's input the same (swap the 68 bytes back when hashing), or accept a new baseline?
 4. **Interpolation-blocked types** (about 1.6% of the main thread: the noted matrices, CameraPass, CarDrawBlock): answered 2026-12-13, they move last, with interpolation, in wave D.
