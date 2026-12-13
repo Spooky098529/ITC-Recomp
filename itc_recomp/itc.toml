@@ -84,7 +84,7 @@ lift_pod_needles = true
 # The parking areas' parked cars: the game draws their rims with the blurred
 # look it uses for fast-spinning wheels while they stand still (the game's
 # own behavior). true draws them still.
-still_parked_rims = true
+still_parked_rims = false
 
 # The attract mode's and replays' color filters: the game puts a random
 # black and white, sepia or bright filter over each TV camera shot. false

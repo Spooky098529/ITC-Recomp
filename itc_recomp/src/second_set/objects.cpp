@@ -24,7 +24,7 @@
 #include <bit>
 #include <cstdlib>
 
-ITC_FLAG_BOOL(still_parked_rims, true, "ITC",
+ITC_FLAG_BOOL(still_parked_rims, false, "ITC",
               "SceneModelBlock::Reset (sub_820D9F50) sets the rims' look words (+596) to 0, "
               "the still rim, instead of the game's 2, the fastest spin's blurred rim: "
               "races set them every tick from the wheels' spin, but nothing updates the "

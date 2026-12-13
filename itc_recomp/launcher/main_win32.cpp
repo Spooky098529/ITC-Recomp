@@ -628,7 +628,7 @@ class Window {
     y += kRow;
     Check(page, "lift_pod_needles", "Fix gauge pod needle flicker", true, x + 150, y);
     y += kRow;
-    Check(page, "still_parked_rims", "Fix parked cars' blurred wheels", true, x + 150, y);
+    Check(page, "still_parked_rims", "Fix parked cars' blurred wheels", false, x + 150, y);
     y += kRow;
     Check(page, "replay_filters", "Replay color filters", true, x + 150, y);
   }
