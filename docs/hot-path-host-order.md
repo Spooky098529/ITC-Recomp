@@ -82,8 +82,8 @@ included: the type measure (`tools/type_map.py`) behind
 
 Checks for each change: a build, an attract race, `tools/tick_replay.sh`
 (the same game tick for tick against a baseline), a frame dump; the render
-and main threads' phases (`--log_render_phases`) under Wine against the step
-before; an Athlon zip at the end.
+and main threads' phases (`--log_render_phases`) on this PC against the step
+before (the user's call, 2026-12-13: no Wine or Athlon measurement).
 
 ## Open questions
 
