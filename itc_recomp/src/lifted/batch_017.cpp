@@ -51,7 +51,7 @@ lifted::Result f8246D318(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // addi r3,r3,-16
   r3 = uint64_t(int64_t(int64_t(r3) + -16));
   // b 0x8246cec0
-  { const lifted::Result o = lifted::Call(0x8246CEC0, LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e8246CEC0(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
   return {r3, f1};
 }
 

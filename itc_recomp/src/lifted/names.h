@@ -1142,11 +1142,9 @@ inline constexpr auto& SetNear = lifted::entry::e820AA368;  // sub_820AA368
 
 namespace game::CameraPath {
 inline constexpr auto& Dtor = lifted::f821540B0;  // sub_821540B0
-inline constexpr auto& Evaluate = lifted::entry::e820AC248;  // sub_820AC248
 inline constexpr auto& Load = lifted::entry::e82152D80;  // sub_82152D80
 inline constexpr auto& OnLoaded = lifted::entry::e82152078;  // sub_82152078
 inline constexpr auto& Request = lifted::entry::e82152E08;  // sub_82152E08
-inline constexpr auto& RoutePoint = lifted::entry::e820ABDA8;  // sub_820ABDA8
 }  // namespace game::CameraPath
 
 namespace game::CameraPreset {
@@ -1951,10 +1949,6 @@ namespace game::CursorCurve {
 inline constexpr auto& Sample = lifted::entry::e825A20E8;  // sub_825A20E8
 }  // namespace game::CursorCurve
 
-namespace game::Curve {
-inline constexpr auto& Evaluate = lifted::entry::e820AC060;  // sub_820AC060
-}  // namespace game::Curve
-
 namespace game::Cutscene {
 inline constexpr auto& Ctor = lifted::entry::e82156CC0;  // sub_82156CC0
 inline constexpr auto& OnPad = lifted::f82156248;  // sub_82156248
@@ -2643,10 +2637,6 @@ namespace game::HelpLine {
 inline constexpr auto& Set = lifted::entry::e82199B38;  // sub_82199B38
 }  // namespace game::HelpLine
 
-namespace game::Hermite {
-inline constexpr auto& Basis = lifted::entry::e82293A48;  // sub_82293A48
-}  // namespace game::Hermite
-
 namespace game::HudBar {
 inline constexpr auto& Snap = lifted::f82212100;  // sub_82212100
 inline constexpr auto& Step = lifted::entry::e82211FB8;  // sub_82211FB8
@@ -2806,8 +2796,6 @@ inline constexpr auto& Wait = lifted::entry::e82094B10;  // sub_82094B10
 
 namespace game::Key {
 inline constexpr auto& Interpolate = lifted::entry::e825A66F8;  // sub_825A66F8
-inline constexpr auto& Value = lifted::entry::e820AC178;  // sub_820AC178
-inline constexpr auto& Vec3 = lifted::entry::e820AC1D0;  // sub_820AC1D0
 }  // namespace game::Key
 
 namespace game::Kind6Menu {
@@ -6299,7 +6287,6 @@ inline constexpr auto& SliceFraction = lifted::entry::e820F9B48;  // sub_820F9B4
 inline constexpr auto& SlicePoint = lifted::entry::e820F9768;  // sub_820F9768
 inline constexpr auto& SliceTest = lifted::entry::e820F8DE8;  // sub_820F8DE8
 inline constexpr auto& SpecialSection = lifted::entry::e820F8D38;  // sub_820F8D38
-inline constexpr auto& SplinePoint = lifted::entry::e820AB6A0;  // sub_820AB6A0
 inline constexpr auto& ToMainRoad = lifted::entry::e820FA728;  // sub_820FA728
 }  // namespace game::TrackRoute
 

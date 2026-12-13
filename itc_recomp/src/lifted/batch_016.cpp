@@ -1810,7 +1810,7 @@ uint64_t f82466410(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t
   // addi r3,r3,-4
   r3 = uint64_t(int64_t(int64_t(r3) + -4));
   // b 0x82465418
-  { const lifted::Result o = lifted::Call(0x82465418, LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82465418(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
   return r3;
 }
 
