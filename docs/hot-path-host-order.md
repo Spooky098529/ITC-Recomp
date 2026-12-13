@@ -276,6 +276,17 @@ How a swarm runs:
   moved, the lifted functions rewritten or deleted, and the main thread's
   share before and after (`--log_render_phases`).
 
+**Native code takes pointers** (the user's call, 2026-12-13, during wave C):
+between native functions there is no reason to pass a 32-bit 360 address.
+As a type moves to host, the native functions that take it get real C++
+pointers (`VehicleData*`, `VehicleWheelData*`) as parameters, and the
+handle is turned into a pointer once at the boundary: in the
+`ITC_NATIVE_ENTRY` adapter for a lifted caller, or where the handle is read
+from a field still in the 360 layout (a 4-byte pointer word lifted code
+reads). Addresses stay only on calls to and from lifted code and in stored
+360-layout fields. Waves A1 to C's functions are brought to this in the
+follow-ups and the last pass.
+
 ## Wave A1 (2026-12-13, done)
 
 One swarm of nine units (the script as run: `itc_recomp/tools/workflows/hot-path-a1-swarm.js`),
