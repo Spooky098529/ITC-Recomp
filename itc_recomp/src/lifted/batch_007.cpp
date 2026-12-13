@@ -7,7 +7,6 @@
 #include "lifted/names.h"
 #include "lifted/sdk.h"
 #include "schema/camera_modes.h"
-#include "schema/car_physics.h"
 #include "schema/game_modes.h"
 #include "schema/post_effects.h"
 #include "schema/race_event.h"
@@ -5710,18 +5709,6 @@ loc_82151EE0:
   return {r3, f1};
 }
 
-// sub_82153150 game::CameraDirector::SetState3: lifted from generated/ by lift.py.
-void f82153150(uint64_t r3) {
-  ITC_NATIVE_RUNNING("sub_82153150 (lifted)");
-  uint64_t r11 = 0;
-  // li r11,3
-  r11 = uint64_t(int64_t(3));
-  // stw r11,9620(r3)
-  guest::StoreU32(schema::CameraDirector(uint32_t(r3)).state_address(), uint32_t(r11));
-  // blr
-  return;
-}
-
 // sub_821540B0 game::CameraPath::Dtor: lifted from generated/ by lift.py.
 lifted::Result f821540B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_821540B0 (lifted)");
@@ -8054,129 +8041,6 @@ lifted::Result f8215FC30(uint64_t r1, uint64_t r13, uint64_t r9, double f1) {
   return {r3, f1};
 }
 
-// sub_82160880: lifted from generated/ by lift.py.
-lifted::Result f82160880(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, double f1) {
-  ITC_NATIVE_RUNNING("sub_82160880 (lifted)");
-  uint64_t r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e80
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-144(r1)
-  ea = -144 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r28,r3
-  r28 = r3;
-  // mr r27,r4
-  r27 = r4;
-  // li r26,0
-  r26 = uint64_t(int64_t(0));
-  // bl 0x821705f8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Race::RacerCount(LIFTED_ARGS(0x8216089C, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmpwi r3,0
-  cr0 = lifted::Compare<int32_t>(int32_t(r3), 0, so);
-  // ble 0x82160930
-  if (!cr0.gt) goto loc_82160930;
-  // li r30,2308
-  r30 = uint64_t(int64_t(2308));
-  // lis r29,-32146
-  r29 = uint64_t(int64_t(-2106720256));
-loc_821608AC:
-  // lwz r11,-32012(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + -32012);
-  // lwzx r11,r30,r11
-  r11 = guest::LoadU32(uint32_t(r30) + uint32_t(r11));
-  // lwz r31,20(r11)
-  r31 = guest::LoadU32(uint32_t(r11) + 20);
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820c0468
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Vehicle::Get(LIFTED_ARGS(0x821608C0, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,-32012(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + -32012);
-  // lwzx r10,r30,r11
-  r10 = guest::LoadU32(uint32_t(r30) + uint32_t(r11));
-  // lwz r11,6148(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_flags_address());
-  // lwz r3,24(r10)
-  r3 = guest::LoadU32(uint32_t(r10) + 24);
-  // clrlwi. r9,r11,31
-  r9 = uint32_t(r11) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r9), 0, so);
-  // beq 0x821608e0
-  if (cr0.eq) goto loc_821608E0;
-  // lwz r5,9612(r28)
-  r5 = guest::LoadU32(schema::RaceFlow(uint32_t(r28)).player_a_address());
-  // b 0x821608ec
-  goto loc_821608EC;
-loc_821608E0:
-  // rlwinm. r11,r11,25,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 25) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x82160900
-  if (cr0.eq) goto loc_82160900;
-  // lwz r5,9616(r28)
-  r5 = guest::LoadU32(schema::RaceFlow(uint32_t(r28)).player_b_address());
-loc_821608EC:
-  // mr r6,r27
-  r6 = r27;
-  // li r7,0
-  r7 = uint64_t(int64_t(0));
-  // mr r4,r31
-  r4 = r31;
-  // bl 0x821604c8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::PlayerControl::Update(LIFTED_ARGS(0x821608FC, r31)); r3 = o.r3; f1 = o.f1; }
-  // b 0x8216091c
-  goto loc_8216091C;
-loc_82160900:
-  // lwz r11,0(r10)
-  r11 = guest::LoadU32(uint32_t(r10) + 0);
-  // mr r3,r31
-  r3 = r31;
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // rlwinm. r11,r11,0,17,17
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0x4000;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x82160918
-  if (!cr0.eq) goto loc_82160918;
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-loc_82160918:
-  // bl 0x8215f968
-  // (left out: dead in C++)
-  { const lifted::Result o = game::RacerControl::DriveByAi(LIFTED_ARGS(0x8216091C, r31)); r3 = o.r3; f1 = o.f1; }
-loc_8216091C:
-  // addi r26,r26,1
-  r26 = uint64_t(int64_t(int64_t(r26) + 1));
-  // addi r30,r30,4
-  r30 = uint64_t(int64_t(int64_t(r30) + 4));
-  // bl 0x821705f8
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Race::RacerCount(LIFTED_ARGS(0x82160928, r31)); r3 = o.r3; f1 = o.f1; }
-  // cmpw cr6,r26,r3
-  cr6 = lifted::Compare<int32_t>(int32_t(r26), int32_t(r3), so);
-  // blt cr6,0x821608ac
-  if (cr6.lt) goto loc_821608AC;
-loc_82160930:
-  // li r3,1
-  r3 = uint64_t(int64_t(1));
-  // addi r1,r1,144
-  r1 = uint64_t(int64_t(int64_t(r1) + 144));
-  // b 0x825a6ed0
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_82163218 game::RaceStates::CarsLoaded: lifted from generated/ by lift.py.
 lifted::Result f82163218(uint64_t r1, uint64_t r13, uint64_t r8, uint64_t r9, double f1) {
   ITC_NATIVE_RUNNING("sub_82163218 (lifted)");
@@ -8564,11 +8428,6 @@ lifted::Result e82151D20(const lifted::Args& a) {
   return f82151D20(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
 }
 
-lifted::Result e82153150(const lifted::Args& a) {
-  f82153150(a.r[0]);
-  return {a.r[0], a.f[0]};
-}
-
 lifted::Result e821540B0(const lifted::Args& a) {
   return f821540B0(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
@@ -8692,10 +8551,6 @@ lifted::Result e8215FC30(const lifted::Args& a) {
   return f8215FC30(a.r1, a.r13, a.r[6], a.f[0]);
 }
 
-lifted::Result e82160880(const lifted::Args& a) {
-  return f82160880(a.r1, a.r13, a.r[0], a.r[1], a.f[0]);
-}
-
 lifted::Result e82163218(const lifted::Args& a) {
   return f82163218(a.r1, a.r13, a.r[5], a.r[6], a.f[0]);
 }
@@ -8769,7 +8624,6 @@ const Registration kEntries[] = {
     {0x82151388, e82151388},
     {0x82151698, e82151698},
     {0x82151D20, e82151D20},
-    {0x82153150, e82153150},
     {0x821540B0, e821540B0},
     {0x82155BF8, e82155BF8},
     {0x82155CC0, e82155CC0},
@@ -8800,7 +8654,6 @@ const Registration kEntries[] = {
     {0x8215F7B0, e8215F7B0},
     {0x8215FB08, e8215FB08},
     {0x8215FC30, e8215FC30},
-    {0x82160880, e82160880},
     {0x82163218, e82163218},
     {0x82163328, e82163328},
     {0x82163358, e82163358},

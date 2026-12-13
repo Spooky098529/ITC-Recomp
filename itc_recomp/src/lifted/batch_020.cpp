@@ -1227,7 +1227,7 @@ loc_8258C19C:
   guest::StoreU32(uint32_t(r28) + 0, uint32_t(r30));
   // bl 0x82596e88
   // (left out: dead in C++)
-  r3 = game::XPR::FindTexture(r1, r13, r3, r4);
+  { const lifted::Result o = lifted::Call(0x82596E88, LIFTED_ARGS(0x8258C20C, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // li r4,1

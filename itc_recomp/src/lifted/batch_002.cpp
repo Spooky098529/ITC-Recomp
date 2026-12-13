@@ -4373,7 +4373,7 @@ lifted::Result f8209AA58(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r30 = r4;
   // bl 0x8209a6e0
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e8209A6E0(LIFTED_ARGS(0x8209AA78, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::RunLoop::Dtor(LIFTED_ARGS(0x8209AA78, r31)); r3 = o.r3; f1 = o.f1; }
   // clrlwi. r11,r30,31
   r11 = uint32_t(r30) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);

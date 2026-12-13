@@ -423,7 +423,7 @@ lifted::Result f82090790(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r30 = r4;
   // bl 0x820905e0
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820905E0(LIFTED_ARGS(0x820907B0, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Framework::Dtor(LIFTED_ARGS(0x820907B0, r31)); r3 = o.r3; f1 = o.f1; }
   // clrlwi. r11,r30,31
   r11 = uint32_t(r30) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -1888,7 +1888,7 @@ lifted::Result f82091D28(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
   r3 = r31;
   // bl 0x82099cf8
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e82099CF8(LIFTED_ARGS(0x82091DA8, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::HandlerMap::Clear(LIFTED_ARGS(0x82091DA8, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r1,r1,128
   r1 = uint64_t(int64_t(int64_t(r1) + 128));
   // lwz r12,-8(r1)
@@ -2090,7 +2090,7 @@ loc_82092230:
   guest::StoreU32(uint32_t(r30) + 12, uint32_t(r28));
   // bl 0x82093850
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e82093850(LIFTED_ARGS(0x82092244, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::HandlerMap::Dtor(LIFTED_ARGS(0x82092244, r31)); r3 = o.r3; f1 = o.f1; }
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // mr r3,r31
@@ -3699,22 +3699,22 @@ loc_820942A4:
   guest::StoreU32(uint32_t(r29) + 12, uint32_t(r30));
   // bl 0x82093850
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e82093850(LIFTED_ARGS(0x820942B8, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::HandlerMap::Dtor(LIFTED_ARGS(0x820942B8, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r3,r31,52
   r3 = uint64_t(int64_t(int64_t(r31) + 52));
   // bl 0x82093850
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e82093850(LIFTED_ARGS(0x820942C0, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::HandlerMap::Dtor(LIFTED_ARGS(0x820942C0, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r3,r31,40
   r3 = uint64_t(int64_t(int64_t(r31) + 40));
   // bl 0x82093850
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e82093850(LIFTED_ARGS(0x820942C8, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::HandlerMap::Dtor(LIFTED_ARGS(0x820942C8, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r3,r31,28
   r3 = uint64_t(int64_t(int64_t(r31) + 28));
   // bl 0x82093850
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e82093850(LIFTED_ARGS(0x820942D0, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::HandlerMap::Dtor(LIFTED_ARGS(0x820942D0, r31)); r3 = o.r3; f1 = o.f1; }
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // lis r10,-32256

@@ -1898,7 +1898,7 @@ loc_821666F8:
   // mr r30,r3
   r30 = r3;
   // lwz r11,6148(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r30)).car_flags_bits();
   // clrlwi. r11,r11,31
   r11 = uint32_t(r11) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -2160,7 +2160,7 @@ loc_821668A0:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vehicle::GetSpeedKmh(LIFTED_ARGS(0x821668E8, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // fmr f27,f1
   lifted::ScalarFloatMode();
   f27 = f1;
@@ -2191,7 +2191,7 @@ loc_821668A0:
   // (left out: dead in C++)
   { const lifted::Result o = game::Vec3::Normalize(LIFTED_ARGS(0x82166918, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r30)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).body_address());
+  r3 = schema::Vehicle(uint32_t(r30)).body_bits();
   // bl 0x820b67d8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Position(LIFTED_ARGS(0x82166920, r31)); r3 = o.r3; f1 = o.f1; }
@@ -2241,7 +2241,7 @@ loc_82166954:
   // mr r31,r3
   r31 = r3;
   // lwz r11,6148(r31)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).car_flags_address());
+  r11 = schema::Vehicle(uint32_t(r31)).car_flags_bits();
   // rlwinm. r11,r11,30,31,31
   r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 30) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -2258,7 +2258,7 @@ loc_82166954:
   // (left out: dead in C++)
   { const lifted::Result o = game::TrackPosition::Copy(LIFTED_ARGS(0x8216698C, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r3,336(r31)
-  r3 = guest::LoadU32(schema::Vehicle(uint32_t(r31)).body_address());
+  r3 = schema::Vehicle(uint32_t(r31)).body_bits();
   // bl 0x820b67d8
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Position(LIFTED_ARGS(0x82166994, r31)); r3 = o.r3; f1 = o.f1; }
@@ -2404,7 +2404,7 @@ loc_82166A48:
   // beq 0x8216672c
   if (cr0.eq) goto loc_8216672C;
   // lwz r11,6168(r30)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r30)).status_address() + 8);
+  r11 = uint32_t(schema::Vehicle(uint32_t(r30)).load_at(6168, 4));
   // cmpwi cr6,r11,0
   cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // bne cr6,0x8216672c

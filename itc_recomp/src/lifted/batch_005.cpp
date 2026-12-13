@@ -2142,7 +2142,7 @@ lifted::Result f82106678(uint64_t r1, uint64_t r13, uint64_t r4, uint64_t r5, ui
   { const lifted::Result o = f8209FBC8(r1, r13, r5, r6, r7, r8, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13); r3 = o.r3; f1 = o.f1; }
   // bl 0x8209f138
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e8209F138(LIFTED_ARGS(0x821066AC, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::ActionMappers::Shutdown(LIFTED_ARGS(0x821066AC, r31)); r3 = o.r3; f1 = o.f1; }
   // bl 0x8209d3b0
   // (left out: dead in C++)
   { const lifted::Result o = game::Archive::Shutdown(r1, r13, r4, r5, r6, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }

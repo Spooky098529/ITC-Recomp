@@ -46,11 +46,12 @@ lifted::Result f8246D310(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 // sub_8246D318: lifted from generated/ by lift.py.
 lifted::Result f8246D318(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
   ITC_NATIVE_RUNNING("sub_8246D318 (lifted)");
-  double f1 = 0.0;
+  uint64_t r31 = 0;
+  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   // addi r3,r3,-16
   r3 = uint64_t(int64_t(int64_t(r3) + -16));
   // b 0x8246cec0
-  { const lifted::Result o = f8246CEC0(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, lr); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::Call(0x8246CEC0, LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
   return {r3, f1};
 }
 

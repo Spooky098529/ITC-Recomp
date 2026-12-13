@@ -8,7 +8,6 @@
 #include "lifted/sdk.h"
 #include "schema/accessories.h"
 #include "schema/car_draw.h"
-#include "schema/car_physics.h"
 #include "schema/car_specs.h"
 #include "schema/collision.h"
 #include "schema/models.h"
@@ -373,7 +372,7 @@ lifted::Result f820AD350(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r30 = r4;
   // bl 0x820ad190
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820AD190(LIFTED_ARGS(0x820AD370, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::StateLayer::Dtor(LIFTED_ARGS(0x820AD370, r31)); r3 = o.r3; f1 = o.f1; }
   // clrlwi. r11,r30,31
   r11 = uint32_t(r30) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
@@ -421,7 +420,7 @@ lifted::Result f820AD758(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   // addi r3,r3,-4
   r3 = uint64_t(int64_t(int64_t(r3) + -4));
   // b 0x820ad5b0
-  { const lifted::Result o = lifted::entry::e820AD5B0(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::StateLayer::OnStep(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
   return {r3, f1};
 }
 
@@ -433,7 +432,7 @@ lifted::Result f820ADA00(uint64_t r1, uint64_t r13, uint64_t r3, double f1, uint
   // addi r3,r3,-4
   r3 = uint64_t(int64_t(int64_t(r3) + -4));
   // b 0x820ad8d0
-  { const lifted::Result o = lifted::entry::e820AD8D0(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::StateLayer::OnExit(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
   return {r3, f1};
 }
 
@@ -1055,158 +1054,6 @@ loc_820AEBF0:
   r31 = guest::LoadU64(uint32_t(r1) + -16);
   // blr
   return {r3, f1};
-}
-
-// sub_820B0098: lifted from generated/ by lift.py.
-void f820B0098(uint64_t r3) {
-  ITC_NATIVE_RUNNING("sub_820B0098 (lifted)");
-  uint64_t r11 = 0;
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // stb r11,2284(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).shift_up_request_address(), uint8_t(r11));
-  // blr
-  return;
-}
-
-// sub_820B00A8: lifted from generated/ by lift.py.
-void f820B00A8(uint64_t r3) {
-  ITC_NATIVE_RUNNING("sub_820B00A8 (lifted)");
-  uint64_t r11 = 0;
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // stb r11,2285(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).shift_down_request_address(), uint8_t(r11));
-  // blr
-  return;
-}
-
-// sub_820B00B8: lifted from generated/ by lift.py.
-void f820B00B8(uint64_t r3) {
-  ITC_NATIVE_RUNNING("sub_820B00B8 (lifted)");
-  uint64_t r11 = 0;
-  // li r11,1
-  r11 = uint64_t(int64_t(1));
-  // stb r11,2286(r3)
-  guest::StoreU8(schema::Vehicle(uint32_t(r3)).unknown_2286_address(), uint8_t(r11));
-  // blr
-  return;
-}
-
-// sub_820B03E0: lifted from generated/ by lift.py.
-void f820B03E0(uint64_t r3, uint64_t r4, double f1) {
-  ITC_NATIVE_RUNNING("sub_820B03E0 (lifted)");
-  uint64_t r11 = 0;
-  double f0 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  // clrlwi. r11,r4,24
-  r11 = uint32_t(r4) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820b0414
-  if (cr0.eq) goto loc_820B0414;
-  // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
-  // lfs f13,292(r3)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).brake_address());
-  f13 = double(temp.f32);
-  // lfs f0,128(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).handbrake_ramp_address());
-  f0 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // fmadds f0,f0,f1,f13
-  f0 = ((base::Fmadds(f0, f1, f13)));
-  // stfs f0,292(r3)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_address(), temp.u32);
-  // lfs f13,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f13 = double(temp.f32);
-  // fcmpu cr6,f0,f13
-  cr6 = lifted::CompareFloat(f0, f13);
-  // blelr cr6
-  if (!cr6.gt) return;
-  // stfs f13,292(r3)
-  temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_address(), temp.u32);
-  // blr
-  return;
-loc_820B0414:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f0,2612(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f0 = double(temp.f32);
-  // stfs f0,292(r3)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).brake_address(), temp.u32);
-  // blr
-  return;
-}
-
-// sub_820B0428: lifted from generated/ by lift.py.
-void f820B0428(uint64_t r3, uint64_t r4, double f1) {
-  ITC_NATIVE_RUNNING("sub_820B0428 (lifted)");
-  uint64_t r11 = 0;
-  double f0 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  // clrlwi. r11,r4,24
-  r11 = uint32_t(r4) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // beq 0x820b0468
-  if (cr0.eq) goto loc_820B0468;
-  // lwz r11,2252(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).gear_address());
-  // cmpwi cr6,r11,0
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // blt cr6,0x820b0468
-  if (cr6.lt) goto loc_820B0468;
-  // lwz r11,272(r3)
-  r11 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).car_data_address());
-  // lfs f13,284(r3)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::Vehicle(uint32_t(r3)).throttle_address());
-  f13 = double(temp.f32);
-  // lfs f0,1264(r11)
-  temp.u32 = guest::LoadU32(schema::CarData(uint32_t(r11)).reverse_ramp_address());
-  f0 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // fmadds f0,f0,f1,f13
-  f0 = ((base::Fmadds(f0, f1, f13)));
-  // stfs f0,284(r3)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).throttle_address(), temp.u32);
-  // lfs f13,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f13 = double(temp.f32);
-  // fcmpu cr6,f0,f13
-  cr6 = lifted::CompareFloat(f0, f13);
-  // blelr cr6
-  if (!cr6.gt) return;
-  // stfs f13,284(r3)
-  temp.f32 = float(f13);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).throttle_address(), temp.u32);
-  // blr
-  return;
-loc_820B0468:
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lfs f0,2612(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f0 = double(temp.f32);
-  // stfs f0,284(r3)
-  temp.f32 = float(f0);
-  guest::StoreU32(schema::Vehicle(uint32_t(r3)).throttle_address(), temp.u32);
-  // blr
-  return;
 }
 
 // sub_820B95F8: lifted from generated/ by lift.py.
@@ -3429,7 +3276,7 @@ lifted::Result f820BC828(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // mr r4,r11
   r4 = r11;
   // b 0x820bc560
-  { const lifted::Result o = lifted::entry::e820BC560(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shape::SurfaceDepth(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
   return {r3, f1};
 }
 
@@ -4029,7 +3876,7 @@ lifted::Result f820BE860(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r31 = r3;
   // bl 0x820be4f0
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820BE4F0(LIFTED_ARGS(0x820BE878, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shapes::CornerImpacts(LIFTED_ARGS(0x820BE878, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r3,r31
   r3 = r31;
   // bl 0x820be490
@@ -4039,7 +3886,7 @@ lifted::Result f820BE860(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r3 = r31;
   // bl 0x820be4f0
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820BE4F0(LIFTED_ARGS(0x820BE888, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shapes::CornerImpacts(LIFTED_ARGS(0x820BE888, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r3,r31
   r3 = r31;
   // bl 0x820be490
@@ -4082,7 +3929,7 @@ lifted::Result f820BEBB0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r3 = r31;
   // bl 0x820be8a8
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820BE8A8(LIFTED_ARGS(0x820BEBD0, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shapes::CenterImpacts(LIFTED_ARGS(0x820BEBD0, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r3,r31
   r3 = r31;
   // bl 0x820be490
@@ -4120,7 +3967,7 @@ lifted::Result f820BEC50(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   r31 = r3;
   // bl 0x820bde40
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820BDE40(LIFTED_ARGS(0x820BEC68, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shapes::PushOutCorners(LIFTED_ARGS(0x820BEC68, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r3,r31
   r3 = r31;
   // bl 0x820bebf0
@@ -4130,7 +3977,7 @@ lifted::Result f820BEC50(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   r3 = r31;
   // bl 0x820bde40
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820BDE40(LIFTED_ARGS(0x820BEC78, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shapes::PushOutCorners(LIFTED_ARGS(0x820BEC78, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r3,r31
   r3 = r31;
   // bl 0x820bebf0
@@ -4140,7 +3987,7 @@ lifted::Result f820BEC50(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   r3 = r31;
   // bl 0x820bda48
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820BDA48(LIFTED_ARGS(0x820BEC88, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shapes::PushOutEdges(LIFTED_ARGS(0x820BEC88, r31)); r3 = o.r3; f1 = o.f1; }
   // addi r1,r1,96
   r1 = uint64_t(int64_t(int64_t(r1) + 96));
   // lwz r12,-8(r1)
@@ -4406,7 +4253,7 @@ loc_820BF794:
   r3 = uint64_t(int64_t(int64_t(r1) + 256));
   // bl 0x820ba1d0
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820BA1D0(LIFTED_ARGS(0x820BF820, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::BoxShape::Contains(LIFTED_ARGS(0x820BF820, r31)); r3 = o.r3; f1 = o.f1; }
   // cmplwi r3,0
   cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
   // addi r3,r1,256
@@ -4866,7 +4713,7 @@ loc_820BFB0C:
 loc_820BFB10:
   // bl 0x820b9c30
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::entry::e820B9C30(LIFTED_ARGS(0x820BFB14, r31)); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Shape::Dtor(LIFTED_ARGS(0x820BFB14, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820BFB14:
   // addi r1,r1,864
   r1 = uint64_t(int64_t(int64_t(r1) + 864));
@@ -6432,7 +6279,7 @@ uint64_t f820EF418(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4) {
 lifted::Result f820EF468(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10) {
   ITC_NATIVE_RUNNING("sub_820EF468 (lifted)");
   uint64_t r11 = 0, r12 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f1 = 0.0;
+  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   lifted::Cr cr0, cr6;
   uint8_t so = 0;
   uint32_t ea{};
@@ -6491,7 +6338,7 @@ loc_820EF4A4:
   r3 = r31;
   // bl 0x82594fd0
   // (left out: dead in C++)
-  { const lifted::Result o = game::Model::SkinShape(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::Call(0x82594FD0, LIFTED_ARGS(0x820EF4CC, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820EF4CC:
   // lwz r11,412(r31)
   r11 = guest::LoadU32(schema::Accessory(uint32_t(r31)).shape_count_address());
@@ -8272,31 +8119,6 @@ lifted::Result e820AEBC0(const lifted::Args& a) {
   return f820AEBC0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
 
-lifted::Result e820B0098(const lifted::Args& a) {
-  f820B0098(a.r[0]);
-  return {a.r[0], a.f[0]};
-}
-
-lifted::Result e820B00A8(const lifted::Args& a) {
-  f820B00A8(a.r[0]);
-  return {a.r[0], a.f[0]};
-}
-
-lifted::Result e820B00B8(const lifted::Args& a) {
-  f820B00B8(a.r[0]);
-  return {a.r[0], a.f[0]};
-}
-
-lifted::Result e820B03E0(const lifted::Args& a) {
-  f820B03E0(a.r[0], a.r[1], a.f[0]);
-  return {a.r[0], a.f[0]};
-}
-
-lifted::Result e820B0428(const lifted::Args& a) {
-  f820B0428(a.r[0], a.r[1], a.f[0]);
-  return {a.r[0], a.f[0]};
-}
-
 lifted::Result e820B95F8(const lifted::Args& a) {
   return f820B95F8(a.r1, a.r13, a.r[0], a.r[1]);
 }
@@ -8561,11 +8383,6 @@ const Registration kEntries[] = {
     {0x820AE818, e820AE818},
     {0x820AE9F8, e820AE9F8},
     {0x820AEBC0, e820AEBC0},
-    {0x820B0098, e820B0098},
-    {0x820B00A8, e820B00A8},
-    {0x820B00B8, e820B00B8},
-    {0x820B03E0, e820B03E0},
-    {0x820B0428, e820B0428},
     {0x820B95F8, e820B95F8},
     {0x820B9650, e820B9650},
     {0x820B9680, e820B9680},

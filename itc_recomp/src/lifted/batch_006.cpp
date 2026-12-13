@@ -4780,153 +4780,6 @@ loc_82121744:
   return;
 }
 
-// sub_82121CC0 game::ModelSprite::Update: lifted from generated/ by lift.py.
-lifted::Result f82121CC0(uint64_t r1, uint64_t r13, uint64_t r3, double f1) {
-  ITC_NATIVE_RUNNING("sub_82121CC0 (lifted)");
-  uint64_t r0 = 0, r11 = 0, r12 = 0, r31 = 0, ctr = 0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // std r31,-16(r1)
-  guest::StoreU64(uint32_t(r1) + -16, r31);
-  // stwu r1,-96(r1)
-  ea = -96 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // lwz r11,336(r31)
-  r11 = guest::LoadU32(uint32_t(r31) + 336);
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-  // cmplwi cr6,r11,7
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 7, so);
-  // bgt cr6,0x82121d64
-  if (cr6.gt) goto loc_82121D64;
-  // lis r12,-32255
-  r12 = uint64_t(int64_t(-2113863680));
-  // addi r12,r12,-31552
-  r12 = uint64_t(int64_t(int64_t(r12) + -31552));
-  // lbzx r0,r12,r11
-  r0 = guest::LoadU8(uint32_t(r12) + uint32_t(r11));
-  // lis r12,-32238
-  r12 = uint64_t(int64_t(-2112749568));
-  // addi r12,r12,7436
-  r12 = uint64_t(int64_t(int64_t(r12) + 7436));
-  // add r12,r12,r0
-  r12 = r12 + r0;
-  // mtctr r12
-  ctr = r12;
-  // bctr
-  switch (uint32_t(r11)) {
-  case 0:
-  goto loc_frag_82121D0C;
-  return {r3, f1};
-  case 1:
-  goto loc_82121D18;
-  case 2:
-  goto loc_82121D2C;
-  case 3:
-  goto loc_82121D24;
-  case 4:
-  goto loc_82121D38;
-  case 5:
-  goto loc_82121D44;
-  case 6:
-  goto loc_82121D50;
-  case 7:
-  goto loc_82121D5C;
-  default:
-  std::abort();
-  }
-loc_82121D18:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f6f8
-  // (left out: dead in C++)
-  { const lifted::Result o = f8211F6F8(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D24:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f530
-  // (left out: dead in C++)
-  { const lifted::Result o = f8211F530(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-loc_82121D2C:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f1c8
-  // (left out: dead in C++)
-  r3 = f8211F1C8(r1, r13, r3);
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D38:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f278
-  // (left out: dead in C++)
-  f8211F278(r3);
-  // b 0x82121d2c
-  goto loc_82121D2C;
-loc_82121D44:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f278
-  // (left out: dead in C++)
-  f8211F278(r3);
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D50:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f8c0
-  // (left out: dead in C++)
-  f1 = f8211F8C0(r1, r13, r3, f1);
-  // b 0x82121d64
-  goto loc_82121D64;
-loc_82121D5C:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211ff20
-  // (left out: dead in C++)
-  f8211FF20(r1, r3);
-loc_82121D64:
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-loc_frag_82121D0C:
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x8211f530
-  // (left out: dead in C++)
-  { const lifted::Result o = f8211F530(r1, r13, r3, f1); r3 = o.r3; f1 = o.f1; }
-  // b 0x82121d64
-  goto loc_82121D64_82121D0C;
-loc_82121D64_82121D0C:
-  // addi r1,r1,96
-  r1 = uint64_t(int64_t(int64_t(r1) + 96));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // ld r31,-16(r1)
-  r31 = guest::LoadU64(uint32_t(r1) + -16);
-  // blr
-  return {r3, f1};
-}
-
 // sub_82122900 game::ModelSprite::Dtor: lifted from generated/ by lift.py.
 lifted::Result f82122900(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_82122900 (lifted)");
@@ -11876,10 +11729,6 @@ lifted::Result e82121590(const lifted::Args& a) {
   return {a.r[0], a.f[0]};
 }
 
-lifted::Result e82121CC0(const lifted::Args& a) {
-  return f82121CC0(a.r1, a.r13, a.r[0], a.f[0]);
-}
-
 lifted::Result e82122900(const lifted::Args& a) {
   return f82122900(a.r1, a.r13, a.r[0], a.r[1], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
@@ -12151,7 +12000,6 @@ const Registration kEntries[] = {
     {0x82120BB8, e82120BB8},
     {0x82121280, e82121280},
     {0x82121590, e82121590},
-    {0x82121CC0, e82121CC0},
     {0x82122900, e82122900},
     {0x82122DB8, e82122DB8},
     {0x82123350, e82123350},

@@ -15352,20 +15352,6 @@ loc_8245DBA8:
   return {r3, f1};
 }
 
-// sub_8245E308 game::XAudioVoice::GetCallbackContext: lifted from generated/ by lift.py.
-uint64_t f8245E308(uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_8245E308 (lifted)");
-  uint64_t r11 = 0;
-  // lwz r11,48(r3)
-  r11 = guest::LoadU32(schema::XAudioVoice(uint32_t(r3)).callback_context_address());
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // stw r11,0(r4)
-  guest::StoreU32(schema::XAudioWordOut(uint32_t(r4)).value_address(), uint32_t(r11));
-  // blr
-  return r3;
-}
-
 // sub_8245ED60 game::XAudioLock: lifted from generated/ by lift.py.
 lifted::Result f8245ED60(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_8245ED60 (lifted)");
@@ -15768,20 +15754,6 @@ loc_8245F0E8:
   r31 = guest::LoadU64(uint32_t(r1) + -16);
   // blr
   return {r3, f1};
-}
-
-// sub_8245F218 game::XAudioSubmixVoice::GetState: lifted from generated/ by lift.py.
-uint64_t f8245F218(uint64_t r3, uint64_t r4) {
-  ITC_NATIVE_RUNNING("sub_8245F218 (lifted)");
-  uint64_t r11 = 0;
-  // lbz r11,61(r3)
-  r11 = guest::LoadU8(schema::XAudioSubmixVoice(uint32_t(r3)).flags_address());
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // stb r11,0(r4)
-  guest::StoreU8(schema::XAudioByteOut(uint32_t(r4)).value_address(), uint8_t(r11));
-  // blr
-  return r3;
 }
 
 // sub_8245F4E0: lifted from generated/ by lift.py.
@@ -16424,10 +16396,6 @@ lifted::Result e8245DB60(const lifted::Args& a) {
   return f8245DB60(a.r1, a.r13, a.r[0], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
 
-lifted::Result e8245E308(const lifted::Args& a) {
-  return {f8245E308(a.r[0], a.r[1]), a.f[0]};
-}
-
 lifted::Result e8245ED60(const lifted::Args& a) {
   return f8245ED60(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
@@ -16438,10 +16406,6 @@ lifted::Result e8245EF28(const lifted::Args& a) {
 
 lifted::Result e8245F090(const lifted::Args& a) {
   return f8245F090(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7]);
-}
-
-lifted::Result e8245F218(const lifted::Args& a) {
-  return {f8245F218(a.r[0], a.r[1]), a.f[0]};
 }
 
 lifted::Result e8245F4E0(const lifted::Args& a) {
@@ -16554,11 +16518,9 @@ const Registration kEntries[] = {
     {0x8245D760, e8245D760},
     {0x8245D970, e8245D970},
     {0x8245DB60, e8245DB60},
-    {0x8245E308, e8245E308},
     {0x8245ED60, e8245ED60},
     {0x8245EF28, e8245EF28},
     {0x8245F090, e8245F090},
-    {0x8245F218, e8245F218},
     {0x8245F4E0, e8245F4E0},
     {0x8245F5E8, e8245F5E8},
     {0x8245FB10, e8245FB10},
