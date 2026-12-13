@@ -1003,6 +1003,19 @@ From a main-thread profile of the finished plan (an uncapped attract race,
   a few percent at most; `LoadOverlay` and the part models are most of it.
   The once-per-call lookups (`direct()`, `ListAccess`, `OwnerScope`) are
   inlined and cheap.
+  **Done 2026-12-13** (ab06ff51, a swarm of two, edits only): the
+  vehicles' track positions (+5232, +5328) a host struct in host order, read
+  through `track_collision::Pos` by track collision, track route, the
+  vehicle, race stream and car sounds; race overlays, car draw, cameras,
+  camera modes and collision shapes on members. State digest matches (two
+  runs), the frame right, main thread 7.21/7.39 Mcycles a tick (7.46/7.43
+  before), render 3.7. By branch-stack profile, the lookup functions
+  (`RawObject`, `LoadOverlay`, `RawHandleLoad`, `HostObjectBytes`) went
+  from 3.9% to 1.8% of the main thread. What's left is spread thin (no
+  caller above 0.15%): `Ground`'s remaining reads, track route's route
+  position words (~60 calls through the view, passed by address through
+  ~40 functions), race states' and AI drivers' reads of a vehicle's track
+  position, `Camera::Update` on app cameras; lifted callers about 0.04%.
 - **`base::Fma`** (set aside, the user's call, 2026-12-13): 3.4% of the
   main thread as a function of its own. It is not a software fma: on CPUs
   with FMA it runs the instruction (`g_has_fma`, checked once at start-up,
