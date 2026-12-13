@@ -92,17 +92,14 @@ ITC_CAR_PHYSICS(820B7658, ctx.r3.u64 = RigidBodyIntegrate(ctx.r3.u32, ctx.f1.f64
 // sub_820B6D48) have no adapters: their caller in play,
 // CollisionObject::Respond, is native.
 // r3 = body a, r4 = the point, r5 = the normal, r6 = body b; f1 = the
-// impulse. With a fixed body (whose term the original reads from its
-// stack's leftovers), the original.
+// impulse (a fixed body's term from its stack's leftovers, as the
+// original's).
 ITC_NATIVE_ENTRY(820B72C8, ITC_FLAG(native_car_physics)) {
   ctx.fpscr.disableFlushMode();
   double f1 = 0.0;
   uint32_t r3 = 0;
-  if (!RigidBodyContactImpulseWith(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
-                                   ctx.r1.u32 - 272, &f1, &r3)) {
-    lifted::original::c820B72C8(ctx);
-    return;
-  }
+  RigidBodyContactImpulseWith(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
+                              ctx.r1.u32 - 272, &f1, &r3);
   ctx.f1.f64 = f1;
   ctx.r3.u64 = r3;
 }
@@ -432,8 +429,9 @@ ITC_NATIVE_ENTRY_ALWAYS(820FF250) {
 // Respond (sub_820B87B0, sub_820B89F0, sub_820B8548, sub_820B81C8) have no
 // adapters: their only callers are the update's.
 // f1 = the time step; r3 comes back as the original leaves it. The guest
-// calls: the originals where a native callee refuses (Place, Solve,
-// Respond), and the queries' targets other than WallHits and GroundHits.
+// calls: the originals where a native callee refuses (Place, Solve), the
+// queries' targets other than WallHits and GroundHits, and the slots of
+// shapes that aren't boxes.
 namespace hooks {
 
 car_physics::CollisionGuestCall CollisionWorldUpdateCalls(lifted::Regs& ctx) {
@@ -452,9 +450,6 @@ car_physics::CollisionGuestCall CollisionWorldUpdateCalls(lifted::Regs& ctx) {
         break;
       case 0x820BBE30:
         lifted::original::c820BBE30(ctx);
-        break;
-      case 0x820B81C8:
-        lifted::original::c820B81C8(ctx);
         break;
       default:
         lifted::CallFromContext(ctx, address);

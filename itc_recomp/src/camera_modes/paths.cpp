@@ -25,6 +25,7 @@
 #include "matrix_math/matrix_math.h"
 #include "race_overlays/race_overlays.h"
 #include "track_collision/track_collision.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "track_zones/track_zones.h"
 #include "schema/camera_modes.h"
@@ -98,29 +99,43 @@ simde__m128 ReciprocalRoot(simde__m128 v) {
   return simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(v));
 }
 
+// The route file's bytes (the course's route, [kRoute]): from its
+// host-order copy (track_route/file_words.h; the blob in place where the
+// copy doesn't hold them), the same values as Load and LoadU16.
+using track_route::FileU16;
+using track_route::FileU32;
+// The route's file and its sections' table.
+uint32_t RouteFile() { return Load(kRoute); }
+uint32_t SectionsOf(uint32_t file) {
+  return FileU32(schema::TrackRouteFile(file).sections_address());
+}
+// lfs then stfs of a route file word: its bits (CopyWord's).
+void CopyFileWord(uint32_t to, uint32_t from) { Store(to, FileU32(from)); }
+
 // A section of the route's table by its number (the low halfword).
 uint32_t SectionOf(uint32_t table, uint32_t number) {
-  return Load(table + ((number << 2) & 0x3FFFC));
+  return FileU32(table + ((number << 2) & 0x3FFFC));
 }
 
-// The route file's records with the getters used here reading in place
-// (schema's offsets and values, through Load and LoadU16).
+// The route file's records with the getters used here reading the file's
+// host-order copy (schema's offsets and values, through FileU32 and
+// FileU16).
 struct RouteLink : schema::TrackRouteLink {
   explicit RouteLink(uint32_t a) : schema::TrackRouteLink(a) {}
-  uint16_t section() const { return LoadU16(address + 0); }
-  uint16_t slice() const { return LoadU16(address + 2); }
+  uint16_t section() const { return FileU16(address + 0); }
+  uint16_t slice() const { return FileU16(address + 2); }
 };
 struct RouteSlice : schema::TrackRouteSlice {
   explicit RouteSlice(uint32_t a) : schema::TrackRouteSlice(a) {}
-  float center_x() const { return std::bit_cast<float>(Load(address + 0)); }
-  float center_y() const { return std::bit_cast<float>(Load(address + 4)); }
-  float center_z() const { return std::bit_cast<float>(Load(address + 8)); }
+  float center_x() const { return std::bit_cast<float>(FileU32(address + 0)); }
+  float center_y() const { return std::bit_cast<float>(FileU32(address + 4)); }
+  float center_z() const { return std::bit_cast<float>(FileU32(address + 8)); }
 };
 struct RouteEdgePoint : schema::TrackRoutePoint {
   explicit RouteEdgePoint(uint32_t a) : schema::TrackRoutePoint(a) {}
-  float x() const { return std::bit_cast<float>(Load(address + 0)); }
-  float y() const { return std::bit_cast<float>(Load(address + 4)); }
-  float z() const { return std::bit_cast<float>(Load(address + 8)); }
+  float x() const { return std::bit_cast<float>(FileU32(address + 0)); }
+  float y() const { return std::bit_cast<float>(FileU32(address + 4)); }
+  float z() const { return std::bit_cast<float>(FileU32(address + 8)); }
 };
 
 // A section's link `i` (0 to 2 forward, 3 to 5 back).
@@ -129,7 +144,7 @@ RouteLink LinkOf(uint32_t section, uint32_t i) {
 }
 // A section's slice count (signed).
 int32_t SliceCount(uint32_t section) {
-  return int16_t(LoadU16(schema::TrackRouteSection(section).slice_count_address()));
+  return int16_t(FileU16(schema::TrackRouteSection(section).slice_count_address()));
 }
 // A slice's record in a section.
 RouteSlice SliceOf(uint32_t section, uint32_t slice) {
@@ -221,7 +236,7 @@ void RangeAdvance(uint32_t out, uint32_t range, int32_t distance) {
   StoreU16(out + 0, 0);
   StoreU16(out + 2, 0);
   if (end != section) {
-    const uint32_t table = Load(schema::TrackRouteFile(Load(kRoute)).sections_address());
+    const uint32_t table = SectionsOf(RouteFile());
     do {
       const uint32_t s = SectionOf(table, uint32_t(section));
       const int32_t length = SliceCount(s);
@@ -291,7 +306,7 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
   const int32_t slice = LoadS16(f + 82);
   CopyWord(f + 124, kOne);
   CopyWord(f + 108, kOne);
-  const uint32_t s = Load(Load(schema::TrackRouteFile(file).sections_address()) + (section << 2));
+  const uint32_t s = FileU32(SectionsOf(file) + (section << 2));
   const int32_t next = slice + 1;
   const bool within = SliceCount(s) > next;
   const int32_t n = SliceCount(s);
@@ -335,7 +350,7 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
     next_section = uint32_t(track_route::Link(kRoute, section, 0));
     next_slice = 0;
   }
-  const uint32_t s2 = SectionOf(Load(schema::TrackRouteFile(file).sections_address()), next_section);
+  const uint32_t s2 = SectionOf(SectionsOf(file), next_section);
   const int32_t n2 = SliceCount(s2);
   const RouteEdgePoint a2 = EdgeOf(s2, uint32_t(n2), 84, uint32_t(next_slice));
   const RouteEdgePoint b2 = EdgeOf(s2, uint32_t(n2), 96, uint32_t(next_slice));
@@ -669,7 +684,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // section's first), the position and the two after it, forks taken at the
   // first link that isn't the point's section yet.
   if (before < 0) {
-    const uint32_t s = SectionOf(Load(schema::TrackRouteFile(file).sections_address()), section);
+    const uint32_t s = SectionOf(SectionsOf(file), section);
     for (uint32_t k = 3; k < 6; k++) {
       if (LinkOf(s, k).section() != 0xFFFF) {
         StoreU16(f + 160, LinkOf(s, k).section());
@@ -678,7 +693,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
       }
     }
   }
-  const uint32_t table = Load(schema::TrackRouteFile(file).sections_address());
+  const uint32_t table = SectionsOf(file);
   int32_t stored;
   do {
     int32_t current = LoadS16(f + 160);
@@ -686,7 +701,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
     for (uint32_t e = f + 164; e != f + 176; e += 4) {
       const uint32_t prev_section = LoadU16(e - 4);
       const int32_t next = LoadS16(e - 2) + 1;
-      const uint32_t prev_s = Load(table + (prev_section << 2));
+      const uint32_t prev_s = FileU32(table + (prev_section << 2));
       if (SliceCount(prev_s) > next) {
         stored++;
         StoreU16(e + 2, uint32_t(next));
@@ -731,8 +746,8 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // The points' centers (each slice's record +124) and the two edge points
   // (after the records: +124 + n x 84 and + n x 96, 12 bytes a slice) at the
   // second and third.
-  const uint32_t table2 = Load(schema::TrackRouteFile(file).sections_address());
-  auto section_at = [&](uint32_t e) { return Load(table2 + (LoadU16(e) << 2)); };
+  const uint32_t table2 = SectionsOf(file);
+  auto section_at = [&](uint32_t e) { return FileU32(table2 + (LoadU16(e) << 2)); };
   const uint32_t s0 = section_at(f + 160), s1 = section_at(f + 164);
   const uint32_t s2 = section_at(f + 168), s3 = section_at(f + 172);
   const uint32_t sl0 = uint32_t(LoadS16(f + 162)), sl1 = uint32_t(LoadS16(f + 166));
@@ -751,15 +766,15 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
                f14 = double(e1a.z());
   const uint32_t guard = Load(kSplineGuard);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 304 + 4 * i, e1b.x_address() + 4 * i);
+    CopyFileWord(f + 304 + 4 * i, e1b.x_address() + 4 * i);
   }
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 448 + 4 * i, e2a.x_address() + 4 * i);
+    CopyFileWord(f + 448 + 4 * i, e2a.x_address() + 4 * i);
   }
   for (uint32_t i = 0; i < 2; i++) {
-    CopyWord(f + 320 + 4 * i, e2b.x_address() + 4 * i);
+    CopyFileWord(f + 320 + 4 * i, e2b.x_address() + 4 * i);
   }
-  CopyWord(f + 328, e2b.z_address());
+  CopyFileWord(f + 328, e2b.z_address());
   CopyWord(f + 240, kFlip);
   if ((guard & 1) == 0) {
     // The Catmull-Rom matrix, made once from floats on the stack.
@@ -801,19 +816,19 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   Stfs(f + 168, f31);
   CopyWord(f + 172, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 368 + 4 * i, p0.center_x_address() + 4 * i);
+    CopyFileWord(f + 368 + 4 * i, p0.center_x_address() + 4 * i);
   }
   CopyWord(f + 380, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 384 + 4 * i, p1.center_x_address() + 4 * i);
+    CopyFileWord(f + 384 + 4 * i, p1.center_x_address() + 4 * i);
   }
   CopyWord(f + 396, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 400 + 4 * i, p2.center_x_address() + 4 * i);
+    CopyFileWord(f + 400 + 4 * i, p2.center_x_address() + 4 * i);
   }
   CopyWord(f + 412, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyWord(f + 416 + 4 * i, p3.center_x_address() + 4 * i);
+    CopyFileWord(f + 416 + 4 * i, p3.center_x_address() + 4 * i);
   }
   CopyWord(f + 428, kOne);
   Stfs(f + 160, Fmuls(f0, f31));
@@ -1394,13 +1409,13 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   }
   // None: the position's section's twelve links, each on a range a path
   // buffer doesn't hold asked for.
-  const uint32_t table = Load(Load(kRoute) + 12);
-  const uint32_t section = Load(table + (LoadU16(f + 80) << 2));
+  const uint32_t table = FileU32(RouteFile() + 12);
+  const uint32_t section = FileU32(table + (LoadU16(f + 80) << 2));
   uint32_t link = section + 30;
   for (uint32_t n = 12; n != 0; n--, link += 4) {
-    const uint32_t to = LoadU16(link - 2);
+    const uint32_t to = FileU16(link - 2);
     int32_t pick = -1;
-    const uint32_t to_slice = LoadU16(link);
+    const uint32_t to_slice = FileU16(link);
     StoreU16(f + 88, to);
     StoreU16(f + 90, to_slice);
     if (int16_t(to) == -1) {

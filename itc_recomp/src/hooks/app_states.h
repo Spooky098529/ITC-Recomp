@@ -156,6 +156,24 @@ void AppLayerStateToggleOff(lifted::Regs& ctx);
 // interface, r5 = the message's address.
 void AppStatesOnMessage(lifted::Regs& ctx);
 
+// StateLayer::~StateLayer sub_820AD190, OnStep sub_820AD5B0 and OnExit
+// sub_820AD8D0: r3 = the layer; r3 as the original leaves it.
+void AppLayerDestruct(lifted::Regs& ctx);
+void AppLayerStep(lifted::Regs& ctx);
+void AppLayerExit(lifted::Regs& ctx);
+// The reverse for_each sub_820AD808: r3 = the result, r4 to r9 the packed
+// range and functor; r3 the result.
+void AppListForEachReverse(lifted::Regs& ctx);
+// StateLayer::Pop sub_820ADA70 (r3 = the layer), Replace sub_820ADB28 and
+// AddLayer sub_820ADB80 (r4 = a state too): r3 the layer + 36.
+void AppLayerPop(lifted::Regs& ctx);
+void AppLayerReplace(lifted::Regs& ctx);
+void AppLayerAddLayer(lifted::Regs& ctx);
+// remove_if sub_82118850 (r3 = the list, r4 / r5 the functor) and
+// HandleList::Remove sub_82118790 (r3 = the list, r4 = the value's address).
+void AppListRemoveIf(lifted::Regs& ctx);
+void AppListRemoveValue(lifted::Regs& ctx);
+
 // App::Update sub_82093DC0: r3 = the app; r3 the request vector's clear's
 // (in its frame, r1 - 160, when ours).
 void AppUpdate(lifted::Regs& ctx);

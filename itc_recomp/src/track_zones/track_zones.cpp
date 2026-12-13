@@ -19,6 +19,7 @@
 #include "schema/vehicle_accessors.h"
 #include "schema/track_zones.h"
 #include "track_collision/track_collision.h"
+#include "track_route/file_words.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <cstddef>
@@ -151,19 +152,21 @@ void Insert(uint32_t list, uint32_t word, uint32_t position,
   ListStore(view, uint32_t(Slot(view, node)) * 4 + WordsOffset(view), 4, word);
 }
 
-// The route's section `section` (its record, from the sections table).
+// The route's section `section` (its record, from the sections table; the
+// route file's words from its host-order copy, track_route/file_words.h).
 schema::TrackRouteSection Section(uint32_t section) {
-  return schema::TrackRouteSection(
-      Load32(Load32(TrackZonesGlobals::route().sections_address()) + 4 * (section & 0xFFFF)));
+  return schema::TrackRouteSection(track_route::FileU32(
+      track_route::FileU32(TrackZonesGlobals::route().sections_address()) + 4 * (section & 0xFFFF)));
 }
 
 // A section's link `i` (twelve TrackRouteLinks at its +28: 0 to 2 forward,
 // 6 to 9 the sections beside it).
-// Its halfwords read in place (plain::LoadU16; schema's offsets and values).
+// Its halfwords from the route file's host-order copy (file_words.h;
+// schema's offsets and values).
 struct RouteLink : schema::TrackRouteLink {
   explicit RouteLink(uint32_t a) : schema::TrackRouteLink(a) {}
-  uint16_t section() const { return plain::LoadU16(address + 0); }
-  uint16_t slice() const { return plain::LoadU16(address + 2); }
+  uint16_t section() const { return track_route::FileU16(address + 0); }
+  uint16_t slice() const { return track_route::FileU16(address + 2); }
 };
 RouteLink Link(const schema::TrackRouteSection& section, uint32_t i) {
   return RouteLink(section.links_address() + schema::TrackRouteLink::kSize * i);

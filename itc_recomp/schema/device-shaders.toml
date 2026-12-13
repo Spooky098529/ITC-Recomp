@@ -79,6 +79,10 @@ measure = "PassList"
 measures = ["RenderQueue.+8", "RenderQueue.+12"]
 size = 36
 origin = "allocated"
+# Host (hot-path host order, wave B): made by RenderQueue::RenderQueue's
+# plain C++ (graphics/device_shaders.cpp); the fallback original makes it in
+# guest memory, which the views and the hand ports still take.
+storage = "host"
 vtable = 0x8206CB88
 # 4 functions; areas: device-shaders.md
 fields = [
@@ -106,6 +110,8 @@ fields = [
 measure = "new<4294967295>@PassList::PassList"
 size = 20
 origin = "allocated"
+# Host (wave B): one array of item_count, PassList::PassList's NewArray.
+storage = "host"
 # 1 functions; areas: device-shaders.md
 fields = [
   { name = "next", offset = 0, type = "ptr", to = "PassListItem" },
@@ -120,6 +126,8 @@ fields = [
 measure = "new<4294967295>@PassList::PassList#2"
 size = 16
 origin = "allocated"
+# Host (wave B): one array of bucket_count, PassList::PassList's NewArray.
+storage = "host"
 # 3 functions; areas: device-shaders.md
 fields = [
   { name = "first", offset = 0, type = "ptr", to = "PassListItem" },

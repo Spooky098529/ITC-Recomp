@@ -268,6 +268,84 @@ bool CollisionShapeCurrent(uint32_t record, uint32_t* copy) {
   return true;
 }
 
+uint32_t ShapeSlot(uint32_t shape, uint32_t offset) {
+  return guest::LoadU32(guest::VtableWord(shape) + offset);
+}
+
+namespace {
+
+// `shape`'s slot at `offset` by `call` (r3 = the shape, r4, r5), from `sp`.
+uint32_t CallSlot(uint32_t shape, uint32_t offset, uint32_t r4, uint32_t r5,
+                  const SlotCall& call, uint32_t sp) {
+  return call(ShapeSlot(shape, offset), shape, r4, r5, 0, sp, 0);
+}
+
+}  // namespace
+
+uint32_t ShapeCornerCount(uint32_t shape, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxCornerCount() : CallSlot(shape, kSlotCornerCount, 0, 0, call, sp);
+}
+uint32_t ShapeCorner(uint32_t shape, uint32_t i, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxCorner(shape, i) : CallSlot(shape, kSlotCorner, i, 0, call, sp);
+}
+uint32_t ShapeFaceCount(uint32_t shape, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxFaceCount() : CallSlot(shape, kSlotFaceCount, 0, 0, call, sp);
+}
+uint32_t ShapeFace(uint32_t shape, uint32_t i, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxFace(shape, i) : CallSlot(shape, kSlotFace, i, 0, call, sp);
+}
+uint32_t ShapeEdgeCount(uint32_t shape, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxEdgeCount() : CallSlot(shape, kSlotEdgeCount, 0, 0, call, sp);
+}
+uint32_t ShapeEdgeStart(uint32_t shape, uint32_t edge, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxEdgeStart(edge) : CallSlot(shape, kSlotEdgeStart, edge, 0, call, sp);
+}
+uint32_t ShapeEdgeEnd(uint32_t shape, uint32_t edge, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxEdgeEnd(edge) : CallSlot(shape, kSlotEdgeEnd, edge, 0, call, sp);
+}
+uint32_t ShapeCacheWord(uint32_t shape, uint32_t i, const SlotCall& call, uint32_t sp) {
+  return IsBox(shape) ? BoxCacheWord(shape, i) : CallSlot(shape, kSlotCacheWord, i, 0, call, sp);
+}
+
+uint32_t CollisionShapePreviousOf(uint32_t record, const SlotCall& call, uint32_t sp) {
+  uint32_t copy = 0;
+  if (CollisionShapePrevious(record, &copy)) {
+    return copy;
+  }
+  ITC_NATIVE_RUNNING("sub_820BADF8 CollisionShape::Previous (any shape)");
+  CallSlot(RecordWord(record, kRecordTemplate), kSlotType, 0, 0, call, sp);
+  return RecordWord(record, kRecordPrevious);
+}
+uint32_t CollisionShapeCurrentOf(uint32_t record, const SlotCall& call, uint32_t sp) {
+  uint32_t copy = 0;
+  if (CollisionShapeCurrent(record, &copy)) {
+    return copy;
+  }
+  ITC_NATIVE_RUNNING("sub_820BAE38 CollisionShape::Current (any shape)");
+  CallSlot(RecordWord(record, kRecordTemplate), kSlotType, 0, 0, call, sp);
+  return RecordWord(record, kRecordCurrent);
+}
+
+void ShapeDestruct(uint32_t shape) {
+  ITC_NATIVE_RUNNING("sub_820B9C30 Shape::~Shape");
+  Box(shape).set_vtable(kShapeVtable);
+}
+
+uint32_t BoxContains(uint32_t box, uint32_t point, double* f1) {
+  ITC_NATIVE_RUNNING("sub_820BA1D0 BoxShape::Contains");
+  const Box b(box);
+  for (uint32_t i = 0; i < 6; i++) {
+    const schema::BoxShapeFace face(b.face_px_distance_address() + 32 * i);
+    const double dot = double(vl::Vec3DotOf(point, face.normal_x_address()));
+    *f1 = dot;
+    // fcmpu then bgt: a NaN isn't beyond.
+    if (dot > double(face.distance())) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 void QueryConstruct(uint32_t query) {
   ITC_NATIVE_RUNNING("sub_820BD1C8 Query::Query");
   const Query q(query);

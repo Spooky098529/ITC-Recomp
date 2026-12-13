@@ -925,12 +925,25 @@ bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
       *r3 = f + 160;
       return true;
     }
-    if (da->fixed == 1 || db->fixed == 1) {
-      return false;
-    }
     const Vector point_vector = vl::LoadVector(point);
-    Vector term = AngularTerm(da, point_vector, normal_vector);
-    const Vector term_b = AngularTerm(db, point_vector, normal_vector);
+    Vector term, term_b;
+    if (da->fixed == 1 || db->fixed == 1) {
+      // A fixed body's term isn't worked out: the original's +80 (a's) or
+      // +96 (b's) keeps the words its frame held (read here from the guest
+      // stack), their w 0.0 (+92 and +108, stored as the original does).
+      const uint32_t zero_word = guest::LoadU32(kZero);
+      auto leftover = [&](uint32_t at) {
+        const Vector v = vl::LoadVector(at);
+        return Vector{v.x, v.y, v.z, std::bit_cast<float>(zero_word)};
+      };
+      guest::StoreU32(f + 92, zero_word);
+      term = da->fixed == 1 ? leftover(f + 80) : AngularTerm(da, point_vector, normal_vector);
+      guest::StoreU32(f + 108, zero_word);
+      term_b = db->fixed == 1 ? leftover(f + 96) : AngularTerm(db, point_vector, normal_vector);
+    } else {
+      term = AngularTerm(da, point_vector, normal_vector);
+      term_b = AngularTerm(db, point_vector, normal_vector);
+    }
     vl::Vec3AddTo(term, term_b);
     const double angular = double(vl::Vec3DotOf(term, normal_vector));
     const double masses = Fadds(double(db->inverse_mass), double(da->inverse_mass));
@@ -951,28 +964,30 @@ bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
     *r3 = f + 160;
     return true;
   }
-  if (schema::RigidBody(a).fixed() == 1 || schema::RigidBody(b).fixed() == 1) {
-    return false;
-  }
   // Each body's angular term, (I^-1 (r x n)) x r: a's at f + 80, b's at
-  // f + 96 (w 0.0 first).
+  // f + 96 (w 0.0 first); a fixed body's not worked out (the frame's words
+  // as they were).
   const uint32_t zero_word = guest::LoadU32(kZero);
   guest::StoreU32(f + 92, zero_word);
-  vl::Vec3Difference(f + 112, point, a + 16);
-  vl::Vec3Cross(f + 192, f + 112, normal);
-  vl::Vec4Copy(f + 80, f + 192);
-  vl::MatrixRotate(f + 192, a + 416, f + 80);
-  vl::Vec4Copy(f + 80, f + 192);
-  vl::Vec3Cross(f + 192, f + 80, f + 112);
-  vl::Vec4Copy(f + 80, f + 192);
+  if (schema::RigidBody(a).fixed() != 1) {
+    vl::Vec3Difference(f + 112, point, a + 16);
+    vl::Vec3Cross(f + 192, f + 112, normal);
+    vl::Vec4Copy(f + 80, f + 192);
+    vl::MatrixRotate(f + 192, a + 416, f + 80);
+    vl::Vec4Copy(f + 80, f + 192);
+    vl::Vec3Cross(f + 192, f + 80, f + 112);
+    vl::Vec4Copy(f + 80, f + 192);
+  }
   guest::StoreU32(f + 108, zero_word);
-  vl::Vec3Difference(f + 112, point, b + 16);
-  vl::Vec3Cross(f + 192, f + 112, normal);
-  vl::Vec4Copy(f + 96, f + 192);
-  vl::MatrixRotate(f + 176, b + 416, f + 96);
-  vl::Vec4Copy(f + 96, f + 176);
-  vl::Vec3Cross(f + 192, f + 96, f + 112);
-  vl::Vec4Copy(f + 96, f + 192);
+  if (schema::RigidBody(b).fixed() != 1) {
+    vl::Vec3Difference(f + 112, point, b + 16);
+    vl::Vec3Cross(f + 192, f + 112, normal);
+    vl::Vec4Copy(f + 96, f + 192);
+    vl::MatrixRotate(f + 176, b + 416, f + 96);
+    vl::Vec4Copy(f + 96, f + 176);
+    vl::Vec3Cross(f + 192, f + 96, f + 112);
+    vl::Vec4Copy(f + 96, f + 192);
+  }
   vl::Vec3AddTo(f + 80, f + 96);
   const double angular = double(vl::Vec3DotOf(f + 80, normal));
   const double masses = Fadds(Lfs(b + 8), Lfs(a + 8));

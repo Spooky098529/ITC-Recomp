@@ -195,13 +195,18 @@ void CollisionObjectConstruct(uint32_t object) {
 uint32_t CollisionObjectAccumulateForce(uint32_t object, uint32_t point,
                                         uint32_t force, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B7DF8 CollisionObject::AccumulateForce");
-  const uint32_t f = frame;
-  CopyWord(kZero, f + 92);
+  // The original's temporaries (+80 the torque, w 0.0 first, +96 the
+  // offset, +112 the cross product) are host locals (the host-order plan):
+  // only this function reads them.
+  (void)frame;
   const uint32_t center = va::ContactPosition(schema::CollisionWorldObject(object).body().address);
-  vl::Vec3Difference(f + 96, point, center);
-  vl::Vec3Cross(f + 112, f + 96, force);
-  vl::Vec4Copy(f + 80, f + 112);
-  vl::Vec3AddTo(schema::CollisionWorldObject(object).pair_torque_address(), f + 80);
+  vl::Vector offset{};  // +96
+  vl::Vec3Difference(offset, vl::LoadVector(point), vl::LoadVector(center));
+  vl::Vector cross{};  // +112, copied to +80
+  vl::Vec3Cross(cross, offset, vl::LoadVector(force));
+  // Vec3::AddTo with the torque held here.
+  const uint32_t torque = schema::CollisionWorldObject(object).pair_torque_address();
+  vl::AddValue(torque, torque, cross, false);
   // The largest push per axis (+160 to +168). The push's three words read
   // at once (one lookup for a host object; a store to one doesn't change the
   // others), unless the force overlaps them.
@@ -237,13 +242,9 @@ uint32_t CollisionObjectAddContact(uint32_t object) {
   return contact;
 }
 
-bool CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame) {
+void CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame,
+                              const CollisionGuestCall& call) {
   ITC_NATIVE_RUNNING("sub_820B7B60 CollisionObject::Translate");
-  // CollisionShape::Translate runs natively only on a box (its current
-  // copy, the record's +8): else the original from the start.
-  if (!collision::IsBox(schema::CollisionShape(schema::CollisionWorldObject(object).shape_record_address()).current().address)) {
-    return false;
-  }
   const uint32_t f = frame;
   const uint32_t body = schema::CollisionWorldObject(object).body().address;
   // The body's center (+16, its 16 bytes by ld and std) moved by the offset,
@@ -254,10 +255,10 @@ bool CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame) 
   vl::Vec3AddTo(moved, vl::LoadVector(offset));
   vl::StoreVector(f + 80, moved);
   RigidBodySetCenterOfMassPosition(schema::CollisionWorldObject(object).body().address, f + 80, f - 96);
-  collision::CollisionShapeTranslate(schema::CollisionWorldObject(object).shape_record_address(), offset, f - 192);
+  collision::CollisionShapeTranslateOf(schema::CollisionWorldObject(object).shape_record_address(),
+                                       offset, f - 192, call);
   vl::Vec3AddTo(schema::CollisionWorldObject(object).push_out_address(), offset);
   schema::CollisionWorldObject(object).set_unmoved(uint32_t(0));
-  return true;
 }
 
 uint32_t CollisionRecordsMerge(uint32_t out, uint32_t summary, uint32_t hits,
@@ -1014,7 +1015,6 @@ namespace {
 
 constexpr uint32_t kWallHits = 0x820FF1B0;     // TrackCollision::WallHits
 constexpr uint32_t kGroundHits = 0x820FEBD0;   // TrackCollision::GroundHits
-constexpr uint32_t kRespond = 0x820B81C8;      // CollisionObject::Respond
 constexpr uint32_t kSolve = 0x820BBE30;        // CollisionPair::Solve
 constexpr uint32_t kPlace = 0x820BB758;        // CollisionShape::Place
 
@@ -1036,13 +1036,9 @@ uint32_t Query(uint32_t target, uint32_t hits, uint32_t shape, uint32_t groups,
 
 }  // namespace
 
-bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
-                            uint32_t flag, uint32_t frame, uint32_t* r3) {
-  // CollisionObject::Translate runs natively only on a box (the record's
-  // current copy): else the original from the start.
-  if (!collision::IsBox(schema::CollisionShape(schema::CollisionWorldObject(object).shape_record_address()).current().address)) {
-    return false;
-  }
+uint32_t CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
+                                uint32_t flag_word, uint32_t frame,
+                                const CollisionGuestCall& call) {
   ITC_NATIVE_RUNNING("sub_820B81C8 CollisionObject::Respond");
   const uint32_t f = frame;
   const double zero = kZeroValue;  // f27
@@ -1056,9 +1052,9 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
   if (left != 0) {
     const uint32_t bits = guest::LoadU32(f + 184) & 0x07000000u;
     const uint32_t normal = va::RigidBodyField144(schema::CollisionWorldObject(object).body().address);
-    if (guest::LoadU32(flag) != 0) {
+    if (flag_word != 0) {
       const double facing = Fabs(double(vl::Vec3DotOf(f + 144, normal)));  // f31
-      if (guest::LoadU32(flag) != 0) {
+      if (flag_word != 0) {
         const uint32_t body = schema::CollisionWorldObject(object).body().address;
         const uint32_t word = schema::RigidBody(body).flags();
         if ((word & 1) != 0 && ((word >> 1) & 1) != 0) {
@@ -1071,14 +1067,13 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
     }
     if ((schema::CollisionWorldObject(object).push_out_bits() & bits) != 0) {
       vl::Vec4Scaled(f + 112, f + 160, Lfs(f + 176));
-      CollisionObjectTranslate(object, f + 112, f - 128);
+      CollisionObjectTranslate(object, f + 112, f - 128, call);
     }
   }
   uint32_t r = va::RigidBodyField160(schema::CollisionWorldObject(object).body().address);
   const double spin_x = Lfs(r);  // f22
   if (left == 0) {
-    *r3 = r;
-    return true;
+    return r;
   }
   const double torque_base = kTorqueBaseValue;  // f24
   const double one = kOneValue;                 // f28
@@ -1183,8 +1178,7 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
     vl::Vec4Copy(schema::CollisionContact(contact).push_direction_address(), normal);
     r = schema::CollisionContact(contact).push_direction_address();
   } while (hit += 80, --n != 0);
-  *r3 = r;
-  return true;
+  return r;
 }
 
 uint32_t CollisionObjectCollide(uint32_t object, uint32_t frame,
@@ -1193,18 +1187,15 @@ uint32_t CollisionObjectCollide(uint32_t object, uint32_t frame,
   const uint32_t f = frame;
   const uint32_t hits = va::CollisionWorldWord64();  // r30
   const uint32_t record = schema::CollisionWorldObject(object).shape_record_address();                  // r29
-  auto respond = [&](uint32_t count, uint32_t lr) {
-    uint32_t r3 = 0;
-    if (!CollisionObjectRespond(object, hits, count, f + 80, f - 416, &r3)) {
-      r3 = guest(kRespond, object, hits, count, f + 80, f, lr);
-    }
-    return r3;
+  // The flag (the original's +80, read by Respond through its address) a
+  // host local, handed by value.
+  auto respond = [&](uint32_t count, uint32_t flag) {
+    return CollisionObjectRespond(object, hits, count, flag, f - 416, guest);
   };
   uint32_t count = Query(schema::CarPhysicsGlobals::query_walls(), hits, record,
                          Obj(Objects(), object).collides_with(), f, 0x820B857C, guest);
   if (count != 0) {
-    guest::StoreU32(f + 80, 1);
-    respond(count, 0x820B859C);
+    respond(count, 1);
   }
   const uint32_t copy = collision::WordAt8(record);
   // Found again: the first query and response may have run game code.
@@ -1213,8 +1204,7 @@ uint32_t CollisionObjectCollide(uint32_t object, uint32_t frame,
   if (count == 0) {
     return 0;
   }
-  guest::StoreU32(f + 80, 0);
-  return respond(count, 0x820B85E0);
+  return respond(count, 0);
 }
 
 uint32_t CollisionWorldCollideAll(uint32_t frame, uint32_t r3,
@@ -1289,7 +1279,7 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
       vl::Vec4Copy(f + 96,
                    va::ContactPosition(Obj(objects, schema::CollisionPair(pair).b().address).body()));
       uint32_t hit = 0;
-      if (!collision::CollisionPairSolve(pair, f - 1632, &hit)) {
+      if (!collision::CollisionPairSolve(pair, f - 1632, &hit, guest)) {
         hit = guest(kSolve, pair, 0, 0, 0, f, 0x820B890C);
         objects = Objects();
       }

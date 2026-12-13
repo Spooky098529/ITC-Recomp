@@ -19,9 +19,18 @@
 
 #pragma once
 
+#include "lifted/lifted.h"
+
 #include <cstdint>
+#include <functional>
 
 namespace collision {
+
+// A call by address from plain C++ without ctx: the function at `address`
+// with r3 to r6, the stack pointer r1 and the return address lr; returns the
+// r3 it leaves. (car_physics::CollisionGuestCall is this type.)
+using SlotCall = std::function<uint32_t(uint32_t address, uint32_t r3, uint32_t r4,
+                                        uint32_t r5, uint32_t r6, uint32_t r1, uint32_t lr)>;
 
 // The box's vtable (BoxShape, 496 bytes) and the base class's (Shape).
 constexpr uint32_t kBoxVtable = 0x82002B30;
@@ -290,28 +299,23 @@ bool QueryFindPushOut(uint32_t query, uint32_t direction, uint32_t frame,
 // --- The pair (src/collision/pairs.cpp): +16 and +20 the collision
 // objects A and B, +24 the separation cache. ---
 
-// Whether CollisionPair::Respond can answer a contact between objects A
-// and B natively: both records' current copies boxes
-// (CollisionObject::Translate), and neither body fixed (byte +0 = 1) when
-// the impulse applies (RigidBody::ContactImpulseWith runs the original
-// for a fixed body).
-bool CollisionPairRespondNative(uint32_t a, uint32_t b);
 // CollisionPair::Respond (sub_820BB868): the contact (+0 the point, +16
 // the normal, +32 the push direction, +48 the depth) answered: the objects
 // pushed apart by their mass shares (CollisionObject::Translate) when
 // their +260 meets the other's +244, the impulse's force on each
 // (RigidBody::ContactImpulseWith, CollisionObject::AccumulateForce) when
-// their +256 does, and a contact added to each. Only where
-// CollisionPairRespondNative. `r3`: what the original leaves there.
-// `frame`: the original's 240 bytes.
+// their +256 does, and a contact added to each. A current copy that isn't
+// a box moved through its slot by `call`. `r3`: what the original leaves
+// there. `frame`: the original's 240 bytes.
 void CollisionPairRespond(uint32_t a, uint32_t b, uint32_t contact,
-                          uint32_t frame, uint32_t* r3);
+                          uint32_t frame, uint32_t* r3, const SlotCall& call);
 // CollisionPair::Solve (sub_820BBE30): the query on the stack (`frame` +
 // 128): 0 when a face separates the boxes, else up to 10 impacts and up to
-// 3 push-outs, each answered (Respond); 1 when any was. False, with nothing
-// done, where a record's template or copies aren't boxes or Respond can't
-// be native. `frame`: the original's 1,632 bytes.
-bool CollisionPairSolve(uint32_t pair, uint32_t frame, uint32_t* result);
+// 3 push-outs, each answered (Respond, with `call`); 1 when any was. False,
+// with nothing done, where a record's template or copies aren't boxes.
+// `frame`: the original's 1,632 bytes.
+bool CollisionPairSolve(uint32_t pair, uint32_t frame, uint32_t* result,
+                        const SlotCall& call);
 
 // --- The query (on CollisionPair::Solve's stack) and its contact (+32) ---
 
@@ -328,5 +332,81 @@ void ContactSet(uint32_t contact, uint32_t point, uint32_t normal, double depth,
 // Contact::Flip (sub_820BC858): +16 and +32 x -1.0. Returns the -1.0 (the
 // original's f1).
 double ContactFlip(uint32_t contact);
+
+// --- Shapes that aren't boxes. The game has no shape class but the box,
+// but a shape's vtable is the base class's (0x82002AA8, its slots mostly
+// answering 0) before BoxShape::BoxShape sets it and after ~Shape: the
+// originals call any shape through its vtable, and so do these, a box's
+// slots natively and any other shape's by address. ---
+
+// The vtable slots' offsets (BoxShapeVtable).
+constexpr uint32_t kSlotType = 16, kSlotClip = 28, kSlotContains = 32, kSlotTranslate = 40,
+                   kSlotCornerCount = 44, kSlotCorner = 48, kSlotFaceCount = 52,
+                   kSlotFace = 56, kSlotEdgeCount = 60, kSlotFaceDirection = 64,
+                   kSlotEdgeStart = 68, kSlotEdgeEnd = 72, kSlotSetCacheWord = 80,
+                   kSlotCacheWord = 84;
+
+// The function at `offset` of `shape`'s vtable.
+uint32_t ShapeSlot(uint32_t shape, uint32_t offset);
+// The slot at `offset` of `shape`'s vtable called with r3 = the shape and r4,
+// r5 (by `call`, from the stack pointer `sp`), or for a box the Box*
+// function above in its place; their r3.
+uint32_t ShapeCornerCount(uint32_t shape, const SlotCall& call, uint32_t sp);
+uint32_t ShapeCorner(uint32_t shape, uint32_t i, const SlotCall& call, uint32_t sp);
+uint32_t ShapeFaceCount(uint32_t shape, const SlotCall& call, uint32_t sp);
+uint32_t ShapeFace(uint32_t shape, uint32_t i, const SlotCall& call, uint32_t sp);
+uint32_t ShapeEdgeCount(uint32_t shape, const SlotCall& call, uint32_t sp);
+uint32_t ShapeEdgeStart(uint32_t shape, uint32_t edge, const SlotCall& call, uint32_t sp);
+uint32_t ShapeEdgeEnd(uint32_t shape, uint32_t edge, const SlotCall& call, uint32_t sp);
+uint32_t ShapeCacheWord(uint32_t shape, uint32_t i, const SlotCall& call, uint32_t sp);
+// CollisionShape::Previous and Current (sub_820BADF8, sub_820BAE38) for any
+// template: its type asked for (slot 4, the answer dropped), then +4 or +8.
+uint32_t CollisionShapePreviousOf(uint32_t record, const SlotCall& call, uint32_t sp);
+uint32_t CollisionShapeCurrentOf(uint32_t record, const SlotCall& call, uint32_t sp);
+// CollisionShape::Translate (sub_820BACD0) for any current copy: its slot 10
+// with the offset (a box's BoxShape::Translate natively), the motion's row
+// +96 worked out again, then UpdateBounds. `frame`: the original's 192
+// bytes.
+void CollisionShapeTranslateOf(uint32_t record, uint32_t offset, uint32_t frame,
+                               const SlotCall& call);
+
+// ~Shape (sub_820B9C30, never seen in play): the vtable 0x82002AA8 (the
+// stack copies' destructor in BoxBox's lifted tests).
+void ShapeDestruct(uint32_t shape);
+// BoxShape::Contains (sub_820BA1D0, slot 8, never seen in play): 1 when the
+// point isn't beyond any face (dot(point, normal) above its distance), else
+// 0 at the first face it is. `f1`: the last dot product (the original's f1).
+uint32_t BoxContains(uint32_t box, uint32_t point, double* f1);
+
+// The tests for shapes other than two boxes (the impact and push-out
+// tables' other entries, never seen in play; src/collision/impacts.cpp),
+// each through the shapes' vtables by address (lifted::Call) from `frame`
+// (the original's r1 after its stwu) with `r13`, a box's slots reached
+// through the dispatch table too. Each returns the r3 and f1 the original
+// leaves.
+// sub_820BC560: the shape's points (by its type: 1 its corners, 2 the box's
+// lower corners, else its center less its radius) against the surface
+// (sub_820BC198), the deepest into the hit record (+48 the depth, +16 the
+// normal, +0 the point, +56 the word, +8 lowered by the radius for the
+// center), the shape's cache words set from each; 1 when any was deeper
+// than 0.0 (the depth then raised by [0x8200222C]). `frame`: its 336 bytes.
+lifted::Result ShapeSurfaceDepth(uint32_t hit, uint32_t shape, uint32_t frame, uint64_t r13);
+// sub_820BDA48: A's edges moved by the push so far (the depth times +64)
+// clipped against B (slot 7) and B's against A, the pushes along their
+// crossing's normal summed until none is deeper; the contact set from the
+// sum. `frame`: its 448 bytes.
+lifted::Result ShapesPushOutEdges(uint32_t query, uint32_t frame, uint64_t r13);
+// sub_820BDE40: A's corners moved by the push so far inside B (slot 8)
+// pushed out through B's nearest face along the direction (+96), until
+// none is; the contact set at the last one's corner. `frame`: its 272
+// bytes.
+lifted::Result ShapesPushOutCorners(uint32_t query, uint32_t frame, uint64_t r13);
+// sub_820BE4F0: A's corners crossing a face of B between the placements
+// (each face's distances at both, in the frame's +128 pairs), the contact
+// set for an earlier time than +84. `frame`: its 1,072 bytes.
+lifted::Result ShapesCornerImpacts(uint32_t query, uint32_t frame, uint64_t r13);
+// sub_820BE8A8: the same for A's center less its radius (the frame's +96
+// pairs). `frame`: its 1,040 bytes.
+lifted::Result ShapesCenterImpacts(uint32_t query, uint32_t frame, uint64_t r13);
 
 }  // namespace collision

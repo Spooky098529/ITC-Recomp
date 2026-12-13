@@ -259,11 +259,14 @@ void ListForEach(uint32_t result, uint64_t first, uint64_t last, uint64_t functo
   Store64(caller + 32, last);
   Store64(caller + 48, functor);
   Store64(caller + 56, adjust);
-  uint32_t node = Load(caller + 28);
+  // The range and the functor as stored there (nothing below writes the
+  // caller's frame): read once.
+  uint32_t node = uint32_t(first);
+  const uint32_t end = uint32_t(last);
+  const uint32_t object = uint32_t(functor) + uint32_t(adjust >> 32);
+  const uint32_t function = uint32_t(functor >> 32);
   calls.set_register(31, node);
-  while (Load(caller + 36) != node) {
-    const uint32_t object = Load(caller + 52) + Load(caller + 56);
-    const uint32_t function = Load(caller + 48);
+  while (end != node) {
     if (ops) {
       // The node in host memory (E5 step 4): its two words, type then state.
       const schema::AppOpListNode n(node);
@@ -294,9 +297,8 @@ void ListForEach(uint32_t result, uint64_t first, uint64_t last, uint64_t functo
                : schema::StateListNode(node).next().address;
     calls.set_register(31, node);
   }
-  const uint64_t a = Load64(caller + 48), b = Load64(caller + 56);
-  Store64(result, a);
-  Store64(result + 8, b);
+  Store64(result, functor);
+  Store64(result + 8, adjust);
 }
 
 uint32_t UpdateChild(uint32_t layer, uint32_t child, bool toggled, uint32_t frame,
@@ -369,13 +371,20 @@ uint32_t LayerUpdate(uint32_t layer, bool toggled, uint32_t frame,
   }
   calls.set_register(31, layer);
   const schema::StateLayer l(layer);
-  if (l.states_size() != 0) {
+  // The layer's words read from its host struct, found once (every layer is
+  // in host memory; the view where one isn't).
+  schema::StateLayerData* const d = l.direct();
+  const auto states_head = [&] {
+    return d ? schema::StateListNode(d->states_head)
+             : schema::PtrList(l.states_list().address).head();
+  };
+  if ((d ? d->states_size : l.states_size()) != 0) {
     const uint32_t states = l.states_list().address;
     calls.set_register(30, states);
     const uint32_t returns[2][2] = {{0x820ADF5C, 0x820ADF8C}, {0x820AE06C, 0x820AE09C}};
     const uint32_t slots[2] = {toggled ? 36u : 32u, 40u};
     for (int i = 0; i < 2; i++) {
-      const auto head = schema::PtrList(states).head();
+      const auto head = states_head();
       const auto top = head.next();
       if (top.address == head.address) {
         ITC_LOG_WARN("{}: tw/td trap hit (type 22)", toggled ? "sub_820AE010" : "sub_820ADF00");
@@ -392,7 +401,8 @@ uint32_t LayerUpdate(uint32_t layer, bool toggled, uint32_t frame,
   const uint64_t function = Load64(frame + 80);
   Store(frame + 80, list);
   Store64(frame + 96, function);
-  const auto head = schema::PtrList(list).head();
+  const auto head =
+      d ? schema::StateListNode(d->children_head) : schema::PtrList(list).head();
   const uint64_t functor = Load64(frame + 96);
   const uint64_t adjust = Load64(frame + 104);  // its low word as the stack holds it
   Store(frame + 96, list);
@@ -493,29 +503,31 @@ std::optional<uint32_t> LayerApplyOp(uint32_t layer, uint64_t op, uint32_t frame
                     0x820ADE28);
 }
 
-uint32_t LayerToggle(uint32_t layer, bool off, uint32_t frame,
-                     const AppCalls& calls) {
-  if (off) {
-    ITC_NATIVE_RUNNING("sub_820AD680 StateLayer::OnToggleOff");
-  } else {
-    ITC_NATIVE_RUNNING("sub_820AD4E0 StateLayer::OnToggleOn");
-  }
+namespace {
+
+// The toggles' and the step's shape (sub_820AD4E0, sub_820AD680,
+// sub_820AD5B0): with states, the top's slot at `slot` (r4 = the layer, the
+// link register `top_return`); then the children walked with `functor`
+// (PtrList::ForEach, the link register `walk_return`). The walk's result
+// (`frame` + 96).
+uint32_t TopThenChildren(uint32_t layer, uint32_t slot, uint32_t top_return,
+                         uint32_t functor_target, uint32_t walk_return, const char* name,
+                         uint32_t frame, const AppCalls& calls) {
   calls.set_register(31, layer);
   const schema::StateLayer l(layer);
   if (l.states_size() != 0) {
     const auto head = schema::PtrList(l.states_list().address).head();
     const auto top = head.next();
     if (top.address == head.address) {
-      ITC_LOG_WARN("{}: tw/td trap hit (type 22)", off ? "sub_820AD680" : "sub_820AD4E0");
+      ITC_LOG_WARN("{}: tw/td trap hit (type 22)", name);
     }
     const uint32_t state = top.value();
-    calls.call(VirtualTarget(state, off ? 20 : 12), state, uint64_t(layer), std::nullopt,
-               off ? 0x820AD6D8 : 0x820AD538);
+    calls.call(VirtualTarget(state, slot), state, uint64_t(layer), std::nullopt, top_return);
   }
   const uint32_t list = l.children_list().address;
   Store(frame + 104, layer);
   Store(frame + 84, 0);
-  Store(frame + 80, off ? kToggleOffChild : kToggleOnChild);
+  Store(frame + 80, functor_target);
   const uint64_t function = Load64(frame + 80);
   Store(frame + 80, list);
   Store64(frame + 96, function);
@@ -528,10 +540,158 @@ uint32_t LayerToggle(uint32_t layer, bool off, uint32_t frame,
   const uint64_t last = Load64(frame + 80);
   Store(frame + 100, first_node);
   const uint64_t first = Load64(frame + 96);
-  calls.in_frame(112, off ? 0x820AD73C : 0x820AD59C, [&](uint32_t inner) {
+  calls.in_frame(112, walk_return, [&](uint32_t inner) {
     ListForEach(frame + 96, first, last, functor, adjust, false, inner, calls);
   });
   return frame + 96;
+}
+
+}  // namespace
+
+uint32_t LayerToggle(uint32_t layer, bool off, uint32_t frame,
+                     const AppCalls& calls) {
+  if (off) {
+    ITC_NATIVE_RUNNING("sub_820AD680 StateLayer::OnToggleOff");
+  } else {
+    ITC_NATIVE_RUNNING("sub_820AD4E0 StateLayer::OnToggleOn");
+  }
+  return TopThenChildren(layer, off ? 20 : 12, off ? 0x820AD6D8 : 0x820AD538,
+                         off ? kToggleOffChild : kToggleOnChild, off ? 0x820AD73C : 0x820AD59C,
+                         off ? "sub_820AD680" : "sub_820AD4E0", frame, calls);
+}
+
+uint32_t LayerStep(uint32_t layer, uint32_t frame, const AppCalls& calls) {
+  ITC_NATIVE_RUNNING("sub_820AD5B0 StateLayer::OnStep");
+  return TopThenChildren(layer, 16, 0x820AD608, kStepChild, 0x820AD66C, "sub_820AD5B0", frame,
+                         calls);
+}
+
+namespace {
+
+// List::Clear (sub_820ACF88): its plain C++ over the allocation layer, else
+// the game's (the link register `return_address`). Its r3.
+uint32_t ClearList(uint32_t list, uint32_t return_address, const AppCalls& calls) {
+  if (calls.native_heap) {
+    return ListClear(list);
+  }
+  return calls.call(0x820ACF88, list, std::nullopt, std::nullopt, return_address);
+}
+
+}  // namespace
+
+void ListForEachReverse(uint32_t result, uint64_t r4, uint64_t r5, uint64_t r6,
+                        uint64_t r7, uint64_t r8, uint64_t r9, uint32_t frame,
+                        const AppCalls& calls) {
+  ITC_NATIVE_RUNNING("sub_820AD808 the reverse for_each");
+  const uint32_t caller = frame + 128;
+  Store64(caller + 40, r5);
+  calls.set_register(30, result);
+  const uint32_t end_node = Load(caller + 40);
+  Store64(caller + 32, r4);
+  Store64(caller + 48, r6);
+  Store64(caller + 56, r7);
+  Store64(caller + 64, r8);
+  Store(frame + 84, end_node);
+  const uint32_t list = Load(caller + 36);
+  Store64(caller + 72, r9);
+  Store(frame + 80, list);
+  const uint64_t iterator = Load64(frame + 80);
+  uint32_t node = uint32_t(iterator);
+  calls.set_register(31, node);
+  Store(frame + 88, node);
+  Store(frame + 84, uint32_t(iterator >> 32));
+  while (Load(caller + 56) != node) {
+    const uint32_t object = Load(caller + 72) + Load(caller + 68);
+    const uint32_t value = schema::StateListNode(node).previous().value();
+    calls.call(Load(caller + 64), object, uint64_t(value), std::nullopt, 0x820AD898);
+    node = schema::StateListNode(node).previous().address;
+    calls.set_register(31, node);
+  }
+  const uint64_t a = Load64(caller + 64), b = Load64(caller + 72);
+  Store64(result, a);
+  Store64(result + 8, b);
+}
+
+uint32_t LayerExit(uint32_t layer, uint32_t frame, const AppCalls& calls) {
+  ITC_NATIVE_RUNNING("sub_820AD8D0 StateLayer::OnExit");
+  calls.set_register(30, layer);
+  calls.set_register(29, 0);
+  const schema::StateLayer l(layer);
+  if (l.states_size() != 0) {
+    Store(frame + 84, 0);
+    const uint32_t states = l.states_list().address;
+    Store(frame + 136, layer);
+    Store(frame + 96, states);
+    Store(frame + 80, kExitState);
+    const uint64_t function = Load64(frame + 80);
+    Store(frame + 80, states);
+    Store64(frame + 128, function);
+    const auto head = schema::PtrList(states).head();
+    const uint64_t functor = Load64(frame + 128);
+    const uint64_t adjust = Load64(frame + 136);  // its low word as the stack holds it
+    const uint32_t first_node = head.next().address;
+    Store(frame + 84, head.address);
+    const uint64_t last = Load64(frame + 80);
+    Store(frame + 100, first_node);
+    const uint64_t first = Load64(frame + 96);
+    calls.in_frame(112, 0x820AD954, [&](uint32_t inner) {
+      ListForEach(frame + 128, first, last, functor, adjust, false, inner, calls);
+    });
+  }
+  // The children, last first (sub_820AD808), with the doublewords packed on
+  // the frame as the original packs them.
+  Store(frame + 100, 0);
+  const uint32_t children = l.children_list().address;
+  calls.set_register(31, children);
+  Store(frame + 104, layer);
+  Store(frame + 112, 0);
+  Store(frame + 128, 0);
+  Store(frame + 80, children);
+  Store(frame + 96, kExitChild);
+  Store64(frame + 96, Load64(frame + 96));
+  const auto head = schema::PtrList(children).head();
+  const uint64_t r8 = Load64(frame + 96);
+  const uint64_t r9 = Load64(frame + 104);  // its low word as the stack holds it
+  Store(frame + 96, children);
+  const uint32_t first_node = head.next().address;
+  Store(frame + 100, head.address);
+  const uint64_t end = Load64(frame + 96);
+  Store(frame + 84, first_node);
+  const uint64_t begin = Load64(frame + 80);
+  Store(frame + 120, uint32_t(end));
+  Store(frame + 116, uint32_t(end >> 32));
+  const uint64_t r5 = uint64_t(Load(frame + 120)) << 32;
+  const uint64_t r4 = Load64(frame + 112);
+  Store(frame + 136, uint32_t(begin));
+  Store(frame + 132, uint32_t(begin >> 32));
+  const uint64_t r7 = uint64_t(Load(frame + 136)) << 32;
+  const uint64_t r6 = Load64(frame + 128);
+  calls.in_frame(128, 0x820AD9EC, [&](uint32_t inner) {
+    ListForEachReverse(frame + 128, r4, r5, r6, r7, r8, r9, inner, calls);
+  });
+  return ClearList(children, 0x820AD9F4, calls);
+}
+
+uint32_t LayerDestruct(uint32_t layer, const AppCalls& calls) {
+  ITC_NATIVE_RUNNING("sub_820AD190 StateLayer::~StateLayer");
+  calls.set_register(31, layer);
+  const schema::StateLayer l(layer);
+  l.set_vtable(kLayerVtable);
+  l.set_state_vtable(kLayerStateVtable);
+  constexpr uint32_t kOperatorDelete = 0x825A70E8;
+  ClearList(l.ops_list().address, 0x820AD1C4, calls);
+  calls.call(kOperatorDelete, l.ops_head().address, std::nullopt, std::nullopt, 0x820AD1CC);
+  l.set_ops_head(0);
+  ClearList(l.states_list().address, 0x820AD1E0, calls);
+  calls.call(kOperatorDelete, l.states_head().address, std::nullopt, std::nullopt, 0x820AD1E8);
+  l.set_states_head(0);
+  ClearList(l.children_list().address, 0x820AD1F8, calls);
+  const uint32_t r3 = calls.call(kOperatorDelete, l.children_head().address, std::nullopt,
+                                 std::nullopt, 0x820AD200);
+  l.set_children_head(0);
+  l.set_state_vtable(kStateBaseVtable);
+  l.set_vtable(kObjectBaseVtable);
+  return r3;
 }
 
 uint32_t ToggleOnChild(uint32_t child, uint32_t return_address,
@@ -552,23 +712,43 @@ uint32_t LayerStateToggleOff(uint32_t state, uint32_t return_address,
   return answer;
 }
 
-std::optional<uint32_t> StatesOnMessage(uint32_t states, uint32_t message,
-                                        uint32_t frame, const AppCalls& calls) {
-  (void)frame;
-  const uint32_t which = schema::AppMessageWord(message).value();
-  if (which == 1 || which == 5 || which == 6) {
-    return std::nullopt;
-  }
+uint32_t StatesOnMessage(uint32_t states, uint32_t interface, uint32_t message,
+                         uint32_t frame, const AppCalls& calls) {
   ITC_NATIVE_RUNNING("sub_820AE1C8 AppStates::OnMessage");
-  if (which != 0 && which != 2) {
+  const uint32_t which = schema::AppMessageWord(message).value();
+  calls.set_register(31, interface);
+  if (which > 6 || which == 3 || which == 4) {
     return states;
   }
   const uint32_t root = schema::AppStates(states).root().address;
   uint32_t answer = 0;
-  calls.in_frame(128, which == 0 ? 0x820AE29C : 0x820AE284, [&](uint32_t inner) {
-    answer = LayerToggle(root, which == 2, inner, calls);
-  });
-  return answer;
+  if (which == 0 || which == 2) {
+    calls.in_frame(128, which == 0 ? 0x820AE29C : 0x820AE284, [&](uint32_t inner) {
+      answer = LayerToggle(root, which == 2, inner, calls);
+    });
+    return answer;
+  }
+  if (which == 1) {
+    calls.in_frame(128, 0x820AE290,
+                   [&](uint32_t inner) { answer = LayerStep(root, inner, calls); });
+    return answer;
+  }
+  calls.in_frame(176, which == 5 ? 0x820AE278 : 0x820AE20C,
+                 [&](uint32_t inner) { answer = LayerExit(root, inner, calls); });
+  if (which == 5) {
+    return answer;
+  }
+  // The teardown: the handler 8, the toggled handler 2 and the listener 9
+  // removed (the keys by address on the frame).
+  Store(frame + 80, 8);
+  calls.call(VirtualTarget(interface, 32), interface, uint64_t(frame + 80), std::nullopt,
+             0x820AE22C);
+  Store(frame + 84, 2);
+  calls.call(VirtualTarget(interface, 28), interface, uint64_t(frame + 84), std::nullopt,
+             0x820AE24C);
+  Store(frame + 88, 9);
+  return calls.call(VirtualTarget(interface, 20), interface, uint64_t(frame + 88), std::nullopt,
+                    0x820AE26C);
 }
 
 }  // namespace app_states

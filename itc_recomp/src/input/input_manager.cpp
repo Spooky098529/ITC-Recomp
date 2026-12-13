@@ -29,7 +29,9 @@ constexpr uint32_t kHalf = 0x82001BE4;  // the game's float 0.5
 constexpr uint32_t kZero = 0x82000A34;  // 0.0
 constexpr uint32_t kOne = 0x82000A30;   // 1.0
 
-// A processor's 32 hold counters (s32, +284): a bytes field, read by offset.
+// A processor's 32 hold counters (s32, +284): a bytes field, read by offset
+// (its words in the host's order since the host-order plan's wave B: the
+// embedded held_tick).
 constexpr uint32_t kHeldTicks = 284;
 
 // lfs: an image float through a double, as the translated code does (then

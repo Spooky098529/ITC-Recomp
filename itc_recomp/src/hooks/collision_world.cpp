@@ -50,11 +50,14 @@ ITC_FLAG_BOOL(native_collision_world, true, "ITC",
     body;                                    \
   }
 // The same for one allocating or freeing pages: the original unless
-// --native_heap routes VirtualAlloc to the allocation layer.
+// --native_heap routes VirtualAlloc to the allocation layer (the mesh
+// file's host copy dropped first: the original drops or frees the file
+// without the native code).
 #define ITC_COLLISION_WORLD_PAGES(address, body)                              \
   ITC_NATIVE_ENTRY_ALWAYS(address) {                                        \
     \
     if (!ITC_FLAG(native_collision_world) || !hooks::NativeHeapActive()) {     \
+      TrackMeshForgetHostCopy();                                              \
       lifted::original::c##address(ctx);                           \
       return;                                                                 \
     }                                                                         \
@@ -82,6 +85,7 @@ ITC_COLLISION_WORLD_PAGES(820F68E8, ctx.r3.u64 = TrackMeshPrepare(ctx.r3.u32))
 // A block that isn't the layer's: the original.
 ITC_COLLISION_WORLD_PAGES(820F6940, uint32_t r3 = 0;
                           if (!TrackMeshFree(ctx.r3.u32, &r3)) {
+                            TrackMeshForgetHostCopy();
                             lifted::original::c820F6940(ctx);
                             return;
                           } ctx.r3.u64 = r3)
@@ -94,6 +98,7 @@ ITC_COLLISION_WORLD_PAGES(820F8618, uint32_t r3 = 0;
 // No arguments; r3 isn't kept (its caller doesn't read it). A block to free
 // that isn't the layer's: the original.
 ITC_COLLISION_WORLD_PAGES(820FEFB0, if (!TrackCollisionUnload()) {
+  TrackMeshForgetHostCopy();
   lifted::original::c820FEFB0(ctx);
   return;
 })
@@ -137,10 +142,32 @@ ITC_NATIVE_ENTRY_ALWAYS(820FEBD0) {
 // --- The track position's cell ---
 
 // TrackMesh::SliceContains, FindSlice and TrackPosition::CrossSection
-// (sub_820F6A38, sub_820F6BE8, sub_820F71B0), and the full searches
-// (sub_820F7EE8, sub_820F7E30, sub_820F7D70, sub_820F6C88, never seen in
-// play), and FindCell (sub_820F8090, from TrackPosition::Update) have no
-// adapters: their callers are native.
+// (sub_820F6A38, sub_820F6BE8, sub_820F71B0) and FindCell (sub_820F8090,
+// from TrackPosition::Update) have no adapters: their callers are native.
+// The full searches (never seen in play; their callers are native) have
+// entries in place of their lifted copies:
+// sub_820F7D70 (TrackMesh::SectionOutcode): r3 = the mesh, r4 = the point,
+// r5 = the section's index; r3 = the outcode.
+ITC_COLLISION_WORLD(820F7D70,
+                    ctx.r3.u64 = TrackMeshSectionOutcode(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32))
+// sub_820F6C88 (TrackMesh::NearestSlice): r3 = the section, r4 = the point,
+// r5 = the best squared distance (a float, in and out); r3 = the slice or
+// -1, sign-extended as the original's.
+// The float stored back only where NearestSlice changed it (the original's
+// stores).
+ITC_COLLISION_WORLD(820F6C88, const uint32_t before = guest::LoadU32(ctx.r5.u32);
+                    float best = std::bit_cast<float>(before);
+                    const uint32_t slice = TrackMeshNearestSlice(ctx.r3.u32, ctx.r4.u32, &best);
+                    if (std::bit_cast<uint32_t>(best) != before) {
+                      guest::StoreU32(ctx.r5.u32, std::bit_cast<uint32_t>(best));
+                    } ctx.r3.u64 = uint64_t(int64_t(int32_t(slice))))
+// sub_820F7EE8 (TrackPosition::SearchLinked) and sub_820F7E30
+// (TrackPosition::SearchAll): r3 = the track position, r4 = the point, r5 =
+// the mesh; r3 = 1 when found, else 0.
+ITC_COLLISION_WORLD(820F7EE8,
+                    ctx.r3.u64 = TrackPositionSearchLinked(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32))
+ITC_COLLISION_WORLD(820F7E30,
+                    ctx.r3.u64 = TrackPositionSearchAll(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32))
 
 // r3 = the track position; the originals' frames (144 and 128 bytes down).
 // r3 left as it came (no caller reads it). They call the course's route's

@@ -53,26 +53,8 @@ void RecordContact(uint32_t contact, uint32_t normal, uint32_t point,
 
 }  // namespace
 
-bool CollisionPairRespondNative(uint32_t a, uint32_t b) {
-  for (uint32_t object : {a, b}) {
-    const schema::CollisionShape record(Object(object).shape_record_address());
-    if (!IsBox(record.current().address)) {
-      return false;
-    }
-  }
-  // RigidBody::ContactImpulseWith runs the original for a fixed body.
-  if (Meet(a, true, b) || Meet(b, true, a)) {
-    for (uint32_t object : {a, b}) {
-      if (schema::RigidBody(Object(object).body()).fixed() == 1) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 void CollisionPairRespond(uint32_t a, uint32_t b, uint32_t contact,
-                          uint32_t frame, uint32_t* r3) {
+                          uint32_t frame, uint32_t* r3, const SlotCall& call) {
   ITC_NATIVE_RUNNING("sub_820BB868 CollisionPair::Respond");
   const uint32_t f = frame;
   const Object object_a(a), object_b(b);
@@ -106,13 +88,13 @@ void CollisionPairRespond(uint32_t a, uint32_t b, uint32_t contact,
       if (push_a) {
         vl::Vec4Scaled(f + 96, direction, depth);
         vl::Vec4Scaled(f + 112, f + 96, share_a);
-        cp::CollisionObjectTranslate(a, f + 112, f - 128);
+        cp::CollisionObjectTranslate(a, f + 112, f - 128, call);
       }
     }
     if (push_b) {
       vl::Vec4Scaled(f + 112, direction, depth);
       vl::Vec4Scaled(f + 96, f + 112, share_b);
-      cp::CollisionObjectTranslate(b, f + 96, f - 128);
+      cp::CollisionObjectTranslate(b, f + 96, f - 128, call);
     }
   }
   // The impulse: when A's +256 meets B's +244 or B's +256 A's, the force
@@ -150,13 +132,13 @@ void CollisionPairRespond(uint32_t a, uint32_t b, uint32_t contact,
   }
 }
 
-bool CollisionPairSolve(uint32_t pair, uint32_t frame, uint32_t* result) {
+bool CollisionPairSolve(uint32_t pair, uint32_t frame, uint32_t* result,
+                        const SlotCall& call) {
   ITC_NATIVE_RUNNING("sub_820BBE30 CollisionPair::Solve");
   const uint32_t a = Pair(pair).a().address;
   const uint32_t b = Pair(pair).b().address;
   // The query's tests are made natively for boxes only (the records'
-  // templates and both copies), and the response for objects
-  // CollisionPairRespondNative takes: else the original from the start.
+  // templates and both copies): else the original from the start.
   for (uint32_t object : {a, b}) {
     const schema::CollisionShape record(Object(object).shape_record_address());
     for (uint32_t at :
@@ -165,9 +147,6 @@ bool CollisionPairSolve(uint32_t pair, uint32_t frame, uint32_t* result) {
         return false;
       }
     }
-  }
-  if (!CollisionPairRespondNative(a, b)) {
-    return false;
   }
   const uint32_t f = frame;
   const uint32_t query = f + 128;
@@ -186,7 +165,7 @@ bool CollisionPairSolve(uint32_t pair, uint32_t frame, uint32_t* result) {
   auto respond = [&](uint32_t* r3) {
     const uint32_t contact = va::RigidBodyVelocity(query);  // the query's contact (+32)
     CollisionPairRespond(Pair(pair).a().address, Pair(pair).b().address,
-                         contact, f - 240, r3);
+                         contact, f - 240, r3, call);
     touched = 1;
     const Object oa = Pair(pair).a<Object>();
     const Object ob = Pair(pair).b<Object>();

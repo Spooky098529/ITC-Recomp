@@ -246,7 +246,7 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
 
   // X3DAudioCalculate (flags 0x3D: the matrix, both low-pass filters, the
   // reverb, Doppler) into the DSP settings at +176, its frame below this
-  // one; never empty for these flags.
+  // one.
   const auto whole = [&](uint32_t at) { return sound64 + (at - sound); };
   const x3daudio::CalculateArgs args{kHandle, whole(cs.listener_address()),
                                      whole(cs.emitter_address()), 61, whole(cs.dsp_address())};
@@ -266,7 +266,10 @@ uint64_t Update3D(uint64_t sound64, uint64_t r4, uint64_t vehicle64, uint32_t sp
                                        s.f29,
                                        DoubleBits(volume),
                                        DoubleBits(zero)};
-  const uint64_t r3 = x3daudio::Calculate(args, frame, saves, tan).value_or(0);
+  // Its structures (the listener, emitter, cone, DSP settings and volume
+  // curve) are the sound's: translated once for the whole call.
+  const x3daudio::Mem m(sound, schema::CarSound::kSize);
+  const uint64_t r3 = x3daudio::Calculate(m, args, frame, saves, tan);
   const Fields g(sound, schema::CarSound::kSize);
 
   // The output map at +272: six {channel, gain} pairs, the matrix's

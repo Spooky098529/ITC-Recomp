@@ -22,6 +22,8 @@
 // byte table (8 a link: the lane on the other side), +124 the slices'
 // records, then two tables of 12-byte points (+124 + 84 x count, +124 + 96
 // x count). Sections are looked up by the low 16 bits of their number.
+// The native readers read the file's bytes from its host-order copy, made
+// when it has loaded (track_route/file_words.h).
 
 #pragma once
 

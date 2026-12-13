@@ -25,6 +25,16 @@ struct Vector;
 
 namespace car_physics {
 
+// A guest call from the plain C++ (which stays without ctx): the function
+// at `address` with r3 to r6, r1 and lr as given; returns the r3 it leaves.
+// The adapter's: the originals where a native callee refuses
+// (CollisionShape::Place 0x820BB758, CollisionPair::Solve 0x820BBE30), the
+// queries' targets other than TrackCollision::WallHits and GroundHits
+// (called through the pointers), and a shape's slots where it isn't a box.
+using CollisionGuestCall = std::function<uint32_t(uint32_t address, uint32_t r3, uint32_t r4,
+                                                  uint32_t r5, uint32_t r6, uint32_t r1,
+                                                  uint32_t lr)>;
+
 // --- The rigid body (the vehicle's +336; fields in docs/known-data.md) ---
 
 // RigidBody::UpdateOrigin (sub_820B6E70): +16 (the center of mass, w 0.0)
@@ -120,10 +130,10 @@ void RigidBodyFrictionImpulse(uint32_t out, uint32_t body, uint32_t point,
                               uint32_t normal, double f1, double f2, uint32_t frame);
 // RigidBody::ContactImpulseWith (sub_820B72C8): as ContactImpulse for body
 // a against body b (the relative velocity, both bodies' inverse masses and
-// angular terms; a's +512 set). False, with nothing done, when either body
-// is fixed (byte +0 = 1): the original then reads its own stack's leftovers
-// for that body's term, so it runs. Otherwise the impulse in `f1`, and in
-// `r3` what the original leaves there. `frame`: 272 bytes.
+// angular terms; a's +512 set). A fixed body's (byte +0 = 1) term isn't
+// worked out: its slot in the frame (+80 for a, +96 for b) keeps the guest
+// stack's words, as the original's. The impulse in `f1`, and in `r3` what
+// the original leaves there; always true. `frame`: 272 bytes.
 bool RigidBodyContactImpulseWith(uint32_t a, uint32_t point, uint32_t normal,
                                  uint32_t b, uint32_t frame, double* f1, uint32_t* r3);
 
@@ -463,8 +473,8 @@ void CollisionShapeInit(uint32_t shape);
 // = 0.0.
 void CollisionObjectConstruct(uint32_t object);
 // CollisionObject::AccumulateForce (sub_820B7DF8): +176 += (point - the
-// body's center) x force (through `frame` + 80 to + 127, the original's
-// 160 bytes); +160 per axis the force's when larger in magnitude; +284 = 0,
+// body's center) x force (its temporaries host locals: `frame`, the
+// original's 160 bytes, isn't written); +160 per axis the force's when larger in magnitude; +284 = 0,
 // +192 up. Returns the original's r3 (+176).
 uint32_t CollisionObjectAccumulateForce(uint32_t object, uint32_t point,
                                         uint32_t force, uint32_t frame);
@@ -474,10 +484,10 @@ uint32_t CollisionObjectAddContact(uint32_t object);
 // CollisionObject::Translate (sub_820B7B60): the body's center (+16) moved
 // by the offset (RigidBody::SetCenterOfMassPosition), the shape record
 // (+32) moved (CollisionShape::Translate), +304 += the offset, +284 = 0.
-// False, with nothing done, where the record's current copy isn't a box
-// (CollisionShape::Translate isn't native for it). `frame`: the original's
-// 128 bytes (the callees' frames below it).
-bool CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame);
+// A current copy that isn't a box moved through its slot by `call`.
+// `frame`: the original's 128 bytes (the callees' frames below it).
+void CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame,
+                              const CollisionGuestCall& call);
 // sub_820B7ED0 (the name ours: CollisionRecords::Merge): the `count` hit
 // records copied to `out`, those with the same id (+60) merged (averaged,
 // the push +32 normalized with its length in +48; merged ones' ids -1,
@@ -814,39 +824,30 @@ bool CollisionWorldSetup(uint32_t* r3);
 
 // --- The collision world's update (src/car_physics/collision_world.cpp) ---
 
-// A guest call from the update's plain C++ (which stays without ctx): the
-// function at `address` with r3 to r6, r1 and lr as given; returns the r3
-// it leaves. The adapter's: the originals where a native callee refuses
-// (CollisionShape::Place 0x820BB758, CollisionPair::Solve 0x820BBE30,
-// CollisionObject::Respond 0x820B81C8), and the queries' targets other than
-// TrackCollision::WallHits and GroundHits (called through the pointers).
-using CollisionGuestCall = std::function<uint32_t(uint32_t address, uint32_t r3, uint32_t r4,
-                                                  uint32_t r5, uint32_t r6, uint32_t r1,
-                                                  uint32_t lr)>;
 // CollisionObject::Respond (sub_820B81C8): the `count` hits merged into the
 // world's +68 with a summary (CollisionRecords::Merge), the object pushed
 // out by the summary (CollisionObject::Translate) when its +260 meets the
 // summary's surface bits, and for each hit whose bits meet +256 (unless the
-// first query's skip case: `flag`'s word set, body word +516 bits 0x1 and
+// first query's skip case: `flag_word` set (the original's word at Collide's frame + 80), body word +516 bits 0x1 and
 // 0x2, |body +160| below [0x820021F8] and the summary's normal against body
 // +144 above 0.5) the restitution and friction impulses, the surface's
 // torque and a contact on +240. The 0x02000000 branch's Vec3::SubFrom
-// (sub_82294330, never seen in play) as Vec3::Sub(v, v, b). False, with
-// nothing done, where the record's current copy (+40) isn't a box
-// (CollisionObject::Translate wouldn't be native). `frame`: the original's
+// (sub_82294330, never seen in play) as Vec3::Sub(v, v, b). A shape that
+// isn't a box moved through its slot by `call`. `frame`: the original's
 // 416 bytes: the summary at +128 and the slots read by address (+80 the
 // torque, +96 the force, +112 the offset and the friction impulse) stored as
 // the original leaves them, its other temporaries host locals and pow's
 // stores into its linkage area (+16, +24) not made (the host-order plan's
-// wave A2). `r3`: what the original leaves there.
-bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
-                            uint32_t flag, uint32_t frame, uint32_t* r3);
+// wave A2). Returns what the original leaves in r3.
+uint32_t CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
+                                uint32_t flag_word, uint32_t frame,
+                                const CollisionGuestCall& call);
 // CollisionObject::Collide (sub_820B8548): the world's query records (+64)
 // filled by the queries through 0x826C2D78 (the shape record) and
 // 0x826C2D7C (its current copy), r5 the object's +248; with hits, Respond
-// (the flag 1, then 0, at `frame` + 80). TrackCollision::WallHits and
+// (the flag 1, then 0, by value: the original's `frame` + 80 not written). TrackCollision::WallHits and
 // GroundHits natively (whatever --native_collision_world says), other
-// targets and their refusals by `guest`; Respond's refusals by `guest`.
+// targets and their refusals by `guest`.
 // `frame`: the original's 128 bytes. Returns the original's r3.
 uint32_t CollisionObjectCollide(uint32_t object, uint32_t frame,
                                 const CollisionGuestCall& guest);

@@ -445,6 +445,172 @@ void FrameworkConstruct(uint32_t framework) {
   fw.set_app_finished(0);
 }
 
+VirtualCall FrameworkDeleteCall(uint32_t holder) {
+  ITC_NATIVE_RUNNING("sub_82090350 Framework delete");
+  const uint32_t framework = schema::FrameworkHolder(holder).framework().address;
+  if (framework == 0) {
+    return {0, 0};
+  }
+  return {framework, VirtualTarget(framework, 0)};
+}
+
+void FrameworkDestruct(uint32_t framework) {
+  ITC_NATIVE_RUNNING("sub_820905E0 Framework::~Framework");
+  using Set = void (schema::Framework::*)(uint32_t) const;
+  struct Store {
+    Set set;
+    uint32_t value;
+  };
+  using F = schema::Framework;
+  // The original's stores, in its order.
+  static constexpr Store kStores[] = {
+      {&F::set_vtable_40_bits, 0x82000AF4}, {&F::set_vtable_4_bits, 0x82000B8C},
+      {&F::set_vtable_8_bits, 0x82000B84},  {&F::set_vtable_12_bits, 0x82000B80},
+      {&F::set_vtable_16_bits, 0x82000B7C}, {&F::set_vtable_20_bits, 0x82000B70},
+      {&F::set_vtable_24_bits, 0x82000B4C}, {&F::set_vtable_28_bits, 0x82000B38},
+      {&F::set_vtable_32_bits, 0x82000B28}, {&F::set_vtable_36_bits, 0x82000AFC},
+      {&F::set_vtable_44_bits, 0x82000AEC}, {&F::set_vtable_48_bits, 0x82000AE4},
+      {&F::set_vtable_52_bits, 0x82000AD4}, {&F::set_vtable_56_bits, 0x82000ACC},
+      {&F::set_vtable_60_bits, 0x82000AC8}, {&F::set_vtable_60_bits, 0x82010B5C},
+      {&F::set_vtable_56_bits, 0x82000AB4}, {&F::set_vtable_52_bits, 0x82000D48},
+      {&F::set_vtable_48_bits, 0x82000AB4}, {&F::set_vtable_44_bits, 0x82000AB4},
+      {&F::set_vtable_40_bits, 0x82000AB4}, {&F::set_vtable_36_bits, 0x82000A88},
+      {&F::set_vtable_32_bits, 0x82000D48}, {&F::set_vtable_28_bits, 0x82000A74},
+      {&F::set_vtable_24_bits, 0x82000A50}, {&F::set_vtable_20_bits, 0x82000ABC},
+      {&F::set_vtable_16_bits, 0x82010B5C}, {&F::set_vtable_12_bits, 0x82010B5C},
+      {&F::set_vtable_8_bits, 0x82000AB4},  {&F::set_vtable_4_bits, 0x82010B5C},
+      {&F::set_vtable_bits, 0x82000A38}};
+  const F fw(framework);
+  for (const Store& store : kStores) {
+    (fw.*store.set)(store.value);
+  }
+}
+
+uint32_t FrameworkInit(uint32_t framework, uint32_t loop, uint32_t frame,
+                       const InitCalls& calls) {
+  ITC_NATIVE_RUNNING("sub_82090A08 Framework::Init");
+  const schema::Framework fw(framework);
+  const auto store = [&](uint32_t offset, uint32_t value) {
+    guest::StoreU32(frame + offset, value);
+  };
+  // The users' block (+144) and the worker pools' thread tables (+136,
+  // +160).
+  store(168, 5);
+  store(136, 2);
+  store(140, 2);
+  fw.set_run_loop_bits(loop);
+  store(164, 2);
+  store(160, 3);
+  store(172, 2);
+  store(144, loop);
+  store(148, framework + 60);
+  store(152, 0);
+  store(156, 0);
+  // Users::Create (r4 the run loop, as the caller left it).
+  uint32_t made = calls.call({0x82099A08, frame + 144, {}, {}, {}, {}, 0x82090A64});
+  store(176, loop);
+  fw.set_users_bits(made);
+  store(180, framework + 56);
+  store(184, 1);
+  store(188, 1);
+  // SaveDevices::Create.
+  made = calls.call({0x820A63C8, frame + 176, 100, {}, {}, framework + 56, 0x82090A90});
+  store(224, loop);
+  store(244, 1);
+  store(232, 13);
+  fw.set_save_devices_bits(made);
+  store(228, framework + 12);
+  store(236, 4);
+  store(240, frame + 136);
+  // WorkerPool::Create, twice.
+  made = calls.call({0x82095620, frame + 224, {}, {}, {}, frame + 136, 0x82090AC8});
+  store(192, loop);
+  store(196, framework + 12);
+  store(204, 3);
+  store(212, 2);
+  store(200, 12);
+  fw.set_worker_pool_bits(made);
+  store(208, frame + 160);
+  made = calls.call({0x82095620, frame + 192, {}, {}, {}, frame + 160, 0x82090AF8});
+  store(128, loop);
+  fw.set_worker_pool_2_bits(made);
+  store(132, framework + 4);
+  // FrameDriver::Create.
+  made = calls.call({0x820925A0, frame + 128, {}, {}, {}, framework + 4, 0x82090B14});
+  store(112, loop);
+  fw.set_frame_driver_bits(made);
+  store(116, framework + 40);
+  // The frame start: operator new(8) (in host memory), FrameStart::FrameStart.
+  uint32_t object = schema::FrameStart::New().address;
+  calls.host_alloc();
+  uint32_t service = 0;
+  if (object != 0) {
+    service = calls.call({0x82092710, object, frame + 112, {}, {}, framework + 40, 0x82090B40});
+  }
+  store(96, loop);
+  fw.set_frame_start_bits(service);
+  store(100, framework + 8);
+  // Scene::Create, Input::Create, DebugText::Create.
+  made = calls.call({0x82098C70, frame + 96, {}, {}, {}, framework + 8, 0x82090B64});
+  store(272, loop);
+  fw.set_scene_bits(made);
+  store(276, framework + 16);
+  made = calls.call({0x820993E8, frame + 272, {}, {}, {}, framework + 16, 0x82090B80});
+  const uint32_t pool = fw.worker_pool_bits();
+  store(108, pool);
+  fw.set_input_manager_bits(made);
+  store(104, framework + 20);
+  made = calls.call({0x82091160, frame + 104, {}, {}, {}, framework + 20, 0x82090BA0});
+  store(120, loop);
+  fw.set_debug_text_bits(made);
+  store(124, framework + 52);
+  // The frame passes: operator new(44), FramePasses::FramePasses.
+  object = calls.call({0x825A6880, 44, {}, {}, {}, framework + 52, 0x82090BBC});
+  service = 0;
+  if (object != 0) {
+    service = calls.call({0x82098630, object, frame + 120, {}, {}, {}, 0x82090BCC});
+  }
+  fw.set_frame_passes_bits(service);
+  // The two pool makers: operator new(8) each (in host memory), then
+  // PoolMaker::PoolMaker and sub_820AC848.
+  object = schema::MorphJobMaker::New().address;
+  calls.host_alloc();
+  service = 0;
+  if (object != 0) {
+    service = calls.call({0x820AC8F8, object, framework + 44, {}, {}, {}, 0x82090BF4});
+  }
+  fw.set_pool_maker_bits(service);
+  object = schema::MorphJobMaker::New().address;
+  calls.host_alloc();
+  service = 0;
+  if (object != 0) {
+    service = calls.call({0x820AC848, object, framework + 48, {}, {}, {}, 0x82090C1C});
+  }
+  fw.set_morph_job_maker_bits(service);
+  // App::Create, the makers also kept in the globals.
+  const uint32_t pool_maker = fw.pool_maker_bits();
+  store(88, loop);
+  store(92, framework + 36);
+  schema::FrameworkGlobals::set_pool_maker(pool_maker);
+  schema::FrameworkGlobals::set_morph_job_maker(fw.morph_job_maker_bits());
+  made = calls.call({0x82094AB8, frame + 88, {}, {}, {}, 0x82970000, 0x82090C58});
+  // Tick handler 7: Framework::OnTick on the framework, a member delegate
+  // (vtable 0x8200833C, its offset 0) at +256, the key at +80.
+  constexpr uint32_t kOnTick = 0x820902C8;
+  store(84, 0);
+  store(260, framework);
+  store(80, kOnTick);
+  store(256, 0x8200833C);
+  const uint64_t function = guest::LoadU64(frame + 80);
+  fw.set_app_bits(made);
+  const uint32_t vtable = guest::VtableWord(loop);
+  guest::StoreU64(frame + 264, function);
+  const uint32_t add = guest::LoadU32(schema::RunLoopVtable(vtable).add_tick_handler_address());
+  store(80, 7);
+  calls.call({add, loop, frame + 80, frame + 256, kOnTick, 7, 0x82090CAC});
+  return 1;
+}
+
 std::optional<uint32_t> FrameworkCreate(uint32_t holder) {
   if (!CanAllocate()) {
     return std::nullopt;

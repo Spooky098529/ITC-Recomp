@@ -236,6 +236,25 @@ void SetVertexDeclaration(uint32_t device, uint32_t declaration) {
 void PassListClear(uint32_t list) {
   ITC_NATIVE_RUNNING("sub_8258EB38 PassList::Clear");
   const PassList l(list);
+  // A host list (RenderQueueConstruct's, every one in play): its header and
+  // its buckets' array reached once, the same stores in the same order.
+  if (schema::PassListData* h = l.direct()) [[likely]] {
+    memory::HandleInfo info{};
+    if (h->bucket_count == 0 ||
+        (memory::DescribeHandle(h->buckets, &info) && info.offset == 0 &&
+         info.layout == &schema::kPassListBucketLayout &&
+         info.size / sizeof(schema::PassListBucketData) >= h->bucket_count)) {
+      auto* buckets = static_cast<schema::PassListBucketData*>(info.object);
+      for (uint32_t i = 0; i < h->bucket_count; i++) {
+        buckets[i].first = 0;
+        buckets[i].last = 0;
+      }
+      h->items_used = 0;
+      h->cleared_28 = 0;
+      h->current_item = 0;
+      return;
+    }
+  }
   for (uint32_t i = 0, offset = 0; i < l.bucket_count(); i++, offset += 16) {
     PassListBucket(l.buckets().address + offset).set_first(0);
     PassListBucket(l.buckets().address + offset).set_last(0);
@@ -253,19 +272,18 @@ bool PassListConstruct(uint32_t list, uint32_t items, uint32_t buckets) {
   l.set_items_used(0);
   l.set_bucket_done(1);
   l.set_bucket_count(buckets);
-  const auto item_block =
-      memory::crt::OperatorNewArray(items > 0x0CCCCCCCu ? 0xFFFFFFFFu : items * 20);
-  if (!item_block) {
+  // The items and buckets as host arrays (hot-path host order, wave B; the
+  // original's operator new[] of items x 20 and count x 16 bytes, which
+  // fails for the counts past 4 GB).
+  if (items > 0x0CCCCCCCu) {
     return false;
   }
-  l.set_items(*item_block);
+  l.set_items(schema::PassListItem::NewArray(items));
   const uint32_t count = l.bucket_count();
-  const auto bucket_block =
-      memory::crt::OperatorNewArray(count > 0x0FFFFFFFu ? 0xFFFFFFFFu : count << 4);
-  if (!bucket_block) {
+  if (count > 0x0FFFFFFFu) {
     return false;
   }
-  l.set_buckets(*bucket_block);
+  l.set_buckets(schema::PassListBucket::NewArray(count));
   PassListClear(list);
   if (l.bucket_count() - 1 != 0) {
     uint32_t i = 0, offset = 0;
@@ -302,14 +320,12 @@ bool RenderQueueConstruct(uint32_t queue) {
   }
   q.set_state(state);
   for (uint32_t field : {q.list_1_address(), q.list_0_address()}) {
-    const auto block = memory::crt::OperatorNew(36);
-    if (!block) {
+    // A host list (the original's operator new(36)).
+    const PassList list = PassList::New();
+    if (!PassListConstruct(list.address, 4096, 1024)) {
       return false;
     }
-    if (*block != 0 && !PassListConstruct(*block, 4096, 1024)) {
-      return false;
-    }
-    guest::StoreU32(field, *block);  // list_1, then list_0
+    guest::StoreU32(field, list.address);  // list_1, then list_0
   }
   PassListClear(q.list_1().address);
   PassListClear(q.list_0().address);

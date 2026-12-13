@@ -590,39 +590,155 @@ struct AppPart4 : View {
   void set_framework_interface(uint32_t v) const { set_framework_interface_bits(v); }
 };
 
-// embedded; measure: RunLoop, Framework::Init.r4, sub_8209A6E0.r3, sub_8209A008.r3
+// allocated; measure: RunLoop, Framework::Init.r4, sub_8209A6E0.r3, sub_8209A008.r3
+#pragma pack(push, 1)
+struct RunLoopData {
+  uint32_t vtable = 0;  // +0
+  uint32_t tick_handlers = 0;  // +4
+  uint32_t tick_handlers_head = 0;  // +8
+  uint32_t tick_handlers_size = 0;  // +12
+  uint32_t listeners = 0;  // +16
+  uint32_t listeners_head = 0;  // +20
+  uint32_t listeners_size = 0;  // +24
+  uint32_t requests = 0;  // +28
+  uint32_t requests_first = 0;  // +32
+  uint32_t requests_last = 0;  // +36
+  uint32_t requests_end = 0;  // +40
+  uint32_t last_event = 0;  // +44
+  uint8_t unknown_48 = 0;  // +48
+  uint8_t unknown_49 = 0;  // +49
+  uint8_t unknown_50 = 0;  // +50
+  uint8_t pad_51[1] = {};
+};
+#pragma pack(pop)
+static_assert(sizeof(RunLoopData) == 52);
+inline constexpr memory::LayoutField kRunLoopFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {24, 4}, {28, 4}, {32, 4}, {36, 4}, {40, 4}, {44, 4}};
+inline constexpr memory::Layout kRunLoopLayout = {kRunLoopFields, 12};
+
 struct RunLoop : View {
   using View::View;
   static constexpr uint32_t kSize = 52;
+  static constexpr bool kHost = true;
+  static constexpr bool kDual = false;
   static constexpr uint32_t kVtable = 0x82000FE8;
+  RunLoopData* data() const { return static_cast<RunLoopData*>(memory::HandleObject(address)); }
+  static RunLoop New() {
+    return RunLoop(memory::MakeHandle(new RunLoopData(), sizeof(RunLoopData), "RunLoop", &kRunLoopLayout));
+  }
+  template <uint32_t Stride = kSize>
+  static RunLoop NewArray(uint32_t count) {
+    static_assert(sizeof(RunLoopData) == Stride, "an array's stride is the guest size");
+    auto* p = static_cast<RunLoopData*>(::operator new(sizeof(RunLoopData) * std::max<uint32_t>(count, 1)));
+    for (uint32_t i = 0; i < count; i++) new (p + i) RunLoopData();
+    return RunLoop(memory::MakeHandle(p, sizeof(RunLoopData) * count, "RunLoop", &kRunLoopLayout, sizeof(RunLoopData)));
+  }
+  RunLoop at(uint32_t i) const { return RunLoop(address + i * kSize); }
+  void Delete() const { if (address) memory::FreeHandle(address); }
+  RunLoopData* direct() const { return static_cast<RunLoopData*>(memory::HandleOwn(address, &kRunLoopLayout)); }
+  uint64_t load_at(uint32_t offset, uint32_t width) const { if (auto* d = direct()) return memory::LoadOverlay(reinterpret_cast<const uint8_t*>(d), kRunLoopLayout, offset, width); return memory::IsHandle(address + offset) ? memory::OwnerLoad(address + offset, width) : width == 1 ? guest::LoadU8(address + offset) : width == 2 ? guest::LoadU16(address + offset) : width == 4 ? guest::LoadU32(address + offset) : guest::LoadU64(address + offset); }
+  void store_at(uint32_t offset, uint32_t width, uint64_t v) const { if (auto* d = direct()) { memory::StoreOverlay(reinterpret_cast<uint8_t*>(d), kRunLoopLayout, offset, width, v); return; } if (memory::IsHandle(address + offset)) memory::OwnerStore(address + offset, width, v); else if (width == 1) guest::StoreU8(address + offset, uint8_t(v)); else if (width == 2) guest::StoreU16(address + offset, uint16_t(v)); else if (width == 4) guest::StoreU32(address + offset, uint32_t(v)); else guest::StoreU64(address + offset, v); }
   // 0x82000FE8 (0x82000FC8 its base's)
-  template <typename T = RunLoopVtable>
-  T vtable() const { return T(guest::LoadU32(address + 0)); }
-  void set_vtable(const View& v) const { guest::StoreU32(address + 0, v.address); }
-  void set_vtable(uint32_t v) const { guest::StoreU32(address + 0, v); }
   uint32_t vtable_address() const { return address + 0; }
-  // a HandlerMap by key: App::Run runs while it isn't empty
+  uint32_t vtable_bits() const { if (auto* d = direct()) return d->vtable; return uint32_t((memory::IsHandle(address + 0) ? uint32_t(memory::OwnerLoad(address + 0, 4)) : guest::LoadU32(address + 0))); }
+  void set_vtable_bits(uint32_t v) const { if (auto* d = direct()) { d->vtable = v; return; } if (memory::IsHandle(address + 0)) memory::OwnerStore(address + 0, 4, v); else guest::StoreU32(address + 0, v); }
+  template <typename T = RunLoopVtable>
+  T vtable() const { return T(vtable_bits()); }
+  void set_vtable(const View& w) const { set_vtable_bits(w.address); }
+  void set_vtable(uint32_t v) const { set_vtable_bits(v); }
+  // the tick handler map (a HandlerMap, +4 to +15, by key: App::Run runs while it isn't empty): its first word, not read
   uint32_t tick_handlers_address() const { return address + 4; }
-  // a HandlerMap of the event listeners
+  uint32_t tick_handlers_bits() const { if (auto* d = direct()) return d->tick_handlers; return uint32_t((memory::IsHandle(address + 4) ? uint32_t(memory::OwnerLoad(address + 4, 4)) : guest::LoadU32(address + 4))); }
+  void set_tick_handlers_bits(uint32_t v) const { if (auto* d = direct()) { d->tick_handlers = v; return; } if (memory::IsHandle(address + 4)) memory::OwnerStore(address + 4, 4, v); else guest::StoreU32(address + 4, v); }
+  uint32_t tick_handlers() const { if (auto* d = direct()) return d->tick_handlers; return uint32_t((memory::IsHandle(address + 4) ? uint32_t(memory::OwnerLoad(address + 4, 4)) : guest::LoadU32(address + 4))); }
+  void set_tick_handlers(uint32_t v) const { if (auto* d = direct()) { d->tick_handlers = v; return; } if (memory::IsHandle(address + 4)) memory::OwnerStore(address + 4, 4, v); else guest::StoreU32(address + 4, v); }
+  // the tick handler map's head
+  uint32_t tick_handlers_head_address() const { return address + 8; }
+  uint32_t tick_handlers_head_bits() const { if (auto* d = direct()) return d->tick_handlers_head; return uint32_t((memory::IsHandle(address + 8) ? uint32_t(memory::OwnerLoad(address + 8, 4)) : guest::LoadU32(address + 8))); }
+  void set_tick_handlers_head_bits(uint32_t v) const { if (auto* d = direct()) { d->tick_handlers_head = v; return; } if (memory::IsHandle(address + 8)) memory::OwnerStore(address + 8, 4, v); else guest::StoreU32(address + 8, v); }
+  template <typename T = HandlerMapNode>
+  T tick_handlers_head() const { return T(tick_handlers_head_bits()); }
+  void set_tick_handlers_head(const View& w) const { set_tick_handlers_head_bits(w.address); }
+  void set_tick_handlers_head(uint32_t v) const { set_tick_handlers_head_bits(v); }
+  // the tick handler map's size
+  uint32_t tick_handlers_size_address() const { return address + 12; }
+  uint32_t tick_handlers_size_bits() const { if (auto* d = direct()) return d->tick_handlers_size; return uint32_t((memory::IsHandle(address + 12) ? uint32_t(memory::OwnerLoad(address + 12, 4)) : guest::LoadU32(address + 12))); }
+  void set_tick_handlers_size_bits(uint32_t v) const { if (auto* d = direct()) { d->tick_handlers_size = v; return; } if (memory::IsHandle(address + 12)) memory::OwnerStore(address + 12, 4, v); else guest::StoreU32(address + 12, v); }
+  uint32_t tick_handlers_size() const { if (auto* d = direct()) return d->tick_handlers_size; return uint32_t((memory::IsHandle(address + 12) ? uint32_t(memory::OwnerLoad(address + 12, 4)) : guest::LoadU32(address + 12))); }
+  void set_tick_handlers_size(uint32_t v) const { if (auto* d = direct()) { d->tick_handlers_size = v; return; } if (memory::IsHandle(address + 12)) memory::OwnerStore(address + 12, 4, v); else guest::StoreU32(address + 12, v); }
+  // the event listener map (a HandlerMap, +16 to +27): its first word, not read
   uint32_t listeners_address() const { return address + 16; }
-  // a RequestVector: the pending requests
+  uint32_t listeners_bits() const { if (auto* d = direct()) return d->listeners; return uint32_t((memory::IsHandle(address + 16) ? uint32_t(memory::OwnerLoad(address + 16, 4)) : guest::LoadU32(address + 16))); }
+  void set_listeners_bits(uint32_t v) const { if (auto* d = direct()) { d->listeners = v; return; } if (memory::IsHandle(address + 16)) memory::OwnerStore(address + 16, 4, v); else guest::StoreU32(address + 16, v); }
+  uint32_t listeners() const { if (auto* d = direct()) return d->listeners; return uint32_t((memory::IsHandle(address + 16) ? uint32_t(memory::OwnerLoad(address + 16, 4)) : guest::LoadU32(address + 16))); }
+  void set_listeners(uint32_t v) const { if (auto* d = direct()) { d->listeners = v; return; } if (memory::IsHandle(address + 16)) memory::OwnerStore(address + 16, 4, v); else guest::StoreU32(address + 16, v); }
+  // the listener map's head
+  uint32_t listeners_head_address() const { return address + 20; }
+  uint32_t listeners_head_bits() const { if (auto* d = direct()) return d->listeners_head; return uint32_t((memory::IsHandle(address + 20) ? uint32_t(memory::OwnerLoad(address + 20, 4)) : guest::LoadU32(address + 20))); }
+  void set_listeners_head_bits(uint32_t v) const { if (auto* d = direct()) { d->listeners_head = v; return; } if (memory::IsHandle(address + 20)) memory::OwnerStore(address + 20, 4, v); else guest::StoreU32(address + 20, v); }
+  template <typename T = HandlerMapNode>
+  T listeners_head() const { return T(listeners_head_bits()); }
+  void set_listeners_head(const View& w) const { set_listeners_head_bits(w.address); }
+  void set_listeners_head(uint32_t v) const { set_listeners_head_bits(v); }
+  // the listener map's size
+  uint32_t listeners_size_address() const { return address + 24; }
+  uint32_t listeners_size_bits() const { if (auto* d = direct()) return d->listeners_size; return uint32_t((memory::IsHandle(address + 24) ? uint32_t(memory::OwnerLoad(address + 24, 4)) : guest::LoadU32(address + 24))); }
+  void set_listeners_size_bits(uint32_t v) const { if (auto* d = direct()) { d->listeners_size = v; return; } if (memory::IsHandle(address + 24)) memory::OwnerStore(address + 24, 4, v); else guest::StoreU32(address + 24, v); }
+  uint32_t listeners_size() const { if (auto* d = direct()) return d->listeners_size; return uint32_t((memory::IsHandle(address + 24) ? uint32_t(memory::OwnerLoad(address + 24, 4)) : guest::LoadU32(address + 24))); }
+  void set_listeners_size(uint32_t v) const { if (auto* d = direct()) { d->listeners_size = v; return; } if (memory::IsHandle(address + 24)) memory::OwnerStore(address + 24, 4, v); else guest::StoreU32(address + 24, v); }
+  // the pending requests (a RequestVector, +28 to +43): its first word, not read
   uint32_t requests_address() const { return address + 28; }
+  uint32_t requests_bits() const { if (auto* d = direct()) return d->requests; return uint32_t((memory::IsHandle(address + 28) ? uint32_t(memory::OwnerLoad(address + 28, 4)) : guest::LoadU32(address + 28))); }
+  void set_requests_bits(uint32_t v) const { if (auto* d = direct()) { d->requests = v; return; } if (memory::IsHandle(address + 28)) memory::OwnerStore(address + 28, 4, v); else guest::StoreU32(address + 28, v); }
+  uint32_t requests() const { if (auto* d = direct()) return d->requests; return uint32_t((memory::IsHandle(address + 28) ? uint32_t(memory::OwnerLoad(address + 28, 4)) : guest::LoadU32(address + 28))); }
+  void set_requests(uint32_t v) const { if (auto* d = direct()) { d->requests = v; return; } if (memory::IsHandle(address + 28)) memory::OwnerStore(address + 28, 4, v); else guest::StoreU32(address + 28, v); }
+  // the request vector's first
+  uint32_t requests_first_address() const { return address + 32; }
+  uint32_t requests_first_bits() const { if (auto* d = direct()) return d->requests_first; return uint32_t((memory::IsHandle(address + 32) ? uint32_t(memory::OwnerLoad(address + 32, 4)) : guest::LoadU32(address + 32))); }
+  void set_requests_first_bits(uint32_t v) const { if (auto* d = direct()) { d->requests_first = v; return; } if (memory::IsHandle(address + 32)) memory::OwnerStore(address + 32, 4, v); else guest::StoreU32(address + 32, v); }
+  template <typename T = Request>
+  T requests_first() const { return T(requests_first_bits()); }
+  void set_requests_first(const View& w) const { set_requests_first_bits(w.address); }
+  void set_requests_first(uint32_t v) const { set_requests_first_bits(v); }
+  // the request vector's last
+  uint32_t requests_last_address() const { return address + 36; }
+  uint32_t requests_last_bits() const { if (auto* d = direct()) return d->requests_last; return uint32_t((memory::IsHandle(address + 36) ? uint32_t(memory::OwnerLoad(address + 36, 4)) : guest::LoadU32(address + 36))); }
+  void set_requests_last_bits(uint32_t v) const { if (auto* d = direct()) { d->requests_last = v; return; } if (memory::IsHandle(address + 36)) memory::OwnerStore(address + 36, 4, v); else guest::StoreU32(address + 36, v); }
+  template <typename T = Request>
+  T requests_last() const { return T(requests_last_bits()); }
+  void set_requests_last(const View& w) const { set_requests_last_bits(w.address); }
+  void set_requests_last(uint32_t v) const { set_requests_last_bits(v); }
+  // the request vector's end
+  uint32_t requests_end_address() const { return address + 40; }
+  uint32_t requests_end_bits() const { if (auto* d = direct()) return d->requests_end; return uint32_t((memory::IsHandle(address + 40) ? uint32_t(memory::OwnerLoad(address + 40, 4)) : guest::LoadU32(address + 40))); }
+  void set_requests_end_bits(uint32_t v) const { if (auto* d = direct()) { d->requests_end = v; return; } if (memory::IsHandle(address + 40)) memory::OwnerStore(address + 40, 4, v); else guest::StoreU32(address + 40, v); }
+  template <typename T = Request>
+  T requests_end() const { return T(requests_end_bits()); }
+  void set_requests_end(const View& w) const { set_requests_end_bits(w.address); }
+  void set_requests_end(uint32_t v) const { set_requests_end_bits(v); }
   // the event slot 7 sends
-  uint32_t last_event() const { return guest::LoadU32(address + 44); }
-  void set_last_event(uint32_t v) const { guest::StoreU32(address + 44, v); }
   uint32_t last_event_address() const { return address + 44; }
+  uint32_t last_event_bits() const { if (auto* d = direct()) return d->last_event; return uint32_t((memory::IsHandle(address + 44) ? uint32_t(memory::OwnerLoad(address + 44, 4)) : guest::LoadU32(address + 44))); }
+  void set_last_event_bits(uint32_t v) const { if (auto* d = direct()) { d->last_event = v; return; } if (memory::IsHandle(address + 44)) memory::OwnerStore(address + 44, 4, v); else guest::StoreU32(address + 44, v); }
+  uint32_t last_event() const { if (auto* d = direct()) return d->last_event; return uint32_t((memory::IsHandle(address + 44) ? uint32_t(memory::OwnerLoad(address + 44, 4)) : guest::LoadU32(address + 44))); }
+  void set_last_event(uint32_t v) const { if (auto* d = direct()) { d->last_event = v; return; } if (memory::IsHandle(address + 44)) memory::OwnerStore(address + 44, 4, v); else guest::StoreU32(address + 44, v); }
   // cleared by the constructor
-  uint8_t unknown_48() const { return guest::LoadU8(address + 48); }
-  void set_unknown_48(uint8_t v) const { guest::StoreU8(address + 48, v); }
   uint32_t unknown_48_address() const { return address + 48; }
+  uint8_t unknown_48_bits() const { if (auto* d = direct()) return d->unknown_48; return uint8_t((memory::IsHandle(address + 48) ? uint8_t(memory::OwnerLoad(address + 48, 1)) : guest::LoadU8(address + 48))); }
+  void set_unknown_48_bits(uint8_t v) const { if (auto* d = direct()) { d->unknown_48 = v; return; } if (memory::IsHandle(address + 48)) memory::OwnerStore(address + 48, 1, v); else guest::StoreU8(address + 48, v); }
+  uint8_t unknown_48() const { if (auto* d = direct()) return d->unknown_48; return uint8_t((memory::IsHandle(address + 48) ? uint8_t(memory::OwnerLoad(address + 48, 1)) : guest::LoadU8(address + 48))); }
+  void set_unknown_48(uint8_t v) const { if (auto* d = direct()) { d->unknown_48 = v; return; } if (memory::IsHandle(address + 48)) memory::OwnerStore(address + 48, 1, v); else guest::StoreU8(address + 48, v); }
   // cleared by the constructor
-  uint8_t unknown_49() const { return guest::LoadU8(address + 49); }
-  void set_unknown_49(uint8_t v) const { guest::StoreU8(address + 49, v); }
   uint32_t unknown_49_address() const { return address + 49; }
+  uint8_t unknown_49_bits() const { if (auto* d = direct()) return d->unknown_49; return uint8_t((memory::IsHandle(address + 49) ? uint8_t(memory::OwnerLoad(address + 49, 1)) : guest::LoadU8(address + 49))); }
+  void set_unknown_49_bits(uint8_t v) const { if (auto* d = direct()) { d->unknown_49 = v; return; } if (memory::IsHandle(address + 49)) memory::OwnerStore(address + 49, 1, v); else guest::StoreU8(address + 49, v); }
+  uint8_t unknown_49() const { if (auto* d = direct()) return d->unknown_49; return uint8_t((memory::IsHandle(address + 49) ? uint8_t(memory::OwnerLoad(address + 49, 1)) : guest::LoadU8(address + 49))); }
+  void set_unknown_49(uint8_t v) const { if (auto* d = direct()) { d->unknown_49 = v; return; } if (memory::IsHandle(address + 49)) memory::OwnerStore(address + 49, 1, v); else guest::StoreU8(address + 49, v); }
   // cleared by the constructor
-  uint8_t unknown_50() const { return guest::LoadU8(address + 50); }
-  void set_unknown_50(uint8_t v) const { guest::StoreU8(address + 50, v); }
   uint32_t unknown_50_address() const { return address + 50; }
+  uint8_t unknown_50_bits() const { if (auto* d = direct()) return d->unknown_50; return uint8_t((memory::IsHandle(address + 50) ? uint8_t(memory::OwnerLoad(address + 50, 1)) : guest::LoadU8(address + 50))); }
+  void set_unknown_50_bits(uint8_t v) const { if (auto* d = direct()) { d->unknown_50 = v; return; } if (memory::IsHandle(address + 50)) memory::OwnerStore(address + 50, 1, v); else guest::StoreU8(address + 50, v); }
+  uint8_t unknown_50() const { if (auto* d = direct()) return d->unknown_50; return uint8_t((memory::IsHandle(address + 50) ? uint8_t(memory::OwnerLoad(address + 50, 1)) : guest::LoadU8(address + 50))); }
+  void set_unknown_50(uint8_t v) const { if (auto* d = direct()) { d->unknown_50 = v; return; } if (memory::IsHandle(address + 50)) memory::OwnerStore(address + 50, 1, v); else guest::StoreU8(address + 50, v); }
 };
 
 // image; measure: Framework::Init.r4.+0, FrameStart::FrameStart.r4.+0, sub_82094F30.r4.+0

@@ -8,7 +8,9 @@
 
 #include "guest.h"
 
+#include "app_states/containers.h"
 #include "base/log.h"
+#include "hooks/heap.h"
 #include "hooks/lifted_call.h"
 #include "schema/menu_sounds.h"
 #include "schema/sound_cues.h"
@@ -19,7 +21,6 @@ namespace {
 
 constexpr uint32_t kCanFree = 0x821176E8;        // BankPair::CanFree
 constexpr uint32_t kDeletePair = 0x82118438;     // the bank pair slot's delete
-constexpr uint32_t kRemoveIf = 0x82118850;       // the list's remove_if
 constexpr uint32_t kForEach = 0x82118F50;        // std::for_each over a list
 constexpr uint32_t kDeleteIfStopped = 0x821185C8;  // AudioManager::DeleteIfStopped
 constexpr uint32_t kSoundUpdate = 0x82117438;    // Sound::Update
@@ -102,7 +103,9 @@ uint64_t ManagerRemoveStoppedSounds(uint32_t sp, uint64_t r13, uint32_t manager)
   guest::StoreU32(frame + 88, manager);
   const uint64_t r4 = LoadDoubleword(frame + 80);
   const uint64_t r5 = LoadDoubleword(frame + 88);
-  return lifted_call::Call(kRemoveIf, frame, r13, {manager + kSounds, r4, r5}).r3;
+  // The list's remove_if (sub_82118850), its plain C++.
+  return app_states::ListRemoveIf(manager + kSounds, r4, r5, frame, r13,
+                                  hooks::NativeHeapActive());
 }
 
 uint64_t ManagerUpdateSounds(uint32_t sp, uint64_t r13, uint32_t manager) {

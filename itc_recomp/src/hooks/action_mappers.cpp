@@ -379,3 +379,53 @@ ITC_DIRECT_ENTRY(8210C180) {
 ITC_DIRECT_ENTRY(8259C898) {
   ctx.r3.u64 = ClientListBoundCount(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
 }
+
+// ActionMappers::Shutdown (probably; sub_8209F138, from App::ShutDownServices,
+// not seen in play: main doesn't return in play): the owner cleared, every
+// mapper unbound (sub_8210AFA0, InputClientList::UnbindAll, probably), then the
+// four mappers and the client list deleted through their vtables' slot 0 (r4
+// = 1, the deleting destructors: sub_8210B908 for a mapper, sub_8210B0E8 for
+// the list); the globals keep their pointers. r3 and f1 as the last call
+// leaves them (r3 = 0 when there's no list). Ported step for step from its
+// lifted body (the host-order plan, wave B): its saves (all 0 there, as the
+// lifted body's lr, r30 and r31 start), its 112-byte frame, the registers its
+// calls pass (r10 the lis of 0x826C0000, f2 to f13 0, r31 the mapper table
+// for the deletes) and the calls' return addresses.
+ITC_NATIVE_ENTRY_ALWAYS(8209F138) {
+  ITC_NATIVE_RUNNING("sub_8209F138 ActionMappers::Shutdown");
+  using G = schema::ActionMappersGlobals;
+  const uint32_t sp = ctx.r1.u32;
+  guest::StoreU32(sp - 8, 0);
+  guest::StoreU64(sp - 24, 0);
+  guest::StoreU64(sp - 16, 0);
+  const uint64_t saved_lr = ctx.lr;
+  ctx.r10.u64 = uint64_t(int64_t(int32_t(0x826C0000u)));
+  for (lifted::Temp* f = &ctx.f2; f <= &ctx.f13; f++) {
+    f->f64 = 0.0;
+  }
+  guest_call::InFrame(ctx, 112, 0x8209F164, [&](uint32_t) {
+    G::set_owner(0u);
+    ctx.r3.u64 = G::client_list().address;
+    ctx.lr = 0x8209F164;
+    ctx.caller_r31 = 0;
+    lifted::CallFromContext(ctx, 0x8210AFA0);
+    // An object's slot 0 with r4 = 1, returning to `return_address`.
+    auto destroy = [&](uint32_t object, uint32_t return_address) {
+      ctx.r3.u64 = object;
+      if (object == 0) {
+        return;
+      }
+      const uint32_t function = guest::LoadU32(guest::VtableWord(object));
+      ctx.r4.u64 = 1;
+      ctx.lr = return_address;
+      lifted::CallFromContext(ctx, function);
+    };
+    ctx.caller_r31 = G::mappers_address();
+    static constexpr uint32_t kReturns[4] = {0x8209F18C, 0x8209F1AC, 0x8209F1CC, 0x8209F1EC};
+    for (uint32_t j = 0; j < 4; j++) {
+      destroy(guest::LoadU32(G::mappers_address() + 8 * j), kReturns[j]);
+    }
+    destroy(G::client_list().address, 0x8209F20C);
+  });
+  ctx.lr = saved_lr;
+}

@@ -209,8 +209,9 @@ bool WallQueryGatherCells(HostWallQuery& q, uint32_t mesh, uint32_t* count) {
     // The slices before and after it, and the cells the section's links
     // lead to from it or them.
     const uint32_t cell = position.cell();
-    const uint32_t table = schema::TrackMesh(mesh).file().sections();
-    const schema::TrackMeshSection section(guest::LoadU32(uint32_t(int32_t(int16_t(position.section()))) * 4 + table));
+    // The mesh's records from its host copy (track_collision.h).
+    const uint32_t table = plain::MeshSectionTable(mesh);
+    const plain::MeshSection section(plain::MeshU32(uint32_t(int32_t(int16_t(position.section()))) * 4 + table));
     const int32_t after = int16_t(uint16_t(cell) + 1);
     const int32_t before = int16_t(uint16_t(cell) - 1);
     const uint32_t high = cell & 0xFFFF0000u;
@@ -221,7 +222,7 @@ bool WallQueryGatherCells(HostWallQuery& q, uint32_t mesh, uint32_t* count) {
       WallQueryAddCell(q, high | uint16_t(before));
     }
     for (uint32_t k = 0; k < 6; k++) {
-      const schema::TrackMeshLink link(section.links_address() + 6 * k);
+      const plain::MeshLink link(section.links_address() + 6 * k);
       const int32_t from = int32_t(int16_t(link.from_slice()));
       if (from == -1) {
         continue;

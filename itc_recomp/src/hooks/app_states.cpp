@@ -68,8 +68,10 @@ ITC_FLAG_BOOL(native_app_states, true, "ITC",
               "StateLayer::ApplyOp sub_820ADC60 (adds and pushes, with --native_heap; the pop and the "
               "replace, never seen in play, the original), OnToggleOn sub_820AD4E0 and OnToggleOff "
               "sub_820AD680 (no adapters: only the plain C++ of their callers calls them in play), their functor sub_820ACD38 and the state slot 5 sub_820AD760, and "
-              "AppStates::OnMessage sub_820AE1C8 (messages 0 and 2 and the ignored ones; 1, 5 and 6 "
-              "the original)) natively instead of through the translated code "
+              "AppStates::OnMessage sub_820AE1C8 (every message), and StateLayer's destructor "
+              "sub_820AD190, OnStep sub_820AD5B0, OnExit sub_820AD8D0 with the reverse walk "
+              "sub_820AD808, Pop sub_820ADA70, Replace sub_820ADB28 and AddLayer sub_820ADB80, "
+              "and the list removes sub_82118850 and sub_82118790) natively instead of through the translated code "
               "(the same results; checked by --run_harnesses=app_states)");
 
 namespace hooks {
@@ -679,21 +681,79 @@ ITC_REGS_STEP(AppLayerStateToggleOff) {
 }
 
 ITC_REGS_STEP(AppStatesOnMessage) {
-  const uint32_t states = ctx.r3.u32, message = ctx.r5.u32;
-  const uint64_t r4 = ctx.r4.u64;
+  const uint32_t states = ctx.r3.u32, interface = ctx.r4.u32, message = ctx.r5.u32;
   const as::AppCalls calls = AppStatesCalls(ctx);
-  std::optional<uint32_t> answer;
+  uint32_t answer = 0;
   calls.in_frame(112, uint32_t(ctx.lr), [&](uint32_t frame) {
-    answer = as::StatesOnMessage(states, message, frame, calls);
+    answer = as::StatesOnMessage(states, interface, message, frame, calls);
   });
-  if (!answer) {
-    ctx.r3.u64 = states;
-    ctx.r4.u64 = r4;
-    ctx.r5.u64 = message;
-    lifted::original::c820AE1C8(ctx);
-    return;
-  }
-  ctx.r3.u64 = *answer;
+  ctx.r3.u64 = answer;
+}
+
+namespace {
+
+// A layer's step from the original's frame of `bytes`: r3 = the layer, r3
+// its answer.
+template <typename Step>
+void LayerFrameStep(lifted::Regs& ctx, uint32_t bytes, Step step) {
+  const uint32_t layer = ctx.r3.u32;
+  const as::AppCalls calls = AppStatesCalls(ctx);
+  uint32_t answer = 0;
+  calls.in_frame(bytes, uint32_t(ctx.lr),
+                 [&](uint32_t frame) { answer = step(layer, frame, calls); });
+  ctx.r3.u64 = answer;
+}
+
+}  // namespace
+
+ITC_REGS_STEP(AppLayerDestruct) {
+  LayerFrameStep(ctx, 128, [](uint32_t layer, uint32_t, const as::AppCalls& calls) {
+    return as::LayerDestruct(layer, calls);
+  });
+}
+
+ITC_REGS_STEP(AppLayerStep) {
+  LayerFrameStep(ctx, 128, [](uint32_t layer, uint32_t frame, const as::AppCalls& calls) {
+    return as::LayerStep(layer, frame, calls);
+  });
+}
+
+ITC_REGS_STEP(AppLayerExit) {
+  LayerFrameStep(ctx, 176, [](uint32_t layer, uint32_t frame, const as::AppCalls& calls) {
+    return as::LayerExit(layer, frame, calls);
+  });
+}
+
+ITC_REGS_STEP(AppListForEachReverse) {
+  const uint32_t result = ctx.r3.u32;
+  const uint64_t r4 = ctx.r4.u64, r5 = ctx.r5.u64, r6 = ctx.r6.u64, r7 = ctx.r7.u64,
+                 r8 = ctx.r8.u64, r9 = ctx.r9.u64;
+  const as::AppCalls calls = AppStatesCalls(ctx);
+  calls.in_frame(128, uint32_t(ctx.lr), [&](uint32_t frame) {
+    as::ListForEachReverse(result, r4, r5, r6, r7, r8, r9, frame, calls);
+  });
+  ctx.r3.u64 = result;
+}
+
+ITC_REGS_STEP(AppLayerPop) {
+  ctx.r3.u64 = as::LayerQueueOp(ctx.r3.u32, 1, 0, ctx.r1.u32 - 128, ctx.r13.u64, Heap());
+}
+ITC_REGS_STEP(AppLayerReplace) {
+  ctx.r3.u64 =
+      as::LayerQueueOp(ctx.r3.u32, 3, ctx.r4.u32, ctx.r1.u32 - 128, ctx.r13.u64, Heap());
+}
+ITC_REGS_STEP(AppLayerAddLayer) {
+  ctx.r3.u64 =
+      as::LayerQueueOp(ctx.r3.u32, 0, ctx.r4.u32, ctx.r1.u32 - 128, ctx.r13.u64, Heap());
+}
+
+ITC_REGS_STEP(AppListRemoveIf) {
+  ctx.r3.u64 = as::ListRemoveIf(ctx.r3.u32, ctx.r4.u64, ctx.r5.u64, ctx.r1.u32, ctx.r13.u64,
+                                Heap());
+}
+ITC_REGS_STEP(AppListRemoveValue) {
+  ctx.r3.u64 =
+      as::ListRemoveValue(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32, ctx.r13.u64, Heap());
 }
 
 }  // namespace hooks
@@ -766,6 +826,18 @@ ITC_APP_STATES_ADAPTER(820ADC60, AppLayerApplyOp)
 ITC_APP_STATES_ADAPTER(820ACD38, AppToggleOnChild)
 ITC_APP_STATES_ADAPTER(820AD760, AppLayerStateToggleOff)
 ITC_APP_STATES_ADAPTER(820AE1C8, AppStatesOnMessage)
+// Wave B (docs/hot-path-host-order.md): the layer's destructor, step, exit
+// and queue slots, the reverse walk, and the two list removes, in place of
+// their lifted copies.
+ITC_APP_STATES_ADAPTER(820AD190, AppLayerDestruct)
+ITC_APP_STATES_ADAPTER(820AD5B0, AppLayerStep)
+ITC_APP_STATES_ADAPTER(820AD808, AppListForEachReverse)
+ITC_APP_STATES_ADAPTER(820AD8D0, AppLayerExit)
+ITC_APP_STATES_ADAPTER(820ADA70, AppLayerPop)
+ITC_APP_STATES_ADAPTER(820ADB28, AppLayerReplace)
+ITC_APP_STATES_ADAPTER(820ADB80, AppLayerAddLayer)
+ITC_APP_STATES_ADAPTER(82118790, AppListRemoveValue)
+ITC_APP_STATES_ADAPTER(82118850, AppListRemoveIf)
 
 // App::RunHandler, with --find_menu_selection's wrap (moved here from
 // src/debug/menu_selection_scan.cpp, as one override per function can

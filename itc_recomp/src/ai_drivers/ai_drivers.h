@@ -807,11 +807,22 @@ inline constexpr uint32_t kUpdateStarting = 0x8213A1B8;
 // ReadVehicleOwnSlice; AiSkill::Update (+6048) and, when it returns nonzero
 // with a vehicle (+160), the vehicle's brake efficiency (+2432) = the skill
 // percentage (+6068) x [0x8200222C]; with the vehicle's flags (+6148) &
-// 0x81, AiPath::NoteFixedSections (+512; lifted, called with `r13`). `sp`:
+// 0x81, AiPath::NoteFixedSections (+512; `r13` no longer used). `sp`:
 // the caller's stack pointer (the frame is 96 bytes; its saved words
 // written as the lifted body writes them). Returns the r3 it leaves; `*f1`
 // is the f1 it leaves (0 unless AiSkill::Update sets it).
 uint64_t UpdateTrack(uint32_t driver, uint32_t sp, uint64_t r13, double* f1);
+// AiPath::NoteFixedSections (sub_8213C248): with a race event
+// (RaceEvent::Current) and the path's driver's vehicle (+160) whose status
+// word +6168 is 0, the event's four section flags from the vehicle's route
+// position (Vehicle::Identity +4: section, +6: slice): +8 = 1 on section 14,
+// slices 0 to 4, else +4 = 0 (+4 = 1 on section 13, slices 0 to 9); then
+// +16 = 1 on section 5, slices 0 to 4, else +12 = 0 (+12 = 1 on section 4,
+// slices 0 to 9); +8 and +16 cleared first. `sp`: the caller's stack
+// pointer (the lifted body's 112-byte frame and saved words written as it
+// writes them). Returns the vehicle (0 when none), or Vehicle::Identity's
+// result when the flags were set.
+uint64_t NoteFixedSections(uint32_t path, uint32_t sp);
 // AiDriver::UpdateStarting (sub_8213A1B8): ReadCar; when it returns
 // nonzero, UpdateTrack (from its 96-byte frame) and +6148 = UpdateTrack.
 // The same returns as UpdateTrack's (r3 ReadCar's otherwise).

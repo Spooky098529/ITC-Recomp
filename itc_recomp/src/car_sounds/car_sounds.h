@@ -68,6 +68,13 @@ struct Destroyed {
 };
 Destroyed CarSoundsDestroy(uint32_t sound, uint32_t flags);
 
+// sub_8210CDE8 EngineLayer::Dtor (the engine layer's scalar deleting
+// destructor, its vtable's first entry; never seen in play): the layer's
+// vtable (0x82008018) and its voice holder's (+44, 0x82010B5C) put back.
+// Returns r3 as the original leaves it (the layer) and, in `to_free`, the
+// layer for operator delete when flags bit 0 asks for it, else 0.
+Destroyed EngineLayerDestroy(uint32_t layer, uint32_t flags);
+
 // sub_8210DDC8 CarSound::SetUp: the car sound's X3DAudio listener (+4),
 // emitter (+52, its curves and channel azimuths), DSP settings (+176 the
 // matrix `matrix`, 24 bytes from operator new[] that the adapter makes

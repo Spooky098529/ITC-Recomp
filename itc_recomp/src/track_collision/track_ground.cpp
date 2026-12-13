@@ -35,21 +35,18 @@ using Position = schema::TrackPosition;
 using Result = schema::TrackGroundResult;
 
 // Section `index` of the mesh's file (the table at [[mesh + 4] + 4]).
-// The file's words read in place (plain::LoadU32: the blob table inline).
+// The file's words from its host copy.
 uint32_t SectionOf(uint32_t mesh, uint32_t index) {
-  return plain::LoadU32(index * 4 + plain::MeshSectionTable(mesh));
+  return plain::MeshU32(index * 4 + plain::MeshSectionTable(mesh));
 }
 
 }  // namespace
 
-// See track_collision.h (shared with the wall query).
-void NormalizeVector(uint32_t from, uint32_t to) {
-  // Both vectors translated once (the stack's temporaries, the positions'
-  // normals): their words as guest.h's loads and stores give them.
-  const plain::View source(from & ~0xFu, 16);
-  simde__m128 v = simde_mm_castsi128_ps(
-      simde_mm_set_epi32(int(source.U32(0)), int(source.U32(4)),
-                         int(source.U32(8)), int(source.U32(12))));
+namespace {
+
+// The vector unit's normalize's steps on the lanes (x in lane 3, w in lane
+// 0), flush-to-zero on: see NormalizeVector in track_collision.h.
+simde__m128i NormalizeLanes(simde__m128 v) {
   simde__m128i result;
   if (flush::FreeLanes(v) == 0xF) [[likely]] {
     // Every lane free of the flush modes' effects (track_collision.h,
@@ -93,6 +90,17 @@ void NormalizeVector(uint32_t from, uint32_t to) {
     vl::PinInMode(result);
     Fpscr::setcsr(csr);
   }
+  return result;
+}
+
+simde__m128 LanesOfHost(const vl::Vector& from) {
+  return simde_mm_castsi128_ps(simde_mm_set_epi32(
+      int(std::bit_cast<uint32_t>(from.x)), int(std::bit_cast<uint32_t>(from.y)),
+      int(std::bit_cast<uint32_t>(from.z)), int(std::bit_cast<uint32_t>(from.w))));
+}
+
+// The result's lanes stored to the 16 bytes at `to` rounded down to 16.
+void StoreLanes(simde__m128i result, uint32_t to) {
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), result);
   const plain::View out(to & ~0xFu, 16);
@@ -100,6 +108,30 @@ void NormalizeVector(uint32_t from, uint32_t to) {
   out.SetU32(4, lanes[2]);
   out.SetU32(8, lanes[1]);
   out.SetU32(12, lanes[0]);
+}
+
+}  // namespace
+
+// See track_collision.h (shared with the wall query).
+void NormalizeVector(uint32_t from, uint32_t to) {
+  // Both vectors translated once (the stack's temporaries, the positions'
+  // normals): their words as guest.h's loads and stores give them.
+  const plain::View source(from & ~0xFu, 16);
+  const simde__m128 v = simde_mm_castsi128_ps(
+      simde_mm_set_epi32(int(source.U32(0)), int(source.U32(4)),
+                         int(source.U32(8)), int(source.U32(12))));
+  StoreLanes(NormalizeLanes(v), to);
+}
+
+vl::Vector NormalizeVector(const vl::Vector& from) {
+  alignas(16) uint32_t lanes[4];
+  simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), NormalizeLanes(LanesOfHost(from)));
+  return {std::bit_cast<float>(lanes[3]), std::bit_cast<float>(lanes[2]),
+          std::bit_cast<float>(lanes[1]), std::bit_cast<float>(lanes[0])};
+}
+
+void NormalizeVector(const vl::Vector& from, uint32_t to) {
+  StoreLanes(NormalizeLanes(LanesOfHost(from)), to);
 }
 
 namespace {
@@ -118,15 +150,14 @@ double Blue(uint32_t c) {
 
 }  // namespace
 
-uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t point,
+uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, const VecRef& point,
                                   uint32_t skip_kinds) {
   ITC_NATIVE_RUNNING("sub_820F72F8 TrackMesh::TriangleInSlice");
-  // The mesh's block (its file's blob) translated once; the section, slice,
-  // triangles and vertices each reached through it (plain::View falls back
-  // to guest.h's loads for anything outside it). Nothing is written here.
-  const plain::Region mesh(section);
-  const plain::View sec(mesh, section, Section::kSize);
-  const plain::View slice_at(mesh, sec.U32(72) + slice * 28 + section, 4);
+  // The section, slice, triangles and vertices read from the mesh's host
+  // copy (plain::MeshView: guest.h's loads for anything outside it).
+  // Nothing is written here.
+  const plain::MeshView sec(section, Section::kSize);
+  const plain::MeshView slice_at(sec.U32(72) + slice * 28 + section, 4);
   const uint32_t vertices = sec.U32(64) + section;
   const uint32_t first = slice_at.U16(2);
   const int32_t count = int32_t(slice_at.U16(0));
@@ -134,16 +165,13 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
   if (count <= 0) {
     return uint32_t(-1);
   }
-  const plain::View pt(point, 12);
   const double epsilon = double(G::inside_epsilon());
-  // The point's x and z, read once when its bytes are plain: nothing is
-  // written here, so each triangle's reads would give the same values
-  // (elsewhere, read for each as before).
-  const bool point_plain = pt.p != nullptr;
-  const double point_x = point_plain ? double(pt.F(0)) : 0.0;
-  const double point_z = point_plain ? double(pt.F(8)) : 0.0;
+  // The point's x and z read once: nothing is written here, so each
+  // triangle's reads would give the same values.
+  const double px = double(point.F(0));
+  const double pz = double(point.F(8));
   for (int32_t i = 0; i < count; i++, triangle += 12) {
-    const plain::View t(mesh, triangle, Triangle::kSize);
+    const plain::MeshView t(triangle, Triangle::kSize);
     if (int32_t(skip_kinds) == 1) {
       int32_t kind = t.U8(9);
       if (kind >= 9) {
@@ -156,10 +184,8 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
         continue;
       }
     }
-    const plain::View a(mesh, t.U16(0) * 12 + vertices, 12);
-    const double pz = point_plain ? point_z : double(pt.F(8));
-    const plain::View b(mesh, t.U16(2) * 12 + vertices, 12);
-    const double px = point_plain ? point_x : double(pt.F(0));
+    const plain::MeshView a(t.U16(0) * 12 + vertices, 12);
+    const plain::MeshView b(t.U16(2) * 12 + vertices, 12);
     const double f7 = Fsubs(double(a.F(0)), px);
     const double f8 = Fsubs(double(b.F(8)), pz);
     const double f6 = Fsubs(double(a.F(8)), pz);
@@ -167,9 +193,8 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
     if (Fmsubs(f9, f6, Fmuls(f8, f7)) > epsilon) {
       continue;
     }
-    const plain::View c(mesh, t.U16(4) * 12 + vertices, 12);
-    const double pz2 = point_plain ? point_z : double(pt.F(8));
-    const double f11 = Fsubs(double(c.F(8)), pz2);
+    const plain::MeshView c(t.U16(4) * 12 + vertices, 12);
+    const double f11 = Fsubs(double(c.F(8)), pz);
     const double f12 = Fsubs(double(c.F(0)), px);
     if (Fmsubs(f12, f8, Fmuls(f11, f9)) > epsilon) {
       continue;
@@ -179,8 +204,8 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
     if (vertex_3 == 0xFFFF) {
       last = Fmsubs(f11, f7, Fmuls(f12, f6));
     } else {
-      const plain::View d(mesh, vertex_3 * 12 + vertices, 12);
-      const double f10 = Fsubs(double(d.F(8)), pz2);
+      const plain::MeshView d(vertex_3 * 12 + vertices, 12);
+      const double f10 = Fsubs(double(d.F(8)), pz);
       const double f0 = Fsubs(double(d.F(0)), px);
       if (Fmsubs(f0, f11, Fmuls(f10, f12)) > epsilon) {
         continue;
@@ -194,27 +219,26 @@ uint32_t TrackMeshTriangleInSlice(uint32_t section, uint32_t slice, uint32_t poi
   return uint32_t(-1);
 }
 
-void TrackMeshTriangleNormal(uint32_t out, uint32_t section, uint32_t triangle,
+void TrackMeshTriangleNormal(vl::Vector& out, uint32_t section, uint32_t triangle,
                              uint32_t a, uint32_t b, uint32_t c) {
   ITC_NATIVE_RUNNING("sub_820F7468 TrackMesh::TriangleNormal");
   const double one = Lfs(kOne);
-  // The mesh's block translated once (the triangle and its vertices), and
-  // the output's 16 bytes; the original's loads and stores in their order.
-  const plain::Region mesh(section);
-  const plain::View tri(mesh, triangle, 8);
-  const uint32_t vertices = plain::View(mesh, section, Section::kSize).U32(64) + section;
+  // The triangle and its vertices from the mesh's host copy; the output a
+  // host vector (the original's out slots are 16-byte aligned stack slots:
+  // its normalize reads and writes them as they are).
+  const plain::MeshView tri(triangle, 8);
+  const uint32_t vertices = plain::MeshView(section, Section::kSize).U32(64) + section;
   // The original's names: A the vertex `b`, B `a`, C `c`.
-  const plain::View va(mesh, tri.U16(2 * b) * 12 + vertices, 12);
-  const plain::View vb(mesh, tri.U16(2 * a) * 12 + vertices, 12);
-  const plain::View vc(mesh, tri.U16(2 * c) * 12 + vertices, 12);
-  const plain::View o(out, 16);
+  const plain::MeshView va(tri.U16(2 * b) * 12 + vertices, 12);
+  const plain::MeshView vb(tri.U16(2 * a) * 12 + vertices, 12);
+  const plain::MeshView vc(tri.U16(2 * c) * 12 + vertices, 12);
   {
     const double ay = double(va.F(4)), az = double(va.F(8));
     const double t = Fsubs(ay, double(vb.F(4)));
     const double u = Fsubs(double(vc.F(8)), az);
     const double cy = Fsubs(double(vc.F(4)), ay);
     const double d = Fsubs(az, double(vb.F(8)));
-    o.SetF(0, float(Fmsubs(cy, d, Fmuls(t, u))));
+    out.x = float(Fmsubs(cy, d, Fmuls(t, u)));
   }
   {
     const double ax = double(va.F(0)), az = double(va.F(8));
@@ -222,7 +246,7 @@ void TrackMeshTriangleNormal(uint32_t out, uint32_t section, uint32_t triangle,
     const double u = Fsubs(az, double(vb.F(8)));
     const double cz = Fsubs(double(vc.F(8)), az);
     const double d = Fsubs(ax, double(vb.F(0)));
-    o.SetF(4, float(Fmsubs(cz, d, Fmuls(t, u))));
+    out.y = float(Fmsubs(cz, d, Fmuls(t, u)));
   }
   {
     const double ay = double(va.F(4)), ax = double(va.F(0));
@@ -230,112 +254,100 @@ void TrackMeshTriangleNormal(uint32_t out, uint32_t section, uint32_t triangle,
     const double u = Fsubs(ax, double(vb.F(0)));
     const double cx = Fsubs(double(vc.F(0)), ax);
     const double d = Fsubs(ay, double(vb.F(4)));
-    o.SetF(8, float(Fmsubs(cx, d, Fmuls(t, u))));
+    out.z = float(Fmsubs(cx, d, Fmuls(t, u)));
   }
-  o.SetF(12, float(one));
-  NormalizeVector(out, out);
-  o.SetF(12, float(one));
+  out.w = float(one);
+  out = NormalizeVector(out);
+  out.w = float(one);
 }
 
-double TrackMeshQuadHeight(uint32_t out, uint32_t section, uint32_t quad,
-                           uint32_t point, uint32_t frame) {
+// The original's frame (208 bytes): +80 and +96 the two halves' normals
+// (their w +92 and +108 set to 1.0 first), +112/+116, +128/+132, +144/+148
+// and +160/+164 the vertices' x and z offsets from the point; all host
+// locals here (the offsets single floats, as their stfs/lfs give them).
+double TrackMeshQuadHeight(vl::Vector& out, uint32_t section, uint32_t quad,
+                           const VecRef& point) {
   ITC_NATIVE_RUNNING("sub_820F7590 TrackMesh::QuadHeight");
-  const uint32_t f = frame;
-  // The point, the quad and its vertices translated once (the mesh's block).
-  const plain::View pt(point, 12);
-  const double pz = double(pt.F(8));
-  const double px = double(pt.F(0));
+  const double pz = double(point.F(8));
+  const double px = double(point.F(0));
   const double one = Lfs(kOne);
-  Stfs(f + 92, one);
-  Stfs(f + 108, one);
-  const plain::Region mesh(section);
-  const plain::View q(mesh, quad, 8);
-  const uint32_t vertices = plain::View(mesh, section, Section::kSize).U32(64) + section;
-  const plain::View v0(mesh, q.U16(0) * 12 + vertices, 12);
-  const plain::View v2(mesh, q.U16(4) * 12 + vertices, 12);
-  const plain::View v1(mesh, q.U16(2) * 12 + vertices, 12);
-  const plain::View v3(mesh, q.U16(6) * 12 + vertices, 12);
+  vl::Vector n1{}, n2{};
+  n1.w = float(one);
+  n2.w = float(one);
+  const plain::MeshView q(quad, 8);
+  const uint32_t vertices = plain::MeshView(section, Section::kSize).U32(64) + section;
+  const plain::MeshView v0(q.U16(0) * 12 + vertices, 12);
+  const plain::MeshView v2(q.U16(4) * 12 + vertices, 12);
+  const plain::MeshView v1(q.U16(2) * 12 + vertices, 12);
+  const plain::MeshView v3(q.U16(6) * 12 + vertices, 12);
   const double d0z = Fsubs(double(v0.F(8)), pz);
   const double d0x = Fsubs(double(v0.F(0)), px);
   const double d2z = Fsubs(double(v2.F(8)), pz);
   const double d2x = Fsubs(double(v2.F(0)), px);
-  Stfs(f + 148, d2z);
-  Stfs(f + 112, d0x);
-  Stfs(f + 116, d0z);
-  Stfs(f + 144, d2x);
   const double side = Fmsubs(d2x, d0z, Fmuls(d2z, d0x));
   const double d1x = Fsubs(double(v1.F(0)), px);
   const double d3x = Fsubs(double(v3.F(0)), px);
   const double d3z = Fsubs(double(v3.F(8)), pz);
   const double d1z = Fsubs(double(v1.F(8)), pz);
-  Stfs(f + 128, d1x);
-  Stfs(f + 132, d1z);
-  Stfs(f + 160, d3x);
   const double zero = Lfs(kZero);
-  Stfs(f + 164, d3z);
   // The half the point is on: vertices 0, 1, 2 or 0, 2, 3.
   if (side > zero) {
-    TrackMeshTriangleNormal(f + 80, section, quad, 0, 1, 2);
+    TrackMeshTriangleNormal(n1, section, quad, 0, 1, 2);
   } else {
-    TrackMeshTriangleNormal(f + 80, section, quad, 0, 2, 3);
+    TrackMeshTriangleNormal(n1, section, quad, 0, 2, 3);
   }
-  const double t = Fmuls(Lfs(f + 80), d0x);
+  const double t = Fmuls(double(n1.x), d0x);
   const double u = Fmuls(d3z, d1x);
   const double first_height =
-      Fadds(Fdivs(Fmadds(Lfs(f + 88), d0z, t), Lfs(f + 84)),
-            double(v0.F(4)));
+      Fadds(Fdivs(Fmadds(double(n1.z), d0z, t), double(n1.y)), double(v0.F(4)));
   const double other_side = Fmsubs(d3x, d1z, u);
-  double other_y;
-  uint32_t other;
+  double other_y, other_x, other_z;
   if (other_side > zero) {
-    TrackMeshTriangleNormal(f + 96, section, quad, 1, 2, 3);
+    TrackMeshTriangleNormal(n2, section, quad, 1, 2, 3);
     other_y = double(v1.F(4));
-    other = f + 128;
+    other_x = d1x;
+    other_z = d1z;
   } else {
-    TrackMeshTriangleNormal(f + 96, section, quad, 0, 1, 3);
+    TrackMeshTriangleNormal(n2, section, quad, 0, 1, 3);
     other_y = double(v0.F(4));
-    other = f + 112;
+    other_x = d0x;
+    other_z = d0z;
   }
-  const double n2x = Lfs(f + 96);
-  const double sum_x = Fadds(n2x, Lfs(f + 80));
-  const double n2y = Lfs(f + 100);
-  const double sum_y = Fadds(n2y, Lfs(f + 84));
-  const double n2z = Lfs(f + 104);
-  const double t2 = Fmuls(Lfs(other + 0), n2x);
-  const double other_z = Lfs(other + 4);
-  const double sum_z = Fadds(n2z, Lfs(f + 88));
+  const double n2x = double(n2.x);
+  const double sum_x = Fadds(n2x, double(n1.x));
+  const double n2y = double(n2.y);
+  const double sum_y = Fadds(n2y, double(n1.y));
+  const double n2z = double(n2.z);
+  const double t2 = Fmuls(other_x, n2x);
+  const double sum_z = Fadds(n2z, double(n1.z));
   const double half = double(G::half());
-  const plain::View o(out, 12);
-  o.SetF(0, float(Fmuls(sum_x, half)));
-  o.SetF(4, float(Fmuls(sum_y, half)));
+  out.x = float(Fmuls(sum_x, half));
+  out.y = float(Fmuls(sum_y, half));
   const double plane = Fmadds(other_z, n2z, t2);
-  o.SetF(8, float(Fmuls(sum_z, half)));
+  out.z = float(Fmuls(sum_z, half));
   const double second_height = Fadds(Fdivs(plane, n2y), other_y);
   const double result = Fmuls(Fadds(second_height, first_height), half);
-  NormalizeVector(out, out);
+  out = NormalizeVector(out);
   return result;
 }
 
-uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
-                               uint32_t triangle_out, uint32_t point, uint32_t position) {
+uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t* section_out, uint32_t* triangle_out,
+                               const VecRef& point, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820F7818 TrackMesh::FindTriangle");
   const Position pos(position);
-  const schema::TrackFoundSection out_section(section_out);
-  // The section found so far (out_section's word, the caller's frame: a
-  // stack blob) read in place.
-  auto found_section = [section_out] { return Section(plain::LoadU32(section_out)); };
+  // The section found so far (the caller's host local).
+  auto found_section = [section_out] { return Section(*section_out); };
   uint32_t slice_found = pos.slice();
   const uint32_t section_index = uint32_t(int32_t(int16_t(pos.section())));
   if (int32_t(section_index) == -1 || int32_t(int16_t(pos.slice())) == -1) {
     return uint32_t(-1);
   }
-  out_section.set_section(SectionOf(mesh, section_index));
+  *section_out = SectionOf(mesh, section_index);
   const uint32_t slice = uint32_t(int32_t(int16_t(pos.slice())));
   uint32_t found = TrackMeshTriangleInSlice(found_section().address, slice, point, 0);
   auto done = [&](uint32_t triangle) {
     const Section section = found_section();
-    schema::TrackFoundTriangle(triangle_out)
-        .set_triangle(triangle * 12 + section.triangles() + section.address);
+    *triangle_out = triangle * 12 + section.triangles() + section.address;
     return slice_found;
   };
   if (int32_t(found) != -1) {
@@ -353,7 +365,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
     found = TrackMeshTriangleInSlice(section, s, point, 0);
     if (int32_t(found) != -1) {
       slice_found = s;
-      out_section.set_section(section);
+      *section_out = section;
       return done(found);
     }
   }
@@ -373,7 +385,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
                                        point, 0);
       if (int32_t(found) != -1) {
         slice_found = target_slice;
-        out_section.set_section(section);
+        *section_out = section;
         return done(found);
       }
     }
@@ -402,7 +414,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
                                        point, 0);
       if (int32_t(found) != -1) {
         slice_found = target_slice;
-        out_section.set_section(section);
+        *section_out = section;
         return done(found);
       }
     }
@@ -416,7 +428,7 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
       found = TrackMeshTriangleInSlice(section, s, point, 0);
       if (int32_t(found) != -1) {
         slice_found = s;
-        out_section.set_section(section);
+        *section_out = section;
         return done(found);
       }
     }
@@ -424,21 +436,19 @@ uint32_t TrackMeshFindTriangle(uint32_t mesh, uint32_t section_out,
   return uint32_t(-1);
 }
 
-void TrackMeshColorAt(uint32_t out, uint32_t point, uint32_t triangle,
+void TrackMeshColorAt(uint32_t out, const VecRef& point, uint32_t triangle,
                       uint32_t vertices, uint32_t colors) {
   ITC_NATIVE_RUNNING("sub_820F6E18 TrackMesh::ColorAt");
   // The three vertices A, B, C (the original's order) and their colors,
-  // through the mesh's block translated once.
-  const plain::Region mesh(triangle);
-  const plain::View pt(point, 12);
+  // from the mesh's host copy.
   uint32_t a, b, c;
   bool first_half = true;
-  const plain::View tri(mesh, triangle, 8);
+  const plain::MeshView tri(triangle, 8);
   if (tri.U16(6) != 0xFFFF) {
-    const plain::View v2(mesh, tri.U16(4) * 12 + vertices, 12);
-    const double pz = double(pt.F(8));
-    const plain::View v0(mesh, tri.U16(0) * 12 + vertices, 12);
-    const double px = double(pt.F(0));
+    const plain::MeshView v2(tri.U16(4) * 12 + vertices, 12);
+    const double pz = double(point.F(8));
+    const plain::MeshView v0(tri.U16(0) * 12 + vertices, 12);
+    const double px = double(point.F(0));
     const double v2z = double(v2.F(8)), v2x = double(v2.F(0));
     const double dz = Fsubs(pz, v2z);
     const double dx = Fsubs(px, v2x);
@@ -456,16 +466,16 @@ void TrackMeshColorAt(uint32_t out, uint32_t point, uint32_t triangle,
     b = tri.U16(6);
     c = tri.U16(0);
   }
-  const uint32_t ca = plain::View(mesh, colors + 2 * a, 2).U16(0);
-  const uint32_t cb = plain::View(mesh, colors + 2 * b, 2).U16(0);
-  const uint32_t cc = plain::View(mesh, colors + 2 * c, 2).U16(0);
-  const plain::View va(mesh, a * 12 + vertices, 12), vb(mesh, b * 12 + vertices, 12),
-      vc(mesh, c * 12 + vertices, 12);
+  const uint32_t ca = plain::MeshU16(colors + 2 * a);
+  const uint32_t cb = plain::MeshU16(colors + 2 * b);
+  const uint32_t cc = plain::MeshU16(colors + 2 * c);
+  const plain::MeshView va(a * 12 + vertices, 12), vb(b * 12 + vertices, 12),
+      vc(c * 12 + vertices, 12);
   const double ax = double(va.F(0)), az = double(va.F(8));
   const double bx = double(vb.F(0)), bz = double(vb.F(8));
   const double cx = double(vc.F(0)), cz = double(vc.F(8));
-  const double pz = double(pt.F(8));
-  const double px = double(pt.F(0));
+  const double pz = double(point.F(8));
+  const double px = double(point.F(0));
   const double ra = Red(ca), ga = Green(ca), ba = Blue(ca);
   const double rb = Red(cb), gb = Green(cb), bb = Blue(cb);
   const double rc = Red(cc), gc = Green(cc), bc = Blue(cc);
@@ -499,18 +509,19 @@ void TrackMeshColorAt(uint32_t out, uint32_t point, uint32_t triangle,
   o.SetF(8, float(Fmuls(blue, k)));
 }
 
-uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
-                               uint32_t color, uint32_t normal, uint32_t frame) {
+// The original's frame (240 bytes): +80 and +84 FindTriangle's outs (the
+// section and the triangle, 0 first), +96 the normal (its w +108 1.0 first);
+// host locals here.
+uint32_t TrackMeshGroundHeight(uint32_t mesh, const VecRef& point, uint32_t position,
+                               uint32_t color, uint32_t normal) {
   ITC_NATIVE_RUNNING("sub_820F7AA0 TrackMesh::GroundHeight");
-  const uint32_t f = frame;
   const double one = Lfs(kOne);
-  Stfs(f + 108, one);
-  guest::StoreU32(f + 80, 0);
-  guest::StoreU32(f + 84, 0);
+  vl::Vector n{};
+  n.w = float(one);
+  uint32_t found_section = 0, found_triangle = 0;
   bool other_found = true;
   const double zero = Lfs(kZero);
-  // The outputs, the point and the mesh's block translated once; the
-  // original's loads and stores in their order through them.
+  // The outputs translated once; the original's stores in their order.
   if (color != 0) {
     const plain::View c(color, 16);
     c.SetF(0, float(zero));
@@ -519,25 +530,24 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
     c.SetF(12, float(one));
   }
   if (normal != 0) {
-    const plain::View n(normal, 16);
-    n.SetF(0, float(zero));
-    n.SetF(8, float(zero));
-    n.SetF(12, float(one));
-    n.SetF(4, float(zero));
-    n.SetF(4, float(one));
+    const plain::View nv(normal, 16);
+    nv.SetF(0, float(zero));
+    nv.SetF(8, float(zero));
+    nv.SetF(12, float(one));
+    nv.SetF(4, float(zero));
+    nv.SetF(4, float(one));
   }
-  const uint32_t slice =
-      uint32_t(int32_t(int16_t(TrackMeshFindTriangle(mesh, f + 80, f + 84, point, position))));
+  const uint32_t slice = uint32_t(int32_t(int16_t(
+      TrackMeshFindTriangle(mesh, &found_section, &found_triangle, point, position))));
   if (int32_t(slice) == -1) {
     return uint32_t(-1);
   }
-  uint32_t triangle = guest::LoadU32(f + 84);
-  const uint32_t section = guest::LoadU32(f + 80);
-  const plain::Region block(section);
-  const plain::View sec(block, section, Section::kSize);
+  uint32_t triangle = found_triangle;
+  const uint32_t section = found_section;
+  const plain::MeshView sec(section, Section::kSize);
   const uint32_t vertex_offset = sec.U32(64);
-  uint32_t v0 = plain::View(block, triangle, Triangle::kSize).U16(0) * 12 + vertex_offset + section;
-  uint32_t kind = plain::View(block, triangle, Triangle::kSize).U8(9);
+  uint32_t v0 = plain::MeshView(triangle, Triangle::kSize).U16(0) * 12 + vertex_offset + section;
+  uint32_t kind = plain::MeshView(triangle, Triangle::kSize).U8(9);
   if (int32_t(kind) >= 9) {
     kind = kind == 20 ? 4 : 0;
   }
@@ -554,24 +564,23 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
     }
     if (int32_t(other) != -1) {
       triangle = other * 12 + sec.U32(76) + section;
-      v0 = plain::View(block, triangle, Triangle::kSize).U16(0) * 12 + vertex_offset + section;
+      v0 = plain::MeshView(triangle, Triangle::kSize).U16(0) * 12 + vertex_offset + section;
     } else {
       other_found = false;
     }
   }
-  const plain::View pt(point, 12);
   double height;
-  const plain::View tri(block, triangle, Triangle::kSize);
+  const plain::MeshView tri(triangle, Triangle::kSize);
   if (tri.U16(6) != 0xFFFF && (tri.U16(10) & 0x1) != 0) {
-    height = TrackMeshQuadHeight(f + 96, section, triangle, point, f - 208);
+    height = TrackMeshQuadHeight(n, section, triangle, point);
   } else {
-    TrackMeshTriangleNormal(f + 96, section, triangle, 0, 1, 2);
-    const plain::View vertex(block, v0, 12);
-    const double inverse = Fdivs(one, Lfs(f + 100));
-    const double dx = Fsubs(double(vertex.F(0)), double(pt.F(0)));
-    const double nx = Lfs(f + 96);
-    const double dz = Fsubs(double(vertex.F(8)), double(pt.F(8)));
-    const double nz = Lfs(f + 104);
+    TrackMeshTriangleNormal(n, section, triangle, 0, 1, 2);
+    const plain::MeshView vertex(v0, 12);
+    const double inverse = Fdivs(one, double(n.y));
+    const double dx = Fsubs(double(vertex.F(0)), double(point.F(0)));
+    const double nx = double(n.x);
+    const double dz = Fsubs(double(vertex.F(8)), double(point.F(8)));
+    const double nz = double(n.z);
     const double y = double(vertex.F(4));
     const double sx = Fmuls(inverse, nx);
     const double sz = Fmuls(inverse, nz);
@@ -581,71 +590,129 @@ uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
   if (!other_found) {
     height = Fsubs(height, double(G::no_other_lowering()));
   }
-  const double off = Fabs(Fsubs(double(pt.F(4)), height));
+  const double off = Fabs(Fsubs(double(point.F(4)), height));
   if (!(off < double(G::catch_distance()))) {
     return uint32_t(-2);
   }
-  pt.SetF(4, float(height));
+  point.SetF(4, float(height));
   if (color != 0) {
     TrackMeshColorAt(color, point, triangle, sec.U32(64) + section, sec.U32(68) + section);
   }
   if (normal != 0) {
-    Stfs(f + 108, one);
-    NormalizeVector(f + 96, normal);
+    n.w = float(one);
+    NormalizeVector(n, normal);
   }
   return kind;
 }
 
-uint32_t TrackCollisionGround(uint32_t result, uint32_t point, uint32_t position,
-                              uint32_t frame) {
+uint32_t TrackMeshGroundHeight(uint32_t mesh, uint32_t point, uint32_t position,
+                               uint32_t color, uint32_t normal, uint32_t /*frame*/) {
+  return TrackMeshGroundHeight(mesh, VecRef::Guest(point, 12), position, color, normal);
+}
+
+namespace {
+
+// Ground's result where its caller keeps it: at a guest address (the
+// collision world's callers through the entries) or a host local.
+struct GuestResult {
+  Result r;
+  void SetPosition(uint32_t v) const { r.set_position(v); }
+  void SetSurface(uint32_t v) const { r.set_surface(v); }
+  uint32_t Surface() const { return r.surface(); }
+  void SetDepth(float v) const { r.set_depth(v); }
+  void SetDepthBits(uint32_t bits) const { vl::StoreWord(r.depth_address(), bits); }
+  // Word `i` (0 to 2) of the normal.
+  void SetNormalBits(uint32_t i, uint32_t bits) const {
+    vl::StoreWord(r.normal_x_address() + 4 * i, bits);
+  }
+  void NormalFromUp() const { vl::Vec4Copy(r.normal_x_address(), G::up_address()); }
+  void NormalCopyFromUp() const { vl::Vec4Copy(r.normal_copy_x_address(), G::up_address()); }
+  void NormalCopyFromNormal() const {
+    vl::Vec4Copy(r.normal_copy_x_address(), r.normal_x_address());
+  }
+};
+struct HostResult {
+  HostGroundResult& r;
+  void SetPosition(uint32_t v) const { r.position = v; }
+  void SetSurface(uint32_t v) const { r.surface = v; }
+  uint32_t Surface() const { return r.surface; }
+  void SetDepth(float v) const { r.depth = v; }
+  void SetDepthBits(uint32_t bits) const { r.depth = std::bit_cast<float>(bits); }
+  void SetNormalBits(uint32_t i, uint32_t bits) const {
+    const float v = std::bit_cast<float>(bits);
+    if (i == 0) {
+      r.normal.x = v;
+    } else if (i == 1) {
+      r.normal.y = v;
+    } else {
+      r.normal.z = v;
+    }
+  }
+  void NormalFromUp() const {
+    vl::RunningVec4Copy();
+    r.normal = vl::LoadVector(G::up_address());
+  }
+  void NormalCopyFromUp() const {
+    vl::RunningVec4Copy();
+    r.normal_copy = vl::LoadVector(G::up_address());
+  }
+  void NormalCopyFromNormal() const {
+    vl::RunningVec4Copy();
+    r.normal_copy = r.normal;
+  }
+};
+
+// The original's frame (144 bytes): +80 the point copied, 0.5 higher (a
+// host local here).
+template <class R>
+uint32_t Ground(const R& res, uint32_t point, uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820FE8F8 TrackCollision::Ground");
-  const uint32_t f = frame;
-  const Result res(result);
   const Point pt(point);
   const Position pos(position);
   if (position == 0) {
-    res.set_position(0);
-    vl::Vec4Copy(res.normal_x_address(), G::up_address());
-    vl::Vec4Copy(res.normal_copy_x_address(), G::up_address());
-    CopyWord(pt.y_address(), res.depth_address());
-    res.set_surface(0x04000000);
+    res.SetPosition(0);
+    res.NormalFromUp();
+    res.NormalCopyFromUp();
+    res.SetDepthBits(vl::LoadWord(pt.y_address()));
+    res.SetSurface(0x04000000);
     return 1;
   }
-  // The point copied to the frame, 0.5 higher.
-  for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(f + 80 + i, guest::LoadU32(point + i));
-  }
+  // The point copied, 0.5 higher.
+  vl::Vector copy{std::bit_cast<float>(guest::LoadU32(point + 0)),
+                  std::bit_cast<float>(guest::LoadU32(point + 4)),
+                  std::bit_cast<float>(guest::LoadU32(point + 8)),
+                  std::bit_cast<float>(guest::LoadU32(point + 12))};
   const bool same_x = double(pos.point_x()) == double(pt.x());
-  Stfs(f + 84, Fadds(Lfs(f + 84), double(G::half())));
+  copy.y = float(Fadds(double(copy.y), double(G::half())));
   uint32_t kind;
   if (same_x && double(pos.point_z()) == double(pt.z())) {
-    CopyWord(pos.point_y_address(), f + 84);
+    copy.y = std::bit_cast<float>(vl::LoadWord(pos.point_y_address()));
     kind = uint32_t(int32_t(int16_t(pos.surface_kind())));
   } else {
-    kind = TrackMeshGroundHeight(kMesh, f + 80, position, 0, pos.normal_x_address(), f - 240);
-    CopyWord(f + 80, pos.point_x_address());
-    CopyWord(f + 84, pos.point_y_address());
-    CopyWord(f + 88, pos.point_z_address());
+    kind = TrackMeshGroundHeight(kMesh, VecRef::Host(copy), position, 0, pos.normal_x_address());
+    vl::StoreWord(pos.point_x_address(), std::bit_cast<uint32_t>(copy.x));
+    vl::StoreWord(pos.point_y_address(), std::bit_cast<uint32_t>(copy.y));
+    vl::StoreWord(pos.point_z_address(), std::bit_cast<uint32_t>(copy.z));
   }
   if (int32_t(kind) > -1) {
     pos.set_surface_kind(uint16_t(kind));
-    res.set_position(position);
-    CopyWord(pos.normal_x_address(), res.normal_x_address());
-    CopyWord(pos.normal_y_address(), res.normal_y_address());
-    CopyWord(pos.normal_z_address(), res.normal_z_address());
-    vl::Vec4Copy(res.normal_copy_x_address(), res.normal_x_address());
-    res.set_surface(kind);
-    double height = Lfs(f + 84);
+    res.SetPosition(position);
+    res.SetNormalBits(0, vl::LoadWord(pos.normal_x_address()));
+    res.SetNormalBits(1, vl::LoadWord(pos.normal_y_address()));
+    res.SetNormalBits(2, vl::LoadWord(pos.normal_z_address()));
+    res.NormalCopyFromNormal();
+    res.SetSurface(kind);
+    double height = double(copy.y);
     if (int32_t(kind) == 4 || int32_t(kind) == 20) {
       height = Fadds(height, double(G::height_offset()));
     }
-    res.set_depth(float(Fsubs(double(pt.y()), height)));
+    res.SetDepth(float(Fsubs(double(pt.y()), height)));
   } else {
-    res.set_position(position);
-    vl::Vec4Copy(res.normal_x_address(), G::up_address());
-    vl::Vec4Copy(res.normal_copy_x_address(), G::up_address());
-    CopyWord(kZero, res.depth_address());
-    res.set_surface(0x04000000);
+    res.SetPosition(position);
+    res.NormalFromUp();
+    res.NormalCopyFromUp();
+    res.SetDepthBits(vl::LoadWord(kZero));
+    res.SetSurface(0x04000000);
     CopyWord(pt.x_address(), pos.point_x_address());
     CopyWord(pt.y_address(), pos.point_y_address());
     CopyWord(pt.z_address(), pos.point_z_address());
@@ -653,22 +720,43 @@ uint32_t TrackCollisionGround(uint32_t result, uint32_t point, uint32_t position
   return 1;
 }
 
-uint32_t TrackCollisionGroundCallback(uint32_t result, uint32_t point,
-                                      uint32_t position, uint32_t frame) {
+}  // namespace
+
+uint32_t TrackCollisionGround(HostGroundResult& result, uint32_t point, uint32_t position) {
+  return Ground(HostResult{result}, point, position);
+}
+
+uint32_t TrackCollisionGround(uint32_t result, uint32_t point, uint32_t position,
+                              uint32_t /*frame*/) {
+  return Ground(GuestResult{Result(result)}, point, position);
+}
+
+uint32_t TrackCollisionGroundCallback(HostGroundResult& result, uint32_t point,
+                                      uint32_t position) {
   ITC_NATIVE_RUNNING("sub_820FEAB0 TrackCollision::GroundCallback");
-  TrackCollisionGround(result, point, position, frame - 144);
-  const Result res(result);
-  res.set_surface(res.surface() & 0x80FFFFFF);
+  Ground(HostResult{result}, point, position);
+  result.surface = result.surface & 0x80FFFFFF;
   return 1;
 }
 
-bool TrackCollisionGroundHits(uint32_t hits, uint32_t box, uint32_t frame,
+uint32_t TrackCollisionGroundCallback(uint32_t result, uint32_t point,
+                                      uint32_t position, uint32_t /*frame*/) {
+  ITC_NATIVE_RUNNING("sub_820FEAB0 TrackCollision::GroundCallback");
+  const GuestResult res{Result(result)};
+  Ground(res, point, position);
+  res.SetSurface(res.Surface() & 0x80FFFFFF);
+  return 1;
+}
+
+// The original's frame (384 bytes): +80 to +92 the corners' order (0, 2,
+// 1, 3), +224 Ground's result (its normal's w +252 and its copy's +268 0.0
+// first); host locals here.
+bool TrackCollisionGroundHits(uint32_t hits, uint32_t box, uint32_t /*frame*/,
                               uint32_t* count) {
   if (!co::IsBox(box)) {
     return false;
   }
   ITC_NATIVE_RUNNING("sub_820FEBD0 TrackCollision::GroundHits");
-  const uint32_t f = frame;
   const int32_t room = int32_t(va::CollisionWorldWord60());
   *count = 0;
   const schema::CollisionHit hit(hits);
@@ -677,10 +765,7 @@ bool TrackCollisionGroundHits(uint32_t hits, uint32_t box, uint32_t frame,
   // The lower corners in the order 0, 2, 1, 3; the lowest against its
   // track position's last height (the cache word of its place in that
   // order).
-  guest::StoreU32(f + 80, 0);
-  guest::StoreU32(f + 84, 2);
-  guest::StoreU32(f + 88, 1);
-  guest::StoreU32(f + 92, 3);
+  static constexpr uint32_t kOrder[4] = {0, 2, 1, 3};
   uint32_t lowest = 0;
   double below;
   {
@@ -689,7 +774,7 @@ bool TrackCollisionGroundHits(uint32_t hits, uint32_t box, uint32_t frame,
     below = Fsubs(double(Point(corner).y()), double(Position(position).point_y()));
   }
   for (uint32_t k = 1; k < 4; k++) {
-    const uint32_t corner = co::BoxLowerCorner(box, guest::LoadU32(f + 80 + 4 * k));
+    const uint32_t corner = co::BoxLowerCorner(box, kOrder[k]);
     const uint32_t position = co::BoxCacheWord(box, k);
     const double d =
         Fsubs(double(Point(corner).y()), double(Position(position).point_y()));
@@ -698,26 +783,28 @@ bool TrackCollisionGroundHits(uint32_t hits, uint32_t box, uint32_t frame,
       lowest = k;
     }
   }
-  Stfs(f + 252, zero);
-  Stfs(f + 268, zero);
-  const uint32_t corner =
-      co::BoxLowerCorner(box, guest::LoadU32(lowest * 4 + f + 80));
+  HostGroundResult ground;
+  ground.normal.w = float(zero);
+  ground.normal_copy.w = float(zero);
+  const uint32_t corner = co::BoxLowerCorner(box, kOrder[lowest]);
   co::BoxCacheWord(box, lowest);
   if (!(below < zero)) {
     return true;
   }
   const uint32_t position = co::BoxCacheWord(box, lowest);
-  TrackCollisionGround(f + 224, corner, position, f - 144);
-  const double depth = Fneg(Lfs(f + 224));
+  TrackCollisionGround(ground, corner, position);
+  const double depth = Fneg(double(ground.depth));
   if (!(depth > zero)) {
     return true;
   }
   hit.set_key(0);
-  vl::Vec4Copy(hit.normal_address(), f + 240);
-  vl::Vec4Copy(hit.push_address(), f + 256);
-  Stfs(hit.depth_address(), Fsubs(double(G::small_epsilon()), Lfs(f + 224)));
+  vl::RunningVec4Copy();
+  vl::StoreVector(hit.normal_address(), ground.normal);
+  vl::RunningVec4Copy();
+  vl::StoreVector(hit.push_address(), ground.normal_copy);
+  Stfs(hit.depth_address(), Fsubs(double(G::small_epsilon()), double(ground.depth)));
   vl::Vec4Copy(hit.point_address(), corner);
-  hit.set_surface_bits(guest::LoadU32(f + 272));
+  hit.set_surface_bits(ground.surface);
   if (room > 0) {
     *count = 1;
   }

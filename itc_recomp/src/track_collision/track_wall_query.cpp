@@ -145,57 +145,10 @@ double Dot(simde__m128 a, simde__m128 b) {
   return double(FlushDot(a, b));
 }
 
-// The vector unit's normalize (NormalizeVector's steps, track_ground.cpp)
-// on a host vector.
+// The vector unit's normalize on a host vector (track_ground.cpp's
+// NormalizeVector).
 HostVec4 Normalize(const HostVec4& from) {
-  simde__m128 v = LanesOf(from);
-  simde__m128i result;
-  if (flush::FreeLanes(v) == 0xF) [[likely]] {
-    // Every lane free of the flush modes' effects (track_collision.h,
-    // flush::): the same steps with the mode as it is.
-    const simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
-                                             simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
-    const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
-    simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
-    const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
-    const simde__m128 zero =
-        simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
-    const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
-    const simde__m128 step = simde_mm_xor_ps(
-        simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
-        simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
-    estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
-    const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
-    result = simde_mm_or_si128(
-        simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
-        simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
-  } else {
-    const uint32_t csr = Fpscr::getcsr();
-    Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
-    vl::PinInMode(v);
-    simde__m128 half = simde_mm_mul_ps(simde_mm_cvtepi32_ps(simde_mm_set1_epi32(1)),
-                                       simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x3F000000))));
-    vl::PinInMode(half);
-    const simde__m128 squared = simde_mm_dp_ps(v, v, 0xEF);
-    simde__m128 estimate = simde_mm_div_ps(simde_mm_set1_ps(1), simde_mm_sqrt_ps(squared));
-    const simde__m128 half_squared = simde_mm_mul_ps(squared, half);
-    const simde__m128 zero = simde_mm_cmpeq_ps(squared, simde_mm_castsi128_ps(simde_mm_set1_epi32(0)));
-    const simde__m128 estimate2 = simde_mm_mul_ps(estimate, estimate);
-    const simde__m128 step = simde_mm_xor_ps(
-        simde_mm_sub_ps(simde_mm_mul_ps(half_squared, estimate2), half),
-        simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000))));
-    estimate = simde_mm_add_ps(simde_mm_mul_ps(estimate, step), estimate);
-    const simde__m128 scaled = simde_mm_mul_ps(v, estimate);
-    result =
-        simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(scaled)),
-                          simde_mm_and_si128(simde_mm_castps_si128(zero), simde_mm_castps_si128(squared)));
-    vl::PinInMode(result);
-    Fpscr::setcsr(csr);
-  }
-  alignas(16) uint32_t lanes[4];
-  simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), result);
-  return {std::bit_cast<float>(lanes[3]), std::bit_cast<float>(lanes[2]),
-          std::bit_cast<float>(lanes[1]), std::bit_cast<float>(lanes[0])};
+  return NormalizeVector(from);
 }
 
 // The 16 bytes at `address` (a box's corner) as a host vector, as the
@@ -208,8 +161,8 @@ HostVec4 VecAt(uint32_t address) {
 
 // A host box's words: 1 where the box's layout names a word-wide field (kept
 // in host order), 0 where it names nothing (the guest's bytes, kept as they
-// are: corners 1 to 7, which the schema leaves unnamed), 2 where it names
-// narrower or wider fields (read through the layout's overlay).
+// are; none since every word is named), 2 where it names narrower or wider
+// fields (read through the layout's overlay).
 using BoxData = schema::BoxShapeData;
 constexpr uint32_t kBoxWords = uint32_t(sizeof(BoxData) / 4);
 const std::array<uint8_t, kBoxWords>& BoxWordKinds() {
@@ -899,16 +852,15 @@ bool WallQueryTestCell(HostWallQuery& wq, uint32_t mesh, uint32_t cell) {
   if (!Boxes(wq.record)) {
     return false;
   }
-  const uint32_t table = schema::TrackMesh(mesh).file().sections();
+  const uint32_t table = plain::MeshSectionTable(mesh);
   const uint32_t section_number = uint16_t(cell >> 16);
   const int32_t slice = int16_t(uint16_t(cell));
   const uint32_t section =
-      guest::LoadU32(uint32_t(int32_t(int16_t(section_number))) * 4 + table);
-  // The mesh's block (the section, its slice, walls and vertices) translated
-  // once.
-  const plain::Region block(section);
-  const plain::View sec(block, section, schema::TrackMeshSection::kSize);
-  const plain::View slice_at(block, uint32_t(slice) * 28 + sec.U32(72) + section, 8);
+      plain::MeshU32(uint32_t(int32_t(int16_t(section_number))) * 4 + table);
+  // The section, its slice, walls and vertices from the mesh's host copy
+  // (track_collision.h).
+  const plain::MeshView sec(section, schema::TrackMeshSection::kSize);
+  const plain::MeshView slice_at(uint32_t(slice) * 28 + sec.U32(72) + section, 8);
   const uint32_t vertices = sec.U32(64) + section;
   const uint32_t first = slice_at.U16(6);
   uint32_t walls = slice_at.U16(4);
@@ -920,7 +872,7 @@ bool WallQueryTestCell(HostWallQuery& wq, uint32_t mesh, uint32_t cell) {
   const double one = Lfs(kOne);
   const double zero = Lfs(kZero);
   for (; walls != 0; walls--, wall += 8) {
-    const plain::View w(block, wall, 6);
+    const plain::MeshView w(wall, 6);
     const uint32_t tested = wq.walls_tested;
     const uint32_t listed = tested > kWallLimit ? kWallLimit : tested;
     const uint32_t a = w.U16(0), b = w.U16(2);
@@ -956,7 +908,7 @@ bool WallQueryTestCell(HostWallQuery& wq, uint32_t mesh, uint32_t cell) {
     // read again for each word as the original does).
     {
       auto end = [&](uint32_t vertex, uint32_t i) {
-        const plain::View from(block, w.U16(vertex) * 12 + vertices, 12);
+        const plain::MeshView from(w.U16(vertex) * 12 + vertices, 12);
         return float(double(from.F(i)));
       };
       wq.wall_a.x = end(0, 0);

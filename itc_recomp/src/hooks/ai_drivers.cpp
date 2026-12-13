@@ -479,6 +479,75 @@ ITC_NATIVE_ENTRY_ALWAYS(821399A8) {
   hooks::AiUpdateIdle(ctx);
 }
 
+// --- The corners' steps with no recompiled callers left (never seen in
+// play; their native callers call the plain C++) ---
+
+// AiDriver::SteerIntoCorner: r3 = the driver, r4 = the corner record; the
+// original's frame 96 bytes down; f1 as the original leaves it.
+ITC_AI_DRIVERS(8213AB40, {
+  double f1 = 0;
+  bool f1_set = false;
+  ctx.r3.u64 = SteerIntoCorner(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 96, &f1, &f1_set);
+  if (f1_set) {
+    ctx.f1.f64 = f1;
+  }
+})
+// AiPath::JoinCornersByExit (r3 kept) and JoinCornersByEntry: r4 = a, r5 = b,
+// r6 = &the overlap.
+ITC_AI_DRIVERS(8213BDF0, JoinCornersByExit(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32))
+ITC_AI_DRIVERS(8213BE80, ctx.r3.u64 = JoinCornersByEntry(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32))
+
+// The other steps whose lifted copies are retired (wave B of
+// docs/hot-path-host-order.md): their lifted callers call these entries.
+
+// AiDriver::LimitSlide: r3 = the driver (kept), r4 = the corner record,
+// r5 = &the flag.
+ITC_AI_DRIVERS(821392D8, LimitSlide(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32))
+// AiDriver::SteerByRoom: r3 = the driver, r4 = the corner record, r5 = &the
+// room (out).
+ITC_AI_DRIVERS(82138FA8, ctx.r3.u64 = SteerByRoom(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32))
+// AiDriver::SteerOutOfCorner: r3 = the driver, r4 = the corner record; the
+// original's frame 96 bytes down.
+ITC_AI_DRIVERS(82139A08,
+               ctx.r3.u64 = SteerOutOfCorner(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 96))
+// AiDriver::SteerAtCornerPoint: r3 = the driver, r4 = the corner record,
+// r5 = &the ring index; the original's frame 128 bytes down; f1 as the
+// original leaves it.
+ITC_AI_DRIVERS(8213A200, {
+  double f1 = 0;
+  bool f1_set = false;
+  ctx.r3.u64 = SteerAtCornerPoint(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 128, &f1,
+                                  &f1_set);
+  if (f1_set) {
+    ctx.f1.f64 = f1;
+  }
+})
+// AiPath::AvoidByLane: r3 = the path, r4 = a MeasureOthers record, r5 = the
+// driver's record of that racer; the original's frame 96 bytes down.
+ITC_AI_DRIVERS(8213D898,
+               ctx.r3.u64 = AvoidByLane(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 96))
+// AiSkill's conditions: r3 = the driver; EntryWord's in r3, EntryValue's in
+// f1 (r3 kept).
+ITC_AI_DRIVERS(8213F7E0, ctx.r3.u64 = SkillEntryWord(ctx.r3.u32))
+ITC_AI_DRIVERS(8213F868, ctx.f1.f64 = SkillEntryValue(ctx.r3.u32))
+// AiDriver::UpdateState6: r3 = the driver, r4 = &the target speed.
+ITC_AI_DRIVERS(821462A0, ctx.r3.u64 = UpdateState6(ctx.r3.u32, ctx.r4.u32))
+// The drivers' two updates (their +6148): r3 = the driver, r1 the caller's
+// stack pointer. UpdateTrack's f1 starts at 0 (the lifted body takes none);
+// UpdateStarting's is the caller's when ReadCar returns 0.
+ITC_AI_DRIVERS(821398C0, {
+  double f1 = 0;
+  ctx.r3.u64 = UpdateTrack(ctx.r3.u32, ctx.r1.u32, ctx.r13.u64, &f1);
+  ctx.f1.f64 = f1;
+})
+ITC_AI_DRIVERS(8213A1B8, {
+  double f1 = ctx.f1.f64;
+  ctx.r3.u64 = UpdateStarting(ctx.r3.u32, ctx.r1.u32, ctx.r13.u64, &f1);
+  ctx.f1.f64 = f1;
+})
+// AiPath::NoteFixedSections: r3 = the path.
+ITC_AI_DRIVERS(8213C248, ctx.r3.u64 = NoteFixedSections(ctx.r3.u32, ctx.r1.u32))
+
 // --- For the fallback originals (docs/missing-functions.md) ---
 
 // Ports with no adapter that lifted/originals.cpp calls by address. `frame`

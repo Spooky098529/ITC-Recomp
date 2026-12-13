@@ -4,6 +4,11 @@
 // plain C++ over their guest layout, store for store as the recompiled
 // functions. Adapters: src/hooks/framework.cpp.
 //
+// The run loop itself is a host object (schema RunLoop, made by
+// sub_8209ABE8's plain C++): its two maps and its request vector are words
+// of its host struct, which these functions read and write there directly
+// (any other map or vector, the app's, through the views).
+//
 // A map (12 bytes): +4 its head node, +8 its size. A node (24 bytes): +0
 // left, +4 parent, +8 right, +12 the key, +16 the delegate, +20 the color
 // (0 red, 1 black), +21 isnil (1 only for the head, whose parent is the root
@@ -48,6 +53,21 @@ struct InsertResult {
   Iterator where;
   bool inserted;
 };
+// A map node's key and delegate.
+struct MapEntry {
+  uint32_t key;
+  uint32_t delegate;
+};
+// The stack pointer and the thread's block the teardown's guest calls
+// (operator delete, HandlerMap::Erase(where)) are made from: the caller's
+// r1 and r13; each function's own frame is below it, as the original's.
+struct GuestStack {
+  uint64_t r1;
+  uint64_t r13;
+};
+
+// The run loop's base vtable (RunLoop::~RunLoop leaves it).
+constexpr uint32_t kRunLoopBaseVtable = 0x82000FC8;
 
 // Whether nodes can be allocated natively (a process heap for operator new).
 bool CanAllocate();
@@ -56,6 +76,19 @@ bool CanAllocate();
 // the iterator unchanged, where the original traps (a null map, or at the
 // end).
 bool MapIncrement(Iterator& it);
+// The same with the original's traps (logged, as the recompiled code's
+// tw 22): a null map logged and stepped on, a node at the end logged and
+// left.
+void MapIncrementTrapping(Iterator& it);
+// A map's head and size, a request vector's first and last (the run loop's
+// read from its host struct).
+uint32_t MapHead(uint32_t map);
+uint32_t MapSize(uint32_t map);
+uint32_t RequestsFirst(uint32_t vector);
+uint32_t RequestsLast(uint32_t vector);
+// A node's key and delegate (its host struct), and its left child.
+MapEntry MapNodeEntry(uint32_t node);
+uint32_t MapNodeLeft(uint32_t node);
 // sub_82091AE8: operator--; false where the original traps (a null map, or
 // the end of an empty map).
 bool MapDecrement(Iterator& it);
@@ -118,10 +151,30 @@ std::optional<Iterator> RequestsInsert(uint32_t vector, Iterator where,
 // original's r3 differs), or nullopt where it traps or Insert hands back.
 std::optional<bool> RequestsPushBack(uint32_t vector, uint32_t value);
 
+// sub_82099BA8 (_Erase): the subtree under `node` freed (each node's right
+// subtree first, then the node, then on to its left), by operator delete.
+void MapEraseSubtree(const GuestStack& stack, uint32_t map, uint32_t node);
+// sub_82099CF8 (clear): every node freed (MapEraseSubtree from the root),
+// the head linked to itself, the size 0.
+void MapClear(const GuestStack& stack, uint32_t map);
+// sub_82093638 HandlerMap::Erase(first, last): the whole map cleared
+// (MapClear) when the range is begin to end, the result the new begin;
+// else node by node (the iterator stepped, then sub_82093000,
+// HandlerMap::Erase(where), on the node it was at), the result `last`. A
+// failed check logs and goes on, as the recompiled code's traps.
+Iterator MapEraseRange(const GuestStack& stack, uint32_t map, Iterator first, Iterator last);
+// sub_82093850 HandlerMap::~HandlerMap: erase(begin, end), the head freed,
+// the head and size 0.
+void MapDestroy(const GuestStack& stack, uint32_t map);
+
 // sub_8209A9F0 RunLoop::RunLoop: the vtable, the two maps
 // (HandlerMap::HandlerMap), the request vector empty, +48 to +50 cleared.
 // Returns the run loop.
 uint32_t RunLoopConstruct(uint32_t loop);
+// sub_8209A6E0 RunLoop::~RunLoop: the vtable, the request vector's block
+// freed and its words 0, the listener and tick handler maps destroyed
+// (MapDestroy), then the base vtable (kRunLoopBaseVtable).
+void RunLoopDestroy(const GuestStack& stack, uint32_t loop);
 // sub_8209A458 RunLoop::ApplyRequest: type 0 inserts the delegate under the
 // key in the tick handler map, 2 in the listener map (HandlerMap::Insert);
 // other types but 1 and 3 do nothing. Whether it inserted (the original's r3

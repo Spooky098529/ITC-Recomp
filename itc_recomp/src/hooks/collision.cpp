@@ -12,6 +12,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "collision/collision.h"
+#include "hooks/car_physics.h"
 #include "hooks/heap.h"
 #include "schema/collision.h"
 
@@ -202,7 +203,37 @@ ITC_NATIVE_ENTRY(820BFB28, ITC_FLAG(native_collision)) {
 
 // CollisionPair::Respond (sub_820BB868) has no adapter: its caller in
 // play, CollisionPair::Solve, is native.
-ITC_COLLISION_TEST(820BBE30, CollisionPairSolve(ctx.r3.u32, ctx.r1.u32 - 1632, &result))
+ITC_COLLISION_TEST(820BBE30, CollisionPairSolve(ctx.r3.u32, ctx.r1.u32 - 1632, &result,
+                                                hooks::CollisionWorldUpdateCalls(ctx)))
+
+// --- The tests for shapes other than two boxes (the impact and push-out
+// tables' other entries; never seen in play) ---
+
+// r3 = the shape (r3 and f1 left as they came).
+ITC_COLLISION(820B9C30, ShapeDestruct(ctx.r3.u32))
+// Slot 8: r3 = the box, r4 = the point; r3 the answer, f1 the last dot
+// product.
+ITC_COLLISION(820BA1D0, double f1 = ctx.f1.f64;
+              ctx.r3.u64 = BoxContains(ctx.r3.u32, ctx.r4.u32, &f1); ctx.f1.f64 = f1)
+// r4 = the hit record, r5 = the shape (r3, the surface's static, isn't
+// read).
+ITC_COLLISION(820BC560, const lifted::Result o =
+                            ShapeSurfaceDepth(ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 336,
+                                              ctx.r13.u64);
+              ctx.r3.u64 = o.r3; ctx.f1.f64 = o.f1)
+// r3 = the query; r3 and f1 as the originals leave them.
+ITC_COLLISION(820BDA48, const lifted::Result o =
+                            ShapesPushOutEdges(ctx.r3.u32, ctx.r1.u32 - 448, ctx.r13.u64);
+              ctx.r3.u64 = o.r3; ctx.f1.f64 = o.f1)
+ITC_COLLISION(820BDE40, const lifted::Result o =
+                            ShapesPushOutCorners(ctx.r3.u32, ctx.r1.u32 - 272, ctx.r13.u64);
+              ctx.r3.u64 = o.r3; ctx.f1.f64 = o.f1)
+ITC_COLLISION(820BE4F0, const lifted::Result o =
+                            ShapesCornerImpacts(ctx.r3.u32, ctx.r1.u32 - 1072, ctx.r13.u64);
+              ctx.r3.u64 = o.r3; ctx.f1.f64 = o.f1)
+ITC_COLLISION(820BE8A8, const lifted::Result o =
+                            ShapesCenterImpacts(ctx.r3.u32, ctx.r1.u32 - 1040, ctx.r13.u64);
+              ctx.r3.u64 = o.r3; ctx.f1.f64 = o.f1)
 
 // --- The query and its contact ---
 
@@ -320,15 +351,12 @@ ITC_DIRECT_ENTRY(820BB188) {
   BoxConstruct(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 112);
 }
 // CollisionPair::Respond: r3, r4 = objects A and B, r5 = the contact, its
-// 240-byte frame. The original where it can't be native.
+// 240-byte frame.
 ITC_DIRECT_ENTRY(820BB868) {
   ctx.fpscr.disableFlushMode();
-  if (!CollisionPairRespondNative(ctx.r3.u32, ctx.r4.u32)) {
-    lifted::original::c820BB868(ctx);
-    return;
-  }
   uint32_t r3 = 0;
-  CollisionPairRespond(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 240, &r3);
+  CollisionPairRespond(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 240, &r3,
+                       hooks::CollisionWorldUpdateCalls(ctx));
   ctx.r3.u64 = r3;
 }
 // Query::SetShapes: r3 = the query, r4 and r5 = the shape records.

@@ -123,6 +123,22 @@ uint32_t ClearRecording(uint32_t queue, uint32_t sp, const GuestCall& call);
 // GetDepthStencilSurface(device). Returns r3 (the depth surface).
 uint32_t Init(uint32_t queue, uint32_t device, uint32_t sp, const GuestCall& call);
 
+// PassList::~PassList (sub_82590C48, the pass list's vtable 0x8206CB88 slot
+// 0, never seen in play), from its caller's `sp` (a 112-byte frame): the
+// items' word (+20) read, +0 = the vtable, operator delete[] (sub_825A71C0)
+// of the items and then of the buckets (+24), and operator delete
+// (sub_825A70E8) of the list when bit 0 of `flags` is set. Returns the list
+// (the original's r3). Host lists are freed by the frees (their handles).
+uint32_t PassListDestroy(uint32_t list, uint32_t flags, uint32_t sp, const GuestCall& call);
+
+// RenderQueue::~RenderQueue (sub_82590DE0, never seen in play), in its
+// 112-byte frame: +0 = the vtable; the lists (+8, then +12) not 0 destroyed
+// through their vtable's slot 0 with r4 = 1; then the state (+4) not 0: its
+// release list's memory (+72) freed when not 0 (operator delete), +72, +76,
+// +80 = 0, sub_825A13C0 on state + 4 (probably the drawer's destructor),
+// the state freed. Returns r3 as the original leaves it.
+uint64_t Destroy(uint32_t queue, uint32_t sp, const GuestCall& call);
+
 // PassList::Add (sub_8258EB88), a leaf from its caller's frame `sp`:
 // `chunk_key` = {the chunk, the key's bits} and `sequence` = {the
 // sequence's bits, a word PassList::Add doesn't read} stored at sp + 32 and
@@ -131,7 +147,8 @@ uint32_t Init(uint32_t queue, uint32_t device, uint32_t sp, const GuestCall& cal
 // aren't below the item count (+8); else the item at +20 + 20 x (+16): +0 =
 // 0, +4 = the chunk, +8 = the key, +12 = the sequence, appended to the
 // bucket (+24 + 16 x bucket: +0 the first when empty, else the last's +0;
-// +4 the last; +12 += 1); +16 += 1; returns 1.
+// +4 the last; +12 += 1); +16 += 1; returns 1. On the host structs of a
+// host list (hot-path host order, wave B), else through the views.
 uint32_t PassListAdd(uint32_t list, uint64_t chunk_key, uint64_t sequence,
                      uint32_t bucket, uint32_t sp);
 
@@ -166,21 +183,6 @@ std::optional<uint32_t> PtrVectorInsert(uint32_t answer, uint32_t vector,
 
 // --- The replay ---
 
-// RenderQueue::Partition (sub_8258EC38), quicksort's partition over an
-// array of pointers from `lo` to `hi` with `getter` (r3 = an element,
-// returns f1) as the key, in its 160-byte frame below `sp`: the pivot
-// a[hi]; i up from lo - 1 while key(a[i]) < the pivot's key, j down from hi
-// while j > i and the pivot's key < key(a[j]); a[i] and a[j] swapped and
-// both go on (the pivot's key asked again); at the end a[i] and a[hi]
-// swapped; returns i. The getters RigidBody::Mass (0x820B6708) and
-// QueueEntry::Sequence (0x8258E5C0) are read natively, any other is a guest
-// call.
-int32_t Partition(uint32_t array, int32_t lo, int32_t hi, uint32_t getter,
-                  uint32_t sp, const GuestCall& call);
-// RenderQueue::QuickSort (sub_82590CB0), in its 128-byte frame: while lo <
-// hi, p = Partition, QuickSort(lo, p - 1), lo = p + 1.
-void QuickSort(uint32_t array, int32_t lo, int32_t hi, uint32_t getter,
-               uint32_t sp, const GuestCall& call);
 // ChunkChain::Run (sub_8258EE98), in its 96-byte frame: while `item` isn't
 // 0, its kind (the first word's low halfword, sign-extended): 0 the single
 // commands (sub_8258E630), 1 and 2 the original's walkers (never seen in
@@ -200,10 +202,14 @@ void ChunkChainRun(uint32_t queue, uint32_t item, uint32_t sp,
 // [0x82970BBC] state + 12, [0x82970BC0] the render targets, [0x8296BD8C] the
 // release list, which is emptied), state +44 = the video output, +24 to +36
 // = 0; then for each bucket of the list the queue's slot 8 returns, its
-// items (+0 the next) as item + 4 at 0x8296BD98 (the list's +28, +32 and
-// byte +4 following along as the original's), sorted by key (RigidBody::Mass
-// as the getter) and each run of equal keys by sequence, and each one's
-// chunk run (ChunkChain::Run); then the release list's objects' slot 0 with
+// items (+0 the next) as item + 4 into the sort array (the original's at
+// 0x8296BD98, which nothing else reads: a host array here; the list's +28,
+// +32 and byte +4 following along as the original's), sorted by key
+// (RigidBody::Mass as the getter) and each run of equal keys by sequence
+// (RenderQueue::Partition sub_8258EC38 and QuickSort sub_82590CB0, in the
+// .cpp: the getters' floats, the item's +8 and +12, read directly; any
+// other getter a guest call), and each one's chunk run (ChunkChain::Run);
+// then the release list's objects' slot 0 with
 // r4 = 1, each element then 0; [0x8296BD90] = 0. r3 isn't returned (its
 // caller, Scene::Draw, doesn't read it).
 void Replay(uint32_t queue, uint32_t device, uint32_t video_output, uint32_t sp,

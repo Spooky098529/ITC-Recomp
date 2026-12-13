@@ -3182,19 +3182,12 @@ uint32_t ModelPoint(uint32_t sp, uint64_t r13, uint32_t out, uint32_t view, uint
   const schema::BoxShapeData* d = schema::BoxShape(box).direct();
   if (d && d->vtable == schema::BoxShape::kVtable && index < 8) {
     // A host box (the vehicle's +344 box is one): slot 12 is
-    // BoxShape::Corner, box + 176 + 16 x index. Corner 0 is named (host
-    // floats); corners 1 to 7 aren't, kept as the guest's bytes (pad_192).
-    if (index == 0) {
-      corner[0] = std::bit_cast<uint32_t>(d->corner_x);
-      corner[1] = std::bit_cast<uint32_t>(d->corner_y);
-      corner[2] = std::bit_cast<uint32_t>(d->corner_z);
-      corner[3] = std::bit_cast<uint32_t>(d->corner_w);
-    } else {
-      std::memcpy(corner, d->pad_192 + 16 * (uint32_t(index) - 1), sizeof(corner));
-      for (uint32_t i = 0; i < 4; i++) {
-        corner[i] = __builtin_bswap32(corner[i]);
-      }
-    }
+    // BoxShape::Corner, box + 176 + 16 x index. The corners are named
+    // (host floats, contiguous in the host struct).
+    static_assert(offsetof(schema::BoxShapeData, corner_x) == 176 &&
+                  offsetof(schema::BoxShapeData, corner_7_w) == 176 + 16 * 7 + 12);
+    std::memcpy(corner, reinterpret_cast<const uint8_t*>(d) + 176 + 16 * uint32_t(index),
+                sizeof(corner));
   } else {
     // Anything else as the original: the object's slot 12 called with the
     // index (r4, and r5 as the original leaves it), from the original's

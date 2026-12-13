@@ -229,13 +229,27 @@ vl::Vector WithW(const vl::Vector& v, uint32_t w_bits) {
   return {v.x, v.y, v.z, std::bit_cast<float>(w_bits)};
 }
 
+// CollisionWorld::Callback (CollisionWorldCallback) into a host result:
+// TrackCollision::GroundCallback's host form. False, with nothing done,
+// where the callback isn't the ground's.
+bool CollisionWorldCallbackHost(track_collision::HostGroundResult& result, uint32_t point,
+                                uint32_t position, uint32_t* r3) {
+  if (!CollisionWorldCallbackKnown()) {
+    return false;
+  }
+  ITC_NATIVE_RUNNING("sub_820B8798 CollisionWorld::Callback");
+  *r3 = track_collision::TrackCollisionGroundCallback(result, point, position);
+  return true;
+}
+
 }  // namespace
 
-// The original's frame: +176 to +231, the ground callback's result (written
-// by TrackCollision::GroundCallback through its address), stays in the
-// frame; the other temporaries (+80 to +172: the midpoints, the ground
+// The original's frame: +176 to +231, the ground callback's result, is a
+// host local (track_collision::HostGroundResult, at the same offsets: +204
+// and +220 its normal's and the copy's w, set to 0.0 before each wheel's
+// callback); the other temporaries (+80 to +172: the midpoints, the ground
 // frame's rows, the velocity, the point velocities, the crosses) are host
-// locals, as are the vehicle's
+// locals too, as are the vehicle's
 // ground vectors between their stores and their reads here (the same bits:
 // nothing else writes them meanwhile). The r3 returned is still f + 160.
 uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
@@ -248,16 +262,20 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   StoreBits(up + 4, kZeroBits);
   StoreBits(up + 8, kZeroBits);
   guest::StoreU32(up + 12, up_w);
+  track_collision::HostGroundResult ground;
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = WheelAt(v, w);
-    StoreBits(f + 204, kZeroBits);
-    StoreBits(f + 220, kZeroBits);
+    ground.normal.w = std::bit_cast<float>(kZeroBits);
+    ground.normal_copy.w = std::bit_cast<float>(kZeroBits);
     uint32_t r3 = 0;
-    CollisionWorldCallback(f + 176, schema::VehicleWheel(wheel).position_address(), schema::VehicleWheel(wheel).track_position(), f, &r3);
-    schema::VehicleWheel(wheel).set_ground_distance(float(Fmuls(Lfs(f + 196), Lfs(f + 176))));
-    vl::Vec4Copy(schema::VehicleWheel(wheel).ground_normal_address(), f + 192);
-    const uint32_t next = guest::LoadU32(f + 228);
-    const uint32_t surface = guest::LoadU32(f + 224);
+    CollisionWorldCallbackHost(ground, schema::VehicleWheel(wheel).position_address(),
+                               schema::VehicleWheel(wheel).track_position(), &r3);
+    schema::VehicleWheel(wheel).set_ground_distance(
+        float(Fmuls(double(ground.normal.y), double(ground.depth))));
+    vl::RunningVec4Copy();
+    vl::StoreVector(schema::VehicleWheel(wheel).ground_normal_address(), ground.normal);
+    const uint32_t next = ground.position;
+    const uint32_t surface = ground.surface;
     schema::VehicleWheel(wheel).set_track_position(uint32_t(next));
     schema::VehicleWheel(wheel).set_surface(uint32_t(surface));
     const double offset = VehicleSurfaceValue(v, w);

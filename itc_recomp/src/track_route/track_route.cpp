@@ -1,6 +1,7 @@
 // The course's route (docs/functions/track-route.md): see track_route.h.
 
 #include "track_route/track_route.h"
+#include "track_route/file_words.h"
 
 #include "car_physics/float_ops.h"
 #include "strings_and_font/steps.h"
@@ -8,11 +9,13 @@
 #include "vehicle_accessors/vectors.h"
 
 #include "base/log.h"
+#include "memory/handles.h"
 #include "schema/track_route.h"
 
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 
 namespace track_route {
 
@@ -24,69 +27,69 @@ namespace {
 
 using G = schema::TrackRouteGlobals;
 using Route = schema::TrackRoute;
-// The route file's records with their getters reading in place
-// (track_collision::plain's loads: the blob table inline, where guest.h's
-// calls HandleBytes out of line on every field; 2026-12-06): schema's views
-// with the same offsets and values; their setters and addresses as
-// schema's. `Route(route).file<File>()` gives the file's.
+// The route file's records with their getters reading the file's
+// host-order copy (file_words.h: the same values; the blob in place,
+// through track_collision::plain's loads, where the copy doesn't hold
+// them): schema's views with the same offsets and values; their setters and
+// addresses as schema's. `Route(route).file<File>()` gives the file's.
 struct File : schema::TrackRouteFile {
   File() = default;
   explicit File(uint32_t a) : schema::TrackRouteFile(a) {}
-  uint32_t section_count() const { return plain::LoadU32(address + 0); }
-  float slice_length() const { return plain::LoadFloat(address + 8); }
-  uint32_t sections() const { return plain::LoadU32(address + 12); }
+  uint32_t section_count() const { return FileU32(address + 0); }
+  float slice_length() const { return FileFloat(address + 8); }
+  uint32_t sections() const { return FileU32(address + 12); }
 };
 struct Sec : schema::TrackRouteSection {
   Sec() = default;
   explicit Sec(uint32_t a) : schema::TrackRouteSection(a) {}
-  uint16_t slice_count() const { return plain::LoadU16(address + 0); }
-  uint8_t kind() const { return plain::LoadU8(address + 2); }
-  uint8_t branch() const { return plain::LoadU8(address + 3); }
-  float min_x() const { return plain::LoadFloat(address + 4); }
-  float min_y() const { return plain::LoadFloat(address + 8); }
-  float min_z() const { return plain::LoadFloat(address + 12); }
-  float max_x() const { return plain::LoadFloat(address + 16); }
-  float max_y() const { return plain::LoadFloat(address + 20); }
-  float max_z() const { return plain::LoadFloat(address + 24); }
+  uint16_t slice_count() const { return FileU16(address + 0); }
+  uint8_t kind() const { return FileU8(address + 2); }
+  uint8_t branch() const { return FileU8(address + 3); }
+  float min_x() const { return FileFloat(address + 4); }
+  float min_y() const { return FileFloat(address + 8); }
+  float min_z() const { return FileFloat(address + 12); }
+  float max_x() const { return FileFloat(address + 16); }
+  float max_y() const { return FileFloat(address + 20); }
+  float max_z() const { return FileFloat(address + 24); }
 };
 struct RLink : schema::TrackRouteLink {
   RLink() = default;
   explicit RLink(uint32_t a) : schema::TrackRouteLink(a) {}
-  uint16_t section() const { return plain::LoadU16(address + 0); }
-  uint16_t slice() const { return plain::LoadU16(address + 2); }
+  uint16_t section() const { return FileU16(address + 0); }
+  uint16_t slice() const { return FileU16(address + 2); }
 };
 struct Slice : schema::TrackRouteSlice {
   Slice() = default;
   explicit Slice(uint32_t a) : schema::TrackRouteSlice(a) {}
-  float center_x() const { return plain::LoadFloat(address + 0); }
-  float center_y() const { return plain::LoadFloat(address + 4); }
-  float center_z() const { return plain::LoadFloat(address + 8); }
-  float width() const { return plain::LoadFloat(address + 12); }
-  float left_margin() const { return plain::LoadFloat(address + 16); }
-  float right_margin() const { return plain::LoadFloat(address + 20); }
-  float raised() const { return plain::LoadFloat(address + 24); }
-  float lowered() const { return plain::LoadFloat(address + 28); }
-  uint32_t mesh_cell() const { return plain::LoadU32(address + 32); }
-  uint16_t mesh_section() const { return plain::LoadU16(address + 32); }
-  uint16_t mesh_slice() const { return plain::LoadU16(address + 34); }
-  float side_x() const { return plain::LoadFloat(address + 36); }
-  float side_z() const { return plain::LoadFloat(address + 40); }
-  float forward_x() const { return plain::LoadFloat(address + 44); }
-  float forward_z() const { return plain::LoadFloat(address + 48); }
-  uint8_t lanes() const { return plain::LoadU8(address + 56); }
-  uint8_t kind() const { return plain::LoadU8(address + 57); }
-  uint16_t corner_count() const { return plain::LoadU16(address + 58); }
+  float center_x() const { return FileFloat(address + 0); }
+  float center_y() const { return FileFloat(address + 4); }
+  float center_z() const { return FileFloat(address + 8); }
+  float width() const { return FileFloat(address + 12); }
+  float left_margin() const { return FileFloat(address + 16); }
+  float right_margin() const { return FileFloat(address + 20); }
+  float raised() const { return FileFloat(address + 24); }
+  float lowered() const { return FileFloat(address + 28); }
+  uint32_t mesh_cell() const { return FileU32(address + 32); }
+  uint16_t mesh_section() const { return FileU16(address + 32); }
+  uint16_t mesh_slice() const { return FileU16(address + 34); }
+  float side_x() const { return FileFloat(address + 36); }
+  float side_z() const { return FileFloat(address + 40); }
+  float forward_x() const { return FileFloat(address + 44); }
+  float forward_z() const { return FileFloat(address + 48); }
+  uint8_t lanes() const { return FileU8(address + 56); }
+  uint8_t kind() const { return FileU8(address + 57); }
+  uint16_t corner_count() const { return FileU16(address + 58); }
 };
 using Pos = schema::TrackRoutePosition;
 using Branch = schema::TrackRouteBranch;
 using Vec = schema::TrackRoutePoint;
 // A point in the route file's point tables (after the slice records), read
-// in place as the records above.
+// as the records above.
 struct FilePoint : schema::TrackRoutePoint {
   explicit FilePoint(uint32_t a) : schema::TrackRoutePoint(a) {}
-  float x() const { return plain::LoadFloat(address + 0); }
-  float y() const { return plain::LoadFloat(address + 4); }
-  float z() const { return plain::LoadFloat(address + 8); }
+  float x() const { return FileFloat(address + 0); }
+  float y() const { return FileFloat(address + 4); }
+  float z() const { return FileFloat(address + 8); }
 };
 using Word = schema::TrackRouteWord;
 using MaskList = schema::TrackRouteMaskList;
@@ -94,8 +97,9 @@ using Half = schema::TrackRouteHalfword;
 using Flt = schema::TrackRouteFloat;
 using Path = schema::TrackRoutePath;
 
-// guest.h's loads, a blob's (the route file's, the stack's) read in place
-// (plain::: the blob table inline; the same values).
+// guest.h's loads, a blob's (the stack's, the callers' positions and words)
+// read in place (plain::: the blob table inline; the same values). The
+// route file's bytes go through file_words.h's FileU32 and the like.
 uint32_t Load(uint32_t address) {
   return plain::LoadU32(address);
 }
@@ -105,13 +109,10 @@ uint32_t LoadU16(uint32_t address) {
 int32_t LoadS16(uint32_t address) {
   return int16_t(plain::LoadU16(address));
 }
-uint32_t LoadU8(uint32_t address) {
-  return plain::LoadU8(address);
-}
 
 // The table's section `number` (its low 16 bits).
 uint32_t SectionIn(uint32_t table, uint32_t number) {
-  return Load(table + (number & 0xFFFF) * 4);
+  return FileU32(table + (number & 0xFFFF) * 4);
 }
 // The section of a route's file.
 uint32_t Section(uint32_t file, uint32_t number) {
@@ -228,7 +229,7 @@ int32_t LinkLaneWith(uint32_t route, uint32_t position, int32_t link,
     return -1;
   }
   const int32_t lane = int16_t(Half(lane_address).value());
-  return int8_t(LoadU8(Sec(section).link_lanes_address() + uint32_t(link) * 8 + uint32_t(lane)));
+  return int8_t(FileU8(Sec(section).link_lanes_address() + uint32_t(link) * 8 + uint32_t(lane)));
 }
 
 // A link's slice difference (LinkDistance): `from` less the slice of link
@@ -1365,31 +1366,34 @@ uint32_t OnSlice(uint32_t route, uint32_t point, uint32_t position, uint32_t sco
 
 namespace {
 
-// The route file's section counts for ToIndex and FromIndex: the file's
-// blob translated once, each section's table entry and slice count read
-// through it (guest.h's loads where outside it), as SectionIn and Sec read
-// them.
+// The route file's section counts for ToIndex and FromIndex: each section's
+// table entry and slice count read from the file's host-order copy
+// (file_words.h; the blob in place where the copy doesn't hold them), as
+// SectionIn and Sec read them.
 struct Sections {
-  plain::Region block;
   uint32_t file;
-  explicit Sections(uint32_t f) : block(f), file(f) {}
-  uint32_t Count() const { return plain::View(block, file, 4).U32(0); }
-  uint32_t Table() const { return plain::View(block, file + 12, 4).U32(0); }
+  explicit Sections(uint32_t f) : file(f) {}
+  uint32_t Count() const { return FileU32(file); }
+  uint32_t Table() const { return FileU32(file + 12); }
   // Section `number`'s slice count (its halfword +0), sign-extended.
   int32_t Slices(uint32_t table, uint32_t number) const {
-    const uint32_t section = plain::View(block, table + (number & 0xFFFF) * 4, 4).U32(0);
-    return int16_t(plain::View(block, section, 2).U16(0));
+    const uint32_t section = FileU32(table + (number & 0xFFFF) * 4);
+    return int16_t(FileU16(section));
   }
   // The table's first `n` entries (sections 0 to n - 1, n at most 0x10000 so
-  // no number wraps) in the block, translated once for the loops over them,
-  // or nullptr (Slices then, as before).
-  const uint8_t* Entries(uint32_t table, uint32_t n) const {
-    return n <= 0x10000 ? block.At(table, n * 4) : nullptr;
+  // no number wraps) in the copy, for the loops over them, or nullptr
+  // (Slices then: the same words).
+  const uint32_t* Entries(uint32_t table, uint32_t n) const {
+    if (n == 0 || n > 0x10000) {
+      return nullptr;
+    }
+    const uint32_t* first = FileWordAt(table, 4);
+    const uint32_t* last = FileWordAt(table + (n - 1) * 4, 4);
+    return first != nullptr && last != nullptr ? first : nullptr;
   }
   // Slices(table, i) with the table's entries at `entries`: the same words.
-  int32_t SlicesAt(const uint8_t* entries, uint32_t i) const {
-    const uint32_t section = plain::U32At(entries + i * 4);
-    return int16_t(plain::View(block, section, 2).U16(0));
+  int32_t SlicesAt(const uint32_t* entries, uint32_t i) const {
+    return int16_t(FileU16(entries[i]));
   }
 };
 
@@ -1414,7 +1418,7 @@ uint32_t ToIndex(uint32_t packed) {
   }
   if (last > 0) {
     const uint32_t table = file.Table();
-    if (const uint8_t* entries = file.Entries(table, uint32_t(last))) [[likely]] {
+    if (const uint32_t* entries = file.Entries(table, uint32_t(last))) [[likely]] {
       for (int32_t i = 0; i < last; i++) {
         index += uint32_t(file.SlicesAt(entries, uint32_t(i)));
       }
@@ -1436,7 +1440,7 @@ uint32_t FromIndex(uint32_t index) {
   bool inside = false;
   if (sections > 0) {
     table = file.Table();
-    const uint8_t* entries = file.Entries(table, uint32_t(sections));
+    const uint32_t* entries = file.Entries(table, uint32_t(sections));
     do {
       const int32_t slices = entries ? file.SlicesAt(entries, uint32_t(i))
                                      : file.Slices(table, uint32_t(i));
@@ -1583,7 +1587,7 @@ double LengthThrough(uint32_t from, uint32_t to) {
 void Difference(uint32_t frame, uint32_t record, bool keep) {
   for (uint32_t i = 0; i < 12; i += 4) {
     const double p = Lfs(frame + 112 + i);
-    const double c = Lfs(record + i);
+    const double c = double(FileFloat(record + i));
     if (keep) {
       Stfs(frame + 128 + i, c);
     }
@@ -1645,7 +1649,7 @@ double PathDistance(uint32_t route, uint32_t a, uint32_t b, uint32_t path,
       const uint32_t following = SectionIn(table(), next);
       // P: the slice's center.
       for (uint32_t i = 0; i < 12; i += 4) {
-        Stfs(frame + 112 + i, Lfs(Sec(current).slices_address() + offset + i));
+        Stfs(frame + 112 + i, double(FileFloat(Sec(current).slices_address() + offset + i)));
       }
       bool linked = false;
       // The next section's link back to this one: its slice here, stepped
@@ -1709,7 +1713,7 @@ double PathDistance(uint32_t route, uint32_t a, uint32_t b, uint32_t path,
   uint32_t offset = uint32_t(slice) * 84;
   const uint32_t start = Sec(SectionIn(table(), section)).slices_address() + offset;
   for (uint32_t i = 0; i < 12; i += 4) {
-    Stfs(frame + 112 + i, Lfs(start + i));
+    Stfs(frame + 112 + i, double(FileFloat(start + i)));
   }
   if (slice == target) {
     return sum;
@@ -1774,6 +1778,49 @@ bool SlicePoint(uint32_t out, uint32_t which, uint32_t section, uint32_t slice) 
       break;
   }
   return true;
+}
+
+// --- The route file's host-order copy (file_words.h) ---
+
+std::atomic<const FileCopy*> g_file_copy{nullptr};
+
+namespace {
+
+// The copy replaced or dropped last, kept until the next change: a reader
+// on another thread holds a copy only for one access, so the one before it
+// is deleted then. Make and Drop under the lock.
+std::mutex g_file_copy_lock;
+const FileCopy* g_file_copy_retired = nullptr;
+
+void FileCopyPublish(const FileCopy* copy) {
+  const std::lock_guard lock(g_file_copy_lock);
+  const FileCopy* old = g_file_copy.exchange(copy, std::memory_order_acq_rel);
+  delete g_file_copy_retired;
+  g_file_copy_retired = old;
+}
+
+}  // namespace
+
+void FileCopyMake(uint32_t file) {
+  uint32_t left = 0;
+  const uint8_t* bytes = memory::BlobPointer(file, &left);
+  FileCopy* copy = nullptr;
+  if (bytes != nullptr && left >= 4) {
+    copy = new FileCopy;
+    copy->base = file;
+    copy->size = left & ~3u;
+    copy->words = std::make_unique<uint32_t[]>(copy->size / 4);
+    for (uint32_t i = 0; i < copy->size / 4; i++) {
+      uint32_t word;
+      std::memcpy(&word, bytes + 4 * i, sizeof word);
+      copy->words[i] = __builtin_bswap32(word);
+    }
+  }
+  FileCopyPublish(copy);
+}
+
+void FileCopyDrop() {
+  FileCopyPublish(nullptr);
 }
 
 }  // namespace track_route

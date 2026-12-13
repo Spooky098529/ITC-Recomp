@@ -204,6 +204,18 @@ bool CollisionShapeTranslate(uint32_t record, uint32_t offset, uint32_t frame) {
   return true;
 }
 
+void CollisionShapeTranslateOf(uint32_t record, uint32_t offset, uint32_t frame,
+                               const SlotCall& call) {
+  if (CollisionShapeTranslate(record, offset, frame)) {
+    return;
+  }
+  ITC_NATIVE_RUNNING("sub_820BACD0 CollisionShape::Translate (any shape)");
+  const uint32_t current = Record(record).current().address;
+  call(ShapeSlot(current, kSlotTranslate), current, offset, 0, 0, frame, 0x820BAD00);
+  MotionRow(record, frame);
+  CollisionShapeUpdateBounds(record);
+}
+
 namespace {
 
 // Whether the record's placed copies (+4, +8) can be deleted natively

@@ -67,6 +67,33 @@ std::optional<uint32_t> OpBuyNode(uint32_t next, uint32_t previous, uint32_t typ
 // where the original must run (IncSize's length_error, no heap).
 bool LayerPush(uint32_t layer, uint32_t state);
 
+// sub_820ADA70 StateLayer::Pop (the layer's slot 5, the operation {1, 0}),
+// sub_820ADB28 StateLayer::Replace (slot 4, {3, `state`}) and sub_820ADB80
+// StateLayer::AddLayer (slot 2, {0, `state`}): the operation appended to the
+// layer's queue (+36) as Push does, with OpList::BuyNode's and IncSize's
+// plain C++ (BuyNode's only while `native_heap`); where either hands back,
+// the game's (the operation then on `frame` + 80, the original's 128-byte
+// frame below the caller's, as BuyNode reads it; r13 for those calls). r3
+// as the original leaves it (the layer + 36).
+uint64_t LayerQueueOp(uint32_t layer, uint32_t type, uint32_t state, uint32_t frame,
+                      uint64_t r13, bool native_heap);
+
+// sub_82118850 (std::list<T*>::remove_if with a member functor, the sound
+// manager's Sounds' list): each node's value (+8) handed to the functor's
+// function (`functor`'s high word) with r3 its object (`adjust`'s high word
+// plus `functor`'s low word); a node it answers true for (its low byte) is
+// erased (PtrList::Erase, its plain C++ while `native_heap`). The checked
+// iterators' traps logged and run past, as the recompiled code does. `sp`
+// the caller's stack pointer (the original's frame below it, r13 for the
+// calls); r3 as the original leaves it.
+uint64_t ListRemoveIf(uint32_t list, uint64_t functor, uint64_t adjust, uint32_t sp,
+                      uint64_t r13, bool native_heap);
+// sub_82118790 HandleList::Remove (std::list<T*>::remove): each node whose
+// value is the word at `value` erased, as ListRemoveIf. r3 as the original
+// leaves it.
+uint64_t ListRemoveValue(uint32_t list, uint32_t value, uint32_t sp, uint64_t r13,
+                         bool native_heap);
+
 // sub_820938C0 MessageVector::InsertN (_Insert_n): `count` copies of
 // `value` inserted before the element `where` (a new block from
 // MessageVector::Allocate when it doesn't fit, the old one freed). False,
