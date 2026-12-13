@@ -276,6 +276,45 @@ How a swarm runs:
   moved, the lifted functions rewritten or deleted, and the main thread's
   share before and after (`--log_render_phases`).
 
+## Wave A1 (2026-12-13, done)
+
+One swarm of nine units (the script as run: `itc_recomp/tools/workflows/hot-path-a1-swarm.js`),
+then the lead's build and checks. Commit 552ed009; 28 files, about 1,600
+lines added and 600 removed. It built with no fixes needed.
+
+What changed, by unit:
+
+- **Overlay views:** the race overlays' updates (CarOverlays::Update,
+  UpdateMarker, FindModel) resolve the view once and read its words from the
+  host struct (`race_overlays/updates.cpp`).
+- **Scenery list items:** distance, mask, object and the pointer arrays'
+  slots host order (`course_scenery::list_items`); the key stays 360 order.
+- **Texture animations:** `FindAnimationByTexture` scans a host-order copy
+  of each animation's texture word, rebuilt after a course set loads.
+- **The StateMachine table:** the walk compares raw words with the key
+  swapped once (no swap or class check per word); the table stays 360 order.
+- **Delegates:** the tick handlers reach AppDelegate and FrameStart through
+  `direct()` once, not the out-of-line path.
+- **The wall query:** WallHits' native path keeps the query and its callees'
+  temporaries as host locals (`HostWallQuery`); the lifted fallbacks copy
+  in and out.
+- **Billboard light groups:** the group header translated once; the lights
+  stay 360 order (see the leftovers).
+- **Car scene points:** the Vector16 points' host array found once per walk.
+- **Car draw records:** `car_draw::OwnerScope` carries the scene's owner
+  through its draw, so records skip the per-record lookup.
+- **Camera paths:** TV cameras read a host-order copy of the path file made
+  at `CameraPath::OnLoaded`; the blob stays for the lifted fallbacks.
+
+Checked: the build; two attract races' state digests equal the baseline's
+(the build before, two runs equal to each other) on every tick both reached;
+the handles' raw-access warnings the same 4,096 lines; a frame dump at race
+tick 300 drawn correctly. `--log_render_phases`, uncapped, against one
+baseline run: main thread work a tick 8.18 against 8.28 and 8.40 Mcycles,
+render thread 3.79 against 3.77 and 3.79 Mcycles a frame: within the runs'
+noise, as expected on this PC (the survey's estimate was about 1.8% of the
+main thread, an upper bound).
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
