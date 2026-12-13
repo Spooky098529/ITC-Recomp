@@ -244,3 +244,32 @@ Two small wins need no storage change:
 5. **XAudio** (a rewrite of about 3,000 lines for 0.25%, shared with the audio thread): answered 2026-12-13: included, in wave C. The 0.25% is the main thread's share only; the audio thread (the mixer, resampler, reverb and codecs walking its objects) wasn't profiled, so it probably understates the gain.
 6. **Athlon:** measure wave A1 on the Athlon (or under Wine with `--log_render_phases`) before committing to A2 and B? All of these figures are from this PC, where the latency-bound lookups weigh less. Answered 2026-12-13: no gate (every wave is done) and no Athlon measurement; the waves are tested on this PC.
 
+## Running the waves as swarms (2026-12-13, the user's call)
+
+Each wave runs as a swarm, as E5's steps did (`docs/loops/e5-loop.md`; the
+script `itc_recomp/tools/workflows/e5-step3-swarm.js`), except where a wave
+doesn't split. A wave's workflow starts only when the user asks for it.
+
+| Wave | How it runs | Why |
+|---|---|---|
+| A1 | One swarm, an agent per type or pair | About 10 independent types, no lifted rewrites. |
+| A2 | The lead first, then a swarm | The host-order overloads of vector_library and matrix_math (about 450 lines) come first, done once by the lead; then the physics frames, RigidBody and the image constants split across agents. |
+| B | One swarm, an agent per type family | Track mesh, BoxShape, route, input, car sounds, HandlerMap, app states, render queue, AI drivers, each agent rewriting its own lifted functions. The route reaches about 12 areas: one agent alone, or merged last. |
+| C | A few large units | Vehicle (about 150 hand ports read it), part models with providers and XPRs, the RaceMode camera block, the overlay effects, XAudio. Few agents with clear file ownership; Vehicle possibly alone. |
+| D | No swarm | Interpolation is one system: one agent or the lead. |
+
+How a swarm runs:
+
+- **Units share no files.** Units are cut from the type measure
+  (`tools/type_map.py`, `tools/e5_movable.py`) so that no two edit the same
+  function or file. Each agent works in its own worktree.
+- **Agents build only their own unit.** The game's checks run on one PC, one
+  game at a time, so agents don't run them. The lead merges units one by
+  one, or in small batches, and runs the checks ("The steps") after each.
+  When a check fails, the last merge is the first suspect.
+- **Size:** under 10 agents per workflow (the session's guideline). A1 and
+  B each fit one workflow, C a smaller one.
+- **Records:** each swarm's reports go in `docs/loops/` (as
+  `e5-step4-reports.md` did), and each wave's results go here: the types
+  moved, the lifted functions rewritten or deleted, and the main thread's
+  share before and after (`--log_render_phases`).
