@@ -45,19 +45,15 @@ bool HasFma() {
 #endif
 }
 
-const bool g_has_fma = HasFma();
-
-#if defined(__aarch64__)
-double Hardware(double a, double b, double c) { return __builtin_fma(a, b, c); }
-#else
-__attribute__((target("fma"))) double Hardware(double a, double b, double c) {
-  return _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)));
-}
-#endif
-
 }  // namespace
 
-double Fma(double a, double b, double c) {
+namespace fma_detail {
+
+extern const bool g_has_fma = HasFma();
+
+// Only CPUs without FMA come here (base::Fma takes the instruction inline
+// otherwise), and AArch64 never does.
+double Checked(double a, double b, double c) {
 #pragma clang fp contract(off)
   // Rounding to nearest (the float mode's rounding bits clear, as FloatMode keeps it
   // known without reading it), and each operand zero or
@@ -72,12 +68,14 @@ double Fma(double a, double b, double c) {
         return a * b;  // a nonzero product's rounding, ± 0 added
       }
       if (fma_detail::InRange(c)) [[likely]] {
-        return g_has_fma ? Hardware(a, b, c) : fma_detail::Emulated(a, b, c);
+        return fma_detail::Emulated(a, b, c);
       }
     }
   }
   return std::fma(a, b, c);
 }
+
+}  // namespace fma_detail
 
 float Fma(float a, float b, float c) {
 #pragma clang fp contract(off)

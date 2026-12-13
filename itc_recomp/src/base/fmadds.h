@@ -1,11 +1,11 @@
 // The PowerPC's fused multiply-adds as the translated code computes them.
 //
 // Fma: a x b + c rounded once to a double, exactly as std::fma, without the
-// C runtime's software fma where it can be avoided (base/fma.cpp): the FMA
-// instruction on CPUs that have it, else an exact emulation
-// (base/fma_emulated.h), both taken only while rounding to nearest and for
-// operands in a range where nothing overflows, underflows or is denormal;
-// anything else is std::fma. Windows' builds don't target FMA, so std::fma
+// C runtime's software fma where it can be avoided: the FMA instruction,
+// inline, on CPUs that have it; else (base/fma.cpp) an exact emulation
+// (base/fma_emulated.h), taken only while rounding to nearest and for
+// operands in a range where nothing overflows, underflows or is denormal,
+// and std::fma for anything else. Windows' builds don't target FMA, so std::fma
 // was the C runtime's software one on every CPU (2026-11-29: ~9% of the
 // main thread of itc-compat.exe under Wine on a CPU with FMA). The lifter
 // writes the game's std::fma as base::Fma (tools/lift.py, own_spelling).
@@ -26,7 +26,34 @@
 
 namespace base {
 
-double Fma(double a, double b, double c);
+namespace fma_detail {
+// The CPU has the FMA instruction and the OS saves its state (CPUID and
+// XGETBV, read once at start-up; false until then, which only means the
+// checked path).
+extern const bool g_has_fma;
+// The checked path, for CPUs without FMA: the exact emulation where it
+// holds (rounding to nearest, operands in range), else std::fma.
+double Checked(double a, double b, double c);
+}  // namespace fma_detail
+
+// On CPUs with FMA, the instruction itself, inline: it rounds once in every
+// rounding mode, as std::fma. The builds target x86-64-v2 (no FMA), so the
+// compiler won't emit it in their code: written as inline assembly, taken
+// only when the CPU has it (2026-12-13: before, every call went through
+// base/fma.cpp's checks and then a second function holding the
+// instruction, about 35 instructions a call).
+inline double Fma(double a, double b, double c) {
+#if defined(__aarch64__)
+  return __builtin_fma(a, b, c);  // AArch64 always has fmadd
+#else
+  if (fma_detail::g_has_fma) [[likely]] {
+    __asm__("vfmadd231sd %2, %1, %0" : "+x"(c) : "x"(a), "x"(b));
+    return c;
+  }
+  return fma_detail::Checked(a, b, c);
+#endif
+}
+
 // The float one (std::fma's float overload, rounded once to a float).
 float Fma(float a, float b, float c);
 
