@@ -1003,13 +1003,27 @@ From a main-thread profile of the finished plan (an uncapped attract race,
   a few percent at most; `LoadOverlay` and the part models are most of it.
   The once-per-call lookups (`direct()`, `ListAccess`, `OwnerScope`) are
   inlined and cheap.
-- **`base::Fma`:** 3.4% of the main thread as a function of its own: it
-  appears to be called rather than inlined as one instruction. With no FMA
-  target (no `-march=native`; the Athlon has no FMA) each call may be a
-  software fma. To check: what `base::Fma` compiles to in the release and
-  compat builds, how many calls a tick, and whether a cheaper exact form
-  exists for the cases the game uses (the result must stay bit-identical:
-  the lifted fmadds/fmsubs semantics).
+- **`base::Fma`** (set aside, the user's call, 2026-12-13): 3.4% of the
+  main thread as a function of its own. It is not a software fma: on CPUs
+  with FMA it runs the instruction (`g_has_fma`, checked once at start-up,
+  `base/fma.cpp`), but the builds target `x86-64-v2` (no FMA), so callers
+  can't inline it: each fused multiply-add the game does is a call, then
+  the checks (rounding to nearest, zero operands, each operand in range),
+  then the instruction or the exact emulation. The original's fmadd rounds
+  once; a plain `a * b + c` rounds twice and would change the game, so the
+  fma can't simply be dropped. Ways to cut it, all bit-identical:
+  - **Float operands (the best):** when `a` and `b` are floats widened to
+    doubles (loaded from float fields), `a * b` is exact in a double and
+    `a * b + c` rounds once, the same bits as the fma, on every CPU, with no
+    call or check (as `Fmadds` already does for the single-precision ones).
+    Find the hot callers of `base::Fma` and whether their operands come from
+    floats (in lifted code, back to an `lfs`-style load).
+  - **The fast path inlined:** the checks in the header, so most calls
+    don't call `base::Fma` itself (the instruction stays a small call).
+  - **FMA copies of the hot code:** the hot callers built twice, for v2
+    and with FMA, one picked at start-up, so `Fma` is one inline
+    instruction; whether the range checks are still needed there (the
+    game's flushed denormals) is to test, not assume.
 - **Interpolation's bookkeeping:** about 13% of the main thread:
   `DrawState::AfterDraw` 5.7%, `DrawState::Note` 4.4%, `CameraIds::Of` 1.6%,
   `ScaledTransformFromWorldMatrix` 1.4%. Per-draw and per-multiply work on
