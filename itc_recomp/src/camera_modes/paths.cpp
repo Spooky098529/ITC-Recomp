@@ -26,6 +26,7 @@
 #include "race_overlays/race_overlays.h"
 #include "track_collision/track_collision.h"
 #include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "track_zones/track_zones.h"
 #include "schema/camera_modes.h"
@@ -109,51 +110,57 @@ uint32_t RouteFile() { return Load(kRoute); }
 uint32_t SectionsOf(uint32_t file) {
   return FileU32(schema::TrackRouteFile(file).sections_address());
 }
-// lfs then stfs of a route file word: its bits (CopyWord's).
-void CopyFileWord(uint32_t to, uint32_t from) { Store(to, FileU32(from)); }
 
+// The route file's records resolved once (track_route/refs.h): pointers into
+// the file's host-order copy when it holds them, else the blob as FileU32
+// and FileU16 read it (the same values).
+using Section = track_route::SectionRef;
+using RouteSlice = track_route::SliceRef;
+// The current copy (the file is written only at load).
+const track_route::FileCopy* Copy() {
+  return track_route::g_file_copy.load(std::memory_order_acquire);
+}
+// A section by its record's address (a table word read before).
+Section SectionAt(uint32_t address) {
+  return Section(Copy(), address);
+}
 // A section of the route's table by its number (the low halfword).
-uint32_t SectionOf(uint32_t table, uint32_t number) {
-  return FileU32(table + ((number << 2) & 0x3FFFC));
+Section SectionOf(uint32_t table, uint32_t number) {
+  const track_route::FileCopy* const copy = Copy();
+  return Section(copy, track_route::FileU32In(copy, table + ((number << 2) & 0x3FFFC)));
 }
 
-// The route file's records with the getters used here reading the file's
-// host-order copy (schema's offsets and values, through FileU32 and
-// FileU16).
-struct RouteLink : schema::TrackRouteLink {
-  explicit RouteLink(uint32_t a) : schema::TrackRouteLink(a) {}
-  uint16_t section() const { return FileU16(address + 0); }
-  uint16_t slice() const { return FileU16(address + 2); }
+// A section's link (its section and slice halfwords).
+struct RouteLink {
+  Section s;
+  uint32_t i;
+  uint16_t section() const { return s.link_section(i); }
+  uint16_t slice() const { return s.link_slice(i); }
 };
-struct RouteSlice : schema::TrackRouteSlice {
-  explicit RouteSlice(uint32_t a) : schema::TrackRouteSlice(a) {}
-  float center_x() const { return std::bit_cast<float>(FileU32(address + 0)); }
-  float center_y() const { return std::bit_cast<float>(FileU32(address + 4)); }
-  float center_z() const { return std::bit_cast<float>(FileU32(address + 8)); }
-};
-struct RouteEdgePoint : schema::TrackRoutePoint {
-  explicit RouteEdgePoint(uint32_t a) : schema::TrackRoutePoint(a) {}
-  float x() const { return std::bit_cast<float>(FileU32(address + 0)); }
-  float y() const { return std::bit_cast<float>(FileU32(address + 4)); }
-  float z() const { return std::bit_cast<float>(FileU32(address + 8)); }
+// A point of a section's edge tables (12 bytes: x, y, z).
+struct RouteEdgePoint : track_route::FileObject {
+  RouteEdgePoint(const track_route::FileCopy* c, uint32_t a) : FileObject(c, a, 12) {}
+  float x() const { return F(0); }
+  float y() const { return F(4); }
+  float z() const { return F(8); }
 };
 
 // A section's link `i` (0 to 2 forward, 3 to 5 back).
-RouteLink LinkOf(uint32_t section, uint32_t i) {
-  return RouteLink(schema::TrackRouteSection(section).links_address() + schema::TrackRouteLink::kSize * i);
+RouteLink LinkOf(const Section& section, uint32_t i) {
+  return RouteLink{section, i};
 }
 // A section's slice count (signed).
-int32_t SliceCount(uint32_t section) {
-  return int16_t(FileU16(schema::TrackRouteSection(section).slice_count_address()));
+int32_t SliceCount(const Section& section) {
+  return int16_t(section.slice_count());
 }
-// A slice's record in a section.
-RouteSlice SliceOf(uint32_t section, uint32_t slice) {
-  return RouteSlice(schema::TrackRouteSection(section).slices_address() + slice * schema::TrackRouteSlice::kSize);
+// A slice's record in a section (+124 + 84 x the slice, 32-bit wrap).
+RouteSlice SliceOf(const Section& section, uint32_t slice) {
+  return section.slice(int32_t(slice));
 }
 // A slice's point in the section's first (`table` 84) or second (96) edge
 // table after the slice records: 12 bytes a slice (x, y, z).
-RouteEdgePoint EdgeOf(uint32_t section, uint32_t count, uint32_t table, uint32_t slice) {
-  return RouteEdgePoint(schema::TrackRouteSection(section).slices_address() + count * table + slice * 12);
+RouteEdgePoint EdgeOf(const Section& section, uint32_t count, uint32_t table, uint32_t slice) {
+  return RouteEdgePoint(section.copy, section.slices_address() + count * table + slice * 12);
 }
 
 // The camera path files made host order in place, by their blobs'
@@ -259,7 +266,7 @@ void RangeAdvance(uint32_t out, uint32_t range, int32_t distance) {
   if (end != section) {
     const uint32_t table = SectionsOf(RouteFile());
     do {
-      const uint32_t s = SectionOf(table, uint32_t(section));
+      const Section s = SectionOf(table, uint32_t(section));
       const int32_t length = SliceCount(s);
       if (int32_t(left) < length) {
         break;
@@ -327,7 +334,7 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
   const int32_t slice = LoadS16(f + 82);
   CopyWord(f + 124, kOne);
   CopyWord(f + 108, kOne);
-  const uint32_t s = FileU32(SectionsOf(file) + (section << 2));
+  const Section s = SectionAt(FileU32(SectionsOf(file) + (section << 2)));
   const int32_t next = slice + 1;
   const bool within = SliceCount(s) > next;
   const int32_t n = SliceCount(s);
@@ -368,10 +375,11 @@ double SliceFraction(uint32_t position, uint32_t point, uint32_t sp) {
   if (within) {
     next_slice = int16_t(next);
   } else {
-    next_section = uint32_t(track_route::Link(kRoute, section, 0));
+    next_section =
+        uint32_t(track_route::Link(track_route::RouteFile::OfRoute(kRoute), section, 0));
     next_slice = 0;
   }
-  const uint32_t s2 = SectionOf(SectionsOf(file), next_section);
+  const Section s2 = SectionOf(SectionsOf(file), next_section);
   const int32_t n2 = SliceCount(s2);
   const RouteEdgePoint a2 = EdgeOf(s2, uint32_t(n2), 84, uint32_t(next_slice));
   const RouteEdgePoint b2 = EdgeOf(s2, uint32_t(n2), 96, uint32_t(next_slice));
@@ -705,7 +713,7 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // section's first), the position and the two after it, forks taken at the
   // first link that isn't the point's section yet.
   if (before < 0) {
-    const uint32_t s = SectionOf(SectionsOf(file), section);
+    const Section s = SectionOf(SectionsOf(file), section);
     for (uint32_t k = 3; k < 6; k++) {
       if (LinkOf(s, k).section() != 0xFFFF) {
         StoreU16(f + 160, LinkOf(s, k).section());
@@ -722,14 +730,14 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
     for (uint32_t e = f + 164; e != f + 176; e += 4) {
       const uint32_t prev_section = LoadU16(e - 4);
       const int32_t next = LoadS16(e - 2) + 1;
-      const uint32_t prev_s = FileU32(table + (prev_section << 2));
+      const Section prev_s = SectionAt(FileU32(table + (prev_section << 2)));
       if (SliceCount(prev_s) > next) {
         stored++;
         StoreU16(e + 2, uint32_t(next));
         StoreU16(e + 0, prev_section);
         continue;
       }
-      const uint32_t s = SectionOf(table, uint32_t(current));
+      const Section s = SectionOf(table, uint32_t(current));
       int32_t links = 0;
       for (uint32_t i = 0; i < 3; i++) {
         if (LinkOf(s, i).section() != 0xFFFF) {
@@ -768,9 +776,9 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   // (after the records: +124 + n x 84 and + n x 96, 12 bytes a slice) at the
   // second and third.
   const uint32_t table2 = SectionsOf(file);
-  auto section_at = [&](uint32_t e) { return FileU32(table2 + (LoadU16(e) << 2)); };
-  const uint32_t s0 = section_at(f + 160), s1 = section_at(f + 164);
-  const uint32_t s2 = section_at(f + 168), s3 = section_at(f + 172);
+  auto section_at = [&](uint32_t e) { return SectionAt(FileU32(table2 + (LoadU16(e) << 2))); };
+  const Section s0 = section_at(f + 160), s1 = section_at(f + 164);
+  const Section s2 = section_at(f + 168), s3 = section_at(f + 172);
   const uint32_t sl0 = uint32_t(LoadS16(f + 162)), sl1 = uint32_t(LoadS16(f + 166));
   const uint32_t sl2 = uint32_t(LoadS16(f + 170)), sl3 = uint32_t(LoadS16(f + 174));
   const RouteSlice p0 = SliceOf(s0, sl0), p1 = SliceOf(s1, sl1),
@@ -787,15 +795,15 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
                f14 = double(e1a.z());
   const uint32_t guard = Load(kSplineGuard);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyFileWord(f + 304 + 4 * i, e1b.x_address() + 4 * i);
+    Store(f + 304 + 4 * i, e1b.U32(4 * i));
   }
   for (uint32_t i = 0; i < 3; i++) {
-    CopyFileWord(f + 448 + 4 * i, e2a.x_address() + 4 * i);
+    Store(f + 448 + 4 * i, e2a.U32(4 * i));
   }
   for (uint32_t i = 0; i < 2; i++) {
-    CopyFileWord(f + 320 + 4 * i, e2b.x_address() + 4 * i);
+    Store(f + 320 + 4 * i, e2b.U32(4 * i));
   }
-  CopyFileWord(f + 328, e2b.z_address());
+  Store(f + 328, e2b.U32(8));
   CopyWord(f + 240, kFlip);
   if ((guard & 1) == 0) {
     // The Catmull-Rom matrix, made once from floats on the stack.
@@ -837,19 +845,19 @@ void SplinePoint(uint32_t out, uint32_t matrix, uint32_t position, double t,
   Stfs(f + 168, f31);
   CopyWord(f + 172, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyFileWord(f + 368 + 4 * i, p0.center_x_address() + 4 * i);
+    Store(f + 368 + 4 * i, p0.U32(4 * i));
   }
   CopyWord(f + 380, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyFileWord(f + 384 + 4 * i, p1.center_x_address() + 4 * i);
+    Store(f + 384 + 4 * i, p1.U32(4 * i));
   }
   CopyWord(f + 396, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyFileWord(f + 400 + 4 * i, p2.center_x_address() + 4 * i);
+    Store(f + 400 + 4 * i, p2.U32(4 * i));
   }
   CopyWord(f + 412, kOne);
   for (uint32_t i = 0; i < 3; i++) {
-    CopyFileWord(f + 416 + 4 * i, p3.center_x_address() + 4 * i);
+    Store(f + 416 + 4 * i, p3.U32(4 * i));
   }
   CopyWord(f + 428, kOne);
   Stfs(f + 160, Fmuls(f0, f31));
@@ -1431,12 +1439,11 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   // None: the position's section's twelve links, each on a range a path
   // buffer doesn't hold asked for.
   const uint32_t table = FileU32(RouteFile() + 12);
-  const uint32_t section = FileU32(table + (LoadU16(f + 80) << 2));
-  uint32_t link = section + 30;
-  for (uint32_t n = 12; n != 0; n--, link += 4) {
-    const uint32_t to = FileU16(link - 2);
+  const Section section = SectionAt(FileU32(table + (LoadU16(f + 80) << 2)));
+  for (uint32_t link = 0; link != 12; link++) {
+    const uint32_t to = section.link_section(link);
     int32_t pick = -1;
-    const uint32_t to_slice = FileU16(link);
+    const uint32_t to_slice = section.link_slice(link);
     StoreU16(f + 88, to);
     StoreU16(f + 90, to_slice);
     if (int16_t(to) == -1) {

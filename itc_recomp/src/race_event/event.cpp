@@ -23,6 +23,7 @@
 #include "schema/race_world.h"
 #include "schema/track_route.h"
 #include "strings_and_font/steps.h"
+#include "track_route/refs.h"
 #include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -51,7 +52,6 @@ using SaveV = schema::SaveData;
 using Record = schema::CareerItemRecord;
 using Manager = schema::RaceManager;
 using ManagerEntry = schema::MinimapRacerEntry;
-using RouteFile = schema::TrackRouteFile;
 using Position = schema::RoutePosition;
 
 // The pools of a location (EventPools, 608 bytes).
@@ -805,10 +805,12 @@ uint64_t SectionRival(uint32_t event, uint32_t position, const Guest& guest) {
       const Position from(position);
       to.set_section(from.section());
       to.set_slice(from.slice());
-      const double length = double(track_route::FileFloat(RouteFile(G::route().address).slice_length_address()));
+      // The route's file resolved once (track_route/refs.h).
+      const track_route::RouteFile file = track_route::RouteFile::At(G::route().address);
+      const double length = double(file.slice_length());
       const uint16_t step = FctiwzLow(Fdivs(double(G::back_step()), length));
       to.set_slice(uint16_t(to.slice() - step));
-      track_route::Normalize(G::route_address(), at, 0);
+      track_route::Normalize(file, track_route::RoutePos::At(at), 0);
     }
     return entry.item_id();
   }
@@ -834,14 +836,16 @@ uint64_t PlaceUnlocked(uint32_t event, uint32_t position, uint32_t flag,
   uint32_t found = 0;
   uint16_t step = 0;
   copy_v.set_word(from.word());
+  // The route's file resolved once (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::At(G::route().address);
   if (guest::LoadU32(flag) != 0) {
-    const double length = double(track_route::FileFloat(RouteFile(G::route().address).slice_length_address()));
+    const double length = double(file.slice_length());
     const double unit = Fdivs(double(G::slice_unit()), length);
     const double back = Fmuls(unit, double(G::back_scale()));
     const double forward = Fmuls(unit, double(G::forward_scale()));
     copy_v.set_slice(uint16_t(copy_v.slice() - FctiwzLow(back)));
     step = FctiwzLow(forward);
-    track_route::ToMainRoad(G::route_address(), copy, 1, frame - 144);
+    track_route::ToMainRoad(file, track_route::RoutePos::At(copy), 1, frame - 144);
   }
   const double far = double(G::back_step());
   const Event ev(event);
@@ -864,7 +868,7 @@ uint64_t PlaceUnlocked(uint32_t event, uint32_t position, uint32_t flag,
       const uint32_t masks = ai_drivers::BranchMasksFor(frame + 88);
       copy_v.set_slice(uint16_t(copy_v.slice() + step));
       Position(found).set_word(copy_v.word());
-      track_route::Normalize(G::route_address(), found, masks);
+      track_route::Normalize(file, track_route::RoutePos::At(found), masks);
     } else if (r == 2) {
       if (guest::LoadU32(flag) == 0 || found == 0) {
         continue;
@@ -872,9 +876,9 @@ uint64_t PlaceUnlocked(uint32_t event, uint32_t position, uint32_t flag,
       const Position to(found);
       to.set_section(from.section());
       to.set_slice(from.slice());
-      const double length = double(track_route::FileFloat(RouteFile(G::route().address).slice_length_address()));
+      const double length = double(file.slice_length());
       to.set_slice(uint16_t(to.slice() - FctiwzLow(Fdivs(far, length))));
-      track_route::Normalize(G::route_address(), found, 0);
+      track_route::Normalize(file, track_route::RoutePos::At(found), 0);
     }
   }
   return uint64_t(int64_t(race_setup::EventFirstOwned(event)));

@@ -23,6 +23,7 @@
 #include "memory/host_copy.h"
 #include "track_collision/track_collision.h"
 #include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -297,15 +298,16 @@ void Place(uint32_t object, uint32_t settle, uint32_t back, uint32_t sp,
                   guest::LoadU16(kStartPosition + 4);
         }
         Store(frame + 80, start);
-        track_route::ToMainRoad(kRoute, frame + 80, 1, frame - 144);
-        const schema::TrackRoutePosition at(frame + 80);
+        // The route's file and the position resolved once (track_route/refs.h:
+        // the route file's host-order copy, the blob's values).
+        const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
+        const track_route::RoutePos at = track_route::RoutePos::At(frame + 80);
+        track_route::ToMainRoad(file, at, 1, frame - 144);
         const uint32_t section = at.section();
-        const schema::TrackRouteFile file = schema::TrackRoute(kRoute).file();
-        // (The route file's words from its host-order copy, track_route/file_words.h.)
-        const schema::TrackRouteSection record(
-            track_route::FileU32((section << 2) + track_route::FileU32(file.sections_address())));
-        const schema::TrackRouteSlice slice(S16(at.slice()) * schema::TrackRouteSlice::kSize + record.slices_address());
-        const uint32_t lanes = track_route::FileU8(slice.lanes_address()) & 0xF;
+        // The section's record and the slice's.
+        const track_route::SectionRef record = file.section(section);
+        const track_route::SliceRef slice = record.slice(int32_t(S16(at.slice())));
+        const uint32_t lanes = slice.lanes() & 0xF;
         if (!(int32_t(lane) < int32_t(lanes))) {
           lane = lanes - 1;
           vehicle::RoutePositionStep(frame + 80, 0xFFFFFFFFu, 0xFFFFFFFFu, frame - 112);

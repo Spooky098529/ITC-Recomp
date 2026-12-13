@@ -13,6 +13,7 @@
 #include "strings_and_font/steps.h"
 #include "track_collision/track_collision.h"
 #include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -97,14 +98,42 @@ int32_t RouteS16(uint32_t address) {
 
 // A route slice record (84 bytes in the route file) read word by word from
 // the file's host-order copy: the same words in the same order as Lfs and
-// CopyWord's source.
+// CopyWord's source. Resolved once (track_route/refs.h: a pointer into the
+// copy when it holds the record, else the blob as FileU32 reads it).
 struct SliceWords {
-  uint32_t record;
-  uint32_t U(uint32_t at) const { return FileU32(record + at); }
-  float F(uint32_t at) const { return track_route::FileFloat(record + at); }
+  track_route::SliceRef ref;
+  uint32_t U(uint32_t at) const { return ref.U32(at); }
+  float F(uint32_t at) const { return ref.F(at); }
 };
+// The current copy (the file is written only at load).
+const track_route::FileCopy* Copy() {
+  return track_route::g_file_copy.load(std::memory_order_acquire);
+}
+track_route::SliceRef SliceAt(uint32_t record) {
+  return track_route::SliceRef(Copy(), record);
+}
+// A track position (its 360 address) as track_route's functions take it,
+// resolved once (track_route/refs.h): a vehicle's route position (+4) and
+// point (+16) in its host struct (one handle lookup), else as
+// RoutePos::At and PointRef::At find them.
+struct TrackRefs {
+  track_route::RoutePos route;
+  track_route::PointRef point;
+};
+TrackRefs TrackRefsOf(uint32_t track_position) {
+  const track_collision::Pos pos(track_position);
+  return {pos.h ? track_route::RoutePos::Of(pos.h, track_position + 4)
+                : track_route::RoutePos::At(track_position + 4),
+          track_route::PointRef{pos.Point()}};
+}
+// The route position alone.
+track_route::RoutePos RouteOf(uint32_t track_position) {
+  schema::TrackPositionData* const h = track_collision::TrackPositionIn(track_position);
+  return h ? track_route::RoutePos::Of(h, track_position + 4)
+           : track_route::RoutePos::At(track_position + 4);
+}
 SliceWords Slice(uint32_t record) {
-  return SliceWords{record};
+  return SliceWords{SliceAt(record)};
 }
 // Lfs and CopyWord's source through a record's words.
 double SliceLfs(const SliceWords& slice, uint32_t at) {
@@ -398,7 +427,7 @@ uint32_t TargetPoint(uint32_t path, double ahead, uint32_t out) {
   if (!(k + 1 < count)) {
     return 0;
   }
-  const double length = RouteLfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const int32_t k2 = LoadS16(AiPath(path).look_ahead_address());
   const int32_t at = LoadS16(AiPath(path).first_address()) + k2;
   const int32_t next = at + 1;
@@ -482,7 +511,7 @@ double LimitSpeed(uint32_t driver, uint32_t speed, uint32_t curvature,
   const int32_t n = int32_t(Load(slices));
   double limit = Fmuls(Lfs(speed), f1);
   if (n > 0) {
-    const double length = RouteLfs(RG::route_file().slice_length_address());
+    const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
     const double count = double(float(double(int64_t(n))));
     Stfs(frame + 80, Fmuls(length, count));
     f1 = SpeedOverDistance(driver, frame + 80);
@@ -672,16 +701,17 @@ void SetLaneOffset(uint32_t entry) {
   ITC_NATIVE_RUNNING("sub_8213B390 AiPathEntry::SetLaneOffset");
   const uint32_t record = AiPathEntry(entry).slice_record().address;
   const int32_t lane = int32_t(AiPathEntry(entry).lane());
-  const int32_t lanes = FileU8(RouteSlice(record).lanes_address()) & 0xF;
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  const int32_t lanes = rs.lanes() & 0xF;
   if (lane < 0) {
     AiPathEntry(entry).set_lane(0);
   } else if (!(lane < lanes)) {
     AiPathEntry(entry).set_lane(lanes > 1 ? uint32_t(lanes - 1) : 0);
   }
   const int32_t kept = int32_t(AiPathEntry(entry).lane());
-  const double width = RouteLfs(RouteSlice(record).width_address());
+  const double width = double(rs.width());
   const double half = Lfs(G::half_address());
-  const double n = double(float(double(int64_t(FileU8(RouteSlice(record).lanes_address()) & 0xF))));
+  const double n = double(float(double(int64_t(rs.lanes() & 0xF))));
   const double at = double(float(double(int64_t(kept))));
   const double from = Fnmsubs(Fsubs(n, Lfs(kOne)), half, at);
   const double offset = Fmuls(Fdivs(from, n), width);
@@ -947,18 +977,18 @@ uint32_t ResetFor(uint32_t path, uint32_t driver) {
 uint32_t NormalizeByLane(uint32_t entry, uint32_t position, uint32_t lane,
                          uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_8213B428 AiPath::NormalizeByLane");
-  const uint32_t route = track_route::kRoute;
+  // The route's file and the position resolved once (track_route/refs.h).
+  const track_route::RouteFile route_file = track_route::RouteFile::OfRoute(track_route::kRoute);
+  const track_route::RoutePos at = track_route::RoutePos::At(position);
   const uint32_t on = masks == 0
-                          ? track_route::NormalizeLane(route, position, lane)
-                          : track_route::NormalizeLaneMasked(route, position, lane, masks);
+                          ? track_route::NormalizeLane(route_file, at, lane)
+                          : track_route::NormalizeLaneMasked(route_file, at, lane, masks);
   if (on == 0) {
     return 0;
   }
-  const uint32_t file = Load(route);
   const uint32_t section = guest::LoadU16(position + 0);
-  const uint32_t table = FileU32(TrackRouteFile(file).sections_address());
   const int32_t slice = LoadS16(position + 2);
-  const uint32_t record = FileU32(table + section * 4) + uint32_t(slice) * 84 + 124;
+  const uint32_t record = route_file.section_address(section) + uint32_t(slice) * 84 + 124;
   AiPathEntry(entry).set_slice_record(record);
   AiPathEntry(entry).set_section(guest::LoadU16(position + 0));
   AiPathEntry(entry).set_slice(guest::LoadU16(position + 2));
@@ -971,9 +1001,9 @@ void UpdateLane(uint32_t driver, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82144EF8 AiDriver::UpdateLane");
   const uint32_t identity =
       vehicle_accessors::VehicleIdentity(AiDriver(driver).vehicle().address);
-  const uint32_t lane = track_route::LaneAt(track_route::kRoute,
-                                            TrackPosition(identity).point_x_address(),
-                                            TrackPosition(identity).route_position_address());
+  const TrackRefs track = TrackRefsOf(TrackPosition(identity).address);
+  const uint32_t lane = track_route::LaneAt(track_route::RouteFile::OfRoute(track_route::kRoute),
+                                            track.point, track.route);
   track_route::ClampPosition(frame + 80, TrackPosition(identity).route_position());
   const uint32_t clamped = Load(frame + 80);
   AiDriver(driver).set_lane(uint16_t(lane));
@@ -1185,7 +1215,7 @@ uint32_t WithinRoadAt(uint32_t path, uint32_t offset) {
   const int32_t count = LoadS16(AiPath(path).entry_count_address());
   const uint32_t file = RG::route_file().address;
   const double reach = Lfs(AiDriver(driver).car_radius_address());
-  const double length = RouteLfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const int32_t k =
       int32_t(uint32_t(strings_and_font::steps::Fctiwz(Fdivs(reach, length))) + 1);
   if (!(k < count)) {
@@ -1195,12 +1225,13 @@ uint32_t WithinRoadAt(uint32_t path, uint32_t offset) {
   const double at = Lfs(offset);
   const uint32_t entry = RingEntry(path, int32_t(uint32_t(start) + uint32_t(k))) + 16;
   const uint32_t record = AiPathEntry(entry).slice_record().address;
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
   const double half =
-      Fmuls(RouteLfs(RouteSlice(record).width_address()), Lfs(G::half_address()));
-  if (at > Fadds(RouteLfs(RouteSlice(record).margin_right_address()), half)) {
+      Fmuls(double(rs.width()), Lfs(G::half_address()));
+  if (at > Fadds(double(rs.right_margin()), half)) {
     return 0;
   }
-  const double left = Fsubs(Fneg(half), RouteLfs(RouteSlice(record).margin_left_address()));
+  const double left = Fsubs(Fneg(half), double(rs.left_margin()));
   return at < left ? 0 : 1;
 }
 
@@ -1482,7 +1513,7 @@ void AdjustForOther(uint32_t driver, uint32_t record, uint32_t mode) {
   }
   double distance = Fneg(gap);
   if (Load(mode) != 0 && index > 1) {
-    const double length = RouteLfs(RG::route_file().slice_length_address());
+    const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
     const double slices = double(float(double(int64_t(index - 1))));
     distance = Fmadds(slices, length, distance);
   }
@@ -1793,11 +1824,12 @@ void NarrowToOther(uint32_t entry, uint32_t other, uint32_t margin,
   const double m = Lfs(margin);
   double lo = Fsubs(Lfs(AiPathEntry(other).range_low_address()), m);
   double hi = Fadds(Lfs(AiPathEntry(other).range_high_address()), m);
-  const double least = RouteLfs(RouteSlice(record).route_bit_a_address());
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  const double least = double(rs.raised());
   if (lo < least) {
     lo = least;
   }
-  const double most = RouteLfs(RouteSlice(record).route_bit_b_address());
+  const double most = double(rs.lowered());
   if (hi > most) {
     hi = most;
   }
@@ -2202,7 +2234,7 @@ bool JoinCornerPair(uint32_t a, uint32_t b, uint32_t frame, uint32_t* r3) {
     *r3 = JoinCornersByEntry(a, b, frame + 80);
     return true;
   }
-  const double length = RouteLfs(RG::route_file().slice_length_address());
+  const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
   if (Fmuls(length, IntToFloat(gap)) > Lfs(G::hundred_address())) {
     return false;
   }
@@ -2215,7 +2247,7 @@ void AddCornersAt(uint32_t path, uint32_t entry, uint32_t frame, uint32_t* r3) {
   *r3 = path;
   const uint32_t slice = AiPathEntry(entry).slice_record().address;
   uint32_t listed = slice + 60;
-  const int32_t n = RouteS16(RouteSlice(slice).corner_count_address());
+  const int32_t n = int32_t(int16_t(SliceAt(slice).corner_count()));
   if (n <= 0) {
     return;
   }
@@ -2620,7 +2652,7 @@ uint32_t SteerToTarget(uint32_t driver, double* f1) {
   const double ahead = Fadds(reach, more);
   *f1 = ahead;
   int32_t slices = strings_and_font::steps::Fctiwz(
-      Fdivs(ahead, RouteLfs(TrackRouteFile(file).slice_length_address())));
+      Fdivs(ahead, double(track_route::RouteFile::At(file).slice_length())));
   if (slices > 78) {
     slices = 78;
   }
@@ -3119,11 +3151,12 @@ uint32_t NarrowToOtherEx(uint32_t entry, uint32_t other, uint32_t step,
   }
   double lo = Fsubs(Lfs(AiPathEntry(other).range_low_address()), Lfs(low));
   double hi = Fadds(Lfs(AiPathEntry(other).range_high_address()), Lfs(high));
-  const double least = RouteLfs(RouteSlice(record).route_bit_a_address());
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  const double least = double(rs.raised());
   if (lo < least) {
     lo = least;
   }
-  const double most = RouteLfs(RouteSlice(record).route_bit_b_address());
+  const double most = double(rs.lowered());
   if (hi > most) {
     hi = most;
   }
@@ -3187,20 +3220,23 @@ uint32_t NarrowBehind(uint32_t path, uint32_t other, uint32_t entry,
 int32_t CompareBranches(uint32_t path, uint32_t a, uint32_t b, uint32_t a_number,
                         uint32_t b_number, uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_8213C788 AiPath::CompareBranches");
-  if (uint32_t((FileU8(RouteSection(b).kind_address()) & 0xF) - 1) <= 3) {
+  // The two section records, resolved once (track_route/refs.h).
+  const track_route::FileCopy* const copy = Copy();
+  const track_route::SectionRef ra(copy, a), rb(copy, b);
+  if (uint32_t(rb.kind4() - 1) <= 3) {
     return -1;
   }
-  if (uint32_t((FileU8(RouteSection(a).kind_address()) & 0xF) - 1) <= 3) {
+  if (uint32_t(ra.kind4() - 1) <= 3) {
     return 1;
   }
   const uint32_t driver = AiPath(path).driver().address;
   const uint32_t vehicle = AiDriver(driver).vehicle().address;
   const uint32_t flag = vehicle == 0 ? 0 : (Vehicle(vehicle).car_flags() >> 2) & 1;
   if (flag == 0) {
-    if (uint32_t(FileU8(RouteSection(b).branch_address())) - 7 <= 1) {
+    if (uint32_t(rb.branch()) - 7 <= 1) {
       return -1;
     }
-    if (uint32_t(FileU8(RouteSection(a).branch_address())) - 7 <= 1) {
+    if (uint32_t(ra.branch()) - 7 <= 1) {
       return 1;
     }
   }
@@ -3235,8 +3271,8 @@ int32_t CompareBranches(uint32_t path, uint32_t a, uint32_t b, uint32_t a_number
   if (int32_t(mask) == 0) {
     return 0;
   }
-  const uint32_t b_bit = Slw(1, FileU8(RouteSection(b).branch_address()));
-  const uint32_t a_bit = Slw(1, FileU8(RouteSection(a).branch_address()));
+  const uint32_t b_bit = Slw(1, rb.branch());
+  const uint32_t a_bit = Slw(1, ra.branch());
   do {
     if ((a_bit & mask) != 0) {
       return (b_bit & mask) == 0 ? -1 : 0;
@@ -3253,25 +3289,25 @@ int32_t CompareBranches(uint32_t path, uint32_t a, uint32_t b, uint32_t a_number
 uint32_t NormalizeByBranch(uint32_t path, uint32_t entry, uint32_t position,
                            uint32_t lane, uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_8213C908 AiPath::NormalizeByBranch");
-  const uint32_t route = track_route::kRoute;
   const uint32_t object = Load(AiPath(path).driver().address + 500);
+  // The route's file and the position resolved once (track_route/refs.h).
+  const track_route::RouteFile route_file = track_route::RouteFile::OfRoute(track_route::kRoute);
+  const track_route::RoutePos pos = track_route::RoutePos::At(position);
   uint32_t on;
   if (object != 0 &&
       uint32_t(LoadS16(AiProfile(object).branch_kind_address()) - 4) <= 1) {
     const uint32_t list = PreferredSections(object + 36, object + 90);
-    on = track_route::NormalizePath(route, position, list, masks);
+    on = track_route::NormalizePath(route_file, pos, list, masks);
   } else {
-    on = track_route::Normalize(route, position, masks);
+    on = track_route::Normalize(route_file, pos, masks);
   }
   if (int32_t(on) == 0) {
     return 0;
   }
-  const uint32_t file = Load(route);
   const uint32_t section = guest::LoadU16(position + 0);
   const int32_t slice = LoadS16(position + 2);
-  const uint32_t table = FileU32(TrackRouteFile(file).sections_address());
   const double zero = Lfs(kZero);
-  const uint32_t record = FileU32((section << 2) + table) + uint32_t(slice) * 84 + 124;
+  const uint32_t record = route_file.section_address(section) + uint32_t(slice) * 84 + 124;
   AiPathEntry(entry).set_slice_record(record);
   AiPathEntry(entry).set_section(guest::LoadU16(position + 0));
   AiPathEntry(entry).set_slice(guest::LoadU16(position + 2));
@@ -3279,9 +3315,10 @@ uint32_t NormalizeByBranch(uint32_t path, uint32_t entry, uint32_t position,
   Stfs(AiPathEntry(entry).offset_address(), zero);
   Stfs(AiPathEntry(entry).target_offset_address(), zero);
   AiPathEntry(entry).set_lane(uint32_t(at));
-  vector_library::StoreWord(AiPathEntry(entry).x_address(), FileU32(RouteSlice(record).center_x_address()));
-  vector_library::StoreWord(AiPathEntry(entry).y_address(), FileU32(RouteSlice(record).center_y_address()));
-  vector_library::StoreWord(AiPathEntry(entry).z_address(), FileU32(RouteSlice(record).center_z_address()));
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
+  vector_library::StoreWord(AiPathEntry(entry).x_address(), rs.U32(0));
+  vector_library::StoreWord(AiPathEntry(entry).y_address(), rs.U32(4));
+  vector_library::StoreWord(AiPathEntry(entry).z_address(), rs.U32(8));
   return 1;
 }
 
@@ -3348,7 +3385,7 @@ uint64_t MeasureOthers(uint32_t path, uint32_t out) {
     }
     const uint32_t file = RG::route_file().address;
     const double gap = Lfs(AiOther(record).gap_address());
-    const double length = RouteLfs(TrackRouteFile(file).slice_length_address());
+    const double length = double(track_route::RouteFile::At(file).slice_length());
     int32_t slot;
     if (gap > length) {
       CopyWord(AiDriver(other).road_offset_address(),
@@ -3376,11 +3413,12 @@ uint64_t MeasureOthers(uint32_t path, uint32_t out) {
     const double ox = Lfs(AiDriver(other).point_x_address());
     const double oz = Lfs(AiDriver(other).point_z_address());
     const uint32_t slice = Load(path + (uint32_t(slot - (slot / 80) * 80) << 6) + 68);
-    double dx = Fsubs(ox, RouteLfs(RouteSlice(slice).center_x_address()));
-    const double dz = Fsubs(oz, RouteLfs(RouteSlice(slice).center_z_address()));
-    dx = Fmuls(dx, RouteLfs(RouteSlice(slice).side_x_address()));
+    const track_route::SliceRef rs = SliceAt(slice);  // resolved once
+    double dx = Fsubs(ox, double(rs.center_x()));
+    const double dz = Fsubs(oz, double(rs.center_z()));
+    dx = Fmuls(dx, double(rs.side_x()));
     Stfs(AiOtherSpan(entry).other_offset_address(),
-         Fmadds(dz, RouteLfs(RouteSlice(slice).side_z_address()), dx));
+         Fmadds(dz, double(rs.side_z()), dx));
   }
   return r3;
 }
@@ -3577,7 +3615,8 @@ uint64_t AvoidByLane(uint32_t path, uint32_t a, uint32_t record, uint32_t frame)
   if (slice == 0) {
     return path;
   }
-  const uint32_t lanes = FileU8(RouteSlice(slice).lanes_address()) & 0xF;
+  const track_route::SliceRef rs = SliceAt(slice);  // resolved once
+  const uint32_t lanes = rs.lanes() & 0xF;
   int32_t lane = 0;
   if (lanes > 1) {
     const int32_t now = int32_t(AiPathEntry(entry).lane());
@@ -3592,7 +3631,7 @@ uint64_t AvoidByLane(uint32_t path, uint32_t a, uint32_t record, uint32_t frame)
       }
     }
   }
-  const double width = RouteLfs(RouteSlice(slice).width_address());
+  const double width = double(rs.width());
   const double half = Lfs(G::half_address());
   const double count = IntToFloat(int32_t(lanes));
   const double centered = Fnmsubs(Fsubs(count, one), half, IntToFloat(lane));
@@ -4500,8 +4539,7 @@ bool BranchNumberAt(uint32_t identity, uint32_t* number) {
   if (int16_t(section) < 0) {
     return false;
   }
-  const uint32_t table = FileU32(RG::route_file().sections_address());
-  *number = FileU8(FileU32(table + (section << 2)) + 3);
+  *number = track_route::RouteFile::At(RG::route_file().address).section(section).branch();
   return true;
 }
 }  // namespace
@@ -4582,19 +4620,21 @@ uint64_t FindSideSection(uint32_t path, uint32_t out, uint32_t point,
   if (int16_t(slice) < 0) {
     return r3;
   }
-  const uint32_t route = track_route::kRoute;
+  // The route's file, the position and the point resolved once
+  // (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(track_route::kRoute);
+  const track_route::RoutePos at = track_route::RoutePos::At(position);
+  const track_route::PointRef pt = track_route::PointRef::At(point);
   uint32_t taken = Load(position);
   guest::StoreU32(frame + 84, taken);
-  uint32_t current =
-      FileU32(FileU32(TrackRouteFile(Load(route)).sections_address()) + ((section & 0xFFFF) << 2));
+  uint32_t current = file.section_address(section);
   uint32_t link = current + 52;  // the section record's links (the route file's)
   for (int i = 0; i < 4; i++, link += 4) {
     const uint16_t number = FileU16(link);
     if (int16_t(number) < 0) {
       continue;
     }
-    const uint32_t candidate =
-        FileU32(FileU32(TrackRouteFile(Load(route)).sections_address()) + (uint32_t(number) << 2));
+    const uint32_t candidate = file.section_address(number);
     const int32_t prefer =
         CompareBranches(path, current, candidate, frame + 84, link, masks);
     r3 = uint64_t(int64_t(prefer));
@@ -4603,8 +4643,8 @@ uint64_t FindSideSection(uint32_t path, uint32_t out, uint32_t point,
     }
     guest::StoreU16(position + 0, number);
     guest::StoreU16(position + 2, slice);
-    r3 = track_route::Normalize(route, position, masks);
-    r3 = track_route::OnSlice(route, point, position, 0, frame - 128);
+    r3 = track_route::Normalize(file, at, masks);
+    r3 = track_route::OnSlice(file, pt, at, 0, frame - 128);
     if (r3 == 0) {
       continue;
     }
@@ -4706,8 +4746,10 @@ uint64_t CompareWith(uint64_t a, uint32_t other, uint32_t frame) {
   const uint32_t mine =
       vehicle_accessors::VehicleIdentity(AiDriver(driver).vehicle().address);
   const uint32_t theirs = vehicle_accessors::VehicleIdentity(AiDriver(b).vehicle().address);
+  // The vehicles' route positions in their host structs (track_route/refs.h).
   const double distance =
-      track_route::Distance(track_route::kRoute, theirs + 4, mine + 4);
+      track_route::Distance(track_route::RouteFile::OfRoute(track_route::kRoute),
+                            RouteOf(theirs), RouteOf(mine));
   const double length = Fadds(Lfs(AiDriver(b).car_half_length_address()),
                               Lfs(AiDriver(driver).car_half_length_address()));
   const double ahead = Fadds(Lfs(AiDriver(driver).slice_offset_address()), distance);
@@ -5019,7 +5061,7 @@ uint64_t ReactToOthers(uint32_t driver, uint32_t count, uint32_t frame) {
   uint64_t r3 = racers;
   const double speed = Lfs(AiDriver(driver).speed_kmh_address());
   double rate = Fmuls(Lfs(G::tick_address()), Lfs(G::per_kmh_address()));
-  const double length = RouteLfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const double zero = Lfs(kZero);
   rate = Fdivs(rate, length);
   Stfs(frame + 80, Fmuls(rate, speed));
@@ -5052,7 +5094,7 @@ uint64_t ReactToOthers(uint32_t driver, uint32_t count, uint32_t frame) {
             const double gap = Lfs(AiOther(record).gap_address());
             if (gap < zero) {
               const double slices =
-                  Fdivs(gap, RouteLfs(TrackRouteFile(file).slice_length_address()));
+                  Fdivs(gap, double(track_route::RouteFile::At(file).slice_length()));
               AiOther(record).set_action_flags(4);
               AiOther(record).set_ring_index(Truncated(Fneg(slices)));
             }
@@ -5062,7 +5104,7 @@ uint64_t ReactToOthers(uint32_t driver, uint32_t count, uint32_t frame) {
             if (gap < far && gap > ten) {
               AiOther(record)
                   .set_ring_index(Truncated(Fdivs(
-                      Fabs(gap), RouteLfs(TrackRouteFile(file).slice_length_address()))));
+                      Fabs(gap), double(track_route::RouteFile::At(file).slice_length()))));
             } else {
               AiOther(record).set_ring_index(1);
             }
@@ -5276,10 +5318,10 @@ namespace {
 // the section, then the slice): the section's record (the route file's +12
 // table) + 124 + 84 x the slice.
 uint32_t SliceRecordAt(uint32_t position) {
-  const uint32_t table = FileU32(RG::route_file().sections_address());
+  const track_route::RouteFile file = track_route::RouteFile::At(RG::route_file().address);
   const uint32_t section = guest::LoadU16(position + 0);
   const int32_t slice = LoadS16(position + 2);
-  return uint32_t(slice) * 84 + FileU32(table + (section << 2)) + 124;
+  return uint32_t(slice) * 84 + file.section_address(section) + 124;
 }
 }  // namespace
 
@@ -5421,15 +5463,19 @@ uint32_t KeepBranch(uint32_t path, uint32_t a, uint32_t b, uint32_t point,
                     uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8213EAB0 AiPath::KeepBranch");
   const uint64_t masks = BranchMasks(path, frame - 96);
-  const uint32_t table = FileU32(RG::route_file().sections_address());
-  const uint32_t section_b = FileU32(table + (uint32_t(guest::LoadU16(b)) << 2));
-  const uint32_t section_a = FileU32(table + (uint32_t(guest::LoadU16(a)) << 2));
+  const track_route::RouteFile file = track_route::RouteFile::At(RG::route_file().address);
+  const uint32_t section_b = file.section_address(guest::LoadU16(b));
+  const uint32_t section_a = file.section_address(guest::LoadU16(a));
   const int32_t prefer =
       CompareBranches(path, section_a, section_b, a, b, uint32_t(masks));
   if (prefer != 0) {
     return prefer < 0 ? 1 : 0;
   }
-  return track_route::LocateAt(track_route::kRoute, point, b, frame - 112) != 0 ? 1 : 0;
+  return track_route::LocateAt(track_route::RouteFile::OfRoute(track_route::kRoute),
+                               track_route::PointRef::At(point), track_route::RoutePos::At(b),
+                               frame - 112) != 0
+             ? 1
+             : 0;
 }
 
 uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
@@ -5446,13 +5492,14 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
     }
   }
   const uint32_t record = AiPathEntry(entry).slice_record().address;
+  const track_route::SliceRef rs = SliceAt(record);  // resolved once
   const double dz =
-      Fsubs(Lfs(point + 8), RouteLfs(RouteSlice(record).center_z_address()));
+      Fsubs(Lfs(point + 8), double(rs.center_z()));
   const double dx =
-      Fsubs(Lfs(point + 0), RouteLfs(RouteSlice(record).center_x_address()));
-  const double length = RouteLfs(RG::route_file().slice_length_address());
-  const double along = Fmadds(RouteLfs(RouteSlice(record).forward_x_address()), dx,
-                              Fmuls(RouteLfs(RouteSlice(record).forward_z_address()), dz));
+      Fsubs(Lfs(point + 0), double(rs.center_x()));
+  const double length = double(track_route::RouteFile::At(RG::route_file().address).slice_length());
+  const double along = Fmadds(double(rs.forward_x()), dx,
+                              Fmuls(double(rs.forward_z()), dz));
   if (along > length) {
     return 1;
   }
@@ -5461,16 +5508,16 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
     return 1;
   }
   const double half =
-      Fmuls(RouteLfs(RouteSlice(record).width_address()), Lfs(G::half_address()));
-  const double across = Fmadds(RouteLfs(RouteSlice(record).side_x_address()), dx,
-                               Fmuls(RouteLfs(RouteSlice(record).side_z_address()), dz));
+      Fmuls(double(rs.width()), Lfs(G::half_address()));
+  const double across = Fmadds(double(rs.side_x()), dx,
+                               Fmuls(double(rs.side_z()), dz));
   Stfs(frame + 80, across);
   const double minus_half = Fneg(half);
   if (across > half || across < minus_half) {
-    if (across > Fadds(RouteLfs(RouteSlice(record).margin_right_address()), half)) {
+    if (across > Fadds(double(rs.right_margin()), half)) {
       return 1;
     }
-    if (across < Fsubs(minus_half, RouteLfs(RouteSlice(record).margin_left_address()))) {
+    if (across < Fsubs(minus_half, double(rs.left_margin()))) {
       return 1;
     }
     if (KeepBranch(path, at, position, point, frame - 128) == 0) {
@@ -5482,7 +5529,9 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
   }
   int32_t lane = 0;
   if (!(int32_t(AiPathEntry(entry).lane()) < 0)) {
-    lane = int16_t(track_route::LaneAt(track_route::kRoute, point, at));
+    lane = int16_t(track_route::LaneAt(track_route::RouteFile::OfRoute(track_route::kRoute),
+                                       track_route::PointRef::At(point),
+                                       track_route::RoutePos::At(at)));
     if (int32_t(AiPathEntry(entry).lane()) != lane) {
       return 1;
     }
@@ -5574,7 +5623,7 @@ uint64_t Extend(uint32_t path, uint32_t point, uint32_t frame,
                 const PathCalls& calls) {
   ITC_NATIVE_RUNNING("sub_8213ECF8 AiPath::Extend");
   const uint32_t file = RG::route_file().address;
-  const double length = RouteLfs(TrackRouteFile(file).slice_length_address());
+  const double length = double(track_route::RouteFile::At(file).slice_length());
   const double slices = Fdivs(Lfs(G::other_gap_address()), length);
   Stfs(frame + 92, Fmuls(length, Lfs(G::hundredth_address())));
   Stfs(frame + 96, Fmuls(length, Lfs(G::tenth_address())));
@@ -5760,7 +5809,7 @@ void UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
   const int32_t count = entries;
   const int32_t reach = strings_and_font::steps::Fctiwz(
       Fdivs(Lfs(G::look_ahead_address()),
-            RouteLfs(TrackRouteFile(file).slice_length_address())));
+            double(track_route::RouteFile::At(file).slice_length())));
   const int16_t look = int16_t(AiPath(path).look_ahead() - uint16_t(reach) + 1);
   AiPath(path).set_plan_count(uint16_t(look));
   if (look > count) {
@@ -5774,7 +5823,7 @@ void UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
     return;
   }
   const double speed = Fadds(Lfs(own + 100), Lfs(G::twenty_address()));
-  const double per = Fdivs(RouteLfs(RG::route_file().slice_length_address()), speed);
+  const double per = Fdivs(double(track_route::RouteFile::At(RG::route_file().address).slice_length()), speed);
   int32_t span = int32_t(uint32_t(LoadS16(AiPath(path).plan_count_address())) << 2);
   guest::StoreU32(frame + 80, uint32_t(span));
   Stfs(AiPath(path).largest_step_address(), Fmuls(per, Lfs(G::twelve_address())));

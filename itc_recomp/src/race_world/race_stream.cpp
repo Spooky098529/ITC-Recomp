@@ -28,6 +28,7 @@
 #include "racer_controllers/racer_controllers.h"
 #include "track_collision/track_collision.h"
 #include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vectors.h"
@@ -45,7 +46,6 @@ using N = schema::RaceSortedNode;
 using E = schema::MinimapRacerEntry;
 using RD = schema::RaceData;
 using Car = schema::Car;
-using Section = schema::TrackRouteSection;
 
 using namespace car_physics::ops;
 namespace va = vehicle_accessors;
@@ -101,15 +101,15 @@ Car CarOf(uint32_t number) {
 const schema::VehicleStatusData& StatusOf(uint32_t vehicle) {
   return *car_physics::HStatus(schema::Vehicle(vehicle).status_address());
 }
-// A section's record in the route's table (the route file's words read
-// from its host-order copy, track_route/file_words.h).
-uint32_t SectionRecord(uint32_t file, uint32_t section) {
-  return track_route::FileU32(track_route::FileU32(schema::TrackRouteFile(file).sections_address()) +
-                              (section << 2));
+// A section's record in the route's table, resolved (track_route/refs.h:
+// the route file's host-order copy, the blob's values). `section` is a
+// halfword (the table's index; the callers' are 16-bit reads).
+track_route::SectionRef SectionRecord(uint32_t file, uint32_t section) {
+  return track_route::RouteFile::At(file).section(section);
 }
 // A section record's branch byte (+3).
-uint32_t Branch(uint32_t record) {
-  return track_route::FileU8(Section(record).branch_address());
+uint32_t Branch(const track_route::SectionRef& record) {
+  return record.branch();
 }
 
 // An entry loses its vehicle (when it has one and its slot word is above
@@ -182,7 +182,7 @@ void StreamOpponents(uint32_t manager, uint32_t player, double spawn,
   const int32_t count = int32_t(M(manager).entry_count());
   const uint32_t file = Load(kRoute);
   const uint32_t player_section = position >> 16;
-  const uint32_t player_record = SectionRecord(file, player_section);
+  const track_route::SectionRef player_record = SectionRecord(file, player_section);
   // The sorted list at + 176 emptied (+1776 to +1784).
   const L sorted(frame + 176);
   M(manager).set_opponents_with_vehicle(0);
@@ -311,7 +311,7 @@ void Refresh(uint32_t manager, uint32_t frame, bool heap,
   const uint32_t identity = va::VehicleIdentity(va::VehicleGet(E(player).vehicle_index()));
   const uint32_t position = RoutePositionOf(identity);
   const uint32_t player_section = position >> 16;
-  const uint32_t player_record = SectionRecord(Load(kRoute), player_section);
+  const track_route::SectionRef player_record = SectionRecord(Load(kRoute), player_section);
   const uint32_t player_slice = S16(position & 0xFFFF);
   // The sorted list at + 176 emptied and the counts +2364, +2372, +2376 = 0.
   const L sorted(frame + 176);
@@ -457,7 +457,7 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
   // Vehicle::Get of the player's +20 again and RigidBody::Position, their
   // answers unused.
   uint32_t position80 = RoutePositionOf(va::VehicleIdentity(car));
-  const double slice_length = double(track_route::FileFloat(schema::TrackRoute(kRoute).file().slice_length_address()));
+  const double slice_length = double(track_route::RouteFile::OfRoute(kRoute).slice_length());
   if (second != 0) {
     const uint32_t other = va::VehicleGet(E(second).vehicle_index());
     position80 = RoutePositionOf(va::VehicleIdentity(other));
@@ -735,10 +735,10 @@ void MoveUnseen(uint32_t manager, uint32_t player, uint32_t frame) {
   const uint32_t player_section = guest::LoadU16(frame + 88);
   const uint32_t race_flags = RD(Load(kRaceData)).branch_flags();
   const uint32_t file = Load(kRoute);
-  const uint32_t table = track_route::FileU32(schema::TrackRouteFile(file).sections_address());
-  const double slice_length = double(track_route::FileFloat(schema::TrackRouteFile(file).slice_length_address()));
+  const track_route::RouteFile route_file = track_route::RouteFile::At(file);
+  const double slice_length = double(route_file.slice_length());
   uint32_t flag20 = (race_flags >> 5) & 1;
-  const uint32_t player_record = track_route::FileU32((player_section << 2) + table);
+  const track_route::SectionRef player_record = route_file.section(player_section);
   const bool four = racers == 4;
   uint32_t hi[2] = {at.z_bits(), at.w_bits()};
   Store(frame + 80, flag20);

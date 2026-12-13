@@ -22,6 +22,7 @@
 #include "data_tables/data_tables.h"
 #include "memory/c_runtime_heap.h"
 #include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -56,17 +57,11 @@ int16_t S16(uint32_t value) {
   return int16_t(uint16_t(value));
 }
 
-// A route section's record: the file's table (+12) at the section's low 16
-// bits. The route file's words come from its host-order copy
-// (track_route/file_words.h: the blob's values).
-uint32_t Section(uint32_t section) {
-  const schema::TrackRouteFile file = schema::TrackRoute(kRoute).file();
-  return track_route::FileU32(track_route::FileU32(file.sections_address()) +
-                              ((section & 0xFFFF) << 2));
-}
-// A section record's branch number (+3).
-uint32_t SectionBranch(uint32_t record) {
-  return track_route::FileU8(schema::TrackRouteSection(record).branch_address());
+// A route section's branch number (its record's +3; the record the file's
+// table (+12) at the section's low 16 bits), through the route file resolved
+// once (track_route/refs.h: the host-order copy, the blob's values).
+uint32_t SectionBranch(const track_route::RouteFile& file, uint32_t section) {
+  return file.section(section).branch();
 }
 
 // Two 16-byte copies (the original's 64-bit loads, then stores).
@@ -374,27 +369,28 @@ uint32_t NearSegment(uint32_t segment, uint32_t point, double distance,
 void BuildNeighbors(uint32_t table, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82170CB8 RaceManager::BuildNeighbors");
   const uint32_t f = frame;
-  const int32_t count =
-      int32_t(track_route::FileU32(schema::TrackRoute(kRoute).file().section_count_address()));
+  // The route's file, resolved once (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
+  const int32_t count = int32_t(file.section_count());
   if (count <= 0) {
     return;
   }
   const double near = Lfs(kNearDistance);
   const double zero = Lfs(kZero);
   // A section's first and last slices' centers at `at` and `at` + 16, y 0.0.
-  const auto ends = [&](uint32_t at, uint32_t section, uint32_t record) {
+  const auto ends = [&](uint32_t at, uint32_t section, const track_route::SectionRef& record) {
     const uint32_t s = uint32_t(int32_t(S16(section)));
     track_route::SlicePoint(at, 0, s, 0);
     Stfs(at + 4, zero);
     const uint32_t last =
-        uint32_t(int32_t(S16(track_route::FileU16(record) - 1u)));  // its slice count (+0)
+        uint32_t(int32_t(S16(record.slice_count() - 1u)));  // its slice count (+0)
     track_route::SlicePoint(at + 16, 0, s, last);
     Stfs(at + 20, zero);
   };
   for (int32_t s = 0; s < count; s++) {
     const uint32_t record = table + 1200 * uint32_t(s);
-    const uint32_t section = Section(uint32_t(s));
-    const uint32_t branch = SectionBranch(section);
+    const track_route::SectionRef section = file.section(uint32_t(s));
+    const uint32_t branch = section.branch();
     uint32_t added = 1;
     guest::StoreU32(record + 0, uint32_t(s));
     if (branch != 29 && branch != 0) {
@@ -406,17 +402,14 @@ void BuildNeighbors(uint32_t table, uint32_t frame) {
         if (s == j) {
           continue;
         }
-        const uint32_t other = Section(uint32_t(j));
-        const uint32_t its = SectionBranch(other);
+        const track_route::SectionRef other = file.section(uint32_t(j));
+        const uint32_t its = other.branch();
         if (its == 29 || its == 0) {
           continue;
         }
         bool links = false;
         for (uint32_t k = 0; k < 12; k++) {
-          const int32_t link = S16(track_route::FileU16(
-              schema::TrackRouteLink(schema::TrackRouteSection(other).links_address() +
-                                     schema::TrackRouteLink::kSize * k)
-                  .section_address()));
+          const int32_t link = S16(other.link_section(k));
           if (link != -1 && link == s) {
             links = true;
             break;
@@ -452,11 +445,15 @@ uint32_t Neighbours(uint32_t manager, uint32_t index) {
   const uint32_t position =
       E(guest::LoadU32(index) * E::kSize + M(manager).entries_address())
           .position_address();
-  const uint32_t section = schema::TrackRoutePosition(position).section();
+  // The route's file and the position, resolved once for the loop
+  // (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
+  const track_route::RoutePos at = track_route::RoutePos::At(position);
+  const uint32_t section = at.section();
   if (S16(section) < 0) {
     return 0;
   }
-  const uint32_t branch = SectionBranch(Section(section));
+  const uint32_t branch = SectionBranch(file, section);
   if (int32_t(M(manager).entry_count()) <= 0) {
     return 0;
   }
@@ -474,10 +471,11 @@ uint32_t Neighbours(uint32_t manager, uint32_t index) {
     if (S16(its) < 0) {
       continue;
     }
-    if (int32_t(branch) != int32_t(SectionBranch(Section(its)))) {
+    if (int32_t(branch) != int32_t(SectionBranch(file, its))) {
       continue;
     }
-    const double d = track_route::Distance(kRoute, position, entry.position_address());
+    const double d =
+        track_route::Distance(file, at, track_route::RoutePos::At(entry.position_address()));
     if (d > zero) {
       if (d < ahead) {
         ahead = d;
@@ -512,7 +510,8 @@ void JumpSections(uint32_t entry, uint32_t player, uint32_t branch,
     return;
   }
   const uint32_t raw = e.section();
-  const int32_t its = int32_t(SectionBranch(Section(raw)));
+  const int32_t its =
+      int32_t(SectionBranch(track_route::RouteFile::OfRoute(kRoute), raw));
   if (its == (kind == 3 ? 12 : 11)) {
     return;
   }
@@ -626,9 +625,20 @@ void RefreshVehicles(uint32_t frame, const Original& original) {
 
 // --- The route positions ---
 
-uint32_t RoutePositionToMainRoad(uint32_t position, uint32_t flag, uint32_t sp) {
+namespace {
+
+// RoutePositionToMainRoad on a resolved position (track_route/refs.h).
+uint32_t ToMainRoadAt(const track_route::RouteFile& file, const track_route::RoutePos& position,
+                      uint32_t flag, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_82143608 RoutePosition::ToMainRoad");
-  return track_route::ToMainRoad(kRoute, position, flag, sp - 144);
+  return track_route::ToMainRoad(file, position, flag, sp - 144);
+}
+
+}  // namespace
+
+uint32_t RoutePositionToMainRoad(uint32_t position, uint32_t flag, uint32_t sp) {
+  return ToMainRoadAt(track_route::RouteFile::OfRoute(kRoute), track_route::RoutePos::At(position),
+                      flag, sp);
 }
 
 uint32_t StepToMainRoad(uint32_t position, uint32_t step, uint32_t kind,
@@ -636,10 +646,11 @@ uint32_t StepToMainRoad(uint32_t position, uint32_t step, uint32_t kind,
   ITC_NATIVE_RUNNING("sub_82170F18 RoutePosition::StepToMainRoad");
   guest::StoreU32(frame + 80, uint32_t(int32_t(int16_t(kind))));
   const uint32_t masks = ai_drivers::BranchMasksFor(frame + 80);
-  const schema::TrackRoutePosition at(position);
+  const track_route::RoutePos at = track_route::RoutePos::At(position);
   at.set_slice(uint16_t(at.slice() + step));
-  RoutePositionToMainRoad(position, 1, frame);
-  return track_route::Normalize(kRoute, position, masks);
+  const track_route::RouteFile file = track_route::RouteFile::OfRoute(kRoute);
+  ToMainRoadAt(file, at, 1, frame);
+  return track_route::Normalize(file, at, masks);
 }
 
 // --- The race event's start placements ---
@@ -656,11 +667,16 @@ uint32_t RaceEventEntry(uint32_t index) {
 
 uint32_t PlaceEntry(uint32_t event, uint32_t route, uint32_t index,
                     uint32_t position, uint32_t step, uint32_t masks) {
+  return PlaceEntry(event, track_route::RouteFile::OfRoute(route), index,
+                    track_route::RoutePos::At(position), step, masks);
+}
+
+uint32_t PlaceEntry(uint32_t event, const track_route::RouteFile& file, uint32_t index,
+                    const track_route::RoutePos& at, uint32_t step, uint32_t masks) {
   ITC_NATIVE_RUNNING("sub_82143150 RaceEvent::PlaceEntry");
   const int32_t i = int16_t(guest::LoadU16(index));
   const schema::RaceEventEntry entry(uint32_t(i) * schema::RaceEventEntry::kSize + schema::RaceEvent(event).list().address);
-  const uint32_t r3 = track_route::Normalize(route, position, masks);
-  const schema::TrackRoutePosition at(position);
+  const uint32_t r3 = track_route::Normalize(file, at, masks);
   entry.set_start_section(at.section());
   entry.set_start_slice(at.slice());
   at.set_slice(uint16_t(guest::LoadU16(step) + at.slice()));

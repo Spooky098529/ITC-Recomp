@@ -44,23 +44,24 @@ uint32_t PathAt(uint32_t progress, uint32_t i) {
 
 // A section's record by its number (the originals' rlwinm by 2 into bits
 // 14-29, or a halfword's rotation by 2).
-uint32_t Record(uint32_t section) {
-  return SectionRecord(section);
+// Resolved once (track_route/refs.h: the route file's host-order copy).
+track_route::SectionRef Record(uint32_t section) {
+  return SectionAt(section);
 }
 
 // The rows' test (case A and B): the record's byte +3 is `wanted` and its
 // kind (+2's low four bits) 0 or 5.
-bool Fits(uint32_t record, uint32_t wanted) {
-  if (track_route::FileU8(RouteSection(record).branch_address()) != wanted) {
+bool Fits(const track_route::SectionRef& record, uint32_t wanted) {
+  if (record.branch() != wanted) {
     return false;
   }
-  const uint32_t kind = track_route::FileU8(RouteSection(record).kind_address()) & 0xF;
+  const uint32_t kind = record.kind4();
   return kind == 0 || kind == 5;
 }
 
 // The first link (from the list at `list`, -1 ended) of `record` not -1
 // whose section's record has one of the row's three bytes (case A).
-bool FindRow3(uint32_t record, uint32_t list, uint32_t row, int32_t* found) {
+bool FindRow3(const track_route::SectionRef& record, uint32_t list, uint32_t row, int32_t* found) {
   for (uint32_t i = 0;; i++) {
     const int32_t link_index = int32_t(Load(list + 4 * i));
     if (link_index == -1) {
@@ -70,7 +71,7 @@ bool FindRow3(uint32_t record, uint32_t list, uint32_t row, int32_t* found) {
     if (link == -1) {
       continue;
     }
-    const uint32_t target = Record(uint32_t(link));
+    const track_route::SectionRef target = Record(uint32_t(link));
     for (uint32_t j = 0; j < 3; j++) {
       // The original's test of the byte against -1 never holds (lbzx).
       if (Fits(target, guest::LoadU8(row + j))) {
@@ -83,7 +84,7 @@ bool FindRow3(uint32_t record, uint32_t list, uint32_t row, int32_t* found) {
 
 // The first link of `record` (from the list at `list`) not -1 whose
 // section's record has the byte `wanted` (case B).
-bool FindByte(uint32_t record, uint32_t list, uint32_t wanted, int32_t* found) {
+bool FindByte(const track_route::SectionRef& record, uint32_t list, uint32_t wanted, int32_t* found) {
   for (uint32_t i = 0;; i++) {
     const int32_t link_index = int32_t(Load(list + 4 * i));
     if (link_index == -1) {
@@ -104,8 +105,8 @@ bool FindByte(uint32_t record, uint32_t list, uint32_t wanted, int32_t* found) {
 // the position word `a` to `b`; its frame below RouteDistance's.
 double Along(uint32_t progress, uint32_t a, uint32_t b, int32_t length,
              uint32_t frame) {
-  return track_route::PathDistance(G::route_address(), a, b, Progress(progress).path_address(), length,
-                                   frame - 288);
+  return track_route::PathDistance(track_route::RouteFile::OfRoute(G::route_address()), a, b,
+                                   Progress(progress).path_address(), length, frame - 288);
 }
 
 // The race's length and the laps' distances (cases A, B and D): the last
@@ -168,7 +169,7 @@ void RouteDistance(uint32_t progress, uint32_t index, uint32_t frame) {
     } else {
       while (!done) {
         const uint32_t at = Progress(progress).path_count();
-        const uint32_t record = Record(guest::LoadU16(PathAt(progress, at)));
+        const track_route::SectionRef record = Record(guest::LoadU16(PathAt(progress, at)));
         for (uint32_t i = 0;; i++) {
           const int32_t link_index = int32_t(Load(frame + kForward + 4 * i));
           if (link_index == -1) {
@@ -239,7 +240,7 @@ void RouteDistance(uint32_t progress, uint32_t index, uint32_t frame) {
     while (!done) {
       const int32_t next = place + 1;
       const uint32_t at = Progress(progress).path_count();
-      const uint32_t record = Record(guest::LoadU16(PathAt(progress, at)));
+      const track_route::SectionRef record = Record(guest::LoadU16(PathAt(progress, at)));
       int32_t pick = next < 14 ? next : 13;
       int32_t link = 0;
       for (;;) {
@@ -274,7 +275,7 @@ void RouteDistance(uint32_t progress, uint32_t index, uint32_t frame) {
     while (!done) {
       const uint32_t at = Progress(progress).path_count();
       const int32_t wanted = int32_t(Load(frame + 200 + 4 * at));
-      const uint32_t record = Record(guest::LoadU16(PathAt(progress, at)));
+      const track_route::SectionRef record = Record(guest::LoadU16(PathAt(progress, at)));
       bool forward = false;
       for (uint32_t i = 0;; i++) {
         const int32_t link_index = int32_t(Load(frame + kForward + 4 * i));
@@ -305,7 +306,7 @@ void RouteDistance(uint32_t progress, uint32_t index, uint32_t frame) {
         if (side == -1) {
           continue;
         }
-        const uint32_t side_record = Record(uint32_t(side) & 0xFFFF);
+        const track_route::SectionRef side_record = Record(uint32_t(side) & 0xFFFF);
         for (uint32_t i = 0;; i++) {
           const int32_t link_index = int32_t(Load(frame + kForward + 4 * i));
           if (link_index == -1) {
@@ -344,7 +345,7 @@ void RouteDistance(uint32_t progress, uint32_t index, uint32_t frame) {
   begin();
   while (!done) {
     const uint32_t at = Progress(progress).path_count();
-    const uint32_t record = Record(guest::LoadU16(PathAt(progress, at)));
+    const track_route::SectionRef record = Record(guest::LoadU16(PathAt(progress, at)));
     int32_t link = 0;
     if (FindRow3(record, frame + kForward, row, &link)) {
       if (link == last) {

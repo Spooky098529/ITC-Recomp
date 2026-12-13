@@ -18,6 +18,7 @@
 #include "schema/vehicle.h"
 #include "schema/vehicle_accessors.h"
 #include "track_route/file_words.h"
+#include "track_route/refs.h"
 
 #include <bit>
 #include <cmath>
@@ -89,31 +90,22 @@ inline uint32_t FctidzWord(double value) {
   return uint32_t(uint64_t(int64_t(value)));
 }
 
-// The route file's words, read from its host-order copy
-// (track_route/file_words.h; the blob as before for an address it lacks).
-inline uint32_t RouteU32(uint32_t address) {
-  return track_route::FileU32(address);
+// The route file's records, read through resolved references
+// (track_route/refs.h: a 360 address turned once into a pointer into the
+// route file's host-order copy, or read from the blob without one).
+// The race states' route file:
+inline track_route::RouteFile Route() {
+  return track_route::RouteFile::At(schema::RaceStatesGlobals::route());
 }
-inline int32_t RouteS16(uint32_t address) {
-  return int16_t(track_route::FileU16(address));
-}
-inline double RouteLfs(uint32_t address) {
-  return double(track_route::FileFloat(address));
-}
-// The route file's sections table (+12).
-inline uint32_t RouteSections(uint32_t file) {
-  return RouteU32(RouteFile(file).sections_address());
-}
-
 // A route section's record: the route file's table (+12) at the section's
-// low 16 bits (the originals' rlwinm by 2 into bits 14-29).
-inline uint32_t SectionRecord(uint32_t section) {
-  const uint32_t file = schema::RaceStatesGlobals::route();
-  return RouteU32(RouteSections(file) + ((section << 2) & 0x3FFFC));
+// low 16 bits (the originals' rlwinm by 2 into bits 14-29), resolved.
+inline track_route::SectionRef SectionAt(uint32_t section) {
+  return Route().section(section);
 }
-// A section's link `link` (a signed halfword at +28 + 4 x link).
-inline int32_t Link(uint32_t record, uint32_t link) {
-  return RouteS16(RouteLink(RouteSection(record).links_address() + (link << 2)).section_address());
+// A section's link `link` (a signed halfword at +28 + 4 x link; an index
+// past the 12, read by address as the blob holds it).
+inline int32_t Link(const track_route::SectionRef& record, uint32_t link) {
+  return int16_t(record.link_section_any(link));
 }
 
 // A packed time unpacked as the originals do (rotations, subfic and

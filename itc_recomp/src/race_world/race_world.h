@@ -24,6 +24,11 @@
 #include "car_physics/car_physics.h"
 #include "vehicle/vehicle.h"
 
+namespace track_route {
+struct RouteFile;
+struct RoutePos;
+}  // namespace track_route
+
 namespace race_world {
 
 constexpr uint32_t kRaceData = 0x826C5B2C;   // the race data (a pointer)
@@ -253,6 +258,10 @@ uint32_t RaceEventEntry(uint32_t index);
 // r3.
 uint32_t PlaceEntry(uint32_t event, uint32_t route, uint32_t index,
                     uint32_t position, uint32_t step, uint32_t masks);
+// The same on the route's file and the position resolved
+// (track_route/refs.h), for native callers placing many entries.
+uint32_t PlaceEntry(uint32_t event, const track_route::RouteFile& file, uint32_t index,
+                    const track_route::RoutePos& position, uint32_t step, uint32_t masks);
 
 // The start placements (src/race_world/race_event.cpp). A group's list is
 // at the event + 12 x (the word at `group` + 3): +0 the count (a signed

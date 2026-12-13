@@ -27,6 +27,7 @@
 #include "schema/track_route.h"
 #include "schema/race_states.h"
 #include "schema/ai_drivers.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -241,7 +242,8 @@ uint32_t RoutePositionStep(uint32_t position, uint32_t step, uint32_t kind,
   const uint32_t masks = ai_drivers::BranchMasksFor(frame + 80);
   const schema::RoutePosition p(position);
   p.set_slice(uint16_t(p.slice() + step));
-  return track_route::Normalize(G::route_address(), position, masks);
+  return track_route::Normalize(track_route::RouteFile::OfRoute(G::route_address()),
+                               track_route::RoutePos::At(position), masks);
 }
 
 // --- The vehicle's track positions and world ---
@@ -1530,7 +1532,8 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
   // The position: the lane's point or the slice back's center, 0.3 higher.
   Stfs(f + 236, zero);
   if (lane >= 0) {
-    track_route::LanePoint(G::route_address(), f + 224, f + 80, lane);
+    track_route::LanePoint(track_route::RouteFile::OfRoute(G::route_address()), f + 224,
+                           track_route::RoutePos::At(f + 80), lane);
   } else {
     const uint32_t sections = schema::TrackRouteFile(G::route()).sections();
     // The section's slice records start at its +124 (TrackRouteSection::slices).

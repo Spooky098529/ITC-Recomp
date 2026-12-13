@@ -19,6 +19,7 @@
 #include "schema/vehicle_accessors.h"
 #include "schema/track_zones.h"
 #include "track_collision/track_collision.h"
+#include "track_route/refs.h"
 #include "track_route/file_words.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -152,24 +153,24 @@ void Insert(uint32_t list, uint32_t word, uint32_t position,
   ListStore(view, uint32_t(Slot(view, node)) * 4 + WordsOffset(view), 4, word);
 }
 
-// The route's section `section` (its record, from the sections table; the
-// route file's words from its host-order copy, track_route/file_words.h).
-schema::TrackRouteSection Section(uint32_t section) {
-  return schema::TrackRouteSection(track_route::FileU32(
-      track_route::FileU32(TrackZonesGlobals::route().sections_address()) + 4 * (section & 0xFFFF)));
+// The route's section `section` (its record, from the sections table at
+// the section's low 16 bits), resolved once (track_route/refs.h: a pointer
+// into the route file's host-order copy, or the blob read as before).
+track_route::SectionRef Section(uint32_t section) {
+  return track_route::RouteFile::At(TrackZonesGlobals::route().address).section(section);
 }
 
 // A section's link `i` (twelve TrackRouteLinks at its +28: 0 to 2 forward,
-// 6 to 9 the sections beside it).
-// Its halfwords from the route file's host-order copy (file_words.h;
-// schema's offsets and values).
-struct RouteLink : schema::TrackRouteLink {
-  explicit RouteLink(uint32_t a) : schema::TrackRouteLink(a) {}
-  uint16_t section() const { return track_route::FileU16(address + 0); }
-  uint16_t slice() const { return track_route::FileU16(address + 2); }
+// 6 to 9 the sections beside it): its halfwords through the resolved
+// section.
+struct RouteLink {
+  track_route::SectionRef s;
+  uint32_t i;
+  uint16_t section() const { return s.link_section(i); }
+  uint16_t slice() const { return s.link_slice(i); }
 };
-RouteLink Link(const schema::TrackRouteSection& section, uint32_t i) {
-  return RouteLink(section.links_address() + schema::TrackRouteLink::kSize * i);
+RouteLink Link(const track_route::SectionRef& section, uint32_t i) {
+  return RouteLink{section, i};
 }
 
 // The zones' owner (schema::TrackZones, host memory) holds its 70 zones
@@ -549,8 +550,8 @@ void RangeAddBranch(uint32_t range, uint32_t section) {
 
 uint32_t RangeToNeighbor(Position* out, uint16_t section, Position position) {
   ITC_NATIVE_RUNNING("sub_820FDF98 RouteRange::ToNeighbor");
-  const schema::TrackRouteSection from = Section(position.section);
-  const schema::TrackRouteSection to = Section(section);
+  const track_route::SectionRef from = Section(position.section);
+  const track_route::SectionRef to = Section(section);
   const int32_t from_count = int16_t(from.slice_count());
   const int32_t to_count = int16_t(to.slice_count());
   int32_t slice = int16_t(position.slice);
@@ -591,8 +592,8 @@ uint32_t RangeWithinEnds(uint32_t range, Position position) {
     before_end = false;
   }
   if (int32_t(r.check_beside()) != 0) {
-    const schema::TrackRouteSection start_record = Section(start.section);
-    const schema::TrackRouteSection end_record = Section(end.section);
+    const track_route::SectionRef start_record = Section(start.section);
+    const track_route::SectionRef end_record = Section(end.section);
     for (uint32_t k = 0; k < 4; k++) {
       // The ends mapped onto the sections beside them (links 6 to 9), -1
       // slices until mapped.
@@ -721,7 +722,7 @@ uint32_t RangeTest(uint32_t range, Position position) {
   if (int32_t(r.check_beside()) == 0 || result == 2) {
     return result;
   }
-  const schema::TrackRouteSection record = Section(position.section);
+  const track_route::SectionRef record = Section(position.section);
   for (uint32_t k = 6; k <= 9; k++) {
     const int32_t beside = int16_t(Link(record, k).section());
     if (beside == -1) {

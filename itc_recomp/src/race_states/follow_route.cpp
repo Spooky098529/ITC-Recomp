@@ -42,7 +42,8 @@ uint32_t Out(uint32_t out, uint32_t end, uint32_t reason) {
 uint32_t SectionsJoin(uint32_t a, uint32_t b, uint32_t out_a, uint32_t out_b,
                       uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_82163000 (two sections joined by a forward link's side link)");
-  const uint32_t file = G::route();
+  // The route's file resolved once (track_route/refs.h).
+  const track_route::RouteFile file = track_route::RouteFile::At(G::route());
   Store(sp - 84, 0xFFFFFFFFu);
   Store(sp - 64, 0xFFFFFFFFu);
   Store(sp - 96, 0);
@@ -52,15 +53,14 @@ uint32_t SectionsJoin(uint32_t a, uint32_t b, uint32_t out_a, uint32_t out_b,
   Store(sp - 76, 7);
   Store(sp - 72, 8);
   Store(sp - 68, 9);
-  const uint32_t table = RouteSections(file);
-  const uint32_t ra = RouteU32(table + ((a << 2) & 0x3FFFC));
-  const uint32_t rb = RouteU32(table + ((b << 2) & 0x3FFFC));
+  const track_route::SectionRef ra = file.section(a);
+  const track_route::SectionRef rb = file.section(b);
   for (uint32_t i = 0, link = 0;;) {
     const int32_t forward = Link(ra, link);
     if (forward == -1) {
       break;
     }
-    const uint32_t rf = RouteU32(RouteSections(file) + ((uint32_t(forward) << 2) & 0x3FFFC));
+    const track_route::SectionRef rf = file.section(uint32_t(forward));
     for (uint32_t m = 0, side = 6;;) {
       const int32_t beside = Link(rf, side);
       if (beside != -1) {
@@ -265,8 +265,10 @@ uint32_t FollowRoute(uint32_t out, uint32_t progress, uint32_t index,
     const uint32_t first = guest::LoadU16(slot.sections_address());
     const int32_t n = int32_t(slot.section_count());
     guest::StoreU16(frame + 84, uint16_t(first));
-    const double path = track_route::PathDistance(G::route_address(), Load(frame + 84),
-                                                  at, slot.sections_address(), n, frame - 288);
+    const uint32_t from = Load(frame + 84);
+    const double path =
+        track_route::PathDistance(track_route::RouteFile::OfRoute(G::route_address()), from, at,
+                                  slot.sections_address(), n, frame - 288);
     const double distance = Fadds(path, Lfs(p.e0_route_distance_address() + e));
     Stfs(p.e0_route_distance_address() + e, distance);
     if (distance < zero) {

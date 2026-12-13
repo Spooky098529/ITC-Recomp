@@ -21,6 +21,7 @@
 #include "race_setup/race_setup.h"
 #include "racer_controllers/racer_controllers.h"
 #include "track_route/file_words.h"
+#include "track_route/refs.h"
 #include "track_route/track_route.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vectors.h"
@@ -37,7 +38,6 @@ using N = schema::RaceSortedNode;
 using E = schema::MinimapRacerEntry;
 using RD = schema::RaceData;
 using Car = schema::Car;
-using Section = schema::TrackRouteSection;
 
 using namespace car_physics::ops;
 namespace va = vehicle_accessors;
@@ -67,20 +67,20 @@ uint32_t LoadS16(uint32_t address) {
 }
 // The halfwords of a route position copied (lhz, sth twice).
 void CopyPosition(uint32_t from, uint32_t to) {
-  const schema::TrackRoutePosition source(from), target(to);
+  const track_route::RoutePos source = track_route::RoutePos::At(from);
+  const track_route::RoutePos target = track_route::RoutePos::At(to);
   target.set_section(source.section());
   target.set_slice(source.slice());
 }
-// A section's record in the route's table (the halfword at `at`, shifted).
-// The route file's words come from its host-order copy
-// (track_route/file_words.h: the blob's values).
-uint32_t SectionRecord(uint32_t file, uint32_t section) {
-  return track_route::FileU32(
-      track_route::FileU32(schema::TrackRouteFile(file).sections_address()) + (section << 2));
+// A section's record in the route's table (the halfword at `at`, shifted),
+// resolved (track_route/refs.h: the route file's host-order copy, the
+// blob's values). `section` is a halfword (the callers' are 16-bit reads).
+track_route::SectionRef SectionRecord(uint32_t file, uint32_t section) {
+  return track_route::RouteFile::At(file).section(section);
 }
 // A section record's branch number (+3).
-uint32_t SectionBranch(uint32_t record) {
-  return track_route::FileU8(Section(record).branch_address());
+uint32_t SectionBranch(const track_route::SectionRef& record) {
+  return record.branch();
 }
 // fctiwz's low word, as the translation leaves it (stfiwx).
 uint32_t FctiwzWord(double value) {
@@ -161,7 +161,7 @@ uint64_t ListRacers(uint32_t manager, uint32_t frame, bool heap,
   const uint32_t position = schema::TrackPosition(identity).route_position();
   Store(frame + 84, position);
   const uint32_t player_section = guest::LoadU16(frame + 84);
-  const uint32_t player_record = SectionRecord(Load(kRoute), player_section);
+  const track_route::SectionRef player_record = SectionRecord(Load(kRoute), player_section);
   const L list(frame + 144);
   M(manager).set_racer_count(0);
   list.set_last_inserted(0);
@@ -253,7 +253,7 @@ uint64_t ListRacers(uint32_t manager, uint32_t frame, bool heap,
 
 void AddRacers(uint32_t manager, uint32_t records, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82173050 RaceManager::AddRacers");
-  const double slice_length = double(track_route::FileFloat(schema::TrackRoute(kRoute).file().slice_length_address()));
+  const double slice_length = double(track_route::RouteFile::OfRoute(kRoute).slice_length());
   BuildNeighbors(M(manager).neighbors_address(), frame - 336);
   const uint32_t count_at = records + 0x595E0;
   // The player's record: the first flagged 0x1, or none (0: its position
@@ -323,7 +323,7 @@ void AddRacers(uint32_t manager, uint32_t records, uint32_t frame) {
           further += 30;
           // CopyPosition from the entry's start (a host object, E5 step 4).
           const schema::RaceEventEntry from(event_entry);
-          const schema::TrackRoutePosition to(start);
+          const track_route::RoutePos to = track_route::RoutePos::At(start);
           to.set_section(from.start_section());
           to.set_slice(from.start_slice());
         } else {
@@ -353,7 +353,7 @@ void AddRacers(uint32_t manager, uint32_t records, uint32_t frame) {
   const uint32_t position = Load(player_at);
   Store(frame + 84, position);
   const uint32_t player_section = guest::LoadU16(frame + 84);
-  const uint32_t player_record = SectionRecord(Load(kRoute), player_section);
+  const track_route::SectionRef player_record = SectionRecord(Load(kRoute), player_section);
   const int32_t entries = int32_t(M(manager).entry_count());
   const L sorted(frame + 208);
   sorted.set_last_inserted(0);
