@@ -383,6 +383,53 @@ render thread profiles of B and of A2 built on its own gave the same cost
 (A2 2.55 and 2.40 Mcycles a frame, B 2.40 and 2.43): a busy machine during
 those runs, not the change.
 
+## Wave C (2026-12-13, done)
+
+One workflow (`itc_recomp/tools/workflows/hot-path-c-swarm.js`): six units
+side by side, then Vehicle's core alone, then its readers in two halves;
+then two follow-up agents on Vehicle. Commits 3b7195f0 (the units), d81ef4c9
+(the retirement: 32 lifted functions and 22 originals gone, lifted 3,663 ->
+3,631), 2ed4d97f and 7f95417e (the follow-ups).
+
+- **Vehicle:** a host object in host order (seven in one host array), its
+  vectors and matrices f32 fields, its wheels, axles, car data, steering
+  record and status embedded host types read through
+  `car_physics/vehicle_host.h`; the state digest swaps its words back when
+  hashing. The per-tick physics reads members, and its chain takes
+  `VehicleData*` (the lookup once at the top or in the entry adapters: "Native
+  code takes pointers" above). Readers in the AI, car sounds, HUDs, overlays,
+  race world and race states read the host structs too. `Vehicle::ApplyInput`
+  fully native (seven lifted helpers ported).
+- **AI driver table:** its ten fallback originals dropped (none can fail with
+  the native heap), its r13 parameter gone, its raw reads' owners found. The
+  table itself is still in 360 order (a leftover).
+- **Camera block:** the camera path files host order in place (no copy),
+  their six fallbacks and two more removed, `CameraDirector::SetState3`
+  ported.
+- **Overlay effects:** six per-tick lifted bodies ported (the light and
+  model sprites' updates and records, the trail's, sparks' and marker's
+  records).
+- **XAudio:** CarSound's reverb and output maps host order, 15 small XAudio
+  slots ported.
+- **Scenery pools:** the light file and the texture animation set swapped to
+  host order once at parse (the animations' host copy dropped);
+  `Lights::FindNearest` and the billboards read them without swaps.
+- **Part models:** `XPR::FindTexture` and `Model::SkinShape` ported, the
+  provider's owner resolved once per draw. Model, PartModel and the XPR
+  words themselves stay as they are (about 20 readers in other areas: a
+  leftover).
+
+Checked: the build; two attract races' digests equal the baseline's on every
+tick both reached, after the swarm, after the retirement and after each
+follow-up; no error lines; a frame dump at tick 300 the same as before. The
+swarm's first build stopped at boot (Vehicle::Reset and three other clears
+zeroed a host object through a helper for the old blocks; fixed with
+`memory::FillWithHandles`). Phases: right after the swarm the main thread
+did 9.5 Mcycles of work a tick against about 8.2: the physics still reached
+the now-host Vehicle by address, a handle and layout lookup per access. The
+first follow-up (members) brought it to 8.0 to 8.2, the second (pointers) to
+7.1 and 7.8. Render thread 3.7 throughout.
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
@@ -807,3 +854,357 @@ From wave B (2026-12-13):
   since wave B; the RunLoop is host now): *Kept by:* a lifted or original
   reader of the run loop's vtable word not found yet. Cleared by: the last
   pass (find it with the raw-access log's caller).
+
+From wave C (2026-12-13):
+
+- **The AI driver table (AiDriver[7] at [0x826C6074], 43,120 bytes, with its
+  embedded AiPath/AiPathEntry/AiCorner/AiOther/AiSkill) is still on the
+  guest heap, in 360 byte order: every per-tick access is an address
+  translation plus a byte swap** (ai-table;
+  itc_recomp/src/ai_drivers/ai_drivers.cpp (whole area), schema ai-
+  drivers.toml): *Kept by:* Size alone. The fallbacks no longer block it:
+  every reader is now a hand port (no lifted code reads the table).
+  Suggested plan: a host struct AiDriverData with typed embedded members,
+  allocated with NewArray in Create and freed in Destroy, and [0x826C6074]
+  holding its handle. Then convert the area function by function from
+  uint32_t addresses to AiDriverData&/AiPath& (AllSettled's 6,160-byte frame
+  copy becomes a host copy), with frame out-parameters as host locals, and
+  racer_controllers and race_world_reset given references or indices. This
+  needs several agents, split by section of ai_drivers.cpp (set-up and
+  skill; speeds and steering; the path and its corners; others; updates),
+  and all of it has to land in one change. Cleared by: A dedicated wave-C
+  follow-up (multiple units over ai_drivers.cpp, landed together).
+- **UpdateTrack/UpdateStarting (Frame96) and NoteFixedSections still write
+  the lifted prologue's stack words (saved lr, r30/r31 and the back chain)
+  into guest stack pages** (ai-table;
+  itc_recomp/src/ai_drivers/ai_drivers.cpp (Frame96, NoteFixedSections)):
+  *Kept by:* No behavior change: those words land in heap-backed stack
+  pages, which a later uninitialized read could see. Dropping them is
+  probably safe but unverified. Cleared by: The table move above, or the
+  lead after a digest check with the writes removed.
+- **The native_ai_drivers flag no longer gates the ten entries above, and
+  the other ITC_AI_DRIVERS entries still register with it, although their
+  lifted copies were retired in wave B. With the flag off, those addresses
+  have no lifted body to fall back to** (ai-table;
+  itc_recomp/src/hooks/ai_drivers.cpp): *Kept by:* Out of scope: same as
+  wave B's entries. Cleared by: The lead: make the area's entries always on
+  and drop the flag, or keep it as documentation only.
+- **The camera path evaluation frames (CurveEvaluate's +80..+124 Hermite
+  frame, PathEvaluate's and TvStep's frames, SplinePoint's 720-byte frame)**
+  (camera-block; itc_recomp/src/camera_modes/paths.cpp): *Kept by:* The
+  address interfaces of HermiteBasis, SplinePoint and RoutePoint, and the
+  direct entries 820AC060, 820AC1D0, 820AC178, 820AC248, 82293A48, 820ABDA8
+  and 820AB6A0. Once the originals in retire_originals are gone, nothing
+  calls those entries. Cleared by: The last pass: delete those direct
+  entries once the originals are re-emitted, then give HermiteBasis,
+  SplinePoint and RoutePoint host Vector overloads with host locals.
+- **Viewport and entry fields (cameras' ViewportUpdateEntries, SetZoom,
+  SetRoll, Set, LookAt, FromViewport) still read guest-order heap pages**
+  (camera-block; itc_recomp/src/cameras/cameras.cpp, camera_modes/*.cpp):
+  *Kept by:* Viewport is still on guest pages. The raw lifted accesses in
+  StageLoadTick 82166B40 (view_mode) and CourseView::Draw 822282E8
+  (entries+72), the hand ports' raw-address copies, and interpolation
+  reading viewport entries through CameraPass::FromViewport. Cleared by: A
+  follow-up camera-block unit that ports 82166B40 and 822282E8 (or wave D
+  for the interpolation-noted entries), then makes Viewport host storage
+  behind typed accessors.
+- **The CameraDirector block (RaceMode +10512, 77,392 bytes: director,
+  TvCamera, chase, view and intro cameras, cutscene) is still guest-order
+  bytes in the host RaceMode** (camera-block;
+  itc_recomp/src/camera_modes/*.cpp (words.h, GuestWords cam.U/SetU)): *Kept
+  by:* Scope: every camera_modes hand port reads it in guest order. Lifted
+  RaceMode::Init 82151D20 and Dtor 82107518 hand its address to the member
+  constructors and destructors. Cleared by: A dedicated unit converting the
+  camera_modes hand ports together (or the last pass).
+- **Route file raw reader c82155288 (the TvCamera::TvCamera original) is
+  still referenced** (camera-block; itc_recomp/src/hooks/camera_modes.cpp
+  (ITC_CAMERA_MODES_CONSTRUCT macro's flag fallback, and
+  CameraModesStep82155288's ChaseNative/NativeAtexit fallback)): *Kept by:*
+  The construct macro, which is shared by six constructors, falls back to
+  its original when native_camera_modes is off. Cleared by: Dropping the
+  macro's flag fallback and the step's fallback, the same way as this unit's
+  (the last pass).
+- **Direct entry 82152D80 (CameraPath::Load) still falls back to c82152D80
+  when native_heap or the archive queue is off** (camera-block;
+  itc_recomp/src/hooks/camera_modes.cpp): *Kept by:* Not a path-file reader:
+  the native OnLoaded still swaps the file. Left as it is. Cleared by: The
+  last pass.
+- **The effect types are still guest-heap objects in the 360 byte order.
+  Every per-frame access swaps, and accesses outside the stack frame go
+  through guest.h or Memory's heap path** (overlay-effects;
+  race_overlays/race_overlays.cpp
+  (Trail/Smoke/Sparks/ParticlesB/C/Marker/LightSprite/ModelSprite updates,
+  emits, resets, constructors) and race_overlays/updates.cpp (all Record
+  ports)): *Kept by:* About 4,000 lines of address-based hand ports, plus
+  the lifted set-up and teardown readers below. Cleared by: A later unit
+  that converts the effects' hand ports to host structs together with the
+  set-up and teardown readers below, possibly split by type (Smoke,
+  Particles B and C first, since no lifted code reads them per frame).
+- **Lifted set-up and teardown readers of the effect types (not per frame):
+  CreateChildren 82123450 (allocates the 38 children through sub_82295398),
+  DeleteChildren 82125970, the Inits 821292C8 (Trail), 8212B3A8 (Smoke),
+  8212C0C0 (ParticlesC), 8212CBC8 (Marker), 8211E8A8 (LightSprite) and
+  8211F178 (ModelSprite), and the destructors 8212A1C0, 8212CB70, 8212D680,
+  8212EA40, 8211F0C0 and 82122900** (overlay-effects;
+  src/lifted/batch_006.cpp): *Kept by:* Scope: not on the hot path. Cleared
+  by: The type move's unit. CreateChildren needs lift.py's host_alloc for
+  its 38 allocations, or a port.
+- **The lifted ModelSprite state steps 8211F530, 8211F6F8, 8211F1C8,
+  8211F278, 8211F8C0 and 8211FF20, called by name from the new
+  ModelSpriteUpdate port. They never run in play because +336 stays 0**
+  (overlay-effects; src/lifted/batch_029.cpp and related batches; called
+  from race_overlays/updates.cpp ModelSpriteUpdate): *Kept by:* Scope (about
+  1,000 lifted lines, never seen in play). Cleared by: The type move's unit,
+  or the last pass.
+- **Lifted originals the effects' hand ports fall back to when they decline.
+  The declines are capacity 0 or -1, where the original traps
+  (lifted::Trap), so they probably never run: c821292E8 Trail::Update,
+  c8212D818 Sparks::Emit, c8212DDC8 Sparks::Update, c8212AA78 Smoke::Update,
+  c8212B748 ParticlesB::Update, c8212C2F0 ParticlesC::Update, c82124EE0
+  UpdateTrails, c821252D0 UpdateParticlesB and c82125B60 UpdateSmoke, plus
+  their e-forms in updates.cpp's direct::** (overlay-effects;
+  hooks/race_overlays.cpp and race_overlays/updates.cpp direct::): *Kept
+  by:* Each hand port would have to cover the trap case itself: the
+  original's stores up to the trap, then lifted::Trap. Not done here.
+  Cleared by: The type move's unit, or the last pass. Alternatively the lead
+  deletes them if a log shows they never run.
+- **LightSprite::Record's early-return check in CarOverlays::Record still
+  reads the sprite's +96 through guest::LoadU32** (overlay-effects;
+  race_overlays/race_overlays.cpp record_direct): *Kept by:* The LightSprite
+  type is still guest storage. Cleared by: The type move.
+- **Fallbacks taken only with a flag off: --native_heap
+  (hooks::NativeHeapActive() is ITC_FLAG(native_heap) now that the harness
+  scope is gone), --native_memcpy, or --native_models** (part-models;
+  hooks/car_models.cpp: c820D07C8, c820D5D20 (heap part), c820ED6D0 (heap
+  part), c820ECF08, c820D59D8, c820D5AC0, c820EEAE8, c820EEF08, c820C4DD8
+  and c820ED630 (native_memcpy). hooks/models.cpp: c8258E138, c82596F68
+  (memcpy and lifetime), c820A08A0 and c820A07F0 (archive queue and heap).):
+  *Kept by:* the flags' off paths (the default is on, so these never run
+  with the default settings). Cleared by: the lead deciding to drop those
+  flags' off paths (then each fallback goes); or the last pass.
+- **Fallbacks for declined cases in the model lifetime and the texture
+  provider vector: no room in the pending frees, a block not from the
+  allocation layer, LoadFits, or operator new declining** (part-models;
+  hooks/models.cpp: c825970A8 and c82597148 (XPR release and destructor),
+  c82590EF0, c82594850, c825943E0, c825948C0, c82594970, c82594F58,
+  c820CE928, c820CE990, c8258E410, c8258E498, c82594570, c825942B8,
+  c825947D0, c82596920, c825963F0, c8259A9E0, c82599A20, c820A06D0, and
+  c825A70E8 (operator delete).): *Kept by:* the hand ports' checks that hand
+  the case back before changing anything. Cleared by: porting the pending
+  frees' full path and Model::Load's original's paths (a later wave or the
+  last pass).
+- **The ScopedLock fallbacks for critical sections other than the memory
+  blocks' and the movie wrapper's** (part-models; hooks/models.cpp:
+  c8258E580 and c8258E5B8): *Kept by:* other critical sections still go
+  through the kernel's import (RtlEnter and RtlLeaveCriticalSection).
+  Cleared by: a typed port that calls the import directly (small; the last
+  pass).
+- **Fallbacks for the declined cases of VertexDeclaration and
+  VertexShader::Init** (part-models; hooks/models.cpp: c82589728 (a type
+  pair the tables don't cover: a debug message) and c822A8740
+  (VertexShader::Init's original, called where its plain C++ declines)):
+  *Kept by:* paths never seen in play that print debug messages. Cleared by:
+  the last pass.
+- **Material passes fallbacks for memcpy declines and frame overlap** (part-
+  models; hooks/material_passes.cpp: c820D1CB0 (TransposeRotation when
+  c_runtime::Memcpy refuses), c820D3318 (SetMaterials declining), c820D1EB8
+  (ProjectorMatrices declining)): *Kept by:* c_runtime::Memcpy's overlap and
+  no-block refusals, which leave the copy order to the original. Cleared by:
+  a memcpy port that covers overlap in the original's loop order (the last
+  pass).
+- **Car model fallbacks for declined cases beyond the flags** (part-models;
+  hooks/car_models.cpp: c820D0758, c820D5EC8, c820D9110, c820D67E8,
+  c820D79B0, c820D47A8/c820D4F80, c825998A0, c820D4508, c820ECFC8,
+  c820D5750, c820ED020, c820C8DE8, c820EE638, c820C3CE0, c820D4078,
+  c820ED090, c820EEA78, plus lifted::Enter(game::Resource::Release)): *Kept
+  by:* the ports' checks (TextureFreeable, DecalsNative, TgaDecodable,
+  DecalRegionPorted, CarModelsSceneSetUpNative), which hand back unported
+  paths. Cleared by: later waves or the last pass.
+- **Model, PartModel, XPR and TextureProvider bytes are still in guest order
+  inside host owners, and other readers still look up the owner for each
+  object** (part-models; scenery_lists/model_draws.cpp (Model::RecordShape,
+  RecordMaterials), car_draw, course_scenery, native/vertex_arena.cpp,
+  scene_loaders, and the direct XprGetTexture callers
+  (sprites/billboard_record.cpp, car_draw/parts.cpp,
+  car_scene_draw/scene_draw.cpp, scene_loaders/pools.cpp)): *Kept by:* the
+  readers spread over about 20 files, the renderer's vertex arena reading
+  model fields by address, and the owners' schemas deciding the embedded
+  words' order. Cleared by: a unit that holds scenery_lists, car_draw and
+  the owners' schema files: declare the embedded XPR and provider words as
+  lone host fields in each owner and pass resolved owners (ObjectWords::Near
+  or direct()) down the draw.
+- **The DSP matrix (24 bytes from operator new[] in the heap, guest order),
+  translated and swapped on every X3DAudio and Update3D access** (xaudio;
+  itc_recomp/src/car_sounds/x3daudio.cpp (MatrixWord and the Lfs/Stfs on
+  m.U32(Dsp(dsp).matrix_address()) in Curves, Pan, Matrix, Cone),
+  car_sound_3d.cpp (Update3D's coefficient read), hooks/car_sounds.cpp
+  CarSoundsSetUp (allocation)): *Kept by:* Not XAudio, as the wave B
+  leftover said: XAudio never reads the matrix, because Update3D copies its
+  coefficients into the output map. The real blocker is that X3DAudio's code
+  is shared with the lifted sound cues caller (sub_8259D160, through the
+  X3DAudioCalculate entry), which passes its own guest-order matrix. A host-
+  order matrix for the car sounds alone needs x3daudio::Mem to carry a per-
+  call matrix order, or that caller typed. Cleared by: The last pass: give
+  x3daudio::Mem a matrix accessor (the matrix translated once per call, host
+  order only when Update3D built the Mem), allocate the car sounds' matrix
+  host-side in CarSoundsSetUp, and free it in CarSoundsDestroy.
+- **CarSound parts' and voice holders' per-access view lookups (OwnerLoad or
+  OwnerStore per word)** (xaudio;
+  itc_recomp/src/car_sounds/car_sound_parts.cpp, car_sound_voices.cpp):
+  *Kept by:* Not done in this run, which covered the lifted slots and the
+  maps. XAudio's entry points are native, but car_sound_voices still reaches
+  them through GuestCall (lifted::Call and ImportAt for the locks) between
+  accesses. A Fields could in fact be held across those calls (the
+  CarSoundArray never moves and XAudio never frees it), but making it so
+  means reworking about 2,100 lines. Cleared by: The last pass: one Fields
+  (or the CarSoundArray element's host struct) per part update, kept across
+  the XAudio calls.
+- **The 32 remaining lifted XAudio functions (teardown, destructors, factory
+  creates, XmaCodec::SubmitPacket, SubmixVoice::SetFormat, the allocator's
+  82460538/82460410/82460470)** (xaudio; src/lifted/batch_015.cpp,
+  batch_016.cpp, batch_021.cpp, batch_026.cpp, batch_027.cpp): *Kept by:*
+  Scope: none seen in play and none in a per-frame path; most only run at
+  XAudio's shutdown, which never happens. Cleared by: The last pass, or a
+  unit that moves the XAudio objects to host order.
+- **The XAudio objects themselves (voices, engine, codecs, matrices, packet
+  lists, reverb) in guest heap memory, 360 order** (xaudio;
+  itc_recomp/src/xaudio/*, schema xaudio*.toml): *Kept by:* Size: the bump
+  allocator hands out heap addresses that every voice and codec function and
+  the mixer walk by address. This is shared with the audio thread. Cleared
+  by: A unit of its own (the last pass): host-allocate the bump allocator's
+  block as typed objects, then port the voices and codecs to typed access.
+- **8209C6E0's original fallback still reads the lights in guest order**
+  (scenery-pools; interpolation/blend_state.cpp
+  ITC_NATIVE_ENTRY_ALWAYS(8209C6E0), the !native_billboards branch): *Kept
+  by:* interpolation files (wave D; not editable here). Cleared by: the lead
+  or wave D: drop the else branch (call the native builder always), then
+  retire original 8209C6E0. It is reached only from the 8209CC38 original.
+- **8209CC38's original fallback (Billboards::Record) reaches the 8209C6E0
+  original** (scenery-pools; debug/frame_state_diff.cpp
+  ITC_NATIVE_ENTRY_ALWAYS(8209CC38), the !BillboardsNative branch): *Kept
+  by:* its only lifted caller, the 8209CDB0 original, called from the
+  82148658 original (retired here), so it should now be unreachable. Cleared
+  by: the lead: drop the fallback and retire originals 8209CC38 and 8209CDB0
+  if nothing else calls them.
+- **SceneryModel::RecordShape's original (82146BD0) reads the
+  AnimationFrameEntry in guest order** (scenery-pools;
+  hooks/scenery_lists.cpp SceneryListsRecordShape, the SlotDiagnostics()
+  branch): *Kept by:* the slot diagnostics mode (non-default debug flag),
+  which runs the original. Cleared by: the lead or the last pass: drop that
+  fallback (diagnostics then use the port) and retire original 82146BD0.
+  Until then, slot diagnostics read animated textures' ids swapped.
+- **The scenery list items' key (+8) and the list headers, 360 order**
+  (scenery-pools; course_scenery list_items, Scenery +116 to +171): *Kept
+  by:* Acquire and Find copying keys into the pool objects' key buffers;
+  other readers of Scenery. Cleared by: the pool objects' and Scenery's
+  conversion (the last pass).
+- **Swap-once assumption** (scenery-pools; LightFileToHostOrder and
+  AnimationSetToHostOrder): *Kept by:* each runs once per load, at the parse
+  (OnLoaded after Archive::Load). Re-parsing the same loaded data without a
+  reload would swap it back. Cleared by: the lead's check: the attract race
+  digest plus a log, or a once-per-blob guard if a re-parse ever shows up.
+- **Remaining view accesses to the vehicle's embedded records outside the
+  converted per-tick functions go through OwnerLoad (owner layout lookup,
+  out of line, not logged)** (vehicle-core; car_physics/car_data.cpp,
+  car_setup.cpp, rigid_body.cpp, collision_world.cpp,
+  vehicle_accessors/vehicle_accessors.cpp, plus the _address() calls of
+  every converted file): *Kept by:* scope (no typed rewrite yet);
+  schema_gen's direct() resolves only a type's own handle. Cleared by: the
+  last pass, or a schema_gen change (see for_lead) that makes direct() work
+  for embedded host records.
+- **The vehicles' own vectors and matrices are host-order lone fields, but
+  code still reads them by address (LoadVector, StoreVector, GuestWords,
+  Lfs/Stfs, the matrix and vector libraries), with one HostObjectBytes
+  lookup per access** (vehicle-core; car_physics/*.cpp,
+  vehicle/vehicle.cpp): *Kept by:* the libraries' address interfaces, and
+  interpolation notes some of these operands by address (body matrix +3312,
+  ground matrix, body matrix copy +208). Cleared by: wave D for the operands
+  interpolation notes; the last pass for the others (host Vector/Mat4
+  overloads on the struct's floats).
+- **Track positions inside the vehicle (+5232, +5328) stay in the 360's
+  order (swaps on every field read; the range is now found once through
+  plain::Bytes)** (vehicle-core; track_collision/track_ground.cpp,
+  track_cell.cpp, vehicle/vehicle.cpp (TrackPositionCopy,
+  UpdateTrackPositions)): *Kept by:* TrackPosition is a guest type in
+  collision-world.toml with overlapping u16/u32/u64 fields, so host members
+  would need those overlaps settled first. Cleared by: a unit that holds
+  collision-world.toml: make TrackPosition host (resolve point_xy/point_x
+  and the cell/section overlaps), then embed it in Vehicle.
+- **Lifted code and other areas' hand ports that read Vehicle by raw guest
+  loads now take the handle raw-access path (correct, logged once per type
+  and offset)** (vehicle-core; lifted 82160880, 821653E8, 82166658,
+  82216850; the originals used as fallbacks (820AF1C0, 820C27E8, 820C0D28,
+  820B0EE8, 820B5B08, 820B5670 and others, if they ever run); hand ports
+  listed in for_lead): *Kept by:* other units' files and lifted code.
+  Cleared by: the two follow-up agents (hand ports) and the lead's re-emit
+  (lift.py on host types).
+- **HVehicle/HWheel/HCarData etc. abort, with a log line naming the address,
+  when given a record outside the vehicles' array** (vehicle-core;
+  car_physics/vehicle_host.h): *Kept by:* the typed fast path has no
+  fallback per member. Cleared by: none needed if every caller passes a
+  vehicle's record, which is true for all native callers I traced. A lifted
+  caller passing another record would stop the game with a named log line.
+- **VehicleEngineTorque's stores to its caller's frame; VehicleUnflip's
+  frame** (vehicle-core; car_physics/vehicle_update.cpp,
+  vehicle_physics.cpp): *Kept by:* scope. Cleared by: the last pass.
+- **TrackPosition views on the vehicle's +5232 and +5328
+  (car_sound_parts.cpp, the wheels' track flags and the own position's
+  flags) still read guest-order bytes** (vehicle-readers-a;
+  car_sounds/car_sound_parts.cpp lines ~486 and ~1295): *Kept by:*
+  TrackPosition is a guest type (the core's leftover). Cleared by: the unit
+  that makes TrackPosition host (collision-world.toml).
+- **The vehicle's matrix +3312 is copied by address through Buffers_Memcpy**
+  (vehicle-readers-a; car_draw/car_draw.cpp:342, minimap/draw.cpp:379):
+  *Kept by:* interpolation notes these copies by address. Cleared by: wave
+  D.
+- **Lfs/Stfs by address on the vehicle in camera_modes (RigidBody accessors
+  through body()) and Vec4Copy on wheel mount points** (vehicle-readers-a;
+  camera_modes/views.cpp): *Kept by:* scope; they already read host bytes in
+  place. Cleared by: the last pass.
+- **RaceStates::LinkTick (82166658) is still lifted and reads Vehicle
+  car_flags, body and status+8 by raw loads, every tick in free run (kind
+  2)** (vehicle-readers-b; src/lifted/batch_008.cpp (f82166658, tail-called
+  from f82169290 FreeRunTick)): *Kept by:* Size, and it can't be checked:
+  free run doesn't happen in the attract race or the tick replay. Cleared
+  by: The lead's re-emit for the named fields, or a later unit that ports
+  LinkTick together with NewStage (821634D8) and FreeRunTick, checked with a
+  free-run pad replay.
+- **821653E8 (RaceTick's 0x8 check) and 82216850 (PreRaceUpdate's kind 4)
+  are lifted readers of Vehicle that are never seen in play** (vehicle-
+  readers-b; src/lifted/batch_036.cpp, batch_037.cpp; reached through
+  RaceTick's and PreRaceUpdate's originals): *Kept by:* Scope (not per
+  tick). Cleared by: The last pass.
+- **The replay snapshots' vehicle copies go through raw word copies on the
+  host vehicle** (vehicle-readers-b; replay_snapshots/records.cpp
+  (Record5232 Save/Restore, Member1136 Save/Restore)): *Kept by:* Twice a
+  race only; the raw path is correct. Cleared by: The last pass (typed
+  copies between the snapshot records and VehicleData).
+- **Route blob reads with byte swaps in the race_world and race_states files
+  I didn't touch** (vehicle-readers-b; race_world/race_manager.cpp,
+  race_world.cpp, race_states/handlers.cpp, race_event/event.cpp, and any
+  route views left in race_states/route_distance.cpp beyond Fits): *Kept
+  by:* Scope: the wave B leftover was only for files touched anyway. Cleared
+  by: Whoever holds those files next.
+- **race_overlays read the view's vehicle's records through TryInVehicle,
+  keeping a view fallback that never runs in play** (vehicle-readers-b;
+  race_overlays/race_overlays.cpp): *Kept by:* Caution: OverlayView's
+  vehicle isn't proven to always be a vehicle. Cleared by: None needed.
+- **The vehicle accessors on addresses** (`vehicle_accessors/vehicle_accessors.cpp`:
+  VehicleSpeed, VehicleFloat2224, VehicleIdentity and the rest): *Kept by:*
+  about 15 areas calling them with handles from `Vehicle::Get` and 360
+  fields. Cleared by: the last pass (pointer versions, the lookup at each
+  area's call site).
+- **`VehicleAddressOf`** (`car_physics/vehicle_host.h`, a pointer back to its
+  handle for the address-only callees: the track collision callback, Unflip's
+  axis, SurfaceValue's record check, the interpolation-noted matrix calls):
+  one image word and a `DescribeHandle` a call. *Kept by:* those callees'
+  address interfaces. Cleared by: their pointer versions (wave D for the
+  matrix calls, the last pass for the rest).
+- **The r3 convention** (`car_physics/car_physics.h`, `kR3Vehicle` and
+  `VehicleR3`: pointer functions return an offset into the vehicle, the
+  entry adapters turn it back into the address lifted callers see in r3):
+  *Kept by:* lifted callers reading r3. Cleared by: those callers typed (step
+  10), or dropped where no caller reads r3.
+- **Set-up paths on addresses** (`VehicleReset`, `VehicleSetUpGearing`,
+  `VehicleConstruct`, `WheelCopy`, `car_data.cpp`, `car_setup.cpp`):
+  *Kept by:* scope (not per tick). Cleared by: the last pass.
