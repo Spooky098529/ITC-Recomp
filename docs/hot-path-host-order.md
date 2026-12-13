@@ -1051,6 +1051,61 @@ From a main-thread profile of the finished plan (an uncapped attract race,
   `ScaledTransformFromWorldMatrix` 1.4%. Per-draw and per-multiply work on
   the logic passes; see "DrawState::Note and AfterDraw" in
   `docs/native-renderer.md` for what was done before.
+  **Done in part 2026-12-13** (e4464473, d4b50f78): the logic pass's
+  outputs find their tick product by their place in the plan (the index
+  built only for render-only passes), and
+  `ScaledTransformFromWorldMatrix` four floats at a time (13.2 against
+  15.4 ns a call, bit-identical over 26 million matrices,
+  `tools/decompose_check.cpp`). Digest matches; the main thread showed no
+  measurable change (6.98/7.02/6.96 against 7.13/6.99/6.95). Timed a tick
+  (TSC): the match ~0.2M cycles, the plan ~0.52M, the publish ~0.065M,
+  `OnMultiply` with `Note` ~0.5M (`Note` 0.32M for ~1,490 calls), copies
+  ~0.06M; about half the products have the same world matrix as the tick
+  before.
+
+### Leads after a driven race (2026-12-13, none started)
+
+Attract races don't run everything a race does (the traffic manager, the
+player's car), so these come from races the user drove under perf
+(`perf record -F 1000 -e cycles:u` around `itc` with the standard flags
+and `--log_render_phases=true`; `perf report --comms "the main thread"
+--percentage relative --time <race start>%-99%`, the race starting where
+the log's fps jumps to ~150). Shares are of the main thread.
+
+- **track_route** (done 2026-12-13): 5.5% in the first drive, mostly the
+  traffic manager (`race_world.cpp`, `Distance` per entry) converting 360
+  addresses for every field. Now the route's functions take resolved
+  references (`track_route/refs.h`: `RouteFile`, `SectionRef`,
+  `SliceRef`, `RoutePos`; 58c95d61), and the file's objects read only
+  from the host-order copy, with no blob fallback, so their getters
+  inline (2947d880; a read the copy doesn't hold stops the program,
+  `NotInCopy`): 4.2% after the first, 2.4% after the second.
+  `section_address` likewise (the table's word from the copy). Left:
+  `LinkDistance` 0.91% (the distance math itself) and `FromIndex` 0.53%
+  (it walks the sections table from the start every call, summing slice
+  counts; `ToIndex` the same). A table of each section's first slice
+  index would make it a lookup, but the user declined a binary search for
+  now (risk of bugs).
+- **The AI drivers' corner data:** about 50 reads still by 360 address in
+  `ai_drivers.cpp` (the same problem as track_route's); a `CornerRef` like
+  `SectionRef` would resolve them once. Gain not measured on its own.
+- **The sprite and spark list resets**, about 3%: `ResetSprites` 1.8% and
+  `SparksReset` clear their lists every tick; to read whether they clear
+  more than they need to.
+- **scenery_lists**, 9.6%: mostly `RecordShapeChecked` (each shape's
+  draw recorded). The largest area after interpolation; not looked at.
+- **race_overlays**, 5.6%: not looked at.
+- **Interpolation**, 15.9%: still the largest. Much of what's left is
+  memcpy from `Note`, `AfterDraw` and `PlanTick` (libc ~6% in attract
+  races, mostly from there). Dropping the outputs' `before` field was
+  declined by the user; copying the publish table less often is open.
+- **`base::Fma`'s out-of-line copies**, about 1.3% in attract races: a few
+  functions still call an out-of-line copy instead of the inline
+  instruction.
+
+Other areas in the driven race, for scale: sprites 6.9%, course_scenery
+4.8%, car_physics 4.1%, memory 3.8%, track_collision 3.4%, matrix_math
+3.3%, models 3.2%, c_runtime 2.1%.
 
 ## Leftovers (since wave A1)
 

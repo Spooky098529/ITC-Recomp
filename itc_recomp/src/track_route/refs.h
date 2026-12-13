@@ -179,7 +179,12 @@ struct RouteFile : FileObject {
   // The table's section `number` (its low 16 bits): its address, and the
   // section resolved (the table's word read as SectionIn reads it).
   uint32_t section_address(uint32_t number) const {
-    return FileU32In(copy, sections() + (number & 0xFFFF) * 4);
+    const uint32_t a = sections() + (number & 0xFFFF) * 4;
+    const uint32_t* entry = FileObjectIn(copy, a, 4);
+    if (entry == nullptr) [[unlikely]] {
+      NotInCopy(a);
+    }
+    return *entry;
   }
   SectionRef section(uint32_t number) const { return SectionRef(copy, section_address(number)); }
   // A section by its address (a table word read before).
