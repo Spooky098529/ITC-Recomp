@@ -10,6 +10,11 @@
 // with mask 0xEF, which adds z² to y² + x²; the reciprocal square root is
 // 1/sqrt and one Newton step), so the same lights pass. The lights that do are
 // then merged and sorted one by one as the original does.
+//
+// The light file is in host order (wave C of docs/hot-path-host-order.md:
+// course_scenery::LightFileToHostOrder swaps it once where it's parsed), so
+// the lights and their groups' words are read without swaps; the kept
+// lights are written back in the guest's order for the car lighting.
 
 #include "hooks/lights.h"
 
@@ -24,13 +29,15 @@
 #include <simde/x86/sse4.1.h>  // blendvps where SSE4.1 is, else SSE2 (itc-compat)
 #endif
 
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <utility>
 
 ITC_FLAG_BOOL(native_nearest_lights, true, "ITC",
-              "Find the lights nearest a point (sub_820F4128, no adapter: for its native caller) natively, four lights "
-              "tested at once, instead of through the translated code (same results)");
+              "With the matrix math and math flags, CarLighting::Gather's callees native (its "
+              "condition, hooks/car_draw.cpp); Lights::FindNearest (sub_820F4128) itself is "
+              "always native, four lights tested at once (the light file is host order)");
 
 namespace {
 
@@ -81,8 +88,8 @@ constexpr uint32_t kOutputStride = 32;
 constexpr uint32_t kOutputW = 0x82000A30;  // the float written as each position's w
 constexpr int32_t kMostLights = 32;
 
-// A light kept: its first 32 bytes as in guest memory (copied out), its
-// position and its squared distance.
+// A light kept: its first 32 bytes as in the light file (host order, copied
+// out), its position and its squared distance.
 struct Kept {
   uint8_t bytes[32];
   float x, y, z;
@@ -120,35 +127,19 @@ uint32_t LoadLittleEndianU32(uint32_t address) {
   return __builtin_bswap32(guest::LoadU32(address));
 }
 
-// A light's first 16 bytes as they lie (the guest's order), as floats'
-// bits: the scan transposes them first and swaps only x, y and z after, one
-// swap fewer per four lights than swapping each light's row (w is never
-// read). Moves only: the same bits either way.
+// A word of the light file (host order since its parse).
+uint32_t FileWord(uint32_t address) {
+  uint32_t v;
+  std::memcpy(&v, guest::Pointer(address), 4);
+  return v;
+}
+
+// A light's first 16 bytes (host order): x, y, z and w as floats.
 V4 LoadRaw(const uint8_t* bytes) {
 #if defined(__aarch64__)
   return vreinterpretq_f32_u8(vld1q_u8(bytes));
 #else
   return _mm_castsi128_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes)));
-#endif
-}
-
-// Each lane's bytes reversed, as guest::SwapVector. With SSE2 alone
-// (itc-compat.exe) the shifted half is held in a register the compiler
-// can't see into: it took the shifts and the OR for a byte shuffle and
-// lowered them to unpacking to 16 bits and packing back (as matrix_math.cpp
-// found), about twice the instructions.
-V4 SwapLanes(V4 v) {
-#if defined(__aarch64__)
-  return vreinterpretq_f32_u8(vrev32q_u8(vreinterpretq_u8_f32(v)));
-#elif defined(__SSSE3__)
-  return _mm_castsi128_ps(guest::SwapVector(_mm_castps_si128(v)));
-#else
-  __m128i i = _mm_castps_si128(v);
-  __m128i high = _mm_slli_epi16(i, 8);
-  __asm__("" : "+x"(high));
-  i = _mm_or_si128(high, _mm_srli_epi16(i, 8));
-  i = _mm_shufflelo_epi16(i, _MM_SHUFFLE(2, 3, 0, 1));
-  return _mm_castsi128_ps(_mm_shufflehi_epi16(i, _MM_SHUFFLE(2, 3, 0, 1)));
 #endif
 }
 
@@ -223,9 +214,6 @@ void ScanGroupIn(const Query& query, Search& search, uint32_t lights, const uint
 #else
     _MM_TRANSPOSE4_PS(l0, l1, l2, l3);
 #endif
-    l0 = SwapLanes(l0);
-    l1 = SwapLanes(l1);
-    l2 = SwapLanes(l2);
     V4 dx = Sub(l0, px), dy = Sub(l1, py), dz = Sub(l2, pz);
     V4 distance = Add(Mul(dz, dz), Add(Mul(dy, dy), Mul(dx, dx)));
     int valid = (1 << in_group) - 1;
@@ -303,8 +291,8 @@ void FindNearest(uint32_t owner, const Query& query, Search& search) {
     }
     for (uint32_t j = 0; j < LoadLittleEndianU32(set); j++) {
       uint32_t block = set + LoadLittleEndianU32(set + 4 + 4 * j);
-      uint32_t scans = guest::LoadU32(block);
-      uint32_t lights = guest::LoadU32(block + kGroupCountOffset);
+      uint32_t scans = FileWord(block);
+      uint32_t lights = FileWord(block + kGroupCountOffset);
       if (lights == 0) {
         continue;
       }
@@ -328,36 +316,55 @@ void FindNearest(uint32_t owner, const Query& query, Search& search) {
   }
 }
 
-// Writes the kept lights as the original does: position, the w at
-// kOutputW, then the light's bytes 16-31.
+// Writes the kept lights as the original does, in the guest's order:
+// position, the w at kOutputW, then the light's bytes 16-31 (its words
+// 4 to 7, swapped back from the file's host order).
 void Write(const Search& search, uint32_t output) {
   uint8_t w[4];
   std::memcpy(w, guest::Pointer(kOutputW), 4);
   for (int32_t i = 0; i < search.count; i++) {
     uint8_t* out = guest::Pointer(output + kOutputStride * i);
-    std::memcpy(out, search.kept[i].bytes, 12);
-    std::memcpy(out + 12, w, 4);
-    std::memcpy(out + 16, search.kept[i].bytes + 16, 16);
+    for (uint32_t k = 0; k < 8; k++) {
+      if (k == 3) {
+        std::memcpy(out + 12, w, 4);
+        continue;
+      }
+      uint32_t v;
+      std::memcpy(&v, search.kept[i].bytes + 4 * k, 4);
+      guest::StoreU32At(out + 4 * k, v);
+    }
   }
 }
 
-bool IsFloat(double value) {
-  return double(float(value)) == value;
+// The original compares each light's single-precision distance with f2
+// (bgt: skipped above it) and its dot product with f3 (blt: skipped below
+// it) in double. A float d is above a double x exactly when it is above the
+// largest float not above x (no float lies between them), and below x
+// exactly when it is below the smallest float not below x; NaN stays NaN
+// (no comparison true either way). So the float lanes give the original's
+// answers for any f2 and f3 (its callers pass single-precision values).
+float FloatAtMost(double x) {
+  float f = float(x);
+  if (double(f) > x) {
+    f = std::nextafter(f, -INFINITY);
+  }
+  return f;
+}
+float FloatAtLeast(double x) {
+  float f = float(x);
+  if (double(f) < x) {
+    f = std::nextafter(f, INFINITY);
+  }
+  return f;
 }
 
 }  // namespace
 
 namespace lights {
 
-std::optional<uint32_t> FindNearest(uint32_t owner, uint32_t output,
-                                    uint32_t point, int32_t most, uint32_t direction, double f1,
-                                    double f2, double f3) {
+uint32_t FindNearest(uint32_t owner, uint32_t output, uint32_t point, int32_t most,
+                     uint32_t direction, double f1, double f2, double f3) {
   ITC_NATIVE_RUNNING("sub_820F4128 Lights::FindNearest");
-  // Comparisons the original makes in double are made here in float: the
-  // caller passes floats (lfs, frsp), but anything else goes to the original.
-  if (!ITC_FLAG(native_nearest_lights) || !IsFloat(f2) || !IsFloat(f3)) [[unlikely]] {
-    return std::nullopt;
-  }
   if (guest::LoadU32(owner + kSetListOffset) == 0 || most > kMostLights) {
     return 0;
   }
@@ -370,8 +377,8 @@ std::optional<uint32_t> FindNearest(uint32_t owner, uint32_t output,
   query.dy = Set1(guest::LoadFloat(direction + 4));
   query.dz = Set1(guest::LoadFloat(direction + 8));
   query.merge_squared = float(f1 * f1);
-  query.farthest = Set1(float(f2));
-  query.least_dot = Set1(float(f3));
+  query.farthest = Set1(FloatAtMost(f2));
+  query.least_dot = Set1(FloatAtLeast(f3));
   query.most = most;
   Search search;
   FindNearest(owner, query, search);
@@ -383,5 +390,6 @@ std::optional<uint32_t> FindNearest(uint32_t owner, uint32_t output,
 
 // Lights::FindNearest (sub_820F4128) has no adapter (removed 2026-11-13, B7
 // loop): its only caller in play, the car draw's lighting (sub_820C9170,
-// src/car_draw/lighting.cpp), calls lights::FindNearest above (its original
-// where that declines).
+// src/car_draw/lighting.cpp), calls lights::FindNearest above; the car
+// lighting's original reaches it through its direct entry
+// (hooks/direct/unit_47.cpp).

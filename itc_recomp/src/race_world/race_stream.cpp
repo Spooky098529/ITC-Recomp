@@ -19,6 +19,7 @@
 
 #include "ai_drivers/ai_drivers.h"
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "car_physics/float_ops.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
@@ -26,6 +27,7 @@
 #include "hooks/vehicle.h"
 #include "racer_controllers/racer_controllers.h"
 #include "track_collision/track_collision.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vectors.h"
@@ -84,12 +86,19 @@ Car CarOf(uint32_t number) {
   return Car(number * Car::kSize + RD(Load(kRaceData)).racer_records_address());
 }
 // A vehicle's status (+6160).
-schema::VehicleStatus StatusOf(uint32_t vehicle) {
-  return schema::VehicleStatus(schema::Vehicle(vehicle).status_address());
+// (A host struct in the vehicles' array.)
+const schema::VehicleStatusData& StatusOf(uint32_t vehicle) {
+  return *car_physics::HStatus(schema::Vehicle(vehicle).status_address());
 }
-// A section's record in the route's table.
+// A section's record in the route's table (the route file's words read
+// from its host-order copy, track_route/file_words.h).
 uint32_t SectionRecord(uint32_t file, uint32_t section) {
-  return Load(schema::TrackRouteFile(file).sections() + (section << 2));
+  return track_route::FileU32(track_route::FileU32(schema::TrackRouteFile(file).sections_address()) +
+                              (section << 2));
+}
+// A section record's branch byte (+3).
+uint32_t Branch(uint32_t record) {
+  return track_route::FileU8(Section(record).branch_address());
 }
 
 // An entry loses its vehicle (when it has one and its slot word is above
@@ -187,10 +196,10 @@ void StreamOpponents(uint32_t manager, uint32_t player, double spawn,
       } else {
         const uint32_t word = E(entry).position();
         const uint32_t now = Load(kRoute);
-        const uint32_t a = Section(player_record).branch();
+        const uint32_t a = Branch(player_record);
         // Split as the original did through its frame's + 84.
         const uint32_t section = word >> 16;
-        const uint32_t b = Section(SectionRecord(now, section)).branch();
+        const uint32_t b = Branch(SectionRecord(now, section));
         if (BranchesMeet(a, b) == 0) {
           lose = true;
         } else {
@@ -322,9 +331,9 @@ void Refresh(uint32_t manager, uint32_t frame, bool heap,
         // frame's + 80; StreamOpponents': + 84).
         const uint32_t word = E(entry).position();
         const uint32_t now = Load(kRoute);
-        const uint32_t a = Section(player_record).branch();
+        const uint32_t a = Branch(player_record);
         const uint32_t section = word >> 16;
-        const uint32_t b = Section(SectionRecord(now, section)).branch();
+        const uint32_t b = Branch(SectionRecord(now, section));
         if (BranchesMeet(a, b) == 0) {
           lose = true;
         } else {
@@ -437,7 +446,7 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
   // Vehicle::Get of the player's +20 again and RigidBody::Position, their
   // answers unused.
   uint32_t position80 = schema::TrackPosition(va::VehicleIdentity(car)).route_position();
-  const double slice_length = double(schema::TrackRoute(kRoute).file().slice_length());
+  const double slice_length = double(track_route::FileFloat(schema::TrackRoute(kRoute).file().slice_length_address()));
   if (second != 0) {
     const uint32_t other = va::VehicleGet(E(second).vehicle_index());
     position80 = schema::TrackPosition(va::VehicleIdentity(other)).route_position();
@@ -560,7 +569,7 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
   // (The original's two halfwords of -1 at + 88 first, overwritten at once
   // by the position: dropped since E5 step 6. The steps' word at + 80 is a
   // value since then.)
-  const uint32_t flag6168 = StatusOf(car).wrong_way();
+  const uint32_t flag6168 = StatusOf(car).wrong_way;
   Store(frame + 88, position);
   bool less = false;  // the steps 1 - f13
   double f13 = 0.0;
@@ -620,7 +629,7 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
   // lane by the player's car's +6224 (0 below 0.0, else 1).
   const uint32_t file = Load(kRoute);
   const uint32_t branch =
-      Section(SectionRecord(file, guest::LoadU16(frame + 88))).branch();
+      Branch(SectionRecord(file, guest::LoadU16(frame + 88)));
   const uint32_t number =
       RD(Load(kRaceData)).random_10() + E(entry).traffic_number() + t;
   const uint32_t model = uint32_t(PickModel(number, branch, frame));
@@ -628,7 +637,7 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
   E(entry).set_number(model);
   E(entry).set_flags(578);
   E(entry).set_record(record);
-  const uint32_t lane = double(StatusOf(car).across()) < zero ? 0 : 1;
+  const uint32_t lane = double(StatusOf(car).across) < zero ? 0 : 1;
   E(entry).set_traffic_number(number);
   for (int32_t n = int32_t(number); n > 42;) {
     n = int32_t(E(entry).traffic_number()) - 42;
@@ -714,14 +723,14 @@ void MoveUnseen(uint32_t manager, uint32_t player, uint32_t frame) {
   const uint32_t player_section = guest::LoadU16(frame + 88);
   const uint32_t race_flags = RD(Load(kRaceData)).branch_flags();
   const uint32_t file = Load(kRoute);
-  const uint32_t table = schema::TrackRouteFile(file).sections();
-  const double slice_length = double(schema::TrackRouteFile(file).slice_length());
+  const uint32_t table = track_route::FileU32(schema::TrackRouteFile(file).sections_address());
+  const double slice_length = double(track_route::FileFloat(schema::TrackRouteFile(file).slice_length_address()));
   uint32_t flag20 = (race_flags >> 5) & 1;
-  const uint32_t player_record = Load((player_section << 2) + table);
+  const uint32_t player_record = track_route::FileU32((player_section << 2) + table);
   const bool four = racers == 4;
   uint32_t hi[2] = {at.z_bits(), at.w_bits()};
   Store(frame + 80, flag20);
-  Store(frame + 92, Section(player_record).branch());
+  Store(frame + 92, Branch(player_record));
   uint32_t lo[2] = {at.x_bits(), at.y_bits()};
   uint32_t flag10 = (race_flags >> 4) & 1;
   // The player's position (RigidBody::Position) at + 96.
@@ -819,11 +828,11 @@ void MoveUnseen(uint32_t manager, uint32_t player, uint32_t frame) {
       if (four && (E(player).flags() & 0x10) != 0) {
         const uint32_t now = Load(kRoute);
         const uint32_t section = E(entry).section();
-        const uint32_t a = Section(player_record).branch();
-        const uint32_t b = Section(SectionRecord(now, section)).branch();
+        const uint32_t a = Branch(player_record);
+        const uint32_t b = Branch(SectionRecord(now, section));
         if (BranchesMeet(a, b) != 0) {
           met = true;
-          if (int32_t(StatusOf(vehicle).wrong_way()) != 0 ||
+          if (int32_t(StatusOf(vehicle).wrong_way) != 0 ||
               double(va::VehicleDistancePerFrame(vehicle)) == zero) {
             ticks = Fmuls(slice_length, scale);
           } else {

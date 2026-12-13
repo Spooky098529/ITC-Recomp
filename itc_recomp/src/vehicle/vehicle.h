@@ -112,16 +112,15 @@ bool VehiclesDestroyAll(uint32_t block);
 using SteerOriginal =
     base::FunctionRef<void(double target, double dt, double f3, uint32_t left, uint32_t right)>;
 // Vehicle::ApplyInput (sub_820BFD30): the car input record's steering (by
-// its kind, byte +17: the pad's through SteerTowards, an AI driver's
-// through SetSteering), brake, throttle and handbrake (their curves), the
-// reverse throttle's ramp and the nitrous' toggle (byte +2424). The
-// integers converted through `frame` + 80 and + 88 as the original (its
-// 176 bytes). False, with nothing done, where a callee never seen in play
-// would run (a wheel's steering sub_820B6170, the digital brake and
-// throttle ramps sub_820B03E0 and sub_820B0428, the shift and digital
-// setters sub_820B0098, sub_820B00A8, sub_820B00B8): then the original
-// runs. Leaves r3 the vehicle and f1 dt (RampReverseThrottle's).
-bool VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
+// its kind, byte +17: the pad's through SteerTowards, a steering wheel's
+// through sub_820B6170's steps, an AI driver's through SetSteering), brake
+// and throttle (their curves, or with the flags' 0x20000000 and 0x08000000
+// their digital ramps), handbrake, the reverse throttle's ramp, the shift
+// requests and the nitrous' toggle (byte +2424). The integers converted
+// through `frame` + 80 and + 88 as the original (its 176 bytes). Where
+// SteerTowards' tan would fail, its original through `steer_original`.
+// Leaves r3 the vehicle and f1 dt (RampReverseThrottle's).
+void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original);
 // Vehicle::SlipWheelValue (sub_820C0310): once (bit 0x1 of [0x826C2E3C]),
 // the threshold [0x826C2E38] = speed x 1/3.6; for each wheel on the
@@ -223,7 +222,7 @@ using GuestCall = std::function<void(uint32_t address, uint32_t r1, const GuestR
 // ([0x826C5B30 + 4 x the index's low byte]), its flags' 0x1, 0x2 and
 // 0x10000 cleared, the physics step with the float at 0x82601838,
 // UpdateTrackPositions; then VehicleStatus::Update with `car` and `flag`.
-// The callees that refuse (ApplyInput's never-seen paths, SteerTowards',
+// The callees that refuse (SteerTowards',
 // the physics step's: its callback not the ground's, UpdateSteering's and
 // UpdateTorqueSplit's) and the status update's copy run their originals
 // through `call`. `frame`: the original's 144 bytes.

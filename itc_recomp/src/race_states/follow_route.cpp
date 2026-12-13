@@ -52,15 +52,15 @@ uint32_t SectionsJoin(uint32_t a, uint32_t b, uint32_t out_a, uint32_t out_b,
   Store(sp - 76, 7);
   Store(sp - 72, 8);
   Store(sp - 68, 9);
-  const uint32_t table = RouteFile(file).sections();
-  const uint32_t ra = Load(table + ((a << 2) & 0x3FFFC));
-  const uint32_t rb = Load(table + ((b << 2) & 0x3FFFC));
+  const uint32_t table = RouteSections(file);
+  const uint32_t ra = RouteU32(table + ((a << 2) & 0x3FFFC));
+  const uint32_t rb = RouteU32(table + ((b << 2) & 0x3FFFC));
   for (uint32_t i = 0, link = 0;;) {
     const int32_t forward = Link(ra, link);
     if (forward == -1) {
       break;
     }
-    const uint32_t rf = Load(RouteFile(file).sections() + ((uint32_t(forward) << 2) & 0x3FFFC));
+    const uint32_t rf = RouteU32(RouteSections(file) + ((uint32_t(forward) << 2) & 0x3FFFC));
     for (uint32_t m = 0, side = 6;;) {
       const int32_t beside = Link(rf, side);
       if (beside != -1) {
@@ -258,8 +258,7 @@ uint32_t FollowRoute(uint32_t out, uint32_t progress, uint32_t index,
   }
   if (along) {
     const uint32_t start = p.start();
-    const double ahead =
-        Lfs(CarStatus(VehicleView(vehicle).status_address()).along_address());
+    const double ahead = double(CarStatusOf(vehicle).along);
     const uint32_t at = Load(frame + 80);
     Store(frame + 84, start);
     Stfs(p.e0_route_distance_address() + e, ahead);

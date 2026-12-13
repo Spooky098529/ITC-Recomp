@@ -50,15 +50,8 @@ ITC_DIRECT_ENTRY(820FD6D8) {
 // AiPath::DropPassedSections: r3 left as the original leaves it on its
 // early returns (the path).
 ITC_DIRECT_ENTRY(8213BA48) { ai_drivers::DropPassedSections(ctx.r3.u32); }
-// AiPath::AdvanceCorners: the original where its moves can't be native.
-ITC_DIRECT_ENTRY(8213D020) {
-  uint32_t r3 = 0;
-  if (!ai_drivers::AdvanceCorners(ctx.r3.u32, ctx.r4.u32, &r3)) {
-    lifted::original::c8213D020(ctx);
-    return;
-  }
-  ctx.r3.u64 = r3;
-}
+// AiPath::AdvanceCorners.
+ITC_DIRECT_ENTRY(8213D020) { ctx.r3.u64 = ai_drivers::AdvanceCorners(ctx.r3.u32, ctx.r4.u32); }
 // AiPath::Reset.
 ITC_DIRECT_ENTRY(8213D438) { ctx.r3.u64 = ai_drivers::ResetPath(ctx.r3.u32); }
 // AiPath::LeftEntry: its frame 160 bytes down.

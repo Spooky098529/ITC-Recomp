@@ -603,6 +603,15 @@ uint32_t CourseSetParse(const Calls& calls, uint32_t stack, uint32_t set);
 // AreaLights::Parse (sub_820F11C0): +80 = entry 0 of the file at +4 when
 // there is one. Returns that entry (0 for none).
 uint32_t AreaLightsParse(uint32_t lights);
+// The light file (a data file: little-endian count and offsets, kept as
+// they are; each entry a LightGroups: its count, three words, then its
+// groups, each 60 bytes of words and its lights, 48 bytes of words each)
+// made host order in place, every word of its entries swapped once (wave C
+// of docs/hot-path-host-order.md). Called once a file is loaded, where it's
+// parsed (CourseSet::Parse's entry 2 of the second file, AreaLights::Parse's
+// entry 0); its readers (Lights::FindNearest, LightGroups::Draw,
+// Billboards::BuildVertices) read the words in host order. 0: nothing.
+void LightFileToHostOrder(uint32_t file);
 // AreaModel::Parse (sub_820F1258): from the file at the manager's +188:
 // entry 0 into the model at +80 (Model::Load, r5 = 0) and +56 = +80, else
 // +56 = 0; entry 1 into the XPR at +528 (XPR::Create) and +60 = +528, else
@@ -711,13 +720,15 @@ uint32_t AdvanceAnimationSet(uint32_t set);
 // AnimationSet::FindByTexture (sub_82146A38; probably): the index of the
 // set's first animation whose texture word (+20 + 4 x its frame count; for
 // a count not above 0 the word at guest address 4, as the original reads
-// it) equals `texture`, or -1 (the original's r3, 64 bits). Main thread
-// only: it keeps the set's texture words in host order, made again after
-// AnimationSetsChanged.
+// it) equals `texture`, or -1 (the original's r3, 64 bits). The set's words
+// in host order (AnimationSetToHostOrder).
 uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture);
-// A course set's files (and so its texture animations) loading, constructed
-// or parsed: FindAnimationByTexture's host copy is made again (any thread).
-void AnimationSetsChanged();
+// A texture animation set (the course set's +1060: its count, the offsets,
+// each animation's four words, start ticks and 8-byte frame entries) made
+// host order in place, each word swapped once, where CourseSet::Parse
+// stores it (wave C of docs/hot-path-host-order.md). Its readers and Advance
+// use scenery_lists::AnimationWord. 0: nothing.
+void AnimationSetToHostOrder(uint32_t set);
 // Animation::Advance (sub_82146AC0): a flipbook animation (+0 the frame
 // count, +4 the current frame, +8 the tick, +12 the length, +16 each frame's
 // start tick): back to the start past its length, the next frame when its

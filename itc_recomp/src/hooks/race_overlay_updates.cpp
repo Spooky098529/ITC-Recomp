@@ -54,3 +54,35 @@ ITC_NATIVE_ENTRY(8212C6D0, ITC_FLAG(native_race_overlays)) {
   Apply(ctx, ParticlesCRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r7.u64,
                               ctx.r8.u64, ctx.f1.f64));
 }
+
+// The effects' updates and recordings that were lifted until wave C of the
+// hot-path host order (docs/hot-path-host-order.md): the same registers
+// their lifted bodies took, r3 and f1 left as they leave them.
+// LightSprite::Update and ModelSprite::Update (slot 4): r3 = the effect.
+ITC_NATIVE_ENTRY_ALWAYS(8211E8C0) {
+  Apply(ctx, LightSpriteUpdate(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r5.u64,
+                               ctx.r6.u64, ctx.r7.u64, ctx.f1.f64));
+}
+ITC_NATIVE_ENTRY_ALWAYS(82121CC0) {
+  Apply(ctx, ModelSpriteUpdate(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.f1.f64));
+}
+
+// LightSprite::Record, Trail::Record, Sparks::Record and Marker::Record
+// (slot 7, called by CarOverlays::Record through their vtables): r3 = the
+// effect, r4 = the camera pass.
+ITC_NATIVE_ENTRY_ALWAYS(8211EC18) {
+  Apply(ctx, LightSpriteRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r6.u64,
+                               ctx.r7.u64, ctx.r8.u64, ctx.f1.f64));
+}
+ITC_NATIVE_ENTRY_ALWAYS(82129A08) {
+  Apply(ctx, TrailRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r6.u64,
+                         ctx.r7.u64, ctx.f1.f64));
+}
+ITC_NATIVE_ENTRY_ALWAYS(8212DFB8) {
+  Apply(ctx, SparksRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r6.u64,
+                          ctx.r8.u64, ctx.f1.f64));
+}
+ITC_NATIVE_ENTRY_ALWAYS(8212CE40) {
+  Apply(ctx, MarkerRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r6.u64,
+                          ctx.r7.u64, ctx.r8.u64, ctx.f1.f64));
+}

@@ -190,7 +190,7 @@ uint32_t StagesHasRacer(uint32_t stages, uint32_t racer, uint32_t stage) {
   }
   const uint32_t slots = RaceStage(stages + RaceStage::kSize * stage).racer0_address();
   for (uint32_t i = 0; i < 4; i++) {
-    const uint32_t slot = guest::LoadU32(slots + 8 * i);
+    const uint32_t slot = vector_library::LoadWord(slots + 8 * i);
     if (int32_t(slot) == -1) {
       return 0;
     }
@@ -203,7 +203,7 @@ uint32_t StagesHasRacer(uint32_t stages, uint32_t racer, uint32_t stage) {
 
 uint32_t SaveDataOf(uint32_t player) {
   ITC_NATIVE_RUNNING("sub_82105620 SaveData::Of");
-  return guest::LoadU32(G::save_data_address() + 4 * player);
+  return vector_library::LoadWord(G::save_data_address() + 4 * player);
 }
 
 uint32_t DebugSwitchOff() {
@@ -231,7 +231,7 @@ void RigidBodySetMass(uint32_t body, double mass) {
   b.set_mass(float(mass));
   b.set_inverse_mass(float(double(G::one()) / mass));
   if (fixed != 0) {
-    guest::StoreU32(b.inverse_mass_address(), G::zero_bits());
+    vector_library::StoreWord(b.inverse_mass_address(), G::zero_bits());
   }
   vl::StoreVector(b.weight_address(), vl::Scale(vl::LoadVector(b.gravity_address()), mass));
 }
@@ -410,7 +410,7 @@ float VehicleWheelSlip(uint32_t vehicle, uint32_t wheel, double threshold) {
     return G::zero();
   }
   // The wheel's spin times its radius (probably), along the first axis.
-  const Axle axle(guest::LoadU32(v.wheel_axle_data_address() + 4 * wheel));
+  const Axle axle(vector_library::LoadWord(v.wheel_axle_data_address() + 4 * wheel));
   const float rolled = float(double(axle.radius()) * double(record.spin()));
   const vl::Vector zero_rolled = {rolled, 0.0f, 0.0f, 0.0f};
   // The body's velocity at the wheel (RigidBody::PointVelocity).
@@ -479,8 +479,8 @@ void QuaternionToMatrix3(uint32_t out, uint32_t quaternion) {
   // rounded down to 16 (lvx128), with flush-to-zero on.
   const uint32_t aligned = quaternion & ~0xFu;
   simde__m128 q = simde_mm_castsi128_ps(simde_mm_set_epi32(
-      int32_t(guest::LoadU32(aligned + 0)), int32_t(guest::LoadU32(aligned + 4)),
-      int32_t(guest::LoadU32(aligned + 8)), int32_t(guest::LoadU32(aligned + 12))));
+      int32_t(vector_library::LoadWord(aligned + 0)), int32_t(vector_library::LoadWord(aligned + 4)),
+      int32_t(vector_library::LoadWord(aligned + 8)), int32_t(vector_library::LoadWord(aligned + 12))));
   const uint32_t csr = Fpscr::getcsr();
   Fpscr::setcsr(csr | uint32_t(Fpscr::FlushMask));
   vector_library::PinInMode(q);
@@ -556,7 +556,7 @@ static uint32_t LoadHead(uint32_t head) {
   if (memory::IsHandle(head)) {
     return *static_cast<const uint32_t*>(memory::HandleObject(head));
   }
-  return guest::LoadU32(head);
+  return vector_library::LoadWord(head);
 }
 
 static void StoreHead(uint32_t head, uint32_t value) {
@@ -564,7 +564,7 @@ static void StoreHead(uint32_t head, uint32_t value) {
     *static_cast<uint32_t*>(memory::HandleObject(head)) = value;
     return;
   }
-  guest::StoreU32(head, value);
+  vector_library::StoreWord(head, value);
 }
 
 void CollisionObjectLink(uint32_t object, uint32_t head) {
@@ -618,11 +618,11 @@ void CollisionObjectSetWord264(uint32_t object, uint32_t value) {
 namespace {
 
 void SetBits(uint32_t at, uint32_t bits) {
-  guest::StoreU32(at, bits | guest::LoadU32(at));
+  vector_library::StoreWord(at, bits | vector_library::LoadWord(at));
 }
 
 void ClearBits(uint32_t at, uint32_t bits) {
-  guest::StoreU32(at, guest::LoadU32(at) & ~bits);
+  vector_library::StoreWord(at, vector_library::LoadWord(at) & ~bits);
 }
 
 }  // namespace
@@ -857,12 +857,12 @@ uint32_t StagesWord76(uint32_t stages, uint32_t stage) {
 
 uint32_t StagesRacer(uint32_t stages, uint32_t slot, uint32_t stage) {
   ITC_NATIVE_RUNNING("sub_820FFC98 Stages::Racer");
-  return guest::LoadU32(RaceStage(Stage(stages, stage)).racer0_address() + 8 * slot);
+  return vector_library::LoadWord(RaceStage(Stage(stages, stage)).racer0_address() + 8 * slot);
 }
 
 uint32_t StagesWord48(uint32_t stages, uint32_t slot, uint32_t stage) {
   ITC_NATIVE_RUNNING("sub_820FFCC8 Stages::Word48");
-  return guest::LoadU32(RaceStage(Stage(stages, stage)).racer0_word_address() + 8 * slot);
+  return vector_library::LoadWord(RaceStage(Stage(stages, stage)).racer0_word_address() + 8 * slot);
 }
 
 void StagesCopy24(uint32_t out, uint32_t stages, uint32_t stage) {
@@ -888,8 +888,8 @@ void EntriesAdd(uint32_t list, uint32_t a, uint32_t b) {
   ITC_NATIVE_RUNNING("sub_820FFDD8 Entries::Add");
   // The results record's entries are 972 bytes apart.
   const schema::RacerResultsRecord results(list);
-  guest::StoreU32(results.e0_record_index_address() + 972 * results.count(), a);
-  guest::StoreU32(results.e0_item_address() + 972 * results.count(), b);
+  vector_library::StoreWord(results.e0_record_index_address() + 972 * results.count(), a);
+  vector_library::StoreWord(results.e0_item_address() + 972 * results.count(), b);
   results.set_count(results.count() + 1);
 }
 

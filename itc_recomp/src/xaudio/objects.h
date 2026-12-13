@@ -483,4 +483,32 @@ uint64_t ReverbProcess(uint32_t reverb, uint32_t input, uint32_t output,
 uint64_t PcmCodecProcess(uint32_t codec, uint64_t iface, uint32_t thread,
                          uint32_t frame, const GuestCall& call);
 
+
+// --- Small slots, ported in the host-order plan's wave C (their lifted
+// copies retired; none seen in play). Each as its lifted body does it, the
+// same loads and stores; r3 as the original leaves it. ---
+
+// sub_824658B8 AudioRenderDriver::Size, sub_825A5828 (class 5's, 332) and
+// sub_825A2360 (class 6's, 2,092): `size` to [out]; 0.
+uint64_t FactorySize(uint32_t out, uint32_t size);
+// sub_82465418: the object's owner (+12) to [out]; 0.
+uint64_t ObjectOwnerOut(uint32_t object, uint32_t out);
+// sub_82465868: the object itself to [out] (r3 left as it was).
+void ObjectSelfOut(uint32_t object, uint32_t out);
+// sub_8245F218 XAudioSubmixVoice::GetState: the flags byte (+61) to [out]; 0.
+uint64_t SubmixGetState(uint32_t voice, uint32_t out);
+// sub_8245E308 XAudioVoice::GetCallbackContext: +48 to [out]; 0.
+uint64_t VoiceGetCallbackContext(uint32_t voice, uint32_t out);
+// sub_82461490 and sub_824614C8 XAudioVoice::Get/SetEffectEnabled: the
+// effect entry's (+36 + 8 index) byte +5 to [out], or set to `value`; 0, or
+// E_INVALIDARG (sign-extended) when the index's low byte isn't below +60.
+uint64_t VoiceGetEffectEnabled(uint32_t voice, uint64_t index, uint32_t out);
+uint64_t VoiceSetEffectEnabled(uint32_t voice, uint64_t index, uint64_t value);
+// The effect object VoiceGetEffectParameters (sub_824613A0) calls: the
+// entry's +0 for an index below +60, else nothing (E_INVALIDARG).
+std::optional<uint32_t> VoiceEffectObject(uint32_t voice, uint64_t index, uint32_t* entries);
+// sub_824601F8 XAudioAllocator::Reserve: +16 += bytes rounded up to 4 (r3
+// left as it was).
+void AllocatorReserve(uint32_t allocator, uint64_t bytes);
+
 }  // namespace xaudio

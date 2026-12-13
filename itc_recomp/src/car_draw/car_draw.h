@@ -54,12 +54,6 @@ struct Calls {
   // where native::Buffers_Memcpy declines.
   std::function<void(uint32_t to, uint32_t from, uint32_t bytes, uint32_t sp, uint32_t lr)>
       memcpy;
-  // Lights::FindNearest's original (sub_820F4128; r3 to r9 `regs`, f1 to
-  // f3) from the frame at `sp` with `lr`, where its plain C++ declines (a
-  // NaN cone); its r3.
-  std::function<uint64_t(const uint64_t regs[7], double f1, double f2, double f3, uint32_t sp,
-                         uint32_t lr)>
-      find_nearest;
   // Any guest function `function` from the frame at `sp` with `lr`, r3 on
   // from `regs` (`count` of them, all 64 bits); its r3 (64 bits). The
   // callees still recompiled (the morph's job maker, the light kit's LEDs
@@ -222,9 +216,8 @@ constexpr uint32_t kGatherFrame = 864;
 // the row in car-draw.md. Its temporaries in its 864-byte frame as the
 // original's (the scene's lighting vectors at +224 to +287, the point at
 // +112, the 10 lights' list at +288), r3 and r5 saved in the caller's frame
-// (`stack` + 20, + 36). Lights::FindNearest (its original where it declines,
-// return address 0x820C92F8), Vec4::Transform (debug::Vec4Transform) and cos
-// as plain C++. Returns r3 as the original leaves it (64 bits).
+// (`stack` + 20, + 36). Lights::FindNearest, Vec4::Transform
+// (debug::Vec4Transform) and cos as plain C++. Returns r3 as the original leaves it (64 bits).
 uint64_t CarLightingGather(const Calls& calls, uint32_t stack, uint64_t out,
                            uint32_t world, uint32_t flag);
 

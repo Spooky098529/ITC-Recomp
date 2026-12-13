@@ -13,6 +13,7 @@
 
 #include "ai_drivers/ai_drivers.h"
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "guest.h"
 #include "memory/host_copy.h"
 #include "memory/c_runtime_heap.h"
@@ -136,17 +137,14 @@ void Unload(uint32_t frame, const Original& original) {
       const uint32_t save = vehicle_accessors::SaveDataOf(0);
       const uint32_t vehicle = vehicle_accessors::VehicleGet(0);
       AddDistance(save,
-                  double(schema::VehicleStatus(schema::Vehicle(vehicle).status_address())
-                             .trip_km()));
+                  double(car_physics::HStatus(schema::Vehicle(vehicle).status_address())->trip_km));
     }
   }
   if (!vehicle::VehiclesDestroy()) {
     original(0x820C3B78, frame, 0);
   }
   uint64_t r3 = 0;
-  if (!ai_drivers::Destroy(&r3)) {
-    original(0x8213B2B8, frame, 0);
-  }
+  ai_drivers::Destroy(&r3);
   if (!track_collision::TrackCollisionUnload()) {
     original(0x820FEFB0, frame, guest::LoadU32(kUnloadObject));
   }

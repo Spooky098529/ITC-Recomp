@@ -143,6 +143,17 @@ ITC_CAR_PHYSICS(820B3E68, ctx.f1.f64 = VehicleSetThrottle(ctx.r3.u32, ctx.f1.f64
 ITC_CAR_PHYSICS(820B0478,
                 VehicleRampReverseThrottle(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
 ITC_CAR_PHYSICS(820B04C0, VehicleRampHandbrake(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
+// The digital brake's and throttle's ramps and the shift requests (the
+// host-order plan's wave C: their lifted copies retired; only
+// Vehicle::ApplyInput calls them, natively). r3 left as it is.
+ITC_CAR_PHYSICS(820B03E0, VehicleRampBrake(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B0428, VehicleRampThrottle(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B0098, VehicleRequestShiftUp(ctx.r3.u32))
+ITC_CAR_PHYSICS(820B00A8, VehicleRequestShiftDown(ctx.r3.u32))
+ITC_CAR_PHYSICS(820B00B8, VehicleRequest2286(ctx.r3.u32))
+// f1 = the speed; f1 the share (r3 left as it is: a leaf; its stack word at
+// r1 - 16 isn't written). No caller left but this table's.
+ITC_CAR_PHYSICS(820B0340, ctx.f1.f64 = VehicleAxleTableShare(ctx.r3.u32, ctx.f1.f64))
 // f1 = the value, r4 = the byte.
 ITC_CAR_PHYSICS(820B3C20, VehicleSetValue2388(ctx.r3.u32, ctx.f1.f64, ctx.r4.u32))
 
@@ -182,6 +193,22 @@ ITC_NATIVE_ENTRY_ALWAYS(820B5FD8) {
   double f1 = 0.0;
   if (!VehicleSteerTowards(ctx.r3.u32, ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, ctx.r4.u32,
                            ctx.r5.u32, &f1)) {
+    lifted::original::c820B5FD8(ctx);
+    return;
+  }
+  ctx.f1.f64 = f1;
+}
+// sub_820B6170 (the name ours: Vehicle::SteerWheel, a steering wheel's
+// steering): f1 = the target, f2 = dt, f3; the same steps as SteerTowards
+// with neither byte set (the host-order plan's wave C: its lifted copy
+// retired). Where tan would fail, SteerTowards' original with r4 = r5 = 0
+// (the same work). f1 comes back as the curve; r3 isn't kept.
+ITC_NATIVE_ENTRY(820B6170, ITC_FLAG(native_car_physics)) {
+  ctx.fpscr.disableFlushMode();
+  double f1 = 0.0;
+  if (!VehicleSteerTowards(ctx.r3.u32, ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, 0, 0, &f1)) {
+    ctx.r4.u64 = 0;
+    ctx.r5.u64 = 0;
     lifted::original::c820B5FD8(ctx);
     return;
   }

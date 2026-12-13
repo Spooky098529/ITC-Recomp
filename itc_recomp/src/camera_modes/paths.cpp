@@ -156,18 +156,24 @@ RouteEdgePoint EdgeOf(uint32_t section, uint32_t count, uint32_t table, uint32_t
   return RouteEdgePoint(schema::TrackRouteSection(section).slices_address() + count * table + slice * 12);
 }
 
-// The camera path files' host-order copies by their blobs' addresses
-// (PathWords): made on the archive's loader thread, read and dropped on the
-// main thread, so under a lock.
+// The camera path files made host order in place, by their blobs'
+// addresses (PathWords): listed on the archive's loader thread, read and
+// unlisted on the main thread, so under a lock.
 std::mutex g_path_words_lock;
 std::unordered_map<uint32_t, std::shared_ptr<const PathWords>> g_path_words;
 
-// A camera path file's word at `a`: from its host-order copy when `file`
-// holds it, else Load (the same value: the copy is the blob's words after
-// CameraPath::OnLoaded, the last to write them).
+// A camera path file's word at `a` (host order in its blob since
+// CameraPath::OnLoaded): through `file` when it holds it; else the file
+// holding `a` looked up (the direct entries, which have no file: never
+// reached in play); else Load (not a path file's word).
 uint32_t FileWord(const PathWords* file, uint32_t a) {
   if (file != nullptr) {
     if (const uint32_t* word = file->Find(a)) {
+      return *word;
+    }
+  }
+  if (const auto holding = PathWordsHolding(a)) {
+    if (const uint32_t* word = holding->Find(a)) {
       return *word;
     }
   }
@@ -179,24 +185,29 @@ double FileFloat(const PathWords* file, uint32_t a) {
 
 }  // namespace
 
-// --- The camera path files' host-order copies ---
+// --- The camera path files in host order ---
 
 void PathWordsMake(uint32_t data) {
   uint32_t left = 0;
-  const uint8_t* bytes = memory::BlobPointer(data, &left);
+  uint8_t* bytes = memory::BlobPointer(data, &left);
   if (bytes == nullptr) {
     return;  // not a blob: its readers read it through Load
   }
-  auto copy = std::make_shared<PathWords>();
-  copy->base = data;
-  copy->words.resize(left / 4);
-  for (size_t i = 0; i < copy->words.size(); i++) {
+  // The file's words swapped in place, once (every field is a word).
+  auto* words = reinterpret_cast<uint32_t*>(bytes);
+  const uint32_t count = left / 4;
+  for (uint32_t i = 0; i < count; i++) {
     uint32_t word;
     std::memcpy(&word, bytes + 4 * i, sizeof word);
-    copy->words[i] = __builtin_bswap32(word);
+    word = __builtin_bswap32(word);
+    std::memcpy(bytes + 4 * i, &word, sizeof word);
   }
+  auto file = std::make_shared<PathWords>();
+  file->base = data;
+  file->words = words;
+  file->count = count;
   const std::lock_guard lock(g_path_words_lock);
-  g_path_words[data] = std::move(copy);
+  g_path_words[data] = std::move(file);
 }
 
 void PathWordsDrop(uint32_t data) {
@@ -208,6 +219,16 @@ std::shared_ptr<const PathWords> PathWordsOf(uint32_t data) {
   const std::lock_guard lock(g_path_words_lock);
   const auto found = g_path_words.find(data);
   return found == g_path_words.end() ? nullptr : found->second;
+}
+
+std::shared_ptr<const PathWords> PathWordsHolding(uint32_t address) {
+  const std::lock_guard lock(g_path_words_lock);
+  for (const auto& [base, file] : g_path_words) {
+    if (address - base < file->count * 4u) {
+      return file;
+    }
+  }
+  return nullptr;
 }
 
 // --- The route ranges ---
@@ -516,9 +537,9 @@ void HermiteBasis(uint32_t out, uint32_t a, uint32_t b, double t) {
   to.set_b(float(f0));
 }
 
-// The path file's readers below take its host-order copy (`file`, from
-// TvCamera::Step; null from the direct entries, reading the blob through
-// Load): the same words either way.
+// The path file's readers below take the file (`file`, host order in its
+// blob, from TvCamera::Step; null from the direct entries, FileWord then
+// finding the file holding each word).
 namespace {
 
 // A curve key's float at `offset` (CameraCurveKey: +0 time, +4 value, +8
@@ -1127,8 +1148,8 @@ void CopyWords(uint32_t to, uint32_t from, uint32_t count) {
 // Whether a camera path's record (+0 and +4 the two ends of its slices, in
 // either order) covers the slice `x`, as TvCamera::Step's two walks test it
 // (unsigned compares).
-// The record's near (+0) and far (+4) from the path file's host-order copy
-// (or its blob), as CameraPathRecord's getters give them.
+// The record's near (+0) and far (+4) from the path file (host order), as
+// CameraPathRecord's getters gave them from the 360-order blob.
 bool Covers(const PathWords* file, uint32_t record, uint32_t x) {
   const uint32_t a = FileWord(file, record + 0);  // near
   if (!(x < a)) {
@@ -1298,8 +1319,8 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   if (int32_t(cam.U(in(schema::CameraPathBuffer(buffer).state_address()))) != 3) {
     return;
   }
-  // The loaded file's host-order copy (PathWords), found once by the
-  // buffer's block (+20); null reads the blob.
+  // The loaded file (host order in its blob, PathWords), found once by the
+  // buffer's block (+20).
   const std::shared_ptr<const PathWords> file_words =
       PathWordsOf(cam.U(in(schema::CameraPathBuffer(buffer).block_address())));
   const PathWords* const file = file_words.get();

@@ -570,8 +570,8 @@ void PathOnLoaded(uint32_t data, uint32_t buffer) {
   for (uint32_t i = 0, path = paths; i < file.path_count(); i++, path += schema::CameraPathRecord::kSize) {
     FixKeys(path, keys, curves);
   }
-  // The fixed-up file's host-order copy, made before the state (3) says
-  // it's loaded.
+  // The fixed-up file made host order in place (its readers read it so),
+  // before the state (3) says it's loaded.
   PathWordsMake(data);
   const schema::CameraPathBuffer b(buffer);
   b.set_first_path(paths);

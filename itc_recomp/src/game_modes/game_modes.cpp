@@ -581,8 +581,8 @@ uint32_t Buffer28Free(uint32_t buffer) {
   if (block == 0) {
     return 0;
   }
-  // The camera path file's host-order copy (camera_modes::PathWords) goes
-  // with its blob.
+  // The camera path file (host order in its blob, camera_modes::PathWords)
+  // unlisted before its blob goes.
   camera_modes::PathWordsDrop(block);
   const uint32_t r3 = memory::FreePages(block) ? 1 : 0;
   b.set_block(0);

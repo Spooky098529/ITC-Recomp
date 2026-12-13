@@ -7,6 +7,7 @@
 #include "c_runtime/strings.h"
 #include "camera_modes/steps.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "guest.h"
 #include "hooks/vehicle.h"
 #include "memory/c_runtime_heap.h"
@@ -384,15 +385,16 @@ uint32_t Tick(uint32_t holder, uint32_t sp, bool native_slots, const Calls& call
   const schema::AltHud object = Object(holder);
   const uint32_t car = object.car().address;
   const schema::Vehicle vehicle(car);
-  const schema::VehicleStatus status(vehicle.status_address());
+  // The vehicle's status record (+6160), read as its struct.
+  const schema::VehicleStatusData* status = car_physics::HStatus(vehicle.status_address());
   const uint32_t player = object.player();
   const schema::CarInput input(guest::LoadU32(((player << 2) & 0x3FC) + G::input_records_address()));
   *f1 = double(Vehicle_GetSpeedKmh(car));
   const double speed = Single(*f1 * LoadDouble(G::kmh_factor_address()));
   SetSpeed(uint32_t(Fctiwz(speed)), frame, f1);
-  const int32_t int149 = Fctiwz(double(status.water_temperature()));
-  const int32_t int119 = Fctiwz(double(status.oil_temperature()));
-  const double value = double(status.engine_output());
+  const int32_t int149 = Fctiwz(double(status->water_temperature));
+  const int32_t int119 = Fctiwz(double(status->oil_temperature));
+  const double value = double(status->engine_output);
   const uint32_t r6 = uint32_t(int149);
   const uint32_t r5 = uint32_t(int119);
   alt_hud::UpdateExtraGauges(holder, value, r5, r6, frame, calls);

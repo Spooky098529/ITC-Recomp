@@ -269,13 +269,11 @@ void CountdownTick(uint32_t machine, uint32_t dispatcher, uint32_t frame);
 // RaceStates::StandingStartTick (sub_821692C8)'s guest calls: the callees'
 // originals as their adapters make them (RaceManager::Refresh's,
 // RaceStart::Place's with Stages::Copy's through start.original,
-// RaceManager::ListRacers'), and AiDrivers::AllSettled's original where its
-// plain C++ refuses (r1 = `sp`; its r3).
+// RaceManager::ListRacers').
 struct StandingCalls {
   race_world::OriginalCall refresh;
   race_world::StartCalls start;
   race_world::OriginalR3 list;
-  std::function<uint32_t(uint32_t sp)> all_settled;
 };
 // Whether StandingStartTick runs natively: not in the System Link case
 // (the race data's kind +0xA3AF0 6 with the current stage's +0 not 1, the

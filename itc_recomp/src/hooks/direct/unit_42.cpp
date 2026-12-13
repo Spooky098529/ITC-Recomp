@@ -34,15 +34,9 @@ ITC_DIRECT_ENTRY(8209C1A0) {
 }
 
 // LightGroups::Draw: r3 = the set, r4 = the groups, r5 = the XPR, r6 = the
-// animations; its register step (hooks::LightGroupsDraw), the original
-// without its conditions (hooks::LightGroupsNative).
-ITC_DIRECT_ENTRY(82148658) {
-  if (!hooks::LightGroupsNative()) {
-    lifted::original::c82148658(ctx);
-    return;
-  }
-  hooks::LightGroupsDraw(ctx);
-}
+// animations; its register step (hooks::LightGroupsDraw), always (the light
+// file is host order: its original can't read it).
+ITC_DIRECT_ENTRY(82148658) { hooks::LightGroupsDraw(ctx); }
 
 // --- track_zones ---
 

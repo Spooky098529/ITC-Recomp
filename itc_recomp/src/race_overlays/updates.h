@@ -60,4 +60,53 @@ lifted::Result SmokeRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
 lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
                                 uint64_t r7, uint64_t r8, double f1);
 
+// The effects' last lifted bodies on the per-tick path (hot-path host order,
+// wave C), the same way: the lifted code's registers, calls, float modes and
+// loads and stores in order, the frame translated once, the hand ports they
+// call run in place (direct::), the lifted callees called by name. Each
+// returns r3 and f1 as the original leaves them.
+
+// LightSprite::Update (sub_8211E8C0, slot 4): r3 = the light sprite, r4 to
+// r7 passed on to its reset. From a 112-byte frame: when shown (+144 +96),
+// its slot 3 (the reset) once the life (+252) is 0, else the life counted
+// down, +256 = the parameter table's +0 less the life, and the alpha (+248)
+// faded by the table's +8 and +12, clamped, and stored as an integer (+236).
+lifted::Result LightSpriteUpdate(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
+                                 uint64_t r5, uint64_t r6, uint64_t r7, double f1);
+
+// ModelSprite::Update (sub_82121CC0, slot 4): r3 = the car-model sprite.
+// From a 96-byte frame: by the state +336 (1-8), one of the lifted state
+// steps sub_8211F530, sub_8211F6F8, sub_8211F1C8, sub_8211F278, sub_8211F8C0
+// and sub_8211FF20 (none in play: +336 stays 0), as the original's jump
+// table orders them.
+lifted::Result ModelSpriteUpdate(uint64_t r1, uint64_t r13, uint64_t r3, double f1);
+
+// LightSprite::Record (sub_8211EC18, slot 7): r3 = the light sprite, r4 =
+// the camera pass. In a 432-byte frame, its sprite (+144) faced to the
+// pass's camera into a single sprite (Sprite::Reset), then Overlay::LayerFor
+// and Sprite::Draw.
+lifted::Result LightSpriteRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
+                                 uint64_t r6, uint64_t r7, uint64_t r8, double f1);
+
+// Trail::Record (sub_82129A08, slot 7): r3 = the trail, r4 = the camera
+// pass. In a 136,656-byte frame, two sprite lists of the points' ribbon
+// (Trail::TurnSide's entry for the turns), each then Overlay::LayerFor and
+// SpriteList::Draw.
+lifted::Result TrailRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
+                           uint64_t r7, double f1);
+
+// Sparks::Record (sub_8212DFB8, slot 7): r3 = the sparks, r4 = the camera
+// pass. In a 136,528-byte frame, two sprite lists of the sparks, each then
+// Overlay::LayerFor and SpriteList::Draw.
+lifted::Result SparksRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
+                            uint64_t r8, double f1);
+
+// Marker::Record (sub_8212CE40, slot 7; the marker above opponents): r3 =
+// the marker, r4 = the camera pass. In a 640-byte frame, its sprite (+128)
+// into a single sprite (Sprite::Reset, Overlay::LayerFor, Sprite::Draw), then
+// Vector::AngleBetween and ScreenRect::Draw's entry (probably its on-screen
+// arrow; not read in detail).
+lifted::Result MarkerRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
+                            uint64_t r7, uint64_t r8, double f1);
+
 }  // namespace race_overlays::updates

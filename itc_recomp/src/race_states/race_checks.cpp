@@ -66,7 +66,7 @@ uint32_t CountHits(uint32_t out, uint32_t progress, uint32_t index) {
     const auto hold = [&] { return track ? slot.hold_1() : slot.hold_0(); };
     const auto set_hold = [&](uint32_t v) { track ? slot.set_hold_1(v) : slot.set_hold_0(v); };
     if (VehicleView(vehicle).collision_flags() & bit) {
-      if (!(Lfs(CarStatus(VehicleView(vehicle).status_address()).speed_kmh_address()) < strength)) {
+      if (!(double(CarStatusOf(vehicle).speed_kmh) < strength)) {
         Store(p.e0_strong_hit_address() + e, 1);
       }
       if (hold() == 0) {
@@ -330,14 +330,14 @@ namespace {
 // sp - 48, the distance (vmsum3fp128, fsqrts) added to `total`; then the
 // 16 bytes at sp - 48 copied to sp - 80 as the original's two doublewords.
 double WalkStep(uint32_t center, uint32_t sp, double total) {
-  const double c0 = Lfs(RouteSlice(center).center_x_address());
+  const double c0 = RouteLfs(RouteSlice(center).center_x_address());
   Stfs(sp - 48, c0);
   Stfs(sp - 64, Fsubs(Lfs(sp - 80), c0));
-  const double c1 = Lfs(RouteSlice(center).center_y_address());
+  const double c1 = RouteLfs(RouteSlice(center).center_y_address());
   const double p1 = Lfs(sp - 76);
   Stfs(sp - 44, c1);
   Stfs(sp - 60, Fsubs(p1, c1));
-  const double c2 = Lfs(RouteSlice(center).center_z_address());
+  const double c2 = RouteLfs(RouteSlice(center).center_z_address());
   const double p2 = Lfs(sp - 72);
   Stfs(sp - 40, c2);
   Stfs(sp - 56, Fsubs(p2, c2));
@@ -369,15 +369,16 @@ uint32_t MapToSection(uint32_t section, uint32_t position, uint32_t sp) {
   Store(sp - 44, 4);
   Store(sp - 40, 5);
   Store(sp - 36, 0xFFFFFFFF);
-  const uint32_t table = RouteFile(file).sections();
-  const uint32_t a = Load(table + ((target << 2) & 0x3FFFC));
-  const uint32_t p = Load(table + ((at << 2) & 0x3FFFC));
-  const uint32_t kind_a = RouteSection(a).kind() & 0xF;
+  const uint32_t table = RouteSections(file);  // the route file's words: its host-order copy
+  const uint32_t a = RouteU32(table + ((target << 2) & 0x3FFFC));
+  const uint32_t p = RouteU32(table + ((at << 2) & 0x3FFFC));
+  const uint32_t kind_a = track_route::FileU8(RouteSection(a).kind_address()) & 0xF;
   bool same_shape = false;
   if (kind_a != 4) {
-    const uint32_t kind_p = RouteSection(p).kind() & 0xF;
+    const uint32_t kind_p = track_route::FileU8(RouteSection(p).kind_address()) & 0xF;
     if (kind_p != 4 && kind_a != 1 && kind_p != 1) {
-      same_shape = RouteSection(p).slice_count() == RouteSection(a).slice_count();
+      same_shape = track_route::FileU16(RouteSection(p).slice_count_address()) ==
+                   track_route::FileU16(RouteSection(a).slice_count_address());
     }
   }
   if (same_shape) {
@@ -391,7 +392,7 @@ uint32_t MapToSection(uint32_t section, uint32_t position, uint32_t sp) {
       for (uint32_t m = 0, other = 3;;) {
         const int32_t theirs = Link(p, other);
         if (theirs != -1 && back == theirs) {
-          if (int16_t(pos.slice()) < S16(RouteSection(a).slice_count_address())) {
+          if (int16_t(pos.slice()) < RouteS16(RouteSection(a).slice_count_address())) {
             pos.set_section(uint16_t(target));
             return 1;
           }
@@ -413,7 +414,7 @@ uint32_t MapToSection(uint32_t section, uint32_t position, uint32_t sp) {
   // Else by the distance along the slices' centers: the position's from
   // its section's end back to its slice, then as far from the target's end.
   const double one = Lfs(kOne);
-  const uint32_t slices_p = RouteSection(p).slice_count();
+  const uint32_t slices_p = track_route::FileU16(RouteSection(p).slice_count_address());
   const int32_t slice = int16_t(pos.slice());
   Stfs(sp - 36, one);
   Stfs(sp - 52, one);
@@ -421,12 +422,12 @@ uint32_t MapToSection(uint32_t section, uint32_t position, uint32_t sp) {
   double along = Lfs(kZero);
   double back = along;
   const uint32_t centers_p =
-      RouteSection(Load(table + ((at << 2) & 0x3FFFC))).slices_address();
+      RouteSection(RouteU32(table + ((at << 2) & 0x3FFFC))).slices_address();
   {
     const uint32_t center = uint32_t(int64_t(r11) * RouteSlice::kSize) + centers_p;
-    Stfs(sp - 80, Lfs(RouteSlice(center).center_x_address()));
-    Stfs(sp - 76, Lfs(RouteSlice(center).center_y_address()));
-    Stfs(sp - 72, Lfs(RouteSlice(center).center_z_address()));
+    Stfs(sp - 80, RouteLfs(RouteSlice(center).center_x_address()));
+    Stfs(sp - 76, RouteLfs(RouteSlice(center).center_y_address()));
+    Stfs(sp - 72, RouteLfs(RouteSlice(center).center_z_address()));
   }
   if (r11 != slice) {
     Stfs(sp - 36, one);
@@ -437,16 +438,16 @@ uint32_t MapToSection(uint32_t section, uint32_t position, uint32_t sp) {
     } while (r11 != stop);
   }
   guest::StoreU16(sp - 96, uint16_t(target));
-  const uint32_t slices_a = RouteSection(a).slice_count();
+  const uint32_t slices_a = track_route::FileU16(RouteSection(a).slice_count_address());
   const uint32_t centers_a =
-      RouteSection(Load(table + ((target << 2) & 0x3FFFC))).slices_address();
+      RouteSection(RouteU32(table + ((target << 2) & 0x3FFFC))).slices_address();
   r11 = int16_t(uint16_t(slices_a - 1));
   guest::StoreU16(sp - 94, uint16_t(r11));
   {
     const uint32_t center = uint32_t(int64_t(r11) * RouteSlice::kSize) + centers_a;
-    Stfs(sp - 80, Lfs(RouteSlice(center).center_x_address()));
-    Stfs(sp - 76, Lfs(RouteSlice(center).center_y_address()));
-    Stfs(sp - 72, Lfs(RouteSlice(center).center_z_address()));
+    Stfs(sp - 80, RouteLfs(RouteSlice(center).center_x_address()));
+    Stfs(sp - 76, RouteLfs(RouteSlice(center).center_y_address()));
+    Stfs(sp - 72, RouteLfs(RouteSlice(center).center_z_address()));
   }
   while (r11 != 0 && back < along) {  // bge: !lt, as the translation
     r11 = int16_t(uint16_t(r11 - 1));

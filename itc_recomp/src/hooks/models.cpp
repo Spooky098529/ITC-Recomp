@@ -59,7 +59,7 @@ ITC_FLAG_BOOL(native_models, true, "ITC",
               "sub_82594850 and ~TextureProvider sub_825943E0; its getters TextureProvider::Get "
               "sub_825946B8 with At sub_82594648 (no adapter: only Get calls it; _Xran's path the "
               "original's), slots 5 to 7 sub_825941D0 and 8 to 10 sub_82594230 (XPR::FindTexture "
-              "a guest call); Model::Model sub_825948C0, "
+              "sub_82596E88 native); Model::SkinShape sub_82594FD0; Model::Model sub_825948C0, "
               "Model::Release sub_82594970 and Model::~Model sub_82594F58, their members' "
               "plain C++ called directly, and the car part model's sub_820CE928 and "
               "sub_820CE990 over them; the part model's sub_820CE9C8 and Model::SetVinylTextures sub_820CE9F8; Skeleton::ResetPose "
@@ -194,6 +194,23 @@ void SetR3(lifted::Regs& ctx, const models::R3& r3) {
 // callers reach it in play (TextureProvider::TextureProvider's plain C++
 // calls it directly; TextureProvider::Set's hands an index past the size to
 // the original, never seen in an attract race).
+
+// XPR::FindTexture: r3 = the XPR, r4 = the name; r3 the resource header or
+// 0. (The hot-path host-order plan, wave C: its lifted copy retired.)
+ITC_NATIVE_ENTRY(82596E88, ITC_FLAG(native_models)) {
+  ctx.r3.u64 = models::XprFindTexture(ctx.r3.u32, ctx.r4.u32);
+}
+
+// Model::SkinShape: r3 = the model, r4 and r5 the job's two words, r6 = the
+// shape; r3 and f1 as the original leaves them. (Wave C: its lifted copy
+// retired.)
+ITC_NATIVE_ENTRY(82594FD0, ITC_FLAG(native_models)) {
+  const lifted::Result o = models::ModelSkinShape(
+      ctx.r3.u64, ctx.r4.u64, ctx.r5.u64, ctx.r6.u64,
+      {ctx.r1.u64, ctx.r13.u64, ctx.r7.u64, ctx.r8.u64, ctx.r9.u64, ctx.f1.f64});
+  ctx.r3.u64 = o.r3;
+  ctx.f1.f64 = o.f1;
+}
 
 // TextureProvider::InsertN: r3 = the vector, r4 = where, r5 = the count, r6 =
 // the value's address.

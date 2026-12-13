@@ -7,6 +7,7 @@
 #include "c_runtime/arrays.h"
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
+#include "car_physics/vehicle_host.h"
 #include "debug/frame_state_diff.h"
 #include "hooks/lifted_call.h"
 #include "hooks/vehicle.h"
@@ -95,6 +96,22 @@ schema::CarData CarData(uint32_t view) {
 // The vehicle's status (embedded at its +6160).
 schema::VehicleStatus Status(uint32_t view) {
   return schema::VehicleStatus(schema::Vehicle(Vehicle(view)).status_address());
+}
+
+// The records embedded in the view's vehicle as host structs, found in the
+// vehicles' array (car_physics/vehicle_host.h), or nullptr for anything that
+// isn't one of the vehicles (then read through the record's view as before).
+uint32_t WheelAddress(uint32_t view, uint32_t wheel) {
+  return schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel;
+}
+const schema::VehicleWheelData* HostWheel(uint32_t address) {
+  return car_physics::TryInVehicle<schema::VehicleWheelData>(address);
+}
+const schema::CarDataData* HostCarData(uint32_t view) {
+  return car_physics::TryInVehicle<schema::CarDataData>(CarData(view).address);
+}
+const schema::VehicleStatusData* HostStatus(uint32_t view) {
+  return car_physics::TryInVehicle<schema::VehicleStatusData>(Status(view).address);
 }
 
 // `count` words stored at `out` as StoreWords would: the out buffers of the
@@ -189,22 +206,37 @@ float SpeedKmh(uint32_t view) {
 
 float WheelSpin(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_821268F0 OverlayView::WheelSpin");
-  return schema::VehicleWheel(schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel).spin();
+  const uint32_t at = WheelAddress(view, wheel);
+  if (const schema::VehicleWheelData* w = HostWheel(at)) [[likely]] {
+    return w->spin;
+  }
+  return schema::VehicleWheel(at).spin();
 }
 
 float WheelValue512(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126908 OverlayView::WheelValue512");
-  return schema::VehicleWheel(schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel)
-      .ground_distance();
+  const uint32_t at = WheelAddress(view, wheel);
+  if (const schema::VehicleWheelData* w = HostWheel(at)) [[likely]] {
+    return w->ground_distance;
+  }
+  return schema::VehicleWheel(at).ground_distance();
 }
 
 float AxleValue3764(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126920 OverlayView::AxleValue3764");
   if (wheel < 2) {
-    return schema::CarDataAxle(CarData(view).front_axle_address()).radius();
+    const uint32_t at = CarData(view).front_axle_address();
+    if (const auto* a = car_physics::TryInVehicle<schema::CarDataAxleData>(at)) [[likely]] {
+      return a->radius;
+    }
+    return schema::CarDataAxle(at).radius();
   }
   if (wheel < 4) {
-    return schema::CarDataAxle(CarData(view).rear_axle_address()).radius();
+    const uint32_t at = CarData(view).rear_axle_address();
+    if (const auto* a = car_physics::TryInVehicle<schema::CarDataAxleData>(at)) [[likely]] {
+      return a->radius;
+    }
+    return schema::CarDataAxle(at).radius();
   }
   return G::zero();
 }
@@ -213,9 +245,11 @@ float AxleValue3384(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126958 OverlayView::AxleValue3384");
   float value;
   if (wheel < 2) {
-    value = CarData(view).front_track();
+    const schema::CarDataData* d = HostCarData(view);
+    value = d ? d->front_track : CarData(view).front_track();
   } else if (wheel < 4) {
-    value = CarData(view).rear_track();
+    const schema::CarDataData* d = HostCarData(view);
+    value = d ? d->rear_track : CarData(view).rear_track();
   } else {
     value = G::zero();
   }
@@ -225,8 +259,11 @@ float AxleValue3384(uint32_t view, uint32_t wheel) {
 
 uint32_t WheelOnGround(uint32_t view, uint32_t wheel) {
   ITC_NATIVE_RUNNING("sub_82126998 OverlayView::WheelOnGround");
-  return schema::VehicleWheel(schema::Vehicle(Vehicle(view)).wheels_address() + kWheelBytes * wheel)
-      .on_ground();
+  const uint32_t at = WheelAddress(view, wheel);
+  if (const schema::VehicleWheelData* w = HostWheel(at)) [[likely]] {
+    return w->on_ground;
+  }
+  return schema::VehicleWheel(at).on_ground();
 }
 
 uint32_t VehicleByte2504(uint32_t view) {
@@ -246,11 +283,17 @@ uint32_t VehicleWord340(uint32_t view) {
 
 float VehicleFloat6256(uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126AC0 OverlayView::VehicleFloat6256");
+  if (const schema::VehicleStatusData* st = HostStatus(view)) [[likely]] {
+    return st->oil_temperature;
+  }
   return Status(view).oil_temperature();
 }
 
 float VehicleFloat6252(uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126AD0 OverlayView::VehicleFloat6252");
+  if (const schema::VehicleStatusData* st = HostStatus(view)) [[likely]] {
+    return st->water_temperature;
+  }
   return Status(view).water_temperature();
 }
 
@@ -3386,9 +3429,8 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
   // The slots called directly, without Args, the dispatch table and an
   // entry's registers: the hand ports' plain C++ (their entries in
   // src/hooks/race_overlays.cpp and race_overlay_updates.cpp pass on r1,
-  // r13, r3, r4, r6 to r8 and f1 and nothing else) and the lifted bodies
-  // (their entries take the same registers; neither reads lr or r31). Any
-  // other slot goes through lifted::Call with every register, as before.
+  // r13, r3, r4, r6 to r8 and f1 and nothing else; none reads lr or r31).
+  // Any other slot goes through lifted::Call with every register, as before.
   const uint64_t r6 = r5_to_r10[1];
   const uint64_t r7 = r5_to_r10[2];
   const uint64_t r8 = r5_to_r10[3];
@@ -3413,13 +3455,13 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
       case 0x8212C6D0:  // ParticlesC::Record
         o = updates::ParticlesCRecord(frame, r13, object, pass, r7, r8, f);
         break;
-      case 0x82129A08:  // Trail::Record (lifted)
-        o = lifted::f82129A08(frame, r13, object, pass, r6, r7, f);
+      case 0x82129A08:  // Trail::Record
+        o = updates::TrailRecord(frame, r13, object, pass, r6, r7, f);
         break;
-      case 0x8212DFB8:  // Sparks::Record (lifted)
-        o = lifted::f8212DFB8(frame, r13, object, pass, r6, r8, f);
+      case 0x8212DFB8:  // Sparks::Record
+        o = updates::SparksRecord(frame, r13, object, pass, r6, r8, f);
         break;
-      case 0x8211EC18:  // LightSprite::Record (lifted)
+      case 0x8211EC18:  // LightSprite::Record
         // Its sprite (+144) not visible (+96 0): the original makes its
         // 432-byte frame (the back chain) and returns at once, r3 and f1 as
         // they came, the float mode untouched.
@@ -3428,10 +3470,10 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
           o = {object, f};
           break;
         }
-        o = lifted::f8211EC18(frame, r13, object, pass, r6, r7, r8, f);
+        o = updates::LightSpriteRecord(frame, r13, object, pass, r6, r7, r8, f);
         break;
-      case 0x8212CE40:  // the marker's slot 7 (lifted; probably Marker::Record)
-        o = lifted::f8212CE40(frame, r13, object, pass, r6, r7, r8, f);
+      case 0x8212CE40:  // Marker::Record (the marker's slot 7)
+        o = updates::MarkerRecord(frame, r13, object, pass, r6, r7, r8, f);
         break;
       default:
         return false;

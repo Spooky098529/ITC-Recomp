@@ -51,10 +51,10 @@ uint32_t Record(uint32_t section) {
 // The rows' test (case A and B): the record's byte +3 is `wanted` and its
 // kind (+2's low four bits) 0 or 5.
 bool Fits(uint32_t record, uint32_t wanted) {
-  if (RouteSection(record).branch() != wanted) {
+  if (track_route::FileU8(RouteSection(record).branch_address()) != wanted) {
     return false;
   }
-  const uint32_t kind = RouteSection(record).kind() & 0xF;
+  const uint32_t kind = track_route::FileU8(RouteSection(record).kind_address()) & 0xF;
   return kind == 0 || kind == 5;
 }
 

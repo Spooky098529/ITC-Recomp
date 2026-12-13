@@ -135,7 +135,7 @@ void TickFraction(uint32_t progress, uint32_t index, uint32_t time,
   const uint32_t entry =
       Slot(index * Slot::kSize + Progress(progress).slots_address()).entry().address;
   const uint32_t vehicle = va::VehicleGet(RacerEntry(entry).vehicle_index());
-  const double past = Lfs(CarStatus(VehicleView(vehicle).status_address()).along_address());
+  const double past = double(CarStatusOf(vehicle).along);
   const double distance = double(va::VehicleDistancePerFrame(vehicle));
   if (distance == Lfs(kZero)) {
     return;

@@ -16,11 +16,13 @@
 
 #include "ai_drivers/ai_drivers.h"
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "car_physics/float_ops.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
 #include "memory/host_copy.h"
 #include "track_collision/track_collision.h"
+#include "track_route/file_words.h"
 #include "track_route/track_route.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -180,10 +182,7 @@ void OnLoaded(uint32_t frame, const StartCalls& calls) {
       calls.original(0x820C20E0, frame, vehicle, 0, 0);
     }
   }
-  uint64_t created = 0;
-  if (!ai_drivers::Create(&created)) {
-    calls.original(0x8213B1E0, frame, 0, 0, 0);
-  }
+  ai_drivers::Create();
   if (!Create()) {
     calls.original(0x821715B8, frame, 0, 0, 0);
   }
@@ -223,9 +222,9 @@ void OnLoaded(uint32_t frame, const StartCalls& calls) {
     const E entry(Load(M(Manager()).racers_address() + 4 * uint32_t(i)));
     const uint32_t vehicle = va::VehicleGet(entry.vehicle_index());
     const Car car = CarOf(entry.record());
-    Stfs(schema::VehicleStatus(schema::Vehicle(vehicle).status_address())
-             .trip_km_address(),
-         double(car.racer_value()));
+    // The status (+6160) is a host struct in the vehicles' array: stfs.
+    car_physics::HStatus(schema::Vehicle(vehicle).status_address())->trip_km =
+        float(double(car.racer_value()));
   }
   ListRacers(Manager(), frame - 1872, true,
              [&](uint32_t address, uint32_t sp, uint32_t r3) {
@@ -302,9 +301,11 @@ void Place(uint32_t object, uint32_t settle, uint32_t back, uint32_t sp,
         const schema::TrackRoutePosition at(frame + 80);
         const uint32_t section = at.section();
         const schema::TrackRouteFile file = schema::TrackRoute(kRoute).file();
-        const schema::TrackRouteSection record(Load((section << 2) + file.sections()));
+        // (The route file's words from its host-order copy, track_route/file_words.h.)
+        const schema::TrackRouteSection record(
+            track_route::FileU32((section << 2) + track_route::FileU32(file.sections_address())));
         const schema::TrackRouteSlice slice(S16(at.slice()) * schema::TrackRouteSlice::kSize + record.slices_address());
-        const uint32_t lanes = slice.lanes() & 0xF;
+        const uint32_t lanes = track_route::FileU8(slice.lanes_address()) & 0xF;
         if (!(int32_t(lane) < int32_t(lanes))) {
           lane = lanes - 1;
           vehicle::RoutePositionStep(frame + 80, 0xFFFFFFFFu, 0xFFFFFFFFu, frame - 112);

@@ -618,7 +618,8 @@ ITC_SCENERY_LISTS(82147FB8, SceneryListsModelListRelease)
 // B7 loop): their callers in play (Scenery::Draw, DrawArea, DrawSetLists,
 // Minimap::Draw, PointList::Draw, Floor::Draw) call their plain C++; their
 // register steps stay as the harness's.
-ITC_SCENERY_LISTS(82146B80, SceneryListsAnimationCurrentFrame)
+// AnimationSet::CurrentFrame: always native (the set is host order).
+ITC_NATIVE_ENTRY_ALWAYS(82146B80) { hooks::SceneryListsAnimationCurrentFrame(ctx); }
 ITC_SCENERY_LISTS(8228F408, SceneryListsCourseLayout)
 // PointList::IsEntryOn (sub_82147B18) has no adapter (removed 2026-11-13, B7
 // loop): its callers in play, Scenery::DrawSetLists and Minimap::Draw, call

@@ -5,6 +5,7 @@
 
 #include "alt_hud/alt_hud.h"
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "camera_modes/steps.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
@@ -130,7 +131,8 @@ uint64_t UpdateWarning(uint32_t hud, uint32_t sp, const Calls& calls) {
   guest::StoreU32(frame, sp);
   const Hud h(hud);
   const schema::Vehicle car = h.vehicle();
-  const uint32_t wrong_way = schema::VehicleStatus(car.status_address()).wrong_way();
+  // The car's status (+6160): a host struct in the vehicles' array.
+  const uint32_t wrong_way = car_physics::HStatus(car.status_address())->wrong_way;
   if (wrong_way == 0) {
     if (h.warning_shown() == 0) {
       return hud;

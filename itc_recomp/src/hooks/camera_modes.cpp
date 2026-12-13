@@ -439,14 +439,13 @@ ITC_REGS_STEP(CameraModesStep82150A10) {
 // --- The camera paths ---
 
 // CameraPath::Request: r4 = the path buffer, r5 = the index; r3 = the
-// serial when a load was queued, else unchanged. The original without
-// --native_heap, the archive's queue, or a block the layer didn't give.
+// serial when a load was queued, else unchanged. Always natively (wave C of
+// docs/hot-path-host-order.md: the path file is host order once loaded, so
+// its original, which read it in the 360's order, is retired; its fallback
+// never ran in play: the native heap and the archive's queue are on by
+// default, and the buffer's block is always a blob, which Buffer28::Free's
+// plain C++ frees).
 ITC_REGS_STEP(CameraModesStep82152E08) {
-  if (!hooks::NativeHeapActive() || !hooks::NativeArchiveQueue() ||
-      !game_modes::Buffer28Freeable(ctx.r4.u32)) {
-    lifted::original::c82152E08(ctx);
-    return;
-  }
   if (const auto serial =
           cm::PathRequest(ctx.r4.u32, ctx.r5.u32, hooks::NativeArchiveLoad())) {
     hooks::SetArchiveSerial(ctx, *serial);
@@ -777,14 +776,11 @@ ITC_REGS_STEP(CameraModesStep82156980) {
 // CameraPath::Evaluate (no adapter: only TvCamera::Step's plain C++ calls it;
 // the step kept for the harness): r3 = the key, r4 = the camera's out, r5 = the
 // route range, r6 = the transform, f1 = t (its caller reads neither r3 nor
-// f1 after). The original without native atexit (TrackRoute::SplinePoint's
-// static); the atexit's fallback from SplinePoint's frame (272 + 208 + 720
+// f1 after). Always natively (its original read the path file in the 360's
+// order, retired in wave C; its fallback without native atexit never ran in
+// play); the atexit's fallback from SplinePoint's frame (272 + 208 + 720
 // bytes below).
 ITC_REGS_STEP(CameraModesStep820AC248) {
-  if (!hooks::NativeAtexit()) {
-    lifted::original::c820AC248(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   SplineAtexit atexit{ctx, ctx.r1.u32 - 272 - 208 - 720};
   cm::PathEvaluate(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.f1.f64,
@@ -1024,6 +1020,13 @@ ITC_REGS_STEP(CameraModesStep82155E58) {
 
 }  // namespace hooks
 
+// CameraDirector::SetState3 (a transition's functor, reached through the
+// director's state machine): r3 = the director, left as it is (the
+// original's only other register, r11, is its scratch).
+ITC_NATIVE_ENTRY(82153150, ITC_FLAG(native_camera_modes)) {
+  cm::DirectorSetState3(ctx.r3.u32);
+}
+
 // --- The adapters ---
 
 // Viewports::ResetRoll sub_821524F0, Camera::ZoomFromFov sub_82152548,
@@ -1235,15 +1238,13 @@ cm::TvStepCalls TvStepCallsAt(lifted::Regs& ctx, uint32_t frame,
 namespace hooks {
 
 // TvCamera::Step (no adapter: only TvCamera::Update's plain C++ calls it; the
-// step kept for the harness): r3 = the TV camera. The original
-// with a stack pointer not 16-byte aligned (CameraTarget::Track's frame) or
-// without native atexit (CameraPath::Evaluate's spline static; its fallback
-// from SplinePoint's frame, 272 + 208 + 720 bytes below Step's).
+// step kept for the harness): r3 = the TV camera. Always natively (its
+// original read the path file in the 360's order, retired in wave C; its
+// fallbacks, for a stack pointer not 16-byte aligned or without native
+// atexit, never ran in play: the guest's frames are 16-byte aligned); the
+// spline static's atexit fallback from SplinePoint's frame, 272 + 208 + 720
+// bytes below Step's.
 ITC_REGS_STEP(CameraModesStep821562F8) {
-  if ((ctx.r1.u32 & 0xF) != 0 || !hooks::NativeAtexit()) {
-    lifted::original::c821562F8(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - 720;
@@ -1257,12 +1258,11 @@ ITC_REGS_STEP(CameraModesStep821562F8) {
 // nor f1 after): r3 = the TV camera; lr put back. The fallback chase
 // camera's update natively (its frame 144 bytes below Update's 128), else
 // its slot 0 through the translated code; Step's frame 720 bytes below.
-// The original where ChaseNative says no or without native atexit.
+// Always natively (its original reached the path file's 360-order readers,
+// retired in wave C; its fallback, where ChaseNative says no or without
+// native atexit, never ran in play: the guest's frames are 16-byte aligned
+// and ChaseReady's tan takes constants).
 ITC_REGS_STEP(CameraModesStep821593D8) {
-  if (!ChaseNative(ctx) || !hooks::NativeAtexit()) {
-    lifted::original::c821593D8(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - 128;
@@ -1594,13 +1594,10 @@ ITC_CAMERA_MODES_CONSTRUCT(82156CC0)
 // For the fallback originals (docs/missing-functions.md).
 // TrackRoute::SplinePoint: r3 = out, r4 = the matrix, r5 = the position,
 // f1 = t; its atexit through the translated code from its frame (720 bytes)
-// when the native one can't, the original without native atexit (as
-// CameraPath::Evaluate's step).
+// when the native one can't. Always natively (wave C: its original, which
+// read the route file raw, is retired; its fallback without native atexit
+// never ran in play).
 ITC_DIRECT_ENTRY(820AB6A0) {
-  if (!hooks::NativeAtexit()) {
-    lifted::original::c820AB6A0(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   SplineAtexit atexit{ctx, ctx.r1.u32 - 720};
   cm::SplinePoint(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.f1.f64, ctx.r1.u32,
@@ -1647,13 +1644,10 @@ ITC_DIRECT_ENTRY(82150960) { hooks::CameraModesStep82150960(ctx); }
 ITC_DIRECT_ENTRY(82090000) { hooks::CameraModesStep82090000(ctx); }
 // CameraPath::RoutePoint: r3 = out, r4 = the position, r6 = the offset (r5
 // unread), f1 = t; SplinePoint's atexit through the translated code from
-// its frame (208 + 720 bytes below) when the native one can't, the
-// original without native atexit (as CameraPath::Evaluate's step).
+// its frame (208 + 720 bytes below) when the native one can't. Always
+// natively (wave C: its original is retired; its fallback without native
+// atexit never ran in play).
 ITC_DIRECT_ENTRY(820ABDA8) {
-  if (!hooks::NativeAtexit()) {
-    lifted::original::c820ABDA8(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   SplineAtexit atexit{ctx, ctx.r1.u32 - 208 - 720};
   cm::RoutePoint(ctx.r3.u32, ctx.r4.u32, ctx.r6.u32, ctx.f1.f64, ctx.r1.u32,

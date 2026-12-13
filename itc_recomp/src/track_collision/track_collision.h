@@ -46,11 +46,17 @@ namespace plain {
 // block (a blob, the heap, the image, the physical memory, the calling
 // thread's stack), else nullptr. Blobs first, through the inline table
 // (the stacks are blobs too), before guest::PlainRange's out-of-line part.
+// A typed host object's range that only its bytes fields cover (the
+// vehicles' track positions, +5232 and +5328, since the host-order plan's
+// wave C) is in the guest's order too: plain.
 inline uint8_t* Bytes(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
     if (uint8_t* p = memory::BlobBytes(address, size)) {
       return p;
     }
+    bool host_order = false;
+    uint8_t* p = vector_library::HostObjectBytes(address, size, &host_order);
+    return p && !host_order ? p : nullptr;
   }
   return guest::PlainRange(address, size);
 }

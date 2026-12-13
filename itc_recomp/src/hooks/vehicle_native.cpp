@@ -27,7 +27,7 @@ ITC_FLAG_BOOL(native_vehicle, true, "ITC",
               "sub_820C21E0 (these only while --native_heap routes the game's heap to the "
               "allocation layer); Vehicle::ApplyInput sub_820BFD30 (its callees never seen in "
               "play, sub_820B6170, sub_820B03E0, sub_820B0428, sub_820B0098, sub_820B00A8, "
-              "sub_820B00B8, by the original), Vehicle::SlipWheelValue sub_820C0310, "
+              "sub_820B00B8, native too), Vehicle::SlipWheelValue sub_820C0310, "
               "Racers::NearestHumanVehicle sub_820C2248; the power curve, PowerCurve::ShiftPeak "
               "sub_820CE1D8, Build sub_820CE430, FromEngine sub_820CE7D8, and "
               "VehicleStatus::Reset sub_820BFC48; Vehicle::SetUpSurfaceGrip sub_820C1E00, "
@@ -137,10 +137,7 @@ ITC_REGS_STEP(VehicleApplyInput) {
     ctx.r1.u64 = r1;
     ctx.fpscr.disableFlushMode();
   };
-  if (!vh::VehicleApplyInput(vehicle, ctx.r4.u32, frame, steer)) {
-    lifted::original::c820BFD30(ctx);
-    return;
-  }
+  vh::VehicleApplyInput(vehicle, ctx.r4.u32, frame, steer);
   ctx.r3.u64 = vehicle;
   ctx.f1.f64 = double(schema::VehicleGlobals::step_seconds());
 }
@@ -251,9 +248,6 @@ vehicle::GuestCall VehicleTickCalls(lifted::Regs& ctx) {
     switch (address) {
       case 0x820B5FD8:
         lifted::original::c820B5FD8(ctx);
-        break;
-      case 0x820BFD30:
-        lifted::original::c820BFD30(ctx);
         break;
       case 0x820B6498:
         lifted::original::c820B6498(ctx);

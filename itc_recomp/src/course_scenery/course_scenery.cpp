@@ -51,6 +51,8 @@ using G = schema::CourseSceneryGlobals;
 using Table = schema::SceneryCourseTable;
 using List = schema::SceneryItemList;
 using Item = list_items::Item;  // host order but the key (course_scenery.h)
+using scenery_lists::AnimationWord;
+using scenery_lists::SetAnimationWord;
 using Entry = schema::SceneryListTableEntry;
 
 uint32_t Round64(uint32_t size) {
@@ -1533,11 +1535,12 @@ uint32_t AdvanceTextureAnimations(uint32_t course_set) {
 
 uint32_t AdvanceAnimationSet(uint32_t set) {
   ITC_NATIVE_RUNNING("sub_82146B20 AnimationSet::Advance");
+  // The set's words host order (scenery_lists::AnimationWord): its count,
+  // read again each time, and the offsets from +4.
   uint32_t r3 = set;
-  const schema::AnimationSet s(set);
-  for (int32_t i = 0; i < int32_t(s.count()); i++) {
-    const uint32_t offsets = (s.count() + 1) * 4;
-    r3 = offsets + schema::AnimationSet(set + 4 * uint32_t(i)).first_offset() + set;
+  for (int32_t i = 0; i < int32_t(AnimationWord(set)); i++) {
+    const uint32_t offsets = (AnimationWord(set) + 1) * 4;
+    r3 = offsets + AnimationWord(set + 4 * uint32_t(i) + 4) + set;
     AdvanceAnimation(r3);
   }
   return r3;
@@ -1578,119 +1581,11 @@ const uint8_t* TailBytes(uint32_t address, uint32_t* left) {
 
 }  // namespace
 
-namespace {
-
-// FindByTexture's host copy (wave A1 of docs/hot-path-host-order.md): the
-// words it reads from a set (a file's data, kept in the guest's order for
-// Advance, CurrentFrame and the frames' readers) are the file's, written
-// only when a course set's files load. Their answer, each animation's first
-// frame's texture, in host order, made from the set's bytes at its first
-// lookup after a course set's load, construction or parse
-// (AnimationSetsChanged, any thread) and read by the main thread's draws
-// alone. Made only when every word the lookup reads lies in the set's
-// plain bytes, each animation's frame count is above 0 and none of them is
-// in the words Animation::Advance writes (each animation's +4 to +11); else
-// the lookup reads the set as before.
-struct AnimationTextures {
-  uint32_t set = 0;
-  uint32_t generation = 0;
-  bool usable = false;  // else read the set's bytes
-  std::vector<uint32_t> textures;
-};
-std::atomic<uint32_t> g_animation_generation{1};
-AnimationTextures g_animation_textures;  // the main thread's
-
-void MakeAnimationTextures(AnimationTextures& t, uint32_t set, uint32_t generation) {
-  t.set = set;
-  t.generation = generation;
-  t.usable = false;
-  t.textures.clear();
-  uint32_t left = 0;
-  const uint8_t* bytes = TailBytes(set, &left);
-  if (!bytes || left < 4) {
-    return;
-  }
-  auto at = [&](uint32_t offset) {
-    uint32_t v;
-    std::memcpy(&v, bytes + offset, 4);
-    return __builtin_bswap32(v);
-  };
-  const uint32_t last = left - 4;  // the last offset a word can start at
-  const int32_t count = int32_t(at(0));
-  // The words read (offsets from the set) and Advance's stores' spans.
-  std::vector<uint32_t> read;
-  std::vector<std::pair<uint64_t, uint64_t>> written;
-  read.push_back(0);
-  const uint32_t table = uint32_t(count + 1) * 4;
-  for (int32_t i = 0; i < count; i++) {
-    const uint32_t entry = 4 * uint32_t(i) + 4;
-    if (entry > last) {
-      return;
-    }
-    const uint32_t animation = table + at(entry);
-    if (animation > last) {
-      return;
-    }
-    const int32_t frames = int32_t(at(animation));
-    if (frames <= 0) {
-      return;
-    }
-    const uint32_t texture_at = uint32_t(frames + 4) * 4 + animation + 4;
-    if (texture_at > last) {
-      return;
-    }
-    read.push_back(entry);
-    read.push_back(animation);
-    read.push_back(texture_at);
-    // Advance's animation, by its own sums from the set's address (as
-    // AdvanceAnimationSet has them); its frame and tick words.
-    const uint64_t advanced = uint64_t(uint32_t(set + table + at(entry))) + 4;
-    written.emplace_back(advanced, advanced + 8);
-    t.textures.push_back(at(texture_at));
-  }
-  std::sort(written.begin(), written.end());
-  for (const uint32_t offset : read) {
-    const uint64_t start = uint64_t(set) + offset, end = start + 4;
-    // Any span starting before the word's end that ends after its start.
-    auto it = std::lower_bound(written.begin(), written.end(),
-                               std::pair<uint64_t, uint64_t>(end, 0));
-    for (auto w = written.begin(); w != it; ++w) {
-      if (w->second > start) {
-        t.textures.clear();
-        return;
-      }
-    }
-  }
-  t.usable = true;
-}
-
-}  // namespace
-
-void AnimationSetsChanged() {
-  g_animation_generation.fetch_add(1, std::memory_order_acq_rel);
-}
-
 uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
   ITC_NATIVE_RUNNING("sub_82146A38 AnimationSet::FindByTexture");
-  {
-    AnimationTextures& t = g_animation_textures;
-    const uint32_t generation = g_animation_generation.load(std::memory_order_acquire);
-    if (t.set != set || t.generation != generation) [[unlikely]] {
-      MakeAnimationTextures(t, set, generation);
-    }
-    if (t.usable) [[likely]] {
-      const uint32_t* const textures = t.textures.data();
-      const size_t count = t.textures.size();
-      for (size_t i = 0; i < count; i++) {
-        if (textures[i] == texture) {
-          return uint64_t(i);
-        }
-      }
-      return ~uint64_t(0);
-    }
-  }
-  // Called for every light group drawn: the set (a file's data) translated
-  // once, its words read from there where they lie inside it.
+  // Called for every light group drawn: the set (a file's data, host order
+  // since CourseSet::Parse) translated once, its words read from there where
+  // they lie inside it, else each translated (AnimationWord).
   uint32_t left = 0;
   const uint8_t* bytes = TailBytes(set, &left);
   auto word = [&](uint32_t address) {
@@ -1698,9 +1593,9 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
     if (bytes && uint64_t(at) + 4 <= left) {
       uint32_t v;
       std::memcpy(&v, bytes + at, 4);
-      return __builtin_bswap32(v);
+      return v;
     }
-    return Load(address);
+    return AnimationWord(address);
   };
   const int32_t count = int32_t(word(set));  // AnimationSet::count
   int32_t i = 0;
@@ -1713,7 +1608,7 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
     auto at = [&](uint32_t offset) {
       uint32_t v;
       std::memcpy(&v, bytes + offset, 4);
-      return __builtin_bswap32(v);
+      return v;
     };
     const uint32_t table = uint32_t(count + 1) * 4;
     for (; i < count; i++) {
@@ -1752,17 +1647,18 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
 
 void AdvanceAnimation(uint32_t animation) {
   ITC_NATIVE_RUNNING("sub_82146AC0 Animation::Advance");
-  const schema::Animation a(animation);
-  if (int32_t(a.tick()) > int32_t(a.length())) {
-    a.set_tick(0);
-    a.set_frame(0);
+  // Host order (scenery_lists::AnimationWord): +0 the frame count, +4 the
+  // frame, +8 the tick, +12 the length, +16 each frame's start tick.
+  if (int32_t(AnimationWord(animation + 8)) > int32_t(AnimationWord(animation + 12))) {
+    SetAnimationWord(animation + 8, 0);
+    SetAnimationWord(animation + 4, 0);
   }
-  const uint32_t next = a.frame() + 1;
-  if (int32_t(next) < int32_t(a.frame_count()) &&
-      int32_t(a.tick()) >= int32_t(schema::Animation(animation + 4 * next).first_start())) {
-    a.set_frame(next);
+  const uint32_t next = AnimationWord(animation + 4) + 1;
+  if (int32_t(next) < int32_t(AnimationWord(animation)) &&
+      int32_t(AnimationWord(animation + 8)) >= int32_t(AnimationWord(animation + 4 * next + 16))) {
+    SetAnimationWord(animation + 4, next);
   }
-  a.set_tick(a.tick() + 1);
+  SetAnimationWord(animation + 8, AnimationWord(animation + 8) + 1);
 }
 
 // --- The files' parses ---
@@ -1876,20 +1772,22 @@ uint32_t CourseSetParse(const Calls& calls, uint32_t stack, uint32_t set) {
     scenery_lists::ModelListLoadPoints(cs.points_address(), entry, points_frame, list_calls);
   }
   const uint32_t second = cs.second_file();
-  // The set's data is whole here: FindAnimationByTexture's copy made again
-  // (before the set is stored, and once more after).
-  AnimationSetsChanged();
   for (uint32_t i = 0; i < 3; i++) {
     entry = game_data::GetEntry(second, i, true);
     if (entry != 0) {
       switch (i) {
         case 0: cs.set_area_file(entry); break;
-        case 1: cs.set_texture_animations(entry); break;
-        default: cs.set_light_groups(entry); break;
+        case 1:
+          AnimationSetToHostOrder(entry);
+          cs.set_texture_animations(entry);
+          break;
+        default:
+          LightFileToHostOrder(entry);
+          cs.set_light_groups(entry);
+          break;
       }
     }
   }
-  AnimationSetsChanged();
   return entry;
 }
 
@@ -1898,9 +1796,74 @@ uint32_t AreaLightsParse(uint32_t lights) {
   const schema::AreaLights l(lights);
   const uint32_t entry = game_data::GetEntry(l.data(), 0, true);
   if (entry != 0) {
+    LightFileToHostOrder(entry);
     l.set_light_file(entry);
   }
   return entry;
+}
+
+namespace {
+
+// Spans of 32-bit words [start, end) swapped in place, each word once
+// however the spans overlap or repeat.
+void SwapWordSpans(std::vector<std::pair<uint32_t, uint32_t>>& spans) {
+  std::sort(spans.begin(), spans.end());
+  uint32_t done = 0;  // the end of what's swapped (spans in address order)
+  for (const auto& [start, end] : spans) {
+    for (uint32_t at = start > done ? start : done; at < end; at += 4) {
+      guest::StoreU32(at, __builtin_bswap32(guest::LoadU32(at)));
+    }
+    done = end > done ? end : done;
+  }
+}
+
+}  // namespace
+
+void AnimationSetToHostOrder(uint32_t set) {
+  if (set == 0) {
+    return;
+  }
+  // The spans, found from the words before any is swapped: the count and
+  // its offsets (the table, set + 4 (count + 1)), then each animation: its
+  // frame count, frame, tick and length, a start tick a frame, then an
+  // 8-byte entry a frame (CurrentFrame's). An animation with no frames is
+  // its first four words.
+  const uint32_t count = guest::LoadU32(set);
+  const uint32_t table = (count + 1) * 4;
+  std::vector<std::pair<uint32_t, uint32_t>> spans;
+  spans.emplace_back(set, set + table);
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t animation = set + table + guest::LoadU32(set + 4 + 4 * i);
+    const int32_t frames = int32_t(guest::LoadU32(animation));
+    spans.emplace_back(animation, animation + 16 + (frames > 0 ? 12 * uint32_t(frames) : 0));
+  }
+  SwapWordSpans(spans);
+}
+
+void LightFileToHostOrder(uint32_t file) {
+  if (file == 0) {
+    return;
+  }
+  // Each entry's span, found from its words before any is swapped: the
+  // count, the three words after it, then each group's 60-byte header and
+  // its lights (the light count at the header's +44). An entry with no
+  // groups is only its count (its other words are never read as anything
+  // but 0's test). Spans that overlap or repeat are swapped once.
+  const uint32_t entries = __builtin_bswap32(guest::LoadU32(file));
+  std::vector<std::pair<uint32_t, uint32_t>> spans;
+  for (uint32_t i = 0; i < entries; i++) {
+    const uint32_t entry = game_data::GetEntry(file, i, false);
+    const uint32_t groups = guest::LoadU32(entry);
+    if (groups == 0) {
+      continue;
+    }
+    uint32_t end = entry + 16;
+    for (uint32_t g = 0; g < groups; g++) {
+      end = guest::LoadU32(end + 44) * 48 + end + 60;
+    }
+    spans.emplace_back(entry, end);
+  }
+  SwapWordSpans(spans);
 }
 
 uint32_t AreaModelParse(const Calls& calls, uint32_t stack, uint32_t model) {
@@ -2032,7 +1995,6 @@ void CourseSetConstruct(const Calls& calls, uint32_t stack, uint32_t set,
   cs.set_second_file(0);
   cs.set_area_file(0u);
   cs.set_texture_animations(0u);
-  AnimationSetsChanged();
   if (cs.list_a_address() != 0) ModelListInit(cs.list_a_address());
   cs.set_light_groups(0u);
   for (uint32_t list : {cs.list_b_address(), cs.list_c_count_address(), cs.list_d_count_address(),
@@ -2161,7 +2123,6 @@ uint64_t CourseSetLoad(uint32_t set, const archive::LoadCall& load) {
   ClearLoadFlags(set);
   cs.set_area_file(0u);
   cs.set_texture_animations(0u);
-  AnimationSetsChanged();
   uint32_t assets[2];
   uint32_t last = 0;
   // The two files' words: +3808 the first, +3812 the second.

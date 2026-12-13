@@ -5,20 +5,17 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 
 namespace lights {
 
-// The lights of the sets under `owner` nearest `point` (most `most`, at
-// most 32), within the cone about `direction` (16-byte aligned; f3 the
-// least dot product) and the farthest squared distance f2, merged within f1,
-// written at `output` (32 bytes a light: the position, the w at
-// [0x82000A30], the light's bytes 16 to 31), nearest first. Returns the
-// count (the original's r3); nullopt, with nothing done, where the original
-// must run (--native_nearest_lights off, f2 or f3 not single-precision
-// values).
-std::optional<uint32_t> FindNearest(uint32_t owner, uint32_t output,
-                                    uint32_t point, int32_t most, uint32_t direction, double f1,
-                                    double f2, double f3);
+// The lights of the sets under `owner` nearest `point` (most `most`; none
+// above 32, as the original), within the cone about `direction` (16-byte
+// aligned; f3 the least dot product) and the farthest squared distance f2,
+// merged within f1, written at `output` (32 bytes a light, the guest's
+// order: the position, the w at [0x82000A30], the light's bytes 16 to 31),
+// nearest first. Returns the count (the original's r3). Reads the light
+// file in host order (course_scenery::LightFileToHostOrder).
+uint32_t FindNearest(uint32_t owner, uint32_t output, uint32_t point, int32_t most,
+                     uint32_t direction, double f1, double f2, double f3);
 
 }  // namespace lights

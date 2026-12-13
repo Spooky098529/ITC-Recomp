@@ -205,6 +205,21 @@ float FloatAt(const uint8_t* p, uint32_t offset) {
   return std::bit_cast<float>(__builtin_bswap32(v));
 }
 
+// A light's float: the light file is host order since its parse
+// (course_scenery::LightFileToHostOrder), its only source (LightGroups::Draw
+// sets the material's lights).
+float LightFloat(const uint8_t* light, uint32_t offset) {
+  float v;
+  std::memcpy(&v, light + offset, 4);
+  return v;
+}
+
+// A light's fields read in host order from its bytes.
+struct LightWords {
+  const uint8_t* bytes;
+  float F(uint32_t offset) const { return LightFloat(bytes, offset); }
+};
+
 // Four words between the host's order and the guest's (guest::SwapVector:
 // pshufb, or with SSE2 alone 5 instructions where simde's stand-in for
 // pshufb came out as 7).
@@ -239,7 +254,7 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
     return false;
   }
   auto has_size = [&](const uint8_t* light) {
-    return FloatAt(light, kLightWidth) > k.zero || FloatAt(light, kLightHeight) > k.zero;
+    return LightFloat(light, kLightWidth) > k.zero || LightFloat(light, kLightHeight) > k.zero;
   };
   // The pass is read at the first light with a size, as the original does.
   uint32_t first = 0;
@@ -331,9 +346,9 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
     for (uint32_t j = 0; j < n; j++) {
       const uint8_t* const light = chunk + j * kLightBytes;
       if (has_size(light)) {
-        dx[sized_count] = eye_x - FloatAt(light, kLightX);
-        dy[sized_count] = eye_y - FloatAt(light, kLightY);
-        dz[sized_count] = eye_z - FloatAt(light, kLightZ);
+        dx[sized_count] = eye_x - LightFloat(light, kLightX);
+        dy[sized_count] = eye_y - LightFloat(light, kLightY);
+        dz[sized_count] = eye_z - LightFloat(light, kLightZ);
         sized_index[sized_count++] = j;
       }
     }
@@ -426,19 +441,19 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
       const uint32_t j = uint32_t(std::countr_zero(bits));
       const uint8_t* const light = chunk + j * kLightBytes;
       // The quad's axes (lane by lane the original's products and sums).
-      const float width = FloatAt(light, kLightWidth) * k.size_scale;
-      const float height = FloatAt(light, kLightHeight) * k.size_scale;
+      const float width = LightFloat(light, kLightWidth) * k.size_scale;
+      const float height = LightFloat(light, kLightHeight) * k.size_scale;
       const simde__m128 r = simde_mm_mul_ps(right, simde_mm_set1_ps(width));
       const simde__m128 u = simde_mm_mul_ps(up, simde_mm_set1_ps(height));
-      const uint32_t red = ToInteger(FloatAt(light, kLightRed));
-      const uint32_t green = ToInteger(FloatAt(light, kLightGreen));
-      const uint32_t blue = ToInteger(FloatAt(light, kLightBlue));
-      const uint32_t alpha = ToInteger(FloatAt(light, kLightAlpha));
+      const uint32_t red = ToInteger(LightFloat(light, kLightRed));
+      const uint32_t green = ToInteger(LightFloat(light, kLightGreen));
+      const uint32_t blue = ToInteger(LightFloat(light, kLightBlue));
+      const uint32_t alpha = ToInteger(LightFloat(light, kLightAlpha));
       const uint32_t color = (((((alpha << 8) | red) << 8) | green) << 8) | blue;
       // The position (x, y, z; lane 3 zeroed, replaced by 1.0 below).
       simde__m128i words;
       std::memcpy(&words, light + kLightX, 16);
-      const simde__m128 p = simde_mm_blend_ps(simde_mm_castsi128_ps(Swap32(words)),
+      const simde__m128 p = simde_mm_blend_ps(simde_mm_castsi128_ps(words),
                                               simde_mm_setzero_ps(), 0x8);
       // Subtractions as the original's (not additions of a negated operand:
       // a NaN operand would keep its sign there and flip it here).
@@ -543,8 +558,8 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
       bool have_ring = false;
       uint8_t* ring = nullptr;
       for (uint32_t i = 0; i < light_count; i++) {
-        const Words light{light_bytes ? light_bytes + i * kLightBytes : nullptr,
-                          lights + i * kLightBytes};
+        const LightWords light{light_bytes ? light_bytes + i * kLightBytes
+                                           : guest::Pointer(lights + i * kLightBytes)};
         if (!(light.F(kLightWidth) > zero) && !(light.F(kLightHeight) > zero)) {
           total -= 4;
           continue;

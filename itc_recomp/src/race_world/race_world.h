@@ -314,7 +314,7 @@ using OriginalCall = std::function<uint64_t(uint32_t address, uint32_t sp, uint6
                                             uint64_t r4, uint64_t r5)>;
 // The guest calls the start functions make: the callees' originals where
 // their plain C++ refuses (Stages::Copy 0x820FFD88, Vehicles::Create
-// 0x820C3BD0, AiDrivers::Create 0x8213B1E0, RaceManager::Create 0x821715B8,
+// 0x820C3BD0, RaceManager::Create 0x821715B8,
 // Vehicle::RemoveFromWorld 0x820C20E0), Vehicle::SetUp's and ResetForCar's
 // callees' (in the set-up's frame, 224 bytes below the caller's),
 // Vehicle::Tick's, Vehicle::PlaceOnRoute's (memcpy, sub_820B7998, and the

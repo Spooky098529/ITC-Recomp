@@ -58,7 +58,7 @@ uint32_t SliceCenter(uint32_t position) {
   const uint32_t file = G::route();
   const schema::RoutePosition at(position);
   const uint32_t record =
-      Load(RouteFile(file).sections() + (uint32_t(at.section()) << 2));
+      RouteU32(RouteSections(file) + (uint32_t(at.section()) << 2));
   return uint32_t(int64_t(S16(at.slice_address())) * RouteSlice::kSize) +
          RouteSection(record).slices_address();
 }
@@ -86,8 +86,8 @@ uint32_t RacersNear(uint32_t frame) {
     const uint32_t vehicle = va::VehicleGet(RacerEntry(entry).vehicle_index());
     const TrackPos identity(va::VehicleIdentity(vehicle));
     const uint32_t file = G::route();
-    const uint32_t record = Load(RouteFile(file).sections() +
-                                           (uint32_t(identity.route_section()) << 2));
+    const uint32_t record = RouteU32(RouteSections(file) +
+                                     (uint32_t(identity.route_section()) << 2));
     if (player_section == S16(identity.route_section_address())) {
       continue;
     }
@@ -118,9 +118,9 @@ uint32_t RacersClose(uint32_t frame) {
   if (player >= 0) {
     const uint32_t entry = race_world::EntryOfRecord(uint32_t(player));
     const RouteSlice center(SliceCenter(RacerEntry(entry).position_address()));
-    Stfs(frame + 96, Lfs(center.center_x_address()));
-    Stfs(frame + 100, Lfs(center.center_y_address()));
-    Stfs(frame + 104, Lfs(center.center_z_address()));
+    Stfs(frame + 96, RouteLfs(center.center_x_address()));
+    Stfs(frame + 100, RouteLfs(center.center_y_address()));
+    Stfs(frame + 104, RouteLfs(center.center_z_address()));
   }
   for (int32_t j = 0; j < int32_t(track_collision::RaceRacerCount()); j++) {
     const uint32_t entry = Racer(uint32_t(j));
@@ -129,9 +129,9 @@ uint32_t RacersClose(uint32_t frame) {
       continue;
     }
     const RouteSlice center(SliceCenter(RacerEntry(entry).position_address()));
-    Stfs(frame + 80, Fsubs(Lfs(frame + 96), Lfs(center.center_x_address())));
-    Stfs(frame + 84, Fsubs(Lfs(frame + 100), Lfs(center.center_y_address())));
-    Stfs(frame + 88, Fsubs(Lfs(frame + 104), Lfs(center.center_z_address())));
+    Stfs(frame + 80, Fsubs(Lfs(frame + 96), RouteLfs(center.center_x_address())));
+    Stfs(frame + 84, Fsubs(Lfs(frame + 100), RouteLfs(center.center_y_address())));
+    Stfs(frame + 88, Fsubs(Lfs(frame + 104), RouteLfs(center.center_z_address())));
     const uint32_t vector = (frame + 80) & ~0xFu;
     const float dot = vl::Vec3Dot(vector, vector);
     const uint32_t result = (frame + 112) & ~0xFu;
@@ -271,10 +271,7 @@ void StandingStartTick(uint32_t machine, uint32_t dispatcher, uint32_t frame,
       return;
     }
     if (!(int32_t(Kind()) == 6 && int32_t(Load(copy)) != 1)) {
-      uint32_t settled = 0;
-      if (!ai_drivers::AllSettled(frame - 6320, &settled)) {
-        settled = calls.all_settled(frame);
-      }
+      const uint32_t settled = ai_drivers::AllSettled(frame - 6320);
       if (int32_t(settled) == 0) {
         return;
       }

@@ -5,6 +5,8 @@
 
 #include "base/log.h"
 #include "guest.h"
+#include "lifted/entries.h"
+#include "lifted/lifted.h"
 #include "memory/handles.h"
 #include "memory/heap.h"
 #include "memory/host_copy.h"
@@ -302,6 +304,116 @@ std::optional<uint32_t> VertexDeclaration(uint32_t a, int32_t b, uint32_t c) {
     return std::nullopt;
   }
   return Load(index + kTable + uint32_t(offset));
+}
+
+namespace {
+
+// The calls Model::SkinShape makes, with the registers the original leaves
+// in them: r5 to r9 as it came, r10 the shapes' address, f1 the last call's
+// (f2 to f13 zero, as the lifted function's).
+struct SkinCalls {
+  uint64_t r1;
+  uint64_t r13;
+  uint64_t r5, r6, r7, r8, r9, r10;
+  uint32_t shape;  // the caller's r31
+  double f1;
+
+  lifted::Args MakeArgs(uint64_t r3, uint64_t r4, uint32_t lr) const {
+    lifted::Args a;
+    a.r1 = r1;
+    a.r13 = r13;
+    a.r[0] = r3;
+    a.r[1] = r4;
+    a.r[2] = r5;
+    a.r[3] = r6;
+    a.r[4] = r7;
+    a.r[5] = r8;
+    a.r[6] = r9;
+    a.r[7] = r10;
+    a.f[0] = f1;
+    a.lr = lr;
+    a.r31 = shape;
+    return a;
+  }
+  // WorkMem::AllocVertexBuffer (car_draw's direct entry).
+  uint64_t AllocVertexBuffer(uint64_t header_out, uint64_t bytes, uint32_t lr) {
+    const lifted::Result o = lifted::entry::e8258A9E8(MakeArgs(header_out, bytes, lr));
+    f1 = o.f1;
+    return o.r3;
+  }
+};
+
+constexpr uint32_t kJobQueue = 0x8296B910;  // the object whose slot 1 takes the job
+constexpr uint32_t kSkinBlend = 0x8258BCD8;  // the blend done in place, with no queue
+
+}  // namespace
+
+lifted::Result ModelSkinShape(uint64_t model, uint64_t a, uint64_t b, uint64_t shape_index,
+                              const SkinShapeRegs& regs) {
+  ITC_NATIVE_RUNNING("sub_82594FD0 Model::SkinShape");
+  // The frame (224 bytes) and its back chain, as the original's stwu.
+  const uint32_t frame = uint32_t(regs.r1) - 224;
+  guest::StoreU32(frame, uint32_t(regs.r1));
+  const uint64_t r1 = (regs.r1 & 0xFFFFFFFF00000000ull) | frame;
+  const uint32_t shapes = guest::LoadU32(schema::Model(uint32_t(model)).shapes_address());
+  const uint64_t shape64 = shape_index * 544 + shapes;
+  const uint32_t shape = uint32_t(shape64);
+  SkinCalls calls{r1, regs.r13, b, shape_index, regs.r7, regs.r8, regs.r9, shapes, shape,
+                  regs.f1};
+  if (guest::LoadU32(shape + 428) != 1) {  // skinned
+    return {model, calls.f1};
+  }
+  const uint32_t stream_a = guest::LoadU32(shape + 400);  // skin_array_a
+  const uint32_t stream_b = guest::LoadU32(shape + 404);  // skin_array_b
+  const uint32_t skin = guest::LoadU32(shape + 408);
+  const uint32_t data_a = stream_a + 16;
+  const uint32_t data_b = stream_b + 16;
+  const uint32_t type = guest::LoadU32(stream_a + 4);
+  if (type == 9 || type == 10) {
+    const uint64_t r3 = calls.AllocVertexBuffer(shape64 + 412, guest::LoadU32(stream_a + 12),
+                                                0x82595064);
+    guest::StoreU32(shape + 416, uint32_t(r3));
+    guest::StoreU32(shape + 424, 0);
+  } else {
+    uint64_t r3 = calls.AllocVertexBuffer(shape64 + 412, guest::LoadU32(stream_a + 12),
+                                          0x82595038);
+    guest::StoreU32(shape + 416, uint32_t(r3));
+    const uint32_t bytes = guest::LoadU32(stream_b + 12);
+    if (bytes == 0) {
+      guest::StoreU32(shape + 424, 0);
+    } else {
+      r3 = calls.AllocVertexBuffer(shape64 + 420, bytes, 0x82595050);
+      guest::StoreU32(shape + 424, uint32_t(r3));
+    }
+  }
+  // The job record at the frame's +80, in the original's order.
+  guest::StoreU32(frame + 80, guest::LoadU32(skin + 8));
+  const uint32_t queue = guest::LoadU32(kJobQueue);
+  guest::StoreU32(frame + 84, guest::LoadU32(skin + 12));
+  const uint32_t bones = guest::LoadU32(skin + 16);
+  guest::StoreU32(frame + 92, data_a);
+  guest::StoreU32(frame + 88, bones);
+  const uint32_t out_a = guest::LoadU32(shape + 416);
+  guest::StoreU32(frame + 100, data_b);
+  guest::StoreU32(frame + 96, out_a);
+  const uint32_t out_b = guest::LoadU32(shape + 424);
+  guest::StoreU32(frame + 108, uint32_t(a));
+  guest::StoreU32(frame + 112, uint32_t(b));
+  guest::StoreU32(frame + 104, out_b);
+  guest::StoreU32(frame + 116, guest::LoadU32(skin + 0));
+  guest::StoreU32(frame + 120, guest::LoadU32(stream_a + 4));
+  guest::StoreU32(frame + 124, guest::LoadU32(stream_b + 4));
+  if (queue != 0) {
+    const uint32_t target = guest::LoadU32(guest::VtableWord(queue) + 4);
+    const lifted::Result job = lifted::Call(target, calls.MakeArgs(queue, r1 + 80, 0x825950E0));
+    calls.f1 = job.f1;
+    guest::StoreU32(skin + 20, uint32_t(job.r3));
+    // Model::QueueJobRelease (car_draw's direct entry).
+    return lifted::entry::e82594E88(calls.MakeArgs(model, job.r3, 0x825950F0));
+  }
+  const uint64_t r3 = lifted::Call(kSkinBlend, calls.MakeArgs(r1 + 80, a, 0x82595100)).r3;
+  guest::StoreU32(skin + 20, 0);
+  return {r3, calls.f1};
 }
 
 }  // namespace models

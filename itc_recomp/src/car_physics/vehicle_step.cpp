@@ -2,6 +2,7 @@
 // car_physics.h. Wheel w's 368-byte record is at vehicle + 416 + 368 w.
 
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 
 #include "car_physics/float_ops.h"
 
@@ -60,9 +61,9 @@ uint32_t SurfaceRecord(uint32_t vehicle, uint32_t w, bool* looked_up) {
   if (!*looked_up) {
     return 0;
   }
-  const uint32_t kind = schema::VehicleWheel(Wheel(vehicle, w)).surface();
+  const uint32_t kind = HWheel(Wheel(vehicle, w))->surface;
   const uint32_t index = kind + (w == 0 || w == 1 ? 667 : 699);
-  return guest::LoadU32(vehicle + (index << 2));
+  return vector_library::LoadWord(vehicle + (index << 2));
 }
 
 // The surface getters' shared steps: f1 = the default (an .rdata
@@ -97,7 +98,7 @@ uint32_t VehicleBeginStep(uint32_t vehicle, double dt) {
   StoreBits(schema::Vehicle(vehicle).unknown_2448_address(), kZeroBits);
   StoreBits(schema::Vehicle(vehicle).unknown_2452_address(), kZeroBits);
   for (uint32_t w = 0; w < 4; w++) {
-    schema::VehicleAxle(guest::LoadU32(schema::Vehicle(vehicle).wheel_axles_address() + 4 * w)).set_locked(uint32_t(0));
+    HAxle(vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axles_address() + 4 * w))->locked = uint32_t(0);
   }
   schema::Vehicle(vehicle).set_step_count(uint32_t(schema::Vehicle(vehicle).step_count() + 1));
   return schema::Vehicle(vehicle).wheel_accumulators_address() + 64;
@@ -114,18 +115,18 @@ void VehicleWheelLoads(uint32_t vehicle) {
   const double zero = kZeroValue;
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = Wheel(vehicle, w);
-    if (schema::VehicleWheel(wheel).on_ground() == 0) {
-      schema::VehicleWheel(wheel).set_load(float(zero));
+    if (HWheel(wheel)->on_ground == 0) {
+      HWheel(wheel)->load = float(zero);
       continue;
     }
     // max(+8, 0.0), a NaN kept too (bge: not less than; the original's
     // second check never stores). Through the double, as the translated
     // code (a signaling NaN comes out quiet).
-    const double load = double(schema::VehicleWheel(wheel).suspension_force());
+    const double load = double(HWheel(wheel)->suspension_force);
     if (!(load < zero)) {
-      schema::VehicleWheel(wheel).set_load(float(load));
+      HWheel(wheel)->load = float(load);
     } else {
-      schema::VehicleWheel(wheel).set_load(float(zero));
+      HWheel(wheel)->load = float(zero);
     }
   }
 }
@@ -162,19 +163,19 @@ uint32_t VehicleAccumulateTireForces(uint32_t vehicle, [[maybe_unused]] uint32_t
       const double dt = double(schema::Vehicle(vehicle).dt());
       const double time = double(schema::Vehicle(vehicle).substep_dt());
       const double k = Fdivs(time, dt);
-      const double v284 = double(schema::VehicleWheel(wheel).force_integral());
-      const double v308 = double(schema::VehicleWheel(wheel).longitudinal_force());
-      const double v288 = double(schema::VehicleWheel(wheel).force_integral_2());
-      const double v304 = double(schema::VehicleWheel(wheel).lateral_force());
-      schema::VehicleWheel(wheel).set_force_integral(float(Fmadds(k, v308, v284)));
+      const double v284 = double(HWheel(wheel)->force_integral);
+      const double v308 = double(HWheel(wheel)->longitudinal_force);
+      const double v288 = double(HWheel(wheel)->force_integral_2);
+      const double v304 = double(HWheel(wheel)->lateral_force);
+      HWheel(wheel)->force_integral = float(Fmadds(k, v308, v284));
       const double time2 = double(schema::Vehicle(vehicle).substep_dt());
       const double dt2 = double(schema::Vehicle(vehicle).dt());
       const double k2 = Fdivs(time2, dt2);
-      schema::VehicleWheel(wheel).set_force_integral_2(float(Fmadds(k2, v304, v288)));
+      HWheel(wheel)->force_integral_2 = float(Fmadds(k2, v304, v288));
       // (+128 x +304 + +144 x +308) x k into the accumulator.
       vl::Vec4Scaled(t96, vl::LoadVector(schema::VehicleWheel(wheel).side_axis_address()), v304);
     }
-    const double longitudinal = double(schema::VehicleWheel(wheel).longitudinal_force());
+    const double longitudinal = double(HWheel(wheel)->longitudinal_force);
     vl::Vec4Scaled(t112, vl::LoadVector(schema::VehicleWheel(wheel).forward_axis_address()), longitudinal);
     vl::Vec3Sum(t128, t112, t96);
     const double k = Fdivs(double(schema::Vehicle(vehicle).substep_dt()), double(schema::Vehicle(vehicle).dt()));
@@ -198,18 +199,18 @@ void VehicleRollingResistance(uint32_t vehicle) {
   const double scale = kRollingScale;
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = Wheel(vehicle, w);
-    if (schema::VehicleWheel(wheel).on_ground() == 0) {
+    if (HWheel(wheel)->on_ground == 0) {
       continue;
     }
     const uint32_t spin_at = schema::VehicleWheel(wheel).spin_address();
-    const double load = double(schema::VehicleWheel(wheel).load());
-    const uint32_t data = guest::LoadU32(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
+    const double load = double(HWheel(wheel)->load);
+    const uint32_t data = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
     double drag = Fmuls(load, scale);
-    const uint32_t record = guest::LoadU32(schema::Vehicle(vehicle).wheel_axles_address() + 4 * w);
+    const uint32_t record = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axles_address() + 4 * w);
     double time = double(schema::Vehicle(vehicle).substep_dt());
     const double spin = Lfs(spin_at);
-    const double radius = double(schema::CarDataAxle(data).radius());
-    double inertia = double(schema::VehicleAxle(record).inertia());
+    const double radius = double(HCarDataAxle(data)->radius);
+    double inertia = double(HAxle(record)->inertia);
     inertia = Fmuls(inertia, half);
     drag = Fmuls(radius, drag);
     time = Fdivs(time, inertia);
@@ -296,26 +297,26 @@ void VehicleBrakeTorques(uint32_t vehicle) {
     return;
   }
   const uint32_t data = CarData(vehicle);
-  double front = Fmuls(double(schema::CarDataAxle(schema::CarData(data).front_axle_address()).unknown_128()), double(schema::CarData(data).front_brake()));
-  const double rear_scale = double(schema::CarDataAxle(schema::CarData(data).rear_axle_address()).unknown_128());
-  double rear_handbrake = Fmuls(double(schema::CarData(data).unknown_272()), rear_scale);
-  const double rear = Fmuls(double(schema::CarData(data).rear_brake()), rear_scale);
+  double front = Fmuls(double(HCarDataAxle(schema::CarData(data).front_axle_address())->unknown_128), double(HCarData(data)->front_brake));
+  const double rear_scale = double(HCarDataAxle(schema::CarData(data).rear_axle_address())->unknown_128);
+  double rear_handbrake = Fmuls(double(HCarData(data)->unknown_272), rear_scale);
+  const double rear = Fmuls(double(HCarData(data)->rear_brake), rear_scale);
   rear_handbrake = Fmuls(rear_handbrake, handbrake);
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = Wheel(vehicle, w);
     const double x = double(schema::Vehicle(vehicle).brake_efficiency());
     double torque;
     if (w >= 2) {
-      torque = Fmuls(double(schema::VehicleWheel(wheel).brake()), x);
+      torque = Fmuls(double(HWheel(wheel)->brake), x);
       const double braking = Fmuls(torque, rear);
       torque = Fadds(braking, rear_handbrake);
-      schema::VehicleWheel(wheel).set_brake_share(float(Fdivs(braking, torque)));
+      HWheel(wheel)->brake_share = float(Fdivs(braking, torque));
     } else {
-      torque = Fmuls(double(schema::VehicleWheel(wheel).brake()), x);
+      torque = Fmuls(double(HWheel(wheel)->brake), x);
       StoreBits(schema::VehicleWheel(wheel).brake_share_address(), kOneBits);
       torque = Fmuls(torque, front);
     }
-    schema::VehicleWheel(wheel).set_brake_torque(float(torque));
+    HWheel(wheel)->brake_torque = float(torque);
   }
 }
 
@@ -339,23 +340,23 @@ void VehicleAntiLock(uint32_t vehicle) {
   const double one = kOneValue;
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = Wheel(vehicle, w);
-    if (schema::VehicleWheel(wheel).on_ground() == 0) {
+    if (HWheel(wheel)->on_ground == 0) {
       continue;
     }
     const double grip = Lfs(vehicle + (w == 0 || w == 1 ? 2000 : 2128));
     const double limit = Fsubs(one, grip);
-    const double slip = double(schema::VehicleWheel(wheel).slip_long());
+    const double slip = double(HWheel(wheel)->slip_long);
     bool release = false;
     if (slip < zero) {
       const double slip2 = Fmuls(slip, slip);
-      const double other = double(schema::VehicleWheel(wheel).slip_side());
+      const double other = double(HWheel(wheel)->slip_side);
       const double length = double(vl::Sqrtf(Fmadds(other, other, slip2)));
       release = length > limit;
     }
     if (release) {
       // The brake released on this wheel, counted.
-      schema::VehicleWheel(wheel).set_brake(float(zero));
-      schema::VehicleWheel(wheel).set_abs_count(uint32_t(schema::VehicleWheel(wheel).abs_count() + 1));
+      HWheel(wheel)->brake = float(zero);
+      HWheel(wheel)->abs_count = uint32_t(HWheel(wheel)->abs_count + 1);
     } else {
       CopyWord(schema::Vehicle(vehicle).brake_address(), schema::VehicleWheel(wheel).brake_address());
     }
@@ -375,10 +376,10 @@ uint32_t VehicleSuspensionTorques(uint32_t vehicle, uint32_t frame) {
   uint32_t r3 = vehicle;
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = Wheel(vehicle, w);
-    if (schema::VehicleWheel(wheel).on_ground() == 0) {
+    if (HWheel(wheel)->on_ground == 0) {
       continue;
     }
-    double v = double(schema::VehicleWheel(wheel).force_integral());
+    double v = double(HWheel(wheel)->force_integral);
     if (w >= 2) {
       const uint32_t data = CarData(vehicle);
       const double k = Lfs(data + (!(v < zero) ? 1828 : 1824));
@@ -397,8 +398,8 @@ uint32_t VehicleSuspensionTorques(uint32_t vehicle, uint32_t frame) {
     vl::Vector sum = vl::LoadVector(accumulator);
     vl::Vec3AddTo(sum, t96);
     vl::StoreVector(accumulator, sum);
-    const double moved = Fadds(double(schema::VehicleWheel(wheel).suspension_force()), v);
-    schema::VehicleWheel(wheel).set_suspension_force(float(moved));
+    const double moved = Fadds(double(HWheel(wheel)->suspension_force), v);
+    HWheel(wheel)->suspension_force = float(moved);
     vl::Vector t128, t144, t160, t112;
     vl::Vec4Scaled(t128, unit_y, moved);
     // The wheel's ground normal read once (the original reads it twice;
@@ -406,7 +407,7 @@ uint32_t VehicleSuspensionTorques(uint32_t vehicle, uint32_t frame) {
     const vl::Vector normal = vl::LoadVector(schema::VehicleWheel(wheel).ground_normal_address());
     const double up = double(vl::Vec3DotOf(normal, t128));
     vl::Vec4Scaled(t144, normal, up);
-    vl::Vec4Scaled(t160, unit_y, double(schema::VehicleWheel(wheel).suspension_force()));
+    vl::Vec4Scaled(t160, unit_y, double(HWheel(wheel)->suspension_force));
     vl::Vec3Difference(t112, t160, t144);
     vl::StoreVector(f + 112, t112);
     const uint32_t body = schema::Vehicle(vehicle).body().address;
@@ -507,7 +508,7 @@ void VehicleSetGearValues(uint32_t vehicle) {
 double VehicleAxleReactionTorque(uint32_t vehicle, uint32_t first) {
   ITC_NATIVE_RUNNING("sub_820B3130 Vehicle::AxleReactionTorque");
   const double zero = kZeroValue;
-  const uint32_t data = guest::LoadU32(vehicle + (uint32_t(first + 540) << 2));
+  const uint32_t data = vector_library::LoadWord(vehicle + (uint32_t(first + 540) << 2));
   double sum = zero;
   if (first >= first + 2) {
     return sum;
@@ -527,7 +528,7 @@ double VehicleAxleReactionTorque(uint32_t vehicle, uint32_t first) {
       sign = plus_one;
     }
     double torque = Fmsubs(sign, brake, Lfs(spin_at + 60));
-    torque = Fmuls(torque, double(schema::CarDataAxle(data).radius()));
+    torque = Fmuls(torque, double(HCarDataAxle(data)->radius));
     Stfs(spin_at + 104, torque);
     sum = Fadds(torque, sum);
   }
@@ -536,10 +537,10 @@ double VehicleAxleReactionTorque(uint32_t vehicle, uint32_t first) {
 
 void VehicleUpdateFreeAxle(uint32_t vehicle, uint32_t first) {
   ITC_NATIVE_RUNNING("sub_820B3010 Vehicle::UpdateFreeAxle");
-  const uint32_t record = guest::LoadU32(vehicle + (uint32_t(first + 536) << 2));
-  const uint32_t data = guest::LoadU32(vehicle + (uint32_t(first + 540) << 2));
-  const double radius = double(schema::CarDataAxle(data).radius());
-  const double inertia = Fmuls(double(schema::VehicleAxle(record).inertia()), kHalfValue);
+  const uint32_t record = vector_library::LoadWord(vehicle + (uint32_t(first + 536) << 2));
+  const uint32_t data = vector_library::LoadWord(vehicle + (uint32_t(first + 540) << 2));
+  const double radius = double(HCarDataAxle(data)->radius);
+  const double inertia = Fmuls(double(HAxle(record)->inertia), kHalfValue);
   if (first >= first + 2) {
     return;
   }
@@ -661,6 +662,36 @@ void VehicleRampReverseThrottle(uint32_t vehicle, uint32_t on, double time) {
 void VehicleRampHandbrake(uint32_t vehicle, uint32_t on, double time) {
   ITC_NATIVE_RUNNING("sub_820B04C0 Vehicle::RampHandbrake");
   Ramp(vehicle, on, time, 296, 128);
+}
+
+void VehicleRampBrake(uint32_t vehicle, uint32_t on, double time) {
+  ITC_NATIVE_RUNNING("sub_820B03E0 Vehicle::RampBrake");
+  Ramp(vehicle, on, time, 292, 128);
+}
+
+void VehicleRampThrottle(uint32_t vehicle, uint32_t on, double time) {
+  ITC_NATIVE_RUNNING("sub_820B0428 Vehicle::RampThrottle");
+  // Off, or in reverse (+2252 below 0): 0.0.
+  if ((on & 0xFF) == 0 || schema::Vehicle(vehicle).gear() < 0) {
+    StoreBits(vehicle + 284, kZeroBits);
+    return;
+  }
+  Ramp(vehicle, on, time, 284, 1264);
+}
+
+void VehicleRequestShiftUp(uint32_t vehicle) {
+  ITC_NATIVE_RUNNING("sub_820B0098 Vehicle::RequestShiftUp");
+  schema::Vehicle(vehicle).set_shift_up_request(uint8_t(1));
+}
+
+void VehicleRequestShiftDown(uint32_t vehicle) {
+  ITC_NATIVE_RUNNING("sub_820B00A8 Vehicle::RequestShiftDown");
+  schema::Vehicle(vehicle).set_shift_down_request(uint8_t(1));
+}
+
+void VehicleRequest2286(uint32_t vehicle) {
+  ITC_NATIVE_RUNNING("sub_820B00B8 Vehicle::Request2286");
+  schema::Vehicle(vehicle).set_unknown_2286(uint8_t(1));
 }
 
 void VehicleSetValue2388(uint32_t vehicle, double value, uint32_t flag) {

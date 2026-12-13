@@ -225,6 +225,20 @@ double VehicleSetThrottle(uint32_t vehicle, double value);
 // set, +288 (+296) += car data +1264 (+128) x time, to 1.0; else 0.0.
 void VehicleRampReverseThrottle(uint32_t vehicle, uint32_t on, double time);
 void VehicleRampHandbrake(uint32_t vehicle, uint32_t on, double time);
+// sub_820B03E0 and sub_820B0428 (the names ours, probably the digital
+// brake and throttle: Vehicle::RampBrake, RampThrottle): while the byte `on`
+// is set, +292 (+284, and only in a forward gear, +2252 not negative) +=
+// car data +128 (+1264) x time, to 1.0; else 0.0. Never seen in play.
+void VehicleRampBrake(uint32_t vehicle, uint32_t on, double time);
+void VehicleRampThrottle(uint32_t vehicle, uint32_t on, double time);
+// sub_820B0098, sub_820B00A8 and sub_820B00B8 (the names ours): byte +2284
+// (shift up), +2285 (shift down) or +2286 = 1. Never seen in play.
+void VehicleRequestShiftUp(uint32_t vehicle);
+void VehicleRequestShiftDown(uint32_t vehicle);
+void VehicleRequest2286(uint32_t vehicle);
+// sub_820B0340 (the name ours: Vehicle::AxleTableShare): the forward gear's
+// share from the car data's axle table (+184) at `f1` (vehicle_update.cpp).
+double VehicleAxleTableShare(uint32_t vehicle, double f1);
 // sub_820B3C20 (the name ours: Vehicle::SetValue2388): +2388 = the value
 // clamped to [0.0, 1.0], byte +2385 = `flag`, +2396 = 1 - value x the float
 // at 0x82002A2C, clamped.

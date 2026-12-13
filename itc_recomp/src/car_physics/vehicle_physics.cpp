@@ -2,7 +2,9 @@
 // collision object in the world, the world's ground callback, its teardown.
 // See car_physics.h.
 
+#include "memory/host_copy.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
@@ -57,7 +59,7 @@ bool PlaceTwiceFits(uint32_t record, uint32_t place_frame) {
 
 void RigidBodySetFloat48(uint32_t body, uint32_t from) {
   ITC_NATIVE_RUNNING("sub_8259D5A8 RigidBody::SetFloat48");
-  schema::RigidBody(body).set_speed_cap_bits(guest::LoadU32(from));
+  schema::RigidBody(body).set_speed_cap_bits(vector_library::LoadWord(from));
 }
 
 bool CollisionWorldCallbackKnown() {
@@ -126,11 +128,11 @@ void CollisionObjectInit(uint32_t object, uint32_t body, uint32_t shape,
   obj.set_unknown_236(uint32_t(0));
   // +208 = (1, 1, 1) with its w loaded first and stored back (lfs then
   // stfs: its bits).
-  const uint32_t w = guest::LoadU32(obj.push_scale_address() + 12);
+  const uint32_t w = vector_library::LoadWord(obj.push_scale_address() + 12);
   CopyWord(kOne, obj.push_scale_address());
   CopyWord(kOne, obj.push_scale_address() + 4);
   CopyWord(kOne, obj.push_scale_address() + 8);
-  guest::StoreU32(obj.push_scale_address() + 12, w);
+  vector_library::StoreWord(obj.push_scale_address() + 12, w);
   obj.set_owner_id(uint32_t(0));
   CopyWord(kOne, obj.torque_scale_address());
   obj.set_no_queries(uint32_t(0));
@@ -257,11 +259,11 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   const uint32_t v = vehicle, f = frame;
   const uint32_t up = schema::Vehicle(v).ground_up_address();
   // +96 = 0.0 three times, its w loaded first and stored back.
-  const uint32_t up_w = guest::LoadU32(up + 12);
+  const uint32_t up_w = vector_library::LoadWord(up + 12);
   StoreBits(up + 0, kZeroBits);
   StoreBits(up + 4, kZeroBits);
   StoreBits(up + 8, kZeroBits);
-  guest::StoreU32(up + 12, up_w);
+  vector_library::StoreWord(up + 12, up_w);
   track_collision::HostGroundResult ground;
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = WheelAt(v, w);
@@ -269,19 +271,19 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
     ground.normal_copy.w = std::bit_cast<float>(kZeroBits);
     uint32_t r3 = 0;
     CollisionWorldCallbackHost(ground, schema::VehicleWheel(wheel).position_address(),
-                               schema::VehicleWheel(wheel).track_position(), &r3);
-    schema::VehicleWheel(wheel).set_ground_distance(
-        float(Fmuls(double(ground.normal.y), double(ground.depth))));
+                               HWheel(wheel)->track_position, &r3);
+    HWheel(wheel)->ground_distance = 
+        float(Fmuls(double(ground.normal.y), double(ground.depth)));
     vl::RunningVec4Copy();
     vl::StoreVector(schema::VehicleWheel(wheel).ground_normal_address(), ground.normal);
     const uint32_t next = ground.position;
     const uint32_t surface = ground.surface;
-    schema::VehicleWheel(wheel).set_track_position(uint32_t(next));
-    schema::VehicleWheel(wheel).set_surface(uint32_t(surface));
+    HWheel(wheel)->track_position = uint32_t(next);
+    HWheel(wheel)->surface = uint32_t(surface);
     const double offset = VehicleSurfaceValue(v, w);
-    schema::VehicleWheel(wheel).set_ground_distance(float(Fadds(double(schema::VehicleWheel(wheel).ground_distance()), offset)));
+    HWheel(wheel)->ground_distance = float(Fadds(double(HWheel(wheel)->ground_distance), offset));
     vl::Vec4Copy(schema::VehicleWheel(wheel).contact_point_address(), schema::VehicleWheel(wheel).mount_point_address());
-    Stfs(schema::VehicleWheel(wheel).contact_point_address() + 4, Fsubs(Lfs(schema::VehicleWheel(wheel).contact_point_address() + 4), double(schema::VehicleWheel(wheel).ground_distance())));
+    Stfs(schema::VehicleWheel(wheel).contact_point_address() + 4, Fsubs(Lfs(schema::VehicleWheel(wheel).contact_point_address() + 4), double(HWheel(wheel)->ground_distance)));
     vl::Vec3AddTo(up, schema::VehicleWheel(wheel).ground_normal_address());
   }
   // The axles' midpoints.
@@ -412,7 +414,7 @@ bool VehicleUnflip(uint32_t vehicle, uint32_t frame, uint32_t* r3) {
   const uint32_t data = schema::Vehicle(v).car_data().address;
   const double distance = Lfs(f + 288);
   for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(f + 176 + i, guest::LoadU32(position + i));
+    vector_library::StoreWord(f + 176 + i, vector_library::LoadWord(position + i));
   }
   Stfs(f + 180, Fsubs(Lfs(f + 180), distance));
   va::RigidBodySetCenterOfMass(schema::Vehicle(v).body().address, schema::CarData(data).center_of_mass_ground_address());
@@ -457,7 +459,7 @@ uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
   // NaN on either side keeps the one so far).
   double travel = kTravelLimitValue;
   for (uint32_t w = 0; w < 4; w++) {
-    const double wheel_travel = double(schema::VehicleWheel(WheelAt(v, w)).travel());
+    const double wheel_travel = double(HWheel(WheelAt(v, w))->travel);
     if (travel > wheel_travel) {
       travel = wheel_travel;
     }
@@ -483,7 +485,7 @@ uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
     StoreBits(schema::VehicleWheel(WheelAt(v, w)).force_integral_2_address(), kZeroBits);
   }
   for (uint32_t w = 0; w < 4; w++) {
-    schema::VehicleWheel(WheelAt(v, w)).set_abs_count(uint32_t(0));
+    HWheel(WheelAt(v, w))->abs_count = uint32_t(0);
   }
   const uint32_t data = schema::Vehicle(v).car_data().address;
   CopyWord(schema::CarData(data).abs_front_address(), schema::VehicleAxle(schema::Vehicle(v).front_axle_address()).abs_threshold_address());
@@ -531,6 +533,7 @@ constexpr uint32_t kGaugeScale = 0x82002A88;     // the gauges' term
 
 // memset (sub_825A71D0) with 0, as its adapter does it.
 void Clear(uint32_t at, uint32_t bytes) {
+  if (memory::FillWithHandles(at, 0, bytes)) return;  // a host object's
   guest::ForEachHostPart(at, bytes,
                          [](uint8_t* host, uint32_t, uint32_t n) { std::memset(host, 0, n); });
 }
@@ -574,13 +577,13 @@ void SetUp(uint32_t vehicle, uint32_t data, uint32_t byte, uint32_t groups,
   for (uint32_t w = 0; w < 4; w++) {
     const bool front = w == 0 || w == 1;
     const uint32_t axle_data = schema::Vehicle(v).car_data().address + (front ? 336 : 608);
-    guest::StoreU32(schema::Vehicle(v).wheel_axle_data_address() + 4 * w, axle_data);
-    guest::StoreU32(schema::Vehicle(v).wheel_axles_address() + 4 * w, v + (front ? 1888 : 2016));
+    vector_library::StoreWord(schema::Vehicle(v).wheel_axle_data_address() + 4 * w, axle_data);
+    vector_library::StoreWord(schema::Vehicle(v).wheel_axles_address() + 4 * w, v + (front ? 1888 : 2016));
   }
   uint32_t d = schema::Vehicle(v).car_data().address;
   {
-    const double axles = Fadds(double(schema::CarDataAxle(schema::CarData(d).rear_axle_address()).wheel_mass()), double(schema::CarDataAxle(schema::CarData(d).front_axle_address()).wheel_mass()));
-    schema::Vehicle(v).set_unknown_52(float(Fmadds(axles, Lfs(kMassScale), double(schema::CarData(d).mass()))));
+    const double axles = Fadds(double(HCarDataAxle(schema::CarData(d).rear_axle_address())->wheel_mass), double(HCarDataAxle(schema::CarData(d).front_axle_address())->wheel_mass));
+    schema::Vehicle(v).set_unknown_52(float(Fmadds(axles, Lfs(kMassScale), double(HCarData(d)->mass))));
   }
   if (!reset) {
     // Host memory (E5 step 4): the 528-byte body operator new gave.
@@ -625,10 +628,10 @@ void SetUp(uint32_t vehicle, uint32_t data, uint32_t byte, uint32_t groups,
   }
   schema::Vehicle(v).set_box(uint32_t(shape));
   d = schema::Vehicle(v).car_data().address;
-  va::Object344SetFloat16(schema::Vehicle(v).box(), double(schema::CarData(d).box_value_1792()));
-  va::Object344SetFloat20(schema::Vehicle(v).box(), double(schema::CarData(d).box_value_1796()));
-  va::Object344SetFloat24(schema::Vehicle(v).box(), double(schema::CarData(d).box_value_1792()));
-  va::Object344SetFloat28(schema::Vehicle(v).box(), double(schema::CarData(d).box_value_1796()));
+  va::Object344SetFloat16(schema::Vehicle(v).box(), double(HCarData(d)->box_value_1792));
+  va::Object344SetFloat20(schema::Vehicle(v).box(), double(HCarData(d)->box_value_1796));
+  va::Object344SetFloat24(schema::Vehicle(v).box(), double(HCarData(d)->box_value_1792));
+  va::Object344SetFloat28(schema::Vehicle(v).box(), double(HCarData(d)->box_value_1796));
   uint32_t object = 0;
   CollisionWorldAddObject(schema::Vehicle(v).body().address, schema::Vehicle(v).box(),
                           groups, f - 128, &object);
@@ -686,17 +689,17 @@ void SetUp(uint32_t vehicle, uint32_t data, uint32_t byte, uint32_t groups,
   const double one = Lfs(kOne), zero = Lfs(kZero);
   {
     const double mass = double(schema::Vehicle(v).unknown_52());
-    const double axles = Fadds(double(schema::CarDataAxle(schema::CarData(d).rear_axle_address()).unknown_144()), double(schema::CarDataAxle(schema::CarData(d).front_axle_address()).unknown_144()));
+    const double axles = Fadds(double(HCarDataAxle(schema::CarData(d).rear_axle_address())->unknown_144), double(HCarDataAxle(schema::CarData(d).front_axle_address())->unknown_144));
     const double scale = Lfs(kFloat2980);
-    const double front = Fmuls(double(schema::CarData(d).front_mass_share()), mass);
+    const double front = Fmuls(double(HCarData(d)->front_mass_share), mass);
     const double axles_mass = Fmuls(axles, mass);
     schema::Vehicle(v).set_gauge_0(float(Fmuls(front, scale)));
-    const double rear = Fmuls(double(schema::CarData(d).rear_mass_share()), mass);
+    const double rear = Fmuls(double(HCarData(d)->rear_mass_share), mass);
     const double divisor = Fnmsubs(axles_mass, Lfs(kGaugeScale), one);
     schema::Vehicle(v).set_gauge_1(float(Fmuls(rear, scale)));
-    double a = Fdivs(double(schema::CarData(data).front_mass_share()), divisor);
+    double a = Fdivs(double(HCarData(data)->front_mass_share), divisor);
     schema::Vehicle(v).set_gauge_2(float(a));
-    double b = Fdivs(double(schema::CarData(data).rear_mass_share()), divisor);
+    double b = Fdivs(double(HCarData(data)->rear_mass_share), divisor);
     schema::Vehicle(v).set_gauge_3(float(b));
     a = Fabs(a);
     schema::Vehicle(v).set_gauge_2(float(a));
@@ -721,33 +724,33 @@ void SetUp(uint32_t vehicle, uint32_t data, uint32_t byte, uint32_t groups,
   VehicleSyncFromBody(v, f - 368);
   *r3 = VehicleProbeGround(v, f - 304, f1);
   // The drive and the torque split.
-  schema::Vehicle(v).set_drive_type(uint32_t(schema::CarData(data).drive_type()));
+  schema::Vehicle(v).set_drive_type(uint32_t(HCarData(data)->drive_type));
   CopyWord(schema::CarData(data).front_torque_share_address(), schema::VehicleAxle(schema::Vehicle(v).front_axle_address()).torque_share_address());
-  schema::VehicleAxle(schema::Vehicle(v).rear_axle_address()).set_torque_share(float(Fsubs(one, double(schema::CarData(data).front_torque_share()))));
+  HAxle(schema::Vehicle(v).rear_axle_address())->torque_share = float(Fsubs(one, double(HCarData(data)->front_torque_share)));
   {
-    const double split = Fsubs(one, double(schema::CarData(data).unknown_1832()));
+    const double split = Fsubs(one, double(HCarData(data)->unknown_1832));
     schema::Vehicle(v).set_unknown_2936(float(Fmadds(split, Lfs(kHalf), one)));
-    const double split2 = Fsubs(one, double(schema::CarData(data).unknown_1832()));
+    const double split2 = Fsubs(one, double(HCarData(data)->unknown_1832));
     schema::Vehicle(v).set_unknown_2940(float(Fnmsubs(split2, Lfs(kObjectSizeY), one)));
   }
   for (uint32_t w = 0; w < 4; w++) {
-    schema::VehicleWheel(WheelAt(v, w)).set_abs_count(uint32_t(0));
+    HWheel(WheelAt(v, w))->abs_count = uint32_t(0);
   }
   d = schema::Vehicle(v).car_data().address;
   CopyWord(schema::CarData(d).abs_front_address(), schema::VehicleAxle(schema::Vehicle(v).front_axle_address()).abs_threshold_address());
   CopyWord(schema::CarData(d).abs_rear_address(), schema::VehicleAxle(schema::Vehicle(v).rear_axle_address()).abs_threshold_address());
-  if (int32_t(schema::CarData(d).gear_count()) == 1) {
+  if (int32_t(HCarData(d)->gear_count) == 1) {
     // One gear: the gear values as Vehicle::SetGearValues sets them.
     const double ratio = Lfs(schema::CarData(d).gear_ratios_copy_address() + 4);
     CopyWord(schema::CarData(d).gear_ratios_copy_address() + 4, schema::Vehicle(v).cvt_ratio_address());
-    const double torque = Fmuls(double(schema::CarData(d).final_drive_copy()), ratio);
+    const double torque = Fmuls(double(HCarData(d)->final_drive_copy), ratio);
     const double a = double(schema::Vehicle(v).unknown_2328());
     const double sum = Fadds(double(schema::Vehicle(v).axle_radius()), a);
     CopyWord(kZero, schema::Vehicle(v).unknown_2320_address());
     CopyWord(schema::Vehicle(v).unknown_2328_address(), schema::Vehicle(v).unknown_2324_address());
     schema::Vehicle(v).set_unknown_2312(float(sum));
     schema::Vehicle(v).set_total_ratio(float(Fabs(torque)));
-    schema::Vehicle(v).set_gear_value(float(Fmuls(double(schema::CarData(d).unknown_1544()), Lfs(schema::CarData(d).gear_table_3_address() + 4))));
+    schema::Vehicle(v).set_gear_value(float(Fmuls(double(HCarData(d)->unknown_1544), Lfs(schema::CarData(d).gear_table_3_address() + 4))));
   }
 }
 

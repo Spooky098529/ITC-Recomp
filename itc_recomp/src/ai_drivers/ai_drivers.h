@@ -274,11 +274,10 @@ void ResetFollow(uint32_t driver);
 // driver copied into the original's frame (`frame`, 6,320 bytes below the
 // caller's stack pointer, the copy at +80) and IsSettled on the copy; 0 when
 // one isn't; else 1 with exactly one, or when the lowest speed of the
-// copies (from 70.0) plus 5.0 is above 70.0. False, with nothing done
-// that's seen outside the frame, when a copy can't be made natively
-// (c_runtime::Memcpy, or a frame in the physical views: the original runs
-// then).
-bool AllSettled(uint32_t frame, uint32_t* result);
+// copies (from 70.0) plus 5.0 is above 70.0. The copies are memcpy's
+// (c_runtime::Memcpy, heap to heap: it never refuses them; the program stops
+// if it does).
+uint32_t AllSettled(uint32_t frame);
 
 // --- Pedals and steering ---
 
@@ -345,11 +344,9 @@ void NarrowToOther(uint32_t entry, uint32_t other, uint32_t margin,
 // AiPath::AdvanceCorners (sub_8213D020): each corner record's +12 and +10
 // lowered by the slices at `slices`; a record whose +12 isn't positive
 // removed (the later ones moved down, the last cleared) and the count
-// +5162 lowered. `r3` = the r3 the original leaves (the path, or the last
-// move's destination, memcpy's). False, with nothing done, where the moves
-// can't be memcpy's native copies (the records in the physical views or
-// across one's end: the original runs then).
-bool AdvanceCorners(uint32_t path, uint32_t slices, uint32_t* r3);
+// +5162 lowered. Returns the r3 the original leaves (the path, or the last
+// move's destination, memcpy's).
+uint64_t AdvanceCorners(uint32_t path, uint32_t slices);
 
 // --- The states and the drivers' resets ---
 
@@ -491,10 +488,10 @@ void UpdatePedals(uint32_t driver, uint32_t frame);
 // AiDrivers::Create (sub_8213B1E0): the table of 7 drivers from operator
 // new (each InitPath) into [0x826C6074], zeroed, then each driver's skill
 // cleared, +500 = 0, ResetDriver, +0 = its index and +160 = Vehicle::Get of
-// it (when there is one). `r3` = the r3 the original leaves (the last
-// ResetDriver's, or 0 without a table). False, with nothing done, when
-// operator new fails natively (the original runs then).
-bool Create(uint64_t* r3);
+// it (when there is one). Returns the r3 the original leaves (the last
+// ResetDriver's, or 0 without a table). The program stops when operator new
+// fails (it doesn't with the native heap).
+uint64_t Create();
 // AiDrivers::DestroyRings (sub_8213AD98): each driver's ring (80 entries of
 // 64 bytes at +528), last driver first, through the vector destructor
 // iterator with the empty destructor (sub_82106540), so nothing is written.
@@ -502,10 +499,10 @@ bool Create(uint64_t* r3);
 uint64_t DestroyRings(uint64_t drivers);
 // AiDrivers::Destroy (sub_8213B2B8): with a table at [0x826C6074],
 // DestroyRings and operator delete; the pointer cleared. `r3` = the r3 the
-// original leaves (the table; untouched without one). False, with nothing
-// done, while --native_heap isn't active or the table isn't a heap block of
-// the layer's (the original runs then).
-bool Destroy(uint64_t* r3);
+// original leaves (the table; untouched without one). The program stops
+// while --native_heap isn't active or the table isn't a heap block of the
+// layer's (neither happens: Create allocates it there).
+void Destroy(uint64_t* r3);
 // AiPath::ApplyCornerLine (sub_8213BB58): for the corner record at the
 // index at `index`, the ring entries' +48 from the corner's table (+4) from
 // its position +14 on, with the slopes +28 and +32 (see the row).
@@ -807,11 +804,11 @@ inline constexpr uint32_t kUpdateStarting = 0x8213A1B8;
 // ReadVehicleOwnSlice; AiSkill::Update (+6048) and, when it returns nonzero
 // with a vehicle (+160), the vehicle's brake efficiency (+2432) = the skill
 // percentage (+6068) x [0x8200222C]; with the vehicle's flags (+6148) &
-// 0x81, AiPath::NoteFixedSections (+512; `r13` no longer used). `sp`:
+// 0x81, AiPath::NoteFixedSections (+512). `sp`:
 // the caller's stack pointer (the frame is 96 bytes; its saved words
 // written as the lifted body writes them). Returns the r3 it leaves; `*f1`
 // is the f1 it leaves (0 unless AiSkill::Update sets it).
-uint64_t UpdateTrack(uint32_t driver, uint32_t sp, uint64_t r13, double* f1);
+uint64_t UpdateTrack(uint32_t driver, uint32_t sp, double* f1);
 // AiPath::NoteFixedSections (sub_8213C248): with a race event
 // (RaceEvent::Current) and the path's driver's vehicle (+160) whose status
 // word +6168 is 0, the event's four section flags from the vehicle's route
@@ -826,7 +823,7 @@ uint64_t NoteFixedSections(uint32_t path, uint32_t sp);
 // AiDriver::UpdateStarting (sub_8213A1B8): ReadCar; when it returns
 // nonzero, UpdateTrack (from its 96-byte frame) and +6148 = UpdateTrack.
 // The same returns as UpdateTrack's (r3 ReadCar's otherwise).
-uint64_t UpdateStarting(uint32_t driver, uint32_t sp, uint64_t r13, double* f1);
+uint64_t UpdateStarting(uint32_t driver, uint32_t sp, double* f1);
 
 // --- Reacting to the other racers ---
 
@@ -914,10 +911,8 @@ uint32_t LeftEntry(uint32_t path, uint32_t point, uint32_t entry,
 // dropped (LeftEntry; cleared, at most six, the sixth ResetPath, as an empty
 // ring), the corners moved back (AdvanceCorners, the count at frame + 80:
 // `frame` 160 bytes down), DropPassedSections and the first entry's offset and
-// point from the point. `r3` the r3 the original leaves. False, with nothing
-// done, where AdvanceCorners' copies couldn't be native (the original runs
-// then).
-bool DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3);
+// point from the point. `r3` the r3 the original leaves.
+void DropPassed(uint32_t path, uint32_t point, uint32_t frame, uint64_t* r3);
 
 // --- The path's update ---
 
@@ -931,9 +926,6 @@ struct PathCalls {
   uint64_t (*normalize)(void* user, uint32_t function, uint32_t frame, uint32_t path,
                         uint32_t entry, uint32_t position, uint32_t lane, uint64_t masks);
 };
-// The path's corner records where AdvanceCorners' copies can be native
-// (outside the physical views, in one view).
-bool CornersMovable(uint32_t path);
 // AiPath::Extend (sub_8213ECF8): the ring filled up to 200.0 m ahead (at most
 // 80 entries, at most 10 more a call) from the last entry's next slice (or,
 // with none, FindSideSection from the point), each new entry cleared and
@@ -957,9 +949,8 @@ uint64_t Extend(uint32_t path, uint32_t point, uint32_t frame,
 // entries at most the count, at frame + 80: `frame` 144 bytes down),
 // AvoidOthers when the driver's first listed racer has a ring index, then
 // FollowTargets (mode 1) or PlanLine, and RefreshPoints. `r3` the r3 the
-// original leaves. False, with nothing done, where DropPassed couldn't be
-// native (the original runs then).
-bool UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
+// original leaves.
+void UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
                 uint64_t* r3);
 
 // --- The drivers' updates ---
@@ -968,9 +959,8 @@ bool UpdatePath(uint32_t path, uint32_t frame, const PathCalls& calls,
 // the word at `flag` differs from its bit 0x4, ResetControl (the flag set) or
 // StartRace; then AiPath::Update on the path (+512) and Drive into the car's
 // input record at `input`. `frame` the original's, 112 bytes below the
-// caller's stack pointer. `r3` and `f1` Drive's. False, with nothing done,
-// where AiPath::Update couldn't be native (the original runs then).
-bool UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame,
+// caller's stack pointer. `r3` and `f1` Drive's.
+void UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame,
                   const PathCalls& calls, uint64_t* r3, double* f1);
 // AiDriver::DriveCar (sub_8215F678): the racer's vehicle (Vehicle::Get of
 // `index`): its route position clamped (at frame + 88: `frame` 144 bytes
@@ -978,15 +968,12 @@ bool UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame
 // the flags 0x81 its byte +2424 cleared; the input record cleared, its byte
 // +17 = 2, then the racer's driver (AiDriver::Of, the index at frame + 80)
 // updated into it (UpdateDriver, the flag at frame + 84). `r3` the record,
-// `f1` Drive's. False, with nothing done, where AiPath::Update couldn't be
-// native (the original runs then).
-bool DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
+// `f1` Drive's.
+void DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
               const PathCalls& calls, uint64_t* r3, double* f1);
 // AiDriver::UpdateIdle (sub_821399A8): with +16 bit 1 set ResetToMode0, then
 // AiPath::Update on the path, +6120, +6124, +6128 = 0.0 and the byte +6132 =
-// 0. `frame` 96 bytes down. Returns AiPath::Update's r3; `done` false, with
-// nothing done, where it couldn't be native (the original runs then).
-uint64_t UpdateIdle(uint32_t driver, uint32_t frame, const PathCalls& calls,
-                    bool* done);
+// 0. `frame` 96 bytes down. Returns AiPath::Update's r3.
+uint64_t UpdateIdle(uint32_t driver, uint32_t frame, const PathCalls& calls);
 
 }  // namespace ai_drivers

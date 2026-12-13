@@ -12,18 +12,16 @@ namespace hooks {
 
 // AiDriver::DriveCar (sub_8215F678) as its adapter runs it: r3 = the car's
 // input record, r4 = the racer's index, r5 = the flag, r1 the caller's
-// stack pointer; the plain C++ (src/ai_drivers/) with --native_ai_drivers,
-// the original where it can't be native or with the flag off. r3 and f1 as
-// the original leaves them.
+// stack pointer; the plain C++ (src/ai_drivers/). r3 and f1 as the
+// original leaves them.
 void AiDriveCar(lifted::Regs& ctx);
 // AiDriver::UpdateIdle (sub_821399A8) as its adapter runs it: r3 = the
 // driver, r1 the caller's stack pointer.
 void AiUpdateIdle(lifted::Regs& ctx);
 
 // AiDrivers::UpdateAll (sub_82139628) as its adapter runs it: r1 the
-// caller's stack pointer; the plain C++ with --native_ai_drivers (the
-// drivers' updates through their +6148), the original with the flag off. r3
-// as the original leaves it.
+// caller's stack pointer; the plain C++ (the drivers' updates through their
+// +6148). r3 as the original leaves it.
 void AiUpdateAll(lifted::Regs& ctx);
 
 // For harnesses: while set, these run instead (from the adapters and the

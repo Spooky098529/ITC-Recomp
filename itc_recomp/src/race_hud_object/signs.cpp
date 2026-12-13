@@ -4,6 +4,7 @@
 #include "race_hud_object/race_hud_object.h"
 
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "guest.h"
 #include "schema/car_physics.h"
 #include "schema/race_hud_object.h"
@@ -106,7 +107,8 @@ uint64_t UpdateSign(uint32_t hud, uint32_t flag, uint32_t sp, const Calls& calls
   const Hud h(hud);
   const schema::Vehicle car = h.vehicle();
   bool on = false;
-  if (schema::VehicleStatus(car.status_address()).wrong_way() == 0 && h.signs_on() != 0) {
+  // The car's status (+6160): a host struct in the vehicles' array.
+  if (car_physics::HStatus(car.status_address())->wrong_way == 0 && h.signs_on() != 0) {
     on = true;
   }
   const bool mode6 =

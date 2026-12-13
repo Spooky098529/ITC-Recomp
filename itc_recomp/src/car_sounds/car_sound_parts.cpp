@@ -12,6 +12,7 @@
 #include "base/fmadds.h"
 
 #include "base/log.h"
+#include "car_physics/vehicle_host.h"
 #include "c_runtime/math.h"
 #include "guest.h"
 #include "memory/host_copy.h"
@@ -732,7 +733,7 @@ uint32_t EngineSoundUpdate(uint32_t engine, uint32_t vehicle, uint64_t output,
   constexpr uint32_t k = 0x82007FC8;  // r29
   double speed;                       // f30
   if (vehicle != 0) {
-    const double top = double(schema::Vehicle(vehicle).car_data().rev_limit());
+    const double top = double(car_physics::HCarData(car_physics::HVehicle(vehicle)->car_data)->rev_limit);
     SetRegs(call, Args({vehicle}));
     const double value = double(va::VehicleFloat2224(vehicle));
     SetF1(call, value);
@@ -911,7 +912,7 @@ uint32_t TireSoundUpdate(uint32_t part, uint32_t vehicle, uint64_t output,
   SetF1(call, slip);
   uint32_t grounded = 0;  // r9: the wheels whose +433 is set
   for (uint32_t i = 0; i < 4; i++) {
-    if (schema::VehicleWheel(schema::Vehicle(vehicle).wheels_address() + 368 * i).on_ground() != 0) {
+    if (car_physics::HWheel(vehicle + 416 + 368 * i)->on_ground != 0) {
       grounded++;
     }
   }

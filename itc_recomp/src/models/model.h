@@ -13,6 +13,7 @@
 #pragma once
 
 #include "archive/archive.h"
+#include "lifted/lifted.h"
 
 #include <cstdint>
 #include <functional>
@@ -49,6 +50,26 @@ std::optional<uint32_t> ModelDestruct(uint32_t model);
 // pending frees counted apart: the caller checks the sum).
 uint32_t ModelReleaseNodes(uint32_t model);
 bool ModelMembersDestructible(uint32_t model);
+
+// sub_82594FD0 Model::SkinShape (never seen in play; its caller lifted):
+// for shape `shape_index` (544 bytes each from the model's +40) when skinned
+// (+428 1): its output streams' work memory (WorkMem::AllocVertexBuffer for
+// +412/+416, and +420/+424 unless the stream type is 9 or 10 or stream b's
+// size is 0, else +424 = 0), a 48-byte skinning job in its frame (sp - 224,
+// the record at +80: the skin block's +8, +12, +16, the streams' data, the
+// outputs, `a`, `b`, the skin's vertex count and the streams' types), handed
+// to [0x8296B910]'s slot 1 (its answer stored at the skin block's +20, then
+// Model::QueueJobRelease with it) or, with no queue, blended in place
+// (sub_8258BCD8; +20 = 0). Returns r3 and f1 as the original leaves them.
+// `regs`: the registers the original passes on to its calls unchanged.
+struct SkinShapeRegs {
+  uint64_t r1;
+  uint64_t r13;
+  uint64_t r7, r8, r9;
+  double f1;
+};
+lifted::Result ModelSkinShape(uint64_t model, uint64_t a, uint64_t b, uint64_t shape_index,
+                              const SkinShapeRegs& regs);
 
 // --- The materials and the shared shaders (accessors) ---
 

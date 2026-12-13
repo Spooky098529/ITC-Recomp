@@ -9,6 +9,7 @@
 #include "course_scenery/course_scenery.h"
 #include "guest.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "hooks/vehicle.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
@@ -35,6 +36,8 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <bit>
+#include <cstddef>
+#include <cstring>
 
 namespace race_update {
 
@@ -479,9 +482,12 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
           tail.SetF(0, float(Vehicle_GetSpeedKmh(vehicle.address)));
           tail.SetF(4, float(va::VehicleFloat2224(vehicle.address)));
           tail.SetF(8, vehicle.boost());
-          tail.SetF(16, float(Lfs(vehicle.address + 6260)));  // Stfs
-          tail.SetF(20, float(Lfs(vehicle.address + 6256)));
-          tail.SetF(24, float(Lfs(vehicle.address + 6252)));
+          // The vehicle's status (+6160): +100, +96 and +92 (Stfs).
+          const schema::VehicleStatusData* status =
+              car_physics::HStatus(vehicle.status_address());
+          tail.SetF(16, status->engine_output);  // +6260
+          tail.SetF(20, status->oil_temperature);  // +6256
+          tail.SetF(24, status->water_temperature);  // +6252
           Memcpy64(call, f, block.world_address(),
                    va::RigidBodyMatrix(vehicle.body<schema::View>().address), 0x8215CB90);
           Stfs(f + 140, one);
@@ -489,39 +495,45 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
           // the loop runs the guest's.
           const vector_library::GuestWords wheel_words(block.rim_looks_address(), 32);
           for (uint32_t k = 0; k < 4; k++) {
-            const schema::VehicleWheel wheel(vehicle.wheels_address() + schema::VehicleWheel::kSize * k);
+            // The wheel and the car data: host structs in the vehicles' array.
+            const uint32_t wheel_address = vehicle.wheels_address() + schema::VehicleWheel::kSize * k;
+            const schema::VehicleWheelData& wheel = *car_physics::HWheel(wheel_address);
             Identity(f + 528);
             // (The original stores 1.0 at +476, +492, +508 and +524 here,
             // overwritten by the identity at +464 below: not written.)
             // The wheel's slip level and its load's square.
-            const double slip = ops::Fabs(double(wheel.spin()));
+            const double slip = ops::Fabs(double(wheel.spin));
             const uint32_t level = slip > high ? 2 : slip > low ? 1 : 0;
             wheel_words.SetU(4 * k, level);  // the rim's look
-            const schema::CarData data = vehicle.car_data();
-            double t = ops::Fdivs(double(wheel.brake_heat()), double(data.brake_heat_limit()));
+            const schema::CarDataData& data = *car_physics::HCarData(vehicle.car_data_bits());
+            double t = ops::Fdivs(double(wheel.brake_heat), double(data.brake_heat_limit));
             t = ops::Fmadds(t, scale, -one);
             t = t < zero ? zero : ops::Fmuls(t, t);
             Identity(f + 464);
             wheel_words.SetF(16 + 4 * k, float(t));  // Stfs to the brake's alpha
             // The wheel's spin: identity x RotateZ by its +0.
-            matrix_math::RotateZ(f + 464, f + 464, wheel.angle_address(), f - 80);
+            matrix_math::RotateZ(f + 464, f + 464, schema::VehicleWheel(wheel_address).angle_address(), f - 80);
             Multiply(block.wheel_spins_address() + 64 * k, f + 528, f + 464, 0x8215CD18);
             // Its turn: RotateY (by +8, plus the steering for the front pair)
             // x its quaternion's matrix, then moved to its position.
             Identity(f + 528);
             Identity(f + 624);
-            va::QuaternionToMatrix(f + 624, wheel.quaternion_address());
+            va::QuaternionToMatrix(f + 624, schema::VehicleWheel(wheel_address).quaternion_address());
             Multiply(f + 528, f + 624, f + 528, 0x8215CDE4);
             Identity(f + 464);
             const double steer = k == 0 || k == 1 ? double(vehicle.steering_smoothed()) : zero;
-            Stfs(f + 80, ops::Fadds(double(wheel.toe()), steer));
+            Stfs(f + 80, ops::Fadds(double(wheel.toe), steer));
             matrix_math::RotateY(f + 464, f + 464, f + 80, f - 80);
             Multiply(f + 528, f + 464, f + 528, 0x8215CE84);
             // The wheel's set-up record (96 bytes; +0 the axle's position).
-            const uint32_t point = vehicle.car_data().wheel_setups_address() + 96 * k;
-            const double y = ops::Fadds(double(wheel.travel()), Lfs(point + 4));
-            const double x = Lfs(point + 0);
-            const double z = Lfs(point + 8);
+            float point[3];  // its +0, +4 and +8 (host-order floats in the car data)
+            std::memcpy(point,
+                        reinterpret_cast<const uint8_t*>(car_physics::HCarData(vehicle.car_data_bits())) +
+                            offsetof(schema::CarDataData, wheel_setups_0_0) + 96 * k,
+                        sizeof(point));
+            const double y = ops::Fadds(double(wheel.travel), double(point[1]));
+            const double x = double(point[0]);
+            const double z = double(point[2]);
             block.set_no_side_offset(1);
             Stfs(f + 128, x);
             Stfs(f + 132, y);

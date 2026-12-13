@@ -8,6 +8,7 @@
 
 #include "base/log.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "guest.h"
 #include "hooks/vehicle.h"
 #include "native/buffers.h"
@@ -133,9 +134,10 @@ void PutBack(uint32_t block, bool place, uint32_t frame,
     Record5232Restore(Snapshot(Recordings() + block).records_address() + offset,
                       vehicle);
     if (place && ((v.car_flags() & 0x81) == 0 || v.collision_flags() != 0)) {
-      // +6224: the status block's +64 (no field; car-physics.toml's).
+      // +6224: the status's +64 (`across`; a host struct in the vehicles'
+      // array).
       const uint32_t moving =
-          double(guest::LoadFloat(v.status_address() + 64)) > zero ? 1 : 0;
+          double(car_physics::HStatus(v.status_address())->across) > zero ? 1 : 0;
       const double speed = double(Vehicle_GetSpeedKmh(vehicle));
       const uint32_t position = vehicle_accessors::VehicleIdentity(vehicle) + 4;
       if (!vehicle::VehiclePlaceOnRoute(vehicle, position, speed, zero, int32_t(moving),

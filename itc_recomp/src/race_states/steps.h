@@ -6,6 +6,7 @@
 #pragma once
 
 #include "guest.h"
+#include "car_physics/vehicle_host.h"
 #include "race_world/race_world.h"
 #include "schema/car_physics.h"
 #include "schema/collision_world.h"
@@ -16,6 +17,7 @@
 #include "schema/track_route.h"
 #include "schema/vehicle.h"
 #include "schema/vehicle_accessors.h"
+#include "track_route/file_words.h"
 
 #include <bit>
 #include <cmath>
@@ -32,6 +34,10 @@ using RacerEntry = schema::MinimapRacerEntry;  // a racers' manager entry (minim
 using Manager = schema::RaceManager;           // the racers' manager (race-world.toml)
 using VehicleView = schema::Vehicle;           // a vehicle (car-physics.toml)
 using CarStatus = schema::VehicleStatus;       // a vehicle's +6160 (vehicle.toml)
+// A vehicle's status as the host struct it is in the vehicles' array.
+inline const schema::VehicleStatusData& CarStatusOf(uint32_t vehicle) {
+  return *car_physics::HStatus(VehicleView(vehicle).status_address());
+}
 using TrackPos = schema::TrackPosition;        // Vehicle::Identity's (collision-world.toml)
 using RouteFile = schema::TrackRouteFile;      // the route's file (track-route.toml)
 using RouteSection = schema::TrackRouteSection;
@@ -83,15 +89,31 @@ inline uint32_t FctidzWord(double value) {
   return uint32_t(uint64_t(int64_t(value)));
 }
 
+// The route file's words, read from its host-order copy
+// (track_route/file_words.h; the blob as before for an address it lacks).
+inline uint32_t RouteU32(uint32_t address) {
+  return track_route::FileU32(address);
+}
+inline int32_t RouteS16(uint32_t address) {
+  return int16_t(track_route::FileU16(address));
+}
+inline double RouteLfs(uint32_t address) {
+  return double(track_route::FileFloat(address));
+}
+// The route file's sections table (+12).
+inline uint32_t RouteSections(uint32_t file) {
+  return RouteU32(RouteFile(file).sections_address());
+}
+
 // A route section's record: the route file's table (+12) at the section's
 // low 16 bits (the originals' rlwinm by 2 into bits 14-29).
 inline uint32_t SectionRecord(uint32_t section) {
   const uint32_t file = schema::RaceStatesGlobals::route();
-  return Load(RouteFile(file).sections() + ((section << 2) & 0x3FFFC));
+  return RouteU32(RouteSections(file) + ((section << 2) & 0x3FFFC));
 }
 // A section's link `link` (a signed halfword at +28 + 4 x link).
 inline int32_t Link(uint32_t record, uint32_t link) {
-  return S16(RouteLink(RouteSection(record).links_address() + (link << 2)).section_address());
+  return RouteS16(RouteLink(RouteSection(record).links_address() + (link << 2)).section_address());
 }
 
 // A packed time unpacked as the originals do (rotations, subfic and
