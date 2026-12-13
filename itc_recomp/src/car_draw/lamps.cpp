@@ -829,7 +829,7 @@ Left TrafficDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
   const BlockMatrices blk(block);  // the world read typed
   for (uint32_t node = 0; node < 4; node++) {
     const schema::CarPart record(group + 240 * node);
-    if (record.model() == 0) {
+    if (OwnedWords(record.address).Load(record.model_address()) == 0) {
       continue;
     }
     FreshIdentity(frame + 336, frame + 208);

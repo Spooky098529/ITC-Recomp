@@ -108,6 +108,10 @@ constexpr auto kOverlaysWords =
 static_assert(kOverlaysWords.words_only);
 constexpr auto kViewWords = HostWordsOf<schema::OverlayView::kSize>(schema::kOverlayViewLayout);
 static_assert(kViewWords.words_only);
+// Every word of a view is a host-order field (Memory::ViewWord reads them
+// without asking).
+static_assert(kViewWords.host[0] && kViewWords.host[1] && kViewWords.host[2] &&
+              kViewWords.host[3]);
 
 // A host object whose words are read by address: `base` its handle (0 for
 // none). The handle is looked up at each access (memory::HandleOwn, inline),
@@ -145,6 +149,13 @@ struct Memory {
   uint32_t stack_size;
   HostObject overlays;
   HostObject view;
+  // The view's host struct, resolved once by SetView (nullptr when the view
+  // isn't on its own handle: 0, or not a host view). Views are made and
+  // freed only by RaceOverlays::Bind (CarOverlays::NewView and FreeView,
+  // sub_82126660 and sub_82126570), never during an update, so its handle
+  // entry can't change between SetView and the update's accesses: each
+  // gives what view.Word's lookup at the access would.
+  uint8_t* view_words = nullptr;
 
   Memory(uint64_t r1, uint32_t frame)
       : stack_at(uint32_t(r1) - frame), stack_size(frame) {
@@ -156,6 +167,19 @@ struct Memory {
   }
   void SetView(uint32_t at) {
     view = {at, schema::OverlayView::kSize, &schema::kOverlayViewLayout, kViewWords.host};
+    view_words = static_cast<uint8_t*>(memory::HandleOwn(at, &schema::kOverlayViewLayout));
+  }
+  // The host bytes of the view's word at `address` (aligned, inside it,
+  // the view resolved), host order; else nullptr (then the slow path's
+  // checks, as before). A handle is neither the frame's, the heap's, the
+  // image's nor the car overlays' (their own handle's span), so taking the
+  // view's word ahead of those checks gives what they would.
+  [[gnu::always_inline]] uint8_t* ViewWord(uint32_t address) const {
+    const uint32_t offset = address - view.base;
+    if (view_words != nullptr && offset < schema::OverlayView::kSize && (offset & 3) == 0) {
+      return view_words + offset;
+    }
+    return nullptr;
   }
 
   [[gnu::always_inline]] uint8_t* Stack(uint32_t address, uint32_t width) const {
@@ -257,6 +281,11 @@ struct Memory {
       return __builtin_bswap32(
           *reinterpret_cast<const volatile uint32_t*>(memory::g_heap + heap));
     }
+    if (const uint8_t* p = ViewWord(address)) {
+      uint32_t v;
+      std::memcpy(&v, p, 4);
+      return v;
+    }
     return LoadU32Other(address);
   }
   [[gnu::noinline]] uint32_t LoadU32Other(uint32_t address) const {
@@ -291,6 +320,10 @@ struct Memory {
   [[gnu::always_inline]] void StoreU32(uint32_t address, uint32_t value) const {
     if (uint8_t* p = Stack(address, 4)) [[likely]] {
       guest::StoreU32At(p, value);
+      return;
+    }
+    if (uint8_t* p = ViewWord(address)) {
+      std::memcpy(p, &value, 4);
       return;
     }
     StoreU32Other(address, value);

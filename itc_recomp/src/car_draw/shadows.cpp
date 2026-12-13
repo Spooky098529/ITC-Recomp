@@ -128,9 +128,10 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
   }
   const Scene d = G::scene();  // the pass description at its +5072
   const schema::PartsPoints points(group);
-  // The group's words through its owner (SceneParts' point block), looked
-  // up once here and again for each shape below (after the draws, which may
-  // run game code), not out of line per word.
+  // The group's words through its owner (SceneParts' point block), here and
+  // again for each shape below (after the draws, which may run game code),
+  // not out of line per word: under PartsDrawRace's OwnerScope with no
+  // lookup.
   const OwnedWords words(group);
   const uint32_t model = words.Load(points.record0_model_address());
   if (model == 0 || words.Load(points.record3_model_address()) == 0) {
@@ -150,7 +151,7 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
     for (uint32_t i = 0; i < 4; i++) {
       const uint32_t shape_at =
           i < 2 ? points.record0_shape_address() : points.record3_shape_address();
-      const uint32_t shape = owner_fields::Fields(shape_at, 4).U32(shape_at);
+      const uint32_t shape = OwnedWords(group).Load(shape_at);
       uint32_t drawn = world;
       if (light != 0) {
         // The products at +592, +336, +720, +464 (light 0), +912, +208,

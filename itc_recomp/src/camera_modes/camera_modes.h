@@ -14,8 +14,10 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "archive/archive.h"
 #include "c_runtime/exit.h"
@@ -248,6 +250,31 @@ int64_t PathLoad(uint32_t buffer, uint32_t id, const archive::LoadCall& load);
 // value x 24 + the curves); the buffer's +4 = the first path, +24 = 3, +8 =
 // the last path.
 void PathOnLoaded(uint32_t data, uint32_t buffer);
+// A camera path file's words in host order (docs/hot-path-host-order.md,
+// wave A1): the blob as CameraPath::OnLoaded leaves it (its keys' indexes
+// made addresses), copied once there, for TvCamera::Step's per-frame reads
+// (its records, CameraPath::Evaluate's keys, Curve::Evaluate's curves). The
+// blob stays as it is for every other reader (the originals' fallbacks, the
+// direct entries); nothing writes it after OnLoaded.
+struct PathWords {
+  uint32_t base = 0;            // the blob's address
+  std::vector<uint32_t> words;  // its bytes (whole pages) as host-order words
+  // The aligned word at `address` when the copy holds it, else nullptr.
+  const uint32_t* Find(uint32_t address) const {
+    const uint32_t offset = address - base;
+    if ((offset & 3) != 0 || offset / 4 >= words.size()) {
+      return nullptr;
+    }
+    return &words[offset / 4];
+  }
+};
+// The copy of the blob at `data` made (PathOnLoaded, after its fix-ups; on
+// the archive's loader thread) or dropped (Buffer28::Free, before the blob
+// is freed); PathWordsOf gives it by the blob's address, or null (readers
+// then read the blob).
+void PathWordsMake(uint32_t data);
+void PathWordsDrop(uint32_t data);
+std::shared_ptr<const PathWords> PathWordsOf(uint32_t data);
 // Its pieces (no adapters: only PathOnLoaded and each other call them):
 // FixKeys (r3 the path, r4 the keys, r5 the curves), FixKey (r3 a key, r4
 // the curves), FixGroup (r3 a group, r4) and FixTriple (r3 three pairs, r4).

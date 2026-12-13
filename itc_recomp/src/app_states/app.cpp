@@ -177,7 +177,10 @@ uint32_t RunHandler(uint32_t app, uint64_t entry, bool listener, uint32_t frame,
   const schema::App a(app);
   const uint32_t interface = app != 0 ? app + 20 : 0;  // the +20 interface
   const uint32_t delegate = Load(caller + 28);
-  const uint32_t target = VirtualTarget(delegate, 4);
+  // A delegate copy in host memory (Delegate::Clone's): its vtable word read
+  // straight, in the host's order, as VirtualTarget's owner load gave it.
+  const schema::AppDelegateData* host = schema::AppDelegate(delegate).direct();
+  const uint32_t target = host ? Load(host->vtable + 4) : VirtualTarget(delegate, 4);
   if (listener) {
     return calls.call(target, delegate, interface, uint64_t(app + 92), 0x820929EC);
   }

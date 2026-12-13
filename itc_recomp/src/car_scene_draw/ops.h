@@ -75,6 +75,39 @@ inline uint8_t* HostPoint(uint32_t address) {
   }
   return static_cast<uint8_t*>(memory::HandleOwn(address, &schema::kCarScenePointLayout));
 }
+// A vector's points [first, last) as the host array they lie in
+// (Vector16Storage, made by Vector16::Allocate's port), resolved once for a
+// whole walk: each element's x and y, z and w as Vector16StorageData's two
+// members (x and z their high halves, the guest's words as TryLoad4 and the
+// views read them). nullptr for no storage, a guest block (the lifted
+// operator new's, under the lifted TextureProjection::Fit) or a range not
+// whole elements of one array: the callers then go by address as before.
+inline schema::Vector16StorageData* HostPoints(uint32_t first, uint32_t last) {
+  memory::HandleInfo info;
+  if (first == 0 || !memory::DescribeHandle(first, &info) ||
+      info.layout != &schema::kVector16StorageLayout || info.offset % 16 != 0) {
+    return nullptr;
+  }
+  const uint32_t bytes = last - first;
+  if (int32_t(bytes) < 0 || bytes % 16 != 0 || bytes > info.size - info.offset) {
+    return nullptr;
+  }
+  return reinterpret_cast<schema::Vector16StorageData*>(static_cast<uint8_t*>(info.object) +
+                                                        info.offset);
+}
+// A host point's four words, as four Loads give them.
+inline void PointWords(const schema::Vector16StorageData& p, uint32_t* w) {
+  w[0] = uint32_t(p.xy >> 32);
+  w[1] = uint32_t(p.xy);
+  w[2] = uint32_t(p.zw >> 32);
+  w[3] = uint32_t(p.zw);
+}
+// Four words stored into a host point, as four Stores leave them.
+inline void SetPointWords(schema::Vector16StorageData& p, const uint32_t* w) {
+  p.xy = uint64_t(w[0]) << 32 | w[1];
+  p.zw = uint64_t(w[2]) << 32 | w[3];
+}
+
 // Four words at `address` (any alignment) from plain memory or a host
 // point, as four Loads give them: false, nothing read, for anything else.
 inline bool TryLoad4(uint32_t address, uint32_t* w) {

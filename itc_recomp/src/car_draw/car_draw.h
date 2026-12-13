@@ -154,7 +154,8 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 // in guest order), else through the layout (memory::LoadOverlay), as a raw
 // load gives it. A record
 // in guest memory, in a blob or not inside one host object or array element
-// is read by address (guest::LoadU32), as before.
+// is read by address (guest::LoadU32), as before. Under an OwnerScope
+// whose owner holds the record, the owner is the scope's (no lookup).
 class OwnedWords {
  public:
   explicit OwnedWords(uint32_t record);
@@ -168,6 +169,37 @@ class OwnedWords {
   const owner_fields::Classes* classes_ = nullptr;  // its bytes' classes
   uint32_t inside_ = 0;               // the record's offset in the element
   uint32_t size_ = 0;                 // the element's size
+};
+
+// A typed host owner (a SceneParts or SceneTraffic found through its view's
+// direct()) whose records the draws under it read (car_draw.cpp): while it
+// lives, OwnedWords on an address inside the owner takes the owner from
+// here, by arithmetic, instead of looking it up (memory::DescribeHandle,
+// the element's division, the layout's classes) per record. The words read
+// are the same: the owner is the object the lookup would find (a host
+// object's handle span names it alone, and `object` is its start). The
+// calling thread's; scopes nest. Nothing is set when `object` is null (not
+// that type's own handle): OwnedWords looks the owner up as before. Only
+// for a draw: the owner isn't freed while it draws.
+class OwnerScope {
+ public:
+  OwnerScope(uint32_t owner, const void* object, uint32_t size, const memory::Layout& layout);
+  ~OwnerScope();
+  OwnerScope(const OwnerScope&) = delete;
+  OwnerScope& operator=(const OwnerScope&) = delete;
+
+  struct Span {
+    uint32_t start = 0;  // the owner's handle
+    uint32_t size = 0;   // its size
+    const uint8_t* object = nullptr;
+    const memory::Layout* layout = nullptr;
+    const owner_fields::Classes* classes = nullptr;
+  };
+
+ private:
+  Span span_;
+  const Span* previous_ = nullptr;
+  bool set_ = false;
 };
 
 // --- The lighting (lighting.cpp) ---

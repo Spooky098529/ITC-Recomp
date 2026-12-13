@@ -240,6 +240,21 @@ void hooks::TickHandlerInvoke(lifted::Regs& ctx) {
   const uint32_t loop = ctx.r3.u32;
   const uint32_t delegate = ctx.r4.u32;
   guest::StoreU64(ctx.r1.u32 + 24, ctx.r4.u64);
+  // A delegate copy in host memory (Delegate::Clone's, as the run loop's
+  // requests make them): its words read straight, in the host's order.
+  if (const schema::AppDelegateData* host = fw::HostDelegate(delegate)) {
+    const uint32_t target = fw::TickHandlerTarget(*host);
+    guest_call::InFrame(ctx, 96, 0x82099AC4, [&](uint32_t) {
+      ctx.r3.u64 = delegate;
+      ctx.r4.u64 = loop;
+      if (target == fw::kDelegateInvoke) {
+        fw::InvokeHostDelegate(ctx, host->function, *host);
+      } else {
+        fw::CallFromContextThroughDelegates(ctx, target);
+      }
+    });
+    return;
+  }
   // The delegate (a RunLoopDelegate, 12 bytes) found once for its vtable and,
   // when its slot is the plain delegate's thunk, the thunk's words (each was
   // a lookup through its handle); the member thunk reads 16 bytes and finds

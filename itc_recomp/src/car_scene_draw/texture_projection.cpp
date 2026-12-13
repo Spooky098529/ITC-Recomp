@@ -387,9 +387,23 @@ bool TextureProjectionFit(uint32_t out, uint32_t pass, uint32_t direction,
   Stfs(sp + 376, cy);
   Stfs(sp + 392, cz);
   // The points into that frame.
+  // The points' host array (Vector16::Allocate's), resolved once for the
+  // walks below; null when they're in a guest block (PushBack's original
+  // grew the vector): those go point by point by address.
+  schema::Vector16StorageData* const host_points = HostPoints(first, last);
   if (first != 0) {
     const uint32_t count = uint32_t(int32_t(last - first) >> 4);
     for (uint32_t i = 0; i < count; i++) {
+      if (host_points) {
+        uint32_t w[4];
+        PointWords(host_points[i], w);
+        const simde__m128 moved = Times(VectorOf(w[0], w[1], w[2], w[3]), sp + 352);
+        for (int k = 0; k < 4; k++) {
+          w[k] = WordOf(moved, k);
+        }
+        SetPointWords(host_points[i], w);
+        continue;
+      }
       const uint32_t at = first + 16 * i;
       Stvx(at, Times(Lvx(at), sp + 352));
     }
@@ -426,10 +440,22 @@ bool TextureProjectionFit(uint32_t out, uint32_t pass, uint32_t direction,
   double spread_y = zero;  // f28
   double depth = zero;     // f27
   for (uint32_t at = first; at != last; at += 16) {
-    const Point point(at);
-    const double z = Fsubs(double(point.z()), eye_z);
-    const double x = Fsubs(double(point.x()), eye_x);
-    const double y = Fsubs(double(point.y()), eye_y);
+    float px, py, pz;
+    if (host_points) {
+      uint32_t w[4];
+      PointWords(host_points[(at - first) >> 4], w);
+      px = std::bit_cast<float>(w[0]);
+      py = std::bit_cast<float>(w[1]);
+      pz = std::bit_cast<float>(w[2]);
+    } else {
+      const Point point(at);
+      pz = point.z();
+      px = point.x();
+      py = point.y();
+    }
+    const double z = Fsubs(double(pz), eye_z);
+    const double x = Fsubs(double(px), eye_x);
+    const double y = Fsubs(double(py), eye_y);
     const double scale = Fdivs(one, z);
     const double sx = Fmuls(x, scale);
     if (!(spread_x > Fabs(sx))) {

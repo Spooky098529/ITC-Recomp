@@ -69,9 +69,48 @@ uint32_t Take(uint32_t list, uint32_t count) {
 
 // --- A record's words through its host owner ---
 
+namespace {
+
+// The innermost OwnerScope's owner on this thread (null: none).
+thread_local const OwnerScope::Span* t_owner = nullptr;
+
+}  // namespace
+
+OwnerScope::OwnerScope(uint32_t owner, const void* object, uint32_t size,
+                       const memory::Layout& layout) {
+  if (!object) {
+    return;
+  }
+  span_.start = owner;
+  span_.size = size;
+  span_.object = static_cast<const uint8_t*>(object);
+  span_.layout = &layout;
+  span_.classes = &owner_fields::ClassesFor(layout);
+  previous_ = t_owner;
+  t_owner = &span_;
+  set_ = true;
+}
+
+OwnerScope::~OwnerScope() {
+  if (set_) {
+    t_owner = previous_;
+  }
+}
+
 OwnedWords::OwnedWords(uint32_t record) : record_(record) {
   if (!memory::IsHandle(record)) {
     return;  // guest memory: by address
+  }
+  // Inside the scope's owner: the element the lookup below would find (the
+  // scope's start is the element's, so the record's offset in it is the
+  // lookup's offset % element).
+  if (const OwnerScope::Span* s = t_owner; s && record - s->start < s->size) {
+    inside_ = record - s->start;
+    size_ = s->size;
+    element_ = s->object;
+    layout_ = s->layout;
+    classes_ = s->classes;
+    return;
   }
   // A blob by address too: its layout (BlobPointer's out-of-line lookup
   // found it in the same table entry; one past a blob's end, which it also

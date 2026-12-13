@@ -521,12 +521,74 @@ bool WallQueryTestCell(uint32_t query, uint32_t mesh, uint32_t cell,
 // bytes.
 bool TrackCollisionQueryWalls(uint32_t query, uint32_t mesh, uint32_t frame);
 // TrackCollision::WallHits (sub_820FF1B0, the collision world's first
-// query): the shape record's bounds (UpdateBounds), a wall query on the
-// frame (+80: +0 the count 0, +4 2.0, +8 `hits`, +12 the record; the
-// first record's +64 = 2.0), QueryWalls on the mesh; `count` the hits.
-// `frame`: the original's 1,584 bytes.
+// query): the shape record's bounds (UpdateBounds), a wall query (+0 the
+// count 0, +4 2.0, +8 `hits`, +12 the record; the first record's +64 =
+// 2.0), QueryWalls on the mesh; `count` the hits. The query and every
+// temporary are host locals (HostWallQuery below): `frame` (the original's
+// 1,584 bytes) isn't written.
 bool TrackCollisionWallHits(uint32_t hits, uint32_t record, uint32_t frame,
                             uint32_t* count);
+
+// --- The wall query in host order (WallHits' path; the host-order plan's
+// wave A1). The original keeps the query on WallHits' frame (+80) and its
+// temporaries on its callees' frames; WallHits' native path keeps them as
+// host locals instead, read and written without byte swaps or address
+// translation. The functions above taking a query's address (the direct
+// entries the lifted originals call on their fallback paths) copy the
+// guest's query into a HostWallQuery, run these, and copy it back. ---
+
+// A vector (x, y, z, w) in host order.
+struct HostVec4 {
+  float x, y, z, w;
+};
+
+// The wall query (schema::WallQuery's fields in the same order; the
+// comments give the guest's offsets).
+struct HostWallQuery {
+  uint32_t hit_count;      // +0
+  float time;              // +4
+  uint32_t hits;           // +8, the world's hit records (CollisionHit)
+  uint32_t record;         // +12, the shape record
+  HostVec4 wall_a;         // +16
+  HostVec4 wall_b;         // +32
+  HostVec4 hit_point;      // +48
+  HostVec4 hit_normal;     // +64
+  HostVec4 hit_push;       // +80
+  float hit_depth;         // +96
+  float hit_depth_again;   // +100
+  uint32_t hit_wall;       // +104
+  uint32_t cell_count;     // +108
+  uint32_t cells[128];     // +112, each (section << 16) | slice
+  uint32_t walls_tested;   // +624
+  uint16_t walls[384];     // +628, 3 halfwords each: section, vertices
+  HostVec4 direction;      // +1408
+  HostVec4 negated;        // +1424
+  HostVec4 normal;         // +1440
+  float span_a;            // +1456
+  float span_b;            // +1460
+  float normal_distance;   // +1464
+};
+// The guest query at `address` (schema::WallQuery, 1,468 bytes) into `q`,
+// and back.
+void LoadWallQuery(uint32_t address, HostWallQuery* q);
+void StoreWallQuery(const HostWallQuery& q, uint32_t address);
+
+// The same functions over a HostWallQuery (no frames).
+uint32_t WallQueryAddCell(HostWallQuery& q, uint32_t cell);
+bool WallQueryGatherCells(HostWallQuery& q, uint32_t mesh, uint32_t* count);
+uint32_t WallQueryAddHit(HostWallQuery& q, uint32_t surface);
+bool WallQueryCornersThroughWall(HostWallQuery& q, uint32_t* hit);
+bool WallQueryEdgesAcrossWall(HostWallQuery& q, uint32_t* hit);
+bool WallQueryTestCell(HostWallQuery& q, uint32_t mesh, uint32_t cell);
+bool TrackCollisionQueryWalls(HostWallQuery& q, uint32_t mesh);
+// Segments::Intersect2D on the four points' x and z: 0, or 1 with *ox and
+// *oz the crossing (written only then).
+uint32_t SegmentsIntersect2D(float ax, float az, float bx, float bz, float cx, float cz,
+                             float dx, float dz, float* ox, float* oz);
+// WallQuery::ModeSkips on the word's value, IgnoresWall on the halfwords'
+// values (the wall's kind, the box's +112 and +114).
+uint32_t WallQueryModeSkipsValue(uint32_t value);
+uint32_t WallQueryIgnoresWallValues(uint32_t kind, uint32_t a, uint32_t b);
 
 // The vector unit's normalize as the translated code does it, flush-to-zero
 // on: the 16 bytes at `from` rounded down to 16 (x, y, z, w), the squared

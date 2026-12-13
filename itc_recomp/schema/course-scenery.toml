@@ -103,7 +103,10 @@ fields = [
   { name = "table", offset = 24, type = "ptr", to = "SceneryListTableEntry" },
 ]
 
-# A scenery list's item (16 bytes).
+# A scenery list's item (16 bytes). Since wave A1 of the host-order plan
+# its distance, mask and object are host order (the key, +8, still the
+# guest's), as are the pointer arrays' slots: read through
+# course_scenery::list_items, not this view's accessors.
 [SceneryListItem]
 measure = "Scenery.+4"
 measures = ["SceneryList::Add.r4.+20"]

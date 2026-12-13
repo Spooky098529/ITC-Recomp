@@ -5,6 +5,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "camera_modes/camera_modes.h"
 #include "guest.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
@@ -100,9 +101,13 @@ class MachineWords {
     if (!memory::IsHandle(machine)) {
       return false;
     }
-    uint32_t left = 0;
-    if (const uint8_t* p = memory::BlobPointer(machine, &left)) {
+    // A blob found through the blobs' table inline (BlobPointer, out of
+    // line, gave the same: a byte inside a live blob, and the bytes left).
+    if (const uint8_t* p = memory::BlobBytes(machine, 1)) {
       // A blob: the guest's bytes.
+      const memory::BlobSpan& span =
+          memory::g_blob_spans[(machine - memory::kHandlesStart) / memory::kHandleGranule];
+      const uint32_t left = span.size - (machine - span.start);
       if (left < schema::StateMachine::kSize) {
         return false;
       }
@@ -162,6 +167,13 @@ class MachineWords {
     return uint32_t(memory::LoadOverlay(base_, layout_, inside_ + at, 4));
   }
 
+  // The table's bytes (the guest's order, kTableBytes of them) where every
+  // word of it reads as Word does with a plain swap (a blob, or no member
+  // over the table); else nullptr.
+  const uint8_t* RawTable() const {
+    return raw_ || table_raw_ ? base_ + inside_ : nullptr;
+  }
+
  private:
   // Whether a scalar member of the owner's layout (sorted by offset, at most
   // 8 bytes wide) covers a byte of [lo, hi).
@@ -196,6 +208,36 @@ int32_t IndexOfOpened(uint32_t machine, const StateKey& key, const MachineWords*
     // The same walk and comparison as below (StateKey::Equals's order: a
     // word read only while the earlier ones matched).
     const uint32_t count = words.Word(9600);
+    if (const uint8_t* table = words.RawTable(); table && count <= kTransitions) {
+      // The table as the guest's bytes: the key swapped once to their order
+      // and compared with the words as they are (the same equality, no swap
+      // per word; a word read only while the earlier ones matched).
+      const uint32_t k0 = __builtin_bswap32(key.words[0]);
+      const uint32_t k1 = __builtin_bswap32(key.words[1]);
+      const uint32_t k2 = __builtin_bswap32(key.words[2]);
+      const uint32_t k3 = __builtin_bswap32(key.words[3]);
+      const uint8_t* t = table;
+      for (uint32_t i = 0; i < count; i++, t += schema::StateTransition::kSize) {
+        uint32_t w;
+        std::memcpy(&w, t, 4);
+        if (w != k0) {
+          continue;
+        }
+        std::memcpy(&w, t + 4, 4);
+        if (w != k1) {
+          continue;
+        }
+        std::memcpy(&w, t + 8, 4);
+        if (w != k2) {
+          continue;
+        }
+        std::memcpy(&w, t + 12, 4);
+        if (w == k3) {
+          return int32_t(i);
+        }
+      }
+      return -1;
+    }
     for (uint32_t i = 0, at = 0; i < count; i++, at += schema::StateTransition::kSize) {
       if (at + schema::StateTransition::kSize > 9600) {
         // Past the table (a count over 200): word by word from here, as
@@ -539,6 +581,9 @@ uint32_t Buffer28Free(uint32_t buffer) {
   if (block == 0) {
     return 0;
   }
+  // The camera path file's host-order copy (camera_modes::PathWords) goes
+  // with its blob.
+  camera_modes::PathWordsDrop(block);
   const uint32_t r3 = memory::FreePages(block) ? 1 : 0;
   b.set_block(0);
   return r3;

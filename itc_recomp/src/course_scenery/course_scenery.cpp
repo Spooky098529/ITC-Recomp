@@ -23,10 +23,13 @@
 #include "schema/scenery_lists.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <utility>
+#include <vector>
 
 namespace course_scenery {
 
@@ -47,7 +50,7 @@ using Pools = schema::ObjectPools;
 using G = schema::CourseSceneryGlobals;
 using Table = schema::SceneryCourseTable;
 using List = schema::SceneryItemList;
-using Item = schema::SceneryListItem;
+using Item = list_items::Item;  // host order but the key (course_scenery.h)
 using Entry = schema::SceneryListTableEntry;
 
 uint32_t Round64(uint32_t size) {
@@ -690,6 +693,8 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
   const uint32_t count = header ? WordAt(header + 8) : l.count();
   if (count != 0) {
     const uint32_t pointers = header ? WordAt(header + 16) : l.pointers();
+    // The slots and the items' distance, mask and object in host order (the
+    // key in the guest's order: list_items).
     const uint8_t* slots = count <= 0x3FFFFFFFu ? guest::PlainRange(pointers, 4 * count) : nullptr;
     if (header && slots) [[likely]] {
       const ItemBytes items(WordAt(header + 20), count);
@@ -704,7 +709,7 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
           (uint32_t(__builtin_bswap16(uint16_t(model))) << 16);
       const uint8_t* last_missed = nullptr;  // the last item tested, when plain
       for (uint32_t k = count; k != 0; k--) {
-        const uint32_t address = WordAt(slots + 4 * k - 4);
+        const uint32_t address = list_items::HostWord(slots + 4 * k - 4);
         uint8_t* const item = items.At(address);
         if (item) [[likely]] {
           uint32_t raw;
@@ -715,14 +720,14 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
           }
           r3 = HalfAt(item + 10);  // model (the area matched before it)
           // Found: as below.
-          double kept = std::bit_cast<float>(WordAt(item + 0));
+          double kept = std::bit_cast<float>(list_items::HostWord(item + 0));
           if (kept > distance) {
             kept = distance;
           }
-          const uint32_t old_mask = WordAt(item + 4);
+          const uint32_t old_mask = list_items::HostWord(item + 4);
           note(address, 8);
-          guest::StoreU32At(item + 0, std::bit_cast<uint32_t>(float(kept)));
-          guest::StoreU32At(item + 4, old_mask | mask);
+          list_items::SetHostWord(item + 0, std::bit_cast<uint32_t>(float(kept)));
+          list_items::SetHostWord(item + 4, old_mask | mask);
           return r3;
         }
         // By address, as the loop below (the same reads).
@@ -756,7 +761,7 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
       }
     } else {
       for (uint32_t k = count; k != 0; k--) {
-        const Item item(Load(pointers + 4 * k - 4));
+        const Item item(list_items::Slot(pointers + 4 * k - 4));
         r3 = item.area();
         if (area != r3) {
           continue;
@@ -788,13 +793,13 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
     note(item_address, 12);
     note(list + 8, 4);
     if (uint8_t* p = guest::PlainRange(slot, 4)) {
-      guest::StoreU32At(p, item_address);
+      list_items::SetHostWord(p, item_address);
     } else {
-      Store(slot, item_address);
+      list_items::SetSlot(slot, item_address);
     }
     if (uint8_t* bytes = guest::PlainRange(item_address, 12)) {
-      guest::StoreU32At(bytes + 0, std::bit_cast<uint32_t>(float(distance)));
-      guest::StoreU32At(bytes + 4, mask);
+      list_items::SetHostWord(bytes + 0, std::bit_cast<uint32_t>(float(distance)));
+      list_items::SetHostWord(bytes + 4, mask);
       StoreHalfAt(bytes + 8, uint16_t(area));
       StoreHalfAt(bytes + 10, uint16_t(model));
     } else {
@@ -810,7 +815,7 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
   }
   *reached_image = true;  // by address: not checked
   const Item item((count << 4) + l.items().address);
-  Store(l.pointers() + 4 * count, item.address);
+  list_items::SetSlot(l.pointers() + 4 * count, item.address);
   item.set_distance(float(distance));
   item.set_mask(mask);
   item.set_area(uint16_t(area));
@@ -828,7 +833,7 @@ uint32_t ListAdd(uint32_t list, double distance, uint32_t area, uint32_t model,
 namespace {
 
 float Distance(uint32_t list, int32_t index) {
-  return Item(Load(List(list).pointers() + 4 * uint32_t(index))).distance();
+  return Item(list_items::Slot(List(list).pointers() + 4 * uint32_t(index))).distance();
 }
 
 void SortByAddress(uint32_t list, int32_t first, int32_t last) {
@@ -847,10 +852,10 @@ void SortByAddress(uint32_t list, int32_t first, int32_t last) {
         break;
       }
       const uint32_t pointers = List(list).pointers();
-      const uint32_t at_j = Load(pointers + 4 * uint32_t(j));
-      const uint32_t at_i = Load(pointers + 4 * uint32_t(i));
-      Store(pointers + 4 * uint32_t(i), at_j);
-      Store(List(list).pointers() + 4 * uint32_t(j), at_i);
+      const uint32_t at_j = list_items::Slot(pointers + 4 * uint32_t(j));
+      const uint32_t at_i = list_items::Slot(pointers + 4 * uint32_t(i));
+      list_items::SetSlot(pointers + 4 * uint32_t(i), at_j);
+      list_items::SetSlot(List(list).pointers() + 4 * uint32_t(j), at_i);
       i++;
       j--;
     }
@@ -877,21 +882,21 @@ struct SortBytes {
   uint32_t SlotAddress(int32_t index) const { return pointers + 4 * uint32_t(index); }
   uint32_t Slot(int32_t index) const {
     if (index >= lo && index <= hi) [[likely]] {
-      return WordAt(slots + 4 * (index - lo));
+      return list_items::HostWord(slots + 4 * (index - lo));
     }
-    return Load(SlotAddress(index));
+    return list_items::Slot(SlotAddress(index));
   }
   void SetSlot(int32_t index, uint32_t value) const {
     if (index >= lo && index <= hi) [[likely]] {
-      guest::StoreU32At(slots + 4 * (index - lo), value);
+      list_items::SetHostWord(slots + 4 * (index - lo), value);
       return;
     }
-    Store(SlotAddress(index), value);
+    list_items::SetSlot(SlotAddress(index), value);
   }
   float Distance(int32_t index) const {
     const uint32_t item = Slot(index);
     if (const uint8_t* p = items.At(item)) [[likely]] {
-      return std::bit_cast<float>(WordAt(p));
+      return std::bit_cast<float>(list_items::HostWord(p));
     }
     return Item(item).distance();
   }
@@ -984,7 +989,7 @@ void LimitLargeModels(uint32_t manager, uint32_t stack) {
   uint32_t seen = 0;
   for (uint32_t i = 0; i < m.model_cap(); i++) {
     const uint32_t pointers = list.pointers();
-    const uint32_t item = Load(pointers + 4 * i);
+    const uint32_t item = list_items::Slot(pointers + 4 * i);
     if (!large(item)) {
       continue;
     }
@@ -993,11 +998,11 @@ void LimitLargeModels(uint32_t manager, uint32_t stack) {
       continue;
     }
     for (uint32_t j = i + 1; j < count - 1; j++) {
-      const uint32_t other = Load(pointers + 4 * j);
+      const uint32_t other = list_items::Slot(pointers + 4 * j);
       if (!large(other)) {
-        const uint32_t at_i = Load(list.pointers() + 4 * i);
-        Store(list.pointers() + 4 * j, at_i);
-        Store(list.pointers() + 4 * i, other);
+        const uint32_t at_i = list_items::Slot(list.pointers() + 4 * i);
+        list_items::SetSlot(list.pointers() + 4 * j, at_i);
+        list_items::SetSlot(list.pointers() + 4 * i, other);
         break;
       }
     }
@@ -1371,7 +1376,7 @@ uint32_t ListLoadAll(const Calls& calls, uint32_t stack, uint32_t manager,
   const uint32_t pool = l.pool();
   const uint32_t queued = QueueLength(calls, stack, 0x820F15B4, native_queue);
   for (uint32_t i = l.done(); i < l.count(); i++) {
-    const Item item(Load(l.pointers() + 4 * i));
+    const Item item(list_items::Slot(l.pointers() + 4 * i));
     item.set_object(0u);
     if (l.capacity() == 0) {
       continue;
@@ -1405,7 +1410,7 @@ uint32_t ListLoadAll(const Calls& calls, uint32_t stack, uint32_t manager,
     }
     item.set_object(object);
     SetExpiring(object, 0);
-    SetVisible(item.object().address, 0);
+    SetVisible(item.object(), 0);
     l.set_done(l.done() + 1);
   }
   return l.count() == l.done() ? 1 : 0;
@@ -1452,7 +1457,7 @@ uint32_t ListStream(const Calls& calls, uint32_t stack, uint32_t manager,
   const uint32_t pool = l.pool();
   const uint32_t queued = QueueLength(calls, stack, 0x820F16DC, native_queue);
   for (uint32_t i = 0; i < l.count(); i++) {
-    const Item item(Load(l.pointers() + 4 * i));
+    const Item item(list_items::Slot(l.pointers() + 4 * i));
     const uint32_t key = item.key_address();
     uint32_t index = Find(calls, frame, manager, pool, key);
     if (int32_t(index) < 0) {
@@ -1472,8 +1477,8 @@ uint32_t ListStream(const Calls& calls, uint32_t stack, uint32_t manager,
       }
     }
     item.set_object(PoolObjectAt(manager, pool, index));
-    SetExpiring(item.object().address, 0);
-    SetVisible(item.object().address, 0);
+    SetExpiring(item.object(), 0);
+    SetVisible(item.object(), 0);
   }
   return l.count() == l.done() ? 1 : 0;
 }
@@ -1573,8 +1578,117 @@ const uint8_t* TailBytes(uint32_t address, uint32_t* left) {
 
 }  // namespace
 
+namespace {
+
+// FindByTexture's host copy (wave A1 of docs/hot-path-host-order.md): the
+// words it reads from a set (a file's data, kept in the guest's order for
+// Advance, CurrentFrame and the frames' readers) are the file's, written
+// only when a course set's files load. Their answer, each animation's first
+// frame's texture, in host order, made from the set's bytes at its first
+// lookup after a course set's load, construction or parse
+// (AnimationSetsChanged, any thread) and read by the main thread's draws
+// alone. Made only when every word the lookup reads lies in the set's
+// plain bytes, each animation's frame count is above 0 and none of them is
+// in the words Animation::Advance writes (each animation's +4 to +11); else
+// the lookup reads the set as before.
+struct AnimationTextures {
+  uint32_t set = 0;
+  uint32_t generation = 0;
+  bool usable = false;  // else read the set's bytes
+  std::vector<uint32_t> textures;
+};
+std::atomic<uint32_t> g_animation_generation{1};
+AnimationTextures g_animation_textures;  // the main thread's
+
+void MakeAnimationTextures(AnimationTextures& t, uint32_t set, uint32_t generation) {
+  t.set = set;
+  t.generation = generation;
+  t.usable = false;
+  t.textures.clear();
+  uint32_t left = 0;
+  const uint8_t* bytes = TailBytes(set, &left);
+  if (!bytes || left < 4) {
+    return;
+  }
+  auto at = [&](uint32_t offset) {
+    uint32_t v;
+    std::memcpy(&v, bytes + offset, 4);
+    return __builtin_bswap32(v);
+  };
+  const uint32_t last = left - 4;  // the last offset a word can start at
+  const int32_t count = int32_t(at(0));
+  // The words read (offsets from the set) and Advance's stores' spans.
+  std::vector<uint32_t> read;
+  std::vector<std::pair<uint64_t, uint64_t>> written;
+  read.push_back(0);
+  const uint32_t table = uint32_t(count + 1) * 4;
+  for (int32_t i = 0; i < count; i++) {
+    const uint32_t entry = 4 * uint32_t(i) + 4;
+    if (entry > last) {
+      return;
+    }
+    const uint32_t animation = table + at(entry);
+    if (animation > last) {
+      return;
+    }
+    const int32_t frames = int32_t(at(animation));
+    if (frames <= 0) {
+      return;
+    }
+    const uint32_t texture_at = uint32_t(frames + 4) * 4 + animation + 4;
+    if (texture_at > last) {
+      return;
+    }
+    read.push_back(entry);
+    read.push_back(animation);
+    read.push_back(texture_at);
+    // Advance's animation, by its own sums from the set's address (as
+    // AdvanceAnimationSet has them); its frame and tick words.
+    const uint64_t advanced = uint64_t(uint32_t(set + table + at(entry))) + 4;
+    written.emplace_back(advanced, advanced + 8);
+    t.textures.push_back(at(texture_at));
+  }
+  std::sort(written.begin(), written.end());
+  for (const uint32_t offset : read) {
+    const uint64_t start = uint64_t(set) + offset, end = start + 4;
+    // Any span starting before the word's end that ends after its start.
+    auto it = std::lower_bound(written.begin(), written.end(),
+                               std::pair<uint64_t, uint64_t>(end, 0));
+    for (auto w = written.begin(); w != it; ++w) {
+      if (w->second > start) {
+        t.textures.clear();
+        return;
+      }
+    }
+  }
+  t.usable = true;
+}
+
+}  // namespace
+
+void AnimationSetsChanged() {
+  g_animation_generation.fetch_add(1, std::memory_order_acq_rel);
+}
+
 uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture) {
   ITC_NATIVE_RUNNING("sub_82146A38 AnimationSet::FindByTexture");
+  {
+    AnimationTextures& t = g_animation_textures;
+    const uint32_t generation = g_animation_generation.load(std::memory_order_acquire);
+    if (t.set != set || t.generation != generation) [[unlikely]] {
+      MakeAnimationTextures(t, set, generation);
+    }
+    if (t.usable) [[likely]] {
+      const uint32_t* const textures = t.textures.data();
+      const size_t count = t.textures.size();
+      for (size_t i = 0; i < count; i++) {
+        if (textures[i] == texture) {
+          return uint64_t(i);
+        }
+      }
+      return ~uint64_t(0);
+    }
+  }
   // Called for every light group drawn: the set (a file's data) translated
   // once, its words read from there where they lie inside it.
   uint32_t left = 0;
@@ -1762,6 +1876,9 @@ uint32_t CourseSetParse(const Calls& calls, uint32_t stack, uint32_t set) {
     scenery_lists::ModelListLoadPoints(cs.points_address(), entry, points_frame, list_calls);
   }
   const uint32_t second = cs.second_file();
+  // The set's data is whole here: FindAnimationByTexture's copy made again
+  // (before the set is stored, and once more after).
+  AnimationSetsChanged();
   for (uint32_t i = 0; i < 3; i++) {
     entry = game_data::GetEntry(second, i, true);
     if (entry != 0) {
@@ -1772,6 +1889,7 @@ uint32_t CourseSetParse(const Calls& calls, uint32_t stack, uint32_t set) {
       }
     }
   }
+  AnimationSetsChanged();
   return entry;
 }
 
@@ -1914,6 +2032,7 @@ void CourseSetConstruct(const Calls& calls, uint32_t stack, uint32_t set,
   cs.set_second_file(0);
   cs.set_area_file(0u);
   cs.set_texture_animations(0u);
+  AnimationSetsChanged();
   if (cs.list_a_address() != 0) ModelListInit(cs.list_a_address());
   cs.set_light_groups(0u);
   for (uint32_t list : {cs.list_b_address(), cs.list_c_count_address(), cs.list_d_count_address(),
@@ -2042,6 +2161,7 @@ uint64_t CourseSetLoad(uint32_t set, const archive::LoadCall& load) {
   ClearLoadFlags(set);
   cs.set_area_file(0u);
   cs.set_texture_animations(0u);
+  AnimationSetsChanged();
   uint32_t assets[2];
   uint32_t last = 0;
   // The two files' words: +3808 the first, +3812 the second.

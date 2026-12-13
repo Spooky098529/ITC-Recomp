@@ -164,7 +164,8 @@ ITC_COLLISION_WORLD(820F9050, TrackRouteOnLoaded(ctx.r6.u32); ctx.r3.u64 = 12)
 // sub_820FDF38) and Segments::Intersect2D (sub_820FC658) have no adapters:
 // their callers are native.
 // The collision world's first query ([0x826C2D78]): r3 = the hit records,
-// r4 = the shape record (r5 not read). A shape that isn't a box: the
+// r4 = the shape record (r5 not read); the query and its temporaries are
+// host locals (its frame isn't written). A shape that isn't a box: the
 // original.
 ITC_NATIVE_ENTRY_ALWAYS(820FF1B0) {
   

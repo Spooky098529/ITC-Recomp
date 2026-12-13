@@ -300,6 +300,11 @@ uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at) {
   return words.U32(at + 4);
 }
 
+uint32_t DelegateInvokeObject(const schema::AppDelegateData& delegate) {
+  NoteDelegateInvoke();
+  return delegate.object;
+}
+
 MemberDelegateCall MemberDelegateInvokeCall(uint32_t delegate) {
   NoteMemberDelegateInvoke();
   // The original's order: +12, +4, +8.
@@ -317,14 +322,27 @@ MemberDelegateCall MemberDelegateInvokeCall(const memory::ObjectWords& words, ui
   return {uint64_t(offset) + uint64_t(object), object, function};
 }
 
+// The object's vtable word: the frame start's (host memory, the target in
+// play) read straight, else through DelegateTarget's view as before (on a
+// FrameStart handle that view went out of line, the owner's layout looked
+// up for the word on every tick).
+namespace {
+uint32_t DelegateTargetVtableOf(uint32_t object) {
+  if (const schema::FrameStartData* frame_start = schema::FrameStart(object).direct()) {
+    return frame_start->vtable;
+  }
+  return schema::DelegateTarget(object).vtable_bits();
+}
+}  // namespace
+
 uint32_t DelegateSlot0Target(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82096330 Delegate slot 0 thunk");
-  return schema::DelegateTarget(object).vtable().slot_0();
+  return schema::DelegateTargetVtable(DelegateTargetVtableOf(object)).slot_0();
 }
 
 uint32_t DelegateSlot1Target(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82096340 Delegate slot 1 thunk");
-  return schema::DelegateTarget(object).vtable().slot_1();
+  return schema::DelegateTargetVtable(DelegateTargetVtableOf(object)).slot_1();
 }
 
 uint32_t TickHandlerTarget(uint32_t delegate) {
@@ -335,6 +353,11 @@ uint32_t TickHandlerTarget(uint32_t delegate) {
 uint32_t TickHandlerTarget(const memory::ObjectWords& delegate) {
   NoteTickHandlerInvoke();
   return schema::RunLoopDelegateVtable(delegate.U32(0)).invoke();
+}
+
+uint32_t TickHandlerTarget(const schema::AppDelegateData& delegate) {
+  NoteTickHandlerInvoke();
+  return schema::RunLoopDelegateVtable(delegate.vtable).invoke();
 }
 
 VirtualCall FrameworkStartCall(uint32_t framework) {

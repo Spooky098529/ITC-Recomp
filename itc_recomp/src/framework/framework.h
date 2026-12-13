@@ -14,6 +14,10 @@ struct Layout;
 class ObjectWords;
 }
 
+namespace schema {
+struct AppDelegateData;
+}
+
 namespace framework {
 
 // The word at `address` when it lies in a live host object of `layout` (an
@@ -95,6 +99,9 @@ uint32_t TickHandlerTarget(uint32_t delegate);
 // The same from the delegate's words found once (memory/object_words.h,
 // the delegate at their +0), which its caller reads again.
 uint32_t TickHandlerTarget(const memory::ObjectWords& delegate);
+// The same from a delegate copy in host memory (app-states.toml's
+// AppDelegate, made by Delegate::Clone: its words in the host's order).
+uint32_t TickHandlerTarget(const schema::AppDelegateData& delegate);
 // sub_820902B0 Framework::Start: the app (+120) and its slot +36 (a tail
 // call): {object, target}.
 struct VirtualCall {
@@ -111,6 +118,8 @@ uint32_t DelegateInvokeObject(uint32_t delegate);
 // The same from the delegate's words found once (memory/object_words.h,
 // the delegate at their +`at`): the words in the same order.
 uint32_t DelegateInvokeObject(const memory::ObjectWords& words, uint32_t at);
+// The same from a delegate copy in host memory (AppDelegate).
+uint32_t DelegateInvokeObject(const schema::AppDelegateData& delegate);
 // sub_82233460 MemberDelegate::Invoke: r3 = the object (+4) plus the
 // member's offset (+12), added as 64-bit registers (no wrap at 32 bits);
 // it also leaves the function in r9 and the object in r10.

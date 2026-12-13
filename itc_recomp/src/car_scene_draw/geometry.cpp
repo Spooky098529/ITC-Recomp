@@ -327,6 +327,35 @@ uint32_t Vector16Size(uint32_t vector) {
   return uint32_t(int32_t(v.last().address - first) >> 4);
 }
 
+namespace {
+
+// Box::Extend on a host point and the box's plain bytes (`bp`, its 32
+// bytes in the guest's order on the stack): the same steps as by address.
+void ExtendHost(uint8_t* bp, const schema::Vector16StorageData& d) {
+  uint32_t w[4];
+  PointWords(d, w);
+  auto load = [&](uint32_t at) {
+    uint32_t v;
+    std::memcpy(&v, bp + at, 4);
+    return double(std::bit_cast<float>(__builtin_bswap32(v)));
+  };
+  auto store = [&](uint32_t at, double value) {
+    guest::StoreU32At(bp + at, std::bit_cast<uint32_t>(float(value)));
+  };
+  for (uint32_t i = 0; i < 3; i++) {
+    const double min = load(4 * i);
+    const double p = double(std::bit_cast<float>(w[i]));
+    store(4 * i, min < p ? min : p);
+  }
+  for (uint32_t i = 0; i < 3; i++) {
+    const double p = double(std::bit_cast<float>(w[i]));
+    const double max = load(16 + 4 * i);
+    store(16 + 4 * i, max > p ? max : p);
+  }
+}
+
+}  // namespace
+
 void BoxExtend(uint32_t box, uint32_t point) {
   ITC_NATIVE_RUNNING("sub_82597150 Box::Extend");
   // min = the point's unless min is below it (a NaN on either side takes
@@ -339,25 +368,7 @@ void BoxExtend(uint32_t box, uint32_t point) {
   if (const auto* d = static_cast<const schema::Vector16StorageData*>(
           memory::HandleOwn(point, &schema::kVector16StorageLayout))) {
     if (uint8_t* bp = guest::PlainRange(box, 32)) {
-      const uint32_t pw[3] = {uint32_t(d->xy >> 32), uint32_t(d->xy), uint32_t(d->zw >> 32)};
-      auto load = [&](uint32_t at) {
-        uint32_t v;
-        std::memcpy(&v, bp + at, 4);
-        return double(std::bit_cast<float>(__builtin_bswap32(v)));
-      };
-      auto store = [&](uint32_t at, double value) {
-        guest::StoreU32At(bp + at, std::bit_cast<uint32_t>(float(value)));
-      };
-      for (uint32_t i = 0; i < 3; i++) {
-        const double min = load(4 * i);
-        const double p = double(std::bit_cast<float>(pw[i]));
-        store(4 * i, min < p ? min : p);
-      }
-      for (uint32_t i = 0; i < 3; i++) {
-        const double p = double(std::bit_cast<float>(pw[i]));
-        const double max = load(16 + 4 * i);
-        store(16 + 4 * i, max > p ? max : p);
-      }
+      ExtendHost(bp, *d);
       return;
     }
   }
@@ -392,6 +403,19 @@ uint32_t BoxFromPoints(uint32_t box, uint32_t vector, uint32_t stack) {
   b.set_max_y(float(max));
   b.set_max_z(float(max));
   if (Vector16Size(vector) != 0) {
+    // The points' host array and the box's bytes resolved once for the
+    // walk (the vector doesn't change in it), else point by point.
+    const schema::Vector16 v(vector);
+    const uint32_t first = v.first().address;
+    if (const schema::Vector16StorageData* points = HostPoints(first, v.last().address)) {
+      if (uint8_t* bp = guest::PlainRange(box, 32)) {
+        const uint32_t count = Vector16Size(vector);
+        for (uint32_t i = 0; i < count; i++) {
+          ExtendHost(bp, points[i]);
+        }
+        return box;
+      }
+    }
     uint32_t i = 0;
     uint32_t offset = 0;
     do {
