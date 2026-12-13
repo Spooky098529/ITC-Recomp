@@ -7,6 +7,7 @@
 #include "lifted/originals.h"
 
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "course_scenery/course_scenery.h"
 #include "framework/framework.h"
 #include "framework/run_loop.h"
@@ -79,7 +80,7 @@ ITC_DIRECT_ENTRY(82099D50) { hooks::ForEachTickHandler(ctx); }
 // left as it is: a leaf).
 ITC_DIRECT_ENTRY(820B0668) {
   ctx.fpscr.disableFlushMode();
-  car_physics::SteerRecordFill(ctx.r3.u32, ctx.r7.u32, ctx.f1.f64, ctx.f2.f64, ctx.f3.f64);
+  car_physics::SteerRecordFill(car_physics::HSteer(ctx.r3.u32), ctx.r7.u32, ctx.f1.f64, ctx.f2.f64, ctx.f3.f64);
 }
 // SteerRecord::Curve: r3 = the record, f1 = the angle; f1 the curve. Where
 // tan would fail, the original. r3 isn't kept by the original (tan's
@@ -87,7 +88,7 @@ ITC_DIRECT_ENTRY(820B0668) {
 ITC_DIRECT_ENTRY(820B3E98) {
   ctx.fpscr.disableFlushMode();
   double f1 = 0.0;
-  if (!car_physics::SteerRecordCurve(ctx.r3.u32, ctx.f1.f64, &f1)) {
+  if (!car_physics::SteerRecordCurve(car_physics::HSteer(ctx.r3.u32), ctx.f1.f64, &f1)) {
     lifted::original::c820B3E98(ctx);
     return;
   }

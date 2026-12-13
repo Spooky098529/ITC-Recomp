@@ -686,7 +686,8 @@ void StreamTraffic(uint32_t manager, uint32_t player, double inner, double outer
   {
     const double dt = Lfs(kTrafficStep);
     if (car_physics::CollisionWorldCallbackKnown()) {
-      car_physics::VehiclePhysicsStep(given, dt, frame - 112, [&](uint32_t address) {
+      car_physics::VehiclePhysicsStep(car_physics::HVehicle(given), dt, frame - 112,
+                                      [&](uint32_t address) {
         vehicle::GuestRegisters r;
         r.r3 = given;
         calls.tick(address, frame - 112, r);

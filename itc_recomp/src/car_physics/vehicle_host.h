@@ -18,6 +18,7 @@
 #include "vehicle_accessors/vectors.h"
 
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
@@ -89,6 +90,22 @@ inline float& HFloat(Data* d, uint32_t offset) {
   return *reinterpret_cast<float*>(reinterpret_cast<uint8_t*>(d) + offset);
 }
 
+// The handle address of a byte inside the vehicles' array (a vehicle, one of
+// its records or a field of one, held by pointer): the array's handle (the
+// word at 0x826C2E34) plus the byte's offset from the array's start, the
+// inverse of InVehicle. Only for calls that still take addresses (lifted
+// code, other areas' address-only functions, interpolation-noted matrix
+// calls, words stored in the 360 layout).
+inline uint32_t VehicleAddressOf(const void* p) {
+  const uint32_t block = schema::VehicleGlobals::vehicles();
+  const auto* base = reinterpret_cast<const uint8_t*>(HVehicle(block));
+  const auto offset = static_cast<const uint8_t*>(p) - base;
+  if (offset < 0 || offset >= std::ptrdiff_t(7 * sizeof(schema::VehicleData))) [[unlikely]] {
+    NotInVehicle(block, "a pointer outside the vehicles");
+  }
+  return block + uint32_t(offset);
+}
+
 // The records embedded in a vehicle, from its struct (no lookup).
 inline schema::VehicleWheelData* HWheelOf(schema::VehicleData* h, uint32_t w) {
   return reinterpret_cast<schema::VehicleWheelData*>(h->wheels + 368 * w);
@@ -98,6 +115,17 @@ inline schema::VehicleAxleData* HFrontAxleOf(schema::VehicleData* h) {
 }
 inline schema::VehicleAxleData* HRearAxleOf(schema::VehicleData* h) {
   return reinterpret_cast<schema::VehicleAxleData*>(h->rear_axle);
+}
+// The vehicle's steering record (+2988).
+inline schema::SteerRecordData* HSteerOf(schema::VehicleData* h) {
+  return reinterpret_cast<schema::SteerRecordData*>(h->steer_record);
+}
+// The car data's axle records (+336, +608), from its struct (no lookup).
+inline schema::CarDataAxleData* HCarDataFrontAxleOf(schema::CarDataData* cd) {
+  return reinterpret_cast<schema::CarDataAxleData*>(cd->front_axle);
+}
+inline schema::CarDataAxleData* HCarDataRearAxleOf(schema::CarDataData* cd) {
+  return reinterpret_cast<schema::CarDataAxleData*>(cd->rear_axle);
 }
 
 // The car data's word at `offset` (its bits, as vector_library::LoadWord

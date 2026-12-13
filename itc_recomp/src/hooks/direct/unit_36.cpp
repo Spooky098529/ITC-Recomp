@@ -7,6 +7,7 @@
 
 #include "c_runtime/strings.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "car_specs/car_specs.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
@@ -37,13 +38,14 @@ ITC_DIRECT_ENTRY(820B4AA8) {
 ITC_DIRECT_ENTRY(820B6328) {
   ctx.fpscr.disableFlushMode();
   double f1 = 0.0;
-  ctx.r3.u64 = VehicleUpdateSuspension(ctx.r3.u32, ctx.r1.u32 - 144, &f1);
+  VehicleUpdateSuspension(HVehicle(ctx.r3.u32), ctx.r1.u32 - 144, &f1);
+  ctx.r3.u64 = ctx.r3.u32 + 2592;  // +2592, as the original leaves it
   ctx.f1.f64 = f1;
 }
 // Vehicle::ShiftGears: r3 = the vehicle.
 ITC_DIRECT_ENTRY(820B6430) {
   ctx.fpscr.disableFlushMode();
-  VehicleShiftGears(ctx.r3.u32, ctx.r1.u32 - 96);
+  VehicleShiftGears(HVehicle(ctx.r3.u32), ctx.r1.u32 - 96);
 }
 // RigidBody::ContactImpulse: r3 = the body, r4 = the point, r5 = the
 // normal; f1 = the impulse, r3 as the original leaves it.

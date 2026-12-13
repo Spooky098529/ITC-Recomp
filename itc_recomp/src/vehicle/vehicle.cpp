@@ -205,7 +205,7 @@ bool VehicleRefresh(uint32_t vehicle, uint32_t frame, double* f1, uint32_t* r3) 
   }
   ITC_NATIVE_RUNNING("sub_820C0118 Vehicle::Refresh");
   *f1 = double(G::step_seconds());
-  *r3 = cp::VehicleRefreshFromBody(vehicle, frame);
+  *r3 = cp::VehicleR3(vehicle, cp::VehicleRefreshFromBody(cp::HVehicle(vehicle), frame));
   return true;
 }
 
@@ -370,6 +370,8 @@ void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original) {
   const uint32_t v = vehicle;
   const schema::Vehicle veh(v);
+  // The vehicle's host struct for the physics' setters (found once).
+  schema::VehicleData* const h = cp::HVehicle(v);
   const schema::CarInput in(input);
   const uint32_t kind = uint32_t(int32_t(int8_t(in.kind())));
   const uint32_t flags = in.flags();
@@ -396,7 +398,7 @@ void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
       target = Fmuls(IntThroughStack(frame + 88, uint64_t(int64_t(steer))), scale);
     }
     double f1 = 0.0;
-    if (!cp::VehicleSteerTowards(v, target, dt, f3, left, right, &f1)) {
+    if (!cp::VehicleSteerTowards(h, target, dt, f3, left, right, &f1)) {
       steer_original(target, dt, f3, left, right);
     }
   } else if (kind == 1) {
@@ -410,13 +412,13 @@ void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
     const double target = Fmuls(steer, scale);
     const double f3 = Fmadds(Fnmsubs(rate, twentieth, one), Lfs(kOneAndHalf), Lfs(kHalf));
     double f1 = 0.0;
-    if (!cp::VehicleSteerTowards(v, target, dt, f3, 0, 0, &f1)) {
+    if (!cp::VehicleSteerTowards(h, target, dt, f3, 0, 0, &f1)) {
       steer_original(target, dt, f3, 0, 0);
     }
   } else if (kind == 2) {
     // An AI driver's.
     const int64_t steer = int16_t(in.steering());
-    cp::VehicleSetSteering(v, Fmuls(IntThroughStack(frame + 80, uint64_t(steer)), scale));
+    cp::VehicleSetSteering(h, Fmuls(IntThroughStack(frame + 80, uint64_t(steer)), scale));
   }
   if ((flags & 0x20000000) != 0) {
     // The digital brake (never seen in play): its ramp at the rate byte's
@@ -424,9 +426,9 @@ void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
     const double rate = IntThroughStack(frame + 88, RateOf(in.brake_rate()));
     const uint32_t on = in.brake() == 32767 ? 1 : 0;
     const double k = Fmadds(Fmuls(rate, twentieth), Lfs(kHalf), one);
-    cp::VehicleRampBrake(v, on, Fmuls(k, dt));
+    cp::VehicleRampBrake(h, on, Fmuls(k, dt));
   } else {
-    cp::VehicleSetBrake(v,
+    cp::VehicleSetBrake(h,
                         PedalCurve(in, &schema::CarInput::brake,
                                    &schema::CarInput::brake_rate, frame));
   }
@@ -435,29 +437,29 @@ void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
     const double rate = IntThroughStack(frame + 88, RateOf(in.throttle_rate()));
     const uint32_t on = in.throttle() == 32767 ? 1 : 0;
     const double k = Fmadds(Fmuls(rate, twentieth), Lfs(kHalf), one);
-    cp::VehicleRampThrottle(v, on, Fmuls(k, dt));
+    cp::VehicleRampThrottle(h, on, Fmuls(k, dt));
   } else {
-    cp::VehicleSetThrottle(v,
+    cp::VehicleSetThrottle(h,
                            PedalCurve(in, &schema::CarInput::throttle,
                                       &schema::CarInput::throttle_rate, frame));
   }
   if ((flags & 0x80000000) != 0) {
     const uint32_t on = in.handbrake() == 32767 ? 1 : 0;
-    cp::VehicleRampHandbrake(v, on, Fmuls(dt, Lfs(kFour)));
+    cp::VehicleRampHandbrake(h, on, Fmuls(dt, Lfs(kFour)));
   } else {
     const int64_t value = int16_t(in.handbrake());
-    cp::VehicleSetHandbrake(v, IntThroughStack(frame + 88, uint64_t(value)));
+    cp::VehicleSetHandbrake(h, IntThroughStack(frame + 88, uint64_t(value)));
   }
-  cp::VehicleRampReverseThrottle(v, (flags & 0x200) != 0 ? 1 : 0, dt);
+  cp::VehicleRampReverseThrottle(h, (flags & 0x200) != 0 ? 1 : 0, dt);
   // The shift requests (never seen in play).
   if (veh.automatic() != 0) {
     if ((flags & 0x2000) != 0) {
-      cp::VehicleRequest2286(v);
+      cp::VehicleRequest2286(h);
     }
   } else if ((flags & 0x1) != 0) {
-    cp::VehicleRequestShiftUp(v);
+    cp::VehicleRequestShiftUp(h);
   } else if ((flags & 0x2) != 0) {
-    cp::VehicleRequestShiftDown(v);
+    cp::VehicleRequestShiftDown(h);
   }
   if ((flags & 0x10000) != 0) {
     uint8_t on = 0;
@@ -925,7 +927,7 @@ uint32_t VehicleSetUp(uint32_t vehicle, uint32_t car, uint32_t frame, bool reset
     on = 1;
     value = Fmuls(IntThroughStack(f + 80, uint64_t(int64_t(extra))), Lfs(0x82002BBC));
   }
-  cp::VehicleSetValue2388(v, value, on);
+  cp::VehicleSetValue2388(cp::HVehicle(v), value, on);
   veh.set_abs(int8_t(car_object.setting_77()) != 0 ? 1 : 0);
   uint32_t mode = 0;
   uint8_t boosted = 0;
@@ -1118,7 +1120,7 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
     const double rpm2 = double(veh.rpm());
     const double curve = Fadds(Fnmsubs(rpm2, rpm2, rpm2), rpm2);
     const double root = double(float(std::sqrt(Fmuls(curve, Lfs(0x82002814)))));
-    const double torque = cp::VehicleEngineTorque(v, rpm2, f);
+    const double torque = cp::VehicleEngineTorque(cp::HVehicle(v), rpm2, f);
     const double heat = Fsubs(Lfs(0x820027A4), double(HStatus(st.address)->oil_temperature));
     const double ratio2 = double(float(std::sqrt(Fdivs(torque, double(HStatus(st.address)->torque_scale)))));
     double value = Fmuls(Fmuls(ratio2, root), Lfs(0x82002BA4));
@@ -1181,7 +1183,7 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
     }
     const double dt = double(G::step_seconds());
     if (cp::CollisionWorldCallbackKnown()) {
-      cp::VehiclePhysicsStep(v, dt, f - 112, [&](uint32_t address) {
+      cp::VehiclePhysicsStep(cp::HVehicle(v), dt, f - 112, [&](uint32_t address) {
         GuestRegisters r;
         r.r3 = v;
         call(address, f - 112, r);
@@ -1420,7 +1422,7 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
   MatrixFromRows(f + 352, f + 160, f + 128, f + 112, G::last_row_address());
   matrix_math::QuaternionFromMatrix(f + 320, f + 352);
   cp::RigidBodySetOrientation(veh.body().address, f + 320, f - 96);
-  cp::VehicleSyncFromBody(v, f - 368);
+  cp::VehicleSyncFromBody(cp::HVehicle(v), f - 368);
   reset_transform();
   // The velocity: forward x the speed x 1000 / 3600.
   Stfs(f + 272, fx);
@@ -1451,7 +1453,7 @@ bool VehiclePlaceOnRoute(uint32_t vehicle, uint32_t position, double speed,
   Stfs(f + 292, Fadds(y, Lfs(kRaise)));
   Stfs(f + 296, Lfs(f + 232));
   cp::RigidBodySetPosition(veh.body().address, f + 288, f - 192);
-  cp::VehicleSyncFromBody(v, f - 368);
+  cp::VehicleSyncFromBody(cp::HVehicle(v), f - 368);
   reset_transform();
   // The wheels' track positions: copies of the car's.
   for (uint32_t i = 0; i < 4; i++) {

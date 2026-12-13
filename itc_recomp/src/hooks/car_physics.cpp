@@ -13,6 +13,7 @@
 #include "base/flags.h"
 #include "c_runtime/strings.h"
 #include "car_physics/car_physics.h"
+#include "car_physics/vehicle_host.h"
 #include "hooks/heap.h"
 #include "lifted/sdk.h"
 
@@ -129,33 +130,33 @@ ITC_NATIVE_ENTRY(820B72C8, ITC_FLAG(native_car_physics)) {
 // f1 = x; f1 = the torque. The original passes the curve's index through
 // its r1 - 16.
 ITC_CAR_PHYSICS(820B00C8,
-                ctx.f1.f64 = VehicleEngineTorque(ctx.r3.u32, ctx.f1.f64, ctx.r1.u32))
+                ctx.f1.f64 = VehicleEngineTorque(HVehicle(ctx.r3.u32), ctx.f1.f64, ctx.r1.u32))
 // Tire::MagicFormula (sub_820B09C8) has no adapter: its callers in play
 // are native.
 // Vehicle::SetGearValues, AxleReactionTorque and UpdateFreeAxle
 // (sub_820B3C90, sub_820B3130, sub_820B3010) have no adapters: their
 // callers in play are native.
 // f1 = the value; f1 comes back clamped.
-ITC_CAR_PHYSICS(820B3E08, ctx.f1.f64 = VehicleSetBrake(ctx.r3.u32, ctx.f1.f64))
-ITC_CAR_PHYSICS(820B3E38, ctx.f1.f64 = VehicleSetHandbrake(ctx.r3.u32, ctx.f1.f64))
-ITC_CAR_PHYSICS(820B3E68, ctx.f1.f64 = VehicleSetThrottle(ctx.r3.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B3E08, ctx.f1.f64 = VehicleSetBrake(HVehicle(ctx.r3.u32), ctx.f1.f64))
+ITC_CAR_PHYSICS(820B3E38, ctx.f1.f64 = VehicleSetHandbrake(HVehicle(ctx.r3.u32), ctx.f1.f64))
+ITC_CAR_PHYSICS(820B3E68, ctx.f1.f64 = VehicleSetThrottle(HVehicle(ctx.r3.u32), ctx.f1.f64))
 // r4 = the byte, f1 = time.
 ITC_CAR_PHYSICS(820B0478,
-                VehicleRampReverseThrottle(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
-ITC_CAR_PHYSICS(820B04C0, VehicleRampHandbrake(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
+                VehicleRampReverseThrottle(HVehicle(ctx.r3.u32), ctx.r4.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B04C0, VehicleRampHandbrake(HVehicle(ctx.r3.u32), ctx.r4.u32, ctx.f1.f64))
 // The digital brake's and throttle's ramps and the shift requests (the
 // host-order plan's wave C: their lifted copies retired; only
 // Vehicle::ApplyInput calls them, natively). r3 left as it is.
-ITC_CAR_PHYSICS(820B03E0, VehicleRampBrake(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
-ITC_CAR_PHYSICS(820B0428, VehicleRampThrottle(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64))
-ITC_CAR_PHYSICS(820B0098, VehicleRequestShiftUp(ctx.r3.u32))
-ITC_CAR_PHYSICS(820B00A8, VehicleRequestShiftDown(ctx.r3.u32))
-ITC_CAR_PHYSICS(820B00B8, VehicleRequest2286(ctx.r3.u32))
+ITC_CAR_PHYSICS(820B03E0, VehicleRampBrake(HVehicle(ctx.r3.u32), ctx.r4.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B0428, VehicleRampThrottle(HVehicle(ctx.r3.u32), ctx.r4.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B0098, VehicleRequestShiftUp(HVehicle(ctx.r3.u32)))
+ITC_CAR_PHYSICS(820B00A8, VehicleRequestShiftDown(HVehicle(ctx.r3.u32)))
+ITC_CAR_PHYSICS(820B00B8, VehicleRequest2286(HVehicle(ctx.r3.u32)))
 // f1 = the speed; f1 the share (r3 left as it is: a leaf; its stack word at
 // r1 - 16 isn't written). No caller left but this table's.
-ITC_CAR_PHYSICS(820B0340, ctx.f1.f64 = VehicleAxleTableShare(ctx.r3.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B0340, ctx.f1.f64 = VehicleAxleTableShare(HVehicle(ctx.r3.u32), ctx.f1.f64))
 // f1 = the value, r4 = the byte.
-ITC_CAR_PHYSICS(820B3C20, VehicleSetValue2388(ctx.r3.u32, ctx.f1.f64, ctx.r4.u32))
+ITC_CAR_PHYSICS(820B3C20, VehicleSetValue2388(HVehicle(ctx.r3.u32), ctx.f1.f64, ctx.r4.u32))
 
 // --- The physics step's updates ---
 
@@ -170,14 +171,14 @@ ITC_CAR_PHYSICS_VECTOR(820B0D68, MatrixMultiplyTranslation(ctx.r3.u32, ctx.r4.u3
 
 // f1 comes back as 0.5 (the midpoints' scale), r3 as +2016.
 ITC_CAR_PHYSICS(820B13C8,
-                ctx.f1.f64 = VehicleSyncFromBody(ctx.r3.u32, ctx.r1.u32 - 368);
+                ctx.f1.f64 = VehicleSyncFromBody(HVehicle(ctx.r3.u32), ctx.r1.u32 - 368);
                 ctx.r3.u64 = ctx.r3.u32 + 2016)
 // r3 = out, r4 = the record; r3 comes back as out.
 ITC_CAR_PHYSICS(820B0A50, WheelCopy(ctx.r3.u32, ctx.r4.u32))
 ITC_CAR_PHYSICS(820B0CC0, WheelRecord2Copy(ctx.r3.u32, ctx.r4.u32))
 
 // f1 = the input; f1 comes back as the second sin's.
-ITC_CAR_PHYSICS(820B3D10, ctx.f1.f64 = VehicleSetSteering(ctx.r3.u32, ctx.f1.f64))
+ITC_CAR_PHYSICS(820B3D10, ctx.f1.f64 = VehicleSetSteering(HVehicle(ctx.r3.u32), ctx.f1.f64))
 // SteerRecord::Fill and SteerRecord::Curve (sub_820B0668, sub_820B3E98) have
 // no adapters: their caller in play, SteerTowards, is native.
 // f1 = the target, f2 = dt, f3, r4 and r5 = the bytes; f1 comes back as the
@@ -191,7 +192,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820B5FD8) {
   }
   ctx.fpscr.disableFlushMode();
   double f1 = 0.0;
-  if (!VehicleSteerTowards(ctx.r3.u32, ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, ctx.r4.u32,
+  if (!VehicleSteerTowards(HVehicle(ctx.r3.u32), ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, ctx.r4.u32,
                            ctx.r5.u32, &f1)) {
     lifted::original::c820B5FD8(ctx);
     return;
@@ -206,7 +207,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820B5FD8) {
 ITC_NATIVE_ENTRY(820B6170, ITC_FLAG(native_car_physics)) {
   ctx.fpscr.disableFlushMode();
   double f1 = 0.0;
-  if (!VehicleSteerTowards(ctx.r3.u32, ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, 0, 0, &f1)) {
+  if (!VehicleSteerTowards(HVehicle(ctx.r3.u32), ctx.f1.f64, ctx.f2.f64, ctx.f3.f64, 0, 0, &f1)) {
     ctx.r4.u64 = 0;
     ctx.r5.u64 = 0;
     lifted::original::c820B5FD8(ctx);
@@ -366,7 +367,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820B62E8) {
     return;
   }
   ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = VehicleRefreshFromBody(ctx.r3.u32, ctx.r1.u32 - 96);
+  ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleRefreshFromBody(HVehicle(ctx.r3.u32), ctx.r1.u32 - 96));
 }
 // r3 = the vehicle, f1 = dt; r3 comes back as Unflip's. A callback other
 // than the ground's: the original. Where UpdateSteering or
@@ -395,7 +396,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820B6498) {
     ctx.r1.u64 = r1;
     ctx.fpscr.disableFlushMode();
   };
-  ctx.r3.u64 = VehiclePhysicsStep(vehicle, ctx.f1.f64, frame, original);
+  ctx.r3.u64 = VehicleR3(vehicle, VehiclePhysicsStep(HVehicle(vehicle), ctx.f1.f64, frame, original));
 }
 // r3 = the vehicle, r4 = the car data, r5 = the byte, r6 = the groups; f1
 // and r3 come back as ProbeGround's. Where a step wouldn't be native, the
@@ -513,28 +514,28 @@ ITC_NATIVE_ENTRY(820B92C8, ITC_FLAG(native_car_physics)) {
   }
 
 // r4 = the wheel; f1 = the value (r3 left as it is: leaves).
-ITC_CAR_PHYSICS_DIRECT(820B0508, ctx.f1.f64 = VehicleSurfaceValue(ctx.r3.u32, ctx.r4.u32))
-ITC_CAR_PHYSICS_DIRECT(820B0560, ctx.f1.f64 = VehicleSurfaceValue20(ctx.r3.u32, ctx.r4.u32))
-ITC_CAR_PHYSICS_DIRECT(820B05B8, ctx.f1.f64 = VehicleSurfaceValue12(ctx.r3.u32, ctx.r4.u32))
-ITC_CAR_PHYSICS_DIRECT(820B0610, ctx.f1.f64 = VehicleSurfaceValue16(ctx.r3.u32, ctx.r4.u32))
+ITC_CAR_PHYSICS_DIRECT(820B0508, ctx.f1.f64 = VehicleSurfaceValue(HVehicle(ctx.r3.u32), ctx.r4.u32))
+ITC_CAR_PHYSICS_DIRECT(820B0560, ctx.f1.f64 = VehicleSurfaceValue20(HVehicle(ctx.r3.u32), ctx.r4.u32))
+ITC_CAR_PHYSICS_DIRECT(820B05B8, ctx.f1.f64 = VehicleSurfaceValue12(HVehicle(ctx.r3.u32), ctx.r4.u32))
+ITC_CAR_PHYSICS_DIRECT(820B0610, ctx.f1.f64 = VehicleSurfaceValue16(HVehicle(ctx.r3.u32), ctx.r4.u32))
 // r4 = the coefficients, f1 = x; f1 = the force.
 ITC_CAR_PHYSICS_DIRECT(820B09C8, ctx.f1.f64 = TireMagicFormula(ctx.r4.u32, ctx.f1.f64))
 // r4 = the axle's first wheel (r3 left as it is).
-ITC_CAR_PHYSICS_DIRECT(820B3010, VehicleUpdateFreeAxle(ctx.r3.u32, ctx.r4.u32))
+ITC_CAR_PHYSICS_DIRECT(820B3010, VehicleUpdateFreeAxle(HVehicle(ctx.r3.u32), ctx.r4.u32))
 // r4 = the axle's first wheel; f1 = the sum.
 ITC_CAR_PHYSICS_DIRECT(820B3130,
-                       ctx.f1.f64 = VehicleAxleReactionTorque(ctx.r3.u32, ctx.r4.u32))
+                       ctx.f1.f64 = VehicleAxleReactionTorque(HVehicle(ctx.r3.u32), ctx.r4.u32))
 // r4 = the axle's first wheel, f1 = the drive term; its temporaries below
 // r1 (r3 left as it is).
-ITC_CAR_PHYSICS_DIRECT(820B31D0, VehicleUpdateDrivenAxle(ctx.r3.u32, ctx.r4.u32, ctx.f1.f64,
+ITC_CAR_PHYSICS_DIRECT(820B31D0, VehicleUpdateDrivenAxle(HVehicle(ctx.r3.u32), ctx.r4.u32, ctx.f1.f64,
                                                          ctx.r1.u32))
-ITC_CAR_PHYSICS_DIRECT(820B3C90, VehicleSetGearValues(ctx.r3.u32))
+ITC_CAR_PHYSICS_DIRECT(820B3C90, VehicleSetGearValues(HVehicle(ctx.r3.u32)))
 // r4 = the byte; r3 left as it is (the physics step relies on it).
 ITC_CAR_PHYSICS_DIRECT(820B4CF0,
-                       VehicleUpdateGearbox(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 112))
+                       VehicleUpdateGearbox(HVehicle(ctx.r3.u32), ctx.r4.u32, ctx.r1.u32 - 112))
 // r4 = the wheel; f1 = SuspensionSpring's.
 ITC_CAR_PHYSICS_DIRECT(820B5588, ctx.f1.f64 = VehicleUpdateWheelSuspension(
-                                     ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 176))
+                                     HVehicle(ctx.r3.u32), ctx.r4.u32, ctx.r1.u32 - 176))
 // r4 = out (3 floats), r5 = the point; f1 = the last dot product, r3 its
 // temporary (the frame's +192).
 ITC_CAR_PHYSICS_DIRECT(820B6A38,
@@ -634,26 +635,30 @@ ITC_CAR_PHYSICS_DIRECT(820AF1C0, ctx.f1.f64 = CarDataDerive(ctx.r3.u32, ctx.r1.u
 // The physics step's callees: r3 = the vehicle, left as it is where the
 // port returns nothing (the physics step relies on it). f1 = dt (left as
 // it is).
-ITC_CAR_PHYSICS_DIRECT(820AFAE8, ctx.r3.u64 = VehicleBeginStep(ctx.r3.u32, ctx.f1.f64))
+// BeginStep: r3 comes back as +2608 (the last accumulator).
+ITC_CAR_PHYSICS_DIRECT(820AFAE8, VehicleBeginStep(HVehicle(ctx.r3.u32), ctx.f1.f64);
+                       ctx.r3.u64 = ctx.r3.u32 + 2608)
 ITC_CAR_PHYSICS_DIRECT(820AFBD8,
-                       ctx.r3.u64 = VehicleSuspensionTorques(ctx.r3.u32, ctx.r1.u32 - 256))
-ITC_CAR_PHYSICS_DIRECT(820AFD30, VehicleWheelLoads(ctx.r3.u32))
-ITC_CAR_PHYSICS_DIRECT(820AFDA8, VehicleTurnWheels(ctx.r3.u32, ctx.r1.u32))
+                       ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleSuspensionTorques(
+                                                          HVehicle(ctx.r3.u32), ctx.r1.u32 - 256)))
+ITC_CAR_PHYSICS_DIRECT(820AFD30, VehicleWheelLoads(HVehicle(ctx.r3.u32)))
+ITC_CAR_PHYSICS_DIRECT(820AFDA8, VehicleTurnWheels(HVehicle(ctx.r3.u32), ctx.r1.u32))
 // r3 comes back as the original leaves it. Where the callback isn't the
 // ground's, the original.
 ITC_DIRECT_ENTRY(820AFE90) {
   ctx.fpscr.disableFlushMode();
   uint32_t r3 = 0;
-  if (!VehicleUnflip(ctx.r3.u32, ctx.r1.u32 - 384, &r3)) {
+  if (!VehicleUnflip(HVehicle(ctx.r3.u32), ctx.r1.u32 - 384, &r3)) {
     lifted::original::c820AFE90(ctx);
     return;
   }
-  ctx.r3.u64 = r3;
+  ctx.r3.u64 = VehicleR3(ctx.r3.u32, r3);
 }
-ITC_CAR_PHYSICS_DIRECT(820B0718, VehicleAntiLock(ctx.r3.u32))
-ITC_CAR_PHYSICS_DIRECT(820B0838, VehicleBrakeTorques(ctx.r3.u32))
+ITC_CAR_PHYSICS_DIRECT(820B0718, VehicleAntiLock(HVehicle(ctx.r3.u32)))
+ITC_CAR_PHYSICS_DIRECT(820B0838, VehicleBrakeTorques(HVehicle(ctx.r3.u32)))
 ITC_CAR_PHYSICS_DIRECT(820B0908,
-                       ctx.r3.u64 = VehicleAccumulateTireForces(ctx.r3.u32, ctx.r1.u32 - 192))
+                       VehicleAccumulateTireForces(HVehicle(ctx.r3.u32), ctx.r1.u32 - 192);
+                       ctx.r3.u64 = ctx.r3.u32 + 2592)
 // Vehicle::Reset: f1 comes back as the last FromAxisAngle's, r3 as +3312.
 ITC_DIRECT_ENTRY(820B0EE8) {
   ctx.fpscr.disableFlushMode();
@@ -662,39 +667,43 @@ ITC_DIRECT_ENTRY(820B0EE8) {
   ctx.f1.f64 = f1;
   ctx.r3.u64 = ctx.r3.u32 + 3312;
 }
-ITC_CAR_PHYSICS_DIRECT(820B1790, VehicleTractionControl(ctx.r3.u32, ctx.r1.u32))
+ITC_CAR_PHYSICS_DIRECT(820B1790, VehicleTractionControl(HVehicle(ctx.r3.u32), ctx.r1.u32))
 // Where tan would take its _except1 path (an infinite or NaN steering), the
 // original. r3 isn't kept: the step sets it again after this call.
 ITC_DIRECT_ENTRY(820B18B8) {
   ctx.fpscr.disableFlushMode();
-  if (!VehicleUpdateSteering(ctx.r3.u32, ctx.r1.u32 - 160)) {
+  if (!VehicleUpdateSteering(HVehicle(ctx.r3.u32), ctx.r1.u32 - 160)) {
     lifted::original::c820B18B8(ctx);
   }
 }
 ITC_CAR_PHYSICS_DIRECT(820B1B00,
-                       ctx.r3.u64 = VehicleUpdateWheelAxes(ctx.r3.u32, ctx.r1.u32 - 256))
-ITC_CAR_PHYSICS_DIRECT(820B1FB8, VehicleUpdateTireGrip(ctx.r3.u32))
+                       ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleUpdateWheelAxes(
+                                                          HVehicle(ctx.r3.u32), ctx.r1.u32 - 256)))
+ITC_CAR_PHYSICS_DIRECT(820B1FB8, VehicleUpdateTireGrip(HVehicle(ctx.r3.u32)))
 // Mode 2 in a forward gear through sub_820B0340 natively too; the original
 // kept for a refusal (none since).
 ITC_DIRECT_ENTRY(820B2100) {
   ctx.fpscr.disableFlushMode();
-  if (!VehicleUpdateTorqueSplit(ctx.r3.u32, ctx.r1.u32)) {
+  if (!VehicleUpdateTorqueSplit(HVehicle(ctx.r3.u32), ctx.r1.u32)) {
     lifted::original::c820B2100(ctx);
   }
 }
-ITC_CAR_PHYSICS_DIRECT(820B22D8, VehicleUpdateEngineTorque(ctx.r3.u32, ctx.r1.u32 - 96))
-ITC_CAR_PHYSICS_DIRECT(820B24A8, VehicleUpdateTurbo(ctx.r3.u32))
-ITC_CAR_PHYSICS_DIRECT(820B2748, VehicleRollingResistance(ctx.r3.u32))
+ITC_CAR_PHYSICS_DIRECT(820B22D8, VehicleUpdateEngineTorque(HVehicle(ctx.r3.u32), ctx.r1.u32 - 96))
+ITC_CAR_PHYSICS_DIRECT(820B24A8, VehicleUpdateTurbo(HVehicle(ctx.r3.u32)))
+ITC_CAR_PHYSICS_DIRECT(820B2748, VehicleRollingResistance(HVehicle(ctx.r3.u32)))
 ITC_CAR_PHYSICS_DIRECT(820B2808,
-                       ctx.r3.u64 = VehicleUpdateAtRest(ctx.r3.u32, ctx.r1.u32 - 192))
-ITC_CAR_PHYSICS_DIRECT(820B2A48, ctx.r3.u64 = VehicleUpdateAero(ctx.r3.u32, ctx.r1.u32 - 240))
+                       ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleUpdateAtRest(
+                                                          HVehicle(ctx.r3.u32), ctx.r1.u32 - 192)))
+ITC_CAR_PHYSICS_DIRECT(820B2A48, ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleUpdateAero(
+                                                          HVehicle(ctx.r3.u32), ctx.r1.u32 - 240)))
 ITC_CAR_PHYSICS_DIRECT(820B2CC0,
-                       ctx.r3.u64 = VehicleApplyForces(ctx.r3.u32, ctx.r1.u32 - 352))
-ITC_CAR_PHYSICS_DIRECT(820B35C8, VehicleUpdateBrakeHeat(ctx.r3.u32))
-ITC_CAR_PHYSICS_DIRECT(820B3788, VehicleUpdateBackfire(ctx.r3.u32, ctx.r1.u32))
-ITC_CAR_PHYSICS_DIRECT(820B39C8, VehicleUpdateTireWear(ctx.r3.u32, ctx.r1.u32 - 112))
+                       ctx.r3.u64 = VehicleApplyForces(HVehicle(ctx.r3.u32), ctx.r1.u32 - 352))
+ITC_CAR_PHYSICS_DIRECT(820B35C8, VehicleUpdateBrakeHeat(HVehicle(ctx.r3.u32)))
+ITC_CAR_PHYSICS_DIRECT(820B3788, VehicleUpdateBackfire(HVehicle(ctx.r3.u32), ctx.r1.u32))
+ITC_CAR_PHYSICS_DIRECT(820B39C8, VehicleUpdateTireWear(HVehicle(ctx.r3.u32), ctx.r1.u32 - 112))
 ITC_CAR_PHYSICS_DIRECT(820B3F80,
-                       ctx.r3.u64 = VehicleUpdateTireForces(ctx.r3.u32, ctx.r1.u32 - 272))
+                       ctx.r3.u64 = VehicleR3(ctx.r3.u32, VehicleUpdateTireForces(
+                                                          HVehicle(ctx.r3.u32), ctx.r1.u32 - 272)))
 // r3 comes back as `frame` + 160, f1 as the last dot product. Where the
 // callback isn't the ground's, the original.
 ITC_DIRECT_ENTRY(820B4420) {
@@ -704,7 +713,7 @@ ITC_DIRECT_ENTRY(820B4420) {
   }
   ctx.fpscr.disableFlushMode();
   double f1 = 0.0;
-  ctx.r3.u64 = VehicleProbeGround(ctx.r3.u32, ctx.r1.u32 - 304, &f1);
+  ctx.r3.u64 = VehicleProbeGround(HVehicle(ctx.r3.u32), ctx.r1.u32 - 304, &f1);
   ctx.f1.f64 = f1;
 }
-ITC_CAR_PHYSICS_DIRECT(820B4778, VehicleUpdateDrivetrain(ctx.r3.u32, ctx.r1.u32 - 176))
+ITC_CAR_PHYSICS_DIRECT(820B4778, VehicleUpdateDrivetrain(HVehicle(ctx.r3.u32), ctx.r1.u32 - 176))
