@@ -57,11 +57,26 @@ using ListG = schema::CommandListGlobals;
 using ClearItem = schema::ClearItem;
 using VideoOutput = schema::VideoOutput;
 
-constexpr uint32_t kOne = 0x82000A30;       // the game's float 1.0
-constexpr uint32_t kHalf = 0x82001BE4;      // 0.5
-constexpr uint32_t kTwoPi = 0x82001FA8;     // 2 pi
-constexpr uint32_t kOverTwoPi = 0x82001FA4;  // 1 / (2 pi)
-constexpr uint32_t kRadiansPerDegree = 0x82002948;
+// The game's float constants the per-frame code reads (.rdata words, never
+// written), as an lfs of their word gives them: the same bits, held here
+// instead of loaded from the image.
+constexpr double ImageFloat(uint32_t bits) {
+  return double(std::bit_cast<float>(bits));
+}
+constexpr double kOne = ImageFloat(0x3F800000);               // 0x82000A30
+constexpr double kZero = ImageFloat(0x00000000);              // 0x82000A34
+constexpr double kHalf = ImageFloat(0x3F000000);              // 0x82001BE4
+constexpr double kMinusOne = ImageFloat(0xBF800000);          // 0x82001BE0
+constexpr double kTwoPi = ImageFloat(0x40C90FDB);             // 0x82001FA8, 2 pi
+constexpr double kOverTwoPi = ImageFloat(0x3E22F983);         // 0x82001FA4, 1 / (2 pi)
+constexpr double kPi = ImageFloat(0x40490FDB);                // 0x82002240
+constexpr double kRadiansPerDegree = ImageFloat(0x3C8EFA35);  // 0x82002948
+constexpr double kTwoOverPi = ImageFloat(0x3F22F983);         // 0x82002808, 2 / pi
+constexpr double kZoomScale = ImageFloat(0x47000000);         // 0x82002800, 32768
+// 0x82002804's word (0.06), copied as bits into entry 1's target y.
+constexpr uint32_t kEntry1TargetY = 0x3D75C28F;
+// 0x82001EF0's word: the cube map's size (256), an integer.
+constexpr uint32_t kCubeMapSize = 0x00000100;
 
 // --- Scalar steps, as the translated code's doubles ---
 
@@ -99,9 +114,9 @@ double Fneg(double a) {
 // times 1 / (2 pi), truncated (fctiwz: NaN gives INT_MIN, INT_MAX from
 // INT_MAX up), that many 2 pi taken off (fnmsubs).
 double WrapAngle(double x) {
-  const double two_pi = Lfs(kTwoPi);
+  const double two_pi = kTwoPi;
   const double pi = double(std::bit_cast<float>((Bits(x) & 0x80000000u) | 0x40490FDBu));
-  const double turns = Fmuls(Fadds(pi, x), Lfs(kOverTwoPi));
+  const double turns = Fmuls(Fadds(pi, x), kOverTwoPi);
   int32_t n;
   if (std::isnan(turns)) {
     n = INT32_MIN;
@@ -119,6 +134,20 @@ double WrapAngle(double x) {
 simde__m128 VectorOf(uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3) {
   return simde_mm_castsi128_ps(
       simde_mm_set_epi32(int32_t(w0), int32_t(w1), int32_t(w2), int32_t(w3)));
+}
+// The sine and cosine polynomials' coefficients (.rdata, 0x820009C0 to
+// 0x82000A1F, never written), row `i` the 16 bytes at 0x820009C0 + 16 i, as
+// lvx loads them.
+simde__m128 Coefficients(int i) {
+  static constexpr uint32_t kWords[6][4] = {
+      {0x3F800000, 0xBE2AAAAB, 0x3C088889, 0xB9500D01},  // 0x820009C0
+      {0x3638EF1D, 0xB2D7322B, 0x2F309231, 0xAB573F9F},  // 0x820009D0
+      {0x274A963C, 0xA317A4DA, 0x1EB8DC78, 0x9A3B0DA1},  // 0x820009E0
+      {0x3F800000, 0xBF000000, 0x3D2AAAAB, 0xBAB60B61},  // 0x820009F0
+      {0x37D00D01, 0xB493F27E, 0x310F76C8, 0xAD49CBA5},  // 0x82000A00
+      {0x29573F9F, 0xA53413C3, 0x20F2A15D, 0x9C8671CB},  // 0x82000A10
+  };
+  return VectorOf(kWords[i][0], kWords[i][1], kWords[i][2], kWords[i][3]);
 }
 // The aligned 16 bytes at `at` as one host range where they are in one
 // block (a blob, a stack among them, the heap or the image: the guest's
@@ -267,7 +296,7 @@ class FlushToZero {
 
 void SetFieldOfView(uint32_t camera, double degrees) {
   ITC_NATIVE_RUNNING("sub_82593278 Camera::SetFieldOfView");
-  const double radians = Fmuls(degrees, Lfs(kRadiansPerDegree));
+  const double radians = Fmuls(degrees, kRadiansPerDegree);
   Stfs(Cam(camera).field_of_view_address(), WrapAngle(radians));
 }
 
@@ -282,9 +311,9 @@ void BuildProjection(uint32_t camera, uint32_t fov, uint32_t aspect, uint32_t fa
   Stvx(p, zero);
   Stvx(p + 16, zero);
   Stvx(p + 48, zero);
-  const uint32_t one = Bits(Lfs(kOne));
+  const uint32_t one = Bits(kOne);
   Stvx(p + 32, v13);
-  const double half = Fmuls(Lfs(fov), Lfs(kHalf));
+  const double half = Fmuls(Lfs(fov), kHalf);
   const double a = Lfs(aspect);
   const double x = WrapAngle(half);
   const double x2 = Fmuls(x, x);
@@ -300,21 +329,21 @@ void BuildProjection(uint32_t camera, uint32_t fov, uint32_t aspect, uint32_t fa
     v12 = Mul(v11, v11);
     v9 = Splat<0x55>(v11);
     v11 = Splat<0xAA>(v11);
-    v6 = Lvx(0x82000A00);
+    v6 = Coefficients(4);
     v8 = Splat<0x00>(v12);
     v10 = Mul(v12, v11);
-    v5 = Lvx(0x820009D0);
+    v5 = Coefficients(1);
     v11 = Mul(v8, v9);
-    v4 = Lvx(0x82000A10);
-    v3 = Lvx(0x820009E0);
+    v4 = Coefficients(5);
+    v3 = Coefficients(2);
     v9 = Mul(v12, v11);
-    v2 = Lvx(0x820009F0);
+    v2 = Coefficients(3);
     v8 = Mul(v10, v11);
     v7 = Mul(v9, v11);
     v6 = Dot(v9, v6);
     v11 = Mul(v8, v11);
     v8 = Dot(v8, v5);
-    v9 = Lvx(0x820009C0);
+    v9 = Coefficients(0);
     v7 = Dot(v7, v4);
     v12 = Dot(v12, v2);
     v10 = Dot(v10, v9);
@@ -386,8 +415,9 @@ void Update(uint32_t camera, uint32_t frame) {
   Stfs(angle, Fneg(Lfs(c.angles_z_address())));
   matrix_math::RotateZ(m, m, angle, turn);
   // The position (+272) dotted with the turned matrix's columns, as the
-  // translation's merges and dot products do it, at frame + 96; its x, y
-  // and z negated into the fourth row.
+  // translation's merges and dot products do it (the original's frame + 96,
+  // held here); its x, y and z negated into the fourth row.
+  simde__m128 dots;
   {
     simde__m128 v9 = Lvx(m + 48), v11 = Lvx(m + 32), v8 = Lvx(m + 16),
                 v10 = Lvx(m);
@@ -409,11 +439,10 @@ void Update(uint32_t camera, uint32_t frame) {
     }
     v12 = Unpackhi(v12, v10);
     v0 = Unpackhi(v0, v13);
-    v0 = Unpackhi(v0, v12);
-    Stvx(frame + 96, v0);
+    dots = Unpackhi(v0, v12);
   }
-  for (uint32_t i = 0; i < 12; i += 4) {
-    Stfs(m + 48 + i, Fneg(Lfs(frame + 96 + i)));
+  for (int i = 0; i < 3; i++) {
+    Stfs(m + 48 + 4 * i, Fneg(double(std::bit_cast<float>(WordOf(dots, i)))));
   }
   matrix_math::Copy(c.view_built_address(), m);
   interpolation::BlendState_OnCopy(c.view_built_address(), m, 0x825936C4);
@@ -427,14 +456,14 @@ void Update(uint32_t camera, uint32_t frame) {
                                        c.projection_address(), 0x82593798);
   // +372: the half field of view's polynomials, as BuildProjection's (the
   // translation's steps in its order; the original's stack words held here).
-  const double half = Lfs(kHalf);
-  const uint32_t one = Bits(Lfs(kOne));
+  const double half = kHalf;
+  const uint32_t one = Bits(kOne);
   const double x = WrapAngle(Fmuls(Lfs(c.field_of_view_address()), half));
   const double x2 = Fmuls(x, x);
   const double x3 = Fmuls(x2, x);
-  const simde__m128 ca00 = Lvx(0x82000A00), ca10 = Lvx(0x82000A10),
-                    c9f0 = Lvx(0x820009F0), c9c0 = Lvx(0x820009C0),
-                    c9d0 = Lvx(0x820009D0), c9e0 = Lvx(0x820009E0);
+  const simde__m128 ca00 = Coefficients(4), ca10 = Coefficients(5),
+                    c9f0 = Coefficients(3), c9c0 = Coefficients(0),
+                    c9d0 = Coefficients(1), c9e0 = Coefficients(2);
   simde__m128 s80, s96, s176, s192, s208, s224;
   {
     FlushToZero flush;
@@ -466,8 +495,8 @@ void Update(uint32_t camera, uint32_t frame) {
 
 void Construct(uint32_t camera, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82593908 Camera::Camera");
-  const double zero = Lfs(0x82000A34);
-  const double one = Lfs(kOne);
+  const double zero = kZero;
+  const double one = kOne;
   const Cam c(camera);
   c.set_vtable(0x82001EC0);
   // The fourth word of every row from the view (+16) to +367.
@@ -851,7 +880,7 @@ void PassSetZoom(uint32_t pass, double zoom) {
   Stfs(p.zoom_address(), zoom);
   const int32_t height = int32_t(p.viewport_height());
   const double h = double(float(double(int64_t(height))));
-  const double ratio = Fdivs(Fmuls(h, Lfs(kHalf)), zoom);
+  const double ratio = Fdivs(Fmuls(h, kHalf), zoom);
   const double angle = double(float(c_runtime::Atan(ratio)));
   Stfs(p.field_of_view_address(), WrapAngle(angle));
 }
@@ -874,33 +903,33 @@ bool ReleaseViewports() {
 
 void ViewportSetZoom(uint32_t viewport, double zoom) {
   ITC_NATIVE_RUNNING("sub_820AAE90 Viewport::SetZoom");
-  const uint32_t size = guest::LoadU32(0x82001EF0);
-  const double half = Fmuls(double(float(double(int64_t(uint64_t(size))))), Lfs(kHalf));
+  const uint32_t size = kCubeMapSize;
+  const double half = Fmuls(double(float(double(int64_t(uint64_t(size))))), kHalf);
   const double angle = double(float(c_runtime::Atan(half)));
   auto entry = [&](uint32_t i) { return Entry(viewport + Entry::kSize * i); };
   Stfs(entry(0).zoom_address(), zoom);
   Stfs(entry(1).zoom_address(), zoom);
-  const double fixed = Fmuls(angle, Lfs(0x82002808));
+  const double fixed = Fmuls(angle, kTwoOverPi);
   for (uint32_t i = 2; i <= 7; i++) {
     Stfs(entry(i).zoom_address(), fixed);
   }
   for (uint32_t i = 8; i <= 17; i++) {
     Stfs(entry(i).zoom_address(), zoom);
   }
-  const double inverse = Fdivs(Lfs(kOne), Lfs(Viewport(viewport).far_18_address()));
-  Stfs(entry(18).zoom_address(), Fmuls(inverse, Lfs(0x82002800)));
+  const double inverse = Fdivs(kOne, Lfs(Viewport(viewport).far_18_address()));
+  Stfs(entry(18).zoom_address(), Fmuls(inverse, kZoomScale));
   Stfs(entry(19).zoom_address(), zoom);
 }
 
 void ViewportSetRoll(uint32_t viewport, double angle) {
   ITC_NATIVE_RUNNING("sub_820AA2D0 Viewport::SetRoll");
-  const double pi = Lfs(0x82002240);
+  const double pi = kPi;
   double x = Fadds(angle, pi);
-  const double two_pi = Lfs(kTwoPi);
+  const double two_pi = kTwoPi;
   while (x > two_pi) {
     x = Fsubs(x, two_pi);
   }
-  const double zero = Lfs(0x82000A34);
+  const double zero = kZero;
   while (x < zero) {
     x = Fadds(x, two_pi);
   }
@@ -946,12 +975,12 @@ uint32_t ViewportUpdateEntries(uint32_t viewport) {
   Stfs(t1, Fsubs(Lfs(from), Lfs(vp.eye_x_address())));
   Stfs(t1 + 4, Fsubs(Lfs(from + 4), Lfs(vp.eye_y_address())));
   Stfs(t1 + 8, Fsubs(Lfs(from + 8), Lfs(vp.eye_z_address())));
-  copy(E(e1).target_y_address(), 0x82002804);
+  guest::StoreU32(E(e1).target_y_address(), Through(kEntry1TargetY));
   {
     FlushToZero flush;
     Stvx(t1, Normalize(Lvx(t1)));
   }
-  const double scale = Lfs(0x82001BE0);
+  const double scale = kMinusOne;
   for (uint32_t i = 0; i < 12; i += 4) {
     Stfs(t1 + i, Fmuls(Lfs(t1 + i), scale));
   }
@@ -962,8 +991,8 @@ uint32_t ViewportUpdateEntries(uint32_t viewport) {
   copy4(E(e1).up_address(), vp.up_address());
   // The rest: one, zero.
   const uint32_t mode = Mode(1);
-  const double one = Lfs(kOne);
-  const double zero = Lfs(0x82000A34);
+  const double one = kOne;
+  const double zero = kZero;
   auto up = [&](uint32_t e, double x, double y, double z, double w) {
     Stfs(E(e).up_x_address(), x);
     Stfs(E(e).up_y_address(), y);
@@ -1015,7 +1044,7 @@ uint32_t ViewportUpdateEntries(uint32_t viewport) {
   copy4(E(e17).up_address(), vp.up_address());
   const uint32_t e18 = entry(18);
   const Entry top(e18);
-  const double height = Fmuls(Lfs(vp.far_18_address()), Lfs(kHalf));
+  const double height = Fmuls(Lfs(vp.far_18_address()), kHalf);
   copy(top.eye_x_address(), vp.look_x_address());
   Stfs(top.eye_y_address(), height);
   copy(top.eye_z_address(), vp.look_z_address());
@@ -1064,7 +1093,7 @@ uint32_t ViewportLookAt(uint32_t viewport, uint32_t eye, uint32_t target) {
   const Viewport vp(viewport);
   copy16(vp.eye_address(), eye);
   copy16(vp.target_address(), target);
-  const uint32_t zero = Bits(Lfs(0x82000A34)), one = Bits(Lfs(kOne));
+  const uint32_t zero = Bits(kZero), one = Bits(kOne);
   guest::StoreU32(vp.up_x_address(), zero);
   guest::StoreU32(vp.up_y_address(), one);
   guest::StoreU32(vp.up_z_address(), zero);
@@ -1101,8 +1130,8 @@ std::optional<uint32_t> RecordViewport(uint32_t list, uint32_t pass) {
   guest::StoreU16(s + 2, uint16_t(p.viewport_y()));
   guest::StoreU16(s + 4, uint16_t(p.viewport_width()));
   const uint32_t height = p.viewport_height();
-  Stfs(s + 8, Lfs(0x82000A34));
-  Stfs(s + 12, Lfs(kOne));
+  Stfs(s + 8, kZero);
+  Stfs(s + 12, kOne);
   guest::StoreU16(s + 6, uint16_t(height));
   s = slot();
   guest::StoreU32(s + 4, 0);
@@ -1221,7 +1250,7 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
   const Cam p(pass);
   const uint32_t type = p.type();
   Submissions out;
-  const double zero = Lfs(0x82000A34);
+  const double zero = kZero;
   if (type == 3 || type == 4 || type == 19) {
     if (!Room(list, 28)) {
       return std::nullopt;
@@ -1336,7 +1365,7 @@ std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
   guest::StoreU32(r + 36, 0);
   guest::StoreU32(r + 40, face);
   guest::StoreU32(r + 52, 0);
-  Stfs(r + 48, Lfs(0x82000A34));
+  Stfs(r + 48, kZero);
   guest::StoreU8(r + 44, 0);
   guest::StoreU8(r + 45, 0);
   guest::StoreU8(r + 46, 0);
@@ -1390,7 +1419,7 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
   }
   // The forward, target - eye, with w 1.0, into +464 (through the stack, as
   // the original copies it).
-  const uint32_t one = Bits(Lfs(kOne));
+  const uint32_t one = Bits(kOne);
   const double fx = Fsubs(Lfs(p.target_x_address()), Lfs(p.eye_x_address()));
   const double fy = Fsubs(Lfs(p.target_y_address()), Lfs(p.eye_y_address()));
   const double fz = Fsubs(Lfs(p.target_z_address()), Lfs(p.eye_z_address()));
@@ -1411,7 +1440,7 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
                      guest::LoadU32(p.forward_w_address()));
   guest::StoreU32(p.forward_w_address(), one);
   const simde__m128 up = Lvx(p.up_x_address());
-  const uint32_t zero = Bits(Lfs(0x82000A34));
+  const uint32_t zero = Bits(kZero);
   simde__m128 right, up2;
   {
     FlushToZero flush;
@@ -1475,13 +1504,12 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
 void ViewportInit(uint32_t viewport, double tangent, uint32_t frame,
                   const ViewportCalls& calls) {
   ITC_NATIVE_RUNNING("sub_820AAFF0 Viewport::Init");
-  constexpr uint32_t kZero = 0x82000A34;
   const uint32_t video = calls.video_output(frame);
   const int32_t width = int32_t(VideoOutput(video).display_width());
   const double scaled = Fmuls(double(float(double(int64_t(width)))), double(float(tangent)));
-  ViewportSetZoom(viewport, Fmuls(scaled, Lfs(kHalf)));
-  const double zero = Lfs(kZero);
-  const double one = Lfs(kOne);
+  ViewportSetZoom(viewport, Fmuls(scaled, kHalf));
+  const double zero = kZero;
+  const double one = kOne;
   ViewportSetRoll(viewport, zero);
   Stfs(Cam(Pass(0)).near_address(), one);
   const Viewport vp(viewport);

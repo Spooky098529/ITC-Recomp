@@ -5,6 +5,7 @@
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
+#include "car_physics/host_body.h"
 #include "schema/vehicle_accessors.h"
 #include "schema/car_draw.h"
 #include "schema/car_physics.h"
@@ -79,7 +80,9 @@ vl::Vector Rotate(uint32_t m, const vl::Vector& v) {
 }
 
 // A rigid body in host memory (RigidBody is dual): its struct, or nullptr
-// for one in guest memory. Its vector fields keep the guest's byte order.
+// for one in guest memory. Its force and torque keep the guest's byte order
+// (BytesVector); its center of mass, velocity and angular velocity are host
+// order since wave A2 (car_physics::BodyVector).
 using BodyData = schema::RigidBodyData;
 
 // A vector field of a host body (16 bytes in the guest's order) as floats:
@@ -119,7 +122,7 @@ vl::Vector AddW1(const vl::Vector& a, const vl::Vector& b) {
 [[gnu::always_inline]] inline vl::Vector PointVelocityCross(const Body& b, const BodyData* d, uint32_t point) {
   if (d) {
     const vl::Vector p = vl::LoadVector(point);
-    return vl::Cross(BytesVector(d->angular_velocity), vl::Sub(p, BytesVector(d->center_of_mass)));
+    return vl::Cross(car_physics::BodyVector(d, car_physics::kBodyAngularVelocity), vl::Sub(p, car_physics::BodyVector(d, car_physics::kBodyCenterOfMass)));
   }
   const vl::Vector r = vl::Sub(vl::LoadVector(point), vl::LoadVector(b.center_of_mass_address()));
   return vl::Cross(vl::LoadVector(b.angular_velocity_address()), r);
@@ -308,8 +311,17 @@ float RigidBodyFloat48(uint32_t body) {
   return b.speed_cap();
 }
 
-void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point) {
+namespace {
+
+// Its "native running" line, one for both versions.
+void RunPointVelocity() {
   ITC_NATIVE_RUNNING("sub_820B68C0 RigidBody::PointVelocity");
+}
+
+}  // namespace
+
+void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point) {
+  RunPointVelocity();
   const Body b(body);
   const BodyData* d = b.direct();
   const vl::Vector spin = PointVelocityCross(b, d, point);
@@ -317,11 +329,21 @@ void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point) {
   // velocity read once, out written whole (its w ends 1.0 either way), when
   // out is the velocity or apart from it.
   if (d && SameOrApart(out, b.velocity_address())) {
-    vl::StoreVector(out, AddW1(BytesVector(d->velocity), spin));
+    vl::StoreVector(out, AddW1(car_physics::BodyVector(d, car_physics::kBodyVelocity), spin));
     return;
   }
   schema::VectorLibVector(out).set_w_bits(G::zero_bits());
   vl::AddValue(out, b.velocity_address(), spin, false);
+}
+
+void RigidBodyPointVelocity(vl::Vector& out, uint32_t body, uint32_t point) {
+  RunPointVelocity();
+  const Body b(body);
+  const BodyData* d = b.direct();
+  const vl::Vector spin = PointVelocityCross(b, d, point);
+  // Vec3::Sum into a host vector (apart from the velocity): the velocity's
+  // x, y, z plus the spin's, w 1.0, as the address version leaves out.
+  out = AddW1(d ? car_physics::BodyVector(d, car_physics::kBodyVelocity) : vl::LoadVector(b.velocity_address()), spin);
 }
 
 void RigidBodySetFloat112(uint32_t body, double value) {
@@ -346,7 +368,7 @@ namespace {
 void AddTorqueOf(const Body& b, BodyData* data, uint32_t force, uint32_t point) {
   if (data) {
     const vl::Vector p = vl::LoadVector(point);
-    const vl::Vector r = vl::Sub(p, BytesVector(data->center_of_mass));
+    const vl::Vector r = vl::Sub(p, car_physics::BodyVector(data, car_physics::kBodyCenterOfMass));
     const vl::Vector torque = vl::Cross(r, vl::LoadVector(force));
     StoreBytesVector(data->torque, AddW1(BytesVector(data->torque), torque));
     return;
@@ -395,7 +417,7 @@ float VehicleWheelSlip(uint32_t vehicle, uint32_t wheel, double threshold) {
   const Body body = v.body();
   const BodyData* d = body.direct();
   const vl::Vector body_velocity =
-      d ? BytesVector(d->velocity) : vl::LoadVector(body.velocity_address());
+      d ? car_physics::BodyVector(d, car_physics::kBodyVelocity) : vl::LoadVector(body.velocity_address());
   const vl::Vector velocity =
       vl::Add(body_velocity, PointVelocityCross(body, d, record.mount_point_address()));
   const vl::Vector along = {vl::Dot(velocity, vl::LoadVector(record.forward_axis_address())), 0.0f,

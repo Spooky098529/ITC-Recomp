@@ -25,6 +25,11 @@
 
 #include <cstdint>
 
+namespace vector_library {
+struct Vector;
+struct Mat4;
+}  // namespace vector_library
+
 namespace matrix_math {
 
 // Matrix::Multiply (sub_8209BD50): out = a * b, both read first (any
@@ -131,5 +136,48 @@ int32_t IdentityMatrixStaticInit(uint32_t sp, const c_runtime::AtexitCall& call)
 // seen in play: the exit's).
 void ZeroMatrixExit();
 void IdentityMatrixExit();
+
+// --- Host-order overloads (the host-order plan's wave A2) ---
+//
+// The functions above on host-order operands in host memory, in the vector
+// library's host form (src/vehicle_accessors/vectors.h): vectors and
+// quaternions as vector_library::Vector, matrices as vector_library::Mat4,
+// passed by reference. An output may be the same object as an input: each
+// shares its address version's steps (the same loads and stores in the same
+// order, the same arithmetic), so the two give the same bits, and logs the
+// same "native running" line. No interpolation note: a product or copy
+// interpolation notes (BlendState_OnMultiply or OnCopy after it) keeps its
+// operands at their addresses and calls the address versions.
+// Multiply: out = a * b (MultiplyWords' product, as Multiply's).
+void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
+              const vector_library::Mat4& b);
+// MultiplyReversed: out = b * a.
+void MultiplyReversed(vector_library::Mat4& out, const vector_library::Mat4& a,
+                      const vector_library::Mat4& b);
+void Vec4Transform(vector_library::Vector& out, const vector_library::Mat4& m,
+                   const vector_library::Vector& v);
+void Vec3SwapXZ(vector_library::Vector& v);
+void InverseRotate(vector_library::Vector& out, const vector_library::Mat4& m,
+                   const vector_library::Vector& v);
+void Set(vector_library::Mat4& out, const vector_library::Mat4& in);
+// SetIdentity: the image's identity matrix (0x82953740) copied in.
+void SetIdentity(vector_library::Mat4& out);
+void FromQuaternion(vector_library::Mat4& out, const vector_library::Vector& q);
+// FromQuaternionAndRow: the fourth row from the image's 0x826382D0.
+void FromQuaternionAndRow(vector_library::Mat4& out, const vector_library::Vector& q);
+// QuaternionXAxis: the scratch matrix a host local.
+void QuaternionXAxis(vector_library::Vector& out, const vector_library::Vector& q);
+float QuaternionLengthSquared(const vector_library::Vector& q);
+void ProjectPoint(vector_library::Vector& out, const vector_library::Mat4& m,
+                  const vector_library::Vector& p);
+void QuaternionFromMatrix(vector_library::Vector& out, const vector_library::Mat4& m);
+void QuaternionMultiply(vector_library::Vector& out, const vector_library::Vector& a,
+                        const vector_library::Vector& b);
+// QuaternionFromAxisAngle: the sine and cosine held on the host (the
+// original's stack words not written).
+double QuaternionFromAxisAngle(vector_library::Vector& out,
+                               const vector_library::Vector& axis, double angle);
+void QuaternionNormalizeSelf(vector_library::Vector& q);
+double SinCos(double angle, float& sine, float& cosine);
 
 }  // namespace matrix_math

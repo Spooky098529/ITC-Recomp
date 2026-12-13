@@ -9,6 +9,10 @@
 
 #include <cstdint>
 
+namespace vector_library {
+struct Vector;
+}  // namespace vector_library
+
 namespace vehicle_accessors {
 
 // --- The vehicles and their wheels ---
@@ -86,6 +90,8 @@ float RigidBodyFloat48(uint32_t body);
 // RigidBody::PointVelocity (sub_820B68C0): out = +32 + +96 x (point -
 // +16), w 1.0.
 void RigidBodyPointVelocity(uint32_t out, uint32_t body, uint32_t point);
+// The same into a host vector (the host-order plan's wave A2).
+void RigidBodyPointVelocity(vector_library::Vector& out, uint32_t body, uint32_t point);
 // sub_820B6950: +112 = value (rounded to single).
 void RigidBodySetFloat112(uint32_t body, double value);
 // RigidBody::AddForce (sub_820B6958) and AddTorque (sub_820B6960): +64 or

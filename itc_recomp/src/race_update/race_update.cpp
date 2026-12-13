@@ -34,12 +34,29 @@
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <bit>
+
 namespace race_update {
 
 namespace {
 
 namespace ops = car_scene_draw::ops;
 using G = schema::RaceUpdateGlobals;
+
+// The image's read-only words (.rdata, read-only on the 360 too, written by
+// nothing) the per-frame code reads, as constants with the same bits (the
+// host-order plan's wave A2): G::one() and zero() (0x82000A30, 0x82000A34),
+// wheel_load_scale() (0x820021E8, 2.0), slip_high() and slip_low()
+// (0x8200979C, 0x820097A0: about 10 pi and 5 pi) and speed_scale()
+// (0x820086EC, 1/300).
+constexpr uint32_t kOneWord = 0x3F800000u;
+constexpr uint32_t kZeroWord = 0x00000000u;
+constexpr float kOne = std::bit_cast<float>(kOneWord);
+constexpr float kZero = std::bit_cast<float>(kZeroWord);
+constexpr float kWheelLoadScale = std::bit_cast<float>(0x40000000u);
+constexpr float kSlipHigh = std::bit_cast<float>(0x41FB53D2u);
+constexpr float kSlipLow = std::bit_cast<float>(0x417B53D2u);
+constexpr float kSpeedScale = std::bit_cast<float>(0x3B5A740Eu);
 
 // Signed remainder over 32 bits (divw, mulli, subf).
 int32_t Rem(int32_t a, int32_t b) { return int32_t(uint32_t(a) - uint32_t(a / b) * uint32_t(b)); }
@@ -159,8 +176,8 @@ uint32_t LightsUpdate(uint32_t set, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8215D008 RaceLights::Update");
   // (0, 0, 0, 1) stored straight: the original builds it at its frame's +80
   // and copies it, read by nothing else (E5 step 6).
-  const uint32_t zero = ops::Load(G::zero_address());
-  const uint32_t one = ops::Load(G::one_address());
+  const uint32_t zero = kZeroWord;  // G::zero()'s and one()'s bits
+  const uint32_t one = kOneWord;
   ops::Store(G::light_origin_address() + 0, zero);
   ops::Store(G::light_origin_address() + 4, zero);
   ops::Store(G::light_origin_address() + 8, zero);
@@ -326,18 +343,15 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   const auto was_seen = [&](uint32_t v) {
     return v < kSeenWords ? seen[v] : guest::LoadU32(f + 592 + 4 * v);
   };
-  // Pass 0's two points and their direction into the frame's +96.
-  Stfs(f + 112, double(pass0.eye_x()));
-  Stfs(f + 116, double(pass0.eye_y()));
-  Stfs(f + 120, double(pass0.eye_z()));
-  Stfs(f + 96, double(pass0.target_x()));
-  Stfs(f + 100, double(pass0.target_y()));
-  const double one = Lfs(G::one_address());
-  const double z424 = double(pass0.target_z());
-  Stfs(f + 124, one);
-  Stfs(f + 104, z424);
-  Stfs(f + 108, one);
-  vector_library::Vec3Direction(f + 96, f + 96, f + 112);
+  // Pass 0's two points and their direction, the original's frame +112
+  // (the eye, w 1.0) and +96 (the target, w 1.0, then the direction): host
+  // locals, read by nothing after (the host-order plan's wave A2).
+  const double one = kOne;  // Lfs of G::one()
+  {
+    const vector_library::Vector eye{pass0.eye_x(), pass0.eye_y(), pass0.eye_z(), kOne};
+    vector_library::Vector direction{pass0.target_x(), pass0.target_y(), pass0.target_z(), kOne};
+    vector_library::Vec3Direction(direction, direction, eye);
+  }
   // The slots' seen flags and their blocks' +8 and +12.
   for (int32_t v = 0; v < int32_t(race_scene.car_slot_count()); v++) {
     const schema::SceneModel model(SlotModel(race_scene.address, uint32_t(v)));
@@ -349,10 +363,10 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   }
   uint64_t r3 = track_collision::RaceRacerCount();
   if (int32_t(r3) > 0) {
-    const double zero = Lfs(G::zero_address());
-    const double scale = double(G::wheel_load_scale());
-    const double low = double(G::slip_low());
-    const double high = double(G::slip_high());
+    const double zero = kZero;  // G::zero(), wheel_load_scale(), slip_low(), slip_high()
+    const double scale = kWheelLoadScale;
+    const double low = kSlipLow;
+    const double high = kSlipHigh;
     for (uint32_t j = 0; int32_t(j) < int32_t(r3);) {
       const schema::MinimapRacerEntry racer(guest::LoadU32(G::racers().racers_address() + 4 * j));
       const uint32_t v = racer.vehicle_index();
@@ -568,7 +582,7 @@ uint64_t Update(const UpdateCalls& calls, uint32_t stack, uint32_t scene) {
   const uint32_t a = track_zones::RacersVehicle(first);
   const uint32_t b = track_zones::RacersVehicle(1);
   uint64_t r3 = b;
-  const double per = double(G::speed_scale());  // 1/300
+  const double per = kSpeedScale;  // G::speed_scale(), 1/300
   // One followed car: its glow, its screen object started or stopped, and
   // the object's speed. `lrs`: the original's return addresses (the slot,
   // Start, Stop, SetSpeed). `object_of`: the scene's screen object it drives

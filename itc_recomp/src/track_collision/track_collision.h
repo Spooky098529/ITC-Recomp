@@ -23,6 +23,7 @@
 #include "car_physics/car_physics.h"
 #include "guest.h"
 #include "memory/handles.h"
+#include "vehicle_accessors/vectors.h"
 
 #include <simde/x86/sse2.h>
 
@@ -537,10 +538,9 @@ bool TrackCollisionWallHits(uint32_t hits, uint32_t record, uint32_t frame,
 // entries the lifted originals call on their fallback paths) copy the
 // guest's query into a HostWallQuery, run these, and copy it back. ---
 
-// A vector (x, y, z, w) in host order.
-struct HostVec4 {
-  float x, y, z, w;
-};
+// A vector (x, y, z, w) in host order: the vector library's host form, so
+// its host overloads take it.
+using HostVec4 = vector_library::Vector;
 
 // The wall query (schema::WallQuery's fields in the same order; the
 // comments give the guest's offsets).

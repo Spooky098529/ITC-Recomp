@@ -103,9 +103,6 @@ simde__m128 LanesOf(uint32_t x, uint32_t y, uint32_t z, uint32_t w) {
                                                   simde_mm_cvtsi32_si128(int(x)));
   return simde_mm_castsi128_ps(simde_mm_unpacklo_epi64(zw, yx));
 }
-simde__m128 LanesOf(const vl::Vector& v) {
-  return simde_mm_set_ps(v.x, v.y, v.z, v.w);
-}
 simde__m128 LanesOf(const HostVec4& v) {
   return LanesOf(std::bit_cast<uint32_t>(v.x), std::bit_cast<uint32_t>(v.y),
                  std::bit_cast<uint32_t>(v.z), std::bit_cast<uint32_t>(v.w));
@@ -199,32 +196,6 @@ HostVec4 Normalize(const HostVec4& from) {
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), result);
   return {std::bit_cast<float>(lanes[3]), std::bit_cast<float>(lanes[2]),
           std::bit_cast<float>(lanes[1]), std::bit_cast<float>(lanes[0])};
-}
-
-// Vec3::Direction (vl::Vec3Direction's steps, sub_82294200) on host
-// vectors: out = (a - b) normalized, w 1.0 (the word at the vector
-// library's one); the length. `out` is neither `a` nor `b`.
-double Direction(HostVec4* out, const HostVec4& a, const HostVec4& b) {
-  ITC_NATIVE_RUNNING("sub_82294200 Vec3::Direction");
-  const double bx = double(b.x);
-  const double ax = double(a.x);
-  const double x = Fsubs(ax, bx);
-  const double ay = double(a.y);
-  const double by = double(b.y);
-  const double y = Fsubs(ay, by);
-  const double bz = double(b.z);
-  const double az = double(a.z);
-  const double z = Fsubs(az, bz);
-  const uint32_t one_word = schema::VehicleAccessorsGlobals::one_bits();
-  out->w = std::bit_cast<float>(one_word);
-  const double squared = Fmadds(z, z, Fmadds(x, x, Fmuls(y, y)));
-  // fsqrts as vectors.cpp's Fsqrts.
-  const double length = double(float(vl::SqrtExact(squared)));
-  const double inverse = Fdivs(double(std::bit_cast<float>(one_word)), length);
-  out->x = float(Fmuls(inverse, x));
-  out->y = float(Fmuls(inverse, y));
-  out->z = float(Fmuls(inverse, z));
-  return double(float(length));
 }
 
 // The 16 bytes at `address` (a box's corner) as a host vector, as the
@@ -758,7 +729,7 @@ bool WallQueryEdgesAcrossWall(HostWallQuery& wq, uint32_t* hit) {
         // the end, kept when it isn't back along the face or against the
         // wall's normal.
         if (use_a) {
-          length_a = Direction(&f192, end_a, f176);
+          length_a = double(vl::Vec3Direction(f192, end_a, f176));
           f192.w = float(one);
           if (!(length_a > zero)) {
             use_a = false;
@@ -769,7 +740,7 @@ bool WallQueryEdgesAcrossWall(HostWallQuery& wq, uint32_t* hit) {
           }
         }
         if (use_b) {
-          length_b = Direction(&f208, end_b, f160);
+          length_b = double(vl::Vec3Direction(f208, end_b, f160));
           f208.w = float(one);
           if (!(length_b > zero)) {
             use_b = false;
@@ -995,7 +966,7 @@ bool WallQueryTestCell(HostWallQuery& wq, uint32_t mesh, uint32_t cell) {
       wq.wall_b.y = end(2, 4);
       wq.wall_b.z = end(2, 8);
     }
-    if (Direction(&wq.direction, wq.wall_a, wq.wall_b) == zero) {
+    if (double(vl::Vec3Direction(wq.direction, wq.wall_a, wq.wall_b)) == zero) {
       continue;
     }
     wq.direction.w = float(one);

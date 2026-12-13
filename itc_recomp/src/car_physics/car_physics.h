@@ -19,6 +19,10 @@
 #include <cstdint>
 #include <functional>
 
+namespace vector_library {
+struct Vector;
+}  // namespace vector_library
+
 namespace car_physics {
 
 // --- The rigid body (the vehicle's +336; fields in docs/known-data.md) ---
@@ -223,9 +227,13 @@ void VehicleSetValue2388(uint32_t vehicle, double value, uint32_t flag);
 void MatrixCopyRows(uint32_t out, uint32_t in);
 // Matrix::MultiplyTranslation (sub_820B0D68): out = m x the translation by
 // the vector's x, y, z (Matrix::Multiply, noted for interpolation as the
-// original's call). The translation is built at `frame` + 80 (the vector
-// and 1.0) and + 112 (its four rows): the original's frame, 192 bytes.
+// original's call). The translation's four rows are built at `frame` + 112
+// (the original's frame, 192 bytes; interpolation notes that operand by its
+// address); its +80 (the vector and 1.0) are host values.
 void MatrixMultiplyTranslation(uint32_t out, uint32_t m, uint32_t vector,
+                               uint32_t frame);
+// The same with the vector held on the host (its x, y, z words).
+void MatrixMultiplyTranslation(uint32_t out, uint32_t m, const vector_library::Vector& vector,
                                uint32_t frame);
 // Vehicle::TractionControl (sub_820B1790): byte +2400 = 0; the driven
 // pair's mean slip and spin raise the counter +2392 (to 30 past the float
@@ -373,15 +381,15 @@ bool VehicleSteerTowards(uint32_t vehicle, double target, double dt, double f3,
 // sub_820B0198 (the name ours: Vehicle::SuspensionSpring): wheel w's spring
 // and damper (the suspension at its wheel data +96, the axle partner's
 // anti-roll) over +2368 substeps of +2364 with `change` (f1) and the
-// velocity (a float at `velocity`, updated); wheel +0 = the travel. Returns
-// the force (the change of speed x -1 / dt x the mass), or -R32 when the
-// wheel leaves the ground.
+// velocity (a host float, updated: the original's float in its caller's
+// frame); wheel +0 = the travel. Returns the force (the change of speed x
+// -1 / dt x the mass), or -R32 when the wheel leaves the ground.
 double VehicleSuspensionSpring(uint32_t vehicle, uint32_t w, double change,
-                               uint32_t velocity);
+                               float& velocity);
 // Vehicle::UpdateWheelSuspension (sub_820B5588): byte wheel +16 = 0; the
-// vertical speed at the mount (RigidBody::PointVelocity at `frame` + 96,
-// dotted with +160, negated at `frame` + 80: the original's 176 bytes)
-// through SuspensionSpring; wheel +4, +8 (the force) and byte +17 (on the
+// vertical speed at the mount (RigidBody::PointVelocity, dotted with +160,
+// negated; the original's frame + 96 and + 80, host values now: `frame`, its
+// 176 bytes, is unused) through SuspensionSpring; wheel +4, +8 (the force) and byte +17 (on the
 // ground, counted in +348). Returns SuspensionSpring's (the original's f1).
 double VehicleUpdateWheelSuspension(uint32_t vehicle, uint32_t w,
                                     uint32_t frame);
@@ -475,7 +483,8 @@ bool CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame);
 // the push +32 normalized with its length in +48; merged ones' ids -1,
 // dropped); the summary the average of those left with surface bits (more
 // than one), else a copy of the first. Returns the count left. `frame`: the
-// original's 304 bytes.
+// original's 304 bytes, unused: its temporaries are host locals (the
+// host-order plan's wave A2).
 uint32_t CollisionRecordsMerge(uint32_t out, uint32_t summary, uint32_t hits,
                                uint32_t count, uint32_t frame);
 
@@ -825,8 +834,11 @@ using CollisionGuestCall = std::function<uint32_t(uint32_t address, uint32_t r3,
 // (sub_82294330, never seen in play) as Vec3::Sub(v, v, b). False, with
 // nothing done, where the record's current copy (+40) isn't a box
 // (CollisionObject::Translate wouldn't be native). `frame`: the original's
-// 416 bytes (pow's stores into its linkage area, +16 and +24, made). `r3`:
-// what the original leaves there.
+// 416 bytes: the summary at +128 and the slots read by address (+80 the
+// torque, +96 the force, +112 the offset and the friction impulse) stored as
+// the original leaves them, its other temporaries host locals and pow's
+// stores into its linkage area (+16, +24) not made (the host-order plan's
+// wave A2). `r3`: what the original leaves there.
 bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
                             uint32_t flag, uint32_t frame, uint32_t* r3);
 // CollisionObject::Collide (sub_820B8548): the world's query records (+64)

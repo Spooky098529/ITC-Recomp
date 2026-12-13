@@ -23,6 +23,19 @@ constexpr uint32_t kOne = 0x82000A30;         // the game's float 1.0
 constexpr uint32_t kZero = 0x82000A34;        // the game's float 0.0
 constexpr uint32_t kZeroVector = 0x82953790;  // the game's zero vector
 
+// The image's .rdata floats the per-tick code reads, as host values (the
+// host-order plan's wave A2): the same bits as the word at the address (an
+// lfs of it gives this double), read without a load from the image. Only
+// for .rdata (0x82000600 to 0x82077400), which nothing writes; the zero
+// vector above is .data, so it stays an address.
+constexpr double RdataFloat(uint32_t bits) {
+  return double(std::bit_cast<float>(bits));
+}
+constexpr uint32_t kOneBits = 0x3F800000u;   // [kOne]
+constexpr uint32_t kZeroBits = 0x00000000u;  // [kZero]
+constexpr double kOneValue = RdataFloat(kOneBits);
+constexpr double kZeroValue = RdataFloat(kZeroBits);
+
 // Through vector_library::LoadWord and StoreWord: guest::LoadU32's and
 // StoreU32's words, with a typed host object's word (a rigid body's, a
 // collision object's) read in place instead of through its overlay's raw
@@ -36,6 +49,10 @@ inline void Stfs(uint32_t address, double value) {
 // An lfs then stfs of one word: its bits.
 inline void CopyWord(uint32_t from, uint32_t to) {
   vector_library::StoreWord(to, vector_library::LoadWord(from));
+}
+// CopyWord from an .rdata constant (kOneBits, kZeroBits): its bits stored.
+inline void StoreBits(uint32_t to, uint32_t bits) {
+  vector_library::StoreWord(to, bits);
 }
 inline double Fmuls(double a, double b) {
   return double(float(a * b));

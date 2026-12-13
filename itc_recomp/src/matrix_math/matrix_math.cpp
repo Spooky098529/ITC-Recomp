@@ -26,18 +26,39 @@ namespace {
 using Fpscr = ::base::FloatMode;
 using schema::Matrix;
 using schema::MatrixMathFloat;
-using schema::MatrixMathVector3;
-using schema::Quaternion;
-using schema::VectorLibVector;
 using G = schema::MatrixMathGlobals;
+
+namespace vl = vector_library;
+
+// The "native running" lines of the functions with a host overload: one
+// function each (one static), called by both versions, so each line is
+// logged once, by whichever runs first.
+#define ITC_MM_RUNNING(fn, name) \
+  void fn() { ITC_NATIVE_RUNNING(name); }
+ITC_MM_RUNNING(RunMultiply, "sub_8209BD50 Matrix::Multiply")
+ITC_MM_RUNNING(RunVec4Transform, "sub_820AB560 Vec4::Transform")
+ITC_MM_RUNNING(RunVec3SwapXZ, "sub_820AB688 Vec3::SwapXZ")
+ITC_MM_RUNNING(RunMultiplyUnaligned, "sub_822B8F78 Matrix::MultiplyUnaligned")
+ITC_MM_RUNNING(RunMultiplyReversed, "sub_82293988 Matrix::MultiplyReversed")
+ITC_MM_RUNNING(RunInverseRotate, "sub_82293998 Matrix::InverseRotate")
+ITC_MM_RUNNING(RunSet, "sub_822935A0 Matrix::Set")
+ITC_MM_RUNNING(RunSetIdentity, "sub_822936E0 Matrix::SetIdentity")
+ITC_MM_RUNNING(RunFromQuaternion, "sub_822936F0 Matrix::FromQuaternion")
+ITC_MM_RUNNING(RunFromQuaternionAndRow, "sub_822937D8 Matrix::FromQuaternionAndRow")
+ITC_MM_RUNNING(RunQuaternionXAxis, "sub_82293DF0 Quaternion::XAxis")
+ITC_MM_RUNNING(RunQuaternionLengthSquared, "sub_82293CB0 Quaternion::LengthSquared")
+ITC_MM_RUNNING(RunProjectPoint, "sub_82293600 Matrix::ProjectPoint")
+ITC_MM_RUNNING(RunQuaternionFromMatrix, "sub_82293AD8 Quaternion::FromMatrix")
+ITC_MM_RUNNING(RunQuaternionMultiply, "sub_82293D78 Quaternion::Multiply")
+ITC_MM_RUNNING(RunQuaternionFromAxisAngle, "sub_82293E68 Quaternion::FromAxisAngle")
+ITC_MM_RUNNING(RunQuaternionNormalizeSelf, "sub_82293F10 Quaternion::NormalizeSelf")
+ITC_MM_RUNNING(RunSinCos, "sub_820B0E10 SinCos")
+#undef ITC_MM_RUNNING
 
 // --- Scalar steps, as the translated code's doubles ---
 
 double Lfs(uint32_t address) {
   return double(guest::LoadFloat(address));
-}
-void Stfs(uint32_t address, double value) {
-  guest::StoreFloat(address, float(value));
 }
 // lfs then stfs of one word: its bits.
 void CopyWord(uint32_t from, uint32_t to) {
@@ -718,7 +739,7 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
 }  // namespace
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_8209BD50 Matrix::Multiply");
+  RunMultiply();
   // Each operand's bytes found once (with whether it's noted), then the
   // product from and into them (guest::LoadWords and StoreWords otherwise).
   bool note_a, note_b, note_out;
@@ -1015,15 +1036,45 @@ void ObjectInverse(uint32_t object) {
   Inverse(object + 560, object + 208);
 }
 
+namespace {
+
+#if defined(ITC_MATRIX_NATURAL_PRODUCT)
+// Vec4::Transform's product: the vector times m's rows, both natural
+// (NaturalRowTimes: the same sums as RowTimes'), flush-to-zero on only
+// where it could change it (FlushCannotMatter); a NaN out: the old way too
+// (NaturalVectorTimes' fallback, flushing).
+inline simde__m128 TransformProduct(const Rows& rows, simde__m128 vector) {
+  simde__m128 result = NaturalRowTimes(vector, rows);
+  if (!FlushCannotMatter(rows, vector) ||
+      simde_mm_movemask_ps(simde_mm_cmpunord_ps(result, result)) != 0) [[unlikely]] {
+    result = FlushedVectorTimes(vector, rows);
+  }
+  return result;
+}
+#else
+// Vec4::Transform's product: the vector times m's columns (VectorOf's
+// order), flush-to-zero on only where it could change it
+// (FlushCannotMatter: the columns hold the rows' words).
+inline simde__m128 TransformProduct(const Columns& columns, simde__m128 vector) {
+  if (FlushCannotMatter(Rows{{columns.c[0], columns.c[1], columns.c[2], columns.c[3]}},
+                        vector)) [[likely]] {
+    return RowTimes(vector, columns);
+  }
+  return FlushedRowTimes(vector, columns);
+}
+#endif
+
+}  // namespace
+
 void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
-  ITC_NATIVE_RUNNING("sub_820AB560 Vec4::Transform");
+  RunVec4Transform();
   // m's rows read as vectors when in guest-order bytes (its words
   // otherwise), the four dot products gathered and stored as one vector:
   // the same reads, dpps and stores, without the words in between.
   const uint8_t* pm = RangeBytes(m, 64);
 #if defined(ITC_MATRIX_NATURAL_PRODUCT)
-  // m's rows and v as they are, in the natural order (NaturalVectorTimes:
-  // the same sums as RowTimes'); m read first, then v, then out stored.
+  // m's rows and v as they are, in the natural order; m read first, then
+  // v, then out stored.
   Rows rows;
   if (pm) [[likely]] {
     rows = NaturalRowsFromBytes(pm);
@@ -1040,14 +1091,7 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
     guest::LoadWords(vat, 4, w);
     vector = NaturalFromWords(w);
   }
-  // Flush-to-zero on for the product only where it could change it
-  // (FlushCannotMatter).
-  // A NaN out: the old way too (NaturalVectorTimes' fallback, flushing).
-  simde__m128 result = NaturalRowTimes(vector, rows);
-  if (!FlushCannotMatter(rows, vector) ||
-      simde_mm_movemask_ps(simde_mm_cmpunord_ps(result, result)) != 0) [[unlikely]] {
-    result = FlushedVectorTimes(vector, rows);
-  }
+  const simde__m128 result = TransformProduct(rows, vector);
   const uint32_t oat = out & ~0xFu;
   if (uint8_t* po = RangeBytes(oat, 16)) [[likely]] {
     NaturalToBytes(po, result);
@@ -1065,105 +1109,76 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
     columns = ColumnsOf(mw);
   }
   const simde__m128 vector = VectorAt(v & ~0xFu);
-  // Flush-to-zero on for the product only where it could change it
-  // (FlushCannotMatter: the columns hold the rows' words).
-  simde__m128 result;
-  if (FlushCannotMatter(Rows{{columns.c[0], columns.c[1], columns.c[2], columns.c[3]}},
-                        vector)) [[likely]] {
-    result = RowTimes(vector, columns);
-  } else {
-    result = FlushedRowTimes(vector, columns);
-  }
-  StoreVector(out & ~0xFu, result);
+  StoreVector(out & ~0xFu, TransformProduct(columns, vector));
 #endif
 }
 
-void Vec3SwapXZ(uint32_t v) {
-  ITC_NATIVE_RUNNING("sub_820AB688 Vec3::SwapXZ");
-  const VectorLibVector vector(v);
-  const uint32_t x = vector.x_bits();
-  const uint32_t z = vector.z_bits();
-  vector.set_z_bits(x);
-  vector.set_x_bits(z);
+namespace {
+
+// The scalar functions' steps, shared by the address versions and the host
+// ones: templates over the words' access (vl::AddressWords where the
+// address version went through the schema's views, guest::LoadU32 and
+// StoreU32 a word; vl::GuestWords where it found the memory once;
+// vl::HostWords for a host Vector or Mat4), with byte offsets (a matrix's
+// m<row><column> at 16 row + 4 column).
+
+// Vec3::SwapXZ's steps.
+template <typename W>
+void SwapXZSteps(const W& vector) {
+  const uint32_t x = vector.U(0);
+  const uint32_t z = vector.U(8);
+  vector.SetU(8, x);
+  vector.SetU(0, z);
 }
 
-void SetWsToOne(uint32_t m) {
-  ITC_NATIVE_RUNNING("sub_8209B038 SetWsToOne");
-  const uint32_t one = guest::LoadU32(G::one_address());
-  const Matrix matrix(m);
-  guest::StoreU32(matrix.m03_address(), one);
-  guest::StoreU32(matrix.m13_address(), one);
-  guest::StoreU32(matrix.m23_address(), one);
-  guest::StoreU32(matrix.m33_address(), one);
-}
-
-void MultiplyUnaligned(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_822B8F78 Matrix::MultiplyUnaligned");
-  bool note_a, note_b, note_out;
-  Operands operands;
-  operands.b = NotedRangeBytes(b, 64, &note_b);
-  operands.a = NotedRangeBytes(a, 64, &note_a);
-  operands.out = NotedRangeBytes(out, 64, &note_out);
-  if (note_a) [[unlikely]] {
-    ITC_NOTE_HOST_HELPER(a, false);
-  }
-  if (note_b) [[unlikely]] {
-    ITC_NOTE_HOST_HELPER(b, false);
-  }
-  if (note_out) [[unlikely]] {
-    ITC_NOTE_HOST_HELPER(out, true);
-  }
-  MultiplyAt(out, a, b, operands);
-}
-
-void MultiplyReversed(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82293988 Matrix::MultiplyReversed");
-  MultiplyUnaligned(out, b, a);
-}
-
-void InverseRotate(uint32_t out, uint32_t m, uint32_t v) {
-  ITC_NATIVE_RUNNING("sub_82293998 Matrix::InverseRotate");
-  // The transpose first (all of m read before anything is written); t(i, j)
-  // is the transpose's row i, column j: m's row j, column i.
-  const Words mw = LoadWords(m);
+// Matrix::InverseRotate's steps on m's words, already read (the transpose:
+// all of m read before anything is written); t(i, j) is the transpose's row
+// i, column j: m's row j, column i.
+template <typename WV, typename WO>
+void InverseRotateSteps(const Words& mw, const WV& vector, const WO& result) {
   auto t = [&mw](int i, int j) { return double(std::bit_cast<float>(mw.w[4 * j + i])); };
-  const MatrixMathVector3 vector(v);
-  const double vy = double(vector.y());
-  const double vz = double(vector.z());
+  const double vy = double(vector.F(4));
+  const double vz = double(vector.F(8));
   const double t20z = Fmuls(vz, t(2, 0));
   const double t22z = Fmuls(vz, t(2, 2));
-  const VectorLibVector result(out);
-  CopyWord(G::zero_address(), result.w_address());
+  // lfs then stfs of the library's 0.0: its bits.
+  result.SetU(12, guest::LoadU32(G::zero_address()));
   const double t11y = Fmuls(vy, t(1, 1));
-  const double vx = double(vector.x());
+  const double vx = double(vector.F(0));
   const double x0 = Fmadds(vx, t(0, 0), t20z);
   const double y0 = Fmadds(vz, t(2, 1), t11y);
   const double z0 = Fmadds(vx, t(0, 2), t22z);
-  Stfs(result.x_address(), Fmadds(vy, t(1, 0), x0));
-  Stfs(result.y_address(), Fmadds(vx, t(0, 1), y0));
-  Stfs(result.z_address(), Fmadds(vy, t(1, 2), z0));
+  result.SetF(0, float(Fmadds(vy, t(1, 0), x0)));
+  result.SetF(4, float(Fmadds(vx, t(0, 1), y0)));
+  result.SetF(8, float(Fmadds(vy, t(1, 2), z0)));
 }
 
-void Set(uint32_t out, uint32_t in) {
-  ITC_NATIVE_RUNNING("sub_822935A0 Matrix::Set");
-  for (uint32_t row = 0; row < 64; row += 16) {
-    vector_library::Vec4Copy(out + row, in + row);
+// Vec4::Copy of a guest vector (the image's) into a host one: the words in
+// order, read as Vec4Copy reads them (its memory found once).
+void CopyIn(vl::Vector& to, uint32_t from) {
+  vl::RunningVec4Copy();
+  const vl::GuestWords source(from, 16);
+  const vl::HostWords dest(&to);
+  for (uint32_t i = 0; i < 16; i += 4) {
+    dest.SetU(i, source.U(i));
   }
 }
 
-void SetIdentity(uint32_t out) {
-  ITC_NATIVE_RUNNING("sub_822936E0 Matrix::SetIdentity");
-  Set(out, G::identity_address());
+// Quaternion::LengthSquared's steps.
+template <typename W>
+float LengthSquaredSteps(const W& quaternion) {
+  const double y = double(quaternion.F(4));
+  const double yy = Fmuls(y, y);
+  const double x = double(quaternion.F(0));
+  const double z = double(quaternion.F(8));
+  const double w = double(quaternion.F(12));
+  const double sum = Fmadds(z, z, Fmadds(x, x, yy));
+  return float(Fmadds(w, w, sum));
 }
 
-void FromQuaternion(uint32_t out, uint32_t q) {
-  ITC_NATIVE_RUNNING("sub_822936F0 Matrix::FromQuaternion");
-  const double length_squared = double(QuaternionLengthSquared(q));
-  // q's and out's memory found once (a rigid body's orientation and its
-  // matrix, bytes fields of a host owner, are its callers' most), read and
-  // written word by word in place in the same order: all of q's loads come
-  // before out's first store, so an out over q sees what it did before.
-  const vector_library::GuestWords quaternion(q, 16);
+// Matrix::FromQuaternion's steps after the length.
+template <typename WM, typename WQ>
+void FromQuaternionSteps(const WM& matrix, const WQ& quaternion, double length_squared) {
   const double y = double(quaternion.F(4));
   const double z = double(quaternion.F(8));
   const double x = double(quaternion.F(0));
@@ -1184,8 +1199,6 @@ void FromQuaternion(uint32_t out, uint32_t q) {
   const double yy_zz = Fadds(zzs, yys);
   const double xx_zz = Fadds(zzs, xxs);
   const double xx_yy = Fadds(yys, xxs);
-  // The nine words written run to m22 (+40).
-  const vector_library::GuestWords matrix(out, 44);
   matrix.SetF(4, float(Fadds(xys, wzs)));    // m01
   matrix.SetF(8, float(Fsubs(xzs, wys)));    // m02
   matrix.SetF(32, float(Fadds(xzs, wys)));   // m20
@@ -1202,73 +1215,38 @@ void FromQuaternion(uint32_t out, uint32_t q) {
   matrix.SetF(40, float(m22));               // m22
 }
 
-void FromQuaternionAndRow(uint32_t out, uint32_t q) {
-  ITC_NATIVE_RUNNING("sub_822937D8 Matrix::FromQuaternionAndRow");
-  FromQuaternion(out, q);
-  vector_library::Vec4Copy(Matrix(out).m30_address(), G::fourth_row_address());
-}
-
-void QuaternionXAxis(uint32_t out, uint32_t q, uint32_t scratch) {
-  ITC_NATIVE_RUNNING("sub_82293DF0 Quaternion::XAxis");
-  const Quaternion axis(out);
-  const double one = double(G::one());
-  axis.set_x(float(one));
-  const double zero = double(G::zero());
-  axis.set_y(float(zero));
-  axis.set_z(float(zero));
-  axis.set_w(float(one));
-  SetIdentity(scratch);
-  FromQuaternionAndRow(scratch, q);
-  ProjectPoint(out, scratch, out);
-}
-
-float QuaternionLengthSquared(uint32_t q) {
-  ITC_NATIVE_RUNNING("sub_82293CB0 Quaternion::LengthSquared");
-  // Found once, as FromQuaternion's (a read only).
-  const vector_library::GuestWords quaternion(q, 16);
-  const double y = double(quaternion.F(4));
-  const double yy = Fmuls(y, y);
-  const double x = double(quaternion.F(0));
-  const double z = double(quaternion.F(8));
-  const double w = double(quaternion.F(12));
-  const double sum = Fmadds(z, z, Fmadds(x, x, yy));
-  return float(Fmadds(w, w, sum));
-}
-
-void ProjectPoint(uint32_t out, uint32_t m, uint32_t p) {
-  ITC_NATIVE_RUNNING("sub_82293600 Matrix::ProjectPoint");
-  const Matrix matrix(m);
-  const VectorLibVector point(p);
-  const VectorLibVector result(out);
-  const double py = Lfs(point.y_address());
-  const double m28 = double(matrix.m13());
+// Matrix::ProjectPoint's steps. Locals named by the matrix's byte offsets.
+template <typename WM, typename WP, typename WO>
+void ProjectPointSteps(const WM& matrix, const WP& point, const WO& result) {
+  const double py = double(point.F(4));
+  const double m28 = double(matrix.F(28));
   const double w0 = Fmuls(m28, py);
-  const double m20 = double(matrix.m11());
-  const double m24 = double(matrix.m12());
+  const double m20 = double(matrix.F(20));
+  const double m24 = double(matrix.F(24));
   const double y0 = Fmuls(m20, py);
-  const double m16 = double(matrix.m10());
+  const double m16 = double(matrix.F(16));
   const double z0 = Fmuls(m24, py);
-  const double px = Lfs(point.x_address());
+  const double px = double(point.F(0));
   const double x0 = Fmuls(py, m16);
-  const double m12 = double(matrix.m03());
-  const double m4 = double(matrix.m01());
-  const double m8 = double(matrix.m02());
-  const double m0 = double(matrix.m00());
-  const double pz = Lfs(point.z_address());
-  const double m44 = double(matrix.m23());
+  const double m12 = double(matrix.F(12));
+  const double m4 = double(matrix.F(4));
+  const double m8 = double(matrix.F(8));
+  const double m0 = double(matrix.F(0));
+  const double pz = double(point.F(8));
+  const double m44 = double(matrix.F(44));
   const double w1 = Fmadds(m12, px, w0);
-  const double m36 = double(matrix.m21());
+  const double m36 = double(matrix.F(36));
   const double y1 = Fmadds(m4, px, y0);
-  const double m32 = double(matrix.m20());
+  const double m32 = double(matrix.F(32));
   const double z1 = Fmadds(m8, px, z0);
-  const double m60 = double(matrix.m33());
+  const double m60 = double(matrix.F(60));
   const double x1 = Fmadds(px, m0, x0);
-  const double m40 = double(matrix.m22());
-  const double m52 = double(matrix.m31());
-  const double m48 = double(matrix.m30());
+  const double m40 = double(matrix.F(40));
+  const double m52 = double(matrix.F(52));
+  const double m48 = double(matrix.F(48));
   const double one = double(G::one());
-  const double m56 = double(matrix.m32());
-  Stfs(result.w_address(), one);
+  const double m56 = double(matrix.F(56));
+  result.SetF(12, float(one));
   const double w2 = Fmadds(m44, pz, w1);
   const double y2 = Fmadds(m36, pz, y1);
   const double z2 = Fmadds(m40, pz, z1);
@@ -1278,34 +1256,49 @@ void ProjectPoint(uint32_t out, uint32_t m, uint32_t p) {
   const double z = Fadds(z2, m56);
   const double x = Fadds(x2, m48);
   const double inverse = Fdivs(one, w);
-  Stfs(result.x_address(), Fmuls(x, inverse));
-  Stfs(result.y_address(), Fmuls(inverse, y));
-  Stfs(result.z_address(), Fmuls(inverse, z));
+  result.SetF(0, float(Fmuls(x, inverse)));
+  result.SetF(4, float(Fmuls(inverse, y)));
+  result.SetF(8, float(Fmuls(inverse, z)));
 }
 
-void QuaternionFromMatrix(uint32_t out, uint32_t m) {
-  ITC_NATIVE_RUNNING("sub_82293AD8 Quaternion::FromMatrix");
-  const Matrix matrix(m);
-  const Quaternion quaternion(out);
-  const double m22 = double(matrix.m22());
-  const double m00 = double(matrix.m00());
-  const double m11 = double(matrix.m11());
+// Quaternion::XAxis's steps: `axis` the words of `out`; SetIdentity,
+// FromQuaternionAndRow and ProjectPoint the address or host versions, by
+// the operands' types.
+template <typename WA, typename Out, typename Q, typename S>
+void XAxisSteps(const WA& axis, Out& out, const Q& q, S& scratch) {
+  const double one = double(G::one());
+  axis.SetF(0, float(one));
+  const double zero = double(G::zero());
+  axis.SetF(4, float(zero));
+  axis.SetF(8, float(zero));
+  axis.SetF(12, float(one));
+  SetIdentity(scratch);
+  FromQuaternionAndRow(scratch, q);
+  ProjectPoint(out, scratch, out);
+}
+
+// Quaternion::FromMatrix's steps.
+template <typename WM, typename WQ>
+void QuaternionFromMatrixSteps(const WM& matrix, const WQ& quaternion) {
+  const double m22 = double(matrix.F(40));
+  const double m00 = double(matrix.F(0));
+  const double m11 = double(matrix.F(20));
   const double trace = Fadds(Fadds(m00, m22), m11);
   const double zero = double(G::zero());
   if (trace > zero) {
     const double s = double(vector_library::Sqrtf(Fadds(trace, double(G::one()))));
     const double half = double(G::half());
-    quaternion.set_w(float(Fmuls(s, half)));
-    const double m21 = double(matrix.m21());
+    quaternion.SetF(12, float(Fmuls(s, half)));
+    const double m21 = double(matrix.F(36));
     const double t = Fdivs(half, s);
-    const double m12 = double(matrix.m12());
-    quaternion.set_x(float(Fmuls(Fsubs(m12, m21), t)));
-    const double m02 = double(matrix.m02());
-    const double m20 = double(matrix.m20());
-    quaternion.set_y(float(Fmuls(Fsubs(m20, m02), t)));
-    const double m01 = double(matrix.m01());
-    const double m10 = double(matrix.m10());
-    quaternion.set_z(float(Fmuls(Fsubs(m01, m10), t)));
+    const double m12 = double(matrix.F(24));
+    quaternion.SetF(0, float(Fmuls(Fsubs(m12, m21), t)));
+    const double m02 = double(matrix.F(8));
+    const double m20 = double(matrix.F(32));
+    quaternion.SetF(4, float(Fmuls(Fsubs(m20, m02), t)));
+    const double m01 = double(matrix.F(4));
+    const double m10 = double(matrix.F(16));
+    quaternion.SetF(8, float(Fmuls(Fsubs(m01, m10), t)));
     return;
   }
   // The largest diagonal element i (j and k the next two); q's x, y and z
@@ -1315,15 +1308,17 @@ void QuaternionFromMatrix(uint32_t out, uint32_t m) {
   if (m11 > m00) {
     i = 1;
   }
-  if (m22 > Lfs(m + 20 * uint32_t(i))) {
+  if (m22 > double(matrix.F(20 * uint32_t(i)))) {
     i = 2;
   }
   const int j = int(q[i]);
   const int k = int(q[j]);
-  auto at = [m](int row, int column) { return m + uint32_t(16 * row + 4 * column); };
-  const double mii = Lfs(at(i, i));
-  const double mjj = Lfs(at(j, j));
-  const double mkk = Lfs(at(k, k));
+  auto at = [&matrix](int row, int column) {
+    return double(matrix.F(uint32_t(16 * row + 4 * column)));
+  };
+  const double mii = at(i, i);
+  const double mjj = at(j, j);
+  const double mkk = at(k, k);
   const double r = Fsubs(mii, Fadds(mkk, mjj));
   double s = double(vector_library::Sqrtf(Fadds(r, double(G::one()))));
   const bool s_zero = s == zero;
@@ -1332,31 +1327,25 @@ void QuaternionFromMatrix(uint32_t out, uint32_t m) {
   if (!s_zero) {
     s = Fdivs(half, s);
   }
-  const double mjk = Lfs(at(j, k));
-  const double mkj = Lfs(at(k, j));
-  quaternion.set_w(float(Fmuls(Fsubs(mjk, mkj), s)));
-  const double mij = Lfs(at(i, j));
-  const double mji = Lfs(at(j, i));
+  const double mjk = at(j, k);
+  const double mkj = at(k, j);
+  quaternion.SetF(12, float(Fmuls(Fsubs(mjk, mkj), s)));
+  const double mij = at(i, j);
+  const double mji = at(j, i);
   const double sum_ij = Fadds(mji, mij);
-  const double mki = Lfs(at(k, i));
-  const double mik = Lfs(at(i, k));
+  const double mki = at(k, i);
+  const double mik = at(i, k);
   const double sum_ik = Fadds(mki, mik);
   q[j] = std::bit_cast<uint32_t>(float(Fmuls(sum_ij, s)));
   q[k] = std::bit_cast<uint32_t>(float(Fmuls(sum_ik, s)));
-  guest::StoreU32(quaternion.x_address(), q[0]);
-  guest::StoreU32(quaternion.y_address(), q[1]);
-  guest::StoreU32(quaternion.z_address(), q[2]);
+  quaternion.SetU(0, q[0]);
+  quaternion.SetU(4, q[1]);
+  quaternion.SetU(8, q[2]);
 }
 
-void QuaternionMultiply(uint32_t out, uint32_t a, uint32_t b) {
-  ITC_NATIVE_RUNNING("sub_82293D78 Quaternion::Multiply");
-  // Each operand's memory found once (b is most often a rigid body's
-  // orientation, a host owner's bytes field), read and written in place in
-  // the same order: every load comes before the first store, so an out over
-  // a or b sees what it did before.
-  const vector_library::GuestWords qa(a, 16);
-  const vector_library::GuestWords qb(b, 16);
-  const vector_library::GuestWords product(out, 16);
+// Quaternion::Multiply's steps: every load before the first store.
+template <typename WA, typename WB, typename WO>
+void QuaternionMultiplySteps(const WA& qa, const WB& qb, const WO& product) {
   const double aw = double(qa.F(12));
   const double by = double(qb.F(4));
   const double bw = double(qb.F(12));
@@ -1383,36 +1372,48 @@ void QuaternionMultiply(uint32_t out, uint32_t a, uint32_t b) {
   product.SetF(12, float(Fnmsubs(az, bz, f5)));
 }
 
-double QuaternionFromAxisAngle(uint32_t out, uint32_t axis, double angle,
-                               uint32_t scratch) {
-  ITC_NATIVE_RUNNING("sub_82293E68 Quaternion::FromAxisAngle");
-  const Quaternion quaternion(out);
-  const MatrixMathVector3 axis_vector(axis);
+// Quaternion::FromAxisAngle's sine and cosine: in the original's stack
+// (`at` and +4, stored by SinCos and read back with lfs) or held on the
+// host (the same floats).
+struct GuestSinCos {
+  uint32_t at;
+  double SinCos(double x) { return matrix_math::SinCos(x, at, at + 4); }
+  double Sine() const { return Lfs(at); }
+  double Cosine() const { return Lfs(at + 4); }
+};
+struct HostSinCos {
+  float sine = 0, cosine = 0;
+  double SinCos(double x) { return matrix_math::SinCos(x, sine, cosine); }
+  double Sine() const { return double(sine); }
+  double Cosine() const { return double(cosine); }
+};
+
+// Quaternion::FromAxisAngle's steps; what the original leaves in f1.
+template <typename WQ, typename WA, typename S>
+double FromAxisAngleSteps(const WQ& quaternion, const WA& axis, double angle, S scratch) {
   const double zero = double(G::zero());
   if (angle == zero) {
-    quaternion.set_x(float(zero));
-    quaternion.set_y(float(zero));
-    quaternion.set_z(float(zero));
-    quaternion.set_w(float(double(G::one())));
+    quaternion.SetF(0, float(zero));
+    quaternion.SetF(4, float(zero));
+    quaternion.SetF(8, float(zero));
+    quaternion.SetF(12, float(double(G::one())));
     return angle;
   }
-  const double cosine = SinCos(Fmuls(angle, double(G::half())), scratch, scratch + 4);
-  const double s = Lfs(scratch);
-  quaternion.set_x(float(Fmuls(double(axis_vector.x()), s)));
-  quaternion.set_y(float(Fmuls(double(axis_vector.y()), s)));
-  const double z = double(axis_vector.z());
-  const double c = Lfs(scratch + 4);
+  const double cosine = scratch.SinCos(Fmuls(angle, double(G::half())));
+  const double s = scratch.Sine();
+  quaternion.SetF(0, float(Fmuls(double(axis.F(0)), s)));
+  quaternion.SetF(4, float(Fmuls(double(axis.F(4)), s)));
+  const double z = double(axis.F(8));
+  const double c = scratch.Cosine();
   const double zs = Fmuls(z, s);
-  quaternion.set_w(float(c));
-  quaternion.set_z(float(zs));
+  quaternion.SetF(12, float(c));
+  quaternion.SetF(8, float(zs));
   return cosine;
 }
 
-void QuaternionNormalizeSelf(uint32_t q) {
-  ITC_NATIVE_RUNNING("sub_82293F10 Quaternion::NormalizeSelf");
-  // q's memory found once (a rigid body's orientation, its callers' most),
-  // read and written in place in the same order.
-  const vector_library::GuestWords quaternion(q, 16);
+// Quaternion::NormalizeSelf's steps.
+template <typename W>
+void NormalizeSelfSteps(const W& quaternion) {
   const double y = double(quaternion.F(4));
   const double yy = Fmuls(y, y);
   const double x = double(quaternion.F(0));
@@ -1427,12 +1428,268 @@ void QuaternionNormalizeSelf(uint32_t q) {
   quaternion.SetF(8, float(Fmuls(z, inverse)));
 }
 
-double SinCos(double angle, uint32_t sine, uint32_t cosine) {
-  ITC_NATIVE_RUNNING("sub_820B0E10 SinCos");
-  MatrixMathFloat(sine).set_value(float(c_runtime::Sin(angle)));
+// SinCos's steps: the sine stored, then the cosine.
+template <typename StoreSine, typename StoreCosine>
+double SinCosSteps(double angle, StoreSine store_sine, StoreCosine store_cosine) {
+  store_sine(float(c_runtime::Sin(angle)));
   const double c = c_runtime::Cos(angle);
-  MatrixMathFloat(cosine).set_value(float(c));
+  store_cosine(float(c));
   return c;
+}
+
+}  // namespace
+
+void Vec3SwapXZ(uint32_t v) {
+  RunVec3SwapXZ();
+  SwapXZSteps(vl::AddressWords(v));
+}
+
+void SetWsToOne(uint32_t m) {
+  ITC_NATIVE_RUNNING("sub_8209B038 SetWsToOne");
+  const uint32_t one = guest::LoadU32(G::one_address());
+  const Matrix matrix(m);
+  guest::StoreU32(matrix.m03_address(), one);
+  guest::StoreU32(matrix.m13_address(), one);
+  guest::StoreU32(matrix.m23_address(), one);
+  guest::StoreU32(matrix.m33_address(), one);
+}
+
+void MultiplyUnaligned(uint32_t out, uint32_t a, uint32_t b) {
+  RunMultiplyUnaligned();
+  bool note_a, note_b, note_out;
+  Operands operands;
+  operands.b = NotedRangeBytes(b, 64, &note_b);
+  operands.a = NotedRangeBytes(a, 64, &note_a);
+  operands.out = NotedRangeBytes(out, 64, &note_out);
+  if (note_a) [[unlikely]] {
+    ITC_NOTE_HOST_HELPER(a, false);
+  }
+  if (note_b) [[unlikely]] {
+    ITC_NOTE_HOST_HELPER(b, false);
+  }
+  if (note_out) [[unlikely]] {
+    ITC_NOTE_HOST_HELPER(out, true);
+  }
+  MultiplyAt(out, a, b, operands);
+}
+
+void MultiplyReversed(uint32_t out, uint32_t a, uint32_t b) {
+  RunMultiplyReversed();
+  MultiplyUnaligned(out, b, a);
+}
+
+void InverseRotate(uint32_t out, uint32_t m, uint32_t v) {
+  RunInverseRotate();
+  // The transpose first (all of m read before anything is written).
+  const Words mw = LoadWords(m);
+  InverseRotateSteps(mw, vl::AddressWords(v), vl::AddressWords(out));
+}
+
+void Set(uint32_t out, uint32_t in) {
+  RunSet();
+  for (uint32_t row = 0; row < 64; row += 16) {
+    vector_library::Vec4Copy(out + row, in + row);
+  }
+}
+
+void SetIdentity(uint32_t out) {
+  RunSetIdentity();
+  Set(out, G::identity_address());
+}
+
+void FromQuaternion(uint32_t out, uint32_t q) {
+  RunFromQuaternion();
+  const double length_squared = double(QuaternionLengthSquared(q));
+  // q's and out's memory found once (a rigid body's orientation and its
+  // matrix, bytes fields of a host owner, are its callers' most), read and
+  // written word by word in place in the same order: all of q's loads come
+  // before out's first store, so an out over q sees what it did before.
+  const vl::GuestWords quaternion(q, 16);
+  // The nine words written run to m22 (+40).
+  const vl::GuestWords matrix(out, 44);
+  FromQuaternionSteps(matrix, quaternion, length_squared);
+}
+
+void FromQuaternionAndRow(uint32_t out, uint32_t q) {
+  RunFromQuaternionAndRow();
+  FromQuaternion(out, q);
+  vector_library::Vec4Copy(Matrix(out).m30_address(), G::fourth_row_address());
+}
+
+void QuaternionXAxis(uint32_t out, uint32_t q, uint32_t scratch) {
+  RunQuaternionXAxis();
+  XAxisSteps(vl::AddressWords(out), out, q, scratch);
+}
+
+float QuaternionLengthSquared(uint32_t q) {
+  RunQuaternionLengthSquared();
+  // Found once, as FromQuaternion's (a read only).
+  return LengthSquaredSteps(vl::GuestWords(q, 16));
+}
+
+void ProjectPoint(uint32_t out, uint32_t m, uint32_t p) {
+  RunProjectPoint();
+  ProjectPointSteps(vl::AddressWords(m), vl::AddressWords(p), vl::AddressWords(out));
+}
+
+void QuaternionFromMatrix(uint32_t out, uint32_t m) {
+  RunQuaternionFromMatrix();
+  QuaternionFromMatrixSteps(vl::AddressWords(m), vl::AddressWords(out));
+}
+
+void QuaternionMultiply(uint32_t out, uint32_t a, uint32_t b) {
+  RunQuaternionMultiply();
+  // Each operand's memory found once (b is most often a rigid body's
+  // orientation, a host owner's bytes field), read and written in place in
+  // the same order: every load comes before the first store, so an out over
+  // a or b sees what it did before.
+  const vl::GuestWords qa(a, 16);
+  const vl::GuestWords qb(b, 16);
+  const vl::GuestWords product(out, 16);
+  QuaternionMultiplySteps(qa, qb, product);
+}
+
+double QuaternionFromAxisAngle(uint32_t out, uint32_t axis, double angle,
+                               uint32_t scratch) {
+  RunQuaternionFromAxisAngle();
+  return FromAxisAngleSteps(vl::AddressWords(out), vl::AddressWords(axis), angle,
+                            GuestSinCos{scratch});
+}
+
+void QuaternionNormalizeSelf(uint32_t q) {
+  RunQuaternionNormalizeSelf();
+  // q's memory found once (a rigid body's orientation, its callers' most),
+  // read and written in place in the same order.
+  NormalizeSelfSteps(vl::GuestWords(q, 16));
+}
+
+double SinCos(double angle, uint32_t sine, uint32_t cosine) {
+  RunSinCos();
+  return SinCosSteps(
+      angle, [sine](float v) { MatrixMathFloat(sine).set_value(v); },
+      [cosine](float v) { MatrixMathFloat(cosine).set_value(v); });
+}
+
+// --- Host-order overloads: the same steps on HostWords ---
+
+void Multiply(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b) {
+  RunMultiply();
+  // All of a and b read (b first, as MultiplyAt) before out is written.
+  uint32_t bw[16], aw[16], product[16];
+  std::memcpy(bw, &b, 64);
+  std::memcpy(aw, &a, 64);
+  MultiplyWords(product, aw, bw);
+  std::memcpy(&out, product, 64);
+}
+
+void MultiplyReversed(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b) {
+  RunMultiplyReversed();
+  RunMultiplyUnaligned();
+  // MultiplyUnaligned(out, b, a): a read first (its b), then b.
+  uint32_t bw[16], aw[16], product[16];
+  std::memcpy(aw, &a, 64);
+  std::memcpy(bw, &b, 64);
+  MultiplyWords(product, bw, aw);
+  std::memcpy(&out, product, 64);
+}
+
+void Vec4Transform(vl::Vector& out, const vl::Mat4& m, const vl::Vector& v) {
+  RunVec4Transform();
+  // m read first, then v, then out stored (out may be v).
+  uint32_t mw[16], vw[4], ow[4];
+  std::memcpy(mw, &m, 64);
+  std::memcpy(vw, &v, 16);
+#if defined(ITC_MATRIX_NATURAL_PRODUCT)
+  NaturalToWords(ow, TransformProduct(NaturalRowsFromWords(mw), NaturalFromWords(vw)));
+#else
+  const simde__m128 result =
+      TransformProduct(ColumnsOfRows(RowsFromWords(mw)), VectorOf(vw[0], vw[1], vw[2], vw[3]));
+  for (int i = 0; i < 4; i++) {
+    ow[i] = WordOf(result, i);
+  }
+#endif
+  std::memcpy(&out, ow, 16);
+}
+
+void Vec3SwapXZ(vl::Vector& v) {
+  RunVec3SwapXZ();
+  SwapXZSteps(vl::HostWords(&v));
+}
+
+void InverseRotate(vl::Vector& out, const vl::Mat4& m, const vl::Vector& v) {
+  RunInverseRotate();
+  Words mw;
+  std::memcpy(mw.w, &m, 64);
+  InverseRotateSteps(mw, vl::HostWords(&v), vl::HostWords(&out));
+}
+
+void Set(vl::Mat4& out, const vl::Mat4& in) {
+  RunSet();
+  for (int row = 0; row < 4; row++) {
+    vl::Vec4Copy(out.r[row], in.r[row]);
+  }
+}
+
+void SetIdentity(vl::Mat4& out) {
+  RunSetIdentity();
+  RunSet();
+  for (uint32_t row = 0; row < 4; row++) {
+    CopyIn(out.r[row], G::identity_address() + 16 * row);
+  }
+}
+
+void FromQuaternion(vl::Mat4& out, const vl::Vector& q) {
+  RunFromQuaternion();
+  const double length_squared = double(QuaternionLengthSquared(q));
+  FromQuaternionSteps(vl::HostWords(&out), vl::HostWords(&q), length_squared);
+}
+
+void FromQuaternionAndRow(vl::Mat4& out, const vl::Vector& q) {
+  RunFromQuaternionAndRow();
+  FromQuaternion(out, q);
+  CopyIn(out.r[3], G::fourth_row_address());
+}
+
+void QuaternionXAxis(vl::Vector& out, const vl::Vector& q) {
+  RunQuaternionXAxis();
+  vl::Mat4 scratch;
+  XAxisSteps(vl::HostWords(&out), out, q, scratch);
+}
+
+float QuaternionLengthSquared(const vl::Vector& q) {
+  RunQuaternionLengthSquared();
+  return LengthSquaredSteps(vl::HostWords(&q));
+}
+
+void ProjectPoint(vl::Vector& out, const vl::Mat4& m, const vl::Vector& p) {
+  RunProjectPoint();
+  ProjectPointSteps(vl::HostWords(&m), vl::HostWords(&p), vl::HostWords(&out));
+}
+
+void QuaternionFromMatrix(vl::Vector& out, const vl::Mat4& m) {
+  RunQuaternionFromMatrix();
+  QuaternionFromMatrixSteps(vl::HostWords(&m), vl::HostWords(&out));
+}
+
+void QuaternionMultiply(vl::Vector& out, const vl::Vector& a, const vl::Vector& b) {
+  RunQuaternionMultiply();
+  QuaternionMultiplySteps(vl::HostWords(&a), vl::HostWords(&b), vl::HostWords(&out));
+}
+
+double QuaternionFromAxisAngle(vl::Vector& out, const vl::Vector& axis, double angle) {
+  RunQuaternionFromAxisAngle();
+  return FromAxisAngleSteps(vl::HostWords(&out), vl::HostWords(&axis), angle, HostSinCos{});
+}
+
+void QuaternionNormalizeSelf(vl::Vector& q) {
+  RunQuaternionNormalizeSelf();
+  NormalizeSelfSteps(vl::HostWords(&q));
+}
+
+double SinCos(double angle, float& sine, float& cosine) {
+  RunSinCos();
+  return SinCosSteps(
+      angle, [&sine](float v) { sine = v; }, [&cosine](float v) { cosine = v; });
 }
 
 namespace {

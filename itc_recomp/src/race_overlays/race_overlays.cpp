@@ -3148,17 +3148,15 @@ float WheelSlip(uint32_t view, uint32_t wheel, double threshold) {
 uint32_t BodyPosition(uint32_t out, uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126F80 OverlayView::BodyPosition");
   // The body (dual: a host RigidBody, or guest memory) keeps its origin as
-  // 16 bytes in the guest's order: on its own handle, read them from the
+  // four host-order floats (wave A2): on its own handle, read them from the
   // host struct at once (each word as LoadU32 would give it); else the range
   // as before, batched.
   const uint32_t body = Body(view);
   const uint32_t from = va::RigidBodyPosition(body);
   uint32_t words[4];
   if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
-    std::memcpy(words, d->origin, sizeof(words));
-    for (uint32_t i = 0; i < 4; i++) {
-      words[i] = __builtin_bswap32(words[i]);
-    }
+    std::memcpy(words, reinterpret_cast<const uint8_t*>(d) + offsetof(schema::RigidBodyData, origin_x),
+                sizeof(words));
   } else {
     guest::LoadWords(from, 4, words);
   }
@@ -4233,17 +4231,15 @@ uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   // The original reads the matrix after those stores, into its stack, then
   // writes it out.
   // The body (dual: a host RigidBody, or guest memory) keeps its matrix as
-  // 64 bytes in the guest's order: on its own handle, read them from the
+  // 16 host-order floats (wave A2): on its own handle, read them from the
   // host struct at once (each word as LoadU32 would give it); else the range
   // as before, batched.
   const uint32_t body = Body(view);
   const uint32_t from = va::RigidBodyMatrix(body);
   uint32_t words[16];
   if (schema::RigidBodyData* d = schema::RigidBody(body).direct()) {
-    std::memcpy(words, d->matrix, sizeof(words));
-    for (uint32_t i = 0; i < 16; i++) {
-      words[i] = __builtin_bswap32(words[i]);
-    }
+    std::memcpy(words, reinterpret_cast<const uint8_t*>(d) + offsetof(schema::RigidBodyData, matrix_m00),
+                sizeof(words));
   } else {
     guest::LoadWords(from, 16, words);
   }
@@ -4273,15 +4269,12 @@ uint32_t IsBehindCamera(uint32_t overlays, uint32_t point) {
                bits(Difference(py, schema::CameraPass(pass).eye_y())),
                bits(Difference(pz, schema::CameraPass(pass).eye_z())), one);
   // The car's position (the body matrix's row 3): on the body's own handle,
-  // its guest-order bytes read from the host struct (what each LoadFloat
+  // its host-order words read from the host struct (what each LoadFloat
   // gives there, as BodyMatrixCopy reads them); else through the view.
   float car[3];
   if (const schema::RigidBodyData* d = schema::RigidBody(Body(view)).direct()) [[likely]] {
-    for (uint32_t i = 0; i < 3; i++) {
-      uint32_t word;
-      std::memcpy(&word, d->matrix + 48 + 4 * i, 4);
-      car[i] = std::bit_cast<float>(__builtin_bswap32(word));
-    }
+    std::memcpy(car, reinterpret_cast<const uint8_t*>(d) + offsetof(schema::RigidBodyData, matrix_m30),
+                sizeof(car));
   } else {
     car[0] = schema::VectorLibMatrix(matrix).m30();
     car[1] = schema::VectorLibMatrix(matrix).m31();

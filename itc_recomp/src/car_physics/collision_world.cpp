@@ -27,6 +27,15 @@ namespace va = vehicle_accessors;
 
 namespace {
 
+// More of the image's .rdata constants the per-tick paths read, as host
+// values (float_ops.h's RdataFloat; kZeroValue and kOneValue are there).
+constexpr double kHalfValue = RdataFloat(0x3F000000u);             // [0x82001BE4] 0.5
+constexpr double kSlowSpinValue = RdataFloat(0x40800000u);         // [0x820021F8] 4.0
+constexpr double kRestitutionBiasValue = RdataFloat(0x3DCCCCCDu);  // [0x82001FBC] 0.1
+constexpr double kClockWrapValue = RdataFloat(0x45610000u);        // [0x82002AA0] 3600.0
+// The double at 0x82002A98 (pow's base in Respond): its two words' bits.
+constexpr double kTorqueBaseValue = std::bit_cast<double>(uint64_t(0x3FEB333340000000ull));
+
 // The surface settings: four values (groups A to D) for each of the
 // default and the three flag bits.
 struct SurfaceGroup {
@@ -65,11 +74,9 @@ void SurfaceSet(const SurfaceGroup& g, uint32_t bits, double value) {
   }
 }
 
-// An integer's float through the stack (extsw, std at `at`, lfd, fcfid,
-// frsp).
-double StackIntegerFloat(uint32_t at, int64_t value) {
-  guest::StoreU32(at, uint32_t(uint64_t(value) >> 32));
-  guest::StoreU32(at + 4, uint32_t(value));
+// An integer's float (extsw, std, lfd, fcfid, frsp: the original goes
+// through its stack, whose slot nothing reads again, so it isn't written).
+double IntegerFloat(int64_t value) {
   return double(float(double(value)));
 }
 
@@ -78,8 +85,8 @@ double StackIntegerFloat(uint32_t at, int64_t value) {
 void NormalizePush(uint32_t record) {
   const schema::CollisionHit hit(record);
   const double squared = double(vl::Vec3Dot(hit.push_address(), hit.push_address()));
-  if (squared == Lfs(kZero)) {
-    CopyWord(kZero, hit.depth_address());
+  if (squared == kZeroValue) {
+    StoreBits(hit.depth_address(), kZeroBits);
     return;
   }
   const float length = vl::Sqrtf(squared);
@@ -239,12 +246,13 @@ bool CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame) 
   }
   const uint32_t f = frame;
   const uint32_t body = schema::CollisionWorldObject(object).body().address;
-  // The body's center (+16, its 16 bytes by ld and std) moved by the offset.
+  // The body's center (+16, its 16 bytes by ld and std) moved by the offset,
+  // worked out here and stored once at +80 (the words the original leaves
+  // there), which SetCenterOfMassPosition reads by address.
   const uint32_t center = va::ContactPosition(body);
-  for (uint32_t i = 0; i < 16; i += 4) {
-    guest::StoreU32(f + 80 + i, guest::LoadU32(center + i));
-  }
-  vl::Vec3AddTo(f + 80, offset);
+  vl::Vector moved = vl::LoadVector(center);
+  vl::Vec3AddTo(moved, vl::LoadVector(offset));
+  vl::StoreVector(f + 80, moved);
   RigidBodySetCenterOfMassPosition(schema::CollisionWorldObject(object).body().address, f + 80, f - 96);
   collision::CollisionShapeTranslate(schema::CollisionWorldObject(object).shape_record_address(), offset, f - 192);
   vl::Vec3AddTo(schema::CollisionWorldObject(object).push_out_address(), offset);
@@ -255,7 +263,9 @@ bool CollisionObjectTranslate(uint32_t object, uint32_t offset, uint32_t frame) 
 uint32_t CollisionRecordsMerge(uint32_t out, uint32_t summary, uint32_t hits,
                                uint32_t count, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B7ED0 CollisionRecords::Merge");
-  const uint32_t f = frame;
+  // The original's temporaries on its stack (+80 to +159) are host locals
+  // (the host-order plan's wave A2): only this function reads them.
+  (void)frame;
   for (uint32_t i = 0; i < count; i++) {
     va::CollisionRecordCopy(out + 80 * i, hits + 80 * i);
   }
@@ -264,7 +274,7 @@ uint32_t CollisionRecordsMerge(uint32_t out, uint32_t summary, uint32_t hits,
     va::CollisionRecordCopy(summary, out);
     return kept;
   }
-  const double one = Lfs(kOne);
+  const double one = kOneValue;
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t record = out + 80 * i;
     if (int32_t(schema::CollisionHit(record).key()) == -1) {
@@ -282,19 +292,27 @@ uint32_t CollisionRecordsMerge(uint32_t out, uint32_t summary, uint32_t hits,
       vl::Vec3AddTo(schema::CollisionHit(record).normal_address(), schema::CollisionHit(other).normal_address());
       const double strength = double(schema::CollisionHit(other).depth());
       if (merged > 0) {
-        vl::Vec4Scaled(f + 96, schema::CollisionHit(other).push_address(), strength);
-        vl::Vec3AddTo(schema::CollisionHit(record).push_address(), f + 96);
+        vl::Vector scaled;  // +96
+        vl::Vec4Scaled(scaled, vl::LoadVector(schema::CollisionHit(other).push_address()), strength);
+        // Vec3::AddTo with the temporary held here.
+        const uint32_t push = schema::CollisionHit(record).push_address();
+        vl::AddValue(push, push, scaled, false);
       } else {
-        vl::Vec4Scaled(f + 112, schema::CollisionHit(other).push_address(), strength);
-        vl::Vec4Scaled(f + 128, schema::CollisionHit(record).push_address(), double(schema::CollisionHit(record).depth()));
-        vl::Vec3Sum(f + 144, f + 128, f + 112);
-        vl::Vec4Copy(schema::CollisionHit(record).push_address(), f + 144);
+        vl::Vector other_scaled, record_scaled, sum;  // +112, +128, +144
+        vl::Vec4Scaled(other_scaled, vl::LoadVector(schema::CollisionHit(other).push_address()),
+                       strength);
+        const double depth = double(schema::CollisionHit(record).depth());
+        vl::Vec4Scaled(record_scaled, vl::LoadVector(schema::CollisionHit(record).push_address()),
+                       depth);
+        vl::Vec3Sum(sum, record_scaled, other_scaled);
+        // Vec4::Copy: the four words' bits.
+        vl::StoreVector(schema::CollisionHit(record).push_address(), sum);
       }
       schema::CollisionHit(other).set_key(uint32_t(uint32_t(-1)));
       merged++;
     }
     if (merged != 0) {
-      const double scale = Fdivs(one, StackIntegerFloat(f + 80, merged + 1));
+      const double scale = Fdivs(one, IntegerFloat(merged + 1));
       vl::Vec4ScaleBy(record, scale);
       vl::Vec4ScaleBy(schema::CollisionHit(record).normal_address(), scale);
       vl::Vec4ScaleBy(schema::CollisionHit(record).push_address(), scale);
@@ -320,12 +338,16 @@ uint32_t CollisionRecordsMerge(uint32_t out, uint32_t summary, uint32_t hits,
     }
     vl::Vec3AddTo(summary, record);
     vl::Vec3AddTo(schema::CollisionHit(summary).normal_address(), schema::CollisionHit(record).normal_address());
-    vl::Vec4Scaled(f + 144, schema::CollisionHit(record).push_address(), double(schema::CollisionHit(record).depth()));
-    vl::Vec3AddTo(schema::CollisionHit(summary).push_address(), f + 144);
+    vl::Vector scaled;  // +144
+    const double depth = double(schema::CollisionHit(record).depth());
+    vl::Vec4Scaled(scaled, vl::LoadVector(schema::CollisionHit(record).push_address()), depth);
+    // Vec3::AddTo with the temporary held here.
+    const uint32_t push = schema::CollisionHit(summary).push_address();
+    vl::AddValue(push, push, scaled, false);
     schema::CollisionHit(summary).set_surface_bits(uint32_t(schema::CollisionHit(record).surface_bits()));
     schema::CollisionHit(summary).set_key(uint32_t(schema::CollisionHit(record).key()));
   }
-  vl::Vec4ScaleBy(summary, Fdivs(one, StackIntegerFloat(f + 80, int32_t(kept))));
+  vl::Vec4ScaleBy(summary, Fdivs(one, IntegerFloat(int32_t(kept))));
   vl::Vec3NormalizeSelf(schema::CollisionHit(summary).normal_address());
   NormalizePush(summary);
   return kept;
@@ -995,22 +1017,6 @@ constexpr uint32_t kGroundHits = 0x820FEBD0;   // TrackCollision::GroundHits
 constexpr uint32_t kRespond = 0x820B81C8;      // CollisionObject::Respond
 constexpr uint32_t kSolve = 0x820BBE30;        // CollisionPair::Solve
 constexpr uint32_t kPlace = 0x820BB758;        // CollisionShape::Place
-constexpr uint32_t kClockWrap = 0x82002AA0;    // the clock's wrap
-constexpr uint32_t kHalf = 0x82001BE4;         // 0.5
-constexpr uint32_t kSlowSpin = 0x820021F8;     // Respond's skip case's bound
-constexpr uint32_t kRestitutionBias = 0x82001FBC;
-constexpr uint32_t kTorqueBase = 0x82002A98;   // a double: pow's base
-
-// pow's own stores into its caller's linkage area (x at r1 + 16, y at
-// + 24, stfd), which c_runtime::Pow doesn't make; then pow.
-double PowFromFrame(uint32_t frame, double x, double y) {
-  const uint64_t xb = std::bit_cast<uint64_t>(x), yb = std::bit_cast<uint64_t>(y);
-  guest::StoreU32(frame + 24, uint32_t(yb >> 32));
-  guest::StoreU32(frame + 28, uint32_t(yb));
-  guest::StoreU32(frame + 16, uint32_t(xb >> 32));
-  guest::StoreU32(frame + 20, uint32_t(xb));
-  return c_runtime::Pow(x, y);
-}
 
 // A query through its pointer: WallHits and GroundHits natively, anything
 // else (and their refusals) by the guest call, from Collide's frame.
@@ -1039,13 +1045,13 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
   }
   ITC_NATIVE_RUNNING("sub_820B81C8 CollisionObject::Respond");
   const uint32_t f = frame;
-  const double zero = Lfs(kZero);  // f27
+  const double zero = kZeroValue;  // f27
   Stfs(f + 140, zero);
   Stfs(f + 156, zero);
   Stfs(f + 172, zero);
   const uint32_t merged = va::CollisionWorldWord68();  // r27
   const uint32_t left = CollisionRecordsMerge(merged, f + 128, hits, count, f - 304);
-  const double half = Lfs(kHalf);  // f23
+  const double half = kHalfValue;  // f23
   bool skip = false;                     // r25
   if (left != 0) {
     const uint32_t bits = guest::LoadU32(f + 184) & 0x07000000u;
@@ -1057,7 +1063,7 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
         const uint32_t word = schema::RigidBody(body).flags();
         if ((word & 1) != 0 && ((word >> 1) & 1) != 0) {
           const double spin = Fabs(Lfs(va::RigidBodyField160(body)));
-          if (spin < Lfs(kSlowSpin) && facing > half) {
+          if (spin < kSlowSpinValue && facing > half) {
             skip = true;
           }
         }
@@ -1074,22 +1080,22 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
     *r3 = r;
     return true;
   }
-  const uint64_t base_bits = (uint64_t(guest::LoadU32(kTorqueBase)) << 32) |
-                             guest::LoadU32(kTorqueBase + 4);
-  const double torque_base = std::bit_cast<double>(base_bits);  // f24
-  const double one = Lfs(kOne);                           // f28
-  const double bias = Lfs(kRestitutionBias);              // f25
+  const double torque_base = kTorqueBaseValue;  // f24
+  const double one = kOneValue;                 // f28
+  const double bias = kRestitutionBiasValue;    // f25
   uint32_t n = left;
   uint32_t hit = merged;
   do {
     const uint32_t w = schema::CollisionHit(hit).surface_bits();
-    Stfs(f + 80, zero);
     const uint32_t mask = schema::CollisionWorldObject(object).response_bits();
-    Stfs(f + 84, zero);
     const uint32_t bits = w & 0x07000000u;  // r31
-    Stfs(f + 88, zero);
-    Stfs(f + 92, zero);
-    Stfs(f + 108, zero);
+    // The original's +80 (the torque, zeroed) and +96 (the force, its w
+    // zeroed) are host locals (the host-order plan's wave A2), stored at +80
+    // and +96 only for AddForce and AddTorqueAt, which read them by address
+    // (the words the original leaves there); its other temporaries (+208 to
+    // +271) only here.
+    vl::Vector torque = {float(zero), float(zero), float(zero), float(zero)};  // +80
+    vl::Vector force = torque;  // +96 (its x, y, z written below before they're read)
     if ((mask & bits) == 0 || skip) {
       continue;
     }
@@ -1120,33 +1126,44 @@ bool CollisionObjectRespond(uint32_t object, uint32_t hits, uint32_t count,
       e = one;
     }
     const double impulse = Fmuls(Fadds(e, one), v);  // f30
-    vl::Vec4Scaled(f + 208, normal, impulse);
-    vl::Vec4Copy(f + 96, f + 208);
+    {
+      vl::Vector scaled;  // +208
+      vl::Vec4Scaled(scaled, vl::LoadVector(normal), impulse);
+      vl::Vec4Copy(force, scaled);
+    }
     double friction = double(va::Object344Float28(schema::CollisionWorldObject(object).shape()));
     friction = Fadds(CollisionSurfaceOfA(bits), friction);  // f31
     if (schema::CollisionWorldObject(object).box_friction() != 0) {
       friction = double(va::Object344Float28(schema::CollisionWorldObject(object).shape()));
     }
-    const double power = PowFromFrame(f, torque_base, spin_x);  // f29
+    // pow (its stores into this frame's linkage area, +16 and +24, aren't
+    // made: nothing reads them).
+    const double power = c_runtime::Pow(torque_base, spin_x);  // f29
     if ((bits & 0x04000000u) == 0) {
       const double d = CollisionSurfaceOfD(bits);
-      vl::Vec4Scaled(f + 256, f + 96, Fmuls(d, double(float(power))));
-      vl::Vec4Copy(f + 80, f + 256);
+      vl::Vector scaled;  // +256
+      vl::Vec4Scaled(scaled, force, Fmuls(d, double(float(power))));
+      vl::Vec4Copy(torque, scaled);
     }
     if (friction > zero) {
+      // FrictionImpulse writes its out (+112) by address.
       RigidBodyFrictionImpulse(f + 112, schema::CollisionWorldObject(object).body().address, point, normal,
                                impulse, friction, f - 192);
+      const vl::Vector slide = vl::LoadVector(f + 112);
       const double scale = CollisionSurfaceOfB(bits);
+      vl::Vector scaled;  // +240 or +224
       if ((bits & 0x02000000u) != 0) {
-        vl::Vec3Sub(f + 96, f + 96, f + 112);
-        vl::Vec4Scaled(f + 240, f + 112, scale);
-        vl::Vec3Sub(f + 80, f + 80, f + 240);
+        vl::Vec3Sub(force, force, slide);
+        vl::Vec4Scaled(scaled, slide, scale);
+        vl::Vec3Sub(torque, torque, scaled);
       } else {
-        vl::Vec3AddTo(f + 96, f + 112);
-        vl::Vec4Scaled(f + 224, f + 112, scale);
-        vl::Vec3AddTo(f + 80, f + 224);
+        vl::Vec3AddTo(force, slide);
+        vl::Vec4Scaled(scaled, slide, scale);
+        vl::Vec3AddTo(torque, scaled);
       }
     }
+    vl::StoreVector(f + 96, force);
+    vl::StoreVector(f + 80, torque);
     va::RigidBodyAddForce(schema::CollisionWorldObject(object).body().address, f + 96);
     va::RigidBodyAddTorqueAt(schema::CollisionWorldObject(object).body().address, f + 80, point);
     RigidBodyApplyImpulses(schema::CollisionWorldObject(object).body().address, one, f - 144);
@@ -1220,7 +1237,7 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
   ITC_NATIVE_RUNNING("sub_820B87B0 CollisionWorld::SolvePairs");
   const uint32_t f = frame;
   Stfs(schema::CarPhysicsGlobals::pair_clock_address(), Fadds(Lfs(schema::CarPhysicsGlobals::pair_clock_address()), dt));
-  const double wrap = Lfs(kClockWrap);
+  const double wrap = kClockWrapValue;
   const double clock = Lfs(schema::CarPhysicsGlobals::pair_clock_address());
   uint32_t world = World();
   Stfs(schema::CarPhysicsGlobals::last_step_address(), dt);
@@ -1237,7 +1254,6 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
       world = World();
     }
   }
-  const double zero = Lfs(kZero);  // f31
   for (uint32_t pass = 0; pass < 2; pass++) {
     uint32_t o = schema::CollisionWorld(world).active().address;
     Objects objects;
@@ -1266,8 +1282,8 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
       if (!(next < Fadds(Lfs(schema::CarPhysicsGlobals::pair_clock_address()), Lfs(schema::CarPhysicsGlobals::last_step_address())))) {
         continue;
       }
-      Stfs(f + 92, zero);
-      Stfs(f + 108, zero);
+      // The original's 0.0 into +92 and +108 first isn't made: the copies
+      // write over both.
       vl::Vec4Copy(f + 80,
                    va::ContactPosition(Obj(objects, schema::CollisionPair(pair).a().address).body()));
       vl::Vec4Copy(f + 96,
@@ -1339,7 +1355,7 @@ uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
     Obj(objects, o).set_first_contact(uint32_t(0));
   }
   // fcmpu then beq: a NaN step isn't equal to 0.0.
-  if (!(dt == Lfs(kZero))) {
+  if (!(dt == kZeroValue)) {
     r3 = CollisionWorldSolvePairs(dt, f - 208, r3, guest);
   }
   r3 = CollisionWorldCollideAll(f - 96, r3, guest);
@@ -1347,19 +1363,24 @@ uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
   uint32_t o = schema::CollisionWorld(world).active().address;
   objects = Objects();  // the solve and the collides may have run game code
   if (o != 0) {
-    const double one = Lfs(kOne);  // f31
+    const double one = kOneValue;  // f31
     for (; o != 0; o = Obj(objects, o).next()) {
       if (Obj(objects, o).first_contact() == 0 || Obj(objects, o).push_count() == 0) {
         continue;
       }
       va::RigidBodyAddForce(Obj(objects, o).body(), schema::CollisionWorldObject(o).push_address());
-      // The count through the stack (std, lfd, fcfid, frsp).
+      // The count's float (the original's std at +80, lfd, fcfid, frsp:
+      // the stack slot, which nothing reads again, isn't written).
       const uint32_t pushes = Obj(objects, o).push_count();
-      guest::StoreU32(f + 80, 0);
-      guest::StoreU32(f + 84, pushes);
       const double share = Fdivs(one, double(float(double(int64_t(pushes)))));
-      vl::Vec4Scaled(f + 96, schema::CollisionWorldObject(o).pair_torque_address(), share);
-      vl::Vec4Scaled(f + 112, f + 96, Lfs(schema::CollisionWorldObject(o).torque_scale_address()));
+      // +96 a host local (the host-order plan's wave A2); +112 stored for
+      // AddTorque, which reads it by address (the words the original leaves
+      // there).
+      vl::Vector shared, torque;  // +96, +112
+      vl::Vec4Scaled(shared, vl::LoadVector(schema::CollisionWorldObject(o).pair_torque_address()),
+                     share);
+      vl::Vec4Scaled(torque, shared, Lfs(schema::CollisionWorldObject(o).torque_scale_address()));
+      vl::StoreVector(f + 112, torque);
       va::RigidBodyAddTorque(Obj(objects, o).body(), f + 112);
       r3 = RigidBodyApplyImpulses(Obj(objects, o).body(), one, f - 144);
     }
