@@ -1016,27 +1016,36 @@ From a main-thread profile of the finished plan (an uncapped attract race,
   position words (~60 calls through the view, passed by address through
   ~40 functions), race states' and AI drivers' reads of a vehicle's track
   position, `Camera::Update` on app cameras; lifted callers about 0.04%.
-- **`base::Fma`** (set aside, the user's call, 2026-12-13): 3.4% of the
-  main thread as a function of its own. It is not a software fma: on CPUs
-  with FMA it runs the instruction (`g_has_fma`, checked once at start-up,
-  `base/fma.cpp`), but the builds target `x86-64-v2` (no FMA), so callers
-  can't inline it: each fused multiply-add the game does is a call, then
-  the checks (rounding to nearest, zero operands, each operand in range),
-  then the instruction or the exact emulation. The original's fmadd rounds
-  once; a plain `a * b + c` rounds twice and would change the game, so the
-  fma can't simply be dropped. Ways to cut it, all bit-identical:
-  - **Float operands (the best):** when `a` and `b` are floats widened to
-    doubles (loaded from float fields), `a * b` is exact in a double and
-    `a * b + c` rounds once, the same bits as the fma, on every CPU, with no
-    call or check (as `Fmadds` already does for the single-precision ones).
-    Find the hot callers of `base::Fma` and whether their operands come from
-    floats (in lifted code, back to an `lfs`-style load).
-  - **The fast path inlined:** the checks in the header, so most calls
-    don't call `base::Fma` itself (the instruction stays a small call).
-  - **FMA copies of the hot code:** the hot callers built twice, for v2
-    and with FMA, one picked at start-up, so `Fma` is one inline
-    instruction; whether the range checks are still needed there (the
-    game's flushed denormals) is to test, not assume.
+- **`base::Fma`** (done 2026-12-13, 36e9d3f7, ea61dff5, 4608e400,
+  41b9441d): it was not a software fma: on CPUs with FMA it ran the
+  instruction, but the builds target `x86-64-v2` (no FMA), so every fused
+  multiply-add the game does was a call into `base/fma.cpp`, then the checks
+  (rounding to nearest, zero operands, each operand in range), then a second
+  function holding `vfmadd` (about 35 instructions a call). The original's
+  fmadd rounds once; a plain `a * b + c` rounds twice and would change the
+  game, so the fma stays. Now, all in `base/fmadds.h`, inline:
+  - **CPUs with FMA:** the instruction itself, as inline assembly behind the
+    start-up check (`fma_detail::g_has_fma`); AArch64 `__builtin_fma` (one
+    `fmadd`, 3,239 of them inline in the ARM build, no calls). Main thread
+    7.09/6.93 Mcycles a tick against 7.21/7.39; `base::Fma` gone from the
+    profile. Windows checked under Wine: same digest.
+  - **CPUs without FMA** (`fma_detail::Checked`, forced inline with
+    `always_inline`: clang kept a plain `inline` out of line): a shortcut
+    for float operands widened to doubles (`a * b + c`, exact in any
+    rounding mode), range checks compared as doubles, then the emulation.
+    Nearly all of this path's cost was the emulation called from the C
+    runtime's arctangent and sine polynomials (`AtanReduced`,
+    `SinPolynomial`), from the tires' `TireMagicFormula`; inline, the
+    compiler splits each polynomial's common operand once and overlaps
+    arctangent's two chains. Measured with the FMA path forced off on this
+    PC: main thread 7.92/7.87 against 8.40/8.37 (the float shortcut alone
+    made no measurable difference); the FMA path unchanged (alternating
+    runs: 7.08 mean without forced inlining, 7.02 with).
+  - Checks: `tools/fma_check.cpp` now also tests `Checked`, with float
+    operands in all four rounding modes (0 differ in 383 million cases);
+    state digest matches in both modes. Tiny-number cases under
+    flush-to-zero on Windows (instruction against Microsoft's `std::fma`)
+    are left unless shown to matter (the user's call).
 - **Interpolation's bookkeeping:** about 13% of the main thread:
   `DrawState::AfterDraw` 5.7%, `DrawState::Note` 4.4%, `CameraIds::Of` 1.6%,
   `ScaledTransformFromWorldMatrix` 1.4%. Per-draw and per-multiply work on
