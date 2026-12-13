@@ -40,7 +40,7 @@ constexpr uint32_t kHalfConstant = 0x82001BE4;
 
 // VehicleWheel's fields by offset (schema/car_physics.h), for a wheel's
 // record found once (vl::GuestWords).
-constexpr uint32_t kWheelPosition = 80, kWheelSideAxis = 128, kWheelForwardAxis = 144;
+constexpr uint32_t kWheelSideAxis = 128, kWheelForwardAxis = 144;
 constexpr uint32_t kWheelSpin = 248, kWheelSlipAngle = 260, kWheelSlipSide = 264,
                    kWheelSlipLong = 268, kWheelLoad = 280, kWheelLateralForce = 304,
                    kWheelLongitudinalForce = 308, kWheelForceLimit = 316,
@@ -193,8 +193,8 @@ void VehicleUpdateTireGrip(uint32_t vehicle) {
       HWheel(wheel)->force_limit = float(zero);
       continue;
     }
-    const uint32_t record = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axles_address() + 4 * w);
-    const uint32_t data = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
+    const uint32_t record = HAt(HVehicle(vehicle)->wheel_axles_0, 4 * w);
+    const uint32_t data = HAt(HVehicle(vehicle)->wheel_axle_data_0, 4 * w);
     const double surface = VehicleSurfaceValue12(vehicle, w);
     const double camber = Fadds(double(schema::Vehicle(vehicle).roll()), double(HWheel(wheel)->camber));
     const double rated = Fmuls(double(HCarDataAxle(data)->unknown_140), double(HCarDataAxle(data)->unknown_144));
@@ -226,7 +226,7 @@ void VehicleUpdateEngineTorque(uint32_t vehicle, uint32_t frame) {
   const uint32_t data = CarData(vehicle);
   const int32_t gear = schema::Vehicle(vehicle).gear();
   const double limiter_rpm = double(HCarData(data)->rev_limit_normalized);
-  double throttle = Lfs(vehicle + (gear == -1 ? 288 : 284));
+  double throttle = double(gear == -1 ? HVehicle(vehicle)->reverse_throttle : HVehicle(vehicle)->throttle);
   const double zero = kZeroValue;
   // The rev limiter: its timer +2244 runs down, the throttle cut meanwhile;
   // set again at the limiter's rpm.
@@ -239,7 +239,7 @@ void VehicleUpdateEngineTorque(uint32_t vehicle, uint32_t frame) {
     }
     throttle = zero;
   } else if (!(double(schema::Vehicle(vehicle).rpm()) < limiter_rpm)) {
-    StoreBits(schema::Vehicle(vehicle).rev_limiter_address(), rdata::Bits(0x82002204));
+    SetHBits(HVehicle(vehicle)->rev_limiter, rdata::Bits(0x82002204));
     schema::Vehicle(vehicle).set_unknown_2248(uint8_t(1));
   } else {
     schema::Vehicle(vehicle).set_rev_limiter(float(zero));
@@ -326,7 +326,7 @@ void VehicleUpdateBrakeHeat(uint32_t vehicle) {
     const uint32_t wheel = Wheel(vehicle, w);
     if (double(schema::Vehicle(vehicle).brake()) > zero) {
       const uint32_t data = CarData(vehicle);
-      if (Lfs(data + (w < 2 ? 264 : 268)) > zero) {
+      if (double(w < 2 ? HCarData(data)->front_brake : HCarData(data)->rear_brake) > zero) {
         double heat = Fmuls(double(HWheel(wheel)->spin), double(HCarDataAxle(schema::CarData(data).front_axle_address())->radius));
         heat = Fmuls(heat, double(HWheel(wheel)->brake_force));
         heat = Fmuls(heat, double(schema::Vehicle(vehicle).dt()));
@@ -382,7 +382,7 @@ void VehicleUpdateBackfire(uint32_t vehicle, uint32_t frame) {
   // - 8) are host values: nothing reads those words.
   (void)frame;
   const schema::CarData engine_data(CarData(vehicle));
-  const double top = Lfs(engine_data.rev_limit_normalized_address());
+  const double top = double(HCarData(engine_data.address)->rev_limit_normalized);
   const double from_rpm = Fmuls(top, rdata::Float(0x82002A3C));
   const double half_rpm = Fmuls(top, rdata::Float(0x82001BE4));
   const double zero = kZeroValue;
@@ -403,7 +403,7 @@ void VehicleUpdateBackfire(uint32_t vehicle, uint32_t frame) {
     const int64_t count = int32_t(schema::Vehicle(vehicle).unknown_2524());
     double rate = rdata::Float(0x82002A38);
     if (HCarData(engine_data.address)->turbo != 0) {
-      rate = Fmuls(Lfs(engine_data.boost_1620_address()), rate);
+      rate = Fmuls(double(HCarData(engine_data.address)->boost_1620), rate);
     }
     const double counted = double(float(double(count)));
     const double geared = double(float(double(gear)));
@@ -461,7 +461,7 @@ void VehicleUpdateBackfire(uint32_t vehicle, uint32_t frame) {
   }
   double strength = Fsubs(rpm, from_rpm);
   schema::Vehicle(vehicle).set_backfire(uint8_t(1));
-  const double range = Lfs(engine_data.rev_limit_normalized_address());
+  const double range = double(HCarData(engine_data.address)->rev_limit_normalized);
   schema::Vehicle(vehicle).set_backfire_charge(float(zero));
   schema::Vehicle(vehicle).set_backfire_latch(uint8_t(0));
   strength = Fdivs(strength, range);
@@ -473,6 +473,7 @@ void VehicleUpdateBackfire(uint32_t vehicle, uint32_t frame) {
 void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B39C8 Vehicle::UpdateTireWear");
   (void)frame;
+  schema::VehicleData* h = HVehicle(vehicle);
   const double one = kOneValue;
   const double zero = kZeroValue;
   if (schema::Vehicle(vehicle).tire_wear_mode() == 0) {
@@ -493,12 +494,12 @@ void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame) {
       if (!(double(HWheel(wheel)->tire_wear) < one)) {
         continue;
       }
-      const uint32_t data = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
+      const uint32_t data = HAt(h->wheel_axle_data_0, 4 * w);
       const double surface = VehicleSurfaceValue16(vehicle, w);
       double wear = Fmuls(double(HWheel(wheel)->load), double(HWheel(wheel)->slip_speed));
       const double k = double(schema::Vehicle(vehicle).unknown_2436());
       const double dt = double(schema::Vehicle(vehicle).dt());
-      const double tire = Lfs(schema::CarDataAxle(data).unknown_180_address());
+      const double tire = double(HCarDataAxle(data)->unknown_180_x);
       wear = Fmuls(wear, rate);
       wear = Fmuls(wear, k);
       wear = Fmuls(wear, dt);
@@ -524,11 +525,11 @@ void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame) {
     }
     const double each = Fmuls(sum, rdata::Float(0x82002968));
     for (uint32_t w = 0; w < 4; w++) {
-      const uint32_t at = schema::VehicleWheel(Wheel(vehicle, w)).tire_wear_address();
-      const double worn = Fadds(Lfs(at), each);
-      Stfs(at, worn);
+      float& at = HWheelOf(h, w)->tire_wear;
+      const double worn = Fadds(double(at), each);
+      at = float(worn);
       if (worn > one) {
-        Stfs(at, one);
+        at = float(one);
       }
     }
   }
@@ -536,18 +537,18 @@ void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame) {
   const double brake_scale = rdata::Float(0x82002A40);
   const double half = rdata::Float(0x82001BE4);
   for (uint32_t axle = 0; axle < 2; axle++) {
-    const uint32_t a = schema::VehicleWheel(Wheel(vehicle, 2 * axle)).tire_wear_address();
-    const double worn_b = Lfs(a + kWheelBytes);
-    const uint32_t data = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axle_data_address() + 8 * axle);
-    const double worn_a = Lfs(a);
+    const double worn_b = double(HWheelOf(h, 2 * axle + 1)->tire_wear);
+    const uint32_t data = HAt(h->wheel_axle_data_0, 8 * axle);
+    schema::CarDataAxleData* cda = HCarDataAxle(data);
+    const double worn_a = double(HWheelOf(h, 2 * axle)->tire_wear);
     const double sum = Fadds(worn_b, worn_a);
     const double mix = double(schema::Vehicle(vehicle).unknown_2628());
     const double rest = Fsubs(one, mix);
-    const uint32_t record = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axles_address() + 8 * axle);
-    const double other = Fmuls(Lfs(schema::CarDataAxle(data).unknown_180_address() + 12), mix);
+    const uint32_t record = HAt(h->wheel_axles_0, 8 * axle);
+    const double other = Fmuls(double(cda->unknown_180_w), mix);
     const double mean = Fmuls(sum, half);
     double loss = Fmuls(mean, mean);
-    double grip = Fmadds(rest, Lfs(schema::CarDataAxle(data).unknown_180_address() + 8), other);
+    double grip = Fmadds(rest, double(cda->unknown_180_z), other);
     loss = Fmuls(loss, loss);
     if (schema::Vehicle(vehicle).unknown_2625() != 0) {
       loss = zero;
@@ -557,7 +558,7 @@ void VehicleUpdateTireWear(uint32_t vehicle, uint32_t frame) {
       grip = Fmuls(grip, brake_scale);
       HAxle(record)->grip = float(grip);
     }
-    const double kept = Fnmsubs(Lfs(schema::CarDataAxle(data).unknown_180_address() + 4), loss, one);
+    const double kept = Fnmsubs(double(cda->unknown_180_y), loss, one);
     HAxle(record)->grip = float(Fmuls(kept, double(HAxle(record)->grip)));
   }
 }
@@ -641,7 +642,7 @@ bool VehicleUpdateSteering(uint32_t vehicle, uint32_t frame) {
       inner = Fneg(inner);
     }
   }
-  CopyWord(schema::Vehicle(vehicle).steering_address(), schema::Vehicle(vehicle).steering_previous_address());
+  SetHBits(HVehicle(vehicle)->steering_previous, HBits(HVehicle(vehicle)->steering));
   schema::Vehicle(vehicle).set_steering(float(steer));
   if (positive) {
     schema::Vehicle(vehicle).set_front_right_angle(float(steer));
@@ -658,7 +659,7 @@ bool VehicleUpdateSteering(uint32_t vehicle, uint32_t frame) {
     clamped = full < stored ? full : stored;
   }
   const double smoothed = Fadds(double(schema::Vehicle(vehicle).steering_smoothed()), clamped);
-  const double v384 = Lfs(schema::Vehicle(vehicle).ground_velocity_address());
+  const double v384 = double(HVehicle(vehicle)->ground_velocity_x);
   schema::Vehicle(vehicle).set_steering_smoothed(float(Fmuls(smoothed, rdata::Float(0x82001BE4))));
   const double k = Fdivs(v384, double(HCarData(CarData(vehicle))->wheelbase));
   schema::Vehicle(vehicle).set_unknown_3116(float(Fmuls(k, stored)));
@@ -674,8 +675,13 @@ bool VehicleUpdateSteering(uint32_t vehicle, uint32_t frame) {
 // Returns +4 x that (f1).
 double VehicleAxleTableShare(uint32_t vehicle, double f1) {
   ITC_NATIVE_RUNNING("sub_820B0340 Vehicle::AxleTableShare");
-  const uint32_t table = schema::Vehicle(vehicle).car_data().address + 184;
-  double x = Fdivs(Lfs(table), Lfs(vehicle + 52));
+  schema::VehicleData* h = HVehicle(vehicle);
+  const uint32_t data = h->car_data;
+  const schema::CarDataData* cd = HCarData(data);
+  // The table's words read in place (CarDataFloat: its offsets in the car
+  // data).
+  const auto table = [cd, data](uint32_t at) { return CarDataFloat(cd, data, 184 + at); };
+  double x = Fdivs(table(0), double(h->unknown_52));
   const double one = kOneValue;
   x = Fmuls(x, f1);
   if (x > one) {
@@ -685,16 +691,16 @@ double VehicleAxleTableShare(uint32_t vehicle, double f1) {
   const uint32_t index = uint32_t(uint64_t(strings_and_font::steps::Fctidz(x)));
   double share;
   if (index == 15) {
-    share = Lfs(table + 68);
+    share = table(68);
   } else {
     const double whole = double(float(double(int64_t(index))));
-    const double above = Lfs(table + (uint32_t(index + 3) << 2));
-    const double below = Lfs(table + (uint32_t(index + 2) << 2));
+    const double above = table(uint32_t(index + 3) << 2);
+    const double below = table(uint32_t(index + 2) << 2);
     const double fraction = Fsubs(x, whole);
     const double rest = Fsubs(one, fraction);
     share = Fmadds(below, rest, Fmuls(above, fraction));
   }
-  return Fmuls(Lfs(table + 4), share);
+  return Fmuls(table(4), share);
 }
 
 bool VehicleUpdateTorqueSplit(uint32_t vehicle, uint32_t sp) {
@@ -707,8 +713,9 @@ bool VehicleUpdateTorqueSplit(uint32_t vehicle, uint32_t sp) {
   const double zero = kZeroValue;
   const bool split = !(front == zero) && !(rear == zero);
   const uint32_t mode = schema::Vehicle(vehicle).drive_type();
-  CopyWord(schema::CarData(data).front_torque_share_address(), schema::VehicleAxle(schema::Vehicle(vehicle).front_axle_address()).torque_share_address());
-  HAxle(schema::Vehicle(vehicle).rear_axle_address())->torque_share = float(rear);
+  schema::VehicleData* h = HVehicle(vehicle);
+  SetHBits(HFrontAxleOf(h)->torque_share, HBits(HCarData(data)->front_torque_share));
+  HRearAxleOf(h)->torque_share = float(rear);
   if (!split) {
     return true;
   }
@@ -724,10 +731,10 @@ bool VehicleUpdateTorqueSplit(uint32_t vehicle, uint32_t sp) {
     const double share = double(HCarData(data)->front_torque_share);
     double front_share = share;
     double rear_share = Fsubs(one, share);
-    const double rear_sum = Fadds(Lfs(Wheel(vehicle, 3) + 248), Lfs(Wheel(vehicle, 2) + 248));
-    const double front_sum = Fadds(Lfs(Wheel(vehicle, 1) + 248), Lfs(Wheel(vehicle, 0) + 248));
+    const double rear_sum = Fadds(double(HWheelOf(h, 3)->spin), double(HWheelOf(h, 2)->spin));
+    const double front_sum = Fadds(double(HWheelOf(h, 1)->spin), double(HWheelOf(h, 0)->spin));
     const double difference = Fabs(Fsubs(rear_sum, front_sum));
-    const double axle = VehicleAxleTableShare(vehicle, Fabs(Lfs(vehicle + 80)));
+    const double axle = VehicleAxleTableShare(vehicle, Fabs(double(h->unknown_80)));
     const double moved = Fmuls(axle, Fmuls(difference, half));
     front_share = Fadds(moved, front_share);
     rear_share = Fsubs(rear_share, moved);
@@ -793,7 +800,7 @@ void VehicleUpdateTurbo(uint32_t vehicle) {
   const schema::CarData engine_data(CarData(vehicle));
   const double one = kOneValue;
   const bool turbo = HCarData(engine_data.address)->turbo != 0;
-  const double max_boost = turbo ? Lfs(engine_data.boost_1620_address()) : one;
+  const double max_boost = turbo ? double(HCarData(engine_data.address)->boost_1620) : one;
   const int32_t gear = schema::Vehicle(vehicle).gear();
   const double boost = double(schema::Vehicle(vehicle).boost());
   const double zero = kZeroValue;
@@ -814,7 +821,7 @@ void VehicleUpdateTurbo(uint32_t vehicle) {
     }
   }
   const double rpm = double(schema::Vehicle(vehicle).rpm());
-  const double k = Lfs(engine_data.boost_1616_address());
+  const double k = double(HCarData(engine_data.address)->boost_1616);
   double pressure;
   if (boost > one) {
     pressure = Fmuls(Fmuls(k, rpm), rpm);
@@ -859,7 +866,7 @@ void VehicleUpdateTurbo(uint32_t vehicle) {
     if (Fmuls(max_boost, rdata::Float(0x82001070)) > current &&
         Fmuls(Fsubs(max_boost, one), half) < current && throttle == zero &&
         boost > current &&
-        !(double(schema::Vehicle(vehicle).unknown_2220()) < Fmuls(Lfs(engine_data.rev_limit_address()), half))) {
+        !(double(schema::Vehicle(vehicle).unknown_2220()) < Fmuls(double(HCarData(engine_data.address)->rev_limit), half))) {
       const double limit = Fmuls(max_boost, half);
       const double factor = Fmadds(clamped, rdata::Float(0x82002A08), one);
       double grown = current;
@@ -904,7 +911,7 @@ void VehicleUpdateTurbo(uint32_t vehicle) {
   }
   // The torque factor.
   double factor = Fdivs(Fsubs(max_boost, double(schema::Vehicle(vehicle).boost())), Fsubs(max_boost, floor));
-  factor = Fnmsubs(factor, Lfs(engine_data.boost_1612_address()), one);
+  factor = Fnmsubs(factor, double(HCarData(engine_data.address)->boost_1612), one);
   schema::Vehicle(vehicle).set_turbo_torque_factor(float(factor));
   if (factor > one) {
     schema::Vehicle(vehicle).set_turbo_torque_factor(float(one));
@@ -915,22 +922,27 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B3F80 Vehicle::UpdateTireForces");
   const uint32_t f = frame;
   const double one = kOneValue;
+  schema::VehicleData* h = HVehicle(vehicle);
   // The driven axles: their base value plus the share of the clutch's
   // torque.
   {
-    const double open = Fsubs(one, double(schema::Vehicle(vehicle).clutch()));
-    const uint32_t mode = schema::Vehicle(vehicle).drive_type();
-    const uint32_t data = CarData(vehicle);
-    const double drive = Fmuls(Fmuls(open, double(schema::Vehicle(vehicle).unknown_2320())), rdata::Float(0x82001BE4));
+    const double open = Fsubs(one, double(h->clutch));
+    const uint32_t mode = h->drive_type;
+    const uint32_t data = h->car_data;
+    schema::VehicleAxleData* front = HFrontAxleOf(h);
+    schema::VehicleAxleData* rear = HRearAxleOf(h);
+    const schema::CarDataAxleData* front_data = HCarDataAxle(schema::CarData(data).front_axle_address());
+    const schema::CarDataAxleData* rear_data = HCarDataAxle(schema::CarData(data).rear_axle_address());
+    const double drive = Fmuls(Fmuls(open, double(h->unknown_2320)), rdata::Float(0x82001BE4));
     if (mode < 1) {
-      HAxle(schema::Vehicle(vehicle).front_axle_address())->inertia = float(Fmadds(double(HAxle(schema::Vehicle(vehicle).front_axle_address())->torque_share), drive, double(HCarDataAxle(schema::CarData(data).front_axle_address())->wheel_inertia)));
-      HAxle(schema::Vehicle(vehicle).rear_axle_address())->inertia = float(double(HCarDataAxle(schema::CarData(data).rear_axle_address())->wheel_inertia));
+      front->inertia = float(Fmadds(double(front->torque_share), drive, double(front_data->wheel_inertia)));
+      rear->inertia = float(double(rear_data->wheel_inertia));
     } else if (mode == 1) {
-      CopyWord(schema::CarDataAxle(schema::CarData(data).front_axle_address()).wheel_inertia_address(), schema::VehicleAxle(schema::Vehicle(vehicle).front_axle_address()).inertia_address());
-      HAxle(schema::Vehicle(vehicle).rear_axle_address())->inertia = float(Fmadds(double(HAxle(schema::Vehicle(vehicle).rear_axle_address())->torque_share), drive, double(HCarDataAxle(schema::CarData(data).rear_axle_address())->wheel_inertia)));
+      SetHBits(front->inertia, HBits(front_data->wheel_inertia));
+      rear->inertia = float(Fmadds(double(rear->torque_share), drive, double(rear_data->wheel_inertia)));
     } else {
-      HAxle(schema::Vehicle(vehicle).front_axle_address())->inertia = float(Fmadds(double(HAxle(schema::Vehicle(vehicle).front_axle_address())->torque_share), drive, double(HCarDataAxle(schema::CarData(data).front_axle_address())->wheel_inertia)));
-      HAxle(schema::Vehicle(vehicle).rear_axle_address())->inertia = float(Fmadds(double(HAxle(schema::Vehicle(vehicle).rear_axle_address())->torque_share), drive, double(HCarDataAxle(schema::CarData(data).rear_axle_address())->wheel_inertia)));
+      front->inertia = float(Fmadds(double(front->torque_share), drive, double(front_data->wheel_inertia)));
+      rear->inertia = float(Fmadds(double(rear->torque_share), drive, double(rear_data->wheel_inertia)));
     }
   }
   const double minus_one = rdata::Float(0x82001BE0);
@@ -948,12 +960,14 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
   const uint32_t zero_bits = kZeroBits;
   const uint32_t one_bits = kOneBits;
   for (uint32_t w = 0; w < 4; w++) {
-    const uint32_t wheel = Wheel(vehicle, w);
     // The wheel's record found once (VehicleWheel's fields by offset, the
-    // same words): read and written in place in the original's order.
-    const vl::GuestWords wr(wheel, kWheelBytes);
-    const uint32_t data = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
-    const uint32_t body = schema::Vehicle(vehicle).body().address;
+    // same words; lone 4-byte fields in the host's order since the
+    // host-order plan's wave C): read and written in place in the original's
+    // order.
+    schema::VehicleWheelData* hw = HWheelOf(h, w);
+    const vl::HostWords wr(hw);
+    const uint32_t data = HAt(h->wheel_axle_data_0, 4 * w);
+    const uint32_t body = h->body;
     // The rolling speed (+96: x, 0, 0, 0) and the ground's (+80: along
     // +144, 0, along +128, 0).
     const double rolling = Fmuls(double(wr.F(kWheelSpin)), double(HCarDataAxle(data)->radius));
@@ -965,7 +979,7 @@ uint32_t VehicleUpdateTireForces(uint32_t vehicle, uint32_t frame) {
     t.SetF(96, float(rolling));
     {
       vl::Vector velocity;
-      va::RigidBodyPointVelocity(velocity, body, wheel + kWheelPosition);
+      va::RigidBodyPointVelocity(velocity, body, HVec(hw->position_x));
       std::memcpy(temps + 144, &velocity, 16);
     }
     // The original's Vec4::Copy, two Vec3::DotOf, three Vec3::Length,
@@ -1131,7 +1145,7 @@ uint32_t VehicleUpdateAtRest(uint32_t vehicle, uint32_t frame) {
         vl::Vec3Difference(difference, vl::LoadVector(va::ContactPosition(contact)), row);
         difference.y = float(zero);
         const double up = double(
-            vl::Vec3DotOf(difference, vl::LoadVector(schema::Vehicle(vehicle).ground_up_address())));
+            vl::Vec3DotOf(difference, HVec(HVehicle(vehicle)->ground_up_x)));
         r3 = f + 128;
         schema::Vehicle(vehicle).set_at_rest(uint8_t(up < zero ? 0 : 1));
       }
@@ -1195,10 +1209,11 @@ uint32_t VehicleUpdateAtRest(uint32_t vehicle, uint32_t frame) {
 uint32_t VehicleUpdateAero(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B2A48 Vehicle::UpdateAero");
   const uint32_t f = frame;
-  const uint32_t data = CarData(vehicle);
+  schema::VehicleData* h = HVehicle(vehicle);
+  const uint32_t data = h->car_data;
   const double zero = kZeroValue;
   // The drag, against the motion along +112 (forward) and +128 (side).
-  const double forward = Lfs(schema::Vehicle(vehicle).ground_velocity_address());
+  const double forward = double(h->ground_velocity_x);
   const double forward2 = Fmuls(forward, forward);
   const double k = Fmuls(double(HCarData(data)->unknown_1808), double(schema::Vehicle(vehicle).drag_scale()));
   const double scale = rdata::Float(0x82002A14);
@@ -1208,7 +1223,7 @@ uint32_t VehicleUpdateAero(uint32_t vehicle, uint32_t frame) {
   if (forward > zero) {
     drag = Fmuls(drag, minus_one);
   }
-  const double side = Lfs(schema::Vehicle(vehicle).ground_velocity_address() + 8);
+  const double side = double(h->ground_velocity_z);
   double side_drag = Fmuls(Fmuls(Fmuls(side, side), double(HCarData(data)->aero_side)), k);
   side_drag = Fmuls(side_drag, scale);
   if (side > zero) {
@@ -1216,41 +1231,37 @@ uint32_t VehicleUpdateAero(uint32_t vehicle, uint32_t frame) {
   }
   // The original's frame vectors (+80 to +191) are host vectors; the
   // vehicle's are read once each where the original reads them, and the
-  // sums go into its accumulators with Vec3::AddTo's steps (vl::AddValue: the
-  // accumulator read again after each store, w 1.0).
+  // sums go into its accumulators with Vec3::AddTo's steps (AddToHVec: w
+  // 1.0).
   {
     vl::Vector side_force;
     vl::Vector forward_force;
     vl::Vector total;
-    vl::Vec4Scaled(side_force, vl::LoadVector(schema::Vehicle(vehicle).ground_side_address()),
-                   side_drag);
-    vl::Vec4Scaled(forward_force,
-                   vl::LoadVector(schema::Vehicle(vehicle).ground_forward_address()), drag);
+    vl::Vec4Scaled(side_force, HVec(h->ground_side_x), side_drag);
+    vl::Vec4Scaled(forward_force, HVec(h->ground_forward_x), drag);
     vl::Vec3Sum(total, forward_force, side_force);
-    const uint32_t accumulator = schema::Vehicle(vehicle).body_accumulator_address();
-    vl::AddValue(accumulator, accumulator, total, false);
+    AddToHVec(h->body_accumulator_x, total);
   }
   uint32_t r3 = schema::Vehicle(vehicle).body_accumulator_address();
-  if (Lfs(schema::Vehicle(vehicle).ground_velocity_address()) > zero) {
+  if (double(h->ground_velocity_x) > zero) {
     // The downforce: -(+96) x v^2 x 0.5, x car data +1812 into the front
     // wheels' accumulators, +1816 into the rear's.
     vl::Vector down;
-    down.y = float(Fneg(Lfs(schema::Vehicle(vehicle).ground_up_address() + 4)));
+    down.y = float(Fneg(double(h->ground_up_y)));
     down.w = float(zero);
     const double half_v2 = Fmuls(forward2, rdata::Float(0x82001BE4));
-    down.x = float(Fneg(Lfs(schema::Vehicle(vehicle).ground_up_address())));
-    down.z = float(Fneg(Lfs(schema::Vehicle(vehicle).ground_up_address() + 8)));
+    down.x = float(Fneg(double(h->ground_up_x)));
+    down.z = float(Fneg(double(h->ground_up_z)));
     vl::Vector scaled;
     vl::Vector front;
     vl::Vector rear;
     vl::Vec4Scaled(scaled, down, half_v2);
-    vl::Vec4Scaled(front, scaled, double(HCarData(CarData(vehicle))->unknown_1812));
-    vl::Vec4Scaled(rear, scaled, double(HCarData(CarData(vehicle))->unknown_1816));
-    const uint32_t accumulators = schema::Vehicle(vehicle).wheel_accumulators_address();
-    vl::AddValue(accumulators + 16, accumulators + 16, front, false);
-    vl::AddValue(accumulators, accumulators, front, false);
-    vl::AddValue(accumulators + 48, accumulators + 48, rear, false);
-    vl::AddValue(accumulators + 32, accumulators + 32, rear, false);
+    vl::Vec4Scaled(front, scaled, double(HCarData(data)->unknown_1812));
+    vl::Vec4Scaled(rear, scaled, double(HCarData(data)->unknown_1816));
+    AddToHVec(h->wheel_accumulators_1_x, front);
+    AddToHVec(h->wheel_accumulators_0_x, front);
+    AddToHVec(h->wheel_accumulators_3_x, rear);
+    AddToHVec(h->wheel_accumulators_2_x, rear);
     r3 = schema::Vehicle(vehicle).wheel_accumulators_address() + 32;
   }
   // The engine's shake. (The original's zero at frame + 92 before
@@ -1277,9 +1288,8 @@ uint32_t VehicleUpdateAero(uint32_t vehicle, uint32_t frame) {
   if (step == 0 || step == 2) {
     const double push = step == 0 ? Fmuls(amount, rdata::Float(0x82002A24)) : Fmuls(amount, c);
     const vl::Vector shake = {float(zero), float(push), float(zero), float(one)};
-    const uint32_t accumulators = schema::Vehicle(vehicle).wheel_accumulators_address();
-    vl::AddValue(accumulators, accumulators, shake, false);
-    vl::AddValue(accumulators + 16, accumulators + 16, shake, false);
+    AddToHVec(h->wheel_accumulators_0_x, shake);
+    AddToHVec(h->wheel_accumulators_1_x, shake);
     r3 = schema::Vehicle(vehicle).wheel_accumulators_address() + 16;
   }
   const int32_t next = schema::Vehicle(vehicle).engine_shake_count();
@@ -1294,24 +1304,22 @@ namespace {
 // forward axis = forward c + side (-s) and the side axis = forward s + side
 // c (the vehicle's axes, Vec4::Scaled and Vec3::Sum). The original's
 // temporaries (its frame's +80 to +143) are host values.
-void TurnedAxes(uint32_t vehicle, uint32_t wheel, double angle) {
+void TurnedAxes(schema::VehicleData* h, schema::VehicleWheelData* hw, double angle) {
   float sine, cosine;
   mm::SinCos(angle, sine, cosine);
   const double s = double(sine);
   const double c = double(cosine);
-  const uint32_t side_at = schema::Vehicle(vehicle).ground_side_address();
-  const uint32_t forward_at = schema::Vehicle(vehicle).ground_forward_address();
   vl::Vector side_part;
   vl::Vector forward_part;
   vl::Vector axis;
-  vl::Vec4Scaled(side_part, vl::LoadVector(side_at), Fneg(s));
-  vl::Vec4Scaled(forward_part, vl::LoadVector(forward_at), c);
+  vl::Vec4Scaled(side_part, HVec(h->ground_side_x), Fneg(s));
+  vl::Vec4Scaled(forward_part, HVec(h->ground_forward_x), c);
   vl::Vec3Sum(axis, forward_part, side_part);
-  vl::StoreVector(schema::VehicleWheel(wheel).forward_axis_address(), axis);
-  vl::Vec4Scaled(side_part, vl::LoadVector(side_at), c);
-  vl::Vec4Scaled(forward_part, vl::LoadVector(forward_at), s);
+  SetHVec(hw->forward_axis_x, axis);
+  vl::Vec4Scaled(side_part, HVec(h->ground_side_x), c);
+  vl::Vec4Scaled(forward_part, HVec(h->ground_forward_x), s);
   vl::Vec3Sum(axis, forward_part, side_part);
-  vl::StoreVector(schema::VehicleWheel(wheel).side_axis_address(), axis);
+  SetHVec(hw->side_axis_x, axis);
 }
 
 }  // namespace
@@ -1321,86 +1329,91 @@ uint32_t VehicleUpdateWheelAxes(uint32_t vehicle, uint32_t frame) {
   // Its frame's temporaries are host values (TurnedAxes, the contact's
   // velocity, the quaternion's sine and cosine).
   (void)frame;
-  const uint32_t w0 = Wheel(vehicle, 0), w1 = Wheel(vehicle, 1);
-  const uint32_t w2 = Wheel(vehicle, 2), w3 = Wheel(vehicle, 3);
+  const uint32_t w3 = Wheel(vehicle, 3);
+  schema::VehicleData* h = HVehicle(vehicle);
+  schema::VehicleWheelData* const hw0 = HWheelOf(h, 0);
+  schema::VehicleWheelData* const hw1 = HWheelOf(h, 1);
+  schema::VehicleWheelData* const hw2 = HWheelOf(h, 2);
+  schema::VehicleWheelData* const hw3 = HWheelOf(h, 3);
   const double k_f8 = rdata::Float(0x820029F8);
   const double k_fc = rdata::Float(0x820029FC);
   const double cfbc = rdata::Float(0x82001FBC);
   // The front: the toe from the travel's angle (atan2 of +0 against the
   // lateral offset +24), car data +548, the steering +308 and +312.
   {
-    const uint32_t data = CarData(vehicle);
-    const double steer1 = double(schema::Vehicle(vehicle).front_right_angle());
-    const double steer0 = double(schema::Vehicle(vehicle).front_left_angle());
-    const double toe = Lfs(schema::CarDataAxle(schema::CarData(data).front_axle_address()).angles_address() + 8);
-    const double a0 = double(float(c_runtime::Atan2(double(HWheel(w0)->travel), double(HWheel(w0)->lateral_offset))));
-    const double a1 = double(float(c_runtime::Atan2(double(HWheel(w1)->travel), Fneg(double(HWheel(w1)->lateral_offset)))));
-    double t0 = Fmadds(double(HWheel(w0)->force_integral_2), k_fc, Fmuls(a0, k_f8));
+    const uint32_t data = h->car_data;
+    const double steer1 = double(h->front_right_angle);
+    const double steer0 = double(h->front_left_angle);
+    const double toe = double(HCarDataAxle(schema::CarData(data).front_axle_address())->angles_z);
+    const double a0 = double(float(c_runtime::Atan2(double(hw0->travel), double(hw0->lateral_offset))));
+    const double a1 = double(float(c_runtime::Atan2(double(hw1->travel), Fneg(double(hw1->lateral_offset)))));
+    double t0 = Fmadds(double(hw0->force_integral_2), k_fc, Fmuls(a0, k_f8));
     t0 = Fadds(t0, toe);
-    HWheel(w0)->toe = float(t0);
+    hw0->toe = float(t0);
     const double angle0 = Fadds(t0, steer0);
-    double t1 = Fmadds(double(HWheel(w1)->force_integral_2), k_fc, Fmuls(a1, cfbc));
+    double t1 = Fmadds(double(hw1->force_integral_2), k_fc, Fmuls(a1, cfbc));
     t1 = Fsubs(t1, toe);
-    HWheel(w1)->toe = float(t1);
-    TurnedAxes(vehicle, w0, angle0);
-    TurnedAxes(vehicle, w1, Fadds(double(HWheel(w1)->toe), steer1));
+    hw1->toe = float(t1);
+    TurnedAxes(h, hw0, angle0);
+    TurnedAxes(h, hw1, Fadds(double(hw1->toe), steer1));
   }
   // The rear: no steering (+304 x 0.0), and the vehicle's axes into +2080
   // and +2064.
   {
-    const double rear_steer = Fmuls(double(schema::Vehicle(vehicle).steering()), kZeroValue);
-    vl::Vec4Copy(schema::VehicleAxle(schema::Vehicle(vehicle).rear_axle_address()).forward_axis_address(), schema::Vehicle(vehicle).ground_forward_address());
-    vl::Vec4Copy(schema::VehicleAxle(schema::Vehicle(vehicle).rear_axle_address()).side_axis_address(), schema::Vehicle(vehicle).ground_side_address());
-    const uint32_t data = CarData(vehicle);
-    const double toe = Lfs(schema::CarDataAxle(schema::CarData(data).rear_axle_address()).angles_address() + 8);
-    const double a2 = double(float(c_runtime::Atan2(double(HWheel(w2)->travel), double(HWheel(w2)->lateral_offset))));
-    const double a3 = double(float(c_runtime::Atan2(double(HWheel(w3)->travel), Fneg(double(HWheel(w3)->lateral_offset)))));
+    const double rear_steer = Fmuls(double(h->steering), kZeroValue);
+    CopyHVec(HRearAxleOf(h)->forward_axis_x, h->ground_forward_x);
+    CopyHVec(HRearAxleOf(h)->side_axis_x, h->ground_side_x);
+    const uint32_t data = h->car_data;
+    const double toe = double(HCarDataAxle(schema::CarData(data).rear_axle_address())->angles_z);
+    const double a2 = double(float(c_runtime::Atan2(double(hw2->travel), double(hw2->lateral_offset))));
+    const double a3 = double(float(c_runtime::Atan2(double(hw3->travel), Fneg(double(hw3->lateral_offset)))));
     const double k_f4 = rdata::Float(0x820029F4);
-    const double m2 = Fmuls(double(HWheel(w2)->force_integral_2), k_f4);
-    const double m3 = Fmuls(double(HWheel(w3)->force_integral_2), k_f4);
+    const double m2 = Fmuls(double(hw2->force_integral_2), k_f4);
+    const double m3 = Fmuls(double(hw3->force_integral_2), k_f4);
     double t2 = Fmsubs(a2, cfbc, m2);
     t2 = Fadds(t2, toe);
-    HWheel(w2)->toe = float(t2);
+    hw2->toe = float(t2);
     const double angle2 = Fadds(t2, rear_steer);
     double t3 = Fmsubs(a3, k_f8, m3);
     t3 = Fsubs(t3, toe);
-    HWheel(w3)->toe = float(t3);
-    TurnedAxes(vehicle, w2, angle2);
-    TurnedAxes(vehicle, w3, Fadds(rear_steer, double(HWheel(w3)->toe)));
+    hw3->toe = float(t3);
+    TurnedAxes(h, hw2, angle2);
+    TurnedAxes(h, hw3, Fadds(rear_steer, double(hw3->toe)));
   }
   // Per wheel: the contact's velocity and speeds, the camber and the
   // wheel's quaternion (about the x axis at 0x82638270).
   for (uint32_t w = 0; w < 4; w++) {
-    const uint32_t wheel = Wheel(vehicle, w);
-    CopyWord(schema::VehicleWheel(wheel).forward_speed_address(), schema::VehicleWheel(wheel).forward_speed_previous_address());
-    const uint32_t data = vector_library::LoadWord(schema::Vehicle(vehicle).wheel_axle_data_address() + 4 * w);
+    schema::VehicleWheelData* const hw = HWheelOf(h, w);
+    SetHBits(hw->forward_speed_previous, HBits(hw->forward_speed));
+    const uint32_t data = HAt(h->wheel_axle_data_0, 4 * w);
+    const schema::CarDataAxleData* const axle = HCarDataAxle(data);
     // The contact's velocity (the original's frame + 128) a host vector:
     // copied into the wheel's +192, and the dot products read those words.
     vl::Vector velocity;
-    va::RigidBodyPointVelocity(velocity, schema::Vehicle(vehicle).body().address, schema::VehicleWheel(wheel).contact_point_address());
-    vl::StoreVector(schema::VehicleWheel(wheel).contact_velocity_address(), velocity);
-    HWheel(wheel)->forward_speed = float(double(vl::Vec3DotOf(velocity, vl::LoadVector(schema::VehicleWheel(wheel).forward_axis_address()))));
-    HWheel(wheel)->side_speed = float(double(vl::Vec3DotOf(velocity, vl::LoadVector(schema::VehicleWheel(wheel).side_axis_address()))));
+    va::RigidBodyPointVelocity(velocity, h->body, HVec(hw->contact_point_x));
+    SetHVec(hw->contact_velocity_x, velocity);
+    hw->forward_speed = float(double(vl::Vec3DotOf(velocity, HVec(hw->forward_axis_x))));
+    hw->side_speed = float(double(vl::Vec3DotOf(velocity, HVec(hw->side_axis_x))));
     double turn;
     if (w == 0 || w == 2) {
-      const double a = double(float(c_runtime::Atan2(double(HWheel(wheel)->travel), double(HWheel(wheel)->lateral_offset))));
-      HWheel(wheel)->camber = float(Fnmsubs(a, double(HCarDataAxle(data)->unknown_48), Lfs(schema::CarDataAxle(data).angles_address())));
-      const double b = double(float(c_runtime::Atan2(double(HWheel(wheel)->travel), double(HWheel(wheel)->lateral_offset))));
-      turn = Fnmsubs(b, double(HCarDataAxle(data)->unknown_48), Lfs(schema::CarDataAxle(data).angles_address() + 4));
+      const double a = double(float(c_runtime::Atan2(double(hw->travel), double(hw->lateral_offset))));
+      hw->camber = float(Fnmsubs(a, double(axle->unknown_48), double(axle->angles_x)));
+      const double b = double(float(c_runtime::Atan2(double(hw->travel), double(hw->lateral_offset))));
+      turn = Fnmsubs(b, double(axle->unknown_48), double(axle->angles_y));
     } else {
       const double a =
-          double(float(c_runtime::Atan2(double(HWheel(wheel)->travel), Fneg(double(HWheel(wheel)->lateral_offset)))));
-      HWheel(wheel)->camber = float(Fmsubs(a, double(HCarDataAxle(data)->unknown_48), Lfs(schema::CarDataAxle(data).angles_address())));
+          double(float(c_runtime::Atan2(double(hw->travel), Fneg(double(hw->lateral_offset)))));
+      hw->camber = float(Fmsubs(a, double(axle->unknown_48), double(axle->angles_x)));
       const double b =
-          double(float(c_runtime::Atan2(double(HWheel(wheel)->travel), Fneg(double(HWheel(wheel)->lateral_offset)))));
-      turn = Fmsubs(b, double(HCarDataAxle(data)->unknown_48), Lfs(schema::CarDataAxle(data).angles_address() + 4));
+          double(float(c_runtime::Atan2(double(hw->travel), Fneg(double(hw->lateral_offset)))));
+      turn = Fmsubs(b, double(axle->unknown_48), double(axle->angles_y));
     }
     // Into a host quaternion (its sine and cosine host values, not the
     // original's stack words), then the wheel's +48: the axis at 0x82638270
     // is .data, read from the image.
     vl::Vector quaternion;
     mm::QuaternionFromAxisAngle(quaternion, vl::LoadVector(0x82638270), turn);
-    vl::StoreVector(schema::VehicleWheel(wheel).quaternion_address(), quaternion);
+    SetHVec(hw->quaternion_x, quaternion);
   }
   return schema::VehicleWheel(w3).quaternion_address();
 }
@@ -1408,9 +1421,10 @@ uint32_t VehicleUpdateWheelAxes(uint32_t vehicle, uint32_t frame) {
 uint32_t VehicleApplyForces(uint32_t vehicle, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B2CC0 Vehicle::ApplyForces");
   const uint32_t v = vehicle, f = frame;
+  schema::VehicleData* h = HVehicle(v);
   // The speed squared.
-  const double speed = double(schema::Vehicle(v).speed());
-  schema::Vehicle(v).set_speed_squared(float(Fmuls(speed, speed)));
+  const double speed = double(h->speed);
+  h->speed_squared = float(Fmuls(speed, speed));
   // The center of mass: the car data's +96 with wheels down, +112 in the
   // air, set when byte +3132 changes.
   const bool down = schema::Vehicle(v).wheels_on_ground() != 0;
@@ -1420,52 +1434,56 @@ uint32_t VehicleApplyForces(uint32_t vehicle, uint32_t frame) {
     const uint32_t offset = schema::Vehicle(v).car_data().address + (down ? 96 : 112);
     va::RigidBodySetCenterOfMass(schema::Vehicle(v).body().address, offset);
   }
-  const uint32_t sum = schema::Vehicle(v).wheel_forces_ground_address();
-  // The sum zeroed (the original's four 0.0 words at frame + 80, copied in).
-  vl::StoreVector(sum, {std::bit_cast<float>(kZeroBits), std::bit_cast<float>(kZeroBits),
-                        std::bit_cast<float>(kZeroBits), std::bit_cast<float>(kZeroBits)});
+  // The sum (+368) zeroed (the original's four 0.0 words at frame + 80,
+  // copied in).
+  SetHVec(h->wheel_forces_ground_x, {std::bit_cast<float>(kZeroBits), std::bit_cast<float>(kZeroBits),
+                                     std::bit_cast<float>(kZeroBits), std::bit_cast<float>(kZeroBits)});
   // Two dot products the original drops.
-  vl::Vec3DotOf(v, schema::Vehicle(v).ground_forward_address());
-  vl::Vec3DotOf(schema::Vehicle(v).body_row2_address(), schema::Vehicle(v).ground_side_address());
+  vl::Vec3DotOf(HVec(h->body_row0_x), HVec(h->ground_forward_x));
+  vl::Vec3DotOf(HVec(h->body_row2_x), HVec(h->ground_side_x));
   const double tip_limit_in_air = rdata::Float(kTipInAir);
   const double tip_limit_down = rdata::Float(kTipDown);
   const double tip_limit_upright = rdata::Float(kTipUpright);
-  const uint32_t up = schema::Vehicle(v).body_row1_address();
+  // The body's row 1 (+16, up): nothing below writes it (the stores here
+  // are the sum +368, byte +3241 and the body's own).
+  const vl::Vector up = HVec(h->body_row1_x);
   // The ground matrix (+144) read once: nothing below writes it (the body's
   // calls write the body; the stores here are the sum +368 and byte +3241).
-  vl::Mat4 ground;
-  for (uint32_t row = 0; row < 4; row++) {
-    ground.r[row] = vl::LoadVector(schema::Vehicle(v).ground_matrix_address() + 16 * row);
-  }
+  const vl::Mat4 ground = HMat(h->ground_matrix_m00);
+  const vl::Vector world_up = vl::LoadVector(kUp);  // .data, nothing writes it here
   for (uint32_t w = 0; w < 4; w++) {
-    const uint32_t accumulator = schema::Vehicle(v).wheel_accumulators_address() + 16 * w;
+    const vl::Vector accumulator = HVec(HAt(h->wheel_accumulators_0_x, 16 * w));
     // The wheel's force in the ground frame (the original's frame + 112, a
     // host vector), summed, and given to the body at its contact point (the
     // wheel's +160: the original's copy of it at frame + 128 holds the same
     // words, read only by AddForceAt).
     vl::Vector ground_force;
-    mm::InverseRotate(ground_force, ground, vl::LoadVector(accumulator));
-    vl::AddValue(sum, sum, ground_force, false);
-    const uint32_t point = schema::VehicleWheel(Wheel(v, w)).contact_point_address();
-    va::RigidBodyAddForceAt(schema::Vehicle(v).body().address, accumulator, point);
+    mm::InverseRotate(ground_force, ground, accumulator);
+    AddToHVec(h->wheel_forces_ground_x, ground_force);
+    va::RigidBodyAddForceAt(h->body, accumulator, HVec(HWheelOf(h, w)->contact_point_x));
     // Tipped too far: the angular velocity set to up x +96, or zero.
     uint32_t spin = 0;
-    if (schema::Vehicle(v).wheels_on_ground() != 0) {
-      schema::Vehicle(v).set_tipped(uint8_t(0));
-      if (!(double(vl::Vec3DotOf(up, kUp)) < tip_limit_down)) {
+    if (h->wheels_on_ground != 0) {
+      h->tipped = uint8_t(0);
+      if (!(double(vl::Vec3DotOf(up, world_up)) < tip_limit_down)) {
         continue;
       }
-      vl::Vec3Cross(f + 160, up, schema::Vehicle(v).ground_up_address());
+      // Vec3::Cross into the frame (all four words written, w 0.0).
+      vl::Vector cross;
+      vl::Vec3Cross(cross, up, HVec(h->ground_up_x));
+      vl::StoreVector(f + 160, cross);
       spin = f + 160;
-    } else if (schema::Vehicle(v).tipped() == 0) {
-      if (!(double(vl::Vec3DotOf(up, kUp)) < tip_limit_in_air)) {
-        schema::Vehicle(v).set_tipped(uint8_t(1));
+    } else if (h->tipped == 0) {
+      if (!(double(vl::Vec3DotOf(up, world_up)) < tip_limit_in_air)) {
+        h->tipped = uint8_t(1);
         continue;
       }
-      vl::Vec3Cross(f + 176, up, schema::Vehicle(v).ground_up_address());
+      vl::Vector cross;
+      vl::Vec3Cross(cross, up, HVec(h->ground_up_x));
+      vl::StoreVector(f + 176, cross);
       spin = f + 176;
     } else {
-      const double tilt = double(vl::Vec3DotOf(up, kUp));
+      const double tilt = double(vl::Vec3DotOf(up, world_up));
       if (!(tilt < tip_limit_upright)) {
         continue;
       }
@@ -1474,8 +1492,8 @@ uint32_t VehicleApplyForces(uint32_t vehicle, uint32_t frame) {
       }
       const uint32_t angular = va::RigidBodyAngularVelocity(schema::Vehicle(v).body().address);
       vl::Vector turning;  // the original's frame + 192
-      vl::Vec3Cross(turning, vl::LoadVector(angular), vl::LoadVector(up));
-      if (!(tilt > double(vl::Vec3DotOf(turning, vl::LoadVector(kUp))))) {
+      vl::Vec3Cross(turning, vl::LoadVector(angular), up);
+      if (!(tilt > double(vl::Vec3DotOf(turning, world_up)))) {
         continue;
       }
       spin = f + 144;
@@ -1483,15 +1501,26 @@ uint32_t VehicleApplyForces(uint32_t vehicle, uint32_t frame) {
     RigidBodySetAngularVelocity(schema::Vehicle(v).body().address, spin, f - 160);
   }
   // +80, +84 from +2976, +2980 by +376 and the summed force's x.
-  const double a = Fmuls(double(schema::Vehicle(v).gauge_2()), Lfs(schema::Vehicle(v).wheel_forces_ground_address() + 8));
-  const double b = Fmuls(double(schema::Vehicle(v).gauge_3()), Lfs(sum));
-  schema::Vehicle(v).set_unknown_80(float(a));
-  schema::Vehicle(v).set_unknown_84(float(b));
+  const double a = Fmuls(double(h->gauge_2), double(h->wheel_forces_ground_z));
+  const double b = Fmuls(double(h->gauge_3), double(h->wheel_forces_ground_x));
+  h->unknown_80 = float(a);
+  h->unknown_84 = float(b);
   // The body's force before (+2464), then +2608 added; at rest the
   // horizontal part cancelled.
-  const uint32_t body = schema::Vehicle(v).body().address;
-  vl::Vec4Copy(schema::Vehicle(v).body_force_address(), va::RigidBodyForce(body));
-  va::RigidBodyAddForce(schema::Vehicle(v).body().address, schema::Vehicle(v).body_accumulator_address());
+  const uint32_t body = h->body;
+  // Vec4::Copy of a body vector into one of the vehicle's (the words as
+  // BodyWords reads them: guest::LoadU32's).
+  auto copy_from_body = [](float& to_x, uint32_t from_body, uint32_t from) {
+    vl::RunningVec4Copy();
+    const BodyWords words(from_body);
+    uint32_t w[4];
+    for (uint32_t i = 0; i < 4; i++) {
+      w[i] = words.Load(from - from_body + 4 * i);
+    }
+    std::memcpy(&to_x, w, 16);
+  };
+  copy_from_body(h->body_force_x, body, va::RigidBodyForce(body));
+  va::RigidBodyAddForce(h->body, HVec(h->body_accumulator_x));
   // The force's words read in place in a host body.
   const uint32_t body_after = schema::Vehicle(v).body().address;
   const uint32_t force = va::RigidBodyForce(body_after);
@@ -1504,10 +1533,13 @@ uint32_t VehicleApplyForces(uint32_t vehicle, uint32_t frame) {
     vector_library::StoreWord(f + 104, z);
     StoreBits(f + 108, kZeroBits);
     va::RigidBodyAddForce(schema::Vehicle(v).body().address, f + 96);
-    StoreBits(schema::Vehicle(v).body_force_address(), kZeroBits);
-    StoreBits(schema::Vehicle(v).body_force_address() + 8, kZeroBits);
+    SetHBits(h->body_force_x, kZeroBits);
+    SetHBits(h->body_force_z, kZeroBits);
   }
-  vl::Vec4Copy(schema::Vehicle(v).body_torque_address(), va::RigidBodyTorque(schema::Vehicle(v).body().address));
+  {
+    const uint32_t torque_body = h->body;
+    copy_from_body(h->body_torque_x, torque_body, va::RigidBodyTorque(torque_body));
+  }
   const uint32_t r3 = RigidBodyIntegrate(schema::Vehicle(v).body().address,
                                          double(schema::Vehicle(v).dt()), f - 208);
   // The body's word +516: bit 0 accelerating (throttle +284 above 0.5 in a

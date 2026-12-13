@@ -518,7 +518,9 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
             // x its quaternion's matrix, then moved to its position.
             Identity(f + 528);
             Identity(f + 624);
-            va::QuaternionToMatrix(f + 624, schema::VehicleWheel(wheel_address).quaternion_address());
+            // The quaternion's words read from the wheel's host struct.
+            va::QuaternionToMatrix(f + 624, schema::VehicleWheel(wheel_address).quaternion_address(),
+                                   car_physics::HVec(wheel.quaternion_x));
             Multiply(f + 528, f + 624, f + 528, 0x8215CDE4);
             Identity(f + 464);
             const double steer = k == 0 || k == 1 ? double(vehicle.steering_smoothed()) : zero;

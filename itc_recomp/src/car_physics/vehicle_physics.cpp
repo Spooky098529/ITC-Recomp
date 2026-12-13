@@ -257,72 +257,71 @@ bool CollisionWorldCallbackHost(track_collision::HostGroundResult& result, uint3
 uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   ITC_NATIVE_RUNNING("sub_820B4420 Vehicle::ProbeGround");
   const uint32_t v = vehicle, f = frame;
-  const uint32_t up = schema::Vehicle(v).ground_up_address();
-  // +96 = 0.0 three times, its w loaded first and stored back.
-  const uint32_t up_w = vector_library::LoadWord(up + 12);
-  StoreBits(up + 0, kZeroBits);
-  StoreBits(up + 4, kZeroBits);
-  StoreBits(up + 8, kZeroBits);
-  vector_library::StoreWord(up + 12, up_w);
+  schema::VehicleData* h = HVehicle(v);
+  // +96 = 0.0 three times, its w kept.
+  SetHBits(h->ground_up_x, kZeroBits);
+  SetHBits(h->ground_up_y, kZeroBits);
+  SetHBits(h->ground_up_z, kZeroBits);
   track_collision::HostGroundResult ground;
   for (uint32_t w = 0; w < 4; w++) {
     const uint32_t wheel = WheelAt(v, w);
+    schema::VehicleWheelData* hw = HWheelOf(h, w);
     ground.normal.w = std::bit_cast<float>(kZeroBits);
     ground.normal_copy.w = std::bit_cast<float>(kZeroBits);
     uint32_t r3 = 0;
     CollisionWorldCallbackHost(ground, schema::VehicleWheel(wheel).position_address(),
-                               HWheel(wheel)->track_position, &r3);
-    HWheel(wheel)->ground_distance = 
+                               hw->track_position, &r3);
+    hw->ground_distance =
         float(Fmuls(double(ground.normal.y), double(ground.depth)));
     vl::RunningVec4Copy();
-    vl::StoreVector(schema::VehicleWheel(wheel).ground_normal_address(), ground.normal);
+    SetHVec(hw->ground_normal_x, ground.normal);
     const uint32_t next = ground.position;
     const uint32_t surface = ground.surface;
-    HWheel(wheel)->track_position = uint32_t(next);
-    HWheel(wheel)->surface = uint32_t(surface);
+    hw->track_position = uint32_t(next);
+    hw->surface = uint32_t(surface);
     const double offset = VehicleSurfaceValue(v, w);
-    HWheel(wheel)->ground_distance = float(Fadds(double(HWheel(wheel)->ground_distance), offset));
-    vl::Vec4Copy(schema::VehicleWheel(wheel).contact_point_address(), schema::VehicleWheel(wheel).mount_point_address());
-    Stfs(schema::VehicleWheel(wheel).contact_point_address() + 4, Fsubs(Lfs(schema::VehicleWheel(wheel).contact_point_address() + 4), double(HWheel(wheel)->ground_distance)));
-    vl::Vec3AddTo(up, schema::VehicleWheel(wheel).ground_normal_address());
+    hw->ground_distance = float(Fadds(double(hw->ground_distance), offset));
+    CopyHVec(hw->contact_point_x, hw->mount_point_x);
+    hw->contact_point_y = float(Fsubs(double(hw->contact_point_y), double(hw->ground_distance)));
+    vl::Vector up_sum = HVec(h->ground_up_x);
+    vl::Vec3AddTo(up_sum, HVec(hw->ground_normal_x));
+    SetHVec(h->ground_up_x, up_sum);
   }
   // The axles' midpoints.
   const double half = kHalfValue;
   vl::Vector t80, t160;
-  const uint32_t wheels = schema::Vehicle(v).wheels_address();
-  vl::Vec3Sum(t160, vl::LoadVector(schema::VehicleWheel(wheels).contact_point_address()),
-              vl::LoadVector(schema::VehicleWheel(wheels + 368).contact_point_address()));
+  vl::Vec3Sum(t160, HVec(HWheelOf(h, 0)->contact_point_x), HVec(HWheelOf(h, 1)->contact_point_x));
   vl::Vec4Scaled(t80, t160, half);
-  vl::StoreVector(schema::VehicleAxle(schema::Vehicle(v).front_axle_address()).contacts_midpoint_address(), t80);
-  vl::Vec3Sum(t80, vl::LoadVector(schema::VehicleWheel(wheels + 736).contact_point_address()),
-              vl::LoadVector(schema::VehicleWheel(wheels + 1104).contact_point_address()));
+  SetHVec(HFrontAxleOf(h)->contacts_midpoint_x, t80);
+  vl::Vec3Sum(t80, HVec(HWheelOf(h, 2)->contact_point_x), HVec(HWheelOf(h, 3)->contact_point_x));
   vl::Vec4Scaled(t160, t80, half);
-  vl::StoreVector(schema::VehicleAxle(schema::Vehicle(v).rear_axle_address()).contacts_midpoint_address(), t160);
+  SetHVec(HRearAxleOf(h)->contacts_midpoint_x, t160);
   // The ground frame: each vector normalized on the host and stored (its
   // four words as Vec3::NormalizeSelf leaves them in place).
-  vl::Vector up_v = vl::LoadVector(up);
+  vl::Vector up_v = HVec(h->ground_up_x);
   vl::Vec3NormalizeSelf(up_v);
-  vl::StoreVector(up, up_v);
+  SetHVec(h->ground_up_x, up_v);
   vl::Vector forward_v;
-  vl::Vec3Cross(forward_v, up_v, vl::LoadVector(schema::Vehicle(v).body_row2_address()));
+  vl::Vec3Cross(forward_v, up_v, HVec(h->body_row2_x));
   vl::Vec3NormalizeSelf(forward_v);
-  vl::StoreVector(schema::Vehicle(v).ground_forward_address(), forward_v);
+  SetHVec(h->ground_forward_x, forward_v);
   vl::Vector side_v;
   vl::Vec3Cross(side_v, forward_v, up_v);
   vl::Vec3NormalizeSelf(side_v);
-  vl::StoreVector(schema::Vehicle(v).ground_side_address(), side_v);
+  SetHVec(h->ground_side_x, side_v);
   // The rows with w 1.0 (rows 0 to 2; InverseRotate below reads only the
   // upper 3x3, so the host copy's fourth row is left zero).
   vl::Mat4 ground_frame{};
   ground_frame.r[0] = WithW(forward_v, kOneBits);
   ground_frame.r[1] = WithW(up_v, kOneBits);
   ground_frame.r[2] = WithW(side_v, kOneBits);
-  vl::StoreVector(schema::Vehicle(v).ground_matrix_address(), ground_frame.r[0]);
-  vl::StoreVector(schema::Vehicle(v).ground_matrix_address() + 16, ground_frame.r[1]);
-  vl::StoreVector(schema::Vehicle(v).ground_matrix_address() + 32, ground_frame.r[2]);
+  SetHVec(h->ground_matrix_m00, ground_frame.r[0]);
+  SetHVec(HAt(h->ground_matrix_m00, 16), ground_frame.r[1]);
+  SetHVec(HAt(h->ground_matrix_m00, 32), ground_frame.r[2]);
   // The slip term: the velocity copied (ld, std: its bits), +92 = 0.0 first.
   // A host body's words read through its host struct (the same words).
-  const BodyWords body_words(schema::Vehicle(v).body().address);
+  const uint32_t body = h->body;
+  const BodyWords body_words(body);
   vl::Vector velocity;
   {
     uint32_t words[4];
@@ -332,7 +331,7 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
     std::memcpy(&velocity, words, 16);
   }
   const double zero = kZeroValue;
-  schema::Vehicle(v).set_slip_term(float(zero));
+  h->slip_term = float(zero);
   double speed2 = double(vl::Vec3Dot(velocity, velocity));
   const double limit = kSpeedLimitValue;
   if (speed2 > limit) {  // ble ("not greater"): a NaN stays
@@ -348,22 +347,23 @@ uint32_t VehicleProbeGround(uint32_t vehicle, uint32_t frame, double* f1) {
   } else {
     ratio = double(float(c_runtime::Atan2(side, forward_size)));
   }
-  schema::Vehicle(v).set_slip_term(float(Fmuls(Fmuls(ratio, speed2), kSlipScaleValue)));
-  schema::Vehicle(v).set_yaw_rate(float(double(vl::Vec3DotOf(vl::LoadVector(schema::Vehicle(v).angular_velocity_address()), up_v))));
+  h->slip_term = float(Fmuls(Fmuls(ratio, speed2), kSlipScaleValue));
+  h->yaw_rate = float(double(vl::Vec3DotOf(HVec(h->angular_velocity_x), up_v)));
+  // The axles' points (+0, their mounts' midpoints) held on the host.
   vl::Vector point_velocity;
-  va::RigidBodyPointVelocity(point_velocity, schema::Vehicle(v).body().address, schema::Vehicle(v).front_axle_address());
-  vl::StoreVector(schema::VehicleAxle(schema::Vehicle(v).front_axle_address()).velocity_address(), point_velocity);
-  va::RigidBodyPointVelocity(point_velocity, schema::Vehicle(v).body().address, schema::Vehicle(v).rear_axle_address());
-  vl::StoreVector(schema::VehicleAxle(schema::Vehicle(v).rear_axle_address()).velocity_address(), point_velocity);
+  va::RigidBodyPointVelocity(point_velocity, body, HVec(HFrontAxleOf(h)->mounts_midpoint_x));
+  SetHVec(HFrontAxleOf(h)->velocity_x, point_velocity);
+  va::RigidBodyPointVelocity(point_velocity, body, HVec(HRearAxleOf(h)->mounts_midpoint_x));
+  SetHVec(HRearAxleOf(h)->velocity_x, point_velocity);
   // The velocity rotated into the ground frame: the body's velocity, the
   // same 16 bytes as the copy above (nothing since writes the body).
   vl::Vector ground_velocity;
   matrix_math::InverseRotate(ground_velocity, ground_frame, velocity);
-  vl::StoreVector(schema::Vehicle(v).ground_velocity_address(), ground_velocity);
+  SetHVec(h->ground_velocity_x, ground_velocity);
   vl::Vector cross;
-  vl::Vec3Cross(cross, up_v, vl::LoadVector(schema::Vehicle(v).body_row1_address()));
+  vl::Vec3Cross(cross, up_v, HVec(h->body_row1_x));
   const double roll = double(vl::Vec3DotOf(cross, forward_v));
-  schema::Vehicle(v).set_roll(float(roll));
+  h->roll = float(roll);
   *f1 = roll;
   return f + 160;
 }
@@ -375,7 +375,7 @@ bool VehicleUnflip(uint32_t vehicle, uint32_t frame, uint32_t* r3) {
     *r3 = v;
     return true;
   }
-  const double tilt = double(vl::Vec3DotOf(schema::Vehicle(v).body_row1_address(), schema::Vehicle(v).ground_up_address()));
+  const double tilt = double(vl::Vec3DotOf(HVec(HVehicle(v)->body_row1_x), HVec(HVehicle(v)->ground_up_x)));
   if (!(tilt < kUnflipUpValue)) {
     ITC_NATIVE_RUNNING("sub_820AFE90 Vehicle::Unflip");
     *r3 = schema::Vehicle(v).body_row1_address();  // Vec3::Dot leaves r3 as its first vector
@@ -459,7 +459,7 @@ uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
   // NaN on either side keeps the one so far).
   double travel = kTravelLimitValue;
   for (uint32_t w = 0; w < 4; w++) {
-    const double wheel_travel = double(HWheel(WheelAt(v, w))->travel);
+    const double wheel_travel = double(HWheelOf(HVehicle(v), w)->travel);
     if (travel > wheel_travel) {
       travel = wheel_travel;
     }
@@ -480,16 +480,17 @@ uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
   VehicleUpdateEngineTorque(v, f - 96);
   VehicleUpdateTurbo(v);
   VehicleUpdateAtRest(v, f - 192);
+  schema::VehicleData* h = HVehicle(v);
   for (uint32_t w = 0; w < 4; w++) {
-    StoreBits(schema::VehicleWheel(WheelAt(v, w)).force_integral_address(), kZeroBits);
-    StoreBits(schema::VehicleWheel(WheelAt(v, w)).force_integral_2_address(), kZeroBits);
+    SetHBits(HWheelOf(h, w)->force_integral, kZeroBits);
+    SetHBits(HWheelOf(h, w)->force_integral_2, kZeroBits);
   }
   for (uint32_t w = 0; w < 4; w++) {
-    HWheel(WheelAt(v, w))->abs_count = uint32_t(0);
+    HWheelOf(h, w)->abs_count = uint32_t(0);
   }
-  const uint32_t data = schema::Vehicle(v).car_data().address;
-  CopyWord(schema::CarData(data).abs_front_address(), schema::VehicleAxle(schema::Vehicle(v).front_axle_address()).abs_threshold_address());
-  CopyWord(schema::CarData(data).abs_rear_address(), schema::VehicleAxle(schema::Vehicle(v).rear_axle_address()).abs_threshold_address());
+  const schema::CarDataData* cd = HCarData(h->car_data);
+  SetHBits(HFrontAxleOf(h)->abs_threshold, HBits(cd->abs_front));
+  SetHBits(HRearAxleOf(h)->abs_threshold, HBits(cd->abs_rear));
   // The substeps (the count read again each time, cmplw: unsigned).
   for (uint32_t i = 0; i < schema::Vehicle(v).substep_count(); i++) {
     VehicleAntiLock(v);
@@ -510,9 +511,9 @@ uint32_t VehiclePhysicsStep(uint32_t vehicle, double dt, uint32_t frame,
   VehicleTurnWheels(v, f);
   uint32_t r3 = 0;
   VehicleUnflip(v, f - 384, &r3);
-  CopyWord(schema::Vehicle(v).throttle_used_address(), schema::Vehicle(v).throttle_used_previous_address());
-  schema::Vehicle(v).set_unknown_2444(uint8_t(0));
-  schema::Vehicle(v).set_unknown_2445(uint8_t(0));
+  SetHBits(h->throttle_used_previous, HBits(h->throttle_used));
+  h->unknown_2444 = uint8_t(0);
+  h->unknown_2445 = uint8_t(0);
   return r3;
 }
 

@@ -47,6 +47,8 @@ namespace vl = vector_library;
 using car_physics::HCarData;
 using car_physics::HStatus;
 using car_physics::HWheel;
+using car_physics::HVec;
+using car_physics::SetHVec;
 
 namespace {
 
@@ -157,16 +159,22 @@ void VehicleUpdateTrackPositions(uint32_t vehicle, uint32_t frame) {
   const schema::Vehicle veh(vehicle);
   const schema::TrackPosition car(veh.own_track_position_address());
   const schema::VehicleBodyPosition position(va::RigidBodyPosition(veh.body().address));
-  CopyWord(position.x_address(), car.point_x_address());
-  CopyWord(position.y_address(), car.point_y_address());
-  CopyWord(position.z_address(), car.point_z_address());
+  // The track positions (+5232, +5328) are the vehicle's guest-order bytes:
+  // a word stored there as StoreWord stores it (big-endian), in place.
+  schema::VehicleData* const h = cp::HVehicle(vehicle);
+  auto store_in_vehicle = [h, vehicle](uint32_t at, uint32_t bits) {
+    schema::host::StoreU32(reinterpret_cast<uint8_t*>(h) + (at - vehicle), bits);
+  };
+  store_in_vehicle(car.point_x_address(), vector_library::LoadWord(position.x_address()));
+  store_in_vehicle(car.point_y_address(), vector_library::LoadWord(position.y_address()));
+  store_in_vehicle(car.point_z_address(), vector_library::LoadWord(position.z_address()));
   tc::TrackPositionUpdate(car.address, frame - 144);
   for (uint32_t i = 0; i < 4; i++) {
-    const uint32_t mount = schema::VehicleWheel(veh.wheels_address() + 368 * i).mount_point_address();
+    const schema::VehicleWheelData* const hw = cp::HWheelOf(h, i);
     const schema::TrackPosition wheel(veh.wheel_track_positions_address() + 96 * i);
-    CopyWord(mount + 0, wheel.point_x_address());
-    CopyWord(mount + 4, wheel.point_y_address());
-    CopyWord(mount + 8, wheel.point_z_address());
+    store_in_vehicle(wheel.point_x_address(), cp::HBits(hw->mount_point_x));
+    store_in_vehicle(wheel.point_y_address(), cp::HBits(hw->mount_point_y));
+    store_in_vehicle(wheel.point_z_address(), cp::HBits(hw->mount_point_z));
     tc::TrackPositionUpdate(wheel.address, frame - 144);
   }
 }
@@ -477,7 +485,8 @@ double VehicleSlipWheelValue(uint32_t vehicle, double speed, uint32_t frame) {
       continue;
     }
     // Each wheel's axle record in the car data (+2160 + 4 i).
-    const schema::CarDataAxle data(vector_library::LoadWord(veh.wheel_axle_data_address() + 4 * i));
+    const schema::VehicleWheelData* const hw = cp::HWheelOf(cp::HVehicle(v), i);
+    const schema::CarDataAxle data(cp::HAt(cp::HVehicle(v)->wheel_axle_data_0, 4 * i));
     Stfs(f + 124, zero);
     Stfs(f + 92, zero);
     Stfs(f + 108, zero);
@@ -487,11 +496,17 @@ double VehicleSlipWheelValue(uint32_t vehicle, double speed, uint32_t frame) {
     Stfs(f + 84, zero);
     Stfs(f + 80, rolled);
     Stfs(f + 88, zero);
-    va::RigidBodyPointVelocity(f + 144, body, wheel.mount_point_address());
+    {
+      // The mount point and the axes read from the wheel's host struct; the
+      // frame's words written as before.
+      vl::Vector velocity;
+      va::RigidBodyPointVelocity(velocity, body, HVec(hw->mount_point_x));
+      vl::StoreVector(f + 144, velocity);
+    }
     vl::Vec4Copy(f + 112, f + 144);
-    Stfs(f + 96, double(vl::Vec3DotOf(f + 112, wheel.forward_axis_address())));
+    Stfs(f + 96, double(vl::Vec3DotOf(vl::LoadVector(f + 112), HVec(hw->forward_axis_x))));
     Stfs(f + 100, zero);
-    Stfs(f + 104, double(vl::Vec3DotOf(f + 112, wheel.side_axis_address())));
+    Stfs(f + 104, double(vl::Vec3DotOf(vl::LoadVector(f + 112), HVec(hw->side_axis_x))));
     vl::Vec3Difference(f + 128, f + 96, f + 80);
     const double slip = double(vl::Sqrtf(double(vl::Vec3DotOf(f + 128, f + 128))));
     // bge on both: on only when the threshold and the most so far are below
@@ -1002,18 +1017,30 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
   Stfs(f + 116, zero);
   Stfs(f + 180, zero);
   vl::Vec3Sub(f + 160, f + 176, f + 112);
-  const uint32_t direction = st.direction_address();
-  const double length = double(vl::Vec3Normalize(direction, f + 160));
+  // The status's vectors (host members since the host-order plan's wave C;
+  // the frame's still at their addresses).
+  schema::VehicleStatusData* const hs = HStatus(st.address);
+  double length;
+  {
+    vl::Vector direction;
+    length = double(vl::Vec3Normalize(direction, vl::LoadVector(f + 160)));
+    SetHVec(hs->direction_x, direction);
+  }
   vl::Vec3Sub(f + 192, f + 128, f + 112);
   if (length == zero) {
     HStatus(st.address)->along = float(zero);
   } else {
     HStatus(st.address)->along = float(Fdivs(double(vl::Vec3Dot(f + 160, f + 192)), length));
   }
-  const uint32_t point = st.slice_point_address();
-  vl::Vec4ScaleTo(point, direction, double(HStatus(st.address)->along));
-  vl::Vec3Add(point, point, f + 112);
-  HStatus(st.address)->across = vl::Vec3Direction(f + 96, point, f + 128);
+  {
+    vl::Vector point;
+    vl::Vec4ScaleTo(point, HVec(hs->direction_x), double(hs->along));
+    vl::Vec3Add(point, point, vl::LoadVector(f + 112));
+    SetHVec(hs->slice_point_x, point);
+    vl::Vector towards;  // the frame's +96 (all four words written)
+    hs->across = vl::Vec3Direction(towards, point, vl::LoadVector(f + 128));
+    vl::StoreVector(f + 96, towards);
+  }
   vl::Vec3CrossW1(f + 96, f + 160, f + 192);
   if (Lfs(f + 100) < zero) {
     HStatus(st.address)->across = float(Fmuls(double(HStatus(st.address)->across), Lfs(0x82001BE0)));
@@ -1022,8 +1049,10 @@ bool VehicleStatusUpdate(uint32_t status, uint32_t vehicle, uint32_t car,
   matrix_math::QuaternionXAxis(axis, va::RigidBodyField80(veh.body().address),
                                f - 96);
   HStatus(st.address)->heading_y = float(zero);
-  vl::Vec3Normalize(axis, axis);
-  const double along = double(vl::Vec3Dot(axis, direction));
+  vl::Vector heading = HVec(hs->heading_x);
+  vl::Vec3Normalize(heading, heading);
+  SetHVec(hs->heading_x, heading);
+  const double along = double(vl::Vec3Dot(heading, HVec(hs->direction_x)));
   // Probably wrong way, with hysteresis.
   if (HStatus(st.address)->wrong_way != 0) {
     const double limit = Fneg(double(float(c_runtime::Cos(
