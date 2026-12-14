@@ -31,8 +31,26 @@ struct Stage {
   uint8_t filters[2] = {};
   bool anisotropic[2] = {};
 };
+// The sampler states (bit state / 4) whose descriptor bits and sampler
+// fields no other state or ApplyTexture writes, so applying a value twice is
+// applying it once: AddressU, V, W, BorderColor, MipFilter, MipMapLodBias,
+// TrilinearThreshold, AnisotropyBias, H and VGradientExpBias,
+// WhiteBorderColorW and PointBorderEnable. (The filters, MaxAnisotropy, the
+// z filters and the mip levels read other state.)
+constexpr uint32_t kPlainStates = 1u << 0 | 1u << 1 | 1u << 2 | 1u << 3 | 1u << 6 | 1u << 7 |
+                                  1u << 14 | 1u << 15 | 1u << 16 | 1u << 17 | 1u << 18 |
+                                  1u << 19;
 constexpr uint32_t kStages = 26;
 Stage g_stages[kStages];
+// Each stage's value each sampler state was last set to (state / 4), for
+// the states whose fields only they write (kPlainStates): set again to the
+// same value, nothing changes. `set`: which have one. Apart from Stage, which
+// SetTexture reads.
+struct PlainStates {
+  uint32_t values[20] = {};
+  uint32_t set = 0;
+};
+PlainStates g_plain_states[kStages];
 bool g_stages_set_up = false;
 
 // rlwimi: `word`'s bits in `mask` from `value` rotated left by `shift`.
@@ -373,6 +391,16 @@ void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {
     // As SetTexture: the generation moves only with the descriptor (the
     // sampler itself is compared by value where it's used).
     Stage& s = g_stages[stage];
+    const uint32_t index = state >> 2;
+    const bool plain = (state & 3) == 0 && index < 20 && ((kPlainStates >> index) & 1);
+    if (plain) {
+      PlainStates& p = g_plain_states[stage];
+      if (((p.set >> index) & 1) && p.values[index] == value) {
+        return;  // the same again: nothing would change
+      }
+      p.values[index] = value;
+      p.set |= 1u << index;
+    }
     uint32_t before[6];
     std::memcpy(before, s.words, sizeof(before));
     ApplySamplerState(s, state, value);
