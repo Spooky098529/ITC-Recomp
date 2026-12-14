@@ -924,6 +924,20 @@ void Renderer::LogStats() {
                  "binding {:.0f}% (buffer and type {:.0f}%)",
                  double(view.state_compared) / frames, share(r[0]), share(r[1]), share(r[2]),
                  share(r[3]), share(r[4]), share(r[5]), share(r[8]), share(r[6]), share(r[7]));
+    if (view.main_draws) {
+      const auto& d = view.main_differs;
+      auto part = [&](uint64_t n) { return 100.0 * double(n) / double(view.main_draws); };
+      ITC_LOG_INFO("native renderer: main view: {:.1f} draws a frame, {:.0f}% of 50 or fewer "
+                   "primitives; {:.0f}% with the draw before's pipeline and textures, {:.0f}% "
+                   "with its constants too; of those with other constants, blocks differing: "
+                   "system {:.0f}%, vertex floats {:.0f}%, pixel floats {:.0f}%, bool/loop {:.0f}%",
+                   double(view.main_draws) / frames, part(view.main_small),
+                   part(view.main_same_state), part(view.main_same_constants), part(d[0]),
+                   part(d[1]), part(d[2]), part(d[3]));
+      ITC_LOG_INFO("native renderer: main view: {:.0f}% with all that and the same vertices "
+                   "too, {:.0f}% with their indices right after the draw before's",
+                   part(view.main_same_vertices), part(view.main_contiguous));
+    }
     const auto& o = view.offset_differs;
     if (view.offsets_differ) {
       ITC_LOG_INFO("native renderer: descriptor sets repeated with other offsets for {:.0f}% of "

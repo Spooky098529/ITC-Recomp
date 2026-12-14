@@ -1224,6 +1224,10 @@ struct Passes::State {
     write_ring = !(backend && backend->CopiesConstantsAtBind()) || record_draws || watch_draws;
   }
   bool log_constant_changes = false;
+  bool last_main_view = false;  // the last draw was the main view's (log_constant_changes)
+  bool last_plain = false;  // and an indexed draw of its own indices
+  int32_t last_base_vertex = 0;
+  uint64_t last_index_end = 0;  // the byte after its indices
   // --log_draw_lights: each pixel shader's states logged (its loop constants
   // and the float registers it's given), the first kMaxLightStates distinct
   // ones a shader.
@@ -3556,6 +3560,32 @@ void Passes::State::Draw(uint32_t device,
     for (int i = 0; i < 9; i++) {
       s.stats.state_repeated[i] += repeated[i];
     }
+    if (s.log_constant_changes && main_view_draw) {
+      s.stats.main_draws++;
+      s.stats.main_small += primitive_count <= 50;
+      if (s.last_main_view && repeated[4] && repeated[5]) {
+        s.stats.main_same_state++;
+        s.stats.main_same_constants += repeated[8];
+        // One longer draw if this one's indices follow the last's, with the
+        // same vertices; else the same vertices at least (a merged index list).
+        const bool plain = !rectangle_list && !quad_list && !call.inline_vertices;
+        const bool same_vertices =
+            last.vertex_bindings == vertex_bindings &&
+            std::equal(vertex_offsets, vertex_offsets + vertex_bindings, last.vertex_offsets) &&
+            s.last_base_vertex == base_vertex;
+        if (repeated[8] && plain && s.last_plain && same_vertices) {
+          s.stats.main_same_vertices++;
+          s.stats.main_contiguous += s.last_index_end == index_start;
+        }
+        for (uint32_t i = 0; i < kConstantBlocks; i++) {
+          s.stats.main_differs[i] += last.offsets[i] != now.offsets[i];
+        }
+      }
+    }
+    s.last_main_view = main_view_draw;
+    s.last_plain = !rectangle_list && !quad_list && !call.inline_vertices;
+    s.last_base_vertex = base_vertex;
+    s.last_index_end = index_start + uint64_t(index_count) * index_bytes;
     if (s.log_constant_changes && repeated[5] && !repeated[8]) {
       s.stats.offsets_differ++;
       for (uint32_t i = 0; i < kConstantBlocks; i++) {

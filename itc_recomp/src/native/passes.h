@@ -230,6 +230,14 @@ class Passes {
     // offset differ.
     std::array<uint64_t, 4> offset_differs{};
     uint64_t offsets_differ = 0;
+    // With log_constant_changes, the main view's draws: how many follow
+    // another main view draw with the same pipeline and textures (could be
+    // one draw with it), of those how many with the same constants too, and
+    // which blocks differ in the others; and how many draw 50 or fewer
+    // primitives.
+    uint64_t main_draws = 0, main_same_state = 0, main_same_constants = 0, main_small = 0;
+    uint64_t main_same_vertices = 0, main_contiguous = 0;
+    std::array<uint64_t, 4> main_differs{};
     std::array<uint32_t, 5> vertex_overrun_sample{};
     uint64_t clears = 0, clear_rects = 0;
     // Resolves done; skipped (no source or destination, a level or slice
