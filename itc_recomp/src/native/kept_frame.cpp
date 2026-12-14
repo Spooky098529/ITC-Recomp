@@ -404,6 +404,7 @@ struct DrawKeptStats {
            sprite_patches = 0;
   const char* not_kept = nullptr;  // the last reason
   uint64_t frames = 0, binds = 0, left_out = 0, patched = 0, skipped = 0, product_sources = 0;
+  uint64_t blocks_placed = 0, blocks_with_patches = 0;  // placed in in-between frames
   std::chrono::steady_clock::time_point last{};
 } g_draw_kept;
 }  // namespace
@@ -919,6 +920,11 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
                  "kept; {}",
                  g_draw_kept.ticks, g_draw_kept.ticks_without_sources, g_draw_kept.frames, g_draw_kept.binds, g_draw_kept.left_out, g_draw_kept.patched,
                  g_draw_kept.skipped, values.size(), k.patches.size(), sample);
+    ITC_LOG_INFO("tick replay: in-between frames place {:.0f} constant blocks a frame, {:.0f} "
+                 "of them patched",
+                 double(g_draw_kept.blocks_placed) / std::max<uint64_t>(g_draw_kept.frames, 1),
+                 double(g_draw_kept.blocks_with_patches) /
+                     std::max<uint64_t>(g_draw_kept.frames, 1));
     g_draw_kept = {};
     g_draw_kept.last = now;
   }
@@ -1018,6 +1024,8 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
     }
     placed_[index] = placed;
     ring = placed.buffer;
+    g_draw_kept.blocks_placed++;
+    g_draw_kept.blocks_with_patches += block.patch_count != 0;
     return true;
   };
   for (const KeptFrame::Entry& e : k.entries) {
