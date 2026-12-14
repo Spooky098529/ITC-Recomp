@@ -368,6 +368,10 @@ void KeepingBackend::NotKept(const char* why) {
   }
 }
 
+uint64_t KeepingBackend::recording_serial() const {
+  return recording_ ? recording_->serial : 0;
+}
+
 uint32_t KeepingBackend::BeginFrame() {
   const uint32_t slot = inner_->BeginFrame();
   recording_ = nullptr;
@@ -610,14 +614,25 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
     BindResourcesArgs a{};
     a.pipeline = pipeline;
     gpu::TextureSet* sets[2] = {vertex, pixel};
+    // The last bind's sets and blocks first (many draws repeat them): the
+    // same keys give the same indices within a recording.
+    LastBind& last = last_bind_;
+    if (last.serial != f.serial) {
+      last = {};
+      last.serial = f.serial;
+    }
     for (int i = 0; i < 2; i++) {
       a.sets[i] = kNoSet;
-      if (sets[i]) {
+      if (sets[i] && sets[i] == last.sets[i]) {
+        a.sets[i] = last.set_indices[i];
+      } else if (sets[i]) {
         auto it = f.set_index.find(sets[i]);
         if (it == f.set_index.end()) {
           NotKept("texture set not made this frame");
         } else {
           a.sets[i] = it->second;
+          last.sets[i] = sets[i];
+          last.set_indices[i] = it->second;
         }
       }
     }
@@ -625,6 +640,10 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
     for (int b = 0; b < 4; b++) {
       const uint32_t size = sizes ? sizes[b] : range != constant_ranges_.end() ? range->second[b] : 0;
       a.sizes[b] = sizes ? sizes[b] : 0;
+      if (last.blocks[b] == constants && last.block_offsets[b] == offsets[b] && constants) {
+        a.blocks[b] = last.block_indices[b];
+        continue;
+      }
       BlockKey key{constants, offsets[b]};
       const size_t known = f.block_index.size();
       uint32_t& index = f.block_index[key];
@@ -653,6 +672,9 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
         f.blocks.push_back(block);
       }
       a.blocks[b] = index;
+      last.blocks[b] = constants;
+      last.block_offsets[b] = offsets[b];
+      last.block_indices[b] = index;
     }
     a.has_sizes = sizes != nullptr;
     a.has_sources = sources != nullptr;

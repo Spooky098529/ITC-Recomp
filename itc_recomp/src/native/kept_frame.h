@@ -62,6 +62,8 @@ class KeepingBackend final : public gpu::Backend {
   // `tick` the frame's (interpolation's).
   void PrepareFrame(Keep keep, float amount, uint64_t tick);
   bool keeping() const { return recording_ != nullptr; }
+  // A number for the recording under way (0: none).
+  uint64_t recording_serial() const;
   // Calls left out of the frame being kept while paused (a dump's copies).
   void PauseRecording(bool pause) {
     if (pause) {
@@ -227,6 +229,16 @@ class KeepingBackend final : public gpu::Backend {
   };
   std::vector<MadeSets> made_sets_;
   uint64_t recordings_ = 0;  // KeptFrame::serial's last
+  // BindResources' last texture sets and constant blocks and their indices
+  // in the recording `serial`.
+  struct LastBind {
+    uint64_t serial = 0;
+    const gpu::TextureSet* sets[2] = {};
+    uint32_t set_indices[2] = {};
+    const gpu::Buffer* blocks[4] = {};
+    uint32_t block_offsets[4] = {}, block_indices[4] = {};
+  };
+  LastBind last_bind_;
   struct Placed {
     gpu::Buffer* buffer;
     uint32_t offset;

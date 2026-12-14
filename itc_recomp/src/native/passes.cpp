@@ -1371,7 +1371,8 @@ struct Passes::State {
     uint32_t views_at, view_count, samplers_at, sampler_count;
     gpu::TextureSet* sets[kSlots];
     uint64_t set_generations[kSlots];
-    uint64_t noted_frame;  // frame_serial when last made or noted to the keeper
+    // The keeper's recording when last made or noted to it (recording_serial).
+    uint64_t noted_recording;
   };
   struct HeldTextureSets {
     std::vector<int32_t> table;  // open-addressed, at most half full: entries' indices
@@ -1445,7 +1446,6 @@ struct Passes::State {
   uint64_t held_checked = 0, held_differing = 0;
   std::chrono::steady_clock::time_point held_logged{};
   void CheckHeldTextureSet(const HeldTextureSet& e, uint32_t stage);
-  uint64_t frame_serial = 0;  // Passes::BeginFrame's count
   uint32_t texture_set_used[2] = {};  // the last one used (tried first)
   uint32_t texture_set_next[2] = {};  // the one replaced next
   bool reuse_texture_sets = true;
@@ -1622,7 +1622,7 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
         if (set_generation && frame < HeldTextureSet::kSlots &&
             e.set_generations[frame] == set_generation && e.sets[frame]) {
           set = e.sets[frame];
-          if (keeper && e.noted_frame != frame_serial) {
+          if (keeper && e.noted_recording != keeper->recording_serial()) {
             keeper->NoteTextureSet(set, GetShader(shader), backend_stage, views, e.view_count,
                                    samplers, e.sampler_count);
           }
@@ -1634,7 +1634,7 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
             e.set_generations[frame] = set_generation;
           }
         }
-        e.noted_frame = frame_serial;
+        e.noted_recording = keeper ? keeper->recording_serial() : 0;
         if (set) {
           built_resolved = e.resolved;
           if (check_held_texture_sets) [[unlikely]] {
@@ -1668,7 +1668,7 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
         e.sets[frame] = set;
         e.set_generations[frame] = backend->TextureSetGeneration();
       }
-      e.noted_frame = frame_serial;
+      e.noted_recording = keeper ? keeper->recording_serial() : 0;
     }
   }
   const uint32_t at = texture_set_next[stage];
@@ -2514,7 +2514,6 @@ void Passes::SetKeeper(KeepingBackend* keeper) {
 void Passes::BeginKeptFrame(uint32_t frame_index) {
   State& s = *state_;
   s.frame = frame_index;
-  s.frame_serial++;
   s.ring_offset = 0;
   s.rings[frame_index].block = 0;
   std::fill(std::begin(s.last_constants.valid), std::end(s.last_constants.valid), false);
