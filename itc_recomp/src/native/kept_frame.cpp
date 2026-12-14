@@ -574,6 +574,14 @@ gpu::TextureSet* KeepingBackend::MakeTextureSet(gpu::Shader* shader, gpu::Shader
                                                 uint32_t sampler_count, bool* found) {
   gpu::TextureSet* set =
       inner_->MakeTextureSet(shader, stage, views, view_count, samplers, sampler_count, found);
+  NoteTextureSet(set, shader, stage, views, view_count, samplers, sampler_count);
+  return set;
+}
+
+void KeepingBackend::NoteTextureSet(gpu::TextureSet* set, gpu::Shader* shader,
+                                    gpu::ShaderStage stage, gpu::View* const* views,
+                                    uint32_t view_count, gpu::Sampler* const* samplers,
+                                    uint32_t sampler_count) {
   if (recording_ && set && !recording_->set_index.count(set)) {
     KeptFrame& f = *recording_;
     KeptFrame::Set kept{shader, stage, uint32_t(f.views.size()), view_count,
@@ -583,7 +591,6 @@ gpu::TextureSet* KeepingBackend::MakeTextureSet(gpu::Shader* shader, gpu::Shader
     f.set_index[set] = uint32_t(f.sets.size());
     f.sets.push_back(kept);
   }
-  return set;
 }
 
 bool KeepingBackend::DescribeConstants(gpu::Buffer* buffer, const uint32_t ranges[4]) {

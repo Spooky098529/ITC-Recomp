@@ -112,6 +112,9 @@ ITC_FLAG_BOOL(native_renderer_cache_shader_lookups, true, "ITC",
 ITC_FLAG_BOOL(native_renderer_reuse_texture_sets, true, "ITC",
               "Give a draw the last draw's texture descriptor set when its shader and the "
               "fetch constants it reads are unchanged, and no texture changed");
+ITC_FLAG_BOOL(native_renderer_check_held_texture_sets, false, "ITC",
+              "A diagnostic: look up the views and samplers of every texture set held "
+              "from an earlier frame again, and log how many differed");
 ITC_FLAG_BOOL(native_renderer_watch_draws, false, "ITC",
               "Log what changes in the main view's draws' inputs between frames: with the "
               "camera still, only flickering draws should (a debugging aid)");
@@ -650,6 +653,7 @@ void Renderer::BeginFrame() {
     passes_.set_keep_leftover_patches(ITC_FLAG(tick_replay) == "check");
     passes_.set_cache_shader_lookups(ITC_FLAG(native_renderer_cache_shader_lookups));
     passes_.set_reuse_texture_sets(ITC_FLAG(native_renderer_reuse_texture_sets));
+    passes_.set_check_held_texture_sets(ITC_FLAG(native_renderer_check_held_texture_sets));
     passes_.set_log_glow(ITC_FLAG(native_renderer_log_glow));
     passes_.set_watch_draws(
         ITC_FLAG(native_renderer_watch_draws),

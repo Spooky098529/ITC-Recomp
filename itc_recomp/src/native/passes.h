@@ -138,6 +138,9 @@ class Passes {
   // Reuse each stage's last texture set when nothing it was built from
   // changed (on by default).
   void set_reuse_texture_sets(bool reuse);
+  // A diagnostic: each texture set held from an earlier frame checked
+  // against its views and samplers looked up again (logged every 5 s).
+  void set_check_held_texture_sets(bool check);
   std::string TakeTextureBindings();
   // Keep draws' shader lookups by what they read from the shader objects
   // instead of hashing the microcode (on by default).

@@ -150,6 +150,12 @@ class KeepingBackend final : public gpu::Backend {
                                   gpu::View* const* views, uint32_t view_count,
                                   gpu::Sampler* const* samplers, uint32_t sampler_count,
                                   bool* found = nullptr) override;
+  uint64_t TextureSetGeneration() const override { return inner_->TextureSetGeneration(); }
+  // Passes, while keeping: a set MakeTextureSet made in an earlier frame
+  // (TextureSetGeneration), bound again in this one, and what it holds.
+  void NoteTextureSet(gpu::TextureSet* set, gpu::Shader* shader, gpu::ShaderStage stage,
+                      gpu::View* const* views, uint32_t view_count,
+                      gpu::Sampler* const* samplers, uint32_t sampler_count);
   bool DescribeConstants(gpu::Buffer* buffer, const uint32_t ranges[4]) override;
   const void* ResourceLayout(gpu::Pipeline* pipeline) const override {
     return inner_->ResourceLayout(pipeline);

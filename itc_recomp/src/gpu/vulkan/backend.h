@@ -130,6 +130,9 @@ class Backend final : public gpu::Backend {
   TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
                              uint32_t view_count, Sampler* const* samplers, uint32_t sampler_count,
                              bool* found = nullptr) override;
+  uint64_t TextureSetGeneration() const override {
+    return frame_index_ < frames_.size() ? frames_[frame_index_].sets_generation : 0;
+  }
   static VkDescriptorSet Handle(TextureSet* set) { return reinterpret_cast<VkDescriptorSet>(set); }
   bool DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) override;
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
@@ -235,6 +238,8 @@ class Backend final : public gpu::Backend {
     size_t texture_pool = 0;
     std::unique_ptr<class FrameSetCache> texture_sets;
     bool sets_stale = false;
+    // TextureSetGeneration: a new number each time the sets are let go.
+    uint64_t sets_generation = 0;
     // The resolve and movie passes' sets.
     VkDescriptorPool pass_pool = VK_NULL_HANDLE;
     // --log_gpu_frame_time: its two timestamps written (timestamps_).
@@ -243,6 +248,7 @@ class Backend final : public gpu::Backend {
   bool AddTexturePool(Frame& frame);
   std::vector<Frame> frames_;
   uint32_t frame_index_ = 0;
+  uint64_t sets_generations_ = 0;  // the last Frame::sets_generation given
   // --log_gpu_frame_time: two timestamps a frame slot, around its command
   // buffer (not the uploads submitted before it).
   VkQueryPool timestamps_ = VK_NULL_HANDLE;

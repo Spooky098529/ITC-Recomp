@@ -621,6 +621,7 @@ uint32_t Backend::BeginFrame() {
   // a view or image was destroyed since, or they've filled several pools.
   if (!frame.texture_sets) {
     frame.texture_sets = std::make_unique<FrameSetCache>();
+    frame.sets_generation = ++sets_generations_;
   }
   if (ITC_FLAG(log_bind_repeats)) [[unlikely]] {
     g_bind_repeats.frames++;
@@ -636,6 +637,7 @@ uint32_t Backend::BeginFrame() {
     }
     frame.texture_pool = 0;
     frame.sets_stale = false;
+    frame.sets_generation = ++sets_generations_;
   }
   vk::vkResetDescriptorPool(device_, frame.pass_pool, 0);
   MaybeSaveDiskCache();
@@ -1435,6 +1437,7 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
   // which have padding).
   if (!frames_[frame_index_].texture_sets) {
     frames_[frame_index_].texture_sets = std::make_unique<FrameSetCache>();
+    frames_[frame_index_].sets_generation = ++sets_generations_;
   }
   FrameSetCache& frame_sets = *frames_[frame_index_].texture_sets;
   std::vector<uint64_t>& key = set_key_;
@@ -1819,6 +1822,10 @@ void Backend::ForgetTextureSets() {
   // read the ones in flight).
   if (frame_index_ < frames_.size() && frames_[frame_index_].texture_sets) {
     frames_[frame_index_].texture_sets->Clear();
+  }
+  // Nor are they bound again from TextureSetGeneration's callers.
+  for (Frame& frame : frames_) {
+    frame.sets_generation = ++sets_generations_;
   }
   for (Frame& frame : frames_) {
     frame.sets_stale = true;

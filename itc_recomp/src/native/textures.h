@@ -145,6 +145,14 @@ class TextureCache {
   // again. Not for first loads or new textures: those happen only on a
   // fetch constant's first use.
   uint64_t generation() const { return generation_; }
+  // Moves with generation() except when a resolve destination already drawn
+  // from gets its next image: GetView's answers for textures from memory
+  // stay good while it holds.
+  uint64_t memory_generation() const { return memory_generation_; }
+  // Whether GetView's last answer was (or may have been) a resolve
+  // destination's: kept only while generation() holds, not
+  // memory_generation().
+  bool last_view_resolved() const { return last_view_resolved_; }
   // The same for samplers (bumped when base_level_only changes).
   uint64_t sampler_generation() const { return sampler_generation_; }
   // GetView answers not kept in the table so far (null, a
@@ -209,6 +217,8 @@ class TextureCache {
   uint64_t memory_generation_ = 0;
   // Whether LookUpView's last answer was a resolve destination's.
   bool last_lookup_resolved_ = false;
+  // last_view_resolved().
+  bool last_view_resolved_ = true;
   uint64_t races_seen_ = 0;
   GenerationEvents events_;
 };

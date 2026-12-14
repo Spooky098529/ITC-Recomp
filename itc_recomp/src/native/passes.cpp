@@ -1333,19 +1333,119 @@ struct Passes::State {
   // shader, the fetch constants the shader reads (a bit each, and their
   // words), and the texture cache's generations. Null set: none to reuse
   // (forgotten each frame, as sets are; not kept when an answer it was
-  // built from wasn't kept by the texture cache, e.g. a placeholder). A
-  // few a stage, as draws often take turns between a few shaders or
-  // textures (half the draws change their sets); the last one used is
-  // tried first.
+  // built from wasn't kept by the texture cache, e.g. a placeholder). Two
+  // a stage (draws often take turns between two), the last one used tried
+  // first; the rest are found in held_texture_sets (with 8 here, a race's
+  // tick frame probed them for ~1,150 sets a frame, then built them).
+  // A set whose views are all textures from memory (not resolve
+  // destinations) holds while the texture cache's memory generation does, as
+  // GetView's answers for them (resolves, several a frame, move only the
+  // full generation); one with a resolve destination's view only while the
+  // full generation holds.
   struct LastTextureSet {
     const TranslatedShader* shader = nullptr;
     uint64_t generation = 0, sampler_generation = 0;
+    bool resolved = true;
     uint32_t fetch_mask = 0;
     uint32_t fetch[32 * 6];
     gpu::TextureSet* set = nullptr;
   };
-  static constexpr uint32_t kKeptTextureSets = 8;
+  static constexpr uint32_t kKeptTextureSets = 2;
   LastTextureSet last_texture_sets[2][kKeptTextureSets];
+  // Whether BuildTextureSet's views took a resolve destination's (GetView's
+  // last_view_resolved).
+  bool built_resolved = false;
+  // Texture sets held across frames (a race's frame has ~1,000 a stage, too
+  // many for last_texture_sets, which a frame's draws mostly miss): by the
+  // shader and the words of the fetch constants it reads, the views and
+  // samplers BuildTextureSet gave, good while the texture cache's
+  // generations hold (as last_texture_sets'), and the backend's set for each
+  // frame slot while its TextureSetGeneration holds.
+  struct HeldTextureSet {
+    static constexpr uint32_t kSlots = 4;
+    const TranslatedShader* shader;
+    uint64_t hash;
+    uint32_t words_at, word_count;
+    uint64_t generation, sampler_generation;
+    bool resolved;
+    uint32_t views_at, view_count, samplers_at, sampler_count;
+    gpu::TextureSet* sets[kSlots];
+    uint64_t set_generations[kSlots];
+    uint64_t noted_frame;  // frame_serial when last made or noted to the keeper
+  };
+  struct HeldTextureSets {
+    std::vector<int32_t> table;  // open-addressed, at most half full: entries' indices
+    std::vector<HeldTextureSet> entries;
+    std::vector<uint32_t> words;
+    std::vector<gpu::View*> views;
+    std::vector<gpu::Sampler*> samplers;
+    int32_t Find(const TranslatedShader* shader, uint64_t hash, const uint32_t* key,
+                 uint32_t count) const {
+      if (table.empty()) {
+        return -1;
+      }
+      const size_t mask = table.size() - 1;
+      for (size_t i = size_t(hash) & mask;; i = (i + 1) & mask) {
+        const int32_t index = table[i];
+        if (index < 0) {
+          return -1;
+        }
+        const HeldTextureSet& e = entries[index];
+        if (e.hash == hash && e.shader == shader && e.word_count == count &&
+            !std::memcmp(words.data() + e.words_at, key, 4 * count)) {
+          return index;
+        }
+      }
+    }
+    int32_t Add(const TranslatedShader* shader, uint64_t hash, const uint32_t* key,
+                uint32_t count, uint32_t view_count, uint32_t sampler_count) {
+      if (entries.size() >= 32768) {  // texture streaming's old addresses
+        table.clear();
+        entries.clear();
+        words.clear();
+        views.clear();
+        samplers.clear();
+      }
+      if (2 * (entries.size() + 1) > table.size()) {
+        table.assign(std::max<size_t>(2 * table.size(), 4096), -1);
+        const size_t mask = table.size() - 1;
+        for (size_t k = 0; k < entries.size(); k++) {
+          size_t i = size_t(entries[k].hash) & mask;
+          while (table[i] >= 0) {
+            i = (i + 1) & mask;
+          }
+          table[i] = int32_t(k);
+        }
+      }
+      const size_t mask = table.size() - 1;
+      size_t i = size_t(hash) & mask;
+      while (table[i] >= 0) {
+        i = (i + 1) & mask;
+      }
+      table[i] = int32_t(entries.size());
+      HeldTextureSet e{};
+      e.shader = shader;
+      e.hash = hash;
+      e.words_at = uint32_t(words.size());
+      e.word_count = count;
+      e.views_at = uint32_t(views.size());
+      e.view_count = view_count;
+      e.samplers_at = uint32_t(samplers.size());
+      e.sampler_count = sampler_count;
+      words.insert(words.end(), key, key + count);
+      views.resize(views.size() + view_count);
+      samplers.resize(samplers.size() + sampler_count);
+      entries.push_back(e);
+      return int32_t(entries.size() - 1);
+    }
+  };
+  HeldTextureSets held_texture_sets[2];
+  // --native_renderer_check_held_texture_sets: hits checked, differing.
+  bool check_held_texture_sets = false;
+  uint64_t held_checked = 0, held_differing = 0;
+  std::chrono::steady_clock::time_point held_logged{};
+  void CheckHeldTextureSet(const HeldTextureSet& e, uint32_t stage);
+  uint64_t frame_serial = 0;  // Passes::BeginFrame's count
   uint32_t texture_set_used[2] = {};  // the last one used (tried first)
   uint32_t texture_set_next[2] = {};  // the one replaced next
   bool reuse_texture_sets = true;
@@ -1470,7 +1570,8 @@ bool Passes::State::CreateDummyTextures() {
 gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, uint32_t stage) {
   LastTextureSet* kept = last_texture_sets[stage];
   const uint32_t* fetch = regs.fetch;
-  uint64_t generation = textures.generation();
+  const uint64_t generation = textures.generation();
+  const uint64_t memory_generation = textures.memory_generation();
   uint64_t sampler_generation = textures.sampler_generation();
   if (reuse_texture_sets) {
     // The last one used first, then the others.
@@ -1478,7 +1579,8 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
     for (uint32_t n = 0; n < kKeptTextureSets; n++) {
       const uint32_t at = n == 0 ? first : (n <= first ? n - 1 : n);
       const LastTextureSet& last = kept[at];
-      if (!last.set || last.shader != shader || last.generation != generation ||
+      if (!last.set || last.shader != shader ||
+          last.generation != (last.resolved ? generation : memory_generation) ||
           last.sampler_generation != sampler_generation) {
         continue;
       }
@@ -1493,10 +1595,88 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
       }
     }
   }
-  uint64_t unkept = textures.unkept_answers();
-  gpu::TextureSet* set = BuildTextureSet(shader, stage);
-  if (textures.unkept_answers() != unkept || (hide_cubes && shader)) {
-    return set;  // not kept
+  // Held from an earlier frame: no views and samplers to look up, and the
+  // backend's set itself again while it holds.
+  const bool hold = reuse_texture_sets && shader && !hide_cubes;
+  HeldTextureSets& held = held_texture_sets[stage];
+  uint32_t key[32 * 6];
+  uint32_t key_count = 0;
+  uint64_t hash = 0;
+  int32_t index = -1;
+  gpu::TextureSet* set = nullptr;
+  if (hold) {
+    uint32_t fetch_mask = 0;
+    for (const ShaderTexture& texture : shader->textures) {
+      fetch_mask |= 1u << (texture.fetch_constant & 31);
+    }
+    for (const ShaderSampler& sampler : shader->samplers) {
+      fetch_mask |= 1u << (sampler.fetch_constant & 31);
+    }
+    for (uint32_t mask = fetch_mask; mask; mask &= mask - 1) {
+      std::memcpy(key + key_count, fetch + 6 * uint32_t(std::countr_zero(mask)), 24);
+      key_count += 6;
+    }
+    hash = base::Hash64(key, 4 * key_count, uint64_t(reinterpret_cast<uintptr_t>(shader)));
+    index = held.Find(shader, hash, key, key_count);
+    if (index >= 0) {
+      HeldTextureSet& e = held.entries[index];
+      if (e.generation == (e.resolved ? generation : memory_generation) &&
+          e.sampler_generation == sampler_generation) {
+        gpu::View* const* views = held.views.data() + e.views_at;
+        gpu::Sampler* const* samplers = held.samplers.data() + e.samplers_at;
+        const uint64_t set_generation = backend->TextureSetGeneration();
+        const auto backend_stage = stage == 0 ? gpu::ShaderStage::kVertex : gpu::ShaderStage::kPixel;
+        if (set_generation && frame < HeldTextureSet::kSlots &&
+            e.set_generations[frame] == set_generation && e.sets[frame]) {
+          set = e.sets[frame];
+          if (keeper && e.noted_frame != frame_serial) {
+            keeper->NoteTextureSet(set, GetShader(shader), backend_stage, views, e.view_count,
+                                   samplers, e.sampler_count);
+          }
+        } else {
+          set = backend->MakeTextureSet(GetShader(shader), backend_stage, views, e.view_count,
+                                        samplers, e.sampler_count);
+          if (set && frame < HeldTextureSet::kSlots) {
+            e.sets[frame] = set;
+            e.set_generations[frame] = set_generation;
+          }
+        }
+        e.noted_frame = frame_serial;
+        if (set) {
+          built_resolved = e.resolved;
+          if (check_held_texture_sets) [[unlikely]] {
+            CheckHeldTextureSet(e, stage);
+          }
+        }
+      }
+    }
+  }
+  if (!set) {
+    uint64_t unkept = textures.unkept_answers();
+    built_resolved = false;
+    set = BuildTextureSet(shader, stage);
+    if (textures.unkept_answers() != unkept || (hide_cubes && shader)) {
+      return set;  // not kept
+    }
+    if (hold && set) {
+      if (index < 0) {
+        index = held.Add(shader, hash, key, key_count, uint32_t(set_views.size()),
+                         uint32_t(set_samplers.size()));
+      }
+      HeldTextureSet& e = held.entries[index];
+      std::copy(set_views.begin(), set_views.end(), held.views.begin() + e.views_at);
+      std::copy(set_samplers.begin(), set_samplers.end(), held.samplers.begin() + e.samplers_at);
+      e.resolved = built_resolved;
+      e.generation = built_resolved ? generation : memory_generation;
+      e.sampler_generation = sampler_generation;
+      std::fill(std::begin(e.sets), std::end(e.sets), nullptr);
+      std::fill(std::begin(e.set_generations), std::end(e.set_generations), 0);
+      if (frame < HeldTextureSet::kSlots) {
+        e.sets[frame] = set;
+        e.set_generations[frame] = backend->TextureSetGeneration();
+      }
+      e.noted_frame = frame_serial;
+    }
   }
   const uint32_t at = texture_set_next[stage];
   texture_set_next[stage] = (at + 1) % kKeptTextureSets;
@@ -1514,7 +1694,8 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
       }
     }
   }
-  last.generation = generation;
+  last.resolved = built_resolved;
+  last.generation = built_resolved ? generation : memory_generation;
   last.sampler_generation = sampler_generation;
   for (uint32_t mask = last.fetch_mask; mask; mask &= mask - 1) {
     uint32_t i = 6 * uint32_t(std::countr_zero(mask));
@@ -1522,6 +1703,23 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
   }
   last.set = set;
   return set;
+}
+
+void Passes::State::CheckHeldTextureSet(const HeldTextureSet& e, uint32_t stage) {
+  BuildTextureSet(e.shader, stage);
+  held_checked++;
+  held_differing +=
+      set_views.size() != e.view_count || set_samplers.size() != e.sampler_count ||
+      !std::equal(set_views.begin(), set_views.end(),
+                  held_texture_sets[stage].views.begin() + e.views_at) ||
+      !std::equal(set_samplers.begin(), set_samplers.end(),
+                  held_texture_sets[stage].samplers.begin() + e.samplers_at);
+  const auto now = std::chrono::steady_clock::now();
+  if (now - held_logged >= std::chrono::seconds(5)) {
+    held_logged = now;
+    ITC_LOG_INFO("native renderer: held texture sets: {} checked, {} differing", held_checked,
+                 held_differing);
+  }
 }
 
 gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, uint32_t stage) {
@@ -1544,6 +1742,7 @@ gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, 
     gpu::View* view = hide_cubes && texture.view_type == gpu::ImageType::kCube
                           ? nullptr
                           : textures.GetView(fetch, texture.view_type, texture.fetch_constant);
+    built_resolved |= view && textures.last_view_resolved();
     bool mismatched = false;
     if (uint64_t total = textures.mismatched_total(); total != mismatched_seen) {
       mismatched = true;
@@ -2330,6 +2529,7 @@ void Passes::SetKeeper(KeepingBackend* keeper) {
 void Passes::BeginKeptFrame(uint32_t frame_index) {
   State& s = *state_;
   s.frame = frame_index;
+  s.frame_serial++;
   s.ring_offset = 0;
   s.rings[frame_index].block = 0;
   std::fill(std::begin(s.last_constants.valid), std::end(s.last_constants.valid), false);
@@ -3932,6 +4132,10 @@ void Passes::set_log_constant_changes(bool log) {
 
 void Passes::set_log_draw_lights(bool log) {
   state_->log_draw_lights = log;
+}
+
+void Passes::set_check_held_texture_sets(bool check) {
+  state_->check_held_texture_sets = check;
 }
 
 void Passes::set_reuse_texture_sets(bool reuse) {

@@ -107,6 +107,11 @@ class Backend {
   virtual TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
                                      uint32_t view_count, Sampler* const* samplers,
                                      uint32_t sampler_count, bool* found = nullptr) = 0;
+  // Sets MakeTextureSet returned in an earlier frame of the frame slot being
+  // recorded (BeginFrame's) may be bound again while this is the same as
+  // when they were made: it changes when the slot's sets are let go. 0:
+  // sets last only their frame.
+  virtual uint64_t TextureSetGeneration() const { return 0; }
 
   // `buffer` (a host-visible uniform buffer) as the draws' four constant
   // blocks (system, vertex floats, pixel floats, bool/loop), each

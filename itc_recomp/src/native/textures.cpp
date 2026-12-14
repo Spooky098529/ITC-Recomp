@@ -1587,6 +1587,7 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
   // Hashing every texture every frame needs every call.
   if (!cache_bindings_ || verify_every_frame_) {
     unkept_answers_++;
+    last_view_resolved_ = true;
     return LookUpView(fetch_words, view_type, cacheable);
   }
   State& s = *state_;
@@ -1605,6 +1606,7 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
   // race): no need to hash.
   BindingTable::Entry& last = s.last_views[fetch_constant & 31];
   if (good(last.generation) && last.key == key) {
+    last_view_resolved_ = (last.generation & kResolvedStamp) != 0;
     return FromBits<gpu::View*>(last.value);
   }
   BindingTable::Entry& e = s.view_answers.Find(key);
@@ -1619,6 +1621,7 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
     unkept_answers_ += e.generation == UINT64_MAX;
   }
   last = e;
+  last_view_resolved_ = (e.generation & kResolvedStamp) != 0;  // unkept too (all bits)
   return FromBits<gpu::View*>(e.value);
 }
 
