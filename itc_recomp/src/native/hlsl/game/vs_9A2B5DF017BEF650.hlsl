@@ -183,6 +183,20 @@ static const int XE_VF3_OFFSET = SPIRV_CROSS_CONSTANT_ID_131;
 #endif
 static const uint XE_VF3_STRIDE = SPIRV_CROSS_CONSTANT_ID_132;
 
+#ifndef XE_STRUCTURED_BLOCKS
+#define XE_STRUCTURED_BLOCKS 0
+#endif
+#if XE_STRUCTURED_BLOCKS
+// The draw's constant blocks in one buffer (float4 units); xe_block_base: x the draw
+// constants (b0), y the vertex float constants (b1), z the pixel float constants (b2),
+// w the bools (2 entries) then the loops (32), as b3.
+StructuredBuffer<float4> xe_blocks : register(t64);
+static uint4 xe_block_base;
+float4 xe_cb_draw(int i) { return xe_blocks[xe_block_base.x + uint(i)]; }
+float4 xe_cb_fc(int i) { return xe_blocks[xe_block_base.y + uint(i)]; }
+uint4 xe_cb_bools(int i) { return asuint(xe_blocks[xe_block_base.w + uint(i)]); }
+int4 xe_cb_loops(int i) { return asint(xe_blocks[xe_block_base.w + 2u + uint(i)]); }
+#else
 cbuffer XeDrawConstants : register(b0)
 {
     float4 _104_xe_draw[11] : packoffset(c0);
@@ -198,6 +212,11 @@ cbuffer XeBoolLoopConstants : register(b3)
     uint4 _1314_xe_bools[2] : packoffset(c0);
     int4 _1314_xe_loops[32] : packoffset(c2);
 };
+float4 xe_cb_draw(int i) { return _104_xe_draw[i]; }
+float4 xe_cb_fc(int i) { return _933_xe_fc[i]; }
+uint4 xe_cb_bools(int i) { return _1314_xe_bools[i]; }
+int4 xe_cb_loops(int i) { return _1314_xe_loops[i]; }
+#endif
 
 
 static float4 gl_Position;
@@ -254,6 +273,9 @@ struct SPIRV_Cross_Input
     uint4 xe_vf_in_3_2 : TEXCOORD11;
     uint gl_VertexIndex : SV_VertexID;
     uint gl_InstanceIndex : SV_InstanceID;
+#if XE_STRUCTURED_BLOCKS
+    uint4 xe_block_base_in : XE_BLOCKS;
+#endif
 };
 
 struct SPIRV_Cross_Output
@@ -274,6 +296,9 @@ struct SPIRV_Cross_Output
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+#if XE_STRUCTURED_BLOCKS
+    nointerpolation uint4 xe_block_base_out : TEXCOORD16;
+#endif
     float4 gl_Position : SV_Position;
 };
 
@@ -874,38 +899,38 @@ void xe_shader(float vertex_index)
         r0.y = _924.x;
         r0.z = _924.y;
         float4 param_28 = r4.yyyy;
-        float4 param_29 = _933_xe_fc[1].wzyx;
+        float4 param_29 = xe_cb_fc(1).wzyx;
         r3 = xe_mul(param_28, param_29);
         float4 param_30 = r4.xxxx;
-        float4 param_31 = _933_xe_fc[0].xzwy;
+        float4 param_31 = xe_cb_fc(0).xzwy;
         precise float4 _952 = xe_mul(param_30, param_31) + r3.wyxz;
         r3 = _952;
         float4 param_32 = r4.zzzz;
-        float4 param_33 = _933_xe_fc[2].yzxw;
+        float4 param_33 = xe_cb_fc(2).yzxw;
         precise float4 _963 = xe_mul(param_32, param_33) + r3.wyxz;
         r3 = _963;
         float4 param_34 = r4.wwww;
-        float4 param_35 = _933_xe_fc[3];
+        float4 param_35 = xe_cb_fc(3);
         precise float4 _974 = xe_mul(param_34, param_35) + r3.zxyw;
         r3 = _974;
         float4 e = r3;
         xe_position = e;
-        precise float _984 = (-r3.w) + _933_xe_fc[86].y;
+        precise float _984 = (-r3.w) + xe_cb_fc(86).y;
         r0.x = _984;
-        float param_36 = _933_xe_fc[86].z;
+        float param_36 = xe_cb_fc(86).z;
         float param_37 = r0.x;
         float e_1 = xe_mul(param_36, param_37);
         xe_interpolators[0].x = e_1;
-        precise float2 _1004 = r2.xy + _933_xe_fc[9].xy;
+        precise float2 _1004 = r2.xy + xe_cb_fc(9).xy;
         float2 e_2 = _1004;
         xe_interpolators[1].x = e_2.x;
         xe_interpolators[1].y = e_2.y;
-        precise float2 _1016 = r0.yz + _933_xe_fc[10].xy;
+        precise float2 _1016 = r0.yz + xe_cb_fc(10).xy;
         float2 e_3 = _1016;
         xe_interpolators[2].x = e_3.x;
         xe_interpolators[2].y = e_3.y;
         float4 param_38 = r1;
-        float4 param_39 = _933_xe_fc[13];
+        float4 param_39 = xe_cb_fc(13);
         float4 e_4 = xe_mul(param_38, param_39);
         xe_interpolators[3] = e_4;
         break;
@@ -914,12 +939,12 @@ void xe_shader(float vertex_index)
 
 float3 xe_draw_ndc_scale()
 {
-    return float3(_104_xe_draw[0].zw, _104_xe_draw[1].x);
+    return float3(xe_cb_draw(0).zw, xe_cb_draw(1).x);
 }
 
 float3 xe_draw_ndc_offset()
 {
-    return _104_xe_draw[1].yzw;
+    return xe_cb_draw(1).yzw;
 }
 
 float4 xe_host_position(float4 guest)
@@ -1060,6 +1085,9 @@ void vert_main()
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
+#if XE_STRUCTURED_BLOCKS
+    xe_block_base = stage_input.xe_block_base_in;
+#endif
     gl_VertexIndex = int(stage_input.gl_VertexIndex) + SPIRV_Cross_BaseVertex;
     gl_InstanceIndex = int(stage_input.gl_InstanceIndex) + SPIRV_Cross_BaseInstance;
     xe_vf_in_0_0 = stage_input.xe_vf_in_0_0;
@@ -1076,6 +1104,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     xe_vf_in_3_2 = stage_input.xe_vf_in_3_2;
     vert_main();
     SPIRV_Cross_Output stage_output;
+#if XE_STRUCTURED_BLOCKS
+    stage_output.xe_block_base_out = xe_block_base;
+#endif
     stage_output.gl_Position = gl_Position;
 #if XE_SLOT_0_ON
     stage_output.XE_SLOT_0 = xe_out_interpolator_0;
