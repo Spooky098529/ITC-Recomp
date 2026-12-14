@@ -2006,6 +2006,7 @@ ID3D11Buffer* Backend::CopyBlock(int slot, const uint8_t* source, uint32_t size,
   if (options_.update_constant_blocks) {
     context_->UpdateSubresource(dest, 0, nullptr, shadow.data(), 0, 0);
     counts_.block_copies++;
+    CheckPooledBlock(dest, shadow.data(), size, want, slot);
     return dest;
   }
   // The whole destination copied: before D3D11.1 a constant buffer is only
@@ -2030,7 +2031,50 @@ ID3D11Buffer* Backend::CopyBlock(int slot, const uint8_t* source, uint32_t size,
   context_->CopySubresourceRegion(dest, 0, 0, 0, 0, block_upload_.Get(), 0, &box);
   block_upload_at_ += want;
   counts_.block_copies++;
+  CheckPooledBlock(dest, shadow.data(), size, want, slot);
   return dest;
+}
+
+// The first 200 pooled blocks read back from the GPU (a staging copy, waited
+// for) and compared with the bytes they should hold: logged either way.
+void Backend::CheckPooledBlock(ID3D11Buffer* dest, const uint8_t* expected, uint32_t size,
+                               uint32_t want, int slot) {
+  if (blocks_checked_ >= 200) {
+    return;
+  }
+  const uint32_t n = ++blocks_checked_;
+  D3D11_BUFFER_DESC desc{};
+  desc.ByteWidth = want;
+  desc.Usage = D3D11_USAGE_STAGING;
+  desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+  ComPtr<ID3D11Buffer> staging;
+  if (HRESULT hr = device_->CreateBuffer(&desc, nullptr, &staging); FAILED(hr)) {
+    ITC_LOG_ERROR("D3D11 check {}: no staging buffer: {:08X}", n, uint32_t(hr));
+    return;
+  }
+  context_->CopyResource(staging.Get(), dest);
+  D3D11_MAPPED_SUBRESOURCE mapped{};
+  if (HRESULT hr = context_->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped); FAILED(hr)) {
+    ITC_LOG_ERROR("D3D11 check {}: map failed: {:08X}", n, uint32_t(hr));
+    return;
+  }
+  const uint8_t* got = static_cast<const uint8_t*>(mapped.pData);
+  uint32_t differ = 0, first = UINT32_MAX, zeros = 0;
+  for (uint32_t b = 0; b < want; b++) {
+    if (got[b] != expected[b]) {
+      differ++;
+      first = std::min(first, b);
+    }
+    zeros += got[b] == 0;
+  }
+  uint32_t e0 = 0, g0 = 0;
+  std::memcpy(&e0, expected, 4);
+  std::memcpy(&g0, got, 4);
+  ITC_LOG_INFO("D3D11 check {}: slot b{} {} of {} bytes written, {}: {} bytes differ (first at "
+               "{}), {} zero bytes read; first word {:08X} expected {:08X}",
+               n, slot, size, want, options_.update_constant_blocks ? "updated" : "copied", differ,
+               first == UINT32_MAX ? 0 : first, zeros, g0, e0);
+  context_->Unmap(staging.Get(), 0);
 }
 
 // The backend's counts, every 300 frames (--log_level=info).

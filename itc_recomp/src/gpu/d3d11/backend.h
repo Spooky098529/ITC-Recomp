@@ -493,6 +493,9 @@ class Backend final : public gpu::Backend {
   // draw wrote are the slot's earlier ones, as the 360's constant registers
   // (the discarded buffers' leftovers gave about that; zeros broke the frame).
   std::vector<uint8_t> block_shadow_[4];
+  uint32_t blocks_checked_ = 0;  // the first pooled blocks read back and compared
+  void CheckPooledBlock(ID3D11Buffer* dest, const uint8_t* expected, uint32_t size, uint32_t want,
+                        int slot);
   ID3D11Buffer* CopyBlock(int slot, const uint8_t* source, uint32_t size, uint32_t want,
                           int size_class);
   BlockSource block_sources_[4];
