@@ -74,7 +74,7 @@ extern const bool g_has_fma;
 // only when the CPU has it (2026-12-13: before, every call went through
 // base/fma.cpp's checks and then a second function holding the
 // instruction, about 35 instructions a call).
-inline double Fma(double a, double b, double c) {
+[[gnu::always_inline]] inline double Fma(double a, double b, double c) {
 #if defined(__aarch64__)
   return __builtin_fma(a, b, c);  // AArch64 always has fmadd
 #else
@@ -89,7 +89,7 @@ inline double Fma(double a, double b, double c) {
 // The float one (std::fma's float overload, rounded once to a float).
 float Fma(float a, float b, float c);
 
-inline double Fmadds(double a, double b, double c) {
+[[gnu::always_inline]] inline double Fmadds(double a, double b, double c) {
 #pragma clang fp contract(off)
   if (double(float(a)) == a && double(float(b)) == b) [[likely]] {
     return double(float(a * b + c));
@@ -98,7 +98,7 @@ inline double Fmadds(double a, double b, double c) {
 }
 
 // fnmadds and fnmsubs: the sum negated before the rounding to a float.
-inline double FmaddsNegated(double a, double b, double c) {
+[[gnu::always_inline]] inline double FmaddsNegated(double a, double b, double c) {
 #pragma clang fp contract(off)
   if (double(float(a)) == a && double(float(b)) == b) [[likely]] {
     return double(float(-(a * b + c)));
