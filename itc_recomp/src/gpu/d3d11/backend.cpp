@@ -1688,6 +1688,7 @@ void Backend::ApplyStageResources(bool vertex_stage) {
       context_->PSSetShaderResources(first, end - first, views + first);
     }
     std::copy(views + first, views + end, held_views + first);
+    counts_.views++;
   }
   stage_view_counts_[s] = count;
   if (sampler_count) {  // after the views' slots, as the shaders' samplers are numbered
@@ -1700,6 +1701,7 @@ void Backend::ApplyStageResources(bool vertex_stage) {
         context_->PSSetSamplers(count + first, end - first, samplers + first);
       }
       std::copy(samplers + first, samplers + end, held + first);
+      counts_.samplers++;
     }
   }
 }
@@ -1871,6 +1873,7 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
         continue;
       }
       held = {&c, offsets[i], copied, size_class};
+      counts_.slot_maps[i]++;
       D3D11_MAPPED_SUBRESOURCE mapped{};
       if (FAILED(context_->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
         held = {};
@@ -1941,6 +1944,22 @@ void Backend::LogCounts() {
                counts_.block_maps / frames, counts_.block_bytes / frames / 1024.0,
                counts_.block_binds / frames, counts_.stream_maps / frames,
                counts_.stream_writes / frames, counts_.stream_spills / frames);
+  ITC_LOG_INFO("D3D11: a frame {:.0f} draws; {:.0f} viewports ({:.0f} the same as set), {:.0f} "
+               "scissors ({:.0f} the same), {:.0f} vertex info updates; {:.0f} input layouts, {:.0f} "
+               "topologies, {:.0f} vertex and {:.0f} pixel shaders, {:.0f} depth, {:.0f} blend and "
+               "{:.0f} raster states; {:.0f} vertex and {:.0f} index buffer binds, {:.0f} view and "
+               "{:.0f} sampler binds, {:.0f} fan index maps",
+               counts_.draws / frames, counts_.viewports / frames, counts_.viewports_same / frames,
+               counts_.scissors / frames, counts_.scissors_same / frames,
+               counts_.vertex_info / frames, counts_.layouts / frames, counts_.topologies / frames,
+               counts_.vertex_shaders / frames, counts_.pixel_shaders / frames,
+               counts_.depth_states / frames, counts_.blend_states / frames,
+               counts_.raster_states / frames, counts_.vertex_buffers / frames,
+               counts_.index_buffers / frames, counts_.views / frames, counts_.samplers / frames,
+               counts_.fan_maps / frames);
+  ITC_LOG_INFO("D3D11: a frame's block maps by slot: b0 {:.0f}, b1 {:.0f}, b2 {:.0f}, b3 {:.0f}",
+               counts_.slot_maps[0] / frames, counts_.slot_maps[1] / frames,
+               counts_.slot_maps[2] / frames, counts_.slot_maps[3] / frames);
   counts_ = {};
 }
 
@@ -2009,12 +2028,18 @@ void Backend::EndPass() {
 }
 
 void Backend::SetViewport(const Viewport& v) {
-  viewport_ = {v.x, v.y, v.width, v.height, v.min_depth, v.max_depth};
+  const D3D11_VIEWPORT next{v.x, v.y, v.width, v.height, v.min_depth, v.max_depth};
+  counts_.viewports++;
+  counts_.viewports_same += std::memcmp(&next, &viewport_, sizeof(next)) == 0;
+  viewport_ = next;
   context_->RSSetViewports(1, &viewport_);
 }
 
 void Backend::SetScissor(const Rect& r) {
-  scissor_ = {r.x, r.y, LONG(r.x + int32_t(r.width)), LONG(r.y + int32_t(r.height))};
+  const D3D11_RECT next{r.x, r.y, LONG(r.x + int32_t(r.width)), LONG(r.y + int32_t(r.height))};
+  counts_.scissors++;
+  counts_.scissors_same += std::memcmp(&next, &scissor_, sizeof(next)) == 0;
+  scissor_ = next;
   context_->RSSetScissorRects(1, &scissor_);
 }
 
@@ -2064,23 +2089,28 @@ bool Backend::FlushDraw() {
   if (pipeline_dirty_) {
     if (ID3D11InputLayout* layout = p->layout.Get(); bound_.layout != layout) {
       context_->IASetInputLayout(layout);
+      counts_.layouts++;
       bound_.layout = layout;
     }
     if (bound_.topology != p->topology) {
       context_->IASetPrimitiveTopology(p->topology);
+      counts_.topologies++;
       bound_.topology = p->topology;
     }
     if (ID3D11VertexShader* vertex = p->vertex->vertex.Get(); bound_.vertex_shader != vertex) {
       context_->VSSetShader(vertex, nullptr, 0);
+      counts_.vertex_shaders++;
       bound_.vertex_shader = vertex;
     }
     if (ID3D11PixelShader* pixel = p->pixel ? p->pixel->pixel.Get() : p->id_pixel.Get();
         bound_.pixel_shader != pixel) {
       context_->PSSetShader(pixel, nullptr, 0);
+      counts_.pixel_shaders++;
       bound_.pixel_shader = pixel;
     }
     if (ID3D11DepthStencilState* depth = p->depth.Get(); bound_.depth != depth) {
       context_->OMSetDepthStencilState(depth, 0);
+      counts_.depth_states++;
       bound_.depth = depth;
     }
     SetVertexInfo();
@@ -2095,6 +2125,7 @@ bool Backend::FlushDraw() {
     if (bound_.blend != p->blend.Get() ||
         std::memcmp(bound_.blend_factor, factor, sizeof(factor))) {
       context_->OMSetBlendState(p->blend.Get(), factor, 0xFFFFFFFF);
+      counts_.blend_states++;
       bound_.blend = p->blend.Get();
       std::copy(factor, factor + 4, bound_.blend_factor);
     }
@@ -2128,6 +2159,7 @@ bool Backend::FlushDraw() {
     }
     if (bound_.raster != state.Get()) {
       context_->RSSetState(state.Get());
+      counts_.raster_states++;
       bound_.raster = state.Get();
     }
     raster_dirty_ = false;
@@ -2148,6 +2180,7 @@ bool Backend::FlushDraw() {
     // (Slots past the count are left as they are either way.)
     if (!same) {
       context_->IASetVertexBuffers(0, vertex_buffer_count_, buffers, strides, offsets);
+      counts_.vertex_buffers++;
       std::copy(buffers, buffers + vertex_buffer_count_, bound_.vertex_buffers);
       std::copy(strides, strides + vertex_buffer_count_, bound_.strides);
       std::copy(offsets, offsets + vertex_buffer_count_, bound_.offsets);
@@ -2162,6 +2195,7 @@ bool Backend::FlushDraw() {
     const UINT offset = UINT(in_stream ? streamed : index_offset_);
     if (bound_.index != buffer || bound_.index_format != format || bound_.index_offset != offset) {
       context_->IASetIndexBuffer(buffer, format, offset);
+      counts_.index_buffers++;
       bound_.index = buffer;
       bound_.index_format = format;
       bound_.index_offset = offset;
@@ -2183,7 +2217,9 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
     vertex_info_[1] = int32_t(first_instance);
     const int32_t info[4] = {vertex_info_[0], vertex_info_[1], 0, 0};
     context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
+    counts_.vertex_info++;
   }
+  counts_.draws++;
   if (!pipeline_->fan) {
     context_->DrawInstanced(vertices, instances, first_vertex, first_instance);
     return;
@@ -2205,6 +2241,7 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
     fan_index_at_ = 0;
   }
   D3D11_MAPPED_SUBRESOURCE mapped{};
+  counts_.fan_maps++;
   if (FAILED(context_->Map(fan_indices_.Get(), 0, map, 0, &mapped))) {
     return;
   }
@@ -2247,7 +2284,9 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
     vertex_info_[1] = int32_t(first_instance);
     const int32_t info[4] = {vertex_info_[0], vertex_info_[1], 0, 0};
     context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
+    counts_.vertex_info++;
   }
+  counts_.draws++;
   context_->DrawIndexedInstanced(indices, instances, first_index, base_vertex, first_instance);
 }
 
@@ -2555,6 +2594,7 @@ void Backend::BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, Own
     vertex_info_[0] = vertex_info_[1] = 0;
     const int32_t info[4] = {};
     context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
+    counts_.vertex_info++;
   }
   SetVertexInfo();
   if (pass.constants) {

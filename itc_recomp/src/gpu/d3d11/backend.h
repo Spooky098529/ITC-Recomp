@@ -476,6 +476,12 @@ class Backend final : public gpu::Backend {
   struct Counts {
     uint64_t block_maps = 0, block_bytes = 0, block_binds = 0;
     uint64_t stream_maps = 0, stream_writes = 0, stream_spills = 0;  // the stream buffer's
+    // Each context call kind (and viewports and scissors set to what's set).
+    uint64_t draws = 0, viewports = 0, viewports_same = 0, scissors = 0, scissors_same = 0;
+    uint64_t vertex_info = 0, layouts = 0, topologies = 0, vertex_shaders = 0,
+             pixel_shaders = 0, depth_states = 0, blend_states = 0, raster_states = 0;
+    uint64_t vertex_buffers = 0, index_buffers = 0, views = 0, samplers = 0, fan_maps = 0;
+    uint64_t slot_maps[4] = {};  // block maps by slot (b0 to b3)
     uint32_t frames = 0;
   } counts_;
   void LogCounts();
