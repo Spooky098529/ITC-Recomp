@@ -7,8 +7,9 @@
 // memory through guest::Load and guest::Store, the command list's functions and
 // the 87 calls through vtables by the dispatch table (lifted::Call: their
 // overrides and wraps, AllocateSlots' interpolation among them, still run),
-// the lifted callees (sub_82130618, sub_8212F600, sub_8212F538,
-// sub_8212F778) called directly. r4 to r10 and f1 are the caller's, passed
+// the lifted callees (sub_8212F600, sub_8212F778) and the native copies of
+// sub_8212F538 and sub_82130618 (vertex_arrays.cpp, the fan and rings in
+// host order) called directly. r4 to r10 and f1 are the caller's, passed
 // on as the original's calls through vtables pass every argument register.
 // Don't edit by hand beyond this header and the names: made again with the
 // tool if the translation changes. Since 2026-12-14 the command list's slots
@@ -1193,7 +1194,7 @@ loc_82130B50:
   r3 = r29;
   // bl 0x82130618
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::f82130618(r1, r13, r3); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = UpdateRingCoordinates(r1, r13, r3); r3 = o.r3; f1 = o.f1; }
   // clrlwi r11,r3,24
   r11 = uint32_t(r3) & 0xFF;
   // cntlzw r11,r11
@@ -1499,7 +1500,7 @@ loc_82131378:
   f1 = f31;
   // bl 0x8212f538
   // (left out: dead in C++)
-  { const lifted::Result o = lifted::f8212F538(r1, r13, r3, r4, r5, r6, r7, r8, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = UpdateFanCoordinates(r1, r13, r3, r4, r5, r6, r7, r8, f1); r3 = o.r3; f1 = o.f1; }
   // clrlwi. r11,r27,24
   r11 = uint32_t(r27) & 0xFF;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);

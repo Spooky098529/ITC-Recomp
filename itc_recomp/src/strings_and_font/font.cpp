@@ -39,21 +39,14 @@ uint32_t Params(uint32_t font) { return Font(font).params().address; }
 
 // A glyph's vertex (24 bytes: f32 x, y, z, u32 color, f32 u, v). The
 // vertices are a DrawPrimitiveUP payload in the command list, whose slots
-// are host order (command_list.h); anywhere else (a lifted caller's, never
-// in play) 360 order as the schema's FontVertex reads them.
+// are host order (command_list.h).
 struct Vertex {
   uint32_t address;
-  bool host = command_list::Contains(address);
   double load(uint32_t offset) const {
-    return double(host ? command_list::LoadFloat(address + offset)
-                       : guest::LoadFloat(address + offset));
+    return double(command_list::LoadFloat(address + offset));
   }
   void store(uint32_t offset, float value) const {
-    if (host) {
-      command_list::StoreFloat(address + offset, value);
-    } else {
-      guest::StoreFloat(address + offset, value);
-    }
+    command_list::StoreFloat(address + offset, value);
   }
   double x() const { return load(0); }
   double y() const { return load(4); }
@@ -475,11 +468,7 @@ bool FontAddGlyph(uint32_t font, uint32_t c, uint32_t color, double x, double y)
   const Vertex vertices{write};
   for (const Store& store : stores) {
     if (store.word) {
-      if (vertices.host) {
-        command_list::Store(write + store.offset, color);
-      } else {
-        guest::StoreU32(write + store.offset, color);
-      }
+      command_list::Store(write + store.offset, color);
     } else {
       vertices.store(store.offset, float(store.value));
     }

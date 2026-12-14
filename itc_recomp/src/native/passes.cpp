@@ -3551,13 +3551,11 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   debug::phases::Scope phase(debug::phases::kRenderDraw);
   State& s = *state_;
   uint32_t size = count * stride;
-  // In the host's byte order: inline vertices are 8-in-32, as BeginVertices'
-  // fetch constant has them, where they're in 360-order memory (a post
-  // effect's own vertex buffer); those in the command list (its payloads:
-  // the font's, the sprites', the UI movies') are host order already
-  // (command_list.h), copied as they are.
-  const uint32_t endian = command_list::Contains(data) ? uint32_t(xenos::Endian::kNone)
-                                                       : uint32_t(xenos::Endian::k8in32);
+  // Inline vertices are host order wherever they are (the command list's
+  // payloads: the font's, the sprites', the UI movies', command_list.h; a
+  // post effect's own vertex buffer, PostEffect::AddQuad): copied as they
+  // are.
+  const uint32_t endian = uint32_t(xenos::Endian::kNone);
   uint32_t offset = count && stride
                         ? s.arena.PlaceInline(guest::Pointer(data), size, endian)
                         : UINT32_MAX;

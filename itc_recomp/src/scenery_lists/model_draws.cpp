@@ -875,9 +875,8 @@ std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   // it), the copy and the product made on them (matrix_math's host
   // overloads: the same steps and bits as the address versions) and stored
   // as host words. The interpolation's notes keep the original's identities
-  // and order (the product's with its data, as the address version's;
-  // nothing is read at an identity); the copy's, by address, reads the slot
-  // in host order (interpolation tells slots by command_list::Contains).
+  // and order, with the matrices' values handed over (nothing is read at an
+  // identity).
   vector_library::Mat4 copy, product;
   const vector_library::Mat4 world_matrix = MatrixAt(world);
   matrix_math::Copy(copy, world_matrix);
@@ -886,7 +885,8 @@ std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   matrix_math::Multiply(product, copy, view_projection_matrix,
                         {constants, world, view_projection}, kObjectMultiplyReturn);
   command_list::StoreWords(constants, &product, 16);
-  interpolation::BlendState_OnCopy(constants + 64, world, kObjectCopyReturn);
+  interpolation::BlendState_OnCopy({constants + 64, copy}, {world, world_matrix},
+                                   kObjectCopyReturn);
   command_list::CopyFromGuest(constants + 128, G::camera_position_address(), 4);
   EndRecord(list);
   return header;
@@ -910,8 +910,9 @@ std::optional<uint32_t> RecordSceneLights() {
     vector_library::Mat4 copy;
     matrix_math::Copy(copy, view);
     command_list::StoreWords(constants, &copy, 16);
+    interpolation::BlendState_OnCopy({constants, copy}, {G::view_address(), view},
+                                     kLightsCopyReturn);
   }
-  interpolation::BlendState_OnCopy(constants, G::view_address(), kLightsCopyReturn);
   command_list::CopyFromGuest(constants + 64, G::camera_position_address(), 4);
   SceneLightsRecordDirections(constants + 80);
   SceneLightsRecordProjectors(constants + 80 + 560);

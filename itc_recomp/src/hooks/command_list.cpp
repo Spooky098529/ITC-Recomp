@@ -49,10 +49,10 @@ ITC_NATIVE_ENTRY(8258C9C0, ITC_FLAG(native_command_list)) {
   command_list::Flip(ctx.r3.u32);
 }
 
-// CommandList::BeginTick: r3 = list. Always ours (the flag aside: the same
-// stores as the original's), to note the slot memory's range for
-// command_list::Contains.
-ITC_NATIVE_ENTRY_ALWAYS(8258C998) { command_list::BeginTick(ctx.r3.u32); }
+// CommandList::BeginTick: r3 = list.
+ITC_NATIVE_ENTRY(8258C998, ITC_FLAG(native_command_list)) {
+  command_list::BeginTick(ctx.r3.u32);
+}
 
 // CommandList::OpenChunk: r3 = list.
 ITC_NATIVE_ENTRY_ALWAYS(8258C9D0) {

@@ -48,9 +48,9 @@ void MultiplyBytes(uint8_t* out, const uint8_t* a, const uint8_t* b);
 void MultiplyWords(uint32_t* out, const uint32_t* a, const uint32_t* b);
 // The guest-order bytes of [address, address + size) when Multiply reads
 // and writes them in place (plain memory, a blob, a scene model's matrix),
-// else nullptr (guest::LoadWords and StoreWords then). nullptr for the
-// command list's slots too (host order since 2026-12-14,
-// command_list::Contains): callers then take their address forms.
+// else nullptr (guest::LoadWords and StoreWords then). Never for the
+// command list's slots (host order since 2026-12-14): a product stored
+// there goes through MultiplyIntoList, chosen where the call is written.
 uint8_t* MatrixBytes(uint32_t address, uint32_t size);
 // Matrix::Copy (sub_820A0AC0): the 16 words, copied five times over as the
 // original does (it only matters when the two overlap).
@@ -190,10 +190,21 @@ void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
 // noted with `caller` under `ids` (often out, a, b; as
 // BlendState_OnMultiply(ids.out, ids.a, ids.b, caller) after it), the
 // operands' bytes handed to interpolation as found for the product, so it
-// doesn't look them up again (none found, or one in the command list's
-// slots: noted by address, interpolation reading slots as host order). An id other
+// doesn't look them up again (none found: noted by address). An id other
 // than its operand's address: the bytes there hold the same values (a copy).
 void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint32_t caller);
+// Multiply for a product stored into the command list's slots (host order,
+// command_list.h): a and b read from their 360-order memory, the product's
+// bits Multiply's, stored at out's 16-byte boundary as host words. The noted
+// form notes it as Multiply(out, a, b, ids, caller) does, the three
+// matrices' values handed over (nothing read at an identity); the other
+// returns them (host words), for a caller that notes it later itself.
+struct ListWords {
+  uint32_t a[16], b[16], product[16];
+};
+ListWords MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b);
+void MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids,
+                      uint32_t caller);
 // dst = src, noted with `caller` (the Matrix::Copy call's return address), as
 // Copy(uint32_t...) followed by BlendState_OnCopy(dst, src, caller). Not for
 // the motion blur's copy (interpolation::BlendState_MotionBlurCopy).

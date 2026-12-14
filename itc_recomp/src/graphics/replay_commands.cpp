@@ -308,8 +308,7 @@ uint32_t DrawVerticesUP(uint32_t items, uint32_t count, uint32_t sp,
   // called).
   for (uint32_t i = 0, item = items; i < count; i++, item += 12) {
     // The item's halfwords +4 (count) and +6 (stride) through the list's
-    // swizzle; the vertices' address (+8) in the list or not
-    // (render::DrawUP's reader tells, command_list::Contains).
+    // swizzle; the vertices (+8) host order wherever they are.
     render::DrawUP(command_list::Load(item), command_list::LoadU16(item + 4),
                    command_list::LoadU16(item + 6), command_list::Load(item + 8));
   }

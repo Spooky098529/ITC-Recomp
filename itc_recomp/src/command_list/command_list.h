@@ -50,9 +50,13 @@ namespace command_list {
 //  - Copies between two places in the list (a memo of slot bytes, a
 //    payload's copy): Move, plain bytes.
 //  - The renderer's uploads from the list (the constants, the inline
-//    vertices) copy without a swap. Data a command points at OUTSIDE the
-//    list (a post effect's own vertex buffer, the tiling block's rectangles,
-//    a resource) stays 360 order: Contains tells which.
+//    vertices) copy without a swap. The vertices DrawVerticesUP points at
+//    outside the list are host order too (the billboards' ring, the screen
+//    objects' rings, the post effects' quads), so every inline draw copies
+//    without a swap. Other data a command points at outside the list (the
+//    tiling block's rectangles, a resource) stays 360 order. No code asks
+//    at run time whether an address is in the list: each site is written
+//    for the one it touches.
 //  - Lifted (recompiled) code stores and reads 360 order: it must never
 //    write or read slots. A lifted function reaching slots needs a native
 //    replacement; the originals behind native adapters that would touch
@@ -161,18 +165,6 @@ inline void Move(uint32_t to, uint32_t from, uint32_t bytes) {
   std::memmove(Bytes(to), Bytes(from), bytes);
 }
 
-// The list's slot memory (both buffers), as BeginTick last saw it: [start,
-// start + bytes), 0 bytes before the first tick. Read on any thread.
-inline std::atomic<uint64_t> g_range{0};
-// Whether `address` is in the list's slot memory (host order) rather than
-// in 360-order memory: for readers handed data that may be either (a
-// DrawPrimitiveUP's vertices: in the list for the font and the billboards,
-// in the post effects' own vertex buffer for theirs).
-inline bool Contains(uint32_t address) {
-  const uint64_t range = g_range.load(std::memory_order_relaxed);
-  return address - uint32_t(range) < uint32_t(range >> 32);
-}
-
 // Stops the program, named: an original (lifted, 360-order) function was
 // about to write or read the host-order slots (`what` names it), which
 // would silently break the frame. Off-default paths only (a --native_* flag
@@ -234,10 +226,6 @@ enum class OpenResult {
                  // 0), where the original prints a message before opening;
                  // never seen in play, left to the original
 };
-
-// The list's slot memory noted for Contains (BeginTick's last step; its
-// adapter calls it after the original too).
-void NoteRange(uint32_t list);
 
 // CommandList::OpenChunk (sub_8258C9D0).
 OpenResult OpenChunk(uint32_t list);

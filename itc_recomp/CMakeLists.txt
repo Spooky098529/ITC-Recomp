@@ -760,6 +760,7 @@ set(ITC_SOURCES
     src/screen_objects/uv_trees.cpp
     src/screen_objects/screen_objects.cpp
     src/screen_objects/record.cpp
+    src/screen_objects/vertex_arrays.cpp
     src/hooks/course_scenery.cpp
     src/course_scenery/course_scenery.cpp
     src/course_scenery/collect.cpp

@@ -34,6 +34,7 @@
 #include "schema/graphics_resources.h"
 #include "schema/post_effects.h"
 
+#include <cstring>
 #include <bit>
 #include <initializer_list>
 
@@ -864,20 +865,27 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   const uint32_t vertices =
       AddQuad(glow, g.width() >> 2, g.height() >> 2, Lfs(kOne), false);
   const bool reset = g.reset() != 0;
-  const schema::PostEffectQuad quad(vertices);
-  quad.set_v0_r(float(quarter));
-  quad.set_v0_g(float(quarter));
-  quad.set_v0_b(float(quarter));
-  quad.set_v1_r(float(quarter));
-  quad.set_v1_g(float(quarter));
-  quad.set_v1_b(float(quarter));
+  // The quad's floats (PostEffectQuad's offsets: 40 bytes a vertex, its
+  // color at +16 to +28) in the host's order, as AddQuad writes them: their
+  // only reader is the renderer's inline draw.
+  uint8_t* const quad = guest::Pointer(vertices);
+  const auto set = [quad](uint32_t offset, double value) {
+    const float f = float(value);
+    std::memcpy(quad + offset, &f, 4);
+  };
+  set(16, quarter);  // v0 r, g, b
+  set(20, quarter);
+  set(24, quarter);
+  set(56, quarter);  // v1 r, g, b
+  set(60, quarter);
+  set(64, quarter);
   // The alphas: the history's weight, read for each.
-  quad.set_v0_a(float(reset ? zero : double(g.history_weight())));
-  quad.set_v1_a(float(reset ? zero : double(g.history_weight())));
-  quad.set_v2_a(float(reset ? zero : double(g.history_weight())));
-  quad.set_v2_b(float(quarter));
-  quad.set_v2_g(float(quarter));
-  quad.set_v2_r(float(quarter));
+  set(28, reset ? zero : double(g.history_weight()));   // v0 a
+  set(68, reset ? zero : double(g.history_weight()));   // v1 a
+  set(108, reset ? zero : double(g.history_weight()));  // v2 a
+  set(104, quarter);  // v2 b, g, r
+  set(100, quarter);
+  set(96, quarter);
   Slot3(list, 19, 1, 0);
   {
     const uint32_t s = Slot(list);

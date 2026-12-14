@@ -138,10 +138,6 @@ uint32_t CommandListInit(uint32_t list, uint32_t slots,
   l.set_last_used(0);
   l.set_used(0);
   l.set_next_chunk(back_buffer);
-  // The slots are host order (command_list.h): their range noted now, so
-  // command_list::Contains knows them before the first BeginTick (data
-  // recorded before it would otherwise be read as 360 order).
-  command_list::NoteRange(list);
   return 1;
 }
 

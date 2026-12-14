@@ -73,17 +73,6 @@ void BeginTick(uint32_t list) {
   const uint32_t used = l.used();
   l.set_used(0);
   l.set_last_used(used);
-  NoteRange(list);
-}
-
-void NoteRange(uint32_t list) {
-  // The allocation, both buffers (capacity slots each; CommandList::Init's).
-  const schema::CommandList l(list);
-  const uint64_t range =
-      uint64_t(l.allocation()) | uint64_t(uint32_t(l.capacity() << 5)) << 32;
-  if (g_range.load(std::memory_order_relaxed) != range) {
-    g_range.store(range, std::memory_order_relaxed);
-  }
 }
 
 OpenResult OpenChunk(uint32_t list) {

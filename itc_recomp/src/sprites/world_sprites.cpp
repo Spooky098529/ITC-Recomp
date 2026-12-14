@@ -118,20 +118,19 @@ class Recorder {
   // after it run in that mode), else the original; then noted for frame
   // interpolation with the return address the entry saw (0: a call by
   // address passes none).
-  // `out` is in the command list (host order since 2026-12-14): matrix_math
-  // stores host words there; the original (360 order) would break the frame,
-  // so the program stops instead, as the entry's does.
+  // `out` is a slot of the command list (host order): MultiplyIntoList, noted
+  // with the matrices' values. The original stores the 360's order there, so
+  // the program stops instead.
   void Multiply(uint32_t out, uint32_t a, uint32_t b) const {
-    if (ITC_FLAG(native_matrix_math)) {
-      matrix_math::Multiply(out, a, b);
-      lifted::VectorFloatMode();
-    } else {
-      if (command_list::Contains(out)) {
-        command_list::HostOrderStop("Matrix::Multiply's original (sub_8209BD50) into a slot");
-      }
-      lifted::original::e8209BD50(lifted_call::Args(frame_, r13_, {out, a, b}));
+    if (!ITC_FLAG(native_matrix_math)) [[unlikely]] {
+      command_list::HostOrderStop("Matrix::Multiply's original (sub_8209BD50) into a slot");
     }
-    interpolation::BlendState_OnMultiply(out, a, b, 0);
+    const matrix_math::ListWords w = matrix_math::MultiplyIntoList(out, a, b);
+    lifted::VectorFloatMode();
+    interpolation::BlendState_OnMultiply(
+        interpolation::NotedMatrix(out, reinterpret_cast<const float*>(w.product)),
+        interpolation::NotedMatrix(a, reinterpret_cast<const float*>(w.a)),
+        interpolation::NotedMatrix(b, reinterpret_cast<const float*>(w.b)), 0);
   }
   // RenderQueue::Add's call by address (the queue's slot 4): straight from
   // the registers where lifted::TryDirect answers it as the entry would,

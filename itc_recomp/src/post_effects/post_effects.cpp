@@ -1,6 +1,8 @@
 // The post effects natively (post_effects.h, docs/functions/post-effects.md).
 
 #include "post_effects/post_effects.h"
+
+#include <cstring>
 #include "base/fmadds.h"
 
 #include "guest.h"
@@ -357,9 +359,14 @@ uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
       {x1, y0, one, one, value, value, value, one, one, zero},
       {x0, y1, one, one, value, value, value, one, zero, one},
   };
+  // Stored in the host's order: their only reader is the renderer's inline
+  // draw, which takes every inline vertex as host order (the command list's
+  // payloads are, command_list.h).
+  uint8_t* const p = guest::Pointer(v);
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j < 10; j++) {
-      StoreSingle(v + 40 * i + 4 * j, vertices[i][j]);
+      const float f = float(vertices[i][j]);
+      std::memcpy(p + 40 * i + 4 * j, &f, 4);
     }
   }
   return v;

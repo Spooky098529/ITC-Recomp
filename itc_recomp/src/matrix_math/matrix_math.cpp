@@ -195,12 +195,8 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
 // blobs through their table: before, every handle (a stack frame too) was
 // described out of line first, then went through guest::LoadWords'
 // out-of-line copies and PlainRangeOther.
-// The command list's slots (host order since 2026-12-14, command_list.h)
-// are plain heap memory but not guest-order bytes: nullptr for them, so
-// every caller takes its word path, where LoadRange, StoreRange, VectorAt
-// and StoreVector read and store them as host words (a product or copy
-// recorded into a constants payload: model_draws, the billboards, the
-// motion blur). Never handles, so only the plain branch checks.
+// Never the command list's slots (host order, command_list.h): a product
+// stored there goes through MultiplyIntoList.
 inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
     if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
@@ -208,14 +204,10 @@ inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
     }
     return SceneModelMatrixBytes(address, size / 4);
   }
-  if (command_list::Contains(address)) [[unlikely]] {
-    return nullptr;
-  }
   return guest::PlainRange(address, size);
 }
 
-// `count` words as guest::LoadWords gives them (the command list's slots:
-// as they are, host words).
+// `count` words as guest::LoadWords gives them.
 inline void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
   if (const uint8_t* p = RangeBytes(address, 4 * count)) [[likely]] {
     for (uint32_t i = 0; i < count; i++) {
@@ -225,23 +217,14 @@ inline void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
     }
     return;
   }
-  if (command_list::Contains(address)) {
-    command_list::LoadWords(address, out, count);
-    return;
-  }
   guest::LoadWords(address, count, out);
 }
-// And as guest::StoreWords stores them (the command list's slots: host
-// words).
+// And as guest::StoreWords stores them.
 inline void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) {
   if (uint8_t* p = RangeBytes(address, 4 * count)) [[likely]] {
     for (uint32_t i = 0; i < count; i++) {
       guest::StoreU32At(p + 4 * i, words[i]);
     }
-    return;
-  }
-  if (command_list::Contains(address)) {
-    command_list::StoreWords(address, words, count);
     return;
   }
   guest::StoreWords(address, count, words);
@@ -324,10 +307,6 @@ void StoreVector(uint32_t address, simde__m128 v) {
     return SceneModelMatrixBytes(address, size / 4);
   }
   *note = false;
-  // The command list's slots: no guest-order bytes (RangeBytes).
-  if (command_list::Contains(address)) [[unlikely]] {
-    return nullptr;
-  }
   return guest::PlainRange(address, size);
 }
 
@@ -874,6 +853,35 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint
   } else {
     interpolation::BlendState_OnMultiply(ids.out, ids.a, ids.b, caller);
   }
+}
+
+namespace {
+// a and b read from their 360-order memory (b first, as MultiplyAt reads
+// them), their product (MultiplyWords: Multiply's bits) stored at out's
+// 16-byte boundary in the list's host order.
+void ListProduct(uint32_t out, uint32_t a, uint32_t b, uint32_t* aw, uint32_t* bw,
+                 uint32_t* product) {
+  LoadRange(b, 16, bw);
+  LoadRange(a, 16, aw);
+  MultiplyWords(product, aw, bw);
+  command_list::StoreWords(out & ~0xFu, product, 16);
+}
+}  // namespace
+
+ListWords MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b) {
+  ListWords w;
+  ListProduct(out, a, b, w.a, w.b, w.product);
+  return w;
+}
+
+void MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids,
+                      uint32_t caller) {
+  uint32_t aw[16], bw[16], product[16];
+  ListProduct(out, a, b, aw, bw, product);
+  interpolation::BlendState_OnMultiply(
+      interpolation::NotedMatrix(ids.out, reinterpret_cast<const float*>(product)),
+      interpolation::NotedMatrix(ids.a, reinterpret_cast<const float*>(aw)),
+      interpolation::NotedMatrix(ids.b, reinterpret_cast<const float*>(bw)), caller);
 }
 
 uint8_t* MatrixBytes(uint32_t address, uint32_t size) {

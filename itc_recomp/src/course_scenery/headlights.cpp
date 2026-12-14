@@ -326,12 +326,14 @@ uint64_t Recorder::Run(uint32_t description) {
         command_list::Store(command + 8, reg);
       }
       const uint32_t matrix = AllocateBytes(64, 0x820F3A0C);
-      if (command_list::Contains(matrix)) [[likely]] {
-        command_list::CopyFromGuest(matrix, out, 16);
-      } else {
-        matrix_math::Copy(matrix, out);
+      // A slot (host order): the copy swapped at the copy, noted with its
+      // value handed over for both.
+      command_list::CopyFromGuest(matrix, out, 16);
+      {
+        float fs[16];
+        command_list::LoadWords(matrix, fs, 16);
+        interpolation::BlendState_OnCopy({matrix, fs}, {out, fs}, 0x820F3A30);
       }
-      interpolation::BlendState_OnCopy(matrix, out, 0x820F3A30);
       FlushOff();
       {
         const uint32_t command = Allocate(0x820F3A44);

@@ -55521,32 +55521,32 @@ lifted::Result f820B7280(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r11 = uint64_t(int64_t(-2113929216));
   // stfs f0,352(r3)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r3)).store_at(352, 4, temp.u32);
+  schema::RigidBody(uint32_t(r3)).set_inertia_x_bits(temp.u32);
   // lfs f0,4(r4)
   temp.u32 = guest::LoadU32(schema::PhysicsVector(uint32_t(r4)).y_address());
   f0 = double(temp.f32);
   // stfs f0,356(r3)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r3)).store_at(356, 4, temp.u32);
+  schema::RigidBody(uint32_t(r3)).set_inertia_y_bits(temp.u32);
   // lfs f0,8(r4)
   temp.u32 = guest::LoadU32(schema::PhysicsVector(uint32_t(r4)).z_address());
   f0 = double(temp.f32);
   // stfs f0,360(r3)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r3)).store_at(360, 4, temp.u32);
+  schema::RigidBody(uint32_t(r3)).set_inertia_z_bits(temp.u32);
   // lfs f0,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
   f0 = double(temp.f32);
   // lfs f13,352(r3)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r3)).load_at(352, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r3)).inertia_x_bits();
   f13 = double(temp.f32);
   // lfs f12,356(r3)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r3)).load_at(356, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r3)).inertia_y_bits();
   f12 = double(temp.f32);
   // fdivs f13,f0,f13
   f13 = double(float(f0 / f13));
   // lfs f11,360(r3)
-  temp.u32 = uint32_t(schema::RigidBody(uint32_t(r3)).load_at(360, 4));
+  temp.u32 = schema::RigidBody(uint32_t(r3)).inertia_z_bits();
   f11 = double(temp.f32);
   // fdivs f12,f0,f12
   f12 = double(float(f0 / f12));
@@ -55931,13 +55931,13 @@ lifted::Result f820B7928(uint64_t r1, uint64_t r13, uint64_t r3) {
   schema::RigidBody(uint32_t(r31)).set_velocity_w_bits(temp.u32);
   // stfs f0,76(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(76, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_force_w_bits(temp.u32);
   // stfs f0,108(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).set_angular_velocity_w_bits(temp.u32);
   // stfs f0,140(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(140, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_torque_w_bits(temp.u32);
   // stfs f0,156(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).set_velocity_direction_w_bits(temp.u32);
@@ -55946,25 +55946,25 @@ lifted::Result f820B7928(uint64_t r1, uint64_t r13, uint64_t r3) {
   schema::RigidBody(uint32_t(r31)).set_momentum_w_bits(temp.u32);
   // stfs f0,204(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(204, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_center_of_mass_offset_w_bits(temp.u32);
   // stfs f0,220(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).set_origin_w_bits(temp.u32);
   // stfs f0,364(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(364, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_inertia_w_bits(temp.u32);
   // stfs f0,380(r31)
   temp.f32 = float(f0);
   schema::RigidBody(uint32_t(r31)).set_inverse_inertia_w_bits(temp.u32);
   // stfs f0,412(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(412, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_angular_momentum_w_bits(temp.u32);
   // stfs f0,492(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(492, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_gravity_w_bits(temp.u32);
   // stfs f0,508(r31)
   temp.f32 = float(f0);
-  schema::RigidBody(uint32_t(r31)).store_at(508, 4, temp.u32);
+  schema::RigidBody(uint32_t(r31)).set_weight_w_bits(temp.u32);
   // bl 0x820b77d0
   // (left out: dead in C++)
   { const lifted::Result o = game::RigidBody::Reset(LIFTED_ARGS(0x820B7980, r31)); r3 = o.r3; f1 = o.f1; }
@@ -203197,7 +203197,7 @@ loc_82130B50:
   r3 = r29;
   // bl 0x82130618
   // (left out: dead in C++)
-  { const lifted::Result o = f82130618(r1, r13, r3); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e82130618(LIFTED_ARGS(0x82131194, r31)); r3 = o.r3; f1 = o.f1; }
   // clrlwi r11,r3,24
   r11 = uint32_t(r3) & 0xFF;
   // cntlzw r11,r11
@@ -203503,7 +203503,7 @@ loc_82131378:
   f1 = f31;
   // bl 0x8212f538
   // (left out: dead in C++)
-  { const lifted::Result o = f8212F538(r1, r13, r3, r4, r5, r6, r7, r8, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e8212F538(LIFTED_ARGS(0x821313A0, r31)); r3 = o.r3; f1 = o.f1; }
   // clrlwi. r11,r27,24
   r11 = uint32_t(r27) & 0xFF;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);

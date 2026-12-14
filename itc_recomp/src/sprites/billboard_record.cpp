@@ -287,7 +287,9 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
       Pass(set).camera_pass().projection_address();  // read again, as the original
   matrix_math::Multiply(f + 160, f + 224, projection, {f + 160, f + 224, projection},
                         kMultiplyReturn1);
-  matrix_math::Multiply(matrix, f + 96, f + 160, {matrix, f + 96, f + 160}, kMultiplyReturn2);
+  // Into the slot (host order): MultiplyIntoList.
+  matrix_math::MultiplyIntoList(matrix, f + 96, f + 160, {matrix, f + 96, f + 160},
+                                kMultiplyReturn2);
   // Flushing still off (see FlushOff).
 
   // The shaders and the texture (or none in stages 0 to 3): their slots

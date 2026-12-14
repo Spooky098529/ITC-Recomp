@@ -241,15 +241,10 @@ class SceneDraw {
   // the source's: the copy's).
   void CopyMatrixToSlots(uint32_t to, uint32_t from, uint32_t lr) {
     command_list::CopyFromGuest(to, from, 16);
-    const uint8_t* ps = car_draw::NotesRead() ? matrix_math::MatrixBytes(from, 64) : nullptr;
-    if (ps != nullptr) [[likely]] {
-      float fs[16];
-      car_draw::HostFloats(ps, fs);
-      interpolation::BlendState_OnCopy({to, fs}, {from, fs}, lr);
-    } else {
-      // The address form (it reads the slots by command_list::Contains).
-      interpolation::BlendState_OnCopy(to, from, lr);
-    }
+    // The copy's value (the slot's host floats) handed over for both.
+    float fs[16];
+    command_list::LoadWords(to, fs, 16);
+    interpolation::BlendState_OnCopy({to, fs}, {from, fs}, lr);
     FlushOff();
   }
   void Transform(uint32_t out, uint32_t m, uint32_t v) {

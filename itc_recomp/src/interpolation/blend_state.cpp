@@ -299,15 +299,22 @@ inline Matrix4 SwappedMatrix(const uint8_t* p) {
   return m;
 }
 
+// A matrix in the command list's slots (a constants payload): host floats
+// (command_list.h).
+Matrix4 LoadListMatrix(uint32_t address) {
+  Matrix4 m;
+  command_list::LoadWords(address, m.data(), 16);
+  return m;
+}
+void StoreListMatrix(uint32_t address, const Matrix4& m) {
+  command_list::StoreWords(address, m.data(), 16);
+}
+
+// A matrix in the game's memory: the 360's order, or a host object's f32
+// fields. Never the command list's slots (LoadListMatrix).
 Matrix4 LoadMatrix(uint32_t address) {
   ITC_NOTE_HOST_HELPER(address, false);
   Matrix4 m;
-  // In the command list (a constants payload, a product recorded there):
-  // host floats (command_list.h).
-  if (command_list::Contains(address)) {
-    command_list::LoadWords(address, m.data(), 16);
-    return m;
-  }
   const uint8_t* p;
   if (memory::IsHandle(address)) {
     const HandleMatrix found = FindHandleMatrix(address);
@@ -331,12 +338,8 @@ Matrix4 LoadMatrix(uint32_t address) {
 }
 
 // Kept in the destination's order: the guest's for 360-order memory, host
-// order for a host object's f32 fields and the command list's slots.
+// order for a host object's f32 fields (StoreListMatrix for the slots).
 void StoreMatrix(uint32_t address, const Matrix4& m) {
-  if (command_list::Contains(address)) {
-    command_list::StoreWords(address, m.data(), 16);
-    return;
-  }
   uint8_t* p;
   if (memory::IsHandle(address)) {
     const HandleMatrix found = FindHandleMatrix(address);
@@ -382,9 +385,8 @@ struct MatrixData {
 
 Matrix4 NotedValue(uint32_t address, MatrixData data) {
   if (data.p) {
-    // The bytes at `address` (NotedMatrix::Guest): the 360's order, but for
-    // the command list's slots, host order (command_list.h).
-    if (data.guest_order && !command_list::Contains(address)) {
+    // The bytes at `address` (NotedMatrix::Guest): the 360's order.
+    if (data.guest_order) {
       return SwappedMatrix(static_cast<const uint8_t*>(data.p));
     }
     Matrix4 m;
@@ -3268,7 +3270,7 @@ class ReplayCameras {
     if (substituted) {
       return;
     }
-    Matrix4 m = LoadMatrix(payload);
+    Matrix4 m = LoadListMatrix(payload);
     auto it = last_values_.find(payload);
     if (it != last_values_.end() && it->second == m) {
       stats_.not_substituted_same++;
@@ -3449,7 +3451,7 @@ class ReplayedConstantsLog {
     if (stage != 0 || count < 4) {
       return;
     }
-    Matrix4 m = LoadMatrix(payload);
+    Matrix4 m = LoadListMatrix(payload);
     size_t index = frame_.size();
     bool changed = index >= previous_.size() || previous_[index] != m;
     changed_ += changed;
@@ -4680,14 +4682,12 @@ void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src) {
     BlendState_LogMotionBlurCopy(view, src);
   }
   const uint32_t noted = BlendState_MotionBlurNotedSource(view, src);
-  if (command_list::Contains(dst)) {
-    // Into a slot (MotionBlur::Record's constants): host order there
-    // (command_list.h), the same bits as the 360-order copy read back.
-    StoreMatrix(dst, LoadMatrix(src));
-  } else {
-    matrix_math::Copy(dst, src);
-  }
-  GetDrawState().OnCopy(dst, noted, 0x8213653C);
+  // Into a slot (MotionBlur::Record's constants): host order there
+  // (command_list.h), the same bits as the 360-order copy read back; noted
+  // with the slot's value handed over.
+  const Matrix4 m = LoadMatrix(src);
+  StoreListMatrix(dst, m);
+  GetDrawState().OnCopy(dst, noted, 0x8213653C, m.data());
 }
 
 void BlendState_MotionBlurCopy(uint32_t view, vector_library::Mat4& dst, uint32_t dst_id,
@@ -4944,15 +4944,15 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                 base::FunctionRef<void()> upload) {
   debug::phases::Scope phase(debug::phases::kRenderConstants);
   // The payload is in the command list: host order (command_list.h), read
-  // and written with command_list's helpers (LoadMatrix and StoreMatrix
-  // tell by command_list::Contains).
+  // and written with command_list's helpers (LoadListMatrix and
+  // StoreListMatrix).
   uint32_t stage = packed >> 24, count = packed & 0xFF;
   std::optional<Matrix4> original;
   if (ITC_FLAG(interpolate_draw_state) && stage == 0 && count >= 4) {
-    Matrix4 m = LoadMatrix(payload);
+    Matrix4 m = LoadListMatrix(payload);
     if (std::optional<Matrix4> substitute = GetReplayCameras().Substitute(payload, m)) {
       original = m;
-      StoreMatrix(payload, *substitute);
+      StoreListMatrix(payload, *substitute);
       GetDrawState().CountReplayedProduct();
     }
   }
@@ -4968,9 +4968,9 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
     for (uint32_t i = 0; i < 20; i++) {
       original_extras[i] = command_list::LoadFloat(payload + 64 + 4 * i);
     }
-    bool world = LoadMatrix(payload + 64) == parts.world_now;
+    bool world = LoadListMatrix(payload + 64) == parts.world_now;
     if (world) {
-      StoreMatrix(payload + 64, parts.world);
+      StoreListMatrix(payload + 64, parts.world);
       kept_world = true;
     }
     float eye_distance = -1;
@@ -5007,7 +5007,7 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                      original.has_value() || pixel_blended);
   if (ITC_FLAG(log_motion_blur_velocity) && stage == 0 && ((packed >> 8) & 0xFF) == 100 &&
       count == 4) [[unlikely]] {
-    GetMotionBlurLog().OnUpload(LoadMatrix(payload), original, GetReplayCameras().tick(),
+    GetMotionBlurLog().OnUpload(LoadListMatrix(payload), original, GetReplayCameras().tick(),
                                 GetReplayCameras().amount());
   }
   if (ITC_FLAG(log_object_extras) && stage == 0 && count == 9 && original) {
@@ -5016,13 +5016,13 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
   if (stage == 0 && count >= 4) {
     GetReplayCameras().CountUpload(payload, original.has_value());
     if (!original && ITC_FLAG(log_overlay_products)) {
-      GetReplayCameras().LogOverlayMiss(payload, LoadMatrix(payload));
+      GetReplayCameras().LogOverlayMiss(payload, LoadListMatrix(payload));
     }
     // Diagnostics (--log_replayed_constants): main-camera matrices uploaded
     // to c0, with their status.
     if (ITC_FLAG(log_replayed_constants)) {
       uint32_t start = (packed >> 8) & 0xFF;
-      Matrix4 m = original ? *original : LoadMatrix(payload);
+      Matrix4 m = original ? *original : LoadListMatrix(payload);
       static auto last = std::chrono::steady_clock::now();
       static int logged = 0;
       auto now = std::chrono::steady_clock::now();
@@ -5087,7 +5087,7 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
     command_list::Store(payload + 4 * i, zeroed[i]);
   }
   if (original) {
-    StoreMatrix(payload, *original);
+    StoreListMatrix(payload, *original);
   }
   if (extras) {
     for (uint32_t i = 0; i < 20; i++) {
@@ -5113,10 +5113,6 @@ ITC_NATIVE_ENTRY_ALWAYS(8209BD50) {
     matrix_math::Multiply(out, a, b);
     ctx.fpscr.enableFlushMode();
   } else {
-    if (command_list::Contains(out)) [[unlikely]] {
-      // Its stores are the 360's order; the slots are host order.
-      command_list::HostOrderStop("Matrix::Multiply's original (sub_8209BD50) into a slot");
-    }
     lifted::original::c8209BD50(ctx);
   }
   interpolation::GetDrawState().OnMultiply(out, a, b, caller);
@@ -5265,10 +5261,6 @@ ITC_NATIVE_ENTRY_ALWAYS(820A0AC0) {
     ctx.fpscr.disableFlushMode();
     matrix_math::Copy(dst, src);
   } else {
-    if (command_list::Contains(dst)) [[unlikely]] {
-      // Its stores are the 360's order; the slots are host order.
-      command_list::HostOrderStop("Matrix::Copy's original (sub_820A0AC0) into a slot");
-    }
     lifted::original::c820A0AC0(ctx);
   }
   interpolation::GetDrawState().OnCopy(dst, src, caller);
