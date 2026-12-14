@@ -947,6 +947,8 @@ struct Passes::State {
   // constant). A draw repeats the last when both shaders and the fetch
   // constants they read do.
   bool log_texture_bindings = false;
+  // --tick_replay=check: unwritten registers noted as patches too (its counts).
+  bool keep_leftover_patches = false;
   struct TextureBindingCounts {
     uint64_t frames = 0, draws = 0, draws_textured = 0, draws_same = 0, draws_same_words = 0,
              vertex_same = 0, pixel_same = 0, views = 0, view_same_slot = 0,
@@ -2941,7 +2943,8 @@ void Passes::State::Draw(uint32_t device,
     // A kept frame (the tick replay): the registers interpolation blended
     // in a block placed anew, as patches.
     // Registers not written yet this frame (what an earlier frame left) are
-    // noted too, for the check's counts.
+    // noted too under --tick_replay=check, for its counts (DrawKept skips
+    // them).
     if (s.keeper && packed && s.stats.constants_reused[1 + stage] == reused_before &&
         s.keeper->keeping()) [[unlikely]] {
       // The registers with a source, or not written (a word of registers'
@@ -2950,8 +2953,9 @@ void Passes::State::Draw(uint32_t device,
       uint32_t count = 0;
       if (first + packed <= 256) [[likely]] {
         render::ForEachConstantWord(first, packed, [&](uint32_t word, uint64_t mask) {
-          const uint64_t bits = (render::g_constant_source_any[stage][word] |
-                                 ~render::g_written_constants[stage][word]) & mask;
+          const uint64_t leftover =
+              s.keep_leftover_patches ? ~render::g_written_constants[stage][word] : 0;
+          const uint64_t bits = (render::g_constant_source_any[stage][word] | leftover) & mask;
           for (uint64_t b = bits; b; b &= b - 1) {
             const uint32_t reg = 64 * word + uint32_t(std::countr_zero(b));
             const uint32_t source = render::ConstantSource(stage, reg);
@@ -2963,7 +2967,7 @@ void Passes::State::Draw(uint32_t device,
           const uint32_t reg = first + r;
           if (uint32_t source = render::ConstantSource(stage, reg)) {
             s.kept_patches[count++] = {16 * r, source};
-          } else if (!render::ConstantWritten(stage, reg)) {
+          } else if (s.keep_leftover_patches && !render::ConstantWritten(stage, reg)) {
             s.kept_patches[count++] = {16 * r, kKeptLeftover};
           }
         }
@@ -3932,6 +3936,10 @@ void Passes::set_log_draw_lights(bool log) {
 
 void Passes::set_reuse_texture_sets(bool reuse) {
   state_->reuse_texture_sets = reuse;
+}
+
+void Passes::set_keep_leftover_patches(bool keep) {
+  state_->keep_leftover_patches = keep;
 }
 
 void Passes::set_log_texture_bindings(bool log) {

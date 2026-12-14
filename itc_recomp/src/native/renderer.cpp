@@ -647,6 +647,7 @@ void Renderer::BeginFrame() {
     passes_.set_log_constant_changes(ITC_FLAG(native_renderer_log_constant_changes));
     passes_.set_log_draw_lights(ITC_FLAG(log_draw_lights));
     passes_.set_log_texture_bindings(ITC_FLAG(native_renderer_log_texture_bindings));
+    passes_.set_keep_leftover_patches(ITC_FLAG(tick_replay) == "check");
     passes_.set_cache_shader_lookups(ITC_FLAG(native_renderer_cache_shader_lookups));
     passes_.set_reuse_texture_sets(ITC_FLAG(native_renderer_reuse_texture_sets));
     passes_.set_log_glow(ITC_FLAG(native_renderer_log_glow));

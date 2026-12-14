@@ -132,6 +132,9 @@ class Passes {
   // (to judge caching it); TakeTextureBindings describes it since it was
   // last called.
   void set_log_texture_bindings(bool log);
+  // --tick_replay=check: note the constant registers not written this frame
+  // as patches too (only its counts read them).
+  void set_keep_leftover_patches(bool keep);
   // Reuse each stage's last texture set when nothing it was built from
   // changed (on by default).
   void set_reuse_texture_sets(bool reuse);
