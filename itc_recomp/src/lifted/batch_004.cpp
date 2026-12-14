@@ -2,6 +2,7 @@
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
+#include "command_list/command_list.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"
@@ -6152,8 +6153,12 @@ loc_820EFA38:
   r10 = r24;
   // lfs f1,56(r21)
   lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(schema::RecordedObjectConstants(uint32_t(r21) - 16).depth_address());
-  f1 = double(temp.f32);
+  // The recorded constants are command list slots, host order since
+  // 2026-12-14 (command_list.h): read as a host float, not swapped (the
+  // swapped bits were a wrong depth, sometimes a NaN that hung the render
+  // queue's replay).
+  f1 = double(command_list::LoadFloat(
+      schema::RecordedObjectConstants(uint32_t(r21) - 16).depth_address()));
   // mr r9,r28
   r9 = r28;
   // stw r23,84(r1)
