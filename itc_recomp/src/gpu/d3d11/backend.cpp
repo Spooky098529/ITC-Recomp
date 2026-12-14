@@ -807,6 +807,12 @@ uint32_t Backend::BeginFrame() {
   for (BlockSource& held : block_sources_) {
     held = {};
   }
+  // The slot's pooled constant blocks are free again (its last frame is done).
+  if (frame_index_ < block_pools_.size()) {
+    for (BlockPool& pool : block_pools_[frame_index_]) {
+      pool.used = 0;
+    }
+  }
   // The slot's stream bytes are free again (its last frame is done).
   if (frame_index_ < stream_.slots) {
     stream_.limit[frame_index_] = kStreamSlotBytes;
@@ -1864,6 +1870,28 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
       const uint8_t* source = sources ? sources[i] : c.memory.get() + offsets[i];
       const uint32_t copied = std::min(size, want);
       BlockSource& held = block_sources_[i];
+      if (options_.copy_constant_blocks) {
+        // The same block as the slot's last (or the submit thread found it
+        // so): its pool buffer again.
+        if (held.pool && ((held.buffer == &c && held.offset == offsets[i] &&
+                           held.size == copied && held.size_class == size_class) ||
+                          !source)) {
+          buffers[i] = held.pool;
+          continue;
+        }
+        if (!source) {
+          return false;
+        }
+        ID3D11Buffer* pool = CopyBlock(source, copied, want, size_class);
+        if (!pool) {
+          held = {};
+          return false;
+        }
+        held = {&c, offsets[i], copied, size_class, pool};
+        buffers[i] = pool;
+        counts_.slot_maps[i]++;
+        continue;
+      }
       // (A null source: the submit thread found it the same buffer, offset
       // and size as the slot's last upload, so in this size class's buffer.)
       if ((held.buffer == &c && held.offset == offsets[i] && held.size == copied &&
@@ -1933,6 +1961,62 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
   return true;
 }
 
+// Options::copy_constant_blocks: `size` bytes of a block written at the
+// upload ring's end (no rename: WRITE_NO_OVERWRITE, a discard only when it
+// wraps, ~16 MB against ~2 MB a frame) and copied by the GPU into the next
+// free GPU-only constant buffer of `want` bytes in this frame slot's pool
+// (free again once the slot's last frame is done: BeginFrame waited).
+ID3D11Buffer* Backend::CopyBlock(const uint8_t* source, uint32_t size, uint32_t want,
+                                 int size_class) {
+  if (!block_upload_) {
+    D3D11_BUFFER_DESC desc{};
+    desc.ByteWidth = kBlockUploadBytes;
+    desc.Usage = D3D11_USAGE_DYNAMIC;
+    desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;  // never bound: for NO_OVERWRITE in D3D11.0
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    if (FAILED(device_->CreateBuffer(&desc, nullptr, &block_upload_))) {
+      ITC_LOG_ERROR("D3D11: the constant blocks' upload buffer couldn't be made");
+      return nullptr;
+    }
+    block_upload_at_ = kBlockUploadBytes;  // the first map discards
+  }
+  if (block_pools_.size() != frames_.size()) {
+    block_pools_.resize(frames_.size());
+  }
+  BlockPool& pool = block_pools_[frame_index_][size_class];
+  if (pool.used == pool.buffers.size()) {
+    D3D11_BUFFER_DESC desc{};
+    desc.ByteWidth = want;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    ComPtr<ID3D11Buffer> made;
+    if (FAILED(device_->CreateBuffer(&desc, nullptr, &made))) {
+      ITC_LOG_ERROR("D3D11: a pooled constant block of {} bytes couldn't be made", want);
+      return nullptr;
+    }
+    pool.buffers.push_back(std::move(made));
+    counts_.pool_buffers_made++;
+  }
+  ID3D11Buffer* dest = pool.buffers[pool.used++].Get();
+  D3D11_MAP map = D3D11_MAP_WRITE_NO_OVERWRITE;
+  if (block_upload_at_ + size > kBlockUploadBytes) {
+    map = D3D11_MAP_WRITE_DISCARD;
+    block_upload_at_ = 0;
+    counts_.upload_wraps++;
+  }
+  D3D11_MAPPED_SUBRESOURCE mapped{};
+  if (FAILED(context_->Map(block_upload_.Get(), 0, map, 0, &mapped))) {
+    return nullptr;
+  }
+  std::memcpy(static_cast<uint8_t*>(mapped.pData) + block_upload_at_, source, size);
+  context_->Unmap(block_upload_.Get(), 0);
+  const D3D11_BOX box{block_upload_at_, 0, 0, block_upload_at_ + size, 1, 1};
+  context_->CopySubresourceRegion(dest, 0, 0, 0, 0, block_upload_.Get(), 0, &box);
+  block_upload_at_ += (size + 255) & ~255u;
+  counts_.block_copies++;
+  return dest;
+}
+
 // The backend's counts, every 300 frames (--log_level=info).
 void Backend::LogCounts() {
   if (++counts_.frames < 300) {
@@ -1957,9 +2041,13 @@ void Backend::LogCounts() {
                counts_.raster_states / frames, counts_.vertex_buffers / frames,
                counts_.index_buffers / frames, counts_.views / frames, counts_.samplers / frames,
                counts_.fan_maps / frames);
-  ITC_LOG_INFO("D3D11: a frame's block maps by slot: b0 {:.0f}, b1 {:.0f}, b2 {:.0f}, b3 {:.0f}",
+  ITC_LOG_INFO("D3D11: a frame's block uploads by slot: b0 {:.0f}, b1 {:.0f}, b2 {:.0f}, b3 "
+               "{:.0f}; {:.0f} copied through the pool ({:.0f} pool buffers made, {:.1f} "
+               "upload wraps)",
                counts_.slot_maps[0] / frames, counts_.slot_maps[1] / frames,
-               counts_.slot_maps[2] / frames, counts_.slot_maps[3] / frames);
+               counts_.slot_maps[2] / frames, counts_.slot_maps[3] / frames,
+               counts_.block_copies / frames, double(counts_.pool_buffers_made),
+               counts_.upload_wraps / frames);
   counts_ = {};
 }
 

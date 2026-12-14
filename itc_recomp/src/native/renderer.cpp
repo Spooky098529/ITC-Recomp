@@ -63,6 +63,11 @@ ITC_FLAG_BOOL(d3d11_sized_constant_blocks, true, "ITC",
               "D3D11 without constant buffer offsets (Windows 7): each draw's constant blocks "
               "in a buffer sized to what it wrote (256 bytes to 64 KB) rather than one as big "
               "as the largest block, so each discard renames less of the driver's memory");
+ITC_FLAG_BOOL(d3d11_copy_constant_blocks, false, "ITC",
+              "D3D11 without constant buffer offsets (Windows 7), with sized constant blocks: "
+              "the blocks written into one upload buffer without renaming it and copied by the "
+              "GPU into pooled constant buffers, instead of each discarding a buffer of its own "
+              "(the driver renamed ~1,900 a frame)");
 ITC_FLAG_BOOL(d3d11_wait_without_flush, true, "ITC",
               "D3D11: wait for frames polling the GPU without flushing after the first poll, "
               "sleeping after a millisecond, rather than flushing and yielding on every poll");
@@ -473,6 +478,7 @@ bool Renderer::Init() {
     options.debug = ITC_FLAG(native_renderer_validation);
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
     options.sized_constant_blocks = ITC_FLAG(d3d11_sized_constant_blocks);
+    options.copy_constant_blocks = ITC_FLAG(d3d11_copy_constant_blocks);
     options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
     options.vsync = ITC_FLAG(vsync);
     options.log_present_timing = ITC_FLAG(log_present_timing);

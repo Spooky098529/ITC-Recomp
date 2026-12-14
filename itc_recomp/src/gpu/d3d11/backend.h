@@ -131,6 +131,13 @@ class Backend final : public gpu::Backend {
     // buffer per slot as big as the largest block ever bound, so each
     // discard renames less of the driver's memory.
     bool sized_constant_blocks = true;
+    // With sized_constant_blocks: the blocks written into one upload buffer
+    // without renaming it (WRITE_NO_OVERWRITE, a vertex buffer's right in
+    // D3D11.0) and copied by the GPU into small GPU-only constant buffers
+    // taken from a pool, instead of each discarding its own buffer: ~1,900
+    // renames a frame of the driver's (an Athlon II's GTX 550 Ti on Windows 7)
+    // become copies.
+    bool copy_constant_blocks = false;
     // Frame waits poll the GPU without flushing after the first poll, and
     // sleep instead of yielding after a millisecond.
     bool wait_without_flush = true;
@@ -466,7 +473,20 @@ class Backend final : public gpu::Backend {
     const BufferObject* buffer = nullptr;
     uint32_t offset = 0, size = 0;
     int size_class = -1;  // Options::sized_constant_blocks: the buffer it's in
+    ID3D11Buffer* pool = nullptr;  // Options::copy_constant_blocks: the pool's buffer
   };
+  // Options::copy_constant_blocks: the upload ring the blocks are written to,
+  // and each frame slot's pool of GPU-only constant buffers by size class
+  // (the first `used` of each taken this frame).
+  static constexpr uint32_t kBlockUploadBytes = 16u << 20;
+  ComPtr<ID3D11Buffer> block_upload_;
+  uint32_t block_upload_at_ = 0;
+  struct BlockPool {
+    std::vector<ComPtr<ID3D11Buffer>> buffers;
+    size_t used = 0;
+  };
+  std::vector<std::array<BlockPool, 9>> block_pools_;  // [frame slot][size class]
+  ID3D11Buffer* CopyBlock(const uint8_t* source, uint32_t size, uint32_t want, int size_class);
   BlockSource block_sources_[4];
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
                                 const uint8_t* const sources[4],
@@ -482,6 +502,7 @@ class Backend final : public gpu::Backend {
              pixel_shaders = 0, depth_states = 0, blend_states = 0, raster_states = 0;
     uint64_t vertex_buffers = 0, index_buffers = 0, views = 0, samplers = 0, fan_maps = 0;
     uint64_t slot_maps[4] = {};  // block maps by slot (b0 to b3)
+    uint64_t block_copies = 0, pool_buffers_made = 0, upload_wraps = 0;
     uint32_t frames = 0;
   } counts_;
   void LogCounts();
