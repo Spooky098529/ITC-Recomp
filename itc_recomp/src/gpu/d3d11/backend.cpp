@@ -1450,25 +1450,8 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   auto object = std::make_unique<ShaderObject>();
   ShaderObject& o = *object;
   o.stage = desc.stage;
-  const uint64_t code_key = base::Hash64(code.data(), code.size());
-  HRESULT hr = S_OK;
-  if (vertex) {
-    ComPtr<ID3D11VertexShader>& shared = vertex_shaders_by_code_[code_key];
-    if (!shared) {
-      hr = device_->CreateVertexShader(code.data(), code.size(), nullptr, &shared);
-    } else {
-      shaders_shared_++;
-    }
-    o.vertex = shared;
-  } else {
-    ComPtr<ID3D11PixelShader>& shared = pixel_shaders_by_code_[code_key];
-    if (!shared) {
-      hr = device_->CreatePixelShader(code.data(), code.size(), nullptr, &shared);
-    } else {
-      shaders_shared_++;
-    }
-    o.pixel = shared;
-  }
+  HRESULT hr = vertex ? device_->CreateVertexShader(code.data(), code.size(), nullptr, &o.vertex)
+                      : device_->CreatePixelShader(code.data(), code.size(), nullptr, &o.pixel);
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D11: a compiled shader couldn't be made: {:08X}", uint32_t(hr));
     return nullptr;
@@ -1519,30 +1502,13 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
     }
   }
   if (!elements.empty()) {
-    // By the vertex shader's bytecode and the elements (the semantic names
-    // are all the same literal, so hashed by their text).
-    uint64_t key = base::Hash64(o.vertex->bytecode.data(), o.vertex->bytecode.size());
-    for (const D3D11_INPUT_ELEMENT_DESC& e : elements) {
-      key = base::Hash64(e.SemanticName, std::strlen(e.SemanticName), key);
-      const uint32_t fields[6] = {e.SemanticIndex, uint32_t(e.Format), e.InputSlot,
-                                  e.AlignedByteOffset, uint32_t(e.InputSlotClass),
-                                  e.InstanceDataStepRate};
-      key = base::Hash64(fields, sizeof(fields), key);
+    HRESULT hr = device_->CreateInputLayout(elements.data(), UINT(elements.size()),
+                                            o.vertex->bytecode.data(), o.vertex->bytecode.size(),
+                                            &o.layout);
+    if (FAILED(hr)) {
+      ITC_LOG_ERROR("D3D11: an input layout couldn't be made: {:08X}", uint32_t(hr));
+      return nullptr;
     }
-    ComPtr<ID3D11InputLayout>& shared = layouts_by_key_[key];
-    if (!shared) {
-      HRESULT hr = device_->CreateInputLayout(elements.data(), UINT(elements.size()),
-                                              o.vertex->bytecode.data(),
-                                              o.vertex->bytecode.size(), &shared);
-      if (FAILED(hr)) {
-        layouts_by_key_.erase(key);
-        ITC_LOG_ERROR("D3D11: an input layout couldn't be made: {:08X}", uint32_t(hr));
-        return nullptr;
-      }
-    } else {
-      layouts_shared_++;
-    }
-    o.layout = shared;
   }
   switch (Topology(desc.topology)) {
     case Topology::kPointList: o.topology = D3D11_PRIMITIVE_TOPOLOGY_POINTLIST; break;
@@ -1994,10 +1960,6 @@ void Backend::LogCounts() {
   ITC_LOG_INFO("D3D11: a frame's block maps by slot: b0 {:.0f}, b1 {:.0f}, b2 {:.0f}, b3 {:.0f}",
                counts_.slot_maps[0] / frames, counts_.slot_maps[1] / frames,
                counts_.slot_maps[2] / frames, counts_.slot_maps[3] / frames);
-  ITC_LOG_INFO("D3D11: shared so far: {} shaders ({} vertex and {} pixel made), {} input "
-               "layouts ({} made)",
-               shaders_shared_, vertex_shaders_by_code_.size(), pixel_shaders_by_code_.size(),
-               layouts_shared_, layouts_by_key_.size());
   counts_ = {};
 }
 

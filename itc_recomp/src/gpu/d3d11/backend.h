@@ -350,14 +350,6 @@ class Backend final : public gpu::Backend {
   CompileFn compile_ = nullptr;
   std::mutex compile_mutex_;
   std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
-  // One D3D11 shader a bytecode and one input layout a (vertex shader
-  // bytecode, elements): pipelines sharing them then bind nothing between
-  // their draws (the driver's state changes, Fermi's cost on the Athlon).
-  // Made on the render thread; counted for the log.
-  std::unordered_map<uint64_t, ComPtr<ID3D11VertexShader>> vertex_shaders_by_code_;
-  std::unordered_map<uint64_t, ComPtr<ID3D11PixelShader>> pixel_shaders_by_code_;
-  std::unordered_map<uint64_t, ComPtr<ID3D11InputLayout>> layouts_by_key_;
-  uint32_t shaders_shared_ = 0, layouts_shared_ = 0;
 
   std::vector<Frame> frames_;
   gpu::GpuFrameTimes gpu_times_;
