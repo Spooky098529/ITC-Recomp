@@ -9,6 +9,7 @@
 #include <format>
 #include <memory>
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "base/hash.h"
 #include "native/disk_cache.h"
@@ -22,6 +23,10 @@
 #include "native/generated_resolve_ms_frag.h"
 #include "native/generated_resolve_vert.h"
 
+
+ITC_FLAG_BOOL(log_bind_repeats, false, "ITC",
+              "Log once a second how many draws repeat the previous draw's texture sets, "
+              "constants buffer and pipeline (Vulkan)");
 namespace gpu::vulkan {
 
 namespace vk = native::vk;
@@ -1420,6 +1425,49 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
   return true;
 }
 
+namespace {
+
+// Diagnostics (--log_bind_repeats): how many draws' bindings repeat the
+// previous draw's, to size skipping them. Main or render thread only (the
+// one recording), so plain counters.
+struct BindRepeats {
+  uint64_t binds = 0, same_layout = 0, same_vertex = 0, same_pixel = 0, same_textures = 0,
+           same_constants = 0, pipelines = 0, same_pipeline = 0;
+  const void* layout = nullptr;
+  const void* vertex = nullptr;
+  const void* pixel = nullptr;
+  const void* constants = nullptr;
+  const void* pipeline = nullptr;
+  std::chrono::steady_clock::time_point last_log{};
+} g_bind_repeats;
+
+void LogBindRepeats() {
+  BindRepeats& r = g_bind_repeats;
+  const auto now = std::chrono::steady_clock::now();
+  if (now - r.last_log < std::chrono::seconds(1)) {
+    return;
+  }
+  if (r.binds) {
+    const double n = double(r.binds) / 100.0;
+    ITC_LOG_INFO("bind repeats: {} binds, same layout {:.1f}%, same vertex textures {:.1f}%, same "
+                 "pixel textures {:.1f}%, both {:.1f}%, same constants buffer {:.1f}%; {} pipeline "
+                 "binds, {:.1f}% the same pipeline",
+                 r.binds, r.same_layout / n, r.same_vertex / n, r.same_pixel / n,
+                 r.same_textures / n, r.same_constants / n, r.pipelines,
+                 r.pipelines ? 100.0 * double(r.same_pipeline) / double(r.pipelines) : 0.0);
+  }
+  r = BindRepeats{};
+  r.last_log = now;
+}
+
+// A pass of our own (a resolve, a movie) bound other sets in between.
+void ForgetBindings() {
+  g_bind_repeats.layout = g_bind_repeats.vertex = g_bind_repeats.pixel = nullptr;
+  g_bind_repeats.constants = g_bind_repeats.pipeline = nullptr;
+}
+
+}  // namespace
+
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                             Buffer* constants, const uint32_t offsets[4],
                             const uint32_t* /*sizes*/, const uint8_t* const* /*sources*/) {
@@ -1428,6 +1476,22 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   if (constants != last_constants_buffer_ || !last_constants_buffer_) {
     last_constants_set_ = constants_sets_[constants];
     last_constants_buffer_ = constants;
+  }
+  if (ITC_FLAG(log_bind_repeats)) [[unlikely]] {
+    BindRepeats& r = g_bind_repeats;
+    const void* layout = Object(pipeline).layout;
+    r.binds++;
+    const bool same_layout = r.layout == layout;
+    r.same_layout += same_layout;
+    r.same_vertex += same_layout && r.vertex == vertex;
+    r.same_pixel += same_layout && r.pixel == pixel;
+    r.same_textures += same_layout && r.vertex == vertex && r.pixel == pixel;
+    r.same_constants += r.constants == constants;
+    r.layout = layout;
+    r.vertex = vertex;
+    r.pixel = pixel;
+    r.constants = constants;
+    LogBindRepeats();
   }
   VkDescriptorSet sets[4] = {empty_set_, last_constants_set_,
                              vertex ? Handle(vertex) : empty_set_,
@@ -1491,6 +1555,11 @@ void Backend::SetBlendConstants(const float constants[4]) {
 
 void Backend::BindPipeline(Pipeline* pipeline) {
   bound_pipeline_ = &Object(pipeline);
+  if (ITC_FLAG(log_bind_repeats)) [[unlikely]] {
+    g_bind_repeats.pipelines++;
+    g_bind_repeats.same_pipeline += g_bind_repeats.pipeline == pipeline;
+    g_bind_repeats.pipeline = pipeline;
+  }
   vk::vkCmdBindPipeline(commands(), VK_PIPELINE_BIND_POINT_GRAPHICS, Object(pipeline).pipeline);
 }
 
@@ -1917,6 +1986,7 @@ bool Backend::DrawResolve(const ResolveDraw& draw) {
   vk::vkCmdDraw(commands, 3, 1, 0, 0);
   EndPass();
   bound_pipeline_ = nullptr;
+  ForgetBindings();
   return true;
 }
 
@@ -1967,6 +2037,7 @@ bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect&
   vk::vkCmdDraw(commands, 3, 1, 0, 0);
   EndPass();
   bound_pipeline_ = nullptr;
+  ForgetBindings();
   return true;
 }
 
