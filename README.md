@@ -56,7 +56,7 @@ again.
 | `interpolate_draw_state` | Frame interpolation in races (`true` by default). |
 | `max_fps` | The frame cap (144 by default); `0` is unlimited. |
 | `vsync` | Vsync (`false` by default). |
-| `force_even_frame_pace` | Even frame pacing in races (`false` by default); try it if races microstutter on a slower CPU. |
+| `force_even_frame_pace` | Even frame pacing in races (`true` by default); try `false` if races look worse. |
 | `width`, `height` | A bigger window, drawn at that resolution instead of the game's 1280x720. |
 | `fullscreen` | Fills the screen, drawn at the screen's resolution. With `width`/`height`, drawn at that resolution and scaled to the screen. |
 | `renderer` | `"vulkan"` (the default), or `"d3d11"` on Windows. |
