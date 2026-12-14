@@ -1110,6 +1110,35 @@ Other areas in the driven race, for scale: sprites 6.9%, course_scenery
 4.8%, car_physics 4.1%, memory 3.8%, track_collision 3.4%, matrix_math
 3.3%, models 3.2%, c_runtime 2.1%.
 
+### The texture provider (2026-12-14, on `game-speedup`, done)
+
+The main thread's most concentrated address lookups were the texture
+provider's chain, per texture of every scenery and car shape:
+`TextureProvider::GetXprTexture` -> its slot 3 through the vtable word ->
+the slot vector -> `XPR::GetTexture`'s record, each an owner or handle
+lookup and a swap. Now (`models/texture_provider.h`, `models/xpr.h`):
+
+- An XPR's record table is built in host order by the native
+  `XPR::Create` (each texture's header address); `XPR::XPR`, `Release`,
+  `~XPR` and the adapters' fallbacks to the originals drop it.
+- `models::ProviderAt(provider)`, once a shape, returns a per-thread copy
+  of the provider (null where the old path must run: `--native_models`
+  off, another vtable, storage not plain); `Get` and `GetXprTexture` per
+  texture compare the slot's word as stored with the copy's (no swap) and
+  read the table. A changed word is taken again (one swap and a locked
+  lookup), so every writer, lifted ones included, is followed without
+  upkeep calls. `Scenery::DrawArea` sets a slot per area model, so that
+  path runs once a model; a small per-thread cache before the lock is the
+  next step if it shows up.
+- Callers: `scenery_lists`' `RecordShapeChecked` and its model and
+  material variants, `car_scene_draw`, `car_draw`'s `BlankPlate` and
+  `billboard_record`.
+
+Checked: state digest twice, 861 of 861 ticks; frames within noise. The
+chain on the main thread went from ~8.3 to ~6.4 kcycles a frame (profile,
+two uncapped attract races each), about 1% of the thread; totals within
+noise.
+
 ## Leftovers (since wave A1)
 
 What a wave left on a hot path: a swap or a translation still made, or a
