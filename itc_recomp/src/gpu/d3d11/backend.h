@@ -83,6 +83,7 @@ struct ShaderObject {
   std::vector<VertexBinding> bindings;
   std::vector<VertexAttribute> attributes;
   uint32_t textures = 0, samplers = 0;
+  bool structured = false;  // compiled with XE_STRUCTURED_BLOCKS
 };
 
 struct PipelineObject {
@@ -97,6 +98,7 @@ struct PipelineObject {
   bool fan = false;
   bool culls_all = false;  // both faces culled: nothing drawn
   bool constant_alpha = false;  // its color blend reads the constant's alpha
+  bool structured = false;  // its vertex shader reads the structured blocks
   uint32_t strides[32] = {};
   const void* resource_layout = nullptr;
 };
@@ -141,6 +143,11 @@ class Backend final : public gpu::Backend {
     // Once a second: which refreshes our presents landed in (from the
     // compositor's timing), frames never shown and refreshes with no new frame.
     bool log_present_timing = false;
+    // The game shaders' constant blocks from one structured buffer (t64),
+    // written once a chunk of draws (PlaceBlocks, by the submit thread), each
+    // draw's offsets in a per-instance input (slot 31) its first instance
+    // picks; no constant buffers bound for them.
+    bool structured_blocks = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -180,6 +187,12 @@ class Backend final : public gpu::Backend {
   // frame's uploads in a chunk at once.
   bool WriteStream(Buffer* staging, Buffer* buffer, const BufferUpload& region);
   void EndStreamWrites();
+  // Options::structured_blocks: the next draws' constant blocks (`bytes`,
+  // 16-byte entries) and each draw's offsets into them (4 a draw, in
+  // entries: b0, b1, b2, b3), for the submit thread, which places a chunk's
+  // at once. The draws that follow take their offsets in order.
+  bool StructuredBlocks() const { return options_.structured_blocks; }
+  void PlaceBlocks(const uint8_t* bytes, size_t size, const uint32_t* bases, uint32_t draws);
   Shader* CreateShader(const ShaderDesc& desc) override;
   Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) override;
   TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
@@ -459,6 +472,16 @@ class Backend final : public gpu::Backend {
   // bytes.
   static constexpr int kBlockSizeClasses = 9;  // 256 bytes to 64 KB
   ComPtr<ID3D11Buffer> sized_block_buffers_[4][kBlockSizeClasses];
+  // Options::structured_blocks: the blocks (a dynamic structured buffer and
+  // its view, t64), the draws' offsets (a dynamic vertex buffer, slot 31),
+  // their sizes in bytes, the next draw's index (its first instance) and
+  // whether both are bound.
+  static constexpr UINT kBlocksViewSlot = 64, kBlockBasesSlot = 31;
+  ComPtr<ID3D11Buffer> blocks_buffer_, block_bases_buffer_;
+  ComPtr<ID3D11ShaderResourceView> blocks_view_;
+  size_t blocks_size_ = 0, block_bases_size_ = 0;
+  uint32_t block_draw_ = 0;
+  bool blocks_bound_ = false;
   // What each holds: its last upload's buffer and offset (the renderer's
   // ring only appends within a frame, and a reused block keeps its offset:
   // the same pair is the same bytes). Cleared at each frame's start.
@@ -475,6 +498,7 @@ class Backend final : public gpu::Backend {
   // they renamed (without offsets), the stages' constant buffer binds.
   struct Counts {
     uint64_t block_maps = 0, block_bytes = 0, block_binds = 0;
+    uint64_t block_places = 0;  // Options::structured_blocks: PlaceBlocks calls
     uint64_t stream_maps = 0, stream_writes = 0, stream_spills = 0;  // the stream buffer's
     // Each context call kind (and viewports and scissors set to what's set).
     uint64_t draws = 0, viewports = 0, viewports_same = 0, scissors = 0, scissors_same = 0;

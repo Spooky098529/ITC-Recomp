@@ -309,6 +309,9 @@ void SubmitThread::Execute(const Chunk& chunk) {
   const uint8_t* p = chunk.data.get();
   const uint8_t* const end = p + chunk.used;
   d3d11::Backend& b = *inner_;
+  if (b.StructuredBlocks()) {
+    PlaceBlocks(p, end);
+  }
   WriteStream(p, end);
   while (p < end) {
     Header header;
@@ -465,6 +468,49 @@ void SubmitThread::Execute(const Chunk& chunk) {
 #undef ITC_ARGS
 #undef ITC_EXTRA
   }
+}
+
+void SubmitThread::PlaceBlocks(const uint8_t* p, const uint8_t* const end) {
+  blocks_.clear();
+  block_bases_.clear();
+  uint32_t at[4];
+  for (int i = 0; i < 4; i++) {
+    at[i] = uint32_t(blocks_.size() / 16);
+    blocks_.insert(blocks_.end(), last_blocks_[i].begin(), last_blocks_[i].end());
+  }
+  while (p < end) {
+    Header header;
+    std::memcpy(&header, p, sizeof(header));
+    const uint8_t* args = p + sizeof(Header);
+    p = args + header.size;
+    if (header.op == Op::kDraw || header.op == Op::kDrawIndexed) {
+      block_bases_.insert(block_bases_.end(), at, at + 4);
+      continue;
+    }
+    if (header.op != Op::kBindResources) {
+      continue;
+    }
+    const auto& a = *reinterpret_cast<const BindResourcesArgs*>(args);
+    const BufferObject& c = d3d11::Backend::Object(a.constants);
+    for (int i = 0; i < 4; i++) {
+      if (!c.ranges[i] || a.offsets[i] >= c.desc.size) {
+        continue;
+      }
+      // As the backend copies a block (BindBlocksWithoutOffsets).
+      const uint8_t* source = a.has_sources ? a.sources[i] : c.memory.get() + a.offsets[i];
+      if (!source) {
+        continue;  // the same as the slot's last
+      }
+      const uint32_t written = a.has_sizes ? std::min(a.sizes[i], c.ranges[i]) : c.ranges[i];
+      const uint32_t size =
+          uint32_t(std::min<uint64_t>((written + 15) & ~15u, c.desc.size - a.offsets[i]));
+      at[i] = uint32_t(blocks_.size() / 16);
+      blocks_.insert(blocks_.end(), source, source + size);
+      last_blocks_[i].assign(source, source + size);
+    }
+  }
+  inner_->PlaceBlocks(blocks_.data(), blocks_.size(), block_bases_.data(),
+                      uint32_t(block_bases_.size() / 4));
 }
 
 uint32_t SubmitThread::BeginFrame() {
