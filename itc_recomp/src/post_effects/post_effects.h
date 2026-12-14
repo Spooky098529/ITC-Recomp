@@ -55,11 +55,12 @@ void ColorFilterSet(uint32_t filter, uint32_t offset, double value);
 
 // The effects' recording helpers (r3 = the effect, not read by those that
 // take only the list): each writes its slots on the command list `list`
-// (command_list::AllocateSlots, without the list's diagnostics) and
-// returns r3 as the original leaves it (its last slot), or nothing, with
-// nothing written, when the list hasn't room for all its slots (the
-// original prints a message there and writes through address 0: left to
-// it).
+// (command_list::AllocateSlots, without the list's diagnostics; the slots
+// in host order, command_list.h) and returns r3 as the original leaves it
+// (its last slot), or nothing, with nothing written, when the list hasn't
+// room for all its slots (the original prints a message there and writes
+// through address 0; its adapter stops the program: the original would
+// write the slots in 360 order).
 //
 // PostEffect::RecordBeginStates (sub_82133340): 24 slots (command 34's
 // one left as it was).

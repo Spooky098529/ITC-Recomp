@@ -792,6 +792,7 @@ set(ITC_SOURCES
     src/hooks/xact_tracks.cpp
     src/xact/tracks.cpp
     src/hooks/command_list.cpp
+    src/hooks/command_list_lifted.cpp
     src/command_list/command_list.cpp
     src/hooks/c_runtime.cpp
     src/hooks/math.cpp

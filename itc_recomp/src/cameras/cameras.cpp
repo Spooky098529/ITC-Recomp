@@ -1178,6 +1178,28 @@ uint32_t ViewportLookAt(uint32_t viewport, uint32_t eye, uint32_t target) {
   return ViewportUpdateEntries(viewport);
 }
 
+namespace {
+
+// The command list's slots are host order (command_list.h): a float stored
+// there as Stfs would, a host word.
+void SlotFloat(uint32_t address, double value) {
+  command_list::StoreFloat(address, float(value));
+}
+
+// Command 26's 280-byte item (schema::ClearItem's layout, in host order):
+// the flags (+8), the color (+268), the stencil (+276), the rectangles (+4)
+// and their count (+0), all words, and the depth (+272).
+void ClearSlots(uint32_t item, uint32_t flags, uint32_t color, double depth) {
+  command_list::Store(item + 8, flags);
+  command_list::Store(item + 268, color);
+  command_list::Store(item + 276, 0);
+  command_list::Store(item + 4, 0);
+  command_list::Store(item + 0, 0);
+  SlotFloat(item + 272, depth);
+}
+
+}  // namespace
+
 std::optional<uint32_t> RecordViewport(uint32_t list, uint32_t pass) {
   ITC_NATIVE_RUNNING("sub_820A0978 CameraPass::RecordViewport");
   // What the original's command list calls would print about: another chunk
@@ -1194,25 +1216,25 @@ std::optional<uint32_t> RecordViewport(uint32_t list, uint32_t pass) {
   command_list::OpenChunk(list);
   auto slot = [&] { return command_list::AllocateSlots(list, 1); };
   const uint32_t chunk = slot();
-  guest::StoreU16(chunk + 2, 5);
-  guest::StoreU32(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   uint32_t s = slot();
-  guest::StoreU32(s + 8, 0);
-  guest::StoreU32(s + 0, 30);
-  guest::StoreU32(s + 4, 1);
+  command_list::Store(s + 8, 0);
+  command_list::Store(s + 0, 30);
+  command_list::Store(s + 4, 1);
   s = slot();
   const Cam p(pass);
-  guest::StoreU16(s + 0, uint16_t(p.viewport_x()));
-  guest::StoreU16(s + 2, uint16_t(p.viewport_y()));
-  guest::StoreU16(s + 4, uint16_t(p.viewport_width()));
+  command_list::StoreU16(s + 0, uint16_t(p.viewport_x()));
+  command_list::StoreU16(s + 2, uint16_t(p.viewport_y()));
+  command_list::StoreU16(s + 4, uint16_t(p.viewport_width()));
   const uint32_t height = p.viewport_height();
-  Stfs(s + 8, kZero);
-  Stfs(s + 12, kOne);
-  guest::StoreU16(s + 6, uint16_t(height));
+  SlotFloat(s + 8, kZero);
+  SlotFloat(s + 12, kOne);
+  command_list::StoreU16(s + 6, uint16_t(height));
   s = slot();
-  guest::StoreU32(s + 4, 0);
-  guest::StoreU32(s + 0, 36);
-  guest::StoreU32(s + 8, 0);
+  command_list::Store(s + 4, 0);
+  command_list::Store(s + 0, 36);
+  command_list::Store(s + 8, 0);
   command_list::CloseChunk(list);
   return chunk;
 }
@@ -1232,23 +1254,18 @@ std::optional<uint32_t> RecordClear(uint32_t list, uint32_t flags, uint32_t colo
   }
   command_list::OpenChunk(list);
   const uint32_t chunk = command_list::AllocateSlots(list, 1);
-  guest::StoreU16(chunk + 2, 5);
-  guest::StoreU32(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   uint32_t s = command_list::AllocateSlots(list, 1);
-  guest::StoreU32(s + 8, 0);
-  guest::StoreU32(s + 0, 26);
-  guest::StoreU32(s + 4, 1);
-  const ClearItem item(command_list::AllocateBytes(list, ClearItem::kSize, false));
-  item.set_flags(flags);
-  item.set_color(color);
-  item.set_stencil(0);
-  item.set_rects(0);
-  item.set_rect_count(0);
-  Stfs(item.depth_address(), double(float(double(int64_t(uint64_t(depth))))));
+  command_list::Store(s + 8, 0);
+  command_list::Store(s + 0, 26);
+  command_list::Store(s + 4, 1);
+  ClearSlots(command_list::AllocateBytes(list, ClearItem::kSize, false), flags, color,
+             double(float(double(int64_t(uint64_t(depth))))));
   s = command_list::AllocateSlots(list, 1);
-  guest::StoreU32(s + 4, 0);
-  guest::StoreU32(s + 0, 36);
-  guest::StoreU32(s + 8, 0);
+  command_list::Store(s + 4, 0);
+  command_list::Store(s + 0, 36);
+  command_list::Store(s + 8, 0);
   command_list::CloseChunk(list);
   return chunk;
 }
@@ -1273,16 +1290,16 @@ uint32_t Slot(uint32_t list) {
 // A chunk's header slot: +2 = 5, +4 = 0.
 uint32_t Header(uint32_t list) {
   const uint32_t s = Slot(list);
-  guest::StoreU16(s + 2, 5);
-  guest::StoreU32(s + 4, 0);
+  command_list::StoreU16(s + 2, 5);
+  command_list::Store(s + 4, 0);
   return s;
 }
 // A command slot: [id, arg1, arg2].
 void Command(uint32_t list, uint32_t id, uint32_t arg1, uint32_t arg2) {
   const uint32_t s = Slot(list);
-  guest::StoreU32(s + 8, arg2);
-  guest::StoreU32(s + 0, id);
-  guest::StoreU32(s + 4, arg1);
+  command_list::Store(s + 8, arg2);
+  command_list::Store(s + 0, id);
+  command_list::Store(s + 4, arg1);
 }
 // Command 23 with the four render targets (`surface` each) and command 24
 // with the depth surface (+580).
@@ -1290,23 +1307,17 @@ void Targets(uint32_t list, uint32_t pass, bool surfaces) {
   Command(list, 23, 4, 0);
   for (uint32_t i = 0; i < 4; i++) {
     const uint32_t s = Slot(list);
-    guest::StoreU32(s + 0, i);
-    guest::StoreU32(s + 4, surfaces ? Cam(pass).color_surface().address : 0);
+    command_list::Store(s + 0, i);
+    command_list::Store(s + 4, surfaces ? Cam(pass).color_surface().address : 0);
   }
   Command(list, 24, 1, 0);
   const uint32_t s = Slot(list);
-  guest::StoreU32(s + 0, Cam(pass).depth_surface().address);
+  command_list::Store(s + 0, Cam(pass).depth_surface().address);
 }
 // Command 26 and its 280-byte item: the flags, the color, the depth.
 void Clear(uint32_t list, uint32_t flags, uint32_t color, double depth) {
   Command(list, 26, 1, 0);
-  const ClearItem item(command_list::AllocateBytes(list, ClearItem::kSize, false));
-  item.set_flags(flags);
-  item.set_color(color);
-  item.set_stencil(0);
-  item.set_rects(0);
-  item.set_rect_count(0);
-  Stfs(item.depth_address(), depth);
+  ClearSlots(command_list::AllocateBytes(list, ClearItem::kSize, false), flags, color, depth);
 }
 // The second chunk: a header, command 7 (1, 0x01020001) with its 4-byte item
 // (`value`), command 36.
@@ -1314,7 +1325,7 @@ uint32_t ConstantsChunk(uint32_t list, uint32_t value) {
   const uint32_t header = Header(list);
   Command(list, 7, 1, 0x01020001);
   const uint32_t s = command_list::AllocateBytes(list, 4, false);
-  guest::StoreU32(s + 0, value);
+  command_list::Store(s + 0, value);
   Command(list, 36, 0, 0);
   return header;
 }
@@ -1434,21 +1445,21 @@ std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
   const uint32_t header = Header(list);
   Command(list, 25, 1, 0);
   const uint32_t r = command_list::AllocateResolve(list, false);
-  guest::StoreU32(r + 0, 2);
-  guest::StoreU32(r + 4, mode);
+  command_list::Store(r + 0, 2);
+  command_list::Store(r + 4, mode);
   const uint32_t texture = render_target(id);
-  guest::StoreU32(r + 24, texture);
-  guest::StoreU32(r + 36, 0);
-  guest::StoreU32(r + 40, face);
-  guest::StoreU32(r + 52, 0);
-  Stfs(r + 48, kZero);
-  guest::StoreU8(r + 44, 0);
-  guest::StoreU8(r + 45, 0);
-  guest::StoreU8(r + 46, 0);
-  guest::StoreU8(r + 47, 255);
-  guest::StoreU32(r + 56, 0x18280186);
-  guest::StoreU32(r + 60, 0);
-  guest::StoreU32(r + 64, 0x1A220197);
+  command_list::Store(r + 24, texture);
+  command_list::Store(r + 36, 0);
+  command_list::Store(r + 40, face);
+  command_list::Store(r + 52, 0);
+  SlotFloat(r + 48, kZero);
+  command_list::StoreU8(r + 44, 0);
+  command_list::StoreU8(r + 45, 0);
+  command_list::StoreU8(r + 46, 0);
+  command_list::StoreU8(r + 47, 255);
+  command_list::Store(r + 56, 0x18280186);
+  command_list::Store(r + 60, 0);
+  command_list::Store(r + 64, 0x1A220197);
   Command(list, 36, 0, 0);
   out.count = 1;
   out.chunk[0] = header;

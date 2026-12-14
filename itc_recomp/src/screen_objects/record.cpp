@@ -11,7 +11,12 @@
 // sub_8212F778) called directly. r4 to r10 and f1 are the caller's, passed
 // on as the original's calls through vtables pass every argument register.
 // Don't edit by hand beyond this header and the names: made again with the
-// tool if the translation changes.
+// tool if the translation changes. Since 2026-12-14 the command list's slots
+// are host order (command_list.h): the stores into slots (the registers
+// AllocateSlots and AllocateResolve return) go through command_list::Store,
+// StoreU16 and StoreU8, and command 7's payload (the frame's four floats,
+// copied by ld/std) through command_list::CopyFromGuest; a re-made
+// translation must keep these.
 
 #include "screen_objects/screen_objects.h"
 
@@ -19,6 +24,7 @@
 #include "lifted/sdk.h"
 
 #include "base/log.h"
+#include "command_list/command_list.h"
 
 #include <bit>
 #include <cstdlib>
@@ -123,9 +129,9 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   // addi r25,r11,-21504
   r25 = uint64_t(int64_t(int64_t(r11) + -21504));
   // stw r31,4(r15)
-  guest::StoreU32(uint32_t(r15) + 4, uint32_t(r31));
+  command_list::Store(uint32_t(r15) + 4, uint32_t(r31));
   // sth r24,2(r15)
-  guest::StoreU16(uint32_t(r15) + 2, uint16_t(r24));
+  command_list::StoreU16(uint32_t(r15) + 2, uint16_t(r24));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,80(r29)
@@ -162,11 +168,11 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   // li r28,1
   r28 = uint64_t(int64_t(1));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -203,28 +209,28 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   // lis r11,-32256
   r11 = uint64_t(int64_t(-2113929216));
   // sth r10,0(r3)
-  guest::StoreU16(uint32_t(r3) + 0, uint16_t(r10));
+  command_list::StoreU16(uint32_t(r3) + 0, uint16_t(r10));
   // lfs f29,2608(r11)
   temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
   f29 = double(temp.f32);
   // lwz r11,500(r27)
   r11 = guest::LoadU32(uint32_t(r27) + 500);
   // sth r11,2(r3)
-  guest::StoreU16(uint32_t(r3) + 2, uint16_t(r11));
+  command_list::StoreU16(uint32_t(r3) + 2, uint16_t(r11));
   // lwz r11,504(r27)
   r11 = guest::LoadU32(uint32_t(r27) + 504);
   // sth r11,4(r3)
-  guest::StoreU16(uint32_t(r3) + 4, uint16_t(r11));
+  command_list::StoreU16(uint32_t(r3) + 4, uint16_t(r11));
   // lwz r11,508(r27)
   r11 = guest::LoadU32(uint32_t(r27) + 508);
   // stfs f28,8(r3)
   temp.f32 = float(f28);
-  guest::StoreU32(uint32_t(r3) + 8, temp.u32);
+  command_list::Store(uint32_t(r3) + 8, temp.u32);
   // stfs f29,12(r3)
   temp.f32 = float(f29);
-  guest::StoreU32(uint32_t(r3) + 12, temp.u32);
+  command_list::Store(uint32_t(r3) + 12, temp.u32);
   // sth r11,6(r3)
-  guest::StoreU16(uint32_t(r3) + 6, uint16_t(r11));
+  command_list::StoreU16(uint32_t(r3) + 6, uint16_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -253,11 +259,11 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   // li r11,25
   r11 = uint64_t(int64_t(25));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -288,7 +294,7 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   // li r23,3
   r23 = uint64_t(int64_t(3));
   // stw r27,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r27));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r27));
   // lwz r11,16(r29)
   r11 = guest::LoadU32(uint32_t(r29) + 16);
   // cmplwi cr6,r11,0
@@ -303,10 +309,10 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   if (cr6.eq) goto loc_82130B50;
 loc_82130B4C:
   // stw r23,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r23));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r23));
 loc_82130B50:
   // stw r31,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
   // lis r10,6184
   r10 = uint64_t(int64_t(405274624));
   // lis r9,6690
@@ -318,41 +324,41 @@ loc_82130B50:
   // stfs f28,48(r3)
   lifted::ScalarFloatMode();
   temp.f32 = float(f28);
-  guest::StoreU32(uint32_t(r3) + 48, temp.u32);
+  command_list::Store(uint32_t(r3) + 48, temp.u32);
   // ori r10,r10,390
   r10 = r10 | 390;
   // stw r31,36(r3)
-  guest::StoreU32(uint32_t(r3) + 36, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 36, uint32_t(r31));
   // ori r9,r9,407
   r9 = r9 | 407;
   // stw r31,40(r3)
-  guest::StoreU32(uint32_t(r3) + 40, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 40, uint32_t(r31));
   // stw r31,52(r3)
-  guest::StoreU32(uint32_t(r3) + 52, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 52, uint32_t(r31));
   // stw r8,24(r3)
-  guest::StoreU32(uint32_t(r3) + 24, uint32_t(r8));
+  command_list::Store(uint32_t(r3) + 24, uint32_t(r8));
   // stb r11,47(r3)
-  guest::StoreU8(uint32_t(r3) + 47, uint8_t(r11));
+  command_list::StoreU8(uint32_t(r3) + 47, uint8_t(r11));
   // stb r31,44(r3)
-  guest::StoreU8(uint32_t(r3) + 44, uint8_t(r31));
+  command_list::StoreU8(uint32_t(r3) + 44, uint8_t(r31));
   // stb r31,45(r3)
-  guest::StoreU8(uint32_t(r3) + 45, uint8_t(r31));
+  command_list::StoreU8(uint32_t(r3) + 45, uint8_t(r31));
   // stb r31,46(r3)
-  guest::StoreU8(uint32_t(r3) + 46, uint8_t(r31));
+  command_list::StoreU8(uint32_t(r3) + 46, uint8_t(r31));
   // stw r10,56(r3)
-  guest::StoreU32(uint32_t(r3) + 56, uint32_t(r10));
+  command_list::Store(uint32_t(r3) + 56, uint32_t(r10));
   // stw r31,60(r3)
-  guest::StoreU32(uint32_t(r3) + 60, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 60, uint32_t(r31));
   // stw r9,64(r3)
-  guest::StoreU32(uint32_t(r3) + 64, uint32_t(r9));
+  command_list::Store(uint32_t(r3) + 64, uint32_t(r9));
   // lwz r11,16(r29)
   r11 = guest::LoadU32(uint32_t(r29) + 16);
   // stw r11,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r11));
   // lwz r11,20(r29)
   r11 = guest::LoadU32(uint32_t(r29) + 20);
   // stw r11,12(r3)
-  guest::StoreU32(uint32_t(r3) + 12, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 12, uint32_t(r11));
   // lwz r10,16(r29)
   r10 = guest::LoadU32(uint32_t(r29) + 16);
   // lwz r11,8(r29)
@@ -360,7 +366,7 @@ loc_82130B50:
   // add r11,r11,r10
   r11 = r11 + r10;
   // stw r11,16(r3)
-  guest::StoreU32(uint32_t(r3) + 16, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 16, uint32_t(r11));
   // lwz r11,12(r29)
   r11 = guest::LoadU32(uint32_t(r29) + 12);
   // lwz r10,20(r29)
@@ -368,7 +374,7 @@ loc_82130B50:
   // add r11,r11,r10
   r11 = r11 + r10;
   // stw r11,20(r3)
-  guest::StoreU32(uint32_t(r3) + 20, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 20, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -397,11 +403,11 @@ loc_82130B50:
   // li r26,4
   r26 = uint64_t(int64_t(4));
   // stw r28,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // stw r26,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r26));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r26));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -430,9 +436,9 @@ loc_82130B50:
   // li r19,60
   r19 = uint64_t(int64_t(60));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r19,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r19));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r19));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -461,9 +467,9 @@ loc_82130B50:
   // li r20,40
   r20 = uint64_t(int64_t(40));
   // stw r31,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
   // stw r20,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r20));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r20));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -492,9 +498,9 @@ loc_82130B50:
   // li r21,304
   r21 = uint64_t(int64_t(304));
   // stw r31,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
   // stw r21,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r21));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r21));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -523,9 +529,9 @@ loc_82130B50:
   // li r22,56
   r22 = uint64_t(int64_t(56));
   // stw r31,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
   // stw r22,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r22));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r22));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -552,11 +558,11 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r23,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r23));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r23));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -585,13 +591,13 @@ loc_82130B50:
   // lis r11,1
   r11 = uint64_t(int64_t(65536));
   // stw r31,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
   // addi r10,r25,496
   r10 = uint64_t(int64_t(int64_t(r25) + 496));
   // ori r11,r11,1798
   r11 = r11 | 1798;
   // stw r11,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
   // lwz r11,80(r29)
   r11 = guest::LoadU32(uint32_t(r29) + 80);
   // lwz r3,-21600(r30)
@@ -649,13 +655,13 @@ loc_82130B50:
   // li r11,7
   r11 = uint64_t(int64_t(7));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // ori r10,r10,1
   r10 = r10 | 1;
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // stw r10,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r10));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r10));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -701,9 +707,9 @@ loc_82130B50:
   // ld r11,8(r11)
   r11 = guest::LoadU64(uint32_t(r11) + 8);
   // std r10,0(r3)
-  guest::StoreU64(uint32_t(r3) + 0, r10);
+  // (the slot holds host words: the frame's four 360-order floats copied swapped)
   // std r11,8(r3)
-  guest::StoreU64(uint32_t(r3) + 8, r11);
+  command_list::CopyFromGuest(uint32_t(r3), uint32_t(r1) + 96, 4);
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -732,11 +738,11 @@ loc_82130B50:
   // li r11,8
   r11 = uint64_t(int64_t(8));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -770,7 +776,7 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x825896D8, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r3,0(r25)
-  guest::StoreU32(uint32_t(r25) + 0, uint32_t(r3));
+  command_list::Store(uint32_t(r25) + 0, uint32_t(r3));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -799,11 +805,11 @@ loc_82130B50:
   // li r11,9
   r11 = uint64_t(int64_t(9));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -837,7 +843,7 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x82589700, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r3,0(r25)
-  guest::StoreU32(uint32_t(r25) + 0, uint32_t(r3));
+  command_list::Store(uint32_t(r25) + 0, uint32_t(r3));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -866,11 +872,11 @@ loc_82130B50:
   // li r11,10
   r11 = uint64_t(int64_t(10));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -899,7 +905,7 @@ loc_82130B50:
   // lwz r11,0(r29)
   r11 = guest::LoadU32(uint32_t(r29) + 0);
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -926,11 +932,11 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r26,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r26));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r26));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -957,11 +963,11 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r31,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
   // lwz r11,4(r29)
   r11 = guest::LoadU32(uint32_t(r29) + 4);
   // stw r11,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -988,11 +994,11 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r27,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r27));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r27));
   // stw r24,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r24));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r24));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1019,11 +1025,11 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r31,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
   // stw r31,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
   // stw r27,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r27));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r27));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1050,11 +1056,11 @@ loc_82130B50:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r31,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
   // stw r26,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r26));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r26));
   // stw r27,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r27));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r27));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1083,11 +1089,11 @@ loc_82130B50:
   // li r24,20
   r24 = uint64_t(int64_t(20));
   // stw r31,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
   // stw r28,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r28));
   // stw r24,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r24));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r24));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1116,11 +1122,11 @@ loc_82130B50:
   // li r11,16
   r11 = uint64_t(int64_t(16));
   // stw r31,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
   // stw r28,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r28));
   // stw r11,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1151,17 +1157,17 @@ loc_82130B50:
   // li r11,24
   r11 = uint64_t(int64_t(24));
   // stw r31,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
   // addi r25,r25,10572
   r25 = uint64_t(int64_t(int64_t(r25) + 10572));
   // stw r27,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r27));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r27));
   // li r17,19
   r17 = uint64_t(int64_t(19));
   // li r18,6
   r18 = uint64_t(int64_t(6));
   // stw r11,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
   // lbz r11,0(r25)
   r11 = guest::LoadU8(uint32_t(r25) + 0);
   // cmplwi r11,0
@@ -1233,11 +1239,11 @@ loc_821311A4:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r17,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r17));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r17));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1266,17 +1272,17 @@ loc_821311A4:
   // addis r11,r29,1
   r11 = uint64_t(int64_t(int64_t(r29) + 65536));
   // stw r18,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r18));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r18));
   // lwz r10,0(r27)
   r10 = guest::LoadU32(uint32_t(r27) + 0);
   // addi r11,r11,10600
   r11 = uint64_t(int64_t(int64_t(r11) + 10600));
   // sth r24,6(r3)
-  guest::StoreU16(uint32_t(r3) + 6, uint16_t(r24));
+  command_list::StoreU16(uint32_t(r3) + 6, uint16_t(r24));
   // stw r11,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r11));
   // sth r10,4(r3)
-  guest::StoreU16(uint32_t(r3) + 4, uint16_t(r10));
+  command_list::StoreU16(uint32_t(r3) + 4, uint16_t(r10));
 loc_82131238:
   // mr r3,r29
   r3 = r29;
@@ -1570,11 +1576,11 @@ loc_821313E8:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r17,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r17));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r17));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1601,17 +1607,17 @@ loc_821313E8:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r26,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r26));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r26));
   // lwz r10,0(r27)
   r10 = guest::LoadU32(uint32_t(r27) + 0);
   // addi r11,r29,96
   r11 = uint64_t(int64_t(int64_t(r29) + 96));
   // sth r24,6(r3)
-  guest::StoreU16(uint32_t(r3) + 6, uint16_t(r24));
+  command_list::StoreU16(uint32_t(r3) + 6, uint16_t(r24));
   // stw r11,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r11));
   // sth r10,4(r3)
-  guest::StoreU16(uint32_t(r3) + 4, uint16_t(r10));
+  command_list::StoreU16(uint32_t(r3) + 4, uint16_t(r10));
 loc_82131478:
   // lbz r11,26(r29)
   r11 = guest::LoadU8(uint32_t(r29) + 26);
@@ -1680,11 +1686,11 @@ loc_821314BC:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r28,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r28));
   // stw r26,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r26));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r26));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1711,9 +1717,9 @@ loc_821314BC:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r19,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r19));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r19));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1740,9 +1746,9 @@ loc_821314BC:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r20,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r20));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r20));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1769,9 +1775,9 @@ loc_821314BC:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r21,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r21));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r21));
   // stw r28,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r28));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1798,9 +1804,9 @@ loc_821314BC:
   // (left out: dead in C++)
   { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
   // stw r22,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r22));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r22));
   // stw r18,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r18));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r18));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)
@@ -1829,11 +1835,11 @@ loc_821314BC:
   // li r11,36
   r11 = uint64_t(int64_t(36));
   // stw r31,4(r3)
-  guest::StoreU32(uint32_t(r3) + 4, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
   // stw r31,8(r3)
-  guest::StoreU32(uint32_t(r3) + 8, uint32_t(r31));
+  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
   // stw r11,0(r3)
-  guest::StoreU32(uint32_t(r3) + 0, uint32_t(r11));
+  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
   // lwz r3,-21600(r30)
   r3 = guest::LoadU32(uint32_t(r30) + -21600);
   // lwz r11,0(r3)

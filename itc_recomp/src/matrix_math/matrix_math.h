@@ -33,7 +33,12 @@ struct Mat4;
 namespace matrix_math {
 
 // Matrix::Multiply (sub_8209BD50): out = a * b, both read first (any
-// alignment), out stored aligned (to its 16-byte boundary, as stvx).
+// alignment), out stored aligned (to its 16-byte boundary, as stvx). Multiply,
+// Copy, Inverse, Vec4Transform, MultiplyUnaligned, MultiplyReversed and the
+// Rotates read and store an operand in the command list's slots as host
+// words (command_list.h), the rest in 360 order: a product or copy into a
+// constants payload holds the same values the 360 order's bytes did. The
+// others (quaternions, Set, SwapXZ...) are never handed slots.
 void Multiply(uint32_t out, uint32_t a, uint32_t b);
 // Multiply's work on bytes and words, for callers that found the matrices
 // themselves (car_draw's block matrices): out = a * b with a and b as
@@ -43,7 +48,9 @@ void MultiplyBytes(uint8_t* out, const uint8_t* a, const uint8_t* b);
 void MultiplyWords(uint32_t* out, const uint32_t* a, const uint32_t* b);
 // The guest-order bytes of [address, address + size) when Multiply reads
 // and writes them in place (plain memory, a blob, a scene model's matrix),
-// else nullptr (guest::LoadWords and StoreWords then).
+// else nullptr (guest::LoadWords and StoreWords then). nullptr for the
+// command list's slots too (host order since 2026-12-14,
+// command_list::Contains): callers then take their address forms.
 uint8_t* MatrixBytes(uint32_t address, uint32_t size);
 // Matrix::Copy (sub_820A0AC0): the 16 words, copied five times over as the
 // original does (it only matters when the two overlap).
@@ -183,7 +190,8 @@ void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
 // noted with `caller` under `ids` (often out, a, b; as
 // BlendState_OnMultiply(ids.out, ids.a, ids.b, caller) after it), the
 // operands' bytes handed to interpolation as found for the product, so it
-// doesn't look them up again (none found: noted by address). An id other
+// doesn't look them up again (none found, or one in the command list's
+// slots: noted by address, interpolation reading slots as host order). An id other
 // than its operand's address: the bytes there hold the same values (a copy).
 void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint32_t caller);
 // dst = src, noted with `caller` (the Matrix::Copy call's return address), as

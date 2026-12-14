@@ -5,6 +5,8 @@
 #include "schema/sprites.h"
 #include "sprites/slot_run.h"
 
+#include "command_list/command_list.h"
+
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
 
@@ -150,8 +152,11 @@ simde__m128 FacingFour(const LookLanes& look, simde__m128 dx, simde__m128 dz, si
               simde_mm_mul_ps(look.z, unit(tz)));
 }
 
-void StoreU32(uint32_t address, uint32_t value) {
-  guest::StoreU32(address, value);
+// A command list slot's words, in host order (the slots, command_list.h;
+// the vertices themselves go to the game's ring in the image, 360 order,
+// which command 19's reader tells by command_list::Contains).
+void StoreSlotWords(uint32_t slot, std::initializer_list<uint32_t> words) {
+  command_list::StoreWords(slot, words.begin(), uint32_t(words.size()));
 }
 
 // Words of one object read from its plain bytes (translated once) when it
@@ -170,8 +175,8 @@ struct Words {
   float F(uint32_t offset) const { return std::bit_cast<float>(U32(offset)); }
 };
 
-// A slot's (or vertex's) words stored in order, through one translation
-// when the range is plain.
+// A vertex's words (the ring's, 360 order) stored in order, through one
+// translation when the range is plain.
 void StoreRun(uint32_t address, std::initializer_list<uint32_t> words) {
   if (uint8_t* p = guest::PlainRange(address, uint32_t(4 * words.size()))) [[likely]] {
     for (const uint32_t w : words) {
@@ -511,11 +516,11 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   SlotRun run(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
   uint8_t* unused;
   uint32_t slot = run.empty() ? slots(1, kBeginCall) : run.Take(&unused);
-  StoreRun(slot, {10, 1, 0});
+  StoreSlotWords(slot, {10, 1, 0});
   slot = run.empty() ? slots(1, kHandleCall) : run.Take(&unused);
   const uint32_t handle = G::ring_declaration();
   const uint32_t ring_index = G::ring_half();
-  StoreU32(slot + 0, handle);
+  command_list::Store(slot + 0, handle);
   const uint32_t ring_count = G::ring_count();
   const uint32_t first_vertex =
       ((ring_index << 12) + ring_count) * kVertexBytes + G::ring_vertices_address();
@@ -660,12 +665,12 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   if (total != 0) {
     run = SlotRun(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
     slot = run.empty() ? slots(1, kDrawCall) : run.Take(&unused);
-    StoreRun(slot, {19, 1, 0});
+    StoreSlotWords(slot, {19, 1, 0});
     slot = run.empty() ? slots(1, kDrawArgsCall) : run.Take(&unused);
-    StoreU32(slot + 0, type);
-    guest::StoreU16(slot + 4, uint16_t(total));
-    guest::StoreU16(slot + 6, uint16_t(kVertexBytes));
-    StoreU32(slot + 8, first_vertex);
+    command_list::Store(slot + 0, type);
+    command_list::StoreU16(slot + 4, uint16_t(total));
+    command_list::StoreU16(slot + 6, uint16_t(kVertexBytes));
+    command_list::Store(slot + 8, first_vertex);
     G::set_ring_count(G::ring_count() + total);
   }
   return total;

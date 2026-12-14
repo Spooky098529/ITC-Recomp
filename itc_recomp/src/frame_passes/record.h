@@ -6,6 +6,7 @@
 
 #include "frame_passes/frame_passes.h"
 
+#include "command_list/command_list.h"
 #include "guest.h"
 
 #include <cstdint>
@@ -23,11 +24,13 @@ struct Recorder {
   uint32_t frame;
   std::vector<uint32_t> heads;
 
-  uint32_t Load(uint32_t address) const { return guest::LoadU32(address); }
-  void Store(uint32_t address, uint32_t value) const { guest::StoreU32(address, value); }
-  // Words of Record's frame (its r1 + offset).
-  void StoreFrame(uint32_t offset, uint32_t value) const { Store(frame + offset, value); }
-  uint32_t LoadFrame(uint32_t offset) const { return Load(frame + offset); }
+  // A word of the list's slots (host order, command_list.h).
+  void Store(uint32_t address, uint32_t value) const { command_list::Store(address, value); }
+  // Words of Record's frame (its r1 + offset: guest stack, 360 order).
+  void StoreFrame(uint32_t offset, uint32_t value) const {
+    guest::StoreU32(frame + offset, value);
+  }
+  uint32_t LoadFrame(uint32_t offset) const { return guest::LoadU32(frame + offset); }
 
   // One slot (room checked up front: none fails).
   uint32_t Slot() const;

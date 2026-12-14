@@ -13,6 +13,7 @@
 
 #include "base/flags.h"
 #include "car_scene_draw/car_scene_draw.h"
+#include "command_list/command_list.h"
 #include "hooks/c_runtime.h"
 #include "hooks/car_scene_draw.h"
 #include "hooks/guest_call.h"
@@ -43,7 +44,9 @@ ITC_FLAG_BOOL(native_minimap, true, "ITC",
               "--run_harnesses=minimap)");
 
 // The command list's diagnostics (blend_state.cpp) see who allocates slots:
-// with any of them on, the original runs.
+// with any of them on, the original ran; since the slots are in host order
+// (2026-12-14, command_list.h) the originals, which store 360 order, can't
+// write them, so the recorders stop the program there instead.
 ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
@@ -103,16 +106,15 @@ ITC_REGS_STEP(MinimapList80Copy) {
 }
 
 ITC_REGS_STEP(MinimapRecordTransform) {
-  if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
-      ITC_FLAG(log_recording_by_pass)) {
-    lifted::original::c8217AEA8(ctx);
-    return;
+  if (!ITC_FLAG(native_minimap) || ITC_FLAG(log_overlay_uploads) ||
+      ITC_FLAG(log_slot_callers) || ITC_FLAG(log_recording_by_pass)) {
+    command_list::HostOrderStop("Primitive::RecordTransform's original (sub_8217AEA8)");
   }
   const auto slot = minimap::RecordTransform(ctx.r3.u32, ctx.r4.u32,
                                              ctx.r1.u32 - minimap::kTransformProduct);
   if (!slot) {
-    lifted::original::c8217AEA8(ctx);
-    return;
+    // The list full: the original would write part of its slots, 360 order.
+    command_list::HostOrderStop("Primitive::RecordTransform's original (sub_8217AEA8, list full)");
   }
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = *slot;
@@ -121,14 +123,13 @@ ITC_REGS_STEP(MinimapRecordTransform) {
 ITC_REGS_STEP(MinimapTriangleRecordFlat) {
   if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
-    lifted::original::c8217C370(ctx);
-    return;
+    command_list::HostOrderStop("Triangle::RecordFlat's original (sub_8217C370)");
   }
   const uint32_t key = ctx.r5.u32;
   const auto chunk = minimap::TriangleRecordFlat(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - minimap::kRecordFlatFrame);
   if (!chunk) {
-    lifted::original::c8217C370(ctx);
-    return;
+    // A chunk open or the list full: the original would write slots, 360 order.
+    command_list::HostOrderStop("Triangle::RecordFlat's original (sub_8217C370, chunk open or list full)");
   }
   const uint64_t lr = ctx.lr;
   guest_call::InFrame(ctx, minimap::kRecordFlatFrame, 0x8217C4B8, [&](uint32_t) {
@@ -146,13 +147,22 @@ ITC_REGS_STEP(MinimapTriangleRecordFlat) {
 }
 
 ITC_REGS_STEP(MinimapTriangleRecord) {
+  if (!ITC_FLAG(native_minimap)) {
+    // The original (sub_8217DAA0) records through the lifted
+    // Triangle::RecordFlat, 360 order.
+    if (minimap::TriangleRecord(ctx.r3.u32) != minimap::TriangleRecording::kNone) {
+      command_list::HostOrderStop("Triangle::Record's original (sub_8217DAA0)");
+    }
+    return;
+  }
   switch (minimap::TriangleRecord(ctx.r3.u32)) {
     case minimap::TriangleRecording::kFlat:
       MinimapTriangleRecordFlat(ctx);
       return;
     case minimap::TriangleRecording::kOther:
-      lifted::Enter(ctx, lifted::e8217C4C0);
-      return;
+      // Kind 1 (sub_8217C4C0, lifted, never seen in play) writes its slots
+      // and inline vertices 360 order.
+      command_list::HostOrderStop("Triangle::Record's kind 1 (sub_8217C4C0)");
     case minimap::TriangleRecording::kNone:
       return;
   }
@@ -285,8 +295,11 @@ ITC_REGS_STEP(MinimapDrawPointMarker) {
   }
 
 ITC_MINIMAP(82170608, MinimapFindPlayerEntry)
-ITC_MINIMAP(8217AEA8, MinimapRecordTransform)
-ITC_MINIMAP(8217DAA0, MinimapTriangleRecord)
+// The recorders' adapters are always on: their originals would write the
+// command list's host-order slots in 360 order, so with the flag off the
+// steps stop the program instead (command_list::HostOrderStop).
+ITC_NATIVE_ENTRY_ALWAYS(8217AEA8) { hooks::MinimapRecordTransform(ctx); }
+ITC_NATIVE_ENTRY_ALWAYS(8217DAA0) { hooks::MinimapTriangleRecord(ctx); }
 
 // No adapters (removed 2026-11-13, B7 loop, once Minimap::Draw, their only
 // caller in play, was native and calls their plain C++; a temporary counter

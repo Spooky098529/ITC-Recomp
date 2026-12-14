@@ -112,15 +112,16 @@ int32_t TurnSide(const float a[4], const float b[4], float zero) {
 
 namespace {
 
-// One command slot's words (+0, +4, +8), stored in the original's order.
+// One command slot's words (+0, +4, +8), stored in the original's order
+// (the slots are host order, command_list.h).
 void Slot3(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
-  guest::StoreU32(slot + 0, w0);
-  guest::StoreU32(slot + 4, w1);
-  guest::StoreU32(slot + 8, w2);
+  command_list::Store(slot + 0, w0);
+  command_list::Store(slot + 4, w1);
+  command_list::Store(slot + 8, w2);
 }
 void Slot2(uint32_t slot, uint32_t w0, uint32_t w1) {
-  guest::StoreU32(slot + 0, w0);
-  guest::StoreU32(slot + 4, w1);
+  command_list::Store(slot + 0, w0);
+  command_list::Store(slot + 4, w1);
 }
 
 // The slots a screen rectangle allocates, in order (the vertices' 6 last but
@@ -151,15 +152,15 @@ std::optional<uint32_t> RecordScreenRect(uint32_t list, uint32_t rect) {
   auto slot = [&] { return command_list::AllocateSlots(list, 1); };
 
   const uint32_t chunk = slot();
-  guest::StoreU16(chunk + 2, 5);
-  guest::StoreU32(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   uint32_t s = slot();
-  guest::StoreU32(s + 8, 0);
-  guest::StoreU32(s + 0, 4);
-  guest::StoreU32(s + 4, 1);
+  command_list::Store(s + 8, 0);
+  command_list::Store(s + 0, 4);
+  command_list::Store(s + 4, 1);
   s = slot();
-  guest::StoreU32(s + 0, 0);
-  guest::StoreU32(s + 4, guest::LoadU32(rect + 112));
+  command_list::Store(s + 0, 0);
+  command_list::Store(s + 4, guest::LoadU32(rect + 112));
   Slot3(slot(), 1, 5, 0);
   // The blend states: alpha blending on (+116) or off.
   const bool blend = guest::LoadU32(rect + 116) != 0;
@@ -196,14 +197,11 @@ std::optional<uint32_t> RecordScreenRect(uint32_t list, uint32_t rect) {
   const uint32_t v1 = guest::LoadU32(rect + 108);
   const uint32_t corners[4][4] = {{x0, y0, u0, v0}, {x1, y0, u1, v0}, {x0, y1, u0, v1},
                                   {x1, y1, u1, v1}};
+  // The vertices are words of the list: host order.
   for (uint32_t i = 0; i < 4; i++) {
-    const uint32_t at = v + 24 * i;
-    guest::StoreU32(at + 0, corners[i][0]);
-    guest::StoreU32(at + 4, corners[i][1]);
-    guest::StoreU32(at + 8, one);
-    guest::StoreU32(at + 12, 0xFFFFFFFF);
-    guest::StoreU32(at + 16, corners[i][2]);
-    guest::StoreU32(at + 20, corners[i][3]);
+    const uint32_t vertex[6] = {corners[i][0], corners[i][1], one,
+                                0xFFFFFFFF,    corners[i][2], corners[i][3]};
+    command_list::StoreWords(v + 24 * i, vertex, 6);
   }
   Slot3(slot(), 15, 1, 0);
   slot();  // allocated and left as it was, as the original does

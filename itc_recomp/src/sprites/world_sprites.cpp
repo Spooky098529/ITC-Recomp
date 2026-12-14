@@ -118,11 +118,17 @@ class Recorder {
   // after it run in that mode), else the original; then noted for frame
   // interpolation with the return address the entry saw (0: a call by
   // address passes none).
+  // `out` is in the command list (host order since 2026-12-14): matrix_math
+  // stores host words there; the original (360 order) would break the frame,
+  // so the program stops instead, as the entry's does.
   void Multiply(uint32_t out, uint32_t a, uint32_t b) const {
     if (ITC_FLAG(native_matrix_math)) {
       matrix_math::Multiply(out, a, b);
       lifted::VectorFloatMode();
     } else {
+      if (command_list::Contains(out)) {
+        command_list::HostOrderStop("Matrix::Multiply's original (sub_8209BD50) into a slot");
+      }
       lifted::original::e8209BD50(lifted_call::Args(frame_, r13_, {out, a, b}));
     }
     interpolation::BlendState_OnMultiply(out, a, b, 0);
@@ -173,15 +179,16 @@ class Recorder {
   void Put(std::initializer_list<uint32_t> words) {
     uint8_t* p;
     uint32_t slot = Slot(&p);
+    // The slots are host order (command_list.h).
     if (p != nullptr) [[likely]] {
       for (const uint32_t w : words) {
-        guest::StoreU32At(p, w);
+        command_list::StoreAt(p, w);
         p += 4;
       }
       return;
     }
     for (const uint32_t w : words) {
-      guest::StoreU32(slot, w);
+      command_list::Store(slot, w);
       slot += 4;
     }
   }
@@ -213,8 +220,8 @@ Opened OpenAndRecordStates(Recorder& r, uint32_t object, uint32_t state,
     r.Reserve(1 + 6 + (o.address_mode() < 3 ? 1 : 0) + (mode == 0 ? 4 : 2) + 4);
   }
   const uint32_t header = r.Slot();
-  guest::StoreU16(header + 2, 5);
-  guest::StoreU32(header + 4, 0);
+  command_list::StoreU16(header + 2, 5);
+  command_list::Store(header + 4, 0);
   r.Put(4, 1, 0);
   r.Put(0, state);
   r.Put(1, 6, 0);
@@ -288,11 +295,12 @@ uint64_t CloseAndSubmit(Recorder& r, const Opened& opened, uint32_t layer) {
   r.CloseChunk(r.List());
   const uint32_t queue = G::render_queue();
   const uint32_t submit = schema::RenderQueue(queue).vtable().add();
-  const double key = -double(guest::LoadFloat(opened.constants + 56));
+  const double key = -double(command_list::LoadFloat(opened.constants + 56));
   return r.Submit(submit, queue, opened.header, layer, key);
 }
 
-// A vertex: x, y, z from `position`, the packed color, u and v.
+// A vertex: x, y, z from `position` (the frame's, 360 order), the packed
+// color, u and v, stored in the list in host order.
 void Vertex(uint32_t vertex, uint32_t position, uint32_t color, double u,
             double v) {
   // The position read and the vertex written each through one translation
@@ -306,7 +314,7 @@ void Vertex(uint32_t vertex, uint32_t position, uint32_t color, double u,
   const uint32_t words[6] = {moved(p[0]), moved(p[1]), moved(p[2]), color,
                              std::bit_cast<uint32_t>(float(u)),
                              std::bit_cast<uint32_t>(float(v))};
-  guest::StoreWords(vertex, 6, words);
+  command_list::StoreWords(vertex, words, 6);
 }
 
 // Vertex with the position's and the vertex's bytes already translated.
@@ -320,10 +328,7 @@ void VertexAt(uint8_t* vertex, const uint8_t* position, uint32_t color, double u
   const uint32_t words[6] = {moved(0), moved(4), moved(8), color,
                              std::bit_cast<uint32_t>(float(u)),
                              std::bit_cast<uint32_t>(float(v))};
-  for (const uint32_t w : words) {
-    guest::StoreU32At(vertex, w);
-    vertex += 4;
-  }
+  command_list::StoreWordsAt(vertex, words, 6);  // the list's: host order
 }
 
 // Pack from bytes already translated.

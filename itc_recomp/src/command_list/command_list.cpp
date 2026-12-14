@@ -2,7 +2,18 @@
 
 #include "command_list/command_list.h"
 
+#include "base/log.h"
+
+#include <cstdlib>
+
 namespace command_list {
+
+void HostOrderStop(const char* what) {
+  ITC_LOG_ERROR("command list: {} would read or write the slots in the 360's byte order, but "
+                "they're host order (command_list.h): stopping",
+                what);
+  std::abort();
+}
 
 using G = schema::CommandListGlobals;
 
@@ -62,6 +73,17 @@ void BeginTick(uint32_t list) {
   const uint32_t used = l.used();
   l.set_used(0);
   l.set_last_used(used);
+  NoteRange(list);
+}
+
+void NoteRange(uint32_t list) {
+  // The allocation, both buffers (capacity slots each; CommandList::Init's).
+  const schema::CommandList l(list);
+  const uint64_t range =
+      uint64_t(l.allocation()) | uint64_t(uint32_t(l.capacity() << 5)) << 32;
+  if (g_range.load(std::memory_order_relaxed) != range) {
+    g_range.store(range, std::memory_order_relaxed);
+  }
 }
 
 OpenResult OpenChunk(uint32_t list) {
@@ -149,9 +171,10 @@ uint32_t AllocateWithHeader(uint32_t list, uint32_t slots, bool header,
     return 0;
   }
   if (header) {
+    // The header's words in host order (the slots are).
     const uint32_t slot = AllocateSlots(list, 1);
-    guest::StoreU32(slot + 4, arg1);
-    guest::StoreU32(slot + 0, id);
+    Store(slot + 4, arg1);
+    Store(slot + 0, id);
   }
   return AllocateSlots(list, slots);
 }

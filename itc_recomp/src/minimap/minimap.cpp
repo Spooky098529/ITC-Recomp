@@ -278,18 +278,19 @@ std::optional<uint32_t> RecordTransform(uint32_t pass, uint32_t primitive,
   }
   matrix_math::Multiply(product, primitive, pass + 144);
   interpolation::BlendState_OnMultiply(product, primitive, pass + 144, 0x8217AEDC);
+  // The slots in host order (command_list.h): single 7's header, then the
+  // product's rows, copied from the 360-order stack product word for word
+  // (the originals' lfs and stfs: the same bits).
   const uint32_t header = command_list::AllocateSlots(list, 1);
-  guest::StoreU32(header + 4, 0);
-  guest::StoreU32(header + 0, 7);
-  guest::StoreU32(header + 8, 1);
-  guest::StoreU8(header + 12, 0);
-  guest::StoreU8(header + 13, 4);
+  command_list::Store(header + 4, 0);
+  command_list::Store(header + 0, 7);
+  command_list::Store(header + 8, 1);
+  command_list::StoreU8(header + 12, 0);
+  command_list::StoreU8(header + 13, 4);
   uint32_t slot = 0;
   for (uint32_t row = 0; row < 4; row++) {
     slot = command_list::AllocateSlots(list, 1);
-    for (uint32_t i = 0; i < 4; i++) {
-      CopyFloat(slot + 4 * i, product + 16 * row + 4 * i);
-    }
+    command_list::CopyFromGuest(slot, product + 16 * row, 4);
   }
   return slot;
 }
@@ -316,34 +317,36 @@ std::optional<uint32_t> TriangleRecordFlat(uint32_t triangle, uint32_t pass,
   command_list::OpenChunk(list);
   const uint32_t header = command_list::AllocateSlots(list, 1);
   RecordTransform(pass, triangle, frame - kTransformProduct);
+  // The slots in host order (command_list.h); the triangle (on the stack)
+  // stays 360 order.
   const uint32_t slot = command_list::AllocateSlots(list, 1);
-  guest::StoreU32(slot + 0, 13);
-  guest::StoreU32(slot + 4, 4);
-  guest::StoreU32(slot + 8, 0);
-  guest::StoreU32(slot + 12, 0);
+  command_list::Store(slot + 0, 13);
+  command_list::Store(slot + 4, 4);
+  command_list::Store(slot + 8, 0);
+  command_list::Store(slot + 12, 0);
   uint32_t vertex = command_list::AllocateVertices(list, 3, true);
   for (uint32_t i = 0; i < 3; i++) {
     // The view moved 16 bytes a vertex: its vertex 0 and color 0 are vertex
     // i's.
     const TriangleView from(triangle + 16 * i);
-    guest::StoreFloat(vertex + 0, from.vertex0_x());
-    guest::StoreFloat(vertex + 4, from.vertex0_y());
-    guest::StoreFloat(vertex + 8, from.vertex0_z());
+    command_list::StoreFloat(vertex + 0, from.vertex0_x());
+    command_list::StoreFloat(vertex + 4, from.vertex0_y());
+    command_list::StoreFloat(vertex + 8, from.vertex0_z());
     const uint32_t color = (from.color0_alpha() << 24) |
                            (uint32_t(from.color0_red_byte()) << 16) |
                            (uint32_t(from.color0_green_byte()) << 8) |
                            from.color0_blue_byte();
-    guest::StoreU32(vertex + 12, color);
+    command_list::Store(vertex + 12, color);
     vertex += 24;
   }
-  guest::StoreU32(command_list::AllocateSlots(list, 1), 15);
+  command_list::Store(command_list::AllocateSlots(list, 1), 15);
   command_list::CloseChunk(list);
   const int32_t slots = command_list::ChunkSlots(list);
-  guest::StoreU16(header + 0, 0);
-  guest::StoreU16(header + 2, 0);
-  guest::StoreU32(header + 4, 0);
-  guest::StoreU32(header + 12, 0);
-  guest::StoreU32(header + 8, uint32_t(slots - 1));
+  command_list::StoreU16(header + 0, 0);
+  command_list::StoreU16(header + 2, 0);
+  command_list::Store(header + 4, 0);
+  command_list::Store(header + 12, 0);
+  command_list::Store(header + 8, uint32_t(slots - 1));
   return header;
 }
 

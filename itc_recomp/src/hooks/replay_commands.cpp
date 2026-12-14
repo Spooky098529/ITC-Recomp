@@ -14,6 +14,7 @@
 #include "native/state.h"
 
 #include "base/flags.h"
+#include "command_list/command_list.h"
 #include "base/log.h"
 #include "graphics/inline_draws.h"
 #include "graphics/render_queue.h"
@@ -84,7 +85,9 @@ rc::GuestCall hooks::ReplayCall(lifted::Regs& ctx) {
 // Ids 0, 36 and 37 (sub_82304258) aren't wrapped: that function is also
 // used elsewhere, and they do nothing. Inside the wrap, the handler's work
 // is its plain C++ (src/graphics/replay_commands.h) with
-// --native_replay_commands, else the original. `body` is the plain C++
+// --native_replay_commands; without it the program stops (the originals
+// read the payloads in the 360's order, the slots are host order:
+// command_list.h). `body` is the plain C++
 // call, with payload (r3), arg1 (r4), arg2 (r5), sp (r1) and call (the
 // guest calls) in scope; it leaves r3.
 #define REPLAY_COUNTED_HANDLER(address, id, body)                                 \
@@ -102,7 +105,10 @@ rc::GuestCall hooks::ReplayCall(lifted::Regs& ctx) {
       ctx.fpscr.disableFlushMode();                                                 \
       ctx.r3.u64 = (body);                                                          \
     } else {                                                                        \
-      lifted::original::c##address(ctx);                                 \
+      /* The originals read the payload in the 360's order; the list's */          \
+      /* slots are host order (command_list.h). */                                  \
+      command_list::HostOrderStop("a render command's original handler "            \
+                                  "(--native_replay_commands off)");                \
     }                                                                               \
     native::g_current_command = outer_command;                                      \
   }
@@ -226,13 +232,13 @@ uint32_t SetVertexShaders(const lifted::Regs& replay, uint32_t items, uint32_t c
   guest::StoreU32(frame, sp);
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
     const uint32_t device = guest::LoadU32(0x8296BD90);  // rc::Device()
-    const uint32_t shader = guest::LoadU32(item);
+    const uint32_t shader = command_list::Load(item);  // host order
     bool called = false;
     hooks::SetVertexShaderDirect(replay, frame, device, shader, arg2, f1, called);
     if (called) {
       lifted::ScalarFloatMode();
     }
-    render::SetVertexShader(guest::LoadU32(item));
+    render::SetVertexShader(command_list::Load(item));
   }
   return count;
 }
@@ -247,7 +253,7 @@ const rc::GuestCall kNoCalls;
 
 // Whether the direct path takes command `id`, whose handler in the table
 // is `function`: its handler is the original's in the table (kDirectHandlers),
-// --native_replay_commands is on (else the originals, through the call),
+// --native_replay_commands is on (else the guest call, which stops),
 // command 8 only with --native_device_shaders (else its call runs the
 // recompiled SetVertexShader with refcount.cpp's skip), command 7 only
 // without --log_frame_times (its entry's variant then, in blend_state.cpp).

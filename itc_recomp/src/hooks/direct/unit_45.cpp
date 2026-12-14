@@ -4,6 +4,7 @@
 // Swarm unit 45's shims that need nothing private to an area's hooks file.
 
 #include "hooks/native_entry.h"
+#include "command_list/command_list.h"
 #include "lifted/originals.h"
 
 #include "accessories/accessories.h"
@@ -278,20 +279,24 @@ ITC_DIRECT_ENTRY(820F0F90) {
 // (TexturedRect::RecordFlat sub_8217AA98's is in hooks/scene_target.cpp.)
 
 // SceneTarget::RecordTargets and RecordTileTargets: r3 = the scene target,
-// r4 = the command list; r3 the last slot.
+// r4 = the command list; r3 the last slot. Where ours declines (the list
+// full or not plain), the program stops (HostOrderStop) instead of running
+// the original over the host-order slots.
 ITC_DIRECT_ENTRY(8209AE48) {
   const auto r3 = scene_target::RecordTargets(ctx.r3.u32, ctx.r4.u32);
   if (!r3) {
-    lifted::original::c8209AE48(ctx);
-    return;
+    // The original would write the command list's slots in 360 order (host
+    // order since 2026-12-14, command_list.h).
+    command_list::HostOrderStop("sub_8209AE48 SceneTarget::RecordTargets's original");
   }
   ctx.r3.u64 = *r3;
 }
 ITC_DIRECT_ENTRY(8209AF40) {
   const auto r3 = scene_target::RecordTileTargets(ctx.r3.u32, ctx.r4.u32);
   if (!r3) {
-    lifted::original::c8209AF40(ctx);
-    return;
+    // The original would write the command list's slots in 360 order (host
+    // order since 2026-12-14, command_list.h).
+    command_list::HostOrderStop("sub_8209AF40 SceneTarget::RecordTileTargets's original");
   }
   ctx.r3.u64 = *r3;
 }
@@ -299,8 +304,9 @@ ITC_DIRECT_ENTRY(8209AF40) {
 ITC_DIRECT_ENTRY(8209B058) {
   const auto r3 = scene_target::RecordBoundTargets(ctx.r3.u32);
   if (!r3) {
-    lifted::original::c8209B058(ctx);
-    return;
+    // The original would write the command list's slots in 360 order (host
+    // order since 2026-12-14, command_list.h).
+    command_list::HostOrderStop("sub_8209B058 SceneTarget::RecordBoundTargets's original");
   }
   ctx.r3.u64 = *r3;
 }

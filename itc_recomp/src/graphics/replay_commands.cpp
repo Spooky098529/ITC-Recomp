@@ -5,6 +5,7 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "command_list/command_list.h"
 #include "graphics/device_state.h"
 #include "graphics/resources.h"
 #include "helpers/debug_output.h"
@@ -52,30 +53,18 @@ uint32_t PrimitiveCount(uint32_t type, uint32_t primitives) {
   return guest::LoadU32(entry) * primitives + guest::LoadU32(entry + 4);
 }
 
-// Each of `count` items `stride` bytes apart from `items`, its first `words`
-// words (as LoadU32 gives them) handed to `f`: the array translated once
-// where it's in plain memory (the command buffer is), else word by word.
+// Each of `count` items `stride` bytes apart from `items` (in the command
+// list: host-order words, command_list.h), its first `words` words handed
+// to `f`.
 template <uint32_t kWords, typename F>
 void ForItems(uint32_t items, uint32_t count, uint32_t stride, F&& f) {
   if (count == 0) {
     return;
   }
   uint32_t w[kWords];
-  if (const uint8_t* p = guest::PlainRange(items, (count - 1) * stride + kWords * 4)) [[likely]] {
-    for (uint32_t i = 0; i < count; i++, p += stride) {
-      for (uint32_t k = 0; k < kWords; k++) {
-        uint32_t v;
-        std::memcpy(&v, p + 4 * k, 4);
-        w[k] = __builtin_bswap32(v);
-      }
-      f(w);
-    }
-    return;
-  }
-  for (uint32_t i = 0, item = items; i < count; i++, item += stride) {
-    for (uint32_t k = 0; k < kWords; k++) {
-      w[k] = guest::LoadU32(item + 4 * k);
-    }
+  const uint8_t* p = command_list::Bytes(items);
+  for (uint32_t i = 0; i < count; i++, p += stride) {
+    std::memcpy(w, p, kWords * 4);
     f(w);
   }
 }
@@ -144,8 +133,9 @@ uint32_t SetShaderConstants(uint32_t payload, uint32_t count, uint32_t packed,
   const bool vertex = stage == 0;
   const uint32_t type = uint32_t(int32_t(packed << 8) >> 24);
   const uint32_t first = (packed >> 8) & 0xFF;
-  // Our renderer's (the device's constant setters no longer called).
-  render::SetConstants(vertex, type, first, count, payload);
+  // Our renderer's (the device's constant setters no longer called). The
+  // payload is in the list: host order.
+  render::SetConstants(vertex, type, first, count, payload, true);
   (void)frame;
   switch (type) {
     case 3:  // OutputDebugStringA("aaaa...\n") (0x8206CB64), which goes nowhere
@@ -162,9 +152,9 @@ uint32_t SetVertexShaders(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_8258FF50 Command::SetVertexShaders");
   const uint32_t frame = Frame(sp, 128);
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    call(0x822A8958, frame, 0x8258FF80, {Device(), guest::LoadU32(item)},
+    call(0x822A8958, frame, 0x8258FF80, {Device(), command_list::Load(item)},
          std::nullopt);
-    render::SetVertexShader(guest::LoadU32(item));
+    render::SetVertexShader(command_list::Load(item));
   }
   return count;
 }
@@ -208,9 +198,9 @@ uint32_t SetUpDrawer(uint32_t items, uint32_t count, uint32_t sp,
   const uint32_t frame = Frame(sp, 128);
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
     const uint32_t state = guest::LoadU32(kDrawerState);
-    const uint32_t vertex_shader = guest::LoadU32(item + 4);
-    const uint32_t pixel_shader = guest::LoadU32(item + 8);
-    const uint32_t type = guest::LoadU32(item);
+    const uint32_t vertex_shader = command_list::Load(item + 4);
+    const uint32_t pixel_shader = command_list::Load(item + 8);
+    const uint32_t type = command_list::Load(item);
     const uint32_t drawer = guest::LoadU32(kDrawer);
     const uint32_t device = Device();
     guest::StoreU32(state + 4, vertex_shader);
@@ -292,9 +282,9 @@ uint32_t DrawVertices(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_82590268 Command::DrawVertices");
   const uint32_t frame = Frame(sp, 128);
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    const uint32_t type = guest::LoadU32(item);
-    const uint32_t start = guest::LoadU32(item + 4);
-    const uint32_t vertices = PrimitiveCount(type, guest::LoadU32(item + 8));
+    const uint32_t type = command_list::Load(item);
+    const uint32_t start = command_list::Load(item + 4);
+    const uint32_t vertices = PrimitiveCount(type, command_list::Load(item + 8));
     call(0x825BE300, frame, 0x825902C0, {Device(), type, start, vertices}, std::nullopt);
   }
   return count;
@@ -317,8 +307,11 @@ uint32_t DrawVerticesUP(uint32_t items, uint32_t count, uint32_t sp,
   // BeginVertices, memcpy into the command buffer and EndVertices no longer
   // called).
   for (uint32_t i = 0, item = items; i < count; i++, item += 12) {
-    render::DrawUP(guest::LoadU32(item), guest::LoadU16(item + 4), guest::LoadU16(item + 6),
-                   guest::LoadU32(item + 8));
+    // The item's halfwords +4 (count) and +6 (stride) through the list's
+    // swizzle; the vertices' address (+8) in the list or not
+    // (render::DrawUP's reader tells, command_list::Contains).
+    render::DrawUP(command_list::Load(item), command_list::LoadU16(item + 4),
+                   command_list::LoadU16(item + 6), command_list::Load(item + 8));
   }
   return count;
 }
@@ -328,7 +321,7 @@ uint32_t ReleaseResources(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_825903D8 Command::ReleaseResources");
   const uint32_t frame = Frame(sp, 112);
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    if (const uint32_t resource = guest::LoadU32(item)) {
+    if (const uint32_t resource = command_list::Load(item)) {
       call(0x822A67B0, frame, 0x82590408, {resource}, std::nullopt);
     }
   }
@@ -347,7 +340,7 @@ uint32_t DeferRelease(uint32_t items, uint32_t count, uint32_t sp,
   // Slot `slot` of the object at `entry` (r3 the object only: the
   // original's other registers are what they are, as here).
   auto slot = [&](uint32_t entry, uint32_t slot_offset, uint32_t return_address) {
-    const uint32_t object = guest::LoadU32(entry);
+    const uint32_t object = command_list::Load(entry);
     const uint32_t function = guest::LoadU32(guest::VtableWord(object) + slot_offset);
     return call(function, frame, return_address, {object}, std::nullopt);
   };
@@ -355,11 +348,16 @@ uint32_t DeferRelease(uint32_t items, uint32_t count, uint32_t sp,
     if ((slot(entry, 8, 0x825917D0) & 0xFF) != 0) {
       continue;
     }
-    if (guest::LoadU32(entry + 4) != 1) {
+    if (command_list::Load(entry + 4) != 1) {
       continue;
     }
     slot(entry, 4, 0x825917FC);
-    call(0x82591540, frame, 0x82591808, {guest::LoadU32(kReleaseList), entry},
+    // PtrVector::PushBack reads the value at r4 in the 360's order (its
+    // original too), but the entry is host order (command_list.h): the value
+    // handed over from a 360-order copy in this frame's +80 (nothing else
+    // uses it; PushBack copies the value, not its address).
+    guest::StoreU32(frame + 80, command_list::Load(entry));
+    call(0x82591540, frame, 0x82591808, {guest::LoadU32(kReleaseList), frame + 80},
          std::nullopt);
     slot(entry, 12, 0x8259181C);
   }
@@ -369,7 +367,7 @@ uint32_t DeferRelease(uint32_t items, uint32_t count, uint32_t sp,
 uint32_t SetRenderTargets(uint32_t items, uint32_t count) {
   ITC_NATIVE_RUNNING("sub_82590428 Command::SetRenderTargets");
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetRenderTarget(guest::LoadU32(item), guest::LoadU32(item + 4));
+    render::SetRenderTarget(command_list::Load(item), command_list::Load(item + 4));
   }
   return count;
 }
@@ -377,7 +375,7 @@ uint32_t SetRenderTargets(uint32_t items, uint32_t count) {
 uint32_t SetDepthStencilSurfaces(uint32_t items, uint32_t count) {
   ITC_NATIVE_RUNNING("sub_82590478 Command::SetDepthStencilSurfaces");
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    render::SetDepthTarget(guest::LoadU32(item));
+    render::SetDepthTarget(command_list::Load(item));
   }
   return count;
 }
@@ -390,23 +388,23 @@ uint32_t Resolves(uint32_t items, uint32_t count, uint32_t sp,
   for (uint32_t i = 0, item = items; i < count; i++, item += 68) {
     // The clear color's bytes as floats times the scale, at the frame's
     // +144 (whether or not the flags pass it).
-    const uint32_t bytes[4] = {guest::LoadU8(item + 44), guest::LoadU8(item + 45),
-                               guest::LoadU8(item + 46), guest::LoadU8(item + 47)};
+    const uint32_t bytes[4] = {command_list::LoadU8(item + 44), command_list::LoadU8(item + 45),
+                               command_list::LoadU8(item + 46), command_list::LoadU8(item + 47)};
     for (int c = 0; c < 4; c++) {
       guest::StoreFloat(frame + 144 + 4 * c, float(double(bytes[c])) * scale);
     }
-    const uint32_t which = guest::LoadU32(item);
+    const uint32_t which = command_list::Load(item);
     const uint32_t source_rect = (which & 1) ? item + 8 : 0;
-    const uint32_t texture = (which & 2) ? guest::LoadU32(item + 24) : 0;
+    const uint32_t texture = (which & 2) ? command_list::Load(item + 24) : 0;
     const uint32_t point = (which & 4) ? item + 28 : 0;
     const uint32_t color = (which & 8) ? frame + 144 : 0;
     const uint32_t parameters = (which & 16) ? item + 56 : 0;
-    const uint32_t word52 = guest::LoadU32(item + 52);
-    const double z = double(guest::LoadFloat(item + 48));
-    const uint32_t slice = guest::LoadU32(item + 40);
-    const uint32_t level = guest::LoadU32(item + 36);
+    const uint32_t word52 = command_list::Load(item + 52);
+    const double z = double(command_list::LoadFloat(item + 48));
+    const uint32_t slice = command_list::Load(item + 40);
+    const uint32_t level = command_list::Load(item + 36);
     const uint32_t device = Device();
-    const uint32_t flags = guest::LoadU32(item + 4);
+    const uint32_t flags = command_list::Load(item + 4);
     // Made by our renderer (the library's Resolve, sub_822AFA58, no longer
     // called from here: its register and command buffer work fed only the
     // GPU). The clear color as the library takes it (the bytes times the
@@ -417,10 +415,10 @@ uint32_t Resolves(uint32_t items, uint32_t count, uint32_t sp,
     (void)color;
     int32_t rect[4], at[2];
     for (uint32_t k = 0; k < 4; k++) {
-      rect[k] = int32_t(guest::LoadU32(item + 8 + 4 * k));
+      rect[k] = int32_t(command_list::Load(item + 8 + 4 * k));
     }
-    at[0] = int32_t(guest::LoadU32(item + 28));
-    at[1] = int32_t(guest::LoadU32(item + 32));
+    at[0] = int32_t(command_list::Load(item + 28));
+    at[1] = int32_t(command_list::Load(item + 32));
     float clear_color[4] = {};
     for (int c = 0; (which & 8) && c < 4; c++) {
       clear_color[c] = float(double(bytes[c])) * scale;
@@ -436,13 +434,13 @@ uint32_t Clears(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_82590620 Command::Clears");
   const uint32_t frame = Frame(sp, 128);
   for (uint32_t i = 0, item = items; i < count; i++, item += 280) {
-    const uint32_t rects = guest::LoadU32(item + 4);
+    const uint32_t rects = command_list::Load(item + 4);
     const uint32_t rect_data = rects != 0 ? item + 12 : 0;
-    const uint32_t stencil = guest::LoadU32(item + 276);
-    const double z = double(guest::LoadFloat(item + 272));
-    const uint32_t color = guest::LoadU32(item + 268);
+    const uint32_t stencil = command_list::Load(item + 276);
+    const double z = double(command_list::LoadFloat(item + 272));
+    const uint32_t color = command_list::Load(item + 268);
     const uint32_t device = Device();
-    const uint32_t flags = guest::LoadU32(item + 8);
+    const uint32_t flags = command_list::Load(item + 8);
     // Made by our renderer (the library's Clear, sub_822A04F8, no longer
     // called: its work fed only the GPU).
     (void)device;
@@ -458,28 +456,31 @@ uint32_t DrawIndexedVerticesUP(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_82590698 Command::DrawIndexedVerticesUP");
   const uint32_t frame = Frame(sp, 160);
   for (uint32_t i = 0, item = items; i < count; i++, item += 32) {
-    const uint32_t index_format = guest::LoadU32(item + 16);
-    const uint32_t vertex_stride = guest::LoadU32(item + 20);
+    const uint32_t index_format = command_list::Load(item + 16);
+    const uint32_t vertex_stride = command_list::Load(item + 20);
     guest::StoreU32(frame + 96, 0);
     guest::StoreU32(frame + 100, 0);
     guest::StoreU32(frame + 84, frame + 100);
     const uint32_t result = uint32_t(call(
         0x825BDDC0, frame, 0x825906F4,
-        {Device(), guest::LoadU32(item), guest::LoadU32(item + 4),
-         guest::LoadU32(item + 8), guest::LoadU32(item + 12), index_format,
+        {Device(), command_list::Load(item), command_list::Load(item + 4),
+         command_list::Load(item + 8), command_list::Load(item + 12), index_format,
          vertex_stride, frame + 96},
         std::nullopt));
     if (int32_t(result) != 0) {
       continue;
     }
-    const uint32_t index_size = int32_t(guest::LoadU32(item + 16)) == 1 ? 2 : 4;
+    // The indices and vertices (+24, +28: never seen in play) copied as
+    // bytes into the command buffer, which nothing draws (BeginIndexedVertices'
+    // space: our renderer draws neither); data in the list is host order.
+    const uint32_t index_size = int32_t(command_list::Load(item + 16)) == 1 ? 2 : 4;
     call(0x825A7410, frame, 0x82590724,
-         {guest::LoadU32(frame + 96), guest::LoadU32(item + 24),
-          guest::LoadU32(item + 12) * index_size},
+         {guest::LoadU32(frame + 96), command_list::Load(item + 24),
+          command_list::Load(item + 12) * index_size},
          std::nullopt);
     call(0x825A7410, frame, 0x8259073C,
-         {guest::LoadU32(frame + 100), guest::LoadU32(item + 28),
-          guest::LoadU32(item + 20) * guest::LoadU32(item + 8)},
+         {guest::LoadU32(frame + 100), command_list::Load(item + 28),
+          command_list::Load(item + 20) * command_list::Load(item + 8)},
          std::nullopt);
     call(0x825BDDA0, frame, 0x82590744, {Device()}, std::nullopt);
   }
@@ -491,7 +492,7 @@ uint32_t Callbacks(uint32_t items, uint32_t count, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_8258EAE0 Command::Callbacks");
   const uint32_t frame = Frame(sp, 128);
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    const uint32_t object = guest::LoadU32(item + 4);
+    const uint32_t object = command_list::Load(item + 4);
     const uint32_t device = Device();
     const uint32_t function = guest::LoadU32(guest::LoadU32(object));
     call(function, frame, 0x8258EB1C, {object, device}, std::nullopt);
@@ -503,12 +504,12 @@ uint32_t RestoreSurfaces(uint32_t items, uint32_t count) {
   ITC_NATIVE_RUNNING("sub_82590768 Command::RestoreSurfaces");
   for (uint32_t i = 0, item = items; i < count; i++, item += 4) {
     for (uint32_t target = 0; target < 4; target++) {
-      if (guest::LoadU32(item) & (1u << target)) {
+      if (command_list::Load(item) & (1u << target)) {
         const uint32_t set = guest::LoadU32(kRestoreSet);
         render::SetRenderTarget(target, guest::LoadU32(set + 4 * target));
       }
     }
-    if (guest::LoadU32(item) & 0x80) {
+    if (command_list::Load(item) & 0x80) {
       const uint32_t set = guest::LoadU32(kRestoreSet);
       render::SetDepthTarget(guest::LoadU32(set + 16));
     }
@@ -521,15 +522,15 @@ uint32_t SetViewports(uint32_t items, uint32_t count, uint32_t sp) {
   const uint32_t frame = Frame(sp, 144);
   const uint32_t viewport = frame + 80;
   for (uint32_t i = 0, item = items; i < count; i++, item += 16) {
-    guest::StoreFloat(viewport + 16, guest::LoadFloat(item + 8));
-    guest::StoreFloat(viewport + 20, guest::LoadFloat(item + 12));
-    guest::StoreU32(viewport + 0, guest::LoadU16(item + 0));
-    guest::StoreU32(viewport + 4, guest::LoadU16(item + 2));
-    guest::StoreU32(viewport + 8, guest::LoadU16(item + 4));
-    guest::StoreU32(viewport + 12, guest::LoadU16(item + 6));
-    render::SetViewport(guest::LoadU16(item + 0), guest::LoadU16(item + 2),
-                        guest::LoadU16(item + 4), guest::LoadU16(item + 6),
-                        guest::LoadFloat(item + 8), guest::LoadFloat(item + 12));
+    guest::StoreFloat(viewport + 16, command_list::LoadFloat(item + 8));
+    guest::StoreFloat(viewport + 20, command_list::LoadFloat(item + 12));
+    guest::StoreU32(viewport + 0, command_list::LoadU16(item + 0));
+    guest::StoreU32(viewport + 4, command_list::LoadU16(item + 2));
+    guest::StoreU32(viewport + 8, command_list::LoadU16(item + 4));
+    guest::StoreU32(viewport + 12, command_list::LoadU16(item + 6));
+    render::SetViewport(command_list::LoadU16(item + 0), command_list::LoadU16(item + 2),
+                        command_list::LoadU16(item + 4), command_list::LoadU16(item + 6),
+                        command_list::LoadFloat(item + 8), command_list::LoadFloat(item + 12));
   }
   return count;
 }
@@ -540,7 +541,7 @@ uint32_t SetScissorRects(uint32_t items, uint32_t count, uint32_t sp) {
   const uint32_t rect = frame + 80;
   for (uint32_t i = 0, item = items; i < count; i++, item += 8) {
     for (uint32_t c = 0; c < 4; c++) {
-      const int32_t value = int16_t(guest::LoadU16(item + 2 * c));
+      const int32_t value = int16_t(command_list::LoadU16(item + 2 * c));
       guest::StoreU32(rect + 4 * c, uint32_t(value));
     }
     render::SetRenderState(200, 1);
@@ -562,7 +563,7 @@ uint32_t BeginTiling(uint32_t items, uint32_t count, uint32_t sp,
   {
     // The tiles' extent together: item +4 the count, +8 the rectangles
     // (left, top, right, bottom).
-    const uint32_t tiles = guest::LoadU32(items + 4), rects = guest::LoadU32(items + 8);
+    const uint32_t tiles = command_list::Load(items + 4), rects = command_list::Load(items + 8);
     uint32_t width = 0, height = 0;
     for (uint32_t t = 0; rects && t < tiles && t < 16; t++) {
       width = std::max(width, uint32_t(std::max(int32_t(guest::LoadU32(rects + 16 * t + 8)), 0)));
@@ -592,7 +593,7 @@ uint32_t EndTiling(uint32_t items, uint32_t count, uint32_t sp,
   // to item +4 with item +0's flags).
   (void)frame;
   for (uint32_t i = 0; i < count; i++) {
-    render::EndTiling(guest::LoadU32(items), guest::LoadU32(items + 4), value);
+    render::EndTiling(command_list::Load(items), command_list::Load(items + 4), value);
   }
   return count;
 }

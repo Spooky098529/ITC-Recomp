@@ -18,6 +18,7 @@
 
 #include "base/flags.h"
 #include "c_runtime/arrays.h"
+#include "command_list/command_list.h"
 #include "hooks/guest_call.h"
 #include "hooks/models.h"
 #include "schema/scenery_lists.h"
@@ -29,7 +30,11 @@
 #include "lifted/sdk.h"
 
 // The command list's diagnostics (blend_state.cpp) see who allocates slots:
-// with any of them on, the recorders' originals run.
+// with any of them on, the recorders' originals would run; they write the
+// command list's slots in 360 order (host order since 2026-12-14,
+// command_list.h), so the program stops instead (command_list::
+// HostOrderStop), as where ours declines (a full list, a case it leaves to
+// the original: never seen in play).
 ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
@@ -254,21 +259,23 @@ ITC_REGS_STEP(SceneryListsRecordObjectSteps) {
                           ? std::nullopt
                           : scenery_lists::RecordObject(ctx.r4.u32, ctx.r5.u32);
   if (!header) {
-    lifted::original::c825953D0(ctx);
-    return;
+    command_list::HostOrderStop("sub_825953D0 Recorder::RecordObject's original");
   }
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = *header;
 }
 
+// Always true: where ours declines (the flag off, the slot diagnostics, the
+// list full), the program stops instead of returning false to its caller's
+// original (command_list::HostOrderStop).
 bool SceneryListsRecordObject(lifted::Regs& ctx) {
   if (!ITC_FLAG(native_scenery_lists) || SlotDiagnostics()) {
-    return false;
+    command_list::HostOrderStop("sub_825953D0 Recorder::RecordObject's original");
   }
   ctx.fpscr.disableFlushMode();
   const auto header = scenery_lists::RecordObject(ctx.r4.u32, ctx.r5.u32);
   if (!header) {
-    return false;
+    command_list::HostOrderStop("sub_825953D0 Recorder::RecordObject's original");
   }
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = *header;
@@ -280,8 +287,7 @@ ITC_REGS_STEP(SceneryListsRecordSceneLights) {
   const auto header =
       SlotDiagnostics() ? std::nullopt : scenery_lists::RecordSceneLights();
   if (!header) {
-    lifted::original::c82595490(ctx);
-    return;
+    command_list::HostOrderStop("sub_82595490 Recorder::RecordSceneLights's original");
   }
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = *header;
@@ -293,8 +299,7 @@ ITC_REGS_STEP(SceneryListsRecordShapeDepth) {
                         : scenery_lists::RecordShapeDepth(ctx.r3.u32, ctx.r4.u32,
                                                           ctx.r5.s32, ctx.r7.u32, ctx.r8.u32);
   if (!first) {
-    lifted::original::c825960D0(ctx);
-    return;
+    command_list::HostOrderStop("sub_825960D0 Model::RecordShapeDepth's original");
   }
   ctx.r3.u64 = *first;
 }
@@ -318,8 +323,7 @@ ITC_REGS_STEP(SceneryListsDrawShapeDepth) {
                                           ctx.r7.u32, ctx.r8.u32, ctx.r9.u32,
                                           ctx.r1.u32 - kFrame, context);
   if (!draw) {
-    lifted::original::c82596D48(ctx);
-    return;
+    command_list::HostOrderStop("sub_82596D48 Model::DrawShapeDepth's original");
   }
   if (!draw->submit) {
     // r3 stays the model when its +28 is 0 (nothing ran).
@@ -443,8 +447,7 @@ ITC_REGS_STEP(SceneryListsRecordShape) {
                                                        set_shaders, c76, range, pair_offset);
   if (!first) {
     guest::StoreU32(frame, chain);
-    lifted::original::c82146BD0(ctx);
-    return;
+    command_list::HostOrderStop("sub_82146BD0 SceneryModel::RecordShape's original");
   }
   ctx.lr = lr;
   ctx.fpscr.disableFlushMode();
@@ -453,8 +456,7 @@ ITC_REGS_STEP(SceneryListsRecordShape) {
 
 ITC_REGS_STEP(SceneryListsDrawShape) {
   if (SlotDiagnostics()) {
-    lifted::original::c82147D88(ctx);
-    return;
+    command_list::HostOrderStop("sub_82147D88 SceneryModel::DrawShape's original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -471,8 +473,7 @@ ITC_REGS_STEP(SceneryListsDrawShape) {
       ctx.r8.u32, ctx.r9.u32, ctx.r10.u32, 0);
   if (!draw) {
     guest::StoreU32(frame, chain);
-    lifted::original::c82147D88(ctx);
-    return;
+    command_list::HostOrderStop("sub_82147D88 SceneryModel::DrawShape's original");
   }
   ctx.lr = lr;
   // r3 is the last queue call's, or as the original leaves it (the model
@@ -487,8 +488,7 @@ ITC_REGS_STEP(SceneryListsDrawShape) {
 
 ITC_REGS_STEP(SceneryListsModelRecordShape) {
   if (SlotDiagnostics()) {
-    lifted::original::c82595550(ctx);
-    return;
+    command_list::HostOrderStop("sub_82595550 Model::RecordShape's original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -506,8 +506,7 @@ ITC_REGS_STEP(SceneryListsModelRecordShape) {
                                                      ctx.r8.u32);
   if (!first) {
     guest::StoreU32(frame, chain);
-    lifted::original::c82595550(ctx);
-    return;
+    command_list::HostOrderStop("sub_82595550 Model::RecordShape's original");
   }
   ctx.lr = lr;
   ctx.fpscr.disableFlushMode();
@@ -516,8 +515,7 @@ ITC_REGS_STEP(SceneryListsModelRecordShape) {
 
 ITC_REGS_STEP(SceneryListsModelRecordMaterials) {
   if (SlotDiagnostics()) {
-    lifted::original::c820CECA0(ctx);
-    return;
+    command_list::HostOrderStop("sub_820CECA0 Model::RecordMaterials's original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -531,8 +529,7 @@ ITC_REGS_STEP(SceneryListsModelRecordMaterials) {
                                                          ctx.r4.u32, ctx.r5.s32, ctx.r6.u32);
   if (!first) {
     guest::StoreU32(frame, chain);
-    lifted::original::c820CECA0(ctx);
-    return;
+    command_list::HostOrderStop("sub_820CECA0 Model::RecordMaterials's original");
   }
   ctx.lr = lr;
   ctx.fpscr.disableFlushMode();
@@ -541,8 +538,7 @@ ITC_REGS_STEP(SceneryListsModelRecordMaterials) {
 
 ITC_REGS_STEP(SceneryListsModelDrawShape) {
   if (SlotDiagnostics()) {
-    lifted::original::c82596B18(ctx);
-    return;
+    command_list::HostOrderStop("sub_82596B18 Model::DrawShape's original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -560,8 +556,7 @@ ITC_REGS_STEP(SceneryListsModelDrawShape) {
                                                   ctx.r8.u32, ctx.r9.u32, 0);
   if (!draw) {
     guest::StoreU32(frame, chain);
-    lifted::original::c82596B18(ctx);
-    return;
+    command_list::HostOrderStop("sub_82596B18 Model::DrawShape's original");
   }
   ctx.lr = lr;
   // r3 is the last queue call's, or as the original leaves it (the model
@@ -576,8 +571,7 @@ ITC_REGS_STEP(SceneryListsModelDrawShape) {
 
 ITC_REGS_STEP(SceneryListsPointListDraw) {
   if (SlotDiagnostics()) {
-    lifted::original::c82148058(ctx);
-    return;
+    command_list::HostOrderStop("sub_82148058 PointList::Draw's original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -594,8 +588,7 @@ ITC_REGS_STEP(SceneryListsPointListDraw) {
                                                ctx.r5.u32, 0, ctx.r3.u32);
   if (!r3) {
     guest::StoreU32(frame, chain);
-    lifted::original::c82148058(ctx);
-    return;
+    command_list::HostOrderStop("sub_82148058 PointList::Draw's original");
   }
   ctx.lr = lr;
   ctx.fpscr.disableFlushMode();

@@ -97,7 +97,7 @@ class Writer {
       const uint32_t slot = run_.Take(&p);  // the run's bytes, translated once
       if (p != nullptr) [[likely]] {
         for (const uint32_t w : words) {
-          guest::StoreU32At(p, w);
+          command_list::StoreAt(p, w);  // the slots are host order
           p += 4;
         }
         return slot;
@@ -120,19 +120,11 @@ class Writer {
   uint32_t list() const { return list_; }
 
  private:
-  // A slot's words, the slot translated once (the command list's memory is
-  // plain), else word by word.
+  // A slot's words, in host order (the command list's slots,
+  // command_list.h).
   [[gnu::noinline]] static uint32_t StoreSlot(uint32_t slot, const uint32_t* words,
                                               uint32_t count) {
-    if (uint8_t* p = guest::PlainRange(slot, 4 * count)) [[likely]] {
-      for (uint32_t i = 0; i < count; i++) {
-        guest::StoreU32At(p + 4 * i, words[i]);
-      }
-      return slot;
-    }
-    for (uint32_t i = 0; i < count; i++) {
-      Store(slot + 4 * i, words[i]);
-    }
+    command_list::StoreWords(slot, words, count);
     return slot;
   }
 
@@ -350,8 +342,8 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
     w.Call(kOpenChunk, {list}, 0x8209CC80);
   }
   const uint32_t chunk = w.Slot(0x8209CC8C);
-  guest::StoreU16(chunk + 2, 5);
-  Store(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
 
   // Flushing off at its end as at its start (see FlushOff).
   RecordBillboardState(calls, f, set, list, material);

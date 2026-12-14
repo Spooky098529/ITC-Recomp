@@ -34,6 +34,7 @@
 
 #include "frame_pacing/game_messages.h"
 
+#include "command_list/command_list.h"
 #include "guest.h"
 #include "renderer.h"
 #include "state.h"
@@ -480,10 +481,11 @@ bool Buffers_Logging() {
     for (uint32_t i = 0; i < count; i++) {
       uint32_t item = payload + 16 * i;
       if (id == 11) {  // [stream, buffer, offset, stride]
-        Seen(guest::LoadU32(item + 4), false, guest::LoadU32(item),
-             guest::LoadU32(item + 8), guest::LoadU32(item + 12));
+        // The list's items: host order (command_list.h).
+        Seen(command_list::Load(item + 4), false, command_list::Load(item),
+             command_list::Load(item + 8), command_list::Load(item + 12));
       } else {  // [buffer]
-        Seen(guest::LoadU32(item), true, 0, 0, 0);
+        Seen(command_list::Load(item), true, 0, 0, 0);
       }
     }
   }

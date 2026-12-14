@@ -185,8 +185,11 @@ struct Constants {
 };
 // Commands 7 (and the single 7): `count` registers from `first` of a
 // stage's type (0 loop constants from int4s, 1 floats, 2 bools from
-// words), from the guest's `data`.
-void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data);
+// words), from the guest's `data`: host-order words when `host_order` (the
+// command list's payloads, command_list.h), else 360 order (a guest stack
+// frame's bools).
+void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data,
+                  bool host_order);
 const Constants& ShaderConstants();
 
 // The tick replay (docs/tick-replay.md, "How interpolation feeds the kept

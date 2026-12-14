@@ -22,6 +22,7 @@
 #include "schema/models.h"
 #include "schema/scenery_lists.h"
 #include "schema/sprites.h"
+#include "vehicle_accessors/vectors.h"
 
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
@@ -234,10 +235,6 @@ uint32_t WordOf(simde__m128 v, int i) {
   alignas(16) uint32_t lanes[4];
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), simde_mm_castps_si128(v));
   return lanes[3 - i];
-}
-void StoreVector(uint32_t address, simde__m128 v) {
-  const uint32_t w[4] = {WordOf(v, 0), WordOf(v, 1), WordOf(v, 2), WordOf(v, 3)};
-  guest::StoreWords(address, 4, w);
 }
 simde__m128 Hi(simde__m128 a, simde__m128 b) {
   return simde_mm_castsi128_ps(
@@ -476,19 +473,25 @@ class FrameWords {
 void CopyFloat(uint32_t to, uint32_t from) {
   guest::StoreFloat(to, float(Lfs(from)));
 }
-// CopyFloat over `count` consecutive floats, in order: both ranges translated
-// once when each lies in one plain block, rather than float by float.
-void CopyFloats(uint32_t to, uint32_t from, uint32_t count) {
+// CopyFloat into the command list's slots (host order since 2026-12-14):
+// the 360-order float at `from` loaded (lfs) and stored as a host word.
+void CopyFloatToList(uint32_t to, uint32_t from) {
+  command_list::StoreFloat(to, float(Lfs(from)));
+}
+// CopyFloatToList over `count` consecutive floats, in order, from 360-order
+// memory (the image's globals) into the list's slots: the source translated
+// once when it lies in one plain block, rather than float by float.
+void CopyFloatsToList(uint32_t to, uint32_t from, uint32_t count) {
   const uint8_t* in = guest::PlainRange(from, 4 * count);
-  uint8_t* out = in ? guest::PlainRange(to, 4 * count) : nullptr;
+  uint8_t* out = in ? command_list::Bytes(to) : nullptr;
   if (out) [[likely]] {
     uint32_t i = 0;
 #if defined(__SSE2__)
     // Four at a time where the ranges don't overlap (the image's globals
     // into the list's slots): the same conversions (float to double to
-    // float, packed: the same IEEE results and flags), words byte-swapped
-    // in a register (guest::SwapVector: pshufb, or SSE2's shifts and
-    // shuffles in itc-compat.exe).
+    // float, packed: the same IEEE results and flags), the source's words
+    // byte-swapped to the host's order in a register (guest::SwapVector:
+    // pshufb, or SSE2's shifts and shuffles in itc-compat.exe).
     //
     // float to double to float leaves a float's bits as they are and raises
     // no flag unless it's a denormal (flushed under DAZ or FTZ, the denormal
@@ -515,26 +518,27 @@ void CopyFloats(uint32_t to, uint32_t from, uint32_t count) {
             _mm_cmpeq_epi32(exponent, zero));
         const __m128i special =
             _mm_or_si128(denormal, _mm_cmpeq_epi32(exponent, exponent_mask));
+        const __m128i swapped = guest::SwapVector(raw);
         if (_mm_movemask_epi8(special) == 0) [[likely]] {
-          _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * i), raw);
+          _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * i), swapped);
           continue;
         }
-        const __m128 f = _mm_castsi128_ps(guest::SwapVector(raw));
+        const __m128 f = _mm_castsi128_ps(swapped);
         const __m128 low = _mm_cvtpd_ps(_mm_cvtps_pd(f));
         const __m128 high = _mm_cvtpd_ps(_mm_cvtps_pd(_mm_movehl_ps(f, f)));
         _mm_storeu_si128(reinterpret_cast<__m128i*>(out + 4 * i),
-                         guest::SwapVector(_mm_castps_si128(_mm_movelh_ps(low, high))));
+                         _mm_castps_si128(_mm_movelh_ps(low, high)));
       }
     }
 #endif
     for (; i < count; i++) {
       const double value = double(AsFloat(LoadAt(in + 4 * i)));
-      guest::StoreU32At(out + 4 * i, std::bit_cast<uint32_t>(float(value)));
+      command_list::StoreAt(out + 4 * i, std::bit_cast<uint32_t>(float(value)));
     }
     return;
   }
   for (uint32_t i = 0; i < count; i++) {
-    CopyFloat(to + 4 * i, from + 4 * i);
+    CopyFloatToList(to + 4 * i, from + 4 * i);
   }
 }
 // Four floats' bits stored as one range (guest::StoreWords).
@@ -543,11 +547,19 @@ void StoreFloats4(uint32_t address, float a, float b, float c, float d) {
                          std::bit_cast<uint32_t>(c), std::bit_cast<uint32_t>(d)};
   guest::StoreWords(address, 4, w);
 }
+// The same into the list's slots (host order).
+void StoreFloats4ToList(uint32_t address, float a, float b, float c, float d) {
+  const uint32_t w[4] = {std::bit_cast<uint32_t>(a), std::bit_cast<uint32_t>(b),
+                         std::bit_cast<uint32_t>(c), std::bit_cast<uint32_t>(d)};
+  command_list::StoreWords(address, w, 4);
+}
 // Word for word; each run of up to 32 words read, then written, as one range
 // (guest::LoadWords and StoreWords). The callers' ranges never overlap.
-// Both ranges plain and apart (the lights' and camera's globals in the image
-// into the list's slots): the bytes copied as they are, which is what a word
-// loaded (swapped to the host's order) and stored (swapped back) leaves.
+// Both ranges plain and apart: the bytes copied as they are, which is what a
+// word loaded (swapped to the host's order) and stored (swapped back)
+// leaves. 360-order memory to 360-order memory only (the recorders' stack
+// frames): copies into the command list's slots (host order) are
+// command_list::CopyFromGuest.
 void CopyWords(uint32_t to, uint32_t from, uint32_t words) {
   const size_t bytes = 4 * size_t(words);
   if (const uint8_t* in = guest::PlainRange(from, uint32_t(bytes))) [[likely]] {
@@ -568,6 +580,16 @@ void CopyWords(uint32_t to, uint32_t from, uint32_t words) {
   }
 }
 
+// The 360-order matrix at `address` (any memory) as a host matrix: its 16
+// words as guest::LoadWords gives them.
+vector_library::Mat4 MatrixAt(uint32_t address) {
+  uint32_t w[16];
+  guest::LoadWords(address, 16, w);
+  vector_library::Mat4 m;
+  std::memcpy(&m, w, sizeof(m));
+  return m;
+}
+
 // The command list's checks before a recorder: its chunk open or none open
 // on any list, and room for `slots`.
 bool CanRecord(uint32_t list, uint32_t slots) {
@@ -579,45 +601,36 @@ bool CanRecord(uint32_t list, uint32_t slots) {
   return used + slots >= used && used + slots < l.capacity();
 }
 
-// Command 36 and the chunk closed; the slot's words through one translation
-// when plain (the command list's buffer), in the same order.
+// Command 36 and the chunk closed; the slot's words (host order, as every
+// slot since 2026-12-14) through one translation, in the same order.
 void EndRecord(uint32_t list) {
   const uint32_t slot = command_list::AllocateSlots(list, 1);
-  if (uint8_t* p = guest::PlainRange(slot, 12)) [[likely]] {
-    guest::StoreU32At(p + 4, 0);
-    guest::StoreU32At(p, 36);
-    guest::StoreU32At(p + 8, 0);
-  } else {
-    const schema::ChunkCommand end(slot);
-    end.set_arg0(0);
-    end.set_id(36);
-    end.set_arg1(0);
-  }
+  uint8_t* const p = command_list::Bytes(slot);
+  command_list::StoreAt(p + 4, 0);
+  command_list::StoreAt(p, 36);
+  command_list::StoreAt(p + 8, 0);
   command_list::CloseChunk(list);
 }
-// A recorder's header command (id, arg0, arg1, in that order) through one
-// translation when plain, else through the view.
+// A recorder's header command (id, arg0, arg1, in that order), host order.
 void HeaderCommand(uint32_t slot, uint32_t id, uint32_t arg0, uint32_t arg1) {
-  if (uint8_t* p = guest::PlainRange(slot, 12)) [[likely]] {
-    guest::StoreU32At(p, id);
-    guest::StoreU32At(p + 4, arg0);
-    guest::StoreU32At(p + 8, arg1);
-    return;
-  }
-  const schema::ChunkCommand c(slot);
-  c.set_id(id);
-  c.set_arg0(arg0);
-  c.set_arg1(arg1);
+  uint8_t* const p = command_list::Bytes(slot);
+  command_list::StoreAt(p, id);
+  command_list::StoreAt(p + 4, arg0);
+  command_list::StoreAt(p + 8, arg1);
 }
 
-// The normalize loop: `count` vectors from `from` to `out` (both at their
-// 16-byte boundaries), x, y, z (and w) times the reciprocal square root of
-// x² + y² + z², refined once; a zero length gives the dot product.
+// The normalize loop: `count` vectors from `from` (360-order memory: the
+// image's light vectors) to `out` (the command list's slots, host order since
+// 2026-12-14; both at their 16-byte boundaries), x, y, z (and w) times the
+// reciprocal square root of x² + y² + z², refined once; a zero length gives
+// the dot product.
 // The last results of the plain path, two of them (the lights' 3 and the
 // headlights' 8 vectors, the same every draw of a frame): the input's bytes
 // and the float mode (but its sticky flags, which the original puts back)
 // fix the output's, so a match copies them instead (the mode switches it
-// skips leave the same mode behind). Per thread.
+// skips leave the same mode behind). Per thread. `in` holds the input's
+// 360-order bytes, `out` the output's host-order ones (as the slots hold
+// them).
 struct NormalizeMemo {
   bool valid = false;
   uint32_t count = 0;
@@ -637,7 +650,7 @@ void Normalize(uint32_t out, uint32_t from, uint32_t count) {
   uint8_t* to = nullptr;
   if (((from | out) & 0xFu) == 0) {
     in = guest::PlainRange(from, 16 * count);
-    to = in ? guest::PlainRange(out, 16 * count) : nullptr;
+    to = in ? command_list::Bytes(out) : nullptr;
   }
   const size_t bytes = 16 * size_t(count);
   const uintptr_t a = reinterpret_cast<uintptr_t>(in), b = reinterpret_cast<uintptr_t>(to);
@@ -688,13 +701,13 @@ void NormalizeVectors(uint32_t out, uint32_t from, uint32_t count, const uint8_t
     const simde__m128i result = simde_mm_or_si128(
         simde_mm_andnot_si128(simde_mm_castps_si128(is_zero), simde_mm_castps_si128(scaled)),
         simde_mm_and_si128(simde_mm_castps_si128(is_zero), simde_mm_castps_si128(dot)));
+    // The result's words in the slots in host order.
+    const simde__m128 r = simde_mm_castsi128_ps(result);
+    const uint32_t w[4] = {WordOf(r, 0), WordOf(r, 1), WordOf(r, 2), WordOf(r, 3)};
     if (to) {
-      const simde__m128 r = simde_mm_castsi128_ps(result);
-      for (int k = 0; k < 4; k++) {
-        guest::StoreU32At(to + 16 * i + 4 * uint32_t(k), WordOf(r, k));
-      }
+      command_list::StoreWordsAt(to + 16 * i, w, 4);
     } else {
-      StoreVector((out + 16 * i) & ~0xFu, simde_mm_castsi128_ps(result));
+      command_list::StoreWords((out + 16 * i) & ~0xFu, w, 4);
     }
   }
 }
@@ -856,13 +869,25 @@ std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   HeaderCommand(header, 7, 9, 0x00010009);
   const uint32_t constants = command_list::AllocateSlots(list, 9);
   // The world matrix (often a host object's) read once: copied to its slot
-  // first, the product then taken from that copy (the same bits). The
-  // interpolation's notes keep the original's addresses and order.
-  matrix_math::Copy(constants + 64, world);
-  matrix_math::Multiply(constants, constants + 64, view_projection,
+  // first, the product then taken from that copy (the same bits). The slots
+  // hold host order (since 2026-12-14): both matrices are read from their
+  // 360-order memory into host matrices (each word as guest::LoadU32 gives
+  // it), the copy and the product made on them (matrix_math's host
+  // overloads: the same steps and bits as the address versions) and stored
+  // as host words. The interpolation's notes keep the original's identities
+  // and order (the product's with its data, as the address version's;
+  // nothing is read at an identity); the copy's, by address, reads the slot
+  // in host order (interpolation tells slots by command_list::Contains).
+  vector_library::Mat4 copy, product;
+  const vector_library::Mat4 world_matrix = MatrixAt(world);
+  matrix_math::Copy(copy, world_matrix);
+  command_list::StoreWords(constants + 64, &copy, 16);
+  const vector_library::Mat4 view_projection_matrix = MatrixAt(view_projection);
+  matrix_math::Multiply(product, copy, view_projection_matrix,
                         {constants, world, view_projection}, kObjectMultiplyReturn);
+  command_list::StoreWords(constants, &product, 16);
   interpolation::BlendState_OnCopy(constants + 64, world, kObjectCopyReturn);
-  CopyWords(constants + 128, G::camera_position_address(), 4);
+  command_list::CopyFromGuest(constants + 128, G::camera_position_address(), 4);
   EndRecord(list);
   return header;
 }
@@ -877,29 +902,40 @@ std::optional<uint32_t> RecordSceneLights() {
   const uint32_t header = command_list::AllocateSlots(list, 1);
   HeaderCommand(header, 7, 63, 0x0101003F);
   const uint32_t constants = command_list::AllocateSlots(list, 63);
-  matrix_math::Copy(constants, G::view_address());
+  // The view (the image's, 360 order) into the slots in host order: its
+  // words as guest::LoadU32 gives them, copied (matrix_math's host overload:
+  // the same bits as the address version) and stored as host words.
+  {
+    const vector_library::Mat4 view = MatrixAt(G::view_address());
+    vector_library::Mat4 copy;
+    matrix_math::Copy(copy, view);
+    command_list::StoreWords(constants, &copy, 16);
+  }
   interpolation::BlendState_OnCopy(constants, G::view_address(), kLightsCopyReturn);
-  CopyWords(constants + 64, G::camera_position_address(), 4);
+  command_list::CopyFromGuest(constants + 64, G::camera_position_address(), 4);
   SceneLightsRecordDirections(constants + 80);
   SceneLightsRecordProjectors(constants + 80 + 560);
   EndRecord(list);
   return header;
 }
 
+// `out` is in the command list's slots (host order): the image's 360-order
+// words swapped at the copy.
 void SceneLightsRecordDirections(uint32_t out) {
   ITC_NATIVE_RUNNING("sub_8258B980 SceneLights::RecordDirections");
   Normalize(out, G::light_directions_address(), 3);
-  CopyWords(out + 48, G::headlight_eyes_address(), 32);
-  CopyWords(out + 176, G::headlight_shapes_address(), 32);
+  command_list::CopyFromGuest(out + 48, G::headlight_eyes_address(), 32);
+  command_list::CopyFromGuest(out + 176, G::headlight_shapes_address(), 32);
   Normalize(out + 304, G::headlight_directions_address(), 8);
-  CopyWords(out + 432, G::headlight_extras_address(), 32);
+  command_list::CopyFromGuest(out + 432, G::headlight_extras_address(), 32);
 }
 
 void SceneLightsRecordProjectors(uint32_t out) {
   ITC_NATIVE_RUNNING("sub_82589B58 SceneLights::RecordProjectors");
-  // Each run's two ranges translated once (CopyFloats), in the same order.
-  CopyFloats(out, G::projector_origin_address(), 3);
-  CopyFloat(out + 12, G::one_address());
+  // Each run's two ranges translated once (CopyFloatsToList: `out` is in the
+  // command list's slots, host order), in the same order.
+  CopyFloatsToList(out, G::projector_origin_address(), 3);
+  CopyFloatToList(out + 12, G::one_address());
   struct Run {
     uint32_t to, from, floats;
   };
@@ -909,7 +945,7 @@ void SceneLightsRecordProjectors(uint32_t out) {
       {112, G::headlight_colors_a_address(), 32},
       {240, G::headlight_colors_b_address(), 32}};
   for (const Run& run : kRuns) {
-    CopyFloats(out + run.to, run.from, run.floats);
+    CopyFloatsToList(out + run.to, run.from, run.floats);
   }
 }
 
@@ -1155,31 +1191,19 @@ uint32_t RecordShapeDepthSlots(uint32_t model, uint32_t shape, int32_t group,
 }
 
 // One slot's three words (device-shaders' ChunkCommand: a command's id and
-// arguments, or a payload row's), in this order.
-// The slot (the command list's, plain memory) translated once rather than
-// word by word.
+// arguments, or a payload row's), in this order, in host order (the slots'
+// since 2026-12-14). The slot translated once rather than word by word.
 void Slot(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
-  if (uint8_t* p = guest::PlainRange(slot, 12)) [[likely]] {
-    guest::StoreU32At(p, w0);
-    guest::StoreU32At(p + 4, w1);
-    guest::StoreU32At(p + 8, w2);
-    return;
-  }
-  const schema::ChunkCommand c(slot);
-  c.set_id(w0);
-  c.set_arg0(w1);
-  c.set_arg1(w2);
+  uint8_t* const p = command_list::Bytes(slot);
+  command_list::StoreAt(p, w0);
+  command_list::StoreAt(p + 4, w1);
+  command_list::StoreAt(p + 8, w2);
 }
 // A slot's first two words (its id and arg0) alone, its third left as it is.
 void SlotHead(uint32_t slot, uint32_t id, uint32_t arg0) {
-  if (uint8_t* p = guest::PlainRange(slot, 8)) [[likely]] {
-    guest::StoreU32At(p, id);
-    guest::StoreU32At(p + 4, arg0);
-    return;
-  }
-  const schema::ChunkCommand c(slot);
-  c.set_id(id);
-  c.set_arg0(arg0);
+  uint8_t* const p = command_list::Bytes(slot);
+  command_list::StoreAt(p, id);
+  command_list::StoreAt(p + 4, arg0);
 }
 
 // The record list's slots over one recording, taken as
@@ -1189,7 +1213,9 @@ void SlotHead(uint32_t slot, uint32_t id, uint32_t arg0) {
 // material one at a time (~50,000 calls a frame). The header is stored back
 // (Flush) before anything that could read it or allocate on the list runs:
 // every guest call, and the chunk's close. The slots' bytes are found once
-// a load too (the list's buffer is one plain block), for their words.
+// a load too (the list's buffer is one plain block), for their words, which
+// are stored in host order (the slots' since 2026-12-14; the header, the
+// list object's +12 and +44, stays a 360-order game object).
 //
 // The usual case (header and slots plain, a capacity below 2^24) is a bump
 // of one byte offset against the room left at the load: `used + count >=
@@ -1248,38 +1274,37 @@ class ListCursor {
   }
   [[gnu::always_inline]] void Put2(uint32_t slot, uint32_t id, uint32_t arg0) {
     if (uint8_t* p = Host(slot, 8)) [[likely]] {
-      guest::StoreU32At(p, id);
-      guest::StoreU32At(p + 4, arg0);
+      command_list::StoreAt(p, id);
+      command_list::StoreAt(p + 4, arg0);
       return;
     }
     SlotHead(slot, id, arg0);
   }
   [[gnu::always_inline]] void Word(uint32_t address, uint32_t value) {
     if (uint8_t* p = Host(address, 4)) [[likely]] {
-      guest::StoreU32At(p, value);
+      command_list::StoreAt(p, value);
       return;
     }
-    guest::StoreU32(address, value);
+    command_list::Store(address, value);
   }
   void Words(uint32_t address, const uint32_t* words, uint32_t count) {
     if (uint8_t* p = Host(address, 4 * count)) [[likely]] {
-      StoreRunAt(p, words, count);
+      command_list::StoreWordsAt(p, words, count);
       return;
     }
-    guest::StoreWords(address, count, words);
+    command_list::StoreWords(address, words, count);
   }
   // Words of four words held in registers: on the plain path put together
-  // and byte-swapped in a register and stored once (the same 16 bytes),
-  // rather than stored to a local array word by word and loaded back as 16
-  // bytes, which no CPU forwards from four 4-byte stores (the load waits
-  // for them to reach the cache: ~1/6 of RecordShapeChecked's time on
-  // itc-compat.exe's Athlon II).
+  // in a register and stored once (the same 16 bytes), rather than stored to
+  // a local array word by word and loaded back as 16 bytes, which no CPU
+  // forwards from four 4-byte stores (the load waits for them to reach the
+  // cache: ~1/6 of RecordShapeChecked's time on itc-compat.exe's Athlon II).
   [[gnu::always_inline]] void Words4(uint32_t address, uint32_t w0, uint32_t w1, uint32_t w2,
                                      uint32_t w3) {
 #if defined(__SSE2__)
     if (uint8_t* p = Host(address, 16)) [[likely]] {
       const __m128i v = _mm_setr_epi32(int(w0), int(w1), int(w2), int(w3));
-      _mm_storeu_si128(reinterpret_cast<__m128i*>(p), guest::SwapVector(v));
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(p), v);
       return;
     }
 #endif
@@ -1307,8 +1332,8 @@ class ListCursor {
       uint8_t* const p = slots_ + offset_;
       const uint32_t slot = base_ + offset_;
       offset_ = next;
-      guest::StoreU32At(p, id);
-      guest::StoreU32At(p + 4, arg0);
+      command_list::StoreAt(p, id);
+      command_list::StoreAt(p + 4, arg0);
       return slot;
     }
     const uint32_t slot = TakeSlow(1);
@@ -1319,16 +1344,13 @@ class ListCursor {
   // the chunk closed, the header stored back first.
   void End() {
     const uint32_t slot = Take();
-    if (uint8_t* p = Host(slot, 12)) [[likely]] {
-      guest::StoreU32At(p + 4, 0);
-      guest::StoreU32At(p, 36);
-      guest::StoreU32At(p + 8, 0);
-    } else {
-      const schema::ChunkCommand end(slot);
-      end.set_arg0(0);
-      end.set_id(36);
-      end.set_arg1(0);
+    uint8_t* p = Host(slot, 12);
+    if (!p) [[unlikely]] {
+      p = command_list::Bytes(slot);
     }
+    command_list::StoreAt(p + 4, 0);
+    command_list::StoreAt(p, 36);
+    command_list::StoreAt(p + 8, 0);
     Flush();
     command_list::CloseChunk(list_);
   }
@@ -1338,9 +1360,9 @@ class ListCursor {
   static constexpr uint32_t kFastCount = 1u << 24;
 
   static void Store3(uint8_t* p, uint32_t w0, uint32_t w1, uint32_t w2) {
-    guest::StoreU32At(p, w0);
-    guest::StoreU32At(p + 4, w1);
-    guest::StoreU32At(p + 8, w2);
+    command_list::StoreAt(p, w0);
+    command_list::StoreAt(p + 4, w1);
+    command_list::StoreAt(p + 8, w2);
   }
 
   // Everything but the bump: the load, the exact steps where the bump path
@@ -1448,6 +1470,40 @@ class ListCursor {
   uint32_t used_ = 0;   // at the load (bump path), else the running count
   uint32_t write_ = 0;  // the exact steps' write pointer
 };
+
+// The depth RecordObject recorded at its header `constants` (its c3's z,
+// schema::RecordedObjectConstants' +72): a float of the command list's slots,
+// host order, as lfs gives it.
+double RecordedDepth(uint32_t constants) {
+  return double(command_list::LoadFloat(
+      schema::RecordedObjectConstants(constants).depth_address()));
+}
+
+// The three chain heads of a model draw's entry (3 slots): RecordObject's
+// constants (kind 3), the scene lights (kind 3) and the shape's recording
+// (kind 4, the last), each head's link (+4) then its kind (+2, a halfword),
+// in host order (the slots' since 2026-12-14).
+void StoreHeadsBefore(uint32_t entry, uint32_t constants, uint32_t lights) {
+  command_list::StoreU16(entry + 2, 3);
+  command_list::Store(entry + 4, constants);
+  command_list::StoreU16(entry + 18, 3);
+  command_list::Store(entry + 16 + 4, lights);
+  command_list::StoreU16(entry + 34, 4);
+}
+
+// Around the model's per-draw hook (vtable slot 1) when it isn't the empty
+// function: its r6 is the c13 color in the slots (vertex c9-c13's +64), which
+// a hook (game code, 360 order) may read or write. Its four words are put in
+// the 360's order for the call and back in the host's after it (the same
+// bits as the original's, which kept them in the 360's order throughout).
+// None seen in play: the scenery models', the models' (0x8206CD18) and the
+// part models' (0x8200338C) slot 1 is the empty function.
+void SwapHookWords(uint32_t address) {
+  uint8_t* const p = command_list::Bytes(address);
+  for (uint32_t i = 0; i < 16; i += 4) {
+    command_list::StoreAt(p + i, __builtin_bswap32(command_list::LoadAt(p + i)));
+  }
+}
 
 // RecordShapeDepth's recording, its room checked, from the shape's address.
 // Its slots through one ListCursor (no guest call inside), the shape's and
@@ -1559,15 +1615,17 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
     draw.r3 = list;
     return draw;
   }
-  schema::ChunkItem(entry).set_link(*constants);
-  guest::StoreU16(entry + 2, 3);
-  guest::StoreU16(entry + 18, 4);
-  schema::ChunkItem(entry + 16).set_link(
-                  RecordShapeDepthCheckedAt(at, which, mask, with_flagged));
+  // The chain heads in host order (the slots' since 2026-12-14): the link
+  // words (ChunkItem's +4) and the kinds' halfwords (+2, at ^ 2).
+  command_list::Store(entry + 4, *constants);
+  command_list::StoreU16(entry + 2, 3);
+  command_list::StoreU16(entry + 18, 4);
+  command_list::Store(entry + 16 + 4,
+                      RecordShapeDepthCheckedAt(at, which, mask, with_flagged));
   draw.submit = true;
   draw.entry = entry;
   draw.key = G::depth_key();
-  draw.depth = -Lfs(schema::RecordedObjectConstants(*constants).depth_address());
+  draw.depth = -RecordedDepth(*constants);
   return draw;
 }
 
@@ -1836,8 +1894,12 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
           s.Flush();
           provider_vtable.Forget();
           provider_slots.Forget();
+          SwapHookWords(vertex + 64);
         }
         calls.call(calls.user, hook, args, 5, frame, 0x82147170);
+        if (hook != kEmptyFunction) {
+          SwapHookWords(vertex + 64);
+        }
       }
       // Pixel c63-c67, its 20 words put together as the original's copies
       // leave them (+44 the float copied over the +32 run's last word).
@@ -2080,16 +2142,11 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
       draw.r3 = 0;
       continue;
     }
-    guest::StoreU16(g.entry + 2, 3);
-    schema::ChunkItem(g.entry).set_link(*constants);
-    guest::StoreU16(g.entry + 18, 3);
-    schema::ChunkItem(g.entry + 16).set_link(*lights);
-    guest::StoreU16(g.entry + 34, 4);
-    schema::ChunkItem(g.entry + 32).set_link(
-                    RecordShapeChecked(calls, record_frame, model, shape, g.group, 1, c76,
-                                       range, pair_offset));
-    const double depth =
-        Lfs(schema::RecordedObjectConstants(*constants).depth_address());
+    StoreHeadsBefore(g.entry, *constants, *lights);
+    command_list::Store(g.entry + 32 + 4,
+                        RecordShapeChecked(calls, record_frame, model, shape, g.group, 1, c76,
+                                           range, pair_offset));
+    const double depth = RecordedDepth(*constants);
     draw.r3 = calls.submit(calls.user, g.entry, guest::LoadU32(g.key),
                            g.negate ? -depth : depth, frame, g.lr);
     draw.queued = true;
@@ -2105,13 +2162,11 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     draw.r3 = 0;
     return draw;
   }
-  guest::StoreU16(entry + 2, 3);
-  schema::ChunkItem(entry).set_link(*constants);
-  guest::StoreU16(entry + 18, 4);
-  schema::ChunkItem(entry + 16).set_link(RecordShapeDepthChecked(model, shape, 0, 0, 0));
-  draw.r3 = calls.submit(calls.user, entry, G::scenery_depth_key(),
-                         -Lfs(schema::RecordedObjectConstants(*constants)
-                                        .depth_address()),
+  command_list::StoreU16(entry + 2, 3);
+  command_list::Store(entry + 4, *constants);
+  command_list::StoreU16(entry + 18, 4);
+  command_list::Store(entry + 16 + 4, RecordShapeDepthChecked(model, shape, 0, 0, 0));
+  draw.r3 = calls.submit(calls.user, entry, G::scenery_depth_key(), -RecordedDepth(*constants),
                          frame, 0x82147FB0);
   draw.queued = true;
   return draw;
@@ -2197,32 +2252,32 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   guest::StoreU32(frame + 92, header);
   Slot(header, 10, 1, 0);
   const uint32_t declaration = Take(list);
-  guest::StoreU32(declaration,
-                  *models::VertexDeclaration(guest::LoadU32(Shape(at).stream0_address() + 4),
-                                             int32_t(guest::LoadU32(Shape(at).stream1_address() + 4)),
-                                             guest::LoadU32(Shape(at).stream2_address() + 4)));
+  command_list::Store(declaration,
+                      *models::VertexDeclaration(guest::LoadU32(Shape(at).stream0_address() + 4),
+                                                 int32_t(guest::LoadU32(Shape(at).stream1_address() + 4)),
+                                                 guest::LoadU32(Shape(at).stream2_address() + 4)));
   const uint32_t type = guest::LoadU32(Shape(at).stream1_address() + 4);
   const bool short_streams = type == 9 || type == 10 || guest::LoadU32(Shape(at).stream2_address() + 4) == 6;
   uint32_t slot;
   Slot(Take(list), 11, short_streams ? 2 : 3, 0);
   slot = Take(list);
   Slot(slot, 0, Shape(at).vertex_buffer0_address(), 0);
-  guest::StoreU32(slot + 12, guest::LoadU32(Shape(at).stream0_address() + 8));
+  command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream0_address() + 8));
   slot = Take(list);
   Slot(slot, 1, stream, 0);
-  guest::StoreU32(slot + 12, guest::LoadU32(Shape(at).stream1_address() + 8));
+  command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream1_address() + 8));
   if (!short_streams) {
     slot = Take(list);
     Slot(slot, 2, second, 0);
-    guest::StoreU32(slot + 12, guest::LoadU32(Shape(at).stream2_address() + 8));
+    command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream2_address() + 8));
   }
   if (Shape(at).skinned() == 1) {
     const uint32_t indices = Shape(at).skin().address;
     if (schema::SkinBlock(indices).object() != 0) {
       Slot(Take(list), 22, 1, 0);
       slot = Take(list);
-      schema::ChunkCommand(slot).set_arg1(1);
-      schema::ChunkCommand(slot).set_arg0(schema::SkinBlock(indices).object());
+      command_list::Store(slot + 8, 1);  // ChunkCommand's arg1
+      command_list::Store(slot + 4, schema::SkinBlock(indices).object());  // arg0
     }
   }
   Slot(Take(list), 2, 4, 0);
@@ -2244,21 +2299,21 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         const uint32_t pair = Record(material).shared_pair();
         Slot(Take(list), 8, 1, 0);
         if (pair == 0) {
-          guest::StoreU32(Take(list),
-                          schema::ModelShaderPair((Record(material).shader_pair() << 4) +
-                                                   ModelView(model).shader_pairs().address).vertex_shader());
+          command_list::Store(Take(list),
+                              schema::ModelShaderPair((Record(material).shader_pair() << 4) +
+                                                       ModelView(model).shader_pairs().address).vertex_shader());
           Slot(Take(list), 9, 1, 0);
-          guest::StoreU32(Take(list),
-                          schema::ModelShaderPair((Record(material).shader_pair() << 4) +
-                                                   ModelView(model).shader_pairs().address).pixel_shader());
+          command_list::Store(Take(list),
+                              schema::ModelShaderPair((Record(material).shader_pair() << 4) +
+                                                       ModelView(model).shader_pairs().address).pixel_shader());
         } else {
           slot = Take(list);
-          guest::StoreU32(slot,
-                          models::SharedVertexShader(Record(material).shared_pair()));
+          command_list::Store(slot,
+                              models::SharedVertexShader(Record(material).shared_pair()));
           Slot(Take(list), 9, 1, 0);
           slot = Take(list);
-          guest::StoreU32(slot,
-                          models::SharedPixelShader(Record(material).shared_pair()));
+          command_list::Store(slot,
+                              models::SharedPixelShader(Record(material).shared_pair()));
         }
       }
       // Vertex c9-c13: the textures' colors, then the material's +0.
@@ -2270,16 +2325,16 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         double third;
         if (index != -1) {
           const uint32_t color = (uint32_t(index) << 4);
-          CopyFloat(out + 0, color + ModelView(model).float4_values());
-          CopyFloat(out + 4, color + ModelView(model).float4_values() + 4);
+          CopyFloatToList(out + 0, color + ModelView(model).float4_values());
+          CopyFloatToList(out + 4, color + ModelView(model).float4_values() + 4);
           third = Lfs(color + ModelView(model).float4_values() + 8);
         } else {
-          StoreFloats4(out, float(zero), float(zero), float(zero), float(one));
+          StoreFloats4ToList(out, float(zero), float(zero), float(zero), float(one));
           third = Lfs(Record(material).texture_float_address() + 4 * uint32_t(j));
         }
         guest::StoreFloat(frame + 96 + 4 * uint32_t(j), float(third));
       }
-      CopyWords(vertex + 64, Record(material).color_r_address(), 4);
+      command_list::CopyFromGuest(vertex + 64, Record(material).color_r_address(), 4);
       // (The material animation, +396 not -1, was declined by the count.)
       // The model's per-draw hook (slot 1).
       {
@@ -2288,8 +2343,12 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         // The empty function runs no game code: the provider's copy kept.
         if (hook != kEmptyFunction) {
           slots.Forget();
+          SwapHookWords(vertex + 64);
         }
         calls.call(calls.user, hook, args, 5, frame, 0x82595A9C);
+        if (hook != kEmptyFunction) {
+          SwapHookWords(vertex + 64);
+        }
       }
       // Pixel c63-c67: the material's +64, +80 (its w as a float), +16 (w
       // the float at +88), +32, then the colors' third floats.
@@ -2297,13 +2356,13 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       const uint32_t pixel = Take(list, 5);
       uint32_t colors[4];
       guest::LoadWords(frame + 96, 4, colors);
-      CopyWords(pixel + 0, Record(material).pixel_c63_xy_address(), 4);
-      CopyWords(pixel + 16, Record(material).pixel_c64_x_address(), 4);
-      CopyFloat(pixel + 28, material + 92);
-      CopyWords(pixel + 32, Record(material).pixel_c65_r_address(), 4);
-      CopyFloat(pixel + 44, Record(material).pixel_c64_z_address());
-      CopyWords(pixel + 48, Record(material).pixel_c66_r_address(), 4);
-      guest::StoreWords(pixel + 64, 4, colors);
+      command_list::CopyFromGuest(pixel + 0, Record(material).pixel_c63_xy_address(), 4);
+      command_list::CopyFromGuest(pixel + 16, Record(material).pixel_c64_x_address(), 4);
+      CopyFloatToList(pixel + 28, material + 92);
+      command_list::CopyFromGuest(pixel + 32, Record(material).pixel_c65_r_address(), 4);
+      CopyFloatToList(pixel + 44, Record(material).pixel_c64_z_address());
+      command_list::CopyFromGuest(pixel + 48, Record(material).pixel_c66_r_address(), 4);
+      command_list::StoreWords(pixel + 64, colors, 4);
       // The blend (render state 3) and, for group 0, 96 and 100.
       Slot(Take(list), 3, 1, 0);
       slot = Take(list);
@@ -2388,26 +2447,26 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         guest::StoreFloat(frame + 124, float(zero));
         guest::StoreFloat(frame + 116, float(far));
         guest::StoreFloat(frame + 120, float(double(float(one / span))));
-        CopyWords(slot, frame + 112, 4);
+        command_list::CopyFromGuest(slot, frame + 112, 4);
       }
       if (c76 != 0) {
         Slot(Take(list), 7, 1, 0x01014C01);
-        CopyWords(Take(list), c76, 4);
+        command_list::CopyFromGuest(Take(list), c76, 4);
       }
       // The draw.
       Slot(Take(list), 12, 1, 0);
-      guest::StoreU32(Take(list), Record(material).index_buffer_address());
+      command_list::Store(Take(list), Record(material).index_buffer_address());
       Slot(Take(list), 18, 1, 0);
       slot = Take(list);
       Slot(slot, Record(material).primitive_type(), 0, Record(material).draw_count());
       // The constants put back (the addresses from the frame's +84 and +88).
       if (range != 0) {
         Slot(Take(list), 7, 1, 0x00015601);
-        CopyWords(Take(list), guest::LoadU32(frame + 84), 4);
+        command_list::CopyFromGuest(Take(list), guest::LoadU32(frame + 84), 4);
       }
       if (c76 != 0) {
         Slot(Take(list), 7, 1, 0x01014C01);
-        CopyWords(Take(list), guest::LoadU32(frame + 88), 4);
+        command_list::CopyFromGuest(Take(list), guest::LoadU32(frame + 88), 4);
       }
     }
     header = guest::LoadU32(frame + 92);
@@ -2503,16 +2562,11 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
     if (models::MaterialCount(model, shape, g.group) == 0) {
       continue;
     }
-    guest::StoreU16(g.entry + 2, 3);
-    schema::ChunkItem(g.entry).set_link(*constants);
-    guest::StoreU16(g.entry + 18, 3);
-    schema::ChunkItem(g.entry + 16).set_link(*lights);
-    guest::StoreU16(g.entry + 34, 4);
-    schema::ChunkItem(g.entry + 32).set_link(
-                    ModelRecordShapeChecked(calls, record_frame, model, shape, g.group, 1,
-                                            c76, range));
-    const double depth =
-        Lfs(schema::RecordedObjectConstants(*constants).depth_address());
+    StoreHeadsBefore(g.entry, *constants, *lights);
+    command_list::Store(g.entry + 32 + 4,
+                        ModelRecordShapeChecked(calls, record_frame, model, shape, g.group, 1,
+                                                c76, range));
+    const double depth = RecordedDepth(*constants);
     draw.r3 = calls.submit(calls.user, g.entry, guest::LoadU32(g.key),
                            g.negate ? -depth : depth, frame, g.lr);
     draw.queued = true;
@@ -2528,13 +2582,11 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
   if (models::MaterialCount(model, shape, 0) == 0) {
     return draw;
   }
-  guest::StoreU16(entry + 2, 3);
-  schema::ChunkItem(entry).set_link(*constants);
-  guest::StoreU16(entry + 18, 4);
-  schema::ChunkItem(entry + 16).set_link(RecordShapeDepthChecked(model, shape, 0, 0, 0));
-  draw.r3 = calls.submit(calls.user, entry, G::scenery_depth_key(),
-                         -Lfs(schema::RecordedObjectConstants(*constants)
-                                        .depth_address()),
+  command_list::StoreU16(entry + 2, 3);
+  command_list::Store(entry + 4, *constants);
+  command_list::StoreU16(entry + 18, 4);
+  command_list::Store(entry + 16 + 4, RecordShapeDepthChecked(model, shape, 0, 0, 0));
+  draw.r3 = calls.submit(calls.user, entry, G::scenery_depth_key(), -RecordedDepth(*constants),
                          frame, 0x82596D3C);
   draw.queued = true;
   return draw;

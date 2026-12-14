@@ -36,6 +36,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "command_list/command_list.h"
 #include "hooks/guest_call.h"
 #include "hooks/direct_slots.h"
 #include "hooks/heap.h"
@@ -171,7 +172,9 @@ ITC_POST_EFFECTS(82135148, ctx.fpscr.disableFlushMode();
 
 // --- The recording helpers: r3 = the effect, r4 = the command list ---
 
-// Runs the original when the plain C++ has no answer (the list full).
+// Where the plain C++ has no answer (the flag off, the list full), the
+// original would write the list's slots in 360 order (they're host order,
+// command_list.h): the program stops, named.
 #define ITC_POST_EFFECTS_RECORD(address, ...)                 \
   ITC_NATIVE_ENTRY_ALWAYS(address) {                        \
     \
@@ -180,8 +183,7 @@ ITC_POST_EFFECTS(82135148, ctx.fpscr.disableFlushMode();
       r3 = __VA_ARGS__;                                       \
     }                                                         \
     if (!r3) {                                                \
-      lifted::original::c##address(ctx);                        \
-      return;                                                 \
+      command_list::HostOrderStop("sub_" #address "'s original (post effects)"); \
     }                                                         \
     ctx.r3.u64 = *r3;                                         \
   }
@@ -430,8 +432,9 @@ RecordCalls PostEffectsRecordCalls(lifted::Regs& ctx) {
 
 }  // namespace hooks
 
-// r3 = the effect. The original where the plain C++ declines (a full list,
-// an open chunk), with r3 the effect again.
+// r3 = the effect. Where the plain C++ declines (the flag off, a full list,
+// an open chunk), the original would write the list's slots in 360 order
+// (they're host order, command_list.h): the program stops, named.
 #define ITC_POST_EFFECT_RECORD(address, Record)                                         \
   ITC_NATIVE_ENTRY_ALWAYS(address) {                                                 \
     \
@@ -445,8 +448,7 @@ RecordCalls PostEffectsRecordCalls(lifted::Regs& ctx) {
       ctx.r3.u64 = effect;                                                             \
     }                                                                                  \
     if (!r3) {                                                                         \
-      lifted::original::c##address(ctx);                                                 \
-      return;                                                                          \
+      command_list::HostOrderStop("sub_" #address "'s original (post effects)");       \
     }                                                                                  \
     ctx.r3.u64 = *r3;                                                                  \
   }
@@ -462,8 +464,8 @@ void hooks::PostEffectsGlowRecord(lifted::Regs& ctx) {
     ctx.r3.u64 = glow;
   }
   if (!r3) {
-    lifted::original::c821379D8(ctx);
-    return;
+    // The original would write the list's slots in 360 order.
+    command_list::HostOrderStop("sub_821379D8's original (Glow::Record)");
   }
   ctx.r3.u64 = *r3;
 }
@@ -547,12 +549,12 @@ ITC_DIRECT_ENTRY(82133070) {
   ctx.r3.u64 = *r3;
 }
 // PostEffect::RecordPixelBool: r4 = the command list, r5 = the value, r6 =
-// the register; the original when the list is full.
+// the register; the program stops when the list is full (the original
+// would write the list's slots in 360 order).
 ITC_DIRECT_ENTRY(82133D70) {
   const std::optional<uint32_t> r3 = RecordPixelBool(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);
   if (!r3) {
-    lifted::original::c82133D70(ctx);
-    return;
+    command_list::HostOrderStop("sub_82133D70's original (PostEffect::RecordPixelBool)");
   }
   ctx.r3.u64 = *r3;
 }
@@ -615,19 +617,17 @@ ITC_DIRECT_ENTRY(82136E30) {
   ctx.lr = lr;
   ctx.r3.u64 = r3;
 }
-// Glow::RecordStar: r3 = the glow (r1 = Glow::Record's frame); the original
-// where the plain C++ declines (no room, more passes or lines than it takes).
+// Glow::RecordStar: r3 = the glow (r1 = Glow::Record's frame); where the
+// plain C++ declines (no room, more passes or lines than it takes), the
+// program stops: the original would write the list's slots in 360 order.
 ITC_DIRECT_ENTRY(82136FA8) {
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
-  const uint64_t glow = ctx.r3.u64;
   const std::optional<uint32_t> r3 =
       GlowRecordStar(ctx.r1.u32, ctx.r3.u32, hooks::PostEffectsRecordCalls(ctx));
   ctx.lr = lr;
   if (!r3) {
-    ctx.r3.u64 = glow;
-    lifted::original::c82136FA8(ctx);
-    return;
+    command_list::HostOrderStop("sub_82136FA8's original (Glow::RecordStar)");
   }
   ctx.r3.u64 = *r3;
 }

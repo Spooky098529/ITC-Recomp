@@ -8,13 +8,17 @@
 // (sub_8217C368, its work ITC_REGS_FN(hooks::SceneTargetTexturedRect), which
 // RecordPasses' adapter calls) and RecordFlat (sub_8217AA98). With the
 // command list's diagnostics on (they name who allocates slots by the
-// return address), the originals run.
+// return address), --native_scene_target off, or where the plain C++
+// declines, the originals would have run; they store the slots in the 360's
+// byte order and the slots are host order now (command_list.h), so the
+// program stops there instead (command_list::HostOrderStop).
 
 #include "guest.h"
 #include "hooks/native_entry.h"
 #include "lifted/originals.h"
 
 #include "base/flags.h"
+#include "command_list/command_list.h"
 #include "hooks/direct_slots.h"
 #include "hooks/guest_call.h"
 #include "hooks/scene_target.h"
@@ -37,7 +41,8 @@ ITC_FLAG_BOOL(native_scene_target, true, "ITC",
               "adapters: only RecordPasses calls them; the rectangle's render queue Add a guest "
               "call); RecordBoundTargets sub_8209B058 with no adapter: only Glow::Record's plain "
               "C++ calls it) natively instead of through the translated "
-              "code (the same writes; the originals with the command list's diagnostics on; "
+              "code (the same writes; with the command list's diagnostics on, or this off, the "
+              "program stops: the originals' 360-order slots; "
               "checked by --run_harnesses=scene_target)");
 
 namespace {
@@ -85,7 +90,7 @@ bool RecordFlatAndSubmit(lifted::Regs& ctx) {
 
 void hooks::SceneTargetTexturedRect(lifted::Regs& ctx) {
   if (!RecordFlatAndSubmit(ctx)) {
-    lifted::original::c8217C368(ctx);
+    command_list::HostOrderStop("TexturedRect::Record's original (sub_8217C368)");
   }
 }
 
@@ -131,7 +136,7 @@ void hooks::SceneTargetRecordPasses(lifted::Regs& ctx) {
       });
   ctx.lr = lr;
   if (!done) {
-    lifted::original::c8209B3D0(ctx);
+    command_list::HostOrderStop("SceneTarget::RecordPasses' original (sub_8209B3D0)");
   }
 }
 
@@ -141,8 +146,7 @@ void hooks::SceneTargetRecordPasses(lifted::Regs& ctx) {
 // adapter calls this.
 void hooks::SceneTargetRecordPassesOrOriginal(lifted::Regs& ctx) {
   if (!Native()) {
-    lifted::original::c8209B3D0(ctx);
-    return;
+    command_list::HostOrderStop("SceneTarget::RecordPasses' original (sub_8209B3D0)");
   }
   hooks::SceneTargetRecordPasses(ctx);
 }
@@ -152,6 +156,6 @@ void hooks::SceneTargetRecordPassesOrOriginal(lifted::Regs& ctx) {
 // bucket; its chunk handed to the render queue (r3 as that call leaves it).
 ITC_DIRECT_ENTRY(8217AA98) {
   if (!RecordFlatAndSubmit(ctx)) {
-    lifted::original::c8217AA98(ctx);
+    command_list::HostOrderStop("TexturedRect::RecordFlat's original (sub_8217AA98)");
   }
 }

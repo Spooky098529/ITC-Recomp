@@ -42,7 +42,10 @@ inline uint32_t ReserveSlots(uint32_t list, uint32_t count) {
 }
 
 // The slots of a reserved run, handed out in order, their bytes translated
-// once when the run lies in one plain block.
+// once when the run lies in one plain block. The slots hold host-order words
+// (command_list.h): store into the bytes with command_list::StoreAt, never
+// guest::StoreU32At. (ReserveSlots above reads the list object's header,
+// which stays 360 order.)
 class SlotRun {
  public:
   SlotRun() = default;

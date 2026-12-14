@@ -19,6 +19,7 @@
 
 #include "base/flags.h"
 #include "cameras/cameras.h"
+#include "command_list/command_list.h"
 #include "hooks/cameras.h"
 #include "hooks/app_start_up.h"
 #include "hooks/c_runtime.h"
@@ -75,6 +76,15 @@ ITC_FLAG_DECLARE(bool, native_graphics_resources);
   if (!ITC_FLAG(native_cameras)) {    \
     lifted::original::c##address(ctx); \
     return;                           \
+  }
+
+// The same for the recorders (their originals write the command list's slots
+// in 360 order, which are host order now: command_list.h): the flag off
+// stops the program, named.
+#define ITC_CAMERAS_RECORDER_FALLBACK(address)                              \
+  REX_FUNC_PROLOGUE();                                                      \
+  if (!ITC_FLAG(native_cameras)) {                                          \
+    command_list::HostOrderStop("sub_" #address " with --native_cameras off"); \
   }
 
 // Camera::SetFieldOfView: r3 = the camera, f1 = degrees.
@@ -487,7 +497,9 @@ ITC_NATIVE_ENTRY_ALWAYS(820AA2D0) {
 // --- CameraPass::Update and its viewport recording ---
 
 // The command list's diagnostics (blend_state.cpp) see who allocates slots:
-// with any of them on, the recording runs the original.
+// with any of them on, the recording would run the original, which writes
+// the slots in 360 order (host order since 2026-12-14, command_list.h): the
+// program stops instead (command_list::HostOrderStop).
 ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
@@ -678,29 +690,29 @@ Route EndRoute(uint32_t type) {
 // directly; these stay for them with the flag off (their work makes guest
 // calls).
 ITC_NATIVE_ENTRY_ALWAYS(820A0CC0) {
-  ITC_CAMERAS_FALLBACK(820A0CC0)
+  ITC_CAMERAS_RECORDER_FALLBACK(820A0CC0)
   if (!hooks::CameraPassRecordBegin(ctx)) {
-    lifted::original::c820A0CC0(ctx);
+    command_list::HostOrderStop("sub_820A0CC0 CameraPass::RecordBegin's original");
   }
 }
 
 ITC_NATIVE_ENTRY_ALWAYS(820A1C30) {
-  ITC_CAMERAS_FALLBACK(820A1C30)
+  ITC_CAMERAS_RECORDER_FALLBACK(820A1C30)
   if (!hooks::CameraPassRecordEnd(ctx)) {
-    lifted::original::c820A1C30(ctx);
+    command_list::HostOrderStop("sub_820A1C30 CameraPass::RecordEnd's original");
   }
 }
 
 // CameraPass::RecordViewport: r3 = the pass, r4 = the sort key.
 ITC_NATIVE_ENTRY_ALWAYS(820A0978) {
-  ITC_CAMERAS_FALLBACK(820A0978)
+  ITC_CAMERAS_RECORDER_FALLBACK(820A0978)
   hooks::CameraPassRecordViewport(ctx);
 }
 
 // RecordClear: r4 = the key, r5 = the flags, r6 = the color, r7 = the depth
 // (its low word). The guest calls as RecordViewport's, from a 160-byte frame.
 ITC_NATIVE_ENTRY_ALWAYS(8209FA38) {
-  ITC_CAMERAS_FALLBACK(8209FA38)
+  ITC_CAMERAS_RECORDER_FALLBACK(8209FA38)
   hooks::RecordClear(ctx);
 }
 
@@ -741,16 +753,11 @@ bool CameraConstruct(lifted::Regs& ctx) {
 ITC_REGS_STEP(RecordClear) {
   static constexpr uint32_t kReturns[5] = {0x8209FA6C, 0x8209FA7C, 0x8209FB44, 0x8209FB54,
                                            0x8209FB74};
-  const lifted::Regs in = ctx;
   const uint32_t flags = ctx.r5.u32, color = ctx.r6.u32, depth = ctx.r7.u32;
   if (!RecordAndSubmit(ctx, 160, kReturns, ctx.r4.u32, [&](uint32_t list) {
         return cameras::RecordClear(list, flags, color, depth);
       })) {
-    ctx.r4 = in.r4;
-    ctx.r5 = in.r5;
-    ctx.r6 = in.r6;
-    ctx.r7 = in.r7;
-    lifted::original::c8209FA38(ctx);
+    command_list::HostOrderStop("sub_8209FA38 RecordClear's original");
   }
 }
 
@@ -792,9 +799,7 @@ ITC_REGS_STEP(CameraPassesRecordBegins) {
       ctx.r3.u64 = pass;
       ctx.lr = 0x8209F8D4;
       if (!ITC_FLAG(native_cameras) || !CameraPassRecordBegin(ctx)) {
-        ctx.r3.u64 = pass;
-        ctx.lr = 0x8209F8D4;
-        lifted::original::c820A0CC0(ctx);
+        command_list::HostOrderStop("sub_820A0CC0 CameraPass::RecordBegin's original");
       }
     });
   });
@@ -808,9 +813,7 @@ ITC_REGS_STEP(CameraPassesRecordEnds) {
       ctx.r3.u64 = pass;
       ctx.lr = 0x8209F934;
       if (!ITC_FLAG(native_cameras) || !CameraPassRecordEnd(ctx)) {
-        ctx.r3.u64 = pass;
-        ctx.lr = 0x8209F934;
-        lifted::original::c820A1C30(ctx);
+        command_list::HostOrderStop("sub_820A1C30 CameraPass::RecordEnd's original");
       }
     });
   });
@@ -821,9 +824,7 @@ ITC_REGS_STEP(CameraPassRecordViewport) {
   const uint32_t pass = ctx.r3.u32;
   const uint64_t key = ctx.r4.u64;
   if (!RecordViewportCalls(ctx, pass, uint32_t(key))) {
-    ctx.r3.u64 = pass;
-    ctx.r4.u64 = key;
-    lifted::original::c820A0978(ctx);
+    command_list::HostOrderStop("sub_820A0978 CameraPass::RecordViewport's original");
   }
 }
 
@@ -838,10 +839,7 @@ bool CameraPassUpdate(lifted::Regs& ctx) {
     ctx.fpscr.disableFlushMode();
     done = cameras::PassUpdate(pass, frame, [&](uint32_t key) {
       if (!RecordViewportCalls(ctx, pass, key)) {
-        ctx.r3.u64 = pass;
-        ctx.r4.u64 = key;
-        ctx.lr = 0x820A39C0;
-        lifted::original::c820A0978(ctx);
+        command_list::HostOrderStop("sub_820A0978 CameraPass::RecordViewport's original");
       }
     });
   });

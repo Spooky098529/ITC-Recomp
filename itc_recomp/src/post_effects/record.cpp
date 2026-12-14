@@ -28,7 +28,6 @@
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "models/model.h"
-#include "native/buffers.h"
 #include "scene_target/scene_target.h"
 #include "schema/cameras.h"
 #include "schema/command_list.h"
@@ -50,8 +49,13 @@ constexpr uint32_t kRenderTarget = 0x8209F7A8;  // CameraPasses::RenderTarget (w
 constexpr uint32_t kOne = 0x8200882C;           // 1.0
 constexpr uint32_t kZero = 0x82000A34;          // 0.0
 
+// A word of the records' frames (360-order guest memory).
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
+}
+// A word of the command list's slots (host order, command_list.h).
+void SlotStore(uint32_t address, uint32_t value) {
+  command_list::Store(address, value);
 }
 uint32_t Load(uint32_t address) {
   return guest::LoadU32(address);
@@ -142,29 +146,29 @@ uint32_t Slot(uint32_t list) {
 // A slot with [a, b, c] (+12 left as it was).
 uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
   const uint32_t s = Slot(list);
-  Store(s + 0, a);
-  Store(s + 4, b);
-  Store(s + 8, c);
+  SlotStore(s + 0, a);
+  SlotStore(s + 4, b);
+  SlotStore(s + 8, c);
   return s;
 }
 // A slot with [a, b] (+8, +12 left as they were).
 uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
   const uint32_t s = Slot(list);
-  Store(s + 0, a);
-  Store(s + 4, b);
+  SlotStore(s + 0, a);
+  SlotStore(s + 4, b);
   return s;
 }
 // The chunk's header: [+2] = 5 (a halfword), [+4] = 0.
 uint32_t Header(uint32_t list) {
   const uint32_t s = Slot(list);
-  guest::StoreU16(s + 2, 5);
-  Store(s + 4, 0);
+  command_list::StoreU16(s + 2, 5);
+  SlotStore(s + 4, 0);
   return s;
 }
 // The vertex declaration: command 10, then its slot.
 void Declaration(uint32_t list) {
   Slot3(list, 10, 1, 0);
-  Store(Slot(list), G::vertex_declaration<schema::View>().address);
+  SlotStore(Slot(list), G::vertex_declaration<schema::View>().address);
 }
 // Sampler 0's texture: command 4, then [0, texture].
 void Texture(uint32_t list, uint32_t texture) {
@@ -181,31 +185,32 @@ void SamplerStates(uint32_t list) {
 // The shared shader pair `pair`: commands 8 and 9, each with its slot.
 void ShaderPair(uint32_t list, uint32_t pair) {
   Slot3(list, 8, 1, 0);
-  Store(Slot(list), models::SharedVertexShader(pair));
+  SlotStore(Slot(list), models::SharedVertexShader(pair));
   Slot3(list, 9, 1, 0);
-  Store(Slot(list), models::SharedPixelShader(pair));
+  SlotStore(Slot(list), models::SharedPixelShader(pair));
 }
 // Command 19, then its slot (a quad: [8, 3, 40] as a word and two
-// halfwords) with PostEffect::AddQuad's vertices in +8.
+// halfwords) with PostEffect::AddQuad's vertices in +8 (the effect's own
+// buffer, outside the list: 360 order, as the renderer reads it).
 void Quad(uint32_t list, uint32_t effect, double value, bool at_view) {
   Slot3(list, 19, 1, 0);
   const uint32_t s = Slot(list);
-  Store(s + 0, 8);
-  guest::StoreU16(s + 4, 3);
-  guest::StoreU16(s + 6, 40);
+  SlotStore(s + 0, 8);
+  command_list::StoreU16(s + 4, 3);
+  command_list::StoreU16(s + 6, 40);
   const PostEffect e(effect);
-  Store(s + 8, AddQuad(effect, e.width(), e.height(), value, at_view));
+  SlotStore(s + 8, AddQuad(effect, e.width(), e.height(), value, at_view));
 }
 // Command 19 and a quad at a quarter of the effect's size (+16 >> 2, +20
 // >> 2), not at the view.
 void QuarterQuad(uint32_t list, uint32_t effect, double value) {
   Slot3(list, 19, 1, 0);
   const uint32_t s = Slot(list);
-  Store(s + 0, 8);
-  guest::StoreU16(s + 4, 3);
-  guest::StoreU16(s + 6, 40);
+  SlotStore(s + 0, 8);
+  command_list::StoreU16(s + 4, 3);
+  command_list::StoreU16(s + 6, 40);
   const PostEffect e(effect);
-  Store(s + 8, AddQuad(effect, e.width() >> 2, e.height() >> 2, value, false));
+  SlotStore(s + 8, AddQuad(effect, e.width() >> 2, e.height() >> 2, value, false));
 }
 // The texel size from the effect's size. (The original keeps the two words
 // in its frame for the conversion; nothing reads them there: not written,
@@ -409,14 +414,15 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   Slot2(list, 48, 1);
   Slot2(list, 44, 6);
   Slot3(list, 26, 1, 0);
+  // The clear item (schema::ClearItem's words, in the list's host order).
   const schema::ClearItem clear(command_list::AllocateBytes(list, 280, false));
   const double zero = Lfs(kZero);
-  clear.set_depth(float(zero));
-  clear.set_stencil(0);
-  clear.set_color(0x80808000);
-  clear.set_rects(0);
-  clear.set_flags(49);
-  clear.set_rect_count(0);
+  command_list::StoreFloat(clear.depth_address(), float(zero));
+  SlotStore(clear.stencil_address(), 0);
+  SlotStore(clear.color_address(), 0x80808000);
+  SlotStore(clear.rects_address(), 0);
+  SlotStore(clear.flags_address(), 49);
+  SlotStore(clear.rect_count_address(), 0);
   ShaderPair(list, 32);
   Slot3(list, 36, 0, 0);
   // Resolved into +8064's texture; the frame into +8068's.
@@ -499,7 +505,6 @@ namespace {
 
 namespace ops = car_scene_draw::ops;
 
-constexpr uint32_t kMemcpy = 0x825A7410;
 constexpr uint32_t kStarLines = 64;  // the scan's bound (the game's star: 4)
 
 double Fmuls(double a, double b) { return double(float(a * b)); }
@@ -515,16 +520,6 @@ double Fabs(double a) {
 double WordToSingle(uint32_t value) { return Frsp(double(int64_t(value))); }
 double Lfd(uint32_t address) {
   return std::bit_cast<double>(uint64_t(Load(address)) << 32 | Load(address + 4));
-}
-
-// memcpy (sub_825A7410) of `bytes` from `from` to `to`, natively where its
-// override copies (else the original from `sp` with `lr`).
-void Memcpy(const RecordCalls& calls, uint32_t to, uint32_t from, uint32_t bytes,
-            uint32_t sp, uint32_t lr) {
-  if (!native::Buffers_Memcpy(to, from, bytes, lr)) {
-    const uint64_t regs[3] = {to, from, bytes};
-    calls.call(kMemcpy, regs, 3, nullptr, 0, sp, lr);
-  }
 }
 
 }  // namespace
@@ -586,13 +581,13 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
       }
     }
   }
-  // c0 and c16 (pixel floats, 16 registers each), copied from the frame.
+  // c0 and c16 (pixel floats, 16 registers each), copied from the frame
+  // (360 order) into the list's host order: the original's memcpy
+  // (sub_825A7410), each word swapped at the copy.
   Slot3(list, 7, 16, 0x01010010);
-  Memcpy(calls, command_list::AllocateSlots(list, 16), frame + 112, 256, frame,
-         0x82134280);
+  command_list::CopyFromGuest(command_list::AllocateSlots(list, 16), frame + 112, 64);
   Slot3(list, 7, 16, 0x01011010);
-  Memcpy(calls, command_list::AllocateSlots(list, 16), frame + 368, 256, frame,
-         0x821342BC);
+  command_list::CopyFromGuest(command_list::AllocateSlots(list, 16), frame + 368, 64);
   Texture(list, texture);
   ShaderPair(list, 17);
   QuarterQuad(list, glow, Lfs(0x82008828));
@@ -639,14 +634,15 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
   Slot3(list, 1, 1, 0);
   Slot2(list, 60, 0);
   Slot3(list, 26, 1, 0);
+  // The clear item (schema::ClearItem's words, in the list's host order).
   const schema::ClearItem clear(command_list::AllocateBytes(list, 280, false));
-  clear.set_flags(1);
-  clear.set_stencil(0);
-  clear.set_rects(0);
-  clear.set_rect_count(0);
+  SlotStore(clear.flags_address(), 1);
+  SlotStore(clear.stencil_address(), 0);
+  SlotStore(clear.rects_address(), 0);
+  SlotStore(clear.rect_count_address(), 0);
   const double zero = Lfs(kZero);
-  clear.set_depth(float(zero));
-  clear.set_color(0xFF000000u);
+  command_list::StoreFloat(clear.depth_address(), float(zero));
+  SlotStore(clear.color_address(), 0xFF000000u);
   const double turn = Frsp(c_runtime::Atan(Lfd(0x82008920)));
   const double one = Lfs(kOne);
   // --- The 16 colors at +208: two passes of the star's eight ---
@@ -885,10 +881,10 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   Slot3(list, 19, 1, 0);
   {
     const uint32_t s = Slot(list);
-    Store(s + 0, 8);
-    guest::StoreU16(s + 4, 3);
-    guest::StoreU16(s + 6, 40);
-    Store(s + 8, vertices);
+    SlotStore(s + 0, 8);
+    command_list::StoreU16(s + 4, 3);
+    command_list::StoreU16(s + 6, 40);
+    SlotStore(s + 8, vertices);
   }
   Slot3(list, 1, 5, 0);
   for (const uint32_t state : {60u, 308u, 312u, 316u, 320u}) {
@@ -902,8 +898,10 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   }
   // The star streaks (room checked above), then the scene target's
   // surfaces bound again.
+  // (Its original would write the list's slots in 360 order, command_list.h:
+  // the program stops. Not reached: the room was checked for both.)
   if (!GlowRecordStar(frame, glow, calls)) {
-    r.Call(0x82136FA8, {glow}, 0x821382D4);
+    command_list::HostOrderStop("sub_82136FA8's original (Glow::RecordStar, from Glow::Record)");
   }
   scene_target::RecordBoundTargets(list);
   Slot3(list, 3, 1, 0);

@@ -8,6 +8,7 @@
 
 #include "base/flags.h"
 #include "car_scene_draw/car_scene_draw.h"
+#include "command_list/command_list.h"
 #include "hooks/car_draw.h"
 #include "lifted/sdk.h"
 
@@ -15,12 +16,6 @@ ITC_FLAG_DECLARE(bool, native_car_draw);
 ITC_FLAG_DECLARE(bool, native_models);
 ITC_FLAG_DECLARE(bool, native_matrix_math);
 ITC_FLAG_DECLARE(bool, native_vehicle_accessors);
-// The command list's diagnostics (blend_state.cpp) see who allocates slots:
-// with any of them on, the root runs the original (as the cameras'
-// recording does).
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
 ITC_FLAG_BOOL(native_car_scene_draw, true, "ITC",
               "Run the car scene's draw (docs/functions/car-scene-draw.md): so far "
@@ -36,8 +31,8 @@ ITC_FLAG_BOOL(native_car_scene_draw, true, "ITC",
               "CarScene::PlayerModel sub_820C4FB8, TextureProjection::Fit sub_82598768 and the "
               "root CarScene::Draw sub_820C5DE8 (the wrapped ones inside their "
               "--find_per_frame_state wraps; the root with --native_models, "
-              "--native_matrix_math and --native_vehicle_accessors and the command list's "
-              "diagnostics off, else its original), natively instead of "
+              "--native_matrix_math and --native_vehicle_accessors, else the program stops: "
+              "its original would write the host-order slots), natively instead of "
               "through the translated code (the same writes; checked by "
               "--run_harnesses=car_scene_draw)");
 
@@ -287,7 +282,10 @@ car_scene_draw::SceneDrawCalls CarSceneDrawRootCalls(lifted::Regs& ctx) {
     if (ITC_FLAG(native_car_draw)) {
       CarDrawUpdate(ctx);
     } else {
-      lifted::original::c820DAC68(ctx);
+      // The original records into the list's slots in 360 order (they're
+      // host order since 2026-12-14).
+      command_list::HostOrderStop("Car::DrawUpdate's original (sub_820DAC68, "
+                                  "--native_car_draw off)");
     }
     ctx.r1.u64 = stack;
     ctx.fpscr.disableFlushMode();
@@ -297,12 +295,14 @@ car_scene_draw::SceneDrawCalls CarSceneDrawRootCalls(lifted::Regs& ctx) {
 
 ITC_REGS_STEP(CarSceneDrawRoot) {
   // The callees' fallbacks the car draw also declines on (its
-  // CarDraw*CalleesNative), and the command list's diagnostics.
+  // CarDraw*CalleesNative). The original records into the list's slots in
+  // 360 order (they're host order since 2026-12-14): the program stops
+  // instead. With the command list's diagnostics on, the plain C++ runs
+  // (its slots then aren't attributed to the root's call sites).
   if (!ITC_FLAG(native_models) || !ITC_FLAG(native_matrix_math) ||
-      !ITC_FLAG(native_vehicle_accessors) || ITC_FLAG(log_overlay_uploads) ||
-      ITC_FLAG(log_slot_callers) || ITC_FLAG(log_recording_by_pass)) {
-    lifted::original::c820C5DE8(ctx);
-    return;
+      !ITC_FLAG(native_vehicle_accessors)) {
+    command_list::HostOrderStop("CarScene::Draw's original (sub_820C5DE8: --native_models, "
+                                "--native_matrix_math or --native_vehicle_accessors off)");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;

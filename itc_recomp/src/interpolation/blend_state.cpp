@@ -302,6 +302,12 @@ inline Matrix4 SwappedMatrix(const uint8_t* p) {
 Matrix4 LoadMatrix(uint32_t address) {
   ITC_NOTE_HOST_HELPER(address, false);
   Matrix4 m;
+  // In the command list (a constants payload, a product recorded there):
+  // host floats (command_list.h).
+  if (command_list::Contains(address)) {
+    command_list::LoadWords(address, m.data(), 16);
+    return m;
+  }
   const uint8_t* p;
   if (memory::IsHandle(address)) {
     const HandleMatrix found = FindHandleMatrix(address);
@@ -325,8 +331,12 @@ Matrix4 LoadMatrix(uint32_t address) {
 }
 
 // Kept in the destination's order: the guest's for 360-order memory, host
-// order for a host object's f32 fields.
+// order for a host object's f32 fields and the command list's slots.
 void StoreMatrix(uint32_t address, const Matrix4& m) {
+  if (command_list::Contains(address)) {
+    command_list::StoreWords(address, m.data(), 16);
+    return;
+  }
   uint8_t* p;
   if (memory::IsHandle(address)) {
     const HandleMatrix found = FindHandleMatrix(address);
@@ -372,7 +382,9 @@ struct MatrixData {
 
 Matrix4 NotedValue(uint32_t address, MatrixData data) {
   if (data.p) {
-    if (data.guest_order) {
+    // The bytes at `address` (NotedMatrix::Guest): the 360's order, but for
+    // the command list's slots, host order (command_list.h).
+    if (data.guest_order && !command_list::Contains(address)) {
       return SwappedMatrix(static_cast<const uint8_t*>(data.p));
     }
     Matrix4 m;
@@ -3447,7 +3459,7 @@ class ReplayedConstantsLog {
       std::string values;
       for (uint32_t i = 0; i < 20; i++) {
         values += std::format("{}{:.4g}", i % 4 == 0 ? (i ? " | " : "") : " ",
-                              guest::LoadFloat(payload + 4 * i));
+                              command_list::LoadFloat(payload + 4 * i));
       }
       lines_.push_back(std::format("#{} c9 x5 from {:08X} {}: {}", index, payload,
                                    changed ? "changed" : "same", values));
@@ -3540,7 +3552,7 @@ class PixelConstantBlender {
     // value (the entry's node stays put until OnFrameStart).
     std::vector<float>& now = first || from_latest ? entry.current : now_;
     now.resize(count * 4);
-    guest::CopyFloats(payload, now.data(), count * 4);
+    command_list::LoadWords(payload, now.data(), count * 4);  // host order
     entry.current_tick = tick_;
     recorded_ = &now;
     last_key_ = {object, key.occurrence};
@@ -3747,7 +3759,7 @@ class PixelConstantBlender {
       bool blend = (a != b) & (jumps[i] == 0);
       out[i] = blend ? std::bit_cast<uint32_t>(a + (b - a) * amount) : std::bit_cast<uint32_t>(b);
     }
-    guest::StoreU32s(payload, out, size);
+    command_list::StoreWords(payload, out, size);  // host order
     if (keep_blended_) {
       std::memcpy(last_blended_.data(), out, size * sizeof(float));
     }
@@ -4219,7 +4231,7 @@ class SteppingConstantsLog {
     uint32_t words = std::min<uint32_t>(key.count * 4, 16);
     std::array<float, 16> value{};
     for (uint32_t i = 0; i < words; i++) {
-      value[i] = guest::LoadFloat(payload + 4 * i);
+      value[i] = command_list::LoadFloat(payload + 4 * i);
     }
     Entry& entry = entries_[key];
     entry.frames++;
@@ -4299,7 +4311,7 @@ class OverlayUploadsLog {
     std::string values;
     for (uint32_t i = 0; i < std::min<uint32_t>(count * 4, 20); i++) {
       values += std::format("{}{:.5g}", i % 4 == 0 ? (i ? " | " : "") : " ",
-                            guest::LoadFloat(payload + 4 * i));
+                            command_list::LoadFloat(payload + 4 * i));
     }
     std::string was;
     if (original) {
@@ -4473,7 +4485,7 @@ class ObjectExtrasLog {
     uploads_++;
     std::array<float, 20> extras;
     for (uint32_t i = 0; i < 20; i++) {
-      extras[i] = guest::LoadFloat(payload + 64 + 4 * i);
+      extras[i] = command_list::LoadFloat(payload + 64 + 4 * i);
     }
     auto it = last_.find(payload);
     if (it != last_.end()) {
@@ -4668,7 +4680,13 @@ void BlendState_MotionBlurCopy(uint32_t view, uint32_t dst, uint32_t src) {
     BlendState_LogMotionBlurCopy(view, src);
   }
   const uint32_t noted = BlendState_MotionBlurNotedSource(view, src);
-  matrix_math::Copy(dst, src);
+  if (command_list::Contains(dst)) {
+    // Into a slot (MotionBlur::Record's constants): host order there
+    // (command_list.h), the same bits as the 360-order copy read back.
+    StoreMatrix(dst, LoadMatrix(src));
+  } else {
+    matrix_math::Copy(dst, src);
+  }
   GetDrawState().OnCopy(dst, noted, 0x8213653C);
 }
 
@@ -4925,6 +4943,9 @@ void BlendState_EvaluateKeptSources(const KeptSources& kept, float amount,
 void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
                                 base::FunctionRef<void()> upload) {
   debug::phases::Scope phase(debug::phases::kRenderConstants);
+  // The payload is in the command list: host order (command_list.h), read
+  // and written with command_list's helpers (LoadMatrix and StoreMatrix
+  // tell by command_list::Contains).
   uint32_t stage = packed >> 24, count = packed & 0xFF;
   std::optional<Matrix4> original;
   if (ITC_FLAG(interpolate_draw_state) && stage == 0 && count >= 4) {
@@ -4945,7 +4966,7 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
   if (extras) {
     const ProductBlendParts& parts = GetReplayCameras().last_parts();
     for (uint32_t i = 0; i < 20; i++) {
-      original_extras[i] = guest::LoadFloat(payload + 64 + 4 * i);
+      original_extras[i] = command_list::LoadFloat(payload + 64 + 4 * i);
     }
     bool world = LoadMatrix(payload + 64) == parts.world_now;
     if (world) {
@@ -4958,7 +4979,7 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
       eye_distance = Distance({c8[0], c8[1], c8[2]}, *parts.eye_now);
       if (eye_distance < 0.05f) {
         for (uint32_t i = 0; i < 3; i++) {
-          guest::StoreFloat(payload + 128 + 4 * i, (*parts.eye)[i]);
+          command_list::StoreFloat(payload + 128 + 4 * i, (*parts.eye)[i]);
         }
         kept_eye = true;
       }
@@ -5051,8 +5072,8 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
     uint32_t owner = SlotOwner(payload - 16);
     if (owner != 0 && list.find(std::format("{:08X}", owner)) != std::string::npos) {
       for (uint32_t i = 0; i < count * 4; i++) {
-        zeroed.push_back(guest::LoadU32(payload + 4 * i));
-        guest::StoreU32(payload + 4 * i, 0);
+        zeroed.push_back(command_list::Load(payload + 4 * i));
+        command_list::Store(payload + 4 * i, 0);
       }
     }
   }
@@ -5063,19 +5084,19 @@ void BlendState_ReplayConstants(uint32_t payload, uint32_t packed,
     KeepUpload(packed, original.has_value(), kept_world, kept_eye, pixel_blended);
   }
   for (uint32_t i = 0; i < zeroed.size(); i++) {
-    guest::StoreU32(payload + 4 * i, zeroed[i]);
+    command_list::Store(payload + 4 * i, zeroed[i]);
   }
   if (original) {
     StoreMatrix(payload, *original);
   }
   if (extras) {
     for (uint32_t i = 0; i < 20; i++) {
-      guest::StoreFloat(payload + 64 + 4 * i, original_extras[i]);
+      command_list::StoreFloat(payload + 64 + 4 * i, original_extras[i]);
     }
   }
   if (pixel_blended) {
     const std::vector<float>& recorded = GetPixelConstantBlender().recorded();
-    guest::StoreU32s(payload, recorded.data(), uint32_t(recorded.size()));
+    command_list::StoreWords(payload, recorded.data(), uint32_t(recorded.size()));
   }
 }
 
@@ -5092,6 +5113,10 @@ ITC_NATIVE_ENTRY_ALWAYS(8209BD50) {
     matrix_math::Multiply(out, a, b);
     ctx.fpscr.enableFlushMode();
   } else {
+    if (command_list::Contains(out)) [[unlikely]] {
+      // Its stores are the 360's order; the slots are host order.
+      command_list::HostOrderStop("Matrix::Multiply's original (sub_8209BD50) into a slot");
+    }
     lifted::original::c8209BD50(ctx);
   }
   interpolation::GetDrawState().OnMultiply(out, a, b, caller);
@@ -5240,6 +5265,10 @@ ITC_NATIVE_ENTRY_ALWAYS(820A0AC0) {
     ctx.fpscr.disableFlushMode();
     matrix_math::Copy(dst, src);
   } else {
+    if (command_list::Contains(dst)) [[unlikely]] {
+      // Its stores are the 360's order; the slots are host order.
+      command_list::HostOrderStop("Matrix::Copy's original (sub_820A0AC0) into a slot");
+    }
     lifted::original::c820A0AC0(ctx);
   }
   interpolation::GetDrawState().OnCopy(dst, src, caller);
@@ -5307,13 +5336,14 @@ void interpolation::BlendState_TakeReplayTimes(int64_t& blend_ns, int64_t& uploa
 }
 
 // The upload is Command::SetShaderConstants' plain C++
-// (src/graphics/replay_commands.h) with --native_replay_commands, else the
-// original.
+// (src/graphics/replay_commands.h) with --native_replay_commands; without
+// it the program stops (the slots are host order, command_list.h).
 namespace {
 ITC_REGS_STEP(SetShaderConstants) {
   if (!ITC_FLAG(native_replay_commands)) {
-    lifted::original::c8258FD48(ctx);
-    return;
+    // The original reads the payload in the 360's order; the list's slots
+    // are host order (command_list.h).
+    command_list::HostOrderStop("Command::SetShaderConstants' original (sub_8258FD48)");
   }
   const uint32_t payload = ctx.r3.u32, count = ctx.r4.u32, packed = ctx.r5.u32;
   ctx.fpscr.disableFlushMode();

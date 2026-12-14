@@ -5,6 +5,7 @@
 
 #include "base/log.h"
 #include "c_runtime/math.h"
+#include "command_list/command_list.h"
 #include "camera_modes/camera_modes.h"
 #include "interpolation/blend_state.h"
 #include "schema/matrix_math.h"
@@ -194,6 +195,12 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
 // blobs through their table: before, every handle (a stack frame too) was
 // described out of line first, then went through guest::LoadWords'
 // out-of-line copies and PlainRangeOther.
+// The command list's slots (host order since 2026-12-14, command_list.h)
+// are plain heap memory but not guest-order bytes: nullptr for them, so
+// every caller takes its word path, where LoadRange, StoreRange, VectorAt
+// and StoreVector read and store them as host words (a product or copy
+// recorded into a constants payload: model_draws, the billboards, the
+// motion blur). Never handles, so only the plain branch checks.
 inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
     if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
@@ -201,10 +208,14 @@ inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
     }
     return SceneModelMatrixBytes(address, size / 4);
   }
+  if (command_list::Contains(address)) [[unlikely]] {
+    return nullptr;
+  }
   return guest::PlainRange(address, size);
 }
 
-// `count` words as guest::LoadWords gives them.
+// `count` words as guest::LoadWords gives them (the command list's slots:
+// as they are, host words).
 inline void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
   if (const uint8_t* p = RangeBytes(address, 4 * count)) [[likely]] {
     for (uint32_t i = 0; i < count; i++) {
@@ -214,14 +225,23 @@ inline void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
     }
     return;
   }
+  if (command_list::Contains(address)) {
+    command_list::LoadWords(address, out, count);
+    return;
+  }
   guest::LoadWords(address, count, out);
 }
-// And as guest::StoreWords stores them.
+// And as guest::StoreWords stores them (the command list's slots: host
+// words).
 inline void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) {
   if (uint8_t* p = RangeBytes(address, 4 * count)) [[likely]] {
     for (uint32_t i = 0; i < count; i++) {
       guest::StoreU32At(p + 4 * i, words[i]);
     }
+    return;
+  }
+  if (command_list::Contains(address)) {
+    command_list::StoreWords(address, words, count);
     return;
   }
   guest::StoreWords(address, count, words);
@@ -264,7 +284,7 @@ simde__m128 VectorAt(uint32_t address) {
     return VectorFromBytes(p);
   }
   uint32_t w[4];
-  guest::LoadWords(address, 4, w);
+  LoadRange(address, 4, w);
   return VectorOf(w[0], w[1], w[2], w[3]);
 }
 void StoreVector(uint32_t address, simde__m128 v) {
@@ -276,7 +296,7 @@ void StoreVector(uint32_t address, simde__m128 v) {
   for (int i = 0; i < 4; i++) {
     w[i] = WordOf(v, i);
   }
-  guest::StoreWords(address, 4, w);
+  StoreRange(address, 4, w);
 }
 
 // ITC_NOTE_HOST_HELPER without its out-of-line flag read for blobs (stack
@@ -304,6 +324,10 @@ void StoreVector(uint32_t address, simde__m128 v) {
     return SceneModelMatrixBytes(address, size / 4);
   }
   *note = false;
+  // The command list's slots: no guest-order bytes (RangeBytes).
+  if (command_list::Contains(address)) [[unlikely]] {
+    return nullptr;
+  }
   return guest::PlainRange(address, size);
 }
 
@@ -935,6 +959,9 @@ void Copy(uint32_t dst, uint32_t src) {
   }
   NOTE_HOST_HELPER(src, false);
   NOTE_HOST_HELPER(dst, true);
+  // Overlapping: both in 360-order memory, or both in the command list's
+  // host-order slots (a word loaded and stored through the same swap moves
+  // its bytes as they are, so the passes are right for either).
   // Twice a word at a time, once eight bytes at a time (both words read
   // before either is written), then twice a word at a time again.
   for (int pass = 0; pass < 2; pass++) {
@@ -1173,7 +1200,7 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
     vector = NaturalFromBytes(pv);
   } else {
     uint32_t w[4];
-    guest::LoadWords(vat, 4, w);
+    LoadRange(vat, 4, w);
     vector = NaturalFromWords(w);
   }
   const simde__m128 result = TransformProduct(rows, vector);
@@ -1184,7 +1211,7 @@ void Vec4Transform(uint32_t out, uint32_t m, uint32_t v) {
   }
   uint32_t w[4];
   NaturalToWords(w, result);
-  guest::StoreWords(oat, 4, w);
+  StoreRange(oat, 4, w);
 #else
   Columns columns;
   if (pm) [[likely]] {

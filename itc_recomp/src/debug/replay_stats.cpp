@@ -1,6 +1,7 @@
 #include <format>
 #include "replay_stats.h"
 
+#include "command_list/command_list.h"
 #include "guest.h"
 #include <array>
 #include <map>
@@ -76,6 +77,15 @@ std::string Words(uint32_t address, uint32_t count) {
   return words;
 }
 
+// The same for words of the command list (host order, command_list.h).
+std::string ListWords(uint32_t address, uint32_t count) {
+  std::string words;
+  for (uint32_t i = 0; i < count; i++) {
+    words += std::format(" {:08X}", command_list::Load(address + 4 * i));
+  }
+  return words;
+}
+
 // A surface: +24 surface info (pitch, MSAA), +28 color/depth info (EDRAM
 // base, format), +32 HiZ (depth).
 std::string Surface(uint32_t surface) {
@@ -104,52 +114,52 @@ void TraceCommand(uint32_t id, uint32_t payload, uint32_t arg1, uint32_t arg2) {
   switch (id) {
     case 23:
       for (uint32_t i = 0; i < arg1; i++) {
-        what += std::format(" rt{}={}", guest::LoadU32(payload + 16 * i),
-                            Surface(guest::LoadU32(payload + 16 * i + 4)));
+        what += std::format(" rt{}={}", command_list::Load(payload + 16 * i),
+                            Surface(command_list::Load(payload + 16 * i + 4)));
       }
       break;
     case 24:
       for (uint32_t i = 0; i < arg1; i++) {
-        what += " depth=" + Surface(guest::LoadU32(payload + 16 * i));
+        what += " depth=" + Surface(command_list::Load(payload + 16 * i));
       }
       break;
     case 25:
       for (uint32_t i = 0; i < arg1; i++) {
         uint32_t item = payload + 68 * i;
-        uint32_t present = guest::LoadU32(item);
-        what += std::format(" [flags {:08X}", guest::LoadU32(item + 4));
+        uint32_t present = command_list::Load(item);
+        what += std::format(" [flags {:08X}", command_list::Load(item + 4));
         if (present & 1) {
-          what += " rect" + Words(item + 8, 4);
+          what += " rect" + ListWords(item + 8, 4);
         }
         if (present & 2) {
-          what += " dest " + Texture(guest::LoadU32(item + 24));
+          what += " dest " + Texture(command_list::Load(item + 24));
         }
         if (present & 4) {
-          what += " point" + Words(item + 28, 2);
+          what += " point" + ListWords(item + 28, 2);
         }
-        what += std::format(" level {} slice {}", guest::LoadU32(item + 36),
-                            guest::LoadU32(item + 40));
+        what += std::format(" level {} slice {}", command_list::Load(item + 36),
+                            command_list::Load(item + 40));
         if (present & 8) {
-          what += std::format(" clear color {:08X}", guest::LoadU32(item + 44));
+          what += std::format(" clear color {:08X}", command_list::Load(item + 44));
         }
-        what += std::format(" z {:08X} stencil {}]", guest::LoadU32(item + 48),
-                            guest::LoadU32(item + 52));
+        what += std::format(" z {:08X} stencil {}]", command_list::Load(item + 48),
+                            command_list::Load(item + 52));
       }
       break;
     case 26:
       for (uint32_t i = 0; i < arg1; i++) {
         uint32_t item = payload + 280 * i;
         what += std::format(" [rects {} flags {:08X} color {:08X} z {:08X} stencil {}]",
-                            guest::LoadU32(item + 4), guest::LoadU32(item + 8),
-                            guest::LoadU32(item + 268), guest::LoadU32(item + 272),
-                            guest::LoadU32(item + 276));
+                            command_list::Load(item + 4), command_list::Load(item + 8),
+                            command_list::Load(item + 268), command_list::Load(item + 272),
+                            command_list::Load(item + 276));
       }
       break;
     case 29:
-      what = std::format(" mask {:08X}", guest::LoadU32(payload));
+      what = std::format(" mask {:08X}", command_list::Load(payload));
       break;
     case 30:
-      what = Words(payload, 4 * arg1);
+      what = ListWords(payload, 4 * arg1);
       break;
     case 34:
     case 35:
@@ -177,8 +187,8 @@ void TraceCommand(uint32_t id, uint32_t payload, uint32_t arg1, uint32_t arg2) {
     uint32_t device = guest::LoadU32(kDevicePointer);
     for (uint32_t i = 0; i < arg1; i++) {
       uint32_t item = payload + 16 * i;
-      uint32_t state = guest::LoadU32(item + (id == 1 ? 0 : 4));
-      uint32_t value = guest::LoadU32(item + (id == 1 ? 4 : 8));
+      uint32_t state = command_list::Load(item + (id == 1 ? 0 : 4));
+      uint32_t value = command_list::Load(item + (id == 1 ? 4 : 8));
       auto& uses = id == 1 ? s.render_states : s.sampler_states;
       auto [it, added] = uses.try_emplace(state);
       StateUse& use = it->second;
@@ -197,7 +207,7 @@ void TraceCommand(uint32_t id, uint32_t payload, uint32_t arg1, uint32_t arg2) {
   if (id == 4) {
     // Items: [sampler, texture]. The texture's fetch constant is +28..+48.
     for (uint32_t i = 0; i < arg1; i++) {
-      uint32_t texture = guest::LoadU32(payload + 16 * i + 4);
+      uint32_t texture = command_list::Load(payload + 16 * i + 4);
       if (!texture) {
         continue;
       }
@@ -213,7 +223,7 @@ void TraceCommand(uint32_t id, uint32_t payload, uint32_t arg1, uint32_t arg2) {
   if (id == 8 || id == 9) {
     // [shader]. Vertex shader: microcode at +48, size in bytes at +600.
     // Pixel shader: microcode at +24, size at +64 (see docs/gpu-functions.md).
-    uint32_t shader = guest::LoadU32(payload);
+    uint32_t shader = command_list::Load(payload);
     if (shader) {
       bool vertex = id == 8;
       uint32_t ucode = guest::LoadU32(shader + (vertex ? 48 : 24));
@@ -236,7 +246,7 @@ void TraceCommand(uint32_t id, uint32_t payload, uint32_t arg1, uint32_t arg2) {
   }
   if (id == 10 || id == 12) {
     // [declaration] or [index buffer]: log each new one's first words.
-    uint32_t object = guest::LoadU32(payload);
+    uint32_t object = command_list::Load(payload);
     auto& seen = id == 10 ? s.declarations : s.index_buffers;
     if (object && seen.insert(object).second) {
       std::string words;
@@ -250,7 +260,7 @@ void TraceCommand(uint32_t id, uint32_t payload, uint32_t arg1, uint32_t arg2) {
   if (IsUnknown(id)) {
     std::string words;
     for (uint32_t i = 0; i < 8; i++) {
-      words += std::format(" {:08X}", guest::LoadU32(payload + 4 * i));
+      words += std::format(" {:08X}", command_list::Load(payload + 4 * i));
     }
     s.sample[id] = std::format("arg1 {} arg2 {:08X} payload{}", arg1, arg2, words);
   }

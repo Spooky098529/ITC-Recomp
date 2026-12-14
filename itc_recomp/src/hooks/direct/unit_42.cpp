@@ -4,6 +4,7 @@
 // Swarm unit 42's shims that need nothing private to an area's hooks file.
 
 #include "hooks/native_entry.h"
+#include "command_list/command_list.h"
 #include "car_scene_draw/car_scene_draw.h"
 #include "hooks/billboards.h"
 #include "hooks/car_scene_draw.h"
@@ -16,12 +17,15 @@
 
 // Billboards::RecordState: r3 = the camera pass set, r4 = the command list,
 // r5 = the material, from its frame below r1; r3 = the last slot.
-// Flush-to-zero off at entry and exit (its harness steps' mapping); the
-// original under the recording's conditions (hooks::BillboardsNative).
+// Flush-to-zero off at entry and exit (its harness steps' mapping). Outside
+// the recording's conditions (hooks::BillboardsNative: a flag off, the slot
+// diagnostics) the program stops: the original would write the host-order
+// slots in 360 order.
 ITC_DIRECT_ENTRY(8209C1A0) {
   if (!hooks::BillboardsNative()) {
-    lifted::original::c8209C1A0(ctx);
-    return;
+    // The original would write the command list's slots in 360 order (host
+    // order since 2026-12-14, command_list.h).
+    command_list::HostOrderStop("sub_8209C1A0 Billboards::RecordState's original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;

@@ -40,6 +40,12 @@ ITC_FLAG_BOOL(native_render_queue, true, "ITC",
               "writes; guest calls for the drawer's Init and vtable slots that aren't the "
               "queue's own; checked by --run_harnesses=render_queue)");
 
+// Accessory::RecordEntry's entry (src/hooks/command_list_lifted.cpp), until
+// tools/entry_list.py lists it in lifted/entries.h.
+namespace lifted::entry {
+lifted::Result e820EF4E8(const lifted::Args& args);
+}
+
 namespace rq = graphics::render_queue;
 
 rq::GuestCall hooks::RenderQueueCall(lifted::Regs& ctx) {
@@ -320,10 +326,21 @@ lifted::Result AccessoryDrawShape(uint64_t sp, uint64_t r13, uint64_t accessory,
     a.lr = return_address;
     return a;
   };
-  // Accessory::RecordEntry (sub_820EF4E8, lifted), called with r4 to r9 and
-  // f1 as they are.
+  // Accessory::RecordEntry (sub_820EF4E8), called with r4 to r9 and f1 as
+  // they are: its entry (src/hooks/command_list_lifted.cpp, writing the
+  // command list's host-order slots), not the lifted body, which stores
+  // them in 360 order. r3 isn't one of its arguments: passed as it is.
   auto record_entry = [&]() {
-    apply(lifted::f820EF4E8(frame, r13, r[1], r[2], r[3], r[4], r[5], r[6], a.f[0]));
+    lifted::Args e;
+    e.r1 = frame;
+    e.r13 = r13;
+    for (int i = 0; i < 8; i++) {
+      e.r[i] = r[i];
+    }
+    e.f[0] = a.f[0];
+    e.lr = 0;
+    e.r31 = 0;
+    apply(lifted::entry::e820EF4E8(e));
   };
   // The queue's slot 4 (RenderQueue::Add), the queue read again each time.
   auto add = [&](uint32_t return_address) {
