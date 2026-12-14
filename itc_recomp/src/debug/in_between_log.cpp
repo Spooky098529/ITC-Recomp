@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <vector>
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -25,9 +27,16 @@ struct Counts {
   uint64_t skips[int(InBetweenSkip::kCount)] = {};
   int64_t waits[int(InBetweenWait::kCount)] = {};
   int64_t waits_worst[int(InBetweenWait::kCount)] = {};
+  // Intervals between presents: count, sum, sum of squares, shortest,
+  // longest, and those more than 4 ms off the second's mean (counted at the
+  // log from the kept list).
+  uint64_t intervals = 0;
+  double interval_sum = 0, interval_squares = 0, interval_min = 1e9, interval_max = 0;
+  std::vector<double> interval_list;
 };
 Counts g_counts;
 Clock::time_point g_start = Clock::now();
+Clock::time_point g_last_shown{};
 
 double Ms(int64_t ns) { return ns / 1e6; }
 
@@ -56,6 +65,19 @@ void MaybeLog() {
         per(InBetweenWait::kSubmit), worst(InBetweenWait::kSubmit),
         per(InBetweenWait::kPresent), worst(InBetweenWait::kPresent));
   }
+  if (c.intervals > 1) {
+    const double mean = c.interval_sum / double(c.intervals);
+    const double deviation =
+        std::sqrt(std::max(0.0, c.interval_squares / double(c.intervals) - mean * mean));
+    uint64_t off = 0;
+    for (double v : c.interval_list) {
+      off += std::fabs(v - mean) > 4.0;
+    }
+    ITC_LOG_INFO(
+        "in-between frames: presents {:.2f} ms apart on average, deviation {:.2f}, shortest "
+        "{:.2f}, longest {:.2f}; {} of {} more than 4 ms off the average",
+        mean, deviation, c.interval_min, c.interval_max, off, c.intervals);
+  }
   g_counts = {};
 }
 
@@ -76,6 +98,23 @@ void InBetweenLog_InBetween(int64_t ns, int64_t estimated_cost_ns) {
   g_counts.in_between_worst = std::max(g_counts.in_between_worst, ns);
   g_counts.estimate_ns += estimated_cost_ns;
   MaybeLog();
+}
+
+void InBetweenLog_Shown() {
+  const Clock::time_point now = Clock::now();
+  if (g_last_shown != Clock::time_point{}) {
+    const double ms = std::chrono::duration<double, std::milli>(now - g_last_shown).count();
+    if (ms < 200) {  // not across a pause or a load
+      Counts& c = g_counts;
+      c.intervals++;
+      c.interval_sum += ms;
+      c.interval_squares += ms * ms;
+      c.interval_min = std::min(c.interval_min, ms);
+      c.interval_max = std::max(c.interval_max, ms);
+      c.interval_list.push_back(ms);
+    }
+  }
+  g_last_shown = now;
 }
 
 void InBetweenLog_Skip(InBetweenSkip why) { g_counts.skips[int(why)]++; }

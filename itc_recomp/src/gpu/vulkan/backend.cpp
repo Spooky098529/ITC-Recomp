@@ -61,6 +61,11 @@ constexpr const char* kCallNames[12] = {
     "SetDepthBias",       "SetBlendConstants", "BeginRendering", "EndRendering"};
 
 // Times one driver call for --log_bind_repeats.
+ITC_FLAG_INT32(swapchain_images, 0, "ITC",
+               "Swapchain images to ask Vulkan for (0: 2 with vsync, else 4). Fewer than 4 made "
+               "frames wait for a free image where the compositor holds some (gamescope on "
+               "the AYN Thor: 4-6 ms an in-between frame, frames in ~3 / ~30 ms pairs)");
+
 // --log_in_between_frames: a wait's time.
 struct WaitTimer {
   debug::InBetweenWait what;
@@ -574,7 +579,9 @@ bool Backend::CreateSwapchain() {
 
   VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
   info.surface = surface_;
-  info.minImageCount = std::max(caps.minImageCount, options_.vsync ? 2u : 3u);
+  const int32_t asked = ITC_FLAG(swapchain_images);
+  info.minImageCount = std::max(caps.minImageCount,
+                                asked > 0 ? uint32_t(asked) : options_.vsync ? 2u : 4u);
   if (caps.maxImageCount) {
     info.minImageCount = std::min(info.minImageCount, caps.maxImageCount);
   }

@@ -299,9 +299,13 @@ On the Athlon at 60 fps there is one in-between frame, at `a0 + 0.5`; with
 
 One in-between frame being drawn when a list arrives delays that list's
 frame by what is left of it: on the Athlon at most about 5 ms (estimated
-below), on this PC under 1 ms. To avoid even that, an in-between frame
-isn't started when the next kick is expected before it would end (the last
-kick plus a tick, less the frame's measured cost).
+below), on this PC under 1 ms. An in-between frame used to be skipped when
+the next kick was expected before it would end (the last kick plus a tick,
+less the frame's measured cost). Removed 2026-12-14: the measured cost
+includes the GPU's, acquire's and present's waits, so on the AYN Thor it
+dropped frames while the GPU sat idle (36-49 fps in the heavy area, 55-63
+without it). Frames are drawn whatever the next list's time; at worst a
+tick frame starts a few ms late.
 
 ### What is kept per frame
 
@@ -642,8 +646,7 @@ out, no error lines). In races, with interpolation on:
   the cap, it waits for the next list with a timeout. If none comes, it
   draws an in-between frame (`KeepingBackend::DrawKept`) at `a = a0 + (now
   - list start) / tick`, where `a0` is the list's amount. It draws none
-  once `a` reaches 1, and none whose usual cost would end after the next
-  list is due.
+  once `a` reaches 1 (none is skipped for its cost since 2026-12-14).
 - **An in-between frame** replays the kept frame's calls in a frame slot of
   its own:
   - the constant blocks are copied into the ring with interpolation's

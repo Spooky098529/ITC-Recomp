@@ -22,5 +22,7 @@ void InBetweenLog_Skip(InBetweenSkip why);
 // Waiting for the next tick's list.
 void InBetweenLog_WaitTick(int64_t ns);
 void InBetweenLog_Wait(InBetweenWait what, int64_t ns);
+// A frame presented (tick or in-between): the intervals between them.
+void InBetweenLog_Shown();
 
 }  // namespace debug
