@@ -15,6 +15,7 @@
 // originally did), without the game's 2-vblank wait.
 
 #include <format>
+#include "debug/in_between_log.h"
 #include "lifted/functions.h"
 #include "lifted/originals.h"
 #include "debug/frame_state_diff.h"
@@ -304,6 +305,11 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_betwe
   }
   Renderer_DrawFrame(ctx, renderer);
   in_between.list_shown = in_between.last_shown = FrameTimes::Clock::now();
+  if (debug::InBetweenLog_On()) [[unlikely]] {
+    debug::InBetweenLog_TickFrame(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                      in_between.list_shown - in_between.list_start)
+                                      .count());
+  }
   in_between.list_amount = interpolation::BlendState_ReplayAmount();
   in_between.lists++;
   NoteBlendStep(in_between, in_between.list_amount);
@@ -359,6 +365,12 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
                  std::chrono::duration<float>(frame_pacing::FramePacer::kTickPeriod).count();
     };
     if (amount_at(slot) >= 1.0f || slot + in_between.cost > next_list) {
+      const bool log = debug::InBetweenLog_On();
+      const Clock::time_point wait_start = log ? Clock::now() : Clock::time_point{};
+      if (log) [[unlikely]] {
+        debug::InBetweenLog_Skip(amount_at(slot) >= 1.0f ? debug::InBetweenSkip::kAmount
+                                                         : debug::InBetweenSkip::kCost);
+      }
       {
         debug::phases::Scope phase(debug::phases::kRenderWaitTick);
         // Until the next list, or a little past when it's due.
@@ -372,10 +384,17 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
           Event_Wait(ctx, tick_done);
         }
       }
+      if (log) [[unlikely]] {
+        debug::InBetweenLog_WaitTick(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - wait_start)
+                .count());
+      }
       Renderer_DrawList(ctx, renderer, in_between);
       continue;
     }
     bool listed;
+    const Clock::time_point slot_wait_start =
+        debug::InBetweenLog_On() ? Clock::now() : Clock::time_point{};
     {
       debug::phases::Scope phase(debug::phases::kRenderWaitTick);
       const auto until = std::chrono::duration_cast<std::chrono::milliseconds>(slot - Clock::now());
@@ -384,6 +403,11 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
         frame_pacing::FramePacer::SleepUntil(slot);
         listed = Event_Wait(ctx, tick_done, 0);
       }
+    }
+    if (debug::InBetweenLog_On()) [[unlikely]] {
+      debug::InBetweenLog_WaitTick(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - slot_wait_start)
+              .count());
     }
     if (listed) {
       Renderer_DrawList(ctx, renderer, in_between);
@@ -402,6 +426,11 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
       const Clock::time_point shown = Clock::now();
       in_between.last_shown = shown;
       const Clock::duration took = shown - start;
+      if (debug::InBetweenLog_On()) [[unlikely]] {
+        debug::InBetweenLog_InBetween(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(took).count(),
+            std::chrono::duration_cast<std::chrono::nanoseconds>(in_between.cost).count());
+      }
       in_between.cost = in_between.cost == Clock::duration{} ? took : (in_between.cost * 7 + took) / 8;
     }
     debug::phases::FrameDone();

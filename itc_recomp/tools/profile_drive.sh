@@ -14,7 +14,7 @@ uname -a > "$name/machine.txt"
 nproc >> "$name/machine.txt"
 cat /proc/cpuinfo >> "$name/machine.txt" 2>/dev/null
 ./itc --log_level=info --log_fps=true --log_thread_cpu=true --log_gpu_frame_time=true \
-  --log_frame_times=true \
+  --log_in_between_frames=true \
   --profile_samples="$PWD/$name/samples.txt"
 log=$(ls -t logs/*.log 2>/dev/null | head -n 1)
 if [ -n "$log" ]; then

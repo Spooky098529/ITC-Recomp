@@ -11,6 +11,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "debug/in_between_log.h"
 #include "debug/render_phases.h"
 #include "base/hash.h"
 #include "native/disk_cache.h"
@@ -60,6 +61,23 @@ constexpr const char* kCallNames[12] = {
     "SetDepthBias",       "SetBlendConstants", "BeginRendering", "EndRendering"};
 
 // Times one driver call for --log_bind_repeats.
+// --log_in_between_frames: a wait's time.
+struct WaitTimer {
+  debug::InBetweenWait what;
+  std::chrono::steady_clock::time_point start;
+  explicit WaitTimer(debug::InBetweenWait w)
+      : what(w),
+        start(debug::InBetweenLog_On() ? std::chrono::steady_clock::now()
+                                        : std::chrono::steady_clock::time_point{}) {}
+  ~WaitTimer() {
+    if (start != std::chrono::steady_clock::time_point{}) [[unlikely]] {
+      debug::InBetweenLog_Wait(what, std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                         std::chrono::steady_clock::now() - start)
+                                         .count());
+    }
+  }
+};
+
 struct CallTimer {
   int kind;
   uint64_t start;
@@ -611,7 +629,10 @@ void Backend::DestroySwapchain() {
 
 uint32_t Backend::BeginFrame() {
   Frame& frame = frames_[frame_index_];
-  vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
+  {
+    WaitTimer wait(debug::InBetweenWait::kFence);
+    vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
+  }
   if (!uploading_) {
     // (Uploads asked for before the first frame stay for it.)
     vk::vkResetCommandPool(device_, frame.upload_pool, 0);
@@ -679,8 +700,12 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     swapchain_stale_ = true;
   }
   if ((!swapchain_stale_ && swapchain_) || CreateSwapchain()) {
-    VkResult result = vk::vkAcquireNextImageKHR(device_, swapchain_, 100'000'000,
-                                                frame.image_ready, VK_NULL_HANDLE, &image_index);
+    VkResult result;
+    {
+      WaitTimer wait(debug::InBetweenWait::kAcquire);
+      result = vk::vkAcquireNextImageKHR(device_, swapchain_, 100'000'000, frame.image_ready,
+                                         VK_NULL_HANDLE, &image_index);
+    }
     if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
       acquired = true;
       swapchain_stale_ = result == VK_SUBOPTIMAL_KHR;  // present it, recreate next frame
@@ -768,7 +793,12 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   before_.push_back(commands);
   submit.commandBufferCount = uint32_t(before_.size());
   submit.pCommandBuffers = before_.data();
-  if (VkResult result = vk::vkQueueSubmit(queue_, 1, &submit, frame.done); result != VK_SUCCESS) {
+  VkResult submitted;
+  {
+    WaitTimer wait(debug::InBetweenWait::kSubmit);
+    submitted = vk::vkQueueSubmit(queue_, 1, &submit, frame.done);
+  }
+  if (VkResult result = submitted; result != VK_SUCCESS) {
     ITC_LOG_ERROR("native renderer: vkQueueSubmit: {}", int(result));
   }
   before_.clear();
@@ -779,7 +809,11 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     present.swapchainCount = 1;
     present.pSwapchains = &swapchain_;
     present.pImageIndices = &image_index;
-    VkResult result = vk::vkQueuePresentKHR(queue_, &present);
+    VkResult result;
+    {
+      WaitTimer wait(debug::InBetweenWait::kPresent);
+      result = vk::vkQueuePresentKHR(queue_, &present);
+    }
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
       swapchain_stale_ = true;
     }
