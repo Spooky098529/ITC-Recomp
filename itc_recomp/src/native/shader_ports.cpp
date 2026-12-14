@@ -283,6 +283,8 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
   // moves a location in both stages of a pair alike, so interpolator n
   // always pairs with n, in the mask or not.
   shader.textures.clear();
+  shader.texture_fetch_mask = 0;
+  shader.texture_fetch_mask_known = false;
   for (uint32_t i = 0; i < port.texture_count; i++) {
     const GamePortTexture& t = port.textures[i];
     shader.textures.push_back({t.fetch_constant,

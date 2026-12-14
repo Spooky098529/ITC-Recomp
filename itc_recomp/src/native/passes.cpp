@@ -1605,14 +1605,7 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
   int32_t index = -1;
   gpu::TextureSet* set = nullptr;
   if (hold) {
-    uint32_t fetch_mask = 0;
-    for (const ShaderTexture& texture : shader->textures) {
-      fetch_mask |= 1u << (texture.fetch_constant & 31);
-    }
-    for (const ShaderSampler& sampler : shader->samplers) {
-      fetch_mask |= 1u << (sampler.fetch_constant & 31);
-    }
-    for (uint32_t mask = fetch_mask; mask; mask &= mask - 1) {
+    for (uint32_t mask = shader->TextureFetchMask(); mask; mask &= mask - 1) {
       std::memcpy(key + key_count, fetch + 6 * uint32_t(std::countr_zero(mask)), 24);
       key_count += 6;
     }
@@ -1684,15 +1677,7 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
   LastTextureSet& last = kept[at];
   if (shader != last.shader || !last.set) {
     last.shader = shader;
-    last.fetch_mask = 0;
-    if (shader) {
-      for (const ShaderTexture& texture : shader->textures) {
-        last.fetch_mask |= 1u << (texture.fetch_constant & 31);
-      }
-      for (const ShaderSampler& sampler : shader->samplers) {
-        last.fetch_mask |= 1u << (sampler.fetch_constant & 31);
-      }
-    }
+    last.fetch_mask = shader ? shader->TextureFetchMask() : 0;
   }
   last.resolved = built_resolved;
   last.generation = built_resolved ? generation : memory_generation;

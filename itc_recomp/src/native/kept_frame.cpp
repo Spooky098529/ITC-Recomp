@@ -230,6 +230,7 @@ struct KeptFrame {
   uint32_t slot = 0;
   float amount = 1;
   uint64_t tick = 0;
+  uint64_t serial = 0;  // a new number for each recording
   const char* not_kept = nullptr;
   uint32_t draws = 0, lasting_uploads = 0, destroys = 0;
 
@@ -378,6 +379,7 @@ uint32_t KeepingBackend::BeginFrame() {
   next_ = Keep::kNone;
   if (recording_) {
     recording_->Clear();
+    recording_->serial = ++recordings_;
     recording_->slot = slot;
     recording_->amount = next_amount_;
     recording_->tick = next_tick_;
@@ -910,7 +912,18 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
       std::memcpy(k.bytes.data() + p.byte, v, 12);
     }
   }
-  made_sets_.assign(k.sets.size(), nullptr);
+  // The sets made for this kept frame in this frame slot's last in-between
+  // frame, again while the backend keeps them (TextureSetGeneration).
+  if (slot >= made_sets_.size()) {
+    made_sets_.resize(slot + 1);
+  }
+  MadeSets& made = made_sets_[slot];
+  if (const uint64_t generation = inner_->TextureSetGeneration();
+      !generation || made.serial != k.serial || made.generation != generation) {
+    made.sets.assign(k.sets.size(), nullptr);
+    made.serial = k.serial;
+    made.generation = generation;
+  }
   placed_.assign(k.blocks.size(), Placed{nullptr, 0, nullptr, nullptr, UINT32_MAX});
   patched_.clear();
   // The blocks given by their bytes at bind (D3D11 without offsets: the
@@ -932,13 +945,13 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
     if (index == kNoSet) {
       return nullptr;
     }
-    if (!made_sets_[index]) {
+    if (!made.sets[index]) {
       const KeptFrame::Set& s = k.sets[index];
-      made_sets_[index] = inner_->MakeTextureSet(s.shader, s.stage, k.views.data() + s.views_at,
+      made.sets[index] = inner_->MakeTextureSet(s.shader, s.stage, k.views.data() + s.views_at,
                                                  s.view_count, k.samplers.data() + s.samplers_at,
                                                  s.sampler_count);
     }
-    return made_sets_[index];
+    return made.sets[index];
   };
   // A block written into the ring with its patches at this amount.
   gpu::Buffer* ring = nullptr;  // where the last block went

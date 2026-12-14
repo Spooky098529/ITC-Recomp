@@ -71,6 +71,22 @@ struct TranslatedShader {
   // Its texture descriptors (set 2 or 3): images, then samplers.
   std::vector<ShaderTexture> textures;
   std::vector<ShaderSampler> samplers;
+  // The fetch constants they read, a bit each (& 31): worked out at the
+  // renderer's first need (TextureFetchMask).
+  mutable uint32_t texture_fetch_mask = 0;
+  mutable bool texture_fetch_mask_known = false;
+  uint32_t TextureFetchMask() const {
+    if (!texture_fetch_mask_known) {
+      for (const ShaderTexture& texture : textures) {
+        texture_fetch_mask |= 1u << (texture.fetch_constant & 31);
+      }
+      for (const ShaderSampler& sampler : samplers) {
+        texture_fetch_mask |= 1u << (sampler.fetch_constant & 31);
+      }
+      texture_fetch_mask_known = true;
+    }
+    return texture_fetch_mask;
+  }
   // The render targets the (pixel) shader writes, a bit each.
   uint32_t writes_color_targets = 0;
   gpu::Shader* gpu = nullptr;  // made by the renderer (the backend's)

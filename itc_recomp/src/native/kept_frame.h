@@ -219,8 +219,14 @@ class KeepingBackend final : public gpu::Backend {
   const uint8_t* block_bytes_[4] = {};
   bool have_block_bytes_ = false;
   std::unique_ptr<Check> check_;
-  // DrawKept's, per frame.
-  std::vector<gpu::TextureSet*> made_sets_;
+  // DrawKept's sets by the kept frame's, per frame slot: for the recording
+  // `serial` while the backend's TextureSetGeneration is `generation`.
+  struct MadeSets {
+    uint64_t serial = 0, generation = 0;
+    std::vector<gpu::TextureSet*> sets;
+  };
+  std::vector<MadeSets> made_sets_;
+  uint64_t recordings_ = 0;  // KeptFrame::serial's last
   struct Placed {
     gpu::Buffer* buffer;
     uint32_t offset;
