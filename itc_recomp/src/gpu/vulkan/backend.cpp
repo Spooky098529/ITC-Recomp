@@ -11,6 +11,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "debug/render_phases.h"
 #include "base/hash.h"
 #include "native/disk_cache.h"
 #include "native/frame_costs.h"
@@ -27,6 +28,101 @@
 ITC_FLAG_BOOL(log_bind_repeats, false, "ITC",
               "Log once a second how many draws repeat the previous draw's texture sets, "
               "constants buffer and pipeline (Vulkan)");
+
+namespace {
+
+// Diagnostics (--log_bind_repeats): how many draws' bindings repeat the
+// previous draw's, to size skipping them. Main or render thread only (the
+// one recording), so plain counters.
+struct BindRepeats {
+  uint64_t binds = 0, same_layout = 0, same_vertex = 0, same_pixel = 0, same_textures = 0,
+           same_constants = 0, pipelines = 0, same_pipeline = 0, sets_asked = 0,
+           sets_written = 0, set_clears = 0, stale_clears = 0, frames = 0;
+  const void* layout = nullptr;
+  const void* vertex = nullptr;
+  const void* pixel = nullptr;
+  const void* constants = nullptr;
+  const void* pipeline = nullptr;
+  std::chrono::steady_clock::time_point last_log{};
+  // The driver's time in each kind of call (TSC cycles) and the calls.
+  uint64_t call_cycles[12] = {}, calls[12] = {};
+  // DrawIndexed right after another with no other call between: the same
+  // state; and of those, the ones whose indices follow on (mergeable).
+  uint64_t draws_back_to_back = 0, draws_adjacent = 0;
+  bool last_was_draw = false;
+  uint32_t last_end = 0, last_instances = 0;
+  int32_t last_base = 0;
+} g_bind_repeats;
+
+constexpr const char* kCallNames[12] = {
+    "BindDescriptorSets", "BindPipeline", "BindVertexBuffers", "BindIndexBuffer",
+    "DrawIndexed",        "Draw",         "SetViewport",       "SetScissor",
+    "SetDepthBias",       "SetBlendConstants", "BeginRendering", "EndRendering"};
+
+// Times one driver call for --log_bind_repeats.
+struct CallTimer {
+  int kind;
+  uint64_t start;
+  explicit CallTimer(int k)
+      : kind(k), start(ITC_FLAG(log_bind_repeats) ? debug::phases::ReadTsc() : 0) {
+    if (start && k != 4) {
+      g_bind_repeats.last_was_draw = false;
+    }
+  }
+  ~CallTimer() {
+    if (start) [[unlikely]] {
+      g_bind_repeats.call_cycles[kind] += debug::phases::ReadTsc() - start;
+      g_bind_repeats.calls[kind]++;
+      if (kind == 4) {
+        g_bind_repeats.last_was_draw = true;
+      }
+    }
+  }
+};
+
+void LogBindRepeats() {
+  BindRepeats& r = g_bind_repeats;
+  const auto now = std::chrono::steady_clock::now();
+  if (now - r.last_log < std::chrono::seconds(1)) {
+    return;
+  }
+  if (r.binds) {
+    const double n = double(r.binds) / 100.0;
+    ITC_LOG_INFO("bind repeats: {} binds, same layout {:.1f}%, same vertex textures {:.1f}%, same "
+                 "pixel textures {:.1f}%, both {:.1f}%, same constants buffer {:.1f}%; {} pipeline "
+                 "binds, {:.1f}% the same pipeline",
+                 r.binds, r.same_layout / n, r.same_vertex / n, r.same_pixel / n,
+                 r.same_textures / n, r.same_constants / n, r.pipelines,
+                 r.pipelines ? 100.0 * double(r.same_pipeline) / double(r.pipelines) : 0.0);
+    ITC_LOG_INFO("bind repeats: {} frames, {} texture sets asked for, {} written; sets dropped "
+                 "{} times ({} for a destroyed view)",
+                 r.frames, r.sets_asked, r.sets_written, r.set_clears, r.stale_clears);
+    std::string calls;
+    for (int i = 0; i < 12; i++) {
+      if (r.calls[i]) {
+        calls += std::format(" | {} {:.1f}k a frame, {:.0f} cycles each", kCallNames[i],
+                             double(r.calls[i]) / std::max<uint64_t>(r.frames, 1) / 1000.0,
+                             double(r.call_cycles[i]) / double(r.calls[i]));
+      }
+    }
+    ITC_LOG_INFO("bind repeats: driver calls (TSC){}", calls);
+    ITC_LOG_INFO("bind repeats: DrawIndexed right after another {:.1f}% of them, with the "
+                 "indices following on {:.1f}%",
+                 r.calls[4] ? 100.0 * double(r.draws_back_to_back) / double(r.calls[4]) : 0.0,
+                 r.calls[4] ? 100.0 * double(r.draws_adjacent) / double(r.calls[4]) : 0.0);
+  }
+  r = BindRepeats{};
+  r.last_log = now;
+}
+
+// A pass of our own (a resolve, a movie) bound other sets in between.
+void ForgetBindings() {
+  g_bind_repeats.layout = g_bind_repeats.vertex = g_bind_repeats.pixel = nullptr;
+  g_bind_repeats.constants = g_bind_repeats.pipeline = nullptr;
+}
+
+}  // namespace
+
 namespace gpu::vulkan {
 
 namespace vk = native::vk;
@@ -526,7 +622,14 @@ uint32_t Backend::BeginFrame() {
   if (!frame.texture_sets) {
     frame.texture_sets = std::make_unique<FrameSetCache>();
   }
+  if (ITC_FLAG(log_bind_repeats)) [[unlikely]] {
+    g_bind_repeats.frames++;
+  }
   if (frame.sets_stale || frame.texture_pool >= kKeptTexturePools) {
+    if (ITC_FLAG(log_bind_repeats)) [[unlikely]] {
+      g_bind_repeats.set_clears++;
+      g_bind_repeats.stale_clears += frame.sets_stale;
+    }
     frame.texture_sets->Clear();
     for (size_t i = 0; i <= frame.texture_pool && i < frame.texture_pools.size(); i++) {
       vk::vkResetDescriptorPool(device_, frame.texture_pools[i], 0);
@@ -1343,6 +1446,10 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
     key.push_back(uint64_t(info.imageLayout));
   }
   auto [set, added] = frame_sets.FindOrAdd(key.data(), uint32_t(key.size()));
+  if (ITC_FLAG(log_bind_repeats)) [[unlikely]] {
+    g_bind_repeats.sets_asked++;
+    g_bind_repeats.sets_written += added;
+  }
   if (found) {
     *found = !added;
   }
@@ -1425,48 +1532,6 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
   return true;
 }
 
-namespace {
-
-// Diagnostics (--log_bind_repeats): how many draws' bindings repeat the
-// previous draw's, to size skipping them. Main or render thread only (the
-// one recording), so plain counters.
-struct BindRepeats {
-  uint64_t binds = 0, same_layout = 0, same_vertex = 0, same_pixel = 0, same_textures = 0,
-           same_constants = 0, pipelines = 0, same_pipeline = 0;
-  const void* layout = nullptr;
-  const void* vertex = nullptr;
-  const void* pixel = nullptr;
-  const void* constants = nullptr;
-  const void* pipeline = nullptr;
-  std::chrono::steady_clock::time_point last_log{};
-} g_bind_repeats;
-
-void LogBindRepeats() {
-  BindRepeats& r = g_bind_repeats;
-  const auto now = std::chrono::steady_clock::now();
-  if (now - r.last_log < std::chrono::seconds(1)) {
-    return;
-  }
-  if (r.binds) {
-    const double n = double(r.binds) / 100.0;
-    ITC_LOG_INFO("bind repeats: {} binds, same layout {:.1f}%, same vertex textures {:.1f}%, same "
-                 "pixel textures {:.1f}%, both {:.1f}%, same constants buffer {:.1f}%; {} pipeline "
-                 "binds, {:.1f}% the same pipeline",
-                 r.binds, r.same_layout / n, r.same_vertex / n, r.same_pixel / n,
-                 r.same_textures / n, r.same_constants / n, r.pipelines,
-                 r.pipelines ? 100.0 * double(r.same_pipeline) / double(r.pipelines) : 0.0);
-  }
-  r = BindRepeats{};
-  r.last_log = now;
-}
-
-// A pass of our own (a resolve, a movie) bound other sets in between.
-void ForgetBindings() {
-  g_bind_repeats.layout = g_bind_repeats.vertex = g_bind_repeats.pixel = nullptr;
-  g_bind_repeats.constants = g_bind_repeats.pipeline = nullptr;
-}
-
-}  // namespace
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                             Buffer* constants, const uint32_t offsets[4],
@@ -1496,8 +1561,11 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   VkDescriptorSet sets[4] = {empty_set_, last_constants_set_,
                              vertex ? Handle(vertex) : empty_set_,
                              pixel ? Handle(pixel) : empty_set_};
-  vk::vkCmdBindDescriptorSets(commands(), VK_PIPELINE_BIND_POINT_GRAPHICS,
-                              Object(pipeline).layout, 0, 4, sets, 4, offsets);
+  {
+    CallTimer timer_(0);
+    vk::vkCmdBindDescriptorSets(commands(), VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                Object(pipeline).layout, 0, 4, sets, 4, offsets);
+  }
 }
 
 void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) {
@@ -1530,27 +1598,45 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
     info.pDepthAttachment = &depth_attachment;
     info.pStencilAttachment = &depth_attachment;
   }
-  vk::vkCmdBeginRendering(commands(), &info);
+  {
+    CallTimer timer_(10);
+    vk::vkCmdBeginRendering(commands(), &info);
+  }
 }
 
-void Backend::EndPass() { vk::vkCmdEndRendering(commands()); }
+void Backend::EndPass() {
+  CallTimer timer_(11);
+  vk::vkCmdEndRendering(commands());
+}
 
 void Backend::SetViewport(const Viewport& v) {
   VkViewport viewport{v.x, v.y, v.width, v.height, v.min_depth, v.max_depth};
-  vk::vkCmdSetViewport(commands(), 0, 1, &viewport);
+  {
+    CallTimer timer_(6);
+    vk::vkCmdSetViewport(commands(), 0, 1, &viewport);
+  }
 }
 
 void Backend::SetScissor(const Rect& r) {
   VkRect2D scissor{{r.x, r.y}, {r.width, r.height}};
-  vk::vkCmdSetScissor(commands(), 0, 1, &scissor);
+  {
+    CallTimer timer_(7);
+    vk::vkCmdSetScissor(commands(), 0, 1, &scissor);
+  }
 }
 
 void Backend::SetDepthBias(float constant, float slope) {
-  vk::vkCmdSetDepthBias(commands(), constant, 0.0f, slope);
+  {
+    CallTimer timer_(8);
+    vk::vkCmdSetDepthBias(commands(), constant, 0.0f, slope);
+  }
 }
 
 void Backend::SetBlendConstants(const float constants[4]) {
-  vk::vkCmdSetBlendConstants(commands(), constants);
+  {
+    CallTimer timer_(9);
+    vk::vkCmdSetBlendConstants(commands(), constants);
+  }
 }
 
 void Backend::BindPipeline(Pipeline* pipeline) {
@@ -1560,29 +1646,55 @@ void Backend::BindPipeline(Pipeline* pipeline) {
     g_bind_repeats.same_pipeline += g_bind_repeats.pipeline == pipeline;
     g_bind_repeats.pipeline = pipeline;
   }
-  vk::vkCmdBindPipeline(commands(), VK_PIPELINE_BIND_POINT_GRAPHICS, Object(pipeline).pipeline);
+  {
+    CallTimer timer_(1);
+    vk::vkCmdBindPipeline(commands(), VK_PIPELINE_BIND_POINT_GRAPHICS, Object(pipeline).pipeline);
+  }
 }
 
 void Backend::BindVertexBuffers(Buffer* buffer, uint32_t count, const uint64_t* offsets) {
   VkBuffer buffers[32];
   count = std::min<uint32_t>(count, 32);
   std::fill(buffers, buffers + count, Handle(buffer));
-  vk::vkCmdBindVertexBuffers(commands(), 0, count, buffers, offsets);
+  {
+    CallTimer timer_(2);
+    vk::vkCmdBindVertexBuffers(commands(), 0, count, buffers, offsets);
+  }
 }
 
 void Backend::BindIndexBuffer(Buffer* buffer, uint64_t offset, bool index_32bit) {
-  vk::vkCmdBindIndexBuffer(commands(), Handle(buffer), offset,
-                           index_32bit ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+  {
+    CallTimer timer_(3);
+    vk::vkCmdBindIndexBuffer(commands(), Handle(buffer), offset,
+                             index_32bit ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+  }
 }
 
 void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
                    uint32_t first_instance) {
-  vk::vkCmdDraw(commands(), vertices, instances, first_vertex, first_instance);
+  {
+    CallTimer timer_(5);
+    vk::vkCmdDraw(commands(), vertices, instances, first_vertex, first_instance);
+  }
 }
 
 void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_index,
                           int32_t base_vertex, uint32_t first_instance) {
-  vk::vkCmdDrawIndexed(commands(), indices, instances, first_index, base_vertex, first_instance);
+  if (ITC_FLAG(log_bind_repeats)) [[unlikely]] {
+    BindRepeats& r = g_bind_repeats;
+    if (r.last_was_draw) {
+      r.draws_back_to_back++;
+      r.draws_adjacent += first_index == r.last_end && base_vertex == r.last_base &&
+                          instances == r.last_instances && instances == 1;
+    }
+    r.last_end = first_index + indices;
+    r.last_base = base_vertex;
+    r.last_instances = instances;
+  }
+  {
+    CallTimer timer_(4);
+    vk::vkCmdDrawIndexed(commands(), indices, instances, first_index, base_vertex, first_instance);
+  }
 }
 
 void Backend::ClearColor(Image* image, const uint32_t bits[4]) {
