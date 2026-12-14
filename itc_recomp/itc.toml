@@ -59,7 +59,8 @@ capture_mouse = false
 renderer = "vulkan"
 
 # Motion blur: the game's blur of the picture at speed. false for a sharp
-# picture. The glow around lights is always drawn.
+# picture, and less work a frame (the scene isn't drawn again for it; for
+# slower PCs). The glow around lights is always drawn.
 motion_blur = true
 
 # The chase camera moves in and out with the car's speed changes. At high

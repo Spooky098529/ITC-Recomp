@@ -2854,9 +2854,12 @@ void Passes::State::Draw(uint32_t device,
       return;  // debugging aid
     }
     // The game's velocity-based motion blur: leaving its one draw out
-    // leaves the frame as drawn, unblurred.
+    // leaves the frame as drawn, unblurred; and then the velocity pass it
+    // reads (the scene drawn again at half resolution, ~350-470 draws a
+    // frame, its own pixel shader) isn't needed either.
     constexpr uint64_t kMotionBlur = 0x7EB16456AAD56CBAull;
-    if (skip_motion_blur && pixel->hash == kMotionBlur) {
+    constexpr uint64_t kMotionBlurVelocity = 0xECCA4F5E7E71FB5Full;
+    if (skip_motion_blur && (pixel->hash == kMotionBlur || pixel->hash == kMotionBlurVelocity)) {
       return;
     }
   } else if (skip_pixel_shader == kSkipNoPixelShader) {

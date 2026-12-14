@@ -136,7 +136,8 @@ ITC_FLAG_STRING(native_renderer_watch_pixel_shader, "", "ITC",
                 "(hash in hex)");
 ITC_FLAG_BOOL(motion_blur, true, "ITC",
               "Draw the game's velocity-based motion blur (pixel shader "
-              "7EB16456AAD56CBA); false leaves the frame unblurred");
+              "7EB16456AAD56CBA); false leaves the frame unblurred and the velocity pass "
+              "it reads undrawn (pixel shader ECCA4F5E7E71FB5F, ~350-470 draws a frame)");
 ITC_FLAG_STRING(native_renderer_skip_pixel_shader, "", "ITC",
                 "Leave out the draws of this pixel shader (hash in hex; a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_log_glow, false, "ITC",
