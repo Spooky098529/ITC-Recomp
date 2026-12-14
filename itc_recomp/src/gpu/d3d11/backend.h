@@ -138,6 +138,9 @@ class Backend final : public gpu::Backend {
     // renames a frame of the driver's (an Athlon II's GTX 550 Ti on Windows 7)
     // become copies.
     bool copy_constant_blocks = false;
+    // With copy_constant_blocks: each pooled buffer filled whole by
+    // UpdateSubresource instead of the GPU's copy from the upload buffer.
+    bool update_constant_blocks = false;
     // Frame waits poll the GPU without flushing after the first poll, and
     // sleep instead of yielding after a millisecond.
     bool wait_without_flush = true;

@@ -1961,8 +1961,8 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
   return true;
 }
 
-// Options::copy_constant_blocks: `size` bytes of a block written at the
-// upload ring's end (no rename: WRITE_NO_OVERWRITE, a discard only when it
+// Options::copy_constant_blocks: `size` bytes of a block (padded to `want`)
+// written at the upload ring's end (no rename: WRITE_NO_OVERWRITE, a discard only when it
 // wraps, ~16 MB against ~2 MB a frame) and copied by the GPU into the next
 // free GPU-only constant buffer of `want` bytes in this frame slot's pool
 // (free again once the slot's last frame is done: BeginFrame waited).
@@ -1998,8 +1998,20 @@ ID3D11Buffer* Backend::CopyBlock(const uint8_t* source, uint32_t size, uint32_t 
     counts_.pool_buffers_made++;
   }
   ID3D11Buffer* dest = pool.buffers[pool.used++].Get();
+  if (options_.update_constant_blocks) {
+    static thread_local std::vector<uint8_t> padded;
+    padded.assign(want, 0);
+    std::memcpy(padded.data(), source, size);
+    context_->UpdateSubresource(dest, 0, nullptr, padded.data(), 0, 0);
+    counts_.block_copies++;
+    return dest;
+  }
+  // The whole destination copied: before D3D11.1 a constant buffer is only
+  // ever updated whole (Windows 7's runtime drops a partial copy into one, so
+  // every draw read nothing: a black screen after the first movie; DXVK
+  // allowed it). The bytes past what the draw wrote are zeros.
   D3D11_MAP map = D3D11_MAP_WRITE_NO_OVERWRITE;
-  if (block_upload_at_ + size > kBlockUploadBytes) {
+  if (block_upload_at_ + want > kBlockUploadBytes) {
     map = D3D11_MAP_WRITE_DISCARD;
     block_upload_at_ = 0;
     counts_.upload_wraps++;
@@ -2008,11 +2020,13 @@ ID3D11Buffer* Backend::CopyBlock(const uint8_t* source, uint32_t size, uint32_t 
   if (FAILED(context_->Map(block_upload_.Get(), 0, map, 0, &mapped))) {
     return nullptr;
   }
-  std::memcpy(static_cast<uint8_t*>(mapped.pData) + block_upload_at_, source, size);
+  uint8_t* to = static_cast<uint8_t*>(mapped.pData) + block_upload_at_;
+  std::memcpy(to, source, size);
+  std::memset(to + size, 0, want - size);
   context_->Unmap(block_upload_.Get(), 0);
-  const D3D11_BOX box{block_upload_at_, 0, 0, block_upload_at_ + size, 1, 1};
+  const D3D11_BOX box{block_upload_at_, 0, 0, block_upload_at_ + want, 1, 1};
   context_->CopySubresourceRegion(dest, 0, 0, 0, 0, block_upload_.Get(), 0, &box);
-  block_upload_at_ += (size + 255) & ~255u;
+  block_upload_at_ += want;
   counts_.block_copies++;
   return dest;
 }
