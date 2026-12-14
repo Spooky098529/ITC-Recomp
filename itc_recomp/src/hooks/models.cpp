@@ -179,12 +179,37 @@ ITC_NATIVE_ENTRY_ALWAYS(8258E5B8) {
 
 // --- The XPR object ---
 
-// XPR::XPR: r3 = the object (left).
-ITC_NATIVE_ENTRY(82596E68, ITC_FLAG(native_models)) {
-  models::XprConstruct(ctx.r3.u32);
+// XPR::XPR: r3 = the object (left). The original (without the flag) zeroes
+// the fields the XPR's table answers from: its answers dropped first.
+ITC_NATIVE_ENTRY_ALWAYS(82596E68) {
+  if (ITC_FLAG(native_models)) {
+    models::XprConstruct(ctx.r3.u32);
+    return;
+  }
+  models::XprTableForget(ctx.r3.u32);
+  lifted::original::c82596E68(ctx);
 }
 
 // XPR::Release and XPR::~XPR: r3 = the object; r3 as the original leaves it.
+// The original zeroes the fields the XPR's table answers from: its answers
+// dropped first.
+#define ITC_MODELS_XPR_LIFETIME(address, function)              \
+  ITC_NATIVE_ENTRY_ALWAYS(address) {                            \
+    if (NativeLifetime()) {                                     \
+      if (const auto r3 = models::function(ctx.r3.u32)) {       \
+        ctx.r3.u64 = *r3;                                       \
+        return;                                                 \
+      }                                                         \
+    }                                                           \
+    models::XprTableForget(ctx.r3.u32);                         \
+    lifted::original::c##address(ctx);                          \
+  }
+
+ITC_MODELS_XPR_LIFETIME(825970A8, XprRelease)
+ITC_MODELS_XPR_LIFETIME(82597148, XprDestruct)
+
+// The other functions that allocate or free: r3 = the object; r3 as the
+// original leaves it.
 #define ITC_MODELS_LIFETIME(address, function)                       \
   ITC_NATIVE_ENTRY_ALWAYS(address) {                               \
     \
@@ -196,9 +221,6 @@ ITC_NATIVE_ENTRY(82596E68, ITC_FLAG(native_models)) {
     }                                                                \
     lifted::original::c##address(ctx);                                 \
   }
-
-ITC_MODELS_LIFETIME(825970A8, XprRelease)
-ITC_MODELS_LIFETIME(82597148, XprDestruct)
 
 // --- The texture provider ---
 
@@ -435,13 +457,15 @@ ITC_NATIVE_ENTRY(8235A9F8, ITC_FLAG(native_models)) {
 }
 
 // XPR::Create: r3 = the XPR object, r4 = the XPR2 file; returns 0 or
-// 0x80004005.
+// 0x80004005. The original writes the fields without making the XPR's table:
+// its answers dropped first.
 ITC_NATIVE_ENTRY_ALWAYS(82596F68) {
   
   if (const auto r3 = models::XprCreate(ctx.r3.u32, ctx.r4.u32)) {
     ctx.r3.u64 = *r3;
     return;
   }
+  models::XprTableForget(ctx.r3.u32);
   lifted::original::c82596F68(ctx);
 }
 

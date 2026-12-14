@@ -385,9 +385,23 @@ bool PlateRace(uint32_t group, bool rear) {
   return mode != 7 && mode != 8;
 }
 
-// XPR::GetTexture(the scene's XPR, 0): probably a blank plate.
+// XPR::GetTexture(the scene's XPR, 0): probably a blank plate. Read from the
+// XPR's host-order table (models::XprTable, made by XPR::Create) while it
+// holds answers, with no byte swaps; else from the XPR's words. The table
+// for an address is kept for the process, so the thread keeps the last one
+// it found and takes XprTableFor's lock only when the address changes.
 uint32_t BlankPlate() {
-  return uint32_t(models::XprGetTexture(G::scene().plate_xpr_address(), 0));
+  const uint32_t xpr = G::scene().plate_xpr_address();
+  thread_local uint32_t kept_xpr = 0;
+  thread_local const models::XprTable* kept_table = nullptr;
+  if (kept_table == nullptr || kept_xpr != xpr) [[unlikely]] {
+    kept_table = models::XprTableFor(xpr);
+    kept_xpr = xpr;
+  }
+  if (const models::XprEntries* entries = kept_table->Entries()) [[likely]] {
+    return uint32_t(entries->Texture(0));
+  }
+  return uint32_t(models::XprGetTexture(xpr, 0));
 }
 
 }  // namespace

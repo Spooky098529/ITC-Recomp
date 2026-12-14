@@ -43,51 +43,30 @@ using ModelView = schema::Model;
 using Shape = schema::ModelShape;
 using Record = schema::MaterialRecord;
 
-// A call of the texture provider's slot `function` (args: the provider, the
-// slot, the index) from `frame` with `lr`: its plain C++ where it's the
-// game's slots 5 to 7 (models::CallXprTexture, as its adapter runs it: its
-// own guest calls from its 96-byte frame below `frame`, the back chain
-// written first), else the guest call. `flush()` runs before any guest call
-// (a recorder's ListCursor stored back): the plain C++ only reads the
-// provider and its XPR, never the command list, so where it answers alone
-// the cursor carries on without storing its header and loading it again.
-template <typename Flush>
-uint32_t ProviderSlotCall(const DrawCalls& calls, uint32_t function,
-                          const uint32_t (&args)[3], uint32_t frame, uint32_t lr,
-                          Flush&& flush) {
-  // The inner guest call, passed by reference (models::ProviderCallRef: no
-  // std::function built per texture).
-  const auto inner_call = [&calls, frame, &flush](uint32_t target, uint32_t inner,
-                                                  uint32_t inner_lr, uint64_t r3,
-                                                  uint64_t r4) -> uint64_t {
-    flush();
-    guest::StoreU32(inner, frame);
-    const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
-    return calls.call(calls.user, target, inner_args, 2, inner, inner_lr);
-  };
-  const auto direct =
-      models::CallXprTexture(function, args[0], args[1], args[2], frame, inner_call);
-  if (direct) {
-    return uint32_t(*direct);
-  }
-  flush();
-  return calls.call(calls.user, function, args, 3, frame, lr);
-}
-uint32_t ProviderSlotCall(const DrawCalls& calls, uint32_t function,
-                          const uint32_t (&args)[3], uint32_t frame, uint32_t lr) {
-  return ProviderSlotCall(calls, function, args, frame, lr, [] {});
-}
-
-// ProviderSlotCall for one recording's calls from one frame, its inner guest
-// call (the models::ProviderCallRef CallXprTexture takes) a reference to
-// this object's Inner, no std::function made (2026-12-06: it was built once
-// a recording); CallXprTexture left out where `function` isn't its slot (it
-// answers nullopt there). `flush()` as ProviderSlotCall's: before any guest
-// call.
-template <typename Flush>
+// The texture provider's slots for one recording's calls from one frame.
+// Call: a call of the slot `function` (args: the provider, the slot, the
+// index) with `lr`: its plain C++ where it's the game's slots 5 to 7
+// (models::CallXprTexture, as its adapter runs it: its own guest calls from
+// its 96-byte frame below `frame`, the back chain written first), else the
+// guest call; its inner guest call (the models::ProviderCallRef
+// CallXprTexture takes) a reference to this object's Inner, no
+// std::function made (2026-12-06: it was built once a recording). `flush()`
+// runs before any guest call (a recorder's ListCursor stored back): the
+// plain C++ only reads the provider and its XPR, never the command list, so
+// where it answers alone the cursor carries on without storing its header
+// and loading it again.
+//
+// XprTexture: the same call of slot 5 or 6 answered by the provider's host
+// copy (models::ProviderAt, 2026-12-14: asked once for a provider and again
+// only for another one or after a guest call, then a plain load a texture;
+// no vtable word read, no byte swap), the slot's target read and Call made
+// only where the copy can't answer (null: --native_models off, the vtable
+// not the game's, ...). ProviderAt checked that the vtable's slots 5 and 6
+// are sub_825941D0, so the answer is CallXprTexture's.
+template <typename FlushFn>
 class ProviderSlots {
  public:
-  ProviderSlots(const DrawCalls& calls, uint32_t frame, Flush flush)
+  ProviderSlots(const DrawCalls& calls, uint32_t frame, FlushFn flush)
       : calls_(calls), frame_(frame), flush_(flush) {}
   ProviderSlots(const ProviderSlots&) = delete;
   ProviderSlots& operator=(const ProviderSlots&) = delete;
@@ -104,23 +83,59 @@ class ProviderSlots {
         return uint32_t(*direct);
       }
     }
-    flush_();
+    Flush();
     return calls_.call(calls_.user, function, args, 3, frame_, lr);
   }
+
+  // `function_of()` gives the slot's target (the vtable's +20 or +24 on
+  // args[0]), read only where the copy can't answer.
+  template <typename FunctionOf>
+  [[gnu::always_inline]] uint32_t XprTexture(const uint32_t (&args)[3], uint32_t lr,
+                                            FunctionOf&& function_of) {
+    if (const models::Provider* p = Copy(args[0])) [[likely]] {
+      return uint32_t(p->GetXprTexture(args[1], args[2]));
+    }
+    return Call(function_of(), args, lr);
+  }
+
+  // Before any guest call the recorder makes itself (a draw hook, the render
+  // target): `flush()`, and the provider's copy asked for again after it
+  // (the call may store to the provider's words).
+  void Flush() {
+    flush_();
+    Forget();
+  }
+  // The copy asked for again at the next texture: for a guest call the
+  // recorder flushes on its own (its ListCursor and this, as RecordShape's
+  // draw hook).
+  void Forget() { copy_known_ = false; }
 
  private:
   // The provider's inner guest call (r3, r4) from `inner` with `inner_lr`.
   uint64_t Inner(uint32_t target, uint32_t inner, uint32_t inner_lr, uint64_t r3,
                  uint64_t r4) {
-    flush_();
+    Flush();
     guest::StoreU32(inner, frame_);
     const uint32_t inner_args[2] = {uint32_t(r3), uint32_t(r4)};
     return calls_.call(calls_.user, target, inner_args, 2, inner, inner_lr);
   }
 
+  // The copy of `provider` (null kept too: the old path then, as exact).
+  [[gnu::always_inline]] const models::Provider* Copy(uint32_t provider) {
+    if (!copy_known_ || provider != copy_provider_) [[unlikely]] {
+      copy_ = models::ProviderAt(provider);
+      copy_provider_ = provider;
+      copy_known_ = true;
+    }
+    return copy_;
+  }
+
   const DrawCalls& calls_;
   uint32_t frame_;
-  Flush flush_;
+  FlushFn flush_;
+  const models::Provider* copy_ = nullptr;
+  uint32_t copy_provider_ = 0;
+  bool copy_known_ = false;
 };
 
 // A texture provider's vtable word (its +0) as the view reads it, read again
@@ -1820,6 +1835,7 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         if (hook != kEmptyFunction) {
           s.Flush();
           provider_vtable.Forget();
+          provider_slots.Forget();
         }
         calls.call(calls.user, hook, args, 5, frame, 0x82147170);
       }
@@ -1880,9 +1896,9 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
           if (lookup) {
             const uint32_t from = m.texture_provider();
             const uint32_t args[3] = {from, first, second_word};
-            const uint32_t function =
-                schema::TextureProviderVtable(provider_vtable.Of(from)).xpr_texture_5();
-            texture = provider_slots.Call(function, args, 0x821473D0);
+            texture = provider_slots.XprTexture(args, 0x821473D0, [&] {
+              return schema::TextureProviderVtable(provider_vtable.Of(from)).xpr_texture_5();
+            });
           }
           s.Head(uint32_t(k), texture);
         }
@@ -1911,10 +1927,10 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         const uint32_t from = m.texture_provider();
         const uint32_t args[3] = {from, rec.environment_arg_1(),
                                   rec.environment_arg_0()};
-        const schema::TextureProviderVtable vtable(provider_vtable.Of(from));
-        const uint32_t function =
-            function_slot == 24 ? vtable.xpr_texture_6() : vtable.xpr_texture_5();
-        const uint32_t texture = provider_slots.Call(function, args, lr);
+        const uint32_t texture = provider_slots.XprTexture(args, lr, [&] {
+          const schema::TextureProviderVtable vtable(provider_vtable.Of(from));
+          return function_slot == 24 ? vtable.xpr_texture_6() : vtable.xpr_texture_5();
+        });
         s.Command(4, 1, 0);
         s.Head(6, texture);
       }
@@ -2166,6 +2182,9 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
                                  uint32_t set_shaders, uint32_t c76, uint32_t range) {
   SaveRecordShapeArguments(frame, shape, group, set_shaders, c76, range);
   const uint32_t list = G::record_list();
+  // The provider's slots from this frame (no cursor here: nothing to store
+  // back before a guest call).
+  ProviderSlots slots(calls, frame, [] {});
   const uint32_t at = ShapeAt(model, shape);
   uint32_t stream = Shape(at).vertex_buffer1_address();
   uint32_t second = Shape(at).vertex_buffer2_address();
@@ -2265,8 +2284,12 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
       // The model's per-draw hook (slot 1).
       {
         const uint32_t args[5] = {model, shape, uint32_t(i), vertex + 64, frame + 80};
-        calls.call(calls.user, ModelView(model).vtable().draw_hook(), args, 5,
-                   frame, 0x82595A9C);
+        const uint32_t hook = ModelView(model).vtable().draw_hook();
+        // The empty function runs no game code: the provider's copy kept.
+        if (hook != kEmptyFunction) {
+          slots.Forget();
+        }
+        calls.call(calls.user, hook, args, 5, frame, 0x82595A9C);
       }
       // Pixel c63-c67: the material's +64, +80 (its w as a float), +16 (w
       // the float at +88), +32, then the colors' third floats.
@@ -2306,9 +2329,9 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
           const uint32_t from = ModelView(model).texture_provider().address;
           const uint32_t args[3] = {from, guest::LoadU32(Record(material).xpr_index_address() + 4 * uint32_t(k)),
                                     guest::LoadU32(Record(material).texture_index_address() + 4 * uint32_t(k))};
-          const uint32_t texture =
-              ProviderSlotCall(calls,
-                             schema::TextureProvider(from).vtable().xpr_texture_5(), args, frame, 0x82595CBC);
+          const uint32_t texture = slots.XprTexture(args, 0x82595CBC, [from] {
+            return schema::TextureProvider(from).vtable().xpr_texture_5();
+          });
           slot = Take(list);
           SlotHead(slot, uint32_t(k), texture);
         }
@@ -2346,9 +2369,10 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         }
         const uint32_t from = ModelView(model).texture_provider().address;
         const uint32_t args[3] = {from, first, second_id};
-        const uint32_t texture = ProviderSlotCall(calls,
-                             (function_slot == 24 ? schema::TextureProvider(from).vtable().xpr_texture_6()
-                                                 : schema::TextureProvider(from).vtable().xpr_texture_5()), args, frame, lr);
+        const uint32_t texture = slots.XprTexture(args, lr, [from, function_slot] {
+          return function_slot == 24 ? schema::TextureProvider(from).vtable().xpr_texture_6()
+                                     : schema::TextureProvider(from).vtable().xpr_texture_5();
+        });
         Slot(Take(list), 4, 1, 0);
         slot = Take(list);
         SlotHead(slot, 6, texture);
@@ -2666,8 +2690,7 @@ uint32_t ProviderTexture(Slots& slots, ModelWords& words, const PlainRecord& rec
   const uint32_t provider = words.texture_provider();
   const uint32_t args[3] = {provider, rec.At(rec.xpr_index_address() + 4 * k),
                             rec.At(rec.texture_index_address() + 4 * k)};
-  const uint32_t function = words.provider_vtable().xpr_texture_5();
-  return slots.Call(function, args, lr);
+  return slots.XprTexture(args, lr, [&words] { return words.provider_vtable().xpr_texture_5(); });
 }
 
 template <typename Slots>
@@ -2739,7 +2762,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame, Slots& slots
       single(
           [&] {
             const uint32_t args[1] = {0};
-            s.Flush();
+            slots.Flush();  // the cursor stored back, the provider's copy forgotten
             return calls.call(calls.user, kRenderTarget, args, 1, frame, 0x820CF814);
           },
           false);
@@ -2987,8 +3010,8 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
           const uint32_t provider = words.texture_provider();
           const uint32_t args[3] = {provider, rec.environment_arg_1(),
                                     rec.environment_arg_0()};
-          const uint32_t function = words.provider_vtable().xpr_texture_6();
-          texture = slots.Call(function, args, 0x820CFE74);
+          texture = slots.XprTexture(args, 0x820CFE74,
+                                     [&words] { return words.provider_vtable().xpr_texture_6(); });
         }
         s.Command(4, 1, 0);
         s.Head(6, texture);

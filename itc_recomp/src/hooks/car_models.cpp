@@ -24,6 +24,7 @@
 #include "hooks/guest_call.h"
 #include "hooks/heap.h"
 #include "hooks/models.h"
+#include "models/xpr.h"
 #include "hooks/scene_loaders.h"
 #include "hooks/texture_compression.h"
 #include "native/buffers.h"
@@ -237,6 +238,9 @@ void CarModelsFileLoaded(lifted::Regs& ctx, cm::FileLoadedSet set) {
       ctx.r3.u64 = xpr;
       ctx.r4.u64 = file;
       ctx.lr = a ? 0x820D4DC8 : 0x820D55A0;
+      // The original writes the XPR's fields and records without dropping
+      // its host table of texture headers: drop it first.
+      models::XprTableForget(xpr);
       lifted::original::c82596F68(ctx);
     };
     calls.provider_set = [&](uint32_t provider, uint32_t xpr) {

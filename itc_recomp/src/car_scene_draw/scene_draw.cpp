@@ -183,6 +183,11 @@ class SceneDraw {
     const auto got = models::CallGet(provider, 0);
     return got ? *got : VtableCall(provider, 3, lr, {0});
   }
+  // The same through the provider's copy `p` (models::ProviderAt of
+  // `provider`, looked up since the last guest call), else as above.
+  uint32_t ProviderGet(const models::Provider* p, uint32_t provider, uint32_t lr) {
+    return p ? p->Get(0) : ProviderGet(provider, lr);
+  }
 
   // --- The command list (each step's getters at x, x + 16; the call at
   // x + 0x14, or x + 0x18 after AllocateSlots's li r4) ---
@@ -240,6 +245,17 @@ class SceneDraw {
   uint64_t XprTexture(uint32_t xpr) {
     return Wrapped(kXprGetTexture, xpr,
                    [&] { return models::XprGetTexture(xpr, 0); });
+  }
+  // The same for `xpr` just read from slot 0 of the provider whose copy is
+  // `p` (no guest call since): XPR::GetTexture(xpr, 0) from the XPR's
+  // host-order table through the copy (the same answer, no byte swaps),
+  // inside the same wrap. A null `p` or a null `xpr` (the original reads
+  // address 0 there) take the words' path.
+  uint64_t XprTexture(const models::Provider* p, uint32_t xpr) {
+    if (p == nullptr || xpr == 0) {
+      return XprTexture(xpr);
+    }
+    return Wrapped(kXprGetTexture, xpr, [&] { return p->GetXprTexture(0, 0); });
   }
   // The record's scene model: List::At(scene + 5028, PlayerModel(w9)).
   uint32_t RecordModel(uint32_t index) {
@@ -678,15 +694,23 @@ void SceneDraw::SharedTextures(uint32_t record) {
     Command(0x820C6EF4, sampler, 16, 1);
     Command(0x820C6F30, sampler, 24, 1);
     const uint32_t textures = Load(f_ + 80);
-    if (textures != 0 && ProviderGet(textures, 0x820C6F7C) != 0) {
-      const uint32_t xpr = ProviderGet(Load(f_ + 80), 0x820C6F9C);
-      if (uint32_t(XprTexture(xpr)) != 0) {
+    // The provider's copy, looked up once here (the Commands above make
+    // guest calls) and used up to the next one; null keeps the slot's guest
+    // call (which then leaves it null).
+    const models::Provider* p = textures != 0 ? models::ProviderAt(textures) : nullptr;
+    if (textures != 0 && ProviderGet(p, textures, 0x820C6F7C) != 0) {
+      const uint32_t xpr = ProviderGet(p, Load(f_ + 80), 0x820C6F9C);
+      if (uint32_t(XprTexture(p, xpr)) != 0) {
         Command(0x820C6FC0, 4, 1, 0);
         const uint32_t slot = Allocate(1, 0x820C6FF8);
         Store(f_ + 92, slot);
         Store(slot + 0, Load(f_ + 84));
-        const uint32_t again = ProviderGet(Load(f_ + 80), 0x820C7038);
-        Store(Load(f_ + 92) + 4, uint32_t(XprTexture(again)));
+        // Looked up again after the Command's and Allocate's guest calls.
+        const uint32_t provider_again = Load(f_ + 80);
+        const models::Provider* q =
+            provider_again != 0 ? models::ProviderAt(provider_again) : nullptr;
+        const uint32_t again = ProviderGet(q, provider_again, 0x820C7038);
+        Store(Load(f_ + 92) + 4, uint32_t(XprTexture(q, again)));
       }
     }
     left = Load(f_ + 96) - 1;

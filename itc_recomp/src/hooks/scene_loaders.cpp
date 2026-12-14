@@ -15,6 +15,7 @@
 #include "hooks/guest_call.h"
 #include "hooks/heap.h"
 #include "hooks/models.h"
+#include "models/xpr.h"
 #include "native/buffers.h"
 #include "scene_loaders/file_loaded.h"
 #include "scene_loaders/loads.h"
@@ -354,6 +355,9 @@ sl::FileLoadedCalls MakeFileLoadedCalls(lifted::Regs& ctx, hooks::ModelLoadGuest
     ctx.r3.u64 = xpr;
     ctx.r4.u64 = file;
     ctx.lr = at.xpr_create;
+    // The original writes the XPR's words raw: its host table (models/xpr.h)
+    // dropped first, so nothing answers from the old one.
+    models::XprTableForget(xpr);
     lifted::original::c82596F68(ctx);
   };
   calls.provider_set = [&ctx, at](uint32_t provider, uint32_t xpr) -> uint64_t {

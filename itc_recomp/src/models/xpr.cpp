@@ -18,11 +18,26 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <unordered_map>
 
 namespace models {
 
 namespace {
+
+// The XPR objects' tables by address (xpr.h), for every thread (XPR::Create
+// runs on the loaders' threads too). Never destroyed: a provider's copy
+// points into it until the process ends.
+struct XprTables {
+  std::mutex mutex;
+  std::unordered_map<uint32_t, std::unique_ptr<XprTable>> tables;
+};
+
+XprTables& Tables() {
+  static XprTables* const tables = new XprTables;
+  return *tables;
+}
 
 // A put-off free refused after the checks.
 void Require(bool done, const char* what) {
@@ -34,8 +49,49 @@ void Require(bool done, const char* what) {
 
 }  // namespace
 
+const XprTable* XprTableFor(uint32_t xpr) {
+  XprTables& t = Tables();
+  std::lock_guard lock(t.mutex);
+  std::unique_ptr<XprTable>& table = t.tables[xpr];
+  if (!table) {
+    table = std::make_unique<XprTable>();
+  }
+  return table.get();
+}
+
+void XprTableForget(uint32_t xpr) {
+  XprTables& t = Tables();
+  std::lock_guard lock(t.mutex);
+  const auto it = t.tables.find(xpr);
+  if (it == t.tables.end()) {
+    return;
+  }
+  XprTable& table = *it->second;
+  table.entries_.store(nullptr, std::memory_order_release);
+  if (table.owned_) {
+    table.retired_ = std::move(table.owned_);
+  }
+}
+
+void XprTablePublish(uint32_t xpr, std::unique_ptr<XprEntries> entries) {
+  XprTables& t = Tables();
+  std::lock_guard lock(t.mutex);
+  std::unique_ptr<XprTable>& slot = t.tables[xpr];
+  if (!slot) {
+    slot = std::make_unique<XprTable>();
+  }
+  XprTable& table = *slot;
+  table.entries_.store(nullptr, std::memory_order_release);
+  if (table.owned_) {
+    table.retired_ = std::move(table.owned_);
+  }
+  table.owned_ = std::move(entries);
+  table.entries_.store(table.owned_.get(), std::memory_order_release);
+}
+
 void XprConstruct(uint32_t xpr) {
   ITC_NATIVE_RUNNING("sub_82596E68 XPR::XPR");
+  XprTableForget(xpr);
   const schema::XPR x(xpr);
   x.set_header_block(0u);
   x.set_header_size(0u);
@@ -47,6 +103,8 @@ void XprConstruct(uint32_t xpr) {
 
 std::optional<uint32_t> XprRelease(uint32_t xpr) {
   ITC_NATIVE_RUNNING("sub_825970A8 XPR::Release");
+  // Dropped first: where the original runs instead, it zeroes the fields.
+  XprTableForget(xpr);
   // Room for both blocks' nodes, checked before anything changes.
   if (!PendingFreesHaveRoom(2)) {
     return std::nullopt;
@@ -177,6 +235,28 @@ void DebugMessage(uint32_t text) {
   ITC_LOG_WARN("XPR::Create: the game's debug message: {}", TrimmedMessage(host));
 }
 
+// XPR::GetTexture's answers for every record of the XPR just made, as it
+// reads them (records +4 plus the header block, 64-bit): none for no records
+// (the original reads record 0 of none) or no header block.
+void PublishTable(uint32_t xpr) {
+  constexpr uint32_t kMaxRecords = 1u << 20;
+  const schema::XPR x(xpr);
+  const uint32_t count = x.record_count();
+  const uint32_t records = x.records().address;
+  const uint32_t header = x.header_block();
+  if (count == 0 || count > kMaxRecords || records == 0 || header == 0) {
+    return;
+  }
+  auto entries = std::make_unique<XprEntries>();
+  entries->count = count;
+  entries->headers = std::make_unique<uint64_t[]>(count);
+  for (uint32_t i = 0; i < count; i++) {
+    const schema::XprRecord record(records + schema::XprRecord::kSize * i);
+    entries->headers[i] = uint64_t(record.header_offset()) + header;
+  }
+  XprTablePublish(xpr, std::move(entries));
+}
+
 }  // namespace
 
 std::optional<uint32_t> XprCreate(uint32_t xpr, uint32_t file) {
@@ -186,11 +266,12 @@ std::optional<uint32_t> XprCreate(uint32_t xpr, uint32_t file) {
   }
   const schema::XPR x(xpr);
   const schema::Xpr2File f(file);
-  if (f.magic() != kXpr2) {
+  if (f.magic() != kXpr2) {  // nothing written: the table left as it is
     DebugMessage(0x8206CE20);
     return kNotXpr2;
   }
   const uint32_t contents = file + schema::Xpr2File::kSize;
+  XprTableForget(xpr);
   x.set_header_size(f.header_size());
   const uint32_t data_bytes = f.data_size();
   const uint32_t header_bytes = x.header_size();
@@ -238,6 +319,7 @@ std::optional<uint32_t> XprCreate(uint32_t xpr, uint32_t file) {
   if (textures_only && !fetches.empty() && x.data_block() != 0) {
     native::TextureCache_XprLoaded(x.data_block(), x.data_size(), std::move(fetches));
   }
+  PublishTable(xpr);
   return 0;
 }
 
