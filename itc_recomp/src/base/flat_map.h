@@ -36,6 +36,23 @@ class FlatMap {
     }
     return size_t(index_[slot]);
   }
+  // IndexOf(key), the entry's value then `value`: a new entry built from it
+  // in place (one copy, where IndexOf and an assignment default-construct a
+  // value, copy that in and copy over it).
+  size_t Set(const K& key, const V& value) {
+    if (2 * (entries_.size() + 1) > index_.size()) {
+      Grow();
+    }
+    size_t slot = Probe(key);
+    if (index_[slot] < 0) {
+      index_[slot] = int32_t(entries_.size());
+      entries_.emplace_back(key, value);
+      slots_.push_back(uint32_t(slot));
+    } else {
+      entries_[size_t(index_[slot])].second = value;
+    }
+    return size_t(index_[slot]);
+  }
   iterator find(const K& key) {
     if (index_.empty()) {
       return end();

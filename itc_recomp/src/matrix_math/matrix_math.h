@@ -179,6 +179,13 @@ struct RotateIds {
 // BlendState_OnMultiply(out, a, b, caller).
 void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
               const vector_library::Mat4& b, const MultiplyIds& ids, uint32_t caller);
+// Multiply(out, a, b) on the 360-order operands at those addresses, then
+// noted with `caller` under `ids` (often out, a, b; as
+// BlendState_OnMultiply(ids.out, ids.a, ids.b, caller) after it), the
+// operands' bytes handed to interpolation as found for the product, so it
+// doesn't look them up again (none found: noted by address). An id other
+// than its operand's address: the bytes there hold the same values (a copy).
+void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint32_t caller);
 // dst = src, noted with `caller` (the Matrix::Copy call's return address), as
 // Copy(uint32_t...) followed by BlendState_OnCopy(dst, src, caller). Not for
 // the motion blur's copy (interpolation::BlendState_MotionBlurCopy).

@@ -285,6 +285,20 @@ HandleMatrix FindHandleMatrix(uint32_t address) {
 // out-of-line block lookup; a handle's (stack, blob, SceneModel's matrix, a
 // host object's f32 fields) through FindHandleMatrix; anything else word by
 // word (guest::LoadWords).
+// The matrix in the 64 bytes at `p` (the 360's byte order).
+inline Matrix4 SwappedMatrix(const uint8_t* p) {
+  Matrix4 m;
+  for (int i = 0; i < 4; i++) {
+#if defined(__aarch64__)
+    vst1q_u8(reinterpret_cast<uint8_t*>(&m[4 * i]), vrev32q_u8(vld1q_u8(p + 16 * i)));
+#else
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16 * i));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(&m[4 * i]), guest::SwapVector(v));
+#endif
+  }
+  return m;
+}
+
 Matrix4 LoadMatrix(uint32_t address) {
   ITC_NOTE_HOST_HELPER(address, false);
   Matrix4 m;
@@ -300,15 +314,7 @@ Matrix4 LoadMatrix(uint32_t address) {
     p = guest::PlainRange(address, 64);
   }
   if (p) [[likely]] {
-    for (int i = 0; i < 4; i++) {
-#if defined(__aarch64__)
-      vst1q_u8(reinterpret_cast<uint8_t*>(&m[4 * i]), vrev32q_u8(vld1q_u8(p + 16 * i)));
-#else
-      __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16 * i));
-      _mm_storeu_si128(reinterpret_cast<__m128i*>(&m[4 * i]), guest::SwapVector(v));
-#endif
-    }
-    return m;
+    return SwappedMatrix(p);
   }
   uint32_t w[16];
   guest::LoadWords(address, 16, w);
@@ -353,10 +359,24 @@ void StoreMatrix(uint32_t address, const Matrix4& m) {
 
 // A noted operand's matrix: its data from the caller when given
 // (NotedMatrix), else read at its address as before.
-Matrix4 NotedValue(uint32_t address, const float* data) {
-  if (data) {
+// A noted operand's data from its caller (NotedMatrix): host floats, or its
+// bytes in the 360's order; none, read at its address.
+struct MatrixData {
+  const void* p = nullptr;
+  bool guest_order = false;
+  MatrixData() = default;
+  MatrixData(std::nullptr_t) {}
+  MatrixData(const float* f) : p(f) {}
+  MatrixData(const void* q, bool guest) : p(q), guest_order(guest) {}
+};
+
+Matrix4 NotedValue(uint32_t address, MatrixData data) {
+  if (data.p) {
+    if (data.guest_order) {
+      return SwappedMatrix(static_cast<const uint8_t*>(data.p));
+    }
     Matrix4 m;
-    std::memcpy(m.data(), data, 64);
+    std::memcpy(m.data(), data.p, 64);
     return m;
   }
   return LoadMatrix(address);
@@ -388,6 +408,32 @@ bool SameMatrix(const Matrix4& a, const Matrix4& b) {
       _mm_and_ps(_mm_cmpeq_ps(_mm_loadu_ps(&a[8]), _mm_loadu_ps(&b[8])),
                  _mm_cmpeq_ps(_mm_loadu_ps(&a[12]), _mm_loadu_ps(&b[12]))));
   return _mm_movemask_ps(eq) == 0xF;
+#endif
+}
+
+// This thread's id, asked of libc once per thread: OnMultiply and OnCopy
+// compare it with the main thread's on every call (~1% of the main thread
+// in std::this_thread::get_id's pthread_self).
+inline std::thread::id ThisThread() {
+  static thread_local const std::thread::id id = std::this_thread::get_id();
+  return id;
+}
+
+// The 64 bytes at `a` and `b` the same (memcmp(a, b, 64) == 0), inline.
+inline bool Same64Bytes(const void* a, const void* b) {
+  const uint8_t* const pa = static_cast<const uint8_t*>(a);
+  const uint8_t* const pb = static_cast<const uint8_t*>(b);
+#if defined(__aarch64__)
+  auto row = [&](int i) { return vceqq_u32(vld1q_u32(reinterpret_cast<const uint32_t*>(pa + 16 * i)),
+                                           vld1q_u32(reinterpret_cast<const uint32_t*>(pb + 16 * i))); };
+  return vminvq_u32(vandq_u32(vandq_u32(row(0), row(1)), vandq_u32(row(2), row(3)))) == 0xFFFFFFFFu;
+#else
+  auto row = [&](int i) {
+    return _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(pa + 16 * i)),
+                           _mm_loadu_si128(reinterpret_cast<const __m128i*>(pb + 16 * i)));
+  };
+  return _mm_movemask_epi8(_mm_and_si128(_mm_and_si128(row(0), row(1)),
+                                         _mm_and_si128(row(2), row(3)))) == 0xFFFF;
 #endif
 }
 
@@ -760,6 +806,13 @@ struct CameraPairKeyHash {
     return size_t(h ^ (h >> 29));
   }
 };
+// The keys' == (the same 128 bytes), inline: the map's compare was libc's
+// memcmp.
+struct CameraPairKeyEqual {
+  bool operator()(const CameraPairKey& a, const CameraPairKey& b) const {
+    return Same64Bytes(a.data(), b.data()) && Same64Bytes(a.data() + 16, b.data() + 16);
+  }
+};
 // The world matrices' decompositions (`wa`, `wb`) come with them: the
 // caller keeps each tick's for the next (a product's tick now is its next
 // tick's before). Products in a row mostly share their camera pair:
@@ -772,7 +825,7 @@ struct LastCameraPair {
 ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b,
                         const std::optional<ScaledTransform>& wa,
                         const std::optional<ScaledTransform>& wb, TickPlans& plans,
-                        std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash>& cameras,
+                        std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash, CameraPairKeyEqual>& cameras,
                         LastCameraPair& last_camera, ProductSource source) {
   ProductPlan plan;
   if (wa && wb) {
@@ -791,10 +844,8 @@ ProductPlan PlanProduct(const ProductInputs& a, const ProductInputs& b,
   if (a.view_projection != b.view_projection) {
     // The same bits as the last pair's: the same entry.
     if (last_camera.a &&
-        std::memcmp(last_camera.a->view_projection.data(), a.view_projection.data(),
-                    sizeof(Matrix4)) == 0 &&
-        std::memcmp(last_camera.b->view_projection.data(), b.view_projection.data(),
-                    sizeof(Matrix4)) == 0) {
+        Same64Bytes(last_camera.a->view_projection.data(), a.view_projection.data()) &&
+        Same64Bytes(last_camera.b->view_projection.data(), b.view_projection.data())) {
       plan.camera = std::max(last_camera.result, int32_t(-1));
       plan.camera_rejected = last_camera.result == -2;
       return plan;
@@ -1201,8 +1252,8 @@ class DrawState {
   // BlendState_OnMultiply's NotedMatrix overload), else read at those
   // addresses.
   void OnMultiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller,
-                  const float* out_data = nullptr, const float* a_data = nullptr,
-                  const float* b_data = nullptr) {
+                  MatrixData out_data = nullptr, MatrixData a_data = nullptr,
+                  MatrixData b_data = nullptr) {
     // Without interpolation nothing reads the products (no blend, nothing
     // substituted at replay): none noted (~15% of the main thread on an
     // Athlon II).
@@ -1210,7 +1261,7 @@ class DrawState {
       return;
     }
     // Draw and game logic run on the main thread; loading threads multiply too.
-    if (std::this_thread::get_id() != main_thread_) {
+    if (ThisThread() != main_thread_) {
       return;
     }
     bool recorder = caller == kRecorderMultiplyReturn;
@@ -1250,12 +1301,12 @@ class DrawState {
   // Main thread, after the matrix copy dst = src. A copy of a camera (as
   // identity * camera) or of a noted product carries on as that product.
   // Identities and data as OnMultiply's.
-  void OnCopy(uint32_t dst, uint32_t src, uint32_t caller, const float* dst_data = nullptr,
-              const float* src_data = nullptr) {
+  void OnCopy(uint32_t dst, uint32_t src, uint32_t caller, MatrixData dst_data = nullptr,
+              MatrixData src_data = nullptr) {
     if (!ITC_FLAG(interpolate_draw_state)) {
       return;  // as OnMultiply
     }
-    if (std::this_thread::get_id() != main_thread_) {
+    if (ThisThread() != main_thread_) {
       return;
     }
     bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
@@ -1314,7 +1365,7 @@ class DrawState {
   // at `out`.
   void Note(uint32_t out, uint32_t world, uint32_t camera,
             const ProductInputs& inputs, bool render_only, const KnownCameraId& known,
-            const float* out_data) {
+            MatrixData out_data) {
 
     // The race overlays read the camera passes as game logic left them (put
     // back for their recording on render-only passes), so the address alone
@@ -1375,9 +1426,8 @@ class DrawState {
     int32_t tick_product = -1;
     int32_t logic_place = -1;
     if (!render_only) {
-      const size_t place = collecting_.IndexOf(key);
+      const size_t place = collecting_.Set(key, inputs);
       logic_place = int32_t(place);
-      collecting_.begin()[place].second = inputs;
       collecting_order_.push_back(int32_t(place));
       if (g_diagnostic_tag != 0 && ITC_FLAG(log_in_car_blend)) [[unlikely]] {
         tagged_collecting_.push_back({int32_t(place), g_diagnostic_tag});
@@ -1450,7 +1500,7 @@ class DrawState {
   void BeforeDraw(bool logic_pass) {
     drawing_ = true;
     billboard_cameras_ready_ = false;
-    main_thread_ = std::this_thread::get_id();
+    main_thread_ = ThisThread();
     logic_pass_ = logic_pass;
     if (!ITC_FLAG(interpolate_draw_state)) {
       // Nothing blended or kept for blending (the cameras' and objects'
@@ -2030,7 +2080,7 @@ class DrawState {
           if (now == current_tick_.end()) {
             continue;
           }
-          frame->own_products.push_back(TickProductOf(size_t(now - current_tick_.begin())));
+          FillTickProduct(size_t(now - current_tick_.begin()), frame->own_products.emplace_back());
           bool tick_output = outputs == &tick_outputs_;
           if (output.live >= 0 && (!tick_output || logic_pass_)) {
             frame->own_products.back().now.world =
@@ -2081,9 +2131,10 @@ class DrawState {
 
   // What the render thread needs of one of the tick's products.
   // (By its place in current_tick_, after MatchTick and PlanTick.)
-  TickProduct TickProductOf(size_t i) const {
+  // Written into `product`, a default one in place in its vector (no second
+  // copy of its ~370 bytes).
+  void FillTickProduct(size_t i, TickProduct& product) const {
     const auto& [key, now] = current_tick_.begin()[i];
-    TickProduct product;
     product.identity = i < identities_.size() ? identities_[i] : ProductKeyHash()(key);
     product.handler = key.handler;
     product.now = now;
@@ -2095,7 +2146,6 @@ class DrawState {
       }
       product.plan = plan_of_[i];
     }
-    return product;
   }
 
   // The camera of a pass whose view-projection is its view * projection.
@@ -2309,7 +2359,7 @@ class DrawState {
     std::optional<ScaledTransform> transform;
   };
   std::vector<WorldTransform> world_transforms_, previous_world_transforms_;
-  std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash> camera_pairs_;
+  std::unordered_map<CameraPairKey, int32_t, CameraPairKeyHash, CameraPairKeyEqual> camera_pairs_;
 
   // The tick's products by key, as indexes into plans_->tick_products: an
   // open-addressed table, looked up for each product published.
@@ -2460,7 +2510,7 @@ class DrawState {
         if (tick_position_[i] < 0) {
           tick_position_[i] = int32_t(plans->tick_products.size());
           tick_places_.push_back(int32_t(i));
-          plans->tick_products.push_back(TickProductOf(i));
+          FillTickProduct(i, plans->tick_products.emplace_back());
         }
       };
       for (int32_t i : current_order_) {
@@ -4326,12 +4376,14 @@ void BlendState_OnCopy(uint32_t dst, uint32_t src, uint32_t caller) {
 
 void BlendState_OnMultiply(NotedMatrix out, NotedMatrix a, NotedMatrix b, uint32_t caller) {
   debug::phases::Scope phase(debug::phases::kMainInterpolation);
-  GetDrawState().OnMultiply(out.id, a.id, b.id, caller, out.data, a.data, b.data);
+  GetDrawState().OnMultiply(out.id, a.id, b.id, caller, {out.data, out.guest_order},
+                            {a.data, a.guest_order}, {b.data, b.guest_order});
 }
 
 void BlendState_OnCopy(NotedMatrix dst, NotedMatrix src, uint32_t caller) {
   debug::phases::Scope phase(debug::phases::kMainInterpolation);
-  GetDrawState().OnCopy(dst.id, src.id, caller, dst.data, src.data);
+  GetDrawState().OnCopy(dst.id, src.id, caller, {dst.data, dst.guest_order},
+                        {src.data, src.guest_order});
 }
 
 void BlendState_SetHandler(uint32_t handler) {
@@ -4576,7 +4628,7 @@ MotionBlurLog& GetMotionBlurLog() {
 }
 
 void BlendState_LogMotionBlurCopy(uint32_t view, uint32_t src) {
-  if (std::this_thread::get_id() == GetDrawState().main_thread()) {
+  if (ThisThread() == GetDrawState().main_thread()) {
     GetMotionBlurLog().OnCopy(view, src);
   }
 }
@@ -4599,7 +4651,7 @@ uint32_t BlendState_MotionBlurNotedSource(uint32_t view, uint32_t src,
   };
   static std::unordered_map<uint32_t, Copied> logic_copies;  // by view
   if (!ITC_FLAG(interpolate_draw_state) || !ITC_FLAG(motion_blur_by_tick) ||
-      std::this_thread::get_id() != GetDrawState().main_thread()) {
+      ThisThread() != GetDrawState().main_thread()) {
     return src;
   }
   Matrix4 value = NotedValue(src, src_data);
@@ -5070,7 +5122,7 @@ namespace {
 [[gnu::noinline]] void AllocateSlots_Diagnostics(lifted::Regs& ctx, uint32_t count,
                                                  uint32_t caller) {
   if (ITC_FLAG(log_overlay_uploads) && ctx.r3.u32 != 0 &&
-      std::this_thread::get_id() == interpolation::GetDrawState().main_thread()) {
+      interpolation::ThisThread() == interpolation::GetDrawState().main_thread()) {
     uint32_t handler = interpolation::GetDrawState().handler() & ~1u;
     std::optional<interpolation::OverlaySlot> slot;
     if (handler == interpolation::kRaceOverlaysHandler) {

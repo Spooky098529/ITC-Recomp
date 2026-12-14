@@ -702,9 +702,8 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
       guest::StoreFloat(product + offset, float(one));
     }
   }
-  matrix_math::Multiply(product, world, view_projection);
-  interpolation::BlendState_OnMultiply(product, world, view_projection,
-                                       kVisibleMultiplyReturn);
+  matrix_math::Multiply(product, world, view_projection, {product, world, view_projection},
+                        kVisibleMultiplyReturn);
   // The product's columns, as the translation transposes it: its four rows
   // straight from the frame's bytes (each a register's load and byte
   // reversal), else its 16 words read as one range.
@@ -845,9 +844,8 @@ std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   // first, the product then taken from that copy (the same bits). The
   // interpolation's notes keep the original's addresses and order.
   matrix_math::Copy(constants + 64, world);
-  matrix_math::Multiply(constants, constants + 64, view_projection);
-  interpolation::BlendState_OnMultiply(constants, world, view_projection,
-                                       kObjectMultiplyReturn);
+  matrix_math::Multiply(constants, constants + 64, view_projection,
+                        {constants, world, view_projection}, kObjectMultiplyReturn);
   interpolation::BlendState_OnCopy(constants + 64, world, kObjectCopyReturn);
   CopyWords(constants + 128, G::camera_position_address(), 4);
   EndRecord(list);
