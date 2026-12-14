@@ -36,12 +36,21 @@ namespace interpolation {
 //   vector_library::Mat4), as they are after the multiply or copy (an
 //   operand that is also the output holds the output). Read during the call
 //   only.
+// - `guest_order` (NotedMatrix::Guest): `data` is the matrix's 64 bytes in
+//   the 360's byte order instead (a plain range or a blob's, where the
+//   bytes at `id` are), byte-swapped only when interpolation reads it.
 struct NotedMatrix {
   uint32_t id;
   const float* data;
+  bool guest_order = false;
   NotedMatrix(uint32_t id, const float* data) : id(id), data(data) {}
   NotedMatrix(uint32_t id, const vector_library::Mat4& m)
       : id(id), data(reinterpret_cast<const float*>(&m)) {}
+  static NotedMatrix Guest(uint32_t id, const uint8_t* bytes) {
+    NotedMatrix m(id, reinterpret_cast<const float*>(bytes));
+    m.guest_order = true;
+    return m;
+  }
 };
 
 // Main thread, before a logic pass (one that runs game logic) starts.

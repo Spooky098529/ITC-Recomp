@@ -269,10 +269,9 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
   }
   const uint32_t projection =
       Pass(set).camera_pass().projection_address();  // read again, as the original
-  matrix_math::Multiply(f + 160, f + 224, projection);
-  interpolation::BlendState_OnMultiply(f + 160, f + 224, projection, kMultiplyReturn1);
-  matrix_math::Multiply(matrix, f + 96, f + 160);
-  interpolation::BlendState_OnMultiply(matrix, f + 96, f + 160, kMultiplyReturn2);
+  matrix_math::Multiply(f + 160, f + 224, projection, {f + 160, f + 224, projection},
+                        kMultiplyReturn1);
+  matrix_math::Multiply(matrix, f + 96, f + 160, {matrix, f + 96, f + 160}, kMultiplyReturn2);
   // Flushing still off (see FlushOff).
 
   // The shaders and the texture (or none in stages 0 to 3): their slots

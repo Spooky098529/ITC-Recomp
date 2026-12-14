@@ -796,7 +796,11 @@ void Rotate(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,
 
 }  // namespace
 
-void Multiply(uint32_t out, uint32_t a, uint32_t b) {
+namespace {
+// Multiply's work; the operands' bytes found (when all three are plain
+// bytes or a blob's, unnoted, and out aligned: `found`).
+[[gnu::always_inline]] inline Operands MultiplyFound(uint32_t out, uint32_t a, uint32_t b,
+                                                    bool* found) {
   RunMultiply();
   // Each operand's bytes found once (with whether it's noted), then the
   // product from and into them (guest::LoadWords and StoreWords otherwise).
@@ -823,6 +827,29 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b) {
     ITC_NOTE_HOST_HELPER(out, true);
   }
   MultiplyAt(at, a, b, operands);
+  *found = operands.a && operands.b && operands.out && at == out && !note_a && !note_b &&
+           !note_out;
+  return operands;
+}
+}  // namespace
+
+void Multiply(uint32_t out, uint32_t a, uint32_t b) {
+  bool found;
+  MultiplyFound(out, a, b, &found);
+}
+
+void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint32_t caller) {
+  bool found;
+  const Operands at = MultiplyFound(out, a, b, &found);
+  if (found) [[likely]] {
+    // The bytes as they are after the product (an operand that is out holds
+    // it), read where they are when interpolation reads them.
+    interpolation::BlendState_OnMultiply(interpolation::NotedMatrix::Guest(ids.out, at.out),
+                                         interpolation::NotedMatrix::Guest(ids.a, at.a),
+                                         interpolation::NotedMatrix::Guest(ids.b, at.b), caller);
+  } else {
+    interpolation::BlendState_OnMultiply(ids.out, ids.a, ids.b, caller);
+  }
 }
 
 uint8_t* MatrixBytes(uint32_t address, uint32_t size) {

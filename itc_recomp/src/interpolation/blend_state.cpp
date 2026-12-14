@@ -285,6 +285,20 @@ HandleMatrix FindHandleMatrix(uint32_t address) {
 // out-of-line block lookup; a handle's (stack, blob, SceneModel's matrix, a
 // host object's f32 fields) through FindHandleMatrix; anything else word by
 // word (guest::LoadWords).
+// The matrix in the 64 bytes at `p` (the 360's byte order).
+inline Matrix4 SwappedMatrix(const uint8_t* p) {
+  Matrix4 m;
+  for (int i = 0; i < 4; i++) {
+#if defined(__aarch64__)
+    vst1q_u8(reinterpret_cast<uint8_t*>(&m[4 * i]), vrev32q_u8(vld1q_u8(p + 16 * i)));
+#else
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16 * i));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(&m[4 * i]), guest::SwapVector(v));
+#endif
+  }
+  return m;
+}
+
 Matrix4 LoadMatrix(uint32_t address) {
   ITC_NOTE_HOST_HELPER(address, false);
   Matrix4 m;
@@ -300,15 +314,7 @@ Matrix4 LoadMatrix(uint32_t address) {
     p = guest::PlainRange(address, 64);
   }
   if (p) [[likely]] {
-    for (int i = 0; i < 4; i++) {
-#if defined(__aarch64__)
-      vst1q_u8(reinterpret_cast<uint8_t*>(&m[4 * i]), vrev32q_u8(vld1q_u8(p + 16 * i)));
-#else
-      __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 16 * i));
-      _mm_storeu_si128(reinterpret_cast<__m128i*>(&m[4 * i]), guest::SwapVector(v));
-#endif
-    }
-    return m;
+    return SwappedMatrix(p);
   }
   uint32_t w[16];
   guest::LoadWords(address, 16, w);
@@ -353,10 +359,24 @@ void StoreMatrix(uint32_t address, const Matrix4& m) {
 
 // A noted operand's matrix: its data from the caller when given
 // (NotedMatrix), else read at its address as before.
-Matrix4 NotedValue(uint32_t address, const float* data) {
-  if (data) {
+// A noted operand's data from its caller (NotedMatrix): host floats, or its
+// bytes in the 360's order; none, read at its address.
+struct MatrixData {
+  const void* p = nullptr;
+  bool guest_order = false;
+  MatrixData() = default;
+  MatrixData(std::nullptr_t) {}
+  MatrixData(const float* f) : p(f) {}
+  MatrixData(const void* q, bool guest) : p(q), guest_order(guest) {}
+};
+
+Matrix4 NotedValue(uint32_t address, MatrixData data) {
+  if (data.p) {
+    if (data.guest_order) {
+      return SwappedMatrix(static_cast<const uint8_t*>(data.p));
+    }
     Matrix4 m;
-    std::memcpy(m.data(), data, 64);
+    std::memcpy(m.data(), data.p, 64);
     return m;
   }
   return LoadMatrix(address);
@@ -1232,8 +1252,8 @@ class DrawState {
   // BlendState_OnMultiply's NotedMatrix overload), else read at those
   // addresses.
   void OnMultiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller,
-                  const float* out_data = nullptr, const float* a_data = nullptr,
-                  const float* b_data = nullptr) {
+                  MatrixData out_data = nullptr, MatrixData a_data = nullptr,
+                  MatrixData b_data = nullptr) {
     // Without interpolation nothing reads the products (no blend, nothing
     // substituted at replay): none noted (~15% of the main thread on an
     // Athlon II).
@@ -1281,8 +1301,8 @@ class DrawState {
   // Main thread, after the matrix copy dst = src. A copy of a camera (as
   // identity * camera) or of a noted product carries on as that product.
   // Identities and data as OnMultiply's.
-  void OnCopy(uint32_t dst, uint32_t src, uint32_t caller, const float* dst_data = nullptr,
-              const float* src_data = nullptr) {
+  void OnCopy(uint32_t dst, uint32_t src, uint32_t caller, MatrixData dst_data = nullptr,
+              MatrixData src_data = nullptr) {
     if (!ITC_FLAG(interpolate_draw_state)) {
       return;  // as OnMultiply
     }
@@ -1345,7 +1365,7 @@ class DrawState {
   // at `out`.
   void Note(uint32_t out, uint32_t world, uint32_t camera,
             const ProductInputs& inputs, bool render_only, const KnownCameraId& known,
-            const float* out_data) {
+            MatrixData out_data) {
 
     // The race overlays read the camera passes as game logic left them (put
     // back for their recording on render-only passes), so the address alone
@@ -4357,12 +4377,14 @@ void BlendState_OnCopy(uint32_t dst, uint32_t src, uint32_t caller) {
 
 void BlendState_OnMultiply(NotedMatrix out, NotedMatrix a, NotedMatrix b, uint32_t caller) {
   debug::phases::Scope phase(debug::phases::kMainInterpolation);
-  GetDrawState().OnMultiply(out.id, a.id, b.id, caller, out.data, a.data, b.data);
+  GetDrawState().OnMultiply(out.id, a.id, b.id, caller, {out.data, out.guest_order},
+                            {a.data, a.guest_order}, {b.data, b.guest_order});
 }
 
 void BlendState_OnCopy(NotedMatrix dst, NotedMatrix src, uint32_t caller) {
   debug::phases::Scope phase(debug::phases::kMainInterpolation);
-  GetDrawState().OnCopy(dst.id, src.id, caller, dst.data, src.data);
+  GetDrawState().OnCopy(dst.id, src.id, caller, {dst.data, dst.guest_order},
+                        {src.data, src.guest_order});
 }
 
 void BlendState_SetHandler(uint32_t handler) {
