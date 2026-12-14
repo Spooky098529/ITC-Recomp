@@ -2,6 +2,7 @@
 // render_queue.h.
 
 #include "graphics/render_queue.h"
+#include "debug/nan_key_log.h"
 #include "debug/render_phases.h"
 
 #include "guest.h"
@@ -287,6 +288,9 @@ uint32_t PassListAdd(uint32_t list, uint64_t chunk_key, uint64_t sequence,
   }
   const uint32_t buckets = a.buckets();
   const uint32_t item_block = a.items();
+  if ((uint32_t(chunk_key) & 0x7FFFFFFFu) > 0x7F800000u) [[unlikely]] {
+    debug::NanKeyAdded(list, uint32_t(chunk_key >> 32), bucket, uint32_t(chunk_key));
+  }
   // lfs, then stfs: each float through a double, as the original.
   const double key = std::bit_cast<float>(uint32_t(chunk_key));
   const double seq = std::bit_cast<float>(uint32_t(sequence >> 32));

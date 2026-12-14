@@ -852,6 +852,7 @@ set(ITC_SOURCES
     src/debug/thread_cpu.cpp
     src/debug/slow_frames.cpp
     src/debug/in_between_log.cpp
+    src/debug/nan_key_log.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
     src/native/disk_cache.cpp
