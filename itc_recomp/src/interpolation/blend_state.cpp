@@ -1426,9 +1426,8 @@ class DrawState {
     int32_t tick_product = -1;
     int32_t logic_place = -1;
     if (!render_only) {
-      const size_t place = collecting_.IndexOf(key);
+      const size_t place = collecting_.Set(key, inputs);
       logic_place = int32_t(place);
-      collecting_.begin()[place].second = inputs;
       collecting_order_.push_back(int32_t(place));
       if (g_diagnostic_tag != 0 && ITC_FLAG(log_in_car_blend)) [[unlikely]] {
         tagged_collecting_.push_back({int32_t(place), g_diagnostic_tag});
