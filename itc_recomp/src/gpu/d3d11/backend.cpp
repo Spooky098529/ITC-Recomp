@@ -1879,9 +1879,9 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
           buffers[i] = held.pool;
           continue;
         }
-        if (!source) {
-          return false;
-        }
+        // A null source with no pool buffer this frame (the submit thread's
+        // "same as the last" reaches across frames, where the pool's buffers
+        // are let go): the slot's last bytes again, from its shadow.
         ID3D11Buffer* pool = CopyBlock(i, source, copied, want, size_class);
         if (!pool) {
           held = {};
@@ -1972,7 +1972,9 @@ ID3D11Buffer* Backend::CopyBlock(int slot, const uint8_t* source, uint32_t size,
   if (shadow.empty()) {
     shadow.assign(65536, 0);
   }
-  std::memcpy(shadow.data(), source, size);
+  if (source) {  // (null: the slot's last bytes, as they are)
+    std::memcpy(shadow.data(), source, size);
+  }
   if (!block_upload_) {
     D3D11_BUFFER_DESC desc{};
     desc.ByteWidth = kBlockUploadBytes;
