@@ -2010,6 +2010,7 @@ inline constexpr auto& SetPosition = lifted::entry::e8258BE08;  // sub_8258BE08
 namespace game::DebugText {
 inline constexpr auto& Create = lifted::entry::e82091160;  // sub_82091160
 inline constexpr auto& Ctor = lifted::entry::e82090EA8;  // sub_82090EA8
+inline constexpr auto& Draw = lifted::entry::e8258C3A8;  // sub_8258C3A8
 inline constexpr auto& LoadFont = lifted::entry::e82090CC0;  // sub_82090CC0
 inline constexpr auto& SetPosition = lifted::entry::e82091050;  // sub_82091050
 }  // namespace game::DebugText
@@ -5633,6 +5634,8 @@ inline constexpr auto& Record = lifted::entry::e82130978;  // sub_82130978
 inline constexpr auto& Release = lifted::entry::e8212F0B8;  // sub_8212F0B8
 inline constexpr auto& Start = lifted::f8212EDF8;  // sub_8212EDF8
 inline constexpr auto& Stop = lifted::f8212EED0;  // sub_8212EED0
+inline constexpr auto& UpdateFanCoordinates = lifted::entry::e8212F538;  // sub_8212F538
+inline constexpr auto& UpdateRingCoordinates = lifted::entry::e82130618;  // sub_82130618
 }  // namespace game::ScreenObject
 
 namespace game::ScreenPages {
