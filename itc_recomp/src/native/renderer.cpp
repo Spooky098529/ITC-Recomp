@@ -73,11 +73,6 @@ ITC_FLAG_BOOL(log_present_timing, false, "ITC",
               "Direct3D 11 with Aero: log once a second where presents landed against the "
               "screen's refreshes, frames never shown and refreshes with no new frame (needs "
               "--log_level=info)");
-ITC_FLAG_BOOL(d3d11_structured_blocks, false, "ITC",
-              "D3D11 (with the submit thread): the game shaders read their constant blocks "
-              "from one structured buffer, written by one discard a chunk of draws, each draw "
-              "picking its blocks by its first instance, rather than one constant buffer "
-              "discarded per block (Windows 7's ~1,900 driver renames a frame)");
 ITC_FLAG_BOOL(d3d11_submit_thread, true, "ITC",
               "D3D11: make the context's calls (state, draws, uploads, the present) on a "
               "thread of their own, recorded by the render thread (frees about a quarter of "
@@ -481,7 +476,6 @@ bool Renderer::Init() {
     options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
     options.vsync = ITC_FLAG(vsync);
     options.log_present_timing = ITC_FLAG(log_present_timing);
-    options.structured_blocks = ITC_FLAG(d3d11_structured_blocks) && ITC_FLAG(d3d11_submit_thread);
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));

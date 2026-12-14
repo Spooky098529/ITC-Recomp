@@ -73,20 +73,6 @@ static const int XE_PARAM_GEN_REGISTER = SPIRV_CROSS_CONSTANT_ID_1;
 #endif
 static const uint XE_INTERPOLATOR_MASK = SPIRV_CROSS_CONSTANT_ID_0;
 
-#ifndef XE_STRUCTURED_BLOCKS
-#define XE_STRUCTURED_BLOCKS 0
-#endif
-#if XE_STRUCTURED_BLOCKS
-// The draw's constant blocks in one buffer (float4 units); xe_block_base: x the draw
-// constants (b0), y the vertex float constants (b1), z the pixel float constants (b2),
-// w the bools (2 entries) then the loops (32), as b3.
-StructuredBuffer<float4> xe_blocks : register(t64);
-static uint4 xe_block_base;
-float4 xe_cb_draw(int i) { return xe_blocks[xe_block_base.x + uint(i)]; }
-float4 xe_cb_fc(int i) { return xe_blocks[xe_block_base.z + uint(i)]; }
-uint4 xe_cb_bools(int i) { return asuint(xe_blocks[xe_block_base.w + uint(i)]); }
-int4 xe_cb_loops(int i) { return asint(xe_blocks[xe_block_base.w + 2u + uint(i)]); }
-#else
 cbuffer XeDrawConstants : register(b0)
 {
     float4 _130_xe_draw[11] : packoffset(c0);
@@ -102,11 +88,6 @@ cbuffer XeFloatConstants : register(b2)
 {
     float4 _631_xe_fc[256] : packoffset(c0);
 };
-float4 xe_cb_draw(int i) { return _130_xe_draw[i]; }
-float4 xe_cb_fc(int i) { return _631_xe_fc[i]; }
-uint4 xe_cb_bools(int i) { return _168_xe_bools[i]; }
-int4 xe_cb_loops(int i) { return _168_xe_loops[i]; }
-#endif
 
 Texture2DArray<float4> xe_texture0 : register(t0);
 SamplerState xe_sampler0 : register(s1);
@@ -143,9 +124,6 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
-#if XE_STRUCTURED_BLOCKS
-    nointerpolation uint4 xe_block_base_in : TEXCOORD16;
-#endif
     float4 gl_FragCoord : SV_Position;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -167,7 +145,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 uint xe_draw_flags()
 {
-    return asuint(xe_cb_draw(0).x);
+    return asuint(_130_xe_draw[0].x);
 }
 
 float4 xe_param_gen()
@@ -242,12 +220,12 @@ float3 xe_mul(float3 a, float3 b)
 
 uint xe_loop_count(uint n)
 {
-    return uint(xe_cb_loops(n).x);
+    return uint(_168_xe_loops[n].x);
 }
 
 int xe_loop_start(uint n)
 {
-    return xe_cb_loops(n).y;
+    return _168_xe_loops[n].y;
 }
 
 float xe_max(float a, float b)
@@ -257,12 +235,12 @@ float xe_max(float a, float b)
 
 int xe_loop_step(uint n)
 {
-    return xe_cb_loops(n).z;
+    return _168_xe_loops[n].z;
 }
 
 float xe_draw_texture_scale(uint stage)
 {
-    return xe_cb_draw(3u + (stage >> 2u))[stage & 3u];
+    return _130_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -309,7 +287,7 @@ float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, floa
 
 bool xe_bool(uint n)
 {
-    return (xe_cb_bools(n >> 7u)[(n >> 5u) & 3u] & (1u << (n & 31u))) != 0u;
+    return (_168_xe_bools[n >> 7u][(n >> 5u) & 3u] & (1u << (n & 31u))) != 0u;
 }
 
 float3 xe_max(float3 a, float3 b)
@@ -373,7 +351,7 @@ void xe_shader()
                 r8.x = _617.x;
                 r8.y = _617.y;
                 r8.z = _617.z;
-                precise float3 _636 = (-r0.xyz) + xe_cb_fc(4).xyz;
+                precise float3 _636 = (-r0.xyz) + _631_xe_fc[4].xyz;
                 r4.x = _636.x;
                 r4.y = _636.y;
                 r4.z = _636.z;
@@ -440,7 +418,7 @@ void xe_shader()
                 float4 _787 = r0;
                 precise float3 _789 = -_787.xzy;
                 int _792 = loop_aL.x + 8;
-                precise float3 _796 = _789 + xe_cb_fc(_792).xzy;
+                precise float3 _796 = _789 + _631_xe_fc[_792].xzy;
                 float3 v_6 = _796;
                 float _800 = abs(r3.x);
                 precise float _801 = -_800;
@@ -482,7 +460,7 @@ void xe_shader()
                 float _840 = s_8;
                 r9.x = _840;
                 int _846 = loop_aL.x + 16;
-                float3 param_36 = xe_cb_fc(_846).xyz;
+                float3 param_36 = _631_xe_fc[_846].xyz;
                 float4 _852 = r9;
                 float3 param_37 = _852.yxz;
                 float _854 = xe_dp3(param_36, param_37);
@@ -522,8 +500,8 @@ void xe_shader()
                     break;
                 }
                 int _895 = loop_aL.x + 47;
-                float3 param_40 = xe_cb_fc(_895).xzy;
-                float3 param_41 = xe_cb_fc(65).www;
+                float3 param_40 = _631_xe_fc[_895].xzy;
+                float3 param_41 = _631_xe_fc[65].www;
                 float3 _905 = xe_mul(param_40, param_41);
                 float _907 = _905.x;
                 r9.x = _907;
@@ -570,7 +548,7 @@ void xe_shader()
                 float4 _787 = r0;
                 precise float3 _789 = -_787.xzy;
                 int _792 = loop_aL.x + 8;
-                precise float3 _796 = _789 + xe_cb_fc(_792).xzy;
+                precise float3 _796 = _789 + _631_xe_fc[_792].xzy;
                 float3 v_6 = _796;
                 float _800 = abs(r3.x);
                 precise float _801 = -_800;
@@ -612,7 +590,7 @@ void xe_shader()
                 float _840 = s_8;
                 r9.x = _840;
                 int _846 = loop_aL.x + 16;
-                float3 param_36 = xe_cb_fc(_846).xyz;
+                float3 param_36 = _631_xe_fc[_846].xyz;
                 float4 _852 = r9;
                 float3 param_37 = _852.yxz;
                 float _854 = xe_dp3(param_36, param_37);
@@ -652,8 +630,8 @@ void xe_shader()
                     break;
                 }
                 int _895 = loop_aL.x + 47;
-                float3 param_40 = xe_cb_fc(_895).xzy;
-                float3 param_41 = xe_cb_fc(65).www;
+                float3 param_40 = _631_xe_fc[_895].xzy;
+                float3 param_41 = _631_xe_fc[65].www;
                 float3 _905 = xe_mul(param_40, param_41);
                 float _907 = _905.x;
                 r9.x = _907;
@@ -698,17 +676,17 @@ void xe_shader()
             case 7:
             {
                 float3 param_50 = r4.xzy;
-                float3 param_51 = xe_cb_fc(loop_aL.x + 24).zxy;
+                float3 param_51 = _631_xe_fc[loop_aL.x + 24].zxy;
                 r0.w = xe_dp3(param_50, param_51);
-                r2.w = float(r0.w > xe_cb_fc(loop_aL.x + 32).x);
+                r2.w = float(r0.w > _631_xe_fc[loop_aL.x + 32].x);
                 p = r2.w == 0.0f;
                 ps = p ? 0.0f : 1.0f;
                 if (p)
                 {
-                    precise float _996 = r0.w + (-xe_cb_fc(loop_aL.x + 32).y);
+                    precise float _996 = r0.w + (-_631_xe_fc[loop_aL.x + 32].y);
                     r0.w = _996;
                     float param_52 = r0.w;
-                    float param_53 = xe_cb_fc(loop_aL.x + 32).z;
+                    float param_53 = _631_xe_fc[loop_aL.x + 32].z;
                     r0.w = xe_mul(param_52, param_53);
                 }
                 if (!p)
@@ -751,8 +729,8 @@ void xe_shader()
                 r1.z = _1045;
                 if (p)
                 {
-                    float3 param_54 = xe_cb_fc(loop_aL.x + 47).xyz;
-                    float3 param_55 = xe_cb_fc(65).www;
+                    float3 param_54 = _631_xe_fc[loop_aL.x + 47].xyz;
+                    float3 param_55 = _631_xe_fc[65].www;
                     float3 _1061 = xe_mul(param_54, param_55);
                     r9.x = _1061.x;
                     r9.y = _1061.y;
@@ -827,12 +805,12 @@ void xe_shader()
                     r0.w = xe_max(param_68, param_69);
                     ps = log2(abs(r0.w));
                     r0.w = ps;
-                    float param_70 = xe_cb_fc(64).x;
+                    float param_70 = _631_xe_fc[64].x;
                     float param_71 = r0.w;
                     ps = xe_mul(param_70, param_71);
                     r0.w = ps;
-                    float3 param_72 = xe_cb_fc(loop_aL.x + 55).xyz;
-                    float3 param_73 = xe_cb_fc(66).xyz;
+                    float3 param_72 = _631_xe_fc[loop_aL.x + 55].xyz;
+                    float3 param_73 = _631_xe_fc[66].xyz;
                     float3 v_13 = xe_mul(param_72, param_73);
                     float s_13 = exp2(r0.w);
                     ps = s_13;
@@ -905,7 +883,7 @@ void xe_shader()
                 bool param_83 = true;
                 float4 _1332 = xe_tfetch2d(xe_texture0, xe_sampler0, param_79, param_80, param_81, param_82, param_83);
                 r0 = _1332;
-                precise float3 _1340 = xe_cb_fc(40).zyx + xe_cb_fc(65).zyx;
+                precise float3 _1340 = _631_xe_fc[40].zyx + _631_xe_fc[65].zyx;
                 r2.x = _1340.x;
                 r2.y = _1340.y;
                 r2.z = _1340.z;
@@ -916,7 +894,7 @@ void xe_shader()
                 r2.z = _1351.z;
                 float _1361 = r0.w;
                 float param_84 = _1361;
-                float param_85 = xe_cb_fc(67).x;
+                float param_85 = _631_xe_fc[67].x;
                 float _1365 = xe_mul(param_84, param_85);
                 r2.w = _1365;
                 float _1369 = r2.w;
@@ -965,7 +943,7 @@ void xe_shader()
                 float _1423 = _1417.z;
                 r3.z = _1423;
                 float param_95 = r1.w;
-                float param_96 = xe_cb_fc(76).w;
+                float param_96 = _631_xe_fc[76].w;
                 float _1431 = xe_max(param_95, param_96);
                 r0.x = _1431;
                 float _1435 = r0.x;
@@ -974,7 +952,7 @@ void xe_shader()
                 float _1437 = xe_min(param_97, param_98);
                 r0.x = _1437;
                 float4 _1439 = r3;
-                precise float3 _1444 = -xe_cb_fc(76).zyx;
+                precise float3 _1444 = -_631_xe_fc[76].zyx;
                 precise float3 _1445 = _1439.xyz + _1444;
                 r3.x = _1445.x;
                 r3.y = _1445.y;
@@ -984,7 +962,7 @@ void xe_shader()
                 float4 _1456 = r0;
                 float3 param_100 = _1456.xxx;
                 float3 _1458 = xe_mul(param_99, param_100);
-                precise float3 _1462 = _1458 + xe_cb_fc(76).xyz;
+                precise float3 _1462 = _1458 + _631_xe_fc[76].xyz;
                 r3.x = _1462.x;
                 r3.y = _1462.y;
                 r3.z = _1462.z;
@@ -1036,7 +1014,7 @@ void xe_shader()
                 bool param_83 = true;
                 float4 _1332 = xe_tfetch2d(xe_texture0, xe_sampler0, param_79, param_80, param_81, param_82, param_83);
                 r0 = _1332;
-                precise float3 _1340 = xe_cb_fc(40).zyx + xe_cb_fc(65).zyx;
+                precise float3 _1340 = _631_xe_fc[40].zyx + _631_xe_fc[65].zyx;
                 r2.x = _1340.x;
                 r2.y = _1340.y;
                 r2.z = _1340.z;
@@ -1047,7 +1025,7 @@ void xe_shader()
                 r2.z = _1351.z;
                 float _1361 = r0.w;
                 float param_84 = _1361;
-                float param_85 = xe_cb_fc(67).x;
+                float param_85 = _631_xe_fc[67].x;
                 float _1365 = xe_mul(param_84, param_85);
                 r2.w = _1365;
                 float _1369 = r2.w;
@@ -1096,7 +1074,7 @@ void xe_shader()
                 float _1423 = _1417.z;
                 r3.z = _1423;
                 float param_95 = r1.w;
-                float param_96 = xe_cb_fc(76).w;
+                float param_96 = _631_xe_fc[76].w;
                 float _1431 = xe_max(param_95, param_96);
                 r0.x = _1431;
                 float _1435 = r0.x;
@@ -1105,7 +1083,7 @@ void xe_shader()
                 float _1437 = xe_min(param_97, param_98);
                 r0.x = _1437;
                 float4 _1439 = r3;
-                precise float3 _1444 = -xe_cb_fc(76).zyx;
+                precise float3 _1444 = -_631_xe_fc[76].zyx;
                 precise float3 _1445 = _1439.xyz + _1444;
                 r3.x = _1445.x;
                 r3.y = _1445.y;
@@ -1115,7 +1093,7 @@ void xe_shader()
                 float4 _1456 = r0;
                 float3 param_100 = _1456.xxx;
                 float3 _1458 = xe_mul(param_99, param_100);
-                precise float3 _1462 = _1458 + xe_cb_fc(76).xyz;
+                precise float3 _1462 = _1458 + _631_xe_fc[76].xyz;
                 r3.x = _1462.x;
                 r3.y = _1462.y;
                 r3.z = _1462.z;
@@ -1136,7 +1114,7 @@ void xe_shader()
                 bool param_83 = true;
                 float4 _1332 = xe_tfetch2d(xe_texture0, xe_sampler0, param_79, param_80, param_81, param_82, param_83);
                 r0 = _1332;
-                precise float3 _1340 = xe_cb_fc(40).zyx + xe_cb_fc(65).zyx;
+                precise float3 _1340 = _631_xe_fc[40].zyx + _631_xe_fc[65].zyx;
                 r2.x = _1340.x;
                 r2.y = _1340.y;
                 r2.z = _1340.z;
@@ -1147,7 +1125,7 @@ void xe_shader()
                 r2.z = _1351.z;
                 float _1361 = r0.w;
                 float param_84 = _1361;
-                float param_85 = xe_cb_fc(67).x;
+                float param_85 = _631_xe_fc[67].x;
                 float _1365 = xe_mul(param_84, param_85);
                 r2.w = _1365;
                 float _1369 = r2.w;
@@ -1196,7 +1174,7 @@ void xe_shader()
                 float _1423 = _1417.z;
                 r3.z = _1423;
                 float param_95 = r1.w;
-                float param_96 = xe_cb_fc(76).w;
+                float param_96 = _631_xe_fc[76].w;
                 float _1431 = xe_max(param_95, param_96);
                 r0.x = _1431;
                 float _1435 = r0.x;
@@ -1205,7 +1183,7 @@ void xe_shader()
                 float _1437 = xe_min(param_97, param_98);
                 r0.x = _1437;
                 float4 _1439 = r3;
-                precise float3 _1444 = -xe_cb_fc(76).zyx;
+                precise float3 _1444 = -_631_xe_fc[76].zyx;
                 precise float3 _1445 = _1439.xyz + _1444;
                 r3.x = _1445.x;
                 r3.y = _1445.y;
@@ -1215,7 +1193,7 @@ void xe_shader()
                 float4 _1456 = r0;
                 float3 param_100 = _1456.xxx;
                 float3 _1458 = xe_mul(param_99, param_100);
-                precise float3 _1462 = _1458 + xe_cb_fc(76).xyz;
+                precise float3 _1462 = _1458 + _631_xe_fc[76].xyz;
                 r3.x = _1462.x;
                 r3.y = _1462.y;
                 r3.z = _1462.z;
@@ -1229,7 +1207,7 @@ void xe_shader()
             case 22:
             {
                 float param_95 = r1.w;
-                float param_96 = xe_cb_fc(76).w;
+                float param_96 = _631_xe_fc[76].w;
                 float _1431 = xe_max(param_95, param_96);
                 r0.x = _1431;
                 float _1435 = r0.x;
@@ -1238,7 +1216,7 @@ void xe_shader()
                 float _1437 = xe_min(param_97, param_98);
                 r0.x = _1437;
                 float4 _1439 = r3;
-                precise float3 _1444 = -xe_cb_fc(76).zyx;
+                precise float3 _1444 = -_631_xe_fc[76].zyx;
                 precise float3 _1445 = _1439.xyz + _1444;
                 r3.x = _1445.x;
                 r3.y = _1445.y;
@@ -1248,7 +1226,7 @@ void xe_shader()
                 float4 _1456 = r0;
                 float3 param_100 = _1456.xxx;
                 float3 _1458 = xe_mul(param_99, param_100);
-                precise float3 _1462 = _1458 + xe_cb_fc(76).xyz;
+                precise float3 _1462 = _1458 + _631_xe_fc[76].xyz;
                 r3.x = _1462.x;
                 r3.y = _1462.y;
                 r3.z = _1462.z;
@@ -1269,7 +1247,7 @@ void xe_shader()
 
 float xe_draw_alpha_test_reference()
 {
-    return xe_cb_draw(0).y;
+    return _130_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -1337,7 +1315,7 @@ bool xe_alpha_test_passes(float alpha)
 
 float xe_draw_color_exp_bias(int target)
 {
-    return xe_cb_draw(2)[target];
+    return _130_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
@@ -1365,9 +1343,6 @@ void frag_main()
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_STRUCTURED_BLOCKS
-    xe_block_base = stage_input.xe_block_base_in;
-#endif
     gl_FragCoord = stage_input.gl_FragCoord;
     gl_FragCoord.w = 1.0 / gl_FragCoord.w;
     gl_FrontFacing = stage_input.gl_FrontFacing;

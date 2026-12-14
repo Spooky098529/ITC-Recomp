@@ -73,20 +73,6 @@ static const int XE_PARAM_GEN_REGISTER = SPIRV_CROSS_CONSTANT_ID_1;
 #endif
 static const uint XE_INTERPOLATOR_MASK = SPIRV_CROSS_CONSTANT_ID_0;
 
-#ifndef XE_STRUCTURED_BLOCKS
-#define XE_STRUCTURED_BLOCKS 0
-#endif
-#if XE_STRUCTURED_BLOCKS
-// The draw's constant blocks in one buffer (float4 units); xe_block_base: x the draw
-// constants (b0), y the vertex float constants (b1), z the pixel float constants (b2),
-// w the bools (2 entries) then the loops (32), as b3.
-StructuredBuffer<float4> xe_blocks : register(t64);
-static uint4 xe_block_base;
-float4 xe_cb_draw(int i) { return xe_blocks[xe_block_base.x + uint(i)]; }
-float4 xe_cb_fc(int i) { return xe_blocks[xe_block_base.z + uint(i)]; }
-uint4 xe_cb_bools(int i) { return asuint(xe_blocks[xe_block_base.w + uint(i)]); }
-int4 xe_cb_loops(int i) { return asint(xe_blocks[xe_block_base.w + 2u + uint(i)]); }
-#else
 cbuffer XeDrawConstants : register(b0)
 {
     float4 _106_xe_draw[11] : packoffset(c0);
@@ -102,11 +88,6 @@ cbuffer XeBoolLoopConstants : register(b3)
     uint4 _636_xe_bools[2] : packoffset(c0);
     int4 _636_xe_loops[32] : packoffset(c2);
 };
-float4 xe_cb_draw(int i) { return _106_xe_draw[i]; }
-float4 xe_cb_fc(int i) { return _483_xe_fc[i]; }
-uint4 xe_cb_bools(int i) { return _636_xe_bools[i]; }
-int4 xe_cb_loops(int i) { return _636_xe_loops[i]; }
-#endif
 
 Texture2DArray<float4> xe_texture0 : register(t0);
 SamplerState xe_sampler0 : register(s2);
@@ -140,9 +121,6 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
-#if XE_STRUCTURED_BLOCKS
-    nointerpolation uint4 xe_block_base_in : TEXCOORD16;
-#endif
     float4 gl_FragCoord : SV_Position;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -164,7 +142,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 uint xe_draw_flags()
 {
-    return asuint(xe_cb_draw(0).x);
+    return asuint(_106_xe_draw[0].x);
 }
 
 float4 xe_param_gen()
@@ -199,7 +177,7 @@ float4 xe_input(int n, float4 interpolator)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return xe_cb_draw(3u + (stage >> 2u))[stage & 3u];
+    return _106_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -312,7 +290,7 @@ void xe_shader()
         bool param_19 = true;
         r1 = xe_tfetch2d(xe_texture2, xe_sampler1, param_15, param_16, param_17, param_18, param_19);
         float param_20 = r0.x;
-        float param_21 = xe_cb_fc(9).w;
+        float param_21 = _483_xe_fc[9].w;
         r0.x = xe_max(param_20, param_21);
         precise float3 _499 = r4.xyz + (-r1.xyz);
         float3 v = _499;
@@ -322,13 +300,13 @@ void xe_shader()
         r0.w = v.z;
         r2.y = s;
         float param_22 = r4.w;
-        float param_23 = xe_cb_fc(0).y;
+        float param_23 = _483_xe_fc[0].y;
         float v_1 = xe_mul(param_22, param_23);
         float s_1 = 1.0f;
         r0.x = v_1;
         r2.z = s_1;
         float param_24 = r1.w;
-        float param_25 = xe_cb_fc(0).x;
+        float param_25 = _483_xe_fc[0].x;
         precise float _535 = xe_mul(param_24, param_25) + r0.x;
         float e = clamp(_535, 0.0f, 1.0f);
         xe_color0.w = e;
@@ -348,13 +326,13 @@ void xe_shader()
         r0.w = _569.z;
         float3 param_32 = r0.zwy;
         float3 param_33 = r3.zxy;
-        precise float3 _588 = xe_mul(param_32, param_33) + (-xe_cb_fc(9).zxy);
+        precise float3 _588 = xe_mul(param_32, param_33) + (-_483_xe_fc[9].zxy);
         r3.x = _588.x;
         r3.y = _588.y;
         r3.z = _588.z;
         float3 param_34 = r3.yzx;
         float3 param_35 = r0.xxx;
-        precise float3 _606 = xe_mul(param_34, param_35) + xe_cb_fc(9).xyz;
+        precise float3 _606 = xe_mul(param_34, param_35) + _483_xe_fc[9].xyz;
         float3 e_1 = _606;
         xe_color0.x = e_1.x;
         xe_color0.y = e_1.y;
@@ -365,7 +343,7 @@ void xe_shader()
 
 float xe_draw_alpha_test_reference()
 {
-    return xe_cb_draw(0).y;
+    return _106_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -433,7 +411,7 @@ bool xe_alpha_test_passes(float alpha)
 
 float xe_draw_color_exp_bias(int target)
 {
-    return xe_cb_draw(2)[target];
+    return _106_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
@@ -461,9 +439,6 @@ void frag_main()
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_STRUCTURED_BLOCKS
-    xe_block_base = stage_input.xe_block_base_in;
-#endif
     gl_FragCoord = stage_input.gl_FragCoord;
     gl_FragCoord.w = 1.0 / gl_FragCoord.w;
     gl_FrontFacing = stage_input.gl_FrontFacing;

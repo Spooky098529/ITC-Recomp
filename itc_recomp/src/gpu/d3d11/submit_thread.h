@@ -156,14 +156,6 @@ class SubmitThread final : public gpu::Backend {
   void WriteStream(const uint8_t* from, const uint8_t* end);
   std::vector<const void*> streamed_;
   size_t streamed_next_ = 0;
-  // Options::structured_blocks: a chunk's constant blocks and its draws'
-  // offsets into them, placed at once before its commands run. The chunk's
-  // blocks start with each slot's last (`last_blocks_`), which binds left out
-  // as the same as the last read.
-  void PlaceBlocks(const uint8_t* from, const uint8_t* end);
-  std::vector<uint8_t> blocks_;
-  std::vector<uint32_t> block_bases_;
-  std::vector<uint8_t> last_blocks_[4];
 
   std::unique_ptr<d3d11::Backend> inner_;
   std::thread thread_;

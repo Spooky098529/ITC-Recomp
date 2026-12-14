@@ -343,7 +343,6 @@ void Backend::ForgetBound() {
   bound_.blend = Stale<ID3D11BlendState>();
   bound_.raster = Stale<ID3D11RasterizerState>();
   bound_.vertex_info = Stale<ID3D11Buffer>();
-  blocks_bound_ = false;
   std::fill(std::begin(bound_.vertex_buffers), std::end(bound_.vertex_buffers),
             Stale<ID3D11Buffer>());
   bound_.index = Stale<ID3D11Buffer>();
@@ -1437,14 +1436,8 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   const bool vertex = desc.stage == ShaderStage::kVertex;
   bool compiled = false;
   const auto compile_start = std::chrono::steady_clock::now();
-  // A game shader (its HLSL has the switch) reads the structured blocks.
-  const bool structured =
-      options_.structured_blocks && std::strstr(desc.hlsl, "XE_STRUCTURED_BLOCKS") != nullptr;
-  std::vector<std::pair<std::string, std::string>> defines = desc.defines;
-  if (structured) {
-    defines.emplace_back("XE_STRUCTURED_BLOCKS", "1");
-  }
-  std::vector<uint8_t> code = Compile(desc.hlsl, vertex ? "vs_5_0" : "ps_5_0", defines, &compiled);
+  std::vector<uint8_t> code =
+      Compile(desc.hlsl, vertex ? "vs_5_0" : "ps_5_0", desc.defines, &compiled);
   if (compiled) {  // the render thread's (Passes::State's), as g_frame_costs
     native::g_frame_costs.compiles++;
     native::g_frame_costs.compile_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1468,7 +1461,6 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.attributes = desc.attributes;
   o.textures = uint32_t(desc.textures.size());
   o.samplers = desc.samplers;
-  o.structured = structured;
   shaders_.push_back(std::move(object));
   return reinterpret_cast<Shader*>(shaders_.back().get());
 }
@@ -1503,13 +1495,6 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
     elements.push_back({"TEXCOORD", a.location, TexelFormat(a.format), a.binding, a.offset,
                         per_instance ? D3D11_INPUT_PER_INSTANCE_DATA : D3D11_INPUT_PER_VERTEX_DATA,
                         per_instance ? 1u : 0u});
-  }
-  // The draw's block offsets (Options::structured_blocks): one entry a
-  // draw, the draw's first instance picking it (stepped never past it).
-  if (o.vertex->structured) {
-    o.structured = true;
-    elements.push_back({"XE_BLOCKS", 0, DXGI_FORMAT_R32G32B32A32_UINT, kBlockBasesSlot, 0,
-                        D3D11_INPUT_PER_INSTANCE_DATA, 1u << 30});
   }
   for (const VertexBinding& b : o.vertex->bindings) {
     if (b.binding < 32) {
@@ -1795,9 +1780,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   D3D11_MAPPED_SUBRESOURCE mapped{};
   const D3D11_MAP map = c.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
   bool bound = false;
-  if (p.structured) {
-    // Read from the structured blocks (PlaceBlocks).
-  } else if (!constant_offsets_) {
+  if (!constant_offsets_) {
     bound = BindBlocksWithoutOffsets(c, offsets, sources, sizes, buffers);
     std::fill(first, first + 4, 0u);
     std::fill(number, number + 4, 0u);
@@ -1950,70 +1933,6 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
   return true;
 }
 
-// Options::structured_blocks: a chunk's blocks and draws' offsets, each
-// written by one discard (a buffer grown, and bound again, where it's too
-// small).
-void Backend::PlaceBlocks(const uint8_t* bytes, size_t size, const uint32_t* bases,
-                          uint32_t draws) {
-  block_draw_ = 0;
-  if (!draws) {
-    return;
-  }
-  size = std::max<size_t>(size, 16);  // (a buffer even before any block)
-  if (size > blocks_size_) {
-    const size_t want = std::max<size_t>(std::bit_ceil(size), 1 << 20);
-    D3D11_BUFFER_DESC desc{};
-    desc.ByteWidth = UINT(want);
-    desc.Usage = D3D11_USAGE_DYNAMIC;
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-    desc.StructureByteStride = 16;
-    blocks_buffer_.Reset();
-    blocks_view_.Reset();
-    blocks_size_ = 0;
-    if (FAILED(device_->CreateBuffer(&desc, nullptr, &blocks_buffer_)) ||
-        FAILED(device_->CreateShaderResourceView(blocks_buffer_.Get(), nullptr, &blocks_view_))) {
-      ITC_LOG_ERROR("D3D11: the structured blocks' buffer ({} bytes) couldn't be made", want);
-      blocks_buffer_.Reset();
-      blocks_view_.Reset();
-      return;
-    }
-    blocks_size_ = want;
-    blocks_bound_ = false;
-  }
-  const size_t bases_size = size_t(draws) * 16;
-  if (bases_size > block_bases_size_) {
-    const size_t want = std::max<size_t>(std::bit_ceil(bases_size), 64 * 1024);
-    D3D11_BUFFER_DESC desc{};
-    desc.ByteWidth = UINT(want);
-    desc.Usage = D3D11_USAGE_DYNAMIC;
-    desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    block_bases_buffer_.Reset();
-    block_bases_size_ = 0;
-    if (FAILED(device_->CreateBuffer(&desc, nullptr, &block_bases_buffer_))) {
-      ITC_LOG_ERROR("D3D11: the block offsets' buffer ({} bytes) couldn't be made", want);
-      return;
-    }
-    block_bases_size_ = want;
-    blocks_bound_ = false;
-  }
-  D3D11_MAPPED_SUBRESOURCE mapped{};
-  if (SUCCEEDED(context_->Map(blocks_buffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-    if (bytes) {
-      std::memcpy(mapped.pData, bytes, size);
-    }
-    context_->Unmap(blocks_buffer_.Get(), 0);
-  }
-  if (SUCCEEDED(
-          context_->Map(block_bases_buffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-    std::memcpy(mapped.pData, bases, bases_size);
-    context_->Unmap(block_bases_buffer_.Get(), 0);
-  }
-  counts_.block_places++;
-}
-
 // The backend's counts, every 300 frames (--log_level=info).
 void Backend::LogCounts() {
   if (++counts_.frames < 300) {
@@ -2041,10 +1960,6 @@ void Backend::LogCounts() {
   ITC_LOG_INFO("D3D11: a frame's block maps by slot: b0 {:.0f}, b1 {:.0f}, b2 {:.0f}, b3 {:.0f}",
                counts_.slot_maps[0] / frames, counts_.slot_maps[1] / frames,
                counts_.slot_maps[2] / frames, counts_.slot_maps[3] / frames);
-  if (options_.structured_blocks) {
-    ITC_LOG_INFO("D3D11: a frame {:.1f} structured block placements (2 maps each)",
-                 counts_.block_places / frames);
-  }
   counts_ = {};
 }
 
@@ -2169,20 +2084,6 @@ bool Backend::FlushDraw() {
   if (!p) {
     return false;
   }
-  if (p->structured) {
-    if (!blocks_view_) {
-      return false;  // nothing placed yet
-    }
-    if (!blocks_bound_) {
-      ID3D11Buffer* bases = block_bases_buffer_.Get();
-      const UINT stride = 16, offset = 0;
-      context_->IASetVertexBuffers(kBlockBasesSlot, 1, &bases, &stride, &offset);
-      ID3D11ShaderResourceView* view = blocks_view_.Get();
-      context_->VSSetShaderResources(kBlocksViewSlot, 1, &view);
-      context_->PSSetShaderResources(kBlocksViewSlot, 1, &view);
-      blocks_bound_ = true;
-    }
-  }
   // Each piece set only where it differs from what's bound (pipelines often
   // share shaders and states).
   if (pipeline_dirty_) {
@@ -2306,12 +2207,9 @@ bool Backend::FlushDraw() {
 
 void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
                    uint32_t first_instance) {
-  const uint32_t block_draw = block_draw_++;  // every draw, as PlaceBlocks counts them
   if (!pipeline_ || pipeline_->culls_all || !FlushDraw()) {
     return;
   }
-  // (The game's first instance stays in b4, for its instance index.)
-  const uint32_t start_instance = pipeline_->structured ? block_draw : first_instance;
   // D3D's vertex ID counts from the first vertex already; its instance ID
   // doesn't from the first instance.
   if (vertex_info_[0] != 0 || vertex_info_[1] != int32_t(first_instance)) {
@@ -2323,7 +2221,7 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   }
   counts_.draws++;
   if (!pipeline_->fan) {
-    context_->DrawInstanced(vertices, instances, first_vertex, start_instance);
+    context_->DrawInstanced(vertices, instances, first_vertex, first_instance);
     return;
   }
   if (vertices < 3) {
@@ -2361,14 +2259,13 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
     bound_.index_format = DXGI_FORMAT_R32_UINT;
     bound_.index_offset = 0;
   }
-  context_->DrawIndexedInstanced(count, instances, fan_index_at_ / 4, 0, start_instance);
+  context_->DrawIndexedInstanced(count, instances, fan_index_at_ / 4, 0, first_instance);
   fan_index_at_ += bytes;
   index_dirty_ = true;  // the renderer's index buffer again at the next indexed draw
 }
 
 void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_index,
                           int32_t base_vertex, uint32_t first_instance) {
-  const uint32_t block_draw = block_draw_++;  // every draw, as PlaceBlocks counts them
   if (!pipeline_ || pipeline_->culls_all) {
     return;
   }
@@ -2390,8 +2287,7 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
     counts_.vertex_info++;
   }
   counts_.draws++;
-  context_->DrawIndexedInstanced(indices, instances, first_index, base_vertex,
-                                 pipeline_->structured ? block_draw : first_instance);
+  context_->DrawIndexedInstanced(indices, instances, first_index, base_vertex, first_instance);
 }
 
 // Copies and clears in the frame (outside passes).

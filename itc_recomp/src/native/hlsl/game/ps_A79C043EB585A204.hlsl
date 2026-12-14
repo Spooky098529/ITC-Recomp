@@ -92,20 +92,6 @@ static const float2 _468[16] = { float2(0.460799992084503173828125f, -2.40332794
 static const Light _748 = { 0.0f.xxx, 0.0f.xxx };
 static const float _958[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-#ifndef XE_STRUCTURED_BLOCKS
-#define XE_STRUCTURED_BLOCKS 0
-#endif
-#if XE_STRUCTURED_BLOCKS
-// The draw's constant blocks in one buffer (float4 units); xe_block_base: x the draw
-// constants (b0), y the vertex float constants (b1), z the pixel float constants (b2),
-// w the bools (2 entries) then the loops (32), as b3.
-StructuredBuffer<float4> xe_blocks : register(t64);
-static uint4 xe_block_base;
-float4 xe_cb_draw(int i) { return xe_blocks[xe_block_base.x + uint(i)]; }
-float4 xe_cb_fc(int i) { return xe_blocks[xe_block_base.z + uint(i)]; }
-uint4 xe_cb_bools(int i) { return asuint(xe_blocks[xe_block_base.w + uint(i)]); }
-int4 xe_cb_loops(int i) { return asint(xe_blocks[xe_block_base.w + 2u + uint(i)]); }
-#else
 cbuffer XeDrawConstants : register(b0)
 {
     float4 _134_xe_draw[11] : packoffset(c0);
@@ -121,11 +107,6 @@ cbuffer XeFloatConstants : register(b2)
 {
     float4 _571_xe_fc[78] : packoffset(c0);
 };
-float4 xe_cb_draw(int i) { return _134_xe_draw[i]; }
-float4 xe_cb_fc(int i) { return _571_xe_fc[i]; }
-uint4 xe_cb_bools(int i) { return _172_xe_bools[i]; }
-int4 xe_cb_loops(int i) { return _172_xe_loops[i]; }
-#endif
 
 Texture2DArray<float4> tx0_view : register(t3);
 SamplerState tx0_sampler : register(s9);
@@ -169,9 +150,6 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
-#if XE_STRUCTURED_BLOCKS
-    nointerpolation uint4 xe_block_base_in : TEXCOORD16;
-#endif
 };
 
 struct SPIRV_Cross_Output
@@ -188,7 +166,7 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 bool xe_bool(uint n)
 {
-    return (xe_cb_bools(n >> 7u)[(n >> 5u) & 3u] & (1u << (n & 31u))) != 0u;
+    return (_172_xe_bools[n >> 7u][(n >> 5u) & 3u] & (1u << (n & 31u))) != 0u;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -229,7 +207,7 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
 
 float xe_draw_texture_scale(uint stage)
 {
-    return xe_cb_draw(3u + (stage >> 2u))[stage & 3u];
+    return _134_xe_draw[3u + (stage >> 2u)][stage & 3u];
 }
 
 float4 xe_texture_result(inout float4 texel, uint stage)
@@ -330,18 +308,18 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return xe_cb_fc(47 + i).w > 0.5f;
+    return _571_xe_fc[47 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = xe_cb_fc(8 + i).xyz - position;
+    float3 to_light = _571_xe_fc[8 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = xe_cb_fc(16 + i).xyz;
+    float3 falloff = _571_xe_fc[16 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = xe_cb_fc(32 + i);
-    float cosine = dot(direction, xe_cb_fc(24 + i).xyz);
+    float4 cone = _571_xe_fc[32 + i];
+    float cosine = dot(direction, _571_xe_fc[24 + i].xyz);
     float _694;
     if (cosine > cone.x)
     {
@@ -407,7 +385,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = xe_cb_fc(47 + i).xyz;
+        float3 param_5 = _571_xe_fc[47 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -415,7 +393,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = xe_cb_fc(55 + i).xyz * xe_cb_fc(66).xyz;
+        float3 param_11 = _571_xe_fc[55 + i].xyz * _571_xe_fc[66].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -433,7 +411,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * xe_cb_fc(67).x;
+    float3 color = base.xyz * _571_xe_fc[67].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -441,7 +419,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * xe_cb_fc(67).y;
+    float3 detail_color = detail.xyz * _571_xe_fc[67].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
@@ -501,12 +479,12 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
 
 uint xe_draw_flags()
 {
-    return asuint(xe_cb_draw(0).x);
+    return asuint(_134_xe_draw[0].x);
 }
 
 float xe_draw_alpha_test_reference()
 {
-    return xe_cb_draw(0).y;
+    return _134_xe_draw[0].y;
 }
 
 bool xe_alpha_test_passes(float alpha)
@@ -574,7 +552,7 @@ bool xe_alpha_test_passes(float alpha)
 
 float xe_draw_color_exp_bias(int target)
 {
-    return xe_cb_draw(2)[target];
+    return _134_xe_draw[2][target];
 }
 
 float4 xe_color_output(float4 color, int target)
@@ -589,7 +567,7 @@ void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(xe_cb_fc(4).xyz - position);
+    float3 to_eye = normalize(_571_xe_fc[4].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
     uint param = 128u;
     bool projected = xe_bool(param);
@@ -598,7 +576,7 @@ void frag_main()
     {
         uint param_1 = 8u;
         float4 param_2 = v_shadow;
-        float param_3 = xe_cb_fc(77).x;
+        float param_3 = _571_xe_fc[77].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_1, param_2, param_3);
         for (int i = 0; i < 4; i++)
         {
@@ -623,13 +601,13 @@ void frag_main()
     if (projected)
     {
         float4 param_11 = v_projector0;
-        float4 param_12 = xe_cb_fc(68);
+        float4 param_12 = _571_xe_fc[68];
         float2 param_13;
         float _1043 = projector_reach(param_11, param_12, param_13);
         float2 shade_uv = param_13;
         float shade = _1043;
         float4 param_14 = v_projector1;
-        float4 param_15 = xe_cb_fc(69);
+        float4 param_15 = _571_xe_fc[69];
         float2 param_16;
         float _1055 = projector_reach(param_14, param_15, param_16);
         float2 light_uv = param_16;
@@ -682,9 +660,6 @@ void frag_main()
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_STRUCTURED_BLOCKS
-    xe_block_base = stage_input.xe_block_base_in;
-#endif
 #if XE_SLOT_2_ON
     uv0 = stage_input.XE_SLOT_2;
 #else
