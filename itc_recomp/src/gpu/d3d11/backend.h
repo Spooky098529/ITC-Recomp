@@ -489,7 +489,12 @@ class Backend final : public gpu::Backend {
     size_t used = 0;
   };
   std::vector<std::array<BlockPool, 9>> block_pools_;  // [frame slot][size class]
-  ID3D11Buffer* CopyBlock(const uint8_t* source, uint32_t size, uint32_t want, int size_class);
+  // Each slot's last block bytes, up to 64 KB: a block's bytes past what its
+  // draw wrote are the slot's earlier ones, as the 360's constant registers
+  // (the discarded buffers' leftovers gave about that; zeros broke the frame).
+  std::vector<uint8_t> block_shadow_[4];
+  ID3D11Buffer* CopyBlock(int slot, const uint8_t* source, uint32_t size, uint32_t want,
+                          int size_class);
   BlockSource block_sources_[4];
   bool BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
                                 const uint8_t* const sources[4],

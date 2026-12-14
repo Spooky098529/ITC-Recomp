@@ -1882,7 +1882,7 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
         if (!source) {
           return false;
         }
-        ID3D11Buffer* pool = CopyBlock(source, copied, want, size_class);
+        ID3D11Buffer* pool = CopyBlock(i, source, copied, want, size_class);
         if (!pool) {
           held = {};
           return false;
@@ -1966,8 +1966,13 @@ bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t off
 // wraps, ~16 MB against ~2 MB a frame) and copied by the GPU into the next
 // free GPU-only constant buffer of `want` bytes in this frame slot's pool
 // (free again once the slot's last frame is done: BeginFrame waited).
-ID3D11Buffer* Backend::CopyBlock(const uint8_t* source, uint32_t size, uint32_t want,
+ID3D11Buffer* Backend::CopyBlock(int slot, const uint8_t* source, uint32_t size, uint32_t want,
                                  int size_class) {
+  std::vector<uint8_t>& shadow = block_shadow_[slot];
+  if (shadow.empty()) {
+    shadow.assign(65536, 0);
+  }
+  std::memcpy(shadow.data(), source, size);
   if (!block_upload_) {
     D3D11_BUFFER_DESC desc{};
     desc.ByteWidth = kBlockUploadBytes;
@@ -1999,17 +2004,15 @@ ID3D11Buffer* Backend::CopyBlock(const uint8_t* source, uint32_t size, uint32_t 
   }
   ID3D11Buffer* dest = pool.buffers[pool.used++].Get();
   if (options_.update_constant_blocks) {
-    static thread_local std::vector<uint8_t> padded;
-    padded.assign(want, 0);
-    std::memcpy(padded.data(), source, size);
-    context_->UpdateSubresource(dest, 0, nullptr, padded.data(), 0, 0);
+    context_->UpdateSubresource(dest, 0, nullptr, shadow.data(), 0, 0);
     counts_.block_copies++;
     return dest;
   }
   // The whole destination copied: before D3D11.1 a constant buffer is only
   // ever updated whole (Windows 7's runtime drops a partial copy into one, so
   // every draw read nothing: a black screen after the first movie; DXVK
-  // allowed it). The bytes past what the draw wrote are zeros.
+  // allowed it). The bytes past what the draw wrote are the slot's earlier
+  // ones (block_shadow_).
   D3D11_MAP map = D3D11_MAP_WRITE_NO_OVERWRITE;
   if (block_upload_at_ + want > kBlockUploadBytes) {
     map = D3D11_MAP_WRITE_DISCARD;
@@ -2021,8 +2024,7 @@ ID3D11Buffer* Backend::CopyBlock(const uint8_t* source, uint32_t size, uint32_t 
     return nullptr;
   }
   uint8_t* to = static_cast<uint8_t*>(mapped.pData) + block_upload_at_;
-  std::memcpy(to, source, size);
-  std::memset(to + size, 0, want - size);
+  std::memcpy(to, shadow.data(), want);
   context_->Unmap(block_upload_.Get(), 0);
   const D3D11_BOX box{block_upload_at_, 0, 0, block_upload_at_ + want, 1, 1};
   context_->CopySubresourceRegion(dest, 0, 0, 0, 0, block_upload_.Get(), 0, &box);
