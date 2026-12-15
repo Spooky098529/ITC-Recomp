@@ -3856,7 +3856,8 @@ void Passes::State::Draw(uint32_t device,
         now.sets[1] = set;
         std::memcpy(now.offsets, offsets, sizeof(offsets));
       }
-      backend.DrawIndexed(3 * run.count, 1, first_index + 3 * run.first, base_vertex, 0);
+      backend.DrawIndexed(probe == 5 ? 3 : 3 * run.count, 1, first_index + 3 * run.first,
+                          base_vertex, 0);
     }
   } else {
     backend.DrawIndexed(index_count, 1, first_index, base_vertex, 0);

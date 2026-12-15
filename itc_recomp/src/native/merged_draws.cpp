@@ -26,7 +26,7 @@
 #include "textures.h"
 
 ITC_FLAG_INT32(merged_driver_probe, 0, "ITC",
-               "A debugging aid: cycle the merged draws through five changes, this many "
+               "A debugging aid: cycle the merged draws through six changes, this many "
                "seconds each, logged (MergedDraws::ProbePhase), to find what the driver's "
                "work follows; 0: off");
 
@@ -42,12 +42,13 @@ int MergedDraws::ProbePhase() {
   const auto elapsed =
       std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start)
           .count();
-  const int phase = int((elapsed / seconds) % 5);
+  const int phase = int((elapsed / seconds) % 6);
   if (logged.exchange(phase) != phase) {
     static const char* const kNames[] = {"as usual", "no material table writes",
                                          "one array view in all slots",
                                          "later runs with the first run's bindings",
-                                         "merged draws not drawn"};
+                                         "merged draws not drawn",
+                                         "merged draws one triangle a run"};
     ITC_LOG_INFO("merged driver probe: phase {} ({})", phase, kNames[phase]);
   }
   return phase;

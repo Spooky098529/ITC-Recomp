@@ -110,7 +110,8 @@ class MergedDraws {
   // --merged_driver_probe (a debugging aid): the phase now, -1 when off.
   // 0 as usual; 1 the material table rows not written (layer 0 read); 2 one
   // texture array view in all twelve slots; 3 a merged draw's later runs
-  // drawn with its first run's bindings; 4 merged draws bound, not drawn.
+  // drawn with its first run's bindings; 4 merged draws bound, not drawn; 5
+  // each run drawn as its first triangle only.
   static int ProbePhase();
   static bool KnownVertexShader(uint32_t object);
   // The pending materials, one line each part (the frame dump's draws.txt).
