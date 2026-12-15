@@ -5,6 +5,7 @@
 // lane, flush-to-zero on), the scalar work as its doubles rounded to single.
 
 #include "scenery_lists/scenery_lists.h"
+#include "scenery_lists/batches.h"
 
 #include "base/log.h"
 #include "command_list/command_list.h"
@@ -1771,12 +1772,14 @@ class SceneryModelWords {
 // The slots through one ListCursor, stored back before each guest call (the
 // draw hook unless it's the empty function, the provider's slots where they
 // call the guest); the shape's and records' words through their bytes.
-uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
-                            uint32_t model, uint32_t shape, int32_t group, uint32_t set_shaders,
-                            uint32_t c76, uint32_t range, uint32_t pair_offset) {
+uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
+                              uint32_t model, uint32_t at, uint32_t shape, int32_t group,
+                              uint32_t set_shaders, uint32_t c76, uint32_t range,
+                              uint32_t pair_offset,
+                              const scenery_batches::Shape* joined = nullptr) {
   const SceneryModelWords m(model);
   const uint32_t list = G::record_list();
-  const PlainShape sh(ShapeAt(model, shape));
+  const PlainShape sh(at);
   uint32_t stream = sh.vertex_buffer1_address();
   uint32_t second = sh.vertex_buffer2_address();
   if (sh.skinned() == 1) {
@@ -1843,7 +1846,9 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
     fw.StoreFloat(116, float(one));
     fw.StoreFloat(120, float(zero));
     fw.StoreFloat(124, float(zero));
-    for (int32_t i = 0; i < count; i++, material += 512) {
+    // A material recorded; with a marker (scenery_batches) in place of its
+    // draw: its number in its segment (else -1) and its last triangle + 1.
+    auto record = [&](uint32_t material, int32_t i, int32_t marker, uint32_t marker_end) {
       const PlainRecord rec(material);
       {
         const uint32_t ones = std::bit_cast<uint32_t>(float(one));
@@ -2014,6 +2019,15 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         slot = s.Take();
         CopyFloatsTo(s, slot, c76, 4);
       }
+      if (marker >= 0) {
+        // The marker: the renderer takes the material's state here.
+        s.Command(7, 1,
+                  0x01000001u | scenery_batches::kMaterialMarkerType << 16 |
+                      uint32_t(marker) << 8);
+        slot = s.Take();
+        s.Words4(slot, marker_end, 0, 0, 0);
+        return;
+      }
       // The draw.
       s.Command(12, 1, 0);
       slot = s.Take();
@@ -2032,6 +2046,31 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         slot = s.Take();
         CopyFloatsTo(s, slot, G::pixel_c76_after_address(), 4);
       }
+    };
+    if (!joined || group != 0) {
+      for (int32_t i = 0; i < count; i++, material += 512) {
+        record(material, i, -1, 0);
+      }
+    } else {
+      // The materials not joined as before, then each segment's with
+      // markers, and its draw.
+      for (int32_t i = 0; i < count; i++) {
+        if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)]) {
+          record(material + 512 * uint32_t(i), i, -1, 0);
+        }
+      }
+      for (const scenery_batches::Segment& segment : joined->segments) {
+        for (size_t n = 0; n < segment.records.size(); n++) {
+          record(segment.records[n], int32_t((segment.records[n] - material) / 512), int32_t(n),
+                 segment.ends[n]);
+        }
+        s.Command(12, 1, 0);
+        slot = s.Take();
+        s.Word(slot, segment.index_buffer);
+        s.Command(18, 1, 0);
+        slot = s.Take();
+        s.Put3(slot, 4, 0, segment.primitives);
+      }
     }
   }
   s.Command(2, 8, 0);
@@ -2042,8 +2081,19 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   s.End();
   return header;
 }
+uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
+                            uint32_t model, uint32_t shape, int32_t group, uint32_t set_shaders,
+                            uint32_t c76, uint32_t range, uint32_t pair_offset,
+                            const scenery_batches::Shape* joined = nullptr) {
+  return RecordShapeCheckedAt(calls, frame, model, ShapeAt(model, shape), shape, group,
+                              set_shaders, c76, range, pair_offset, joined);
+}
 
 }  // namespace
+
+bool SceneryHasEmptyDrawHook(uint32_t model) {
+  return SceneryModelWords(model).vtable().draw_hook() == kEmptyFunction;
+}
 
 std::optional<uint32_t> SceneryRecordShape(const DrawCalls& calls, uint32_t frame,
                                            uint32_t model, uint32_t shape, int32_t group,
@@ -2094,7 +2144,8 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t view_projection, uint32_t world,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
-                                            uint32_t caller_r24) {
+                                            uint32_t caller_r24,
+                                            const scenery_batches::Shape* joined) {
   ITC_NATIVE_RUNNING("sub_82147D88 SceneryModel::DrawShape");
   const uint32_t list = G::record_list();
   // Every slot it would take, checked before anything is done.
@@ -2146,7 +2197,7 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     StoreHeadsBefore(g.entry, *constants, *lights);
     command_list::Store(g.entry + 32 + 4,
                         RecordShapeChecked(calls, record_frame, model, shape, g.group, 1, c76,
-                                           range, pair_offset));
+                                           range, pair_offset, joined));
     const double depth = RecordedDepth(*constants);
     draw.r3 = calls.submit(calls.user, g.entry, guest::LoadU32(g.key),
                            g.negate ? -depth : depth, frame, g.lr);

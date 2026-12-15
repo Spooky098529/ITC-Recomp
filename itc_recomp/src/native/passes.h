@@ -50,6 +50,8 @@ class Passes {
 
   // Render thread. Before a frame's first command.
   void BeginFrame(uint32_t frame_index);
+  // A joined course material's marker (render::MergedMaterialMarker).
+  void TakeMergedMaterial(uint32_t number, uint32_t end);
   // An indexed draw (render::DrawIndexed): command 18's item fields.
   void DrawIndexed(uint32_t type, uint32_t base_start,
                    uint32_t primitive_count);
@@ -200,6 +202,8 @@ class Passes {
     // Draws with render targets 1-3 bound to another surface than 0 (only 0
     // is drawn), or color and depth of different sample counts.
     uint64_t extra_targets = 0, mismatched_samples = 0;
+    // Joined course materials' markers before a draw that can't be merged.
+    uint64_t merged_unexpected = 0;
     // Movie frames drawn (DrawMovie).
     uint64_t movie_draws = 0;
     // Draws with a depth bias, and with an "equal" depth test.

@@ -231,6 +231,9 @@ struct ShaderDesc {
   std::vector<std::pair<std::string, std::string>> defines;
   std::vector<ImageType> textures;
   uint32_t samplers = 0;
+  // Its HLSL numbers the samplers from s0 (else after the textures): the
+  // merged course shader's, with more than 16 of both.
+  bool samplers_at_zero = false;
   // A vertex shader's vertex input.
   std::vector<VertexBinding> bindings;
   std::vector<VertexAttribute> attributes;

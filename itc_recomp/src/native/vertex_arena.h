@@ -17,8 +17,10 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "gpu/types.h"
+#include "models/model_load.h"
 
 namespace gpu {
 class Backend;
@@ -102,5 +104,8 @@ class VertexArena {
 // the model's data block is freed (memory::FreePhysical). Any thread, after
 // Model::Load.
 void VertexArena_GpuOnlyModel(uint32_t model);
+// The same for a block of AllocPhysicalEx's (`data` its data, after the
+// header page) and the buffer headers placed in it (scenery_lists/batches.h).
+void VertexArena_GpuOnlyBlock(uint32_t data, const std::vector<models::ModelBuffer>& buffers);
 
 }  // namespace native

@@ -10904,12 +10904,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -10922,15 +10922,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -11761,12 +11761,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -11779,15 +11779,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -12638,12 +12638,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -12656,15 +12656,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plmask00_sampler : register(s7);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
-SamplerState plshd00_sampler : register(s23);
+SamplerState plshd00_sampler : register(s4);
 Texture2DArray<float4> prjtx0_view : register(t14);
-SamplerState prjtx0_sampler : register(s24);
+SamplerState prjtx0_sampler : register(s5);
 Texture2DArray<float4> prjtx1_view : register(t15);
-SamplerState prjtx1_sampler : register(s25);
+SamplerState prjtx1_sampler : register(s6);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -13900,12 +13900,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -13918,15 +13918,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plmask00_sampler : register(s7);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
-SamplerState plshd00_sampler : register(s23);
+SamplerState plshd00_sampler : register(s4);
 Texture2DArray<float4> prjtx0_view : register(t14);
-SamplerState prjtx0_sampler : register(s24);
+SamplerState prjtx0_sampler : register(s5);
 Texture2DArray<float4> prjtx1_view : register(t15);
-SamplerState prjtx1_sampler : register(s25);
+SamplerState prjtx1_sampler : register(s6);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -15168,12 +15168,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -15186,15 +15186,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plmask00_sampler : register(s7);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
-SamplerState plshd00_sampler : register(s23);
+SamplerState plshd00_sampler : register(s4);
 Texture2DArray<float4> prjtx0_view : register(t14);
-SamplerState prjtx0_sampler : register(s24);
+SamplerState prjtx0_sampler : register(s5);
 Texture2DArray<float4> prjtx1_view : register(t15);
-SamplerState prjtx1_sampler : register(s25);
+SamplerState prjtx1_sampler : register(s6);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -16437,12 +16437,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -16455,15 +16455,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plmask00_sampler : register(s7);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
-SamplerState plshd00_sampler : register(s23);
+SamplerState plshd00_sampler : register(s4);
 Texture2DArray<float4> prjtx0_view : register(t14);
-SamplerState prjtx0_sampler : register(s24);
+SamplerState prjtx0_sampler : register(s5);
 Texture2DArray<float4> prjtx1_view : register(t15);
-SamplerState prjtx1_sampler : register(s25);
+SamplerState prjtx1_sampler : register(s6);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -17697,12 +17697,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -17719,11 +17719,11 @@ Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState cubetx0_sampler : register(s22);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState cubetx0_sampler : register(s3);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -18291,12 +18291,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -18309,15 +18309,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -19147,12 +19147,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -19169,11 +19169,11 @@ Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState cubetx0_sampler : register(s22);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState cubetx0_sampler : register(s3);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -19735,12 +19735,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -19753,15 +19753,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -20531,12 +20531,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -20553,11 +20553,11 @@ Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState cubetx0_sampler : register(s22);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState cubetx0_sampler : register(s3);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -21082,12 +21082,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -21100,15 +21100,15 @@ Texture2DArray<float4> arr9 : register(t9);
 Texture2DArray<float4> arr10 : register(t10);
 Texture2DArray<float4> arr11 : register(t11);
 TextureCube<float4> cubetx0_view : register(t12);
-SamplerState cubetx0_sampler : register(s22);
+SamplerState cubetx0_sampler : register(s3);
 Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -21944,12 +21944,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -21966,11 +21966,11 @@ Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState cubetx0_sampler : register(s22);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState cubetx0_sampler : register(s3);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -22519,12 +22519,12 @@ cbuffer XeFloatConstants : register(b2)
 };
 
 Texture2DArray<float4> material_table : register(t17);
-SamplerState s_point : register(s27);
+SamplerState s_point : register(s8);
 Texture2DArray<float4> primitive_table : register(t18);
 Texture2DArray<float4> arr0 : register(t0);
-SamplerState s_wrap : register(s19);
-SamplerState s_wrap_clamp : register(s20);
-SamplerState s_clamp : register(s21);
+SamplerState s_wrap : register(s0);
+SamplerState s_wrap_clamp : register(s1);
+SamplerState s_clamp : register(s2);
 Texture2DArray<float4> arr1 : register(t1);
 Texture2DArray<float4> arr2 : register(t2);
 Texture2DArray<float4> arr3 : register(t3);
@@ -22541,11 +22541,11 @@ Texture2DArray<float4> plshd00_view : register(t13);
 Texture2DArray<float4> prjtx0_view : register(t14);
 Texture2DArray<float4> prjtx1_view : register(t15);
 Texture2DArray<float4> plmask00_view : register(t16);
-SamplerState cubetx0_sampler : register(s22);
-SamplerState plshd00_sampler : register(s23);
-SamplerState prjtx0_sampler : register(s24);
-SamplerState prjtx1_sampler : register(s25);
-SamplerState plmask00_sampler : register(s26);
+SamplerState cubetx0_sampler : register(s3);
+SamplerState plshd00_sampler : register(s4);
+SamplerState prjtx0_sampler : register(s5);
+SamplerState prjtx1_sampler : register(s6);
+SamplerState plmask00_sampler : register(s7);
 
 static uint gl_PrimitiveID;
 static bool gl_FrontFacing;
@@ -23100,31 +23100,31 @@ inline constexpr MergedLayout kMergedLayouts[] = {
   },
 };
 
-// A course vertex shader (its GLSL's hash): its layout and what it writes.
+// A course vertex shader (its port's lookup hash): its layout and what it writes.
 struct MergedVertexShader {
   uint64_t hash;
   uint32_t layout, outputs;
 };
 inline constexpr MergedVertexShader kMergedVertexShaders[] = {
-  {0x07147F7735F408F8ULL, 0, 0x43},
-  {0x0AA13C6A33820C28ULL, 1, 0x5B},
-  {0x1DA94D62376538E1ULL, 2, 0x6B},
-  {0x4044B298F90682EFULL, 3, 0x7B},
-  {0x5C74FD27B62E9881ULL, 0, 0x43},
-  {0x6B79546EE6E18088ULL, 4, 0x6F},
-  {0x6C30284CE74E8A43ULL, 5, 0x7F},
-  {0x86F28F82FA50FE98ULL, 6, 0x58},
-  {0x92D1BAEBC654F09AULL, 7, 0x4B},
-  {0x93996C44777D8E9AULL, 7, 0x4B},
-  {0x93F94842A4742732ULL, 8, 0x48},
-  {0x9AD90069B3591514ULL, 9, 0x5B},
-  {0xB2BD800956768112ULL, 10, 0x0},
-  {0xB4B2C218930C8A30ULL, 11, 0x4F},
-  {0xBB9F34FE57827C8DULL, 12, 0x40},
-  {0xC56643D9D12D081EULL, 1, 0x5B},
-  {0xC5A6F2B6C0BD3BC4ULL, 7, 0x4B},
-  {0xE76C7F598230D74BULL, 13, 0x48},
-  {0xFA17356113DFBFDAULL, 8, 0x48},
+  {0x071F92CECE40CE18ULL, 0, 0x43},
+  {0x7DD79DCA71D9C08AULL, 1, 0x5B},
+  {0x36FEF714C44C5112ULL, 2, 0x6B},
+  {0x4EFF1B399073C3A3ULL, 3, 0x7B},
+  {0xD65363FC4B5B768FULL, 0, 0x43},
+  {0x188488ABC9198C5EULL, 4, 0x6F},
+  {0xE3F7CF8B2ABF2599ULL, 5, 0x7F},
+  {0x1684090CC7241117ULL, 6, 0x58},
+  {0xB8F926785FF076E4ULL, 7, 0x4B},
+  {0x98552BD957DA772BULL, 7, 0x4B},
+  {0x2911F82AB7D14D75ULL, 8, 0x48},
+  {0x44AB8939D5E2D90BULL, 9, 0x5B},
+  {0x22751FB6850AB182ULL, 10, 0x0},
+  {0x498D5634CB36CBF4ULL, 11, 0x4F},
+  {0x56D058A119CF8AA7ULL, 12, 0x40},
+  {0xEFF9097B18FFCD68ULL, 1, 0x5B},
+  {0x2EFC0344109EEBF9ULL, 7, 0x4B},
+  {0x44ED2F6944F3BD86ULL, 13, 0x48},
+  {0x769378B0B07E7627ULL, 8, 0x48},
 };
 
 // A course pixel shader (its hash): its features and what it reads.

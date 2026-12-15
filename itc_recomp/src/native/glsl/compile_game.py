@@ -334,6 +334,7 @@ MERGED_FEATURES = [("DETAIL_ADD", 1 << 5), ("DETAIL_BLEND", 1 << 6), ("VERTEX_AL
 def merged_tables():
     """(layouts: [(name, defines)], vertex rows, pixel rows) from variants.txt."""
     variants = read_variants()
+    shaders = {i["hash"]: i for i in json.load(open(os.path.join(GAME, "shaders.json")))}
     layouts, vertex_rows, pixel_rows = [], [], []
     for name, (source, defines) in sorted(variants.items()):
         values = dict(d.split("=", 1) if "=" in d else (d, "") for d in defines)
@@ -348,7 +349,9 @@ def merged_tables():
             if layout not in [l for _, l in layouts]:
                 layouts.append(("merged_%d" % len(layouts), layout))
             index = [l for _, l in layouts].index(layout)
-            vertex_rows.append((int(name[3:], 16), index, outputs))
+            # Found by the port's lookup hash (the layout-free one).
+            lookup = shaders.get(name[3:].upper(), {}).get("lookup_hash") or name[3:]
+            vertex_rows.append((int(lookup, 16), index, outputs))
         elif source in ("materials/course.frag", "materials/course_projected.frag"):
             features = 1 if source.endswith("course_projected.frag") else 0
             features |= (1 << 1) if "POINT_LIGHTS" in values else 0
@@ -391,7 +394,13 @@ def write_merged(folder):
         rows = [",".join("0x%x" % w for w in words[i:i + 12]) for i in range(0, len(words), 12)]
         lines.append("// %s" % " ".join(layout))
         lines.append("inline constexpr uint32_t k_%s[] = {\n%s};" % (name, ",\n".join(rows)))
-        hlsl.append(to_hlsl(compile_spirv(source, folder, names=True), False))
+        text = to_hlsl(compile_spirv(source, folder, names=True), False)
+        # Its samplers from s0 (D3D11 has 16 sampler slots; the renderer
+        # binds them from 0 for this shader, ShaderDesc's samplers_at_zero).
+        first = min(int(n) for n in re.findall(r"register\(s(\d+)\)", text))
+        text = re.sub(r"register\(s(\d+)\)",
+                      lambda m: "register(s%d)" % (int(m.group(1)) - first), text)
+        hlsl.append(text)
     lines += ["", "#if defined(_WIN32)"]
     for (name, _), text in zip(layouts, hlsl):
         if ")hlsl\"" in text:
@@ -403,7 +412,7 @@ def write_merged(folder):
     for name, _ in layouts:
         lines.append("  {k_%s, uint32_t(sizeof(k_%s) / 4),\n#if defined(_WIN32)\n   k_hlsl_%s\n"
                      "#else\n   nullptr\n#endif\n  }," % (name, name, name))
-    lines += ["};", "", "// A course vertex shader (its GLSL's hash): its layout and what it writes.",
+    lines += ["};", "", "// A course vertex shader (its port's lookup hash): its layout and what it writes.",
               "struct MergedVertexShader {", "  uint64_t hash;", "  uint32_t layout, outputs;",
               "};", "inline constexpr MergedVertexShader kMergedVertexShaders[] = {"]
     lines += ["  {0x%016XULL, %d, 0x%X}," % row for row in vertex_rows]

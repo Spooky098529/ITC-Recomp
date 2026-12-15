@@ -14,10 +14,15 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <vector>
 
 #include "guest.h"
 
 #include "models/model_load.h"
+
+namespace scenery_batches {
+struct Shape;
+}
 
 namespace scenery_lists {
 
@@ -303,7 +308,14 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t view_projection, uint32_t world,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
-                                            uint32_t caller_r24);
+                                            uint32_t caller_r24,
+                                            const scenery_batches::Shape* joined = nullptr);
+// `joined` (--scenery_batches, scenery_lists/batches.h): the shape's group 0
+// materials in its segments are recorded with markers, each segment then
+// drawn at once; the others as before.
+// Whether the scenery model's per-draw hook is the empty function (the
+// batches need it).
+bool SceneryHasEmptyDrawHook(uint32_t model);
 
 // --- The generic model's shapes (model_draws.cpp) ---
 

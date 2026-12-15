@@ -40,6 +40,19 @@ class TextureCache {
   // calls that weren't answered from it. Before the table, each fetch
   // constant's last answer (fetch_constant: its index, 0-31).
   gpu::View* GetView(const uint32_t fetch[6], gpu::ImageType view_type, uint32_t fetch_constant);
+  // The fetch constant's texture's own image, loaded as GetView loads it
+  // (the merged course draws copy it into a texture array's layer): its
+  // format, size, levels and swizzle, and a number that changes whenever
+  // its contents may (a load, a reload, another image). False for a resolve
+  // destination, a cube or 3D texture, or one that can't be had.
+  struct ImageInfo {
+    gpu::Image* image = nullptr;
+    gpu::Format format = gpu::Format::kUndefined;
+    uint32_t width = 0, height = 0, levels = 0, swizzle = 0;
+    gpu::Swizzle components[4] = {};  // its views' (the swizzle applied)
+    uint64_t serial = 0;
+  };
+  bool GetImage(const uint32_t fetch[6], uint32_t fetch_constant, ImageInfo& out);
   // A sampler as the stage's state describes it (render::StageSampler), for
   // the texture in `fetch` (its level range; a cube map clamps to the edge).
   gpu::Sampler* GetSampler(const render::SamplerState& state, const uint32_t fetch[6]);

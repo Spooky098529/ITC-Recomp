@@ -18,6 +18,7 @@
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "post_effects/post_effects.h"
+#include "scenery_lists/batches.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/cameras.h"
 #include "schema/course_scenery.h"
@@ -183,13 +184,24 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const int32_t kind = int32_t(pass.type());
     const uint32_t depth_too = kind == 0 ? 1 : 0;  // r28
     const uint32_t pair_offset = (kind == 0 || kind == 1 || kind == 2) ? 0 : 28;
+    // --scenery_batches: the shapes' joined materials drawn a segment at a
+    // time (the passes with the course's own pairs; the others' pairs are
+    // offset).
+    const scenery_batches::Plan* plan =
+        pair_offset == 0 && scenery_lists::SceneryHasEmptyDrawHook(model)
+            ? scenery_batches::Find(model)
+            : nullptr;
     for (uint32_t i = 0; int32_t(i) < int32_t(schema::Model(model).shape_count()); i++) {
+      const scenery_batches::Shape* joined =
+          plan && i < plan->shapes.size() && !plan->shapes[i].segments.empty()
+              ? &plan->shapes[i]
+              : nullptr;
       const uint32_t frame = f - scenery_lists::kSceneryDrawShapeFrame;
       const uint32_t chain = Load(frame);
       Store(frame, f);
       const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model,
                                                          view_projection, world, i, depth_too, 0,
-                                                         0, pair_offset, pass.address);
+                                                         0, pair_offset, pass.address, joined);
       FlushOff();
       if (!drawn) {
         Store(frame, chain);

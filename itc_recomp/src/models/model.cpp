@@ -2,6 +2,7 @@
 // functions.
 
 #include "models/model.h"
+#include "scenery_lists/batches.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -56,7 +57,7 @@ void Require(bool done, const char* what) {
 // without their header's tag are skipped), and XPR::Release's two.
 uint32_t ReleaseNodes(uint32_t model) {
   const schema::Model m(model);
-  uint32_t nodes = 2;
+  uint32_t nodes = 2 + scenery_batches::ReleaseNodes(model);
   nodes += m.header_block().address != 0;
   nodes += m.vertex_data() != 0;
   nodes += m.shader_pairs().address != 0;
@@ -81,6 +82,7 @@ void FreeIfAny(uint32_t block) {
 // Model::Release's work, its checks made.
 uint32_t Release(uint32_t model) {
   const schema::Model m(model);
+  scenery_batches::Release(model);
   FreeIfAny(m.header_block().address);
   FreeIfAny(m.vertex_data());
   for (uint32_t i = 0; i < m.shader_pair_count(); i++) {

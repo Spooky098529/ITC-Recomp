@@ -538,6 +538,11 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
         bits = (bits & ~(1u << (n & 31))) | (word(data) & 1) << (n & 31);
       }
       break;
+    case 0x40:  // a joined material's marker (scenery_batches::kMaterialMarkerType)
+      if (!vertex && count == 1) {
+        MergedMaterialMarker(first, word(data));
+      }
+      break;
     default:
       break;
   }

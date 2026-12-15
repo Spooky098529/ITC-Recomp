@@ -83,6 +83,7 @@ struct ShaderObject {
   std::vector<VertexBinding> bindings;
   std::vector<VertexAttribute> attributes;
   uint32_t textures = 0, samplers = 0;
+  bool samplers_at_zero = false;  // ShaderDesc's
 };
 
 struct PipelineObject {
@@ -110,6 +111,7 @@ struct TextureSetObject {
   static constexpr uint32_t kMaxViews = 32, kMaxSamplers = 32;
   ShaderStage stage = ShaderStage::kVertex;
   bool swizzled_views = false;  // a view among them is a swizzled copy
+  bool samplers_at_zero = false;  // its shader's (ShaderDesc)
   uint8_t view_count = 0, sampler_count = 0;
   TextureSetObject* next = nullptr;  // another of the frame's sets with the same hash
   ViewObject* views[kMaxViews];
@@ -210,6 +212,8 @@ class Backend final : public gpu::Backend {
   void ClearDepthStencil(Image* image, float depth, uint32_t stencil, bool clear_depth,
                          bool clear_stencil) override;
   void CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;
+  void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest, uint32_t dest_layer,
+                      uint32_t levels) override;
   void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                  Filter filter) override;
   void ResolveImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;

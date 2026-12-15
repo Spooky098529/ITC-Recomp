@@ -14,6 +14,7 @@
 
 #include "game_shader_ports.h"
 #include "port_spirv.h"
+#include "generated_merged_shaders.h"
 #if defined(_WIN32)
 #include "generated_game_shaders_hlsl.h"  // the D3D11 backend's (Windows only)
 #endif
@@ -203,6 +204,53 @@ static uint32_t UiSpriteFilter() {
     return 0u;
   }();
   return filter;
+}
+
+bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader) {
+  if (layout >= std::size(kMergedLayouts)) {
+    return false;
+  }
+  const MergedLayout& l = kMergedLayouts[layout];
+  PortSpecialization specialization;
+  specialization.vertex = false;
+  specialization.interpolator_mask = interpolator_mask & 0xFFFF;
+  specialization.constants = {{kSpecInterpolatorMask, specialization.interpolator_mask},
+                              {kSpecParamGenRegister, 0xFFFFFFFFu}};
+  shader.stage = ShaderStage::kPixel;
+  shader.spirv = SpecializePort(l.spirv, l.spirv_words, specialization);
+  if (shader.spirv.empty()) {
+    return false;
+  }
+  shader.hlsl = l.hlsl;
+  shader.hlsl_defines.clear();
+  for (const auto& [id, value] : specialization.constants) {
+    shader.hlsl_defines.emplace_back("SPIRV_CROSS_CONSTANT_ID_" + std::to_string(id),
+                                     std::to_string(value) + "u");
+  }
+  shader.samplers_at_zero = true;
+  shader.textures.clear();
+  for (uint32_t i = 0; i < 12; i++) {
+    shader.textures.push_back({30, gpu::ImageType::k2DArray});
+  }
+  shader.textures.push_back({6, gpu::ImageType::kCube});
+  for (uint32_t stage : {8u, 9u, 10u, 11u}) {
+    shader.textures.push_back({stage, gpu::ImageType::k2DArray});
+  }
+  shader.textures.push_back({30, gpu::ImageType::k2DArray});  // the material table
+  shader.textures.push_back({30, gpu::ImageType::k2DArray});  // the primitive table
+  shader.samplers.clear();
+  for (uint32_t stage : {30u, 30u, 30u, 6u, 8u, 9u, 10u, 11u, 30u}) {
+    shader.samplers.push_back({stage, 3, 3, 3, 7});
+  }
+  shader.float_first = 0;
+  shader.float_count = 256;
+  for (uint64_t& bits : shader.float_constants) {
+    bits = ~uint64_t(0);
+  }
+  shader.writes_color_targets = 1;
+  shader.texture_fetch_mask = 0;
+  shader.texture_fetch_mask_known = false;
+  return true;
 }
 
 bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_bytes,

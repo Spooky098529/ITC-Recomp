@@ -183,6 +183,9 @@ class KeepingBackend final : public gpu::Backend {
   void ClearDepthStencil(gpu::Image* image, float depth, uint32_t stencil, bool clear_depth,
                          bool clear_stencil) override;
   void CopyImage(gpu::Image* source, gpu::Image* dest, uint32_t width, uint32_t height) override;
+  void CopyImageLayer(gpu::Image* source, uint32_t source_layer, gpu::Image* dest,
+                      uint32_t dest_layer, uint32_t levels) override;
+  bool PixelPrimitiveId() const override { return inner_->PixelPrimitiveId(); }
   void BlitImage(gpu::Image* source, const gpu::Rect& from, gpu::Image* dest, const gpu::Rect& to,
                  gpu::Filter filter) override;
   void ResolveImage(gpu::Image* source, gpu::Image* dest, uint32_t width,

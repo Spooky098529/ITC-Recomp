@@ -17,6 +17,7 @@
 #include "models/xpr.h"
 #include "native/buffers.h"
 #include "native/vertex_arena.h"
+#include "scenery_lists/batches.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/course_scenery.h"
 #include "schema/models.h"
@@ -1714,7 +1715,9 @@ struct ParseCalls {
 uint32_t LoadModel(ParseCalls& parse, uint32_t model, uint32_t entry,
                    uint32_t lr) {
   if (model != 0 && models::ModelLoad(model, entry, 0, parse.ModelLoad())) {
-    // The course's models: their vertex data only the GPU reads.
+    // The course's models: their solid pieces joined (--scenery_batches),
+    // then their vertex data only the GPU reads.
+    scenery_batches::Build(model);
     native::VertexArena_GpuOnlyModel(model);
     return schema::Model(model).shape_count();
   }

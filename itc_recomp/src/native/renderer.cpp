@@ -1030,6 +1030,12 @@ void render::DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_
   }
 }
 
+void render::MergedMaterialMarker(uint32_t number, uint32_t end) {
+  if (native::Renderer* renderer = native::GetRenderer()) {
+    renderer->passes().TakeMergedMaterial(number, end);
+  }
+}
+
 void render::Clear(uint32_t flags, uint32_t color, float z, uint32_t stencil, bool rects) {
   if (native::Renderer* renderer = native::GetRenderer()) {
     renderer->passes().Clear(flags, color, z, stencil, rects);

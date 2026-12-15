@@ -1,0 +1,61 @@
+// The course's sections drawn in one draw each (--scenery_batches): a
+// course model is one shape (a stretch of road with its buildings) drawn
+// once a material, ~40 draws a section (Scenery::DrawArea,
+// SceneryModel::DrawShape; docs/functions/scenery-lists.md). At the
+// model's load, while its index data is still in memory, the shape's solid
+// (group 0) materials drawn with the course's shared shader pairs get one
+// index buffer of their own (their triangles one material after another,
+// strips made lists, 32-bit), in a block freed with the model's. The shape
+// is then drawn as SceneryDrawShape records each material as before but
+// with a marker in place of its draw, then one draw of that buffer, which
+// the renderer draws with the materials' states it took and the course's
+// combined pixel shader (native/merged_draws.h); the shape's other
+// materials as before. The buffer is in segments, a vertex shader each
+// (the renderer draws one vertex shader a draw).
+
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+namespace scenery_batches {
+
+// The marker the recorder puts where a joined material's draw was: a
+// command 7 of stage 1 and this type, `first` the material's number in its
+// segment, one slot holding its last triangle + 1 there. The renderer
+// (native/merged_draws.h) takes the material's state at it; the segment's
+// draw (commands 12 and 18 on its own index buffer) follows its last one.
+constexpr uint32_t kMaterialMarkerType = 0x40;
+constexpr uint32_t kMaxSegmentMaterials = 255;
+
+// A run of the shape's joined materials drawn with the same vertex shader:
+// one draw.
+struct Segment {
+  uint32_t index_buffer = 0;      // its header (32 bytes)
+  uint32_t primitives = 0;        // its triangles
+  std::vector<uint32_t> records;  // its materials' records, in the buffer's order
+  std::vector<uint32_t> ends;     // each one's last triangle + 1
+};
+struct Shape {
+  std::vector<Segment> segments;
+  std::vector<uint8_t> joined;  // by group 0 material: in a segment
+};
+
+struct Plan {
+  std::vector<Shape> shapes;  // by shape index (no segments: none)
+  uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
+  uint32_t headers = 0;       // their headers (AllocVirtual's)
+  uint32_t vertex_data = 0;   // the model's, when the plan was made
+};
+
+// After Model::Load (the course's area models), before
+// VertexArena_GpuOnlyModel (the index data is read here; given back after).
+void Build(uint32_t model);
+// The model's plan, or null (none, or --scenery_batches=false). Main thread.
+const Plan* Find(uint32_t model);
+// Model::Release: the plan's blocks freed (Memory::FreeLater) and the plan
+// dropped; ReleaseNodes is the pending frees it adds.
+void Release(uint32_t model);
+uint32_t ReleaseNodes(uint32_t model);
+
+}  // namespace scenery_batches

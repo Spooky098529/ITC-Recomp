@@ -803,6 +803,12 @@ void KeepingBackend::CopyImage(gpu::Image* source, gpu::Image* dest, uint32_t wi
   inner_->CopyImage(source, dest, width, height);
 }
 
+// Not kept: what it writes stays (a texture array's layer, filled once).
+void KeepingBackend::CopyImageLayer(gpu::Image* source, uint32_t source_layer,
+                                    gpu::Image* dest, uint32_t dest_layer, uint32_t levels) {
+  inner_->CopyImageLayer(source, source_layer, dest, dest_layer, levels);
+}
+
 void KeepingBackend::BlitImage(gpu::Image* source, const gpu::Rect& from, gpu::Image* dest,
                                const gpu::Rect& to, gpu::Filter filter) {
   if (recording_) {

@@ -402,6 +402,9 @@ bool Backend::CreateDevice() {
   enabled.features.independentBlend = supported.features.independentBlend;
   enabled.features.samplerAnisotropy = supported.features.samplerAnisotropy;
   enabled.features.imageCubeArray = supported.features.imageCubeArray;
+  // A pixel shader's primitive number (the merged course draws').
+  enabled.features.geometryShader = supported.features.geometryShader;
+  primitive_id_ = supported.features.geometryShader;
 
   float priority = 1.0f;
   VkDeviceQueueCreateInfo queue_info{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -1770,6 +1773,24 @@ void Backend::CopyImage(Image* source, Image* dest, uint32_t width, uint32_t hei
   region.extent = {width, height, 1};
   vk::vkCmdCopyImage(commands(), from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      Object(dest).image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+}
+
+void Backend::CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
+                             uint32_t dest_layer, uint32_t levels) {
+  const ImageObject& from = Object(source);
+  const ImageObject& to = Object(dest);
+  VkImageCopy regions[16];
+  levels = std::min(levels, 16u);
+  for (uint32_t level = 0; level < levels; level++) {
+    VkImageCopy& region = regions[level];
+    region = {};
+    region.srcSubresource = {from.aspects, level, source_layer, 1};
+    region.dstSubresource = {to.aspects, level, dest_layer, 1};
+    region.extent = {std::max(from.desc.width >> level, 1u), std::max(from.desc.height >> level, 1u),
+                     1};
+  }
+  vk::vkCmdCopyImage(commands(), from.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to.image,
+                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, regions);
 }
 
 void Backend::BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,

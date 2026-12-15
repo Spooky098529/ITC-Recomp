@@ -159,6 +159,14 @@ class Backend {
                                  bool clear_stencil) = 0;
   // The top-left `width` x `height` copied as is (all aspects).
   virtual void CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) = 0;
+  // `levels` levels of `source`'s layer `source_layer` into `dest`'s layer
+  // `dest_layer` (the same format and size): source in kCopySource, dest
+  // kCopyDest.
+  virtual void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
+                              uint32_t dest_layer, uint32_t levels) = 0;
+  // Whether a pixel shader can read its primitive's number (Vulkan: the
+  // geometryShader feature).
+  virtual bool PixelPrimitiveId() const { return true; }
   // `from` scaled into `to` with `filter` (color).
   virtual void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                          Filter filter) = 0;

@@ -1461,6 +1461,7 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.attributes = desc.attributes;
   o.textures = uint32_t(desc.textures.size());
   o.samplers = desc.samplers;
+  o.samplers_at_zero = desc.samplers_at_zero;
   shaders_.push_back(std::move(object));
   return reinterpret_cast<Shader*>(shaders_.back().get());
 }
@@ -1577,9 +1578,12 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
   uint64_t hash = base::Hash64(views, sizeof(void*) * view_count,
                                uint64_t(stage) << 40 ^ uint64_t(view_count) << 20 ^ sampler_count);
   hash = base::Hash64(samplers, sizeof(void*) * sampler_count, hash);
+  const bool samplers_at_zero = shader && Object(shader).samplers_at_zero;
+  hash ^= uint64_t(samplers_at_zero) << 63;
   Frame::SetSlot& slot = frame.FindSetSlot(hash);
   for (TextureSetObject* held = slot.head; held; held = held->next) {
     if (held->stage == stage && held->view_count == view_count &&
+        held->samplers_at_zero == samplers_at_zero &&
         held->sampler_count == sampler_count &&
         (!view_count || !std::memcmp(held->views, views, sizeof(void*) * view_count)) &&
         (!sampler_count || !std::memcmp(held->samplers, samplers, sizeof(void*) * sampler_count))) {
@@ -1595,6 +1599,7 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
   TextureSetObject* set = frame.sets[frame.sets_used++].get();
   set->stage = stage;
   set->swizzled_views = false;
+  set->samplers_at_zero = samplers_at_zero;
   set->view_count = uint8_t(view_count);
   set->sampler_count = uint8_t(sampler_count);
   for (uint32_t i = 0; i < view_count; i++) {
@@ -1656,7 +1661,7 @@ void Backend::ApplyStageResources(bool vertex_stage) {
   const int s = vertex_stage ? 0 : 1;
   ID3D11ShaderResourceView* views[32];
   ID3D11SamplerState* const* samplers = nullptr;
-  uint32_t count = 0, sampler_count = 0;
+  uint32_t count = 0, sampler_count = 0, sampler_base = 0;
   if (TextureSetObject* set = stage_sets_[s]) {
     count = set->view_count;
     for (uint32_t i = 0; i < count; i++) {
@@ -1670,7 +1675,8 @@ void Backend::ApplyStageResources(bool vertex_stage) {
         views[i] = view->copy ? view->copy->srv.Get() : view->srv.Get();
       }
     }
-    sampler_count = std::min<uint32_t>(set->sampler_count, 16 - std::min(count, 16u));
+    sampler_base = set->samplers_at_zero ? 0 : std::min(count, 16u);
+    sampler_count = std::min<uint32_t>(set->sampler_count, 16 - sampler_base);
     samplers = set->samplers;
   }
   // The slots up to the last set's count (none past this set's), set where
@@ -1691,14 +1697,14 @@ void Backend::ApplyStageResources(bool vertex_stage) {
     counts_.views++;
   }
   stage_view_counts_[s] = count;
-  if (sampler_count) {  // after the views' slots, as the shaders' samplers are numbered
-    ID3D11SamplerState** held = bound_.samplers[s] + count;
+  if (sampler_count) {  // after the views' slots (or from 0), as the shaders' samplers are numbered
+    ID3D11SamplerState** held = bound_.samplers[s] + sampler_base;
     ChangedRange(samplers, held, sampler_count, first, end);
     if (first < end) {
       if (vertex_stage) {
-        context_->VSSetSamplers(count + first, end - first, samplers + first);
+        context_->VSSetSamplers(sampler_base + first, end - first, samplers + first);
       } else {
-        context_->PSSetSamplers(count + first, end - first, samplers + first);
+        context_->PSSetSamplers(sampler_base + first, end - first, samplers + first);
       }
       std::copy(samplers + first, samplers + end, held + first);
       counts_.samplers++;
@@ -2333,6 +2339,20 @@ void Backend::CopyImage(Image* source, Image* dest, uint32_t width, uint32_t hei
   } else {
     D3D11_BOX box{0, 0, 0, width, height, 1};
     context_->CopySubresourceRegion(to.resource.Get(), 0, 0, 0, 0, from.resource.Get(), 0, &box);
+  }
+  Written(to);
+}
+
+void Backend::CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
+                             uint32_t dest_layer, uint32_t levels) {
+  ImageObject& from = Object(source);
+  ImageObject& to = Object(dest);
+  for (uint32_t level = 0; level < levels; level++) {
+    context_->CopySubresourceRegion(to.resource.Get(),
+                                    D3D11CalcSubresource(level, dest_layer, to.desc.levels), 0, 0,
+                                    0, from.resource.Get(),
+                                    D3D11CalcSubresource(level, source_layer, from.desc.levels),
+                                    nullptr);
   }
   Written(to);
 }

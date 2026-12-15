@@ -737,6 +737,7 @@ set(ITC_SOURCES
     src/hooks/scenery_lists.cpp
     src/scenery_lists/scenery_lists.cpp
     src/scenery_lists/model_draws.cpp
+    src/scenery_lists/batches.cpp
     src/hooks/scene_models.cpp
     src/scene_models/scene_models.cpp
     src/hooks/models.cpp
@@ -857,6 +858,7 @@ set(ITC_SOURCES
     src/native/buffers.cpp
     src/native/disk_cache.cpp
     src/hooks/draw_packets.cpp
+    src/native/merged_draws.cpp
     src/native/passes.cpp
     src/native/vertex_arena.cpp
     src/native/kept_frame.cpp
