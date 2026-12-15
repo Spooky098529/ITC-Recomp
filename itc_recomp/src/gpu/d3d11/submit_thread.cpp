@@ -191,41 +191,46 @@ bool SubmitThread::Init() {
   return true;
 }
 
-uint8_t* SubmitThread::Reserve(size_t bytes) {
-  if (current_ && (current_->used >= kHandBytes || current_->used + bytes > current_->capacity)) {
-    Hand();
+uint8_t* SubmitThread::Reserve(size_t bytes, Chunk*& into) {
+  if (into && (into->used >= kHandBytes || into->used + bytes > into->capacity)) {
+    if (&into == &current_) {
+      Hand();
+    } else {
+      upload_chunks_.push_back(into);
+      into = nullptr;
+    }
   }
-  if (!current_) {
+  if (!into) {
     {
       std::lock_guard lock(mutex_);
       for (size_t i = 0; i < free_.size(); i++) {
         if (free_[i]->capacity >= bytes) {
-          current_ = free_[i];
+          into = free_[i];
           free_.erase(free_.begin() + ptrdiff_t(i));
           break;
         }
       }
     }
-    if (!current_) {
+    if (!into) {
       auto chunk = std::make_unique<Chunk>();
       chunk->capacity = std::max(kChunkBytes, bytes);
       chunk->data.reset(new uint8_t[chunk->capacity]);
-      current_ = chunk.get();
+      into = chunk.get();
       std::lock_guard lock(mutex_);
       chunks_.push_back(std::move(chunk));
     }
-    current_->used = 0;
+    into->used = 0;
   }
-  uint8_t* at = current_->data.get() + current_->used;
-  current_->used += bytes;
+  uint8_t* at = into->data.get() + into->used;
+  into->used += bytes;
   return at;
 }
 
 template <typename T>
-T* SubmitThread::Put(Op op, size_t extra, uint8_t** extra_at) {
+T* SubmitThread::PutIn(Chunk*& into, Op op, size_t extra, uint8_t** extra_at) {
   static_assert(std::is_trivially_copyable_v<T> && alignof(T) <= 8);
   const size_t payload = Align8(sizeof(T)) + Align8(extra);
-  uint8_t* at = Reserve(sizeof(Header) + payload);
+  uint8_t* at = Reserve(sizeof(Header) + payload, into);
   Header* header = new (at) Header{op, 0, uint32_t(payload)};
   (void)header;
   T* args = new (at + sizeof(Header)) T{};
@@ -242,6 +247,11 @@ void SubmitThread::Hand() {
   if (!current_->used) {
     return;  // kept for the next commands
   }
+  if (holding_) {
+    held_chunks_.push_back(current_);
+    current_ = nullptr;
+    return;
+  }
   bool wake;
   {
     std::lock_guard lock(mutex_);
@@ -254,8 +264,31 @@ void SubmitThread::Hand() {
   }
 }
 
+void SubmitThread::Release() {
+  if (uploads_ && uploads_->used) {
+    upload_chunks_.push_back(uploads_);
+    uploads_ = nullptr;
+  }
+  if (upload_chunks_.empty() && held_chunks_.empty()) {
+    return;
+  }
+  bool wake;
+  {
+    std::lock_guard lock(mutex_);
+    queue_.insert(queue_.end(), upload_chunks_.begin(), upload_chunks_.end());
+    queue_.insert(queue_.end(), held_chunks_.begin(), held_chunks_.end());
+    wake = waiting_;
+  }
+  upload_chunks_.clear();
+  held_chunks_.clear();
+  if (wake) {
+    work_.notify_one();
+  }
+}
+
 void SubmitThread::Drain() {
   Hand();
+  Release();
   std::unique_lock lock(mutex_);
   done_.wait(lock, [&] { return queue_.empty() && !running_; });
 }
@@ -492,12 +525,16 @@ uint32_t SubmitThread::BeginFrame() {
     held = {};
   }
   Put<NoArgs>(Op::kBeginFrame);
+  Hand();  // the frame's start ahead of its uploads
+  holding_ = true;
   return slot;
 }
 
 bool SubmitThread::EndFrame(Image* shown, Extent2D size) {
   *Put<EndFrameArgs>(Op::kEndFrame) = {shown, size};
   Hand();
+  Release();
+  holding_ = false;
   // Shown or not is known on the submit thread only (a failed present is
   // logged there).
   return true;
@@ -530,8 +567,8 @@ void SubmitThread::DestroyView(View* view) {
 void SubmitThread::UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                                uint32_t count) {
   uint8_t* extra = nullptr;
-  *Put<UploadImageArgs>(Op::kUploadImage, sizeof(ImageUpload) * count, &extra) = {staging, image,
-                                                                                  count};
+  *PutIn<UploadImageArgs>(holding_ ? uploads_ : current_, Op::kUploadImage,
+                          sizeof(ImageUpload) * count, &extra) = {staging, image, count};
   std::memcpy(extra, regions, sizeof(ImageUpload) * count);
 }
 

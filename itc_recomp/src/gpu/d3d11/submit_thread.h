@@ -147,9 +147,18 @@ class SubmitThread final : public gpu::Backend {
   // Room for a command's payload (`T`) and `extra` bytes after it, both
   // 8-byte aligned; the extra bytes' place in `*extra_at`.
   template <typename T>
-  T* Put(Op op, size_t extra = 0, uint8_t** extra_at = nullptr);
-  uint8_t* Reserve(size_t bytes);
-  void Hand();          // the current chunk to the submit thread
+  T* Put(Op op, size_t extra = 0, uint8_t** extra_at = nullptr) {
+    return PutIn<T>(current_, op, extra, extra_at);
+  }
+  // Into `into` (current_, or uploads_ for a frame's image uploads).
+  template <typename T>
+  T* PutIn(Chunk*& into, Op op, size_t extra = 0, uint8_t** extra_at = nullptr);
+  uint8_t* Reserve(size_t bytes, Chunk*& into);
+  // The current chunk to the submit thread; in a frame, held until the
+  // frame's end (Release).
+  void Hand();
+  // The frame's held chunks to the submit thread, its image uploads first.
+  void Release();
   void Drain();         // until the submit thread has run everything recorded
   void Run();           // the submit thread
   void Execute(const Chunk& chunk);
@@ -174,6 +183,16 @@ class SubmitThread final : public gpu::Backend {
   uint64_t frames_done_ = 0;      // frames whose EndFrame the submit thread ran
   // The render thread's.
   Chunk* current_ = nullptr;
+  // A frame's commands are held until its end, its image uploads recorded
+  // apart and run first (the interface's order: uploads before the frame's
+  // commands, as Vulkan's): an upload between the draws that sample its
+  // image makes the driver keep the image's earlier contents for them (the
+  // merged draws' material tables, ~90 a frame, kept the Athlon's NVIDIA
+  // driver's worker threads busy; docs/scenery-batches.md).
+  bool holding_ = false;
+  std::vector<Chunk*> held_chunks_;
+  Chunk* uploads_ = nullptr;
+  std::vector<Chunk*> upload_chunks_;
   uint64_t frames_begun_ = 0;
   bool started_ = false;
   // Constant blocks copied (CopiesConstantsAtBind): each block's last, as

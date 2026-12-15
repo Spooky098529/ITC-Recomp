@@ -1313,7 +1313,8 @@ void Backend::DestroyBuffer(Buffer* buffer) {
   }
 }
 
-// Uploads: copied in place (D3D11 orders them with the frame's commands).
+// Uploads: copied in place; the submit thread (submit_thread.h, on by default)
+// runs a frame's image uploads before its other commands, as the interface asks.
 void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                           uint32_t count) {
   ImageObject& o = Object(image);
