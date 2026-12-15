@@ -123,7 +123,7 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const std::array<uint32_t, 9> context = {kDepthContextReturn, 1, mask, 0, shape,
                                              depth_r28, model, world, view_projection};
     // --scenery_batches: the shape's depth groups a draw each.
-    const scenery_batches::Plan* plan = scenery_batches::Find(model);
+    const std::shared_ptr<const scenery_batches::Plan> plan = scenery_batches::Find(model);
     const std::vector<scenery_batches::DepthShape>* shapes =
         plan && ITC_FLAG(scenery_batches_depth) ? scenery_batches::DepthShapes(*plan, mask, 1)
                                                  : nullptr;
@@ -201,9 +201,8 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const uint32_t pair_offset = (kind == 0 || kind == 1 || kind == 2) ? 0 : 28;
     // --scenery_batches: the shapes' joined materials drawn a segment at a
     // time, the segments of the pass's pair offset (batches.h).
-    const scenery_batches::Plan* plan = scenery_lists::SceneryHasEmptyDrawHook(model)
-                                            ? scenery_batches::Find(model)
-                                            : nullptr;
+    const std::shared_ptr<const scenery_batches::Plan> plan =
+        scenery_lists::SceneryHasEmptyDrawHook(model) ? scenery_batches::Find(model) : nullptr;
     const bool joining =
         pair_offset == 0 ? ITC_FLAG(scenery_batches_main) : ITC_FLAG(scenery_batches_offset_pairs);
     const std::vector<scenery_batches::Shape>* shapes =

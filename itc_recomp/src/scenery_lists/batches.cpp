@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 
@@ -41,7 +42,9 @@ constexpr uint32_t kIndexHeader = 352;  // in a record
 constexpr uint32_t kHeaderBytes = 32;
 
 std::mutex g_mutex;
-std::unordered_map<uint32_t, Plan> g_plans;
+// Shared: a draw keeps the plan it found while the loader thread replaces
+// or drops it.
+std::unordered_map<uint32_t, std::shared_ptr<const Plan>> g_plans;
 
 uint32_t Word(const uint8_t* p, uint32_t offset) {
   uint32_t v;
@@ -164,8 +167,7 @@ void Build(uint32_t model) {
       if (!records || materials < 2) {
         continue;
       }
-      // The joinable ones by their vertex shader, then their shared pair
-      // (stable): a segment a vertex shader.
+      // The joinable ones, a segment a vertex shader.
       struct Pick {
         uint32_t j, vertex_shader, pair;
       };
@@ -177,9 +179,11 @@ void Build(uint32_t model) {
           order.push_back({j, models::SharedVertexShader(pair), pair});
         }
       }
+      // By vertex shader only, the game's order kept inside each: a decal
+      // drawn after the face it lies on, as the game draws them (same-depth
+      // pieces otherwise fight).
       std::stable_sort(order.begin(), order.end(), [](const Pick& x, const Pick& y) {
-        return x.vertex_shader != y.vertex_shader ? x.vertex_shader < y.vertex_shader
-                                                  : x.pair < y.pair;
+        return x.vertex_shader < y.vertex_shader;
       });
       Built b;
       b.shape = i;
@@ -365,6 +369,8 @@ void Build(uint32_t model) {
   plan.data = data;
   plan.headers = headers;
   plan.vertex_data = vertex_data;
+  plan.shapes_address = shapes;
+  plan.shape_count = count;
   for (auto& shapes : plan.shapes) {
     shapes.resize(count);
   }
@@ -417,7 +423,7 @@ void Build(uint32_t model) {
   ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws, depth {} in {}", model,
                draws_before, draws_after, depth_before, depth_after);
   std::lock_guard lock(g_mutex);
-  g_plans[model] = std::move(plan);
+  g_plans[model] = std::make_shared<const Plan>(std::move(plan));
 }
 
 const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
@@ -431,20 +437,25 @@ const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
   return nullptr;
 }
 
-const Plan* Find(uint32_t model) {
+std::shared_ptr<const Plan> Find(uint32_t model) {
   if (!ITC_FLAG(scenery_batches)) {
     return nullptr;
   }
   std::lock_guard lock(g_mutex);
   auto it = g_plans.find(model);
-  if (it == g_plans.end() || it->second.vertex_data != guest::LoadU32(model + 20)) {
+  if (it == g_plans.end()) {
     return nullptr;
   }
-  return &it->second;
+  const Plan& plan = *it->second;
+  if (plan.vertex_data != guest::LoadU32(model + 20) || plan.shapes_address != guest::LoadU32(model + 40) ||
+      plan.shape_count != guest::LoadU32(model + 412)) {
+    return nullptr;
+  }
+  return it->second;
 }
 
 void Release(uint32_t model) {
-  Plan plan;
+  std::shared_ptr<const Plan> plan;
   {
     std::lock_guard lock(g_mutex);
     auto it = g_plans.find(model);
@@ -454,8 +465,25 @@ void Release(uint32_t model) {
     plan = std::move(it->second);
     g_plans.erase(it);
   }
-  models::FreeLater(plan.data);
-  models::FreeLater(plan.headers);
+  models::FreeLater(plan->data);
+  models::FreeLater(plan->headers);
+}
+
+void BeforeLoad(uint32_t model) {
+  bool had = false;
+  {
+    std::lock_guard lock(g_mutex);
+    had = g_plans.contains(model);
+  }
+  if (had) {
+    static int logged = 0;
+    if (logged++ < 20) {
+      ITC_LOG_INFO("scenery_batches: model {:08X} loaded again with its plan still kept "
+                   "(no Model::Release): dropped",
+                   model);
+    }
+    Release(model);
+  }
 }
 
 uint32_t ReleaseNodes(uint32_t model) {

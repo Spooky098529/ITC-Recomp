@@ -1714,6 +1714,9 @@ struct ParseCalls {
 // (the model's +412 natively).
 uint32_t LoadModel(ParseCalls& parse, uint32_t model, uint32_t entry,
                    uint32_t lr) {
+  if (model != 0) {
+    scenery_batches::BeforeLoad(model);
+  }
   if (model != 0 && models::ModelLoad(model, entry, 0, parse.ModelLoad())) {
     // The course's models: their solid pieces joined (--scenery_batches),
     // then their vertex data only the GPU reads.

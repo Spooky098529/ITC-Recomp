@@ -17,6 +17,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace scenery_batches {
@@ -80,7 +81,9 @@ struct Plan {
   std::array<std::vector<DepthShape>, kDepthKinds.size()> depth;
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
   uint32_t headers = 0;       // their headers (AllocVirtual's)
-  uint32_t vertex_data = 0;   // the model's, when the plan was made
+  uint32_t vertex_data = 0;   // the model's +20, +40 and +412 when the plan was made
+  uint32_t shapes_address = 0;
+  uint32_t shape_count = 0;
 };
 
 // After Model::Load (the course's area models), before
@@ -91,7 +94,10 @@ void Build(uint32_t model);
 const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
                                            uint32_t with_flagged);
 // The model's plan, or null (none, or --scenery_batches=false). Main thread.
-const Plan* Find(uint32_t model);
+std::shared_ptr<const Plan> Find(uint32_t model);
+// Before Model::Load on a course model: a plan still kept for it (the
+// model loaded again without Model::Release) dropped.
+void BeforeLoad(uint32_t model);
 // Model::Release: the plan's blocks freed (Memory::FreeLater) and the plan
 // dropped; ReleaseNodes is the pending frees it adds.
 void Release(uint32_t model);
