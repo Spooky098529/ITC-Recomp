@@ -76,6 +76,26 @@ Renderer side (`src/native/merged_draws.*`, `passes.cpp`):
   - Markers are now cleared after each draw. A Wine run had dropped
     unrelated draws over stale markers.
 
+## Next: the scenery's other passes (the user's call, 2026-12-15)
+
+Draws a frame after step 2 are ~1,400-2,000, down from ~1,750-2,550
+(full frames; the per-frame counter averages in the in-between frames).
+Only the main pass (`Scenery::DrawArea` pass types 0-2, pair offset 0)
+is joined. The other passes still draw a material at a time:
+
+1. **Depth passes** (shadow types 10, 13 and 16; the bloom targets'
+   depth): `Model::DrawShapeDepth` records each material as its states
+   +100 and cull mode, then its index buffer and draw, all with one
+   shader. These are joined with no new shaders: at load, each shape's
+   group-0 materials are grouped by (state +100, cull mode), separately
+   for mask 0 and the shadows' mask 1 (record +404). Each group gets one
+   32-bit index buffer, and the recorder records one draw per group.
+   The game side only; frames should be identical.
+2. **+28 passes** (types 3 and up: the shader pair + 28): the main pass's
+   merging, with the markers and the merged pixel shader. First check
+   their pixel shaders: if the merged shader covers them, nothing new is
+   needed; if not, add their branches.
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,
@@ -83,8 +103,8 @@ Renderer side (`src/native/merged_draws.*`, `passes.cpp`):
    faint filtering detail on a close-up perforated wall and on letter
    edges; nothing is missing. Possibly mip choice in the arrays, to look
    at if it shows in play.
-2. Build `itc-compat.exe` and put it on the Athlon test drive with a bat,
-   plus one with `--scenery_batches=false` to compare.
+2. Done 2026-12-15: `itc-compat.exe` is on the Athlon drive, with
+   `itc-profile-noblur-old.bat` (`--scenery_batches=false`) to compare.
 3. Wine showed ~770 "textures missing" early on, probably textures not yet
    loaded. To look at if the Athlon shows gaps.
 4. Write docs/functions rows (`Scenery::DrawArea`,
