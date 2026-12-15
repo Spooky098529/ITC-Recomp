@@ -2090,24 +2090,29 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         record(material, i, -1, 0);
       }
     } else {
-      // The materials not joined as before, then each segment's with
-      // markers, and its draw.
+      // In the game's order: each joined material with its marker, its
+      // segment's draw after its last (segments are runs of consecutive
+      // materials, batches.h).
+      size_t next_segment = 0, in_segment = 0;
       for (int32_t i = 0; i < count; i++) {
-        if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)]) {
-          record(material + 512 * uint32_t(i), i, -1, 0);
+        const uint32_t at = material + 512 * uint32_t(i);
+        if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)] ||
+            next_segment >= joined->segments.size()) {
+          record(at, i, -1, 0);
+          continue;
         }
-      }
-      for (const scenery_batches::Segment& segment : joined->segments) {
-        for (size_t n = 0; n < segment.records.size(); n++) {
-          record(segment.records[n], int32_t((segment.records[n] - material) / 512), int32_t(n),
-                 segment.ends[n]);
+        const scenery_batches::Segment& segment = joined->segments[next_segment];
+        record(at, i, int32_t(in_segment), segment.ends[in_segment]);
+        if (++in_segment == segment.records.size()) {
+          s.Command(12, 1, 0);
+          slot = s.Take();
+          s.Word(slot, segment.index_buffer);
+          s.Command(18, 1, 0);
+          slot = s.Take();
+          s.Put3(slot, 4, 0, segment.primitives);
+          next_segment++;
+          in_segment = 0;
         }
-        s.Command(12, 1, 0);
-        slot = s.Take();
-        s.Word(slot, segment.index_buffer);
-        s.Command(18, 1, 0);
-        slot = s.Take();
-        s.Put3(slot, 4, 0, segment.primitives);
       }
     }
   }
