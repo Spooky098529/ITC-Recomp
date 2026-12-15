@@ -177,6 +177,32 @@ now); the state digest the same over 600 ticks; the shown image within
 run-to-run noise (12,406 of 2,764,800 values differ by over 1/255
 against the merge off; two runs with it off differ by 20,857).
 
+## Done 2026-12-15: the course set's list models merged too
+
+The 158 course draws left in the main view (attract race, tick 300) were
+counted by why each material was drawn alone (a temporary counter, a 25 s
+attract race, per logic tick): ~120 were models of the course set's list
+at +528, which `Scenery::Draw` (`sub_820F6068`) draws for its pass table
+entries 3 to 5, shape 0 of each model within the viewport's far distance.
+They had no plan: only the area models (`Scenery::DrawArea`) got one. The
+course set loads them once with the course (`ModelList::Load`,
+`sub_82148428`), not streamed as the areas are. Seven or so one-shape
+models of 12 to 25 materials (the sound walls and buildings among them),
+and ~20 to 35 one-material ones (nothing to join). The rest: ~4
+see-through (group 1) and ~1 to 2 alone in their segment; none for the
+material rules (shader pair, textures, animation).
+
+Now `ModelList::Load` builds each model's plan (`scenery_batches::Build`,
+before its vertex data goes to the GPU alone; `BeforeLoad` first, as for
+the areas), and `Scenery::Draw`'s list loop hands shape 0's segments to
+`SceneryDrawShape` (under `--scenery_batches_main`). The other lists the
+same loader fills get plans too; only this draw uses them.
+
+Checked (attract race, tick 300): 515 draws -> 414; the state digest the
+same over 600 ticks; the image as before but for faint differences on the
+sound wall and the buildings (57,196 values over 1/255, 12,765 over
+2/255, 28 over 32/255): the merged draws' filtering, as item 1 of "Left".
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,
