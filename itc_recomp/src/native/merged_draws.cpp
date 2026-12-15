@@ -30,6 +30,16 @@ ITC_FLAG_INT32(merged_driver_probe, 0, "ITC",
                "seconds each, logged (MergedDraws::ProbePhase), to find what the driver's "
                "work follows; 0: off");
 
+ITC_FLAG_BOOL(merged_anisotropy, true, "ITC",
+              "The merged draws' samplers keep their materials' anisotropic filtering; "
+              "false samples them trilinear instead (a test for the GTX 550 Ti's signs, "
+              "which read wrong through an anisotropic sampler from the texture arrays)");
+
+ITC_FLAG_BOOL(log_merged_samplers, false, "ITC",
+              "A debugging aid: each run's sampler states (the material table's sampler "
+              "index) logged with the materials' base textures, the first 40 runs with more "
+              "than one sampler");
+
 ITC_FLAG_INT32(merged_debug_view, 0, "ITC",
                "A debugging aid: the merged course shader draws a part of its color "
                "instead (course_merged.frag): 1 base texture, 2 vertex color, 3 diffuse "
@@ -1105,7 +1115,34 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
           }
         }
       }
-      run.samplers[i] = fetch ? s.textures->GetSampler(state, fetch) : nullptr;
+      render::SamplerState used = state;
+      if (!ITC_FLAG(merged_anisotropy)) {
+        used.max_anisotropy = 0.0f;
+      }
+      run.samplers[i] = fetch ? s.textures->GetSampler(used, fetch) : nullptr;
+    }
+    if (ITC_FLAG(log_merged_samplers) && p.samplers.size() > 1) [[unlikely]] {
+      static int logged = 0;
+      if (logged++ < 40) {
+        std::string line = std::format("merged samplers: run of materials {}-{}:",
+                                       p.first_material, p.end_material);
+        for (size_t i = 0; i < p.samplers.size(); i++) {
+          const render::SamplerState& st = p.samplers[i];
+          line += std::format(" [{}: mag {} min {} mip {} base_only {} address {} {} {} aniso {} "
+                              "bias {} border {} sampler {} materials",
+                              i, int(st.mag_filter), int(st.min_filter), int(st.mip_mode),
+                              st.base_level_only, int(st.address[0]), int(st.address[1]),
+                              int(st.address[2]), st.max_anisotropy, st.mip_lod_bias,
+                              int(st.border), static_cast<const void*>(run.samplers[i]));
+          for (uint32_t m = p.first_material; m < p.end_material; m++) {
+            if (placed[m].used[0] && materials[m].sampler[0] == st) {
+              line += std::format(" {}:{:08X}", m, materials[m].fetch[0][1]);
+            }
+          }
+          line += "]";
+        }
+        ITC_LOG_INFO("{}", line);
+      }
     }
     render::SamplerState point;
     point.address[0] = point.address[1] = point.address[2] = gpu::AddressMode::kClampToEdge;
