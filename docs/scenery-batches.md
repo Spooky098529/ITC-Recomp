@@ -203,6 +203,75 @@ same over 600 ticks; the image as before but for faint differences on the
 sound wall and the buildings (57,196 values over 1/255, 12,765 over
 2/255, 28 over 32/255): the merged draws' filtering, as item 1 of "Left".
 
+## Next: the car, a draw a shader pair (feasibility, 2026-12-15)
+
+Not started. The user's scope: a car's draws merged within that car only,
+one merged draw a car (a car's draws don't depend on the other cars'); no
+merging across cars.
+
+What's left after the course merges (attract race, tick 300, 414 draws):
+106 main-view draws that aren't the course's, mapped to the screen by the
+dump's draw IDs (`draw_ids.pfm`, a draw number a pixel). About 93 are the
+player's car (draws 279 to 399, ~14 shader pairs: the body 25,199 px, the
+glass 6,302, the other parts 1 to 2,200 px each, several hidden); 36 are
+course materials with no pixel shown (probably the course set list's
+one-material models, behind nearer scenery); the rest a few buildings.
+No AI car was in view: each one in view adds about as many.
+
+The depth draws: of the 63 in the 1040-wide depth target, 9 read this
+car's visible parts' vertex buffers, and 8 of the main view's 18 depth
+pre-pass draws do. The other 54 and 10 are not identified yet (probably
+the cars' shadow shapes, separate models not drawn in the main view, and
+the AI cars out of view).
+
+How the car is drawn (`docs/functions/car-draw.md`): `Car::DrawUpdate`
+draws the scene model's second-set objects, each part a model of its own
+(`CarPart::Draw`, `Model::Draw`), each material group handed to the
+render queue (`RenderQueue::Add`) under the pass's sort keys.
+
+What the dump says about merging a car's draws by shader pair:
+
+| Shader pair | Draws | Transforms (VS c0-c7) | Textures | States |
+|---|---|---|---|---|
+| 25ADB6 / A3888C (the body) | 8 | 1 | 3 | 1 |
+| 25ADB6 / 0B0CB8 | 11 | 1 | 4 | 1 |
+| 6D1F59 / BDEC67 | 10 | 1 | 4 | 2 |
+| 76FD15 / 76DEE0 | 16 | 8 (probably the wheels) | 4 | 2 |
+
+- The parts of a pair mostly share one transform and one set of states,
+  as a course section's materials do; their textures differ (the course
+  merge's texture arrays and material table handle that).
+- Each pixel shader is the same across its pair: a merged draw needs no
+  branch between shaders, only the pair's shader with its textures read
+  from arrays by the material table (a variant a car pixel shader, ~14,
+  where the course has one merged shader with a branch a kind).
+- Each part is its own model, with its own vertex buffers: three streams
+  (vertex fetch 93 to 95) at different addresses, where a course section
+  is one shape over one set of streams. They're all in the one vertex
+  arena buffer (`native/vertex_arena.h`), but at offsets that needn't be
+  multiples of their strides, so one draw can't reach them all by index
+  alone. Either the car's parts' streams copied into one buffer a pair at
+  the car's set-up (game side, as the course's index buffers are built),
+  or the merged vertex shader reading its streams by byte offset.
+- 65 of the car's main-view draws are opaque, 33 blended (glass, lights:
+  blend controls 00010706 and 00010106). The blended ones are drawn in
+  the render queue's order, so they'd stay as they are, or be merged only
+  where their order in the merged draw is the queue's.
+- A part can be culled on its own (`Model::IsShapeVisible`), so a pair's
+  merged draw has to draw only the parts recorded that frame (runs of the
+  recorded ones, or the part's triangles left out).
+- The wheels (their own transforms, morphed at draws) stay apart.
+- Frame interpolation blends each part's matrices as its draw notes them;
+  a merged draw would join only parts whose transforms are the same that
+  frame.
+
+Feasible, as a larger job than the course: the per-car vertex streams,
+the ~14 arrayed pixel shader variants, and the recorder's side across the
+part models and the render queue (the course's was one shape in one
+recorder). Expected: ~90 draws a car in view to ~15 to 25 (the pairs,
+the blended parts and the wheels apart), plus the car's depth draws once
+identified.
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,
