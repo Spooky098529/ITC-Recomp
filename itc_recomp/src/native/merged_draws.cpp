@@ -914,8 +914,7 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     }
   }
   // Runs: materials one after another while their arrays fit 12 and their
-  // sampler states 3; when the pipeline culls, also while their alpha test
-  // is alike (the runs without one drawn without discards).
+  // sampler states 3.
   struct RunPlan {
     uint32_t first_material, end_material;
     std::vector<State::Array*> arrays;
@@ -924,10 +923,7 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
   std::vector<RunPlan> plans;
   std::vector<uint32_t> texture_words(count * 3, kNoTexture);
   for (uint32_t m = 0; m < count; m++) {
-    const bool split = !plans.empty() && s.prepared_common_cull &&
-                       materials[m].alpha_test !=
-                           materials[plans.back().first_material].alpha_test;
-    for (int attempt = split ? 1 : 0; attempt < 2; attempt++) {
+    for (int attempt = 0; attempt < 2; attempt++) {
       if (plans.empty() || attempt == 1) {
         plans.push_back({m, m, {}, {}});
       }
@@ -1073,7 +1069,6 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     Run& run = runs.emplace_back();
     run.first = p.first_material ? materials[p.first_material - 1].end : 0;
     run.count = materials[p.end_material - 1].end - run.first;
-    run.discard = !s.prepared_common_cull || materials[p.first_material].alpha_test;
     for (uint32_t i = 0; i < kArrays; i++) {
       run.views[i] = i < p.arrays.size() ? p.arrays[i]->view : dummy;
     }

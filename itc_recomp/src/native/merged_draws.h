@@ -66,7 +66,6 @@ class MergedDraws {
   struct Run {
     uint32_t first = 0, count = 0;  // its primitives in the draw
     int32_t table_layer = 0;        // its material table's layer; -1: in the registers
-    bool discard = true;            // drawn with the pixel shader with discards
     gpu::View* views[kViews] = {};
     gpu::Sampler* samplers[kSamplers] = {};
   };
