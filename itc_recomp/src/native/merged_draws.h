@@ -59,9 +59,13 @@ class MergedDraws {
   // The draw constants' texture scale holding the run's first primitive
   // (xe_draw[10].w).
   static constexpr uint32_t kBaseScale = 31;
+  // And the layer of the frame's material table holding its table
+  // (xe_draw[10].z).
+  static constexpr uint32_t kTableLayerScale = 30;
 
   struct Run {
     uint32_t first = 0, count = 0;  // its primitives in the draw
+    uint32_t table_layer = 0;       // its material table's layer
     gpu::View* views[kViews] = {};
     gpu::Sampler* samplers[kSamplers] = {};
   };

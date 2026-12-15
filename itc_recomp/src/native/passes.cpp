@@ -3209,6 +3209,7 @@ void Passes::State::Draw(uint32_t device,
   }
   if (merged_draw) {
     system.texture_scale[MergedDraws::kBaseScale] = float(s.merged_runs[0].first);
+    system.texture_scale[MergedDraws::kTableLayerScale] = float(s.merged_runs[0].table_layer);
   }
   // Each bound target's exponent bias, from its surface's color info (+28,
   // bits 20-25).
@@ -3832,6 +3833,7 @@ void Passes::State::Draw(uint32_t device,
       MergedDraws::Run& run = s.merged_runs[r];
       if (r > 0) {
         system.texture_scale[MergedDraws::kBaseScale] = float(run.first);
+        system.texture_scale[MergedDraws::kTableLayerScale] = float(run.table_layer);
         gpu::TextureSet* set = s.MergedTextureSet(pixel, run, s.merged_car);
         if (!set || !s.PlaceConstants(0, &system, sizeof(system), sizeof(system), offsets[0])) {
           s.stats.failed++;

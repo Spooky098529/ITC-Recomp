@@ -140,9 +140,10 @@ const int kTexelsPerMaterial = 9;
 
 Material material_at(uint m) {
   int x = kTexelsPerMaterial * int(m);
+  int layer = int(xe_draw[10].z);  // the frame table's layer (merged_draws.cpp)
   vec4 t[9];
   for (int i = 0; i < 9; i++) {
-    t[i] = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + i, 0, 0), 0);
+    t[i] = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + i, 0, layer), 0);
   }
   Material r;
   r.base_color = t[0];

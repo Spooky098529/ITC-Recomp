@@ -50,6 +50,12 @@ constexpr uint32_t kNoTexture = 0xFF;  // sample_array's default: 0
 // tick replay's kept frames drawing from what a tick recorded).
 constexpr uint64_t kRetireFrames = 16;
 constexpr uint64_t kStagingBytes = 4u << 20;
+// The frame's material tables: one RGBA32F 2D array a frame in flight, made
+// at start-up, a layer a merged draw's table (its materials in a row; at most
+// 256 materials of 9 texels). A frame needing more layers falls back to a
+// table image of its own (GetTable).
+constexpr uint32_t kTableWidth = 256 * kCarTexelsPerMaterial;
+constexpr uint32_t kTableLayers = 384;
 
 std::atomic<bool> g_supported{false};
 std::mutex g_vertex_mutex;
@@ -159,9 +165,49 @@ struct MergedDraws::State {
   };
   std::vector<Staging> staging;
 
+  // The frames' material tables (kTableWidth, kTableLayers), by frame slot,
+  // and the layers this frame wrote, by their rows' hash.
+  struct FrameTable {
+    gpu::Image* image = nullptr;
+    gpu::View* view = nullptr;
+    uint32_t next = 0;
+    std::unordered_map<uint64_t, uint32_t> written;
+  };
+  std::vector<FrameTable> frame_tables;
+
+  // A material table's rows written into this frame's table: its view, and
+  // the layer in `layer`; null when the frame's table is full.
+  gpu::View* PutMaterialTable(uint64_t hash, uint32_t texels, const void* data, uint32_t& layer) {
+    FrameTable& f = frame_tables[frame_slot];
+    if (!f.view || texels > kTableWidth) {
+      return nullptr;
+    }
+    if (auto it = f.written.find(hash); it != f.written.end()) {
+      layer = it->second;
+      return f.view;
+    }
+    const uint64_t bytes = uint64_t(texels) * 16;
+    Staging& st = staging[frame_slot];
+    if (f.next >= kTableLayers || st.used + bytes > kStagingBytes) {
+      return nullptr;
+    }
+    std::memcpy(st.mapped + st.used, data, size_t(bytes));
+    gpu::ImageUpload upload;
+    upload.offset = st.used;
+    upload.width = texels;
+    upload.height = 1;
+    upload.layer = f.next;
+    backend->UploadImage(st.buffer, f.image, &upload, 1);
+    st.used += (bytes + 255) & ~uint64_t(255);
+    layer = f.next++;
+    f.written.emplace(hash, layer);
+    return f.view;
+  }
+
   struct Stats {
     uint64_t draws = 0, runs = 0, materials = 0, copies = 0, unknown_pixel = 0,
-             missing_texture = 0, failed = 0, unread = 0, alpha_func = 0, sphere_differs = 0;
+             missing_texture = 0, failed = 0, unread = 0, alpha_func = 0, sphere_differs = 0,
+             own_tables = 0;
   } stats;
   // The last car draw's sphere map (Prepare).
   uint32_t car_sphere[6] = {};
@@ -402,6 +448,15 @@ MergedDraws::~MergedDraws() {
     for (State::Staging& st : state_->staging) {
       state_->backend->DestroyBuffer(st.buffer);
     }
+    for (State::FrameTable& f : state_->frame_tables) {
+      if (f.view) {
+        state_->backend->DestroyView(f.view);
+      }
+      if (f.image) {
+        gpu_memory::Freed(gpu_memory::Kind::kImage, state_->backend->MemorySize(f.image));
+        state_->backend->DestroyImage(f.image);
+      }
+    }
   }
 }
 
@@ -418,6 +473,25 @@ bool MergedDraws::Init(gpu::Backend& backend, TextureCache& textures, uint32_t f
     st.mapped = backend.Mapped(st.buffer);
     gpu_memory::Allocated(gpu_memory::Kind::kStaging, backend.MemorySize(st.buffer));
   }
+  s.frame_tables.resize(frames_in_flight);
+  for (State::FrameTable& f : s.frame_tables) {
+    gpu::ImageDesc desc;
+    desc.type = gpu::ImageType::k2DArray;
+    desc.format = gpu::Format::kR32G32B32A32Float;
+    desc.width = kTableWidth;
+    desc.height = 1;
+    desc.layers = kTableLayers;
+    desc.usage = gpu::kImageSampled | gpu::kImageCopyDest;
+    f.image = s.NewImage(desc);
+    if (f.image) {
+      gpu::ViewDesc view_desc;
+      view_desc.type = gpu::ImageType::k2DArray;
+      f.view = backend.CreateView(f.image, view_desc);
+    }
+    if (!f.view) {
+      ITC_LOG_WARN("merged draws: no frame material table; each draw makes its own");
+    }
+  }
   return true;
 }
 
@@ -428,6 +502,8 @@ void MergedDraws::BeginFrame(uint32_t frame_index) {
   s.frame_number++;
   s.frame_slot = frame_index % uint32_t(s.staging.size());
   s.staging[s.frame_slot].used = 0;
+  s.frame_tables[s.frame_slot].next = 0;
+  s.frame_tables[s.frame_slot].written.clear();
   s.RetireUnused(s.material_tables);
   s.RetireUnused(s.primitive_tables);
   s.DestroyRetired(false);
@@ -440,10 +516,11 @@ void MergedDraws::BeginFrame(uint32_t frame_index) {
     ITC_LOG_INFO("merged draws: {} draws in {} runs of {} materials; {} arrays of {} layers, {} "
                  "copies; {} unknown pixel shaders, {} textures missing, {} reads the vertex "
                  "shader lacks, {} other alpha tests, {} car sphere maps not the draw's, {} "
-                 "failed",
+                 "failed, {} tables outside the frame's",
                  s.stats.draws, s.stats.runs, s.stats.materials, s.arrays.size(), layers,
                  s.stats.copies, s.stats.unknown_pixel, s.stats.missing_texture, s.stats.unread,
-                 s.stats.alpha_func, s.stats.sphere_differs, s.stats.failed);
+                 s.stats.alpha_func, s.stats.sphere_differs, s.stats.failed,
+                 s.stats.own_tables);
   }
 }
 
@@ -861,8 +938,14 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     t[23] = mat.alpha_ref;
   }
   const uint64_t table_hash = base::Hash64(table.data(), table.size() * 4);
+  uint32_t material_layer = 0;
   gpu::View* material_view =
-      s.GetTable(s.material_tables, table_hash, true, count * texels, 1, table.data());
+      s.PutMaterialTable(table_hash, count * texels, table.data(), material_layer);
+  if (!material_view) {
+    s.stats.own_tables++;
+    material_view =
+        s.GetTable(s.material_tables, table_hash, true, count * texels, 1, table.data());
+  }
   // The primitive table: each primitive's material.
   uint32_t ends_hash_words[256 + 1];
   ends_hash_words[0] = primitives;
@@ -903,6 +986,7 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
       run.views[i] = i < p.arrays.size() ? p.arrays[i]->view : dummy;
     }
     run.views[kMaterialTableView] = material_view;
+    run.table_layer = material_layer;
     run.views[kPrimitiveTableView] = primitive_view;
     for (uint32_t i = 0; i < kArraySamplers && !p.samplers.empty(); i++) {
       const render::SamplerState& state = i < p.samplers.size() ? p.samplers[i] : p.samplers[0];
