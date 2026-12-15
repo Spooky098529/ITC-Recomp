@@ -205,6 +205,9 @@ struct MergedDraws::State {
   std::vector<FrameTable> frame_tables;
   // The prepared draw's material rows when in the registers (RegisterRows).
   std::vector<float> register_rows;
+  // The prepared draw's cull (PreparedCull) and alpha test.
+  bool prepared_common_cull = false, prepared_front_clockwise = true, prepared_alpha = false;
+  gpu::CullMode prepared_cull = gpu::CullMode::kNone;
 
   // A material table's rows written into this frame's table: its view, and
   // the layer in `layer`; null when the frame's table is full.
@@ -242,7 +245,7 @@ struct MergedDraws::State {
   struct Stats {
     uint64_t draws = 0, runs = 0, materials = 0, copies = 0, unknown_pixel = 0,
              missing_texture = 0, failed = 0, unread = 0, alpha_func = 0, sphere_differs = 0,
-             own_tables = 0, tables_made = 0, in_registers = 0;
+             own_tables = 0, tables_made = 0, in_registers = 0, culled = 0, no_discard = 0;
   } stats;
   // The last car draw's sphere map (Prepare).
   uint32_t car_sphere[6] = {};
@@ -553,12 +556,12 @@ void MergedDraws::BeginFrame(uint32_t frame_index) {
                  "copies; {} unknown pixel shaders, {} textures missing, {} reads the vertex "
                  "shader lacks, {} other alpha tests, {} car sphere maps not the draw's, {} "
                  "failed, {} tables outside the frame's, {} table images made, {} frames, {} "
-                 "with their rows in registers",
+                 "with their rows in registers, {} culled by the pipeline, {} without discards",
                  s.stats.draws, s.stats.runs, s.stats.materials, s.arrays.size(), layers,
                  s.stats.copies, s.stats.unknown_pixel, s.stats.missing_texture, s.stats.unread,
                  s.stats.alpha_func, s.stats.sphere_differs, s.stats.failed,
                  s.stats.own_tables, s.stats.tables_made, s.frame_number,
-                 s.stats.in_registers);
+                 s.stats.in_registers, s.stats.culled, s.stats.no_discard);
   }
 }
 
@@ -665,6 +668,12 @@ bool MergedDraws::KnownVertexShader(uint32_t object) {
 }
 
 const std::vector<float>& MergedDraws::RegisterRows() const { return state_->register_rows; }
+bool MergedDraws::PreparedCull(gpu::CullMode& cull, bool& front_clockwise) const {
+  cull = state_->prepared_cull;
+  front_clockwise = state_->prepared_front_clockwise;
+  return state_->prepared_common_cull;
+}
+bool MergedDraws::PreparedAlphaTest() const { return state_->prepared_alpha; }
 
 const CarPartVertexShader* MergedDraws::FindCarPart(uint64_t port_hash) {
   for (const CarPartVertexShader& row : kCarPartVertexShaders) {
@@ -759,13 +768,14 @@ const MergedVertexShader* MergedDraws::FindVertex(uint64_t port_hash) {
   return nullptr;
 }
 
-TranslatedShader* MergedDraws::Pixel(uint32_t layout, uint32_t interpolator_mask, bool car) {
+TranslatedShader* MergedDraws::Pixel(uint32_t layout, uint32_t interpolator_mask, bool car,
+                                     bool discard) {
   State& s = *state_;
-  auto& shader =
-      s.pixel_shaders[uint64_t(layout) << 32 | uint64_t(car) << 31 | interpolator_mask];
+  auto& shader = s.pixel_shaders[uint64_t(layout) << 32 | uint64_t(car) << 31 |
+                                 uint64_t(!discard) << 30 | interpolator_mask];
   if (!shader) {
     auto made = std::make_unique<TranslatedShader>();
-    if (!MakeMergedPixel(layout, interpolator_mask, *made, car)) {
+    if (!MakeMergedPixel(layout, interpolator_mask, *made, car, discard)) {
       ITC_LOG_ERROR("merged draws: the merged pixel shader for layout {} couldn't be made",
                     layout);
       return nullptr;
@@ -773,8 +783,9 @@ TranslatedShader* MergedDraws::Pixel(uint32_t layout, uint32_t interpolator_mask
     // "MERGE", the layout's byte, the mask (the layout once ORed into the
     // "D" of "MERGED": layouts 0 and 4, 1 and 5... shared a hash, and so a
     // pipeline, one drawing with the other's interpolators: black).
-    // The car's: "MERGC".
-    made->hash = made->port_hash = (car ? 0x4D45524743000000ull : 0x4D45524745000000ull) |
+    // The car's: "MERGC"; without discards "MERGF" and "MERGD".
+    made->hash = made->port_hash = (car ? 0x4D45524743000000ull : 0x4D45524745000000ull) +
+                                   (discard ? 0 : 0x1000000ull) |
                                    uint64_t(layout & 0xFF) << 16 | (interpolator_mask & 0xFFFF);
     shader = std::move(made);
   }
@@ -810,6 +821,28 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
   const uint32_t alpha_test_bit = car ? kCarAlphaTest : kAlphaTest;
   const uint32_t cull_back_bit = car ? kCarCullBack : kCullBack;
   const uint32_t cull_front_bit = car ? kCarCullFront : kCullFront;
+  // The faces each material culls with the merged draw's front clockwise
+  // (passes.cpp): a material whose front is counter-clockwise (mirrored
+  // pieces) culls the other side. One for them all is the pipeline's.
+  auto clockwise_cull = [](const State::Material& mat) {
+    if (mat.cull == gpu::CullMode::kBack || mat.cull == gpu::CullMode::kFront) {
+      const bool back = (mat.cull == gpu::CullMode::kBack) == mat.front_clockwise;
+      return back ? gpu::CullMode::kBack : gpu::CullMode::kFront;
+    }
+    return mat.cull;
+  };
+  s.prepared_common_cull = true;
+  s.prepared_alpha = false;
+  s.prepared_cull = clockwise_cull(materials[0]);
+  s.prepared_front_clockwise = true;
+  for (uint32_t m = 0; m < count; m++) {
+    s.prepared_alpha |= materials[m].alpha_test;
+    if (clockwise_cull(materials[m]) != s.prepared_cull) {
+      s.prepared_common_cull = false;
+    }
+  }
+  s.stats.culled += s.prepared_common_cull;
+  s.stats.no_discard += s.prepared_common_cull && !s.prepared_alpha;
   for (uint32_t m = 0; m < count; m++) {
     const State::Material& mat = materials[m];
     const MergedPixelShader* row = s.PixelRow(mat.pixel_hash, car);

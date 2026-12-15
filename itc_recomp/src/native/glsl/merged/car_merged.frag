@@ -296,12 +296,17 @@ vec3 sphere_reflection(Material mat, vec3 reflection) {
 }
 #endif
 
+// 0 when no material of the draw alpha tests and the pipeline culls for
+// them all (merged_draws.cpp, MergedDraws::Pixel): no discard left, so the
+// GPU tests and writes depth before shading.
+layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
+
 void main() {
   Material mat = material_at(material_of_primitive());
   uint f = mat.features;
   // The faces the material's cull mode leaves out (the pipeline draws both).
-  if (has(f, kCullBack) && !gl_FrontFacing) discard;
-  if (has(f, kCullFront) && gl_FrontFacing) discard;
+  if (MERGED_DISCARD != 0u && has(f, kCullBack) && !gl_FrontFacing) discard;
+  if (MERGED_DISCARD != 0u && has(f, kCullFront) && gl_FrontFacing) discard;
 
 #ifdef UV0_REG
   vec2 uv0 = v_uv0.xy + mat.offsets.xy;
@@ -408,6 +413,6 @@ void main() {
 #endif
   }
 
-  if (has(f, kAlphaTest) && !(color.a > mat.layers.w)) discard;
+  if (MERGED_DISCARD != 0u && has(f, kAlphaTest) && !(color.a > mat.layers.w)) discard;
   out_color = xe_color_output(color, 0);
 }

@@ -50,6 +50,7 @@ constexpr uint32_t kSpecMotionBlurQuality = 10;  // pixel
 constexpr uint32_t kSpecBloomQuality = 11;       // pixel
 // The 2D shaders' filter (glsl/boot/sprite.frag).
 constexpr uint32_t kSpecUiSpriteFilter = 12;     // pixel
+constexpr uint32_t kSpecMergedDiscard = 13;     // pixel: the merged shaders' MERGED_DISCARD
 
 // The words a vertex format's element has (xe_vf_needed_words with every
 // component used).
@@ -208,7 +209,7 @@ static uint32_t UiSpriteFilter() {
 }
 
 bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader,
-                     bool car) {
+                     bool car, bool discard) {
   if (layout >= std::size(kMergedLayouts)) {
     return false;
   }
@@ -217,7 +218,8 @@ bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShad
   specialization.vertex = false;
   specialization.interpolator_mask = interpolator_mask & 0xFFFF;
   specialization.constants = {{kSpecInterpolatorMask, specialization.interpolator_mask},
-                              {kSpecParamGenRegister, 0xFFFFFFFFu}};
+                              {kSpecParamGenRegister, 0xFFFFFFFFu},
+                              {kSpecMergedDiscard, discard ? 1u : 0u}};
   shader.stage = ShaderStage::kPixel;
   shader.spirv = SpecializePort(car ? l.car_spirv : l.spirv,
                                 car ? l.car_spirv_words : l.spirv_words, specialization);

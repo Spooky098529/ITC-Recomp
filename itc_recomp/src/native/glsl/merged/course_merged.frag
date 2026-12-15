@@ -289,12 +289,17 @@ float projector_reach(vec4 coords, vec4 projection, out vec2 uv) {
 }
 #endif
 
+// 0 when no material of the draw alpha tests and the pipeline culls for
+// them all (merged_draws.cpp, MergedDraws::Pixel): no discard left, so the
+// GPU tests and writes depth before shading.
+layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
+
 void main() {
   Material mat = material_at(material_of_primitive());
   uint f = mat.features;
   // The faces the material's cull mode leaves out (the pipeline draws both).
-  if ((f & kCullBack) != 0u && !gl_FrontFacing) discard;
-  if ((f & kCullFront) != 0u && gl_FrontFacing) discard;
+  if (MERGED_DISCARD != 0u && (f & kCullBack) != 0u && !gl_FrontFacing) discard;
+  if (MERGED_DISCARD != 0u && (f & kCullFront) != 0u && gl_FrontFacing) discard;
 
 #ifdef UV0_REG
   vec2 uv0 = v_uv0.xy + mat.offsets.xy;
@@ -389,6 +394,6 @@ void main() {
     if (UseProjTex) color.rgb = max(color.rgb, 0.0);
   }
 
-  if ((f & kAlphaTest) != 0u && !(color.a > mat.layers.w)) discard;
+  if (MERGED_DISCARD != 0u && (f & kAlphaTest) != 0u && !(color.a > mat.layers.w)) discard;
   out_color = xe_color_output(color, 0);
 }

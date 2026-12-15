@@ -120,8 +120,9 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
 // textures' fetch constants: 30 for the arrays and tables, the stage for
 // the others). `car`: merged/car_merged.frag's, its shadow map (stage 7)
 // in place of the course's light stage 8.
+// `discard`: whether it may discard (its MERGED_DISCARD).
 bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader,
-                     bool car = false);
+                     bool car = false, bool discard = true);
 
 uint32_t GamePortCount();
 

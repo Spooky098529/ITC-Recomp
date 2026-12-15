@@ -123,7 +123,15 @@ class MergedDraws {
   // The merged pixel shader for a layout and the vertex shader's outputs
   // (as placed for `interpolator_mask`), made on first use; `car`:
   // car_merged.frag's.
-  TranslatedShader* Pixel(uint32_t layout, uint32_t interpolator_mask, bool car = false);
+  // `discard`: false for the version without discards (no material alpha
+  // tests, and the pipeline culls: PreparedCull).
+  TranslatedShader* Pixel(uint32_t layout, uint32_t interpolator_mask, bool car = false,
+                          bool discard = true);
+  // The prepared draw's: whether all its materials cull alike (their cull
+  // mode and winding, for the pipeline: their cull discards then never
+  // reached), and whether any alpha tests.
+  bool PreparedCull(gpu::CullMode& cull, bool& front_clockwise) const;
+  bool PreparedAlphaTest() const;
 
   // The runs drawing the pending materials (the draw's `primitives`,
   // `outputs` the vertex shader's, MergedVertexShader's bits): their arrays

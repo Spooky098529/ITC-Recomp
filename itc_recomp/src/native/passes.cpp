@@ -2959,11 +2959,19 @@ void Passes::State::Draw(uint32_t device,
     // vertex's part word).
     TranslatedShader* merged_vertex = s.merged_car ? lookup.vertex_part : lookup.vertex_all;
     if (!call.inline_vertices && type == 4 && pixel && merged_vertex) {
-      TranslatedShader* merged_pixel =
-          s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask, s.merged_car);
-      if (merged_pixel &&
-          s.merged.Prepare(primitive_count, lookup.merged_outputs, s.dummy_views[0],
+      // Prepared first: the pixel shader is the version without discards
+      // when no material alpha tests and the pipeline culls for them all.
+      TranslatedShader* merged_pixel = nullptr;
+      if (s.merged.Prepare(primitive_count, lookup.merged_outputs, s.dummy_views[0],
                            [&s] { s.EndRendering(); }, s.merged_runs)) {
+        gpu::CullMode cull;
+        bool front_clockwise;
+        const bool discard = !s.merged.PreparedCull(cull, front_clockwise) ||
+                             s.merged.PreparedAlphaTest();
+        merged_pixel =
+            s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask, s.merged_car, discard);
+      }
+      if (merged_pixel) {
         vertex = merged_vertex;
         pixel = merged_pixel;
         merged_draw = true;
@@ -3494,9 +3502,16 @@ void Passes::State::Draw(uint32_t device,
   key.pixel = s.GetShader(pixel);
   key.topology = uint32_t(primitive.topology);  // gpu::Topology's numbers
   key.primitive_restart = primitive.strip && states.primitive_restart;
-  // A merged draw's materials cull in its pixel shader.
-  key.cull_mode = merged_draw ? uint32_t(gpu::CullMode::kNone) : uint32_t(states.cull);
-  key.front_clockwise = merged_draw || states.front_clockwise;  // merged: each material's own
+  // A merged draw's materials cull alike in the pipeline, else each in its
+  // pixel shader (front clockwise, the materials' winding there).
+  gpu::CullMode merged_cull = gpu::CullMode::kNone;
+  bool merged_front_clockwise = true;
+  if (merged_draw && !s.merged.PreparedCull(merged_cull, merged_front_clockwise)) {
+    merged_cull = gpu::CullMode::kNone;
+    merged_front_clockwise = true;
+  }
+  key.cull_mode = merged_draw ? uint32_t(merged_cull) : uint32_t(states.cull);
+  key.front_clockwise = merged_draw ? merged_front_clockwise : states.front_clockwise;
   if (depth) {
     key.z_enable = z_enable;
     key.z_write = z_write;
