@@ -3,6 +3,7 @@
 #include "gpu/d3d11/backend.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -2356,6 +2357,34 @@ void Backend::CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
                              uint32_t dest_layer, uint32_t levels) {
   ImageObject& from = Object(source);
   ImageObject& to = Object(dest);
+  // A copy D3D11 would refuse (a native runtime skips it without a word; DXVK
+  // carries some out): logged, the first 64 (the GTX 550 Ti's signs read
+  // the merged draws' texture arrays wrong, docs/scenery-batches.md).
+  {
+    static std::atomic<uint32_t> logged{0};
+    D3D11_TEXTURE2D_DESC f{}, t{};
+    ComPtr<ID3D11Texture2D> f2d, t2d;
+    const bool textures = SUCCEEDED(from.resource.As(&f2d)) && SUCCEEDED(to.resource.As(&t2d));
+    if (textures) {
+      f2d->GetDesc(&f);
+      t2d->GetDesc(&t);
+    }
+    const bool bad = !textures || f.Format != t.Format || f.Width != t.Width ||
+                     f.Height != t.Height || f.SampleDesc.Count != t.SampleDesc.Count ||
+                     levels > f.MipLevels || levels > t.MipLevels || source_layer >= f.ArraySize ||
+                     dest_layer >= t.ArraySize || from.decoded != to.decoded ||
+                     from.desc.format != to.desc.format;
+    if (bad && logged.fetch_add(1) < 64) {
+      ITC_LOG_ERROR(
+          "D3D11: a layer copy that doesn't match: levels {}, source layer {} of {} "
+          "({}x{}, {} levels, DXGI {}, format {}, decoded {}, samples {}), dest layer {} of {} "
+          "({}x{}, {} levels, DXGI {}, format {}, decoded {}, samples {}){}",
+          levels, source_layer, f.ArraySize, f.Width, f.Height, f.MipLevels, uint32_t(f.Format),
+          uint32_t(from.desc.format), from.decoded, f.SampleDesc.Count, dest_layer, t.ArraySize,
+          t.Width, t.Height, t.MipLevels, uint32_t(t.Format), uint32_t(to.desc.format), to.decoded,
+          t.SampleDesc.Count, textures ? "" : " (not both 2D textures)");
+    }
+  }
   for (uint32_t level = 0; level < levels; level++) {
     context_->CopySubresourceRegion(to.resource.Get(),
                                     D3D11CalcSubresource(level, dest_layer, to.desc.levels), 0, 0,
