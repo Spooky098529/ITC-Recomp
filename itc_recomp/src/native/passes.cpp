@@ -3829,9 +3829,13 @@ void Passes::State::Draw(uint32_t device,
     backend.Draw(index_count, 1, uint32_t(base_vertex), 0);
   } else if (merged_draw) [[unlikely]] {
     // A run a draw, each with its own textures and first primitive.
+    const int probe = MergedDraws::ProbePhase();
     for (size_t r = 0; r < s.merged_runs.size(); r++) {
       MergedDraws::Run& run = s.merged_runs[r];
-      if (r > 0) {
+      if (probe == 4) [[unlikely]] {
+        continue;
+      }
+      if (r > 0 && probe != 3) {
         system.texture_scale[MergedDraws::kBaseScale] = float(run.first);
         system.texture_scale[MergedDraws::kTableLayerScale] = float(run.table_layer);
         gpu::TextureSet* set = s.MergedTextureSet(pixel, run, s.merged_car);

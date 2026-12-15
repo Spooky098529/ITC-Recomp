@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 
+#include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
 #include "generated_merged_shaders.h"
@@ -23,7 +25,33 @@
 #include "state.h"
 #include "textures.h"
 
+ITC_FLAG_INT32(merged_driver_probe, 0, "ITC",
+               "A debugging aid: cycle the merged draws through five changes, this many "
+               "seconds each, logged (MergedDraws::ProbePhase), to find what the driver's "
+               "work follows; 0: off");
+
 namespace native {
+
+int MergedDraws::ProbePhase() {
+  const int seconds = ITC_FLAG(merged_driver_probe);
+  if (seconds <= 0) {
+    return -1;
+  }
+  static const auto start = std::chrono::steady_clock::now();
+  static std::atomic<int> logged{-1};
+  const auto elapsed =
+      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start)
+          .count();
+  const int phase = int((elapsed / seconds) % 5);
+  if (logged.exchange(phase) != phase) {
+    static const char* const kNames[] = {"as usual", "no material table writes",
+                                         "one array view in all slots",
+                                         "later runs with the first run's bindings",
+                                         "merged draws not drawn"};
+    ITC_LOG_INFO("merged driver probe: phase {} ({})", phase, kNames[phase]);
+  }
+  return phase;
+}
 
 namespace {
 
@@ -186,6 +214,10 @@ struct MergedDraws::State {
       layer = it->second;
       return f.view;
     }
+    if (f.next > 0 && MergedDraws::ProbePhase() == 1) [[unlikely]] {
+      layer = 0;
+      return f.view;
+    }
     const uint64_t bytes = uint64_t(texels) * 16;
     Staging& st = staging[frame_slot];
     if (f.next >= kTableLayers || st.used + bytes > kStagingBytes) {
@@ -207,7 +239,7 @@ struct MergedDraws::State {
   struct Stats {
     uint64_t draws = 0, runs = 0, materials = 0, copies = 0, unknown_pixel = 0,
              missing_texture = 0, failed = 0, unread = 0, alpha_func = 0, sphere_differs = 0,
-             own_tables = 0;
+             own_tables = 0, tables_made = 0;
   } stats;
   // The last car draw's sphere map (Prepare).
   uint32_t car_sphere[6] = {};
@@ -397,6 +429,7 @@ struct MergedDraws::State {
     desc.width = width;
     desc.height = height;
     desc.usage = gpu::kImageSampled | gpu::kImageCopyDest;
+    stats.tables_made++;
     t.image = NewImage(desc);
     if (!t.image) {
       tables.erase(hash);
@@ -516,11 +549,11 @@ void MergedDraws::BeginFrame(uint32_t frame_index) {
     ITC_LOG_INFO("merged draws: {} draws in {} runs of {} materials; {} arrays of {} layers, {} "
                  "copies; {} unknown pixel shaders, {} textures missing, {} reads the vertex "
                  "shader lacks, {} other alpha tests, {} car sphere maps not the draw's, {} "
-                 "failed, {} tables outside the frame's",
+                 "failed, {} tables outside the frame's, {} table images made, {} frames",
                  s.stats.draws, s.stats.runs, s.stats.materials, s.arrays.size(), layers,
                  s.stats.copies, s.stats.unknown_pixel, s.stats.missing_texture, s.stats.unread,
                  s.stats.alpha_func, s.stats.sphere_differs, s.stats.failed,
-                 s.stats.own_tables);
+                 s.stats.own_tables, s.stats.tables_made, s.frame_number);
   }
 }
 
@@ -984,6 +1017,11 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     run.count = materials[p.end_material - 1].end - run.first;
     for (uint32_t i = 0; i < kArrays; i++) {
       run.views[i] = i < p.arrays.size() ? p.arrays[i]->view : dummy;
+    }
+    if (ProbePhase() == 2) [[unlikely]] {
+      for (uint32_t i = 1; i < kArrays; i++) {
+        run.views[i] = run.views[0];
+      }
     }
     run.views[kMaterialTableView] = material_view;
     run.table_layer = material_layer;

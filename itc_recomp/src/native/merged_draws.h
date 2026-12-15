@@ -107,6 +107,11 @@ class MergedDraws {
   // lookup notes them): the game joins only materials drawn with one, so a
   // joined draw is never one the renderer can't merge. Any thread.
   static void NoteVertexShader(uint32_t object);
+  // --merged_driver_probe (a debugging aid): the phase now, -1 when off.
+  // 0 as usual; 1 the material table rows not written (layer 0 read); 2 one
+  // texture array view in all twelve slots; 3 a merged draw's later runs
+  // drawn with its first run's bindings; 4 merged draws bound, not drawn.
+  static int ProbePhase();
   static bool KnownVertexShader(uint32_t object);
   // The pending materials, one line each part (the frame dump's draws.txt).
   std::string Describe() const;
