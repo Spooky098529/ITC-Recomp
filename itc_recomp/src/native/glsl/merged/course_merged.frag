@@ -358,6 +358,10 @@ void main() {
   }
   vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1)
                                  : vec4(0.0);
+  if (MERGED_CHECKPOINT == 6u) {
+    out_color = vec4(detail.rgb, 1.0);
+    return;
+  }
   vec4 color;
   // --merged_debug_view (merged_draws.cpp): a part of the color shown in its
   // place, 1 the base texture, 2 the vertex color, 3 the diffuse light, 4 the
@@ -420,6 +424,14 @@ void main() {
                                            vertex_color.a)
                           : course_surface(mat, base, detail, vec3(1.0), 1.0);
     color = surface.color;
+    if (MERGED_CHECKPOINT == 8u) {
+      out_color = vec4(light.diffuse, 1.0);
+      return;
+    }
+    if (MERGED_CHECKPOINT == 9u) {
+      out_color = vec4(surface.color.rgb, 1.0);
+      return;
+    }
     color.rgb += light.specular;
     if (debug_view == 3) debug_color.rgb = light.diffuse;
     if (debug_view == 4) debug_color.rgb = light.specular;
@@ -449,6 +461,10 @@ void main() {
     if (UseProjTex) color.rgb = max(color.rgb, 0.0);
   }
 
+  if (MERGED_CHECKPOINT == 7u) {
+    out_color = vec4(base.a, detail.a, color.a, 1.0);
+    return;
+  }
   if (MERGED_CHECKPOINT == 4u) {
     out_color = vec4(color.rgb, 1.0);
     return;
