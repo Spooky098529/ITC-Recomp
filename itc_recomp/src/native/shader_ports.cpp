@@ -27,7 +27,9 @@ ITC_FLAG_INT32(merged_checkpoint, 0, "ITC",
                "alpha test, 5 after it, 6 the base texture at level 0, 7 its level 0 texel "
                "without a sampler, 8 the base texture sampled with the wrap sampler, 9 its "
                "level 2 with it, 10 its level 2 texel without a sampler, 11 the base texture with "
-               "the wrap sampler and derivatives taken outside the array switch; 0: off");
+               "the wrap sampler and derivatives taken outside the array switch, 12 every "
+               "material through the run's sampler 1, 13 the material's sampler with those "
+               "derivatives; 0: off");
 ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
                 "how the 2D elements (the HUD's, the menus', the font) are filtered where "
                 "they're filtered (the game's choice, every one with --filter_ui_sprites): "

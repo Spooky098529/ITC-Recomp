@@ -178,6 +178,8 @@ int debug_fetch = -1;       // --merged_checkpoint 7, 10: this level's texel, no
 int debug_lod = -1;         // --merged_checkpoint 9: this level through s_wrap
 bool debug_wrap = false;    // --merged_checkpoint 8: s_wrap whatever the material's sampler
 bool debug_grad = false;    // --merged_checkpoint 11: s_wrap with debug_dx, debug_dy
+bool debug_slot1 = false;   // --merged_checkpoint 12: s_wrap_clamp for every material
+bool debug_grad_own = false;  // --merged_checkpoint 13: the material's sampler with debug_dx, debug_dy
 vec2 debug_dx, debug_dy;
 #define ARRAY_CASE(n)                                                         \
   case n: {                                                                   \
@@ -191,6 +193,12 @@ vec2 debug_dx, debug_dy;
     if (debug_level0) return textureLod(sampler2DArray(arr##n, s_wrap), c, 0.0); \
     if (debug_wrap) return texture(sampler2DArray(arr##n, s_wrap), c);       \
     if (debug_grad) return textureGrad(sampler2DArray(arr##n, s_wrap), c, debug_dx, debug_dy); \
+    if (debug_slot1) return texture(sampler2DArray(arr##n, s_wrap_clamp), c); \
+    if (debug_grad_own) {                                                     \
+      if (samp == 1u) return textureGrad(sampler2DArray(arr##n, s_wrap_clamp), c, debug_dx, debug_dy); \
+      if (samp == 2u) return textureGrad(sampler2DArray(arr##n, s_clamp), c, debug_dx, debug_dy); \
+      return textureGrad(sampler2DArray(arr##n, s_wrap), c, debug_dx, debug_dy); \
+    }                                                                         \
     if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
     if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
     return texture(sampler2DArray(arr##n, s_wrap), c);                        \
@@ -326,6 +334,9 @@ layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
 //   10 the base texture's level 2 texel (texelFetch, no sampler)
 //   11 the base texture with s_wrap and uv's derivatives taken at main's start
 //      (outside sample_array's switch), given explicitly (textureGrad)
+//   12 the base texture with s_wrap_clamp (the run's sampler 1) for every material
+//   13 the base texture with the material's sampler, uv's derivatives taken at
+//      main's start and given explicitly (textureGrad)
 layout(constant_id = 14) const uint MERGED_CHECKPOINT = 0u;
 
 void main() {
@@ -353,7 +364,7 @@ void main() {
 #else
   vec2 uv0 = vec2(0.0);
 #endif
-  if (MERGED_CHECKPOINT == 11u) {
+  if (MERGED_CHECKPOINT == 11u || MERGED_CHECKPOINT == 13u) {
     debug_dx = dFdx(uv0);
     debug_dy = dFdy(uv0);
   }
@@ -375,12 +386,14 @@ void main() {
     out_color = vec4(base.rgb, 1.0);
     return;
   }
-  if (MERGED_CHECKPOINT >= 6u && MERGED_CHECKPOINT <= 11u) {
+  if (MERGED_CHECKPOINT >= 6u && MERGED_CHECKPOINT <= 13u) {
     debug_level0 = MERGED_CHECKPOINT == 6u;
     debug_fetch = MERGED_CHECKPOINT == 7u ? 0 : MERGED_CHECKPOINT == 10u ? 2 : -1;
     debug_lod = MERGED_CHECKPOINT == 9u ? 2 : -1;
     debug_wrap = MERGED_CHECKPOINT == 8u;
     debug_grad = MERGED_CHECKPOINT == 11u;
+    debug_slot1 = MERGED_CHECKPOINT == 12u;
+    debug_grad_own = MERGED_CHECKPOINT == 13u;
     out_color = vec4(sample_array(mat.textures.x, mat.layers.x, uv0).rgb, 1.0);
     return;
   }
