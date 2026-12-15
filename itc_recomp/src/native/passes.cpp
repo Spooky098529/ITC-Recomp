@@ -3276,6 +3276,17 @@ void Passes::State::Draw(uint32_t device,
         std::memcpy(copy, from, 16 * packed);
         same = false;
       }
+      // A merged draw's material rows in the pixel shader's registers from
+      // c80 (MergedDraws::RegisterRows; the merged pixel shaders have all
+      // 256 and read none above c77).
+      if (merged_draw && stage == 1 && shader->float_first == 0 && packed == 256) [[unlikely]] {
+        const std::vector<float>& rows = s.merged.RegisterRows();
+        if (!rows.empty()) {
+          std::memcpy(reinterpret_cast<float*>(copy) + 4 * MergedDraws::kRowRegister,
+                      rows.data(), rows.size() * 4);
+          same = false;
+        }
+      }
     }
     const uint64_t reused_before = s.stats.constants_reused[1 + stage];
     if (!s.PlaceConstants(1 + stage, copy, 16 * packed, kFloatConstantsRange,
@@ -3315,6 +3326,18 @@ void Passes::State::Draw(uint32_t device,
             s.kept_patches[count++] = {16 * r, kKeptLeftover};
           }
         }
+      }
+      // A merged draw's material rows (from c80): the draw's, not patched.
+      if (merged_draw && stage == 1 && first == 0 && packed == 256 &&
+          !s.merged.RegisterRows().empty()) {
+        constexpr uint32_t kFrom = 16 * MergedDraws::kRowRegister;
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < count; i++) {
+          if (s.kept_patches[i].offset < kFrom) {
+            s.kept_patches[kept++] = s.kept_patches[i];
+          }
+        }
+        count = kept;
       }
       // A car's merged draw: its part registers' sources are the parts'.
       if (merged_draw && s.merged_car && stage == 0 && first == 0 && packed == 256) {

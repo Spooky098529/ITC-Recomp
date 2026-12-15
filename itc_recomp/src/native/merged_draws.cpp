@@ -203,6 +203,8 @@ struct MergedDraws::State {
     std::unordered_map<uint64_t, uint32_t> written;
   };
   std::vector<FrameTable> frame_tables;
+  // The prepared draw's material rows when in the registers (RegisterRows).
+  std::vector<float> register_rows;
 
   // A material table's rows written into this frame's table: its view, and
   // the layer in `layer`; null when the frame's table is full.
@@ -240,7 +242,7 @@ struct MergedDraws::State {
   struct Stats {
     uint64_t draws = 0, runs = 0, materials = 0, copies = 0, unknown_pixel = 0,
              missing_texture = 0, failed = 0, unread = 0, alpha_func = 0, sphere_differs = 0,
-             own_tables = 0, tables_made = 0;
+             own_tables = 0, tables_made = 0, in_registers = 0;
   } stats;
   // The last car draw's sphere map (Prepare).
   uint32_t car_sphere[6] = {};
@@ -550,11 +552,13 @@ void MergedDraws::BeginFrame(uint32_t frame_index) {
     ITC_LOG_INFO("merged draws: {} draws in {} runs of {} materials; {} arrays of {} layers, {} "
                  "copies; {} unknown pixel shaders, {} textures missing, {} reads the vertex "
                  "shader lacks, {} other alpha tests, {} car sphere maps not the draw's, {} "
-                 "failed, {} tables outside the frame's, {} table images made, {} frames",
+                 "failed, {} tables outside the frame's, {} table images made, {} frames, {} "
+                 "with their rows in registers",
                  s.stats.draws, s.stats.runs, s.stats.materials, s.arrays.size(), layers,
                  s.stats.copies, s.stats.unknown_pixel, s.stats.missing_texture, s.stats.unread,
                  s.stats.alpha_func, s.stats.sphere_differs, s.stats.failed,
-                 s.stats.own_tables, s.stats.tables_made, s.frame_number);
+                 s.stats.own_tables, s.stats.tables_made, s.frame_number,
+                 s.stats.in_registers);
   }
 }
 
@@ -659,6 +663,8 @@ bool MergedDraws::KnownVertexShader(uint32_t object) {
   std::lock_guard lock(g_vertex_mutex);
   return g_vertex_objects.contains(object);
 }
+
+const std::vector<float>& MergedDraws::RegisterRows() const { return state_->register_rows; }
 
 const CarPartVertexShader* MergedDraws::FindCarPart(uint64_t port_hash) {
   for (const CarPartVertexShader& row : kCarPartVertexShaders) {
@@ -971,10 +977,24 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     t[19] = 0.0f;
     t[23] = mat.alpha_ref;
   }
-  const uint64_t table_hash = base::Hash64(table.data(), table.size() * 4);
-  uint32_t material_layer = 0;
-  gpu::View* material_view =
-      s.PutMaterialTable(table_hash, count * texels, table.data(), material_layer);
+  // In the pixel shader's registers when they fit (kRowRegister on), else
+  // in the frame's table.
+  int32_t material_layer = 0;
+  gpu::View* material_view = nullptr;
+  s.register_rows.clear();
+  if (count * texels <= 256 - kRowRegister) {
+    s.register_rows = std::move(table);
+    material_layer = -1;
+    material_view = dummy;
+    s.stats.in_registers++;
+  }
+  const uint64_t table_hash =
+      material_view ? 0 : base::Hash64(table.data(), table.size() * 4);
+  uint32_t frame_layer = 0;
+  if (!material_view) {
+    material_view = s.PutMaterialTable(table_hash, count * texels, table.data(), frame_layer);
+    material_layer = int32_t(frame_layer);
+  }
   if (!material_view) {
     s.stats.own_tables++;
     material_view =

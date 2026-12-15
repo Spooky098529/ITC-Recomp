@@ -126,17 +126,30 @@ struct Material {
   vec4 layers;         // their layers; w the alpha test's reference
 };
 
-// The table: 6 texels a material, in a row of the frame table's layer
-// xe_draw[10].z (merged_draws.cpp, PutMaterialTable).
+// The table: 6 texels a material, in the pixel shader's registers from
+// c80 when the draw's materials fit there (xe_draw[10].z negative), else in
+// a row of the frame table's layer xe_draw[10].z (merged_draws.cpp,
+// kRowRegister, PutMaterialTable).
+const int kRowRegister = 80;
 Material material_at(uint m) {
   int x = int(6u * m);
   int layer = int(xe_draw[10].z);  // the frame table's layer (merged_draws.cpp)
-  vec4 t0 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x, 0, layer), 0);
-  vec4 t1 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 1, 0, layer), 0);
-  vec4 t2 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 2, 0, layer), 0);
-  vec4 t3 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 3, 0, layer), 0);
-  vec4 t4 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 4, 0, layer), 0);
-  vec4 t5 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 5, 0, layer), 0);
+  vec4 t0, t1, t2, t3, t4, t5;
+  if (layer < 0) {
+    t0 = xe_fc[kRowRegister + x];
+    t1 = xe_fc[kRowRegister + x + 1];
+    t2 = xe_fc[kRowRegister + x + 2];
+    t3 = xe_fc[kRowRegister + x + 3];
+    t4 = xe_fc[kRowRegister + x + 4];
+    t5 = xe_fc[kRowRegister + x + 5];
+  } else {
+    t0 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x, 0, layer), 0);
+    t1 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 1, 0, layer), 0);
+    t2 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 2, 0, layer), 0);
+    t3 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 3, 0, layer), 0);
+    t4 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 4, 0, layer), 0);
+    t5 = texelFetch(sampler2DArray(material_table, s_point), ivec3(x + 5, 0, layer), 0);
+  }
   Material r;
   r.mod_tex_alpha = vec4(t0.xy, 0.0, 0.0);
   r.mat_param = vec4(t0.zw, 0.0, 0.0);

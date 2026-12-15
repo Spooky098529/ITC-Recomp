@@ -65,7 +65,7 @@ class MergedDraws {
 
   struct Run {
     uint32_t first = 0, count = 0;  // its primitives in the draw
-    uint32_t table_layer = 0;       // its material table's layer
+    int32_t table_layer = 0;        // its material table's layer; -1: in the registers
     gpu::View* views[kViews] = {};
     gpu::Sampler* samplers[kSamplers] = {};
   };
@@ -134,6 +134,11 @@ class MergedDraws {
   // doesn't use. False (logged) when the materials can't be drawn so.
   bool Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dummy,
                const std::function<void()>& end_pass, std::vector<Run>& runs);
+  // The pixel shader's registers from kRowRegister (c80) on: the prepared
+  // draw's material rows when they fit there (its runs' table_layer -1),
+  // else empty. The merged pixel shaders read nothing above c77.
+  static constexpr uint32_t kRowRegister = 80;
+  const std::vector<float>& RegisterRows() const;
 
  private:
   struct State;
