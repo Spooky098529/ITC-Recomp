@@ -146,7 +146,7 @@ TranslatedShader* ShaderCache::Get(ShaderStage stage, const uint8_t* ucode, uint
                                    const VertexFetchRemap* remap,
                                    const CarPartVertexShader* part) {
   bool rectangle_list = stage == ShaderStage::kVertex && interface.rectangle_list;
-  ShaderKey key{stage, part ? hash ^ 0x5041525400000000ull : hash,
+  ShaderKey key{stage, part ? hash ^ (0x5041525400000000ull | PartFetchConstant(part)) : hash,
                 interface.interpolator_mask, interface.param_gen_interpolator, rectangle_list};
   if (auto it = state_->shaders.find(key); it != state_->shaders.end()) {
     return it->second.get();

@@ -11,7 +11,12 @@
 // the renderer draws with the materials' states it took and the course's
 // combined pixel shader (native/merged_draws.h); the shape's other
 // materials as before. The buffer is in segments, a vertex shader each
-// (the renderer draws one vertex shader a draw).
+// (the renderer draws one vertex shader a draw). The joined draws read a
+// copy of the shape's stream 0 with a word after each vertex: its material's
+// number in its segment, pass 0's (the +0 shader pairs') in bits 0-7 and
+// pass 1's in bits 8-15, as a float (a vertex two of a segment's materials
+// share is copied once for each); the course's merged vertex shaders pass it
+// to the pixel shader, which takes its material from it.
 
 #pragma once
 
@@ -24,7 +29,8 @@ namespace scenery_batches {
 
 // The marker the recorder puts where a joined material's draw was: a
 // command 7 of stage 1 and this type, `first` the material's number in its
-// segment, one slot holding its last triangle + 1 there. The renderer
+// segment, one slot holding its last triangle + 1 there and the shift of
+// the segment's byte in the material word (Shape::word_shift). The renderer
 // (native/merged_draws.h) takes the material's state at it; the segment's
 // draw (commands 12 and 18 on its own index buffer) follows its last one.
 constexpr uint32_t kMaterialMarkerType = 0x40;
@@ -50,6 +56,12 @@ struct Segment {
 struct Shape {
   std::vector<Segment> segments;
   std::vector<uint8_t> joined;  // by group 0 material: in a segment
+  // The segments' streams: the shape's copied in their vertices' order
+  // (their headers and strides; stream 0's with the material word, its
+  // stride the shape's + 4), and the word's byte for this pass (0, 8).
+  uint32_t streams = 0;
+  uint32_t stream[3] = {}, stride[3] = {};
+  uint32_t word_shift = 0;
 };
 
 // The depth passes' (Model::DrawShapeDepth: the shadows' and the bloom

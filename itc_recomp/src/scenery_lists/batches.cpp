@@ -10,8 +10,10 @@
 #include "models/model_load.h"
 #include "native/merged_draws.h"
 #include "native/vertex_arena.h"
+#include "scenery_lists/scenery_lists.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -56,6 +58,23 @@ void PutWord(uint8_t* p, uint32_t offset, uint32_t value) {
   std::memcpy(p + offset, &value, 4);
 }
 uint32_t Align(uint32_t v, uint32_t to) { return (v + to - 1) & ~(to - 1); }
+
+// A float as a stream's word in its endian mode (0 none, 1 8-in-16, 2
+// 8-in-32, 3 16-in-32), which the vertex arena swaps back as it copies the
+// stream in (as car_draw/part_batches.cpp's PartWord).
+uint32_t StreamFloat(float value, uint32_t endian) {
+  const uint32_t v = std::bit_cast<uint32_t>(value);
+  switch (endian & 3) {
+    case 1:
+      return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
+    case 2:
+      return __builtin_bswap32(v);
+    case 3:
+      return v >> 16 | v << 16;
+    default:
+      return v;
+  }
+}
 
 }  // namespace
 
@@ -231,13 +250,146 @@ void Build(uint32_t model) {
       if (b.segments.empty()) {
         continue;
       }
-      if (pass == 0) {
-        draws_before += joined;
-        draws_after += uint32_t(b.segments.size());
-      }
-      segments += uint32_t(b.segments.size());
       built.push_back(std::move(b));
     }
+  }
+  // Each shape's stream 0 copied with the material word after each vertex
+  // (batches.h), its segments' indices moved to the copy's vertices: a
+  // vertex once for each pair of pass 0's and pass 1's materials using it.
+  // A shape whose stream can't be read isn't joined.
+  // Each of the shape's streams copied (in the same new vertex order),
+  // stream 0's with the word.
+  struct Copy {
+    uint32_t shape = 0, streams = 0;
+    uint32_t header[3] = {}, word24[3] = {}, word28[3] = {}, stride[3] = {};
+    std::vector<uint8_t> bytes[3];
+  };
+  std::vector<Copy> copies;
+  for (uint32_t i = 0; i < count; i++) {
+    std::vector<Built*> mine;
+    for (Built& b : built) {
+      if (b.shape == i) {
+        mine.push_back(&b);
+      }
+    }
+    if (mine.empty()) {
+      continue;
+    }
+    auto drop = [&] {
+      for (Built* b : mine) {
+        b->segments.clear();
+        b->joined.assign(b->joined.size(), 0);
+      }
+    };
+    const auto shape = scenery_lists::PartShapeInfo(model, i, 0);
+    if (!shape || shape->streams == 0 || shape->streams > 3) {
+      drop();
+      continue;
+    }
+    Copy copy;
+    copy.shape = i;
+    copy.streams = shape->streams;
+    const uint8_t* bytes[3] = {};
+    uint32_t vertices = UINT32_MAX;
+    for (uint32_t k = 0; k < copy.streams; k++) {
+      copy.header[k] = shape->buffers[k];
+      copy.stride[k] = shape->strides[k];
+      if (!copy.header[k] || copy.stride[k] == 0 || copy.stride[k] % 4 != 0) {
+        vertices = 0;
+        break;
+      }
+      copy.word24[k] = guest::LoadU32(copy.header[k] + 24);
+      copy.word28[k] = guest::LoadU32(copy.header[k] + 28);
+      const uint32_t size = (copy.word28[k] >> 2 & 0xFFFFFF) * 4;
+      bytes[k] = guest::PlainRange(copy.word24[k] & ~3u, size);
+      if (!bytes[k]) {
+        vertices = 0;
+        break;
+      }
+      vertices = std::min(vertices, size / copy.stride[k]);
+    }
+    if (vertices == 0 || vertices == UINT32_MAX) {
+      drop();
+      continue;
+    }
+    struct Use {
+      uint32_t v;
+      int16_t n[2];
+      uint32_t next;
+    };
+    std::vector<Use> uses;
+    std::vector<uint32_t> first(vertices, UINT32_MAX);
+    // The copy of v with material n in `pass`: one with it, else one
+    // without a material in that pass yet, else a new one.
+    auto use = [&](uint32_t v, uint32_t pass, int16_t n) -> uint32_t {
+      uint32_t open = UINT32_MAX;
+      for (uint32_t c = first[v]; c != UINT32_MAX; c = uses[c].next) {
+        if (uses[c].n[pass] == n) {
+          return c;
+        }
+        if (uses[c].n[pass] < 0 && open == UINT32_MAX) {
+          open = c;
+        }
+      }
+      if (open != UINT32_MAX) {
+        uses[open].n[pass] = n;
+        return open;
+      }
+      Use u{v, {-1, -1}, first[v]};
+      u.n[pass] = n;
+      uses.push_back(u);
+      first[v] = uint32_t(uses.size() - 1);
+      return first[v];
+    };
+    bool readable = true;
+    for (Built* b : mine) {
+      for (Segment& g : b->segments) {
+        for (uint32_t v : g.indices) {
+          readable = readable && v < vertices;
+        }
+      }
+    }
+    if (!readable) {
+      drop();
+      continue;
+    }
+    for (Built* b : mine) {
+      for (Segment& g : b->segments) {
+        size_t m = 0;
+        for (size_t t = 0; t < g.indices.size(); t++) {
+          while (m + 1 < g.ends.size() && t / 3 >= g.ends[m]) {
+            m++;
+          }
+          g.indices[t] = use(g.indices[t], b->pass, int16_t(m));
+        }
+      }
+    }
+    for (uint32_t k = 0; k < copy.streams; k++) {
+      const uint32_t stride = copy.stride[k];
+      const uint32_t out_stride = stride + (k == 0 ? 4 : 0);
+      copy.bytes[k].resize(uses.size() * out_stride);
+      for (size_t c = 0; c < uses.size(); c++) {
+        const Use& u = uses[c];
+        uint8_t* out = copy.bytes[k].data() + c * out_stride;
+        std::memcpy(out, bytes[k] + size_t(u.v) * stride, stride);
+        if (k == 0) {
+          const float word = float(std::max<int16_t>(u.n[0], 0)) +
+                             256.0f * float(std::max<int16_t>(u.n[1], 0));
+          const uint32_t w = StreamFloat(word, copy.word28[0] & 3);
+          std::memcpy(out + stride, &w, 4);
+        }
+      }
+    }
+    copies.push_back(std::move(copy));
+  }
+  for (const Built& b : built) {
+    if (b.pass == 0) {
+      for (const Segment& g : b.segments) {
+        draws_before += uint32_t(g.records.size());
+      }
+      draws_after += uint32_t(b.segments.size());
+    }
+    segments += uint32_t(b.segments.size());
   }
   // The depth passes' groups: each mask's group 0 materials by their
   // render states 100 and 56 (stable), a group of one drawn as before.
@@ -341,6 +493,12 @@ void Build(uint32_t model) {
     return;
   }
   uint32_t data_bytes = 0;
+  for (const Copy& c : copies) {
+    for (uint32_t k = 0; k < c.streams; k++) {
+      data_bytes += Align(uint32_t(c.bytes[k].size()), 256);
+    }
+    segments += c.streams;  // (their headers)
+  }
   for (const Built& b : built) {
     for (const Segment& g : b.segments) {
       data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
@@ -399,8 +557,37 @@ void Build(uint32_t model) {
     n++;
     return header;
   };
+  // The streams first: a header each, a copy of the shape's at the copy.
+  std::vector<const Copy*> copy_of(count, nullptr);
+  std::vector<std::array<uint32_t, 3>> streams_of(count);
+  for (const Copy& c : copies) {
+    copy_of[c.shape] = &c;
+    for (uint32_t k = 0; k < c.streams; k++) {
+      std::memcpy(dp + d, c.bytes[k].data(), c.bytes[k].size());
+      uint8_t* h = hp + n * kHeaderBytes;
+      const uint8_t* original = guest::PlainRange(c.header[k], kHeaderBytes);
+      if (original) {
+        std::memcpy(h, original, kHeaderBytes);
+      }
+      PutWord(h, 24, (data + d) | (c.word24[k] & 3));
+      PutWord(h, 28, uint32_t(c.bytes[k].size() / 4) << 2 | (c.word28[k] & 3));
+      streams_of[c.shape][k] = headers + n * kHeaderBytes;
+      buffers.push_back({streams_of[c.shape][k], false});
+      d += Align(uint32_t(c.bytes[k].size()), 256);
+      n++;
+    }
+  }
   for (Built& b : built) {
     Shape& s = plan.shapes[b.pass][b.shape];
+    if (!b.segments.empty() && copy_of[b.shape]) {
+      const Copy& c = *copy_of[b.shape];
+      s.streams = c.streams;
+      for (uint32_t k = 0; k < c.streams; k++) {
+        s.stream[k] = streams_of[b.shape][k];
+        s.stride[k] = c.stride[k] + (k == 0 ? 4 : 0);
+      }
+      s.word_shift = 8 * b.pass;
+    }
     for (Segment& g : b.segments) {
       scenery_batches::Segment& out = s.segments.emplace_back();
       out.index_buffer = put(g);

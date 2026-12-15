@@ -69,11 +69,13 @@ def read_variants():
     return variants
 
 
-def header(info, source, defines, part=False):
+def header(info, source, defines, part=False, word=False):
     """The lines in front of a hand-written shader: the interface, the
     constants and textures by name, and the variant's defines. part: a car
     merged draw's version (PART_MATRICES in vertex/model.vert): all 256
-    registers, and vertex fetch PART (after the shader's) for the part word."""
+    registers, and vertex fetch PART (after the shader's) for the part word.
+    word: a course merged draw's version: vertex fetch MATERIAL_WORD (after
+    the shader's, stream 0's last word) passed on in interpolator 15."""
     pixel = info["stage"] == "ps"
     lines = ["#version 450",
              "#extension GL_GOOGLE_include_directive : require",
@@ -145,6 +147,10 @@ def header(info, source, defines, part=False):
         if part:
             fetches.append({"fetch_constant": 94})
             defines = list(defines) + ["PART_MATRICES", "PART=%d" % (len(fetches) - 1)]
+        if word:
+            fetches.append({"fetch_constant": 95})
+            defines = list(defines) + ["MATERIAL_WORD=%d" % (len(fetches) - 1),
+                                       "MATERIAL_WORD_REG=15"]
         for n, f in enumerate(fetches):
             base = 100 + 10 * n
             lines.append("layout(constant_id = %d) const uint XE_VF%d_CONSTANT = %du;" % (
@@ -390,6 +396,7 @@ def merged_tables():
     shaders = {i["hash"]: i for i in json.load(open(os.path.join(GAME, "shaders.json")))}
     layouts, vertex_rows, pixel_rows, car_rows = [], [], [], []
     part_rows = []  # (name, port lookup hash, info, source, defines): PART_MATRICES versions
+    word_rows = []  # the same: MATERIAL_WORD versions (the course's)
     for name, (source, defines) in sorted(variants.items()):
         values = dict(d.split("=", 1) if "=" in d else (d, "") for d in defines)
         if source == "vertex/model.vert" and "POSITION" in values and not any(
@@ -407,6 +414,9 @@ def merged_tables():
             lookup = shaders.get(name[3:].upper(), {}).get("lookup_hash") or name[3:]
             vertex_rows.append((int(lookup, 16), index, outputs))
             info = shaders.get(name[3:].upper())
+            if info and info["vertex_fetches"] and all(
+                    f["fetch_constant"] == 95 for f in info["vertex_fetches"]):
+                word_rows.append((name, int(lookup, 16), info, source, defines))
             if info and "COURSE_LIGHTS_REG" not in values:
                 registers = {c["name"]: (c["register"], c["count"]) for c in info["constants"]
                              if c["set"] == "float4"}
@@ -437,13 +447,13 @@ def merged_tables():
             row = car_pixel_row(name, source, values, shaders.get(name[3:].upper()))
             if row:
                 car_rows.append(row)
-    return layouts, vertex_rows, pixel_rows, car_rows, part_rows
+    return layouts, vertex_rows, pixel_rows, car_rows, part_rows, word_rows
 
 
 def write_merged(folder):
     """generated_merged_shaders.h: each layout's SPIR-V and HLSL of the course's and the
     car's merged shaders, and the tables."""
-    layouts, vertex_rows, pixel_rows, car_rows, part_rows = merged_tables()
+    layouts, vertex_rows, pixel_rows, car_rows, part_rows, word_rows = merged_tables()
     sources = os.path.join(folder, "merged_sources")
     os.makedirs(sources, exist_ok=True)
     for path in INCLUDES:
@@ -475,13 +485,14 @@ def write_merged(folder):
                           lambda m: "register(s%d)" % (int(m.group(1)) - first), text)
             # The position where the vertex shader has it (after its 16 slots):
             # D3D11 drivers other than DXVK match a stage's inputs to the
-            # previous stage's outputs by register, and SV_PrimitiveID put
-            # there read the position (the GTX 550 Ti's wrong materials).
-            marker = "    uint gl_PrimitiveID : SV_PrimitiveID;"
-            if text.count(marker) != 1 or "SV_Position" in text.split(marker)[0]:
-                raise SystemExit("%s%s: no SV_PrimitiveID input to put the position before" % (
-                    prefix, name))
-            text = text.replace(marker, "    float4 xe_position : SV_Position;\n" + marker)
+            # previous stage's outputs by register.
+            # (A layout reading no interpolators: first.)
+            marker = "    float4 xe_slot_15 : TEXCOORD15;\n"
+            if marker not in text:
+                marker = "struct SPIRV_Cross_Input\n{\n"
+            if text.count(marker) != 1 or "SV_Position" in text:
+                raise SystemExit("%s%s: no input to put the position after" % (prefix, name))
+            text = text.replace(marker, marker + "    float4 xe_position : SV_Position;\n")
             hlsl.append((prefix + name, text))
     # The car's part vertex shaders (vertex/model.vert with PART_MATRICES).
     for name, _, info, source, defines in part_rows:
@@ -491,6 +502,15 @@ def write_merged(folder):
         rows = [",".join("0x%x" % w for w in words[i:i + 12]) for i in range(0, len(words), 12)]
         lines.append("inline constexpr uint32_t k_part_%s[] = {\n%s};" % (name, ",\n".join(rows)))
         hlsl.append(("part_" + name, to_hlsl(compile_spirv(path, folder, names=True), True)))
+    # The course's material word vertex shaders (vertex/model.vert with
+    # MATERIAL_WORD_REG).
+    for name, _, info, source, defines in word_rows:
+        path = os.path.join(sources, "word_" + name + ".vert")
+        open(path, "w", newline="\n").write(header(info, source, defines, word=True))
+        words = compile_shader(path, folder)
+        rows = [",".join("0x%x" % w for w in words[i:i + 12]) for i in range(0, len(words), 12)]
+        lines.append("inline constexpr uint32_t k_word_%s[] = {\n%s};" % (name, ",\n".join(rows)))
+        hlsl.append(("word_" + name, to_hlsl(compile_spirv(path, folder, names=True), True)))
     lines += ["", "#if defined(_WIN32)"]
     for name, text in hlsl:
         if ")hlsl\"" in text:
@@ -521,19 +541,27 @@ def write_merged(folder):
     lines += ["  {0x%016XULL, 0x%X, 0x%X}," % row for row in car_rows]
     lines += ["};", "",
               "// A car part vertex shader (its port's lookup hash): vertex/model.vert with",
-              "// PART_MATRICES, its vertex fetch PART last.",
+              "// PART_MATRICES, its vertex fetch PART last (a word of fetch constant",
+              "// fetch_constant's stream); and a course one with MATERIAL_WORD_REG, its",
+              "// vertex fetch MATERIAL_WORD last.",
               "struct CarPartVertexShader {", "  uint64_t hash;", "  const uint32_t* spirv;",
-              "  uint32_t spirv_words;", "  const char* hlsl;", "};",
+              "  uint32_t spirv_words;", "  const char* hlsl;", "  uint32_t fetch_constant;", "};",
               "inline constexpr CarPartVertexShader kCarPartVertexShaders[] = {"]
     for name, lookup, _, _, _ in part_rows:
         lines.append("  {0x%016XULL, k_part_%s, uint32_t(sizeof(k_part_%s) / 4),\n"
-                     "#if defined(_WIN32)\n   k_hlsl_part_%s\n#else\n   nullptr\n#endif\n  }," % (
-                         lookup, name, name, name))
+                     "#if defined(_WIN32)\n   k_hlsl_part_%s,\n#else\n   nullptr,\n#endif\n"
+                     "   94},"  % (lookup, name, name, name))
+    lines += ["};", "inline constexpr CarPartVertexShader kCourseWordVertexShaders[] = {"]
+    for name, lookup, _, _, _ in word_rows:
+        lines.append("  {0x%016XULL, k_word_%s, uint32_t(sizeof(k_word_%s) / 4),\n"
+                     "#if defined(_WIN32)\n   k_hlsl_word_%s,\n#else\n   nullptr,\n#endif\n"
+                     "   95},"  % (lookup, name, name, name))
     lines += ["};", "", "}  // namespace native", ""]
     open(os.path.join(HERE, "..", "generated_merged_shaders.h"), "w", newline="\n").write(
         "\n".join(lines))
-    print("%d merged layouts compiled, %d car pixel shaders, %d car part vertex shaders" % (
-        len(layouts), len(car_rows), len(part_rows)))
+    print("%d merged layouts compiled, %d car pixel shaders, %d car part vertex shaders, "
+          "%d course word vertex shaders" % (len(layouts), len(car_rows), len(part_rows),
+                                             len(word_rows)))
 
 
 def main():

@@ -56,8 +56,9 @@ class MergedDraws {
   static constexpr uint32_t kCubeView = 12, kLightViews = 13;  // stages 6, then 8-11
   static constexpr uint32_t kMaterialTableView = 17, kPrimitiveTableView = 18;
   static constexpr uint32_t kCubeSampler = 3, kLightSamplers = 4, kPointSampler = 8;
-  // The draw constants' texture scale holding the run's first primitive
-  // (xe_draw[10].w).
+  // The draw constants' texture scale holding a car run's first primitive
+  // (its primitive table's base), or the course's byte of the material word
+  // (its shift) (xe_draw[10].w): Run::base.
   static constexpr uint32_t kBaseScale = 31;
   // And the layer of the frame's material table holding its table
   // (xe_draw[10].z).
@@ -65,6 +66,7 @@ class MergedDraws {
 
   struct Run {
     uint32_t first = 0, count = 0;  // its primitives in the draw
+    uint32_t base = 0;              // kBaseScale's
     int32_t table_layer = 0;        // its material table's layer; -1: in the registers
     gpu::View* views[kViews] = {};
     gpu::Sampler* samplers[kSamplers] = {};
@@ -77,8 +79,10 @@ class MergedDraws {
   void BeginFrame(uint32_t frame_index);
 
   // A marker: material `number` of the segment (0 starts one), its last
-  // triangle + 1; the rest from the render state now. `car`: a car part's.
-  void Take(uint32_t number, uint32_t end, bool car = false);
+  // triangle + 1, the shift of the segment's byte in a course vertex's
+  // material word (scenery_lists/batches.h); the rest from the render state
+  // now. `car`: a car part's.
+  void Take(uint32_t number, uint32_t end, uint32_t word_shift = 0, bool car = false);
   // A car part marker: part `number` of the segment, its matrices (vertex
   // c0-c7) from the render state now, for the car part vertex shader's
   // c128 + 8 * number (vertex/model.vert, PART_MATRICES).
@@ -99,6 +103,9 @@ class MergedDraws {
   static bool CarPixelShader(uint32_t object);
   // The car part vertex shader for a port's lookup hash, or null.
   static const struct CarPartVertexShader* FindCarPart(uint64_t port_hash);
+  // A course vertex shader's version passing on the material word
+  // (scenery_lists/batches.h), or null.
+  static const struct CarPartVertexShader* FindCourseWord(uint64_t port_hash);
   // A pixel shader object's microcode hash (0 for none).
   static uint64_t ShaderHash(uint32_t object);
   // A vertex shader object's (its microcode at +48, its size at +600).

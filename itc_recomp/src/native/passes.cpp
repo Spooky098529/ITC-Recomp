@@ -678,6 +678,9 @@ struct ShaderLookup {
   TranslatedShader* vertex_all = nullptr;
   // Its car part version (merged_draws.h, a car's merged draw), if any.
   TranslatedShader* vertex_part = nullptr;
+  // Its version passing on the course's material word (interpolator 15;
+  // scenery_lists/batches.h), made for a course merged draw's lookup.
+  TranslatedShader* vertex_word = nullptr;
   uint32_t vertex_all_mask = 0, merged_layout = 0, merged_outputs = 0;
 };
 
@@ -2866,6 +2869,16 @@ void Passes::State::Draw(uint32_t device,
                                          r.vertex_hash, all, remapped ? &remap : nullptr, part);
           MergedDraws::NoteVertexShader(vertex_object);  // a car's parts can be joined
         }
+        const CarPartVertexShader* word = MergedDraws::FindCourseWord(r.vertex->port_hash);
+        if (word && s.merged.pending() && !s.merged.car() &&
+            std::any_of(fetches.begin(), fetches.end(),
+                        [](const auto& f) { return f.fetch_constant == 95; })) {
+          ShaderCache::Interface with_word = all;
+          with_word.interpolator_mask |= 1u << 15;
+          r.vertex_word = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
+                                         r.vertex_hash, with_word, remapped ? &remap : nullptr,
+                                         word);
+        }
       }
     }
     return r;
@@ -2957,7 +2970,7 @@ void Passes::State::Draw(uint32_t device,
     s.merged_car = s.merged.car();
     // A car's: the car part vertex shader (its parts' matrices by the
     // vertex's part word).
-    TranslatedShader* merged_vertex = s.merged_car ? lookup.vertex_part : lookup.vertex_all;
+    TranslatedShader* merged_vertex = s.merged_car ? lookup.vertex_part : lookup.vertex_word;
     if (!call.inline_vertices && type == 4 && pixel && merged_vertex) {
       // Prepared first: the pixel shader is the version without discards
       // when no material alpha tests and the pipeline culls for them all.
@@ -2968,8 +2981,9 @@ void Passes::State::Draw(uint32_t device,
         bool front_clockwise;
         const bool discard = !s.merged.PreparedCull(cull, front_clockwise) ||
                              s.merged.PreparedAlphaTest();
-        merged_pixel =
-            s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask, s.merged_car, discard);
+        merged_pixel = s.merged.Pixel(lookup.merged_layout,
+                                      lookup.vertex_all_mask | (s.merged_car ? 0u : 1u << 15),
+                                      s.merged_car, discard);
       }
       if (merged_pixel) {
         vertex = merged_vertex;
@@ -3216,7 +3230,7 @@ void Passes::State::Draw(uint32_t device,
     }
   }
   if (merged_draw) {
-    system.texture_scale[MergedDraws::kBaseScale] = float(s.merged_runs[0].first);
+    system.texture_scale[MergedDraws::kBaseScale] = float(s.merged_runs[0].base);
     system.texture_scale[MergedDraws::kTableLayerScale] = float(s.merged_runs[0].table_layer);
     system.texture_scale[MergedDraws::kDebugViewScale] = float(MergedDraws::DebugView());
   }
@@ -3875,7 +3889,7 @@ void Passes::State::Draw(uint32_t device,
         continue;
       }
       if (r > 0 && probe != 3) {
-        system.texture_scale[MergedDraws::kBaseScale] = float(run.first);
+        system.texture_scale[MergedDraws::kBaseScale] = float(run.base);
         system.texture_scale[MergedDraws::kTableLayerScale] = float(run.table_layer);
         gpu::TextureSet* set = s.MergedTextureSet(pixel, run, s.merged_car);
         if (!set || !s.PlaceConstants(0, &system, sizeof(system), sizeof(system), offsets[0])) {
@@ -4003,8 +4017,8 @@ void Passes::State::DrawIds() {
   id_drawn = true;
 }
 
-void Passes::TakeMergedMaterial(uint32_t number, uint32_t end, bool car) {
-  state_->merged.Take(number, end, car);
+void Passes::TakeMergedMaterial(uint32_t number, uint32_t end, uint32_t word_shift, bool car) {
+  state_->merged.Take(number, end, word_shift, car);
 }
 
 void Passes::TakeMergedPart(uint32_t number) { state_->merged.TakePart(number); }
