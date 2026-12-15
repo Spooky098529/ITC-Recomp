@@ -394,6 +394,83 @@ over 1/255, 4 over 32/255); `--tick_replay=check` as with the merge off
 (world matrix patches ~530,000 equal, a few hundred differ, as off).
 Left: a drive; on by default.
 
+## Set aside: the GTX 550 Ti's wrong course textures (2026-12-15)
+
+On the user's Athlon (Windows 7, GTX 550 Ti, `--renderer=d3d11`), the
+merged course draws come out wrong. Under Wine with DXVK they look right,
+and so does Vulkan on Linux. Wine's own wined3d can't be the reference: it
+draws the whole frame broken. Set aside by the user's call; the merged
+draws stay on.
+
+What the user saw:
+
+- The glow (bloom) was purple.
+- Signs and wall boards had the wrong texture: solid magenta at first,
+  then a blue gradient.
+- At first, wall panels and lane markings were missing too.
+
+What was found and fixed (all still in the build):
+
+- b7470d9b: the material table held its integer words (features, texture
+  arrays and layers) as float bit patterns. Small ones are denormals,
+  which NVIDIA's D3D11 driver flushes to 0. They are now whole-number
+  floats. This fixed the wall panels, the lane markings and the lost alpha
+  tests. The signs stayed wrong.
+- 5e172bb4: native D3D11 drivers match a pixel shader's inputs to the
+  vertex shader's outputs by register; DXVK matches by name. The merged
+  pixel shaders now declare `SV_Position` where the vertex shaders write
+  it (after TEXCOORD15), so `SV_PrimitiveID` isn't read from the
+  position's register. Checked in the compiled DXBC's input signature.
+  The user saw no change on the signs ("still blue").
+
+Debugging aids added for it: `--merged_debug_view` 1-7 (7e296f4b,
+abf3dd2c). The course shader then shows one part of its work: 1 the base
+texture, 2 the vertex color, 3 and 4 the light's diffuse and specular, 5
+the projected light and shade, 6 the base texture's array, layer and
+sampler, 7 its level 0. On the Athlon, `itc-dump-views.bat` (views 1-5)
+and `itc-dump-views67.bat` dump a frame with each view (on the drive,
+`dump1` to `dump6`).
+
+What the dumps showed:
+
+- `--scenery_batches=false --merged_car_parts=false` (`dump3`): the signs
+  are right. The fault is in the merged path.
+- View 6 (`dump5`, and `dump6` after 5e172bb4): the signs' pixels read
+  array 0, layer 0 and a sampler of about 1.3 to 2.1 (glow bleeding into
+  it). On Linux the same pixels read arrays 4 to 6 and layers 9 to 36,
+  with sampler 1. Road pixels agree on both. So the signs get the wrong
+  material, most likely material 0. Their textures and the material rows
+  themselves look fine.
+- Ruled out: arrays copied from swizzled textures (the signs are DXT,
+  formats 18 to 20); the constant block's size (the full 4,096 bytes);
+  an upload racing a draw (`UpdateSubresource` copies at the call, with 2
+  frames in flight); the input register order (fixed by 5e172bb4 and
+  checked).
+- Not checked: whether the material rows in the pixel shader's registers
+  from c80 (8e5caa0f, 99% of draws) read right on that driver. The table
+  texture path (`--merged_debug_view` doesn't switch it) is the other
+  way to test it.
+
+Tried and reverted: the material number per vertex (1c5d7e1c, reverted
+by e1fb5d44; the user's call, "just put the index in the shader
+strides"). Each course shape's streams were copied with a word after
+stream 0's vertex holding its material's number (pass 0's in bits 0-7,
+pass 1's in 8-15, vertices two materials share duplicated). A version of
+each course vertex shader passed it on in interpolator 15, and the pixel
+shader read it in place of `SV_PrimitiveID` and the primitive table.
+It was clean on Linux (the same state digest, no errors, the frame right).
+The first version copied only stream 0 and broke the course's shapes,
+because the positions are in stream 1 after the declaration remap. On
+the 550 Ti the fixed version was "even more broken". That wasn't looked
+into.
+
+Starting points if it's picked up again:
+
+- Dump view 6 with the rows forced into the table texture. If the signs
+  come right, the register rows are the fault.
+- Dump the material index itself as a color (a new debug view) to see
+  which material each sign pixel gets.
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,
