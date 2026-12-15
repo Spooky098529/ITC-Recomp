@@ -33,10 +33,12 @@ ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_command_list);
 ITC_FLAG_DECLARE(bool, native_matrix_math);
 
+ITC_FLAG_DECLARE(bool, merge_draws);
+
 ITC_FLAG_BOOL(merged_light_trails, true, "ITC",
               "Record a sprite list (the light trails) as one draw, a triangle list of six "
               "vertices a sprite, instead of a strip draw a sprite (fewer draws; the same "
-              "triangles; docs/scenery-batches.md)");
+              "triangles; docs/scenery-batches.md); with --merge_draws only");
 
 namespace sprites {
 
@@ -454,7 +456,7 @@ uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
   // The list as one draw: each sprite's four corners as the two triangles
   // its strip made, in the strip's order and winding (0, 1, 2 and 2, 1, 3).
   const uint32_t merged =
-      ITC_FLAG(merged_light_trails) && count != 0 ? ListStates(r, count) : 0;
+      ITC_FLAG(merge_draws) && ITC_FLAG(merged_light_trails) && count != 0 ? ListStates(r, count) : 0;
   if (merged != 0) {
     uint8_t* const block = list_bytes != nullptr && frame_bytes != nullptr
                                ? guest::PlainRange(merged, 144 * count)

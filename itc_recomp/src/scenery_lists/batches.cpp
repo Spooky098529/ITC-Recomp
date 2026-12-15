@@ -17,6 +17,14 @@
 #include <mutex>
 #include <unordered_map>
 
+ITC_FLAG_BOOL(merge_draws, false, "ITC",
+              "Draw merging (opt in): the course's sections, the cars' parts and the light "
+              "trails each drawn in one draw instead of many (far fewer draws a frame: the "
+              "driver's cost on older PCs). Checked on Vulkan; D3D11 on the GTX 550 Ti draws "
+              "some of the course's textures wrong (docs/scenery-batches.md). Its parts' own "
+              "switches (--scenery_batches, --merged_car_parts, --merged_light_trails) apply "
+              "only with it on");
+
 ITC_FLAG_BOOL(scenery_batches, true, "ITC",
               "Draw each of the course's sections (a stretch of road with its buildings) in one "
               "draw, its materials picked per pixel, instead of a draw a material (~800 fewer "
@@ -126,7 +134,7 @@ bool Joinable(const uint8_t* r) {
 }  // namespace
 
 void Build(uint32_t model) {
-  if (!ITC_FLAG(scenery_batches)) {
+  if (!ITC_FLAG(merge_draws) || !ITC_FLAG(scenery_batches)) {
     return;
   }
   const uint32_t vertex_data = guest::LoadU32(model + 20);
@@ -439,7 +447,7 @@ const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
 }
 
 std::shared_ptr<const Plan> Find(uint32_t model) {
-  if (!ITC_FLAG(scenery_batches)) {
+  if (!ITC_FLAG(merge_draws) || !ITC_FLAG(scenery_batches)) {
     return nullptr;
   }
   std::lock_guard lock(g_mutex);

@@ -39,8 +39,14 @@ Game side (`src/scenery_lists/batches.*`, `model_draws.cpp`,
   in place of its draw: constants of type 0x40, one slot
   `{end_triangle, 0, 0, 0}`. After a segment's markers it records one
   draw of the segment's index buffer.
-- `--scenery_batches` (on by default) turns this on. It only takes effect
-  when the backend has `PixelPrimitiveId()` (Vulkan needs
+- `--merge_draws` (`merge_draws` in `itc.toml`, off by default, the
+  user's call 2026-12-15) turns on all draw merging: the course's
+  sections, the cars' parts and the light trails. Players opt in; it was
+  checked on Vulkan (this PC, the Thor), while D3D11 on the GTX 550 Ti
+  draws some course textures wrong ("Set aside" below). Under it,
+  `--scenery_batches`, `--merged_car_parts` and `--merged_light_trails`
+  (all on by default) switch each part off. Course merging only takes
+  effect when the backend has `PixelPrimitiveId()` (Vulkan needs
   `geometryShader`).
 
 Renderer side (`src/native/merged_draws.*`, `passes.cpp`):
