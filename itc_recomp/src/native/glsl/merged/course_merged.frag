@@ -299,7 +299,8 @@ float projector_reach(vec4 coords, vec4 projection, out vec2 uv) {
 layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
 
 void main() {
-  Material mat = material_at(material_of_primitive());
+  const uint material = material_of_primitive();
+  Material mat = material_at(material);
   uint f = mat.features;
   // The faces the material's cull mode leaves out (the pipeline draws both).
   if (MERGED_DISCARD != 0u && (f & kCullBack) != 0u && !gl_FrontFacing) discard;
@@ -330,9 +331,15 @@ void main() {
   // --merged_debug_view (merged_draws.cpp): a part of the color shown in its
   // place, 1 the base texture, 2 the vertex color, 3 the diffuse light, 4 the
   // specular light, 5 the projected light (r, g) and shade (b), 6 the base
-  // texture's array / 16, layer / 64 and sampler / 4, 7 its level 0.
+  // texture's array / 16, layer / 64 and sampler / 4, 7 its level 0, 8 the
+  // material number / 255 (r) and gl_PrimitiveID's low and high bytes / 255
+  // (g, b).
   const int debug_view = int(xe_draw[10].y);
   vec4 debug_color = debug_view == 1 || debug_view == 7 ? vec4(base.rgb, 1.0)
+                     : debug_view == 8 ? vec4(float(material) / 255.0,
+                                              float(uint(gl_PrimitiveID) & 0xFFu) / 255.0,
+                                              float((uint(gl_PrimitiveID) >> 8u) & 0xFFu) / 255.0,
+                                              1.0)
                      : debug_view == 6 ? vec4(float(mat.textures.x & 0xFFu) / 16.0,
                                               mat.layers.x / 64.0,
                                               float((mat.textures.x >> 8u) & 0xFFu) / 4.0, 1.0)
