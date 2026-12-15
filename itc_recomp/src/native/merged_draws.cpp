@@ -33,7 +33,8 @@ ITC_FLAG_INT32(merged_driver_probe, 0, "ITC",
 ITC_FLAG_INT32(merged_debug_view, 0, "ITC",
                "A debugging aid: the merged course shader draws a part of its color "
                "instead (course_merged.frag): 1 base texture, 2 vertex color, 3 diffuse "
-               "light, 4 specular light, 5 projected light and shade; 0: off");
+               "light, 4 specular light, 5 projected light and shade, 6 base texture's array, "
+               "layer and sampler, 7 base texture's level 0; 0: off");
 
 namespace native {
 

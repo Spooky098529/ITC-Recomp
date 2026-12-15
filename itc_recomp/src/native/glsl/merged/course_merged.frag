@@ -173,9 +173,11 @@ uint material_of_primitive() {
 // alike over each 2x2 quad). Not xe_tfetch2d's texel rounding (a 0.0015
 // texel shift) nor explicit gradients: on old GPUs (Fermi) a sample with
 // gradients and a size query cost several plain samples.
+bool debug_level0 = false;  // --merged_debug_view 7: the textures' level 0 only
 #define ARRAY_CASE(n)                                                         \
   case n: {                                                                   \
     vec3 c = vec3(uv, layer);                                                 \
+    if (debug_level0) return textureLod(sampler2DArray(arr##n, s_wrap), c, 0.0); \
     if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
     if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
     return texture(sampler2DArray(arr##n, s_wrap), c);                        \
@@ -320,15 +322,20 @@ void main() {
 #endif
 
   // The textures sampled with the hardware's gradients (sample_array).
+  debug_level0 = int(xe_draw[10].y) == 7;
   vec4 base = sample_array(mat.textures.x, mat.layers.x, uv0);
   vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1)
                                  : vec4(0.0);
   vec4 color;
   // --merged_debug_view (merged_draws.cpp): a part of the color shown in its
   // place, 1 the base texture, 2 the vertex color, 3 the diffuse light, 4 the
-  // specular light, 5 the projected light (r, g) and shade (b).
+  // specular light, 5 the projected light (r, g) and shade (b), 6 the base
+  // texture's array / 16, layer / 64 and sampler / 4, 7 its level 0.
   const int debug_view = int(xe_draw[10].y);
-  vec4 debug_color = debug_view == 1 ? vec4(base.rgb, 1.0)
+  vec4 debug_color = debug_view == 1 || debug_view == 7 ? vec4(base.rgb, 1.0)
+                     : debug_view == 6 ? vec4(float(mat.textures.x & 0xFFu) / 16.0,
+                                              mat.layers.x / 64.0,
+                                              float((mat.textures.x >> 8u) & 0xFFu) / 4.0, 1.0)
                      : debug_view == 2 ? vec4(vertex_color.rgb, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
 #if defined(POSITION_REG) && defined(NORMAL_REG)
   vec3 env_normal = normalize(v_normal.xyz);
