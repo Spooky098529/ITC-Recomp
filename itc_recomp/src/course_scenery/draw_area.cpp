@@ -119,7 +119,7 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     // --scenery_batches: the shape's depth groups a draw each.
     const scenery_batches::Plan* plan = scenery_batches::Find(model);
     const std::vector<scenery_batches::DepthShape>* shapes =
-        plan ? scenery_batches::DepthShapes(*plan, mask) : nullptr;
+        plan ? scenery_batches::DepthShapes(*plan, mask, 1) : nullptr;
     const scenery_batches::DepthShape* joined =
         shapes && shape < shapes->size() && !(*shapes)[shape].groups.empty()
             ? &(*shapes)[shape]
@@ -206,9 +206,14 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
       const uint32_t frame = f - scenery_lists::kSceneryDrawShapeFrame;
       const uint32_t chain = Load(frame);
       Store(frame, f);
-      const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model,
-                                                         view_projection, world, i, depth_too, 0,
-                                                         0, pair_offset, pass.address, joined);
+      // The main pass's depth (depth_too): its depth groups.
+      const std::vector<scenery_batches::DepthShape>* depth =
+          plan && depth_too ? scenery_batches::DepthShapes(*plan, 0, 0) : nullptr;
+      const scenery_batches::DepthShape* depth_joined =
+          depth && i < depth->size() && !(*depth)[i].groups.empty() ? &(*depth)[i] : nullptr;
+      const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model, view_projection,
+                                                         world, i, depth_too, 0, 0, pair_offset,
+                                                         pass.address, joined, depth_joined);
       FlushOff();
       if (!drawn) {
         Store(frame, chain);

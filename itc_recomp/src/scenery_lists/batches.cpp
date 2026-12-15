@@ -234,7 +234,7 @@ void Build(uint32_t model) {
   };
   std::vector<BuiltDepth> built_depth;
   uint32_t depth_before = 0, depth_after = 0;
-  for (uint32_t m = 0; m < kDepthMasks.size(); m++) {
+  for (uint32_t m = 0; m < kDepthKinds.size(); m++) {
     for (uint32_t i = 0; i < count; i++) {
       const uint8_t* sh = all + i * kShapeBytes;
       if (Word(sh, 428) == 1) {
@@ -253,10 +253,24 @@ void Build(uint32_t model) {
       struct Pick {
         uint32_t j, state_100, cull;
       };
+      const std::vector<uint8_t>* main_joined = nullptr;
+      for (const Built& b : built) {
+        if (b.pass == 0 && b.shape == i) {
+          main_joined = &b.joined;
+        }
+      }
       std::vector<Pick> order;
       for (uint32_t j = 0; j < materials; j++) {
         const uint8_t* r = records + j * kRecordBytes;
-        if (kDepthMasks[m] == 0 || (Word(r, 404) & kDepthMasks[m]) != 0) {
+        const DepthKind& kind = kDepthKinds[m];
+        // The main pass's depth only where its color draw is joined too:
+        // the same triangles, in the same order, so the color draw's depth
+        // test meets the same depths (a strip's and a list's can differ).
+        if (!kind.flagged && !(main_joined && j < main_joined->size() && (*main_joined)[j])) {
+          continue;
+        }
+        if ((kind.mask == 0 || (Word(r, 404) & kind.mask) != 0) &&
+            (kind.flagged || Word(r, 388) == 0)) {
           order.push_back({j, Word(r, 112), Word(r, 344)});
         }
       }
@@ -301,7 +315,7 @@ void Build(uint32_t model) {
       if (b.groups.empty()) {
         continue;
       }
-      if (m == 0) {
+      if (m == 2) {
         depth_before += joined;
         depth_after += uint32_t(b.groups.size());
       }
@@ -397,9 +411,11 @@ void Build(uint32_t model) {
   g_plans[model] = std::move(plan);
 }
 
-const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask) {
-  for (size_t m = 0; m < kDepthMasks.size(); m++) {
-    if (kDepthMasks[m] == mask) {
+const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
+                                           uint32_t with_flagged) {
+  const bool flagged = (with_flagged & 0xFF) != 0;
+  for (size_t m = 0; m < kDepthKinds.size(); m++) {
+    if (kDepthKinds[m].mask == mask && kDepthKinds[m].flagged == flagged) {
       return &plan.depth[m];
     }
   }

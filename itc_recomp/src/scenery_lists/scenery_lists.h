@@ -313,7 +313,9 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
                                             uint32_t caller_r24,
-                                            const scenery_batches::Shape* joined = nullptr);
+                                            const scenery_batches::Shape* joined = nullptr,
+                                            const scenery_batches::DepthShape* depth_joined =
+                                                nullptr);
 // `joined` (--scenery_batches, scenery_lists/batches.h): the shape's group 0
 // materials in its segments are recorded with markers, each segment then
 // drawn at once; the others as before.

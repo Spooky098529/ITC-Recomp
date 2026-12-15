@@ -1551,16 +1551,18 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
     s.Put3(s.Take(), type, 0, primitives);
   };
   // --scenery_batches (batches.h): a joined group's materials in one draw,
-  // when its records' states still agree; else each as before.
+  // when its records' states still agree and the recorder still picks them
+  // all; else each as before.
   std::vector<uint8_t> apart;
-  if (joined && group == 0 && (with_flagged & 0xFF) != 0) {
+  if (joined && group == 0) {
     for (const scenery_batches::DepthGroup& g : joined->groups) {
       const PlainRecord first(g.records.front());
       const uint32_t state_100 = first.render_state_100(), cull = first.cull_mode();
       bool same = true;
       for (uint32_t record : g.records) {
         const PlainRecord r(record);
-        same &= r.render_state_100() == state_100 && r.cull_mode() == cull;
+        same &= r.render_state_100() == state_100 && r.cull_mode() == cull &&
+                DepthRecords(r, mask, with_flagged);
       }
       if (same) {
         draw(state_100, cull, g.index_buffer, 4, g.primitives);
@@ -2181,7 +2183,8 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
                                             uint32_t caller_r24,
-                                            const scenery_batches::Shape* joined) {
+                                            const scenery_batches::Shape* joined,
+                                            const scenery_batches::DepthShape* depth_joined) {
   ITC_NATIVE_RUNNING("sub_82147D88 SceneryModel::DrawShape");
   const uint32_t list = G::record_list();
   // Every slot it would take, checked before anything is done.
@@ -2253,7 +2256,8 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   command_list::StoreU16(entry + 2, 3);
   command_list::Store(entry + 4, *constants);
   command_list::StoreU16(entry + 18, 4);
-  command_list::Store(entry + 16 + 4, RecordShapeDepthChecked(model, shape, 0, 0, 0));
+  command_list::Store(entry + 16 + 4, RecordShapeDepthCheckedAt(ShapeAt(model, shape), 0, 0,
+                                                                 0, depth_joined));
   draw.r3 = calls.submit(calls.user, entry, G::scenery_depth_key(), -RecordedDepth(*constants),
                          frame, 0x82147FB0);
   draw.queued = true;

@@ -111,6 +111,14 @@ is joined. The other passes still draw a material at a time:
   passes.
 - Frame dumps at ticks 240 and 420 compare with the old ones as in
   step 2.
+- The main pass's depth pre-pass (`SceneryDrawShape`'s depth_too; only
+  records with +388 at 0) has its own depth groups. They hold only the
+  materials whose color draw is merged too, so both sides draw the same
+  lists: a strip's depth can differ from a list's in the last bits and
+  fail the color draw's depth test. Draws a full frame: 971/686 ->
+  ~578/472. At tick 240 the frame matches as before; at tick 420, 1.2% of
+  pixels differ by over 1/255 (scattered pixels). The user saw no
+  difference on screen.
 
 ## Left
 

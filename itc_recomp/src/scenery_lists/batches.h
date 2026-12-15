@@ -62,15 +62,22 @@ struct DepthShape {
   std::vector<DepthGroup> groups;
   std::vector<uint8_t> joined;  // by group 0 material: in a group
 };
-// The depth recorder's masks (the record's +404 shared with it when not
-// 0): 0 for the bloom targets' depth, 1 for the shadows'.
-constexpr std::array<uint32_t, 2> kDepthMasks = {0, 1};
+// The depth recorder's material picks: its mask (the record's +404 shared
+// with it when not 0) and whether it takes the records with +388 set
+// (with_flagged). The bloom targets' depth {0, true}, the shadows'
+// {1, true}, the main pass's depth (SceneryDrawShape's depth_too)
+// {0, false}.
+struct DepthKind {
+  uint32_t mask;
+  bool flagged;
+};
+constexpr std::array<DepthKind, 3> kDepthKinds = {{{0, true}, {1, true}, {0, false}}};
 
 struct Plan {
   // By kPairOffsets' index, then shape index (no segments: none).
   std::array<std::vector<Shape>, kPairOffsets.size()> shapes;
-  // By kDepthMasks' index, then shape index (no groups: none).
-  std::array<std::vector<DepthShape>, kDepthMasks.size()> depth;
+  // By kDepthKinds' index, then shape index (no groups: none).
+  std::array<std::vector<DepthShape>, kDepthKinds.size()> depth;
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
   uint32_t headers = 0;       // their headers (AllocVirtual's)
   uint32_t vertex_data = 0;   // the model's, when the plan was made
@@ -79,8 +86,10 @@ struct Plan {
 // After Model::Load (the course's area models), before
 // VertexArena_GpuOnlyModel (the index data is read here; given back after).
 void Build(uint32_t model);
-// The depth shapes for `mask`, or null (a mask with none).
-const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask);
+// The depth shapes for the recorder's `mask` and `with_flagged`, or null
+// (a pick with none).
+const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
+                                           uint32_t with_flagged);
 // The model's plan, or null (none, or --scenery_batches=false). Main thread.
 const Plan* Find(uint32_t model);
 // Model::Release: the plan's blocks freed (Memory::FreeLater) and the plan
