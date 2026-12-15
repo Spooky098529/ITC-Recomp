@@ -120,6 +120,31 @@ is joined. The other passes still draw a material at a time:
   pixels differ by over 1/255 (scattered pixels). The user saw no
   difference on screen.
 
+### Fixed 2026-12-15: the black road and the flickering sign
+
+Seen only in a drive (Kandabashi JCT, a sign at Takaramachi), never in an
+attract race: whole merged pieces of road (with their markings) showed the
+sky through them, and a sign fought a merged panel behind it. Both had the
+same cause, the culling:
+
+- The merged draw culls in its pixel shader (per material, by
+  `gl_FrontFacing`), with the pipeline's front face taken from the render
+  state current at the segment's draw. Each material kept its cull mode
+  but not its winding (CullMode's bit 2, front clockwise), so a mirrored
+  piece (front counter-clockwise) in a segment drawn under a clockwise
+  state had every triangle taken for a back face and discarded. Now each
+  material keeps its winding, the merged pipeline's front is always
+  clockwise, and a counter-clockwise material's cull bits are swapped.
+  Draws unchanged.
+- On the way: the merged pixel shader's hash ORed the layout into the
+  "D" byte (0x44) of its "MERGED" tag, so layouts 0 and 4, 1 and 5, 2
+  and 6, 3 and 7, 8 and 12, 9 and 13 shared a hash with the same mask,
+  and so a pipeline. The layout now has a byte of its own.
+
+How it was found: the debug colors (written after the discards) never
+showed on the road, and skipping either run of the draw showed the black
+came from the run that held the road.
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,

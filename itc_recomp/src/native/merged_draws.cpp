@@ -64,6 +64,7 @@ struct MergedDraws::State {
     gpu::CompareOp alpha_func = gpu::CompareOp::kAlways;
     float alpha_ref = 0.0f;
     gpu::CullMode cull = gpu::CullMode::kNone;
+    bool front_clockwise = true;  // its winding (CullMode's bit 2)
   };
   std::vector<Material> materials;
 
@@ -440,6 +441,7 @@ void MergedDraws::Take(uint32_t number, uint32_t end) {
   m.alpha_func = states.alpha_func;
   m.alpha_ref = states.alpha_ref;
   m.cull = states.cull;
+  m.front_clockwise = states.front_clockwise;
 }
 
 bool MergedDraws::pending() const { return !state_->materials.empty(); }
@@ -459,7 +461,8 @@ std::string MergedDraws::Describe() const {
         m.vertex[2][1], m.vertex[2][2], m.vertex[2][3], m.pixel[0][0], m.pixel[0][1],
         m.pixel[0][2], m.pixel[0][3], m.pixel[1][0], m.pixel[1][1], m.pixel[1][2],
         m.pixel[1][3], m.pixel[2][0], m.pixel[2][1], m.pixel[2][2], m.pixel[2][3],
-        m.alpha_test, uint32_t(m.alpha_func), m.alpha_ref, uint32_t(m.cull));
+        m.alpha_test, uint32_t(m.alpha_func), m.alpha_ref,
+        uint32_t(m.cull) | (m.front_clockwise ? 4u : 0u));
   }
   return out;
 }
@@ -484,7 +487,10 @@ TranslatedShader* MergedDraws::Pixel(uint32_t layout, uint32_t interpolator_mask
                     layout);
       return nullptr;
     }
-    made->hash = made->port_hash = 0x4D45524745440000ull | uint64_t(layout) << 16 |
+    // "MERGE", the layout's byte, the mask (the layout once ORed into the
+    // "D" of "MERGED": layouts 0 and 4, 1 and 5... shared a hash, and so a
+    // pipeline, one drawing with the other's interpolators: black).
+    made->hash = made->port_hash = 0x4D45524745000000ull | uint64_t(layout & 0xFF) << 16 |
                                    (interpolator_mask & 0xFFFF);
     shader = std::move(made);
   }
@@ -533,9 +539,17 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
         s.stats.alpha_func++;
       }
     }
-    if (mat.cull == gpu::CullMode::kBack) {
+    // The faces it culls, as gl_FrontFacing sees them: the merged draw's
+    // front is clockwise (passes.cpp), so a material whose front is
+    // counter-clockwise (mirrored pieces) culls the other side (else all of
+    // it was discarded, the sky showing through).
+    const bool cull_back = mat.front_clockwise ? mat.cull == gpu::CullMode::kBack
+                                               : mat.cull == gpu::CullMode::kFront;
+    const bool cull_front = mat.front_clockwise ? mat.cull == gpu::CullMode::kFront
+                                                : mat.cull == gpu::CullMode::kBack;
+    if (cull_back) {
       f |= kCullBack;
-    } else if (mat.cull == gpu::CullMode::kFront) {
+    } else if (cull_front) {
       f |= kCullFront;
     }
     features[m] = f;

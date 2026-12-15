@@ -3409,7 +3409,7 @@ void Passes::State::Draw(uint32_t device,
   key.primitive_restart = primitive.strip && states.primitive_restart;
   // A merged draw's materials cull in its pixel shader.
   key.cull_mode = merged_draw ? uint32_t(gpu::CullMode::kNone) : uint32_t(states.cull);
-  key.front_clockwise = states.front_clockwise;
+  key.front_clockwise = merged_draw || states.front_clockwise;  // merged: each material's own
   if (depth) {
     key.z_enable = z_enable;
     key.z_write = z_write;
