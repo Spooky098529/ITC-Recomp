@@ -461,8 +461,8 @@ shader read it in place of `SV_PrimitiveID` and the primitive table.
 It was clean on Linux (the same state digest, no errors, the frame right).
 The first version copied only stream 0 and broke the course's shapes,
 because the positions are in stream 1 after the declaration remap. On
-the 550 Ti the fixed version was "even more broken". That wasn't looked
-into.
+the 550 Ti (Windows 7) the fixed version was "even more broken": the
+fences weren't drawn again, as before b7470d9b. That wasn't looked into.
 
 Starting points if it's picked up again:
 
