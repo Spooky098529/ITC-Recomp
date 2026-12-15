@@ -20,6 +20,10 @@
 #include "generated_game_shaders_hlsl.h"  // the D3D11 backend's (Windows only)
 #endif
 
+ITC_FLAG_BOOL(merged_show_draw_constants, false, "ITC",
+              "A debugging aid: the merged course draws show their draw constants' register "
+              "10 as their color (red 1, green the debug view / 16, blue (the table layer + "
+              "1) / 64), built into the shader, not switched by that register");
 ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
                 "how the 2D elements (the HUD's, the menus', the font) are filtered where "
                 "they're filtered (the game's choice, every one with --filter_ui_sprites): "
@@ -51,6 +55,7 @@ constexpr uint32_t kSpecBloomQuality = 11;       // pixel
 // The 2D shaders' filter (glsl/boot/sprite.frag).
 constexpr uint32_t kSpecUiSpriteFilter = 12;     // pixel
 constexpr uint32_t kSpecMergedDiscard = 13;     // pixel: the merged shaders' MERGED_DISCARD
+constexpr uint32_t kSpecMergedShowDrawConstants = 14;  // pixel: course_merged.frag's
 
 // The words a vertex format's element has (xe_vf_needed_words with every
 // component used).
@@ -220,6 +225,9 @@ bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShad
   specialization.constants = {{kSpecInterpolatorMask, specialization.interpolator_mask},
                               {kSpecParamGenRegister, 0xFFFFFFFFu},
                               {kSpecMergedDiscard, discard ? 1u : 0u}};
+  if (!car && ITC_FLAG(merged_show_draw_constants)) {
+    specialization.constants.push_back({kSpecMergedShowDrawConstants, 1u});
+  }
   shader.stage = ShaderStage::kPixel;
   shader.spirv = SpecializePort(car ? l.car_spirv : l.spirv,
                                 car ? l.car_spirv_words : l.spirv_words, specialization);

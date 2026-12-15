@@ -297,8 +297,18 @@ float projector_reach(vec4 coords, vec4 projection, out vec2 uv) {
 // them all (merged_draws.cpp, MergedDraws::Pixel): no discard left, so the
 // GPU tests and writes depth before shading.
 layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
+// --merged_show_draw_constants (shader_ports.cpp): the draw shows its draw
+// constants' register 10 instead of its color, whatever that register holds
+// (not switched by it, as --merged_debug_view is): r 1 (the shader ran), g
+// xe_draw[10].y / 16 (the debug view), b (xe_draw[10].z + 1) / 64 (the table
+// layer, -1 for the registers). Written raw (no exponent bias: xe_draw too).
+layout(constant_id = 14) const uint MERGED_SHOW_DRAW_CONSTANTS = 0u;
 
 void main() {
+  if (MERGED_SHOW_DRAW_CONSTANTS != 0u) {
+    out_color = vec4(1.0, xe_draw[10].y / 16.0, (xe_draw[10].z + 1.0) / 64.0, 1.0);
+    return;
+  }
   const uint material = material_of_primitive();
   Material mat = material_at(material);
   uint f = mat.features;
