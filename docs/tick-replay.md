@@ -4,7 +4,7 @@ Written 2026-10-16 on `shader-lookup`, from a question of the user's: the
 game only changes its state on 30 Hz ticks, so why does the renderer
 work every draw out again on every frame? Brought up to date 2026-11-30
 (`speedup-2`), after the PC renderer (`pc-renderer.md`). The design, for
-60 fps on the user's Athlon II X4 640 (`windows.md`, "Round thirteen"),
+60 fps on a low-end test PC (`windows.md`, "Round thirteen"),
 is near the end ("Design", 2026-12-04, on `tick-replay`), and what was
 built and measured after it (`--tick_replay=on`, 2026-12-04).
 
@@ -196,14 +196,13 @@ handle.
 
 ## Design (2026-12-04, `tick-replay`)
 
-The goal: 60 fps in races with interpolation on, on the user's Athlon II X4
-640 (Windows 7, GTX 550 Ti, `itc-compat.exe`, D3D11's Windows 7 path),
+The goal: 60 fps in races with interpolation on, on a low-end test PC (Windows 7, Fermi GPU, `itc-compat.exe`, D3D11's Windows 7 path),
 without adding input lag. A third command list in flight is ruled out for
 that reason.
 
 ### Where the time goes now
 
-The Athlon's `itc_068` (`windows.md`, "Round thirteen", after the submit
+The low-end PC's `itc_068` (`windows.md`, "Round thirteen", after the submit
 thread) has the main and render threads alternating, so a pair of frames
 (one tick at 54 fps) costs about 111 Mcycles:
 
@@ -225,10 +224,10 @@ frame in flight:
   of its own, re-emitted from what the tick's frame kept.
 
 **What a kept draw skips.** Phase by phase, from the measurements already
-taken (M cycles a frame; Athlon `itc_066` and `itc_068`, and this PC on
+taken (M cycles a frame; low-end PC `itc_066` and `itc_068`, and this PC on
 Linux with Vulkan, from `windows.md`):
 
-| Phase | Athlon | Linux | On an in-between frame |
+| Phase | Low-end PC | Linux | On an in-between frame |
 |---|---|---|---|
 | replay (the render queue, the commands' handlers) | 12.4 | 2.1 | gone |
 | draws (`ReadState`, `Passes::State::Draw`'s own work) | 15.2 | 2.4 | gone; a walk over the kept list stays |
@@ -237,7 +236,7 @@ Linux with Vulkan, from `windows.md`):
 | backend state, resources, draws, passes (the calls) | about 3.2 after the submit thread | 1.45 | stays, unchanged |
 | begin frame, present | about 1 after the submit thread | 0.2 | stays |
 
-The main thread's in-between passes (about 27 Mcycles each on the Athlon)
+The main thread's in-between passes (about 27 Mcycles each on the low-end PC)
 are gone entirely.
 
 ### The flow of a tick
@@ -294,15 +293,15 @@ moment as today. Nothing is shown later than now: no input lag is added.
 Once `a` reaches 1 (the newer tick in full), no more in-between frames are
 drawn, because they would only repeat it. That can happen only when the
 next list arrives more than `(1 - a0)` of a tick after the tick's frame.
-On the Athlon at 60 fps there is one in-between frame, at `a0 + 0.5`; with
+On the low-end PC at 60 fps there is one in-between frame, at `a0 + 0.5`; with
 `a0` about 0.27 (the Update's share), that is 0.77.
 
 One in-between frame being drawn when a list arrives delays that list's
-frame by what is left of it: on the Athlon at most about 5 ms (estimated
+frame by what is left of it: on the low-end PC at most about 5 ms (estimated
 below), on this PC under 1 ms. An in-between frame used to be skipped when
 the next kick was expected before it would end (the last kick plus a tick,
 less the frame's measured cost). Removed 2026-12-14: the measured cost
-includes the GPU's, acquire's and present's waits, so on the AYN Thor it
+includes the GPU's, acquire's and present's waits, so on the ARM handheld it
 dropped frames while the GPU sat idle (36-49 fps in the heavy area, 55-63
 without it). Frames are drawn whatever the next list's time; at worst a
 tick frame starts a few ms late.
@@ -546,13 +545,13 @@ above (the light slots, the billboards) before `on` is built.
    pacing, the dials', glow's and sprites' published values, and the
    fallback. Checked by attract races, `tools/tick_replay.sh`, frame dumps
    (old against new, Linux and Wine), and `--log_render_phases` under Wine.
-4. A zip for the Athlon.
+4. A zip for the low-end PC.
 
 ### The render thread's cost per in-between frame (an estimate)
 
 The in-between frame's own phases are measured in step 2.
 
-- **Athlon** (M cycles):
+- **Low-end PC** (M cycles):
   - the backend calls, recorded for the submit thread as today: about 3.2;
   - the constants: about 2,000 products blended and the pixel lerps, about
     3 to 4. Today's 7.1 includes the substitutions' lookups and the
@@ -566,7 +565,7 @@ The in-between frame's own phases are measured in step 2.
     task's 20.
 - **This PC** (Linux, Vulkan): about 2.5 to 3 of today's 8.3.
 
-So a tick on the Athlon would cost the main thread about 62 Mcycles of
+So a tick on the low-end PC would cost the main thread about 62 Mcycles of
 100. The render thread would spend about 49 + 13 for one in-between frame
 (60 fps), with room for about three more before it reaches 100. The submit
 thread, NVIDIA's driver thread and the GPU then set the limit, which these
@@ -585,7 +584,7 @@ and 600 render-only frames); the two platforms agree.
   and 14,000 patches.
 - **Its constants at another amount cost about 50 to 75 µs a frame on this
   PC**: the sources about 25, the blocks patched about 30 to 50. That's
-  under 0.4 M cycles at 4.7 GHz. On the Athlon, at the 8 to 9 times a unit
+  under 0.4 M cycles at 4.7 GHz. On the low-end PC, at the 8 to 9 times a unit
   measured in round thirteen, it's about 2 to 3 M cycles.
 - **Draws by place.** Each draw's state is compared as the operations leave
   it, so an op that one frame repeats and the other skips doesn't count:
@@ -758,7 +757,7 @@ the game at 30 fps runs it.
 
 ### Left open
 
-- **The Athlon:** `itc-tick-replay-3d50cb4a-win-amd64.zip` (its `itc.toml`
+- **The low-end PC:** `itc-tick-replay-3d50cb4a-win-amd64.zip` (its `itc.toml`
   sets `tick_replay = "on"`; maps in `itc_recomp/out/dist/…-maps/`). Its
   `--log_render_phases` and `samples.txt` will show whether the render and
   submit threads hold 60 fps there.

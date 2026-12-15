@@ -1,6 +1,6 @@
 # Hot paths in host byte order (a plan; step 1 done)
 
-Written 2026-12-04 on `d3d11-speedup`, after the Athlon II's runs
+Written 2026-12-04 on `d3d11-speedup`, after the low-end test PC's runs
 (`docs/windows.md`, round thirteen). For the user's review.
 
 ## The goal
@@ -18,16 +18,16 @@ types are converted, not all of E5.
 
 ## Why
 
-On the Athlon II (512 KB L2, no L3) a pair of frames costs the main thread's
+On the low-end test PC (512 KB L2, no L3) a pair of frames costs the main thread's
 logic pass (~62 M cycles: the game's update ~28, its draw step ~21,
 interpolation ~13) plus a render thread frame (~49), ~111 against the ~100
 60 fps needs (`docs/windows.md`). The same code takes ~5-9x this PC's cycles
 there, mostly memory latency. The hot paths still reach the game's objects
 by 360 addresses (`guest.h`'s translation) in big-endian layout (`bswap` in
 `Passes::State::Draw`, `guest::LoadWords`, `memory::LoadOverlay`,
-`LoadHandleWords` in the Athlon's profile).
+`LoadHandleWords` in the low-end PC's profile).
 
-## The hot paths (the Athlon's `itc_068`, race seconds)
+## The hot paths (the low-end PC's `itc_068`, race seconds)
 
 - Render thread: the render queue's replay and its command handlers
   (`graphics/render_queue.cpp`, `graphics/replay_commands.cpp`,
@@ -83,11 +83,11 @@ included: the type measure (`tools/type_map.py`) behind
 Checks for each change: a build, an attract race, `tools/tick_replay.sh`
 (the same game tick for tick against a baseline), a frame dump; the render
 and main threads' phases (`--log_render_phases`) on this PC against the step
-before (the user's call, 2026-12-13: no Wine or Athlon measurement).
+before (the user's call, 2026-12-13: no Wine or low-end PC measurement).
 
 ## Open questions
 
-- How much of the Athlon's time the swaps and address translation really
+- How much of the low-end PC's time the swaps and address translation really
   are, against the hot paths' own data volume (interpolation's tables, the
   per-draw lookups): step 1 should measure it before step 3 starts
   (`perf` locally, counting the guest accessors' share of each hot
@@ -120,7 +120,7 @@ Profiles: this PC, uncapped attract race, 25 s (`hot_main`, `hot_render`, `br.ts
   - About 4.7% of the thread is out-of-line translation (memory::, guest::, owner_fields::, schema::). The rest is inline range checks and bswaps.
   - Of the total, about 1.6% is blocked by interpolation (its noted matrices, CameraPass, CarDrawBlock) and about 0.6% is command-list stores (step 5's).
 - **Render thread.** About **0.5%** (0.3–0.8%), all of it once per tick in the tick's frame. DrawKept and the kept frame already work on host-order data. The thread's time goes to the Vulkan driver (53%), the kept frame's memcmp and memcpy (~25%) and interpolation (~6%).
-- **How sure.** Per-type figures are ±30% (about 12 samples per 0.1%), and unit totals ±25%. Two units estimated their inline share by reading the code, not by annotation. Skid moves samples between neighboring functions. All of it was measured on this PC; on the Athlon, which is latency-bound, the translation lookups (table chases) probably weigh more, but that isn't measured. The gains below are the cost each change addresses, so they are upper bounds.
+- **How sure.** Per-type figures are ±30% (about 12 samples per 0.1%), and unit totals ±25%. Two units estimated their inline share by reading the code, not by annotation. Skid moves samples between neighboring functions. All of it was measured on this PC; on the low-end PC, which is latency-bound, the translation lookups (table chases) probably weigh more, but that isn't measured. The gains below are the cost each change addresses, so they are upper bounds.
 
 ### Spot-checks
 
@@ -242,7 +242,7 @@ Two small wins need no storage change:
 3. **Vehicle and the tick-replay digest:** answered 2026-12-13: the digest swaps the 68 bytes back to the 360's order when it hashes, so old baselines still match. It runs only with `--state_digest` (off by default, `debug/state_digest.cpp`), so players never pay for it.
 4. **Interpolation-blocked types** (about 1.6% of the main thread: the noted matrices, CameraPass, CarDrawBlock): answered 2026-12-13, they move last, with interpolation, in wave D.
 5. **XAudio** (a rewrite of about 3,000 lines for 0.25%, shared with the audio thread): answered 2026-12-13: included, in wave C. The 0.25% is the main thread's share only; the audio thread (the mixer, resampler, reverb and codecs walking its objects) wasn't profiled, so it probably understates the gain.
-6. **Athlon:** measure wave A1 on the Athlon (or under Wine with `--log_render_phases`) before committing to A2 and B? All of these figures are from this PC, where the latency-bound lookups weigh less. Answered 2026-12-13: no gate (every wave is done) and no Athlon measurement; the waves are tested on this PC.
+6. **Low-end PC:** measure wave A1 on the low-end PC (or under Wine with `--log_render_phases`) before committing to A2 and B? All of these figures are from this PC, where the latency-bound lookups weigh less. Answered 2026-12-13: no gate (every wave is done) and no Athlon measurement; the waves are tested on this PC.
 
 ## Running the waves as swarms (2026-12-13, the user's call)
 

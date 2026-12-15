@@ -138,8 +138,7 @@ cap, a 40 s attract race had one slow frame (11.5 ms against 7.0, with 53
 textures loaded). Run it beside `--log_gpu_frame_time` and
 `--log_thread_cpu`.
 
-The user's first log (2026-12-09, `itc_072.log`; Windows 7, Athlon II X4
-640, GTX 550 Ti on D3D11, bitblt discard swap chain, the user's
+The user's first log (2026-12-09, `itc_072.log`; Windows 7, the low-end test PC, a Fermi GPU on D3D11, bitblt discard swap chain, the user's
 `max_fps = 60`): **not streaming**. Most slow frames (19 to 47 of every
 10 s in the bad spells) are "none of these": no textures, shaders,
 pipelines or file reads, the list on time, the logic ~9 ms. They come in
@@ -158,7 +157,7 @@ frame is heaviest (the most draws, the largest gap between the two draw
 times); on fast PCs both draws are short and the gap hides. The texture
 loads are a few slow frames in 10 s at most, ~30-40 ms. The GPU's
 timestamps were never read on this machine (every frame "not read").
-With Aero on (the user's PC), the compositor shows a new picture once a
+With Aero on (the low-end test PC), the compositor shows a new picture once a
 refresh, so the in-between frame's 4 ms early arrival also lets both of
 a tick's frames land on the same refresh while the game's tick clock
 drifts through that window against the display's: one never shown, the
@@ -220,7 +219,7 @@ with no new frame, the rest a few around single slow frames; the
 compositor never missed or dropped one; blend steps were even in 161 of
 237 seconds, 1-2 long in most others.
 
-On the AYN Thor (2026-12-14, `profile_drive.sh` runs): with the cost skip
+On the ARM handheld (2026-12-14, `profile_drive.sh` runs): with the cost skip
 gone and `force_even_frame_pace` on, presents still came in ~3 / ~30 ms
 pairs in some seconds. `--log_in_between_frames` showed
 `vkAcquireNextImageKHR` blocking 4-6 ms on average (worst 16) through the

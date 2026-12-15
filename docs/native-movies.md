@@ -114,13 +114,12 @@ Checked by play, not with a harness: the work is FFmpeg's, so nothing
 comes out byte for byte as the library's, and the only shared output, the
 state at +308, shows in play (a movie that didn't start, end or move on).
 The user's boot (2026-10-25): the logo shown in our window for the first
-time, 9.09 s, then the front end; "looked fine".
+time, 9.09 s, then the front end; it looked fine.
 
 ## Open
 
 - Nothing known. The user's third coverage session (2026-10-25) played
-  the logo, `OPENING` and `STAGE1_OPENING`: "movie playback looks
-  perfect", and the sound was fine; the library's 617 functions left the coverage
+  the logo, `OPENING` and `STAGE1_OPENING`: the movies played correctly, and the sound was fine; the library's 617 functions left the coverage
   list (work left 5,200 -> 4,604, `../coverage.md`).
 
 - The library's YUV to RGB math (done): built into its pixel shaders

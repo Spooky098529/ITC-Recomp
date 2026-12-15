@@ -2238,8 +2238,7 @@ B5. **System services** (82 functions; first counted as 78): sign-in, profile, U
     given and not, on a buffer filled with 0xCD), all the same, and an
     attract race (`attract_race.sh 30 --run_harnesses=all`: no errors, 25 s
     raced), then a session the user played (`itc_247.log`, 2026-10-21: the
-    boot movie, the front end, a race at ~150 fps, quit): "looks fine", no
-    errors in the log, closed cleanly. Imports with no recompiled
+    boot movie, the front end, a race at ~150 fps, quit): it looked fine, no errors in the log, closed cleanly. Imports with no recompiled
     callers left: `XGetAVPack`, `XGetLanguage`, `XexCheckExecutablePrivilege`, `HalReturnToFirmware`,
     `RtlImageXexHeaderField` and `ExGetXConfigSetting`. Not cleared:
     `RtlNtStatusToDosError`, still called by `sub_822953E8` (reached only
@@ -2336,8 +2335,7 @@ B5. **System services** (82 functions; first counted as 78): sign-in, profile, U
     a buffer filled with 0xCD and its answer, the machine id's answer and
     its output left alone), all the same, an attract race (no errors),
     and a session the user played for steps 3 and 4 (`itc_252.log`,
-    2026-10-21: the boot movie, the front end, a race at ~150 fps, back to
-    the menus, quit): "looked fine", no errors, closed cleanly. Imports
+    2026-10-21: the boot movie, the front end, a race at ~150 fps, back to the menus, quit): it looked fine, no errors, closed cleanly. Imports
     with no recompiled callers left: `NetDll_WSAStartup`,
     `NetDll_XNetGetTitleXnAddr`, `NetDll_XNetXnAddrToMachineId`,
     `XexGetModuleHandle` and `XexGetProcedureAddress` (WSAStartup was
@@ -2559,8 +2557,7 @@ B5. **System services** (82 functions; first counted as 78): sign-in, profile, U
     so both can't run on the same state; instead its writes were diffed
     the same way, word for word the same as the recompiled one's, the
     profile buffers' layout included, in an attract race (`itc_305.log`)
-    and a session the user played (`itc_306.log`: the menus, their save, a
-    race; "looks good", no errors). Clears `XNotifyGetNext`.
+    and a session the user played (`itc_306.log`: the menus, their save, a race; it looked fine, no errors). Clears `XNotifyGetNext`.
 
     **State of B5 (2026-10-21, after the leftovers):** of B5's imports,
     only `XamNotifyCreateListener` and `XamUserReadProfileSettings`
@@ -3611,9 +3608,7 @@ Guest stacks stay until E2 (frames are still in guest memory).
    by the structure's guest address or by the handle), with the
    structure's words the game itself reads (if any) kept as the kernel
    leaves them. The locks the user's calls kept as the game's own
-   (XAudio's API lock and voice lists' spin lock, XACT's lock: "until
-   every user is native, then host recursive locks with a readable
-   depth", 2026-10-29) become host recursive locks here. Done kind by
+   (XAudio's API lock and voice lists' spin lock, XACT's lock: until every user is native, then host recursive locks with a readable depth, 2026-10-29) become host recursive locks here. Done kind by
    kind, each checked before the next.
 
    Done (2026-11-16): `src/threads/`, behind `--native_threads` (on;
@@ -4285,7 +4280,7 @@ Each leaves the game working, smallest and most independent first.
      dump; the test zip run from its own folder (with `XDG_DATA_DIRS` as the
      standard command sets it, for the Vulkan drivers). Left for the user's
      drive: gamepads and rumble, and sound, on our SDL build.
-   - A lead for later (the user, 2026-11-16, "worth investigating later"):
+   - A lead for later (the user's call, 2026-11-16, to investigate later):
      no translator at all, the game's fixed set of shaders (105 programs,
      109 translations) translated once with the game's data and the
      SPIR-V committed, as the 14 HLSL shaders' microcode is; the open
@@ -4869,8 +4864,7 @@ functions the second session reached that the first hadn't.
 (`82481A70`-`82575B07`, ~580 functions seen in play) no longer runs: the
 movie class's slots play the movies through our own FFmpeg and our
 renderer draws them (`--play_movies_with_ffmpeg`, `docs/native-movies.md`;
-the boot movie shows in our window for the first time; the user: "movie
-playback looks perfect"). The boundary unchanged: 449 functions (916
+the boot movie shows in our window for the first time, and correctly). The boundary unchanged: 449 functions (916
 pairs): overridden 67, Native 5, Dropped 23, never called 70, live 284.
 Imports: 186 called, 62 with a live caller. `seen_in_play.txt` made again
 from the user's third session (`docs/coverage.md`). B7 (`b7_status.py`):

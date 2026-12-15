@@ -1,8 +1,6 @@
 # Course sections in one draw (scenery batches)
 
-On `game-speedup`, started 2026-12-14. The goal is the user's: "i want the
-game to run well on lower end pcs". The target is the Athlon II X4 640
-(Windows 7, GTX 550 Ti, D3D11, `itc-compat.exe`). There, one NVIDIA driver
+On `game-speedup`, started 2026-12-14. The goal is the game running well on lower-end PCs. The target is a low-end PC (an older AMD quad core without SSSE3, Windows 7, a Fermi GPU, D3D11, `itc-compat.exe`). There, one NVIDIA driver
 thread is the limit at ~7 µs a draw, so the work is fewer draws, made by
 changing the game's own draw code.
 
@@ -16,8 +14,7 @@ textures and pixel shader.
 
 ## The design (the user's calls)
 
-- Textures go into **texture arrays**, not an atlas ("ok use a texture array
-  then").
+- Textures go into **texture arrays**, not an atlas.
 - **One pixel shader** with a branch per material kind, picked from a
   per-material table ("can we not merge the shaders? ... jump to the
   appropriate shader section based on a value in an array"; "ok do it").
@@ -42,7 +39,7 @@ Game side (`src/scenery_lists/batches.*`, `model_draws.cpp`,
 - `--merge_draws` (`merge_draws` in `itc.toml`, off by default, the
   user's call 2026-12-15) turns on all draw merging: the course's
   sections, the cars' parts and the light trails. Players opt in; it was
-  checked on Vulkan (this PC, the Thor), while D3D11 on the GTX 550 Ti
+  checked on Vulkan (this PC, the ARM handheld), while D3D11 on the Fermi GPU
   draws some course textures wrong ("Set aside" below). Under it,
   `--scenery_batches`, `--merged_car_parts` and `--merged_light_trails`
   (all on by default) switch each part off. Course merging only takes
@@ -278,10 +275,9 @@ recorder). Expected: ~90 draws a car in view to ~15 to 25 (the pairs,
 the blended parts and the wheels apart), plus the car's depth draws once
 identified.
 
-### The plan (the user's call, 2026-12-15: "ok try it")
+### The plan (the user's call, 2026-12-15)
 
-A car's main-view draws merged within that car, its depth draws left as
-they are ("keep the depth draws as they are"), no merging across cars:
+A car's main-view draws merged within that car, its depth draws left as they are, no merging across cars:
 
 1. Stage 1, as the course: the car's parts' three vertex streams joined
    a vertex shader at a time (each part's stream 1 after the others', the
@@ -400,9 +396,9 @@ over 1/255, 4 over 32/255); `--tick_replay=check` as with the merge off
 (world matrix patches ~530,000 equal, a few hundred differ, as off).
 Left: a drive; on by default.
 
-## Set aside: the GTX 550 Ti's wrong course textures (2026-12-15)
+## Set aside: the Fermi GPU's wrong course textures (2026-12-15)
 
-On the user's Athlon (Windows 7, GTX 550 Ti, `--renderer=d3d11`), the
+On the low-end test PC (Windows 7, the Fermi GPU, `--renderer=d3d11`), the
 merged course draws come out wrong. Under Wine with DXVK they look right,
 and so does Vulkan on Linux. Wine's own wined3d can't be the reference: it
 draws the whole frame broken. Set aside by the user's call; the merged
@@ -427,13 +423,13 @@ What was found and fixed (all still in the build):
   pixel shaders now declare `SV_Position` where the vertex shaders write
   it (after TEXCOORD15), so `SV_PrimitiveID` isn't read from the
   position's register. Checked in the compiled DXBC's input signature.
-  The user saw no change on the signs ("still blue").
+  No change on the signs (still blue).
 
 Debugging aids added for it: `--merged_debug_view` 1-7 (7e296f4b,
 abf3dd2c). The course shader then shows one part of its work: 1 the base
 texture, 2 the vertex color, 3 and 4 the light's diffuse and specular, 5
 the projected light and shade, 6 the base texture's array, layer and
-sampler, 7 its level 0. On the Athlon, `itc-dump-views.bat` (views 1-5)
+sampler, 7 its level 0. On the low-end PC, `itc-dump-views.bat` (views 1-5)
 and `itc-dump-views67.bat` dump a frame with each view (on the drive,
 `dump1` to `dump6`).
 
@@ -458,8 +454,7 @@ What the dumps showed:
   way to test it.
 
 Tried and reverted: the material number per vertex (1c5d7e1c, reverted
-by e1fb5d44; the user's call, "just put the index in the shader
-strides"). Each course shape's streams were copied with a word after
+by e1fb5d44; the user's call to put the index in the shader strides instead). Each course shape's streams were copied with a word after
 stream 0's vertex holding its material's number (pass 0's in bits 0-7,
 pass 1's in 8-15, vertices two materials share duplicated). A version of
 each course vertex shader passed it on in interpolator 15, and the pixel
@@ -484,10 +479,10 @@ Starting points if it's picked up again:
    faint filtering detail on a close-up perforated wall and on letter
    edges; nothing is missing. Possibly mip choice in the arrays, to look
    at if it shows in play.
-2. Done 2026-12-15: `itc-compat.exe` is on the Athlon drive, with
+2. Done 2026-12-15: `itc-compat.exe` is on the low-end PC's drive, with
    `itc-profile-noblur-old.bat` (`--scenery_batches=false`) to compare.
 3. Wine showed ~770 "textures missing" early on, probably textures not yet
-   loaded. To look at if the Athlon shows gaps.
+   loaded. To look at if the low-end PC shows gaps.
 4. Write docs/functions rows (`Scenery::DrawArea`,
    `SceneryModel::DrawShape`, `Accessory::DrawShapes` `sub_820EF9B8`,
    `Accessory::Draw` `sub_820EFA78`, `Model::Release`, the area models'

@@ -91,7 +91,7 @@ run on a real Windows 7.
 On Windows `itcconfig.exe` is always built (one file, 2.7 MB; nothing else
 to ship), for each zip's CPU baseline: the compat zip carries the compat
 build's (docs/windows.md, "Older CPUs"). The x86-64-v2 one stops on an
-illegal instruction on CPUs without SSSE3 and SSE4 (an Athlon II under
+illegal instruction on CPUs without SSSE3 and SSE4 (a K10 CPU under
 Windows 7, 2026-12-11), with no check of its own. On Linux CMake builds `itcconfig` when it finds Qt 6 Widgets (any Qt 6; CI's Ubuntu
 22.04 has 6.2), else skips it with a status line. It links the system's Qt
 dynamically: players need Qt 6 installed to run it (the game itself

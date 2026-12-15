@@ -105,8 +105,7 @@ opens it in its place while `first_time_launch` is true.
 Vulkan 1.3, and why not OpenGL.
 `docs/arm-port.md` is the ARM Linux build (on `arm`, 2026-12-11 to 12):
 NEON beside the raw x86 intrinsics, cross-compiled here
-(`linux-arm64-cross-release`), running on the user's AYN Thor under
-DroidDeck; the archive's load race it exposed (the callers' state and request
+(`linux-arm64-cross-release`), running on an ARM Android handheld under DroidDeck; the archive's load race it exposed (the callers' state and request
 now written by `Archive::Queue`, `archive::LoadMarks`, every build); left:
 the dropped barriers' audit, CI, speed.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on
@@ -877,7 +876,7 @@ digest (`tick_replay.sh`: the same game tick for tick, compared with a
 baseline).
 `docs/tick-replay.md` is the tick replay (on `tick-replay`, 2026-12-04;
 `--tick_replay=on`, on by default since 2026-12-04 on `speedup-misc`,
-`off` for the old per-frame passes; made for 60 fps on the user's Athlon): in
+`off` for the old per-frame passes; made for 60 fps on a low-end test PC): in
 races the main thread runs only logic passes, and the render thread draws
 each tick's frame once, keeps it at the `gpu::Backend` boundary
 (`native/kept_frame.*`), and draws the in-between frames from it alone,
@@ -904,7 +903,7 @@ cycles a tick), and the two checks (the tick replay and an attract race's
 state digest, both against a baseline from the build before a change).
 `docs/scenery-batches.md` is course sections in one draw (on
 `game-speedup`, 2026-12-14 on): texture arrays, one merged course pixel
-shader and a per-material table, for the Athlon's draw-bound driver.
+shader and a per-material table, for low-end PCs' draw-bound drivers.
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 

@@ -140,7 +140,7 @@ each backend.
 
 ## Step 1: the Windows build again (done 2026-11-27)
 
-The user's go-ahead, 2026-11-27 ("we need windows code"). `itc.exe` cross-
+The user's go-ahead, 2026-11-27. `itc.exe` cross-
 builds again and runs under Wine (details and checks in `docs/windows.md`,
 "Status"): the game's memory blocks through `src/base/os_memory`
 (VirtualAlloc on Windows), simde given `<cmath>` first, the executable's
@@ -614,13 +614,13 @@ on that swap chain with `exclusive_fullscreen` on. The work: DXGI and SDL
 both manage the window, so the toggle hotkey, Alt+Tab and minimize would go
 through DXGI (SDL keeping the window borderless), with DXGI's own drop out
 of fullscreen on focus loss handled; Wine can't stand in for testing it.
-Not a speedup (the Athlon is CPU-bound); latency and pacing only. Not
+Not a speedup (the low-end PC is CPU-bound); latency and pacing only. Not
 started (the user's call, 2026-12-12).
 
 ## Compiling the shaders at start-up (on `game-speedup`, 2026-12-15)
 
 D3D11 compiles its HLSL with `d3dcompiler_47.dll` when a shader is first
-used. On the Athlon (Windows 7) a merged course or car shader takes about a
+used. On the low-end PC (Windows 7) a merged course or car shader takes about a
 second, so a race stalled for 7-9 s at a time (about 26 s of stalls a run
 in dat10 and dat11, against 17 s before the merged draws), and the disk
 cache (`cache/d3d11_shaders/<key>.dxbc`, keyed by the HLSL text) misses for

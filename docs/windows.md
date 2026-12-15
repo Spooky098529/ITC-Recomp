@@ -149,7 +149,7 @@ Since 2026-12-11 it's a zip of its own, `itc-<version>-win-amd64-compat.zip`:
 the compat build's game, shipped as `itc.exe`, and its `itcconfig.exe`.
 Before, the one zip carried `itc-compat.exe` beside `itc.exe`, which started
 it on such CPUs, but its `itcconfig.exe` was the x86-64-v2 build and stopped
-on an illegal instruction on an Athlon II under Windows 7 (Event Viewer:
+on an illegal instruction on a K10 CPU under Windows 7 (Event Viewer:
 0xc000001d in `itcconfig.exe`). Players pick the zip for their CPU; the
 wrong one stops on an illegal instruction, with no message (the user's
 call).
@@ -166,12 +166,12 @@ call).
   which named missing instructions and had `itc.exe` start `itc-compat.exe`
   on CPUs without SSSE3 and SSE4, was removed with the split into two zips
   (the user's call). The wrong zip stops on an illegal instruction.
-- **Not checked on a K10 itself** (the user has one: an Athlon II with a
+- **Not checked on a K10 itself** (a test PC has one, with a
   Fermi card, the target of `docs/d3d11-backend.md`'s part 2).
 
 ## Crash logs (since 2026-11-29)
 
-A crash used to end the log with nothing (a GTX 550 Ti's run on Windows 7).
+A crash used to end the log with nothing (a Fermi GPU's run on Windows 7).
 `src/base/crash_log_win.cpp` now writes one last block: for an unhandled
 exception (an access violation, an illegal instruction, a crash in a driver)
 its code, module and offset, an access violation's address and the thread's
@@ -199,9 +199,9 @@ that called it. With logging off (the shipped `itc.toml`) it goes to
   a warning naming whoever had replaced it. `--crash_test=thread` checks
   the per-thread case.
 
-## The Athlon II's race (2026-11-29)
+## The low-end test PC's race (2026-11-29)
 
-An Athlon II X4 640 with a GTX 550 Ti on Windows 7 (`itc-compat.exe`): in a
+A low-end test PC (an older AMD quad core, a Fermi GPU, Windows 7, `itc-compat.exe`): in a
 race all four cores ~93% busy, the ticks down to 20-25 a second (the race
 slowed), and half the sound frames missing (~880 silence fills in 10 s,
 heard as crackle). The render thread ~90% (2,000 draws a frame), the main
@@ -269,7 +269,7 @@ costs; the C runtime's software math (`_dunscale`, `_dxp_addh`).
 
 ### Round three: the main thread (2026-11-30, `speedup-3`)
 
-The Athlon II's main thread was at ~95% of a core in a race, with or without
+The low-end test PC's main thread was at ~95% of a core in a race, with or without
 interpolation (with it, there's no room for in-between frames at all: each
 re-runs the game's Draw step and its replay; for that PC interpolation stays
 off). Profiled under Wine (`profile_compat.sh`), three costs, cut in every
@@ -573,8 +573,8 @@ match, 0 error lines.
 
 ### Round eleven: the render thread (2026-12-03 to 04, `d3d11-speedup`)
 
-The Athlon's race after round ten (`--log_thread_cpu`, `--log_frame_times`,
-D3D11 on the GTX 550 Ti, "constant buffer offsets not used"): ticks at 30
+The low-end PC's race after round ten (`--log_thread_cpu`, `--log_frame_times`,
+D3D11 on the Fermi GPU, "constant buffer offsets not used"): ticks at 30
 most of the race, sound gaps mostly 0-21 in 10 s, the machine 75-87% busy.
 The render thread was the limit at 93-100% of a core: 20-38 ms a frame for
 2,000-3,500 draws, ticks down to 26-28 where it needed more than 33 ms. A
@@ -624,9 +624,9 @@ between two runs of one build), the frame within run-to-run difference; on
 Vulkan (Linux) and D3D11 with offsets, the draw lists within run-to-run
 difference too.
 
-### Round twelve: the Athlon's own profile (2026-12-04, `d3d11-speedup`)
+### Round twelve: the low-end PC's own profile (2026-12-04, `d3d11-speedup`)
 
-The first `--profile_samples` run on the Athlon (`itc-profile-samples.bat`,
+The first `--profile_samples` run on the low-end PC (`itc-profile-samples.bat`,
 D3D11, Windows 7 path, interpolation on; race seconds 46-140, 30-47 fps,
 ticks 30, `samples_report.py`):
 
@@ -641,7 +641,7 @@ ticks 30, `samples_report.py`):
   `XmmLoop`, 12.8%: large copies), `Passes::State::Draw` 8.8%,
   `BlendState_ReplayConstants` 6.7%, `DirectReplayCommands` 3.3%, the texture
   sets 4.3% (`GetTextureSet`, `MakeTextureSet`), `HeldBuffer` 1.8%. Under
-  Wine on this PC `memcpy` was ~8% of the thread's own work: on the Athlon
+  Wine on this PC `memcpy` was ~8% of the thread's own work: on the low-end PC
   (no L3) the copies cost about twice as much.
 - **NVIDIA's driver thread** (unnamed, 78% of a core) works in
   `nvwgf2umx.dll` half its samples and waits the other half: not the limit.
@@ -662,7 +662,7 @@ at each offset (`BindResources` takes the blocks' sizes; both D3D11 paths):
 `memcpy` 1.7% -> 1.4% of the render thread under Wine; frames dumped on both
 D3D11 paths draw as before.
 
-On the Athlon (`itc-memcpy-fix-win-amd64.zip`, `itc_064`, race seconds
+On the low-end PC (`itc-memcpy-fix-win-amd64.zip`, `itc_064`, race seconds
 48-165): `memcpy` 14.6% -> 4.1% of the render thread, and the race's mean
 frame rate 39.1 -> 45.4 fps (the seconds above 32 fps of each log; not the
 same race, so roughly). The two game threads are now close to even: the
@@ -677,7 +677,7 @@ a full core, as the player saw (each core at ~75%): the main thread and the
 render thread take turns at their hand-off, so the next gains need cuts on
 both.
 
-The next cuts, one on each (`itc-two-threads-win-amd64.zip`, for the Athlon
+The next cuts, one on each (`itc-two-threads-win-amd64.zip`, for the low-end PC
 to measure):
 
 - **Main thread:** the 3.6% in a hash map's code was `MatchTick`'s groups
@@ -695,7 +695,7 @@ to measure):
   first frame) or `--watch_draws` reads it. Frames dumped under Wine on the
   Windows 7 path draw as before, on the frames with and without the ring.
 
-On the Athlon (`itc_065`, race seconds 48-171): the race's mean 45.4 -> 48.0
+On the low-end PC (`itc_065`, race seconds 48-171): the race's mean 45.4 -> 48.0
 fps (same reckoning as above). The main thread at 71% of a core (78%), waiting
 in 28.4% of its samples (21.8%); frame interpolation's share of it (the
 tables, `AfterDraw`, `Note`, `TickProductOf`, the index) ~19.5% -> ~14.3%.
@@ -706,20 +706,20 @@ The render thread is the limit again: 92% of a core, waiting in 4.7%; its top
 
 ### Round thirteen: measuring the render thread (2026-12-04, `d3d11-speedup`)
 
-The goal is 60 fps on the Athlon with interpolation on (~48 now). This round's
+The goal is 60 fps on the low-end PC with interpolation on (~48 now). This round's
 first step only measures: where the render thread's ~19 ms a frame go there,
 against this PC's figures for the same phases.
 
-**QueryPerformanceCounter** (1.6% of the Athlon's render thread, all at one
+**QueryPerformanceCounter** (1.6% of the low-end PC's render thread, all at one
 address in `RtlQueryPerformanceCounter`): **`--log_frame_times` caused it**,
-and every Athlon run so far had that flag on (`itc-profile-samples.bat`).
+and every low-end PC run so far had that flag on (`itc-profile-samples.bat`).
 With it, command 7 (the constants, ~3,000-3,700 a frame in a race) runs a
 timed variant (`blend_state.cpp`'s entry for `8258FD48`): four
 `steady_clock` reads an upload, ~13,000 QPC calls a frame. Its direct path is
 also turned off (`TakesDirect` refuses command 7 then), so every upload goes
 through the slower entry. Under Wine with the flag, QPC was ~11% of the render
 thread's samples and the constants phase 3.2 M cycles a frame; without it,
-QPC ~0% and 1.2 M. At 1.6% of 19 ms for ~13,000 calls, the Athlon's QPC costs
+QPC ~0% and 1.2 M. At 1.6% of 19 ms for ~13,000 calls, the low-end PC's QPC costs
 ~25 ns a call: a cheap timer, called too often. Without the flag our render
 thread calls QPC ~55-60 times a frame (by `perf -j any_call,u` and the
 thread's retired returns): `TextureCache::GetResolveDestination`'s timestamp
@@ -729,7 +729,7 @@ thread's QPC calls are the frame cap's last 2 ms (`SleepUntil`), which spin
 only where there's time to spare. Proposed (not done): leave command 7 on the
 direct path when `--log_frame_times` is on, timing the run of commands
 instead of each upload; the resolve timestamp from the frame number. The
-Athlon's runs from here on go without `--log_frame_times`.
+low-end PC's runs from here on go without `--log_frame_times`.
 
 The tools (all builds):
 
@@ -790,20 +790,20 @@ draw step 3.2-3.3, interpolation 1.2-1.3, other 1.5-1.7. (On Linux, Vulkan,
 uncapped: render thread 8.2-8.5 in all, replay 2.1, constants 0.85, draws 2.4,
 texture sets 0.8, backend state 0.5, resources 0.25, draws 0.7, present 0.2.)
 
-For the Athlon: `itc-phases-win-amd64.zip` (commit efcc16d3; maps in
+For the low-end PC: `itc-phases-win-amd64.zip` (commit efcc16d3; maps in
 `itc_recomp/out/dist/itc-phases-win-amd64-maps/`) with `itc-profile-samples.bat`
 now `--renderer=d3d11 --log_level=info --log_fps=true --log_thread_cpu=true
 --log_render_phases=true --profile_samples=samples.txt` (no `--log_frame_times`;
 `--log_gpu_frame_time` dropped, as it read nothing there).
 
-The Athlon's run (`itc_066`, 2026-12-04; a player's race, 86 s): 46 fps mean
+The low-end PC's run (`itc_066`, 2026-12-04; a player's race, 86 s): 46 fps mean
 with the phase timer on (48.0 in `itc_065` without it: the timer costs ~4% of
 the render thread, `phases::Enter` and `Leave` 4.2% of its samples). TSC 3.01
 GHz. Means over the race, M cycles a frame (entries a frame), against this
 PC's (Wine, `w2`, TSC 4.69 GHz), and the time ratio a unit (a draw, an
-upload, a frame), Athlon over this PC:
+upload, a frame), the low-end PC over this PC:
 
-| Phase | Athlon | ms | Here | Ratio a unit, time |
+| Phase | Low-end PC | ms | Here | Ratio a unit, time |
 |---|---|---|---|---|
 | render: wait for tick | 5.11 | 1.70 | 20.42 | |
 | replay | 12.36 | 4.11 | 1.96 | 8.1x a draw |
@@ -829,7 +829,7 @@ code runs ~7-9x slower a draw than here (in time; ~4.5-5.7x in TSC cycles);
 the D3D11 calls 4-10x. The main thread works ~18.3 ms of its 22 (waits 3.7 ms
 for the render thread): it is nearly the limit too. Its interpolation is the
 outlier, 16x a call (`FlatMap` lookups, `ProductIndex::Probe`, `AfterDraw`:
-table lookups that miss the Athlon's 512 KB L2, with no L3).
+table lookups that miss the low-end PC's 512 KB L2, with no L3).
 
 The stacks (render thread, race seconds): ours 72%, ntdll 14.6% (waits 10.5%:
 the tick wait 8.2%, present's 2.3%; `ZwReleaseSemaphore` 1.2%, from
@@ -865,7 +865,7 @@ frame on the render thread (both small, both measurable with the phase flag),
 then the tick replay for the rest.
 
 **The pairing by place and the submit thread** (`itc-submit-win-amd64.zip`,
-commits 7db3c443 and 8555bade; the Athlon's `itc_068`, 2026-12-04, a player's
+commits 7db3c443 and 8555bade; the low-end PC's `itc_068`, 2026-12-04, a player's
 race, phase timer and sampler on): 48.8 -> 54.2 fps (`itc_067` -> `itc_068`,
 seconds with 40+ frames). Means, M cycles a frame: the main thread's tick plans
 8.70 -> 4.23; the render thread's D3D11 calls (backend resources, draws,
@@ -896,13 +896,13 @@ Cuts so far on the critical path: the tick plans (each world matrix decomposed
 once, the previous tick's inputs no longer copied, the last camera pair
 checked first): under Wine ~0.85 -> ~0.70 M cycles a tick. The rest of the
 main thread's logic pass and the render thread's frame have flat profiles on
-the Athlon: `DrawState::Note` ~1,600 cycles a note (~3,500 a frame), its time
+the low-end PC: `DrawState::Note` ~1,600 cycles a note (~3,500 a frame), its time
 in a handful of cache misses each (the index, the entry, the tick's inputs),
 as the game's own code between notes evicts the 512 KB L2;
 `Passes::State::Draw` with no instruction above 2% of it.
 ### Round fourteen: the tick replay's constant blocks (2026-12-04, `speedup-misc`)
 
-With `--tick_replay=on` (`itc-tick-replay-c75a13c5`, `itc_069`) the Athlon's
+With `--tick_replay=on` (`itc-tick-replay-c75a13c5`, `itc_069`) the low-end PC's
 races averaged 60.9 fps, but some stretches lost ticks (25-28 ticks/s, 15-29
 late a second). There the render thread is the limit: 91% of a core, waiting
 in 5% of its samples (76% and 25% in the good seconds), and the main thread
@@ -925,10 +925,10 @@ Now the hash is mixed into the low bits (`base::MixBits`), and the texture
 sets' map uses `base::IntHash` rather than MSVC's byte-at-a-time pointer hash.
 Under Wine (`itc-compat.exe`, D3D11, `--tick_replay=on`, uncapped attract
 races, `--log_render_phases`): backend resources 2,437 -> 731 cycles a bind.
-For the Athlon: `itc-block-hash-e4836870-win-amd64.zip` (with tick replay on
+For the low-end PC: `itc-block-hash-e4836870-win-amd64.zip` (with tick replay on
 by default).
 
-On the Athlon (`itc_070`, a different race, so roughly): late ticks 9.1 ->
+On the low-end PC (`itc_070`, a different race, so roughly): late ticks 9.1 ->
 3.8 a second, seconds under 29 ticks/s 27% -> 10%, the race's mean 58.2 ->
 62.2 fps (p10 52 -> 53). `KeepingBackend::BindResources` 17.5% -> 3.4% of the
 render thread, and "backend resources" at the same binds a frame (~900)
@@ -937,13 +937,13 @@ thread's frame stayed ~55 M cycles: "begin frame" went 1.0 -> 4.2, its wait
 for the submit thread (`SubmitThread::BeginFrame`). The submit thread waits
 in `Present` in 43% of its samples, and NVIDIA's driver thread (82% of a
 core) waits in only 15%. So the limit there is now the driver or the GPU (a
-GeForce GTX 550 Ti, which draws the whole scene again on every in-between
-frame). Next: `--log_gpu_frame_time` on the Athlon (`itc-gpu-time.bat`) to
+Fermi GeForce, which draws the whole scene again on every in-between
+frame). Next: `--log_gpu_frame_time` on the low-end PC (`itc-gpu-time.bat`) to
 tell which.
 
 ### Round fifteen: fewer driver calls on D3D11 without offsets (2026-12-04, `d3d11-driver-calls`)
 
-Round fourteen left the Athlon's slow stretches with NVIDIA's driver thread
+Round fourteen left the low-end PC's slow stretches with NVIDIA's driver thread
 busy (82% of a core). On Windows 7 (no constant buffer offsets) the backend
 made more D3D11 calls than best practice wants: every constant block bound
 to both stages, and the vertex arena's inline vertices (the HUD, sprites and
@@ -999,13 +999,13 @@ in-between amount's timing). A Linux attract race on Vulkan, no errors.
 `--log_render_phases`, uncapped, three alternating races each against
 `main` (f6ecdea3): 1,112 -> 1,375 fps mean, the render thread 4.43 -> 3.51
 M cycles a frame (DXVK pays for each `UpdateSubresource`; how much the
-Athlon's driver gains is for its run to show). For the Athlon:
+low-end PC's driver gains is for its run to show). For the low-end PC:
 `itc-driver-calls-114f410e-win-amd64.zip` with `itc-driver-calls.bat`
 (`--log_gpu_frame_time` added to round fourteen's logging).
 
 ### Round sixteen: the render thread waits on memory (2026-12-05, `d3d11-driver-calls`)
 
-Round fifteen's Athlon run (`itc-driver-calls-114f410e`, `itc_071`, a
+Round fifteen's low-end PC run (`itc-driver-calls-114f410e`, `itc_071`, a
 different race, so roughly): 62.8 fps mean against 62.2, p10 54 against 53,
 late ticks 4.0 a second against 3.8. The submit thread's wait at the frame's
 start fell (slow seconds 6.0 -> 4.1 M cycles a frame), the driver thread
@@ -1025,10 +1025,10 @@ tips it over. The main thread's work is the same in slow and good seconds
 (~55 M cycles a tick: logic 23, the draw step 19, tick plans 6.5,
 interpolation 6); it waits ~32 M for the render thread in the slow ones.
 
-The Athlon takes 4-8 times this PC's cycles for the same phases (here ~1,900
+The low-end PC takes 4-8 times this PC's cycles for the same phases (here ~1,900
 a draw, ~600 a texture set, ~500 a constant upload). On this PC (96 MB of
 L3), the render thread at 60 fps has ~63,000 L2 misses a frame (~60 a draw)
-and ~270,000 L1 fills; the Athlon has 512 KB of L2 a core and no L3, so each
+and ~270,000 L1 fills; the low-end PC has 512 KB of L2 a core and no L3, so each
 such miss there goes to memory. Its share of them, by sampled L2 misses: our
 code ~50% (constant blending, `KeepingBackend::DrawKept` and
 `BindResources`, `Passes::State::Draw`, texture sets), libc ~23% (`malloc`
@@ -1050,7 +1050,7 @@ alternating 60 fps races each (`itc_recomp/tools/render_thread_stat.sh`):
 the render thread 7.65 -> 7.2 M cycles a frame (-6%), 20.0 -> 19.3 M
 instructions, a bind through the kept frame ~1,120 -> ~710 cycles; L2
 misses unchanged (~63,000 a frame), so the rest of them are elsewhere. For
-the Athlon: `itc-kept-frame-de77eb9e-win-amd64.zip` with `itc-kept-frame.bat`.
+the low-end PC: `itc-kept-frame-de77eb9e-win-amd64.zip` with `itc-kept-frame.bat`.
 
 Then a survey of the render thread's per-draw code for memory misses (six
 agents reading one area each with `perf annotate` on L2-miss samples, one
@@ -1077,8 +1077,8 @@ previous build):
    (40 bytes each before; an in-between frame reads them all).
 
 4 and 5 change nothing measurable here: their data fits this PC's 1 MB of
-L2 a core, not the Athlon's 512 KB, which this PC can't show. For the
-Athlon, all of it: `itc-memory-de1387a5-win-amd64.zip` with
+L2 a core, not the low-end PC's 512 KB, which this PC can't show. For the
+low-end PC, all of it: `itc-memory-de1387a5-win-amd64.zip` with
 `itc-memory.bat`.
 
 The tools for this, in `itc_recomp/tools/`: `wine_race.sh` (an attract race
@@ -1115,7 +1115,7 @@ main thread's name changed); `render_thread_stat.sh` takes `ITC_ARGS`.
    times a second, found taken 28% of the time, and the game's spin locks
    yielded at once (~22,000 yields a second); its barrier spun 64 times and
    then yielded ~55 times a wait (~42,000 a second). With a core free a
-   yield returns at once; on the Athlon, with every core busy, each is a
+   yield returns at once; on the low-end PC, with every core busy, each is a
    context switch. Now a spin lock is read until free with a pause (128
    times) before a yield (~20 yields a second), and the barrier sleeps on a
    condition variable each arrival notifies (when someone sleeps; ~440
@@ -1128,7 +1128,7 @@ main thread's name changed); `render_thread_stat.sh` takes `ITC_ARGS`.
 
 ## Sampling on the player's machine (2026-12-04, `d3d11-speedup`)
 
-To find where the Athlon's render thread spends its time on the Athlon itself
+To find where the low-end PC's render thread spends its time on the low-end PC itself
 (our code, NVIDIA's driver, the D3D runtime, or waits), with nothing to
 install there. Wine can't answer that: DXVK stands in for the driver there,
 and this PC's caches are far larger.
@@ -1176,7 +1176,7 @@ and this PC's caches are far larger.
   texture sets, `BindResources`, `VertexArena::HeldBuffer`), its waiting
   share matched its CPU time (9% of a core), and the GPU took 5-7 ms a frame
   under DXVK. The sampler's own cost wasn't measured.
-- **The Athlon's run:** `itc-profile-samples.bat` beside `itc-compat.exe`;
+- **The low-end PC's run:** `itc-profile-samples.bat` beside `itc-compat.exe`;
   drive a race for a minute, quit; the log is in `logs\`, `samples.txt` beside
   the executable.
 
@@ -1187,13 +1187,13 @@ Microsoft's STL loads its time zone database (`get_tzdb()`) from ICU
 it, so any `clock_cast` through `utc_clock` (`file_clock` to
 `system_clock` included) throws on Windows 7. The save screen's
 `saves::WrittenAt` did that for the save's date and ended the game as it
-listed the saves (an Athlon II, after choosing the storage device). It now
+listed the saves (the low-end test PC, after choosing the storage device). It now
 counts from the file time's 1601 epoch on Windows. Nothing else of ours
 uses `clock_cast`, `utc_clock`, `zoned_time` or `get_tzdb`: keep it so.
 
 ## Older Windows (since 2026-11-29)
 
-From an Athlon II with a GTX 550 Ti on Windows 7 (slow frames, crackling
+From the low-end test PC on Windows 7 (slow frames, crackling
 sound):
 
 - **The frame cap's sleep:** its high-resolution waitable timer needs
