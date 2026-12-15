@@ -145,6 +145,38 @@ How it was found: the debug colors (written after the discards) never
 showed on the road, and skipping either run of the draw showed the black
 came from the run that held the road.
 
+## Next: the light trails in one draw (the user's call, 2026-12-15)
+
+A frame dump at tick 300 of an attract race (616 draws) had 114 one-quad
+draws back to back: the light trails. `SpriteList::Record`
+(`sub_82128750`, `src/sprites/world_sprites.cpp`) records each sprite of
+a list (up to 500) as its own primitive drawer draw: command 13 with the
+item [type 6 (strip), vertex shader 0, pixel shader 2], command 5 with 4
+inline 24-byte vertices, command 15. The list's sprites share the
+shaders, texture, states and constants (recorded once per list), so in
+the frame they were 3 runs (28, 76 and 10 quads) differing only in the
+vertex address. The light glows' billboards were already one draw per
+light group (a quad list, `sprites::BuildBillboardVertices`).
+
+The change, in the game as the scenery batches are (not the renderer,
+the user's call): a list recorded as one drawer draw, a triangle list
+(type 4) of 6 vertices a sprite, the two triangles its strip made in the
+strip's order and winding (0, 1, 2 and 2, 1, 3). Not indexed: the
+drawer's indexed form (command 16, the drawer's slot 4 `sub_825A1810`)
+never ran in play and its hand-off to the renderer is untested, and the
+two repeated corners cost 48 bytes a sprite. Where the one allocation
+fails (the list full), the sprites as before, one draw each. Frame
+interpolation's in-between frames find the corners by value in the kept
+inline vertices (`FindSpriteCorners`), each place they're written, so
+the repeated corners are patched too.
+
+Done 2026-12-15 (`--merged_light_trails`, on by default; false records
+the sprites one draw each). Checked by attract races dumped at tick 300:
+616 draws -> 515 (the 114 trail quads were 13 lists, one draw each
+now); the state digest the same over 600 ticks; the shown image within
+run-to-run noise (12,406 of 2,764,800 values differ by over 1/255
+against the merge off; two runs with it off differ by 20,857).
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,

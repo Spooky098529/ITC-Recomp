@@ -33,6 +33,11 @@ ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_command_list);
 ITC_FLAG_DECLARE(bool, native_matrix_math);
 
+ITC_FLAG_BOOL(merged_light_trails, true, "ITC",
+              "Record a sprite list (the light trails) as one draw, a triangle list of six "
+              "vertices a sprite, instead of a strip draw a sprite (fewer draws; the same "
+              "triangles; docs/scenery-batches.md)");
+
 namespace sprites {
 
 namespace {
@@ -282,6 +287,31 @@ void QuadDraw(Recorder& r) {
   r.Slot();
 }
 
+// A sprite list's states before its vertices as one drawer draw (not the
+// original's: SpriteList::Record merged, docs/scenery-batches.md): command
+// 13 with a triangle list (type 4) instead of a strip, and command 5 with
+// six vertices a sprite. Returns the vertices, or 0 with nothing recorded
+// when the list hasn't the room (then the sprites one draw each, as the
+// original records them).
+uint32_t ListStates(Recorder& r, uint32_t sprites) {
+  const uint32_t list = r.List();
+  const uint32_t vertex_count = 6 * sprites;
+  const uint32_t vertex_slots = (vertex_count * 24 + 15) >> 4;
+  // The three slots below, the vertices' and the draw's two with margin.
+  const uint32_t capacity = guest::LoadU32(list + 8);
+  const uint32_t used = guest::LoadU32(list + 12);
+  if (uint64_t(used) + 3 + vertex_slots + 8 >= capacity) {
+    return 0;
+  }
+  if (!r.Reserved()) {
+    r.Reserve(3);
+  }
+  r.Put(13, 1, 0);
+  r.Put(4, 0, 2);
+  r.Put(5, vertex_count, 0);
+  return r.AllocateVertices(list, vertex_count);
+}
+
 // The chunk closed and handed to the render queue (its slot 4) with the
 // header, the layer and the depth key (minus c3's z).
 uint64_t CloseAndSubmit(Recorder& r, const Opened& opened, uint32_t layer) {
@@ -421,6 +451,49 @@ uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
   // where not plain (then as before). The frame never overlaps the list.
   const uint8_t* const list_bytes = guest::PlainRange(list, kListCount);
   uint8_t* const frame_bytes = guest::PlainRange(frame + 80, 128);
+  // The list as one draw: each sprite's four corners as the two triangles
+  // its strip made, in the strip's order and winding (0, 1, 2 and 2, 1, 3).
+  const uint32_t merged =
+      ITC_FLAG(merged_light_trails) && count != 0 ? ListStates(r, count) : 0;
+  if (merged != 0) {
+    uint8_t* const block = list_bytes != nullptr && frame_bytes != nullptr
+                               ? guest::PlainRange(merged, 144 * count)
+                               : nullptr;
+    for (uint32_t i = 0; i < count; i++) {
+      const uint32_t corners = schema::OverlaySprite(list).corners_address() + 64 * i;
+      const uint32_t at = merged + 144 * i;
+      if (block != nullptr) [[likely]] {
+        uint8_t* const v = block + 144 * i;
+        const uint8_t* const sprite = list_bytes + (corners - list);
+        std::memcpy(frame_bytes + 0, sprite + 32000, 64);  // the frame's +80
+        std::memcpy(frame_bytes + 64, sprite, 64);         // its +144
+        const Coordinates c = ListCoordinates(LoadAt(list_bytes + 66080 + 4 * i),
+                                              LoadAt(list_bytes + 64080 + 4 * i), one, end, zero);
+        VertexAt(v, frame_bytes + 64, PackAt(frame_bytes + 0), c.f0, c.f12);
+        VertexAt(v + 24, frame_bytes + 80, PackAt(frame_bytes + 16), c.f13, c.f12);
+        VertexAt(v + 48, frame_bytes + 96, PackAt(frame_bytes + 32), c.f0, c.f11);
+        VertexAt(v + 120, frame_bytes + 112, PackAt(frame_bytes + 48), c.f13, c.f11);
+        std::memcpy(v + 72, v + 48, 24);
+        std::memcpy(v + 96, v + 24, 24);
+        continue;
+      }
+      Copy64(frame + 80, corners + 32000);
+      Copy64(frame + 144, corners);
+      const Coordinates c =
+          ListCoordinates(guest::LoadU32(list + 66080 + 4 * i),
+                          guest::LoadU32(list + 64080 + 4 * i), one, end, zero);
+      const uint32_t v0 = Pack(frame + 80), v1 = Pack(frame + 96);
+      const uint32_t v2 = Pack(frame + 112), v3 = Pack(frame + 128);
+      Vertex(at, frame + 144, v0, c.f0, c.f12);
+      Vertex(at + 24, frame + 160, v1, c.f13, c.f12);
+      Vertex(at + 48, frame + 176, v2, c.f0, c.f11);
+      Vertex(at + 72, frame + 176, v2, c.f0, c.f11);
+      Vertex(at + 96, frame + 160, v1, c.f13, c.f12);
+      Vertex(at + 120, frame + 192, v3, c.f13, c.f11);
+    }
+    QuadDraw(r);
+    return CloseAndSubmit(r, opened, layer);
+  }
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t corners = schema::OverlaySprite(list).corners_address() + 64 * i;
     const uint32_t vertices = QuadStates(r);
