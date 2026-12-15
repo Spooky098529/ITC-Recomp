@@ -174,16 +174,23 @@ uint material_of_primitive() {
 // texel shift) nor explicit gradients: on old GPUs (Fermi) a sample with
 // gradients and a size query cost several plain samples.
 bool debug_level0 = false;  // --merged_debug_view 7: the textures' level 0 only
-bool debug_fetch = false;   // --merged_checkpoint 7: level 0's texel, no sampler
+int debug_fetch = -1;       // --merged_checkpoint 7, 10: this level's texel, no sampler
+int debug_lod = -1;         // --merged_checkpoint 9: this level through s_wrap
+bool debug_wrap = false;    // --merged_checkpoint 8: s_wrap whatever the material's sampler
+bool debug_grad = false;    // --merged_checkpoint 11: s_wrap with debug_dx, debug_dy
+vec2 debug_dx, debug_dy;
 #define ARRAY_CASE(n)                                                         \
   case n: {                                                                   \
     vec3 c = vec3(uv, layer);                                                 \
-    if (debug_fetch) {                                                        \
-      ivec2 size = textureSize(sampler2DArray(arr##n, s_wrap), 0).xy;         \
+    if (debug_fetch >= 0) {                                                   \
+      ivec2 size = textureSize(sampler2DArray(arr##n, s_wrap), debug_fetch).xy; \
       return texelFetch(sampler2DArray(arr##n, s_wrap),                        \
-                        ivec3(ivec2(fract(uv) * vec2(size)), int(layer + 0.5)), 0); \
+                        ivec3(ivec2(fract(uv) * vec2(size)), int(layer + 0.5)), debug_fetch); \
     }                                                                         \
+    if (debug_lod >= 0) return textureLod(sampler2DArray(arr##n, s_wrap), c, float(debug_lod)); \
     if (debug_level0) return textureLod(sampler2DArray(arr##n, s_wrap), c, 0.0); \
+    if (debug_wrap) return texture(sampler2DArray(arr##n, s_wrap), c);       \
+    if (debug_grad) return textureGrad(sampler2DArray(arr##n, s_wrap), c, debug_dx, debug_dy); \
     if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
     if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
     return texture(sampler2DArray(arr##n, s_wrap), c);                        \
@@ -314,6 +321,11 @@ layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
 //   5 after the alpha test: the color
 //   6 the base texture at level 0 (its sampler, textureLod)
 //   7 the base texture's level 0 texel (texelFetch, no sampler)
+//   8 the base texture sampled with s_wrap (the level the hardware picks)
+//   9 the base texture at level 2 (s_wrap, textureLod)
+//   10 the base texture's level 2 texel (texelFetch, no sampler)
+//   11 the base texture with s_wrap and uv's derivatives taken at main's start
+//      (outside sample_array's switch), given explicitly (textureGrad)
 layout(constant_id = 14) const uint MERGED_CHECKPOINT = 0u;
 
 void main() {
@@ -341,6 +353,10 @@ void main() {
 #else
   vec2 uv0 = vec2(0.0);
 #endif
+  if (MERGED_CHECKPOINT == 11u) {
+    debug_dx = dFdx(uv0);
+    debug_dy = dFdy(uv0);
+  }
 #ifdef UV1_REG
   vec2 uv1 = v_uv1.xy + mat.offsets.zw;
 #else
@@ -359,9 +375,12 @@ void main() {
     out_color = vec4(base.rgb, 1.0);
     return;
   }
-  if (MERGED_CHECKPOINT == 6u || MERGED_CHECKPOINT == 7u) {
-    debug_level0 = true;
-    debug_fetch = MERGED_CHECKPOINT == 7u;
+  if (MERGED_CHECKPOINT >= 6u && MERGED_CHECKPOINT <= 11u) {
+    debug_level0 = MERGED_CHECKPOINT == 6u;
+    debug_fetch = MERGED_CHECKPOINT == 7u ? 0 : MERGED_CHECKPOINT == 10u ? 2 : -1;
+    debug_lod = MERGED_CHECKPOINT == 9u ? 2 : -1;
+    debug_wrap = MERGED_CHECKPOINT == 8u;
+    debug_grad = MERGED_CHECKPOINT == 11u;
     out_color = vec4(sample_array(mat.textures.x, mat.layers.x, uv0).rgb, 1.0);
     return;
   }
