@@ -297,20 +297,29 @@ float projector_reach(vec4 coords, vec4 projection, out vec2 uv) {
 // them all (merged_draws.cpp, MergedDraws::Pixel): no discard left, so the
 // GPU tests and writes depth before shading.
 layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
-// --merged_show_draw_constants (shader_ports.cpp): the draw shows its draw
-// constants' register 10 instead of its color, whatever that register holds
-// (not switched by it, as --merged_debug_view is): r 1 (the shader ran), g
-// xe_draw[10].y / 16 (the debug view), b (xe_draw[10].z + 1) / 64 (the table
-// layer, -1 for the registers). Written raw (no exponent bias: xe_draw too).
-layout(constant_id = 14) const uint MERGED_SHOW_DRAW_CONSTANTS = 0u;
+// --merged_checkpoint (shader_ports.cpp), a debugging aid built into the
+// shader (not switched by the draw constants, as --merged_debug_view is): the
+// draw returns a raw color (no exponent bias) at one point of main.
+//   1 at its start: r 1, g xe_draw[10].y / 16, b (xe_draw[10].z + 1) / 64
+//   2 after the material lookup: the material, gl_PrimitiveID's low and high
+//     bytes, each / 255
+//   3 after the base texture's sample: its color
+//   4 before the alpha test: the color
+//   5 after the alpha test: the color
+layout(constant_id = 14) const uint MERGED_CHECKPOINT = 0u;
 
 void main() {
-  if (MERGED_SHOW_DRAW_CONSTANTS != 0u) {
+  if (MERGED_CHECKPOINT == 1u) {
     out_color = vec4(1.0, xe_draw[10].y / 16.0, (xe_draw[10].z + 1.0) / 64.0, 1.0);
     return;
   }
   const uint material = material_of_primitive();
   Material mat = material_at(material);
+  if (MERGED_CHECKPOINT == 2u) {
+    out_color = vec4(float(material) / 255.0, float(uint(gl_PrimitiveID) & 0xFFu) / 255.0,
+                     float((uint(gl_PrimitiveID) >> 8u) & 0xFFu) / 255.0, 1.0);
+    return;
+  }
   uint f = mat.features;
   // --merged_debug_view 9: view 8 with no discards (the cull's and the alpha
   // test's), to see whether a material's pixels are discarded.
@@ -338,6 +347,10 @@ void main() {
   // The textures sampled with the hardware's gradients (sample_array).
   debug_level0 = int(xe_draw[10].y) == 7;
   vec4 base = sample_array(mat.textures.x, mat.layers.x, uv0);
+  if (MERGED_CHECKPOINT == 3u) {
+    out_color = vec4(base.rgb, 1.0);
+    return;
+  }
   vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1)
                                  : vec4(0.0);
   vec4 color;
@@ -431,7 +444,15 @@ void main() {
     if (UseProjTex) color.rgb = max(color.rgb, 0.0);
   }
 
+  if (MERGED_CHECKPOINT == 4u) {
+    out_color = vec4(color.rgb, 1.0);
+    return;
+  }
   if (discards && (f & kAlphaTest) != 0u && !(color.a > mat.layers.w)) discard;
+  if (MERGED_CHECKPOINT == 5u) {
+    out_color = vec4(color.rgb, 1.0);
+    return;
+  }
   if (debug_view != 0) color = debug_color;
   out_color = xe_color_output(color, 0);
 }
