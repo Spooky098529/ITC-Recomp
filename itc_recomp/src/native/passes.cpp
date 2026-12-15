@@ -3592,6 +3592,28 @@ void Passes::State::Draw(uint32_t device,
     s.stats.failed++;
     return;
   }
+  // A merged draw's runs without alpha tests, when others have them: the
+  // pixel shader without discards' pipeline (the same bindings).
+  gpu::Pipeline* merged_fast_pipeline = nullptr;
+  if (merged_draw && s.merged.PreparedAlphaTest()) [[unlikely]] {
+    bool any_fast = false;
+    for (const MergedDraws::Run& run : s.merged_runs) {
+      any_fast |= !run.discard;
+    }
+    TranslatedShader* fast =
+        any_fast ? s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask, s.merged_car,
+                                  false)
+                 : nullptr;
+    if (fast) {
+      PipelineKey fast_key = key;
+      fast_key.pixel = s.GetShader(fast);
+      if (fast_key.pixel) {
+        bool made = false;
+        merged_fast_pipeline = s.backend->GetPipeline(fast_key, &made);
+        s.stats.pipelines += made && merged_fast_pipeline;
+      }
+    }
+  }
 
   if (ITC_FLAG(log_tick_repeats)) {
     TickRepeats::Hashes h{};
@@ -3868,12 +3890,21 @@ void Passes::State::Draw(uint32_t device,
   } else if (merged_draw) [[unlikely]] {
     // A run a draw, each with its own textures and first primitive.
     const int probe = MergedDraws::ProbePhase();
+    gpu::Pipeline* bound = pipeline_object;
     for (size_t r = 0; r < s.merged_runs.size(); r++) {
       MergedDraws::Run& run = s.merged_runs[r];
       if (probe == 4) [[unlikely]] {
         continue;
       }
-      if (r > 0 && probe != 3) {
+      // Its pipeline: without discards where it has no alpha test.
+      gpu::Pipeline* wanted =
+          !run.discard && merged_fast_pipeline ? merged_fast_pipeline : pipeline_object;
+      const bool switched = wanted != bound;
+      if (switched) {
+        backend.BindPipeline(wanted);
+        bound = wanted;
+      }
+      if ((r > 0 && probe != 3) || switched) {
         system.texture_scale[MergedDraws::kBaseScale] = float(run.first);
         system.texture_scale[MergedDraws::kTableLayerScale] = float(run.table_layer);
         gpu::TextureSet* set = s.MergedTextureSet(pixel, run, s.merged_car);
@@ -3888,7 +3919,7 @@ void Passes::State::Draw(uint32_t device,
         if (s.keeper && s.keeper->keeping()) [[unlikely]] {
           s.keeper->NoteBlockBytes(constant_sources);
         }
-        backend.BindResources(pipeline_object, vertex_textures, set, s.constant_block().object,
+        backend.BindResources(bound, vertex_textures, set, s.constant_block().object,
                               offsets, constant_sizes,
                               s.write_ring ? nullptr : constant_sources);
         now.sets[1] = set;
@@ -3897,6 +3928,7 @@ void Passes::State::Draw(uint32_t device,
       backend.DrawIndexed(probe == 5 ? 3 : 3 * run.count, 1, first_index + 3 * run.first,
                           base_vertex, 0);
     }
+    now.pipeline = bound;
   } else {
     backend.DrawIndexed(index_count, 1, first_index, base_vertex, 0);
   }
