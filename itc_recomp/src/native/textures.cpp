@@ -656,6 +656,8 @@ struct TextureCache::State {
     uint32_t last_drawn_s = 0;
     uint32_t levels = 0;
     bool loaded = false;
+    // Moves with each upload (ImageInfo's serial).
+    uint64_t serial = 0;
     // An XPR file's texture whose data's pages were given back once it was
     // on the GPU (docs/pc-renderer.md, step 2b): kept through race ends,
     // retired when the XPR is released.
@@ -818,6 +820,7 @@ struct TextureCache::State {
   bool CreateTexture(Texture& texture);
   uint64_t Hash(const Texture& texture) const;
   gpu::View* GetSwizzledView(Texture& texture, uint32_t swizzle, gpu::ImageType natural);
+  uint64_t upload_serial = 0;
   bool Upload(Texture& texture);
 };
 
@@ -929,7 +932,7 @@ bool TextureCache::State::CreateTexture(Texture& t) {
   desc.layers = l.layers;
   desc.levels = t.levels;
   desc.usage = t.resolved ? gpu::kImageSampled | gpu::kImageColorTarget | gpu::kImageCopySource
-                          : gpu::kImageSampled | gpu::kImageCopyDest;
+                          : gpu::kImageSampled | gpu::kImageCopyDest | gpu::kImageCopySource;
   if (desc.format == gpu::Format::kUndefined) {
     ITC_LOG_ERROR("native renderer: texture format {} has no gpu::Format", int(t.format.format));
     return false;
@@ -1064,6 +1067,7 @@ bool TextureCache::State::Upload(Texture& t) {
   stats.loaded_bytes += needed;
   (t.loaded ? stats.reloaded : stats.loaded)++;
   t.loaded = true;
+  t.serial = ++upload_serial;
   return true;
 }
 
@@ -1587,6 +1591,7 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
   // Hashing every texture every frame needs every call.
   if (!cache_bindings_ || verify_every_frame_) {
     unkept_answers_++;
+    last_view_resolved_ = true;
     return LookUpView(fetch_words, view_type, cacheable);
   }
   State& s = *state_;
@@ -1605,6 +1610,7 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
   // race): no need to hash.
   BindingTable::Entry& last = s.last_views[fetch_constant & 31];
   if (good(last.generation) && last.key == key) {
+    last_view_resolved_ = (last.generation & kResolvedStamp) != 0;
     return FromBits<gpu::View*>(last.value);
   }
   BindingTable::Entry& e = s.view_answers.Find(key);
@@ -1619,7 +1625,36 @@ gpu::View* TextureCache::GetView(const uint32_t fetch_words[6], gpu::ImageType v
     unkept_answers_ += e.generation == UINT64_MAX;
   }
   last = e;
+  last_view_resolved_ = (e.generation & kResolvedStamp) != 0;  // unkept too (all bits)
   return FromBits<gpu::View*>(e.value);
+}
+
+bool TextureCache::GetImage(const uint32_t fetch_words[6], uint32_t fetch_constant,
+                            ImageInfo& out) {
+  if (!GetView(fetch_words, gpu::ImageType::k2DArray, fetch_constant) || last_view_resolved_) {
+    return false;
+  }
+  State& s = *state_;
+  auto it = s.textures.find(KeyOf(fetch_words));
+  if (it == s.textures.end() || !it->second.loaded || it->second.resolved ||
+      it->second.layout.cube || it->second.layout.layers != 1) {
+    return false;
+  }
+  const State::Texture& t = it->second;
+  out.image = t.object;
+  out.format = t.format.format;
+  out.width = t.layout.width;
+  out.height = t.layout.height;
+  out.levels = t.levels;
+  out.swizzle = uint32_t(ToFetch(fetch_words).swizzle);
+  for (uint32_t i = 0; i < 4; i++) {
+    const uint32_t select = (out.swizzle >> (3 * i)) & 7;
+    out.components[i] = select == 4  ? gpu::Swizzle::kZero
+                        : select >= 5 ? gpu::Swizzle::kOne
+                                      : gpu::Swizzle(std::min(select, t.format.components - 1));
+  }
+  out.serial = t.serial;
+  return true;
 }
 
 gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageType view_type,

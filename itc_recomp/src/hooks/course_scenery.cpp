@@ -39,6 +39,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "command_list/command_list.h"
 #include "hooks/archive.h"
 #include "hooks/billboards.h"
 #include "hooks/cameras.h"
@@ -334,14 +335,15 @@ void hooks::CourseSceneryDrawSetLists(lifted::Regs& ctx) {
 // Scenery::RecordHeadlightProjectors: r4 = the pass description; r3 as the
 // original leaves it, lr put back, flush-to-zero off (the harness's steps:
 // its callers in play, Scenery::DrawArea and Scenery::Draw, call its plain
-// C++, and its adapter is removed, 2026-11-13). The original
-// runs where its callees' plain C++ may not (their flags) or with the
-// command list's diagnostics on (as the car scene's draw).
+// C++, and its adapter is removed, 2026-11-13). Where its callees' plain
+// C++ may not run (their flags) or with the command list's diagnostics on,
+// the program stops (the original would store its chunk 360 order into the
+// host-order slots, 2026-12-14).
 void hooks::CourseSceneryRecordHeadlightProjectors(lifted::Regs& ctx) {
   if (!ITC_FLAG(native_cameras) || !ITC_FLAG(native_matrix_math) ||
       !ITC_FLAG(native_vehicle_accessors) || hooks::SceneryListsSlotDiagnostics()) {
-    lifted::original::c820F34C8(ctx);
-    return;
+    // The original stores its chunk 360 order: the slots are host order.
+    command_list::HostOrderStop("sub_820F34C8 Scenery::RecordHeadlightProjectors' original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;

@@ -5,6 +5,8 @@
 #include "schema/sprites.h"
 #include "sprites/slot_run.h"
 
+#include "command_list/command_list.h"
+
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
 
@@ -150,8 +152,11 @@ simde__m128 FacingFour(const LookLanes& look, simde__m128 dx, simde__m128 dz, si
               simde_mm_mul_ps(look.z, unit(tz)));
 }
 
-void StoreU32(uint32_t address, uint32_t value) {
-  guest::StoreU32(address, value);
+// A command list slot's words, in host order (the slots, command_list.h;
+// the vertices themselves go to the game's ring in the image, host order
+// too: the renderer's inline draw is the ring's only reader).
+void StoreSlotWords(uint32_t slot, std::initializer_list<uint32_t> words) {
+  command_list::StoreWords(slot, words.begin(), uint32_t(words.size()));
 }
 
 // Words of one object read from its plain bytes (translated once) when it
@@ -170,18 +175,15 @@ struct Words {
   float F(uint32_t offset) const { return std::bit_cast<float>(U32(offset)); }
 };
 
-// A slot's (or vertex's) words stored in order, through one translation
-// when the range is plain.
+// A vertex's words (the ring's, host order) stored in order, through one
+// translation when the range is plain.
 void StoreRun(uint32_t address, std::initializer_list<uint32_t> words) {
   if (uint8_t* p = guest::PlainRange(address, uint32_t(4 * words.size()))) [[likely]] {
-    for (const uint32_t w : words) {
-      guest::StoreU32At(p, w);
-      p += 4;
-    }
+    std::memcpy(p, words.begin(), 4 * words.size());
     return;
   }
   for (const uint32_t w : words) {
-    guest::StoreU32(address, w);
+    std::memcpy(guest::Pointer(address), &w, 4);
     address += 4;
   }
 }
@@ -219,18 +221,6 @@ struct LightWords {
   const uint8_t* bytes;
   float F(uint32_t offset) const { return LightFloat(bytes, offset); }
 };
-
-// Four words between the host's order and the guest's (guest::SwapVector:
-// pshufb, or with SSE2 alone 5 instructions where simde's stand-in for
-// pshufb came out as 7).
-// On ARM, vrev32 (one instruction).
-simde__m128i Swap32(simde__m128i v) {
-#if defined(__aarch64__)
-  return vreinterpretq_s64_u8(vrev32q_u8(vreinterpretq_u8_s64(v)));  // simde__m128i: int64x2_t
-#else
-  return guest::SwapVector(v);
-#endif
-}
 
 bool Overlap(const uint8_t* a, size_t a_bytes, const uint8_t* b, size_t b_bytes) {
   const uintptr_t x = reinterpret_cast<uintptr_t>(a), y = reinterpret_cast<uintptr_t>(b);
@@ -302,7 +292,6 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
   const uint32_t one_bits = std::bit_cast<uint32_t>(k.one);
   const uint32_t zero_bits = std::bit_cast<uint32_t>(k.zero);
   const simde__m128 one_lanes = simde_mm_castsi128_ps(simde_mm_set1_epi32(int(one_bits)));
-  const simde__m128 one_swapped = simde_mm_castsi128_ps(Swap32(simde_mm_set1_epi32(int(one_bits))));
   const bool room = !(ring_count + 4 > kRingRoom);  // the same for every light
   const uint32_t csr = Fpscr::getcsr();
   const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
@@ -459,13 +448,13 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
       // a NaN operand would keep its sign there and flip it here).
       const simde__m128 plus_r = simde_mm_add_ps(p, r);
       const simde__m128 minus_r = simde_mm_sub_ps(p, r);
-      // Words 3 to 6 (1.0, the color, u, v) in the guest's order.
+      // Words 3 to 6 (1.0, the color, u, v).
       const simde__m128 tail = simde_mm_castsi128_ps(
-          Swap32(simde_mm_setr_epi32(int(one_bits), int(color), int(zero_bits), int(zero_bits))));
+          simde_mm_setr_epi32(int(one_bits), int(color), int(zero_bits), int(zero_bits)));
       auto store = [&](simde__m128 position, simde__m128 tail_words) {
         const simde__m128 head = simde_mm_blend_ps(position, one_lanes, 0x8);
         simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(vertex),
-                              Swap32(simde_mm_castps_si128(head)));
+                              simde_mm_castps_si128(head));
         simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(vertex + 12),
                               simde_mm_castps_si128(tail_words));
         vertex += kVertexBytes;
@@ -473,12 +462,12 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
       // Corners: +right +up (u, v 1, 1), -right +up (0, 1), -right -up
       // (0, 0), +right -up (1, 0).
       store(simde_mm_add_ps(simde_mm_add_ps(plus_r, u), forward),
-            simde_mm_blend_ps(tail, one_swapped, 0xC));
+            simde_mm_blend_ps(tail, one_lanes, 0xC));
       store(simde_mm_add_ps(simde_mm_add_ps(minus_r, u), forward),
-            simde_mm_blend_ps(tail, one_swapped, 0x8));
+            simde_mm_blend_ps(tail, one_lanes, 0x8));
       store(simde_mm_add_ps(simde_mm_sub_ps(minus_r, u), forward), tail);
       store(simde_mm_add_ps(simde_mm_sub_ps(plus_r, u), forward),
-            simde_mm_blend_ps(tail, one_swapped, 0x4));
+            simde_mm_blend_ps(tail, one_lanes, 0x4));
     }
   }
   total = left;
@@ -511,11 +500,11 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   SlotRun run(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
   uint8_t* unused;
   uint32_t slot = run.empty() ? slots(1, kBeginCall) : run.Take(&unused);
-  StoreRun(slot, {10, 1, 0});
+  StoreSlotWords(slot, {10, 1, 0});
   slot = run.empty() ? slots(1, kHandleCall) : run.Take(&unused);
   const uint32_t handle = G::ring_declaration();
   const uint32_t ring_index = G::ring_half();
-  StoreU32(slot + 0, handle);
+  command_list::Store(slot + 0, handle);
   const uint32_t ring_count = G::ring_count();
   const uint32_t first_vertex =
       ((ring_index << 12) + ring_count) * kVertexBytes + G::ring_vertices_address();
@@ -643,10 +632,7 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
                                      c.v ? one_bits : zero_bits};
           if (ring != nullptr) [[likely]] {
             uint8_t* p = ring + (vertex - first_vertex);
-            for (const uint32_t word : words) {
-              guest::StoreU32At(p, word);
-              p += 4;
-            }
+            std::memcpy(p, words, sizeof(words));
           } else {
             StoreRun(vertex, {words[0], words[1], words[2], words[3], words[4], words[5],
                               words[6]});
@@ -660,12 +646,12 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   if (total != 0) {
     run = SlotRun(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
     slot = run.empty() ? slots(1, kDrawCall) : run.Take(&unused);
-    StoreRun(slot, {19, 1, 0});
+    StoreSlotWords(slot, {19, 1, 0});
     slot = run.empty() ? slots(1, kDrawArgsCall) : run.Take(&unused);
-    StoreU32(slot + 0, type);
-    guest::StoreU16(slot + 4, uint16_t(total));
-    guest::StoreU16(slot + 6, uint16_t(kVertexBytes));
-    StoreU32(slot + 8, first_vertex);
+    command_list::Store(slot + 0, type);
+    command_list::StoreU16(slot + 4, uint16_t(total));
+    command_list::StoreU16(slot + 6, uint16_t(kVertexBytes));
+    command_list::Store(slot + 8, first_vertex);
     G::set_ring_count(G::ring_count() + total);
   }
   return total;

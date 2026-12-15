@@ -40,7 +40,7 @@ uint32_t Recorder::Slot1(uint32_t a) const {
 
 uint32_t Recorder::Head() {
   const uint32_t s = Slot();
-  guest::StoreU16(s + 2, 5);
+  command_list::StoreU16(s + 2, 5);
   Store(s + 4, 0);
   heads.push_back(s);
   return s;

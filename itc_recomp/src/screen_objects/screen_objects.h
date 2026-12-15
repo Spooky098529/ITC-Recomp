@@ -79,4 +79,18 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
                       uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9,
                       uint64_t r10, double f1);
 
+// The lifted bodies with the fan and rings written in host order
+// (vertex_arrays.cpp). ScreenObject::BuildFan (sub_8212F148): the fan of
+// 720 triangles (screen-objects.md); r3 the object.
+lifted::Result BuildFan(uint64_t r1, uint64_t r13, uint64_t r3, double f1);
+// sub_8212F538, the fan's texture coordinates (probably: its offsets at
+// +60100 scaled into each triangle's edge vertices).
+lifted::Result UpdateFanCoordinates(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
+                                    uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8,
+                                    double f1);
+// sub_82130618, the rings' texture coordinates (probably: each ring vertex's
+// x and y through sub_82130490, its u and v written when that answers).
+// Returns r3 and f1 as the original leaves them.
+lifted::Result UpdateRingCoordinates(uint64_t r1, uint64_t r13, uint64_t r3);
+
 }  // namespace screen_objects

@@ -428,7 +428,7 @@ inline constexpr auto& DrawShape = lifted::entry::e820EF790;  // sub_820EF790
 inline constexpr auto& DrawShapes = lifted::f820EF9B8;  // sub_820EF9B8
 inline constexpr auto& Dtor = lifted::entry::e820EF310;  // sub_820EF310
 inline constexpr auto& Finish = lifted::entry::e820EF368;  // sub_820EF368
-inline constexpr auto& RecordEntry = lifted::f820EF4E8;  // sub_820EF4E8
+inline constexpr auto& RecordEntry = lifted::entry::e820EF4E8;  // sub_820EF4E8
 inline constexpr auto& SetAnchor = lifted::f820EF418;  // sub_820EF418
 inline constexpr auto& SetTexture = lifted::entry::e820EF568;  // sub_820EF568
 inline constexpr auto& Step = lifted::f820EF250;  // sub_820EF250
@@ -743,6 +743,7 @@ inline constexpr auto& IsEmpty = lifted::entry::e820AE1A0;  // sub_820AE1A0
 inline constexpr auto& OnMessage = lifted::entry::e820AE1C8;  // sub_820AE1C8
 inline constexpr auto& OnUpdate = lifted::entry::e820AE1B8;  // sub_820AE1B8
 inline constexpr auto& OnUpdateToggled = lifted::entry::e820AE1C0;  // sub_820AE1C0
+inline constexpr auto& StateCount = lifted::entry::e820AE198;  // sub_820AE198
 }  // namespace game::AppStates
 
 namespace game::Archive {
@@ -2009,6 +2010,7 @@ inline constexpr auto& SetPosition = lifted::entry::e8258BE08;  // sub_8258BE08
 namespace game::DebugText {
 inline constexpr auto& Create = lifted::entry::e82091160;  // sub_82091160
 inline constexpr auto& Ctor = lifted::entry::e82090EA8;  // sub_82090EA8
+inline constexpr auto& Draw = lifted::entry::e8258C3A8;  // sub_8258C3A8
 inline constexpr auto& LoadFont = lifted::entry::e82090CC0;  // sub_82090CC0
 inline constexpr auto& SetPosition = lifted::entry::e82091050;  // sub_82091050
 }  // namespace game::DebugText
@@ -3478,7 +3480,7 @@ inline constexpr auto& Record = lifted::entry::e821363F0;  // sub_821363F0
 namespace game::Movie {
 inline constexpr auto& Ctor = lifted::entry::e820AEA88;  // sub_820AEA88
 inline constexpr auto& OnMessage = lifted::f820AE780;  // sub_820AE780
-inline constexpr auto& OnTick = lifted::f820AE688;  // sub_820AE688
+inline constexpr auto& OnTick = lifted::entry::e820AE688;  // sub_820AE688
 inline constexpr auto& Open = lifted::f820AE5D0;  // sub_820AE5D0
 inline constexpr auto& Pause = lifted::entry::e820AE898;  // sub_820AE898
 inline constexpr auto& Play = lifted::entry::e820AEC10;  // sub_820AEC10
@@ -5623,7 +5625,7 @@ inline constexpr auto& Wait = lifted::entry::e82277068;  // sub_82277068
 
 namespace game::ScreenObject {
 inline constexpr auto& AddRingPoint = lifted::entry::e82132778;  // sub_82132778
-inline constexpr auto& BuildFan = lifted::f8212F148;  // sub_8212F148
+inline constexpr auto& BuildFan = lifted::entry::e8212F148;  // sub_8212F148
 inline constexpr auto& BuildRings = lifted::entry::e821329B8;  // sub_821329B8
 inline constexpr auto& Ctor = lifted::f82133000;  // sub_82133000
 inline constexpr auto& Dtor = lifted::entry::e82132FC8;  // sub_82132FC8
@@ -5632,6 +5634,8 @@ inline constexpr auto& Record = lifted::entry::e82130978;  // sub_82130978
 inline constexpr auto& Release = lifted::entry::e8212F0B8;  // sub_8212F0B8
 inline constexpr auto& Start = lifted::f8212EDF8;  // sub_8212EDF8
 inline constexpr auto& Stop = lifted::f8212EED0;  // sub_8212EED0
+inline constexpr auto& UpdateFanCoordinates = lifted::entry::e8212F538;  // sub_8212F538
+inline constexpr auto& UpdateRingCoordinates = lifted::entry::e82130618;  // sub_82130618
 }  // namespace game::ScreenObject
 
 namespace game::ScreenPages {
@@ -5900,13 +5904,16 @@ inline constexpr auto& ApplyOp = lifted::entry::e820ADC60;  // sub_820ADC60
 inline constexpr auto& Ctor = lifted::entry::e820AD118;  // sub_820AD118
 inline constexpr auto& Dtor = lifted::entry::e820AD190;  // sub_820AD190
 inline constexpr auto& IsEmpty = lifted::entry::e820ACE50;  // sub_820ACE50
+inline constexpr auto& OnCovered = lifted::entry::e820AD2B0;  // sub_820AD2B0
 inline constexpr auto& OnExit = lifted::entry::e820AD8D0;  // sub_820AD8D0
 inline constexpr auto& OnStep = lifted::entry::e820AD5B0;  // sub_820AD5B0
 inline constexpr auto& OnToggleOff = lifted::entry::e820AD680;  // sub_820AD680
 inline constexpr auto& OnToggleOn = lifted::entry::e820AD4E0;  // sub_820AD4E0
+inline constexpr auto& OnUncovered = lifted::entry::e820AD300;  // sub_820AD300
 inline constexpr auto& Pop = lifted::entry::e820ADA70;  // sub_820ADA70
 inline constexpr auto& Push = lifted::entry::e820ADAD0;  // sub_820ADAD0
 inline constexpr auto& Replace = lifted::entry::e820ADB28;  // sub_820ADB28
+inline constexpr auto& StateCount = lifted::entry::e820AD228;  // sub_820AD228
 }  // namespace game::StateLayer
 
 namespace game::StateMachine {

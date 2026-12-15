@@ -17,6 +17,7 @@
 #include "hooks/heap.h"
 #include "hooks/models.h"
 #include "hooks/scene_models.h"
+#include "models/xpr.h"
 #include "scene/scene.h"
 #include "schema/accessories.h"
 #include "schema/car_draw.h"
@@ -298,6 +299,7 @@ ITC_REGS_STEP(SceneOnFileLoaded) {
       ctx.r3.u64 = xpr;
       ctx.r4.u64 = file;
       ctx.lr = 0x820C52D0;
+      models::XprTableForget(xpr);  // the original rewrites the XPR's fields
       lifted::original::c82596F68(ctx);
     };
     calls.provider_set = [&](uint32_t provider, uint32_t xpr) -> uint64_t {

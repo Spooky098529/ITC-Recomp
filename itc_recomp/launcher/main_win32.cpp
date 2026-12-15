@@ -590,7 +590,7 @@ class Window {
     y += kRow;
     Check(page, "interpolate_draw_state", "Frame interpolation", true, field, y);
     y += kRow;
-    Check(page, "force_even_frame_pace", "Even frame pacing", false, field, y);
+    Check(page, "force_even_frame_pace", "Even frame pacing", true, field, y);
     y += kRow + 20;
 
     // Picture.

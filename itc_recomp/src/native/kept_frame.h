@@ -62,6 +62,8 @@ class KeepingBackend final : public gpu::Backend {
   // `tick` the frame's (interpolation's).
   void PrepareFrame(Keep keep, float amount, uint64_t tick);
   bool keeping() const { return recording_ != nullptr; }
+  // A number for the recording under way (0: none).
+  uint64_t recording_serial() const;
   // Calls left out of the frame being kept while paused (a dump's copies).
   void PauseRecording(bool pause) {
     if (pause) {
@@ -150,6 +152,12 @@ class KeepingBackend final : public gpu::Backend {
                                   gpu::View* const* views, uint32_t view_count,
                                   gpu::Sampler* const* samplers, uint32_t sampler_count,
                                   bool* found = nullptr) override;
+  uint64_t TextureSetGeneration() const override { return inner_->TextureSetGeneration(); }
+  // Passes, while keeping: a set MakeTextureSet made in an earlier frame
+  // (TextureSetGeneration), bound again in this one, and what it holds.
+  void NoteTextureSet(gpu::TextureSet* set, gpu::Shader* shader, gpu::ShaderStage stage,
+                      gpu::View* const* views, uint32_t view_count,
+                      gpu::Sampler* const* samplers, uint32_t sampler_count);
   bool DescribeConstants(gpu::Buffer* buffer, const uint32_t ranges[4]) override;
   const void* ResourceLayout(gpu::Pipeline* pipeline) const override {
     return inner_->ResourceLayout(pipeline);
@@ -175,6 +183,9 @@ class KeepingBackend final : public gpu::Backend {
   void ClearDepthStencil(gpu::Image* image, float depth, uint32_t stencil, bool clear_depth,
                          bool clear_stencil) override;
   void CopyImage(gpu::Image* source, gpu::Image* dest, uint32_t width, uint32_t height) override;
+  void CopyImageLayer(gpu::Image* source, uint32_t source_layer, gpu::Image* dest,
+                      uint32_t dest_layer, uint32_t levels) override;
+  bool PixelPrimitiveId() const override { return inner_->PixelPrimitiveId(); }
   void BlitImage(gpu::Image* source, const gpu::Rect& from, gpu::Image* dest, const gpu::Rect& to,
                  gpu::Filter filter) override;
   void ResolveImage(gpu::Image* source, gpu::Image* dest, uint32_t width,
@@ -213,8 +224,24 @@ class KeepingBackend final : public gpu::Backend {
   const uint8_t* block_bytes_[4] = {};
   bool have_block_bytes_ = false;
   std::unique_ptr<Check> check_;
-  // DrawKept's, per frame.
-  std::vector<gpu::TextureSet*> made_sets_;
+  // DrawKept's sets by the kept frame's, per frame slot: for the recording
+  // `serial` while the backend's TextureSetGeneration is `generation`.
+  struct MadeSets {
+    uint64_t serial = 0, generation = 0;
+    std::vector<gpu::TextureSet*> sets;
+  };
+  std::vector<MadeSets> made_sets_;
+  uint64_t recordings_ = 0;  // KeptFrame::serial's last
+  // BindResources' last texture sets and constant blocks and their indices
+  // in the recording `serial`.
+  struct LastBind {
+    uint64_t serial = 0;
+    const gpu::TextureSet* sets[2] = {};
+    uint32_t set_indices[2] = {};
+    const gpu::Buffer* blocks[4] = {};
+    uint32_t block_offsets[4] = {}, block_indices[4] = {};
+  };
+  LastBind last_bind_;
   struct Placed {
     gpu::Buffer* buffer;
     uint32_t offset;

@@ -169,7 +169,9 @@ it on in `itc.toml`): in-between frames timed by presents, each started a frame
 period (from `max_fps`) after the last present less its own expected draw
 time (`in_between.cost`), and blended as far past the tick frame's amount
 as its expected present is past the tick frame's present. One that would
-end after the next list is due is still skipped, as before. Not yet driven on the Windows 7 PC.
+end after the next list is due is still skipped, as before (that skip
+removed 2026-12-14; on by default since then, with 4 swapchain images, see
+below). Not yet driven on the Windows 7 PC.
 It helped little: the steady alternation went (median 12.7 -> 16.7 ms,
 "none of these" 19-47 -> 0-7 a 10 s), but spells of 16-26 ms tick frames
 remained (`itc_073.log`). A read-only swarm (2026-12-09) found three
@@ -217,6 +219,16 @@ over ~20 s); in the race most seconds had 60 presents and 0 refreshes
 with no new frame, the rest a few around single slow frames; the
 compositor never missed or dropped one; blend steps were even in 161 of
 237 seconds, 1-2 long in most others.
+
+On the AYN Thor (2026-12-14, `profile_drive.sh` runs): with the cost skip
+gone and `force_even_frame_pace` on, presents still came in ~3 / ~30 ms
+pairs in some seconds. `--log_in_between_frames` showed
+`vkAcquireNextImageKHR` blocking 4-6 ms on average (worst 16) through the
+gamescope layer, with 3 swapchain images. With 4 (`--swapchain_images`,
+0 = 2 with vsync, else 4) acquire took 0.01 ms, in-between frames 3-4 ms,
+and the presents' deviation 2-3 ms; the user felt it smoother. Both are the
+defaults since. Left: about one 40-57 ms frame every 20 s, from texture
+streaming (76 textures, 4 MB in one tick) or the system taking the CPU.
 
 ## The saved volumes after a boot (found 2026-12-11)
 

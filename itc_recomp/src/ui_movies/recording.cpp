@@ -18,31 +18,38 @@ namespace ui_movies {
 
 namespace {
 
-// One command slot's words (device-shaders.toml's ChunkCommand: the id,
-// the handler's r4 and r5), as the original stores them (+8 only where it
-// does).
+// One command slot's words (device-shaders.toml's ChunkCommand: the id at
+// +0, the handler's r4 and r5 at +4 and +8), as the original stores them
+// (+8 only where it does). The slots are host order (command_list.h).
 void Slot3(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
-  const schema::ChunkCommand command(slot);
-  command.set_id(w0);
-  command.set_arg0(w1);
-  command.set_arg1(w2);
+  command_list::Store(slot + 0, w0);
+  command_list::Store(slot + 4, w1);
+  command_list::Store(slot + 8, w2);
 }
 void Slot2(uint32_t slot, uint32_t w0, uint32_t w1) {
-  const schema::ChunkCommand command(slot);
-  command.set_id(w0);
-  command.set_arg0(w1);
+  command_list::Store(slot + 0, w0);
+  command_list::Store(slot + 4, w1);
 }
 
 // The chunk's first slot (device-shaders.toml's ChunkItem): the kind's low
-// halfword (+2) = 5, inline last, and +4 = 0 (its first halfword left as it
-// was).
+// halfword (+2) = 5, inline last, and the link (+4) = 0 (its first halfword
+// left as it was).
 uint32_t OpenWithHeader(uint32_t list) {
   command_list::OpenChunk(list);
   const uint32_t chunk = command_list::AllocateSlots(list, 1);
-  const schema::ChunkItem item(chunk);
-  guest::StoreU16(item.kind_address() + 2, 5);
-  item.set_link(0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   return chunk;
+}
+
+// A SetScissorRects payload slot (device-state.toml's ReplayCommand's
+// halfwords: left +0, top +2, right +4, bottom +6), host order.
+void ScissorRect(uint32_t slot, uint16_t left, uint16_t top, uint16_t right,
+                 uint16_t bottom) {
+  command_list::StoreU16(slot + 0, left);
+  command_list::StoreU16(slot + 2, top);
+  command_list::StoreU16(slot + 4, right);
+  command_list::StoreU16(slot + 6, bottom);
 }
 
 // The blend states by a quad's +68 (0 to 4; 5 and up records none), the
@@ -114,13 +121,8 @@ std::optional<uint32_t> RecordQuad(uint32_t list, uint32_t quad, bool textured) 
     // Command 31 (the clip rectangle on) and the rectangle's four
     // halfwords (+104..+110).
     Slot2(slot(), 31, 1);
-    // The payload as device-state.toml's ReplayCommand (SetScissorRects'
-    // left, top, right, bottom).
-    const schema::ReplayCommand rect(slot());
-    rect.set_arg0_high(q.clip_0());
-    rect.set_arg0_low(q.clip_1());
-    rect.set_arg1_high(q.clip_2());
-    rect.set_arg1_low(q.clip_3());
+    // The payload: SetScissorRects' left, top, right, bottom.
+    ScissorRect(slot(), q.clip_0(), q.clip_1(), q.clip_2(), q.clip_3());
   } else {
     Slot3(slot(), 1, 1, 0);
     Slot2(slot(), 200, 0);
@@ -153,23 +155,25 @@ std::optional<uint32_t> RecordQuad(uint32_t list, uint32_t quad, bool textured) 
   // coordinates from +96's (textured only; +16 and +20 left as they were
   // otherwise). The floats go through registers in the original (lfs,
   // stfs), which the translated code stores unchanged: copied as floats, bit
-  // for bit (no arithmetic).
+  // for bit (no arithmetic). The quad's arrays are 360 order (a game
+  // object); the vertices in the list host order (schema::CommandListVertices'
+  // offsets: x +0, y +4, z +8, color +12, u +16, v +20).
   const uint32_t v = command_list::AllocateVertices(list, q.vertex_count(), false);
   for (uint32_t i = 0; i < q.vertex_count(); i++) {
     // Vertex i as the block's first (24 bytes each).
-    const schema::CommandListVertices at(v + 24 * i);
+    const uint32_t at = v + 24 * i;
     const schema::UiMovieQuadPosition position(q.positions() + 16 * i);
     const schema::UiMovieQuadColor color(q.colors() + 16 * i);
     if (textured) {
       const schema::UiMovieQuadCoord uv(q.coords() + 16 * i);
-      at.set_v0_u(uv.u());
-      at.set_v0_v(uv.v());
+      command_list::StoreFloat(at + 16, uv.u());
+      command_list::StoreFloat(at + 20, uv.v());
     }
-    at.set_v0_x(position.x());
-    at.set_v0_y(position.y());
-    at.set_v0_z(position.z());
-    at.set_v0_color((color.alpha() << 24) | (uint32_t(color.red_low()) << 16) |
-                    (uint32_t(color.green_low()) << 8) | color.blue_low());
+    command_list::StoreFloat(at + 0, position.x());
+    command_list::StoreFloat(at + 4, position.y());
+    command_list::StoreFloat(at + 8, position.z());
+    command_list::Store(at + 12, (color.alpha() << 24) | (uint32_t(color.red_low()) << 16) |
+                                     (uint32_t(color.green_low()) << 8) | color.blue_low());
   }
   debug::MovieBlinkLog_Quad(quad, v, textured);
   Slot3(slot(), 15, 1, 0);
@@ -185,12 +189,8 @@ uint32_t RecordClipReset(uint32_t list) {
   const uint32_t chunk = OpenWithHeader(list);
   auto slot = [&] { return command_list::AllocateSlots(list, 1); };
   Slot3(slot(), 31, 1, 0);
-  // The payload as device-state.toml's ReplayCommand (SetScissorRects').
-  const schema::ReplayCommand rect(slot());
-  rect.set_arg0_high(0);
-  rect.set_arg0_low(0);
-  rect.set_arg1_high(1280);
-  rect.set_arg1_low(720);
+  // The payload: SetScissorRects' rectangle, the whole screen.
+  ScissorRect(slot(), 0, 0, 1280, 720);
   Slot3(slot(), 36, 0, 0);
   command_list::CloseChunk(list);
   return chunk;

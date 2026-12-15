@@ -3,8 +3,10 @@
 // WorkMem::Flip (sub_82589A78) has no adapter: only FramePasses::FlipWorkMem
 // calls it; nor RecordPrimitiveReset (sub_82589990): only Record's adapter
 // calls its work (hooks::FramePassesRecordPrimitiveReset), and the flag
-// switches that. With the command list's diagnostics on, the recorders'
-// originals run.
+// switches that. The recorders' originals (the flag off, the command list's
+// diagnostics on, or ours declining) would store the command list's slots
+// in 360 order, which are host order since 2026-12-14 (command_list.h): the
+// program stops there instead (command_list::HostOrderStop).
 
 #include "guest.h"
 #include "lifted/names.h"
@@ -13,6 +15,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "command_list/command_list.h"
 #include "frame_passes/frame_passes.h"
 #include "hooks/frame_passes.h"
 #include "hooks/guest_call.h"
@@ -39,9 +42,9 @@ ITC_FLAG_BOOL(native_frame_passes, true, "ITC",
               "pool's post, Job::Wait's wrap and the run loop's adds guest calls) and "
               "FramePasses::Record sub_82096418 (the getters and the render queue's adds guest "
               "calls; SceneTarget::RecordPasses and RecordPrimitiveReset through their adapters)) natively "
-              "instead of through the translated code (the same writes; the recorders' originals "
-              "with the command list's diagnostics on; checked by "
-              "--run_harnesses=frame_passes)");
+              "instead of through the translated code (the same writes, the slots in host order; "
+              "off, with the command list's diagnostics on or where ours declines, the program "
+              "stops, as the recorders' originals would write the slots in 360 order)");
 
 namespace fp = frame_passes;
 
@@ -75,23 +78,30 @@ ITC_NATIVE_ENTRY_ALWAYS(82096350) {
 
 // FramePasses::RecordConstants and RecordSamplers: r4 = the command list;
 // r3 the last slot, r4 = 1 (the count of the original's last AllocateSlots).
+// Their originals would write the host-order slots in 360 order: they stop.
 ITC_NATIVE_ENTRY_ALWAYS(82096360) {
-  ITC_FRAME_PASSES_FALLBACK(82096360)
+  REX_FUNC_PROLOGUE();
+  if (!hooks::NativeFramePasses()) {
+    command_list::HostOrderStop("FramePasses::RecordConstants' original (sub_82096360)");
+  }
   const auto last = fp::RecordConstants(ctx.r4.u32);
   if (!last) {
-    lifted::original::c82096360(ctx);
-    return;
+    command_list::HostOrderStop(
+        "FramePasses::RecordConstants' original (sub_82096360, the list without room)");
   }
   ctx.r3.u64 = *last;
   ctx.r4.u64 = 1;
 }
 
 ITC_NATIVE_ENTRY_ALWAYS(82096030) {
-  ITC_FRAME_PASSES_FALLBACK(82096030)
+  REX_FUNC_PROLOGUE();
+  if (!hooks::NativeFramePasses()) {
+    command_list::HostOrderStop("FramePasses::RecordSamplers' original (sub_82096030)");
+  }
   const auto last = fp::RecordSamplers(ctx.r4.u32);
   if (!last) {
-    lifted::original::c82096030(ctx);
-    return;
+    command_list::HostOrderStop(
+        "FramePasses::RecordSamplers' original (sub_82096030, the list without room)");
   }
   ctx.r3.u64 = *last;
   ctx.r4.u64 = 1;
@@ -119,7 +129,10 @@ void hooks::FramePassesRecordPrimitiveReset(lifted::Regs& ctx) {
   });
   ctx.lr = lr;
   if (!done) {
-    lifted::original::c82589990(ctx);
+    // The original would write the host-order slots in 360 order.
+    command_list::HostOrderStop(
+        "FramePasses::RecordPrimitiveReset's original (sub_82589990, a chunk open or the "
+        "list without room)");
   }
 }
 
@@ -244,13 +257,14 @@ ITC_NATIVE_ENTRY_ALWAYS(82098630) {
 // FramePasses::Record: r3 = it; the guest calls from a 320-byte frame like
 // the original's (the getters, the render queue's adds with f1 = 0.0, the
 // original's f31); SceneTarget::RecordPasses and RecordPrimitiveReset
-// through their adapters' work. r3 as the last leaves it. The original
-// where the plain C++ declines (the getters then called again) or with the
-// command list's diagnostics on.
+// through their adapters' work. r3 as the last leaves it. Where the plain
+// C++ declines, or with the flag off or the command list's diagnostics on,
+// the program stops: the original would write the host-order slots in 360
+// order.
 void hooks::FramePassesRecord(lifted::Regs& ctx) {
   if (!hooks::NativeFramePasses()) {
-    lifted::original::c82096418(ctx);
-    return;
+    // The original would write the host-order slots in 360 order.
+    command_list::HostOrderStop("FramePasses::Record's original (sub_82096418)");
   }
   const uint32_t passes = ctx.r3.u32;
   const uint64_t lr = ctx.lr;
@@ -290,8 +304,12 @@ void hooks::FramePassesRecord(lifted::Regs& ctx) {
   });
   ctx.lr = lr;
   if (!done) {
-    ctx.r3.u64 = passes;  // the getters left their answers
-    lifted::original::c82096418(ctx);
+    // The original (a chunk open, the list without room, or this's slots 5
+    // and 6 not the recorders) would write the host-order slots in 360
+    // order.
+    command_list::HostOrderStop(
+        "FramePasses::Record's original (sub_82096418, declined: a chunk open, the list "
+        "without room or other recorders)");
   }
 }
 

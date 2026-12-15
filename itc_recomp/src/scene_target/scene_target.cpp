@@ -27,6 +27,10 @@ uint32_t Load(uint32_t address) { return guest::LoadU32(address); }
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
+// A word of the command list's slots (host order, command_list.h): every
+// slot, payload and vertex store below; Store is for the frame and the
+// rectangles (360-order guest memory).
+void Put(uint32_t address, uint32_t value) { command_list::Store(address, value); }
 // std: the high word, then the low.
 void Store64(uint32_t address, uint64_t value) {
   Store(address, uint32_t(value >> 32));
@@ -52,29 +56,29 @@ uint32_t Slot(uint32_t list) { return command_list::AllocateSlots(list, 1); }
 // A slot with [a, b, c] (+12 left as it was).
 uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
   const uint32_t s = Slot(list);
-  Store(s + 0, a);
-  Store(s + 4, b);
-  Store(s + 8, c);
+  Put(s + 0, a);
+  Put(s + 4, b);
+  Put(s + 8, c);
   return s;
 }
 // A slot with [a, b] (+8, +12 left as they were).
 uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
   const uint32_t s = Slot(list);
-  Store(s + 0, a);
-  Store(s + 4, b);
+  Put(s + 0, a);
+  Put(s + 4, b);
   return s;
 }
 // A slot with [a] (+4 to +12 left as they were).
 uint32_t Slot1(uint32_t list, uint32_t a) {
   const uint32_t s = Slot(list);
-  Store(s, a);
+  Put(s, a);
   return s;
 }
 // The chunk's header: [+2] = 5 (a halfword), [+4] = 0.
 uint32_t Header(uint32_t list) {
   const uint32_t s = Slot(list);
-  guest::StoreU16(s + 2, 5);
-  Store(s + 4, 0);
+  command_list::StoreU16(s + 2, 5);
+  Put(s + 4, 0);
   return s;
 }
 
@@ -87,16 +91,16 @@ uint32_t Targets(uint32_t scene_address, uint32_t list, bool tile) {
   Slot3(list, 23, 4, 0);
   for (uint32_t target = 0; target < 4; target++) {
     const uint32_t s = Slot(list);
-    Store(s + 0, target);
-    Store(s + 4,
+    Put(s + 0, target);
+    Put(s + 4,
           tile ? scene.tile_color<Surface>().address : scene.color<Surface>().address);
   }
   const uint32_t s = Slot(list);
-  Store(s + 4, 1);
-  Store(s + 0, 24);
-  Store(s + 8, 0);
+  Put(s + 4, 1);
+  Put(s + 0, 24);
+  Put(s + 8, 0);
   const uint32_t last = Slot(list);
-  Store(last, tile ? scene.tile_depth<Surface>().address : scene.depth<Surface>().address);
+  Put(last, tile ? scene.tile_depth<Surface>().address : scene.depth<Surface>().address);
   return last;
 }
 
@@ -138,8 +142,8 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   Slot3(list, 4, 1, 0);
   {
     const uint32_t s = Slot(list);
-    Store(s + 0, 0);
-    Store(s + 4, rect.texture());
+    Put(s + 0, 0);
+    Put(s + 4, rect.texture());
   }
   Slot3(list, 1, 5, 0);
   const bool blend = rect.blend() != 0;
@@ -177,12 +181,12 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   for (uint32_t corner = 0; corner < 4; corner++) {
     const uint32_t v = vertex + 24 * corner;
     const uint32_t right_side = corner & 1, bottom_side = corner >> 1;
-    guest::StoreFloat(v + 0, fx[right_side]);
-    guest::StoreFloat(v + 4, fy[bottom_side]);
-    guest::StoreFloat(v + 8, one);
-    Store(v + 12, 0xFFFFFFFFu);
-    guest::StoreFloat(v + 16, coordinate(right_side ? rect.u1() : rect.u0()));
-    guest::StoreFloat(v + 20, coordinate(bottom_side ? rect.v1() : rect.v0()));
+    command_list::StoreFloat(v + 0, fx[right_side]);
+    command_list::StoreFloat(v + 4, fy[bottom_side]);
+    command_list::StoreFloat(v + 8, one);
+    Put(v + 12, 0xFFFFFFFFu);
+    command_list::StoreFloat(v + 16, coordinate(right_side ? rect.u1() : rect.u0()));
+    command_list::StoreFloat(v + 20, coordinate(bottom_side ? rect.v1() : rect.v0()));
   }
   Slot3(list, 15, 1, 0);
   Slot(list);
@@ -199,12 +203,12 @@ namespace {
 void Clear(uint32_t list, uint32_t zero) {
   Slot3(list, 26, 1, 0);
   const uint32_t s = command_list::AllocateBytes(list, 280, false);
-  Store(s + 272, zero);
-  Store(s + 8, 49);
-  Store(s + 268, 0xFF000000u);
-  Store(s + 276, 0);
-  Store(s + 4, 0);
-  Store(s + 0, 0);
+  Put(s + 272, zero);
+  Put(s + 8, 49);
+  Put(s + 268, 0xFF000000u);
+  Put(s + 276, 0);
+  Put(s + 4, 0);
+  Put(s + 0, 0);
 }
 
 // The render targets and depth back from the saved set (command 29, mask
@@ -229,29 +233,29 @@ void Resolve(uint32_t list, uint32_t what, uint32_t texture, uint32_t zero) {
   Slot3(list, 25, 1, 0);
   const uint32_t s = command_list::AllocateResolve(list, false);
   if (what == 2) {
-    Store(s + 0, 2);
-    Store(s + 4, 0);
+    Put(s + 0, 2);
+    Put(s + 4, 0);
   } else {
-    Store(s + 4, 0);
-    Store(s + 0, 3);
+    Put(s + 4, 0);
+    Put(s + 0, 3);
   }
-  Store(s + 48, zero);
-  Store(s + 36, 0);
-  Store(s + 40, 0);
-  Store(s + 52, 0);
-  Store(s + 24, texture);
-  guest::StoreU8(s + 44, 0);
-  guest::StoreU8(s + 45, 0);
-  guest::StoreU8(s + 46, 0);
-  guest::StoreU8(s + 47, 255);
-  Store(s + 56, 0x18280186u);
-  Store(s + 60, 0);
-  Store(s + 64, 0x1A220197u);
+  Put(s + 48, zero);
+  Put(s + 36, 0);
+  Put(s + 40, 0);
+  Put(s + 52, 0);
+  Put(s + 24, texture);
+  command_list::StoreU8(s + 44, 0);
+  command_list::StoreU8(s + 45, 0);
+  command_list::StoreU8(s + 46, 0);
+  command_list::StoreU8(s + 47, 255);
+  Put(s + 56, 0x18280186u);
+  Put(s + 60, 0);
+  Put(s + 64, 0x1A220197u);
   if (what == 3) {
-    Store(s + 8, 0);
-    Store(s + 16, 1024);
-    Store(s + 12, 0);
-    Store(s + 20, 576);
+    Put(s + 8, 0);
+    Put(s + 16, 1024);
+    Put(s + 12, 0);
+    Put(s + 20, 576);
   }
 }
 
@@ -328,10 +332,11 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
     Slot3(list, 32, 1, 0);  // BeginTiling
     {
       const uint32_t s = Slot(list);
-      Store(s + 0, 0);
-      // The tiling block's tile count and tiles (the pointer loaded for each).
-      Store(s + 4, G::display_tiling().tile_count());
-      Store(s + 8, G::display_tiling().tiles_address());
+      Put(s + 0, 0);
+      // The tiling block's tile count and tiles (the pointer loaded for each;
+      // the tiles stay in the tiling block, 360 order).
+      Put(s + 4, G::display_tiling().tile_count());
+      Put(s + 8, G::display_tiling().tiles_address());
     }
     Clear(list, zero);
     Slot3(list, 36, 0, 0);

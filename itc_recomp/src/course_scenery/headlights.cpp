@@ -313,25 +313,33 @@ uint64_t Recorder::Run(uint32_t description) {
       // matrix (Matrix::Copy, noted for interpolation as its wrapper does),
       // command 36.
       Open(0x820F3958);
+      // (The list's slots in host order: command_list's stores; the
+      // projector built on the frame, 360 order, swapped at its copy.)
       const uint32_t chunk = Allocate(0x820F3980);
-      Store(chunk + 4, 0);
-      guest::StoreU16(chunk + 2, 5);
+      command_list::Store(chunk + 4, 0);
+      command_list::StoreU16(chunk + 2, 5);
       {
         const uint32_t command = Allocate(0x820F39BC);
         const uint32_t reg = ((uint32_t(slot) << 10) + 0x7700u) | 0x10000u | 4u;
-        Store(command + 0, 7);
-        Store(command + 4, 4);
-        Store(command + 8, reg);
+        command_list::Store(command + 0, 7);
+        command_list::Store(command + 4, 4);
+        command_list::Store(command + 8, reg);
       }
       const uint32_t matrix = AllocateBytes(64, 0x820F3A0C);
-      matrix_math::Copy(matrix, out);
-      interpolation::BlendState_OnCopy(matrix, out, 0x820F3A30);
+      // A slot (host order): the copy swapped at the copy, noted with its
+      // value handed over for both.
+      command_list::CopyFromGuest(matrix, out, 16);
+      {
+        float fs[16];
+        command_list::LoadWords(matrix, fs, 16);
+        interpolation::BlendState_OnCopy({matrix, fs}, {out, fs}, 0x820F3A30);
+      }
       FlushOff();
       {
         const uint32_t command = Allocate(0x820F3A44);
-        Store(command + 4, 0);
-        Store(command + 8, 0);
-        Store(command + 0, 36);
+        command_list::Store(command + 4, 0);
+        command_list::Store(command + 8, 0);
+        command_list::Store(command + 0, 36);
       }
       command_list::CloseChunk(Get(1, 0x820F3A80));
       const bool second = desc.camera_pass() == 2;

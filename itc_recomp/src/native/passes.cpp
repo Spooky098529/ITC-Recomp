@@ -19,12 +19,15 @@
 
 #include "buffers.h"
 #include "gpu_memory.h"
+#include "command_list/command_list.h"
 #include "guest.h"
 #include "renderer.h"
 #include "shaders.h"
 #include "state.h"
 #include "draw_registers.h"
 #include "draw_constants.h"
+#include "merged_draws.h"
+#include "generated_merged_shaders.h"
 
 #include <algorithm>
 #include <bit>
@@ -669,6 +672,11 @@ struct ShaderLookup {
   TranslatedShader* pixel = nullptr;
   ShaderCache::Interface interface;
   uint64_t vertex_hash = 0, pixel_hash = 0;
+  // A course vertex shader's (merged_draws.h): the same shader writing all
+  // its outputs, their mask, its merged pixel shader's layout and what it
+  // writes (MergedVertexShader's bits).
+  TranslatedShader* vertex_all = nullptr;
+  uint32_t vertex_all_mask = 0, merged_layout = 0, merged_outputs = 0;
 };
 
 // Shader lookups kept by what the draw reads from the shader objects instead
@@ -946,6 +954,8 @@ struct Passes::State {
   // constant). A draw repeats the last when both shaders and the fetch
   // constants they read do.
   bool log_texture_bindings = false;
+  // --tick_replay=check: unwritten registers noted as patches too (its counts).
+  bool keep_leftover_patches = false;
   struct TextureBindingCounts {
     uint64_t frames = 0, draws = 0, draws_textured = 0, draws_same = 0, draws_same_words = 0,
              vertex_same = 0, pixel_same = 0, views = 0, view_same_slot = 0,
@@ -1221,6 +1231,10 @@ struct Passes::State {
     write_ring = !(backend && backend->CopiesConstantsAtBind()) || record_draws || watch_draws;
   }
   bool log_constant_changes = false;
+  bool last_main_view = false;  // the last draw was the main view's (log_constant_changes)
+  bool last_plain = false;  // and an indexed draw of its own indices
+  int32_t last_base_vertex = 0;
+  uint64_t last_index_end = 0;  // the byte after its indices
   // --log_draw_lights: each pixel shader's states logged (its loop constants
   // and the float registers it's given), the first kMaxLightStates distinct
   // ones a shader.
@@ -1315,8 +1329,15 @@ struct Passes::State {
   bool CreateRings();
   bool CreateConstantBlock(Ring& ring);
   // Makes room for a draw's constants in one block, moving to the next
-  // block (made if needed) when the one in use can't hold them.
-  bool ReserveDrawConstants();
+  // block (made if needed) when the one in use can't hold them (and `extra`
+  // bytes more: a merged draw's runs' draw constants).
+  bool ReserveDrawConstants(uint64_t extra = 0);
+  // The course's joined segments (merged_draws.h).
+  MergedDraws merged;
+  std::vector<MergedDraws::Run> merged_runs;
+  // A run's pixel texture set: its arrays and tables, and the stages every
+  // material shares from the current fetch constants.
+  gpu::TextureSet* MergedTextureSet(const TranslatedShader* pixel, MergedDraws::Run& run);
   ConstantBlock& constant_block() { return rings[frame].blocks[rings[frame].block]; }
   bool CreateDescriptors();
   bool CreateDummyTextures();
@@ -1330,19 +1351,119 @@ struct Passes::State {
   // shader, the fetch constants the shader reads (a bit each, and their
   // words), and the texture cache's generations. Null set: none to reuse
   // (forgotten each frame, as sets are; not kept when an answer it was
-  // built from wasn't kept by the texture cache, e.g. a placeholder). A
-  // few a stage, as draws often take turns between a few shaders or
-  // textures (half the draws change their sets); the last one used is
-  // tried first.
+  // built from wasn't kept by the texture cache, e.g. a placeholder). Two
+  // a stage (draws often take turns between two), the last one used tried
+  // first; the rest are found in held_texture_sets (with 8 here, a race's
+  // tick frame probed them for ~1,150 sets a frame, then built them).
+  // A set whose views are all textures from memory (not resolve
+  // destinations) holds while the texture cache's memory generation does, as
+  // GetView's answers for them (resolves, several a frame, move only the
+  // full generation); one with a resolve destination's view only while the
+  // full generation holds.
   struct LastTextureSet {
     const TranslatedShader* shader = nullptr;
     uint64_t generation = 0, sampler_generation = 0;
+    bool resolved = true;
     uint32_t fetch_mask = 0;
     uint32_t fetch[32 * 6];
     gpu::TextureSet* set = nullptr;
   };
-  static constexpr uint32_t kKeptTextureSets = 8;
+  static constexpr uint32_t kKeptTextureSets = 2;
   LastTextureSet last_texture_sets[2][kKeptTextureSets];
+  // Whether BuildTextureSet's views took a resolve destination's (GetView's
+  // last_view_resolved).
+  bool built_resolved = false;
+  // Texture sets held across frames (a race's frame has ~1,000 a stage, too
+  // many for last_texture_sets, which a frame's draws mostly miss): by the
+  // shader and the words of the fetch constants it reads, the views and
+  // samplers BuildTextureSet gave, good while the texture cache's
+  // generations hold (as last_texture_sets'), and the backend's set for each
+  // frame slot while its TextureSetGeneration holds.
+  struct HeldTextureSet {
+    static constexpr uint32_t kSlots = 4;
+    const TranslatedShader* shader;
+    uint64_t hash;
+    uint32_t words_at, word_count;
+    uint64_t generation, sampler_generation;
+    bool resolved;
+    uint32_t views_at, view_count, samplers_at, sampler_count;
+    gpu::TextureSet* sets[kSlots];
+    uint64_t set_generations[kSlots];
+    // The keeper's recording when last made or noted to it (recording_serial).
+    uint64_t noted_recording;
+  };
+  struct HeldTextureSets {
+    std::vector<int32_t> table;  // open-addressed, at most half full: entries' indices
+    std::vector<HeldTextureSet> entries;
+    std::vector<uint32_t> words;
+    std::vector<gpu::View*> views;
+    std::vector<gpu::Sampler*> samplers;
+    int32_t Find(const TranslatedShader* shader, uint64_t hash, const uint32_t* key,
+                 uint32_t count) const {
+      if (table.empty()) {
+        return -1;
+      }
+      const size_t mask = table.size() - 1;
+      for (size_t i = size_t(hash) & mask;; i = (i + 1) & mask) {
+        const int32_t index = table[i];
+        if (index < 0) {
+          return -1;
+        }
+        const HeldTextureSet& e = entries[index];
+        if (e.hash == hash && e.shader == shader && e.word_count == count &&
+            !std::memcmp(words.data() + e.words_at, key, 4 * count)) {
+          return index;
+        }
+      }
+    }
+    int32_t Add(const TranslatedShader* shader, uint64_t hash, const uint32_t* key,
+                uint32_t count, uint32_t view_count, uint32_t sampler_count) {
+      if (entries.size() >= 32768) {  // texture streaming's old addresses
+        table.clear();
+        entries.clear();
+        words.clear();
+        views.clear();
+        samplers.clear();
+      }
+      if (2 * (entries.size() + 1) > table.size()) {
+        table.assign(std::max<size_t>(2 * table.size(), 4096), -1);
+        const size_t mask = table.size() - 1;
+        for (size_t k = 0; k < entries.size(); k++) {
+          size_t i = size_t(entries[k].hash) & mask;
+          while (table[i] >= 0) {
+            i = (i + 1) & mask;
+          }
+          table[i] = int32_t(k);
+        }
+      }
+      const size_t mask = table.size() - 1;
+      size_t i = size_t(hash) & mask;
+      while (table[i] >= 0) {
+        i = (i + 1) & mask;
+      }
+      table[i] = int32_t(entries.size());
+      HeldTextureSet e{};
+      e.shader = shader;
+      e.hash = hash;
+      e.words_at = uint32_t(words.size());
+      e.word_count = count;
+      e.views_at = uint32_t(views.size());
+      e.view_count = view_count;
+      e.samplers_at = uint32_t(samplers.size());
+      e.sampler_count = sampler_count;
+      words.insert(words.end(), key, key + count);
+      views.resize(views.size() + view_count);
+      samplers.resize(samplers.size() + sampler_count);
+      entries.push_back(e);
+      return int32_t(entries.size() - 1);
+    }
+  };
+  HeldTextureSets held_texture_sets[2];
+  // --native_renderer_check_held_texture_sets: hits checked, differing.
+  bool check_held_texture_sets = false;
+  uint64_t held_checked = 0, held_differing = 0;
+  std::chrono::steady_clock::time_point held_logged{};
+  void CheckHeldTextureSet(const HeldTextureSet& e, uint32_t stage);
   uint32_t texture_set_used[2] = {};  // the last one used (tried first)
   uint32_t texture_set_next[2] = {};  // the one replaced next
   bool reuse_texture_sets = true;
@@ -1467,7 +1588,8 @@ bool Passes::State::CreateDummyTextures() {
 gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, uint32_t stage) {
   LastTextureSet* kept = last_texture_sets[stage];
   const uint32_t* fetch = regs.fetch;
-  uint64_t generation = textures.generation();
+  const uint64_t generation = textures.generation();
+  const uint64_t memory_generation = textures.memory_generation();
   uint64_t sampler_generation = textures.sampler_generation();
   if (reuse_texture_sets) {
     // The last one used first, then the others.
@@ -1475,7 +1597,8 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
     for (uint32_t n = 0; n < kKeptTextureSets; n++) {
       const uint32_t at = n == 0 ? first : (n <= first ? n - 1 : n);
       const LastTextureSet& last = kept[at];
-      if (!last.set || last.shader != shader || last.generation != generation ||
+      if (!last.set || last.shader != shader ||
+          last.generation != (last.resolved ? generation : memory_generation) ||
           last.sampler_generation != sampler_generation) {
         continue;
       }
@@ -1490,10 +1613,81 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
       }
     }
   }
-  uint64_t unkept = textures.unkept_answers();
-  gpu::TextureSet* set = BuildTextureSet(shader, stage);
-  if (textures.unkept_answers() != unkept || (hide_cubes && shader)) {
-    return set;  // not kept
+  // Held from an earlier frame: no views and samplers to look up, and the
+  // backend's set itself again while it holds.
+  const bool hold = reuse_texture_sets && shader && !hide_cubes;
+  HeldTextureSets& held = held_texture_sets[stage];
+  uint32_t key[32 * 6];
+  uint32_t key_count = 0;
+  uint64_t hash = 0;
+  int32_t index = -1;
+  gpu::TextureSet* set = nullptr;
+  if (hold) {
+    for (uint32_t mask = shader->TextureFetchMask(); mask; mask &= mask - 1) {
+      std::memcpy(key + key_count, fetch + 6 * uint32_t(std::countr_zero(mask)), 24);
+      key_count += 6;
+    }
+    hash = base::Hash64(key, 4 * key_count, uint64_t(reinterpret_cast<uintptr_t>(shader)));
+    index = held.Find(shader, hash, key, key_count);
+    if (index >= 0) {
+      HeldTextureSet& e = held.entries[index];
+      if (e.generation == (e.resolved ? generation : memory_generation) &&
+          e.sampler_generation == sampler_generation) {
+        gpu::View* const* views = held.views.data() + e.views_at;
+        gpu::Sampler* const* samplers = held.samplers.data() + e.samplers_at;
+        const uint64_t set_generation = backend->TextureSetGeneration();
+        const auto backend_stage = stage == 0 ? gpu::ShaderStage::kVertex : gpu::ShaderStage::kPixel;
+        if (set_generation && frame < HeldTextureSet::kSlots &&
+            e.set_generations[frame] == set_generation && e.sets[frame]) {
+          set = e.sets[frame];
+          if (keeper && e.noted_recording != keeper->recording_serial()) {
+            keeper->NoteTextureSet(set, GetShader(shader), backend_stage, views, e.view_count,
+                                   samplers, e.sampler_count);
+          }
+        } else {
+          set = backend->MakeTextureSet(GetShader(shader), backend_stage, views, e.view_count,
+                                        samplers, e.sampler_count);
+          if (set && frame < HeldTextureSet::kSlots) {
+            e.sets[frame] = set;
+            e.set_generations[frame] = set_generation;
+          }
+        }
+        e.noted_recording = keeper ? keeper->recording_serial() : 0;
+        if (set) {
+          built_resolved = e.resolved;
+          if (check_held_texture_sets) [[unlikely]] {
+            CheckHeldTextureSet(e, stage);
+          }
+        }
+      }
+    }
+  }
+  if (!set) {
+    uint64_t unkept = textures.unkept_answers();
+    built_resolved = false;
+    set = BuildTextureSet(shader, stage);
+    if (textures.unkept_answers() != unkept || (hide_cubes && shader)) {
+      return set;  // not kept
+    }
+    if (hold && set) {
+      if (index < 0) {
+        index = held.Add(shader, hash, key, key_count, uint32_t(set_views.size()),
+                         uint32_t(set_samplers.size()));
+      }
+      HeldTextureSet& e = held.entries[index];
+      std::copy(set_views.begin(), set_views.end(), held.views.begin() + e.views_at);
+      std::copy(set_samplers.begin(), set_samplers.end(), held.samplers.begin() + e.samplers_at);
+      e.resolved = built_resolved;
+      e.generation = built_resolved ? generation : memory_generation;
+      e.sampler_generation = sampler_generation;
+      std::fill(std::begin(e.sets), std::end(e.sets), nullptr);
+      std::fill(std::begin(e.set_generations), std::end(e.set_generations), 0);
+      if (frame < HeldTextureSet::kSlots) {
+        e.sets[frame] = set;
+        e.set_generations[frame] = backend->TextureSetGeneration();
+      }
+      e.noted_recording = keeper ? keeper->recording_serial() : 0;
+    }
   }
   const uint32_t at = texture_set_next[stage];
   texture_set_next[stage] = (at + 1) % kKeptTextureSets;
@@ -1501,17 +1695,10 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
   LastTextureSet& last = kept[at];
   if (shader != last.shader || !last.set) {
     last.shader = shader;
-    last.fetch_mask = 0;
-    if (shader) {
-      for (const ShaderTexture& texture : shader->textures) {
-        last.fetch_mask |= 1u << (texture.fetch_constant & 31);
-      }
-      for (const ShaderSampler& sampler : shader->samplers) {
-        last.fetch_mask |= 1u << (sampler.fetch_constant & 31);
-      }
-    }
+    last.fetch_mask = shader ? shader->TextureFetchMask() : 0;
   }
-  last.generation = generation;
+  last.resolved = built_resolved;
+  last.generation = built_resolved ? generation : memory_generation;
   last.sampler_generation = sampler_generation;
   for (uint32_t mask = last.fetch_mask; mask; mask &= mask - 1) {
     uint32_t i = 6 * uint32_t(std::countr_zero(mask));
@@ -1519,6 +1706,23 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
   }
   last.set = set;
   return set;
+}
+
+void Passes::State::CheckHeldTextureSet(const HeldTextureSet& e, uint32_t stage) {
+  BuildTextureSet(e.shader, stage);
+  held_checked++;
+  held_differing +=
+      set_views.size() != e.view_count || set_samplers.size() != e.sampler_count ||
+      !std::equal(set_views.begin(), set_views.end(),
+                  held_texture_sets[stage].views.begin() + e.views_at) ||
+      !std::equal(set_samplers.begin(), set_samplers.end(),
+                  held_texture_sets[stage].samplers.begin() + e.samplers_at);
+  const auto now = std::chrono::steady_clock::now();
+  if (now - held_logged >= std::chrono::seconds(5)) {
+    held_logged = now;
+    ITC_LOG_INFO("native renderer: held texture sets: {} checked, {} differing", held_checked,
+                 held_differing);
+  }
 }
 
 gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, uint32_t stage) {
@@ -1541,6 +1745,7 @@ gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, 
     gpu::View* view = hide_cubes && texture.view_type == gpu::ImageType::kCube
                           ? nullptr
                           : textures.GetView(fetch, texture.view_type, texture.fetch_constant);
+    built_resolved |= view && textures.last_view_resolved();
     bool mismatched = false;
     if (uint64_t total = textures.mismatched_total(); total != mismatched_seen) {
       mismatched = true;
@@ -1695,6 +1900,7 @@ gpu::Shader* Passes::State::GetShader(const TranslatedShader* shader) {
       desc.textures.push_back(texture.view_type);
     }
     desc.samplers = uint32_t(shader->samplers.size());
+    desc.samplers_at_zero = shader->samplers_at_zero;
     if (shader->stage == ShaderStage::kVertex) {
       const auto& fetches = shader->vertex_fetches;
       for (uint32_t n = 0; n < fetches.size() && n < kMaxVertexFetches; n++) {
@@ -1730,10 +1936,32 @@ bool Passes::State::Reserve(uint64_t size, uint32_t& offset, uint8_t*& data) {
   return true;
 }
 
-bool Passes::State::ReserveDrawConstants() {
+gpu::TextureSet* Passes::State::MergedTextureSet(const TranslatedShader* pixel,
+                                                 MergedDraws::Run& run) {
+  for (uint32_t i = 0; i < 5; i++) {
+    const uint32_t stage = i == 0 ? 6 : 7 + i;  // 6, then 8-11
+    const uint32_t* fetch = &regs.fetch[6 * stage];
+    const gpu::ImageType type = i == 0 ? gpu::ImageType::kCube : gpu::ImageType::k2DArray;
+    gpu::View* view = textures.GetView(fetch, type, stage);
+    run.views[i == 0 ? MergedDraws::kCubeView : MergedDraws::kLightViews + i - 1] =
+        view ? view : dummy_views[i == 0 ? 2 : 0];
+    gpu::Sampler* s = textures.GetSampler(render::StageSampler(stage), fetch);
+    run.samplers[i == 0 ? MergedDraws::kCubeSampler : MergedDraws::kLightSamplers + i - 1] =
+        s ? s : sampler;
+  }
+  for (gpu::Sampler*& s : run.samplers) {
+    if (!s) {
+      s = sampler;
+    }
+  }
+  return backend->MakeTextureSet(GetShader(pixel), gpu::ShaderStage::kPixel, run.views,
+                                 MergedDraws::kViews, run.samplers, MergedDraws::kSamplers);
+}
+
+bool Passes::State::ReserveDrawConstants(uint64_t extra) {
   uint64_t alignment = std::max<uint64_t>(backend->ConstantsAlignment(), 16);
-  constexpr uint64_t kDrawConstants =
-      sizeof(DrawConstants) + 2 * kFloatConstantsRange + kBoolLoopConstantsRange;
+  const uint64_t kDrawConstants =
+      sizeof(DrawConstants) + 2 * kFloatConstantsRange + kBoolLoopConstantsRange + extra;
   if (ring_offset + kDrawConstants + kConstantBlocks * alignment <= kConstantBlockSize) {
     return true;
   }
@@ -2301,9 +2529,15 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   s.shown = s.NewImage(shown_desc);
   if (!s.shown ||
       !s.CreateRings() || !s.CreateDescriptors() || !s.CreateDummyTextures() ||
-      !s.textures.Init(backend, frames_in_flight)) {
+      !s.textures.Init(backend, frames_in_flight) ||
+      !s.merged.Init(backend, s.textures, frames_in_flight)) {
     ITC_LOG_ERROR("native renderer: couldn't create the passes' resources");
     return false;
+  }
+  SetMergedDrawsSupported(backend.PixelPrimitiveId());
+  if (!backend.PixelPrimitiveId()) {
+    ITC_LOG_INFO("native renderer: pixel shaders can't read their primitive's number: the "
+                 "course's sections are drawn a material at a time");
   }
   s.depth_filterable = backend.CanFilter(kDepthFormat);
   ITC_LOG_INFO("native renderer: depth targets {} handed to their resolves' textures (linear "
@@ -2387,6 +2621,7 @@ void Passes::BeginFrame(uint32_t frame_index) {
     }
   }
   s.textures.BeginFrame(frame_index);
+  s.merged.BeginFrame(frame_index);
   if (ITC_FLAG(log_tick_repeats)) {
     s.tick_repeats.OnFrameStart();
   }
@@ -2596,6 +2831,18 @@ void Passes::State::Draw(uint32_t device,
       r.pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
                                r.interface);
     }
+    if (const MergedVertexShader* row =
+            r.vertex && !rectangle_list ? MergedDraws::FindVertex(r.vertex->port_hash) : nullptr) {
+      ShaderCache::Interface all;
+      all.interpolator_mask = s.shaders->VertexOutputs(vertex_ucode, vertex_size, r.vertex_hash,
+                                                       remapped ? &remap : nullptr) &
+                              0xFFFF;
+      r.vertex_all = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
+                                    r.vertex_hash, all, remapped ? &remap : nullptr);
+      r.vertex_all_mask = all.interpolator_mask;
+      r.merged_layout = row->layout;
+      r.merged_outputs = row->outputs;
+    }
     return r;
   };
   // Kept by what the draw read from the shader objects and the
@@ -2667,13 +2914,45 @@ void Passes::State::Draw(uint32_t device,
       return;  // debugging aid
     }
     // The game's velocity-based motion blur: leaving its one draw out
-    // leaves the frame as drawn, unblurred.
+    // leaves the frame as drawn, unblurred; and then the velocity pass it
+    // reads (the scene drawn again at half resolution, ~350-470 draws a
+    // frame, its own pixel shader) isn't needed either.
     constexpr uint64_t kMotionBlur = 0x7EB16456AAD56CBAull;
-    if (skip_motion_blur && pixel->hash == kMotionBlur) {
+    constexpr uint64_t kMotionBlurVelocity = 0xECCA4F5E7E71FB5Full;
+    if (skip_motion_blur && (pixel->hash == kMotionBlur || pixel->hash == kMotionBlurVelocity)) {
       return;
     }
   } else if (skip_pixel_shader == kSkipNoPixelShader) {
     return;
+  }
+  // A joined course segment (merged_draws.h): its vertex shader writing all
+  // its outputs, the merged pixel shader, and the runs it's drawn in.
+  bool merged_draw = false;
+  if (s.merged.pending()) [[unlikely]] {
+    if (!call.inline_vertices && type == 4 && pixel && lookup.vertex_all) {
+      TranslatedShader* merged_pixel =
+          s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask);
+      if (merged_pixel &&
+          s.merged.Prepare(primitive_count, lookup.merged_outputs, s.dummy_views[0],
+                           [&s] { s.EndRendering(); }, s.merged_runs)) {
+        vertex = lookup.vertex_all;
+        pixel = merged_pixel;
+        merged_draw = true;
+      }
+    } else {
+      s.stats.merged_unexpected++;
+      if (s.stats.merged_unexpected <= 5) {
+        ITC_LOG_ERROR("merged draws: a joined segment's draw can't be merged: inline {}, type {}, "
+                      "pixel shader {}, vertex shader {:016X} (port {:016X}) {} in the table",
+                      call.inline_vertices, type, pixel != nullptr, vertex->hash,
+                      vertex->port_hash, lookup.vertex_all ? "" : "not");
+      }
+    }
+    s.merged.Clear();
+    if (!merged_draw) {
+      s.stats.failed++;
+      return;  // its materials' states are gone (logged by MergedDraws)
+    }
   }
   if (s.log_draw_lights && pixel) [[unlikely]] {
     s.LogDrawLights(*vertex, *pixel, main_view_draw);
@@ -2843,7 +3122,9 @@ void Passes::State::Draw(uint32_t device,
   } else if (type == 2 || type == 3) {
     flags |= kFlagPrimitiveLine;
   }
-  uint32_t alpha_function = states.alpha_test ? uint32_t(states.alpha_func) : 7;  // 7: always
+  // 7: always (a merged draw's materials test in its pixel shader).
+  uint32_t alpha_function =
+      states.alpha_test && !merged_draw ? uint32_t(states.alpha_func) : 7;
   flags |= alpha_function << kFlagAlphaTestShift;
   system.flags = flags;
   for (uint32_t i = 0; i < 3; i++) {
@@ -2892,6 +3173,9 @@ void Passes::State::Draw(uint32_t device,
       }
     }
   }
+  if (merged_draw) {
+    system.texture_scale[MergedDraws::kBaseScale] = float(s.merged_runs[0].first);
+  }
   // Each bound target's exponent bias, from its surface's color info (+28,
   // bits 20-25).
   // (Read once: the pipeline's key takes the formats from them too.)
@@ -2909,7 +3193,9 @@ void Passes::State::Draw(uint32_t device,
   // bool/loop, fetch. A block the same as the last one written points at it.
   static_assert(sizeof(system) <= kFloatConstantsRange);
   uint32_t offsets[kConstantBlocks];
-  if (!s.ReserveDrawConstants() ||
+  if (!s.ReserveDrawConstants(merged_draw ? uint64_t(s.merged_runs.size()) *
+                                                (sizeof(DrawConstants) + 256)
+                                          : 0) ||
       !s.PlaceConstants(0, &system, sizeof(system), sizeof(system), offsets[0])) {
     s.stats.failed++;
     s.stats.failed_by[4]++;
@@ -2925,7 +3211,19 @@ void Passes::State::Draw(uint32_t device,
     const uint32_t packed = shader ? shader->float_count : 0;
     if (packed) {
       const float* from = source[shader->float_first];
-      if (!same || !SameBytes(copy, from, 16 * packed)) {
+      if (merged_draw && stage == 0) [[unlikely]] {
+        // The materials' texture offsets (c9, c10) and color (c13) are the
+        // pixel shader's: none and white here.
+        std::memcpy(copy, from, 16 * packed);
+        for (uint32_t reg : {9u, 10u, 13u}) {
+          if (reg >= shader->float_first && reg < shader->float_first + packed) {
+            const float value = reg == 13 ? 1.0f : 0.0f;
+            float* at = reinterpret_cast<float*>(copy) + 4 * (reg - shader->float_first);
+            at[0] = at[1] = at[2] = at[3] = value;
+          }
+        }
+        same = false;
+      } else if (!same || !SameBytes(copy, from, 16 * packed)) {
         std::memcpy(copy, from, 16 * packed);
         same = false;
       }
@@ -2940,7 +3238,8 @@ void Passes::State::Draw(uint32_t device,
     // A kept frame (the tick replay): the registers interpolation blended
     // in a block placed anew, as patches.
     // Registers not written yet this frame (what an earlier frame left) are
-    // noted too, for the check's counts.
+    // noted too under --tick_replay=check, for its counts (DrawKept skips
+    // them).
     if (s.keeper && packed && s.stats.constants_reused[1 + stage] == reused_before &&
         s.keeper->keeping()) [[unlikely]] {
       // The registers with a source, or not written (a word of registers'
@@ -2949,8 +3248,9 @@ void Passes::State::Draw(uint32_t device,
       uint32_t count = 0;
       if (first + packed <= 256) [[likely]] {
         render::ForEachConstantWord(first, packed, [&](uint32_t word, uint64_t mask) {
-          const uint64_t bits = (render::g_constant_source_any[stage][word] |
-                                 ~render::g_written_constants[stage][word]) & mask;
+          const uint64_t leftover =
+              s.keep_leftover_patches ? ~render::g_written_constants[stage][word] : 0;
+          const uint64_t bits = (render::g_constant_source_any[stage][word] | leftover) & mask;
           for (uint64_t b = bits; b; b &= b - 1) {
             const uint32_t reg = 64 * word + uint32_t(std::countr_zero(b));
             const uint32_t source = render::ConstantSource(stage, reg);
@@ -2962,7 +3262,7 @@ void Passes::State::Draw(uint32_t device,
           const uint32_t reg = first + r;
           if (uint32_t source = render::ConstantSource(stage, reg)) {
             s.kept_patches[count++] = {16 * r, source};
-          } else if (!render::ConstantWritten(stage, reg)) {
+          } else if (s.keep_leftover_patches && !render::ConstantWritten(stage, reg)) {
             s.kept_patches[count++] = {16 * r, kKeptLeftover};
           }
         }
@@ -3085,7 +3385,8 @@ void Passes::State::Draw(uint32_t device,
   {
     debug::phases::Scope phase(debug::phases::kRenderTextureSets);
     vertex_textures = s.GetTextureSet(vertex, 0);
-    pixel_textures = s.GetTextureSet(pixel, 1);
+    pixel_textures = merged_draw ? s.MergedTextureSet(pixel, s.merged_runs[0])
+                                 : s.GetTextureSet(pixel, 1);
   }
   if (!vertex_textures || !pixel_textures) {
     s.stats.failed++;
@@ -3098,7 +3399,8 @@ void Passes::State::Draw(uint32_t device,
   key.pixel = s.GetShader(pixel);
   key.topology = uint32_t(primitive.topology);  // gpu::Topology's numbers
   key.primitive_restart = primitive.strip && states.primitive_restart;
-  key.cull_mode = uint32_t(states.cull);
+  // A merged draw's materials cull in its pixel shader.
+  key.cull_mode = merged_draw ? uint32_t(gpu::CullMode::kNone) : uint32_t(states.cull);
   key.front_clockwise = states.front_clockwise;
   if (depth) {
     key.z_enable = z_enable;
@@ -3364,6 +3666,32 @@ void Passes::State::Draw(uint32_t device,
     for (int i = 0; i < 9; i++) {
       s.stats.state_repeated[i] += repeated[i];
     }
+    if (s.log_constant_changes && main_view_draw) {
+      s.stats.main_draws++;
+      s.stats.main_small += primitive_count <= 50;
+      if (s.last_main_view && repeated[4] && repeated[5]) {
+        s.stats.main_same_state++;
+        s.stats.main_same_constants += repeated[8];
+        // One longer draw if this one's indices follow the last's, with the
+        // same vertices; else the same vertices at least (a merged index list).
+        const bool plain = !rectangle_list && !quad_list && !call.inline_vertices;
+        const bool same_vertices =
+            last.vertex_bindings == vertex_bindings &&
+            std::equal(vertex_offsets, vertex_offsets + vertex_bindings, last.vertex_offsets) &&
+            s.last_base_vertex == base_vertex;
+        if (repeated[8] && plain && s.last_plain && same_vertices) {
+          s.stats.main_same_vertices++;
+          s.stats.main_contiguous += s.last_index_end == index_start;
+        }
+        for (uint32_t i = 0; i < kConstantBlocks; i++) {
+          s.stats.main_differs[i] += last.offsets[i] != now.offsets[i];
+        }
+      }
+    }
+    s.last_main_view = main_view_draw;
+    s.last_plain = !rectangle_list && !quad_list && !call.inline_vertices;
+    s.last_base_vertex = base_vertex;
+    s.last_index_end = index_start + uint64_t(index_count) * index_bytes;
     if (s.log_constant_changes && repeated[5] && !repeated[8]) {
       s.stats.offsets_differ++;
       for (uint32_t i = 0; i < kConstantBlocks; i++) {
@@ -3427,6 +3755,32 @@ void Passes::State::Draw(uint32_t device,
     backend.DrawIndexed(index_count / 4 * 6, 1, first_index, base_vertex, 0);
   } else if (call.inline_vertices) {
     backend.Draw(index_count, 1, uint32_t(base_vertex), 0);
+  } else if (merged_draw) [[unlikely]] {
+    // A run a draw, each with its own textures and first primitive.
+    for (size_t r = 0; r < s.merged_runs.size(); r++) {
+      MergedDraws::Run& run = s.merged_runs[r];
+      if (r > 0) {
+        system.texture_scale[MergedDraws::kBaseScale] = float(run.first);
+        gpu::TextureSet* set = s.MergedTextureSet(pixel, run);
+        if (!set || !s.PlaceConstants(0, &system, sizeof(system), sizeof(system), offsets[0])) {
+          s.stats.failed++;
+          break;
+        }
+        const uint8_t* constant_sources[kConstantBlocks];
+        for (uint32_t b = 0; b < kConstantBlocks; b++) {
+          constant_sources[b] = s.last_constants.bytes[b];
+        }
+        if (s.keeper && s.keeper->keeping()) [[unlikely]] {
+          s.keeper->NoteBlockBytes(constant_sources);
+        }
+        backend.BindResources(pipeline_object, vertex_textures, set, s.constant_block().object,
+                              offsets, constant_sizes,
+                              s.write_ring ? nullptr : constant_sources);
+        now.sets[1] = set;
+        std::memcpy(now.offsets, offsets, sizeof(offsets));
+      }
+      backend.DrawIndexed(3 * run.count, 1, first_index + 3 * run.first, base_vertex, 0);
+    }
   } else {
     backend.DrawIndexed(index_count, 1, first_index, base_vertex, 0);
   }
@@ -3532,6 +3886,10 @@ void Passes::State::DrawIds() {
   id_drawn = true;
 }
 
+void Passes::TakeMergedMaterial(uint32_t number, uint32_t end) {
+  state_->merged.Take(number, end);
+}
+
 void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
                          uint32_t primitive_count) {
   debug::phases::Scope phase(debug::phases::kRenderDraw);
@@ -3543,6 +3901,9 @@ void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
   call.base_start = base_start;
   call.primitive_count = primitive_count;
   s.Draw(device, call);
+  // A joined segment's draw skipped before the merge (invisible, no
+  // target) mustn't leave its markers for the next draw.
+  s.merged.Clear();
 }
 
 void Passes::InlineDraw(uint32_t type, uint32_t count,
@@ -3550,15 +3911,18 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   debug::phases::Scope phase(debug::phases::kRenderDraw);
   State& s = *state_;
   uint32_t size = count * stride;
-  // In the host's byte order: inline vertices are 8-in-32, as BeginVertices'
-  // fetch constant has them.
+  // Inline vertices are host order wherever they are (the command list's
+  // payloads: the font's, the sprites', the UI movies', command_list.h; a
+  // post effect's own vertex buffer, PostEffect::AddQuad): copied as they
+  // are.
+  const uint32_t endian = uint32_t(xenos::Endian::kNone);
   uint32_t offset = count && stride
-                        ? s.arena.PlaceInline(guest::Pointer(data), size,
-                                              uint32_t(xenos::Endian::k8in32))
+                        ? s.arena.PlaceInline(guest::Pointer(data), size, endian)
                         : UINT32_MAX;
   if (offset == UINT32_MAX) {
     s.stats.failed++;
     s.stats.failed_by[7]++;
+    s.merged.Clear();
     return;
   }
   DrawCall call;
@@ -3581,6 +3945,9 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   fetch[2 * kInlineFetchConstant + 1] =
       0x10000000u | ((size / 4) << 2) | uint32_t(xenos::Endian::k8in32);
   s.Draw(device, call);
+  // A joined segment's draw skipped before the merge (invisible, no
+  // target) mustn't leave its markers for the next draw.
+  s.merged.Clear();
 }
 
 void Passes::Clear(uint32_t flags, uint32_t color, float z,
@@ -3927,8 +4294,16 @@ void Passes::set_log_draw_lights(bool log) {
   state_->log_draw_lights = log;
 }
 
+void Passes::set_check_held_texture_sets(bool check) {
+  state_->check_held_texture_sets = check;
+}
+
 void Passes::set_reuse_texture_sets(bool reuse) {
   state_->reuse_texture_sets = reuse;
+}
+
+void Passes::set_keep_leftover_patches(bool keep) {
+  state_->keep_leftover_patches = keep;
 }
 
 void Passes::set_log_texture_bindings(bool log) {

@@ -1265,12 +1265,14 @@ ui_movies::OnLoadedCalls OnLoadedCalls(lifted::Regs& ctx, uint32_t sp) {
       models::XprConstruct(xpr);
       return;
     }
+    models::XprTableForget(xpr);  // the original writes the XPR around the plain C++
     call(0x8211E6BC, ITC_REGS_FN(lifted::original::c82596E68), xpr);
   };
   calls.xpr_create = [call](uint32_t xpr, uint32_t file) {
     if (hooks::ModelsNativeLifetime() && models::XprCreate(xpr, file)) {
       return;
     }
+    models::XprTableForget(xpr);  // the original writes the XPR around the plain C++
     call(0x8211E6E4, ITC_REGS_FN(lifted::original::c82596F68), xpr, file);
   };
   calls.get_texture = [&ctx, call](uint32_t xpr, uint32_t index) -> uint64_t {

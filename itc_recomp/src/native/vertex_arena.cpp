@@ -91,11 +91,14 @@ void OnPhysicalFreed(uint32_t address, uint32_t size) {
 }  // namespace
 
 void VertexArena_GpuOnlyModel(uint32_t model) {
-  const schema::Model m(model);
-  const uint32_t data = m.vertex_data();
+  const uint32_t data = schema::Model(model).vertex_data();
   if (!data) {
     return;
   }
+  VertexArena_GpuOnlyBlock(data, models::ModelBuffers(model));
+}
+
+void VertexArena_GpuOnlyBlock(uint32_t data, const std::vector<models::ModelBuffer>& buffers) {
   // The memory block's header page is in front of its data (models'
   // memory_blocks.h).
   const uint32_t block = data - models::kBlockHeaderBytes;
@@ -106,7 +109,7 @@ void VertexArena_GpuOnlyModel(uint32_t model) {
   ModelEvent event;
   event.block = block;
   event.data_size = allocated - models::kBlockHeaderBytes;
-  for (const models::ModelBuffer& b : models::ModelBuffers(model)) {
+  for (const models::ModelBuffer& b : buffers) {
     HeldBufferInput in{b.object, 0, 0, 0};
     const uint32_t buffer = guest::LoadU32(b.object + 24);
     if (b.index) {

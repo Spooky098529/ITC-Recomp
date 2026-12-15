@@ -2,7 +2,11 @@
 // (docs/functions/power-graph.md). Line::RecordFlat (sub_8217B508) has no
 // adapter: only PowerGraph::Draw calls it, and its plain C++ is called from
 // Draw's. With the command list's diagnostics on (they name who allocates
-// slots by the return address), the original runs.
+// slots by the return address), the original PowerGraph::Draw runs (its
+// Line::RecordFlat calls still come to our direct entry, so the slots stay
+// host order). Line::RecordFlat's own original would store the slots in 360
+// order: where the plain C++ declines, the program stops instead
+// (command_list::HostOrderStop).
 
 #include "hooks/power_graph.h"
 #include "lifted/names.h"
@@ -11,6 +15,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "command_list/command_list.h"
 #include "hooks/car_makers.h"
 #include "hooks/direct_slots.h"
 #include "hooks/front_end_car_draw.h"
@@ -85,7 +90,6 @@ void hooks::PowerGraphDraw(lifted::Regs& ctx) {
     return;
   }
   ctx.fpscr.disableFlushMode();
-  const uint32_t r3 = ctx.r3.u32;
   const uint32_t car = ctx.r6.u32;
   const double x = ctx.f1.f64;
   const double y = ctx.f2.f64;
@@ -114,15 +118,12 @@ void hooks::PowerGraphDraw(lifted::Regs& ctx) {
         VtableCall(ctx, queue, 16, 0x8217B6B0);
       });
     };
-    calls.original = [&](uint32_t sprite, uint32_t back) {
-      // From Draw's own frame (r1 is it here).
-      ctx.r3.u64 = r3;
-      ctx.r4.u64 = sprite;
-      ctx.r5.u64 = pg::kPass;
-      ctx.r6.u64 = pg::kKey;
-      ctx.lr = back;
-      lifted::CallFromContext(ctx, 0x8217B508);
-      ctx.fpscr.disableFlushMode();
+    // Where the plain C++ declines (a chunk open, the list full, the
+    // transform on another list), the original Line::RecordFlat would store
+    // the slots in 360 order, but they're host order (command_list.h): the
+    // program stops, named. Never seen in play.
+    calls.original = [](uint32_t, uint32_t) {
+      command_list::HostOrderStop("Line::RecordFlat sub_8217B508's original (PowerGraph::Draw)");
     };
     pg::Draw(frame, x, y, car, calls);
   });
@@ -253,11 +254,11 @@ ITC_NATIVE_ENTRY(82250700, ITC_FLAG(native_power_graph)) {
 // For the fallback originals (docs/missing-functions.md).
 // Line::RecordFlat: r3 = Draw's (not read), r4 = the sprite, r5 = the pass,
 // r6 = the key; its guest calls from its 128-byte frame as PowerGraph::Draw's
-// adapter makes them; r3 as RenderQueue::Add leaves it. The original (r3 to
-// r6 and lr put back) where the plain C++ hands back.
+// adapter makes them; r3 as RenderQueue::Add leaves it. Where the plain C++
+// hands back, the program stops (the original would write the host-order
+// slots in 360 order).
 ITC_DIRECT_ENTRY(8217B508) {
   ctx.fpscr.disableFlushMode();
-  const uint64_t r3 = ctx.r3.u64, r4 = ctx.r4.u64, r5 = ctx.r5.u64, r6 = ctx.r6.u64;
   const uint64_t lr = ctx.lr;
   pg::LineCalls calls;
   calls.list_and_queue = [&](uint32_t line_frame) {
@@ -285,10 +286,7 @@ ITC_DIRECT_ENTRY(8217B508) {
     ctx.lr = lr;
     return;
   }
-  ctx.r3.u64 = r3;
-  ctx.r4.u64 = r4;
-  ctx.r5.u64 = r5;
-  ctx.r6.u64 = r6;
-  ctx.lr = lr;
-  lifted::original::c8217B508(ctx);
+  // The original would store the slots in 360 order, but they're host order
+  // (command_list.h): the program stops, named. Never seen in play.
+  command_list::HostOrderStop("Line::RecordFlat sub_8217B508's original");
 }

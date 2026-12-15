@@ -2,6 +2,7 @@
 // render_queue.h.
 
 #include "graphics/render_queue.h"
+#include "debug/nan_key_log.h"
 #include "debug/render_phases.h"
 
 #include "guest.h"
@@ -23,8 +24,6 @@ namespace graphics::render_queue {
 namespace {
 
 using G = schema::DeviceShadersGlobals;
-using schema::ChunkCommand;
-using schema::ChunkItem;
 using schema::PassList;
 using schema::PassListBucket;
 using schema::PassListItem;
@@ -160,14 +159,7 @@ class ListAccess {
 
 }  // namespace
 
-CommandWords ReadCommandSlow(uint32_t at) {
-  const ChunkCommand c(at);
-  CommandWords w;
-  w.id = c.id();
-  w.arg0 = c.arg0();
-  w.arg1 = c.arg1();
-  return w;
-}
+CommandWords ReadCommandSlow(uint32_t at) { return ReadCommand(at); }
 
 void Flip(uint32_t queue) {
   ITC_NATIVE_RUNNING("sub_8258E5E0 RenderQueue::Flip");
@@ -296,6 +288,9 @@ uint32_t PassListAdd(uint32_t list, uint64_t chunk_key, uint64_t sequence,
   }
   const uint32_t buckets = a.buckets();
   const uint32_t item_block = a.items();
+  if ((uint32_t(chunk_key) & 0x7FFFFFFFu) > 0x7F800000u) [[unlikely]] {
+    debug::NanKeyAdded(list, uint32_t(chunk_key >> 32), bucket, uint32_t(chunk_key));
+  }
   // lfs, then stfs: each float through a double, as the original.
   const double key = std::bit_cast<float>(uint32_t(chunk_key));
   const double seq = std::bit_cast<float>(uint32_t(sequence >> 32));
@@ -486,14 +481,23 @@ uint32_t RunSingles(uint32_t item, uint32_t sp, const GuestCall& call,
                     const SingleCommand& single) {
   ITC_NATIVE_RUNNING("sub_8258E630 ChunkChain::RunSingles");
   const uint32_t frame = Frame(sp, 128);
-  const uint32_t count = ChunkItem(item).single_count();
+  // The chunk's words host order (command_list.h).
+  const uint32_t count = command_list::Load(item + 8);  // single_count
   if (count != 0) {
     uint32_t i = 0;
     do {
       const uint32_t slot = ((i + 1) << 4) + item;
       const uint32_t handler =
-          guest::LoadU32((ChunkCommand(slot).id() << 2) + kSingleCommands);
+          guest::LoadU32((command_list::Load(slot) << 2) + kSingleCommands);
       const std::optional<uint32_t> native = single(handler, slot, frame);
+      // The others' originals read the slot in the 360's order: only
+      // DrawerDraw's (15, which reads no slot) and the table's do-nothing
+      // handler (0, 36, 37) may run as guest calls.
+      if (!native && handler != 0x8258F5C0 && handler != 0x82304258) [[unlikely]] {
+        ITC_LOG_ERROR("render queue: single command id {} handler {:08X} slot {:08X} has no native answer",
+                      command_list::Load(slot), handler, slot);
+        command_list::HostOrderStop("a single command's original (the table 0x8265ED48)");
+      }
       const uint64_t r3 = native ? *native : call(handler, frame, 0x8258E678, 1, slot, 0, 0).r3;
       i = uint32_t(r3 + i) + 1;
     } while (i < count);
@@ -504,21 +508,21 @@ uint32_t RunSingles(uint32_t item, uint32_t sp, const GuestCall& call,
 // ChunkChain::RunOutOfLine (sub_8258E780, kind 3), in its 112-byte frame.
 uint32_t RunOutOfLine(uint32_t item, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258E780 ChunkChain::RunOutOfLine");
-  RunCommands(ChunkItem(item).link(), Frame(sp, 112), 0x8258E7C4, call);
+  RunCommands(command_list::Load(item + 4), Frame(sp, 112), 0x8258E7C4, call);  // link
   return item + 16;
 }
 
 // ChunkChain::RunOutOfLineLast (sub_8258E7E8, kind 4).
 uint32_t RunOutOfLineLast(uint32_t item, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258E7E8 ChunkChain::RunOutOfLineLast");
-  RunCommands(ChunkItem(item).link(), Frame(sp, 112), 0x8258E830, call);
+  RunCommands(command_list::Load(item + 4), Frame(sp, 112), 0x8258E830, call);  // link
   return 0;
 }
 
 // ChunkChain::RunInlineLast (sub_8258E868, kind 5).
 uint32_t RunInlineLast(uint32_t item, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258E868 ChunkChain::RunInlineLast");
-  RunCommands(ChunkItem(item).command_id_address(), Frame(sp, 112), 0x8258E8B0,
+  RunCommands(item + 16, Frame(sp, 112), 0x8258E8B0,
               call);
   return 0;
 }
@@ -583,19 +587,19 @@ void QuickSort(uint32_t* array, int32_t lo, int32_t hi, uint32_t getter,
 void ChunkChainRun(uint32_t queue, uint32_t item, uint32_t sp,
                    const GuestCall& call, const SingleCommand& single) {
   ITC_NATIVE_RUNNING("sub_8258EE98 ChunkChain::Run");
+  (void)queue;  // the never-seen kinds 1 and 2's (stopped below)
   const uint32_t frame = Frame(sp, 96);
   while (item != 0) {
-    const uint32_t kind = uint32_t(int32_t(int16_t(ChunkItem(item).kind() & 0xFFFF)));
+    // The kind: the first word's low halfword (the 360's +2; host order).
+    const uint32_t kind = uint32_t(int32_t(int16_t(command_list::Load(item) & 0xFFFF)));
     switch (kind) {
       case 0:
         item = RunSingles(item, frame, call, single);
         break;
-      case 1:  // ChunkChain::RunInline, never seen in play
-        item = uint32_t(call(0x8258E698, frame, 0x8258EF0C, 2, queue, item, 0).r3);
-        break;
-      case 2:  // ChunkChain::RunInlineLinked, never seen in play
-        item = uint32_t(call(0x8258E718, frame, 0x8258EF18, 2, queue, item, 0).r3);
-        break;
+      case 1:  // ChunkChain::RunInline, never seen in play: lifted, 360 order
+        command_list::HostOrderStop("ChunkChain::RunInline (sub_8258E698, chunk kind 1)");
+      case 2:  // ChunkChain::RunInlineLinked, never seen in play: lifted, 360 order
+        command_list::HostOrderStop("ChunkChain::RunInlineLinked (sub_8258E718, chunk kind 2)");
       case 3:
         item = RunOutOfLine(item, frame, call);
         break;

@@ -16,6 +16,7 @@
 #include "hooks/c_runtime.h"
 #include "hooks/guest_call.h"
 #include "hooks/ui_movies.h"
+#include "command_list/command_list.h"
 #include "debug/movie_blink_log.h"
 #include "ui_movies/game.h"
 #include "ui_movies/ui_movies.h"
@@ -51,7 +52,9 @@ ITC_FLAG_BOOL(native_ui_movies, true, "ITC",
               "--run_harnesses=ui_movies)");
 
 // AllocateSlots's diagnostics (blend_state.cpp) note each slot's caller: with
-// any of them on, the recorders run the originals.
+// any of them on, the recorders ran the originals, which store the slots in
+// 360 order; since the slots are host order (command_list.h) those paths
+// stop the program instead (command_list::HostOrderStop).
 ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
@@ -163,11 +166,13 @@ bool RecordQuad(lifted::Regs& ctx, bool textured, uint32_t return_address) {
 }
 }  // namespace
 
-// sub_8259DAD0: a textured quad or primitive recorded and handed on.
+// sub_8259DAD0: a textured quad or primitive recorded and handed on. Where
+// ours declines (the flag off, the slot diagnostics, the list full or a chunk
+// open elsewhere), the original would store the slots in 360 order: stopped.
 ITC_NATIVE_ENTRY_ALWAYS(8259DAD0) {
   
   if (!RecordQuad(ctx, true, 0x8259E090)) {
-    lifted::original::c8259DAD0(ctx);
+    command_list::HostOrderStop("UiMovie's textured quad recorder's original (sub_8259DAD0)");
   }
 }
 
@@ -175,7 +180,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8259DAD0) {
 ITC_NATIVE_ENTRY_ALWAYS(8259E098) {
   
   if (!RecordQuad(ctx, false, 0x8259E618)) {
-    lifted::original::c8259E098(ctx);
+    command_list::HostOrderStop("UiMovie's untextured quad recorder's original (sub_8259E098)");
   }
 }
 
@@ -187,8 +192,8 @@ ITC_NATIVE_ENTRY_ALWAYS(8259D7B0) {
   if (!ITC_FLAG(native_ui_movies) || SlotDiagnostics() ||
       !ui_movies::ChunksFit(list,
                             {ui_movies::kResetChunkSlots, ui_movies::kResetChunkSlots})) {
-    lifted::original::c8259D7B0(ctx);
-    return;
+    // The original stores the slots in 360 order (command_list.h).
+    command_list::HostOrderStop("UiMovie's clip and state reset recorder's original (sub_8259D7B0)");
   }
   const uint32_t key = ctx.r3.u32;
   Submit(ctx, 144, 0x8259D888, ui_movies::RecordClipReset(list), key,

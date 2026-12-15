@@ -21,9 +21,8 @@ max_fps = 144
 
 # Even frame pacing in races: the frames drawn between game ticks are timed
 # from when the last frame was shown, so they come evenly even when a
-# tick's frame takes longer to draw. Try true if races microstutter on a
-# slower CPU.
-force_even_frame_pace = false
+# tick's frame takes longer to draw. Try false if races look worse.
+force_even_frame_pace = true
 
 # Each frame waits for its own screen refresh, so none is lost. Try true if
 # races look like they drop to 30 fps for a few seconds at a time.
@@ -60,7 +59,8 @@ capture_mouse = false
 renderer = "vulkan"
 
 # Motion blur: the game's blur of the picture at speed. false for a sharp
-# picture. The glow around lights is always drawn.
+# picture, and less work a frame (the scene isn't drawn again for it; for
+# slower PCs). The glow around lights is always drawn.
 motion_blur = true
 
 # The chase camera moves in and out with the car's speed changes. At high

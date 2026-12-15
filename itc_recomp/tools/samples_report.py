@@ -4,7 +4,7 @@ busy thread's time went, by module, by our functions (named with the build's
 map) and by the other modules' exports.
 
 Usage (from the repo root):
-  python3 -I itc_recomp/tools/samples_report.py <samples> <map> [options]
+  python3 -I itc_recomp/tools/samples_report.py <samples> <map or executable> [options]
     --seconds A-B   only the samples of seconds A to B of the run (inclusive)
     --log <log>     the run's log: lists its fps lines by the samples' second,
                     to find the race's seconds
@@ -21,7 +21,8 @@ nearest functions of ours that led there.
 
 The map must be the same build's as the executable that wrote the samples
 (itc.map for itc.exe, itc-compat.map for itc-compat.exe): see
-docs/windows.md, "Sampling on the player's machine".
+docs/windows.md, "Sampling on the player's machine". For a Linux run (x86-64
+or ARM64), give the executable itself, unstripped (named with llvm-nm).
 """
 
 import argparse
@@ -31,6 +32,7 @@ import datetime
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -115,6 +117,32 @@ class Samples:
         return f'{exports[i][1]}+0x{rva - exports[i][0]:x}'
 
 
+def load_elf(path):
+    """An ELF executable's functions as crash_names.load's (offset from the
+    first loaded segment, name, source), named by llvm-nm, demangled."""
+    with open(path, 'rb') as f:
+        data = f.read(1 << 20)
+    phoff, = struct.unpack_from('<Q', data, 0x20)
+    phentsize, phnum = struct.unpack_from('<HH', data, 0x36)
+    low = min((struct.unpack_from('<Q', data, phoff + i * phentsize + 0x10)[0]
+               for i in range(phnum)
+               if struct.unpack_from('<I', data, phoff + i * phentsize)[0] == 1), default=0)
+    out = subprocess.run(['llvm-nm', '-C', '--defined-only', path],
+                         capture_output=True, text=True).stdout
+    symbols = []
+    for line in out.splitlines():
+        p = line.split(' ', 2)
+        if len(p) == 3 and p[1] in 'tTwW':
+            symbols.append((int(p[0], 16) - low, p[2], ''))
+    symbols.sort()
+    return symbols
+
+
+def is_elf(path):
+    with open(path, 'rb') as f:
+        return f.read(4) == b'\x7fELF'
+
+
 def demangle(names):
     """MSVC names made readable by llvm-undname where there is one, the
     parameter lists left out."""
@@ -187,7 +215,8 @@ def main():
     print(f'{span} ({len(seconds)} s), {rounds} sampling rounds '
           f'({rounds / len(seconds):.0f} a second, {samples.rate} asked for)')
 
-    symbols = crash_names.load(args.map)
+    elf = is_elf(args.map)
+    symbols = load_elf(args.map) if elf else crash_names.load(args.map)
     starts = [s[0] for s in symbols]
     exe_size = samples.modules.get(samples.exe, (1 << 32, ''))[0]
 
@@ -263,7 +292,7 @@ def main():
         for key, _ in outside[tid].most_common(args.callers):
             for chain, _ in outside_by[(tid, key)].most_common(4):
                 wanted |= set(chain.split(' < '))
-    names = demangle(sorted(wanted))
+    names = {n: n for n in wanted} if elf else demangle(sorted(wanted))
     print(f'samples, all threads: {sum(by_thread.values())}')
     for tid, n in top:
         cpu = sum(us for s, us in samples.cpu[tid].items() if in_range(s))

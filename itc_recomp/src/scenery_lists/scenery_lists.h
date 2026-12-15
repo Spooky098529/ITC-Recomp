@@ -14,10 +14,16 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <vector>
 
 #include "guest.h"
 
 #include "models/model_load.h"
+
+namespace scenery_batches {
+struct Shape;
+struct DepthShape;
+}
 
 namespace scenery_lists {
 
@@ -233,11 +239,14 @@ struct DepthDraw {
 // the render queue with the key [0x8296B8FC] and minus the constants'
 // +72, when the group (`group`'s low byte: 0 or 1) has materials. nullopt,
 // with nothing done, where a recorder would decline (a chunk open on
-// another list, or no room for all the slots).
+// another list, or no room for all the slots). `joined`
+// (--scenery_batches, scenery_lists/batches.h): the shape's depth groups,
+// each recorded as one draw.
 std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection,
                                         uint32_t world, uint32_t shape, uint32_t group,
                                         uint32_t mask, uint32_t with_flagged, uint32_t frame,
-                                        const std::array<uint32_t, 9>& context);
+                                        const std::array<uint32_t, 9>& context,
+                                        const scenery_batches::DepthShape* joined = nullptr);
 
 // --- The scenery model's shapes (model_draws.cpp) ---
 
@@ -303,7 +312,14 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t view_projection, uint32_t world,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
-                                            uint32_t caller_r24);
+                                            uint32_t caller_r24,
+                                            const scenery_batches::Shape* joined = nullptr);
+// `joined` (--scenery_batches, scenery_lists/batches.h): the shape's group 0
+// materials in its segments are recorded with markers, each segment then
+// drawn at once; the others as before.
+// Whether the scenery model's per-draw hook is the empty function (the
+// batches need it).
+bool SceneryHasEmptyDrawHook(uint32_t model);
 
 // --- The generic model's shapes (model_draws.cpp) ---
 

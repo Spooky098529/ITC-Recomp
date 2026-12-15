@@ -9,8 +9,11 @@
 // getters, the render queue's Add, TexturedRect::Record from
 // RecordPasses) are the adapter's (src/hooks/scene_target.cpp). Each
 // declines (nothing done) where the original's command list calls would
-// print a message (the list without room, a chunk open): the original runs
-// then.
+// print a message (the list without room, a chunk open); the adapters stop
+// the program then (the originals store the slots in the 360's byte order,
+// and the slots are host order: command_list.h). The slots, their payloads
+// and the vertices are stored through command_list's host-order helpers;
+// the frame and the rectangles stay 360-order guest memory.
 
 #pragma once
 
@@ -72,7 +75,7 @@ struct PassCalls {
 // handed on through `calls`, and the screen rectangles built in the frame
 // as the original builds them. False, with nothing done, where the list
 // hasn't room for all its slots or a chunk is open (the original's
-// messages): the original runs then.
+// messages): the adapter stops the program then.
 bool RecordPasses(uint32_t frame, uint32_t scene, uint32_t list, uint32_t bucket5,
                   uint32_t bucket6, uint32_t bucket7, const PassCalls& calls);
 

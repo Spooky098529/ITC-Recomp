@@ -40,6 +40,19 @@ class TextureCache {
   // calls that weren't answered from it. Before the table, each fetch
   // constant's last answer (fetch_constant: its index, 0-31).
   gpu::View* GetView(const uint32_t fetch[6], gpu::ImageType view_type, uint32_t fetch_constant);
+  // The fetch constant's texture's own image, loaded as GetView loads it
+  // (the merged course draws copy it into a texture array's layer): its
+  // format, size, levels and swizzle, and a number that changes whenever
+  // its contents may (a load, a reload, another image). False for a resolve
+  // destination, a cube or 3D texture, or one that can't be had.
+  struct ImageInfo {
+    gpu::Image* image = nullptr;
+    gpu::Format format = gpu::Format::kUndefined;
+    uint32_t width = 0, height = 0, levels = 0, swizzle = 0;
+    gpu::Swizzle components[4] = {};  // its views' (the swizzle applied)
+    uint64_t serial = 0;
+  };
+  bool GetImage(const uint32_t fetch[6], uint32_t fetch_constant, ImageInfo& out);
   // A sampler as the stage's state describes it (render::StageSampler), for
   // the texture in `fetch` (its level range; a cube map clamps to the edge).
   gpu::Sampler* GetSampler(const render::SamplerState& state, const uint32_t fetch[6]);
@@ -145,6 +158,14 @@ class TextureCache {
   // again. Not for first loads or new textures: those happen only on a
   // fetch constant's first use.
   uint64_t generation() const { return generation_; }
+  // Moves with generation() except when a resolve destination already drawn
+  // from gets its next image: GetView's answers for textures from memory
+  // stay good while it holds.
+  uint64_t memory_generation() const { return memory_generation_; }
+  // Whether GetView's last answer was (or may have been) a resolve
+  // destination's: kept only while generation() holds, not
+  // memory_generation().
+  bool last_view_resolved() const { return last_view_resolved_; }
   // The same for samplers (bumped when base_level_only changes).
   uint64_t sampler_generation() const { return sampler_generation_; }
   // GetView answers not kept in the table so far (null, a
@@ -209,6 +230,8 @@ class TextureCache {
   uint64_t memory_generation_ = 0;
   // Whether LookUpView's last answer was a resolve destination's.
   bool last_lookup_resolved_ = false;
+  // last_view_resolved().
+  bool last_view_resolved_ = true;
   uint64_t races_seen_ = 0;
   GenerationEvents events_;
 };

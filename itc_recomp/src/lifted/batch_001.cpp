@@ -1035,7 +1035,7 @@ lifted::Result f82090F88(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r3 = r31;
   // bl 0x8258c3a8
   // (left out: dead in C++)
-  { const lifted::Result o = f8258C3A8(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = lifted::entry::e8258C3A8(LIFTED_ARGS(0x82091048, r31)); r3 = o.r3; f1 = o.f1; }
 loc_82091048:
   // addi r1,r1,2176
   r1 = uint64_t(int64_t(int64_t(r1) + 2176));

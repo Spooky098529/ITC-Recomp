@@ -107,6 +107,11 @@ class Backend {
   virtual TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
                                      uint32_t view_count, Sampler* const* samplers,
                                      uint32_t sampler_count, bool* found = nullptr) = 0;
+  // Sets MakeTextureSet returned in an earlier frame of the frame slot being
+  // recorded (BeginFrame's) may be bound again while this is the same as
+  // when they were made: it changes when the slot's sets are let go. 0:
+  // sets last only their frame.
+  virtual uint64_t TextureSetGeneration() const { return 0; }
 
   // `buffer` (a host-visible uniform buffer) as the draws' four constant
   // blocks (system, vertex floats, pixel floats, bool/loop), each
@@ -154,6 +159,14 @@ class Backend {
                                  bool clear_stencil) = 0;
   // The top-left `width` x `height` copied as is (all aspects).
   virtual void CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) = 0;
+  // `levels` levels of `source`'s layer `source_layer` into `dest`'s layer
+  // `dest_layer` (the same format and size): source in kCopySource, dest
+  // kCopyDest.
+  virtual void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
+                              uint32_t dest_layer, uint32_t levels) = 0;
+  // Whether a pixel shader can read its primitive's number (Vulkan: the
+  // geometryShader feature).
+  virtual bool PixelPrimitiveId() const { return true; }
   // `from` scaled into `to` with `filter` (color).
   virtual void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                          Filter filter) = 0;

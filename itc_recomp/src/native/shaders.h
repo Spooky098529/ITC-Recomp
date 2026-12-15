@@ -71,8 +71,26 @@ struct TranslatedShader {
   // Its texture descriptors (set 2 or 3): images, then samplers.
   std::vector<ShaderTexture> textures;
   std::vector<ShaderSampler> samplers;
+  // The fetch constants they read, a bit each (& 31): worked out at the
+  // renderer's first need (TextureFetchMask).
+  mutable uint32_t texture_fetch_mask = 0;
+  mutable bool texture_fetch_mask_known = false;
+  uint32_t TextureFetchMask() const {
+    if (!texture_fetch_mask_known) {
+      for (const ShaderTexture& texture : textures) {
+        texture_fetch_mask |= 1u << (texture.fetch_constant & 31);
+      }
+      for (const ShaderSampler& sampler : samplers) {
+        texture_fetch_mask |= 1u << (sampler.fetch_constant & 31);
+      }
+      texture_fetch_mask_known = true;
+    }
+    return texture_fetch_mask;
+  }
   // The render targets the (pixel) shader writes, a bit each.
   uint32_t writes_color_targets = 0;
+  // Its HLSL numbers the samplers from s0 (ShaderDesc's).
+  bool samplers_at_zero = false;
   gpu::Shader* gpu = nullptr;  // made by the renderer (the backend's)
 };
 
@@ -119,6 +137,11 @@ class ShaderCache {
   TranslatedShader* Get(ShaderStage stage, const uint8_t* ucode, uint32_t size_bytes,
                         uint64_t hash, const Interface& interface,
                         const struct VertexFetchRemap* remap = nullptr);
+
+  // The interpolators the vertex shader's GLSL writes, a bit each (0 if
+  // it has none in the table); remap as for Get.
+  uint32_t VertexOutputs(const uint8_t* ucode, uint32_t size_bytes, uint64_t hash,
+                         const struct VertexFetchRemap* remap = nullptr);
 
   // Shaders made from their GLSL so far.
   uint32_t ported() const { return ported_; }

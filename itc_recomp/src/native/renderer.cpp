@@ -112,6 +112,9 @@ ITC_FLAG_BOOL(native_renderer_cache_shader_lookups, true, "ITC",
 ITC_FLAG_BOOL(native_renderer_reuse_texture_sets, true, "ITC",
               "Give a draw the last draw's texture descriptor set when its shader and the "
               "fetch constants it reads are unchanged, and no texture changed");
+ITC_FLAG_BOOL(native_renderer_check_held_texture_sets, false, "ITC",
+              "A diagnostic: look up the views and samplers of every texture set held "
+              "from an earlier frame again, and log how many differed");
 ITC_FLAG_BOOL(native_renderer_watch_draws, false, "ITC",
               "Log what changes in the main view's draws' inputs between frames: with the "
               "camera still, only flickering draws should (a debugging aid)");
@@ -133,7 +136,8 @@ ITC_FLAG_STRING(native_renderer_watch_pixel_shader, "", "ITC",
                 "(hash in hex)");
 ITC_FLAG_BOOL(motion_blur, true, "ITC",
               "Draw the game's velocity-based motion blur (pixel shader "
-              "7EB16456AAD56CBA); false leaves the frame unblurred");
+              "7EB16456AAD56CBA); false leaves the frame unblurred and the velocity pass "
+              "it reads undrawn (pixel shader ECCA4F5E7E71FB5F, ~350-470 draws a frame)");
 ITC_FLAG_STRING(native_renderer_skip_pixel_shader, "", "ITC",
                 "Leave out the draws of this pixel shader (hash in hex; a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_log_glow, false, "ITC",
@@ -647,8 +651,10 @@ void Renderer::BeginFrame() {
     passes_.set_log_constant_changes(ITC_FLAG(native_renderer_log_constant_changes));
     passes_.set_log_draw_lights(ITC_FLAG(log_draw_lights));
     passes_.set_log_texture_bindings(ITC_FLAG(native_renderer_log_texture_bindings));
+    passes_.set_keep_leftover_patches(ITC_FLAG(tick_replay) == "check");
     passes_.set_cache_shader_lookups(ITC_FLAG(native_renderer_cache_shader_lookups));
     passes_.set_reuse_texture_sets(ITC_FLAG(native_renderer_reuse_texture_sets));
+    passes_.set_check_held_texture_sets(ITC_FLAG(native_renderer_check_held_texture_sets));
     passes_.set_log_glow(ITC_FLAG(native_renderer_log_glow));
     passes_.set_watch_draws(
         ITC_FLAG(native_renderer_watch_draws),
@@ -918,6 +924,20 @@ void Renderer::LogStats() {
                  "binding {:.0f}% (buffer and type {:.0f}%)",
                  double(view.state_compared) / frames, share(r[0]), share(r[1]), share(r[2]),
                  share(r[3]), share(r[4]), share(r[5]), share(r[8]), share(r[6]), share(r[7]));
+    if (view.main_draws) {
+      const auto& d = view.main_differs;
+      auto part = [&](uint64_t n) { return 100.0 * double(n) / double(view.main_draws); };
+      ITC_LOG_INFO("native renderer: main view: {:.1f} draws a frame, {:.0f}% of 50 or fewer "
+                   "primitives; {:.0f}% with the draw before's pipeline and textures, {:.0f}% "
+                   "with its constants too; of those with other constants, blocks differing: "
+                   "system {:.0f}%, vertex floats {:.0f}%, pixel floats {:.0f}%, bool/loop {:.0f}%",
+                   double(view.main_draws) / frames, part(view.main_small),
+                   part(view.main_same_state), part(view.main_same_constants), part(d[0]),
+                   part(d[1]), part(d[2]), part(d[3]));
+      ITC_LOG_INFO("native renderer: main view: {:.0f}% with all that and the same vertices "
+                   "too, {:.0f}% with their indices right after the draw before's",
+                   part(view.main_same_vertices), part(view.main_contiguous));
+    }
     const auto& o = view.offset_differs;
     if (view.offsets_differ) {
       ITC_LOG_INFO("native renderer: descriptor sets repeated with other offsets for {:.0f}% of "
@@ -1007,6 +1027,12 @@ void Renderer_OnCommand(uint32_t id, uint32_t payload, uint32_t arg1,
 void render::DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count) {
   if (native::Renderer* renderer = native::GetRenderer()) {
     renderer->DrawIndexed(type, base_start, primitive_count);
+  }
+}
+
+void render::MergedMaterialMarker(uint32_t number, uint32_t end) {
+  if (native::Renderer* renderer = native::GetRenderer()) {
+    renderer->passes().TakeMergedMaterial(number, end);
   }
 }
 

@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "command_list/command_list.h"
 #include "guest.h"
 
 #include <cstdint>
@@ -44,20 +45,16 @@ using DebugPrintfCall =
 constexpr uint32_t kCommandTable = 0x8265EDE0;
 constexpr uint32_t kEndCommand = 36;
 
-// A command's id and arguments, its first 12 bytes: translated once where
-// the command is in plain memory (the command buffer is), else word by word
-// (ReadCommandSlow).
+// A command's id and arguments, its first 12 bytes: host-order words of the
+// command list (command_list.h), read as they are.
 struct CommandWords {
   uint32_t id, arg0, arg1;
 };
 CommandWords ReadCommandSlow(uint32_t at);
 inline CommandWords ReadCommand(uint32_t at) {
-  if (const uint8_t* p = guest::PlainRange(at, 12)) [[likely]] {
-    uint32_t w[3];
-    std::memcpy(w, p, 12);
-    return {__builtin_bswap32(w[0]), __builtin_bswap32(w[1]), __builtin_bswap32(w[2])};
-  }
-  return ReadCommandSlow(at);
+  CommandWords w;
+  std::memcpy(&w, command_list::Bytes(at), 12);
+  return w;
 }
 
 // The handler of command `id` from the table (the image): translated once
@@ -193,14 +190,16 @@ std::optional<uint32_t> PtrVectorInsert(uint32_t answer, uint32_t vector,
 // --- The replay ---
 
 // ChunkChain::Run (sub_8258EE98), in its 96-byte frame: while `item` isn't
-// 0, its kind (the first word's low halfword, sign-extended): 0 the single
-// commands (sub_8258E630), 1 and 2 the original's walkers (never seen in
-// play: guest calls), 3 the commands at +4 then item + 16 (sub_8258E780),
+// 0, its kind (the first word's low halfword, sign-extended; the slots are
+// host order, command_list.h): 0 the single commands (sub_8258E630), 1 and 2
+// the original's walkers (never seen in play; lifted code reading the 360's
+// order, so the program stops there, command_list::HostOrderStop), 3 the commands at +4 then item + 16 (sub_8258E780),
 // 4 the commands at +4 then the end (sub_8258E7E8), 5 the commands inline
 // from item + 16 then the end (sub_8258E868), 6 the end; another kind loops
 // on the same item, as the original. The commands go to the tables
-// 0x8265ED48 (single: r3 = the slot; through `single` first, a guest call
-// where it answers nullopt) and 0x8265EDE0 (r3 = the payload, r4 and r5 the
+// 0x8265ED48 (single: r3 = the slot; through `single` first; where it
+// answers nullopt, a guest call only for the handlers that read no slot,
+// else the program stops) and 0x8265EDE0 (r3 = the payload, r4 and r5 the
 // slot's +4 and +8; until id 36) as guest calls, where the native
 // renderer's and the stats' wrappers see them.
 void ChunkChainRun(uint32_t queue, uint32_t item, uint32_t sp,

@@ -62,9 +62,6 @@ constexpr uint32_t kLineSlots = 12;
 double Lfs(uint32_t address) {
   return double(guest::LoadFloat(address));
 }
-void Stfs(uint32_t address, double value) {
-  guest::StoreFloat(address, float(value));
-}
 // fcfid then frsp of a word (the originals' int to float through the frame).
 double ToSingle(int32_t value) {
   return double(float(double(int64_t(value))));
@@ -92,34 +89,36 @@ bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame
   command_list::OpenChunk(list);
   const uint32_t header = command_list::AllocateSlots(list, 1);
   minimap::RecordTransform(pass, sprite, frame - minimap::kTransformProduct);
+  // The slots are host order (command_list.h): words through command_list's
+  // helpers, the header's halfwords at their 360 offsets.
   const uint32_t slot = command_list::AllocateSlots(list, 1);
-  guest::StoreU32(slot + 0, 13);
-  guest::StoreU32(slot + 8, 1);
-  guest::StoreU32(slot + 12, 0);
-  guest::StoreU32(slot + 4, 2);
+  command_list::Store(slot + 0, 13);
+  command_list::Store(slot + 8, 1);
+  command_list::Store(slot + 12, 0);
+  command_list::Store(slot + 4, 2);
   uint32_t vertex = command_list::AllocateVertices(list, 2, true);
   const Sprite s(sprite);
-  Stfs(vertex + 0, double(s.end0_x()));
-  Stfs(vertex + 4, double(s.end0_y()));
-  Stfs(vertex + 8, double(s.end0_z()));
+  command_list::StoreFloat(vertex + 0, s.end0_x());
+  command_list::StoreFloat(vertex + 4, s.end0_y());
+  command_list::StoreFloat(vertex + 8, s.end0_z());
   const uint32_t color0 = (s.end0_alpha() << 24) | (uint32_t(s.end0_red_byte()) << 16) |
                           (uint32_t(s.end0_green_byte()) << 8) | s.end0_blue_byte();
-  guest::StoreU32(vertex + 12, color0);
+  command_list::Store(vertex + 12, color0);
   vertex += 24;
-  Stfs(vertex + 0, double(s.end1_x()));
-  Stfs(vertex + 4, double(s.end1_y()));
-  Stfs(vertex + 8, double(s.end1_z()));
+  command_list::StoreFloat(vertex + 0, s.end1_x());
+  command_list::StoreFloat(vertex + 4, s.end1_y());
+  command_list::StoreFloat(vertex + 8, s.end1_z());
   const uint32_t color1 = (s.end1_alpha() << 24) | (uint32_t(s.end1_red_byte()) << 16) |
                           (uint32_t(s.end1_green_byte()) << 8) | s.end1_blue_byte();
-  guest::StoreU32(vertex + 12, color1);
-  guest::StoreU32(command_list::AllocateSlots(list, 1), 15);
+  command_list::Store(vertex + 12, color1);
+  command_list::Store(command_list::AllocateSlots(list, 1), 15);
   command_list::CloseChunk(list);
   const int32_t slots = command_list::ChunkSlots(list);
-  guest::StoreU16(header + 0, 0);
-  guest::StoreU16(header + 2, 0);
-  guest::StoreU32(header + 4, 0);
-  guest::StoreU32(header + 12, 0);
-  guest::StoreU32(header + 8, uint32_t(slots - 1));
+  command_list::StoreU16(header + 0, 0);
+  command_list::StoreU16(header + 2, 0);
+  command_list::Store(header + 4, 0);
+  command_list::Store(header + 12, 0);
+  command_list::Store(header + 8, uint32_t(slots - 1));
   calls.add(frame, G::line_queue(), header, key);
   return true;
 }

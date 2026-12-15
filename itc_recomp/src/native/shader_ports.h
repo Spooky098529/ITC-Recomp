@@ -106,6 +106,14 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                   const PostQuality& post_quality = {},
                   const std::vector<std::pair<uint32_t, uint32_t>>* swizzles = nullptr);
 
+// The merged course pixel shader (glsl/merged/course_merged.frag,
+// native/merged_draws.h) for layout `layout` of generated_merged_shaders.h,
+// its inputs placed as SpecializePort places a vertex shader's outputs for
+// `interpolator_mask`: its bindings as course_merged.frag lists them (the
+// textures' fetch constants: 30 for the arrays and tables, the stage for
+// the others).
+bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader);
+
 uint32_t GamePortCount();
 
 }  // namespace native

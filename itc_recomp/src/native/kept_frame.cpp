@@ -230,6 +230,7 @@ struct KeptFrame {
   uint32_t slot = 0;
   float amount = 1;
   uint64_t tick = 0;
+  uint64_t serial = 0;  // a new number for each recording
   const char* not_kept = nullptr;
   uint32_t draws = 0, lasting_uploads = 0, destroys = 0;
 
@@ -367,6 +368,10 @@ void KeepingBackend::NotKept(const char* why) {
   }
 }
 
+uint64_t KeepingBackend::recording_serial() const {
+  return recording_ ? recording_->serial : 0;
+}
+
 uint32_t KeepingBackend::BeginFrame() {
   const uint32_t slot = inner_->BeginFrame();
   recording_ = nullptr;
@@ -378,6 +383,7 @@ uint32_t KeepingBackend::BeginFrame() {
   next_ = Keep::kNone;
   if (recording_) {
     recording_->Clear();
+    recording_->serial = ++recordings_;
     recording_->slot = slot;
     recording_->amount = next_amount_;
     recording_->tick = next_tick_;
@@ -398,6 +404,7 @@ struct DrawKeptStats {
            sprite_patches = 0;
   const char* not_kept = nullptr;  // the last reason
   uint64_t frames = 0, binds = 0, left_out = 0, patched = 0, skipped = 0, product_sources = 0;
+  uint64_t blocks_placed = 0, blocks_with_patches = 0;  // placed in in-between frames
   std::chrono::steady_clock::time_point last{};
 } g_draw_kept;
 }  // namespace
@@ -574,6 +581,14 @@ gpu::TextureSet* KeepingBackend::MakeTextureSet(gpu::Shader* shader, gpu::Shader
                                                 uint32_t sampler_count, bool* found) {
   gpu::TextureSet* set =
       inner_->MakeTextureSet(shader, stage, views, view_count, samplers, sampler_count, found);
+  NoteTextureSet(set, shader, stage, views, view_count, samplers, sampler_count);
+  return set;
+}
+
+void KeepingBackend::NoteTextureSet(gpu::TextureSet* set, gpu::Shader* shader,
+                                    gpu::ShaderStage stage, gpu::View* const* views,
+                                    uint32_t view_count, gpu::Sampler* const* samplers,
+                                    uint32_t sampler_count) {
   if (recording_ && set && !recording_->set_index.count(set)) {
     KeptFrame& f = *recording_;
     KeptFrame::Set kept{shader, stage, uint32_t(f.views.size()), view_count,
@@ -583,7 +598,6 @@ gpu::TextureSet* KeepingBackend::MakeTextureSet(gpu::Shader* shader, gpu::Shader
     f.set_index[set] = uint32_t(f.sets.size());
     f.sets.push_back(kept);
   }
-  return set;
 }
 
 bool KeepingBackend::DescribeConstants(gpu::Buffer* buffer, const uint32_t ranges[4]) {
@@ -601,14 +615,25 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
     BindResourcesArgs a{};
     a.pipeline = pipeline;
     gpu::TextureSet* sets[2] = {vertex, pixel};
+    // The last bind's sets and blocks first (many draws repeat them): the
+    // same keys give the same indices within a recording.
+    LastBind& last = last_bind_;
+    if (last.serial != f.serial) {
+      last = {};
+      last.serial = f.serial;
+    }
     for (int i = 0; i < 2; i++) {
       a.sets[i] = kNoSet;
-      if (sets[i]) {
+      if (sets[i] && sets[i] == last.sets[i]) {
+        a.sets[i] = last.set_indices[i];
+      } else if (sets[i]) {
         auto it = f.set_index.find(sets[i]);
         if (it == f.set_index.end()) {
           NotKept("texture set not made this frame");
         } else {
           a.sets[i] = it->second;
+          last.sets[i] = sets[i];
+          last.set_indices[i] = it->second;
         }
       }
     }
@@ -616,6 +641,10 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
     for (int b = 0; b < 4; b++) {
       const uint32_t size = sizes ? sizes[b] : range != constant_ranges_.end() ? range->second[b] : 0;
       a.sizes[b] = sizes ? sizes[b] : 0;
+      if (last.blocks[b] == constants && last.block_offsets[b] == offsets[b] && constants) {
+        a.blocks[b] = last.block_indices[b];
+        continue;
+      }
       BlockKey key{constants, offsets[b]};
       const size_t known = f.block_index.size();
       uint32_t& index = f.block_index[key];
@@ -644,6 +673,9 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
         f.blocks.push_back(block);
       }
       a.blocks[b] = index;
+      last.blocks[b] = constants;
+      last.block_offsets[b] = offsets[b];
+      last.block_indices[b] = index;
     }
     a.has_sizes = sizes != nullptr;
     a.has_sources = sources != nullptr;
@@ -771,6 +803,12 @@ void KeepingBackend::CopyImage(gpu::Image* source, gpu::Image* dest, uint32_t wi
   inner_->CopyImage(source, dest, width, height);
 }
 
+// Not kept: what it writes stays (a texture array's layer, filled once).
+void KeepingBackend::CopyImageLayer(gpu::Image* source, uint32_t source_layer,
+                                    gpu::Image* dest, uint32_t dest_layer, uint32_t levels) {
+  inner_->CopyImageLayer(source, source_layer, dest, dest_layer, levels);
+}
+
 void KeepingBackend::BlitImage(gpu::Image* source, const gpu::Rect& from, gpu::Image* dest,
                                const gpu::Rect& to, gpu::Filter filter) {
   if (recording_) {
@@ -888,6 +926,11 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
                  "kept; {}",
                  g_draw_kept.ticks, g_draw_kept.ticks_without_sources, g_draw_kept.frames, g_draw_kept.binds, g_draw_kept.left_out, g_draw_kept.patched,
                  g_draw_kept.skipped, values.size(), k.patches.size(), sample);
+    ITC_LOG_INFO("tick replay: in-between frames place {:.0f} constant blocks a frame, {:.0f} "
+                 "of them patched",
+                 double(g_draw_kept.blocks_placed) / std::max<uint64_t>(g_draw_kept.frames, 1),
+                 double(g_draw_kept.blocks_with_patches) /
+                     std::max<uint64_t>(g_draw_kept.frames, 1));
     g_draw_kept = {};
     g_draw_kept.last = now;
   }
@@ -903,7 +946,18 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
       std::memcpy(k.bytes.data() + p.byte, v, 12);
     }
   }
-  made_sets_.assign(k.sets.size(), nullptr);
+  // The sets made for this kept frame in this frame slot's last in-between
+  // frame, again while the backend keeps them (TextureSetGeneration).
+  if (slot >= made_sets_.size()) {
+    made_sets_.resize(slot + 1);
+  }
+  MadeSets& made = made_sets_[slot];
+  if (const uint64_t generation = inner_->TextureSetGeneration();
+      !generation || made.serial != k.serial || made.generation != generation) {
+    made.sets.assign(k.sets.size(), nullptr);
+    made.serial = k.serial;
+    made.generation = generation;
+  }
   placed_.assign(k.blocks.size(), Placed{nullptr, 0, nullptr, nullptr, UINT32_MAX});
   patched_.clear();
   // The blocks given by their bytes at bind (D3D11 without offsets: the
@@ -925,13 +979,13 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
     if (index == kNoSet) {
       return nullptr;
     }
-    if (!made_sets_[index]) {
+    if (!made.sets[index]) {
       const KeptFrame::Set& s = k.sets[index];
-      made_sets_[index] = inner_->MakeTextureSet(s.shader, s.stage, k.views.data() + s.views_at,
+      made.sets[index] = inner_->MakeTextureSet(s.shader, s.stage, k.views.data() + s.views_at,
                                                  s.view_count, k.samplers.data() + s.samplers_at,
                                                  s.sampler_count);
     }
-    return made_sets_[index];
+    return made.sets[index];
   };
   // A block written into the ring with its patches at this amount.
   gpu::Buffer* ring = nullptr;  // where the last block went
@@ -976,6 +1030,8 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
     }
     placed_[index] = placed;
     ring = placed.buffer;
+    g_draw_kept.blocks_placed++;
+    g_draw_kept.blocks_with_patches += block.patch_count != 0;
     return true;
   };
   for (const KeptFrame::Entry& e : k.entries) {

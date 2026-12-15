@@ -1,6 +1,8 @@
 // The post effects natively (post_effects.h, docs/functions/post-effects.md).
 
 #include "post_effects/post_effects.h"
+
+#include <cstring>
 #include "base/fmadds.h"
 
 #include "guest.h"
@@ -195,17 +197,17 @@ uint32_t Slot(uint32_t list) {
 // A slot with [a, b, c].
 uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
   const uint32_t s = Slot(list);
-  guest::StoreU32(s + 0, a);
-  guest::StoreU32(s + 4, b);
-  guest::StoreU32(s + 8, c);
+  command_list::Store(s + 0, a);
+  command_list::Store(s + 4, b);
+  command_list::Store(s + 8, c);
   return s;
 }
 
 // A slot with [a, b] (+8 left as it was).
 uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
   const uint32_t s = Slot(list);
-  guest::StoreU32(s + 0, a);
-  guest::StoreU32(s + 4, b);
+  command_list::Store(s + 0, a);
+  command_list::Store(s + 4, b);
   return s;
 }
 
@@ -217,16 +219,15 @@ void RenderStates(uint32_t list, const uint32_t (&states)[8][2]) {
   }
 }
 
-// Command 7's slot and the 16 bytes `read()` gives (four words).
+// Command 7's slot and the 16 bytes `read()` gives (four words, stored in
+// the list's host order).
 template <typename Read>
 uint32_t PixelConstants(uint32_t list, uint32_t reg, uint32_t count, Read read) {
   Slot3(list, 7, count, (reg << 8) | 0x01010000u | count);
   const uint32_t s = Slot(list);
   uint32_t words[4];
   read(words);
-  for (int i = 0; i < 4; i++) {
-    guest::StoreU32(s + 4 * i, words[i]);
-  }
+  command_list::StoreWords(s, words, 4);
   return s;
 }
 
@@ -280,7 +281,7 @@ std::optional<uint32_t> RecordTargets(uint32_t list, uint32_t surface,
   }
   Slot3(list, 24, 1, 0);
   const uint32_t s = Slot(list);
-  guest::StoreU32(s, depth);
+  command_list::Store(s, depth);
   return s;
 }
 
@@ -290,6 +291,8 @@ std::optional<uint32_t> RecordPixelConstants(uint32_t list, uint32_t source,
   if (!Room(list, 2)) {
     return std::nullopt;
   }
+  // The 16 bytes read from `source` (360-order guest memory: a record's
+  // frame) as words, stored host order.
   return PixelConstants(list, reg, count, [&](uint32_t (&words)[4]) {
     for (int i = 0; i < 4; i++) {
       words[i] = guest::LoadU32(source + 4 * i);
@@ -305,7 +308,7 @@ std::optional<uint32_t> RecordPixelBool(uint32_t list, uint32_t value,
   }
   Slot3(list, 7, 1, (reg << 8) | 0x01020000u | 1u);
   const uint32_t s = command_list::AllocateBytes(list, 4, false);
-  guest::StoreU32(s, value);
+  command_list::Store(s, value);
   return s;
 }
 
@@ -356,9 +359,14 @@ uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
       {x1, y0, one, one, value, value, value, one, one, zero},
       {x0, y1, one, one, value, value, value, one, zero, one},
   };
+  // Stored in the host's order: their only reader is the renderer's inline
+  // draw, which takes every inline vertex as host order (the command list's
+  // payloads are, command_list.h).
+  uint8_t* const p = guest::Pointer(v);
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j < 10; j++) {
-      StoreSingle(v + 40 * i + 4 * j, vertices[i][j]);
+      const float f = float(vertices[i][j]);
+      std::memcpy(p + 40 * i + 4 * j, &f, 4);
     }
   }
   return v;
@@ -376,28 +384,28 @@ std::optional<uint32_t> RecordResolve(uint32_t effect, uint32_t list,
   if (more_flags != 0) {
     flags |= more_flags << 26;
   }
-  guest::StoreU32(item + 0, 2);
+  command_list::Store(item + 0, 2);
   if (by_view) {
-    guest::StoreU32(item + 0, 3);
+    command_list::Store(item + 0, 3);
     const PostEffect e(effect);
-    guest::StoreU32(item + 8, e.x());
-    guest::StoreU32(item + 12, e.y());
-    guest::StoreU32(item + 16, e.width() + e.x());
-    guest::StoreU32(item + 20, e.height() + e.y());
+    command_list::Store(item + 8, e.x());
+    command_list::Store(item + 12, e.y());
+    command_list::Store(item + 16, e.width() + e.x());
+    command_list::Store(item + 20, e.height() + e.y());
   }
-  guest::StoreU32(item + 4, flags);
-  guest::StoreU32(item + 24, texture);
-  guest::StoreU32(item + 36, 0);
-  guest::StoreU32(item + 40, 0);
-  guest::StoreU32(item + 52, 0);
-  StoreSingle(item + 48, Constant(kZero));
-  guest::StoreU8(item + 44, 0);
-  guest::StoreU8(item + 45, 0);
-  guest::StoreU8(item + 46, 0);
-  guest::StoreU8(item + 47, 255);
-  guest::StoreU32(item + 56, 0x18280186);
-  guest::StoreU32(item + 60, more_flags);
-  guest::StoreU32(item + 64, 0x1A220197);
+  command_list::Store(item + 4, flags);
+  command_list::Store(item + 24, texture);
+  command_list::Store(item + 36, 0);
+  command_list::Store(item + 40, 0);
+  command_list::Store(item + 52, 0);
+  command_list::StoreFloat(item + 48, float(Constant(kZero)));
+  command_list::StoreU8(item + 44, 0);
+  command_list::StoreU8(item + 45, 0);
+  command_list::StoreU8(item + 46, 0);
+  command_list::StoreU8(item + 47, 255);
+  command_list::Store(item + 56, 0x18280186);
+  command_list::Store(item + 60, more_flags);
+  command_list::Store(item + 64, 0x1A220197);
   return item;
 }
 

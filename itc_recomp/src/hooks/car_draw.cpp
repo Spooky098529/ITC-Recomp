@@ -9,6 +9,7 @@
 #include "hooks/car_draw.h"
 #include "hooks/native_entry.h"
 #include "lifted/originals.h"
+#include "command_list/command_list.h"
 
 #include "base/flags.h"
 #include "frame_pacing/game_messages.h"
@@ -586,8 +587,10 @@ ITC_DIRECT_ENTRY(8258A9E8) {
   ctx.r3.u64 = *memory;
 }
 // Model::QueueJobRelease: r4 = the job (r3 not read); r3 the render queue
-// call's. The original where the plain C++ declines (no room on the list:
-// nothing done).
+// call's. Where the plain C++ declines (no room on the list) the program
+// stops, named: the original would write the command list's slots in 360
+// order (they're host order since 2026-12-14), and on a full list stores at
+// AllocateSlots' 0 anyway.
 ITC_DIRECT_ENTRY(82594E88) {
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -598,8 +601,7 @@ ITC_DIRECT_ENTRY(82594E88) {
     left = car_draw::ModelQueueJobRelease(calls, ctx.r4.u32, ctx.r1.u32);
   }
   if (!left) {
-    lifted::original::c82594E88(ctx);
-    return;
+    command_list::HostOrderStop("Model::QueueJobRelease sub_82594E88 (no room on the list)");
   }
   ctx.lr = lr;
   hooks::LeaveLeft(ctx, *left);
@@ -645,7 +647,10 @@ ITC_CAR_DRAW_DIRECT(820ECB68, WheelsPointsDrawMorphed(calls, r1, r3, r4, 0))
 
 // Model::Draw: r3 = the model, r4 = the view-projection, r5 = the world, r6
 // = the shape, r7 = draw the depth entry too; r3 as the original leaves it.
-// The original where the plain C++ declines (a recorder would).
+// Where the plain C++ declines (a recorder would, or the list has no room)
+// the program stops,
+// named: the original writes the command list's slots in 360 order (they're
+// host order since 2026-12-14).
 ITC_DIRECT_ENTRY(820D04E8) {
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -657,8 +662,7 @@ ITC_DIRECT_ENTRY(820D04E8) {
                                ctx.r6.u32, ctx.r7.u32, 0);
   }
   if (!draw) {
-    lifted::original::c820D04E8(ctx);
-    return;
+    command_list::HostOrderStop("Model::Draw sub_820D04E8 (its plain C++ declined)");
   }
   ctx.lr = lr;
   hooks::LeaveDraw(ctx, *draw);

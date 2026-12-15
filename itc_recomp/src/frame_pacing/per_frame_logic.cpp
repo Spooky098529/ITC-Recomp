@@ -6,6 +6,7 @@
 // on render-only passes. Found with --find_per_frame_state.
 
 #include "base/int_hash.h"
+#include "command_list/command_list.h"
 #include "game_messages.h"
 #include "frame_pacing/per_frame_logic.h"
 #include "lifted/names.h"
@@ -852,29 +853,15 @@ void RecordWorldSprites(uint32_t list, Record&& record) {
   g_sprite_saved = std::move(saved);
 }
 
-// The registers the recorders' originals take (r3 to r9 and f1: the rest
-// of a call's, which they don't read, left 0).
-lifted::Args RecorderArgs(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
-                          uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
-  lifted::Args args;
-  args.r1 = r1;
-  args.r13 = r13;
-  const uint64_t r[7] = {r3, r4, r5, r6, r7, r8, r9};
-  for (int i = 0; i < 7; i++) {
-    args.r[i] = r[i];
-  }
-  args.f[0] = f1;
-  return args;
-}
-
-// The recorders' work: their plain C++ (src/sprites/world_sprites.h) with
-// --native_world_sprites, else the originals (on the registers the entry
-// was called with: r3 to r9 and f1 are all they take). r3 and f1 as the
-// entries leave them.
+// The recorders' work: their plain C++ (src/sprites/world_sprites.h). With
+// --native_world_sprites off the originals would write the command list's
+// slots in 360 order, which are host order now (command_list.h): the
+// program stops instead, named. r3 and f1 as the entries leave them.
 lifted::Result RecordSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
                                 uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   if (!ITC_FLAG(native_world_sprites)) {
-    return lifted::original::e82128750(RecorderArgs(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1));
+    command_list::HostOrderStop(
+        "SpriteList::Record's original (sub_82128750) with --native_world_sprites off");
   }
   return {sprites::SpriteListRecord(uint32_t(r1), r13, uint32_t(r3), uint32_t(r4), uint32_t(r5)),
           f1};
@@ -882,7 +869,8 @@ lifted::Result RecordSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t
 lifted::Result RecordSprite(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
                             uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   if (!ITC_FLAG(native_world_sprites)) {
-    return lifted::original::e821281A8(RecorderArgs(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1));
+    command_list::HostOrderStop(
+        "Sprite::Record's original (sub_821281A8) with --native_world_sprites off");
   }
   return {sprites::SpriteRecord(uint32_t(r1), r13, uint32_t(r3), uint32_t(r4), uint32_t(r5)), f1};
 }

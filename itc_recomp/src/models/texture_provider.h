@@ -20,11 +20,15 @@
 
 #pragma once
 
+#include "models/xpr.h"
+
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <type_traits>
+#include <vector>
 
 namespace models {
 
@@ -157,8 +161,114 @@ std::optional<uint32_t> CallGet(uint32_t provider, uint32_t slot);
 // sub_825941D0 and --native_models is on (as its adapter does, `sp` the r1
 // the guest call would have had, `call` its inner guest calls), else nullopt.
 constexpr uint32_t kTextureProviderXprTexture = 0x825941D0;  // slots 5 to 7
+constexpr uint32_t kTextureProviderFindXprTexture = 0x82594230;  // slots 8 to 10
 std::optional<uint64_t> CallXprTexture(uint32_t function, uint32_t provider,
                                        uint32_t slot, uint32_t index, uint32_t sp,
                                        ProviderCallRef call);
+
+// --- The provider's getters with plain loads ---
+//
+// A texture provider as its getters read it, kept on the host per thread:
+// its vector's first and last words, the slots' storage found once, and per
+// slot the word last seen there (as stored, the guest's order), the same in
+// host order and the XPR table kept for that address (xpr.h). Nothing has to
+// keep it up to date: ProviderAt compares the provider's words with the
+// copy's and takes them again when they differ, and each slot read compares
+// the storage's word with the one kept (a plain load, no byte swap) and
+// takes it again (one swap, one table lookup) when it changed. So every
+// writer of the slots (Set, ClearAll, the vector's helpers, the originals)
+// is followed without being told, and the answers are always the ones the
+// game's getters give on the words as they are now.
+//
+// Use: `models::Provider* p = models::ProviderAt(provider)` once for a
+// shape or a draw; null where the caller keeps its existing path. Else
+// p->GetXprTexture(slot, index) stands for a call of the provider's vtable
+// slot 5, 6 or 7, p->Get(slot) for slot 3 and p->FindXprTexture(slot,
+// name) for 8 to 10 (ProviderAt checked that they hold the game's
+// functions), with no guest call: no flushes are made for one, as when the
+// plain C++ answered before. The pointer stays good until the provider's
+// vector words change (anything that stores to them, the guest calls among
+// it: ask ProviderAt again after one) and for at least the next 4,096
+// providers the thread asks for.
+
+namespace provider_detail {
+
+// A slot as last seen.
+struct SlotEntry {
+  uint32_t raw = 0;               // the storage's word as stored (guest order)
+  uint32_t word = 0;              // the same in host order
+  const XprTable* xpr = nullptr;  // the table kept for `word` (null for 0)
+  bool known = false;             // whether `raw` was taken yet
+};
+
+}  // namespace provider_detail
+
+class Provider {
+ public:
+  // TextureProvider::Get (slot 3): 0 when the vector has no storage or
+  // `slot` isn't below its size, else the slot's word.
+  [[gnu::always_inline]] uint32_t Get(uint32_t slot) const {
+    if (first_ == 0 || !(slot < count_)) {
+      return 0;
+    }
+    return Entry(slot).word;
+  }
+
+  // TextureProvider::GetXprTexture (slots 5 to 7): Get(slot); 0 gives 0,
+  // else XPR::GetTexture(it, `index`), from the XPR's table while it holds
+  // answers, else from its words (models::XprGetTexture).
+  [[gnu::always_inline]] uint64_t GetXprTexture(uint32_t slot, uint32_t index) const {
+    if (first_ == 0 || !(slot < count_)) {
+      return 0;
+    }
+    const provider_detail::SlotEntry& e = Entry(slot);
+    if (e.word == 0) {
+      return 0;
+    }
+    if (e.xpr) [[likely]] {
+      if (const XprEntries* entries = e.xpr->Entries()) [[likely]] {
+        return entries->Texture(index);
+      }
+    }
+    return XprGetTexture(e.word, index);
+  }
+
+  // TextureProvider::FindXprTexture (slots 8 to 10): Get(slot); 0 gives 0,
+  // else XPR::FindTexture(it, `name`) (models::XprFindTexture).
+  uint64_t FindXprTexture(uint32_t slot, uint32_t name) const;
+
+ private:
+  friend Provider* ProviderAt(uint32_t provider);
+
+  // The slot's entry, taken again when its word changed.
+  [[gnu::always_inline]] const provider_detail::SlotEntry& Entry(uint32_t slot) const {
+    provider_detail::SlotEntry& e = slots_[slot];
+    uint32_t raw;
+    std::memcpy(&raw, storage_ + (slot << 2), 4);
+    if (!e.known || raw != e.raw) [[unlikely]] {
+      Take(e, raw);
+    }
+    return e;
+  }
+  static void Take(provider_detail::SlotEntry& e, uint32_t raw);
+  // The vector's words taken: false where the copy can't answer (a size
+  // past what it keeps, no plain storage for it).
+  bool Sync(uint32_t first, uint32_t last);
+
+  bool synced_ = false;
+  uint32_t first_ = 0;
+  uint32_t last_ = 0;
+  uint32_t count_ = 0;                  // as the originals count it (srawi)
+  const uint8_t* storage_ = nullptr;    // the slots' bytes (first's)
+  mutable std::vector<provider_detail::SlotEntry> slots_;
+};
+
+// The calling thread's copy of the texture provider at `provider`, its
+// words checked: null where it can't stand for the game's getters
+// (--native_models off, the provider's words not plain or a host owner's,
+// its vtable not 0x8206CCB4 or that vtable's slots 3 and 5 to 10 not the
+// game's functions, a vector whose size the copy can't keep); the caller then
+// keeps its existing path.
+Provider* ProviderAt(uint32_t provider);
 
 }  // namespace models

@@ -737,6 +737,7 @@ set(ITC_SOURCES
     src/hooks/scenery_lists.cpp
     src/scenery_lists/scenery_lists.cpp
     src/scenery_lists/model_draws.cpp
+    src/scenery_lists/batches.cpp
     src/hooks/scene_models.cpp
     src/scene_models/scene_models.cpp
     src/hooks/models.cpp
@@ -760,6 +761,7 @@ set(ITC_SOURCES
     src/screen_objects/uv_trees.cpp
     src/screen_objects/screen_objects.cpp
     src/screen_objects/record.cpp
+    src/screen_objects/vertex_arrays.cpp
     src/hooks/course_scenery.cpp
     src/course_scenery/course_scenery.cpp
     src/course_scenery/collect.cpp
@@ -792,6 +794,7 @@ set(ITC_SOURCES
     src/hooks/xact_tracks.cpp
     src/xact/tracks.cpp
     src/hooks/command_list.cpp
+    src/hooks/command_list_lifted.cpp
     src/command_list/command_list.cpp
     src/hooks/c_runtime.cpp
     src/hooks/math.cpp
@@ -849,10 +852,13 @@ set(ITC_SOURCES
     src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
     src/debug/slow_frames.cpp
+    src/debug/in_between_log.cpp
+    src/debug/nan_key_log.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
     src/native/disk_cache.cpp
     src/hooks/draw_packets.cpp
+    src/native/merged_draws.cpp
     src/native/passes.cpp
     src/native/vertex_arena.cpp
     src/native/kept_frame.cpp

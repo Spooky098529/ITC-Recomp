@@ -167,13 +167,14 @@ void BuildFadeRect(uint32_t rect_address, uint32_t layer) {
   rect.set_alpha(int32_t(guest::LoadU32(G::fade_alpha_0_address() + 4 * layer)));
 }
 
-// A slot's three words (+0, +4, +8) in the order given.
+// A slot's three words (+0, +4, +8) in the order given (host order: the
+// command list's slots, command_list.h).
 struct SlotWrite {
   uint32_t offset, value;
 };
 void WriteSlot(uint32_t slot, std::initializer_list<SlotWrite> writes) {
   for (const SlotWrite& w : writes) {
-    guest::StoreU32(slot + w.offset, w.value);
+    command_list::Store(slot + w.offset, w.value);
   }
 }
 
@@ -219,14 +220,14 @@ uint32_t RecordScissorChunk(uint32_t list) {
   command_list::OpenChunk(list);
   auto slot = [&] { return command_list::AllocateSlots(list, 1); };
   const uint32_t chunk = slot();
-  guest::StoreU16(chunk + 2, 5);
-  guest::StoreU32(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   WriteSlot(slot(), {{8, 0}, {0, 31}, {4, 1}});
   const uint32_t s = slot();
-  guest::StoreU16(s + 0, 0);
-  guest::StoreU16(s + 2, 0);
-  guest::StoreU16(s + 4, 1280);
-  guest::StoreU16(s + 6, 720);
+  command_list::StoreU16(s + 0, 0);
+  command_list::StoreU16(s + 2, 0);
+  command_list::StoreU16(s + 4, 1280);
+  command_list::StoreU16(s + 6, 720);
   WriteSlot(slot(), {{4, 0}, {0, 36}, {8, 0}});
   command_list::CloseChunk(list);
   return chunk;
@@ -236,8 +237,8 @@ uint32_t RecordScissorEndChunk(uint32_t list) {
   command_list::OpenChunk(list);
   auto slot = [&] { return command_list::AllocateSlots(list, 1); };
   const uint32_t chunk = slot();
-  guest::StoreU16(chunk + 2, 5);
-  guest::StoreU32(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   WriteSlot(slot(), {{0, 1}, {4, 1}, {8, 0}});
   WriteSlot(slot(), {{4, 0}, {0, 200}});
   WriteSlot(slot(), {{0, 36}, {4, 0}, {8, 0}});
@@ -258,8 +259,8 @@ std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect_address) {
   command_list::OpenChunk(list);
   auto slot = [&] { return command_list::AllocateSlots(list, 1); };
   const uint32_t chunk = slot();
-  guest::StoreU16(chunk + 2, 5);
-  guest::StoreU32(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   uint32_t last;
   if (blend) {
     WriteSlot(slot(), {{4, 5}, {0, 1}, {8, 0}});
@@ -290,13 +291,13 @@ std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect_address) {
                                {float(x), float(bottom)},
                                {float(right), float(bottom)}};
   for (const auto& corner : corners) {
-    guest::StoreFloat(vertex + 0, corner[0]);
-    guest::StoreFloat(vertex + 4, corner[1]);
-    guest::StoreU32(vertex + 8, z);
+    command_list::StoreFloat(vertex + 0, corner[0]);
+    command_list::StoreFloat(vertex + 4, corner[1]);
+    command_list::Store(vertex + 8, z);
     const uint32_t color = (uint32_t(rect.alpha()) << 24) |
                            (uint32_t(rect.red_byte()) << 16) |
                            (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
-    guest::StoreU32(vertex + 12, color);
+    command_list::Store(vertex + 12, color);
     vertex += 24;
   }
   WriteSlot(slot(), {{4, 1}, {0, 15}, {8, 0}});

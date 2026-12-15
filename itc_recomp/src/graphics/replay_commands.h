@@ -7,7 +7,9 @@
 // primitive drawer at [0x82970BB8] and its state at [0x82970BBC]
 // (RenderQueue::Replay's globals), as the single commands do
 // (src/graphics/single_commands.h). Every read and write is the original's,
-// in its order. The device's setters that are native
+// in its order, but for the byte order: the payloads are in the command
+// list, whose slots are host order since 2026-12-14 (command_list.h), read
+// with command_list::Load and the like. The device's setters that are native
 // (src/graphics/device_state.h) and its render target getters
 // (src/graphics/resources.h) are called as plain C++ (the precedent of the
 // single commands); everything else (the setters reached through the

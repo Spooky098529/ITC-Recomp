@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "base/hash.h"
+#include "command_list/command_list.h"
 #include "schema/device_state.h"
 
 namespace render {
@@ -30,8 +31,26 @@ struct Stage {
   uint8_t filters[2] = {};
   bool anisotropic[2] = {};
 };
+// The sampler states (bit state / 4) whose descriptor bits and sampler
+// fields no other state or ApplyTexture writes, so applying a value twice is
+// applying it once: AddressU, V, W, BorderColor, MipFilter, MipMapLodBias,
+// TrilinearThreshold, AnisotropyBias, H and VGradientExpBias,
+// WhiteBorderColorW and PointBorderEnable. (The filters, MaxAnisotropy, the
+// z filters and the mip levels read other state.)
+constexpr uint32_t kPlainStates = 1u << 0 | 1u << 1 | 1u << 2 | 1u << 3 | 1u << 6 | 1u << 7 |
+                                  1u << 14 | 1u << 15 | 1u << 16 | 1u << 17 | 1u << 18 |
+                                  1u << 19;
 constexpr uint32_t kStages = 26;
 Stage g_stages[kStages];
+// Each stage's value each sampler state was last set to (state / 4), for
+// the states whose fields only they write (kPlainStates): set again to the
+// same value, nothing changes. `set`: which have one. Apart from Stage, which
+// SetTexture reads.
+struct PlainStates {
+  uint32_t values[20] = {};
+  uint32_t set = 0;
+};
+PlainStates g_plain_states[kStages];
 bool g_stages_set_up = false;
 
 // rlwimi: `word`'s bits in `mask` from `value` rotated left by `shift`.
@@ -372,6 +391,16 @@ void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {
     // As SetTexture: the generation moves only with the descriptor (the
     // sampler itself is compared by value where it's used).
     Stage& s = g_stages[stage];
+    const uint32_t index = state >> 2;
+    const bool plain = (state & 3) == 0 && index < 20 && ((kPlainStates >> index) & 1);
+    if (plain) {
+      PlainStates& p = g_plain_states[stage];
+      if (((p.set >> index) & 1) && p.values[index] == value) {
+        return;  // the same again: nothing would change
+      }
+      p.values[index] = value;
+      p.set |= 1u << index;
+    }
     uint32_t before[6];
     std::memcpy(before, s.words, sizeof(before));
     ApplySamplerState(s, state, value);
@@ -450,14 +479,19 @@ uint32_t ConstantSource(uint32_t stage, uint32_t reg) {
   return stage < 2 && reg < 256 ? g_source[stage][reg] : 0;
 }
 
-void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data) {
+void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data,
+                  bool host_order) {
+  // A word of `data`: host order (the command list's) or the 360's.
+  auto word = [host_order](uint32_t address) {
+    return host_order ? command_list::Load(address) : guest::LoadU32(address);
+  };
   switch (type) {
     case 0:  // loops: an int4 each (count, start, step)
       g_bool_loop_generation++;
       for (uint32_t i = 0; i < count && first + i < 16; i++, data += 16) {
         int32_t* loop = g_constants.bool_loop.loops[vertex ? 0 : 1][first + i];
         for (uint32_t c = 0; c < 3; c++) {
-          loop[c] = int32_t(guest::LoadU32(data + 4 * c));
+          loop[c] = int32_t(word(data + 4 * c));
         }
       }
       break;
@@ -466,12 +500,21 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
         ClearConstantSources(vertex ? 0 : 1, first, count);
       }
       MarkConstantsWritten(vertex ? 0 : 1, first, count);
-      // The run translated once and byte-swapped straight into the block
-      // (the same bits as LoadFloat's), where it's in plain memory: four
-      // words at a time (the compiler left the plain loop scalar).
       const uint32_t n = first < 256 ? std::min(count, 256 - first) : 0;
-      if (const uint8_t* p = n ? guest::PlainRange(data, n * 16) : nullptr) [[likely]] {
-        uint8_t* to = reinterpret_cast<uint8_t*>(&g_constants.floats[vertex ? 0 : 1][first][0]);
+      if (n == 0) {
+        break;
+      }
+      uint8_t* to = reinterpret_cast<uint8_t*>(&g_constants.floats[vertex ? 0 : 1][first][0]);
+      if (host_order) [[likely]] {
+        // The command list's payload: host floats, copied as they are.
+        std::memcpy(to, command_list::Bytes(data), size_t(n) * 16);
+        break;
+      }
+      // 360 order: the run translated once and byte-swapped straight into
+      // the block (the same bits as LoadFloat's), where it's in plain
+      // memory: four words at a time (the compiler left the plain loop
+      // scalar).
+      if (const uint8_t* p = guest::PlainRange(data, n * 16)) [[likely]] {
         for (uint32_t k = guest::SwapWords(p, to, n * 4); k < n * 4; k++) {
           uint32_t v;
           std::memcpy(&v, p + 4 * k, 4);
@@ -480,7 +523,7 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
         }
         break;
       }
-      for (uint32_t i = 0; i < count && first + i < 256; i++, data += 16) {
+      for (uint32_t i = 0; i < n; i++, data += 16) {
         for (uint32_t c = 0; c < 4; c++) {
           g_constants.floats[vertex ? 0 : 1][first + i][c] = guest::LoadFloat(data + 4 * c);
         }
@@ -491,8 +534,13 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
       g_bool_loop_generation++;
       for (uint32_t i = 0; i < count && first + i < 128; i++, data += 4) {
         uint32_t n = first + i;
-        uint32_t& word = g_constants.bool_loop.bools[vertex ? 0 : 1][n >> 5];
-        word = (word & ~(1u << (n & 31))) | (guest::LoadU32(data) & 1) << (n & 31);
+        uint32_t& bits = g_constants.bool_loop.bools[vertex ? 0 : 1][n >> 5];
+        bits = (bits & ~(1u << (n & 31))) | (word(data) & 1) << (n & 31);
+      }
+      break;
+    case 0x40:  // a joined material's marker (scenery_batches::kMaterialMarkerType)
+      if (!vertex && count == 1) {
+        MergedMaterialMarker(first, word(data));
       }
       break;
     default:

@@ -134,6 +134,13 @@ ShaderCache::Interface ShaderCache::GetInterface(const uint8_t* vertex_ucode,
   return result;
 }
 
+uint32_t ShaderCache::VertexOutputs(const uint8_t* ucode, uint32_t size_bytes, uint64_t hash,
+                                    const VertexFetchRemap* remap) {
+  const GamePort* port = FindGamePort(ShaderStage::kVertex, remap ? remap->ucode.data() : ucode,
+                                      size_bytes, hash);
+  return port ? port->interpolators : 0;
+}
+
 TranslatedShader* ShaderCache::Get(ShaderStage stage, const uint8_t* ucode, uint32_t size_bytes,
                                    uint64_t hash, const Interface& interface,
                                    const VertexFetchRemap* remap) {

@@ -97,7 +97,7 @@ class Writer {
       const uint32_t slot = run_.Take(&p);  // the run's bytes, translated once
       if (p != nullptr) [[likely]] {
         for (const uint32_t w : words) {
-          guest::StoreU32At(p, w);
+          command_list::StoreAt(p, w);  // the slots are host order
           p += 4;
         }
         return slot;
@@ -120,19 +120,11 @@ class Writer {
   uint32_t list() const { return list_; }
 
  private:
-  // A slot's words, the slot translated once (the command list's memory is
-  // plain), else word by word.
+  // A slot's words, in host order (the command list's slots,
+  // command_list.h).
   [[gnu::noinline]] static uint32_t StoreSlot(uint32_t slot, const uint32_t* words,
                                               uint32_t count) {
-    if (uint8_t* p = guest::PlainRange(slot, 4 * count)) [[likely]] {
-      for (uint32_t i = 0; i < count; i++) {
-        guest::StoreU32At(p + 4 * i, words[i]);
-      }
-      return slot;
-    }
-    for (uint32_t i = 0; i < count; i++) {
-      Store(slot + 4 * i, words[i]);
-    }
+    command_list::StoreWords(slot, words, count);
     return slot;
   }
 
@@ -141,6 +133,30 @@ class Writer {
   uint32_t list_;
   SlotRun run_;
 };
+
+// The XPR's host-order table (models/xpr.h) for `xpr`, found once per thread
+// and address: a table is kept at its address for the process (never freed
+// or moved), so the pointer stays good; only its answers (Entries()) come
+// and go with the XPR's life, and are read again at each use. Saves
+// XprTableFor's lock on every LightGroups::Draw (per area, per pass).
+const models::XprTable* XprTableCached(uint32_t xpr) {
+  struct Entry {
+    uint32_t xpr = 0;
+    const models::XprTable* table = nullptr;
+  };
+  constexpr uint32_t kEntries = 16;
+  thread_local Entry cache[kEntries];
+  thread_local uint32_t next = 0;
+  for (const Entry& e : cache) {
+    if (e.table != nullptr && e.xpr == xpr) {
+      return e.table;
+    }
+  }
+  const models::XprTable* const table = models::XprTableFor(xpr);
+  cache[next] = {xpr, table};
+  next = (next + 1) % kEntries;
+  return table;
+}
 
 }  // namespace
 
@@ -271,7 +287,9 @@ uint32_t RecordBillboardState(const car_scene_draw::SceneDrawCalls& calls,
       Pass(set).camera_pass().projection_address();  // read again, as the original
   matrix_math::Multiply(f + 160, f + 224, projection, {f + 160, f + 224, projection},
                         kMultiplyReturn1);
-  matrix_math::Multiply(matrix, f + 96, f + 160, {matrix, f + 96, f + 160}, kMultiplyReturn2);
+  // Into the slot (host order): MultiplyIntoList.
+  matrix_math::MultiplyIntoList(matrix, f + 96, f + 160, {matrix, f + 96, f + 160},
+                                kMultiplyReturn2);
   // Flushing still off (see FlushOff).
 
   // The shaders and the texture (or none in stages 0 to 3): their slots
@@ -326,8 +344,8 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
     w.Call(kOpenChunk, {list}, 0x8209CC80);
   }
   const uint32_t chunk = w.Slot(0x8209CC8C);
-  guest::StoreU16(chunk + 2, 5);
-  Store(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
 
   // Flushing off at its end as at its start (see FlushOff).
   RecordBillboardState(calls, f, set, list, material);
@@ -421,6 +439,10 @@ uint64_t DrawLightGroups(const car_scene_draw::SceneDrawCalls& calls,
   }
   // A group's flags (+0), texture id (+4) and light count (+44).
   constexpr uint32_t kGroupReadBytes = 48;
+  // The XPR's table, found once per draw (no lock after the first); its
+  // answers read per group, as anything between (DrawBillboards' guest
+  // calls) may drop them.
+  const models::XprTable* const xpr_table = xpr != 0 ? XprTableCached(xpr) : nullptr;
   for (uint32_t i = 0;;) {
     const uint32_t count_at = group + 44;  // r29: the group's light count
     const uint32_t lights = count_at + 16;  // r27
@@ -483,7 +505,12 @@ uint64_t DrawLightGroups(const car_scene_draw::SceneDrawCalls& calls,
       uint64_t got = xpr;
       if (!debug::IsHidden(kXprGetTexture)) {
         debug::FrameStateDiff_Before();
-        got = models::XprGetTexture(xpr, texture);
+        // The table's answer while it holds one (XPR::GetTexture's sum,
+        // swapped once at XPR::Create), else the XPR's words.
+        const models::XprEntries* const entries =
+            xpr_table != nullptr ? xpr_table->Entries() : nullptr;
+        got = entries != nullptr ? entries->Texture(texture)
+                                 : models::XprGetTexture(xpr, texture);
         debug::FrameStateDiff_After("draw step part", kXprGetTexture);
       }
       m.set_texture(uint32_t(got));

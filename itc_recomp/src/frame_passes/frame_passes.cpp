@@ -19,7 +19,6 @@ namespace {
 
 using G = schema::FramePassesGlobals;
 
-uint32_t Load(uint32_t address) { return guest::LoadU32(address); }
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
@@ -38,27 +37,28 @@ bool Ready(uint32_t list, uint64_t slots) {
 }
 
 uint32_t Slot(uint32_t list) { return command_list::AllocateSlots(list, 1); }
+// The slots hold host-order words (command_list.h); Store above is for the
+// guest's 360-order globals and frames.
 // A slot with [a, b, c] (+12 left as it was).
 uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
   const uint32_t s = Slot(list);
-  Store(s + 0, a);
-  Store(s + 4, b);
-  Store(s + 8, c);
+  command_list::Store(s + 0, a);
+  command_list::Store(s + 4, b);
+  command_list::Store(s + 8, c);
   return s;
 }
 // A slot with [a, b] (+8, +12 left as they were).
 uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
   const uint32_t s = Slot(list);
-  Store(s + 0, a);
-  Store(s + 4, b);
+  command_list::Store(s + 0, a);
+  command_list::Store(s + 4, b);
   return s;
 }
-// A slot with the 16 bytes at `from` (the original's two doubleword copies).
+// A slot with the 16 bytes at `from` (the original's two doubleword copies;
+// a 360-order global, swapped into the host-order slot word by word).
 uint32_t Slot16(uint32_t list, uint32_t from) {
   const uint32_t s = Slot(list);
-  for (uint32_t at = 0; at < 16; at += 4) {
-    Store(s + at, Load(from + at));
-  }
+  command_list::CopyFromGuest(s, from, 4);
   return s;
 }
 
@@ -126,8 +126,8 @@ std::optional<uint32_t> RecordPrimitiveReset() {
   }
   command_list::OpenChunk(list);
   const uint32_t chunk = Slot(list);
-  guest::StoreU16(chunk + 2, 5);
-  Store(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   Slot3(list, 1, 2, 0);
   Slot2(list, 328, 1);       // primitive reset enable
   Slot2(list, 332, 0xFFFF);  // the reset index

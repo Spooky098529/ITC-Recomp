@@ -7,6 +7,7 @@
 
 #include "frame_passes/record.h"
 
+#include "command_list/command_list.h"
 #include "models/model.h"
 #include "schema/frame_passes.h"
 
@@ -75,7 +76,7 @@ void RecordPart1(Recorder& r) {
   // (+12 to +267 left as they were).
   const uint32_t clear = r.Bytes(280);
   const float zero = LoadConverted(G::zero_address());  // the original's f31
-  guest::StoreFloat(clear + 272, zero);
+  command_list::StoreFloat(clear + 272, zero);
   r.Store(clear + 276, 0);
   r.Store(clear + 268, 0xFF000000u);
   r.Store(clear + 4, 0);
@@ -164,12 +165,12 @@ void RecordPart1(Recorder& r) {
   r.Samplers();
   r.Slot3(30, 1, 0);
   const uint32_t viewport = r.Slot();
-  guest::StoreFloat(viewport + 8, zero);
-  guest::StoreU16(viewport + 0, 0);
-  guest::StoreFloat(viewport + 12, LoadConverted(G::one_address()));
-  guest::StoreU16(viewport + 2, 0);
-  guest::StoreU16(viewport + 6, 720);
-  guest::StoreU16(viewport + 4, 1280);
+  command_list::StoreFloat(viewport + 8, zero);
+  command_list::StoreU16(viewport + 0, 0);
+  command_list::StoreFloat(viewport + 12, LoadConverted(G::one_address()));
+  command_list::StoreU16(viewport + 2, 0);
+  command_list::StoreU16(viewport + 6, 720);
+  command_list::StoreU16(viewport + 4, 1280);
   End(r);
 }
 

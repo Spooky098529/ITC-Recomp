@@ -1,0 +1,129 @@
+# Course sections in one draw (scenery batches)
+
+On `game-speedup`, started 2026-12-14. The goal is the user's: "i want the
+game to run well on lower end pcs". The target is the Athlon II X4 640
+(Windows 7, GTX 550 Ti, D3D11, `itc-compat.exe`). There, one NVIDIA driver
+thread is the limit at ~7 µs a draw, so the work is fewer draws, made by
+changing the game's own draw code.
+
+## Why so many draws
+
+A course area model has one shape whose material block (shape +396) holds
+group-0 (solid) materials, then group-1 materials. Each material is a draw
+with its own textures, constants and shader pair. Visible areas add up to
+~800 scenery draws a frame. They aren't joined because each has its own
+textures and pixel shader.
+
+## The design (the user's calls)
+
+- Textures go into **texture arrays**, not an atlas ("ok use a texture array
+  then").
+- **One pixel shader** with a branch per material kind, picked from a
+  per-material table ("can we not merge the shaders? ... jump to the
+  appropriate shader section based on a value in an array"; "ok do it").
+- The result: each course section's solid materials are drawn in one draw
+  per vertex shader.
+
+## How it works
+
+Game side (`src/scenery_lists/batches.*`, `model_draws.cpp`,
+`course_scenery/draw_area.cpp`):
+
+- When an area model loads, `scenery_batches::Build` takes each
+  non-skinned shape's group-0 materials (the block's +8 count). It sorts
+  them by vertex shader (`models::SharedVertexShader`), then by pair. It
+  splits them into segments of one vertex shader each (at most 255
+  materials; a segment of one material is dropped). Each segment gets a
+  32-bit index buffer of its own and a 32-byte header.
+- The recorder records each joined material as before, but puts a marker
+  in place of its draw: constants of type 0x40, one slot
+  `{end_triangle, 0, 0, 0}`. After a segment's markers it records one
+  draw of the segment's index buffer.
+- `--scenery_batches` (on by default) turns this on. It only takes effect
+  when the backend has `PixelPrimitiveId()` (Vulkan needs
+  `geometryShader`).
+
+Renderer side (`src/native/merged_draws.*`, `passes.cpp`):
+
+- At each marker, `MergedDraws::Take` snapshots the material:
+  - its textures and samplers (tx0, tx1, btx0);
+  - VS c9, c10 and c13, and PS c64, c66 and c67;
+  - its alpha test and cull mode;
+  - its pixel shader's hash.
+- The segment's draw then uses:
+  - the course vertex shader with all its outputs;
+  - the merged pixel shader `glsl/merged/course_merged.frag`, one per
+    output layout;
+  - a material table (6 RGBA32F texels a material);
+  - a primitive table (triangle to material), read at `gl_PrimitiveID`.
+- Textures are copied into arrays by format, size, levels and swizzle on
+  the GPU (`Backend::CopyImageLayer`). The arrays grow by doubling, and
+  layers unused for 16 frames are reused.
+- A draw splits into runs where it needs more than 12 arrays or 3 sampler
+  states.
+- After every draw, the markers are cleared, so a segment draw skipped
+  early can't leave them for the next draw.
+
+## Status
+
+- Step 1 (1d10478f) is the merged pixel shader.
+- Step 2 (f7150072) is the batching and the renderer's merge. On Linux, in
+  attract races, main-view draws a frame went 229/348/191 to 143/207/113.
+  Frame dumps at the same tick, on against off, differ by a mean of
+  0.00017 (noise, plus ~140 pixels on material edges); they look the same.
+- After that:
+  - D3D11's submit thread got `CopyImageLayer`.
+  - Markers are now cleared after each draw. A Wine run had dropped
+    unrelated draws over stale markers.
+
+## Next: the scenery's other passes (the user's call, 2026-12-15)
+
+Draws a frame after step 2 are ~1,400-2,000, down from ~1,750-2,550
+(full frames; the per-frame counter averages in the in-between frames).
+Only the main pass (`Scenery::DrawArea` pass types 0-2, pair offset 0)
+is joined. The other passes still draw a material at a time:
+
+1. **Depth passes** (shadow types 10, 13 and 16; the bloom targets'
+   depth): `Model::DrawShapeDepth` records each material as its states
+   +100 and cull mode, then its index buffer and draw, all with one
+   shader. These are joined with no new shaders: at load, each shape's
+   group-0 materials are grouped by (state +100, cull mode), separately
+   for mask 0 and the shadows' mask 1 (record +404). Each group gets one
+   32-bit index buffer, and the recorder records one draw per group.
+   The game side only; frames should be identical.
+2. **+28 passes** (types 3 and up: the shader pair + 28): the main pass's
+   merging, with the markers and the merged pixel shader. First check
+   their pixel shaders: if the merged shader covers them, nothing new is
+   needed; if not, add their branches.
+
+### Done 2026-12-15
+
+- The +28 passes (41273a60) use their own segments, because their vertex
+  shaders differ. All their pixel shaders were already in the merged
+  shader, and the gain holds with the motion blur off.
+- The depth passes are joined by (state +100, cull) per mask (record
+  +404), on the game side only. The states are read from the group's
+  records at record time, and a group whose records disagree is drawn a
+  material at a time.
+- Draws a full frame, at the same three moments of an attract race:
+  2551/2176/1758 before batching, 1986/1709/1441 with the main pass,
+  1628/1378/1082 with the +28 passes, and 971/825/686 with the depth
+  passes.
+- Frame dumps at ticks 240 and 420 compare with the old ones as in
+  step 2.
+
+## Left
+
+1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,
+   0.3% of pixels differ by over 1/255. At tick 240, 6.9% do, all of it
+   faint filtering detail on a close-up perforated wall and on letter
+   edges; nothing is missing. Possibly mip choice in the arrays, to look
+   at if it shows in play.
+2. Done 2026-12-15: `itc-compat.exe` is on the Athlon drive, with
+   `itc-profile-noblur-old.bat` (`--scenery_batches=false`) to compare.
+3. Wine showed ~770 "textures missing" early on, probably textures not yet
+   loaded. To look at if the Athlon shows gaps.
+4. Write docs/functions rows (`Scenery::DrawArea`,
+   `SceneryModel::DrawShape`, `Accessory::DrawShapes` `sub_820EF9B8`,
+   `Accessory::Draw` `sub_820EFA78`, `Model::Release`, the area models'
+   load) after the user reviews them.

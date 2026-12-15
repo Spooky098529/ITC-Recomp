@@ -50,6 +50,8 @@ class Passes {
 
   // Render thread. Before a frame's first command.
   void BeginFrame(uint32_t frame_index);
+  // A joined course material's marker (render::MergedMaterialMarker).
+  void TakeMergedMaterial(uint32_t number, uint32_t end);
   // An indexed draw (render::DrawIndexed): command 18's item fields.
   void DrawIndexed(uint32_t type, uint32_t base_start,
                    uint32_t primitive_count);
@@ -132,9 +134,15 @@ class Passes {
   // (to judge caching it); TakeTextureBindings describes it since it was
   // last called.
   void set_log_texture_bindings(bool log);
+  // --tick_replay=check: note the constant registers not written this frame
+  // as patches too (only its counts read them).
+  void set_keep_leftover_patches(bool keep);
   // Reuse each stage's last texture set when nothing it was built from
   // changed (on by default).
   void set_reuse_texture_sets(bool reuse);
+  // A diagnostic: each texture set held from an earlier frame checked
+  // against its views and samplers looked up again (logged every 5 s).
+  void set_check_held_texture_sets(bool check);
   std::string TakeTextureBindings();
   // Keep draws' shader lookups by what they read from the shader objects
   // instead of hashing the microcode (on by default).
@@ -194,6 +202,8 @@ class Passes {
     // Draws with render targets 1-3 bound to another surface than 0 (only 0
     // is drawn), or color and depth of different sample counts.
     uint64_t extra_targets = 0, mismatched_samples = 0;
+    // Joined course materials' markers before a draw that can't be merged.
+    uint64_t merged_unexpected = 0;
     // Movie frames drawn (DrawMovie).
     uint64_t movie_draws = 0;
     // Draws with a depth bias, and with an "equal" depth test.
@@ -224,6 +234,14 @@ class Passes {
     // offset differ.
     std::array<uint64_t, 4> offset_differs{};
     uint64_t offsets_differ = 0;
+    // With log_constant_changes, the main view's draws: how many follow
+    // another main view draw with the same pipeline and textures (could be
+    // one draw with it), of those how many with the same constants too, and
+    // which blocks differ in the others; and how many draw 50 or fewer
+    // primitives.
+    uint64_t main_draws = 0, main_same_state = 0, main_same_constants = 0, main_small = 0;
+    uint64_t main_same_vertices = 0, main_contiguous = 0;
+    std::array<uint64_t, 4> main_differs{};
     std::array<uint32_t, 5> vertex_overrun_sample{};
     uint64_t clears = 0, clear_rects = 0;
     // Resolves done; skipped (no source or destination, a level or slice

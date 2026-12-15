@@ -26,7 +26,6 @@ using schema::FontGlyphRecord;
 using schema::FontGlyphTable;
 using schema::FontPage;
 using schema::FontText;
-using schema::FontVertex;
 
 constexpr uint32_t kPageBreak = 0xFFD1;
 constexpr uint32_t kColor = 0xFFD6;  // back to the text's color
@@ -37,6 +36,27 @@ constexpr uint32_t kHalf = G::half_address();  // the float 0.5
 bool IsColor(uint32_t c) { return (c > 0xFFF5 && c <= 0xFFFF) || c == kColor; }
 
 uint32_t Params(uint32_t font) { return Font(font).params().address; }
+
+// A glyph's vertex (24 bytes: f32 x, y, z, u32 color, f32 u, v). The
+// vertices are a DrawPrimitiveUP payload in the command list, whose slots
+// are host order (command_list.h).
+struct Vertex {
+  uint32_t address;
+  double load(uint32_t offset) const {
+    return double(command_list::LoadFloat(address + offset));
+  }
+  void store(uint32_t offset, float value) const {
+    command_list::StoreFloat(address + offset, value);
+  }
+  double x() const { return load(0); }
+  double y() const { return load(4); }
+  double u() const { return load(16); }
+  double v() const { return load(20); }
+  void set_x(float value) const { store(0, value); }
+  void set_y(float value) const { store(4, value); }
+  void set_u(float value) const { store(16, value); }
+  void set_v(float value) const { store(20, value); }
+};
 
 // The glyph record of `c` in `page`'s records.
 FontGlyphRecord Record(uint32_t page, uint32_t c) {
@@ -267,7 +287,7 @@ uint32_t FontOutCode(uint32_t font, uint32_t vertex) {
   ITC_NATIVE_RUNNING("sub_821082A0 Font::OutCode");
   const uint32_t params = Params(font);
   uint32_t code;
-  const double x = FontVertex(vertex).x();
+  const double x = Vertex{vertex}.x();
   if (x < ToSingle(int32_t(FontDrawParams(params).clip_x()))) {
     code = 1;
   } else {
@@ -276,7 +296,7 @@ uint32_t FontOutCode(uint32_t font, uint32_t vertex) {
         int32_t(FontDrawParams(p).clip_width() + FontDrawParams(p).clip_x());
     code = x > ToSingle(right) ? 2 : 4;
   }
-  const double y = FontVertex(vertex).y();
+  const double y = Vertex{vertex}.y();
   if (y < ToSingle(int32_t(FontDrawParams(params).clip_y()))) {
     return code | 8;
   }
@@ -314,7 +334,7 @@ uint32_t FontClipGlyph(uint32_t font, uint32_t v) {
   ITC_NATIVE_RUNNING("sub_82108C90 Font::ClipGlyph");
   // The glyph's six vertices.
   auto vertex_at = [&](uint32_t k) {
-    return FontVertex(schema::FontGlyphQuad(v).vertices_address() + 24 * k);
+    return Vertex{schema::FontGlyphQuad(v).vertices_address() + 24 * k};
   };
   const uint32_t params = Params(font);
   const int32_t left = int32_t(FontDrawParams(params).clip_x());
@@ -346,7 +366,7 @@ uint32_t FontClipGlyph(uint32_t font, uint32_t v) {
     return 0;
   }
   for (uint32_t k = 0; k < 6; k++) {
-    const FontVertex vertex = vertex_at(k);
+    const Vertex vertex = vertex_at(k);
     const uint32_t code = FontOutCode(font, vertex.address) & 0xFF;
     if ((code & 4) && (code & 0x20)) {
       continue;
@@ -444,11 +464,13 @@ bool FontAddGlyph(uint32_t font, uint32_t c, uint32_t color, double x, double y)
       {132, true, 0},   {128, false, z},  {120, false, x1}, {124, false, y1}, {136, false, u1},
       {140, false, v1},
   };
+  // The vertices are in the command list (host order, command_list.h).
+  const Vertex vertices{write};
   for (const Store& store : stores) {
     if (store.word) {
-      guest::StoreU32(write + store.offset, color);
+      command_list::Store(write + store.offset, color);
     } else {
-      Stfs(write + store.offset, store.value);
+      vertices.store(store.offset, float(store.value));
     }
   }
   if (FontClipGlyph(font, write) != 0) {
@@ -577,29 +599,32 @@ DrawPassResult FontDrawPass(uint32_t font, uint32_t text) {
     return {DrawPassResult::kOriginal, 0};
   }
   ITC_NATIVE_RUNNING("sub_82109EF0 Font::DrawPass");
+  // The slots are host order (command_list.h): words by command_list::Store,
+  // the chunk's kind, the scissor's and DrawPrimitiveUP's halfwords by
+  // command_list::StoreU16 at the 360 layout's offsets.
   command_list::OpenChunk(list);
   auto slot = [&] { return command_list::AllocateSlots(list, 1); };
   // Each command a slot of {command, count, 0} and its payload's slots.
   auto command = [&](uint32_t id, uint32_t count) {
     const uint32_t at = slot();
-    guest::StoreU32(at + 0, id);
-    guest::StoreU32(at + 4, count);
-    guest::StoreU32(at + 8, 0);
+    command_list::Store(at + 0, id);
+    command_list::Store(at + 4, count);
+    command_list::Store(at + 8, 0);
   };
   auto pair = [&](uint32_t a, uint32_t b) {
     const uint32_t at = slot();
-    guest::StoreU32(at + 0, a);
-    guest::StoreU32(at + 4, b);
+    command_list::Store(at + 0, a);
+    command_list::Store(at + 4, b);
   };
   const uint32_t chunk = slot();
   G::set_chunk(chunk);
-  guest::StoreU16(chunk + 2, 5);
-  guest::StoreU32(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   command(4, 1);  // SetTexture: sampler 0, the page's texture
   {
     const uint32_t at = slot();
-    guest::StoreU32(at + 0, 0);
-    guest::StoreU32(at + 4, Font(font).page().texture().address);
+    command_list::Store(at + 0, 0);
+    command_list::Store(at + 4, Font(font).page().texture().address);
   }
   command(1, 5);  // SetRenderState x 5
   pair(60, 1);    // blend enable
@@ -617,37 +642,37 @@ DrawPassResult FontDrawPass(uint32_t font, uint32_t text) {
     command(31, 1);  // SetScissorRect: the clip rectangle as halfwords
     const uint32_t at = slot();
     for (uint32_t k = 0; k < 4; k++) {
-      guest::StoreU16(at + 2 * k,
-                      uint16_t(guest::LoadU32(FontDrawParams(Params(font)).clip_x_address() + 4 * k)));
+      command_list::StoreU16(at + 2 * k,
+                             uint16_t(guest::LoadU32(FontDrawParams(Params(font)).clip_x_address() + 4 * k)));
     }
   }
   {
     const uint32_t at = slot();  // SetSamplerState x 3 on sampler 0
-    guest::StoreU32(at + 8, 0);
-    guest::StoreU32(at + 4, 3);
-    guest::StoreU32(at + 0, 2);
+    command_list::Store(at + 8, 0);
+    command_list::Store(at + 4, 3);
+    command_list::Store(at + 0, 2);
   }
   auto triple = [&](uint32_t a, uint32_t b, uint32_t c) {
     const uint32_t at = slot();
-    guest::StoreU32(at + 0, a);
-    guest::StoreU32(at + 4, b);
-    guest::StoreU32(at + 8, c);
+    command_list::Store(at + 0, a);
+    command_list::Store(at + 4, b);
+    command_list::Store(at + 8, c);
   };
   triple(0, 24, 2);  // mip filter 2
   triple(0, 20, 1);  // min filter 1
   triple(0, 16, 1);  // mag filter 1
   command(10, 1);    // SetVertexDeclaration
-  guest::StoreU32(slot() + 0, Font(font).vertex_declaration<schema::View>().address);
+  command_list::Store(slot() + 0, Font(font).vertex_declaration<schema::View>().address);
   command(8, 1);     // SetVertexShader
-  guest::StoreU32(slot() + 0, Font(font).vertex_shader<schema::View>().address);
+  command_list::Store(slot() + 0, Font(font).vertex_shader<schema::View>().address);
   for (uint32_t i = 0; i < 4; i++) {
     const uint32_t vertices = guest::LoadU32(kCounts + 4 * i) * 6;
     uint32_t start = 0;
     if (vertices != 0) {
       const uint32_t at = slot();
-      guest::StoreU32(at + 8, 0);
-      guest::StoreU32(at + 4, vertices * 24);
-      guest::StoreU32(at + 0, 21);
+      command_list::Store(at + 8, 0);
+      command_list::Store(at + 4, vertices * 24);
+      command_list::Store(at + 0, 21);
       start = command_list::AllocateBytes(list, vertices * 24, false);
     }
     guest::StoreU32(kWrite + 4 * i, start);
@@ -660,13 +685,13 @@ DrawPassResult FontDrawPass(uint32_t font, uint32_t text) {
       continue;
     }
     command(9, 1);  // SetPixelShader: the channel's
-    guest::StoreU32(slot() + 0, uint32_t(Font(font).load_at(16568 + 4 * i, 4)));
+    command_list::Store(slot() + 0, uint32_t(Font(font).load_at(16568 + 4 * i, 4)));
     command(19, 1);  // DrawPrimitiveUP: a triangle list, 24-byte vertices
     const uint32_t at = slot();
-    guest::StoreU32(at + 0, 4);
-    guest::StoreU16(at + 4, uint16_t(vertices));
-    guest::StoreU16(at + 6, 24);
-    guest::StoreU32(at + 8, guest::LoadU32(kStarts + 4 * i));
+    command_list::Store(at + 0, 4);
+    command_list::StoreU16(at + 4, uint16_t(vertices));
+    command_list::StoreU16(at + 6, 24);
+    command_list::Store(at + 8, guest::LoadU32(kStarts + 4 * i));
   }
   command(1, 1);
   pair(304, 1);   // viewport transform back on

@@ -15,6 +15,7 @@
 // originally did), without the game's 2-vblank wait.
 
 #include <format>
+#include "debug/in_between_log.h"
 #include "lifted/functions.h"
 #include "lifted/originals.h"
 #include "debug/frame_state_diff.h"
@@ -49,7 +50,7 @@
 ITC_FLAG_BOOL(log_frame_times, false, "ITC",
               "Log where frame time goes (main thread work, waits, render thread "
               "drawing and presenting, blending), every 2 s");
-ITC_FLAG_BOOL(force_even_frame_pace, false, "ITC",
+ITC_FLAG_BOOL(force_even_frame_pace, true, "ITC",
               "With --tick_replay=on in races: time in-between frames from the last frame's "
               "present (less their own draw time) and blend them for when they'll be "
               "presented, so frames come evenly however long the tick frame takes to draw "
@@ -304,6 +305,12 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_betwe
   }
   Renderer_DrawFrame(ctx, renderer);
   in_between.list_shown = in_between.last_shown = FrameTimes::Clock::now();
+  if (debug::InBetweenLog_On()) [[unlikely]] {
+    debug::InBetweenLog_Shown();
+    debug::InBetweenLog_TickFrame(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                      in_between.list_shown - in_between.list_start)
+                                      .count());
+  }
   in_between.list_amount = interpolation::BlendState_ReplayAmount();
   in_between.lists++;
   NoteBlendStep(in_between, in_between.list_amount);
@@ -336,8 +343,7 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
     // The next in-between frame: at the next frame slot, its amount as far
     // past the list's as its start is past the list's frame's (the same time
     // from the game's state to the screen as the list's frame). None once
-    // the newer tick is reached, nor one that would end after the next list
-    // is due (a tick after the last).
+    // the newer tick is reached.
     // --force_even_frame_pace: the slot and the amounts by presents instead: it
     // starts a frame period after the last present less its own draw time,
     // and is blended as far past the list's amount as its present (its
@@ -358,13 +364,24 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
              std::chrono::duration<float>(start + show_delay - amount_origin).count() /
                  std::chrono::duration<float>(frame_pacing::FramePacer::kTickPeriod).count();
     };
-    if (amount_at(slot) >= 1.0f || slot + in_between.cost > next_list) {
+    // One that would end after the next list is due is drawn too (the list's
+    // frame waits for it): skipping those, by a cost that counted waits for
+    // the GPU, dropped frames on slow machines (the Thor, the Athlon) with
+    // the GPU idle.
+    const bool past_tick = amount_at(slot) >= 1.0f;
+    if (past_tick) {
+      const bool log = debug::InBetweenLog_On();
+      const Clock::time_point wait_start = log ? Clock::now() : Clock::time_point{};
+      if (log) [[unlikely]] {
+        debug::InBetweenLog_Skip(past_tick ? debug::InBetweenSkip::kAmount
+                                           : debug::InBetweenSkip::kCost);
+      }
       {
         debug::phases::Scope phase(debug::phases::kRenderWaitTick);
         // Until the next list, or a little past when it's due.
         const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(
             next_list - Clock::now() + std::chrono::milliseconds(2));
-        if (amount_at(slot) < 1.0f && wait.count() > 0) {
+        if (!past_tick && wait.count() > 0) {
           if (!Event_Wait(ctx, tick_done, uint32_t(wait.count()))) {
             continue;  // late: look again
           }
@@ -372,10 +389,17 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
           Event_Wait(ctx, tick_done);
         }
       }
+      if (log) [[unlikely]] {
+        debug::InBetweenLog_WaitTick(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - wait_start)
+                .count());
+      }
       Renderer_DrawList(ctx, renderer, in_between);
       continue;
     }
     bool listed;
+    const Clock::time_point slot_wait_start =
+        debug::InBetweenLog_On() ? Clock::now() : Clock::time_point{};
     {
       debug::phases::Scope phase(debug::phases::kRenderWaitTick);
       const auto until = std::chrono::duration_cast<std::chrono::milliseconds>(slot - Clock::now());
@@ -384,6 +408,11 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
         frame_pacing::FramePacer::SleepUntil(slot);
         listed = Event_Wait(ctx, tick_done, 0);
       }
+    }
+    if (debug::InBetweenLog_On()) [[unlikely]] {
+      debug::InBetweenLog_WaitTick(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - slot_wait_start)
+              .count());
     }
     if (listed) {
       Renderer_DrawList(ctx, renderer, in_between);
@@ -402,6 +431,12 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
       const Clock::time_point shown = Clock::now();
       in_between.last_shown = shown;
       const Clock::duration took = shown - start;
+      if (debug::InBetweenLog_On()) [[unlikely]] {
+        debug::InBetweenLog_Shown();
+        debug::InBetweenLog_InBetween(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(took).count(),
+            std::chrono::duration_cast<std::chrono::nanoseconds>(in_between.cost).count());
+      }
       in_between.cost = in_between.cost == Clock::duration{} ? took : (in_between.cost * 7 + took) / 8;
     }
     debug::phases::FrameDone();

@@ -16,6 +16,8 @@
 #include "schema/models.h"
 
 #include <cstdlib>
+#include <cstring>
+#include <unordered_map>
 
 ITC_FLAG_DECLARE(bool, native_models);
 
@@ -25,7 +27,7 @@ namespace {
 
 using V = schema::TexturePointerVector;
 using Slot = schema::TextureSlot;
-using Provider = schema::TextureProvider;
+using ProviderView = schema::TextureProvider;
 
 // The elements from `from` to `to`, as the originals count them (srawi).
 uint32_t Count(uint32_t from, uint32_t to) { return uint32_t(int32_t(to - from) >> 2); }
@@ -250,8 +252,8 @@ std::optional<uint32_t> TextureProviderConstruct(uint32_t provider,
   if (slots > kVectorMaxSize || (slots != 0 && !CanAllocatePointers(slots))) {
     return std::nullopt;
   }
-  const uint32_t vector = Provider(provider).vector_address();
-  Provider(provider).set_vtable(kTextureProviderVtable);
+  const uint32_t vector = ProviderView(provider).vector_address();
+  ProviderView(provider).set_vtable(kTextureProviderVtable);
   V(vector).set_first(0);
   V(vector).set_last(0);
   V(vector).set_end(0);
@@ -262,11 +264,11 @@ std::optional<uint32_t> TextureProviderConstruct(uint32_t provider,
 
 std::optional<uint32_t> TextureProviderDestruct(uint32_t provider) {
   ITC_NATIVE_RUNNING("sub_825943E0 TextureProvider::~TextureProvider");
-  const uint32_t vector = Provider(provider).vector_address();
+  const uint32_t vector = ProviderView(provider).vector_address();
   if (!Deletable(V(vector).first().address)) {
     return std::nullopt;
   }
-  Provider(provider).set_vtable(kTextureProviderVtable);
+  ProviderView(provider).set_vtable(kTextureProviderVtable);
   PointersClear(vector);
   const uint32_t storage = V(vector).first().address;
   if (storage != 0) {
@@ -311,9 +313,12 @@ uint32_t GetFromWords(const ObjectWords& words, uint32_t slot) {
 }  // namespace
 
 uint32_t TextureProviderGet(uint32_t provider, uint32_t slot) {
+  if (const Provider* p = ProviderAt(provider)) [[likely]] {
+    return p->Get(slot);
+  }
   // Per draw, on a provider embedded in a host owner: its words found once
   // (object_words.h); nothing is stored between the reads.
-  return GetFromWords(ObjectWords(provider, Provider::kSize), slot);
+  return GetFromWords(ObjectWords(provider, ProviderView::kSize), slot);
 }
 
 namespace {
@@ -344,8 +349,12 @@ constexpr int32_t kXprBeforeProvider = int32_t(kModelXpr) - int32_t(kModelTextur
 uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
                                    uint32_t index, uint32_t sp, ProviderCallRef call) {
   ITC_NATIVE_RUNNING("sub_825941D0 TextureProvider::GetXprTexture");
+  // Slot 3 the game's (ProviderAt's check): the copy's answer, no guest call.
+  if (const Provider* p = ProviderAt(provider)) [[likely]] {
+    return p->GetXprTexture(slot, index);
+  }
   const uint32_t frame = sp - 96;
-  const ObjectWords words(provider, Provider::kSize);
+  const ObjectWords words(provider, ProviderView::kSize);
   bool direct = false;
   const uint64_t xpr = SlotGet(words, provider, slot, frame, 0x825941F4, call, &direct);
   if (uint32_t(xpr) == 0) {
@@ -362,9 +371,12 @@ uint64_t TextureProviderXprTexture(uint32_t provider, uint32_t slot,
 uint64_t TextureProviderFindXprTexture(uint32_t provider, uint32_t slot,
                                        uint32_t name, uint32_t sp, ProviderCallRef call) {
   ITC_NATIVE_RUNNING("sub_82594230 TextureProvider::FindXprTexture");
+  if (const Provider* p = ProviderAt(provider)) {
+    return p->FindXprTexture(slot, name);
+  }
   const uint32_t frame = sp - 96;
   bool direct = false;
-  const uint64_t xpr = SlotGet(ObjectWords(provider, Provider::kSize), provider, slot, frame,
+  const uint64_t xpr = SlotGet(ObjectWords(provider, ProviderView::kSize), provider, slot, frame,
                                0x82594254, call, &direct);
   if (uint32_t(xpr) == 0) {
     return 0;
@@ -377,7 +389,10 @@ std::optional<uint32_t> CallGet(uint32_t provider, uint32_t slot) {
   if (!ITC_FLAG(native_models)) {
     return std::nullopt;
   }
-  const ObjectWords words(provider, Provider::kSize);
+  if (const Provider* p = ProviderAt(provider)) [[likely]] {
+    return p->Get(slot);
+  }
+  const ObjectWords words(provider, ProviderView::kSize);
   if (schema::TextureProviderVtable(words.U32(0)).get() != kTextureProviderGet) {
     return std::nullopt;
   }
@@ -391,6 +406,143 @@ std::optional<uint64_t> CallXprTexture(uint32_t function, uint32_t provider,
     return std::nullopt;
   }
   return TextureProviderXprTexture(provider, slot, index, sp, call);
+}
+
+// --- The provider's copy (texture_provider.h) ---
+
+namespace {
+
+// The most slots a copy keeps (the game's providers have 64); a vector the
+// words give more (or a negative size) is left to the words' path.
+constexpr uint32_t kMaxCopySlots = 1u << 16;
+
+// A word as the guest's order stores it, read with a plain load on the host.
+constexpr uint32_t Stored(uint32_t value) { return __builtin_bswap32(value); }
+
+uint32_t RawAt(const uint8_t* p) {
+  uint32_t raw;
+  std::memcpy(&raw, p, 4);
+  return raw;
+}
+
+// Whether the game's vtable 0x8206CCB4 (the image's data) holds the game's
+// functions in slots 3 and 5 to 10: compared as stored, with no swap.
+bool GameVtable() {
+  static const uint8_t* const vtable =
+      guest::PlainRange(kTextureProviderVtable, schema::TextureProviderVtable::kSize);
+  if (!vtable) [[unlikely]] {
+    return false;
+  }
+  return RawAt(vtable + 12) == Stored(kTextureProviderGet) &&
+         RawAt(vtable + 20) == Stored(kTextureProviderXprTexture) &&
+         RawAt(vtable + 24) == Stored(kTextureProviderXprTexture) &&
+         RawAt(vtable + 28) == Stored(kTextureProviderXprTexture) &&
+         RawAt(vtable + 32) == Stored(kTextureProviderFindXprTexture) &&
+         RawAt(vtable + 36) == Stored(kTextureProviderFindXprTexture) &&
+         RawAt(vtable + 40) == Stored(kTextureProviderFindXprTexture);
+}
+
+// The calling thread's copies by provider address, with the last one asked
+// for in front. Past kMaxCopies the copies are set aside whole (kept one
+// generation, so a pointer handed out stays good a while) and made again as
+// asked for: a copy is only a cache of the words it checks.
+constexpr size_t kMaxCopies = 4096;
+
+struct Copies {
+  uint32_t last_address = 0;
+  Provider* last = nullptr;
+  std::unordered_map<uint32_t, std::unique_ptr<Provider>> current;
+  std::unordered_map<uint32_t, std::unique_ptr<Provider>> retired;
+};
+
+thread_local Copies t_copies;
+
+[[gnu::noinline]] Provider* FindCopy(Copies& c, uint32_t address) {
+  auto it = c.current.find(address);
+  if (it == c.current.end()) {
+    if (c.current.size() >= kMaxCopies) {
+      c.retired.swap(c.current);
+      c.current.clear();
+    }
+    it = c.current.emplace(address, std::make_unique<Provider>()).first;
+  }
+  c.last_address = address;
+  c.last = it->second.get();
+  return c.last;
+}
+
+[[gnu::always_inline]] inline Provider* CopyFor(uint32_t address) {
+  Copies& c = t_copies;
+  if (c.last && c.last_address == address) [[likely]] {
+    return c.last;
+  }
+  return FindCopy(c, address);
+}
+
+}  // namespace
+
+void Provider::Take(provider_detail::SlotEntry& e, uint32_t raw) {
+  ITC_NATIVE_RUNNING("sub_825946B8 TextureProvider::Get (the provider's copy)");
+  e.raw = raw;
+  e.word = __builtin_bswap32(raw);
+  e.xpr = e.word != 0 ? XprTableFor(e.word) : nullptr;
+  e.known = true;
+}
+
+bool Provider::Sync(uint32_t first, uint32_t last) {
+  synced_ = false;
+  first_ = first;
+  last_ = last;
+  count_ = 0;
+  storage_ = nullptr;
+  if (first != 0) {
+    const uint32_t count = Count(first, last);
+    if (count > kMaxCopySlots) {
+      return false;
+    }
+    if (count != 0) {
+      storage_ = guest::PlainRange(first, count << 2);
+      if (!storage_) {
+        return false;
+      }
+    }
+    count_ = count;
+  }
+  slots_.assign(count_, provider_detail::SlotEntry{});
+  synced_ = true;
+  return true;
+}
+
+uint64_t Provider::FindXprTexture(uint32_t slot, uint32_t name) const {
+  const uint32_t xpr = Get(slot);
+  if (xpr == 0) {
+    return 0;
+  }
+  return XprFindTexture(xpr, name);
+}
+
+Provider* ProviderAt(uint32_t provider) {
+  if (!ITC_FLAG(native_models)) {
+    return nullptr;
+  }
+  // The provider's words found once (a plain block or a host owner's), read
+  // with nothing stored between.
+  const ObjectWords words(provider, ProviderView::kSize);
+  if (!words.Pure()) [[unlikely]] {
+    return nullptr;
+  }
+  if (words.U32(0) != kTextureProviderVtable || !GameVtable()) [[unlikely]] {
+    return nullptr;
+  }
+  const uint32_t first = words.U32(8);
+  const uint32_t last = words.U32(12);
+  Provider* p = CopyFor(provider);
+  if (!p->synced_ || p->first_ != first || p->last_ != last) [[unlikely]] {
+    if (!p->Sync(first, last)) {
+      return nullptr;
+    }
+  }
+  return p;
 }
 
 }  // namespace models

@@ -18,6 +18,7 @@
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "post_effects/post_effects.h"
+#include "scenery_lists/batches.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/cameras.h"
 #include "schema/course_scenery.h"
@@ -115,8 +116,16 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const uint32_t frame = f - kDepthFrame;
     const std::array<uint32_t, 9> context = {kDepthContextReturn, 1, mask, 0, shape,
                                              depth_r28, model, world, view_projection};
+    // --scenery_batches: the shape's depth groups a draw each.
+    const scenery_batches::Plan* plan = scenery_batches::Find(model);
+    const std::vector<scenery_batches::DepthShape>* shapes =
+        plan ? scenery_batches::DepthShapes(*plan, mask) : nullptr;
+    const scenery_batches::DepthShape* joined =
+        shapes && shape < shapes->size() && !(*shapes)[shape].groups.empty()
+            ? &(*shapes)[shape]
+            : nullptr;
     const auto draw = scenery_lists::DrawShapeDepth(model, view_projection, world, shape,
-                                                    0, mask, 1, frame, context);
+                                                    0, mask, 1, frame, context, joined);
     FlushOff();
     if (!draw) {
       // Its original (never seen in play: a chunk open on another list, or
@@ -183,13 +192,23 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const int32_t kind = int32_t(pass.type());
     const uint32_t depth_too = kind == 0 ? 1 : 0;  // r28
     const uint32_t pair_offset = (kind == 0 || kind == 1 || kind == 2) ? 0 : 28;
+    // --scenery_batches: the shapes' joined materials drawn a segment at a
+    // time, the segments of the pass's pair offset (batches.h).
+    const scenery_batches::Plan* plan = scenery_lists::SceneryHasEmptyDrawHook(model)
+                                            ? scenery_batches::Find(model)
+                                            : nullptr;
+    const std::vector<scenery_batches::Shape>* shapes =
+        plan ? &plan->shapes[pair_offset == 0 ? 0 : 1] : nullptr;
     for (uint32_t i = 0; int32_t(i) < int32_t(schema::Model(model).shape_count()); i++) {
+      const scenery_batches::Shape* joined =
+          shapes && i < shapes->size() && !(*shapes)[i].segments.empty() ? &(*shapes)[i]
+                                                                          : nullptr;
       const uint32_t frame = f - scenery_lists::kSceneryDrawShapeFrame;
       const uint32_t chain = Load(frame);
       Store(frame, f);
       const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model,
                                                          view_projection, world, i, depth_too, 0,
-                                                         0, pair_offset, pass.address);
+                                                         0, pair_offset, pass.address, joined);
       FlushOff();
       if (!drawn) {
         Store(frame, chain);

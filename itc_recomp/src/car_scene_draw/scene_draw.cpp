@@ -183,6 +183,11 @@ class SceneDraw {
     const auto got = models::CallGet(provider, 0);
     return got ? *got : VtableCall(provider, 3, lr, {0});
   }
+  // The same through the provider's copy `p` (models::ProviderAt of
+  // `provider`, looked up since the last guest call), else as above.
+  uint32_t ProviderGet(const models::Provider* p, uint32_t provider, uint32_t lr) {
+    return p ? p->Get(0) : ProviderGet(provider, lr);
+  }
 
   // --- The command list (each step's getters at x, x + 16; the call at
   // x + 0x14, or x + 0x18 after AllocateSlots's li r4) ---
@@ -210,12 +215,13 @@ class SceneDraw {
     const uint32_t function = Load(schema::RenderQueue(queue).vtable().add_address());
     Call(function, {queue, chunk, key}, x + 0x2C, {zero_});
   }
-  // One slot's three words.
+  // One slot's three words (the list's slots are host order:
+  // command_list's helpers, never guest stores or schema views).
   void Command(uint32_t x, uint32_t w0, uint32_t w1, uint32_t w2) {
-    const schema::ChunkCommand slot(Allocate(1, x));
-    slot.set_id(w0);
-    slot.set_arg0(w1);
-    slot.set_arg1(w2);
+    const uint32_t slot = Allocate(1, x);
+    command_list::Store(slot + 0, w0);
+    command_list::Store(slot + 4, w1);
+    command_list::Store(slot + 8, w2);
   }
 
   // --- Callees ---
@@ -229,6 +235,18 @@ class SceneDraw {
     car_draw::CopyNoted(to, from, lr);
     FlushOff();
   }
+  // Matrix::Copy into slots of the list (host order) from the 360-order
+  // matrix at `from` (a frame's, a pass's): its 16 words swapped at the
+  // copy, then noted as CopyNoted notes it (the destination's floats are
+  // the source's: the copy's).
+  void CopyMatrixToSlots(uint32_t to, uint32_t from, uint32_t lr) {
+    command_list::CopyFromGuest(to, from, 16);
+    // The copy's value (the slot's host floats) handed over for both.
+    float fs[16];
+    command_list::LoadWords(to, fs, 16);
+    interpolation::BlendState_OnCopy({to, fs}, {from, fs}, lr);
+    FlushOff();
+  }
   void Transform(uint32_t out, uint32_t m, uint32_t v) {
     debug::Vec4Transform(out, m, v);
     FlushOff();
@@ -240,6 +258,17 @@ class SceneDraw {
   uint64_t XprTexture(uint32_t xpr) {
     return Wrapped(kXprGetTexture, xpr,
                    [&] { return models::XprGetTexture(xpr, 0); });
+  }
+  // The same for `xpr` just read from slot 0 of the provider whose copy is
+  // `p` (no guest call since): XPR::GetTexture(xpr, 0) from the XPR's
+  // host-order table through the copy (the same answer, no byte swaps),
+  // inside the same wrap. A null `p` or a null `xpr` (the original reads
+  // address 0 there) take the words' path.
+  uint64_t XprTexture(const models::Provider* p, uint32_t xpr) {
+    if (p == nullptr || xpr == 0) {
+      return XprTexture(xpr);
+    }
+    return Wrapped(kXprGetTexture, xpr, [&] { return p->GetXprTexture(0, 0); });
   }
   // The record's scene model: List::At(scene + 5028, PlayerModel(w9)).
   uint32_t RecordModel(uint32_t index) {
@@ -329,10 +358,10 @@ uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t 
                                 uint32_t pixel_reg, Pixel pixel, uint32_t key) {
   Open(s.open);
   const uint32_t chunk = Allocate(1, s.header);
-  guest::StoreU16(chunk + 2, 5);
-  Store(chunk + 4, 0);
+  command_list::StoreU16(chunk + 2, 5);
+  command_list::Store(chunk + 4, 0);
   Command(s.matrix_command, 7, 4, 0x10004u | (reg << 8));
-  CopyMatrix(Allocate(4, s.matrix), matrix, s.copy_lr);
+  CopyMatrixToSlots(Allocate(4, s.matrix), matrix, s.copy_lr);
   Command(s.states, 2, 3, 0);
   Command(s.state20, sampler, 20, state);
   Command(s.state16, sampler, 16, state);
@@ -343,8 +372,8 @@ uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t 
     if (s.sampler_spill != 0) {
       Store(f_ + s.sampler_spill, slot);
     }
-    Store(slot + 0, sampler);
-    Store(slot + 4, RenderTarget(target));
+    command_list::Store(slot + 0, sampler);
+    command_list::Store(slot + 4, RenderTarget(target));
   }
   if (s.pixel != 0) {
     Command(s.pixel_command, 7, 1, 0x01010001u | (pixel_reg << 8));
@@ -365,12 +394,21 @@ void SceneDraw::SizeConstant(uint32_t slot, uint32_t pass, uint32_t temp) {
   StoreDoubleword(f_ + 256, uint64_t(int64_t(height)));
   Stfs(temp + 0, Frsp(double(int64_t(width))));
   Stfs(temp + 4, Frsp(double(int64_t(height))));
-  Copy16(slot, temp);
+  // Copy16 into the slot (host order).
+  uint32_t w[4];
+  Load4(temp, w);
+  command_list::StoreWords(slot, w, 4);
 }
 
 void SceneDraw::HeightConstant(uint32_t slot, uint32_t height) {
-  Copy16Interleaved(slot, f_ + 304);
-  Stfs(slot + 12, Lfs(height));
+  // Copy16Interleaved into the slot (host order), then the stfs.
+  for (uint32_t half = 0; half < 16; half += 8) {
+    const uint32_t a = Load(f_ + 304 + half);
+    const uint32_t b = Load(f_ + 304 + half + 4);
+    command_list::Store(slot + half, a);
+    command_list::Store(slot + half + 4, b);
+  }
+  command_list::StoreFloat(slot + 12, float(Lfs(height)));
 }
 
 // --- The set-up ---
@@ -664,9 +702,9 @@ void SceneDraw::SharedTextures(uint32_t record) {
   const uint32_t provider =
       schema::CarScene(Load(f_ + 1716)).texture_provider_145_address();
   Store(f_ + 96, 5);
-  guest::StoreU16(chunk + 2, 5);
+  command_list::StoreU16(chunk + 2, 5);
   Store(f_ + 80, provider);
-  Store(chunk + 4, 0);
+  command_list::Store(chunk + 4, 0);
   Store(f_ + 84, 11);
   // Samplers 11 to 15 (the frame's +84; the count left at +96): states 20,
   // 16 and 24 = 1, and the provider's texture where there is one.
@@ -678,15 +716,23 @@ void SceneDraw::SharedTextures(uint32_t record) {
     Command(0x820C6EF4, sampler, 16, 1);
     Command(0x820C6F30, sampler, 24, 1);
     const uint32_t textures = Load(f_ + 80);
-    if (textures != 0 && ProviderGet(textures, 0x820C6F7C) != 0) {
-      const uint32_t xpr = ProviderGet(Load(f_ + 80), 0x820C6F9C);
-      if (uint32_t(XprTexture(xpr)) != 0) {
+    // The provider's copy, looked up once here (the Commands above make
+    // guest calls) and used up to the next one; null keeps the slot's guest
+    // call (which then leaves it null).
+    const models::Provider* p = textures != 0 ? models::ProviderAt(textures) : nullptr;
+    if (textures != 0 && ProviderGet(p, textures, 0x820C6F7C) != 0) {
+      const uint32_t xpr = ProviderGet(p, Load(f_ + 80), 0x820C6F9C);
+      if (uint32_t(XprTexture(p, xpr)) != 0) {
         Command(0x820C6FC0, 4, 1, 0);
         const uint32_t slot = Allocate(1, 0x820C6FF8);
         Store(f_ + 92, slot);
-        Store(slot + 0, Load(f_ + 84));
-        const uint32_t again = ProviderGet(Load(f_ + 80), 0x820C7038);
-        Store(Load(f_ + 92) + 4, uint32_t(XprTexture(again)));
+        command_list::Store(slot + 0, Load(f_ + 84));
+        // Looked up again after the Command's and Allocate's guest calls.
+        const uint32_t provider_again = Load(f_ + 80);
+        const models::Provider* q =
+            provider_again != 0 ? models::ProviderAt(provider_again) : nullptr;
+        const uint32_t again = ProviderGet(q, provider_again, 0x820C7038);
+        command_list::Store(Load(f_ + 92) + 4, uint32_t(XprTexture(q, again)));
       }
     }
     left = Load(f_ + 96) - 1;

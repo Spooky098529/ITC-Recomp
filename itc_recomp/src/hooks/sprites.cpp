@@ -10,6 +10,7 @@
 #include <bit>
 
 #include "base/flags.h"
+#include "command_list/command_list.h"
 #include "hooks/guest_call.h"
 #include "sprites/sprites.h"
 #include "lifted/sdk.h"
@@ -113,21 +114,23 @@ bool RecordScreenRect(lifted::Regs& ctx) {
 }  // namespace
 
 // ScreenRect::Record: r3 = a screen rectangle, r5 = the render queue layer
-// (r4, the camera pass, isn't read).
+// (r4, the camera pass, isn't read). The original (lifted, 360 order) would
+// write the command list's slots, which are host order since 2026-12-14
+// (command_list.h): where ours declines (--native_sprites off, the slot
+// diagnostics, the list full or another chunk open) the program stops,
+// named, instead.
 ITC_NATIVE_ENTRY_ALWAYS(82128E70) {
-  
   if (!ITC_FLAG(native_sprites) || SlotDiagnostics() || !RecordScreenRect(ctx)) {
-    lifted::original::c82128E70(ctx);
+    command_list::HostOrderStop("ScreenRect::Record's original (sub_82128E70)");
   }
 }
 
 // ScreenRect::Draw: r3 = a screen rectangle, r4 = camera pass, r5 = layer:
 // recorded unless its +64 is set (the original tail-calls ScreenRect::Record).
+// Its original stops the program as Record's does (see above).
 ITC_NATIVE_ENTRY_ALWAYS(82129280) {
-  
   if (!ITC_FLAG(native_sprites) || SlotDiagnostics()) {
-    lifted::original::c82129280(ctx);
-    return;
+    command_list::HostOrderStop("ScreenRect::Draw's original (sub_82129280)");
   }
   // (r11 and cr6 as the original leaves them: leftovers for recompiled
   // callers, none now)
@@ -135,6 +138,6 @@ ITC_NATIVE_ENTRY_ALWAYS(82129280) {
     return;
   }
   if (!RecordScreenRect(ctx)) {
-    lifted::original::c82128E70(ctx);
+    command_list::HostOrderStop("ScreenRect::Record's original (sub_82128E70)");
   }
 }

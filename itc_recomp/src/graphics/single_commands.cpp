@@ -9,6 +9,7 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "command_list/command_list.h"
 #include "graphics/device_state.h"
 #include "helpers/debug_output.h"
 #include "schema/device_shaders.h"
@@ -23,6 +24,22 @@ namespace {
 
 using Globals = schema::DeviceShadersGlobals;
 
+// A single's slot (schema::Single's fields) in the command list, whose
+// words are host order (command_list.h): its words read as they are, its
+// bytes through the list's swizzle.
+struct Slot {
+  uint32_t address;
+  explicit Slot(uint32_t a) : address(a) {}
+  uint32_t argument0() const { return command_list::Load(address + 4); }
+  uint32_t argument1() const { return command_list::Load(address + 8); }
+  uint32_t argument2() const { return command_list::Load(address + 12); }
+  uint8_t first_register() const { return command_list::LoadU8(address + 12); }
+  uint8_t register_count() const { return command_list::LoadU8(address + 13); }
+  uint32_t data() const { return command_list::Load(address + 16); }
+  uint32_t data_address() const { return address + 16; }
+  uint32_t data_4() const { return command_list::Load(address + 20); }
+};
+
 // A frame of `bytes` below `sp`, with its back chain.
 uint32_t Frame(uint32_t sp, uint32_t bytes) {
   const uint32_t frame = sp - bytes;
@@ -34,7 +51,7 @@ uint32_t Frame(uint32_t sp, uint32_t bytes) {
 
 uint32_t InlineVertices(uint32_t slot) {
   ITC_NATIVE_RUNNING("sub_8258E8E8 Single::InlineVertices");
-  const schema::Single single(slot);
+  const Slot single(slot);
   const uint32_t count = single.argument0();
   const uint32_t state = Globals::replay_drawer_state();
   guest::StoreU32(state + 12, single.data_address());
@@ -45,7 +62,7 @@ uint32_t InlineVertices(uint32_t slot) {
 uint32_t SetUpDrawer(uint32_t slot, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258E958 Single::SetUpDrawer");
   const uint32_t frame = Frame(sp, 96);
-  const schema::Single single(slot);
+  const Slot single(slot);
   const uint32_t vertex_shader = single.argument1();
   const uint32_t pixel_shader = single.argument2();
   const uint32_t type = single.argument0();
@@ -66,7 +83,7 @@ uint32_t SetUpDrawer(uint32_t slot, uint32_t sp, const GuestCall& call) {
 uint32_t SetShaderConstants(uint32_t slot, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258F0F0 Single::SetShaderConstants");
   const uint32_t frame = Frame(sp, 224);
-  const schema::Single single(slot);
+  const Slot single(slot);
   const uint32_t data = single.data_address();
   const int32_t shader = int32_t(single.argument0());
   if (shader != 0 && shader != 1) {
@@ -75,25 +92,25 @@ uint32_t SetShaderConstants(uint32_t slot, uint32_t sp, const GuestCall& call) {
   const bool vertex = shader == 0;
   // The constants are our renderer's (the device's setters no longer
   // called).
-  auto set_bools = [&](uint32_t values, uint32_t count) {
+  auto set_bools = [&](uint32_t values, uint32_t count, bool host_order) {
     const uint32_t first = single.first_register();
-    render::SetConstants(vertex, 2, first, count, values);
+    render::SetConstants(vertex, 2, first, count, values, host_order);
   };
   switch (single.argument1()) {
     case 0: {  // the loop constants (sub_822A84C8, sub_822A8518): not seen in play
       const uint32_t count = single.register_count();
       const uint32_t first = single.first_register();
-      render::SetConstants(vertex, 0, first, count, data);
+      render::SetConstants(vertex, 0, first, count, data, true);
       break;
     }
     case 1: {  // the floats
       const uint32_t first = single.first_register();
       const uint32_t count = single.register_count();
-      render::SetConstants(vertex, 1, first, count, data);
+      render::SetConstants(vertex, 1, first, count, data, true);
       break;
     }
     case 2:
-      set_bools(data, single.register_count());
+      set_bools(data, single.register_count(), true);
       break;
     case 3:  // OutputDebugStringA("aaaa...\n") (0x8206CB64), which goes nowhere
       helpers::DebugOutput(nullptr);
@@ -112,7 +129,7 @@ uint32_t SetShaderConstants(uint32_t slot, uint32_t sp, const GuestCall& call) {
           at += 4;
         } while (i < count);
       }
-      set_bools(frame + 80, count);
+      set_bools(frame + 80, count, false);  // the frame's words: 360 order
       break;
     }
     default:  // above 4: nothing
@@ -156,7 +173,7 @@ uint32_t DrawerDraw(uint32_t sp, const GuestCall& call) {
 uint32_t Callback(uint32_t slot, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258E9B8 Single::Callback");
   const uint32_t frame = Frame(sp, 96);
-  const uint32_t object = schema::Single(slot).argument0();
+  const uint32_t object = Slot(slot).argument0();
   const uint32_t device = Globals::replay_device();
   // In play the movie, in host memory (E5 step 4): its vtable word through
   // guest::VtableWord (a handle or a guest address).

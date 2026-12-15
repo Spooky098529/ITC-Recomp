@@ -51,6 +51,12 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
   return frame;
 }
 
+// The depth the object's recorded constants hold (the header's +72, in the
+// command list's slots: a host float), as the original's lfs.
+double SlotDepth(uint32_t constants) {
+  return double(command_list::LoadFloat(constants + 72));
+}
+
 // A slot, which the checks before made sure of.
 uint32_t Take(uint32_t list, uint32_t count) {
   const uint32_t slot = command_list::AllocateSlots(list, count);
@@ -225,20 +231,21 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
       draw.r3 = 0;
       continue;
     }
-    guest::StoreU16(g.entry + 2, 3);
-    guest::StoreU32(g.entry + 4, *constants);
-    guest::StoreU16(g.entry + 18, 3);
-    guest::StoreU32(g.entry + 20, *lights);
-    guest::StoreU16(g.entry + 34, 4);
+    // The entry's three chain heads (slots, host order: command_list's).
+    command_list::StoreU16(g.entry + 2, 3);
+    command_list::Store(g.entry + 4, *constants);
+    command_list::StoreU16(g.entry + 18, 3);
+    command_list::Store(g.entry + 20, *lights);
+    command_list::StoreU16(g.entry + 34, 4);
     Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
     const auto materials =
         sl::ModelRecordMaterials(calls.draw, record_frame, model, shape, g.group, 1);
     if (!materials) {
       Declined("Model::RecordMaterials");
     }
-    guest::StoreU32(g.entry + 36, *materials);
+    command_list::Store(g.entry + 36, *materials);
     draw.r3 = calls.draw.submit(calls.draw.user, g.entry, guest::LoadU32(g.key),
-                                Lfs(*constants + 72), frame, g.lr);
+                                SlotDepth(*constants), frame, g.lr);
     draw.queued = true;
   }
   if (int32_t(depth_too) == 0) {
@@ -252,16 +259,16 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
     draw.r3 = 0;
     return draw;
   }
-  guest::StoreU16(entry + 2, 3);
-  guest::StoreU32(entry + 4, *constants);
-  guest::StoreU16(entry + 18, 4);
+  command_list::StoreU16(entry + 2, 3);
+  command_list::Store(entry + 4, *constants);
+  command_list::StoreU16(entry + 18, 4);
   const auto depth = sl::RecordShapeDepth(model, shape, 0, 0, 0);
   if (!depth) {
     Declined("Model::RecordShapeDepth");
   }
-  guest::StoreU32(entry + 20, *depth);
+  command_list::Store(entry + 20, *depth);
   draw.r3 = calls.draw.submit(calls.draw.user, entry, G::key_depth(),
-                              Lfs(*constants + 72), frame, 0x820D06E4);
+                              SlotDepth(*constants), frame, 0x820D06E4);
   draw.queued = true;
   return draw;
 }

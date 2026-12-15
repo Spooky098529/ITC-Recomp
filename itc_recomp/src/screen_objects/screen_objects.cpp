@@ -16,6 +16,7 @@
 #include "screen_objects/uv_trees.h"
 
 #include <bit>
+#include <cstring>
 #include <cmath>
 #include <cstdlib>
 
@@ -149,11 +150,11 @@ std::optional<uint32_t> BuildRings(uint32_t object, uint32_t stack) {
     const double py = Round(height * v);
     const uint32_t count = obj.ring_vertex_count();
     const uint32_t vertex = obj.ring_vertices_address() + count * 20;
-    Store(vertex + 0, SingleBits(px));
-    Store(vertex + 4, SingleBits(py));
-    Store(vertex + 8, 0xFFFFFFFF);
-    Store(vertex + 12, SingleBits(u));
-    Store(vertex + 16, SingleBits(v));
+    // The ring's vertices are host order (vertex_arrays.cpp): their only reader
+    // besides UpdateRingCoordinates is the renderer's inline draw.
+    const uint32_t words[5] = {SingleBits(px), SingleBits(py), 0xFFFFFFFF, SingleBits(u),
+                               SingleBits(v)};
+    std::memcpy(guest::Pointer(vertex), words, sizeof(words));
     obj.set_ring_vertex_count(count + 1);
     const auto added = AddRingPoint(object, px, py, u, v, frame);
     if (!added) {
