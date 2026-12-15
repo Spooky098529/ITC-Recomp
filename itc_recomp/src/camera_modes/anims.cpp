@@ -588,12 +588,15 @@ void PathOnLoaded(uint32_t data, uint32_t buffer) {
   for (uint32_t i = 0, path = paths; i < file.path_count(); i++, path += schema::CameraPathRecord::kSize) {
     FixKeys(path, keys, curves);
   }
+  // The count read before the file is made host order (after, the schema's
+  // getter swapped it into a huge count: the TV camera's record walks ran on
+  // into the keys and read a float as the next shot's keys).
+  const uint32_t count = file.path_count();
   // The fixed-up file made host order in place (its readers read it so),
   // before the state (3) says it's loaded.
   PathWordsMake(data);
   const schema::CameraPathBuffer b(buffer);
   b.set_first_path(paths);
-  const uint32_t count = file.path_count();
   b.set_state(3);
   b.set_last_path(count * schema::CameraPathRecord::kSize + paths - schema::CameraPathRecord::kSize);
 }
