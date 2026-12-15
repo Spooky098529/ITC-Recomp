@@ -52,6 +52,8 @@ class Passes {
   void BeginFrame(uint32_t frame_index);
   // A joined course material's marker (render::MergedMaterialMarker).
   void TakeMergedMaterial(uint32_t number, uint32_t end, bool car);
+  // A car part's marker (render::MergedPartMarker).
+  void TakeMergedPart(uint32_t number);
   // An indexed draw (render::DrawIndexed): command 18's item fields.
   void DrawIndexed(uint32_t type, uint32_t base_start,
                    uint32_t primitive_count);

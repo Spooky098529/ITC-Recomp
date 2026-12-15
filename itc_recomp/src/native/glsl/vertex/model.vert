@@ -22,6 +22,20 @@
 //                    and the four lights' masks (matPLMVPVS)
 #include "vertex.glsl"
 
+// PART_MATRICES (a car's merged draw, --merged_car_parts): the vertex's part
+// (a word the joined stream 1 adds after each vertex, read by vertex fetch
+// PART) picks its matWVPVS and matWorldVS (c0-c7 as the part's draw had
+// them) from c128 + 8 * part (native/merged_draws.h, kCarPartRegisters).
+#ifdef PART_MATRICES
+int xe_part = 0;
+#undef matWVPVS
+#define matWVPVS(i) xe_fc[128 + 8 * xe_part + (i)]
+#ifdef matWorldVS
+#undef matWorldVS
+#define matWorldVS(i) xe_fc[132 + 8 * xe_part + (i)]
+#endif
+#endif
+
 #if TexOffsetVS_COUNT == 1
 #define tex_offset(i) TexOffsetVS
 #else
@@ -29,6 +43,9 @@
 #endif
 
 void vertex_shader(float vertex_index) {
+#ifdef PART_MATRICES
+  xe_part = clamp(int(fetch_attribute(PART, 1u).x), 0, 15);
+#endif
   vec4 position = fetch_attribute(POSITION, 15u);
   out_position = MATRIX(matWVPVS) * position;
 #if defined(WORLD_POSITION_REG) || defined(SHADOW_REG) || defined(COURSE_LIGHTS_REG)

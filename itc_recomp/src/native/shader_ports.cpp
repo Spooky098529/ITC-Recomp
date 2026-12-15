@@ -261,7 +261,8 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                   uint32_t interpolator_mask, uint32_t param_gen_interpolator,
                   bool rectangle_list, TranslatedShader& shader,
                   const PostQuality& post_quality,
-                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles) {
+                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles,
+                  const CarPartVertexShader* part) {
   PortSpecialization specialization;
   specialization.vertex = port.stage == ShaderStage::kVertex;
   specialization.interpolator_mask = interpolator_mask & 0xFFFF;
@@ -283,8 +284,11 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                        | ((w1 >> 15) & 1) << 3;  // the index is rounded
       uint32_t base = kSpecVertexFetches + 10 * i;
       constants.push_back({base + 0, fetch_constant});
+      // (A car part shader's stream 1 has the part word after each vertex:
+      // its stride, from the draw's stream, counts it.)
+      const uint32_t stride = w2 & 0xFF;
       constants.push_back({base + 1, uint32_t(SignExtend((w2 >> 8) & 0x7FFFFF, 23))});
-      constants.push_back({base + 2, w2 & 0xFF});
+      constants.push_back({base + 2, stride});
       constants.push_back({base + 3, (w1 >> 16) & 63});
       constants.push_back({base + 4, flags});
       constants.push_back({base + 5, uint32_t(SignExtend((w1 >> 24) & 63, 6))});
@@ -298,8 +302,29 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
       }
       constants.push_back({base + 6, swizzle});
       shader.vertex_fetches.push_back({fetch_constant,
-                                       SignExtend((w2 >> 8) & 0x7FFFFF, 23), w2 & 0xFF,
+                                       SignExtend((w2 >> 8) & 0x7FFFFF, 23), stride,
                                        VertexFormatWords((w1 >> 16) & 63)});
+    }
+    if (part) {
+      // The part word: a 32-bit float, the last word of stream 1's vertex.
+      uint32_t stride = 0;
+      for (const TranslatedShader::VertexFetch& f : shader.vertex_fetches) {
+        if (f.fetch_constant == 94) {
+          stride = f.stride_words;
+        }
+      }
+      if (stride == 0) {
+        return false;
+      }
+      const uint32_t base = kSpecVertexFetches + 10 * port.vertex_fetch_count;
+      constants.push_back({base + 0, 94});
+      constants.push_back({base + 1, stride - 1});
+      constants.push_back({base + 2, stride});
+      constants.push_back({base + 3, 36});  // 32_FLOAT
+      constants.push_back({base + 4, 0});
+      constants.push_back({base + 5, 0});
+      constants.push_back({base + 6, 0x688});
+      shader.vertex_fetches.push_back({94, int32_t(stride - 1), stride, 1});
     }
     shader.rectangle_list = rectangle_list;
   } else {
@@ -310,7 +335,8 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
     constants.push_back({kSpecBloomQuality, post_quality.bloom});
     constants.push_back({kSpecUiSpriteFilter, UiSpriteFilter()});
   }
-  shader.spirv = SpecializePort(port.spirv, port.spirv_words, specialization);
+  shader.spirv = part ? SpecializePort(part->spirv, part->spirv_words, specialization)
+                      : SpecializePort(port.spirv, port.spirv_words, specialization);
   if (shader.spirv.empty()) {
     return false;
   }
@@ -324,6 +350,9 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
       shader.hlsl = h.hlsl;
       break;
     }
+  }
+  if (part) {
+    shader.hlsl = part->hlsl;
   }
 #endif
   shader.hlsl_defines.clear();

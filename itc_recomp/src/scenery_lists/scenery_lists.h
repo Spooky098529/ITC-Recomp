@@ -442,6 +442,9 @@ std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t g
 std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t buffers[3],
                                          uint32_t index_buffer, uint32_t start,
                                          uint32_t primitives);
+// A chunk holding a car part's marker (scenery_batches::kCarPartMarkerType)
+// for part `number` of its segment.
+std::optional<uint32_t> RecordPartMarker(uint32_t number);
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,
                                    uint32_t mask, uint32_t with_flagged);
 bool CommandListHasRoom(uint32_t list, uint32_t slots);

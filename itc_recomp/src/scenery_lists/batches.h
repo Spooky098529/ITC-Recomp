@@ -30,6 +30,9 @@ namespace scenery_batches {
 constexpr uint32_t kMaterialMarkerType = 0x40;
 // A car part's (car_draw.h, PartBatch: --merged_car_parts).
 constexpr uint32_t kCarMaterialMarkerType = 0x41;
+// A car part's marker: its matrices (vertex c0-c7 now) are part `number`'s
+// of the merged draw that follows (native/merged_draws.h, TakePart).
+constexpr uint32_t kCarPartMarkerType = 0x42;
 constexpr uint32_t kMaxSegmentMaterials = 255;
 // The shader pairs' offsets the passes draw with (Scenery::DrawArea: 0 for
 // pass types 0-2, 28 for the others but the shadows'), a plan each: their

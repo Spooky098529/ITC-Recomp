@@ -100,11 +100,17 @@ bool FitVertexFetches(const uint8_t* ucode, uint32_t size_bytes, uint32_t fetch_
                       const uint32_t* fetch_records, const uint8_t* original_fetches,
                       const std::array<uint32_t, 3>* made, VertexFetchRemap& out);
 
+// part: a car part vertex shader (generated_merged_shaders.h) made in
+// place of the port's GLSL: the part word, the last of each vertex of stream
+// 1 (fetch constant 94; the draw's stream stride counts it), read by a fetch
+// after the shader's.
+struct CarPartVertexShader;
 bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_bytes,
                   uint32_t interpolator_mask, uint32_t param_gen_interpolator,
                   bool rectangle_list, TranslatedShader& shader,
                   const PostQuality& post_quality = {},
-                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles = nullptr);
+                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles = nullptr,
+                  const CarPartVertexShader* part = nullptr);
 
 // The merged course pixel shader (glsl/merged/course_merged.frag,
 // native/merged_draws.h) for layout `layout` of generated_merged_shaders.h,

@@ -75,6 +75,15 @@ class MergedDraws {
   // A marker: material `number` of the segment (0 starts one), its last
   // triangle + 1; the rest from the render state now. `car`: a car part's.
   void Take(uint32_t number, uint32_t end, bool car = false);
+  // A car part marker: part `number` of the segment, its matrices (vertex
+  // c0-c7) from the render state now, for the car part vertex shader's
+  // c128 + 8 * number (vertex/model.vert, PART_MATRICES).
+  static constexpr uint32_t kCarParts = 16;
+  static constexpr uint32_t kCarPartRegisters = 128;
+  void TakePart(uint32_t number);
+  // Part `number`'s registers and sources; false if no marker took it since
+  // the last draw (its registers are then unused).
+  bool CarPart(uint32_t number, const float (*&registers)[4], const uint32_t*& sources) const;
   bool pending() const;
   // The pending materials are a car's.
   bool car() const;
@@ -84,6 +93,8 @@ class MergedDraws {
   // Whether car_merged.frag draws this pixel shader object's shader (the
   // game's side, choosing what to join). Any thread.
   static bool CarPixelShader(uint32_t object);
+  // The car part vertex shader for a port's lookup hash, or null.
+  static const struct CarPartVertexShader* FindCarPart(uint64_t port_hash);
   // A shader object's microcode hash (0 for none).
   static uint64_t ShaderHash(uint32_t object);
   // The vertex shader objects a draw found a merged row for (passes.cpp's

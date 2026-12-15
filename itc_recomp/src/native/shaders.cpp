@@ -143,10 +143,11 @@ uint32_t ShaderCache::VertexOutputs(const uint8_t* ucode, uint32_t size_bytes, u
 
 TranslatedShader* ShaderCache::Get(ShaderStage stage, const uint8_t* ucode, uint32_t size_bytes,
                                    uint64_t hash, const Interface& interface,
-                                   const VertexFetchRemap* remap) {
+                                   const VertexFetchRemap* remap,
+                                   const CarPartVertexShader* part) {
   bool rectangle_list = stage == ShaderStage::kVertex && interface.rectangle_list;
-  ShaderKey key{stage, hash, interface.interpolator_mask, interface.param_gen_interpolator,
-                rectangle_list};
+  ShaderKey key{stage, part ? hash ^ 0x5041525400000000ull : hash,
+                interface.interpolator_mask, interface.param_gen_interpolator, rectangle_list};
   if (auto it = state_->shaders.find(key); it != state_->shaders.end()) {
     return it->second.get();
   }
@@ -167,7 +168,7 @@ TranslatedShader* ShaderCache::Get(ShaderStage stage, const uint8_t* ucode, uint
   shader->port_hash = port->hash;
   if (!MakeFromPort(*port, port_ucode, size_bytes, interface.interpolator_mask,
                     interface.param_gen_interpolator, rectangle_list, *shader, {},
-                    remap ? &remap->swizzles : nullptr)) {
+                    remap ? &remap->swizzles : nullptr, part)) {
     Missing(stage, hash, port_ucode, size_bytes, "its GLSL couldn't be fitted to the draw");
   }
   // What the microcode reads, from the table; the vertex fetch constants as
@@ -180,6 +181,10 @@ TranslatedShader* ShaderCache::Get(ShaderStage stage, const uint8_t* ucode, uint
       }
       shader->float_count = r - shader->float_first + 1;
     }
+  }
+  if (part) {
+    shader->float_first = 0;
+    shader->float_count = 256;
   }
   shader->writes_color_targets = port->color_targets;
   shader->vertex_fetch_constants = PortVertexFetchConstants(*port, port_ucode);

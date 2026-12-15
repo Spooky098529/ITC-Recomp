@@ -358,6 +358,42 @@ Left: ~50 draws a car remain, as a run can't span world matrices (stage
 2's per-part transforms would) and the blended parts stay apart; a drive;
 on by default.
 
+### Stage 2 as built: per-part world matrices (2026-12-15, still off by default)
+
+The user's design: the merged draw gets the parts' matrices as an array,
+and each vertex an index into it, in the slot a wider stride gives.
+
+- The part word: the joined position stream (stream 1, fetch constant 94)
+  is copied 4 bytes wider (stride 12 -> 16), each vertex's part number in
+  the new word as a float, in the stream's endian (`PartWord`). The draw's
+  stream stride counts it, so the renderer's fetches take the wider stride
+  from the draw as they are.
+- The part shaders: `model.vert` with `PART_MATRICES` and `PART=<fetch>`
+  (an extra fetch of the word after the shader's own), all 256 float
+  registers; `matWVPVS(i)` and `matWorldVS(i)` read `c128 + 8 * part + i`
+  and `c132 + 8 * part + i`. `compile_game.py` writes 16 of them
+  (`kCarPartVertexShaders`, by the port's hash; `MergedDraws::FindCarPart`,
+  `MakeFromPort`'s `part`).
+- The part markers (command 7, type 0x42, `kCarPartMarkerType`, number the
+  part's place in its run): the renderer takes the vertex registers c0-c7
+  and their interpolation sources there (`MergedDraws::TakePart`); the
+  merged draw puts part k's at c128 + 8k, zeroes the slots no marker took,
+  and its kept-frame patches for c128 on are the parts' own sources, so
+  in-between frames blend each part's matrices.
+- A run is now consecutive parts of a segment with the same view-projection
+  and key; the world matrix no longer matters. Up to 16 parts a segment
+  (`kCarParts`). Its items: the lights, then for each part its constants,
+  its marker and its segment chunk, then the joined draw. The plan is made
+  in draw order (a part drawn twice, the mirrors, gets a plan part each
+  time), so runs are consecutive.
+
+Checked (attract race, tick 300): 414 draws -> 353 (4 joined draws a car,
+37 parts, 65 of 66 materials); the state digest the same over 600 ticks;
+the image within run-to-run noise against the merge off (21,833 values
+over 1/255, 4 over 32/255); `--tick_replay=check` as with the merge off
+(world matrix patches ~530,000 equal, a few hundred differ, as off).
+Left: a drive; on by default.
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,

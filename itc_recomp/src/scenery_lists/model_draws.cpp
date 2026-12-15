@@ -3321,6 +3321,20 @@ std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t 
   return header;
 }
 
+std::optional<uint32_t> RecordPartMarker(uint32_t number) {
+  const uint32_t list = G::record_list();
+  if (!CanRecord(list, 3)) {
+    return std::nullopt;
+  }
+  command_list::OpenChunk(list);
+  ListCursor s(list, true);
+  const uint32_t header =
+      s.Command(7, 1, 0x01000001u | scenery_batches::kCarPartMarkerType << 16 | number << 8);
+  s.Words4(s.Take(), 0, 0, 0, 0);
+  s.End();
+  return header;
+}
+
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,
                                    uint32_t mask, uint32_t with_flagged) {
   return RecordShapeDepthSlots(model, shape, group, mask, with_flagged);

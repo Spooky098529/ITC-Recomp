@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -39,6 +40,27 @@ constexpr uint64_t kUnusedBatches = 3600;
 constexpr uint64_t kBuildBackoff = 600;
 
 uint32_t Align(uint32_t v, uint32_t to) { return (v + to - 1) & ~(to - 1); }
+
+// The stream the part word is added to: the position's (fetch constant 94,
+// as the car part vertex shaders read it: native/shader_ports.cpp).
+constexpr uint32_t kPartStream = 1;
+
+// A part number as the position stream's added word: a float as the stream's endian
+// mode (0 none, 1 8-in-16, 2 8-in-32, 3 16-in-32) has its words, which the
+// vertex arena swaps back as it copies the stream in.
+uint32_t PartWord(uint32_t part, uint32_t endian) {
+  const uint32_t v = std::bit_cast<uint32_t>(float(part));
+  switch (endian & 3) {
+    case 1:
+      return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
+    case 2:
+      return __builtin_bswap32(v);
+    case 3:
+      return v >> 16 | v << 16;
+    default:
+      return v;
+  }
+}
 
 // A segment: a vertex shader's joined materials (with the same streams).
 struct Segment {
@@ -92,8 +114,7 @@ struct CarState {
 // Main thread only (the cars' draws).
 std::unordered_map<uint32_t, CarState> g_cars;
 uint64_t g_batches = 0;
-uint64_t g_refused[16] = {};
-uint32_t g_builds_logged = 0;  // plans whose details were logged (the first few)  // DoPrepare's refusals by place (a debugging count)
+uint32_t g_builds_logged = 0;  // plans whose details were logged (the first few)
 thread_local PartBatch* t_batch = nullptr;
 
 void FreePlan(Plan& plan) {
@@ -128,8 +149,8 @@ bool PartUnchanged(const Part& part, const sl::PartShape& shape) {
   return true;
 }
 
-// The plan from the parts a batch drew (model, shape, world), a world's
-// parts together, so that a segment's parts of one world are runs.
+// The plan from the parts a batch drew (model, shape, world), in the order
+// drawn.
 std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
                             std::vector<uint32_t> worlds) {
   auto plan = std::make_shared<Plan>();
@@ -150,7 +171,7 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
     part.world = world;
     const auto shape = sl::PartShapeInfo(model, shape_index, 0);
     const uint32_t p = uint32_t(plan->parts.size());
-    if (!shape || shape->skinned || shape->count <= 0) {
+    if (!shape || shape->skinned || shape->count <= 0 || shape->streams <= kPartStream) {
       if (verbose) {
         ITC_LOG_INFO("merged car parts: part {:08X} shape {} left out: {} {}", model, shape_index,
                      bool(shape), shape ? shape->skinned : false);
@@ -221,7 +242,10 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
       uint32_t s = 0;
       for (; s < plan->segments.size(); s++) {
         const Segment& g = plan->segments[s];
-        if (g.vertex_hash == vertex_hash &&
+        // (A segment's parts are its draw's matrices: at most kCarParts.)
+        const bool room = g.parts.size() < native::MergedDraws::kCarParts ||
+                          g.parts.back().plan_part == p;
+        if (room && g.vertex_hash == vertex_hash &&
             g.shape.declaration == shape->declaration && g.shape.streams == shape->streams &&
             std::equal(g.shape.strides, g.shape.strides + 3, shape->strides) &&
             std::equal(g.endians, g.endians + 3, endians)) {
@@ -242,7 +266,21 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
         g.parts.push_back({p, 0});
         for (uint32_t k = 0; k < shape->streams; k++) {
           const uint32_t n = vertices * shape->strides[k];
-          b.streams[k].emplace_back(bytes[k], bytes[k] + n);
+          if (k != kPartStream) {
+            b.streams[k].emplace_back(bytes[k], bytes[k] + n);
+            continue;
+          }
+          // The position's stream: each vertex followed by its part's number
+          // (a float, in the stream's byte order), the car part vertex
+          // shader's index into the draw's matrices (vertex/model.vert).
+          const uint32_t stride = shape->strides[k];
+          const uint32_t word = PartWord(uint32_t(g.parts.size() - 1), endians[k]);
+          auto& out = b.streams[k].emplace_back(size_t(vertices) * (stride + 4));
+          for (uint32_t v = 0; v < vertices; v++) {
+            std::memcpy(out.data() + size_t(v) * (stride + 4), bytes[k] + size_t(v) * stride,
+                        stride);
+            std::memcpy(out.data() + size_t(v) * (stride + 4) + stride, &word, 4);
+          }
         }
         b.vertices.push_back(vertices);
         b.indices.emplace_back();
@@ -434,12 +472,10 @@ bool PartBatch::DoPrepare(uint32_t model, uint32_t shape, uint32_t world,
   noted_.push_back({model, shape, world});
   auto it = g_cars.find(car_);
   if (it == g_cars.end() || !it->second.plan || used_.empty()) {
-    g_refused[1]++;
     return false;
   }
   Plan& plan = *it->second.plan;
   if (plan.stale) {
-    g_refused[2]++;
     return false;
   }
   // The part: from the last one found on (the plan's order), else anywhere.
@@ -458,38 +494,23 @@ bool PartBatch::DoPrepare(uint32_t model, uint32_t shape, uint32_t world,
     }
   }
   if (p == n) {
-    static int logged = 0;
-    if (logged++ < 10) {
-      uint32_t drawn_before = 0;
-      for (uint32_t i = 0; i < n; i++) {
-        drawn_before += plan.parts[i].model == model && plan.parts[i].shape == shape &&
-                        plan.parts[i].world == world;
-      }
-      ITC_LOG_INFO("merged car parts: part {:08X} shape {} world {:08X} vp {:08X} not in the "
-                   "plan ({} there)",
-                   model, shape, world, view_projection, drawn_before);
-    }
     unplanned_ = true;
-    g_refused[3]++;
     return false;
   }
   const Part& part = plan.parts[p];
   if (part.joined.empty()) {
-    g_refused[4]++;
     return false;
   }
   // Unchanged since the plan: the shape's streams and each joined material.
   const auto now = sl::PartShapeInfo(model, shape, 0);
   if (!now || !PartUnchanged(part, *now)) {
     plan.stale = true;
-    g_refused[5]++;
     return false;
   }
   for (const Material& m : part.joined) {
     const auto info = sl::PartMaterialInfo(model, now->first + kRecordBytes * m.material);
     if (!info || !SameMaterial(*info, m.info)) {
       plan.stale = true;
-      g_refused[6]++;
       return false;
     }
   }
@@ -528,7 +549,6 @@ bool PartBatch::DoPrepare(uint32_t model, uint32_t shape, uint32_t world,
   for (Join::Segment& s : join.segments) {
     const int32_t r = current_run_[s.segment];
     const bool goes_on = r >= 0 && runs_[size_t(r)].last_part + 1 == s.segment_part &&
-                         runs_[size_t(r)].world_bytes == join.world_bytes &&
                          runs_[size_t(r)].view_projection_bytes == join.view_projection_bytes &&
                          runs_[size_t(r)].key == key &&
                          runs_[size_t(r)].materials + s.materials <= kMaxRunMaterials;
@@ -554,13 +574,14 @@ void PartBatch::DoCommitted(const Join& join, uint32_t constants, uint32_t light
       current_run_[s.segment] = int32_t(runs_.size());
       runs_.push_back({s.segment, s.segment_part, s.segment_part, s.materials, s.triangles,
                        constants, lights, join.key, join.world, join.view_projection,
-                       join.world_bytes, join.view_projection_bytes, {chunks[i]}});
+                       join.world_bytes, join.view_projection_bytes,
+                       {{s.segment_part, constants, chunks[i]}}});
     } else {
       Run& run = runs_[size_t(current_run_[s.segment])];
       run.last_part = s.segment_part;
       run.materials += s.materials;
       run.triangles += s.triangles;
-      run.chunks.push_back(chunks[i]);
+      run.pieces.push_back({s.segment_part, constants, chunks[i]});
     }
   }
   used_[join.plan_part] = 1;
@@ -581,7 +602,9 @@ void PartBatch::Flush() {
       const Run& run = runs_[r];
       const Segment& g = car->plan->segments[run.segment];
       const uint32_t first = g.parts[run.first_part].first_index;
-      const auto draw = sl::RecordJoinedDraw(g.shape, g.buffers,
+      sl::PartShape shape = g.shape;
+      shape.strides[kPartStream] += 4;  // the part word
+      const auto draw = sl::RecordJoinedDraw(shape, g.buffers,
                                              g.index_headers[first / kIndicesAHeader],
                                              first % kIndicesAHeader, run.triangles);
       if (draw) {
@@ -623,9 +646,31 @@ void PartBatch::Flush() {
       if (!run_draws[r]) {
         continue;
       }
-      items.push_back(runs_[r].constants);
+      // The lights, then each part's constants, its marker (its matrices
+      // taken) and its chunk (its materials' markers), then the draw.
+      const size_t before = items.size();
       items.push_back(runs_[r].lights);
-      items.insert(items.end(), runs_[r].chunks.begin(), runs_[r].chunks.end());
+      bool recorded = true;
+      for (const Run::Piece& piece : runs_[r].pieces) {
+        const auto marker = sl::RecordPartMarker(piece.segment_part);
+        if (!marker) {
+          recorded = false;
+          break;
+        }
+        items.push_back(piece.constants);
+        items.push_back(*marker);
+        items.push_back(piece.chunk);
+      }
+      if (!recorded) {
+        items.resize(before);
+        static int logged = 0;
+        if (logged++ < 5) {
+          ITC_LOG_ERROR("merged car parts: no room for a run's part markers ({} materials left "
+                        "out)",
+                        runs_[r].materials);
+        }
+        continue;
+      }
       items.push_back(run_draws[r]);
     }
     const bool runs = items.size() > own_items;
@@ -672,16 +717,6 @@ void PartBatch::Flush() {
       }
     }
   }
-  if (!runs_.empty() && g_batches % 600 == 0) {
-    uint32_t materials = 0;
-    for (const Run& run : runs_) {
-      materials += run.materials;
-    }
-    ITC_LOG_INFO("merged car parts: car {:08X}: {} joined draws of {} materials; refused "
-                 "{} {} {} {} {} {} {} {}",
-                 car_, runs_.size(), materials, g_refused[1], g_refused[2], g_refused[3],
-                 g_refused[4], g_refused[5], g_refused[6], g_refused[7], g_refused[8]);
-  }
   entries_.clear();
   runs_.clear();
 
@@ -701,14 +736,11 @@ void PartBatch::Flush() {
                         state.plan->worlds != worlds ||
                         (state.plan->unknown_vertex && state.plan->built + 30 <= g_batches);
     if (wanted && g_batches >= state.next_build) {
+      // In the order drawn (a run is consecutive parts of a segment), a
+      // part drawn twice (a mirror's model) a plan part each time.
       std::vector<std::array<uint32_t, 3>> drawn;
-      for (const uint32_t world : order) {
-        for (const Noted& n : noted_) {
-          const std::array<uint32_t, 3> part{n.model, n.shape, n.world};
-          if (n.world == world && std::find(drawn.begin(), drawn.end(), part) == drawn.end()) {
-            drawn.push_back(part);
-          }
-        }
+      for (const Noted& n : noted_) {
+        drawn.push_back({n.model, n.shape, n.world});
       }
       ITC_LOG_INFO("merged car parts: car {:08X} plan made (build {}): {} parts in {} worlds; "
                    "{}{}{}{}",

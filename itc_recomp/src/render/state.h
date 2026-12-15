@@ -253,6 +253,9 @@ void DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count);
 // its segment and its last triangle + 1 (command 7 of stage 1, type 0x40;
 // a car part's, `car`, type 0x41).
 void MergedMaterialMarker(uint32_t number, uint32_t end, bool car);
+// A car part's marker (type 0x42): its number in its segment, its matrices
+// the vertex constants now (native/merged_draws.h, TakePart).
+void MergedPartMarker(uint32_t number);
 void DrawUP(uint32_t type, uint32_t count, uint32_t stride, uint32_t data);
 // Command 26's clear (flags: bits 0-3 render targets, 0x10 Z, 0x20
 // stencil; color a D3DCOLOR; rects: whether it gives rectangles, the whole

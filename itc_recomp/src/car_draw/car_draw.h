@@ -215,7 +215,12 @@ class PartBatch {
     uint32_t segment, first_part, last_part, materials, triangles;
     uint32_t constants, lights, key, world, view_projection;
     std::array<uint8_t, 64> world_bytes, view_projection_bytes;
-    std::vector<uint32_t> chunks;
+    // Each part's: its number in the segment, its constants item (its
+    // matrices, taken at its marker) and its chunk.
+    struct Piece {
+      uint32_t segment_part, constants, chunk;
+    };
+    std::vector<Piece> pieces;
   };
   void Flush();
   bool DoPrepare(uint32_t model, uint32_t shape, uint32_t world, uint32_t view_projection,

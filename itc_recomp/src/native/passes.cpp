@@ -676,6 +676,8 @@ struct ShaderLookup {
   // its outputs, their mask, its merged pixel shader's layout and what it
   // writes (MergedVertexShader's bits).
   TranslatedShader* vertex_all = nullptr;
+  // Its car part version (merged_draws.h, a car's merged draw), if any.
+  TranslatedShader* vertex_part = nullptr;
   uint32_t vertex_all_mask = 0, merged_layout = 0, merged_outputs = 0;
 };
 
@@ -2857,7 +2859,13 @@ void Passes::State::Draw(uint32_t device,
       r.merged_layout = row->layout;
       r.merged_outputs = row->outputs;
       if (r.vertex_all) {
-        MergedDraws::NoteVertexShader(vertex_object);
+        const CarPartVertexShader* part = MergedDraws::FindCarPart(r.vertex->port_hash);
+        const auto& fetches = r.vertex_all->vertex_fetches;
+        if (part && !fetches.empty() && fetches[0].fetch_constant == 94) {
+          r.vertex_part = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
+                                         r.vertex_hash, all, remapped ? &remap : nullptr, part);
+          MergedDraws::NoteVertexShader(vertex_object);  // a car's parts can be joined
+        }
       }
     }
     return r;
@@ -2947,13 +2955,16 @@ void Passes::State::Draw(uint32_t device,
   bool merged_draw = false;
   if (s.merged.pending()) [[unlikely]] {
     s.merged_car = s.merged.car();
-    if (!call.inline_vertices && type == 4 && pixel && lookup.vertex_all) {
+    // A car's: the car part vertex shader (its parts' matrices by the
+    // vertex's part word).
+    TranslatedShader* merged_vertex = s.merged_car ? lookup.vertex_part : lookup.vertex_all;
+    if (!call.inline_vertices && type == 4 && pixel && merged_vertex) {
       TranslatedShader* merged_pixel =
           s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask, s.merged_car);
       if (merged_pixel &&
           s.merged.Prepare(primitive_count, lookup.merged_outputs, s.dummy_views[0],
                            [&s] { s.EndRendering(); }, s.merged_runs)) {
-        vertex = lookup.vertex_all;
+        vertex = merged_vertex;
         pixel = merged_pixel;
         merged_draw = true;
       }
@@ -3245,6 +3256,20 @@ void Passes::State::Draw(uint32_t device,
             at[0] = at[1] = at[2] = at[3] = value;
           }
         }
+        // A car's: each part's c0-c7 at c128 + 8 * part (the part shader
+        // has all 256 registers).
+        if (s.merged_car && shader->float_first == 0 && packed == 256) {
+          for (uint32_t k = 0; k < MergedDraws::kCarParts; k++) {
+            const float(*registers)[4];
+            const uint32_t* sources;
+            float* to = reinterpret_cast<float*>(copy) + 4 * (MergedDraws::kCarPartRegisters + 8 * k);
+            if (s.merged.CarPart(k, registers, sources)) {
+              std::memcpy(to, registers, 8 * 16);
+            } else {
+              std::memset(to, 0, 8 * 16);  // unused (no vertex of the draw has it)
+            }
+          }
+        }
         same = false;
       } else if (!same || !SameBytes(copy, from, 16 * packed)) {
         std::memcpy(copy, from, 16 * packed);
@@ -3287,6 +3312,29 @@ void Passes::State::Draw(uint32_t device,
             s.kept_patches[count++] = {16 * r, source};
           } else if (s.keep_leftover_patches && !render::ConstantWritten(stage, reg)) {
             s.kept_patches[count++] = {16 * r, kKeptLeftover};
+          }
+        }
+      }
+      // A car's merged draw: its part registers' sources are the parts'.
+      if (merged_draw && s.merged_car && stage == 0 && first == 0 && packed == 256) {
+        constexpr uint32_t kFrom = 16 * MergedDraws::kCarPartRegisters;
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < count; i++) {
+          if (s.kept_patches[i].offset < kFrom) {
+            s.kept_patches[kept++] = s.kept_patches[i];
+          }
+        }
+        count = kept;
+        for (uint32_t k = 0; k < MergedDraws::kCarParts; k++) {
+          const float(*registers)[4];
+          const uint32_t* sources;
+          if (!s.merged.CarPart(k, registers, sources)) {
+            continue;
+          }
+          for (uint32_t r = 0; r < 8 && count < s.kept_patches.size(); r++) {
+            if (sources[r]) {
+              s.kept_patches[count++] = {kFrom + 16 * (8 * k + r), sources[r]};
+            }
           }
         }
       }
@@ -3912,6 +3960,8 @@ void Passes::State::DrawIds() {
 void Passes::TakeMergedMaterial(uint32_t number, uint32_t end, bool car) {
   state_->merged.Take(number, end, car);
 }
+
+void Passes::TakeMergedPart(uint32_t number) { state_->merged.TakePart(number); }
 
 void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
                          uint32_t primitive_count) {

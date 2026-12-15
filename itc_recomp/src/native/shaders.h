@@ -134,9 +134,12 @@ class ShaderCache {
   // as its GLSL is found and fitted by (shader_ports.h). Stops the program,
   // named, for a shader the table lacks or a draw its GLSL can't make (point
   // sprites).
+  // part: a car part vertex shader's version (shader_ports.h, MakeFromPort),
+  // given all 256 float registers.
   TranslatedShader* Get(ShaderStage stage, const uint8_t* ucode, uint32_t size_bytes,
                         uint64_t hash, const Interface& interface,
-                        const struct VertexFetchRemap* remap = nullptr);
+                        const struct VertexFetchRemap* remap = nullptr,
+                        const struct CarPartVertexShader* part = nullptr);
 
   // The interpolators the vertex shader's GLSL writes, a bit each (0 if
   // it has none in the table); remap as for Get.

@@ -84,6 +84,12 @@ struct MergedDraws::State {
     bool front_clockwise = true;  // its winding (CullMode's bit 2)
   };
   std::vector<Material> materials;
+  // A car draw's parts (TakePart): each part's c0-c7 and their sources (the
+  // kept frame's patches), by its number in the segment.
+  float car_parts[kCarParts][8][4] = {};
+  uint32_t car_part_sources[kCarParts][8] = {};
+  uint32_t car_parts_taken = 0;  // a bit a part, since the last draw
+  uint32_t car_parts_drawn = 0;  // the bits the draw being made took (Clear)
 
   // The pixel shaders' hashes by what the draw reads from the object.
   struct PixelKey {
@@ -416,6 +422,8 @@ bool MergedDraws::Init(gpu::Backend& backend, TextureCache& textures, uint32_t f
 }
 
 void MergedDraws::BeginFrame(uint32_t frame_index) {
+  std::memset(state_->car_part_sources, 0, sizeof(state_->car_part_sources));
+  state_->car_parts_taken = 0;
   State& s = *state_;
   s.frame_number++;
   s.frame_slot = frame_index % uint32_t(s.staging.size());
@@ -437,6 +445,26 @@ void MergedDraws::BeginFrame(uint32_t frame_index) {
                  s.stats.copies, s.stats.unknown_pixel, s.stats.missing_texture, s.stats.unread,
                  s.stats.alpha_func, s.stats.sphere_differs, s.stats.failed);
   }
+}
+
+void MergedDraws::TakePart(uint32_t number) {
+  if (number >= kCarParts) {
+    return;
+  }
+  State& s = *state_;
+  const render::Constants& c = render::ShaderConstants();
+  std::memcpy(s.car_parts[number], c.floats[0][0], sizeof(s.car_parts[number]));
+  for (uint32_t r = 0; r < 8; r++) {
+    s.car_part_sources[number][r] = render::ConstantSource(0, r);
+  }
+  s.car_parts_taken |= 1u << number;
+}
+
+bool MergedDraws::CarPart(uint32_t number, const float (*&registers)[4],
+                          const uint32_t*& sources) const {
+  registers = state_->car_parts[number % kCarParts];
+  sources = state_->car_part_sources[number % kCarParts];
+  return (state_->car_parts_drawn >> (number % kCarParts) & 1) != 0;
 }
 
 void MergedDraws::Take(uint32_t number, uint32_t end, bool car) {
@@ -521,6 +549,15 @@ bool MergedDraws::KnownVertexShader(uint32_t object) {
   return g_vertex_objects.contains(object);
 }
 
+const CarPartVertexShader* MergedDraws::FindCarPart(uint64_t port_hash) {
+  for (const CarPartVertexShader& row : kCarPartVertexShaders) {
+    if (row.hash == port_hash) {
+      return &row;
+    }
+  }
+  return nullptr;
+}
+
 uint64_t MergedDraws::ShaderHash(uint32_t object) {
   if (!object) {
     return 0;
@@ -572,7 +609,11 @@ std::string MergedDraws::Describe() const {
   }
   return out;
 }
-void MergedDraws::Clear() { state_->materials.clear(); }
+void MergedDraws::Clear() {
+  state_->materials.clear();
+  state_->car_parts_drawn = state_->car_parts_taken;  // its constants come after
+  state_->car_parts_taken = 0;
+}
 
 const MergedVertexShader* MergedDraws::FindVertex(uint64_t port_hash) {
   for (const MergedVertexShader& row : kMergedVertexShaders) {
