@@ -95,8 +95,10 @@ class MergedDraws {
   static bool CarPixelShader(uint32_t object);
   // The car part vertex shader for a port's lookup hash, or null.
   static const struct CarPartVertexShader* FindCarPart(uint64_t port_hash);
-  // A shader object's microcode hash (0 for none).
+  // A pixel shader object's microcode hash (0 for none).
   static uint64_t ShaderHash(uint32_t object);
+  // A vertex shader object's (its microcode at +48, its size at +600).
+  static uint64_t VertexShaderHash(uint32_t object);
   // The vertex shader objects a draw found a merged row for (passes.cpp's
   // lookup notes them): the game joins only materials drawn with one, so a
   // joined draw is never one the renderer can't merge. Any thread.

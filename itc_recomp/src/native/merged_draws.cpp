@@ -559,15 +559,15 @@ const CarPartVertexShader* MergedDraws::FindCarPart(uint64_t port_hash) {
 }
 
 namespace {
-// A shader object's microcode hash, 0 if its address and size (+24, +64)
-// don't lie in the physical memory (an object not made yet, or not a
-// shader: the read would run past the block).
-uint64_t ObjectMicrocodeHash(uint32_t object) {
+// A shader object's microcode hash, 0 if its address and size (a pixel
+// shader's +24 and +64, a vertex shader's +48 and +600, as Passes::Draw reads
+// them) don't lie in the physical memory.
+uint64_t ObjectMicrocodeHash(uint32_t object, uint32_t address_at, uint32_t size_at) {
   if (!object) {
     return 0;
   }
-  const uint32_t physical = GpuPhysicalAddress(guest::LoadU32(object + 24));
-  const uint32_t size = guest::LoadU32(object + 64);
+  const uint32_t physical = GpuPhysicalAddress(guest::LoadU32(object + address_at));
+  const uint32_t size = guest::LoadU32(object + size_at);
   if (size == 0 || size > kPhysicalMemorySize || physical > kPhysicalMemorySize - size) {
     static int logged = 0;
     if (logged++ < 8) {
@@ -581,10 +581,14 @@ uint64_t ObjectMicrocodeHash(uint32_t object) {
 }
 }  // namespace
 
-uint64_t MergedDraws::ShaderHash(uint32_t object) { return ObjectMicrocodeHash(object); }
+uint64_t MergedDraws::ShaderHash(uint32_t object) { return ObjectMicrocodeHash(object, 24, 64); }
+
+uint64_t MergedDraws::VertexShaderHash(uint32_t object) {
+  return ObjectMicrocodeHash(object, 48, 600);
+}
 
 bool MergedDraws::CarPixelShader(uint32_t object) {
-  const uint64_t hash = ObjectMicrocodeHash(object);
+  const uint64_t hash = ObjectMicrocodeHash(object, 24, 64);
   if (!hash) {
     return false;
   }

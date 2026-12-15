@@ -223,7 +223,7 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
                        "type {} ps {:016X} vs {:016X}",
                        model, j, info->blend, info->render_target, info->primitive_type,
                        native::MergedDraws::ShaderHash(info->pixel_shader),
-                       native::MergedDraws::ShaderHash(info->vertex_shader));
+                       native::MergedDraws::VertexShaderHash(info->vertex_shader));
         }
         continue;
       }
@@ -238,7 +238,7 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
         continue;
       }
       // Its segment: the vertex shader's microcode and the same streams.
-      const uint64_t vertex_hash = native::MergedDraws::ShaderHash(info->vertex_shader);
+      const uint64_t vertex_hash = native::MergedDraws::VertexShaderHash(info->vertex_shader);
       uint32_t s = 0;
       for (; s < plan->segments.size(); s++) {
         const Segment& g = plan->segments[s];
