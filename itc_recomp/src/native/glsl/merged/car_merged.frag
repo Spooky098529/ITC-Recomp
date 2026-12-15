@@ -177,28 +177,33 @@ uint material_of_primitive() {
 // alike over each 2x2 quad). Not xe_tfetch2d's texel rounding (a 0.0015
 // texel shift) nor explicit gradients: on old GPUs (Fermi) a sample with
 // gradients and a size query cost several plain samples.
-#define ARRAY_CASE(n)                                                         \
-  case n: {                                                                   \
+// One case for each array and sampler (the run's three: the material's
+// sampler number), each a single sample: the sampler picked by an if inside
+// an array's case read the wrong texture on the GTX 550 Ti's D3D11 driver
+// (docs/scenery-batches.md); a sampler number past 2 is sampler 0, as before.
+#define ARRAY_CASE(n, k, s)                                                   \
+  case 3 * n + k: {                                                           \
     vec3 c = vec3(uv, layer);                                                 \
-    if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
-    if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
-    return texture(sampler2DArray(arr##n, s_wrap), c);                        \
+    return texture(sampler2DArray(arr##n, s), c);                             \
   }
+#define ARRAY_CASES(n) ARRAY_CASE(n, 0, s_wrap) ARRAY_CASE(n, 1, s_wrap_clamp) \
+  ARRAY_CASE(n, 2, s_clamp)
 vec4 sample_array(uint which, float layer, vec2 uv) {
   uint samp = (which >> 8u) & 0xFFu;
-  switch (which & 0xFFu) {
-    ARRAY_CASE(0)
-    ARRAY_CASE(1)
-    ARRAY_CASE(2)
-    ARRAY_CASE(3)
-    ARRAY_CASE(4)
-    ARRAY_CASE(5)
-    ARRAY_CASE(6)
-    ARRAY_CASE(7)
-    ARRAY_CASE(8)
-    ARRAY_CASE(9)
-    ARRAY_CASE(10)
-    ARRAY_CASE(11)
+  samp = samp > 2u ? 0u : samp;
+  switch (int(3u * (which & 0xFFu) + samp)) {
+    ARRAY_CASES(0)
+    ARRAY_CASES(1)
+    ARRAY_CASES(2)
+    ARRAY_CASES(3)
+    ARRAY_CASES(4)
+    ARRAY_CASES(5)
+    ARRAY_CASES(6)
+    ARRAY_CASES(7)
+    ARRAY_CASES(8)
+    ARRAY_CASES(9)
+    ARRAY_CASES(10)
+    ARRAY_CASES(11)
   }
   return vec4(0.0);
 }

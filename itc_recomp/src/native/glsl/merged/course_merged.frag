@@ -173,51 +173,35 @@ uint material_of_primitive() {
 // alike over each 2x2 quad). Not xe_tfetch2d's texel rounding (a 0.0015
 // texel shift) nor explicit gradients: on old GPUs (Fermi) a sample with
 // gradients and a size query cost several plain samples.
+// One case for each array and sampler (the run's three: the material's
+// sampler number), each a single sample: the sampler picked by an if inside
+// an array's case read the wrong texture on the GTX 550 Ti's D3D11 driver
+// (docs/scenery-batches.md); a sampler number past 2 is sampler 0, as before.
 bool debug_level0 = false;  // --merged_debug_view 7: the textures' level 0 only
-int debug_fetch = -1;       // --merged_checkpoint 7, 10: this level's texel, no sampler
-int debug_lod = -1;         // --merged_checkpoint 9: this level through s_wrap
-bool debug_wrap = false;    // --merged_checkpoint 8: s_wrap whatever the material's sampler
-bool debug_grad = false;    // --merged_checkpoint 11: s_wrap with debug_dx, debug_dy
-bool debug_slot1 = false;   // --merged_checkpoint 12: s_wrap_clamp for every material
-bool debug_grad_own = false;  // --merged_checkpoint 13: the material's sampler with debug_dx, debug_dy
-vec2 debug_dx, debug_dy;
-#define ARRAY_CASE(n)                                                         \
-  case n: {                                                                   \
+#define ARRAY_CASE(n, k, s)                                                   \
+  case 3 * n + k: {                                                           \
     vec3 c = vec3(uv, layer);                                                 \
-    if (debug_fetch >= 0) {                                                   \
-      ivec2 size = textureSize(sampler2DArray(arr##n, s_wrap), debug_fetch).xy; \
-      return texelFetch(sampler2DArray(arr##n, s_wrap),                        \
-                        ivec3(ivec2(fract(uv) * vec2(size)), int(layer + 0.5)), debug_fetch); \
-    }                                                                         \
-    if (debug_lod >= 0) return textureLod(sampler2DArray(arr##n, s_wrap), c, float(debug_lod)); \
-    if (debug_level0) return textureLod(sampler2DArray(arr##n, s_wrap), c, 0.0); \
-    if (debug_wrap) return texture(sampler2DArray(arr##n, s_wrap), c);       \
-    if (debug_grad) return textureGrad(sampler2DArray(arr##n, s_wrap), c, debug_dx, debug_dy); \
-    if (debug_slot1) return texture(sampler2DArray(arr##n, s_wrap_clamp), c); \
-    if (debug_grad_own) {                                                     \
-      if (samp == 1u) return textureGrad(sampler2DArray(arr##n, s_wrap_clamp), c, debug_dx, debug_dy); \
-      if (samp == 2u) return textureGrad(sampler2DArray(arr##n, s_clamp), c, debug_dx, debug_dy); \
-      return textureGrad(sampler2DArray(arr##n, s_wrap), c, debug_dx, debug_dy); \
-    }                                                                         \
-    if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
-    if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
-    return texture(sampler2DArray(arr##n, s_wrap), c);                        \
+    if (debug_level0) return textureLod(sampler2DArray(arr##n, s), c, 0.0);   \
+    return texture(sampler2DArray(arr##n, s), c);                             \
   }
+#define ARRAY_CASES(n) ARRAY_CASE(n, 0, s_wrap) ARRAY_CASE(n, 1, s_wrap_clamp) \
+  ARRAY_CASE(n, 2, s_clamp)
 vec4 sample_array(uint which, float layer, vec2 uv) {
   uint samp = (which >> 8u) & 0xFFu;
-  switch (which & 0xFFu) {
-    ARRAY_CASE(0)
-    ARRAY_CASE(1)
-    ARRAY_CASE(2)
-    ARRAY_CASE(3)
-    ARRAY_CASE(4)
-    ARRAY_CASE(5)
-    ARRAY_CASE(6)
-    ARRAY_CASE(7)
-    ARRAY_CASE(8)
-    ARRAY_CASE(9)
-    ARRAY_CASE(10)
-    ARRAY_CASE(11)
+  samp = samp > 2u ? 0u : samp;
+  switch (int(3u * (which & 0xFFu) + samp)) {
+    ARRAY_CASES(0)
+    ARRAY_CASES(1)
+    ARRAY_CASES(2)
+    ARRAY_CASES(3)
+    ARRAY_CASES(4)
+    ARRAY_CASES(5)
+    ARRAY_CASES(6)
+    ARRAY_CASES(7)
+    ARRAY_CASES(8)
+    ARRAY_CASES(9)
+    ARRAY_CASES(10)
+    ARRAY_CASES(11)
   }
   return vec4(0.0);
 }
@@ -327,16 +311,6 @@ layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
 //   3 after the base texture's sample: its color
 //   4 before the alpha test: the color
 //   5 after the alpha test: the color
-//   6 the base texture at level 0 (its sampler, textureLod)
-//   7 the base texture's level 0 texel (texelFetch, no sampler)
-//   8 the base texture sampled with s_wrap (the level the hardware picks)
-//   9 the base texture at level 2 (s_wrap, textureLod)
-//   10 the base texture's level 2 texel (texelFetch, no sampler)
-//   11 the base texture with s_wrap and uv's derivatives taken at main's start
-//      (outside sample_array's switch), given explicitly (textureGrad)
-//   12 the base texture with s_wrap_clamp (the run's sampler 1) for every material
-//   13 the base texture with the material's sampler, uv's derivatives taken at
-//      main's start and given explicitly (textureGrad)
 layout(constant_id = 14) const uint MERGED_CHECKPOINT = 0u;
 
 void main() {
@@ -364,10 +338,6 @@ void main() {
 #else
   vec2 uv0 = vec2(0.0);
 #endif
-  if (MERGED_CHECKPOINT == 11u || MERGED_CHECKPOINT == 13u) {
-    debug_dx = dFdx(uv0);
-    debug_dy = dFdy(uv0);
-  }
 #ifdef UV1_REG
   vec2 uv1 = v_uv1.xy + mat.offsets.zw;
 #else
@@ -384,17 +354,6 @@ void main() {
   vec4 base = sample_array(mat.textures.x, mat.layers.x, uv0);
   if (MERGED_CHECKPOINT == 3u) {
     out_color = vec4(base.rgb, 1.0);
-    return;
-  }
-  if (MERGED_CHECKPOINT >= 6u && MERGED_CHECKPOINT <= 13u) {
-    debug_level0 = MERGED_CHECKPOINT == 6u;
-    debug_fetch = MERGED_CHECKPOINT == 7u ? 0 : MERGED_CHECKPOINT == 10u ? 2 : -1;
-    debug_lod = MERGED_CHECKPOINT == 9u ? 2 : -1;
-    debug_wrap = MERGED_CHECKPOINT == 8u;
-    debug_grad = MERGED_CHECKPOINT == 11u;
-    debug_slot1 = MERGED_CHECKPOINT == 12u;
-    debug_grad_own = MERGED_CHECKPOINT == 13u;
-    out_color = vec4(sample_array(mat.textures.x, mat.layers.x, uv0).rgb, 1.0);
     return;
   }
   vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1)
