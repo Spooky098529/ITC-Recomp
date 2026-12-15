@@ -3901,6 +3901,9 @@ void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
   call.base_start = base_start;
   call.primitive_count = primitive_count;
   s.Draw(device, call);
+  // A joined segment's draw skipped before the merge (invisible, no
+  // target) mustn't leave its markers for the next draw.
+  s.merged.Clear();
 }
 
 void Passes::InlineDraw(uint32_t type, uint32_t count,
@@ -3919,6 +3922,7 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   if (offset == UINT32_MAX) {
     s.stats.failed++;
     s.stats.failed_by[7]++;
+    s.merged.Clear();
     return;
   }
   DrawCall call;
@@ -3941,6 +3945,9 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   fetch[2 * kInlineFetchConstant + 1] =
       0x10000000u | ((size / 4) << 2) | uint32_t(xenos::Endian::k8in32);
   s.Draw(device, call);
+  // A joined segment's draw skipped before the merge (invisible, no
+  // target) mustn't leave its markers for the next draw.
+  s.merged.Clear();
 }
 
 void Passes::Clear(uint32_t flags, uint32_t color, float z,

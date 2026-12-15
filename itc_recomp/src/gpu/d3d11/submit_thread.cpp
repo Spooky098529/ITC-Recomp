@@ -35,6 +35,7 @@ enum class SubmitThread::Op : uint16_t {
   kClearColor,
   kClearDepthStencil,
   kCopyImage,
+  kCopyImageLayer,
   kBlitImage,
   kResolveImage,
   kCopyBufferToImage,
@@ -125,6 +126,11 @@ struct CopyArgs {  // CopyImage, ResolveImage
   Image* source;
   Image* dest;
   uint32_t width, height;
+};
+struct CopyLayerArgs {
+  Image* source;
+  Image* dest;
+  uint32_t source_layer, dest_layer, levels;
 };
 struct BlitArgs {
   Image* source;
@@ -423,6 +429,11 @@ void SubmitThread::Execute(const Chunk& chunk) {
         b.CopyImage(a.source, a.dest, a.width, a.height);
         break;
       }
+      case Op::kCopyImageLayer: {
+        const auto& a = ITC_ARGS(CopyLayerArgs);
+        b.CopyImageLayer(a.source, a.source_layer, a.dest, a.dest_layer, a.levels);
+        break;
+      }
       case Op::kBlitImage: {
         const auto& a = ITC_ARGS(BlitArgs);
         b.BlitImage(a.source, a.from, a.dest, a.to, a.filter);
@@ -641,6 +652,11 @@ void SubmitThread::ClearDepthStencil(Image* image, float depth, uint32_t stencil
 
 void SubmitThread::CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) {
   *Put<CopyArgs>(Op::kCopyImage) = {source, dest, width, height};
+}
+
+void SubmitThread::CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
+                                  uint32_t dest_layer, uint32_t levels) {
+  *Put<CopyLayerArgs>(Op::kCopyImageLayer) = {source, dest, source_layer, dest_layer, levels};
 }
 
 void SubmitThread::BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,

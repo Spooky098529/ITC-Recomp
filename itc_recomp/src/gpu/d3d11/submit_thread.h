@@ -55,6 +55,7 @@ class SubmitThread final : public gpu::Backend {
     inner_->SetStreamRegion(buffer, start, slot_bytes, slots);
   }
   bool CanFilter(Format format) const override { return inner_->CanFilter(format); }
+  bool PixelPrimitiveId() const override { return inner_->PixelPrimitiveId(); }
   uint32_t MaxSamples(Format format, uint32_t wanted) const override {
     return inner_->MaxSamples(format, wanted);
   }
@@ -107,6 +108,8 @@ class SubmitThread final : public gpu::Backend {
   void ClearDepthStencil(Image* image, float depth, uint32_t stencil, bool clear_depth,
                          bool clear_stencil) override;
   void CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;
+  void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest, uint32_t dest_layer,
+                      uint32_t levels) override;
   void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                  Filter filter) override;
   void ResolveImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;

@@ -902,6 +902,9 @@ blended car (`--native_cockpit_dials`), and the TODO for smooth needles.
 code, `lifted::TryDirect`, what a swarm made direct (main thread -4.4%
 cycles a tick), and the two checks (the tick replay and an attract race's
 state digest, both against a baseline from the build before a change).
+`docs/scenery-batches.md` is course sections in one draw (on
+`game-speedup`, 2026-12-14 on): texture arrays, one merged course pixel
+shader and a per-material table, for the Athlon's draw-bound driver.
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 
