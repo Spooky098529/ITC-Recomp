@@ -154,10 +154,10 @@ Material material_at(uint m) {
   r.mod_tex_alpha = vec4(t0.xy, 0.0, 0.0);
   r.mat_param = vec4(t0.zw, 0.0, 0.0);
   r.specular = t1.xyz;
-  r.features = floatBitsToUint(t1.w);
+  r.features = uint(t1.w);  // whole numbers (merged_draws.cpp)
   r.offsets = t2;
   r.color = t3;
-  r.textures = floatBitsToUint(t4);
+  r.textures = uvec4(t4);
   r.layers = t5;
   return r;
 }

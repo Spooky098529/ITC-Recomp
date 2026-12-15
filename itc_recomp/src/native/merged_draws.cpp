@@ -973,7 +973,10 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     std::memcpy(t + 4, mat.car_pixel[1], 16);   // MatParam
     std::memcpy(t + 8, mat.car_pixel[2], 16);   // MatAmbientDiffuse
     std::memcpy(t + 12, mat.car_pixel[3], 12);  // MatSpecularColor
-    t[15] = std::bit_cast<float>(features[m]);
+    // Words as whole numbers, not float bit patterns: those are denormals,
+    // which NVIDIA's D3D11 driver flushes to 0 (the GTX 550 Ti's wrong
+    // textures and lost alpha tests). The features' bits from 16 at t[31].
+    t[15] = float(features[m] & 0xFFFF);
     std::memcpy(t + 16, mat.car_pixel[4], 16);  // ModTexAlpha
     t[20] = mat.vertex[0][0];  // TexOffsetVS: uv0's, uv1's
     t[21] = mat.vertex[0][1];
@@ -981,10 +984,10 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     t[23] = mat.vertex[1][1];
     std::memcpy(t + 24, mat.vertex[2], 16);  // MatColorVS
     for (uint32_t k = 0; k < 3; k++) {
-      t[28 + k] = std::bit_cast<float>(texture_words[3 * m + k]);
+      t[28 + k] = float(texture_words[3 * m + k]);
       t[32 + k] = float(placed[m].layer[k]);
     }
-    t[31] = 0.0f;
+    t[31] = float(features[m] >> 16);
     t[35] = mat.alpha_ref;
   }
   for (uint32_t m = 0; m < count && !car; m++) {
@@ -997,14 +1000,14 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     t[4] = mat.pixel[1][0];  // MatSpecularColor
     t[5] = mat.pixel[1][1];
     t[6] = mat.pixel[1][2];
-    t[7] = std::bit_cast<float>(features[m]);
+    t[7] = float(features[m]);  // whole numbers (see the car's)
     t[8] = mat.vertex[0][0];  // TexOffsetVS: uv0's, uv1's
     t[9] = mat.vertex[0][1];
     t[10] = mat.vertex[1][0];
     t[11] = mat.vertex[1][1];
     std::memcpy(t + 12, mat.vertex[2], 16);  // MatColorVS
     for (uint32_t k = 0; k < 3; k++) {
-      t[16 + k] = std::bit_cast<float>(texture_words[3 * m + k]);
+      t[16 + k] = float(texture_words[3 * m + k]);
       t[20 + k] = float(placed[m].layer[k]);
     }
     t[19] = 0.0f;

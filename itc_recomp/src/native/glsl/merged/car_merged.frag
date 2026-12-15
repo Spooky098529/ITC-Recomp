@@ -156,11 +156,12 @@ Material material_at(uint m) {
   r.mat_param = t[1];
   r.ambient_diffuse = t[2];
   r.specular = t[3].xyz;
-  r.features = floatBitsToUint(t[3].w);
+  // Whole numbers (merged_draws.cpp): the features' bits from 16 at t[7].w.
+  r.features = uint(t[3].w) | uint(t[7].w) << 16u;
   r.mod_tex_alpha = t[4];
   r.offsets = t[5];
   r.color = t[6];
-  r.textures = floatBitsToUint(t[7]);
+  r.textures = uvec4(t[7].xyz, 0.0);
   r.layers = t[8];
   return r;
 }
