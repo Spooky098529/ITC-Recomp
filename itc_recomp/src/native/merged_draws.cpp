@@ -558,22 +558,36 @@ const CarPartVertexShader* MergedDraws::FindCarPart(uint64_t port_hash) {
   return nullptr;
 }
 
-uint64_t MergedDraws::ShaderHash(uint32_t object) {
+namespace {
+// A shader object's microcode hash, 0 if its address and size (+24, +64)
+// don't lie in the physical memory (an object not made yet, or not a
+// shader: the read would run past the block).
+uint64_t ObjectMicrocodeHash(uint32_t object) {
   if (!object) {
     return 0;
   }
-  const uint32_t address = guest::LoadU32(object + 24);
+  const uint32_t physical = GpuPhysicalAddress(guest::LoadU32(object + 24));
   const uint32_t size = guest::LoadU32(object + 64);
-  return MicrocodeHash(PhysicalHostAddress(GpuPhysicalAddress(address)), size);
+  if (size == 0 || size > kPhysicalMemorySize || physical > kPhysicalMemorySize - size) {
+    static int logged = 0;
+    if (logged++ < 8) {
+      ITC_LOG_WARN("merged draws: shader object {:08X}: microcode {:08X} of {} bytes outside "
+                      "the physical memory, not hashed",
+                      object, physical, size);
+    }
+    return 0;
+  }
+  return MicrocodeHash(PhysicalHostAddress(physical), size);
 }
+}  // namespace
+
+uint64_t MergedDraws::ShaderHash(uint32_t object) { return ObjectMicrocodeHash(object); }
 
 bool MergedDraws::CarPixelShader(uint32_t object) {
-  if (!object) {
+  const uint64_t hash = ObjectMicrocodeHash(object);
+  if (!hash) {
     return false;
   }
-  const uint32_t address = guest::LoadU32(object + 24);
-  const uint32_t size = guest::LoadU32(object + 64);
-  const uint64_t hash = MicrocodeHash(PhysicalHostAddress(GpuPhysicalAddress(address)), size);
   for (const MergedPixelShader& row : kCarMergedPixelShaders) {
     if (row.hash == hash) {
       return true;
