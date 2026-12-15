@@ -21,6 +21,15 @@ ITC_FLAG_BOOL(scenery_batches, true, "ITC",
               "draw, its materials picked per pixel, instead of a draw a material (~800 fewer "
               "draws a frame: the driver's cost on older PCs)");
 
+ITC_FLAG_BOOL(scenery_batches_main, true, "ITC",
+              "--scenery_batches for the main passes' color draws (pass types 0-2)");
+ITC_FLAG_BOOL(scenery_batches_offset_pairs, true, "ITC",
+              "--scenery_batches for the passes with the +28 shader pairs");
+ITC_FLAG_BOOL(scenery_batches_depth, true, "ITC",
+              "--scenery_batches for the shadows' and the bloom targets' depth");
+ITC_FLAG_BOOL(scenery_batches_prepass, true, "ITC",
+              "--scenery_batches for the main pass's depth pre-pass");
+
 namespace scenery_batches {
 
 namespace {

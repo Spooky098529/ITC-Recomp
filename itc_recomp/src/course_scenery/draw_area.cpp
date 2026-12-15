@@ -13,6 +13,7 @@
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
 #include "interpolation/blend_state.h"
@@ -29,6 +30,11 @@
 
 #include <array>
 #include <initializer_list>
+
+ITC_FLAG_DECLARE(bool, scenery_batches_main);
+ITC_FLAG_DECLARE(bool, scenery_batches_offset_pairs);
+ITC_FLAG_DECLARE(bool, scenery_batches_depth);
+ITC_FLAG_DECLARE(bool, scenery_batches_prepass);
 
 namespace course_scenery {
 
@@ -119,7 +125,8 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     // --scenery_batches: the shape's depth groups a draw each.
     const scenery_batches::Plan* plan = scenery_batches::Find(model);
     const std::vector<scenery_batches::DepthShape>* shapes =
-        plan ? scenery_batches::DepthShapes(*plan, mask, 1) : nullptr;
+        plan && ITC_FLAG(scenery_batches_depth) ? scenery_batches::DepthShapes(*plan, mask, 1)
+                                                 : nullptr;
     const scenery_batches::DepthShape* joined =
         shapes && shape < shapes->size() && !(*shapes)[shape].groups.empty()
             ? &(*shapes)[shape]
@@ -197,8 +204,10 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const scenery_batches::Plan* plan = scenery_lists::SceneryHasEmptyDrawHook(model)
                                             ? scenery_batches::Find(model)
                                             : nullptr;
+    const bool joining =
+        pair_offset == 0 ? ITC_FLAG(scenery_batches_main) : ITC_FLAG(scenery_batches_offset_pairs);
     const std::vector<scenery_batches::Shape>* shapes =
-        plan ? &plan->shapes[pair_offset == 0 ? 0 : 1] : nullptr;
+        plan && joining ? &plan->shapes[pair_offset == 0 ? 0 : 1] : nullptr;
     for (uint32_t i = 0; int32_t(i) < int32_t(schema::Model(model).shape_count()); i++) {
       const scenery_batches::Shape* joined =
           shapes && i < shapes->size() && !(*shapes)[i].segments.empty() ? &(*shapes)[i]
@@ -208,7 +217,9 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
       Store(frame, f);
       // The main pass's depth (depth_too): its depth groups.
       const std::vector<scenery_batches::DepthShape>* depth =
-          plan && depth_too ? scenery_batches::DepthShapes(*plan, 0, 0) : nullptr;
+          plan && depth_too && ITC_FLAG(scenery_batches_prepass)
+              ? scenery_batches::DepthShapes(*plan, 0, 0)
+              : nullptr;
       const scenery_batches::DepthShape* depth_joined =
           depth && i < depth->size() && !(*depth)[i].groups.empty() ? &(*depth)[i] : nullptr;
       const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model, view_projection,
