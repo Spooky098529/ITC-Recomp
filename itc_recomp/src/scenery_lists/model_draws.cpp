@@ -2090,29 +2090,38 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         record(material, i, -1, 0);
       }
     } else {
-      // In the game's order: each joined material with its marker, its
-      // segment's draw after its last (segments are runs of consecutive
-      // materials, batches.h).
-      size_t next_segment = 0, in_segment = 0;
+      // In the game's order: a material not joined where it is, a
+      // segment (its materials with markers, then its draw) where its
+      // first material is; the segment's later materials then skipped.
+      // Same-depth pieces are drawn with "greater or equal", the last one
+      // winning: a material drawn after a segment's first stays after it.
+      auto segment_starting = [&](int32_t i) -> const scenery_batches::Segment* {
+        for (const scenery_batches::Segment& segment : joined->segments) {
+          if (segment.records.front() == material + 512 * uint32_t(i)) {
+            return &segment;
+          }
+        }
+        return nullptr;
+      };
       for (int32_t i = 0; i < count; i++) {
-        const uint32_t at = material + 512 * uint32_t(i);
-        if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)] ||
-            next_segment >= joined->segments.size()) {
-          record(at, i, -1, 0);
+        if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)]) {
+          record(material + 512 * uint32_t(i), i, -1, 0);
           continue;
         }
-        const scenery_batches::Segment& segment = joined->segments[next_segment];
-        record(at, i, int32_t(in_segment), segment.ends[in_segment]);
-        if (++in_segment == segment.records.size()) {
-          s.Command(12, 1, 0);
-          slot = s.Take();
-          s.Word(slot, segment.index_buffer);
-          s.Command(18, 1, 0);
-          slot = s.Take();
-          s.Put3(slot, 4, 0, segment.primitives);
-          next_segment++;
-          in_segment = 0;
+        const scenery_batches::Segment* segment = segment_starting(i);
+        if (!segment) {
+          continue;  // recorded with its segment
         }
+        for (size_t n = 0; n < segment->records.size(); n++) {
+          record(segment->records[n], int32_t((segment->records[n] - material) / 512), int32_t(n),
+                 segment->ends[n]);
+        }
+        s.Command(12, 1, 0);
+        slot = s.Take();
+        s.Word(slot, segment->index_buffer);
+        s.Command(18, 1, 0);
+        slot = s.Take();
+        s.Put3(slot, 4, 0, segment->primitives);
       }
     }
   }

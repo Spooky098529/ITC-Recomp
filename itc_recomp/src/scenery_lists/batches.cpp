@@ -167,38 +167,45 @@ void Build(uint32_t model) {
       if (!records || materials < 2) {
         continue;
       }
-      // Segments: runs of consecutive joinable materials with one vertex
-      // shader, in the game's order (the recorder draws each right after
-      // its last material): the draw order kept exactly, as same-depth
-      // pieces (a road over the ground plane, a sign on its panel) are drawn
-      // with "greater or equal", the last one winning.
+      // The joinable ones, a segment a vertex shader.
+      struct Pick {
+        uint32_t j, vertex_shader, pair;
+      };
+      std::vector<Pick> order;
+      for (uint32_t j = 0; j < materials; j++) {
+        const uint8_t* r = records + j * kRecordBytes;
+        if (Joinable(r)) {
+          const uint32_t pair = Word(r, 392) + kPairOffsets[pass];
+          order.push_back({j, models::SharedVertexShader(pair), pair});
+        }
+      }
+      // By vertex shader only, the game's order kept inside each: a decal
+      // drawn after the face it lies on, as the game draws them (same-depth
+      // pieces otherwise fight).
+      std::stable_sort(order.begin(), order.end(), [](const Pick& x, const Pick& y) {
+        return x.vertex_shader < y.vertex_shader;
+      });
       Built b;
       b.shape = i;
       b.pass = pass;
       b.joined.assign(materials, 0);
       uint32_t joined = 0;
-      bool open = false;  // the last segment takes the next material
-      uint32_t open_shader = 0;
-      for (uint32_t j = 0; j < materials; j++) {
-        const uint8_t* r = records + j * kRecordBytes;
-        if (!Joinable(r)) {
-          open = false;
-          continue;
-        }
-        const uint32_t shader = models::SharedVertexShader(Word(r, 392) + kPairOffsets[pass]);
-        std::vector<uint32_t> triangles;
-        if (!ReadTriangles(r, triangles) || triangles.empty()) {
-          open = false;  // drawn as before, between
-          continue;
-        }
-        if (!open || shader != open_shader ||
+      for (size_t n = 0; n < order.size(); n++) {
+        if (n == 0 || order[n].vertex_shader != order[n - 1].vertex_shader ||
             b.segments.back().records.size() >= kMaxSegmentMaterials) {
           b.segments.emplace_back();
-          open = true;
-          open_shader = shader;
         }
         Segment& g = b.segments.back();
-        g.indices.insert(g.indices.end(), triangles.begin(), triangles.end());
+        const uint32_t j = order[n].j;
+        const uint8_t* r = records + j * kRecordBytes;
+        const size_t before = g.indices.size();
+        if (!ReadTriangles(r, g.indices)) {
+          g.indices.resize(before);
+          continue;
+        }
+        if (g.indices.size() == before) {
+          continue;  // nothing left of it
+        }
         if (!g.first) {
           g.first = r;
         }
