@@ -388,9 +388,19 @@ constexpr uint32_t kModelRecordMaterialsFrame = 288;
 // done, where the original must run: a vertex declaration the plain C++
 // leaves to it, more than 4 textures on a material, a chunk open on
 // another list, or no room for its slots.
+// `picks` (one a material of the group, or null for all as above):
+// --merged_car_parts' (car_draw.h, PartBatch): a material left out, or
+// recorded with a marker (scenery_batches::kCarMaterialMarkerType, its
+// number and last triangle + 1) in place of its draw.
+struct MaterialPick {
+  bool skip = false;
+  int32_t marker = -1;
+  uint32_t end = 0;
+};
 std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
                                              uint32_t frame, uint32_t model, uint32_t shape,
-                                             int32_t group, uint32_t set_shaders);
+                                             int32_t group, uint32_t set_shaders,
+                                             const MaterialPick* picks = nullptr);
 
 // For native draws over these recorders (Model::Draw, src/car_draw/), to
 // check every slot before anything is done: the slots ModelRecordMaterials
@@ -400,7 +410,38 @@ std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
 // and room for `slots`).
 std::optional<uint32_t> ModelRecordMaterialsSlotCount(uint32_t model,
                                                       uint32_t shape, int32_t group,
-                                                      uint32_t set_shaders);
+                                                      uint32_t set_shaders,
+                                                      const MaterialPick* picks = nullptr);
+
+// --merged_car_parts (car_draw.h, PartBatch): what Model::RecordMaterials
+// would record for a part's material (its shader objects, render state 3's
+// blend from the car blend table, 96 and 100, whether its texture is
+// CameraPasses::RenderTarget's, its indices) and shape (its declaration,
+// streams and group), read without recording; and a joined draw's chunk:
+// the shape's declaration, `buffers` as its streams, `index_buffer` and one
+// triangle list draw of `primitives` from index `start` (below 65536).
+struct PartMaterial {
+  uint32_t vertex_shader = 0, pixel_shader = 0, blend = 0;
+  uint32_t render_state_96 = 0, render_state_100 = 0;
+  bool render_target = false;
+  uint32_t textures = 0;
+  uint32_t index_buffer = 0, primitive_type = 0, draw_count = 0;
+};
+std::optional<PartMaterial> PartMaterialInfo(uint32_t model, uint32_t record);
+struct PartShape {
+  bool skinned = false;
+  uint32_t types[3] = {};
+  uint32_t declaration = 0;
+  uint32_t streams = 0;  // 2 or 3
+  uint32_t buffers[3] = {};
+  uint32_t strides[3] = {};
+  uint32_t first = 0;  // the group's first record
+  int32_t count = 0;
+};
+std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group);
+std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t buffers[3],
+                                         uint32_t index_buffer, uint32_t start,
+                                         uint32_t primitives);
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,
                                    uint32_t mask, uint32_t with_flagged);
 bool CommandListHasRoom(uint32_t list, uint32_t slots);

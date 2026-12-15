@@ -206,7 +206,8 @@ static uint32_t UiSpriteFilter() {
   return filter;
 }
 
-bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader) {
+bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader,
+                     bool car) {
   if (layout >= std::size(kMergedLayouts)) {
     return false;
   }
@@ -217,11 +218,12 @@ bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShad
   specialization.constants = {{kSpecInterpolatorMask, specialization.interpolator_mask},
                               {kSpecParamGenRegister, 0xFFFFFFFFu}};
   shader.stage = ShaderStage::kPixel;
-  shader.spirv = SpecializePort(l.spirv, l.spirv_words, specialization);
+  shader.spirv = SpecializePort(car ? l.car_spirv : l.spirv,
+                                car ? l.car_spirv_words : l.spirv_words, specialization);
   if (shader.spirv.empty()) {
     return false;
   }
-  shader.hlsl = l.hlsl;
+  shader.hlsl = car ? l.car_hlsl : l.hlsl;
   shader.hlsl_defines.clear();
   for (const auto& [id, value] : specialization.constants) {
     shader.hlsl_defines.emplace_back("SPIRV_CROSS_CONSTANT_ID_" + std::to_string(id),
@@ -232,14 +234,16 @@ bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShad
   for (uint32_t i = 0; i < 12; i++) {
     shader.textures.push_back({30, gpu::ImageType::k2DArray});
   }
-  shader.textures.push_back({6, gpu::ImageType::kCube});
-  for (uint32_t stage : {8u, 9u, 10u, 11u}) {
+  // The course's cube map, the car's sphere map (both stage 6).
+  shader.textures.push_back({6, car ? gpu::ImageType::k2DArray : gpu::ImageType::kCube});
+  // The course's light stages 8-11; the car's shadow map at stage 7 first.
+  for (uint32_t stage : {car ? 7u : 8u, 9u, 10u, 11u}) {
     shader.textures.push_back({stage, gpu::ImageType::k2DArray});
   }
   shader.textures.push_back({30, gpu::ImageType::k2DArray});  // the material table
   shader.textures.push_back({30, gpu::ImageType::k2DArray});  // the primitive table
   shader.samplers.clear();
-  for (uint32_t stage : {30u, 30u, 30u, 6u, 8u, 9u, 10u, 11u, 30u}) {
+  for (uint32_t stage : {30u, 30u, 30u, 6u, car ? 7u : 8u, 9u, 10u, 11u, 30u}) {
     shader.samplers.push_back({stage, 3, 3, 3, 7});
   }
   shader.float_first = 0;

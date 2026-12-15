@@ -51,7 +51,7 @@ class Passes {
   // Render thread. Before a frame's first command.
   void BeginFrame(uint32_t frame_index);
   // A joined course material's marker (render::MergedMaterialMarker).
-  void TakeMergedMaterial(uint32_t number, uint32_t end);
+  void TakeMergedMaterial(uint32_t number, uint32_t end, bool car);
   // An indexed draw (render::DrawIndexed): command 18's item fields.
   void DrawIndexed(uint32_t type, uint32_t base_start,
                    uint32_t primitive_count);

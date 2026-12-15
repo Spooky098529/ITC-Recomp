@@ -13,6 +13,12 @@
 //
 // A segment is drawn in runs, each with at most 12 arrays and 3 sampler
 // states (the shader's bindings): one draw a run.
+//
+// A car's parts the same way (--merged_car_parts, car_draw/part_batches.h):
+// their markers of type scenery_batches::kCarMaterialMarkerType, each part
+// material's own pixel shader picked by the material table in
+// glsl/merged/car_merged.frag (lit.frag's and unlit.frag's defines made its
+// bits), its tx0, tx1 and sphere map from the arrays.
 
 #pragma once
 
@@ -23,6 +29,7 @@
 #include <vector>
 
 #include "gpu/types.h"
+#include "render/state.h"
 
 namespace gpu {
 class Backend;
@@ -66,9 +73,24 @@ class MergedDraws {
   void BeginFrame(uint32_t frame_index);
 
   // A marker: material `number` of the segment (0 starts one), its last
-  // triangle + 1; the rest from the render state now.
-  void Take(uint32_t number, uint32_t end);
+  // triangle + 1; the rest from the render state now. `car`: a car part's.
+  void Take(uint32_t number, uint32_t end, bool car = false);
   bool pending() const;
+  // The pending materials are a car's.
+  bool car() const;
+  // The last prepared car draw's sphere map (stage 6's descriptor and
+  // sampler state), if a material has one.
+  bool CarSphere(const uint32_t*& fetch, render::SamplerState& sampler) const;
+  // Whether car_merged.frag draws this pixel shader object's shader (the
+  // game's side, choosing what to join). Any thread.
+  static bool CarPixelShader(uint32_t object);
+  // A shader object's microcode hash (0 for none).
+  static uint64_t ShaderHash(uint32_t object);
+  // The vertex shader objects a draw found a merged row for (passes.cpp's
+  // lookup notes them): the game joins only materials drawn with one, so a
+  // joined draw is never one the renderer can't merge. Any thread.
+  static void NoteVertexShader(uint32_t object);
+  static bool KnownVertexShader(uint32_t object);
   // The pending materials, one line each part (the frame dump's draws.txt).
   std::string Describe() const;
   void Clear();
@@ -76,8 +98,9 @@ class MergedDraws {
   // The course vertex shader's row (generated_merged_shaders.h), or null.
   static const MergedVertexShader* FindVertex(uint64_t port_hash);
   // The merged pixel shader for a layout and the vertex shader's outputs
-  // (as placed for `interpolator_mask`), made on first use.
-  TranslatedShader* Pixel(uint32_t layout, uint32_t interpolator_mask);
+  // (as placed for `interpolator_mask`), made on first use; `car`:
+  // car_merged.frag's.
+  TranslatedShader* Pixel(uint32_t layout, uint32_t interpolator_mask, bool car = false);
 
   // The runs drawing the pending materials (the draw's `primitives`,
   // `outputs` the vertex shader's, MergedVertexShader's bits): their arrays

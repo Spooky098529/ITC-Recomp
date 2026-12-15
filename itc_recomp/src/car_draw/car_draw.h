@@ -25,6 +25,7 @@
 #include "car_draw/noted_matrices.h"
 #include "scenery_lists/scenery_lists.h"
 
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <functional>
@@ -146,10 +147,27 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 // queue one by one: the batch keeps them, and at its end hands them as one
 // entry (each part's constants, lights and materials items in order), or
 // each as before where the command list has no room for it.
+//
+// And a car's parts drawn a vertex shader at a time (part_batches.cpp): a
+// plan made once a car (from the parts a batch drew; again when a part's
+// data or materials change) joins its parts' opaque group 0 materials drawn
+// with the car's world matrix, a vertex shader at a time: their streams
+// copied one part after another into vertex buffers of their own, their
+// triangles (as lists, each part's vertex numbers moved by its place) into
+// an index buffer, in memory the GPU alone reads (VertexArena_GpuOnlyBlock).
+// Each part's joined materials are then recorded in a chunk of their own a
+// vertex shader, with a marker in place of each draw (MaterialPick), and
+// the batch hands the queue, before the parts' own items, each run (the
+// parts drawn one after another in the plan's order with the same world,
+// view-projection and key): the first part's constants and lights, the
+// runs' marker chunks and one draw of the joined buffers. The renderer draws
+// it with each material's state taken at its marker
+// (native/merged_draws.h, glsl/merged/car_merged.frag).
 class PartBatch {
  public:
-  // `sp` a frame below the caller's for the queue's call.
-  PartBatch(const Calls& calls, uint32_t sp);
+  // `sp` a frame below the caller's for the queue's call; `car` the scene
+  // model (its plan's key).
+  PartBatch(const Calls& calls, uint32_t sp, uint32_t car);
   ~PartBatch();
   PartBatch(const PartBatch&) = delete;
   PartBatch& operator=(const PartBatch&) = delete;
@@ -157,15 +175,63 @@ class PartBatch {
   // batch open (hand it over yourself).
   static bool Keep(uint32_t entry, uint32_t key, double depth, uint32_t lr);
 
+  // A part's group 0 materials as Model::Draw records them in a batch: the
+  // part's own chunk's picks (the joined left out), and a chunk a vertex
+  // shader of the joined ones, with markers.
+  struct Join {
+    std::vector<scenery_lists::MaterialPick> own;
+    struct Segment {
+      uint32_t segment = 0, segment_part = 0, materials = 0, triangles = 0;
+      bool new_run = false;
+      std::vector<scenery_lists::MaterialPick> picks;
+    };
+    std::vector<Segment> segments;
+    uint32_t plan_part = 0;
+    uint32_t key = 0, world = 0, view_projection = 0;
+    // The two matrices' bytes: a pointer can be a scratch matrix written
+    // again for the next part (the mirrors), so runs compare these.
+    std::array<uint8_t, 64> world_bytes{}, view_projection_bytes{};
+  };
+  // Model::Draw's group 0 of `model` and `shape` drawn with `world` and
+  // `view_projection` under `key`: noted (for the plan), and the picks when
+  // the car's plan joins it, true; false to record it as before (no batch,
+  // no plan, the part not in it or changed since).
+  static bool Prepare(uint32_t model, uint32_t shape, uint32_t world, uint32_t view_projection,
+                      uint32_t key, Join& join);
+  // The part's chunks recorded: its constants and lights items, and the
+  // segments' chunks in `join.segments`' order.
+  static void Committed(const Join& join, uint32_t constants, uint32_t lights,
+                        const std::vector<uint32_t>& chunks);
+
  private:
   struct Entry {
     uint32_t entry, key, lr;
     double depth;
   };
+  struct Noted {
+    uint32_t model, shape, world;
+  };
+  struct Run {
+    uint32_t segment, first_part, last_part, materials, triangles;
+    uint32_t constants, lights, key, world, view_projection;
+    std::array<uint8_t, 64> world_bytes, view_projection_bytes;
+    std::vector<uint32_t> chunks;
+  };
   void Flush();
+  bool DoPrepare(uint32_t model, uint32_t shape, uint32_t world, uint32_t view_projection,
+                 uint32_t key, Join& join);
+  void DoCommitted(const Join& join, uint32_t constants, uint32_t lights,
+                   const std::vector<uint32_t>& chunks);
   const Calls& calls_;
   uint32_t sp_;
+  uint32_t car_;
   std::vector<Entry> entries_;
+  std::vector<Noted> noted_;
+  std::vector<Run> runs_;
+  std::vector<int32_t> current_run_;  // by segment
+  std::vector<uint8_t> used_;         // by plan part
+  uint32_t cursor_ = 0;
+  bool unplanned_ = false;  // a part with the plan's world not in it
   PartBatch* previous_ = nullptr;
 };
 

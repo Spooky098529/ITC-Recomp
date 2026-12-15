@@ -111,8 +111,10 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
 // its inputs placed as SpecializePort places a vertex shader's outputs for
 // `interpolator_mask`: its bindings as course_merged.frag lists them (the
 // textures' fetch constants: 30 for the arrays and tables, the stage for
-// the others).
-bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader);
+// the others). `car`: merged/car_merged.frag's, its shadow map (stage 7)
+// in place of the course's light stage 8.
+bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader,
+                     bool car = false);
 
 uint32_t GamePortCount();
 

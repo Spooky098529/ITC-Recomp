@@ -2779,7 +2779,8 @@ bool SetsSampler6(const PlainRecord& rec) {
 
 // ModelRecordMaterials' slots, or nullopt where it declines (see the header).
 std::optional<uint32_t> ModelRecordMaterialsSlots(ModelWords& words, uint32_t shape,
-                                                  int32_t group, uint32_t set_shaders) {
+                                                  int32_t group, uint32_t set_shaders,
+                                                  const MaterialPick* picks = nullptr) {
   const PlainShape sh(ShapeIn(words.shapes(), shape));
   const int32_t count = CountIn(sh, group);
   if (count == 0) {
@@ -2802,6 +2803,9 @@ std::optional<uint32_t> ModelRecordMaterialsSlots(ModelWords& words, uint32_t sh
     const int32_t textures = int32_t(rec.texture_count());
     if (textures > 4) {
       return std::nullopt;
+    }
+    if (picks && picks[i].skip) {
+      continue;  // (a marker takes fewer slots than the draw counted)
     }
     const uint32_t each = uint32_t(std::max(textures, 0));
     // The shaders, render state 3, vertex c9-c13, pixel c63-c67, 96 for
@@ -2966,7 +2970,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame, Slots& slots
 // words through their bytes.
 uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
                                      ModelWords& words, uint32_t shape, int32_t group,
-                                     uint32_t set_shaders) {
+                                     uint32_t set_shaders, const MaterialPick* picks = nullptr) {
   const uint32_t list = G::record_list();
   const PlainShape sh(ShapeIn(words.shapes(), shape));
   uint32_t stream = sh.vertex_buffer1_address();
@@ -3018,6 +3022,9 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
     const uint32_t one_bits = std::bit_cast<uint32_t>(float(one));
     fw.Store(80, G::car_blend_states_address());
     for (int32_t i = 0; i < count; i++, material += 512) {
+      if (picks && picks[i].skip) {
+        continue;  // recorded in another chunk (car_draw's PartBatch)
+      }
       const PlainRecord rec(material);
       {
         const uint32_t w[4] = {one_bits, one_bits, one_bits, one_bits};
@@ -3178,6 +3185,16 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         s.Command(6, 20, 4);
         s.Command(6, 36, 3);
       }
+      if (picks && picks[i].marker >= 0) {
+        // The marker: the renderer takes the material's state here
+        // (native/merged_draws.h); its joined draw comes later.
+        s.Command(7, 1,
+                  0x01000001u | scenery_batches::kCarMaterialMarkerType << 16 |
+                      uint32_t(picks[i].marker) << 8);
+        slot = s.Take();
+        s.Words4(slot, picks[i].end, 0, 0, 0);
+        continue;
+      }
       // The draw.
       s.Command(12, 1, 0);
       slot = s.Take();
@@ -3195,10 +3212,11 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
 
 std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
                                              uint32_t frame, uint32_t model, uint32_t shape,
-                                             int32_t group, uint32_t set_shaders) {
+                                             int32_t group, uint32_t set_shaders,
+                                             const MaterialPick* picks) {
   ITC_NATIVE_RUNNING("sub_820CECA0 Model::RecordMaterials");
   ModelWords words(model);
-  const auto slots = ModelRecordMaterialsSlots(words, shape, group, set_shaders);
+  const auto slots = ModelRecordMaterialsSlots(words, shape, group, set_shaders, picks);
   if (!slots) {
     return std::nullopt;
   }
@@ -3212,14 +3230,95 @@ std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
   if (*slots == 0) {
     return 0;
   }
-  return ModelRecordMaterialsChecked(calls, frame, words, shape, group, set_shaders);
+  return ModelRecordMaterialsChecked(calls, frame, words, shape, group, set_shaders, picks);
 }
 
 std::optional<uint32_t> ModelRecordMaterialsSlotCount(uint32_t model,
                                                       uint32_t shape, int32_t group,
-                                                      uint32_t set_shaders) {
+                                                      uint32_t set_shaders,
+                                                      const MaterialPick* picks) {
   ModelWords words(model);
-  return ModelRecordMaterialsSlots(words, shape, group, set_shaders);
+  return ModelRecordMaterialsSlots(words, shape, group, set_shaders, picks);
+}
+
+std::optional<PartMaterial> PartMaterialInfo(uint32_t model, uint32_t record) {
+  ModelWords words(model);
+  const PlainRecord rec(record);
+  PartMaterial m;
+  const uint32_t pair = rec.shared_pair();
+  if (pair == 0 && words.force_pair_1005() == 0) {
+    const schema::ModelShaderPair p((rec.shader_pair() << 4) + words.shader_pairs());
+    m.vertex_shader = p.vertex_shader();
+    m.pixel_shader = p.pixel_shader();
+  } else {
+    const uint32_t shared = words.force_pair_1005() != 0 ? 1005 : pair == 1004 ? 1000 : pair;
+    m.vertex_shader = models::SharedVertexShader(shared);
+    m.pixel_shader = models::SharedPixelShader(shared);
+  }
+  m.blend = guest::LoadU32((rec.blend_mode() << 2) + G::car_blend_states_address());
+  m.render_state_96 = rec.render_state_96() != 0 ? 1 : 0;
+  m.render_state_100 = rec.render_state_100();
+  m.render_target = SourceOf(words, rec) == TextureSource::kRenderTarget;
+  m.textures = uint32_t(std::max(int32_t(rec.texture_count()), 0));
+  m.index_buffer = rec.index_buffer_address();
+  m.primitive_type = rec.primitive_type();
+  m.draw_count = rec.draw_count();
+  return m;
+}
+
+std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group) {
+  ModelWords words(model);
+  const PlainShape sh(ShapeIn(words.shapes(), shape));
+  PartShape out;
+  out.skinned = sh.skinned() == 1;
+  out.types[0] = sh.stream0_type();
+  out.types[1] = sh.stream1_type();
+  out.types[2] = sh.stream2_type();
+  const auto declaration = models::VertexDeclaration(out.types[0], int32_t(out.types[1]),
+                                                     out.types[2]);
+  if (!declaration) {
+    return std::nullopt;
+  }
+  out.declaration = *declaration;
+  out.streams = out.types[1] == 9 || out.types[1] == 10 || out.types[2] == 6 ? 2 : 3;
+  out.buffers[0] = sh.vertex_buffer0_address();
+  out.buffers[1] = sh.vertex_buffer1_address();
+  out.buffers[2] = sh.vertex_buffer2_address();
+  out.strides[0] = sh.stream0_stride();
+  out.strides[1] = sh.stream1_stride();
+  out.strides[2] = sh.stream2_stride();
+  out.first = FirstIn(sh, group);
+  out.count = CountIn(sh, group);
+  return out;
+}
+
+std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t buffers[3],
+                                         uint32_t index_buffer, uint32_t start,
+                                         uint32_t primitives) {
+  const uint32_t list = G::record_list();
+  const uint32_t slots = 2 + 1 + shape.streams + 2 + 2 + 1;
+  if (!CanRecord(list, slots)) {
+    return std::nullopt;
+  }
+  command_list::OpenChunk(list);
+  ListCursor s(list, true);
+  const uint32_t header = s.Take();
+  s.Put3(header, 10, 1, 0);
+  const uint32_t declaration = s.Take();
+  s.Word(declaration, shape.declaration);
+  s.Command(11, shape.streams, 0);
+  for (uint32_t k = 0; k < shape.streams; k++) {
+    const uint32_t slot = s.Command(k, buffers[k], 0);
+    s.Word(slot + 12, shape.strides[k]);
+  }
+  s.Command(12, 1, 0);
+  uint32_t slot = s.Take();
+  s.Word(slot, index_buffer);
+  s.Command(18, 1, 0);
+  slot = s.Take();
+  s.Put3(slot, 4, start & 0xFFFF, primitives);
+  s.End();
+  return header;
 }
 
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,

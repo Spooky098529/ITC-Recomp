@@ -1340,7 +1340,10 @@ struct Passes::State {
   std::vector<MergedDraws::Run> merged_runs;
   // A run's pixel texture set: its arrays and tables, and the stages every
   // material shares from the current fetch constants.
-  gpu::TextureSet* MergedTextureSet(const TranslatedShader* pixel, MergedDraws::Run& run);
+  // `car`: the car's shadow map (stage 7) in the course's light stage 8's place.
+  gpu::TextureSet* MergedTextureSet(const TranslatedShader* pixel, MergedDraws::Run& run,
+                                    bool car);
+  bool merged_car = false;  // the merged draw is a car's
   ConstantBlock& constant_block() { return rings[frame].blocks[rings[frame].block]; }
   bool CreateDescriptors();
   bool CreateDummyTextures();
@@ -1940,15 +1943,23 @@ bool Passes::State::Reserve(uint64_t size, uint32_t& offset, uint8_t*& data) {
 }
 
 gpu::TextureSet* Passes::State::MergedTextureSet(const TranslatedShader* pixel,
-                                                 MergedDraws::Run& run) {
+                                                 MergedDraws::Run& run, bool car) {
   for (uint32_t i = 0; i < 5; i++) {
-    const uint32_t stage = i == 0 ? 6 : 7 + i;  // 6, then 8-11
+    // 6, then 8-11 (the car's 7, 9-11)
+    const uint32_t stage = i == 0 ? 6 : car && i == 1 ? 7 : 7 + i;
     const uint32_t* fetch = &regs.fetch[6 * stage];
-    const gpu::ImageType type = i == 0 ? gpu::ImageType::kCube : gpu::ImageType::k2DArray;
+    render::SamplerState sampler_state = render::StageSampler(stage);
+    // The car's sphere map: its materials' (a 2D texture at stage 6).
+    const bool sphere = car && i == 0;
+    if (sphere) {
+      merged.CarSphere(fetch, sampler_state);
+    }
+    const gpu::ImageType type =
+        i == 0 && !car ? gpu::ImageType::kCube : gpu::ImageType::k2DArray;
     gpu::View* view = textures.GetView(fetch, type, stage);
     run.views[i == 0 ? MergedDraws::kCubeView : MergedDraws::kLightViews + i - 1] =
-        view ? view : dummy_views[i == 0 ? 2 : 0];
-    gpu::Sampler* s = textures.GetSampler(render::StageSampler(stage), fetch);
+        view ? view : dummy_views[i == 0 && !car ? 2 : 0];
+    gpu::Sampler* s = textures.GetSampler(sampler_state, fetch);
     run.samplers[i == 0 ? MergedDraws::kCubeSampler : MergedDraws::kLightSamplers + i - 1] =
         s ? s : sampler;
   }
@@ -2845,6 +2856,9 @@ void Passes::State::Draw(uint32_t device,
       r.vertex_all_mask = all.interpolator_mask;
       r.merged_layout = row->layout;
       r.merged_outputs = row->outputs;
+      if (r.vertex_all) {
+        MergedDraws::NoteVertexShader(vertex_object);
+      }
     }
     return r;
   };
@@ -2932,9 +2946,10 @@ void Passes::State::Draw(uint32_t device,
   // its outputs, the merged pixel shader, and the runs it's drawn in.
   bool merged_draw = false;
   if (s.merged.pending()) [[unlikely]] {
+    s.merged_car = s.merged.car();
     if (!call.inline_vertices && type == 4 && pixel && lookup.vertex_all) {
       TranslatedShader* merged_pixel =
-          s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask);
+          s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask, s.merged_car);
       if (merged_pixel &&
           s.merged.Prepare(primitive_count, lookup.merged_outputs, s.dummy_views[0],
                            [&s] { s.EndRendering(); }, s.merged_runs)) {
@@ -3220,10 +3235,10 @@ void Passes::State::Draw(uint32_t device,
     if (packed) {
       const float* from = source[shader->float_first];
       if (merged_draw && stage == 0) [[unlikely]] {
-        // The materials' texture offsets (c9, c10) and color (c13) are the
+        // The materials' texture offsets (c9-c11) and color (c13) are the
         // pixel shader's: none and white here.
         std::memcpy(copy, from, 16 * packed);
-        for (uint32_t reg : {9u, 10u, 13u}) {
+        for (uint32_t reg : {9u, 10u, 11u, 13u}) {
           if (reg >= shader->float_first && reg < shader->float_first + packed) {
             const float value = reg == 13 ? 1.0f : 0.0f;
             float* at = reinterpret_cast<float*>(copy) + 4 * (reg - shader->float_first);
@@ -3393,7 +3408,7 @@ void Passes::State::Draw(uint32_t device,
   {
     debug::phases::Scope phase(debug::phases::kRenderTextureSets);
     vertex_textures = s.GetTextureSet(vertex, 0);
-    pixel_textures = merged_draw ? s.MergedTextureSet(pixel, s.merged_runs[0])
+    pixel_textures = merged_draw ? s.MergedTextureSet(pixel, s.merged_runs[0], s.merged_car)
                                  : s.GetTextureSet(pixel, 1);
   }
   if (!vertex_textures || !pixel_textures) {
@@ -3769,7 +3784,7 @@ void Passes::State::Draw(uint32_t device,
       MergedDraws::Run& run = s.merged_runs[r];
       if (r > 0) {
         system.texture_scale[MergedDraws::kBaseScale] = float(run.first);
-        gpu::TextureSet* set = s.MergedTextureSet(pixel, run);
+        gpu::TextureSet* set = s.MergedTextureSet(pixel, run, s.merged_car);
         if (!set || !s.PlaceConstants(0, &system, sizeof(system), sizeof(system), offsets[0])) {
           s.stats.failed++;
           break;
@@ -3894,8 +3909,8 @@ void Passes::State::DrawIds() {
   id_drawn = true;
 }
 
-void Passes::TakeMergedMaterial(uint32_t number, uint32_t end) {
-  state_->merged.Take(number, end);
+void Passes::TakeMergedMaterial(uint32_t number, uint32_t end, bool car) {
+  state_->merged.Take(number, end, car);
 }
 
 void Passes::DrawIndexed(uint32_t type, uint32_t base_start,

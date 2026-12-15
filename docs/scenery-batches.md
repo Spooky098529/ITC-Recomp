@@ -306,6 +306,8 @@ Stage 1 is built in three milestones:
    so they can be read when the car is set up or first drawn), and a
    marker in place of each joined part's draw, then one draw a vertex
    shader at the end of the car's entry.
+   Built 2026-12-15 (`src/car_draw/part_batches.cpp`) with milestone 3:
+   "Milestones 2 and 3 as built" below.
 3. The car's merged pixel shader: `lit.frag` (10 of the car's 13 pixel
    shaders, ~25 feature defines) and `unlit.frag` (2) with their defines
    made the material table's bits, as `course_merged.frag` did for
@@ -318,6 +320,43 @@ transforms, morphed at draws) apart; a part culled on its own left out
 of its draw; frame interpolation's per-part matrices joined only where
 the same. Checked as the course merge: attract races (draw counts, the
 digest, frame dumps against the merge off) and a drive.
+
+### Milestones 2 and 3 as built (2026-12-15, still off by default)
+
+- A car's plan (`part_batches.cpp`, `Build`) is made from what one batch
+  (Car::DrawUpdate's parts, wheels and interior) drew: every part with its
+  world matrix pointer, a world's parts together. Its opaque group 0
+  materials whose pixel shader is in the car table
+  (`MergedDraws::CarPixelShader`) and whose vertex shader the renderer has
+  drawn are joined into segments, one for each vertex shader microcode
+  (`MergedDraws::ShaderHash`: the parts each have their own shader object
+  over the same microcode) with the same streams: 4 segments for the
+  attract race's car (35 parts, 57 of 58 materials). Every group 0
+  material of the car was opaque: its blended ones aren't in the batch's
+  group 0.
+- At each draw, a part's joined materials are markers (command 7, type
+  0x41) and the part's segment chunks join a run: consecutive parts of a
+  segment with the same world and view-projection matrices (compared by
+  their bytes: a pointer can be a scratch matrix written again for the
+  next part, as the mirrors' is) and the same key. A part drawn twice in
+  a batch takes its plan part again.
+- A key's combined entry is the parts' own items first, then the runs.
+  The runs must go last: a material that doesn't set sampler 6 uses the
+  sphere map an earlier material left (`SetsSampler6`); with the runs
+  first, they read the course's cube there and the body came out white.
+- The renderer (`MergedDraws` with `car`, `car_merged.frag`: `lit.frag`
+  and `unlit.frag` with their defines as material table bits, 9 texels a
+  material; 23 car pixel shaders compiled by `compile_game.py`) binds the
+  run's sphere map directly (binding 12, stage 6), not through the
+  texture arrays, as it can be a render target.
+
+Checked (attract race, tick 300): 414 draws -> 374 (the car's 65 joined
+materials in 25 draws: 10 world matrices times up to 4 segments); the
+state digest the same over 600 ticks; the image within run-to-run noise
+against the merge off (30,585 values over 1/255, 8 over 32/255).
+Left: ~50 draws a car remain, as a run can't span world matrices (stage
+2's per-part transforms would) and the blended parts stay apart; a drive;
+on by default.
 
 ## Left
 

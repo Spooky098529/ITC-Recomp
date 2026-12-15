@@ -57,9 +57,8 @@ void PutWord(uint8_t* p, uint32_t offset, uint32_t value) {
 }
 uint32_t Align(uint32_t v, uint32_t to) { return (v + to - 1) & ~(to - 1); }
 
-// A material's triangles (their vertices' numbers, three a triangle), its
-// strip made a list with each triangle's facing kept and the degenerate
-// ones left out. False for an index buffer it doesn't read.
+}  // namespace
+
 bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out) {
   const uint8_t* ib = record + kIndexHeader;
   const uint32_t word0 = Word(ib, 0);
@@ -113,6 +112,8 @@ bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out) {
   }
   return true;
 }
+
+namespace {
 
 // Whether a group 0 material can be in the joined draw: drawn with a
 // shared shader pair (the course's), no more than three textures, no

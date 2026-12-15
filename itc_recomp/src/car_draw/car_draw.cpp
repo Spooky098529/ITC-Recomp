@@ -157,70 +157,6 @@ uint32_t OwnedWords::Load(uint32_t address) const {
   return uint32_t(memory::LoadOverlay(element_, *layout_, at, 4));
 }
 
-// --- A car's group 0 entries in one (--merged_car_parts) ---
-
-namespace {
-thread_local PartBatch* t_batch = nullptr;
-}  // namespace
-
-PartBatch::PartBatch(const Calls& calls, uint32_t sp) : calls_(calls), sp_(sp) {
-  previous_ = t_batch;
-  t_batch = this;
-}
-
-PartBatch::~PartBatch() {
-  t_batch = previous_;
-  Flush();
-}
-
-bool PartBatch::Keep(uint32_t entry, uint32_t key, double depth, uint32_t lr) {
-  if (!t_batch) {
-    return false;
-  }
-  t_batch->entries_.push_back({entry, key, lr, depth});
-  return true;
-}
-
-void PartBatch::Flush() {
-  const uint32_t list = guest::LoadU32(kRecordList);
-  // Runs of the same key (the queue's bucket) a combined entry each.
-  for (size_t first = 0; first < entries_.size();) {
-    size_t end = first + 1;
-    while (end < entries_.size() && entries_[end].key == entries_[first].key) {
-      end++;
-    }
-    const uint32_t count = uint32_t(end - first);
-    uint32_t combined = 0;
-    if (count > 1) {
-      command_list::OpenChunk(list);
-      combined = command_list::AllocateSlots(list, 3 * count);
-      command_list::CloseChunk(list);
-    }
-    if (combined == 0) {
-      for (size_t i = first; i < end; i++) {
-        const Entry& e = entries_[i];
-        calls_.draw.submit(calls_.draw.user, e.entry, e.key, e.depth, sp_, e.lr);
-      }
-    } else {
-      double depth = entries_[first].depth;
-      for (size_t i = first; i < end; i++) {
-        const uint32_t to = combined + 48 * uint32_t(i - first);
-        for (uint32_t item = 0; item < 3; item++) {
-          const uint32_t from = entries_[i].entry + 16 * item;
-          command_list::StoreU16(to + 16 * item + 2,
-                                 i + 1 == end && item == 2 ? 4 : 3);
-          command_list::Store(to + 16 * item + 4, command_list::Load(from + 4));
-        }
-        depth = std::min(depth, entries_[i].depth);
-      }
-      calls_.draw.submit(calls_.draw.user, combined, entries_[first].key, depth, sp_,
-                         entries_[first].lr);
-    }
-    first = end;
-  }
-  entries_.clear();
-}
-
 // --- Model::Draw ---
 
 std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model,
@@ -228,16 +164,32 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
                               uint32_t depth_too, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820D04E8 Model::Draw");
   const uint32_t list = guest::LoadU32(kRecordList);
+  // --merged_car_parts: the group 0 materials the car's plan joins, recorded
+  // apart with markers (PartBatch).
+  PartBatch::Join join;
+  const bool joined =
+      models::MaterialCount(model, shape, 0) != 0 &&
+      PartBatch::Prepare(model, shape, world, view_projection,
+                         guest::LoadU32(G::key_group0_address()), join);
   // Every slot it would take, checked before anything is done: the two
   // entries, RecordObject's 11, RecordSceneLights' 65, the groups'
   // materials and the depth entry.
   {
-    const auto group0 = sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1);
+    const auto group0 =
+        sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1, joined ? join.own.data() : nullptr);
     const auto group1 = sl::ModelRecordMaterialsSlotCount(model, shape, 1, 1);
     if (!group0 || !group1) {
       return std::nullopt;
     }
     uint32_t slots = 6 + 11 + 65 + *group0 + *group1;
+    for (const PartBatch::Join::Segment& segment : join.segments) {
+      const auto more =
+          sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1, segment.picks.data());
+      if (!more) {
+        return std::nullopt;
+      }
+      slots += *more;
+    }
     if (int32_t(depth_too) != 0) {
       slots += 2 + sl::RecordShapeDepthSlotCount(model, shape, 0, 0, 0);
     }
@@ -302,12 +254,28 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
     command_list::Store(g.entry + 20, *lights);
     command_list::StoreU16(g.entry + 34, 4);
     Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
-    const auto materials =
-        sl::ModelRecordMaterials(calls.draw, record_frame, model, shape, g.group, 1);
+    const bool picked = g.group == 0 && joined;
+    const auto materials = sl::ModelRecordMaterials(calls.draw, record_frame, model, shape,
+                                                    g.group, 1,
+                                                    picked ? join.own.data() : nullptr);
     if (!materials) {
       Declined("Model::RecordMaterials");
     }
     command_list::Store(g.entry + 36, *materials);
+    if (picked) {
+      // The joined materials, a chunk a vertex shader.
+      std::vector<uint32_t> chunks;
+      for (const PartBatch::Join::Segment& segment : join.segments) {
+        Frame(frame, sl::kModelRecordMaterialsFrame);
+        const auto chunk = sl::ModelRecordMaterials(calls.draw, record_frame, model, shape, 0,
+                                                    1, segment.picks.data());
+        if (!chunk) {
+          Declined("Model::RecordMaterials (joined)");
+        }
+        chunks.push_back(*chunk);
+      }
+      PartBatch::Committed(join, *constants, *lights, chunks);
+    }
     draw.queued = true;
     if (g.group == 0 &&
         PartBatch::Keep(g.entry, guest::LoadU32(g.key), SlotDepth(*constants), g.lr)) {

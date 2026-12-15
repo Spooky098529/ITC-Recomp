@@ -165,6 +165,7 @@ set(ITC_SOURCES
     src/load_poll/load_poll.cpp
     src/hooks/car_draw.cpp
     src/car_draw/car_draw.cpp
+    src/car_draw/part_batches.cpp
     src/car_draw/lighting.cpp
     src/car_draw/blink.cpp
     src/car_draw/morph.cpp

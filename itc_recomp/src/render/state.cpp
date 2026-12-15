@@ -539,8 +539,9 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
       }
       break;
     case 0x40:  // a joined material's marker (scenery_batches::kMaterialMarkerType)
+    case 0x41:  // a car's (scenery_batches::kCarMaterialMarkerType)
       if (!vertex && count == 1) {
-        MergedMaterialMarker(first, word(data));
+        MergedMaterialMarker(first, word(data), type == 0x41);
       }
       break;
     default:

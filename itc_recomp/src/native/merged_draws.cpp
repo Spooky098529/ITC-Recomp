@@ -7,7 +7,9 @@
 #include <bit>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "base/hash.h"
 #include "base/log.h"
@@ -33,6 +35,15 @@ constexpr uint32_t kCullFront = 1u << 14;
 constexpr uint32_t kTx1 = 1u << 4;
 constexpr uint32_t kBtx0 = 1u << 11;
 constexpr uint32_t kTexelsPerMaterial = 6;
+// car_merged.frag's (the variants' defines from compile_game.py's
+// CAR_FEATURES; the states here).
+constexpr uint32_t kCarTx0 = 1u << 2;
+constexpr uint32_t kCarTx1 = 1u << 3;
+constexpr uint32_t kCarEnvSphere = 1u << 17;
+constexpr uint32_t kCarAlphaTest = 1u << 26;
+constexpr uint32_t kCarCullBack = 1u << 27;
+constexpr uint32_t kCarCullFront = 1u << 28;
+constexpr uint32_t kCarTexelsPerMaterial = 9;
 constexpr uint32_t kPrimitiveRow = 4096;
 constexpr uint32_t kNoTexture = 0xFF;  // sample_array's default: 0
 // Frames an image no longer drawn with is kept (frames in flight, and the
@@ -41,6 +52,8 @@ constexpr uint64_t kRetireFrames = 16;
 constexpr uint64_t kStagingBytes = 4u << 20;
 
 std::atomic<bool> g_supported{false};
+std::mutex g_vertex_mutex;
+std::unordered_set<uint32_t> g_vertex_objects;
 
 }  // namespace
 
@@ -55,11 +68,15 @@ struct MergedDraws::State {
 
   struct Material {
     uint32_t end = 0;
+    bool car = false;  // a car part's (car_merged.frag), else the course's
     uint64_t pixel_hash = 0;
-    uint32_t fetch[3][6] = {};  // tx0, tx1, btx0 (their stages' descriptors)
+    // tx0, tx1, btx0 (their stages' descriptors); a car's tx0, tx1 and
+    // spheretx0 (stages 0, 1, 6)
+    uint32_t fetch[3][6] = {};
     render::SamplerState sampler[3];
     float vertex[3][4] = {};  // c9, c10, c13
     float pixel[3][4] = {};   // c64, c66, c67
+    float car_pixel[5][4] = {};  // a car's c63-c67
     bool alpha_test = false;
     gpu::CompareOp alpha_func = gpu::CompareOp::kAlways;
     float alpha_ref = 0.0f;
@@ -138,8 +155,12 @@ struct MergedDraws::State {
 
   struct Stats {
     uint64_t draws = 0, runs = 0, materials = 0, copies = 0, unknown_pixel = 0,
-             missing_texture = 0, failed = 0, unread = 0, alpha_func = 0;
+             missing_texture = 0, failed = 0, unread = 0, alpha_func = 0, sphere_differs = 0;
   } stats;
+  // The last car draw's sphere map (Prepare).
+  uint32_t car_sphere[6] = {};
+  render::SamplerState car_sphere_sampler;
+  bool car_sphere_valid = false;
   uint64_t logged_frame = 0;
 
   void Retire(gpu::Image* image, gpu::View* view) {
@@ -184,14 +205,22 @@ struct MergedDraws::State {
     pixel_hashes.emplace(key, hash);
     return hash;
   }
-  const MergedPixelShader* PixelRow(uint64_t hash) {
-    if (pixel_rows.empty()) {
-      for (const MergedPixelShader& row : kMergedPixelShaders) {
-        pixel_rows[row.hash] = &row;
+  std::unordered_map<uint64_t, const MergedPixelShader*> car_rows;
+  const MergedPixelShader* PixelRow(uint64_t hash, bool car = false) {
+    auto& rows = car ? car_rows : pixel_rows;
+    if (rows.empty()) {
+      if (car) {
+        for (const MergedPixelShader& row : kCarMergedPixelShaders) {
+          rows[row.hash] = &row;
+        }
+      } else {
+        for (const MergedPixelShader& row : kMergedPixelShaders) {
+          rows[row.hash] = &row;
+        }
       }
     }
-    auto it = pixel_rows.find(hash);
-    return it == pixel_rows.end() ? nullptr : it->second;
+    auto it = rows.find(hash);
+    return it == rows.end() ? nullptr : it->second;
   }
 
   // The texture's place in an array, copied there first if new; false if
@@ -402,25 +431,49 @@ void MergedDraws::BeginFrame(uint32_t frame_index) {
     }
     ITC_LOG_INFO("merged draws: {} draws in {} runs of {} materials; {} arrays of {} layers, {} "
                  "copies; {} unknown pixel shaders, {} textures missing, {} reads the vertex "
-                 "shader lacks, {} other alpha tests, {} failed",
+                 "shader lacks, {} other alpha tests, {} car sphere maps not the draw's, {} "
+                 "failed",
                  s.stats.draws, s.stats.runs, s.stats.materials, s.arrays.size(), layers,
                  s.stats.copies, s.stats.unknown_pixel, s.stats.missing_texture, s.stats.unread,
-                 s.stats.alpha_func, s.stats.failed);
+                 s.stats.alpha_func, s.stats.sphere_differs, s.stats.failed);
   }
 }
 
-void MergedDraws::Take(uint32_t number, uint32_t end) {
+void MergedDraws::Take(uint32_t number, uint32_t end, bool car) {
   State& s = *state_;
   if (number == 0) {
     s.materials.clear();
   }
-  if (number != s.materials.size()) {
+  if (number != s.materials.size() || (number != 0 && s.materials[0].car != car)) {
     s.materials.clear();  // a marker out of order: the draw isn't merged
     return;
   }
   State::Material& m = s.materials.emplace_back();
   m.end = end;
+  m.car = car;
   m.pixel_hash = s.PixelHash(render::BoundResources().pixel_shader);
+  if (car) {
+    // tx0, tx1 and the sphere map at their stages; c9, c10, c13 and c63-c67.
+    const uint32_t car_stages[3] = {0, 1, 6};
+    for (uint32_t t = 0; t < 3; t++) {
+      std::memcpy(m.fetch[t], render::TextureDescriptor(car_stages[t]), 24);
+      m.sampler[t] = render::StageSampler(car_stages[t]);
+    }
+    const render::Constants& c = render::ShaderConstants();
+    std::memcpy(m.vertex[0], c.floats[0][9], 16);
+    std::memcpy(m.vertex[1], c.floats[0][10], 16);
+    std::memcpy(m.vertex[2], c.floats[0][13], 16);
+    for (uint32_t k = 0; k < 5; k++) {
+      std::memcpy(m.car_pixel[k], c.floats[1][63 + k], 16);
+    }
+    const render::RenderStates& states = render::States();
+    m.alpha_test = states.alpha_test;
+    m.alpha_func = states.alpha_func;
+    m.alpha_ref = states.alpha_ref;
+    m.cull = states.cull;
+    m.front_clockwise = states.front_clockwise;
+    return;
+  }
   const MergedPixelShader* row = s.PixelRow(m.pixel_hash);
   const uint32_t features = row ? row->features : 0;
   // tx0 at stage 0; tx1 at 1; btx0 at 2 with tx1, else at 1.
@@ -446,11 +499,57 @@ void MergedDraws::Take(uint32_t number, uint32_t end) {
 
 bool MergedDraws::pending() const { return !state_->materials.empty(); }
 
+bool MergedDraws::CarSphere(const uint32_t*& fetch, render::SamplerState& sampler) const {
+  if (!state_->car_sphere_valid) {
+    return false;
+  }
+  fetch = state_->car_sphere;
+  sampler = state_->car_sphere_sampler;
+  return true;
+}
+bool MergedDraws::car() const {
+  return !state_->materials.empty() && state_->materials[0].car;
+}
+
+void MergedDraws::NoteVertexShader(uint32_t object) {
+  std::lock_guard lock(g_vertex_mutex);
+  g_vertex_objects.insert(object);
+}
+
+bool MergedDraws::KnownVertexShader(uint32_t object) {
+  std::lock_guard lock(g_vertex_mutex);
+  return g_vertex_objects.contains(object);
+}
+
+uint64_t MergedDraws::ShaderHash(uint32_t object) {
+  if (!object) {
+    return 0;
+  }
+  const uint32_t address = guest::LoadU32(object + 24);
+  const uint32_t size = guest::LoadU32(object + 64);
+  return MicrocodeHash(PhysicalHostAddress(GpuPhysicalAddress(address)), size);
+}
+
+bool MergedDraws::CarPixelShader(uint32_t object) {
+  if (!object) {
+    return false;
+  }
+  const uint32_t address = guest::LoadU32(object + 24);
+  const uint32_t size = guest::LoadU32(object + 64);
+  const uint64_t hash = MicrocodeHash(PhysicalHostAddress(GpuPhysicalAddress(address)), size);
+  for (const MergedPixelShader& row : kCarMergedPixelShaders) {
+    if (row.hash == hash) {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::string MergedDraws::Describe() const {
   std::string out;
   uint32_t n = 0;
   for (const State::Material& m : state_->materials) {
-    const MergedPixelShader* row = state_->PixelRow(m.pixel_hash);
+    const MergedPixelShader* row = state_->PixelRow(m.pixel_hash, m.car);
     out += std::format(
         "[{} end {} ps {:016X} features {:X} tex {:08X} {:08X} {:08X} c9 {} {} {} {} c10 {} {} "
         "{} {} c13 {} {} {} {} c64 {} {} {} {} c66 {} {} {} {} c67 {} {} {} {} alpha {} {} {} "
@@ -463,6 +562,13 @@ std::string MergedDraws::Describe() const {
         m.pixel[1][3], m.pixel[2][0], m.pixel[2][1], m.pixel[2][2], m.pixel[2][3],
         m.alpha_test, uint32_t(m.alpha_func), m.alpha_ref,
         uint32_t(m.cull) | (m.front_clockwise ? 4u : 0u));
+    if (m.car) {
+      out += "car";
+      for (const auto& c : m.car_pixel) {
+        out += std::format(" ({} {} {} {})", c[0], c[1], c[2], c[3]);
+      }
+      out += " ";
+    }
   }
   return out;
 }
@@ -477,12 +583,13 @@ const MergedVertexShader* MergedDraws::FindVertex(uint64_t port_hash) {
   return nullptr;
 }
 
-TranslatedShader* MergedDraws::Pixel(uint32_t layout, uint32_t interpolator_mask) {
+TranslatedShader* MergedDraws::Pixel(uint32_t layout, uint32_t interpolator_mask, bool car) {
   State& s = *state_;
-  auto& shader = s.pixel_shaders[uint64_t(layout) << 32 | interpolator_mask];
+  auto& shader =
+      s.pixel_shaders[uint64_t(layout) << 32 | uint64_t(car) << 31 | interpolator_mask];
   if (!shader) {
     auto made = std::make_unique<TranslatedShader>();
-    if (!MakeMergedPixel(layout, interpolator_mask, *made)) {
+    if (!MakeMergedPixel(layout, interpolator_mask, *made, car)) {
       ITC_LOG_ERROR("merged draws: the merged pixel shader for layout {} couldn't be made",
                     layout);
       return nullptr;
@@ -490,8 +597,9 @@ TranslatedShader* MergedDraws::Pixel(uint32_t layout, uint32_t interpolator_mask
     // "MERGE", the layout's byte, the mask (the layout once ORed into the
     // "D" of "MERGED": layouts 0 and 4, 1 and 5... shared a hash, and so a
     // pipeline, one drawing with the other's interpolators: black).
-    made->hash = made->port_hash = 0x4D45524745000000ull | uint64_t(layout & 0xFF) << 16 |
-                                   (interpolator_mask & 0xFFFF);
+    // The car's: "MERGC".
+    made->hash = made->port_hash = (car ? 0x4D45524743000000ull : 0x4D45524745000000ull) |
+                                   uint64_t(layout & 0xFF) << 16 | (interpolator_mask & 0xFFFF);
     shader = std::move(made);
   }
   return shader.get();
@@ -521,20 +629,31 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
   };
   std::vector<Placed> placed(count);
   std::vector<uint32_t> features(count);
+  const bool car = materials[0].car;
+  s.car_sphere_valid = false;
+  const uint32_t alpha_test_bit = car ? kCarAlphaTest : kAlphaTest;
+  const uint32_t cull_back_bit = car ? kCarCullBack : kCullBack;
+  const uint32_t cull_front_bit = car ? kCarCullFront : kCullFront;
   for (uint32_t m = 0; m < count; m++) {
     const State::Material& mat = materials[m];
-    const MergedPixelShader* row = s.PixelRow(mat.pixel_hash);
+    const MergedPixelShader* row = s.PixelRow(mat.pixel_hash, car);
     if (!row) {
       s.stats.unknown_pixel++;
       if (s.stats.unknown_pixel <= 5) {
-        ITC_LOG_ERROR("merged draws: pixel shader {:016X} isn't a course shader", mat.pixel_hash);
+        ITC_LOG_ERROR("merged draws: pixel shader {:016X} isn't a {} shader", mat.pixel_hash,
+                      car ? "car part" : "course");
       }
     } else if ((row->reads & ~outputs) != 0) {
       s.stats.unread++;
+      if (s.stats.unread <= 5) {
+        ITC_LOG_INFO("merged draws: pixel shader {:016X} ({}) reads {:X}, the vertex shader "
+                     "writes {:X}",
+                     mat.pixel_hash, car ? "car" : "course", row->reads, outputs);
+      }
     }
     uint32_t f = row ? row->features : 0;
     if (mat.alpha_test) {
-      f |= kAlphaTest;
+      f |= alpha_test_bit;
       if (mat.alpha_func != gpu::CompareOp::kGreater) {
         s.stats.alpha_func++;
       }
@@ -548,21 +667,40 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     const bool cull_front = mat.front_clockwise ? mat.cull == gpu::CullMode::kFront
                                                 : mat.cull == gpu::CullMode::kBack;
     if (cull_back) {
-      f |= kCullBack;
+      f |= cull_back_bit;
     } else if (cull_front) {
-      f |= kCullFront;
+      f |= cull_front_bit;
     }
     features[m] = f;
-    const bool wanted[3] = {true, (f & kTx1) != 0, (f & kBtx0) != 0};
+    // A car's sphere map is bound at its stage (CarSphere), the same for
+    // every material (counted where it isn't).
+    if (car && (f & kCarEnvSphere) != 0) {
+      if (!s.car_sphere_valid) {
+        std::memcpy(s.car_sphere, mat.fetch[2], 24);
+        s.car_sphere_sampler = mat.sampler[2];
+        s.car_sphere_valid = true;
+      } else if (std::memcmp(s.car_sphere, mat.fetch[2], 24) != 0) {
+        s.stats.sphere_differs++;
+      }
+    }
+    const bool wanted[3] = {car ? (f & kCarTx0) != 0 : true,
+                            car ? (f & kCarTx1) != 0 : (f & kTx1) != 0,
+                            car ? false : (f & kBtx0) != 0};
     for (uint32_t t = 0; t < 3; t++) {
       if (!wanted[t]) {
         continue;
       }
-      const uint32_t stage = t == 2 ? ((f & kTx1) ? 2 : 1) : t;
+      const uint32_t stage = car ? (t == 2 ? 6 : t) : t == 2 ? ((f & kTx1) ? 2 : 1) : t;
       if (s.Place(mat.fetch[t], stage, end_pass, placed[m].array[t], placed[m].layer[t])) {
         placed[m].used[t] = true;
       } else {
         s.stats.missing_texture++;
+        if (car && s.stats.missing_texture <= 400 && (s.stats.missing_texture % 20) == 0) {
+          ITC_LOG_INFO("merged draws: car pixel shader {:016X} texture {} (stage {}) missing: "
+                       "fetch {:08X} {:08X} {:08X}",
+                       mat.pixel_hash, t, stage, mat.fetch[t][0], mat.fetch[t][1],
+                       mat.fetch[t][2]);
+        }
       }
     }
   }
@@ -616,9 +754,31 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     }
   }
   // The material table: 6 texels a material (course_merged.frag's
-  // material_at).
-  std::vector<float> table(size_t(count) * kTexelsPerMaterial * 4);
-  for (uint32_t m = 0; m < count; m++) {
+  // material_at), 9 a car's (car_merged.frag's).
+  const uint32_t texels = car ? kCarTexelsPerMaterial : kTexelsPerMaterial;
+  std::vector<float> table(size_t(count) * texels * 4);
+  for (uint32_t m = 0; m < count && car; m++) {
+    const State::Material& mat = materials[m];
+    float* t = table.data() + size_t(m) * texels * 4;
+    std::memcpy(t + 0, mat.car_pixel[0], 16);   // BaseColor
+    std::memcpy(t + 4, mat.car_pixel[1], 16);   // MatParam
+    std::memcpy(t + 8, mat.car_pixel[2], 16);   // MatAmbientDiffuse
+    std::memcpy(t + 12, mat.car_pixel[3], 12);  // MatSpecularColor
+    t[15] = std::bit_cast<float>(features[m]);
+    std::memcpy(t + 16, mat.car_pixel[4], 16);  // ModTexAlpha
+    t[20] = mat.vertex[0][0];  // TexOffsetVS: uv0's, uv1's
+    t[21] = mat.vertex[0][1];
+    t[22] = mat.vertex[1][0];
+    t[23] = mat.vertex[1][1];
+    std::memcpy(t + 24, mat.vertex[2], 16);  // MatColorVS
+    for (uint32_t k = 0; k < 3; k++) {
+      t[28 + k] = std::bit_cast<float>(texture_words[3 * m + k]);
+      t[32 + k] = float(placed[m].layer[k]);
+    }
+    t[31] = 0.0f;
+    t[35] = mat.alpha_ref;
+  }
+  for (uint32_t m = 0; m < count && !car; m++) {
     const State::Material& mat = materials[m];
     float* t = table.data() + size_t(m) * kTexelsPerMaterial * 4;
     t[0] = mat.pixel[2][0];  // ModTexAlpha.xy
@@ -643,7 +803,7 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
   }
   const uint64_t table_hash = base::Hash64(table.data(), table.size() * 4);
   gpu::View* material_view =
-      s.GetTable(s.material_tables, table_hash, true, count * kTexelsPerMaterial, 1, table.data());
+      s.GetTable(s.material_tables, table_hash, true, count * texels, 1, table.data());
   // The primitive table: each primitive's material.
   uint32_t ends_hash_words[256 + 1];
   ends_hash_words[0] = primitives;

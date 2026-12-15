@@ -28,6 +28,8 @@ namespace scenery_batches {
 // (native/merged_draws.h) takes the material's state at it; the segment's
 // draw (commands 12 and 18 on its own index buffer) follows its last one.
 constexpr uint32_t kMaterialMarkerType = 0x40;
+// A car part's (car_draw.h, PartBatch: --merged_car_parts).
+constexpr uint32_t kCarMaterialMarkerType = 0x41;
 constexpr uint32_t kMaxSegmentMaterials = 255;
 // The shader pairs' offsets the passes draw with (Scenery::DrawArea: 0 for
 // pass types 0-2, 28 for the others but the shadows'), a plan each: their
@@ -85,6 +87,11 @@ struct Plan {
   uint32_t shapes_address = 0;
   uint32_t shape_count = 0;
 };
+
+// A material record's triangles (their vertices' numbers, three a
+// triangle), its strip made a list with each triangle's facing kept and the
+// degenerate ones left out; false for an index buffer it doesn't read.
+bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out);
 
 // After Model::Load (the course's area models), before
 // VertexArena_GpuOnlyModel (the index data is read here; given back after).

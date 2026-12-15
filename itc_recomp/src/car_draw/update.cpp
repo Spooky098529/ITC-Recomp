@@ -391,7 +391,7 @@ Left CarDrawUpdate(const Calls& calls, load_poll::Calls& poll,
   // handed to the render queue as one (car_draw.h).
   std::optional<PartBatch> batch;
   if (ITC_FLAG(merged_car_parts)) {
-    batch.emplace(calls, frame - 1024);
+    batch.emplace(calls, frame - 1024, model);
   }
   const uint32_t parts = m.parts().address;
   left = Wrapped(0x820E2EE8, parts, [&] {
