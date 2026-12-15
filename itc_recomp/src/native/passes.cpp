@@ -3218,6 +3218,7 @@ void Passes::State::Draw(uint32_t device,
   if (merged_draw) {
     system.texture_scale[MergedDraws::kBaseScale] = float(s.merged_runs[0].first);
     system.texture_scale[MergedDraws::kTableLayerScale] = float(s.merged_runs[0].table_layer);
+    system.texture_scale[MergedDraws::kDebugViewScale] = float(MergedDraws::DebugView());
   }
   // Each bound target's exponent bias, from its surface's color info (+28,
   // bits 20-25).

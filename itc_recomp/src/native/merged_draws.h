@@ -113,6 +113,10 @@ class MergedDraws {
   // drawn with its first run's bindings; 4 merged draws bound, not drawn; 5
   // each run drawn as its first triangle only.
   static int ProbePhase();
+  // --merged_debug_view: the part of its color the course shader shows (its
+  // draw constants' texture scale 29, xe_draw[10].y), 0 for none.
+  static int DebugView();
+  static constexpr uint32_t kDebugViewScale = 29;
   static bool KnownVertexShader(uint32_t object);
   // The pending materials, one line each part (the frame dump's draws.txt).
   std::string Describe() const;

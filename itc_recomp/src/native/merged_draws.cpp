@@ -30,7 +30,14 @@ ITC_FLAG_INT32(merged_driver_probe, 0, "ITC",
                "seconds each, logged (MergedDraws::ProbePhase), to find what the driver's "
                "work follows; 0: off");
 
+ITC_FLAG_INT32(merged_debug_view, 0, "ITC",
+               "A debugging aid: the merged course shader draws a part of its color "
+               "instead (course_merged.frag): 1 base texture, 2 vertex color, 3 diffuse "
+               "light, 4 specular light, 5 projected light and shade; 0: off");
+
 namespace native {
+
+int MergedDraws::DebugView() { return ITC_FLAG(merged_debug_view); }
 
 int MergedDraws::ProbePhase() {
   const int seconds = ITC_FLAG(merged_driver_probe);

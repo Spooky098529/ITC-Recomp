@@ -324,6 +324,12 @@ void main() {
   vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1)
                                  : vec4(0.0);
   vec4 color;
+  // --merged_debug_view (merged_draws.cpp): a part of the color shown in its
+  // place, 1 the base texture, 2 the vertex color, 3 the diffuse light, 4 the
+  // specular light, 5 the projected light (r, g) and shade (b).
+  const int debug_view = int(xe_draw[10].y);
+  vec4 debug_color = debug_view == 1 ? vec4(base.rgb, 1.0)
+                     : debug_view == 2 ? vec4(vertex_color.rgb, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
 #if defined(POSITION_REG) && defined(NORMAL_REG)
   vec3 env_normal = normalize(v_normal.xyz);
   vec3 env_to_eye = normalize(EyePos.xyz - v_position.xyz);
@@ -370,6 +376,12 @@ void main() {
                           : course_surface(mat, base, detail, vec3(1.0), 1.0);
     color = surface.color;
     color.rgb += light.specular;
+    if (debug_view == 3) debug_color.rgb = light.diffuse;
+    if (debug_view == 4) debug_color.rgb = light.specular;
+    if (debug_view == 5) {
+      debug_color.rgb = vec3(lit != 0.0 ? light_texel.rg * lit : vec2(0.0),
+                             shade_reach != 0.0 ? dot(shade_texel, vec4(1.0)) * shade_reach : 0.0);
+    }
     if (projected) {
       if (shade_reach != 0.0) color.rgb -= dot(shade_texel, vec4(1.0)) * shade_reach;
       vec3 added = lit != 0.0 ? light_texel.rgb * lit * 3.0 : vec3(0.0);
@@ -393,5 +405,6 @@ void main() {
   }
 
   if (MERGED_DISCARD != 0u && (f & kAlphaTest) != 0u && !(color.a > mat.layers.w)) discard;
+  if (debug_view != 0) color = debug_color;
   out_color = xe_color_output(color, 0);
 }
