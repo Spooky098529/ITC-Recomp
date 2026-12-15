@@ -473,6 +473,15 @@ def write_merged(folder):
             first = min(int(n) for n in re.findall(r"register\(s(\d+)\)", text))
             text = re.sub(r"register\(s(\d+)\)",
                           lambda m: "register(s%d)" % (int(m.group(1)) - first), text)
+            # The position where the vertex shader has it (after its 16 slots):
+            # D3D11 drivers other than DXVK match a stage's inputs to the
+            # previous stage's outputs by register, and SV_PrimitiveID put
+            # there read the position (the GTX 550 Ti's wrong materials).
+            marker = "    uint gl_PrimitiveID : SV_PrimitiveID;"
+            if text.count(marker) != 1 or "SV_Position" in text.split(marker)[0]:
+                raise SystemExit("%s%s: no SV_PrimitiveID input to put the position before" % (
+                    prefix, name))
+            text = text.replace(marker, "    float4 xe_position : SV_Position;\n" + marker)
             hlsl.append((prefix + name, text))
     # The car's part vertex shaders (vertex/model.vert with PART_MATRICES).
     for name, _, info, source, defines in part_rows:

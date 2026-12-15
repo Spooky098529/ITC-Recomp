@@ -32845,6 +32845,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -33796,6 +33797,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -34990,6 +34992,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -35953,6 +35956,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -37156,6 +37160,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -38114,6 +38119,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -39422,6 +39428,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -40808,6 +40815,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -42019,6 +42027,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -43411,6 +43420,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -44627,6 +44637,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -46020,6 +46031,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -47237,6 +47249,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -48636,6 +48649,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -49836,6 +49850,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -50509,6 +50524,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -51091,6 +51107,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -52048,6 +52065,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -53237,6 +53255,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -53904,6 +53923,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -54482,6 +54502,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -55445,6 +55466,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -56555,6 +56577,7 @@ static float4 out_color;
 
 struct SPIRV_Cross_Input
 {
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -57119,6 +57142,7 @@ static float4 out_color;
 
 struct SPIRV_Cross_Input
 {
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -57687,6 +57711,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -58650,6 +58675,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -59843,6 +59869,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -60504,6 +60531,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -61067,6 +61095,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
@@ -61734,6 +61763,7 @@ struct SPIRV_Cross_Input
     float4 xe_slot_13 : TEXCOORD13;
     float4 xe_slot_14 : TEXCOORD14;
     float4 xe_slot_15 : TEXCOORD15;
+    float4 xe_position : SV_Position;
     uint gl_PrimitiveID : SV_PrimitiveID;
     bool gl_FrontFacing : SV_IsFrontFace;
 };
