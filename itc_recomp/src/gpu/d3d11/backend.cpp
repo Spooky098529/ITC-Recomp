@@ -571,6 +571,16 @@ void Backend::OpenDiskCache(const std::filesystem::path& directory) {
   std::filesystem::create_directories(cache_directory_, error);
 }
 
+uint64_t Backend::ShaderKey(const char* hlsl, const char* profile, const Defines& defines) {
+  uint64_t key = base::Hash64(hlsl, std::strlen(hlsl));
+  key = base::Hash64(profile, std::strlen(profile), key);
+  for (const auto& [name, value] : defines) {
+    key = base::Hash64(name.data(), name.size(), key);
+    key = base::Hash64(value.data(), value.size(), key ^ 0x9E3779B97F4A7C15ull);
+  }
+  return key;
+}
+
 // Shaders: each HLSL with its defines compiled once, kept in memory and on
 // disk by the hash of all of it.
 std::vector<uint8_t> Backend::Compile(
@@ -579,14 +589,12 @@ std::vector<uint8_t> Backend::Compile(
   // The render thread's pipelines and, with the submit thread, its own
   // passes' (the gamma pass, made at its first use).
   std::lock_guard lock(compile_mutex_);
-  uint64_t key = base::Hash64(hlsl, std::strlen(hlsl));
-  key = base::Hash64(profile, std::strlen(profile), key);
-  for (const auto& [name, value] : defines) {
-    key = base::Hash64(name.data(), name.size(), key);
-    key = base::Hash64(value.data(), value.size(), key ^ 0x9E3779B97F4A7C15ull);
-  }
+  const uint64_t key = ShaderKey(hlsl, profile, defines);
   if (auto found = compiled_.find(key); found != compiled_.end()) {
     return found->second;
+  }
+  if (shader_listener_) {
+    shader_listener_(hlsl, profile, defines);
   }
   std::filesystem::path file;
   if (!cache_directory_.empty()) {

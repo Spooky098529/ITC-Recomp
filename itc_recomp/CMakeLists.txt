@@ -1081,7 +1081,8 @@ endfunction()
 
 if(WIN32)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5).
-    list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp src/gpu/d3d11/submit_thread.cpp)
+    list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp src/gpu/d3d11/submit_thread.cpp
+        src/native/d3d11_precompile.cpp)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})

@@ -15,6 +15,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "shaders.h"
@@ -123,5 +124,17 @@ bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShad
                      bool car = false);
 
 uint32_t GamePortCount();
+
+#if defined(_WIN32)
+// Every HLSL the renderer makes its game-side shaders from (the game's
+// ports, the merged pixel shaders, the car parts' vertex shaders), by a name
+// that stays the same across builds while the HLSL itself may not: the D3D11
+// precompile's list names them (native/d3d11_precompile.cpp).
+struct HlslSource {
+  std::string name;
+  const char* hlsl;
+};
+const std::vector<HlslSource>& HlslSources();
+#endif
 
 }  // namespace native

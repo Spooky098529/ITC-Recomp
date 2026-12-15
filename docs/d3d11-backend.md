@@ -617,6 +617,32 @@ of fullscreen on focus loss handled; Wine can't stand in for testing it.
 Not a speedup (the Athlon is CPU-bound); latency and pacing only. Not
 started (the user's call, 2026-12-12).
 
+## Compiling the shaders at start-up (on `game-speedup`, 2026-12-15)
+
+D3D11 compiles its HLSL with `d3dcompiler_47.dll` when a shader is first
+used. On the Athlon (Windows 7) a merged course or car shader takes about a
+second, so a race stalled for 7-9 s at a time (about 26 s of stalls a run
+in dat10 and dat11, against 17 s before the merged draws), and the disk
+cache (`cache/d3d11_shaders/<key>.dxbc`, keyed by the HLSL text) misses for
+every new build. No compiled shaders are shipped: each PC compiles its own.
+
+- The list: `cache/d3d11_shaders/list.txt`, one line a shader variant: the
+  HLSL's name (stable across builds: `game_vs_<hash>`/`game_ps_<hash>` by
+  the port's microcode hash, `merged_<n>`, `car_merged_<n>`,
+  `part_vs_<hash>`; `native::HlslSources()` in `shader_ports.cpp`), the
+  profile and the defines (the specialization constants, known only when
+  the game draws). The backend's listener adds each HLSL a session first
+  uses (`Backend::SetShaderListener`, `native::ListD3d11Shaders`). A
+  starter list recorded under Wine from an attract race (88 shaders) is
+  built in (`src/native/d3d11_shader_list.h`).
+- At start-up (`native::PrecompileD3d11Shaders`, from `main` before SDL and
+  the window, `--renderer=d3d11` only): the listed shaders whose cache file
+  is missing (`Backend::ShaderKey`, the backend's own key) are compiled on
+  every core into the cache, with a console window showing the progress.
+  Nothing to compile, no console. Names a build no longer has are skipped.
+- Under Wine on this PC: 88 compiled on 16 threads in 0.8 s; the race then
+  made its shaders from the cache (24 in 5 ms).
+
 ## Open questions
 
 1. **Whether D3D11 is worth it over Vulkan on Windows.** Vulkan already runs

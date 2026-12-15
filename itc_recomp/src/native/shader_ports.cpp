@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <string>
 #include <cstring>
+#include <format>
 #include <unordered_map>
 
 #include "game_shader_ports.h"
@@ -385,5 +386,32 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
   }
   return true;
 }
+
+#if defined(_WIN32)
+const std::vector<HlslSource>& HlslSources() {
+  static const std::vector<HlslSource> sources = [] {
+    std::vector<HlslSource> list;
+    for (const GamePortHlsl& h : kGamePortsHlsl) {
+      for (const GamePort& port : kGamePorts) {
+        if (port.spirv == h.spirv) {
+          list.push_back({std::format("game_{}_{:016X}",
+                                      port.stage == ShaderStage::kVertex ? "vs" : "ps", port.hash),
+                          h.hlsl});
+          break;
+        }
+      }
+    }
+    for (size_t i = 0; i < std::size(kMergedLayouts); i++) {
+      list.push_back({std::format("merged_{}", i), kMergedLayouts[i].hlsl});
+      list.push_back({std::format("car_merged_{}", i), kMergedLayouts[i].car_hlsl});
+    }
+    for (const CarPartVertexShader& part : kCarPartVertexShaders) {
+      list.push_back({std::format("part_vs_{:016X}", part.hash), part.hlsl});
+    }
+    return list;
+  }();
+  return sources;
+}
+#endif
 
 }  // namespace native

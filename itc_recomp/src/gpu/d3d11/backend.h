@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -151,6 +152,18 @@ class Backend final : public gpu::Backend {
   std::string AttachWindow(SDL_Window* window) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
+  // The disk cache's name for an HLSL with its profile and defines
+  // (d3d11_shaders/<key>.dxbc): the start-up precompile's too
+  // (native/d3d11_precompile.cpp).
+  using Defines = std::vector<std::pair<std::string, std::string>>;
+  static uint64_t ShaderKey(const char* hlsl, const char* profile, const Defines& defines);
+  // Called once a session for each HLSL a shader is first made from (from
+  // the memory cache's miss, compiled or read from disk), under the compile
+  // lock: the precompile's list.
+  void SetShaderListener(
+      std::function<void(const char* hlsl, const char* profile, const Defines& defines)> f) {
+    shader_listener_ = std::move(f);
+  }
   Extent2D OutputSize() const override { return shared_output_size_.load(); }
   void WindowResized() override { window_resized_ = true; }
   uint32_t BeginFrame() override;
@@ -353,6 +366,7 @@ class Backend final : public gpu::Backend {
                                      ID3DBlob**);
   CompileFn compile_ = nullptr;
   std::mutex compile_mutex_;
+  std::function<void(const char*, const char*, const Defines&)> shader_listener_;
   std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
 
   std::vector<Frame> frames_;

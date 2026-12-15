@@ -43,6 +43,9 @@
 #include <vector>
 #include "base/log.h"
 #include "base/flags.h"
+#if defined(_WIN32)
+#include "native/d3d11_precompile.h"
+#endif
 #include "memory/mapping.h"
 
 ITC_FLAG_BOOL(log_gpu_memory, false, "ITC",
@@ -478,6 +481,7 @@ bool Renderer::Init() {
     options.vsync = ITC_FLAG(vsync);
     options.log_present_timing = ITC_FLAG(log_present_timing);
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
+    ListD3d11Shaders(*d3d11);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));
     } else {
