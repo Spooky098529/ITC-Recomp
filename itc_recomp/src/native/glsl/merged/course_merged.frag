@@ -168,19 +168,21 @@ uint material_of_primitive() {
                          ivec3(int(p & 4095u), int(p >> 12u), 0), 0).x);
 }
 
-// A texture of the arrays, as xe_tfetch2d samples (the texel rounding, the
-// level from the coordinates' coarse gradients, taken before any branch).
-#define ARRAY_CASE(n)                                                                  \
-  case n: {                                                                            \
-    vec2 size = vec2(textureSize(sampler2DArray(arr##n, s_wrap), 0).xy);              \
-    vec3 c = vec3(uv + vec2(kTexelRounding) / size, layer);                            \
-    if (samp == 1u) return textureGrad(sampler2DArray(arr##n, s_wrap_clamp), c, dx, dy); \
-    if (samp == 2u) return textureGrad(sampler2DArray(arr##n, s_clamp), c, dx, dy);      \
-    return textureGrad(sampler2DArray(arr##n, s_wrap), c, dx, dy);                       \
+// A texture of the arrays: one sample with the level from the hardware's
+// own gradients (a pixel's material, and so its case, is its triangle's:
+// alike over each 2x2 quad). Not xe_tfetch2d's texel rounding (a 0.0015
+// texel shift) nor explicit gradients: on old GPUs (Fermi) a sample with
+// gradients and a size query cost several plain samples.
+#define ARRAY_CASE(n)                                                         \
+  case n: {                                                                   \
+    vec3 c = vec3(uv, layer);                                                 \
+    if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
+    if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
+    return texture(sampler2DArray(arr##n, s_wrap), c);                        \
   }
-vec4 sample_array(uint texture, float layer, vec2 uv, vec2 dx, vec2 dy) {
-  uint samp = (texture >> 8u) & 0xFFu;
-  switch (texture & 0xFFu) {
+vec4 sample_array(uint which, float layer, vec2 uv) {
+  uint samp = (which >> 8u) & 0xFFu;
+  switch (which & 0xFFu) {
     ARRAY_CASE(0)
     ARRAY_CASE(1)
     ARRAY_CASE(2)
@@ -317,13 +319,9 @@ void main() {
   vec4 vertex_color = vec4(1.0);
 #endif
 
-  // Every texture sampled outside the branches (their levels need their
-  // neighbors' coordinates); as xe_tfetch2d does, the coordinates' coarse
-  // gradients.
-  vec2 dx0 = dFdxCoarse(uv0), dy0 = dFdyCoarse(uv0);
-  vec2 dx1 = dFdxCoarse(uv1), dy1 = dFdyCoarse(uv1);
-  vec4 base = sample_array(mat.textures.x, mat.layers.x, uv0, dx0, dy0);
-  vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1, dx1, dy1)
+  // The textures sampled with the hardware's gradients (sample_array).
+  vec4 base = sample_array(mat.textures.x, mat.layers.x, uv0);
+  vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1)
                                  : vec4(0.0);
   vec4 color;
 #if defined(POSITION_REG) && defined(NORMAL_REG)
@@ -345,7 +343,7 @@ void main() {
     vec3 position = v_position.xyz;
     vec3 normal;
     if ((f & kBtx0) != 0u) {
-      vec4 bump_texel = sample_array(mat.textures.z, mat.layers.z, uv0, dx0, dy0);
+      vec4 bump_texel = sample_array(mat.textures.z, mat.layers.z, uv0);
       vec3 bump = bump_texel.xyz * 2.0 - 1.0;
 #ifdef TANGENT_REG
       vec3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;

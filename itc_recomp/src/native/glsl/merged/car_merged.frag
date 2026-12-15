@@ -171,20 +171,21 @@ uint material_of_primitive() {
                          ivec3(int(p & 4095u), int(p >> 12u), 0), 0).x);
 }
 
-// A texture of the arrays, as xe_tfetch2d samples (the texel rounding, the
-// level from the coordinates' coarse gradients).
-#define ARRAY_CASE(n)                                                                  \
-  case n: {                                                                            \
-    vec2 size = vec2(textureSize(sampler2DArray(arr##n, s_wrap), 0).xy);              \
-    vec3 c = vec3(uv + vec2(kTexelRounding) / size, layer);                            \
-    vec2 dx = dFdxCoarse(c.xy), dy = dFdyCoarse(c.xy);                                 \
-    if (samp == 1u) return textureGrad(sampler2DArray(arr##n, s_wrap_clamp), c, dx, dy); \
-    if (samp == 2u) return textureGrad(sampler2DArray(arr##n, s_clamp), c, dx, dy);      \
-    return textureGrad(sampler2DArray(arr##n, s_wrap), c, dx, dy);                       \
+// A texture of the arrays: one sample with the level from the hardware's
+// own gradients (a pixel's material, and so its case, is its triangle's:
+// alike over each 2x2 quad). Not xe_tfetch2d's texel rounding (a 0.0015
+// texel shift) nor explicit gradients: on old GPUs (Fermi) a sample with
+// gradients and a size query cost several plain samples.
+#define ARRAY_CASE(n)                                                         \
+  case n: {                                                                   \
+    vec3 c = vec3(uv, layer);                                                 \
+    if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
+    if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
+    return texture(sampler2DArray(arr##n, s_wrap), c);                        \
   }
-vec4 sample_array(uint texture, float layer, vec2 uv) {
-  uint samp = (texture >> 8u) & 0xFFu;
-  switch (texture & 0xFFu) {
+vec4 sample_array(uint which, float layer, vec2 uv) {
+  uint samp = (which >> 8u) & 0xFFu;
+  switch (which & 0xFFu) {
     ARRAY_CASE(0)
     ARRAY_CASE(1)
     ARRAY_CASE(2)
