@@ -7,6 +7,7 @@
 
 #include "car_draw/car_draw.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "debug/frame_state_diff.h"
 #include "guest.h"
@@ -25,6 +26,12 @@
 #include <bit>
 #include <cstddef>
 #include <cstring>
+#include <optional>
+
+ITC_FLAG_BOOL(merged_car_parts, false, "ITC",
+              "Hand a car's parts' solid (group 0) materials to the render queue as one "
+              "entry a car and pass (the first step of merging a car's draws; "
+              "docs/scenery-batches.md)");
 
 namespace car_draw {
 
@@ -379,6 +386,12 @@ Left CarDrawUpdate(const Calls& calls, load_poll::Calls& poll,
       G::set_key_group1(b);
       G::set_key_group0(a);
     }
+  }
+  // --merged_car_parts: the parts', wheels' and interior's group 0 entries
+  // handed to the render queue as one (car_draw.h).
+  std::optional<PartBatch> batch;
+  if (ITC_FLAG(merged_car_parts)) {
+    batch.emplace(calls, frame - 1024);
   }
   const uint32_t parts = m.parts().address;
   left = Wrapped(0x820E2EE8, parts, [&] {

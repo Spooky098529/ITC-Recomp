@@ -288,6 +288,30 @@ they are ("keep the depth draws as they are"), no merging across cars:
    converted to it at set-up) and a merged vertex shader running each
    part's vertex shader code by the part table: ~1 to 3 draws a car.
 
+Stage 1 is built in three milestones:
+
+1. One render queue entry a car: Car::DrawUpdate's parts, wheels and
+   interior hand their group 0 entries to a `car_draw::PartBatch`, which
+   hands them to the queue as one entry (each part's constants, lights
+   and materials items in order; each as before where the command list
+   has no room). No fewer draws: the groundwork the merged draws go into.
+   `--merged_car_parts`, off by default. Done 2026-12-15, not yet on by
+   default: the same 414 draws, the digest the same over 600 ticks, the
+   image within run-to-run noise on a second pair of runs (30,855 values
+   over 1/255; a first pair differed by 584,063, mostly in the motion
+   blur, and didn't come back; without the blur one pair differed by
+   80,501, to look at again).
+2. The car's streams and indices joined a vertex shader at a time (the
+   parts' vertex data stays in the game's memory, unlike the course's,
+   so they can be read when the car is set up or first drawn), and a
+   marker in place of each joined part's draw, then one draw a vertex
+   shader at the end of the car's entry.
+3. The car's merged pixel shader: `lit.frag` (10 of the car's 13 pixel
+   shaders, ~25 feature defines) and `unlit.frag` (2) with their defines
+   made the material table's bits, as `course_merged.frag` did for
+   `course.frag`; the renderer taking each car material's state at its
+   marker. The draws drop here: ~99 a car to ~11.
+
 Either stage: the blended parts (glass, lights) joined only where their
 order in the merged draw is the render queue's; the wheels (their own
 transforms, morphed at draws) apart; a part culled on its own left out

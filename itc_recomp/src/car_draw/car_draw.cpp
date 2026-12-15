@@ -157,6 +157,70 @@ uint32_t OwnedWords::Load(uint32_t address) const {
   return uint32_t(memory::LoadOverlay(element_, *layout_, at, 4));
 }
 
+// --- A car's group 0 entries in one (--merged_car_parts) ---
+
+namespace {
+thread_local PartBatch* t_batch = nullptr;
+}  // namespace
+
+PartBatch::PartBatch(const Calls& calls, uint32_t sp) : calls_(calls), sp_(sp) {
+  previous_ = t_batch;
+  t_batch = this;
+}
+
+PartBatch::~PartBatch() {
+  t_batch = previous_;
+  Flush();
+}
+
+bool PartBatch::Keep(uint32_t entry, uint32_t key, double depth, uint32_t lr) {
+  if (!t_batch) {
+    return false;
+  }
+  t_batch->entries_.push_back({entry, key, lr, depth});
+  return true;
+}
+
+void PartBatch::Flush() {
+  const uint32_t list = guest::LoadU32(kRecordList);
+  // Runs of the same key (the queue's bucket) a combined entry each.
+  for (size_t first = 0; first < entries_.size();) {
+    size_t end = first + 1;
+    while (end < entries_.size() && entries_[end].key == entries_[first].key) {
+      end++;
+    }
+    const uint32_t count = uint32_t(end - first);
+    uint32_t combined = 0;
+    if (count > 1) {
+      command_list::OpenChunk(list);
+      combined = command_list::AllocateSlots(list, 3 * count);
+      command_list::CloseChunk(list);
+    }
+    if (combined == 0) {
+      for (size_t i = first; i < end; i++) {
+        const Entry& e = entries_[i];
+        calls_.draw.submit(calls_.draw.user, e.entry, e.key, e.depth, sp_, e.lr);
+      }
+    } else {
+      double depth = entries_[first].depth;
+      for (size_t i = first; i < end; i++) {
+        const uint32_t to = combined + 48 * uint32_t(i - first);
+        for (uint32_t item = 0; item < 3; item++) {
+          const uint32_t from = entries_[i].entry + 16 * item;
+          command_list::StoreU16(to + 16 * item + 2,
+                                 i + 1 == end && item == 2 ? 4 : 3);
+          command_list::Store(to + 16 * item + 4, command_list::Load(from + 4));
+        }
+        depth = std::min(depth, entries_[i].depth);
+      }
+      calls_.draw.submit(calls_.draw.user, combined, entries_[first].key, depth, sp_,
+                         entries_[first].lr);
+    }
+    first = end;
+  }
+  entries_.clear();
+}
+
 // --- Model::Draw ---
 
 std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model,
@@ -244,9 +308,13 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
       Declined("Model::RecordMaterials");
     }
     command_list::Store(g.entry + 36, *materials);
+    draw.queued = true;
+    if (g.group == 0 &&
+        PartBatch::Keep(g.entry, guest::LoadU32(g.key), SlotDepth(*constants), g.lr)) {
+      continue;  // handed over with the car's others (nothing reads this r3)
+    }
     draw.r3 = calls.draw.submit(calls.draw.user, g.entry, guest::LoadU32(g.key),
                                 SlotDepth(*constants), frame, g.lr);
-    draw.queued = true;
   }
   if (int32_t(depth_too) == 0) {
     return draw;

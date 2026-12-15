@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace load_poll {
 struct Calls;
@@ -138,6 +139,35 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
 std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t part,
                                 uint32_t view_projection, uint32_t world, uint32_t r6,
                                 uint32_t r7, uint32_t caller_r24, uint32_t caller_r28);
+
+// --merged_car_parts (docs/scenery-batches.md, "Next: the car"): while a
+// PartBatch is open on this thread (Car::DrawUpdate's parts, wheels and
+// interior), Model::Draw's group 0 entries aren't handed to the render
+// queue one by one: the batch keeps them, and at its end hands them as one
+// entry (each part's constants, lights and materials items in order), or
+// each as before where the command list has no room for it.
+class PartBatch {
+ public:
+  // `sp` a frame below the caller's for the queue's call.
+  PartBatch(const Calls& calls, uint32_t sp);
+  ~PartBatch();
+  PartBatch(const PartBatch&) = delete;
+  PartBatch& operator=(const PartBatch&) = delete;
+  // A part's group 0 entry (its three items): kept, true; false with no
+  // batch open (hand it over yourself).
+  static bool Keep(uint32_t entry, uint32_t key, double depth, uint32_t lr);
+
+ private:
+  struct Entry {
+    uint32_t entry, key, lr;
+    double depth;
+  };
+  void Flush();
+  const Calls& calls_;
+  uint32_t sp_;
+  std::vector<Entry> entries_;
+  PartBatch* previous_ = nullptr;
+};
 
 // A guest-shaped record's words read through its host owner (car_draw.cpp):
 // a point record (schema::CarPart) kept in a host owner's bytes (SceneParts'
