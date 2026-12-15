@@ -1511,7 +1511,8 @@ void SwapHookWords(uint32_t address) {
 // Its slots through one ListCursor (no guest call inside), the shape's and
 // records' words through their bytes.
 uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
-                                   uint32_t with_flagged) {
+                                   uint32_t with_flagged,
+                                   const scenery_batches::DepthShape* joined = nullptr) {
   const uint32_t list = G::record_list();
   const PlainShape sh(at);
   const uint32_t stream =
@@ -1539,21 +1540,55 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
       s.Word(slot + 4, schema::SkinBlock(indices).object());
     }
   }
+  auto draw = [&](uint32_t state_100, uint32_t cull, uint32_t index_buffer, uint32_t type,
+                  uint32_t primitives) {
+    s.Command(1, 2, 0);
+    s.Head(100, state_100);
+    s.Head(56, cull);
+    s.Command(12, 1, 0);
+    s.Word(s.Take(), index_buffer);
+    s.Command(18, 1, 0);
+    s.Put3(s.Take(), type, 0, primitives);
+  };
+  // --scenery_batches (batches.h): a joined group's materials in one draw,
+  // when its records' states still agree; else each as before.
+  std::vector<uint8_t> apart;
+  if (joined && group == 0 && (with_flagged & 0xFF) != 0) {
+    for (const scenery_batches::DepthGroup& g : joined->groups) {
+      const PlainRecord first(g.records.front());
+      const uint32_t state_100 = first.render_state_100(), cull = first.cull_mode();
+      bool same = true;
+      for (uint32_t record : g.records) {
+        const PlainRecord r(record);
+        same &= r.render_state_100() == state_100 && r.cull_mode() == cull;
+      }
+      if (same) {
+        draw(state_100, cull, g.index_buffer, 4, g.primitives);
+        continue;
+      }
+      if (apart.empty()) {
+        apart.assign(joined->joined.size(), 0);
+      }
+      for (uint32_t record : g.records) {
+        apart[(record - FirstIn(sh, 0)) / 512] = 1;
+      }
+    }
+  } else {
+    joined = nullptr;
+  }
   const int32_t count = CountIn(sh, group);
   uint32_t record = FirstIn(sh, group);
   for (int32_t i = 0; i < count; i++, record += 512) {
+    if (joined && size_t(i) < joined->joined.size() && joined->joined[size_t(i)] &&
+        (apart.empty() || !apart[size_t(i)])) {
+      continue;
+    }
     const PlainRecord r(record);
     if (!DepthRecords(r, mask, with_flagged)) {
       continue;
     }
-    s.Command(1, 2, 0);
-    s.Head(100, r.render_state_100());
-    s.Head(56, r.cull_mode());
-    s.Command(12, 1, 0);
-    s.Word(s.Take(), r.index_buffer_address());
-    s.Command(18, 1, 0);
-    slot = s.Take();
-    s.Put3(slot, r.primitive_type(), 0, r.draw_count());
+    draw(r.render_state_100(), r.cull_mode(), r.index_buffer_address(), r.primitive_type(),
+         r.draw_count());
   }
   s.End();
   return header;
@@ -1581,7 +1616,8 @@ std::optional<uint32_t> RecordShapeDepth(uint32_t model, uint32_t shape,
 std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection,
                                         uint32_t world, uint32_t shape, uint32_t group,
                                         uint32_t mask, uint32_t with_flagged, uint32_t frame,
-                                        const std::array<uint32_t, 9>& context) {
+                                        const std::array<uint32_t, 9>& context,
+                                        const scenery_batches::DepthShape* joined) {
   ITC_NATIVE_RUNNING("sub_82596D48 Model::DrawShapeDepth");
   const uint32_t list = G::record_list();
   const int32_t which = (group & 0xFF) != 0 ? 1 : 0;
@@ -1623,7 +1659,7 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   command_list::StoreU16(entry + 2, 3);
   command_list::StoreU16(entry + 18, 4);
   command_list::Store(entry + 16 + 4,
-                      RecordShapeDepthCheckedAt(at, which, mask, with_flagged));
+                      RecordShapeDepthCheckedAt(at, which, mask, with_flagged, joined));
   draw.submit = true;
   draw.entry = entry;
   draw.key = G::depth_key();

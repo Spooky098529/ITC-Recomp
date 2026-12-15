@@ -46,9 +46,31 @@ struct Shape {
   std::vector<uint8_t> joined;  // by group 0 material: in a segment
 };
 
+// The depth passes' (Model::DrawShapeDepth: the shadows' and the bloom
+// targets' depth) joined materials: one draw a group of a shape's group 0
+// materials with the same render states 100 and 56 (+112, +344), the only
+// state the depth recorder sets a material (no textures or shaders). The
+// states are read from the group's records when it's recorded (56 can be
+// flipped while the game runs); a group whose records then differ is drawn
+// a material at a time.
+struct DepthGroup {
+  uint32_t index_buffer = 0;      // its header (32 bytes)
+  uint32_t primitives = 0;        // its triangles
+  std::vector<uint32_t> records;  // its materials' records
+};
+struct DepthShape {
+  std::vector<DepthGroup> groups;
+  std::vector<uint8_t> joined;  // by group 0 material: in a group
+};
+// The depth recorder's masks (the record's +404 shared with it when not
+// 0): 0 for the bloom targets' depth, 1 for the shadows'.
+constexpr std::array<uint32_t, 2> kDepthMasks = {0, 1};
+
 struct Plan {
   // By kPairOffsets' index, then shape index (no segments: none).
   std::array<std::vector<Shape>, kPairOffsets.size()> shapes;
+  // By kDepthMasks' index, then shape index (no groups: none).
+  std::array<std::vector<DepthShape>, kDepthMasks.size()> depth;
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
   uint32_t headers = 0;       // their headers (AllocVirtual's)
   uint32_t vertex_data = 0;   // the model's, when the plan was made
@@ -57,6 +79,8 @@ struct Plan {
 // After Model::Load (the course's area models), before
 // VertexArena_GpuOnlyModel (the index data is read here; given back after).
 void Build(uint32_t model);
+// The depth shapes for `mask`, or null (a mask with none).
+const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask);
 // The model's plan, or null (none, or --scenery_batches=false). Main thread.
 const Plan* Find(uint32_t model);
 // Model::Release: the plan's blocks freed (Memory::FreeLater) and the plan

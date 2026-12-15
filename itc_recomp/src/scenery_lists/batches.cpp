@@ -113,7 +113,7 @@ bool Joinable(const uint8_t* r) {
 }  // namespace
 
 void Build(uint32_t model) {
-  if (!ITC_FLAG(scenery_batches) || !native::MergedDrawsSupported()) {
+  if (!ITC_FLAG(scenery_batches)) {
     return;
   }
   const uint32_t vertex_data = guest::LoadU32(model + 20);
@@ -137,7 +137,9 @@ void Build(uint32_t model) {
   };
   std::vector<Built> built;
   uint32_t draws_before = 0, draws_after = 0, segments = 0;
-  for (uint32_t pass = 0; pass < kPairOffsets.size(); pass++) {
+  // The merged segments only where the renderer merges them.
+  const uint32_t passes = native::MergedDrawsSupported() ? uint32_t(kPairOffsets.size()) : 0;
+  for (uint32_t pass = 0; pass < passes; pass++) {
     for (uint32_t i = 0; i < count; i++) {
       const uint8_t* sh = all + i * kShapeBytes;
       if (Word(sh, 428) == 1) {
@@ -223,12 +225,101 @@ void Build(uint32_t model) {
       built.push_back(std::move(b));
     }
   }
-  if (built.empty()) {
+  // The depth passes' groups: each mask's group 0 materials by their
+  // render states 100 and 56 (stable), a group of one drawn as before.
+  struct BuiltDepth {
+    uint32_t shape, mask;
+    std::vector<Segment> groups;
+    std::vector<uint8_t> joined;
+  };
+  std::vector<BuiltDepth> built_depth;
+  uint32_t depth_before = 0, depth_after = 0;
+  for (uint32_t m = 0; m < kDepthMasks.size(); m++) {
+    for (uint32_t i = 0; i < count; i++) {
+      const uint8_t* sh = all + i * kShapeBytes;
+      if (Word(sh, 428) == 1) {
+        continue;  // skinned
+      }
+      const uint32_t block = Word(sh, 396);
+      const uint8_t* head = guest::PlainRange(block, kBlockHead);
+      if (!head) {
+        continue;
+      }
+      const uint32_t materials = Word(head, 8);
+      const uint8_t* records = guest::PlainRange(block + kBlockHead, materials * kRecordBytes);
+      if (!records || materials < 2) {
+        continue;
+      }
+      struct Pick {
+        uint32_t j, state_100, cull;
+      };
+      std::vector<Pick> order;
+      for (uint32_t j = 0; j < materials; j++) {
+        const uint8_t* r = records + j * kRecordBytes;
+        if (kDepthMasks[m] == 0 || (Word(r, 404) & kDepthMasks[m]) != 0) {
+          order.push_back({j, Word(r, 112), Word(r, 344)});
+        }
+      }
+      std::stable_sort(order.begin(), order.end(), [](const Pick& x, const Pick& y) {
+        return x.state_100 != y.state_100 ? x.state_100 < y.state_100 : x.cull < y.cull;
+      });
+      BuiltDepth b;
+      b.shape = i;
+      b.mask = m;
+      b.joined.assign(materials, 0);
+      for (size_t n = 0; n < order.size(); n++) {
+        if (n == 0 || order[n].state_100 != order[n - 1].state_100 ||
+            order[n].cull != order[n - 1].cull) {
+          b.groups.emplace_back();
+        }
+        Segment& g = b.groups.back();
+        const uint32_t j = order[n].j;
+        const uint8_t* r = records + j * kRecordBytes;
+        const size_t before = g.indices.size();
+        if (!ReadTriangles(r, g.indices) || g.indices.size() == before) {
+          g.indices.resize(before);
+          continue;
+        }
+        if (!g.first) {
+          g.first = r;
+        }
+        g.records.push_back(block + kBlockHead + j * kRecordBytes);
+        b.joined[j] = 1;
+      }
+      uint32_t joined = 0;
+      for (size_t n = 0; n < b.groups.size();) {
+        if (b.groups[n].records.size() < 2) {
+          for (uint32_t record : b.groups[n].records) {
+            b.joined[(record - block - kBlockHead) / kRecordBytes] = 0;
+          }
+          b.groups.erase(b.groups.begin() + std::ptrdiff_t(n));
+        } else {
+          joined += uint32_t(b.groups[n].records.size());
+          n++;
+        }
+      }
+      if (b.groups.empty()) {
+        continue;
+      }
+      if (m == 0) {
+        depth_before += joined;
+        depth_after += uint32_t(b.groups.size());
+      }
+      segments += uint32_t(b.groups.size());
+      built_depth.push_back(std::move(b));
+    }
+  }
+  if (built.empty() && built_depth.empty()) {
     return;
   }
   uint32_t data_bytes = 0;
   for (const Built& b : built) {
     for (const Segment& g : b.segments) {
+      data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
+    }
+  }
+  for (const BuiltDepth& b : built_depth) {
+    for (const Segment& g : b.groups) {
       data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
     }
   }
@@ -254,39 +345,65 @@ void Build(uint32_t model) {
   for (auto& shapes : plan.shapes) {
     shapes.resize(count);
   }
+  for (auto& shapes : plan.depth) {
+    shapes.resize(count);
+  }
   std::vector<models::ModelBuffer> buffers;
   uint32_t d = 0, n = 0;
+  // A run's indices and header (a copy of a joined material's, 32-bit (bit
+  // 31) in the 8-in-32 byte order (bits 29-30: 2), at its indices): the
+  // header's address.
+  auto put = [&](const Segment& g) {
+    const uint32_t bytes = uint32_t(g.indices.size()) * 4;
+    for (size_t i = 0; i < g.indices.size(); i++) {
+      PutWord(dp + d, uint32_t(4 * i), g.indices[i]);
+    }
+    uint8_t* h = hp + n * kHeaderBytes;
+    std::memcpy(h, g.first + kIndexHeader, kHeaderBytes);
+    PutWord(h, 0, (Word(h, 0) & ~(7u << 29)) | 1u << 31 | 2u << 29);
+    PutWord(h, 24, data + d);
+    PutWord(h, 28, bytes);
+    const uint32_t header = headers + n * kHeaderBytes;
+    buffers.push_back({header, true});
+    d += Align(bytes, 256);
+    n++;
+    return header;
+  };
   for (Built& b : built) {
     Shape& s = plan.shapes[b.pass][b.shape];
     for (Segment& g : b.segments) {
-      const uint32_t bytes = uint32_t(g.indices.size()) * 4;
-      for (size_t i = 0; i < g.indices.size(); i++) {
-        PutWord(dp + d, uint32_t(4 * i), g.indices[i]);
-      }
-      // The header: a copy of a joined material's, 32-bit (bit 31) in the
-      // 8-in-32 byte order (bits 29-30: 2), at the segment's indices.
-      uint8_t* h = hp + n * kHeaderBytes;
-      std::memcpy(h, g.first + kIndexHeader, kHeaderBytes);
-      PutWord(h, 0, (Word(h, 0) & ~(7u << 29)) | 1u << 31 | 2u << 29);
-      PutWord(h, 24, data + d);
-      PutWord(h, 28, bytes);
-      const uint32_t header = headers + n * kHeaderBytes;
-      buffers.push_back({header, true});
       scenery_batches::Segment& out = s.segments.emplace_back();
-      out.index_buffer = header;
+      out.index_buffer = put(g);
       out.primitives = uint32_t(g.indices.size() / 3);
       out.records = std::move(g.records);
       out.ends = std::move(g.ends);
-      d += Align(bytes, 256);
-      n++;
+    }
+    s.joined = std::move(b.joined);
+  }
+  for (BuiltDepth& b : built_depth) {
+    DepthShape& s = plan.depth[b.mask][b.shape];
+    for (Segment& g : b.groups) {
+      DepthGroup& out = s.groups.emplace_back();
+      out.index_buffer = put(g);
+      out.primitives = uint32_t(g.indices.size() / 3);
+      out.records = std::move(g.records);
     }
     s.joined = std::move(b.joined);
   }
   native::VertexArena_GpuOnlyBlock(data, buffers);
-  ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws", model, draws_before,
-               draws_after);
+  ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws, depth {} in {}", model,
+               draws_before, draws_after, depth_before, depth_after);
   std::lock_guard lock(g_mutex);
   g_plans[model] = std::move(plan);
+}
+
+const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask) {
+  for (size_t m = 0; m < kDepthMasks.size(); m++) {
+    if (kDepthMasks[m] == mask) {
+      return &plan.depth[m];
+    }
+  }
+  return nullptr;
 }
 
 const Plan* Find(uint32_t model) {

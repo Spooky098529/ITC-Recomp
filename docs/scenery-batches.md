@@ -96,6 +96,22 @@ is joined. The other passes still draw a material at a time:
    their pixel shaders: if the merged shader covers them, nothing new is
    needed; if not, add their branches.
 
+### Done 2026-12-15
+
+- The +28 passes (41273a60) use their own segments, because their vertex
+  shaders differ. All their pixel shaders were already in the merged
+  shader, and the gain holds with the motion blur off.
+- The depth passes are joined by (state +100, cull) per mask (record
+  +404), on the game side only. The states are read from the group's
+  records at record time, and a group whose records disagree is drawn a
+  material at a time.
+- Draws a full frame, at the same three moments of an attract race:
+  2551/2176/1758 before batching, 1986/1709/1441 with the main pass,
+  1628/1378/1082 with the +28 passes, and 971/825/686 with the depth
+  passes.
+- Frame dumps at ticks 240 and 420 compare with the old ones as in
+  step 2.
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,

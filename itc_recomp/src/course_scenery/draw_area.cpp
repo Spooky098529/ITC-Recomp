@@ -116,8 +116,16 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const uint32_t frame = f - kDepthFrame;
     const std::array<uint32_t, 9> context = {kDepthContextReturn, 1, mask, 0, shape,
                                              depth_r28, model, world, view_projection};
+    // --scenery_batches: the shape's depth groups a draw each.
+    const scenery_batches::Plan* plan = scenery_batches::Find(model);
+    const std::vector<scenery_batches::DepthShape>* shapes =
+        plan ? scenery_batches::DepthShapes(*plan, mask) : nullptr;
+    const scenery_batches::DepthShape* joined =
+        shapes && shape < shapes->size() && !(*shapes)[shape].groups.empty()
+            ? &(*shapes)[shape]
+            : nullptr;
     const auto draw = scenery_lists::DrawShapeDepth(model, view_projection, world, shape,
-                                                    0, mask, 1, frame, context);
+                                                    0, mask, 1, frame, context, joined);
     FlushOff();
     if (!draw) {
       // Its original (never seen in play: a chunk open on another list, or
