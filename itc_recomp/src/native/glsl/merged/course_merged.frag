@@ -302,9 +302,12 @@ void main() {
   const uint material = material_of_primitive();
   Material mat = material_at(material);
   uint f = mat.features;
+  // --merged_debug_view 9: view 8 with no discards (the cull's and the alpha
+  // test's), to see whether a material's pixels are discarded.
+  const bool discards = MERGED_DISCARD != 0u && int(xe_draw[10].y) != 9;
   // The faces the material's cull mode leaves out (the pipeline draws both).
-  if (MERGED_DISCARD != 0u && (f & kCullBack) != 0u && !gl_FrontFacing) discard;
-  if (MERGED_DISCARD != 0u && (f & kCullFront) != 0u && gl_FrontFacing) discard;
+  if (discards && (f & kCullBack) != 0u && !gl_FrontFacing) discard;
+  if (discards && (f & kCullFront) != 0u && gl_FrontFacing) discard;
 
 #ifdef UV0_REG
   vec2 uv0 = v_uv0.xy + mat.offsets.xy;
@@ -333,10 +336,10 @@ void main() {
   // specular light, 5 the projected light (r, g) and shade (b), 6 the base
   // texture's array / 16, layer / 64 and sampler / 4, 7 its level 0, 8 the
   // material number / 255 (r) and gl_PrimitiveID's low and high bytes / 255
-  // (g, b).
+  // (g, b), 9 view 8 with no discards.
   const int debug_view = int(xe_draw[10].y);
   vec4 debug_color = debug_view == 1 || debug_view == 7 ? vec4(base.rgb, 1.0)
-                     : debug_view == 8 ? vec4(float(material) / 255.0,
+                     : debug_view == 8 || debug_view == 9 ? vec4(float(material) / 255.0,
                                               float(uint(gl_PrimitiveID) & 0xFFu) / 255.0,
                                               float((uint(gl_PrimitiveID) >> 8u) & 0xFFu) / 255.0,
                                               1.0)
@@ -418,7 +421,7 @@ void main() {
     if (UseProjTex) color.rgb = max(color.rgb, 0.0);
   }
 
-  if (MERGED_DISCARD != 0u && (f & kAlphaTest) != 0u && !(color.a > mat.layers.w)) discard;
+  if (discards && (f & kAlphaTest) != 0u && !(color.a > mat.layers.w)) discard;
   if (debug_view != 0) color = debug_color;
   out_color = xe_color_output(color, 0);
 }

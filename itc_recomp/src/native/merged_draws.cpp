@@ -35,7 +35,8 @@ ITC_FLAG_INT32(merged_debug_view, 0, "ITC",
                "instead (course_merged.frag): 1 base texture, 2 vertex color, 3 diffuse "
                "light, 4 specular light, 5 projected light and shade, 6 base texture's array, "
                "layer and sampler, 7 base texture's level 0, 8 material number (r) and "
-               "primitive ID's low and high bytes (g, b), each / 255; 0: off");
+               "primitive ID's low and high bytes (g, b), each / 255, 9 view 8 without the "
+               "shader's discards (cull and alpha test); 0: off");
 
 namespace native {
 
