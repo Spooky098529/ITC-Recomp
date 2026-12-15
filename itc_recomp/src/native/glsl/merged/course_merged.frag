@@ -174,9 +174,15 @@ uint material_of_primitive() {
 // texel shift) nor explicit gradients: on old GPUs (Fermi) a sample with
 // gradients and a size query cost several plain samples.
 bool debug_level0 = false;  // --merged_debug_view 7: the textures' level 0 only
+bool debug_fetch = false;   // --merged_checkpoint 7: level 0's texel, no sampler
 #define ARRAY_CASE(n)                                                         \
   case n: {                                                                   \
     vec3 c = vec3(uv, layer);                                                 \
+    if (debug_fetch) {                                                        \
+      ivec2 size = textureSize(sampler2DArray(arr##n, s_wrap), 0).xy;         \
+      return texelFetch(sampler2DArray(arr##n, s_wrap),                        \
+                        ivec3(ivec2(fract(uv) * vec2(size)), int(layer + 0.5)), 0); \
+    }                                                                         \
     if (debug_level0) return textureLod(sampler2DArray(arr##n, s_wrap), c, 0.0); \
     if (samp == 1u) return texture(sampler2DArray(arr##n, s_wrap_clamp), c);  \
     if (samp == 2u) return texture(sampler2DArray(arr##n, s_clamp), c);       \
@@ -306,6 +312,8 @@ layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
 //   3 after the base texture's sample: its color
 //   4 before the alpha test: the color
 //   5 after the alpha test: the color
+//   6 the base texture at level 0 (its sampler, textureLod)
+//   7 the base texture's level 0 texel (texelFetch, no sampler)
 layout(constant_id = 14) const uint MERGED_CHECKPOINT = 0u;
 
 void main() {
@@ -349,6 +357,12 @@ void main() {
   vec4 base = sample_array(mat.textures.x, mat.layers.x, uv0);
   if (MERGED_CHECKPOINT == 3u) {
     out_color = vec4(base.rgb, 1.0);
+    return;
+  }
+  if (MERGED_CHECKPOINT == 6u || MERGED_CHECKPOINT == 7u) {
+    debug_level0 = true;
+    debug_fetch = MERGED_CHECKPOINT == 7u;
+    out_color = vec4(sample_array(mat.textures.x, mat.layers.x, uv0).rgb, 1.0);
     return;
   }
   vec4 detail = (f & kTx1) != 0u ? sample_array(mat.textures.y, mat.layers.y, uv1)

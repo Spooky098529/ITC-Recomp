@@ -24,7 +24,8 @@ ITC_FLAG_INT32(merged_checkpoint, 0, "ITC",
                "A debugging aid: the merged course shader returns a raw color at one point "
                "(course_merged.frag, MERGED_CHECKPOINT): 1 its start (the draw constants), 2 "
                "after the material lookup, 3 after the base texture's sample, 4 before the "
-               "alpha test, 5 after it; 0: off");
+               "alpha test, 5 after it, 6 the base texture at level 0, 7 its level 0 texel "
+               "without a sampler; 0: off");
 ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
                 "how the 2D elements (the HUD's, the menus', the font) are filtered where "
                 "they're filtered (the game's choice, every one with --filter_ui_sprites): "
