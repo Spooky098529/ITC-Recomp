@@ -185,17 +185,16 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const uint32_t depth_too = kind == 0 ? 1 : 0;  // r28
     const uint32_t pair_offset = (kind == 0 || kind == 1 || kind == 2) ? 0 : 28;
     // --scenery_batches: the shapes' joined materials drawn a segment at a
-    // time (the passes with the course's own pairs; the others' pairs are
-    // offset).
-    const scenery_batches::Plan* plan =
-        pair_offset == 0 && scenery_lists::SceneryHasEmptyDrawHook(model)
-            ? scenery_batches::Find(model)
-            : nullptr;
+    // time, the segments of the pass's pair offset (batches.h).
+    const scenery_batches::Plan* plan = scenery_lists::SceneryHasEmptyDrawHook(model)
+                                            ? scenery_batches::Find(model)
+                                            : nullptr;
+    const std::vector<scenery_batches::Shape>* shapes =
+        plan ? &plan->shapes[pair_offset == 0 ? 0 : 1] : nullptr;
     for (uint32_t i = 0; int32_t(i) < int32_t(schema::Model(model).shape_count()); i++) {
       const scenery_batches::Shape* joined =
-          plan && i < plan->shapes.size() && !plan->shapes[i].segments.empty()
-              ? &plan->shapes[i]
-              : nullptr;
+          shapes && i < shapes->size() && !(*shapes)[i].segments.empty() ? &(*shapes)[i]
+                                                                          : nullptr;
       const uint32_t frame = f - scenery_lists::kSceneryDrawShapeFrame;
       const uint32_t chain = Load(frame);
       Store(frame, f);

@@ -109,6 +109,7 @@ bool Joinable(const uint8_t* r) {
   return Word(r, 392) != 0 && Word(r, 128) <= 3 && Word(r, 396) == 0xFFFFFFFFu;
 }
 
+
 }  // namespace
 
 void Build(uint32_t model) {
@@ -130,92 +131,97 @@ void Build(uint32_t model) {
     std::vector<uint32_t> records, ends, indices;
   };
   struct Built {
-    uint32_t shape;
+    uint32_t shape, pass;
     std::vector<Segment> segments;
     std::vector<uint8_t> joined;
   };
   std::vector<Built> built;
   uint32_t draws_before = 0, draws_after = 0, segments = 0;
-  for (uint32_t i = 0; i < count; i++) {
-    const uint8_t* sh = all + i * kShapeBytes;
-    if (Word(sh, 428) == 1) {
-      continue;  // skinned
-    }
-    const uint32_t block = Word(sh, 396);
-    const uint8_t* head = guest::PlainRange(block, kBlockHead);
-    if (!head) {
-      continue;
-    }
-    const uint32_t materials = Word(head, 8);
-    const uint8_t* records = guest::PlainRange(block + kBlockHead, materials * kRecordBytes);
-    if (!records || materials < 2) {
-      continue;
-    }
-    // The joinable ones by their vertex shader, then their shared pair
-    // (stable): a segment a vertex shader.
-    struct Pick {
-      uint32_t j, vertex_shader, pair;
-    };
-    std::vector<Pick> order;
-    for (uint32_t j = 0; j < materials; j++) {
-      const uint8_t* r = records + j * kRecordBytes;
-      if (Joinable(r)) {
-        const uint32_t pair = Word(r, 392);
-        order.push_back({j, models::SharedVertexShader(pair), pair});
+  for (uint32_t pass = 0; pass < kPairOffsets.size(); pass++) {
+    for (uint32_t i = 0; i < count; i++) {
+      const uint8_t* sh = all + i * kShapeBytes;
+      if (Word(sh, 428) == 1) {
+        continue;  // skinned
       }
-    }
-    std::stable_sort(order.begin(), order.end(), [](const Pick& x, const Pick& y) {
-      return x.vertex_shader != y.vertex_shader ? x.vertex_shader < y.vertex_shader
-                                                : x.pair < y.pair;
-    });
-    Built b;
-    b.shape = i;
-    b.joined.assign(materials, 0);
-    uint32_t joined = 0;
-    for (size_t n = 0; n < order.size(); n++) {
-      if (n == 0 || order[n].vertex_shader != order[n - 1].vertex_shader ||
-          b.segments.back().records.size() >= kMaxSegmentMaterials) {
-        b.segments.emplace_back();
-      }
-      Segment& g = b.segments.back();
-      const uint32_t j = order[n].j;
-      const uint8_t* r = records + j * kRecordBytes;
-      const size_t before = g.indices.size();
-      if (!ReadTriangles(r, g.indices)) {
-        g.indices.resize(before);
+      const uint32_t block = Word(sh, 396);
+      const uint8_t* head = guest::PlainRange(block, kBlockHead);
+      if (!head) {
         continue;
       }
-      if (g.indices.size() == before) {
-        continue;  // nothing left of it
+      const uint32_t materials = Word(head, 8);
+      const uint8_t* records = guest::PlainRange(block + kBlockHead, materials * kRecordBytes);
+      if (!records || materials < 2) {
+        continue;
       }
-      if (!g.first) {
-        g.first = r;
-      }
-      g.records.push_back(block + kBlockHead + j * kRecordBytes);
-      g.ends.push_back(uint32_t(g.indices.size() / 3));
-      b.joined[j] = 1;
-      joined++;
-    }
-    // A segment of one material is no fewer draws: drawn as before.
-    for (size_t n = 0; n < b.segments.size();) {
-      Segment& g = b.segments[n];
-      if (g.records.size() < 2) {
-        for (uint32_t record : g.records) {
-          b.joined[(record - block - kBlockHead) / kRecordBytes] = 0;
-          joined--;
+      // The joinable ones by their vertex shader, then their shared pair
+      // (stable): a segment a vertex shader.
+      struct Pick {
+        uint32_t j, vertex_shader, pair;
+      };
+      std::vector<Pick> order;
+      for (uint32_t j = 0; j < materials; j++) {
+        const uint8_t* r = records + j * kRecordBytes;
+        if (Joinable(r)) {
+          const uint32_t pair = Word(r, 392) + kPairOffsets[pass];
+          order.push_back({j, models::SharedVertexShader(pair), pair});
         }
-        b.segments.erase(b.segments.begin() + std::ptrdiff_t(n));
-      } else {
-        n++;
       }
+      std::stable_sort(order.begin(), order.end(), [](const Pick& x, const Pick& y) {
+        return x.vertex_shader != y.vertex_shader ? x.vertex_shader < y.vertex_shader
+                                                  : x.pair < y.pair;
+      });
+      Built b;
+      b.shape = i;
+      b.pass = pass;
+      b.joined.assign(materials, 0);
+      uint32_t joined = 0;
+      for (size_t n = 0; n < order.size(); n++) {
+        if (n == 0 || order[n].vertex_shader != order[n - 1].vertex_shader ||
+            b.segments.back().records.size() >= kMaxSegmentMaterials) {
+          b.segments.emplace_back();
+        }
+        Segment& g = b.segments.back();
+        const uint32_t j = order[n].j;
+        const uint8_t* r = records + j * kRecordBytes;
+        const size_t before = g.indices.size();
+        if (!ReadTriangles(r, g.indices)) {
+          g.indices.resize(before);
+          continue;
+        }
+        if (g.indices.size() == before) {
+          continue;  // nothing left of it
+        }
+        if (!g.first) {
+          g.first = r;
+        }
+        g.records.push_back(block + kBlockHead + j * kRecordBytes);
+        g.ends.push_back(uint32_t(g.indices.size() / 3));
+        b.joined[j] = 1;
+        joined++;
+      }
+      // A segment of one material is no fewer draws: drawn as before.
+      for (size_t n = 0; n < b.segments.size();) {
+        Segment& g = b.segments[n];
+        if (g.records.size() < 2) {
+          for (uint32_t record : g.records) {
+            b.joined[(record - block - kBlockHead) / kRecordBytes] = 0;
+            joined--;
+          }
+          b.segments.erase(b.segments.begin() + std::ptrdiff_t(n));
+        } else {
+          n++;
+        }
+      }
+      if (b.segments.empty()) {
+        continue;
+      }
+      if (pass == 0) {
+        draws_before += joined;
+        draws_after += uint32_t(b.segments.size());
+      }
+      segments += uint32_t(b.segments.size());
+      built.push_back(std::move(b));
     }
-    if (b.segments.empty()) {
-      continue;
-    }
-    draws_before += joined;
-    draws_after += uint32_t(b.segments.size());
-    segments += uint32_t(b.segments.size());
-    built.push_back(std::move(b));
   }
   if (built.empty()) {
     return;
@@ -245,11 +251,13 @@ void Build(uint32_t model) {
   plan.data = data;
   plan.headers = headers;
   plan.vertex_data = vertex_data;
-  plan.shapes.resize(count);
+  for (auto& shapes : plan.shapes) {
+    shapes.resize(count);
+  }
   std::vector<models::ModelBuffer> buffers;
   uint32_t d = 0, n = 0;
   for (Built& b : built) {
-    Shape& s = plan.shapes[b.shape];
+    Shape& s = plan.shapes[b.pass][b.shape];
     for (Segment& g : b.segments) {
       const uint32_t bytes = uint32_t(g.indices.size()) * 4;
       for (size_t i = 0; i < g.indices.size(); i++) {

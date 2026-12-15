@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -27,6 +28,10 @@ namespace scenery_batches {
 // draw (commands 12 and 18 on its own index buffer) follows its last one.
 constexpr uint32_t kMaterialMarkerType = 0x40;
 constexpr uint32_t kMaxSegmentMaterials = 255;
+// The shader pairs' offsets the passes draw with (Scenery::DrawArea: 0 for
+// pass types 0-2, 28 for the others but the shadows'), a plan each: their
+// vertex shaders differ, so their segments do.
+constexpr std::array<uint32_t, 2> kPairOffsets = {0, 28};
 
 // A run of the shape's joined materials drawn with the same vertex shader:
 // one draw.
@@ -42,7 +47,8 @@ struct Shape {
 };
 
 struct Plan {
-  std::vector<Shape> shapes;  // by shape index (no segments: none)
+  // By kPairOffsets' index, then shape index (no segments: none).
+  std::array<std::vector<Shape>, kPairOffsets.size()> shapes;
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
   uint32_t headers = 0;       // their headers (AllocVirtual's)
   uint32_t vertex_data = 0;   // the model's, when the plan was made
