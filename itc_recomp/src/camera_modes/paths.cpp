@@ -1178,13 +1178,19 @@ bool Covers(const PathWords* file, uint32_t record, uint32_t x) {
 uint32_t CoveringRecord(const PathWords* file, uint32_t buffer, uint32_t x) {
   const vector_library::GuestWords b(buffer, schema::CameraPathBuffer::kSize);
   uint32_t record = b.U(4);  // first_path
-  while (!Covers(file, record, x)) {
+  for (;;) {
+    // A record outside the file (its walk past the file's end): none.
+    if (file && !file->Find(record + 4)) {
+      return 0;
+    }
+    if (Covers(file, record, x)) {
+      return record;
+    }
     record += 20;
     if (record > b.U(8)) {  // last_path
       return 0;
     }
   }
-  return record;
 }
 
 // The four path buffers (+43016, 28 bytes apart: +12 the index, +24 the
@@ -1332,6 +1338,17 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
   const std::shared_ptr<const PathWords> file_words =
       PathWordsOf(cam.U(in(schema::CameraPathBuffer(buffer).block_address())));
   const PathWords* const file = file_words.get();
+  if (file == nullptr) {
+    // Its file freed already (the buffer still marked loaded): the original
+    // read the freed blob's old bytes; nothing to read here, the step left
+    // out.
+    static bool logged = false;
+    if (!logged) {
+      logged = true;
+      ITC_LOG_INFO("TvCamera::Step: a loaded path buffer's file is freed already: step left out");
+    }
+    return;
+  }
   const uint32_t record = CoveringRecord(file, buffer, slice);
   if (record == 0) {
     return;
@@ -1429,8 +1446,22 @@ void TvStep(uint32_t camera, uint32_t frame, const TvStepCalls& calls,
     Stfs(f + 140, one);
     Stfs(f + 156, one);
     const double at = next < record ? one : zero;
-    PathEvaluateIn(file, FileWord(file, next + 16) /* keys */, f + 96, range, f + 176, at, f,
-                   atexit);
+    // The walk can stop one record past the last (its keys word a float,
+    // e.g. 409EB884): the original then read its shot from wherever that
+    // pointed (junk on the 360; no block here). Its next eye left as it is.
+    const uint32_t keys = FileWord(file, next + 16);
+    if (file && !file->Find(keys)) {
+      static bool logged = false;
+      if (!logged) {
+        logged = true;
+        ITC_LOG_INFO("TvCamera::Step: the next shot's keys {:08X} outside its path file "
+                     "(a record past the last): not evaluated",
+                     keys);
+      }
+      cam.SetU(in(c.slice_address()), slice);
+      return;
+    }
+    PathEvaluateIn(file, keys, f + 96, range, f + 176, at, f, atexit);
     cam = vector_library::GuestWords(camera, schema::TvCamera::kSize);
     CopyWords(schema::Viewport(cam.U(viewport_at)).next_eye_address(), f + 112, 4);
     cam.SetU(in(c.slice_address()), slice);

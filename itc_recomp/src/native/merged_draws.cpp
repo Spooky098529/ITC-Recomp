@@ -443,6 +443,26 @@ void MergedDraws::Take(uint32_t number, uint32_t end) {
 }
 
 bool MergedDraws::pending() const { return !state_->materials.empty(); }
+
+std::string MergedDraws::Describe() const {
+  std::string out;
+  uint32_t n = 0;
+  for (const State::Material& m : state_->materials) {
+    const MergedPixelShader* row = state_->PixelRow(m.pixel_hash);
+    out += std::format(
+        "[{} end {} ps {:016X} features {:X} tex {:08X} {:08X} {:08X} c9 {} {} {} {} c10 {} {} "
+        "{} {} c13 {} {} {} {} c64 {} {} {} {} c66 {} {} {} {} c67 {} {} {} {} alpha {} {} {} "
+        "cull {}] ",
+        n++, m.end, m.pixel_hash, row ? row->features : 0, m.fetch[0][1], m.fetch[1][1],
+        m.fetch[2][1], m.vertex[0][0], m.vertex[0][1], m.vertex[0][2], m.vertex[0][3],
+        m.vertex[1][0], m.vertex[1][1], m.vertex[1][2], m.vertex[1][3], m.vertex[2][0],
+        m.vertex[2][1], m.vertex[2][2], m.vertex[2][3], m.pixel[0][0], m.pixel[0][1],
+        m.pixel[0][2], m.pixel[0][3], m.pixel[1][0], m.pixel[1][1], m.pixel[1][2],
+        m.pixel[1][3], m.pixel[2][0], m.pixel[2][1], m.pixel[2][2], m.pixel[2][3],
+        m.alpha_test, uint32_t(m.alpha_func), m.alpha_ref, uint32_t(m.cull));
+  }
+  return out;
+}
 void MergedDraws::Clear() { state_->materials.clear(); }
 
 const MergedVertexShader* MergedDraws::FindVertex(uint64_t port_hash) {

@@ -1043,6 +1043,8 @@ struct Passes::State {
       gpu::MipMode mip;
     };
     std::vector<Texture> textures;
+    // A merged draw's materials (MergedDraws::Describe), with record_draws.
+    std::string note;
     // Set where the draw is issued (with log_draw_changes); not drawn when
     // it stopped before (nothing visible, or skipped).
     bool issued = false;
@@ -1056,6 +1058,7 @@ struct Passes::State {
     std::array<float, 48> vertex_constants{};
   };
   std::vector<RecordedDraw> recorded_draws;
+  std::string merged_note;
   bool log_draw_changes = false;
   std::vector<std::string> last_draw_lines;
   uint64_t draw_change_frame = 0;
@@ -2948,6 +2951,9 @@ void Passes::State::Draw(uint32_t device,
                       vertex->port_hash, lookup.vertex_all ? "" : "not");
       }
     }
+    if (s.record_draws) [[unlikely]] {
+      s.merged_note = s.merged.Describe();
+    }
     s.merged.Clear();
     if (!merged_draw) {
       s.stats.failed++;
@@ -2970,6 +2976,8 @@ void Passes::State::Draw(uint32_t device,
     r.type = type;
     r.count = call.inline_vertices ? call.vertex_count : primitive_count;
     r.inline_vertices = call.inline_vertices;
+    r.note = std::move(merged_note);
+    merged_note.clear();
     if (record_draws && main_view_draw) {
       r.has_vertex_constants = true;
       const render::Constants& constants = render::ShaderConstants();
@@ -4813,6 +4821,9 @@ void Passes::WriteDump(const std::string& directory) {
             n, r.main_view ? "main view" : "other", r.surface.pitch, r.surface.msaa,
             r.surface.format, r.has_color, r.has_depth, r.vertex, r.pixel, r.type, r.count,
             r.inline_vertices ? " inline" : "");
+        if (!r.note.empty()) {
+          line += "; merged materials: " + r.note;
+        }
         const auto& rs = r.render_state;
         float blend[4], alpha_ref;
         std::memcpy(blend, &rs[5], 16);

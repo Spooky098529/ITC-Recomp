@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "gpu/types.h"
@@ -68,6 +69,8 @@ class MergedDraws {
   // triangle + 1; the rest from the render state now.
   void Take(uint32_t number, uint32_t end);
   bool pending() const;
+  // The pending materials, one line each part (the frame dump's draws.txt).
+  std::string Describe() const;
   void Clear();
 
   // The course vertex shader's row (generated_merged_shaders.h), or null.

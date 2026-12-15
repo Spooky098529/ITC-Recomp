@@ -29,16 +29,34 @@
 #include "sprites/billboards.h"
 
 #include <array>
+#include <filesystem>
+#include <string>
 #include <initializer_list>
 
 ITC_FLAG_DECLARE(bool, scenery_batches_main);
 ITC_FLAG_DECLARE(bool, scenery_batches_offset_pairs);
 ITC_FLAG_DECLARE(bool, scenery_batches_depth);
 ITC_FLAG_DECLARE(bool, scenery_batches_prepass);
+ITC_FLAG_DECLARE(std::string, native_renderer_dump);
 
 namespace course_scenery {
 
 namespace {
+
+// A debugging aid: with --native_renderer_dump, the course's main merge
+// (and its pre-pass) off while `<dump dir>/nomerge` exists, checked about
+// once a second, so one view can be dumped both ways.
+bool MergeSwitchedOff() {
+  static uint32_t calls = 0;
+  static bool off = false;
+  if (ITC_FLAG(native_renderer_dump).empty()) {
+    return false;
+  }
+  if (calls++ % 2000 == 0) {
+    off = std::filesystem::exists(ITC_FLAG(native_renderer_dump) + "/nomerge");
+  }
+  return off;
+}
 
 using namespace car_scene_draw::ops;
 
@@ -204,7 +222,8 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const std::shared_ptr<const scenery_batches::Plan> plan =
         scenery_lists::SceneryHasEmptyDrawHook(model) ? scenery_batches::Find(model) : nullptr;
     const bool joining =
-        pair_offset == 0 ? ITC_FLAG(scenery_batches_main) : ITC_FLAG(scenery_batches_offset_pairs);
+        pair_offset == 0 ? ITC_FLAG(scenery_batches_main) && !MergeSwitchedOff()
+                         : ITC_FLAG(scenery_batches_offset_pairs);
     const std::vector<scenery_batches::Shape>* shapes =
         plan && joining ? &plan->shapes[pair_offset == 0 ? 0 : 1] : nullptr;
     for (uint32_t i = 0; int32_t(i) < int32_t(schema::Model(model).shape_count()); i++) {
@@ -216,7 +235,7 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
       Store(frame, f);
       // The main pass's depth (depth_too): its depth groups.
       const std::vector<scenery_batches::DepthShape>* depth =
-          plan && depth_too && ITC_FLAG(scenery_batches_prepass)
+          plan && depth_too && ITC_FLAG(scenery_batches_prepass) && !MergeSwitchedOff()
               ? scenery_batches::DepthShapes(*plan, 0, 0)
               : nullptr;
       const scenery_batches::DepthShape* depth_joined =
