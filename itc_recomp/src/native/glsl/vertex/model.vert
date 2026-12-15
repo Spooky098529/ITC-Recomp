@@ -36,11 +36,6 @@ int xe_part = 0;
 #endif
 #endif
 
-// MATERIAL_WORD_REG (the course's merged draw, --scenery_batches): the
-// vertex's material word (a float the joined stream 0 adds after each
-// vertex, read by vertex fetch MATERIAL_WORD; scenery_lists/batches.h)
-// passed on in that interpolator for merged/course_merged.frag.
-
 #if TexOffsetVS_COUNT == 1
 #define tex_offset(i) TexOffsetVS
 #else
@@ -102,8 +97,5 @@ void vertex_shader(float vertex_index) {
   for (int i = 0; i < 4; i++) {
     out_interpolators[COURSE_LIGHTS_REG + 3 + i] = MATRIX_AT(matPLMVPVS, 4 * i) * world_position;
   }
-#endif
-#ifdef MATERIAL_WORD_REG
-  out_interpolators[MATERIAL_WORD_REG] = vec4(fetch_attribute(MATERIAL_WORD, 1u).x);
 #endif
 }

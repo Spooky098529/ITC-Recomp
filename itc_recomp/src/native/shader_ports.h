@@ -106,9 +106,6 @@ bool FitVertexFetches(const uint8_t* ucode, uint32_t size_bytes, uint32_t fetch_
 // 1 (fetch constant 94; the draw's stream stride counts it), read by a fetch
 // after the shader's.
 struct CarPartVertexShader;
-// The fetch constant whose stream a car part or course word shader adds its
-// word to (94 or 95).
-uint32_t PartFetchConstant(const CarPartVertexShader* part);
 bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_bytes,
                   uint32_t interpolator_mask, uint32_t param_gen_interpolator,
                   bool rectangle_list, TranslatedShader& shader,

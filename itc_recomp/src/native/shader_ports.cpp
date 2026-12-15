@@ -208,8 +208,6 @@ static uint32_t UiSpriteFilter() {
   return filter;
 }
 
-uint32_t PartFetchConstant(const CarPartVertexShader* part) { return part->fetch_constant; }
-
 bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader,
                      bool car, bool discard) {
   if (layout >= std::size(kMergedLayouts)) {
@@ -289,9 +287,8 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                        | ((w1 >> 15) & 1) << 3;  // the index is rounded
       uint32_t base = kSpecVertexFetches + 10 * i;
       constants.push_back({base + 0, fetch_constant});
-      // (A car part shader's stream 1 has the part word after each vertex,
-      // a course word shader's stream 0 its material word: its stride, from
-      // the draw's stream, counts it.)
+      // (A car part shader's stream 1 has the part word after each vertex:
+      // its stride, from the draw's stream, counts it.)
       const uint32_t stride = w2 & 0xFF;
       constants.push_back({base + 1, uint32_t(SignExtend((w2 >> 8) & 0x7FFFFF, 23))});
       constants.push_back({base + 2, stride});
@@ -312,12 +309,10 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                                        VertexFormatWords((w1 >> 16) & 63)});
     }
     if (part) {
-      // The part or material word: a 32-bit float, the last word of the
-      // stream's vertex.
-      const uint32_t fetch_constant = part->fetch_constant;
+      // The part word: a 32-bit float, the last word of stream 1's vertex.
       uint32_t stride = 0;
       for (const TranslatedShader::VertexFetch& f : shader.vertex_fetches) {
-        if (f.fetch_constant == fetch_constant) {
+        if (f.fetch_constant == 94) {
           stride = f.stride_words;
         }
       }
@@ -325,14 +320,14 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
         return false;
       }
       const uint32_t base = kSpecVertexFetches + 10 * port.vertex_fetch_count;
-      constants.push_back({base + 0, fetch_constant});
+      constants.push_back({base + 0, 94});
       constants.push_back({base + 1, stride - 1});
       constants.push_back({base + 2, stride});
       constants.push_back({base + 3, 36});  // 32_FLOAT
       constants.push_back({base + 4, 0});
       constants.push_back({base + 5, 0});
       constants.push_back({base + 6, 0x688});
-      shader.vertex_fetches.push_back({fetch_constant, int32_t(stride - 1), stride, 1});
+      shader.vertex_fetches.push_back({94, int32_t(stride - 1), stride, 1});
     }
     shader.rectangle_list = rectangle_list;
   } else {
@@ -414,9 +409,6 @@ const std::vector<HlslSource>& HlslSources() {
     }
     for (const CarPartVertexShader& part : kCarPartVertexShaders) {
       list.push_back({std::format("part_vs_{:016X}", part.hash), part.hlsl});
-    }
-    for (const CarPartVertexShader& word : kCourseWordVertexShaders) {
-      list.push_back({std::format("word_vs_{:016X}", word.hash), word.hlsl});
     }
     return list;
   }();

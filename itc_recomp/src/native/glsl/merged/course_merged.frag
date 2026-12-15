@@ -14,9 +14,9 @@
 // The vertex shader is drawn with TexOffsetVS 0 and MatColorVS 1 (the game
 // records them so): each material's offsets and color are applied here.
 //
-// Which material a pixel is: its vertices' material word (interpolator 15,
-// the same at a triangle's three vertices; scenery_lists/batches.h), the
-// byte of it the draw constants' last texture scale shifts to (the pass's).
+// Which material a pixel is: its primitive (gl_PrimitiveID, plus the run's
+// first primitive in the draw constants' last texture scale) in the
+// primitive table, a material number a primitive.
 #include "common.glsl"
 
 layout(constant_id = 901) const int SBX_FAMILY = 3;
@@ -45,8 +45,6 @@ layout(location = COURSE_LIGHTS_REG + 3) in vec4 v_mask[4];
 #ifdef COLOR_REG
 layout(location = COLOR_REG) in vec4 v_color;
 #endif
-
-layout(location = 15) in vec4 v_material_word;
 
 layout(location = 0) out vec4 out_color;
 
@@ -164,8 +162,10 @@ Material material_at(uint m) {
   return r;
 }
 
-uint material_of_vertices() {
-  return (uint(v_material_word.x + 0.5) >> uint(xe_draw[10].w)) & 255u;
+uint material_of_primitive() {
+  uint p = uint(gl_PrimitiveID) + uint(xe_draw[10].w);
+  return uint(texelFetch(sampler2DArray(primitive_table, s_point),
+                         ivec3(int(p & 4095u), int(p >> 12u), 0), 0).x);
 }
 
 // A texture of the arrays: one sample with the level from the hardware's
@@ -299,7 +299,7 @@ float projector_reach(vec4 coords, vec4 projection, out vec2 uv) {
 layout(constant_id = 13) const uint MERGED_DISCARD = 1u;
 
 void main() {
-  Material mat = material_at(material_of_vertices());
+  Material mat = material_at(material_of_primitive());
   uint f = mat.features;
   // The faces the material's cull mode leaves out (the pipeline draws both).
   if (MERGED_DISCARD != 0u && (f & kCullBack) != 0u && !gl_FrontFacing) discard;

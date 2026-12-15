@@ -2063,7 +2063,7 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
                   0x01000001u | scenery_batches::kMaterialMarkerType << 16 |
                       uint32_t(marker) << 8);
         slot = s.Take();
-        s.Words4(slot, marker_end, joined ? joined->word_shift : 0, 0, 0);
+        s.Words4(slot, marker_end, 0, 0, 0);
         return;
       }
       // The draw.
@@ -2116,30 +2116,12 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
           record(segment->records[n], int32_t((segment->records[n] - material) / 512), int32_t(n),
                  segment->ends[n]);
         }
-        // Its draw from the stream 0 with the material word (batches.h),
-        // the shape's put back after.
-        s.Command(11, joined->streams, 0);
-        for (uint32_t k = 0; k < joined->streams; k++) {
-          slot = s.Command(k, joined->stream[k], 0);
-          s.Word(slot + 12, joined->stride[k]);
-        }
         s.Command(12, 1, 0);
         slot = s.Take();
         s.Word(slot, segment->index_buffer);
         s.Command(18, 1, 0);
         slot = s.Take();
         s.Put3(slot, 4, 0, segment->primitives);
-        s.Command(11, joined->streams, 0);
-        slot = s.Command(0, sh.vertex_buffer0_address(), 0);
-        s.Word(slot + 12, sh.stream0_stride());
-        if (joined->streams > 1) {
-          slot = s.Command(1, stream, 0);
-          s.Word(slot + 12, sh.stream1_stride());
-        }
-        if (joined->streams > 2) {
-          slot = s.Command(2, second, 0);
-          s.Word(slot + 12, sh.stream2_stride());
-        }
       }
     }
   }
@@ -2220,11 +2202,7 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   ITC_NATIVE_RUNNING("sub_82147D88 SceneryModel::DrawShape");
   const uint32_t list = G::record_list();
   // Every slot it would take, checked before anything is done.
-  auto slots = SceneryDrawShapeSlots(model, shape, depth_too, c76, range);
-  if (slots && joined) {
-    // Each segment's streams set and put back.
-    *slots += 2 * (1 + joined->streams) * uint32_t(joined->segments.size());
-  }
+  const auto slots = SceneryDrawShapeSlots(model, shape, depth_too, c76, range);
   if (!slots || !CanRecord(list, *slots)) {
     return std::nullopt;
   }

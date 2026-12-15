@@ -1034,10 +1034,9 @@ void render::DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_
   }
 }
 
-void render::MergedMaterialMarker(uint32_t number, uint32_t end, uint32_t word_shift,
-                                  bool car) {
+void render::MergedMaterialMarker(uint32_t number, uint32_t end, bool car) {
   if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->passes().TakeMergedMaterial(number, end, word_shift, car);
+    renderer->passes().TakeMergedMaterial(number, end, car);
   }
 }
 

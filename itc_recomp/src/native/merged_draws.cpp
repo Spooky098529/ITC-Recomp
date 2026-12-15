@@ -127,7 +127,6 @@ struct MergedDraws::State {
     bool front_clockwise = true;  // its winding (CullMode's bit 2)
   };
   std::vector<Material> materials;
-  uint32_t word_shift = 0;  // the course's (Take)
   // A car draw's parts (TakePart): each part's c0-c7 and their sources (the
   // kept frame's patches), by its number in the segment.
   float car_parts[kCarParts][8][4] = {};
@@ -594,11 +593,10 @@ bool MergedDraws::CarPart(uint32_t number, const float (*&registers)[4],
   return (state_->car_parts_drawn >> (number % kCarParts) & 1) != 0;
 }
 
-void MergedDraws::Take(uint32_t number, uint32_t end, uint32_t word_shift, bool car) {
+void MergedDraws::Take(uint32_t number, uint32_t end, bool car) {
   State& s = *state_;
   if (number == 0) {
     s.materials.clear();
-    s.word_shift = word_shift;
   }
   if (number != s.materials.size() || (number != 0 && s.materials[0].car != car)) {
     s.materials.clear();  // a marker out of order: the draw isn't merged
@@ -687,15 +685,6 @@ bool MergedDraws::PreparedAlphaTest() const { return state_->prepared_alpha; }
 
 const CarPartVertexShader* MergedDraws::FindCarPart(uint64_t port_hash) {
   for (const CarPartVertexShader& row : kCarPartVertexShaders) {
-    if (row.hash == port_hash) {
-      return &row;
-    }
-  }
-  return nullptr;
-}
-
-const CarPartVertexShader* MergedDraws::FindCourseWord(uint64_t port_hash) {
-  for (const CarPartVertexShader& row : kCourseWordVertexShaders) {
     if (row.hash == port_hash) {
       return &row;
     }
@@ -1055,16 +1044,15 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     material_view =
         s.GetTable(s.material_tables, table_hash, true, count * texels, 1, table.data());
   }
-  // The primitive table: each primitive's material (the car's; the
-  // course's vertices carry theirs: scenery_lists/batches.h).
-  gpu::View* primitive_view = car ? nullptr : dummy;
-  if (car) {
-    uint32_t ends_hash_words[256 + 1];
-    ends_hash_words[0] = primitives;
-    for (uint32_t m = 0; m < count; m++) {
-      ends_hash_words[1 + m] = materials[m].end;
-    }
-    const uint64_t primitive_hash = base::Hash64(ends_hash_words, 4 * (count + 1));
+  // The primitive table: each primitive's material.
+  uint32_t ends_hash_words[256 + 1];
+  ends_hash_words[0] = primitives;
+  for (uint32_t m = 0; m < count; m++) {
+    ends_hash_words[1 + m] = materials[m].end;
+  }
+  const uint64_t primitive_hash = base::Hash64(ends_hash_words, 4 * (count + 1));
+  gpu::View* primitive_view = nullptr;
+  {
     auto it = s.primitive_tables.find(primitive_hash);
     if (it != s.primitive_tables.end()) {
       it->second.used = s.frame_number;
@@ -1092,7 +1080,6 @@ bool MergedDraws::Prepare(uint32_t primitives, uint32_t outputs, gpu::View* dumm
     Run& run = runs.emplace_back();
     run.first = p.first_material ? materials[p.first_material - 1].end : 0;
     run.count = materials[p.end_material - 1].end - run.first;
-    run.base = car ? run.first : s.word_shift;
     for (uint32_t i = 0; i < kArrays; i++) {
       run.views[i] = i < p.arrays.size() ? p.arrays[i]->view : dummy;
     }
