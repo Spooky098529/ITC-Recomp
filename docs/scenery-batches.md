@@ -272,6 +272,29 @@ recorder). Expected: ~90 draws a car in view to ~15 to 25 (the pairs,
 the blended parts and the wheels apart), plus the car's depth draws once
 identified.
 
+### The plan (the user's call, 2026-12-15: "ok try it")
+
+A car's main-view draws merged within that car, its depth draws left as
+they are ("keep the depth draws as they are"), no merging across cars:
+
+1. Stage 1, as the course: the car's parts' three vertex streams joined
+   a vertex shader at a time (each part's stream 1 after the others', the
+   same for 2 and 3) when the car is set up; an index buffer over them a
+   vertex shader with a part table (triangle to part); one draw a vertex
+   shader with a merged pixel shader picking each part's pixel shader
+   code and textures (texture arrays, the material table): ~11 draws a
+   car.
+2. Stage 2: one vertex layout for the whole car (each part's vertices
+   converted to it at set-up) and a merged vertex shader running each
+   part's vertex shader code by the part table: ~1 to 3 draws a car.
+
+Either stage: the blended parts (glass, lights) joined only where their
+order in the merged draw is the render queue's; the wheels (their own
+transforms, morphed at draws) apart; a part culled on its own left out
+of its draw; frame interpolation's per-part matrices joined only where
+the same. Checked as the course merge: attract races (draw counts, the
+digest, frame dumps against the merge off) and a drive.
+
 ## Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,
