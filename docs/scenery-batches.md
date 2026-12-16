@@ -212,9 +212,15 @@ a little on Vulkan (the wire fence's mesh, the car's edges), 0.03-0.16%
 on D3D11; ~100 group draws a frame, the renderer's draws a frame ~380 ->
 ~190 (the depth groups and light trails included). 21 arrays, ~460 layers.
 
-Left: the +28 pairs' passes, the remaining course variants' check, the
-cars (milestone 3), the vertex copies' memory (not held by the arena yet),
-and a profile.
+Draw calls a frame with every frame drawn in full (`--tick_replay=off`):
+~1,750-2,300 off, ~900-990 on. Render thread profile (two alternating
+uncapped attract races each way): 2.39 and 2.18 Mcycles a frame off, 1.94
+and 1.79 on (~-18%), with ~11% more frames drawn in the same time. The
+main thread's profile wasn't taken.
+
+Left: the main thread's profile (the groups' checks a draw), the +28
+pairs' passes, the cars (milestone 3), the vertex copies' memory (not held
+by the arena yet).
 
 The sections below are the table approach's history.
 
