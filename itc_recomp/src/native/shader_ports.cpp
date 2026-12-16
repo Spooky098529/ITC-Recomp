@@ -18,6 +18,7 @@
 #if defined(_WIN32)
 #include "generated_game_shaders_hlsl.h"  // the D3D11 backend's (Windows only)
 #endif
+#include "generated_layer_shaders.h"
 
 ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
                 "how the 2D elements (the HUD's, the menus', the font) are filtered where "
@@ -210,7 +211,8 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                   uint32_t interpolator_mask, uint32_t param_gen_interpolator,
                   bool rectangle_list, TranslatedShader& shader,
                   const PostQuality& post_quality,
-                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles) {
+                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles,
+                  const LayerShader* layers) {
   PortSpecialization specialization;
   specialization.vertex = port.stage == ShaderStage::kVertex;
   specialization.interpolator_mask = interpolator_mask & 0xFFFF;
@@ -251,6 +253,33 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                                        SignExtend((w2 >> 8) & 0x7FFFFF, 23), stride,
                                        VertexFormatWords((w1 >> 16) & 63)});
     }
+    if (layers) {
+      // The layer words (scenery_batches::kLayerWords, the last ten of
+      // fetch constant 95's vertex): the layers (two floats), then c9-c12's
+      // x and y (four floats twice).
+      uint32_t stride = 0;
+      for (const TranslatedShader::VertexFetch& f : shader.vertex_fetches) {
+        if (f.fetch_constant == 95) {
+          stride = f.stride_words;
+        }
+      }
+      if (stride < 10) {
+        return false;
+      }
+      const uint32_t fetches[3][2] = {{stride - 10, 37}, {stride - 8, 38}, {stride - 4, 38}};
+      for (uint32_t j = 0; j < 3; j++) {
+        const uint32_t base = kSpecVertexFetches + 10 * (port.vertex_fetch_count + j);
+        constants.push_back({base + 0, 95});
+        constants.push_back({base + 1, fetches[j][0]});
+        constants.push_back({base + 2, stride});
+        constants.push_back({base + 3, fetches[j][1]});  // 32_32_FLOAT, 32_32_32_32_FLOAT
+        constants.push_back({base + 4, 0});
+        constants.push_back({base + 5, 0});
+        constants.push_back({base + 6, 0x688});
+        shader.vertex_fetches.push_back(
+            {95, int32_t(fetches[j][0]), stride, VertexFormatWords(fetches[j][1])});
+      }
+    }
     shader.rectangle_list = rectangle_list;
   } else {
     constants.push_back({kSpecInterpolatorMask, specialization.interpolator_mask});
@@ -260,7 +289,8 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
     constants.push_back({kSpecBloomQuality, post_quality.bloom});
     constants.push_back({kSpecUiSpriteFilter, UiSpriteFilter()});
   }
-  shader.spirv = SpecializePort(port.spirv, port.spirv_words, specialization);
+  shader.spirv = layers ? SpecializePort(layers->spirv, layers->spirv_words, specialization)
+                        : SpecializePort(port.spirv, port.spirv_words, specialization);
   if (shader.spirv.empty()) {
     return false;
   }
@@ -274,6 +304,9 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
       shader.hlsl = h.hlsl;
       break;
     }
+  }
+  if (layers) {
+    shader.hlsl = layers->hlsl;
   }
 #endif
   shader.hlsl_defines.clear();
@@ -307,6 +340,15 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
   return true;
 }
 
+const LayerShader* FindLayerShader(uint64_t port_hash) {
+  for (const LayerShader& l : kLayerShaders) {
+    if (l.hash == port_hash) {
+      return &l;
+    }
+  }
+  return nullptr;
+}
+
 #if defined(_WIN32)
 const std::vector<HlslSource>& HlslSources() {
   static const std::vector<HlslSource> sources = [] {
@@ -320,6 +362,9 @@ const std::vector<HlslSource>& HlslSources() {
           break;
         }
       }
+    }
+    for (const LayerShader& l : kLayerShaders) {
+      list.push_back({std::format("layers_{:016X}", l.hash), l.hlsl});
     }
     return list;
   }();

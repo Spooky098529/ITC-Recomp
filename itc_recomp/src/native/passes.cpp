@@ -23,6 +23,7 @@
 #include "guest.h"
 #include "renderer.h"
 #include "shaders.h"
+#include "layer_arrays.h"
 #include "state.h"
 #include "draw_registers.h"
 #include "draw_constants.h"
@@ -792,6 +793,9 @@ class IndexRangeCache {
 struct ShaderLookup {
   TranslatedShader* vertex = nullptr;
   TranslatedShader* pixel = nullptr;
+  // Their layer versions (merged objects' group draws), if both have one.
+  TranslatedShader* layer_vertex = nullptr;
+  TranslatedShader* layer_pixel = nullptr;
   ShaderCache::Interface interface;
   uint64_t vertex_hash = 0, pixel_hash = 0;
 };
@@ -1279,6 +1283,14 @@ struct Passes::State {
   // Textures, and white 1x1 placeholders of each declared type for what
   // can't be had yet.
   TextureCache textures;
+  // The merged objects' group draws (TakeLayerDraw; layer_arrays.h): the
+  // next draw's classes when pending, and the counts logged.
+  LayerArrays layer_arrays;
+  bool layer_pending = false;
+  uint32_t layer_classes[2] = {};
+  uint64_t layer_draws = 0, layer_unmatched = 0, layer_frames = 0;
+  std::chrono::steady_clock::time_point layer_logged{};
+  gpu::TextureSet* LayerTextureSet(const TranslatedShader* shader);
   gpu::Image* dummy_2d_array = nullptr;
   gpu::Image* dummy_3d = nullptr;
   gpu::Image* dummy_cube = nullptr;
@@ -1833,6 +1845,29 @@ void Passes::State::CheckHeldTextureSet(const HeldTextureSet& e, uint32_t stage)
     ITC_LOG_INFO("native renderer: held texture sets: {} checked, {} differing", held_checked,
                  held_differing);
   }
+}
+
+gpu::TextureSet* Passes::State::LayerTextureSet(const TranslatedShader* shader) {
+  // The set as the stage's (BuildTextureSet), stages 0 and 1 the classes'
+  // arrays (made up to date first, outside the render pass).
+  gpu::View* arrays[2] = {};
+  for (uint32_t k = 0; k < 2; k++) {
+    if (layer_classes[k]) {
+      arrays[k] = layer_arrays.View(layer_classes[k], k, [this] { EndRendering(); });
+    }
+  }
+  if (!BuildTextureSet(shader, 1)) {
+    return nullptr;
+  }
+  for (size_t i = 0; i < set_views.size(); i++) {
+    const uint32_t constant = shader->textures[i].fetch_constant;
+    if (constant < 2 && arrays[constant]) {
+      set_views[i] = arrays[constant];
+    }
+  }
+  return backend->MakeTextureSet(GetShader(shader), gpu::ShaderStage::kPixel, set_views.data(),
+                                 uint32_t(set_views.size()), set_samplers.data(),
+                                 uint32_t(set_samplers.size()));
 }
 
 gpu::TextureSet* Passes::State::BuildTextureSet(const TranslatedShader* shader, uint32_t stage) {
@@ -2621,6 +2656,7 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
     ITC_LOG_ERROR("native renderer: couldn't create the passes' resources");
     return false;
   }
+  s.layer_arrays.Init(&backend, &s.textures);
   s.depth_filterable = backend.CanFilter(kDepthFormat);
   ITC_LOG_INFO("native renderer: depth targets {} handed to their resolves' textures (linear "
                "filtering of the depth format {})",
@@ -2677,6 +2713,19 @@ void Passes::BeginFrame(uint32_t frame_index) {
     g_texture_classes.EndFrame();
     if (++g_texture_classes.frames % 900 == 0) {
       g_texture_classes.Log();
+    }
+  }
+  s.layer_arrays.BeginFrame();
+  s.layer_pending = false;
+  s.layer_frames++;
+  if (s.layer_draws || s.layer_unmatched) {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - s.layer_logged >= std::chrono::seconds(5)) {
+      ITC_LOG_INFO("merged objects: {:.1f} group draws a frame, {} without layer versions; {}",
+                   double(s.layer_draws) / double(std::max<uint64_t>(s.layer_frames, 1)),
+                   s.layer_unmatched, s.layer_arrays.TakeStats());
+      s.layer_logged = now;
+      s.layer_draws = s.layer_unmatched = s.layer_frames = 0;
     }
   }
   s.frame = frame_index;
@@ -2918,6 +2967,16 @@ void Passes::State::Draw(uint32_t device,
       r.pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
                                r.interface);
     }
+    // The layer versions (merged objects): the layers in interpolator 15.
+    if (r.vertex && r.pixel && !rectangle_list && !(r.interface.interpolator_mask >> 15 & 1) &&
+        FindLayerShader(r.vertex->port_hash) && FindLayerShader(r.pixel->port_hash)) {
+      ShaderCache::Interface layers = r.interface;
+      layers.interpolator_mask |= 1u << 15;
+      r.layer_vertex = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
+                                      r.vertex_hash, layers, remapped ? &remap : nullptr, true);
+      r.layer_pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
+                                     layers, nullptr, true);
+    }
     return r;
   };
   // Kept by what the draw read from the shader objects and the
@@ -2969,6 +3028,23 @@ void Passes::State::Draw(uint32_t device,
   }
   TranslatedShader* vertex = lookup.vertex;
   TranslatedShader* pixel = lookup.pixel;
+  // A merged objects' group (TakeLayerDraw): the layer versions; without
+  // them it's drawn as its first material (the others' textures wrong),
+  // counted.
+  bool layer_draw = false;
+  if (s.layer_pending) [[unlikely]] {
+    s.layer_pending = false;
+    if (lookup.layer_vertex && lookup.layer_pixel && !call.inline_vertices) {
+      vertex = lookup.layer_vertex;
+      pixel = lookup.layer_pixel;
+      layer_draw = true;
+      s.layer_draws++;
+    } else if (s.layer_unmatched++ < 5) {
+      ITC_LOG_ERROR("merged objects: a group's draw without layer versions (vertex {:016X}, "
+                    "pixel {:016X})",
+                    vertex ? vertex->port_hash : 0, pixel ? pixel->port_hash : 0);
+    }
+  }
   if (!vertex || (pixel_object && !pixel)) {
     s.stats.failed++;
     s.stats.failed_by[2]++;
@@ -3413,7 +3489,7 @@ void Passes::State::Draw(uint32_t device,
   {
     debug::phases::Scope phase(debug::phases::kRenderTextureSets);
     vertex_textures = s.GetTextureSet(vertex, 0);
-    pixel_textures = s.GetTextureSet(pixel, 1);
+    pixel_textures = layer_draw ? s.LayerTextureSet(pixel) : s.GetTextureSet(pixel, 1);
   }
   if (!vertex_textures || !pixel_textures) {
     s.stats.failed++;
@@ -4928,6 +5004,12 @@ void Passes::WriteDump(const std::string& directory) {
 
 gpu::Image* Passes::shown() const {
   return state_->shown;
+}
+
+void Passes::TakeLayerDraw(uint32_t class0, uint32_t class1) {
+  state_->layer_pending = true;
+  state_->layer_classes[0] = class0;
+  state_->layer_classes[1] = class1;
 }
 
 Passes::Stats Passes::TakeStats() {

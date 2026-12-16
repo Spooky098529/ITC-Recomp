@@ -383,6 +383,15 @@ void SetTexture(uint32_t stage, uint32_t texture) {
   }
 }
 
+void TextureFetchWords(uint32_t stage, uint32_t texture, uint32_t out[6]) {
+  if (!g_stages_set_up) {
+    SetUpStages();
+  }
+  Stage s = g_stages[stage < kStages ? stage : 0];
+  ApplyTexture(s, texture);
+  std::memcpy(out, s.words, 24);
+}
+
 void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {
   if (!g_stages_set_up) {
     SetUpStages();
@@ -536,6 +545,11 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
         uint32_t n = first + i;
         uint32_t& bits = g_constants.bool_loop.bools[vertex ? 0 : 1][n >> 5];
         bits = (bits & ~(1u << (n & 31))) | (word(data) & 1) << (n & 31);
+      }
+      break;
+    case 0x40:  // a merged objects' group (scenery_batches::kMaterialMarkerType)
+      if (!vertex && count == 1) {
+        LayerDrawMarker(word(data), word(data + 4));
       }
       break;
     default:

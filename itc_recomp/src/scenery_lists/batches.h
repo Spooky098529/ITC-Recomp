@@ -9,9 +9,18 @@
 // is then drawn as SceneryDrawShape records each material as before but
 // with a marker in place of its draw, then one draw of that buffer, which
 // the renderer draws with the materials' states it took; the shape's other
-// materials as before. No renderer draws joined segments until the shared
-// shaders (docs/scenery-batches.md): kRendererMerges. The buffer is in segments, a vertex shader each
+// materials as before. The buffer is in segments, a vertex shader each
 // (the renderer draws one vertex shader a draw).
+//
+// Merged objects (docs/scenery-batches.md): the main passes' (+0 pairs')
+// segments read a copy of the shape's streams, a vertex for each material
+// using it, stream 0's with kLayerWords after each vertex (its material's
+// textures' layers, then its TexOffsetVS: vertex c9-c12's x and y). At the
+// shape's first draw, each segment's materials are put in groups (Groups:
+// the same state but their stage 0 and 1 textures of one class each, and
+// their texture coordinates' offsets) and their words written; a group is
+// then one draw of the game's own shaders' layer versions
+// (native/texture_layers.h).
 
 #pragma once
 
@@ -22,18 +31,20 @@
 
 namespace scenery_batches {
 
-// Whether the renderer draws joined course segments and car parts. None
-// does until the shared shaders replace the table approach
-// (docs/scenery-batches.md), so no plans are made and nothing is joined;
-// the depth groups and the light trails don't depend on it.
+// Whether the renderer draws the cars' joined parts: not until they get
+// merged objects' layer draws too (docs/scenery-batches.md), so no car
+// plans are made.
 constexpr bool kRendererMerges = false;
 
-// The marker the recorder puts where a joined material's draw was: a
-// command 7 of stage 1 and this type, `first` the material's number in its
-// segment, one slot holding its last triangle + 1 there. The renderer
-// takes the material's state at it; the segment's
-// draw (commands 12 and 18 on its own index buffer) follows its last one.
+// The marker the recorder puts before a group's draw (Groups), after its
+// first material's state: a command 7 of stage 1 and this type, one slot
+// holding the group's stage 0 and 1 classes (native/texture_layers.h; 0
+// none). The renderer draws the next draw with the shaders' layer versions
+// and the classes' arrays for stages 0 and 1.
 constexpr uint32_t kMaterialMarkerType = 0x40;
+// The words after each vertex of a segment's stream 0 copy: the layers of
+// stages 0 and 1, then vertex c9-c12's x and y (floats).
+constexpr uint32_t kLayerWords = 10;
 // A car part's (car_draw.h, PartBatch: --merged_car_parts).
 constexpr uint32_t kCarMaterialMarkerType = 0x41;
 // A car part's marker: its matrices (vertex c0-c7 now) are part `number`'s
@@ -47,15 +58,49 @@ constexpr std::array<uint32_t, 2> kPairOffsets = {0, 28};
 
 // A run of the shape's joined materials drawn with the same vertex shader:
 // one draw.
+// A segment's groups, made at its first draw (main thread): materials with
+// the same state but their textures' layers and texture coordinates'
+// offsets, one draw each (their indices one after another in a block of
+// their own); the others drawn alone.
+struct Group {
+  std::vector<uint32_t> members;  // materials' numbers in the segment
+  uint32_t index_buffer = 0;      // its header
+  uint32_t primitives = 0;
+  uint32_t classes[2] = {};       // stages 0 and 1's (0: none)
+};
+struct Groups {
+  ~Groups();  // its blocks freed (FreeLater) and its textures released
+  bool made = false;
+  std::vector<Group> groups;
+  std::vector<int32_t> group_of;  // by material: its group, else -1
+  // By material: its c9-c12 x and y (the words its vertices hold) and the
+  // floats its group was made with (the textures' third floats, pixel c67).
+  std::vector<std::array<uint32_t, 8>> offsets;
+  std::vector<std::array<uint32_t, 4>> thirds;
+  std::vector<std::array<uint32_t, 2>> layers;  // by material: stages 0 and 1's
+  std::vector<uint32_t> textures;  // acquired (TextureLayers_Acquire)
+  uint32_t data = 0, headers = 0;
+};
 struct Segment {
   uint32_t index_buffer = 0;      // its header (32 bytes)
   uint32_t primitives = 0;        // its triangles
   std::vector<uint32_t> records;  // its materials' records, in the buffer's order
   std::vector<uint32_t> ends;     // each one's last triangle + 1
+  // Merged objects (main passes only): its triangles (in the copy's
+  // vertices) and each material's vertices there (first, count).
+  std::vector<uint32_t> indices;
+  std::vector<uint32_t> vertex_first, vertex_count;
+  std::shared_ptr<Groups> groups;  // written by the recorder only
 };
 struct Shape {
   std::vector<Segment> segments;
   std::vector<uint8_t> joined;  // by group 0 material: in a segment
+  // Merged objects: the copy of the shape's streams (their headers and
+  // strides; stream 0's with kLayerWords after each vertex), stream 0's
+  // data and byte order.
+  uint32_t streams = 0;
+  uint32_t stream[3] = {}, stride[3] = {};
+  uint32_t copy0 = 0, endian0 = 0;
 };
 
 // The depth passes' (Model::DrawShapeDepth: the shadows' and the bloom
@@ -91,6 +136,7 @@ struct Plan {
   // By kDepthKinds' index, then shape index (no groups: none).
   std::array<std::vector<DepthShape>, kDepthKinds.size()> depth;
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
+  uint32_t vertex_copies = 0;  // the shapes' streams' copies (AllocPhysicalEx's)
   uint32_t headers = 0;       // their headers (AllocVirtual's)
   uint32_t vertex_data = 0;   // the model's +20, +40 and +412 when the plan was made
   uint32_t shapes_address = 0;
@@ -109,6 +155,18 @@ void Build(uint32_t model);
 // (a pick with none).
 const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
                                            uint32_t with_flagged);
+// Merged objects: material n of the segment's vertices given its words
+// (its layers and offsets in `groups`), written into the copy in its byte
+// order (the renderer copies them in again, as a memcpy's write).
+void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& groups,
+                     uint32_t n);
+// The groups' draws once their members are picked (group_of, groups'
+// members and classes; layers and offsets): their indices in a block of
+// their own and their members' words written; false (nothing joined) if
+// there's no memory.
+bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups);
+// The groups dropped (their blocks freed), to be made again.
+void ResetGroups(Groups& groups);
 // The model's plan, or null (none, or --scenery_batches=false). Main thread.
 std::shared_ptr<const Plan> Find(uint32_t model);
 // Before Model::Load on a course model: a plan still kept for it (the

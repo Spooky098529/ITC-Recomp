@@ -134,9 +134,11 @@ class ShaderCache {
   // as its GLSL is found and fitted by (shader_ports.h). Stops the program,
   // named, for a shader the table lacks or a draw its GLSL can't make (point
   // sprites).
+  // layers: its layer version (shader_ports.h, MakeFromPort), null if it
+  // has none or it can't be fitted.
   TranslatedShader* Get(ShaderStage stage, const uint8_t* ucode, uint32_t size_bytes,
                         uint64_t hash, const Interface& interface,
-                        const struct VertexFetchRemap* remap = nullptr);
+                        const struct VertexFetchRemap* remap = nullptr, bool layers = false);
 
   // Shaders made from their GLSL so far.
   uint32_t ported() const { return ported_; }

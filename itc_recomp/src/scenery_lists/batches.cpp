@@ -8,9 +8,13 @@
 #include "models/memory_blocks.h"
 #include "models/model.h"
 #include "models/model_load.h"
+#include "native/buffers.h"
+#include "native/texture_layers.h"
 #include "native/vertex_arena.h"
+#include "scenery_lists/scenery_lists.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -18,9 +22,9 @@
 
 ITC_FLAG_BOOL(merge_draws, false, "ITC",
               "Draw merging (opt in): fewer draws a frame, for the driver's cost on older PCs. "
-              "For now the light trails and the depth passes' groups; the course's sections and "
-              "the cars' parts wait on the shared shaders (docs/scenery-batches.md, "
-              "scenery_batches::kRendererMerges). Its parts' own switches (--scenery_batches, "
+              "For now the course's sections (merged objects, docs/scenery-batches.md), the light "
+              "trails and the depth passes' groups; the cars' parts wait "
+              "(scenery_batches::kRendererMerges). Its parts' own switches (--scenery_batches, "
               "--merged_car_parts, --merged_light_trails) apply only with it on");
 
 ITC_FLAG_BOOL(scenery_batches, true, "ITC",
@@ -62,6 +66,21 @@ void PutWord(uint8_t* p, uint32_t offset, uint32_t value) {
   std::memcpy(p + offset, &value, 4);
 }
 uint32_t Align(uint32_t v, uint32_t to) { return (v + to - 1) & ~(to - 1); }
+
+// A word in a stream's endian mode (0 none, 1 8-in-16, 2 8-in-32, 3
+// 16-in-32), which the vertex arena swaps back as it copies the stream in.
+uint32_t StreamWord(uint32_t v, uint32_t endian) {
+  switch (endian & 3) {
+    case 1:
+      return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
+    case 2:
+      return __builtin_bswap32(v);
+    case 3:
+      return v >> 16 | v << 16;
+    default:
+      return v;
+  }
+}
 
 }  // namespace
 
@@ -148,6 +167,7 @@ void Build(uint32_t model) {
   struct Segment {
     const uint8_t* first = nullptr;  // a record whose index header the segment's copies
     std::vector<uint32_t> records, ends, indices;
+    std::vector<uint32_t> vertex_first, vertex_count;
   };
   struct Built {
     uint32_t shape, pass;
@@ -156,8 +176,8 @@ void Build(uint32_t model) {
   };
   std::vector<Built> built;
   uint32_t draws_before = 0, draws_after = 0, segments = 0;
-  // The merged segments only where the renderer merges them.
-  const uint32_t passes = kRendererMerges ? uint32_t(kPairOffsets.size()) : 0;
+  // Merged objects: the main passes' (+0 pairs') segments for now.
+  const uint32_t passes = 1;
   for (uint32_t pass = 0; pass < passes; pass++) {
     for (uint32_t i = 0; i < count; i++) {
       const uint8_t* sh = all + i * kShapeBytes;
@@ -237,13 +257,105 @@ void Build(uint32_t model) {
       if (b.segments.empty()) {
         continue;
       }
-      if (pass == 0) {
-        draws_before += joined;
-        draws_after += uint32_t(b.segments.size());
-      }
-      segments += uint32_t(b.segments.size());
+      (void)joined;
       built.push_back(std::move(b));
     }
+  }
+  // Each shape's streams copied (batches.h, merged objects): a vertex for
+  // each of its segments' materials using it, in their order, stream 0's
+  // with kLayerWords after it (zero until the shape's groups are made); the
+  // segments' indices moved to the copy. A shape whose streams can't be
+  // read isn't joined.
+  struct Copy {
+    uint32_t shape = 0, streams = 0;
+    uint32_t header[3] = {}, word24[3] = {}, word28[3] = {}, stride[3] = {};
+    std::vector<uint8_t> bytes[3];
+  };
+  std::vector<Copy> copies;
+  for (Built& b : built) {
+    auto drop = [&] {
+      b.segments.clear();
+      b.joined.assign(b.joined.size(), 0);
+    };
+    const auto shape = scenery_lists::PartShapeInfo(model, b.shape, 0);
+    if (!shape || shape->streams == 0 || shape->streams > 3) {
+      drop();
+      continue;
+    }
+    Copy copy;
+    copy.shape = b.shape;
+    copy.streams = shape->streams;
+    const uint8_t* bytes[3] = {};
+    uint32_t vertices = UINT32_MAX;
+    for (uint32_t k = 0; k < copy.streams; k++) {
+      copy.header[k] = shape->buffers[k];
+      copy.stride[k] = shape->strides[k];
+      if (!copy.header[k] || copy.stride[k] == 0 || copy.stride[k] % 4 != 0) {
+        vertices = 0;
+        break;
+      }
+      copy.word24[k] = guest::LoadU32(copy.header[k] + 24);
+      copy.word28[k] = guest::LoadU32(copy.header[k] + 28);
+      const uint32_t size = (copy.word28[k] >> 2 & 0xFFFFFF) * 4;
+      bytes[k] = guest::PlainRange(copy.word24[k] & ~3u, size);
+      if (!bytes[k]) {
+        vertices = 0;
+        break;
+      }
+      vertices = std::min(vertices, size / copy.stride[k]);
+    }
+    bool readable = vertices != 0 && vertices != UINT32_MAX;
+    for (const Segment& g : b.segments) {
+      for (uint32_t v : g.indices) {
+        readable = readable && v < vertices;
+      }
+    }
+    if (!readable) {
+      drop();
+      continue;
+    }
+    // Each material's vertices: the original's numbers, a copy each.
+    std::vector<uint32_t> from;
+    std::vector<uint32_t> copy_of(vertices, UINT32_MAX);
+    for (Segment& g : b.segments) {
+      size_t t = 0;
+      for (size_t m = 0; m < g.ends.size(); m++) {
+        const size_t first = from.size();
+        std::vector<uint32_t> used;
+        for (; t < size_t(g.ends[m]) * 3; t++) {
+          uint32_t& c = copy_of[g.indices[t]];
+          if (c == UINT32_MAX) {
+            c = uint32_t(from.size());
+            from.push_back(g.indices[t]);
+            used.push_back(g.indices[t]);
+          }
+          g.indices[t] = c;
+        }
+        for (uint32_t v : used) {
+          copy_of[v] = UINT32_MAX;
+        }
+        g.vertex_first.push_back(uint32_t(first));
+        g.vertex_count.push_back(uint32_t(from.size() - first));
+      }
+    }
+    for (uint32_t k = 0; k < copy.streams; k++) {
+      const uint32_t stride = copy.stride[k];
+      const uint32_t out_stride = stride + (k == 0 ? 4 * kLayerWords : 0);
+      copy.bytes[k].assign(from.size() * out_stride, 0);
+      for (size_t c = 0; c < from.size(); c++) {
+        std::memcpy(copy.bytes[k].data() + c * out_stride, bytes[k] + size_t(from[c]) * stride,
+                    stride);
+      }
+    }
+    copies.push_back(std::move(copy));
+  }
+  std::erase_if(built, [](const Built& b) { return b.segments.empty(); });
+  for (const Built& b : built) {
+    for (const Segment& g : b.segments) {
+      draws_before += uint32_t(g.records.size());
+    }
+    draws_after += uint32_t(b.segments.size());
+    segments += uint32_t(b.segments.size());
   }
   // The depth passes' groups: each mask's group 0 materials by their
   // render states 100 and 56 (stable), a group of one drawn as before.
@@ -357,6 +469,24 @@ void Build(uint32_t model) {
       data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
     }
   }
+  uint32_t copy_bytes = 0;
+  for (const Copy& c : copies) {
+    for (uint32_t k = 0; k < c.streams; k++) {
+      copy_bytes += Align(uint32_t(c.bytes[k].size()), 256);
+    }
+    segments += c.streams;  // (their headers)
+  }
+  const uint32_t vertex_copies =
+      copy_bytes ? models::AllocPhysicalEx(copy_bytes, 0, 0xFFFFFFFFu, 4, 0x404) : 0;
+  uint8_t* vp = vertex_copies ? guest::PlainRange(vertex_copies, copy_bytes) : nullptr;
+  if (copy_bytes && !vp) {
+    ITC_LOG_ERROR("scenery_batches: no memory for a model's vertex copies ({} bytes)",
+                  copy_bytes);
+    if (vertex_copies) {
+      models::FreeLater(vertex_copies);
+    }
+    return;
+  }
   const uint32_t data = models::AllocPhysicalEx(data_bytes, 0, 0xFFFFFFFFu, 4, 0x404);
   const uint32_t headers = models::AllocVirtual(segments * kHeaderBytes);
   uint8_t* dp = data ? guest::PlainRange(data, data_bytes) : nullptr;
@@ -370,10 +500,14 @@ void Build(uint32_t model) {
     if (headers) {
       models::FreeLater(headers);
     }
+    if (vertex_copies) {
+      models::FreeLater(vertex_copies);
+    }
     return;
   }
   Plan plan;
   plan.data = data;
+  plan.vertex_copies = vertex_copies;
   plan.headers = headers;
   plan.vertex_data = vertex_data;
   plan.shapes_address = shapes;
@@ -405,6 +539,30 @@ void Build(uint32_t model) {
     n++;
     return header;
   };
+  // The streams' copies: a header each (a copy of the shape's, at the
+  // copy).
+  uint32_t v = 0;
+  for (const Copy& c : copies) {
+    Shape& s = plan.shapes[0][c.shape];
+    s.streams = c.streams;
+    for (uint32_t k = 0; k < c.streams; k++) {
+      std::memcpy(vp + v, c.bytes[k].data(), c.bytes[k].size());
+      uint8_t* h = hp + n * kHeaderBytes;
+      if (const uint8_t* original = guest::PlainRange(c.header[k], kHeaderBytes)) {
+        std::memcpy(h, original, kHeaderBytes);
+      }
+      PutWord(h, 24, (vertex_copies + v) | (c.word24[k] & 3));
+      PutWord(h, 28, uint32_t(c.bytes[k].size() / 4) << 2 | (c.word28[k] & 3));
+      s.stream[k] = headers + n * kHeaderBytes;
+      s.stride[k] = c.stride[k] + (k == 0 ? 4 * kLayerWords : 0);
+      if (k == 0) {
+        s.copy0 = vertex_copies + v;
+        s.endian0 = c.word28[0] & 3;
+      }
+      v += Align(uint32_t(c.bytes[k].size()), 256);
+      n++;
+    }
+  }
   for (Built& b : built) {
     Shape& s = plan.shapes[b.pass][b.shape];
     for (Segment& g : b.segments) {
@@ -413,6 +571,10 @@ void Build(uint32_t model) {
       out.primitives = uint32_t(g.indices.size() / 3);
       out.records = std::move(g.records);
       out.ends = std::move(g.ends);
+      out.indices = std::move(g.indices);
+      out.vertex_first = std::move(g.vertex_first);
+      out.vertex_count = std::move(g.vertex_count);
+      out.groups = std::make_shared<Groups>();
     }
     s.joined = std::move(b.joined);
   }
@@ -474,6 +636,115 @@ void Release(uint32_t model) {
   }
   models::FreeLater(plan->data);
   models::FreeLater(plan->headers);
+  if (plan->vertex_copies) {
+    models::FreeLater(plan->vertex_copies);
+  }
+}
+
+Groups::~Groups() {
+  for (uint32_t texture : textures) {
+    native::TextureLayers_Release(texture);
+  }
+  if (data) {
+    models::FreeLater(data);
+  }
+  if (headers) {
+    models::FreeLater(headers);
+  }
+}
+
+void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& groups,
+                     uint32_t n) {
+  if (n >= segment.vertex_first.size() || n >= groups.layers.size() || shape.copy0 == 0) {
+    return;
+  }
+  const uint32_t stride = shape.stride[0];
+  const uint32_t first = segment.vertex_first[n], count = segment.vertex_count[n];
+  uint8_t* p = guest::PlainRange(shape.copy0 + first * stride, count * stride);
+  if (!p || count == 0) {
+    return;
+  }
+  uint32_t words[kLayerWords];
+  words[0] = std::bit_cast<uint32_t>(float(groups.layers[n][0]));
+  words[1] = std::bit_cast<uint32_t>(float(groups.layers[n][1]));
+  for (uint32_t i = 0; i < 8; i++) {
+    words[2 + i] = groups.offsets[n][i];
+  }
+  for (uint32_t i = 0; i < kLayerWords; i++) {
+    words[i] = StreamWord(words[i], shape.endian0);
+  }
+  for (uint32_t c = 0; c < count; c++) {
+    std::memcpy(p + c * stride + stride - 4 * kLayerWords, words, sizeof(words));
+  }
+  native::Buffers_NoteWrite(shape.copy0 + first * stride, count * stride, 0);
+}
+
+bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
+  if (groups.groups.empty()) {
+    return true;
+  }
+  // Each group's triangles, its members' one after another.
+  std::vector<std::vector<uint32_t>> indices(groups.groups.size());
+  uint32_t data_bytes = 0;
+  for (size_t g = 0; g < groups.groups.size(); g++) {
+    for (uint32_t n : groups.groups[g].members) {
+      const uint32_t from = n == 0 ? 0 : segment.ends[n - 1], to = segment.ends[n];
+      indices[g].insert(indices[g].end(), segment.indices.begin() + 3 * from,
+                        segment.indices.begin() + 3 * to);
+    }
+    data_bytes += Align(uint32_t(indices[g].size()) * 4, 256);
+  }
+  const uint32_t header_bytes = uint32_t(groups.groups.size()) * kHeaderBytes;
+  groups.data = models::AllocPhysicalEx(data_bytes, 0, 0xFFFFFFFFu, 4, 0x404);
+  groups.headers = models::AllocVirtual(header_bytes);
+  uint8_t* dp = groups.data ? guest::PlainRange(groups.data, data_bytes) : nullptr;
+  uint8_t* hp = groups.headers ? guest::PlainRange(groups.headers, header_bytes) : nullptr;
+  const uint8_t* first = guest::PlainRange(segment.records.front() + kIndexHeader, kHeaderBytes);
+  if (!dp || !hp || !first) {
+    ITC_LOG_ERROR("scenery_batches: no memory for a segment's groups ({} bytes)", data_bytes);
+    ResetGroups(groups);
+    groups.made = true;
+    groups.groups.clear();
+    std::fill(groups.group_of.begin(), groups.group_of.end(), -1);
+    return false;
+  }
+  std::vector<models::ModelBuffer> buffers;
+  uint32_t d = 0;
+  for (size_t g = 0; g < groups.groups.size(); g++) {
+    const std::vector<uint32_t>& v = indices[g];
+    for (size_t i = 0; i < v.size(); i++) {
+      PutWord(dp + d, uint32_t(4 * i), v[i]);
+    }
+    // A copy of a material's header, 32-bit (bit 31) in the 8-in-32 byte
+    // order (bits 29-30: 2), at its indices.
+    uint8_t* h = hp + g * kHeaderBytes;
+    std::memcpy(h, first, kHeaderBytes);
+    PutWord(h, 0, (Word(h, 0) & ~(7u << 29)) | 1u << 31 | 2u << 29);
+    PutWord(h, 24, groups.data + d);
+    PutWord(h, 28, uint32_t(v.size()) * 4);
+    Group& group = groups.groups[g];
+    group.index_buffer = groups.headers + uint32_t(g) * kHeaderBytes;
+    group.primitives = uint32_t(v.size() / 3);
+    buffers.push_back({group.index_buffer, true});
+    d += Align(uint32_t(v.size()) * 4, 256);
+    for (uint32_t n : group.members) {
+      WriteLayerWords(shape, segment, groups, n);
+    }
+  }
+  native::VertexArena_GpuOnlyBlock(groups.data, buffers);
+  return true;
+}
+
+void ResetGroups(Groups& groups) {
+  if (groups.data) {
+    models::FreeLater(groups.data);
+  }
+  if (groups.headers) {
+    models::FreeLater(groups.headers);
+  }
+  groups.data = groups.headers = 0;
+  groups.groups.clear();
+  groups.made = false;
 }
 
 void BeforeLoad(uint32_t model) {

@@ -17,6 +17,7 @@
 #include "memory/owner_fields.h"
 #include "models/model.h"
 #include "models/texture_provider.h"
+#include "native/texture_layers.h"
 #include "schema/command_list.h"
 #include "schema/device_shaders.h"
 #include "schema/material_passes.h"
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <map>
 #include <tuple>
 #include <cstdlib>
 #include <cstring>
@@ -1807,6 +1809,147 @@ class SceneryModelWords {
   const uint8_t* p_ = nullptr;
 };
 
+// Merged objects (scenery_lists/batches.h): texture j's vertex c9+j x and
+// y words and its third float as TextureColor gives them.
+void MaterialColor(const PlainRecord& rec, uint32_t float4_values, uint32_t j, uint32_t* xy,
+                   uint32_t& third) {
+  const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * j));
+  if (index != -1) {
+    uint32_t c[3];
+    LoadDataWords((uint32_t(index) << 4) + float4_values, 3, c);
+    xy[0] = CopiedFloat(c[0]);
+    xy[1] = CopiedFloat(c[1]);
+    third = CopiedFloat(c[2]);
+    return;
+  }
+  xy[0] = xy[1] = std::bit_cast<uint32_t>(float(Lfs(G::zero_address())));
+  third = CopiedFloat(rec.At(rec.texture_float_address() + 4 * j));
+}
+
+// A segment's groups made (its first draw): its materials whose state the
+// recorder would set the same (their records' words it reads, their
+// textures' third floats, their stage 2 textures) but for their stage 0
+// and 1 textures, of one class each (native/texture_layers.h), and their
+// texture coordinates' offsets. `texture(rec, k)`: the record's texture k
+// as the recorder gets it. Materials with an animated texture or none
+// are drawn alone; the textures aren't looked at again.
+template <typename Texture>
+void MakeGroups(const scenery_batches::Shape& shape, const scenery_batches::Segment& segment,
+                scenery_batches::Groups& groups, const SceneryModelWords& m, Texture texture) {
+  const size_t count = segment.records.size();
+  groups.made = true;
+  groups.groups.clear();
+  groups.group_of.assign(count, -1);
+  groups.offsets.assign(count, {});
+  groups.thirds.assign(count, {});
+  groups.layers.assign(count, {});
+  if (shape.copy0 == 0 || m.texture_provider() == 0 ||
+      m.vtable().draw_hook() != kEmptyFunction) {
+    return;
+  }
+  std::vector<std::array<uint32_t, 2>> classes(count, {0, 0});
+  std::map<std::vector<uint32_t>, size_t> by_key;
+  const uint32_t float4_values = m.float4_values();
+  for (size_t n = 0; n < count; n++) {
+    const PlainRecord rec(segment.records[n]);
+    const uint32_t textures = rec.texture_count();
+    if (textures == 0 || textures > 3) {
+      continue;
+    }
+    std::vector<uint32_t> key;
+    key.reserve(48);
+    uint32_t w[16];
+    rec.Words(0, 4, w);
+    rec.Words(16, 4, w + 4);
+    rec.Words(32, 4, w + 8);
+    rec.Words(64, 4, w + 12);
+    key.assign(w, w + 16);
+    const uint32_t flags = rec.flags();
+    key.insert(key.end(), {rec.shared_pair(), rec.At(rec.pixel_c64_x_address()),
+                           rec.At(rec.pixel_c64_z_address()), rec.blend_mode(),
+                           rec.render_state_96(), rec.render_state_100(), rec.cull_mode(),
+                           textures, flags & 6});
+    if (flags & 6) {
+      key.insert(key.end(), {rec.environment_arg_0(), rec.environment_arg_1()});
+    }
+    bool ok = true;
+    for (uint32_t k = 0; k < textures && ok; k++) {
+      key.insert(key.end(), {rec.At(rec.sampler_state_0_address() + 4 * k),
+                             rec.At(rec.sampler_state_4_address() + 4 * k)});
+      if (m.animations() != 0 && rec.At(rec.xpr_index_address() + 4 * k) == 0) {
+        ok = false;  // an animated texture
+        break;
+      }
+      MaterialColor(rec, float4_values, k, &groups.offsets[n][2 * k], groups.thirds[n][k]);
+      key.push_back(groups.thirds[n][k]);
+      const uint32_t t = texture(rec, k);
+      if (k < 2) {
+        uint32_t layer = 0;
+        const uint32_t c = native::TextureLayers_Acquire(t, layer);
+        if (c == 0) {
+          ok = false;
+          break;
+        }
+        groups.textures.push_back(t);
+        classes[n][k] = c;
+        groups.layers[n][k] = layer;
+        key.push_back(c);
+      } else {
+        key.push_back(t);
+      }
+    }
+    if (!ok) {
+      continue;
+    }
+    auto [at, added] = by_key.try_emplace(std::move(key), groups.groups.size());
+    if (added) {
+      scenery_batches::Group& g = groups.groups.emplace_back();
+      g.classes[0] = classes[n][0];
+      g.classes[1] = classes[n][1];
+    }
+    groups.groups[at->second].members.push_back(uint32_t(n));
+  }
+  // A group of one is drawn alone.
+  std::erase_if(groups.groups,
+                [](const scenery_batches::Group& g) { return g.members.size() < 2; });
+  for (size_t g = 0; g < groups.groups.size(); g++) {
+    for (uint32_t n : groups.groups[g].members) {
+      groups.group_of[n] = int32_t(g);
+    }
+  }
+  scenery_batches::FinishGroups(shape, segment, groups);
+}
+
+// A segment's groups at a later draw: false (to be made again) if a
+// member's third float moved off its group's, its offsets written again
+// where they moved (texture scrolling).
+bool CheckGroups(const scenery_batches::Shape& shape, const scenery_batches::Segment& segment,
+                 scenery_batches::Groups& groups, uint32_t float4_values) {
+  for (const scenery_batches::Group& g : groups.groups) {
+    for (uint32_t n : g.members) {
+      const PlainRecord rec(segment.records[n]);
+      const uint32_t textures = std::min(rec.texture_count(), 3u);
+      bool moved = false;
+      for (uint32_t k = 0; k < textures; k++) {
+        uint32_t xy[2], third;
+        MaterialColor(rec, float4_values, k, xy, third);
+        if (third != groups.thirds[n][k]) {
+          return false;
+        }
+        if (xy[0] != groups.offsets[n][2 * k] || xy[1] != groups.offsets[n][2 * k + 1]) {
+          groups.offsets[n][2 * k] = xy[0];
+          groups.offsets[n][2 * k + 1] = xy[1];
+          moved = true;
+        }
+      }
+      if (moved) {
+        scenery_batches::WriteLayerWords(shape, segment, groups, n);
+      }
+    }
+  }
+  return true;
+}
+
 // The slots through one ListCursor, stored back before each guest call (the
 // draw hook unless it's the empty function, the provider's slots where they
 // call the guest); the shape's and records' words through their bytes.
@@ -1884,9 +2027,10 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
     fw.StoreFloat(116, float(one));
     fw.StoreFloat(120, float(zero));
     fw.StoreFloat(124, float(zero));
-    // A material recorded; with a marker (scenery_batches) in place of its
-    // draw: its number in its segment (else -1) and its last triangle + 1.
-    auto record = [&](uint32_t material, int32_t i, int32_t marker, uint32_t marker_end) {
+    // A material recorded; with `group` (scenery_batches::Groups, merged
+    // objects), its draw is the group's: the marker, the segment's stream
+    // copies, the group's indices, the shape's streams put back.
+    auto record = [&](uint32_t material, int32_t i, const scenery_batches::Group* group) {
       const PlainRecord rec(material);
       {
         const uint32_t ones = std::bit_cast<uint32_t>(float(one));
@@ -2057,22 +2201,41 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         slot = s.Take();
         CopyFloatsTo(s, slot, c76, 4);
       }
-      if (marker >= 0) {
-        // The marker: the renderer takes the material's state here.
-        s.Command(7, 1,
-                  0x01000001u | scenery_batches::kMaterialMarkerType << 16 |
-                      uint32_t(marker) << 8);
+      if (group) {
+        s.Command(7, 1, 0x01000001u | scenery_batches::kMaterialMarkerType << 16);
         slot = s.Take();
-        s.Words4(slot, marker_end, 0, 0, 0);
-        return;
+        s.Words4(slot, group->classes[0], group->classes[1], 0, 0);
+        s.Command(11, joined->streams, 0);
+        for (uint32_t k = 0; k < joined->streams; k++) {
+          slot = s.Command(k, joined->stream[k], 0);
+          s.Word(slot + 12, joined->stride[k]);
+        }
+        s.Command(12, 1, 0);
+        slot = s.Take();
+        s.Word(slot, group->index_buffer);
+        s.Command(18, 1, 0);
+        slot = s.Take();
+        s.Put3(slot, 4, 0, group->primitives);
+        s.Command(11, joined->streams, 0);
+        slot = s.Command(0, sh.vertex_buffer0_address(), 0);
+        s.Word(slot + 12, sh.stream0_stride());
+        if (joined->streams > 1) {
+          slot = s.Command(1, stream, 0);
+          s.Word(slot + 12, sh.stream1_stride());
+        }
+        if (joined->streams > 2) {
+          slot = s.Command(2, second, 0);
+          s.Word(slot + 12, sh.stream2_stride());
+        }
+      } else {
+        // The draw.
+        s.Command(12, 1, 0);
+        slot = s.Take();
+        s.Word(slot, rec.index_buffer_address());
+        s.Command(18, 1, 0);
+        slot = s.Take();
+        s.Put3(slot, rec.primitive_type(), 0, rec.draw_count());
       }
-      // The draw.
-      s.Command(12, 1, 0);
-      slot = s.Take();
-      s.Word(slot, rec.index_buffer_address());
-      s.Command(18, 1, 0);
-      slot = s.Take();
-      s.Put3(slot, rec.primitive_type(), 0, rec.draw_count());
       // The constants put back.
       if (range != 0) {
         s.Command(7, 1, 0x00015601);
@@ -2087,7 +2250,7 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
     };
     if (!joined || group != 0) {
       for (int32_t i = 0; i < count; i++, material += 512) {
-        record(material, i, -1, 0);
+        record(material, i, nullptr);
       }
     } else {
       // In the game's order: a material not joined where it is, a
@@ -2105,23 +2268,39 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
       };
       for (int32_t i = 0; i < count; i++) {
         if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)]) {
-          record(material + 512 * uint32_t(i), i, -1, 0);
+          record(material + 512 * uint32_t(i), i, nullptr);
           continue;
         }
         const scenery_batches::Segment* segment = segment_starting(i);
         if (!segment) {
           continue;  // recorded with its segment
         }
-        for (size_t n = 0; n < segment->records.size(); n++) {
-          record(segment->records[n], int32_t((segment->records[n] - material) / 512), int32_t(n),
-                 segment->ends[n]);
+        // Its groups (merged objects), made at its first draw and checked
+        // at each: a group a draw where its first material is, the others
+        // drawn alone, in the segment's order.
+        scenery_batches::Groups& groups = *segment->groups;
+        if (groups.made && !CheckGroups(*joined, *segment, groups, m.float4_values())) {
+          scenery_batches::ResetGroups(groups);
         }
-        s.Command(12, 1, 0);
-        slot = s.Take();
-        s.Word(slot, segment->index_buffer);
-        s.Command(18, 1, 0);
-        slot = s.Take();
-        s.Put3(slot, 4, 0, segment->primitives);
+        if (!groups.made) {
+          MakeGroups(*joined, *segment, groups, m, [&](const PlainRecord& rec, uint32_t k) {
+            const uint32_t from = m.texture_provider();
+            const uint32_t args[3] = {from, rec.At(rec.xpr_index_address() + 4 * k),
+                                      rec.At(rec.texture_index_address() + 4 * k)};
+            return provider_slots.XprTexture(args, 0x821473D0, [&] {
+              return schema::TextureProviderVtable(provider_vtable.Of(from)).xpr_texture_5();
+            });
+          });
+        }
+        for (size_t n = 0; n < segment->records.size(); n++) {
+          const int32_t g = groups.group_of[n];
+          const int32_t index = int32_t((segment->records[n] - material) / 512);
+          if (g < 0) {
+            record(segment->records[n], index, nullptr);
+          } else if (groups.groups[size_t(g)].members.front() == n) {
+            record(segment->records[n], index, &groups.groups[size_t(g)]);
+          }
+        }
       }
     }
   }
@@ -2202,7 +2381,13 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   ITC_NATIVE_RUNNING("sub_82147D88 SceneryModel::DrawShape");
   const uint32_t list = G::record_list();
   // Every slot it would take, checked before anything is done.
-  const auto slots = SceneryDrawShapeSlots(model, shape, depth_too, c76, range);
+  auto slots = SceneryDrawShapeSlots(model, shape, depth_too, c76, range);
+  if (slots && joined) {
+    // A group's draw: its marker, the streams set and put back.
+    for (const scenery_batches::Segment& segment : joined->segments) {
+      *slots += 14 * uint32_t(segment.records.size());
+    }
+  }
   if (!slots || !CanRecord(list, *slots)) {
     return std::nullopt;
   }

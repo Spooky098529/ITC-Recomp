@@ -136,10 +136,11 @@ ShaderCache::Interface ShaderCache::GetInterface(const uint8_t* vertex_ucode,
 
 TranslatedShader* ShaderCache::Get(ShaderStage stage, const uint8_t* ucode, uint32_t size_bytes,
                                    uint64_t hash, const Interface& interface,
-                                   const VertexFetchRemap* remap) {
+                                   const VertexFetchRemap* remap, bool layers) {
   bool rectangle_list = stage == ShaderStage::kVertex && interface.rectangle_list;
-  ShaderKey key{stage, hash, interface.interpolator_mask, interface.param_gen_interpolator,
-                rectangle_list};
+  // (A layer version's kept under its hash changed by a constant.)
+  ShaderKey key{stage, layers ? hash ^ 0x4C41594552530000ull : hash, interface.interpolator_mask,
+                interface.param_gen_interpolator, rectangle_list};
   if (auto it = state_->shaders.find(key); it != state_->shaders.end()) {
     return it->second.get();
   }
@@ -154,13 +155,20 @@ TranslatedShader* ShaderCache::Get(ShaderStage stage, const uint8_t* ucode, uint
   if (interface.param_gen_point) {
     Missing(stage, hash, port_ucode, size_bytes, "drawn as point sprites, which no GLSL makes");
   }
+  const LayerShader* layer = layers ? FindLayerShader(port->hash) : nullptr;
+  if (layers && !layer) {
+    return nullptr;
+  }
   auto shader = std::make_unique<TranslatedShader>();
   shader->stage = stage;
   shader->hash = hash;
   shader->port_hash = port->hash;
   if (!MakeFromPort(*port, port_ucode, size_bytes, interface.interpolator_mask,
                     interface.param_gen_interpolator, rectangle_list, *shader, {},
-                    remap ? &remap->swizzles : nullptr)) {
+                    remap ? &remap->swizzles : nullptr, layer)) {
+    if (layers) {
+      return nullptr;
+    }
     Missing(stage, hash, port_ucode, size_bytes, "its GLSL couldn't be fitted to the draw");
   }
   // What the microcode reads, from the table; the vertex fetch constants as

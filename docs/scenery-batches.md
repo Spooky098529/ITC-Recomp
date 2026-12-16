@@ -167,6 +167,55 @@ shaders stay as they are. The cars' parts differ by their matrices (stage
 2's per-part matrices) and in a third of the draws by their material
 colors (`MatColorVS`, `MatParam`, `MatAmbientDiffuse`).
 
+### Milestone 1 as built (2026-12-16, behind `--merge_draws`)
+
+The course's main passes (the +0 shader pairs) drawn with the game's own
+shaders' layer versions; no new shader logic.
+
+- **The shaders.** `compile_game.py` writes `generated_layer_shaders.h`:
+  every `course*.frag` variant and every `model.vert` variant reading only
+  stream 0 (57 shaders), compiled again with `XE_LAYERS_REG` / `LAYERS`.
+  The vertex version fetches ten more words of each vertex (fetch constant
+  95, after the shader's own): the layers of stages 0 and 1, then
+  `TexOffsetVS` (c9-c12's x and y), used in place of the constants; the
+  layers go to the pixel shader in interpolator 15, where `xe_tfetch2d`
+  reads stages 0 and 1 at them (`xe_layer` in `xe_interface.glsl`, 0
+  elsewhere). The renderer picks them up by port hash
+  (`FindLayerShader`, `ShaderCache::Get(..., layers)`).
+- **The vertices.** `scenery_batches::Build` copies each joined shape's
+  streams, a vertex for each material using it (stream 0's stride + 40),
+  into a physical block the arena places by address (not held: the layer
+  words are written later). `kLayerWords` in `batches.h`.
+- **The groups.** At a segment's first draw (`MakeGroups` in
+  `model_draws.cpp`), its materials are keyed by what the recorder would
+  set (the record's words it reads, the textures' third floats, samplers,
+  blend, render states, cull, the stage 2 texture) plus the classes of
+  their stage 0 and 1 textures (`native/texture_layers.h`: the texture
+  object's fetch words but the addresses). Equal keys make a group: its
+  members' indices in a block of their own, their layer and offset words
+  written into the copy (`Buffers_NoteWrite`, so the arena copies them
+  again). Each draw after, `CheckGroups` reads the offsets and third
+  floats again: moved offsets are written again (scrolling textures), a
+  third float moved off the group's remakes the groups. Textures aren't
+  looked up again (animated ones aren't joined).
+- **The draw.** The group's first material's state, a marker (command 7,
+  type 0x40, the two classes), the streams pointed at the copy, the
+  group's draw, the shape's streams put back. The renderer's
+  `LayerArrays` keeps an array a class, its layers copied from the
+  textures' images (`CopyImageLayer`) when the class or a texture's serial
+  changes, checked once a frame; the draw's stage 0 and 1 views are the
+  arrays.
+
+Checked on this PC: attract races on Vulkan and on D3D11 under Wine, no
+errors; the frame at tick 300 against merging off: 0.1% of pixels differ
+a little on Vulkan (the wire fence's mesh, the car's edges), 0.03-0.16%
+on D3D11; ~100 group draws a frame, the renderer's draws a frame ~380 ->
+~190 (the depth groups and light trails included). 21 arrays, ~460 layers.
+
+Left: the +28 pairs' passes, the remaining course variants' check, the
+cars (milestone 3), the vertex copies' memory (not held by the arena yet),
+and a profile.
+
 The sections below are the table approach's history.
 
 ## Why so many draws

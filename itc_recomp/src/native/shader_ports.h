@@ -101,11 +101,17 @@ bool FitVertexFetches(const uint8_t* ucode, uint32_t size_bytes, uint32_t fetch_
                       const uint32_t* fetch_records, const uint8_t* original_fetches,
                       const std::array<uint32_t, 3>* made, VertexFetchRemap& out);
 
+// layers: its layer version (generated_layer_shaders.h; docs/scenery-batches.md,
+// merged objects): a vertex shader's three fetches after its own read the
+// last kLayerWords of fetch constant 95's vertex.
 bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_bytes,
                   uint32_t interpolator_mask, uint32_t param_gen_interpolator,
                   bool rectangle_list, TranslatedShader& shader,
                   const PostQuality& post_quality = {},
-                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles = nullptr);
+                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles = nullptr,
+                  const struct LayerShader* layers = nullptr);
+// A port's layer version, or null (its lookup hash).
+const struct LayerShader* FindLayerShader(uint64_t port_hash);
 
 
 uint32_t GamePortCount();

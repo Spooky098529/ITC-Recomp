@@ -146,6 +146,10 @@ void ShaderControls(uint32_t& program_control, uint32_t& context_misc);
 // game's SetTexture and sampler setters build it; the defaults applied as
 // Device::SetDefaultState applies them.
 void SetTexture(uint32_t stage, uint32_t texture);
+// The fetch words texture object `texture` would give stage `stage` now
+// (SetTexture's, without setting it): the merged objects' texture arrays
+// (native/texture_layers.h) load their layers by them.
+void TextureFetchWords(uint32_t stage, uint32_t texture, uint32_t out[6]);
 void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value);
 // Stage `stage`'s descriptor (stages 0-25).
 const uint32_t* TextureDescriptor(uint32_t stage);
@@ -249,6 +253,11 @@ inline uint64_t BoolLoopGeneration() { return g_bool_loop_generation; }
 // in the guest's memory, `count` of `stride` bytes (commands 19 and the
 // drawer's 15).
 void DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count);
+// A merged objects' group's marker (scenery_batches::kMaterialMarkerType:
+// command 7 of stage 1, type 0x40): the next draw is its group's, its
+// stage 0 and 1 textures the classes' arrays (native/texture_layers.h; 0
+// none).
+void LayerDrawMarker(uint32_t class0, uint32_t class1);
 void DrawUP(uint32_t type, uint32_t count, uint32_t stride, uint32_t data);
 // Command 26's clear (flags: bits 0-3 render targets, 0x10 Z, 0x20
 // stencil; color a D3DCOLOR; rects: whether it gives rectangles, the whole

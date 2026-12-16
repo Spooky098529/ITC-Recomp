@@ -50,6 +50,9 @@ class Passes {
 
   // Render thread. Before a frame's first command.
   void BeginFrame(uint32_t frame_index);
+  // A merged objects' group's marker (render::LayerDrawMarker): the next
+  // draw is drawn with its shaders' layer versions and the classes' arrays.
+  void TakeLayerDraw(uint32_t class0, uint32_t class1);
   // An indexed draw (render::DrawIndexed): command 18's item fields.
   void DrawIndexed(uint32_t type, uint32_t base_start,
                    uint32_t primitive_count);
