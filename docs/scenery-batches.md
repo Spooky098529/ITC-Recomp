@@ -90,6 +90,67 @@ which the depth groups already join.)
   with specular and a sphere map (2), the paint (3: Fresnel, backlit
   highlights, reflection mask, fixed lights).
 
+### The design (for the user's review, 2026-12-16)
+
+The user's calls: textures merged only with textures of the same format,
+size and mip count (one texture array per such class, no format
+conversion); each piece's layer given in its vertices (a wider stride);
+a few small shaders, small differences accepted.
+
+**Textures.** A texture array per class (format, width, height, levels),
+filled once, when a merged piece's texture is first drawn: its image
+copied into a free layer on the GPU (`CopyImageLayer`), not every frame. A
+registry shared by the game and the renderer gives a texture (by its
+fetch constant's address and format words) its class and layer, so the
+game can write the layer into the vertices when it builds a plan. A
+texture whose memory is loaded again (the texture streaming) is copied
+again into its layer.
+
+**What joins.** Pieces of one section, or one car, drawn with the same
+small shader, the same vertex layout and pipeline state (blend, depth,
+cull), and whose textures are in the same classes (tx0's, and tx1's where
+there is one). One draw a group: per section, about as many as its class
+sets.
+
+**The vertices.** A word added to each vertex (stream 1's stride + 4, as
+the car's part word was): tx0's layer (bits 0-11), tx1's (12-23) and the
+piece's feature bits (24-31: detail on, normal map on, and the like). What
+multiplies the color (the material color c13, `ModTexAlpha`) is baked into
+the vertex color when the copy is made. The course's streams are then
+copied a section at a time (they're shared by the materials now); the
+car's already are.
+
+**The shaders**, made from the files they replace (the same math, the
+features switched by the vertex's bits as weights, not branches choosing a
+texture; every texture sampled once):
+
+1. Course basic (`course.frag`'s 3 variants without the cube map): tx0
+   times the vertex color, tx1 blended over it as detail where the bit says.
+   The two variants that differ in what the shade multiplies become one
+   (a small difference).
+2. Course reflective: the same with the cube map.
+3. Course projected (`course_projected.frag`'s 3): the projected light and
+   shadow, the normal map and detail by bits.
+4. Car lit (`lit.frag`'s 7 diffuse, specular and sphere map variants, and
+   `unlit.frag`'s 2 with the light off).
+5. Car paint (`lit.frag`'s 3 paint variants).
+
+The car's per-part matrices come back as stage 2 had them (the part
+number in the vertex word's place for the car: its own word).
+
+**Milestones.**
+
+1. Course basic only: the arrays, the registry, the vertex word and
+   shader 1, on Vulkan and D3D11; then a run on the low-end PC first (a
+   number in the vertices broke the fences there once, 1c5d7e1c, never
+   explained).
+2. Shaders 2 and 3.
+3. The cars: shaders 4 and 5 with the part matrices.
+
+Each checked by attract races (draws, the state digest, frame dumps
+against merging off: small differences expected where variants were
+folded together) and on the low-end PC.
+
 The sections below are the table approach's history.
 
 ## Why so many draws
