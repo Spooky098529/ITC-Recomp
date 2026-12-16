@@ -141,15 +141,13 @@ number in the vertex word's place for the car: its own word).
 **Milestones.**
 
 1. Course basic only: the arrays, the registry, the vertex word and
-   shader 1, on Vulkan and D3D11; then a run on the low-end PC first (a
-   number in the vertices broke the fences there once, 1c5d7e1c, never
-   explained).
+   shader 1, on Vulkan and D3D11.
 2. Shaders 2 and 3.
 3. The cars: shaders 4 and 5 with the part matrices.
 
-Each checked by attract races (draws, the state digest, frame dumps
-against merging off: small differences expected where variants were
-folded together) and on the low-end PC.
+Each checked on this PC (the user's call): attract races (draws, the
+state digest, frame dumps against merging off: small differences expected
+where variants were folded together).
 
 The sections below are the table approach's history.
 
