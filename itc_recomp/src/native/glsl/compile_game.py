@@ -46,7 +46,7 @@ REPO = os.path.normpath(os.path.join(HERE, "..", "..", "..", ".."))
 GAME = os.path.join(HERE, "game")
 # The folders of hand-written shaders. Their files are compiled side by
 # side, so a file name is used once across them.
-FOLDERS = ["materials", "post", "boot", "vertex", "merged"]
+FOLDERS = ["materials", "post", "boot", "vertex"]
 INCLUDES = [os.path.join(GAME, "xe_interface.glsl")]
 for _folder in FOLDERS:
     for _pattern in ("*.glsl", "*.frag", "*.vert"):
@@ -69,11 +69,9 @@ def read_variants():
     return variants
 
 
-def header(info, source, defines, part=False):
+def header(info, source, defines):
     """The lines in front of a hand-written shader: the interface, the
-    constants and textures by name, and the variant's defines. part: a car
-    merged draw's version (PART_MATRICES in vertex/model.vert): all 256
-    registers, and vertex fetch PART (after the shader's) for the part word."""
+    constants and textures by name, and the variant's defines."""
     pixel = info["stage"] == "ps"
     lines = ["#version 450",
              "#extension GL_GOOGLE_include_directive : require",
@@ -84,7 +82,7 @@ def header(info, source, defines, part=False):
     # highest (all 256 when it indexes them by the loop counter), as the
     # renderer gives them; a constant's place is its register less the lowest.
     used = info["float_constants"]
-    packed = list(range(256)) if info["relative_constants"] or part else \
+    packed = list(range(256)) if info["relative_constants"] else \
         (list(range(used[0], used[-1] + 1)) if used else [])
     lines.append("#define XE_FLOAT_CONSTANTS %d" % max(len(packed), 1))
     lines.append('#include "xe_interface.glsl"')
@@ -141,11 +139,7 @@ def header(info, source, defines, part=False):
     if not pixel:
         # Each vertex fetch's fields: the renderer sets them from the patched
         # instruction (src/native/shader_ports.cpp), as for the ports.
-        fetches = list(info["vertex_fetches"])
-        if part:
-            fetches.append({"fetch_constant": 94})
-            defines = list(defines) + ["PART_MATRICES", "PART=%d" % (len(fetches) - 1)]
-        for n, f in enumerate(fetches):
+        for n, f in enumerate(info["vertex_fetches"]):
             base = 100 + 10 * n
             lines.append("layout(constant_id = %d) const uint XE_VF%d_CONSTANT = %du;" % (
                 base, n, f["fetch_constant"]))
@@ -324,233 +318,15 @@ def hlsl_table(shaders):
     return "\n".join(lines)
 
 
-# --scenery_batches (native/merged_draws.h): merged/course_merged.frag, once
-# for each layout of model.vert's interpolators the course's vertex shaders
-# write, and the tables that say which course shader is which: a vertex
-# shader's layout and what it writes, a pixel shader's features and what it
-# reads (bits as merged_draws.cpp's kMerged*).
-MERGED_OUTPUTS = [("WORLD_POSITION_REG", "POSITION_REG", 1), ("NORMAL_REG", "NORMAL_REG", 2),
-                  ("TANGENT_REG", "TANGENT_REG", 4), ("UV0_REG", "UV0_REG", 8),
-                  ("UV1_REG", "UV1_REG", 16), ("COURSE_LIGHTS_REG", "COURSE_LIGHTS_REG", 32),
-                  ("COLOR_REG", "COLOR_REG", 64), ("SHADOW_REG", "SHADOW_REG", 128)]
-# --merged_car_parts: merged/car_merged.frag's feature bits for lit.frag's and
-# unlit.frag's defines (the shaders with others aren't merged).
-CAR_FEATURES = [("NORMALIZE_NORMAL", 1 << 1), ("TX0_UV", 1 << 2), ("TX1_UV", 1 << 3),
-                ("TX1_OVER", 1 << 4), ("BASE_COLOR", 1 << 5), ("BASE_ALPHA", 1 << 6),
-                ("BASE_COLOR_OVER", 1 << 7), ("SPECULAR", 1 << 8), ("TWO_SIDED", 1 << 10),
-                ("BACKLIT_HIGHLIGHT", 1 << 11), ("REFLECTION_MASK", 1 << 12),
-                ("FRESNEL", 1 << 14), ("SPECULAR_ALPHA", 1 << 15),
-                ("SPHERE_NORMALIZE", 1 << 16), ("ENV_SPHERE", 1 << 17),
-                ("PROJTEX_CLAMP", 1 << 18), ("ALPHA_SATURATE", 1 << 19),
-                ("FIXED_LIGHTS", 1 << 20), ("SHADOW_REG", 1 << 22)]
-CAR_UNSUPPORTED = ("ENV_CUBE", "TX2_UV", "BTX0_UV", "SPTX0_UV", "TANGENT_REG", "UV2_REG",
-                   "DIRECTIONAL_COUNT")
-
-
-def car_pixel_row(name, source, values, info):
-    """(hash, features, reads) of a part shader merged/car_merged.frag draws, or None."""
-    if any(k in values for k in CAR_UNSUPPORTED):
-        return None
-    if values.get("TX0_UV", "uv0") != "uv0" or values.get("TX1_UV", "uv1") != "uv1":
-        return None
-    if values.get("POINT_COUNT", "2") != "2" or values.get("SPECULAR_FLOOR", "0.0") != "0.0":
-        return None
-    features = 1 if source == "materials/unlit.frag" else 0
-    for define, bit in CAR_FEATURES:
-        if define in values:
-            features |= bit
-    if "SPECULAR_FLOOR" in values:
-        features |= 1 << 9
-    if values.get("REFLECTION_MASK") == "uv1":
-        features |= 1 << 13
-    elif values.get("REFLECTION_MASK", "uv0") != "uv0":
-        return None
-    if "POINT_COUNT" in values:
-        features |= 1 << 21
-    names = {c["name"] for c in info["constants"]} if info else set()
-    if not info:
-        return None
-    features |= (1 << 23) if "DLightDir" in names else 0
-    features |= (1 << 24) if "PntLightPos" in names else 0
-    features |= (1 << 25) if "ModTexAlpha" in names else 0
-    reads = 0
-    for vertex_name, pixel_name, bit in MERGED_OUTPUTS:
-        if pixel_name in values:
-            reads |= bit
-    return (int(name[3:], 16), features, reads)
-
-
-MERGED_FEATURES = [("DETAIL_ADD", 1 << 5), ("DETAIL_BLEND", 1 << 6), ("VERTEX_ALPHA", 1 << 7),
-                   ("SHADE_BASE", 1 << 8), ("SHADE_DETAIL", 1 << 9), ("SHADE_RESULT", 1 << 10)]
-
-
-def merged_tables():
-    """(layouts: [(name, defines)], vertex rows, pixel rows) from variants.txt."""
-    variants = read_variants()
-    shaders = {i["hash"]: i for i in json.load(open(os.path.join(GAME, "shaders.json")))}
-    layouts, vertex_rows, pixel_rows, car_rows = [], [], [], []
-    part_rows = []  # (name, port lookup hash, info, source, defines): PART_MATRICES versions
-    for name, (source, defines) in sorted(variants.items()):
-        values = dict(d.split("=", 1) if "=" in d else (d, "") for d in defines)
-        if source == "vertex/model.vert" and "POSITION" in values and not any(
-                k in values for k in ("CLIP_POSITION_REG", "OLD_CLIP_POSITION_REG")):
-            outputs = 0
-            layout = []
-            for vertex_name, pixel_name, bit in MERGED_OUTPUTS:
-                if vertex_name in values:
-                    outputs |= bit
-                    layout.append("%s=%s" % (pixel_name, values[vertex_name]))
-            if layout not in [l for _, l in layouts]:
-                layouts.append(("merged_%d" % len(layouts), layout))
-            index = [l for _, l in layouts].index(layout)
-            # Found by the port's lookup hash (the layout-free one).
-            lookup = shaders.get(name[3:].upper(), {}).get("lookup_hash") or name[3:]
-            vertex_rows.append((int(lookup, 16), index, outputs))
-            info = shaders.get(name[3:].upper())
-            if info and "COURSE_LIGHTS_REG" not in values:
-                registers = {c["name"]: (c["register"], c["count"]) for c in info["constants"]
-                             if c["set"] == "float4"}
-                # c0-c7 a part's (matWVPVS, matWorldVS); c128-c255 the parts'.
-                if registers.get("matWVPVS") == (0, 4) and \
-                        registers.get("matWorldVS", (4, 4)) == (4, 4) and \
-                        all(r + n <= 128 for r, n in registers.values()):
-                    part_rows.append((name, int(lookup, 16), info, source, defines))
-        elif source in ("materials/course.frag", "materials/course_projected.frag"):
-            features = 1 if source.endswith("course_projected.frag") else 0
-            features |= (1 << 1) if "POINT_LIGHTS" in values else 0
-            features |= (1 << 2) if "ENV_CUBE" in values else 0
-            features |= (1 << 3) if "COLOR_REG" in values else 0
-            features |= (1 << 4) if "TX1_UV" in values else 0
-            features |= (1 << 11) if "BTX0_UV" in values else 0
-            for define, bit in MERGED_FEATURES:
-                if define in values:
-                    features |= bit
-            reads = 0
-            for vertex_name, pixel_name, bit in MERGED_OUTPUTS:
-                if pixel_name == "SHADOW_REG":
-                    continue  # the course's is COURSE_LIGHTS_REG's
-                if pixel_name in values or (pixel_name == "COURSE_LIGHTS_REG" and
-                                            "SHADOW_REG" in values):
-                    reads |= bit
-            pixel_rows.append((int(name[3:], 16), features, reads))
-        elif source in ("materials/lit.frag", "materials/unlit.frag"):
-            row = car_pixel_row(name, source, values, shaders.get(name[3:].upper()))
-            if row:
-                car_rows.append(row)
-    return layouts, vertex_rows, pixel_rows, car_rows, part_rows
-
-
-def write_merged(folder):
-    """generated_merged_shaders.h: each layout's SPIR-V and HLSL of the course's and the
-    car's merged shaders, and the tables."""
-    layouts, vertex_rows, pixel_rows, car_rows, part_rows = merged_tables()
-    sources = os.path.join(folder, "merged_sources")
-    os.makedirs(sources, exist_ok=True)
-    for path in INCLUDES:
-        shutil.copy(path, sources)
-    lines = ["// Generated by src/native/glsl/compile_game.py from merged/course_merged.frag,",
-             "// merged/car_merged.frag and the variants.txt files; don't edit.", "#pragma once",
-             "#include <cstdint>", "", "namespace native {", ""]
-    hlsl = []
-    families = [("", "course_merged.frag"), ("car_", "car_merged.frag")]
-    for name, layout in layouts:
-        for prefix, frag in families:
-            text = ["#version 450", "#extension GL_GOOGLE_include_directive : require",
-                    "#define XE_PIXEL", "#define XE_FLOAT_CONSTANTS 256",
-                    '#include "xe_interface.glsl"']
-            text += ["#define %s" % d.replace("=", " ", 1) for d in layout]
-            text.append('#include "%s"' % frag)
-            source = os.path.join(sources, prefix + name + ".frag")
-            open(source, "w", newline="\n").write("\n".join(text) + "\n")
-            words = compile_shader(source, folder)
-            rows = [",".join("0x%x" % w for w in words[i:i + 12]) for i in range(0, len(words), 12)]
-            lines.append("// %s%s" % (prefix, " ".join(layout)))
-            lines.append("inline constexpr uint32_t k_%s%s[] = {\n%s};" % (
-                prefix, name, ",\n".join(rows)))
-            text = to_hlsl(compile_spirv(source, folder, names=True), False)
-            # Its samplers from s0 (D3D11 has 16 sampler slots; the renderer
-            # binds them from 0 for this shader, ShaderDesc's samplers_at_zero).
-            first = min(int(n) for n in re.findall(r"register\(s(\d+)\)", text))
-            text = re.sub(r"register\(s(\d+)\)",
-                          lambda m: "register(s%d)" % (int(m.group(1)) - first), text)
-            # The position where the vertex shader has it (after its 16 slots):
-            # D3D11 drivers other than DXVK match a stage's inputs to the
-            # previous stage's outputs by register, and SV_PrimitiveID put
-            # there read the position (the GTX 550 Ti's wrong materials).
-            marker = "    uint gl_PrimitiveID : SV_PrimitiveID;"
-            if text.count(marker) != 1 or "SV_Position" in text.split(marker)[0]:
-                raise SystemExit("%s%s: no SV_PrimitiveID input to put the position before" % (
-                    prefix, name))
-            text = text.replace(marker, "    float4 xe_position : SV_Position;\n" + marker)
-            hlsl.append((prefix + name, text))
-    # The car's part vertex shaders (vertex/model.vert with PART_MATRICES).
-    for name, _, info, source, defines in part_rows:
-        path = os.path.join(sources, "part_" + name + ".vert")
-        open(path, "w", newline="\n").write(header(info, source, defines, part=True))
-        words = compile_shader(path, folder)
-        rows = [",".join("0x%x" % w for w in words[i:i + 12]) for i in range(0, len(words), 12)]
-        lines.append("inline constexpr uint32_t k_part_%s[] = {\n%s};" % (name, ",\n".join(rows)))
-        hlsl.append(("part_" + name, to_hlsl(compile_spirv(path, folder, names=True), True)))
-    lines += ["", "#if defined(_WIN32)"]
-    for name, text in hlsl:
-        if ")hlsl\"" in text:
-            raise SystemExit("%s's HLSL holds the literal's end" % name)
-        lines.append("inline constexpr char k_hlsl_%s[] = R\"hlsl(%s)hlsl\";" % (name, text))
-    lines += ["#endif", "", "struct MergedLayout {", "  const uint32_t* spirv;",
-              "  uint32_t spirv_words;", "  const char* hlsl;",
-              "  // merged/car_merged.frag's", "  const uint32_t* car_spirv;",
-              "  uint32_t car_spirv_words;", "  const char* car_hlsl;", "};",
-              "inline constexpr MergedLayout kMergedLayouts[] = {"]
-    for name, _ in layouts:
-        lines.append("  {k_%s, uint32_t(sizeof(k_%s) / 4),\n#if defined(_WIN32)\n   k_hlsl_%s,\n"
-                     "#else\n   nullptr,\n#endif\n"
-                     "   k_car_%s, uint32_t(sizeof(k_car_%s) / 4),\n#if defined(_WIN32)\n"
-                     "   k_hlsl_car_%s\n#else\n   nullptr\n#endif\n  }," % (
-                         name, name, name, name, name, name))
-    lines += ["};", "", "// A model vertex shader (its port's lookup hash): its layout and what it writes.",
-              "struct MergedVertexShader {", "  uint64_t hash;", "  uint32_t layout, outputs;",
-              "};", "inline constexpr MergedVertexShader kMergedVertexShaders[] = {"]
-    lines += ["  {0x%016XULL, %d, 0x%X}," % row for row in vertex_rows]
-    lines += ["};", "", "// A course pixel shader (its hash): its features and what it reads.",
-              "struct MergedPixelShader {", "  uint64_t hash;", "  uint32_t features, reads;",
-              "};", "inline constexpr MergedPixelShader kMergedPixelShaders[] = {"]
-    lines += ["  {0x%016XULL, 0x%X, 0x%X}," % row for row in pixel_rows]
-    lines += ["};", "", "// A car part pixel shader (its hash): merged/car_merged.frag's features",
-              "// and what it reads.",
-              "inline constexpr MergedPixelShader kCarMergedPixelShaders[] = {"]
-    lines += ["  {0x%016XULL, 0x%X, 0x%X}," % row for row in car_rows]
-    lines += ["};", "",
-              "// A car part vertex shader (its port's lookup hash): vertex/model.vert with",
-              "// PART_MATRICES, its vertex fetch PART last.",
-              "struct CarPartVertexShader {", "  uint64_t hash;", "  const uint32_t* spirv;",
-              "  uint32_t spirv_words;", "  const char* hlsl;", "};",
-              "inline constexpr CarPartVertexShader kCarPartVertexShaders[] = {"]
-    for name, lookup, _, _, _ in part_rows:
-        lines.append("  {0x%016XULL, k_part_%s, uint32_t(sizeof(k_part_%s) / 4),\n"
-                     "#if defined(_WIN32)\n   k_hlsl_part_%s\n#else\n   nullptr\n#endif\n  }," % (
-                         lookup, name, name, name))
-    lines += ["};", "", "}  // namespace native", ""]
-    open(os.path.join(HERE, "..", "generated_merged_shaders.h"), "w", newline="\n").write(
-        "\n".join(lines))
-    print("%d merged layouts compiled, %d car pixel shaders, %d car part vertex shaders" % (
-        len(layouts), len(car_rows), len(part_rows)))
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--emit", help="write the full sources to this folder instead")
-    parser.add_argument("--merged-only", action="store_true",
-                        help="only write generated_merged_shaders.h")
     parser.add_argument("--check-hlsl", action="store_true",
                         help="compile every HLSL shader with D3DCompile under Wine")
     args = parser.parse_args()
     if args.emit:
         os.makedirs(args.emit, exist_ok=True)
         print("%d shaders written" % len(write_sources(args.emit)))
-        return
-    if args.merged_only:
-        with tempfile.TemporaryDirectory() as folder:
-            write_merged(folder)
         return
     lines = ["// Generated by src/native/glsl/compile_game.py from game/ and the hand-written",
              "// shaders (materials/, post/, boot/, vertex/);",
@@ -581,8 +357,6 @@ def main():
         hlsl_header(["// Generated by src/native/glsl/compile_game.py: the game's shaders as HLSL",
                      "// (Shader Model 5) for the D3D11 backend, through SPIRV-Cross; don't edit."],
                     hlsl) + hlsl_table(hlsl))
-    with tempfile.TemporaryDirectory() as folder:
-        write_merged(folder)
     print("%d shaders compiled (%d written by hand)" % (len(names), len(read_variants())))
 
 

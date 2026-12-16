@@ -164,9 +164,6 @@ class Backend {
   // kCopyDest.
   virtual void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
                               uint32_t dest_layer, uint32_t levels) = 0;
-  // Whether a pixel shader can read its primitive's number (Vulkan: the
-  // geometryShader feature).
-  virtual bool PixelPrimitiveId() const { return true; }
   // `from` scaled into `to` with `filter` (color).
   virtual void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                          Filter filter) = 0;

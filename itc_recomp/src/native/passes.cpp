@@ -26,8 +26,6 @@
 #include "state.h"
 #include "draw_registers.h"
 #include "draw_constants.h"
-#include "merged_draws.h"
-#include "generated_merged_shaders.h"
 
 #include <algorithm>
 #include <bit>
@@ -672,13 +670,6 @@ struct ShaderLookup {
   TranslatedShader* pixel = nullptr;
   ShaderCache::Interface interface;
   uint64_t vertex_hash = 0, pixel_hash = 0;
-  // A course vertex shader's (merged_draws.h): the same shader writing all
-  // its outputs, their mask, its merged pixel shader's layout and what it
-  // writes (MergedVertexShader's bits).
-  TranslatedShader* vertex_all = nullptr;
-  // Its car part version (merged_draws.h, a car's merged draw), if any.
-  TranslatedShader* vertex_part = nullptr;
-  uint32_t vertex_all_mask = 0, merged_layout = 0, merged_outputs = 0;
 };
 
 // Shader lookups kept by what the draw reads from the shader objects instead
@@ -1045,8 +1036,6 @@ struct Passes::State {
       gpu::MipMode mip;
     };
     std::vector<Texture> textures;
-    // A merged draw's materials (MergedDraws::Describe), with record_draws.
-    std::string note;
     // Set where the draw is issued (with log_draw_changes); not drawn when
     // it stopped before (nothing visible, or skipped).
     bool issued = false;
@@ -1060,7 +1049,6 @@ struct Passes::State {
     std::array<float, 48> vertex_constants{};
   };
   std::vector<RecordedDraw> recorded_draws;
-  std::string merged_note;
   bool log_draw_changes = false;
   std::vector<std::string> last_draw_lines;
   uint64_t draw_change_frame = 0;
@@ -1334,18 +1322,8 @@ struct Passes::State {
   bool CreateRings();
   bool CreateConstantBlock(Ring& ring);
   // Makes room for a draw's constants in one block, moving to the next
-  // block (made if needed) when the one in use can't hold them (and `extra`
-  // bytes more: a merged draw's runs' draw constants).
-  bool ReserveDrawConstants(uint64_t extra = 0);
-  // The course's joined segments (merged_draws.h).
-  MergedDraws merged;
-  std::vector<MergedDraws::Run> merged_runs;
-  // A run's pixel texture set: its arrays and tables, and the stages every
-  // material shares from the current fetch constants.
-  // `car`: the car's shadow map (stage 7) in the course's light stage 8's place.
-  gpu::TextureSet* MergedTextureSet(const TranslatedShader* pixel, MergedDraws::Run& run,
-                                    bool car);
-  bool merged_car = false;  // the merged draw is a car's
+  // block (made if needed) when the one in use can't hold them.
+  bool ReserveDrawConstants();
   ConstantBlock& constant_block() { return rings[frame].blocks[rings[frame].block]; }
   bool CreateDescriptors();
   bool CreateDummyTextures();
@@ -1944,40 +1922,10 @@ bool Passes::State::Reserve(uint64_t size, uint32_t& offset, uint8_t*& data) {
   return true;
 }
 
-gpu::TextureSet* Passes::State::MergedTextureSet(const TranslatedShader* pixel,
-                                                 MergedDraws::Run& run, bool car) {
-  for (uint32_t i = 0; i < 5; i++) {
-    // 6, then 8-11 (the car's 7, 9-11)
-    const uint32_t stage = i == 0 ? 6 : car && i == 1 ? 7 : 7 + i;
-    const uint32_t* fetch = &regs.fetch[6 * stage];
-    render::SamplerState sampler_state = render::StageSampler(stage);
-    // The car's sphere map: its materials' (a 2D texture at stage 6).
-    const bool sphere = car && i == 0;
-    if (sphere) {
-      merged.CarSphere(fetch, sampler_state);
-    }
-    const gpu::ImageType type =
-        i == 0 && !car ? gpu::ImageType::kCube : gpu::ImageType::k2DArray;
-    gpu::View* view = textures.GetView(fetch, type, stage);
-    run.views[i == 0 ? MergedDraws::kCubeView : MergedDraws::kLightViews + i - 1] =
-        view ? view : dummy_views[i == 0 && !car ? 2 : 0];
-    gpu::Sampler* s = textures.GetSampler(sampler_state, fetch);
-    run.samplers[i == 0 ? MergedDraws::kCubeSampler : MergedDraws::kLightSamplers + i - 1] =
-        s ? s : sampler;
-  }
-  for (gpu::Sampler*& s : run.samplers) {
-    if (!s) {
-      s = sampler;
-    }
-  }
-  return backend->MakeTextureSet(GetShader(pixel), gpu::ShaderStage::kPixel, run.views,
-                                 MergedDraws::kViews, run.samplers, MergedDraws::kSamplers);
-}
-
-bool Passes::State::ReserveDrawConstants(uint64_t extra) {
+bool Passes::State::ReserveDrawConstants() {
   uint64_t alignment = std::max<uint64_t>(backend->ConstantsAlignment(), 16);
   const uint64_t kDrawConstants =
-      sizeof(DrawConstants) + 2 * kFloatConstantsRange + kBoolLoopConstantsRange + extra;
+      sizeof(DrawConstants) + 2 * kFloatConstantsRange + kBoolLoopConstantsRange;
   if (ring_offset + kDrawConstants + kConstantBlocks * alignment <= kConstantBlockSize) {
     return true;
   }
@@ -2545,15 +2493,9 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   s.shown = s.NewImage(shown_desc);
   if (!s.shown ||
       !s.CreateRings() || !s.CreateDescriptors() || !s.CreateDummyTextures() ||
-      !s.textures.Init(backend, frames_in_flight) ||
-      !s.merged.Init(backend, s.textures, frames_in_flight)) {
+      !s.textures.Init(backend, frames_in_flight)) {
     ITC_LOG_ERROR("native renderer: couldn't create the passes' resources");
     return false;
-  }
-  SetMergedDrawsSupported(backend.PixelPrimitiveId());
-  if (!backend.PixelPrimitiveId()) {
-    ITC_LOG_INFO("native renderer: pixel shaders can't read their primitive's number: the "
-                 "course's sections are drawn a material at a time");
   }
   s.depth_filterable = backend.CanFilter(kDepthFormat);
   ITC_LOG_INFO("native renderer: depth targets {} handed to their resolves' textures (linear "
@@ -2637,7 +2579,6 @@ void Passes::BeginFrame(uint32_t frame_index) {
     }
   }
   s.textures.BeginFrame(frame_index);
-  s.merged.BeginFrame(frame_index);
   if (ITC_FLAG(log_tick_repeats)) {
     s.tick_repeats.OnFrameStart();
   }
@@ -2847,27 +2788,6 @@ void Passes::State::Draw(uint32_t device,
       r.pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
                                r.interface);
     }
-    if (const MergedVertexShader* row =
-            r.vertex && !rectangle_list ? MergedDraws::FindVertex(r.vertex->port_hash) : nullptr) {
-      ShaderCache::Interface all;
-      all.interpolator_mask = s.shaders->VertexOutputs(vertex_ucode, vertex_size, r.vertex_hash,
-                                                       remapped ? &remap : nullptr) &
-                              0xFFFF;
-      r.vertex_all = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
-                                    r.vertex_hash, all, remapped ? &remap : nullptr);
-      r.vertex_all_mask = all.interpolator_mask;
-      r.merged_layout = row->layout;
-      r.merged_outputs = row->outputs;
-      if (r.vertex_all) {
-        const CarPartVertexShader* part = MergedDraws::FindCarPart(r.vertex->port_hash);
-        const auto& fetches = r.vertex_all->vertex_fetches;
-        if (part && !fetches.empty() && fetches[0].fetch_constant == 94) {
-          r.vertex_part = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
-                                         r.vertex_hash, all, remapped ? &remap : nullptr, part);
-          MergedDraws::NoteVertexShader(vertex_object);  // a car's parts can be joined
-        }
-      }
-    }
     return r;
   };
   // Kept by what the draw read from the shader objects and the
@@ -2950,50 +2870,6 @@ void Passes::State::Draw(uint32_t device,
   } else if (skip_pixel_shader == kSkipNoPixelShader) {
     return;
   }
-  // A joined course segment (merged_draws.h): its vertex shader writing all
-  // its outputs, the merged pixel shader, and the runs it's drawn in.
-  bool merged_draw = false;
-  if (s.merged.pending()) [[unlikely]] {
-    s.merged_car = s.merged.car();
-    // A car's: the car part vertex shader (its parts' matrices by the
-    // vertex's part word).
-    TranslatedShader* merged_vertex = s.merged_car ? lookup.vertex_part : lookup.vertex_all;
-    if (!call.inline_vertices && type == 4 && pixel && merged_vertex) {
-      // Prepared first: the pixel shader is the version without discards
-      // when no material alpha tests and the pipeline culls for them all.
-      TranslatedShader* merged_pixel = nullptr;
-      if (s.merged.Prepare(primitive_count, lookup.merged_outputs, s.dummy_views[0],
-                           [&s] { s.EndRendering(); }, s.merged_runs)) {
-        gpu::CullMode cull;
-        bool front_clockwise;
-        const bool discard = !s.merged.PreparedCull(cull, front_clockwise) ||
-                             s.merged.PreparedAlphaTest();
-        merged_pixel =
-            s.merged.Pixel(lookup.merged_layout, lookup.vertex_all_mask, s.merged_car, discard);
-      }
-      if (merged_pixel) {
-        vertex = merged_vertex;
-        pixel = merged_pixel;
-        merged_draw = true;
-      }
-    } else {
-      s.stats.merged_unexpected++;
-      if (s.stats.merged_unexpected <= 5) {
-        ITC_LOG_ERROR("merged draws: a joined segment's draw can't be merged: inline {}, type {}, "
-                      "pixel shader {}, vertex shader {:016X} (port {:016X}) {} in the table",
-                      call.inline_vertices, type, pixel != nullptr, vertex->hash,
-                      vertex->port_hash, lookup.vertex_all ? "" : "not");
-      }
-    }
-    if (s.record_draws) [[unlikely]] {
-      s.merged_note = s.merged.Describe();
-    }
-    s.merged.Clear();
-    if (!merged_draw) {
-      s.stats.failed++;
-      return;  // its materials' states are gone (logged by MergedDraws)
-    }
-  }
   if (s.log_draw_lights && pixel) [[unlikely]] {
     s.LogDrawLights(*vertex, *pixel, main_view_draw);
   }
@@ -3010,8 +2886,6 @@ void Passes::State::Draw(uint32_t device,
     r.type = type;
     r.count = call.inline_vertices ? call.vertex_count : primitive_count;
     r.inline_vertices = call.inline_vertices;
-    r.note = std::move(merged_note);
-    merged_note.clear();
     if (record_draws && main_view_draw) {
       r.has_vertex_constants = true;
       const render::Constants& constants = render::ShaderConstants();
@@ -3164,9 +3038,8 @@ void Passes::State::Draw(uint32_t device,
   } else if (type == 2 || type == 3) {
     flags |= kFlagPrimitiveLine;
   }
-  // 7: always (a merged draw's materials test in its pixel shader).
-  uint32_t alpha_function =
-      states.alpha_test && !merged_draw ? uint32_t(states.alpha_func) : 7;
+  // 7: always.
+  uint32_t alpha_function = states.alpha_test ? uint32_t(states.alpha_func) : 7;
   flags |= alpha_function << kFlagAlphaTestShift;
   system.flags = flags;
   for (uint32_t i = 0; i < 3; i++) {
@@ -3215,11 +3088,6 @@ void Passes::State::Draw(uint32_t device,
       }
     }
   }
-  if (merged_draw) {
-    system.texture_scale[MergedDraws::kBaseScale] = float(s.merged_runs[0].first);
-    system.texture_scale[MergedDraws::kTableLayerScale] = float(s.merged_runs[0].table_layer);
-    system.texture_scale[MergedDraws::kDebugViewScale] = float(MergedDraws::DebugView());
-  }
   // Each bound target's exponent bias, from its surface's color info (+28,
   // bits 20-25).
   // (Read once: the pipeline's key takes the formats from them too.)
@@ -3237,9 +3105,7 @@ void Passes::State::Draw(uint32_t device,
   // bool/loop, fetch. A block the same as the last one written points at it.
   static_assert(sizeof(system) <= kFloatConstantsRange);
   uint32_t offsets[kConstantBlocks];
-  if (!s.ReserveDrawConstants(merged_draw ? uint64_t(s.merged_runs.size()) *
-                                                (sizeof(DrawConstants) + 256)
-                                          : 0) ||
+  if (!s.ReserveDrawConstants() ||
       !s.PlaceConstants(0, &system, sizeof(system), sizeof(system), offsets[0])) {
     s.stats.failed++;
     s.stats.failed_by[4]++;
@@ -3255,46 +3121,9 @@ void Passes::State::Draw(uint32_t device,
     const uint32_t packed = shader ? shader->float_count : 0;
     if (packed) {
       const float* from = source[shader->float_first];
-      if (merged_draw && stage == 0) [[unlikely]] {
-        // The materials' texture offsets (c9-c11) and color (c13) are the
-        // pixel shader's: none and white here.
-        std::memcpy(copy, from, 16 * packed);
-        for (uint32_t reg : {9u, 10u, 11u, 13u}) {
-          if (reg >= shader->float_first && reg < shader->float_first + packed) {
-            const float value = reg == 13 ? 1.0f : 0.0f;
-            float* at = reinterpret_cast<float*>(copy) + 4 * (reg - shader->float_first);
-            at[0] = at[1] = at[2] = at[3] = value;
-          }
-        }
-        // A car's: each part's c0-c7 at c128 + 8 * part (the part shader
-        // has all 256 registers).
-        if (s.merged_car && shader->float_first == 0 && packed == 256) {
-          for (uint32_t k = 0; k < MergedDraws::kCarParts; k++) {
-            const float(*registers)[4];
-            const uint32_t* sources;
-            float* to = reinterpret_cast<float*>(copy) + 4 * (MergedDraws::kCarPartRegisters + 8 * k);
-            if (s.merged.CarPart(k, registers, sources)) {
-              std::memcpy(to, registers, 8 * 16);
-            } else {
-              std::memset(to, 0, 8 * 16);  // unused (no vertex of the draw has it)
-            }
-          }
-        }
-        same = false;
-      } else if (!same || !SameBytes(copy, from, 16 * packed)) {
+      if (!same || !SameBytes(copy, from, 16 * packed)) {
         std::memcpy(copy, from, 16 * packed);
         same = false;
-      }
-      // A merged draw's material rows in the pixel shader's registers from
-      // c80 (MergedDraws::RegisterRows; the merged pixel shaders have all
-      // 256 and read none above c77).
-      if (merged_draw && stage == 1 && shader->float_first == 0 && packed == 256) [[unlikely]] {
-        const std::vector<float>& rows = s.merged.RegisterRows();
-        if (!rows.empty()) {
-          std::memcpy(reinterpret_cast<float*>(copy) + 4 * MergedDraws::kRowRegister,
-                      rows.data(), rows.size() * 4);
-          same = false;
-        }
       }
     }
     const uint64_t reused_before = s.stats.constants_reused[1 + stage];
@@ -3333,41 +3162,6 @@ void Passes::State::Draw(uint32_t device,
             s.kept_patches[count++] = {16 * r, source};
           } else if (s.keep_leftover_patches && !render::ConstantWritten(stage, reg)) {
             s.kept_patches[count++] = {16 * r, kKeptLeftover};
-          }
-        }
-      }
-      // A merged draw's material rows (from c80): the draw's, not patched.
-      if (merged_draw && stage == 1 && first == 0 && packed == 256 &&
-          !s.merged.RegisterRows().empty()) {
-        constexpr uint32_t kFrom = 16 * MergedDraws::kRowRegister;
-        uint32_t kept = 0;
-        for (uint32_t i = 0; i < count; i++) {
-          if (s.kept_patches[i].offset < kFrom) {
-            s.kept_patches[kept++] = s.kept_patches[i];
-          }
-        }
-        count = kept;
-      }
-      // A car's merged draw: its part registers' sources are the parts'.
-      if (merged_draw && s.merged_car && stage == 0 && first == 0 && packed == 256) {
-        constexpr uint32_t kFrom = 16 * MergedDraws::kCarPartRegisters;
-        uint32_t kept = 0;
-        for (uint32_t i = 0; i < count; i++) {
-          if (s.kept_patches[i].offset < kFrom) {
-            s.kept_patches[kept++] = s.kept_patches[i];
-          }
-        }
-        count = kept;
-        for (uint32_t k = 0; k < MergedDraws::kCarParts; k++) {
-          const float(*registers)[4];
-          const uint32_t* sources;
-          if (!s.merged.CarPart(k, registers, sources)) {
-            continue;
-          }
-          for (uint32_t r = 0; r < 8 && count < s.kept_patches.size(); r++) {
-            if (sources[r]) {
-              s.kept_patches[count++] = {kFrom + 16 * (8 * k + r), sources[r]};
-            }
           }
         }
       }
@@ -3489,8 +3283,7 @@ void Passes::State::Draw(uint32_t device,
   {
     debug::phases::Scope phase(debug::phases::kRenderTextureSets);
     vertex_textures = s.GetTextureSet(vertex, 0);
-    pixel_textures = merged_draw ? s.MergedTextureSet(pixel, s.merged_runs[0], s.merged_car)
-                                 : s.GetTextureSet(pixel, 1);
+    pixel_textures = s.GetTextureSet(pixel, 1);
   }
   if (!vertex_textures || !pixel_textures) {
     s.stats.failed++;
@@ -3503,16 +3296,8 @@ void Passes::State::Draw(uint32_t device,
   key.pixel = s.GetShader(pixel);
   key.topology = uint32_t(primitive.topology);  // gpu::Topology's numbers
   key.primitive_restart = primitive.strip && states.primitive_restart;
-  // A merged draw's materials cull alike in the pipeline, else each in its
-  // pixel shader (front clockwise, the materials' winding there).
-  gpu::CullMode merged_cull = gpu::CullMode::kNone;
-  bool merged_front_clockwise = true;
-  if (merged_draw && !s.merged.PreparedCull(merged_cull, merged_front_clockwise)) {
-    merged_cull = gpu::CullMode::kNone;
-    merged_front_clockwise = true;
-  }
-  key.cull_mode = merged_draw ? uint32_t(merged_cull) : uint32_t(states.cull);
-  key.front_clockwise = merged_draw ? merged_front_clockwise : states.front_clockwise;
+  key.cull_mode = uint32_t(states.cull);
+  key.front_clockwise = states.front_clockwise;
   if (depth) {
     key.z_enable = z_enable;
     key.z_write = z_write;
@@ -3866,38 +3651,6 @@ void Passes::State::Draw(uint32_t device,
     backend.DrawIndexed(index_count / 4 * 6, 1, first_index, base_vertex, 0);
   } else if (call.inline_vertices) {
     backend.Draw(index_count, 1, uint32_t(base_vertex), 0);
-  } else if (merged_draw) [[unlikely]] {
-    // A run a draw, each with its own textures and first primitive.
-    const int probe = MergedDraws::ProbePhase();
-    for (size_t r = 0; r < s.merged_runs.size(); r++) {
-      MergedDraws::Run& run = s.merged_runs[r];
-      if (probe == 4) [[unlikely]] {
-        continue;
-      }
-      if (r > 0 && probe != 3) {
-        system.texture_scale[MergedDraws::kBaseScale] = float(run.first);
-        system.texture_scale[MergedDraws::kTableLayerScale] = float(run.table_layer);
-        gpu::TextureSet* set = s.MergedTextureSet(pixel, run, s.merged_car);
-        if (!set || !s.PlaceConstants(0, &system, sizeof(system), sizeof(system), offsets[0])) {
-          s.stats.failed++;
-          break;
-        }
-        const uint8_t* constant_sources[kConstantBlocks];
-        for (uint32_t b = 0; b < kConstantBlocks; b++) {
-          constant_sources[b] = s.last_constants.bytes[b];
-        }
-        if (s.keeper && s.keeper->keeping()) [[unlikely]] {
-          s.keeper->NoteBlockBytes(constant_sources);
-        }
-        backend.BindResources(pipeline_object, vertex_textures, set, s.constant_block().object,
-                              offsets, constant_sizes,
-                              s.write_ring ? nullptr : constant_sources);
-        now.sets[1] = set;
-        std::memcpy(now.offsets, offsets, sizeof(offsets));
-      }
-      backend.DrawIndexed(probe == 5 ? 3 : 3 * run.count, 1, first_index + 3 * run.first,
-                          base_vertex, 0);
-    }
   } else {
     backend.DrawIndexed(index_count, 1, first_index, base_vertex, 0);
   }
@@ -4003,12 +3756,6 @@ void Passes::State::DrawIds() {
   id_drawn = true;
 }
 
-void Passes::TakeMergedMaterial(uint32_t number, uint32_t end, bool car) {
-  state_->merged.Take(number, end, car);
-}
-
-void Passes::TakeMergedPart(uint32_t number) { state_->merged.TakePart(number); }
-
 void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
                          uint32_t primitive_count) {
   debug::phases::Scope phase(debug::phases::kRenderDraw);
@@ -4020,9 +3767,6 @@ void Passes::DrawIndexed(uint32_t type, uint32_t base_start,
   call.base_start = base_start;
   call.primitive_count = primitive_count;
   s.Draw(device, call);
-  // A joined segment's draw skipped before the merge (invisible, no
-  // target) mustn't leave its markers for the next draw.
-  s.merged.Clear();
 }
 
 void Passes::InlineDraw(uint32_t type, uint32_t count,
@@ -4041,7 +3785,6 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   if (offset == UINT32_MAX) {
     s.stats.failed++;
     s.stats.failed_by[7]++;
-    s.merged.Clear();
     return;
   }
   DrawCall call;
@@ -4064,9 +3807,6 @@ void Passes::InlineDraw(uint32_t type, uint32_t count,
   fetch[2 * kInlineFetchConstant + 1] =
       0x10000000u | ((size / 4) << 2) | uint32_t(xenos::Endian::k8in32);
   s.Draw(device, call);
-  // A joined segment's draw skipped before the merge (invisible, no
-  // target) mustn't leave its markers for the next draw.
-  s.merged.Clear();
 }
 
 void Passes::Clear(uint32_t flags, uint32_t color, float z,
@@ -4932,9 +4672,6 @@ void Passes::WriteDump(const std::string& directory) {
             n, r.main_view ? "main view" : "other", r.surface.pitch, r.surface.msaa,
             r.surface.format, r.has_color, r.has_depth, r.vertex, r.pixel, r.type, r.count,
             r.inline_vertices ? " inline" : "");
-        if (!r.note.empty()) {
-          line += "; merged materials: " + r.note;
-        }
         const auto& rs = r.render_state;
         float blend[4], alpha_ref;
         std::memcpy(blend, &rs[5], 16);

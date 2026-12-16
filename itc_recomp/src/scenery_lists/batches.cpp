@@ -8,7 +8,6 @@
 #include "models/memory_blocks.h"
 #include "models/model.h"
 #include "models/model_load.h"
-#include "native/merged_draws.h"
 #include "native/vertex_arena.h"
 
 #include <algorithm>
@@ -18,12 +17,11 @@
 #include <unordered_map>
 
 ITC_FLAG_BOOL(merge_draws, false, "ITC",
-              "Draw merging (opt in): the course's sections, the cars' parts and the light "
-              "trails each drawn in one draw instead of many (far fewer draws a frame: the "
-              "driver's cost on older PCs). Checked on Vulkan; D3D11 on the GTX 550 Ti draws "
-              "some of the course's textures wrong (docs/scenery-batches.md). Its parts' own "
-              "switches (--scenery_batches, --merged_car_parts, --merged_light_trails) apply "
-              "only with it on");
+              "Draw merging (opt in): fewer draws a frame, for the driver's cost on older PCs. "
+              "For now the light trails and the depth passes' groups; the course's sections and "
+              "the cars' parts wait on the shared shaders (docs/scenery-batches.md, "
+              "scenery_batches::kRendererMerges). Its parts' own switches (--scenery_batches, "
+              "--merged_car_parts, --merged_light_trails) apply only with it on");
 
 ITC_FLAG_BOOL(scenery_batches, true, "ITC",
               "Draw each of the course's sections (a stretch of road with its buildings) in one "
@@ -159,7 +157,7 @@ void Build(uint32_t model) {
   std::vector<Built> built;
   uint32_t draws_before = 0, draws_after = 0, segments = 0;
   // The merged segments only where the renderer merges them.
-  const uint32_t passes = native::MergedDrawsSupported() ? uint32_t(kPairOffsets.size()) : 0;
+  const uint32_t passes = kRendererMerges ? uint32_t(kPairOffsets.size()) : 0;
   for (uint32_t pass = 0; pass < passes; pass++) {
     for (uint32_t i = 0; i < count; i++) {
       const uint8_t* sh = all + i * kShapeBytes;

@@ -903,7 +903,9 @@ cycles a tick), and the two checks (the tick replay and an attract race's
 state digest, both against a baseline from the build before a change).
 `docs/scenery-batches.md` is course sections in one draw (on
 `game-speedup`, 2026-12-14 on): texture arrays, one merged course pixel
-shader and a per-material table, for low-end PCs' draw-bound drivers.
+shader and a per-material table, for low-end PCs' draw-bound drivers; set
+aside 2026-12-16 for merged objects drawn with a few small shaders (on
+`merged-objects`, its first section).
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 

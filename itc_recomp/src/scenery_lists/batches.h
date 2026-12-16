@@ -8,9 +8,9 @@
 // strips made lists, 32-bit), in a block freed with the model's. The shape
 // is then drawn as SceneryDrawShape records each material as before but
 // with a marker in place of its draw, then one draw of that buffer, which
-// the renderer draws with the materials' states it took and the course's
-// combined pixel shader (native/merged_draws.h); the shape's other
-// materials as before. The buffer is in segments, a vertex shader each
+// the renderer draws with the materials' states it took; the shape's other
+// materials as before. No renderer draws joined segments until the shared
+// shaders (docs/scenery-batches.md): kRendererMerges. The buffer is in segments, a vertex shader each
 // (the renderer draws one vertex shader a draw).
 
 #pragma once
@@ -22,16 +22,22 @@
 
 namespace scenery_batches {
 
+// Whether the renderer draws joined course segments and car parts. None
+// does until the shared shaders replace the table approach
+// (docs/scenery-batches.md), so no plans are made and nothing is joined;
+// the depth groups and the light trails don't depend on it.
+constexpr bool kRendererMerges = false;
+
 // The marker the recorder puts where a joined material's draw was: a
 // command 7 of stage 1 and this type, `first` the material's number in its
 // segment, one slot holding its last triangle + 1 there. The renderer
-// (native/merged_draws.h) takes the material's state at it; the segment's
+// takes the material's state at it; the segment's
 // draw (commands 12 and 18 on its own index buffer) follows its last one.
 constexpr uint32_t kMaterialMarkerType = 0x40;
 // A car part's (car_draw.h, PartBatch: --merged_car_parts).
 constexpr uint32_t kCarMaterialMarkerType = 0x41;
 // A car part's marker: its matrices (vertex c0-c7 now) are part `number`'s
-// of the merged draw that follows (native/merged_draws.h, TakePart).
+// of the merged draw that follows.
 constexpr uint32_t kCarPartMarkerType = 0x42;
 constexpr uint32_t kMaxSegmentMaterials = 255;
 // The shader pairs' offsets the passes draw with (Scenery::DrawArea: 0 for

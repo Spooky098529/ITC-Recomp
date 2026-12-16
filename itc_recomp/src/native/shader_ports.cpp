@@ -15,19 +15,10 @@
 
 #include "game_shader_ports.h"
 #include "port_spirv.h"
-#include "generated_merged_shaders.h"
 #if defined(_WIN32)
 #include "generated_game_shaders_hlsl.h"  // the D3D11 backend's (Windows only)
 #endif
 
-ITC_FLAG_INT32(merged_checkpoint, 0, "ITC",
-               "A debugging aid: the merged course shader returns a raw color at one point "
-               "(course_merged.frag, MERGED_CHECKPOINT): 1 its start (the draw constants), 2 "
-               "after the material lookup, 3 after the base texture's sample, 4 before the "
-               "alpha test, 5 after it, 6 the detail texture, 7 the base, detail and color alphas, 8 "
-               "the diffuse light, 9 the surface color (projected-light materials only), 10 the "
-               "vertex color as interpolated, 11 the material color, 12 ModTexAlpha (r, g) and the "
-               "feature bits 0-7 / 255 (b); 0: off");
 ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
                 "how the 2D elements (the HUD's, the menus', the font) are filtered where "
                 "they're filtered (the game's choice, every one with --filter_ui_sprites): "
@@ -58,8 +49,6 @@ constexpr uint32_t kSpecMotionBlurQuality = 10;  // pixel
 constexpr uint32_t kSpecBloomQuality = 11;       // pixel
 // The 2D shaders' filter (glsl/boot/sprite.frag).
 constexpr uint32_t kSpecUiSpriteFilter = 12;     // pixel
-constexpr uint32_t kSpecMergedDiscard = 13;     // pixel: the merged shaders' MERGED_DISCARD
-constexpr uint32_t kSpecMergedCheckpoint = 14;  // pixel: course_merged.frag's MERGED_CHECKPOINT
 
 // The words a vertex format's element has (xe_vf_needed_words with every
 // component used).
@@ -217,67 +206,11 @@ static uint32_t UiSpriteFilter() {
   return filter;
 }
 
-bool MakeMergedPixel(uint32_t layout, uint32_t interpolator_mask, TranslatedShader& shader,
-                     bool car, bool discard) {
-  if (layout >= std::size(kMergedLayouts)) {
-    return false;
-  }
-  const MergedLayout& l = kMergedLayouts[layout];
-  PortSpecialization specialization;
-  specialization.vertex = false;
-  specialization.interpolator_mask = interpolator_mask & 0xFFFF;
-  specialization.constants = {{kSpecInterpolatorMask, specialization.interpolator_mask},
-                              {kSpecParamGenRegister, 0xFFFFFFFFu},
-                              {kSpecMergedDiscard, discard ? 1u : 0u}};
-  if (!car && ITC_FLAG(merged_checkpoint) > 0) {
-    specialization.constants.push_back({kSpecMergedCheckpoint, uint32_t(ITC_FLAG(merged_checkpoint))});
-  }
-  shader.stage = ShaderStage::kPixel;
-  shader.spirv = SpecializePort(car ? l.car_spirv : l.spirv,
-                                car ? l.car_spirv_words : l.spirv_words, specialization);
-  if (shader.spirv.empty()) {
-    return false;
-  }
-  shader.hlsl = car ? l.car_hlsl : l.hlsl;
-  shader.hlsl_defines.clear();
-  for (const auto& [id, value] : specialization.constants) {
-    shader.hlsl_defines.emplace_back("SPIRV_CROSS_CONSTANT_ID_" + std::to_string(id),
-                                     std::to_string(value) + "u");
-  }
-  shader.samplers_at_zero = true;
-  shader.textures.clear();
-  for (uint32_t i = 0; i < 12; i++) {
-    shader.textures.push_back({30, gpu::ImageType::k2DArray});
-  }
-  // The course's cube map, the car's sphere map (both stage 6).
-  shader.textures.push_back({6, car ? gpu::ImageType::k2DArray : gpu::ImageType::kCube});
-  // The course's light stages 8-11; the car's shadow map at stage 7 first.
-  for (uint32_t stage : {car ? 7u : 8u, 9u, 10u, 11u}) {
-    shader.textures.push_back({stage, gpu::ImageType::k2DArray});
-  }
-  shader.textures.push_back({30, gpu::ImageType::k2DArray});  // the material table
-  shader.textures.push_back({30, gpu::ImageType::k2DArray});  // the primitive table
-  shader.samplers.clear();
-  for (uint32_t stage : {30u, 30u, 30u, 6u, car ? 7u : 8u, 9u, 10u, 11u, 30u}) {
-    shader.samplers.push_back({stage, 3, 3, 3, 7});
-  }
-  shader.float_first = 0;
-  shader.float_count = 256;
-  for (uint64_t& bits : shader.float_constants) {
-    bits = ~uint64_t(0);
-  }
-  shader.writes_color_targets = 1;
-  shader.texture_fetch_mask = 0;
-  shader.texture_fetch_mask_known = false;
-  return true;
-}
-
 bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_bytes,
                   uint32_t interpolator_mask, uint32_t param_gen_interpolator,
                   bool rectangle_list, TranslatedShader& shader,
                   const PostQuality& post_quality,
-                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles,
-                  const CarPartVertexShader* part) {
+                  const std::vector<std::pair<uint32_t, uint32_t>>* swizzles) {
   PortSpecialization specialization;
   specialization.vertex = port.stage == ShaderStage::kVertex;
   specialization.interpolator_mask = interpolator_mask & 0xFFFF;
@@ -299,8 +232,6 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                        | ((w1 >> 15) & 1) << 3;  // the index is rounded
       uint32_t base = kSpecVertexFetches + 10 * i;
       constants.push_back({base + 0, fetch_constant});
-      // (A car part shader's stream 1 has the part word after each vertex:
-      // its stride, from the draw's stream, counts it.)
       const uint32_t stride = w2 & 0xFF;
       constants.push_back({base + 1, uint32_t(SignExtend((w2 >> 8) & 0x7FFFFF, 23))});
       constants.push_back({base + 2, stride});
@@ -320,27 +251,6 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                                        SignExtend((w2 >> 8) & 0x7FFFFF, 23), stride,
                                        VertexFormatWords((w1 >> 16) & 63)});
     }
-    if (part) {
-      // The part word: a 32-bit float, the last word of stream 1's vertex.
-      uint32_t stride = 0;
-      for (const TranslatedShader::VertexFetch& f : shader.vertex_fetches) {
-        if (f.fetch_constant == 94) {
-          stride = f.stride_words;
-        }
-      }
-      if (stride == 0) {
-        return false;
-      }
-      const uint32_t base = kSpecVertexFetches + 10 * port.vertex_fetch_count;
-      constants.push_back({base + 0, 94});
-      constants.push_back({base + 1, stride - 1});
-      constants.push_back({base + 2, stride});
-      constants.push_back({base + 3, 36});  // 32_FLOAT
-      constants.push_back({base + 4, 0});
-      constants.push_back({base + 5, 0});
-      constants.push_back({base + 6, 0x688});
-      shader.vertex_fetches.push_back({94, int32_t(stride - 1), stride, 1});
-    }
     shader.rectangle_list = rectangle_list;
   } else {
     constants.push_back({kSpecInterpolatorMask, specialization.interpolator_mask});
@@ -350,8 +260,7 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
     constants.push_back({kSpecBloomQuality, post_quality.bloom});
     constants.push_back({kSpecUiSpriteFilter, UiSpriteFilter()});
   }
-  shader.spirv = part ? SpecializePort(part->spirv, part->spirv_words, specialization)
-                      : SpecializePort(port.spirv, port.spirv_words, specialization);
+  shader.spirv = SpecializePort(port.spirv, port.spirv_words, specialization);
   if (shader.spirv.empty()) {
     return false;
   }
@@ -365,9 +274,6 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
       shader.hlsl = h.hlsl;
       break;
     }
-  }
-  if (part) {
-    shader.hlsl = part->hlsl;
   }
 #endif
   shader.hlsl_defines.clear();
@@ -414,13 +320,6 @@ const std::vector<HlslSource>& HlslSources() {
           break;
         }
       }
-    }
-    for (size_t i = 0; i < std::size(kMergedLayouts); i++) {
-      list.push_back({std::format("merged_{}", i), kMergedLayouts[i].hlsl});
-      list.push_back({std::format("car_merged_{}", i), kMergedLayouts[i].car_hlsl});
-    }
-    for (const CarPartVertexShader& part : kCarPartVertexShaders) {
-      list.push_back({std::format("part_vs_{:016X}", part.hash), part.hlsl});
     }
     return list;
   }();

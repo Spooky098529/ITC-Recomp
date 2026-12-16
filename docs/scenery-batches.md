@@ -4,6 +4,54 @@ On `game-speedup`, started 2026-12-14. The goal is the game running well on lowe
 thread is the limit at ~7 µs a draw, so the work is fewer draws, made by
 changing the game's own draw code.
 
+## Starting again on `merged-objects` (2026-12-16)
+
+The table approach below (one combined pixel shader that picks each
+pixel's material from a table, textures copied into arrays every frame,
+`SV_PrimitiveID`) is set aside by the user's call: on the Fermi GPU's
+D3D11 driver it drew course textures wrong, and the cause was never found.
+The new approach (the user's): **merge objects, then draw them all with
+the same small shader.** The game's 105 pixel shaders come from four
+source files (`lit.frag`, `unlit.frag`, `course.frag`,
+`course_projected.frag`, `docs/shaders.md`), so they are close; a few small
+shaders replace them where pieces are merged, accepting small differences.
+Textures go into arrays built at load, each piece's layer given by an
+extra number in its vertices (a wider stride), with no table.
+
+On `merged-objects` (from `game-speedup`) the renderer side of the table
+approach is removed: `native/merged_draws.*`, `glsl/merged/`,
+`generated_merged_shaders.h`, the merged draw path in `passes.cpp`, the
+car part vertex shaders (`model.vert`'s `PART_MATRICES`,
+`compile_game.py`'s merged output), the markers' plumbing
+(`render::MergedMaterialMarker`, `MergedPartMarker`), the backends'
+`PixelPrimitiveId` (Vulkan no longer asks for `geometryShader`) and the
+debugging flags added for the Fermi GPU (`--merged_debug_view`,
+`--merged_checkpoint`, `--merged_anisotropy`, `--log_merged_samplers`,
+`--merged_driver_probe`). `CopyImageLayer` stays in the backends for the
+arrays.
+
+The game side stays: the course's segments (`scenery_lists/batches.*`),
+the car's plans (`car_draw/part_batches.cpp`) and their markers in the
+recorder. They're switched off by `scenery_batches::kRendererMerges`
+(false) until a renderer draws them again, so no course or car plan is
+made. What doesn't depend on it still works under `merge_draws`: the
+depth passes' groups (shadows, bloom targets; the main pass's pre-pass
+needs the main pass joined, so it's off too) and the light trails. An
+attract race with `merge_draws` on had ~25-30% fewer draws a frame than
+with it off (e.g. 315 against 436), no errors. The grouping rules
+(what decides which pieces share a draw) will change with the shaders:
+the same small shader, vertex layout and pipeline state, and textures of
+one array class.
+
+Next:
+
+1. Tally the course's and the car's textures by size and format (how many
+   array classes), and what the course's 35 and the car's 28 shader
+   variants differ in.
+2. Design the small shaders from that, for the user's review.
+
+The sections below are the table approach's history.
+
 ## Why so many draws
 
 A course area model has one shape whose material block (shape +396) holds

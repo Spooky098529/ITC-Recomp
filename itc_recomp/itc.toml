@@ -117,11 +117,10 @@ msaa = "game"
 car_reflections = true
 hud_mirror = true
 
-# Draw merging (experimental): the course's sections, the cars' parts and
-# the light trails each drawn in one draw instead of many. Far fewer draws
-# a frame, which helps older PCs and handhelds whose graphics driver is
-# the limit. Works with renderer = "vulkan"; with "d3d11" some cards
-# (seen on a GTX 550 Ti) draw some of the course's textures wrong.
+# Draw merging (experimental): fewer draws a frame, for older PCs and
+# handhelds whose graphics driver is the limit. For now the light trails
+# and the shadows' and depth passes' pieces; the course's sections and the
+# cars' parts are being redone.
 merge_draws = false
 
 # Xbox 360 gamma: the console sends its picture through a gamma table made

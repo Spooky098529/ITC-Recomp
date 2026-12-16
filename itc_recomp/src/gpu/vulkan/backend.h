@@ -156,7 +156,6 @@ class Backend final : public gpu::Backend {
   void CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;
   void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest, uint32_t dest_layer,
                       uint32_t levels) override;
-  bool PixelPrimitiveId() const override { return primitive_id_; }
   void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                  Filter filter) override;
   void ResolveImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;
@@ -223,7 +222,6 @@ class Backend final : public gpu::Backend {
   std::vector<VkImage> swapchain_images_;
   std::vector<VkSemaphore> render_done_;  // one per swapchain image
   bool swapchain_stale_ = false;
-  bool primitive_id_ = false;  // the geometryShader feature, enabled
   std::atomic<bool> window_resized_{false};
 
   struct Frame {

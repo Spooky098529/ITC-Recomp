@@ -402,9 +402,6 @@ bool Backend::CreateDevice() {
   enabled.features.independentBlend = supported.features.independentBlend;
   enabled.features.samplerAnisotropy = supported.features.samplerAnisotropy;
   enabled.features.imageCubeArray = supported.features.imageCubeArray;
-  // A pixel shader's primitive number (the merged course draws').
-  enabled.features.geometryShader = supported.features.geometryShader;
-  primitive_id_ = supported.features.geometryShader;
 
   float priority = 1.0f;
   VkDeviceQueueCreateInfo queue_info{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};

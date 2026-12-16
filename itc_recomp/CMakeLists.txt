@@ -859,7 +859,6 @@ set(ITC_SOURCES
     src/native/buffers.cpp
     src/native/disk_cache.cpp
     src/hooks/draw_packets.cpp
-    src/native/merged_draws.cpp
     src/native/passes.cpp
     src/native/vertex_arena.cpp
     src/native/kept_frame.cpp

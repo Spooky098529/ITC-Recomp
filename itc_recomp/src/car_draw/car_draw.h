@@ -161,8 +161,9 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 // parts drawn one after another in the plan's order with the same world,
 // view-projection and key): the first part's constants and lights, the
 // runs' marker chunks and one draw of the joined buffers. The renderer draws
-// it with each material's state taken at its marker
-// (native/merged_draws.h, glsl/merged/car_merged.frag).
+// it with each material's state taken at its marker. No renderer draws
+// joined parts until the shared shaders (docs/scenery-batches.md), so the
+// plans are never made (scenery_batches::kRendererMerges).
 class PartBatch {
  public:
   // `sp` a frame below the caller's for the queue's call; `car` the scene

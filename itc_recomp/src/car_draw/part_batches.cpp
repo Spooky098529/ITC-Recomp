@@ -9,7 +9,8 @@
 #include "guest.h"
 #include "models/memory_blocks.h"
 #include "models/model_load.h"
-#include "native/merged_draws.h"
+#include "native/shaders.h"
+#include "native/state.h"
 #include "native/vertex_arena.h"
 #include "schema/frame_driver.h"
 #include "scenery_lists/batches.h"
@@ -27,6 +28,27 @@ namespace car_draw {
 namespace {
 
 namespace sl = scenery_lists;
+
+// At most this many parts in a segment (a joined draw's part matrices).
+constexpr uint32_t kCarParts = 16;
+
+// A shader object's microcode hash, 0 if its address and size (a pixel
+// shader's +24 and +64, a vertex shader's +48 and +600, as Passes::Draw reads
+// them) don't lie in the physical memory.
+uint64_t ObjectMicrocodeHash(uint32_t object, uint32_t address_at, uint32_t size_at) {
+  if (!object) {
+    return 0;
+  }
+  const uint32_t physical = native::GpuPhysicalAddress(guest::LoadU32(object + address_at));
+  const uint32_t size = guest::LoadU32(object + size_at);
+  if (size == 0 || size > native::kPhysicalMemorySize ||
+      physical > native::kPhysicalMemorySize - size) {
+    return 0;
+  }
+  return native::MicrocodeHash(native::PhysicalHostAddress(physical), size);
+}
+uint64_t PixelShaderHash(uint32_t object) { return ObjectMicrocodeHash(object, 24, 64); }
+uint64_t VertexShaderHash(uint32_t object) { return ObjectMicrocodeHash(object, 48, 600); }
 
 constexpr uint32_t kRecordList = schema::FrameDriverGlobals::scene_list_address();
 constexpr uint32_t kOpaque = 0x00010001;  // render state 3: one, zero (no blending)
@@ -100,9 +122,6 @@ struct Plan {
   bool stale = false;
   uint64_t used = 0;   // the last batch that drew with it
   uint64_t built = 0;  // the batch it was made at
-  // Materials left out only because the renderer hadn't yet drawn their
-  // vertex shader (MergedDraws::KnownVertexShader): made again later.
-  uint32_t unknown_vertex = 0;
 };
 
 struct CarState {
@@ -216,19 +235,14 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
       }
       before++;
       if (info->blend != kOpaque || info->render_target ||
-          (info->primitive_type != 4 && info->primitive_type != 6) ||
-          !native::MergedDraws::CarPixelShader(info->pixel_shader)) {
+          (info->primitive_type != 4 && info->primitive_type != 6)) {
         if (verbose) {
           ITC_LOG_INFO("merged car parts: part {:08X} material {} left out: blend {:08X} target {} "
                        "type {} ps {:016X} vs {:016X}",
                        model, j, info->blend, info->render_target, info->primitive_type,
-                       native::MergedDraws::ShaderHash(info->pixel_shader),
-                       native::MergedDraws::VertexShaderHash(info->vertex_shader));
+                       PixelShaderHash(info->pixel_shader),
+                       VertexShaderHash(info->vertex_shader));
         }
-        continue;
-      }
-      if (!native::MergedDraws::KnownVertexShader(info->vertex_shader)) {
-        plan->unknown_vertex++;
         continue;
       }
       const uint8_t* r = guest::PlainRange(record, kRecordBytes);
@@ -238,12 +252,12 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
         continue;
       }
       // Its segment: the vertex shader's microcode and the same streams.
-      const uint64_t vertex_hash = native::MergedDraws::VertexShaderHash(info->vertex_shader);
+      const uint64_t vertex_hash = VertexShaderHash(info->vertex_shader);
       uint32_t s = 0;
       for (; s < plan->segments.size(); s++) {
         const Segment& g = plan->segments[s];
         // (A segment's parts are its draw's matrices: at most kCarParts.)
-        const bool room = g.parts.size() < native::MergedDraws::kCarParts ||
+        const bool room = g.parts.size() < kCarParts ||
                           g.parts.back().plan_part == p;
         if (room && g.vertex_hash == vertex_hash &&
             g.shape.declaration == shape->declaration && g.shape.streams == shape->streams &&
@@ -434,7 +448,7 @@ PartBatch::PartBatch(const Calls& calls, uint32_t sp, uint32_t car)
   g_batches++;
   auto it = g_cars.find(car_);
   if (it != g_cars.end() && it->second.plan && !it->second.plan->stale &&
-      native::MergedDrawsSupported()) {
+      scenery_batches::kRendererMerges) {
     Plan& plan = *it->second.plan;
     plan.used = g_batches;
     current_run_.assign(plan.segments.size(), -1);
@@ -722,7 +736,7 @@ void PartBatch::Flush() {
 
   // The plan: made (again) from what this batch drew, when there's none, its
   // world matrices changed, or a part isn't in it.
-  if (!noted_.empty() && native::MergedDrawsSupported()) {
+  if (!noted_.empty() && scenery_batches::kRendererMerges) {
     std::vector<uint32_t> order;  // the worlds, in the order first drawn
     for (const Noted& n : noted_) {
       if (std::find(order.begin(), order.end(), n.world) == order.end()) {
@@ -733,8 +747,7 @@ void PartBatch::Flush() {
     std::sort(worlds.begin(), worlds.end());
     CarState& state = g_cars[car_];
     const bool wanted = !state.plan || state.plan->stale || unplanned_ ||
-                        state.plan->worlds != worlds ||
-                        (state.plan->unknown_vertex && state.plan->built + 30 <= g_batches);
+                        state.plan->worlds != worlds;
     if (wanted && g_batches >= state.next_build) {
       // In the order drawn (a run is consecutive parts of a segment), a
       // part drawn twice (a mirror's model) a plan part each time.
