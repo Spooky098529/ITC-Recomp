@@ -112,38 +112,32 @@ cull), and whose textures are in the same classes (tx0's, and tx1's where
 there is one). One draw a group: per section, about as many as its class
 sets.
 
+**No uber-shaders (the user's call).** A merged draw's shader always does
+the same thing: no feature bits, no switches by the vertex. The only
+per-vertex data is the texture layers.
+
 **The vertices.** A word added to each vertex (stream 1's stride + 4, as
-the car's part word was): tx0's layer (bits 0-11), tx1's (12-23) and the
-piece's feature bits (24-31: detail on, normal map on, and the like). What
+the car's part word was): tx0's layer (bits 0-15) and tx1's (16-31). What
 multiplies the color (the material color c13, `ModTexAlpha`) is baked into
 the vertex color when the copy is made. The course's streams are then
 copied a section at a time (they're shared by the materials now); the
 car's already are.
 
-**The shaders**, made from the files they replace (the same math, the
-features switched by the vertex's bits as weights, not branches choosing a
-texture; every texture sampled once):
-
-1. Course basic (`course.frag`'s 3 variants without the cube map): tx0
-   times the vertex color, tx1 blended over it as detail where the bit says.
-   The two variants that differ in what the shade multiplies become one
-   (a small difference).
-2. Course reflective: the same with the cube map.
-3. Course projected (`course_projected.frag`'s 3): the projected light and
-   shadow, the normal map and detail by bits.
-4. Car lit (`lit.frag`'s 7 diffuse, specular and sphere map variants, and
-   `unlit.frag`'s 2 with the light off).
-5. Car paint (`lit.frag`'s 3 paint variants).
-
-The car's per-part matrices come back as stage 2 had them (the part
-number in the vertex word's place for the car: its own word).
+**The shaders** are the variants in use (the course's 7, the cars' 12),
+each compiled again with its textures read from arrays at the vertex's
+layers; only pieces of the same variant join. Variants that differ only
+slightly are folded into one at compile time (e.g. `course.frag`'s two
+detail variants that differ in what the shade multiplies), never at run
+time. The car's per-part matrices come back as stage 2 had them (the part
+number in a word of its own).
 
 **Milestones.**
 
-1. Course basic only: the arrays, the registry, the vertex word and
-   shader 1, on Vulkan and D3D11.
-2. Shaders 2 and 3.
-3. The cars: shaders 4 and 5 with the part matrices.
+1. The course's most drawn variant only (`course.frag`, tx0 times the
+   vertex color): the arrays, the registry, the vertex word and its array
+   version, on Vulkan and D3D11.
+2. The course's other variants.
+3. The cars, with the part matrices.
 
 Each checked on this PC (the user's call): attract races (draws, the
 state digest, frame dumps against merging off: small differences expected
