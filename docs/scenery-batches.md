@@ -28,6 +28,74 @@ Status: milestone 1 (the course's main passes) done 2026-12-16
 cars (milestone 3, with the parts' matrices), the vertex copies held by
 the GPU only. All behind `--merge_draws` (off by default).
 
+### Next steps (for whoever continues)
+
+Build and check as in `CLAUDE.md`; every check is on this PC (the user's
+call). The standard check for a step: `attract_race.sh 25 --merge_draws=true`
+and `=false` (no error lines; `merged objects:` log lines every 5 s give
+group draws a frame, arrays, layers, copies, missing and mismatched
+textures); frame dumps at the same tick both ways
+(`--native_renderer_dump=<dir> --native_renderer_dump_at_tick=300`;
+`shown.pfm` compared, small differences only; the attract filter is
+random, so compare runs that got the same one); draw calls a frame with
+`--tick_replay=off` (the renderer's `per frame N commands, M draws` line;
+with the tick replay on it's averaged over the in-between frames, which
+draw nothing new); D3D11 with `tools/wine_race.sh 70 --merge_draws=true
+--d3d11_as_windows_7=false` after building `win-amd64-cross-release-compat`.
+Frame dumps are large: delete them once compared (`/tmp` filled once).
+
+1. **The main thread's profile.** Unfinished: one run with merging on
+   (0.167 Mcycles a frame against 0.195 and 0.171 off). Run
+   `ITC_THREAD=main ITC_ARGS=--merge_draws=<v> tools/profile_render_thread.sh
+   itc_recomp/out/build/linux-amd64-release <name>
+   'MakeGroups|CheckGroups|RecordShapeCheckedAt'` twice each way,
+   alternating, to see what `CheckGroups` costs a draw.
+2. **The +28 shader pairs' passes.** `scenery_batches::Build`
+   (`scenery_lists/batches.cpp`) makes plans for pass 0 only (`passes =
+   1`); `kPairOffsets` = {0, 28}. Pass 1's segments need their own vertex
+   copy or a second set of layer words (its materials may group
+   differently), the vertex shaders the +28 pairs use need layer versions
+   (`compile_game.py`'s `layer_shaders()` takes `model.vert` variants
+   reading only fetch constant 95 and `course*.frag`; check the log for
+   `merged objects: a group's draw without layer versions`), and
+   `Shape::copy0`/`stream` are per pass already (`plan.shapes[pass]`).
+   First find out what those passes draw (pass types 3 and up in
+   `Scenery::DrawArea`, not the shadows').
+3. **The cars (milestone 3).** The car's plans (`car_draw/part_batches.cpp`)
+   are still off (`scenery_batches::kRendererMerges = false`, `batches.h`).
+   Same method: their parts' streams already copied into a block with a
+   part word; add the layer words, give the car's `lit.frag`/`unlit`
+   variants and their vertex shaders layer versions, and the parts'
+   matrices (vertex c0-c7) per vertex or by part number (the table
+   approach's stage 2 had them; see its history below). The cars' parts
+   also differ by `MatColorVS`, `MatParam`, `MatAmbientDiffuse` ("What
+   joins within a section"): parts differing there stay apart, or those
+   go into the vertices too.
+4. **The vertex copies' memory.** `Plan::vertex_copies` stays in physical
+   memory and is placed by address (`VertexArena::Place`), as the layer
+   words are written after the load (`WriteLayerWords`,
+   `Buffers_NoteWrite`). Hand it to the arena once the groups are made
+   (`VertexArena_GpuOnlyBlock`) if the offsets never move afterwards, or
+   keep only the moving ones writable.
+5. **Smaller things.** Animated textures aren't joined, and textures
+   aren't looked up again after a segment's first draw (`MakeGroups`); a
+   texture a class gives a layer is released only when the model's plan
+   goes (`Groups::~Groups`). The wire fence's mesh differs slightly in
+   frame dumps (probably mip choice in the arrays). `LayerArrays` counted
+   "missing" textures for a few seconds under Wine (textures not loaded
+   yet); not seen in frames.
+
+The code, in short: `scenery_lists/batches.*` (plans, vertex copies,
+`Groups`, `FinishGroups`, `WriteLayerWords`), `scenery_lists/model_draws.cpp`
+(`MakeGroups`, `CheckGroups`, the group's draw in
+`RecordShapeCheckedAt`'s `record`), `native/texture_layers.*` (classes and
+layers, shared by both threads), `native/layer_arrays.*` (the arrays),
+`native/passes.cpp` (`TakeLayerDraw`, `LayerTextureSet`, the layer versions
+in the shader lookup), `native/shader_ports.cpp` (`FindLayerShader`, the
+layer fetches in `MakeFromPort`), `render/state.cpp` (the 0x40 marker,
+`TextureFetchWords`), and `native/glsl/compile_game.py` (`write_layers`,
+`generated_layer_shaders.h`; run it after changing any shared GLSL).
+
 The sections below record how it got here: the start, the tallies, the
 design as first proposed (milestone 1 as built differs: the layers are
 floats in ten words with the offsets, and the game's shaders aren't
