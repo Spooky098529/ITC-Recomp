@@ -143,6 +143,30 @@ Each checked on this PC (the user's call): attract races (draws, the
 state digest, frame dumps against merging off: small differences expected
 where variants were folded together).
 
+### What joins within a section (2026-12-16, `--log_texture_classes`)
+
+Main view draws a frame, and the groups they'd make within one shape (a
+section's), counted by shaders and pipeline key plus: the same textures
+and constants; the same textures; the same classes and constants; the
+same classes:
+
+| | Draws | Textures + constants | Textures | Classes + constants | Classes |
+|---|---|---|---|---|---|
+| `course.frag` | 181 | 181 | 181 | 170 | 90 |
+| `course_projected.frag` | 68 | 68 | 68 | 64 | 37 |
+| `lit.frag` | 43 | 43 | 29 | 43 | 29 |
+
+No two materials of a section share textures. What keeps the course's
+materials apart besides the textures is their constants, and of those
+nearly only the texture coordinate offset (`TexOffsetVS`, vertex c9-c12,
+added to the coordinates in `model.vert`): it differs in ~90% of the
+draws. `ModTexAlpha` (pixel c67) differs in ~5%, and `course_projected`'s
+pixel c64 in 9-33%. The offset can be added to the coordinates when the
+streams are copied (the animated materials aren't joined), so the game's
+shaders stay as they are. The cars' parts differ by their matrices (stage
+2's per-part matrices) and in a third of the draws by their material
+colors (`MatColorVS`, `MatParam`, `MatAmbientDiffuse`).
+
 The sections below are the table approach's history.
 
 ## Why so many draws

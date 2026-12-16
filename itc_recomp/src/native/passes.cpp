@@ -103,7 +103,30 @@ struct TextureClasses {
   };
   std::map<std::pair<uint64_t, bool>, Frame> frame;
   std::map<std::pair<uint64_t, bool>, std::array<uint64_t, 3>> sums;
+  // Joins within a shape (a vertex stream: the draws of one model's shape):
+  // by pixel port, its main view draws' distinct groups by (shaders,
+  // pipeline key) plus 0 the textures and constants, 1 the textures, 2 the
+  // classes and constants, 3 the classes.
+  struct ShapeFrame {
+    uint64_t draws = 0;
+    std::array<std::set<uint64_t>, 4> groups;
+    // Its first draw's float constants (vertex, pixel), to compare the
+    // others with.
+    std::vector<float> first[2];
+  };
+  // By pixel port: draws compared, and each register's count of draws
+  // whose value differs from its shape's first draw's (vertex 0-255,
+  // pixel 256-511).
+  std::map<uint64_t, std::pair<uint64_t, std::array<uint64_t, 512>>> differs;
+  std::map<std::pair<uint64_t, uint32_t>, ShapeFrame> shapes;
+  std::map<uint64_t, std::array<uint64_t, 5>> shape_sums;
   void EndFrame() {
+    for (auto& [key, f] : shapes) {
+      auto& sum = shape_sums[key.first];
+      sum[0] += f.draws;
+      for (int k = 0; k < 4; k++) sum[1 + k] += f.groups[k].size();
+    }
+    shapes.clear();
     for (auto& [key, f] : frame) {
       auto& sum = sums[key];
       sum[0] += f.draws;
@@ -114,6 +137,24 @@ struct TextureClasses {
   }
 
   void Log() {
+    for (const auto& [port, d] : differs) {
+      std::string line;
+      for (uint32_t r = 0; r < 512; r++) {
+        if (d.second[r] * 20 >= d.first) {  // in 5% of the draws or more
+          line += std::format(" {}c{} {:.0f}%", r < 256 ? "v" : "p", r & 255,
+                              100.0 * double(d.second[r]) / double(d.first));
+        }
+      }
+      ITC_LOG_INFO("texture classes: differs ps_{:016X} ({} draws):{}", port, d.first, line);
+    }
+    for (const auto& [port, sum] : shape_sums) {
+      ITC_LOG_INFO("texture classes: joins ps_{:016X}: {:.1f} main view draws a frame; groups "
+                   "a shape: same textures and constants {:.1f}, same textures {:.1f}, same "
+                   "classes and constants {:.1f}, same classes {:.1f}",
+                   port, double(sum[0]) / double(frames), double(sum[1]) / double(frames),
+                   double(sum[2]) / double(frames), double(sum[3]) / double(frames),
+                   double(sum[4]) / double(frames));
+    }
     for (const auto& [key, sum] : sums) {
       ITC_LOG_INFO("texture classes: sets ps_{:016X} {}: {:.1f} draws a frame, {:.1f} distinct "
                    "texture sets, {:.1f} distinct class sets",
@@ -3451,6 +3492,58 @@ void Passes::State::Draw(uint32_t device,
   if (!key.vertex || (pixel && !key.pixel)) {
     s.stats.failed++;
     return;
+  }
+  if (ITC_FLAG(log_texture_classes) && pixel && main_view_draw && !call.inline_vertices)
+      [[unlikely]] {
+    const render::Bindings& shape_bound = render::BoundResources();
+    TextureClasses::ShapeFrame& f =
+        g_texture_classes.shapes[{pixel->port_hash, shape_bound.stream_fetch[0][0] & ~3u}];
+    f.draws++;
+    const uint64_t base = base::Hash64(&key, sizeof(key)) ^ vertex->port_hash * 31;
+    uint64_t images = 0, classes = 0;
+    for (uint32_t mask = pixel->TextureFetchMask(); mask; mask &= mask - 1) {
+      const uint32_t fc = uint32_t(std::countr_zero(mask));
+      TextureCache::ImageInfo info;
+      uint64_t image, cls;
+      if (s.textures.GetImage(&s.regs.fetch[6 * fc], fc, info) && info.image) {
+        image = uint64_t(reinterpret_cast<uintptr_t>(info.image));
+        cls = uint64_t(info.format) << 48 | uint64_t(info.width) << 32 |
+              uint64_t(info.height) << 16 | info.levels;
+      } else {
+        image = cls = s.regs.fetch[6 * fc + 1];
+      }
+      images = images * 1000003 + image;
+      classes = classes * 1000003 + cls;
+    }
+    uint64_t constants = 0;
+    const bool compare = f.draws > 1;
+    auto& d = g_texture_classes.differs[pixel->port_hash];
+    if (compare) {
+      d.first++;
+    }
+    for (int stage = 0; stage < 2; stage++) {
+      const TranslatedShader* shader = stage == 0 ? vertex : pixel;
+      if (shader->float_count) {
+        const float(*source)[4] = render::ShaderConstants().floats[stage];
+        constants = constants * 31 +
+                    base::Hash64(source[shader->float_first], 16 * shader->float_count);
+        const float* now = source[0];
+        if (!compare) {
+          f.first[stage].assign(now, now + 1024);
+        } else if (f.first[stage].size() == 1024) {
+          for (uint32_t r = shader->float_first; r < shader->float_first + shader->float_count;
+               r++) {
+            if (std::memcmp(&f.first[stage][4 * r], now + 4 * r, 16)) {
+              d.second[256 * stage + r]++;
+            }
+          }
+        }
+      }
+    }
+    f.groups[0].insert(base ^ images * 7 ^ constants * 13);
+    f.groups[1].insert(base ^ images * 7);
+    f.groups[2].insert(base ^ classes * 7 ^ constants * 13);
+    f.groups[3].insert(base ^ classes * 7);
   }
   // The backend's pipeline for the key: one of the last few again, else the
   // backend's lookup (whose hits are the same pipelines: none is destroyed).
