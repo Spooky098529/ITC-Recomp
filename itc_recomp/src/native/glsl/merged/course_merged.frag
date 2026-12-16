@@ -320,6 +320,21 @@ void main() {
   }
   const uint material = material_of_primitive();
   Material mat = material_at(material);
+  if (MERGED_CHECKPOINT == 11u) {
+    out_color = vec4(material_at(material_of_primitive()).color.rgb, 1.0);
+    return;
+  }
+  if (MERGED_CHECKPOINT == 12u) {
+    Material m12 = material_at(material_of_primitive());
+    out_color = vec4(m12.mod_tex_alpha.xy, float(m12.features & 0xFFu) / 255.0, 1.0);
+    return;
+  }
+#ifdef COLOR_REG
+  if (MERGED_CHECKPOINT == 10u) {
+    out_color = vec4(v_color.rgb, 1.0);
+    return;
+  }
+#endif
   if (MERGED_CHECKPOINT == 2u) {
     out_color = vec4(float(material) / 255.0, float(uint(gl_PrimitiveID) & 0xFFu) / 255.0,
                      float((uint(gl_PrimitiveID) >> 8u) & 0xFFu) / 255.0, 1.0);

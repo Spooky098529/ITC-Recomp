@@ -25,7 +25,9 @@ ITC_FLAG_INT32(merged_checkpoint, 0, "ITC",
                "(course_merged.frag, MERGED_CHECKPOINT): 1 its start (the draw constants), 2 "
                "after the material lookup, 3 after the base texture's sample, 4 before the "
                "alpha test, 5 after it, 6 the detail texture, 7 the base, detail and color alphas, 8 "
-               "the diffuse light and 9 the surface color (projected-light materials only); 0: off");
+               "the diffuse light, 9 the surface color (projected-light materials only), 10 the "
+               "vertex color as interpolated, 11 the material color, 12 ModTexAlpha (r, g) and the "
+               "feature bits 0-7 / 255 (b); 0: off");
 ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
                 "how the 2D elements (the HUD's, the menus', the font) are filtered where "
                 "they're filtered (the game's choice, every one with --filter_ui_sprites): "
