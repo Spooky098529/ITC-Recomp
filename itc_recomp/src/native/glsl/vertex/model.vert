@@ -28,7 +28,30 @@
 #define tex_offset(i) TexOffsetVS(i)
 #endif
 
+// LAYERS (a merged draw's layer version; docs/scenery-batches.md, merged
+// objects): three fetches after the shader's own (LAYERS, LAYERS_1,
+// LAYERS_2: the last ten words of stream 0's vertex) give its textures'
+// layers (stages 0 and 1, passed on in interpolator LAYERS_REG) and its
+// material's c9-c12 (each x and y), which TexOffsetVS reads in place of the
+// constants.
+#ifdef LAYERS
+vec4 xe_vertex_offsets[4];
+#undef tex_offset
+#define tex_offset(i) xe_vertex_offsets[TexOffsetVS_REG - 9 + (i)]
+#endif
+
 void vertex_shader(float vertex_index) {
+#ifdef LAYERS
+  {
+    vec4 offsets_a = fetch_attribute(LAYERS_1, 15u);
+    vec4 offsets_b = fetch_attribute(LAYERS_2, 15u);
+    xe_vertex_offsets[0] = vec4(offsets_a.xy, 0.0, 0.0);
+    xe_vertex_offsets[1] = vec4(offsets_a.zw, 0.0, 0.0);
+    xe_vertex_offsets[2] = vec4(offsets_b.xy, 0.0, 0.0);
+    xe_vertex_offsets[3] = vec4(offsets_b.zw, 0.0, 0.0);
+    out_interpolators[LAYERS_REG] = vec4(fetch_attribute(LAYERS, 3u).xy, 0.0, 0.0);
+  }
+#endif
   vec4 position = fetch_attribute(POSITION, 15u);
   out_position = MATRIX(matWVPVS) * position;
 #if defined(WORLD_POSITION_REG) || defined(SHADOW_REG) || defined(COURSE_LIGHTS_REG)

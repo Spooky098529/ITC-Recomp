@@ -3186,8 +3186,8 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         s.Command(6, 36, 3);
       }
       if (picks && picks[i].marker >= 0) {
-        // The marker: the renderer takes the material's state here
-        // (native/merged_draws.h); its joined draw comes later.
+        // The marker: the renderer takes the material's state here; its
+        // joined draw comes later.
         s.Command(7, 1,
                   0x01000001u | scenery_batches::kCarMaterialMarkerType << 16 |
                       uint32_t(picks[i].marker) << 8);
