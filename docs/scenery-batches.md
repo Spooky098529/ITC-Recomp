@@ -4,6 +4,35 @@ On `game-speedup`, started 2026-12-14. The goal is the game running well on lowe
 thread is the limit at ~7 µs a draw, so the work is fewer draws, made by
 changing the game's own draw code.
 
+## The plan: merged objects (`merged-objects`, since 2026-12-16)
+
+The user's approach, replacing the table approach below: **merge a
+section's (or a car's) pieces and draw each group with one small shader.**
+
+- Pieces join when they'd draw with the same shader and state; only their
+  textures (of one class: the same format, size and mip count) and their
+  texture offset may differ. No uber-shaders, no material table.
+- Textures go into one array per class, each texture copied in once (again
+  only if it changes).
+- Each vertex carries its pieces' texture layers and texture offset (a
+  wider stride, in a copy of the section's streams).
+- The shaders are the game's own, compiled again to read the layer and the
+  offset from the vertex (their layer versions); nothing else changes.
+- Checked on this PC only (the user's call): attract races on Vulkan and
+  D3D11 under Wine, frame dumps against merging off, draw counts,
+  profiles.
+
+Status: milestone 1 (the course's main passes) done 2026-12-16
+("Milestone 1 as built"): ~2,100 -> ~950 draw calls a frame, render thread
+~-18% cycles a frame. Next, in order: the +28 shader pairs' passes, the
+cars (milestone 3, with the parts' matrices), the vertex copies held by
+the GPU only. All behind `--merge_draws` (off by default).
+
+The sections below record how it got here: the start, the tallies, the
+design as first proposed (milestone 1 as built differs: the layers are
+floats in ten words with the offsets, and the game's shaders aren't
+folded), and what was built.
+
 ## Starting again on `merged-objects` (2026-12-16)
 
 The table approach below (one combined pixel shader that picks each
@@ -32,9 +61,9 @@ arrays.
 
 The game side stays: the course's segments (`scenery_lists/batches.*`),
 the car's plans (`car_draw/part_batches.cpp`) and their markers in the
-recorder. They're switched off by `scenery_batches::kRendererMerges`
-(false) until a renderer draws them again, so no course or car plan is
-made. What doesn't depend on it still works under `merge_draws`: the
+recorder. They were switched off by `scenery_batches::kRendererMerges`
+(false) until a renderer drew them again (since milestone 1 it covers only
+the car's plans; the course's main passes are merged again). What doesn't depend on it still works under `merge_draws`: the
 depth passes' groups (shadows, bloom targets; the main pass's pre-pass
 needs the main pass joined, so it's off too) and the light trails. An
 attract race with `merge_draws` on had ~25-30% fewer draws a frame than
@@ -43,12 +72,9 @@ with it off (e.g. 315 against 436), no errors. The grouping rules
 the same small shader, vertex layout and pipeline state, and textures of
 one array class.
 
-Next:
-
-1. Tally the course's and the car's textures by size and format (how many
-   array classes), and what the course's 35 and the car's 28 shader
-   variants differ in.
-2. Design the small shaders from that, for the user's review.
+Next (then; both done 2026-12-16, below): tally the textures by size and
+format and what the shader variants differ in, and design the small
+shaders for the user's review.
 
 ### What the textures and shaders are (2026-12-16, an attract race)
 
@@ -224,7 +250,17 @@ by the arena yet).
 
 The sections below are the table approach's history.
 
-## Why so many draws
+
+## History: the table approach (`game-speedup`, 2026-12-14 to 16; superseded)
+
+Superseded 2026-12-16 by merged objects (above), the user's call. Kept for
+its findings (why so many draws, the course's and car's draw code, the
+depth groups and light trails, which still run under `--merge_draws`, and
+the Fermi GPU's wrong textures). Its renderer side (the combined pixel
+shaders, the material table, `SV_PrimitiveID`) is removed; its plans, next
+steps and "Left" lists no longer apply.
+
+### Why so many draws
 
 A course area model has one shape whose material block (shape +396) holds
 group-0 (solid) materials, then group-1 materials. Each material is a draw
@@ -232,7 +268,7 @@ with its own textures, constants and shader pair. Visible areas add up to
 ~800 scenery draws a frame. They aren't joined because each has its own
 textures and pixel shader.
 
-## The design (the user's calls)
+### The design (the user's calls)
 
 - Textures go into **texture arrays**, not an atlas.
 - **One pixel shader** with a branch per material kind, picked from a
@@ -241,7 +277,7 @@ textures and pixel shader.
 - The result: each course section's solid materials are drawn in one draw
   per vertex shader.
 
-## How it works
+### How it works
 
 Game side (`src/scenery_lists/batches.*`, `model_draws.cpp`,
 `course_scenery/draw_area.cpp`):
@@ -287,7 +323,7 @@ Renderer side (`src/native/merged_draws.*`, `passes.cpp`):
 - After every draw, the markers are cleared, so a segment draw skipped
   early can't leave them for the next draw.
 
-## Status
+### Status
 
 - Step 1 (1d10478f) is the merged pixel shader.
 - Step 2 (f7150072) is the batching and the renderer's merge. On Linux, in
@@ -299,7 +335,7 @@ Renderer side (`src/native/merged_draws.*`, `passes.cpp`):
   - Markers are now cleared after each draw. A Wine run had dropped
     unrelated draws over stale markers.
 
-## Next: the scenery's other passes (the user's call, 2026-12-15)
+### Next: the scenery's other passes (the user's call, 2026-12-15)
 
 Draws a frame after step 2 are ~1,400-2,000, down from ~1,750-2,550
 (full frames; the per-frame counter averages in the in-between frames).
@@ -319,7 +355,7 @@ is joined. The other passes still draw a material at a time:
    their pixel shaders: if the merged shader covers them, nothing new is
    needed; if not, add their branches.
 
-### Done 2026-12-15
+#### Done 2026-12-15
 
 - The +28 passes (41273a60) use their own segments, because their vertex
   shaders differ. All their pixel shaders were already in the merged
@@ -343,7 +379,7 @@ is joined. The other passes still draw a material at a time:
   pixels differ by over 1/255 (scattered pixels). The user saw no
   difference on screen.
 
-### Fixed 2026-12-15: the black road and the flickering sign
+#### Fixed 2026-12-15: the black road and the flickering sign
 
 Seen only in a drive (Kandabashi JCT, a sign at Takaramachi), never in an
 attract race: whole merged pieces of road (with their markings) showed the
@@ -368,7 +404,7 @@ How it was found: the debug colors (written after the discards) never
 showed on the road, and skipping either run of the draw showed the black
 came from the run that held the road.
 
-## Next: the light trails in one draw (the user's call, 2026-12-15)
+### Next: the light trails in one draw (the user's call, 2026-12-15)
 
 A frame dump at tick 300 of an attract race (616 draws) had 114 one-quad
 draws back to back: the light trails. `SpriteList::Record`
@@ -400,7 +436,7 @@ now); the state digest the same over 600 ticks; the shown image within
 run-to-run noise (12,406 of 2,764,800 values differ by over 1/255
 against the merge off; two runs with it off differ by 20,857).
 
-## Done 2026-12-15: the course set's list models merged too
+### Done 2026-12-15: the course set's list models merged too
 
 The 158 course draws left in the main view (attract race, tick 300) were
 counted by why each material was drawn alone (a temporary counter, a 25 s
@@ -426,7 +462,7 @@ same over 600 ticks; the image as before but for faint differences on the
 sound wall and the buildings (57,196 values over 1/255, 12,765 over
 2/255, 28 over 32/255): the merged draws' filtering, as item 1 of "Left".
 
-## Next: the car, a draw a shader pair (feasibility, 2026-12-15)
+### Next: the car, a draw a shader pair (feasibility, 2026-12-15)
 
 Not started. The user's scope: a car's draws merged within that car only,
 one merged draw a car (a car's draws don't depend on the other cars'); no
@@ -495,7 +531,7 @@ recorder). Expected: ~90 draws a car in view to ~15 to 25 (the pairs,
 the blended parts and the wheels apart), plus the car's depth draws once
 identified.
 
-### The plan (the user's call, 2026-12-15)
+#### The plan (the user's call, 2026-12-15)
 
 A car's main-view draws merged within that car, its depth draws left as they are, no merging across cars:
 
@@ -543,7 +579,7 @@ of its draw; frame interpolation's per-part matrices joined only where
 the same. Checked as the course merge: attract races (draw counts, the
 digest, frame dumps against the merge off) and a drive.
 
-### Milestones 2 and 3 as built (2026-12-15, still off by default)
+#### Milestones 2 and 3 as built (2026-12-15, still off by default)
 
 - A car's plan (`part_batches.cpp`, `Build`) is made from what one batch
   (Car::DrawUpdate's parts, wheels and interior) drew: every part with its
@@ -580,7 +616,7 @@ Left: ~50 draws a car remain, as a run can't span world matrices (stage
 2's per-part transforms would) and the blended parts stay apart; a drive;
 on by default.
 
-### Stage 2 as built: per-part world matrices (2026-12-15, still off by default)
+#### Stage 2 as built: per-part world matrices (2026-12-15, still off by default)
 
 The user's design: the merged draw gets the parts' matrices as an array,
 and each vertex an index into it, in the slot a wider stride gives.
@@ -616,7 +652,7 @@ over 1/255, 4 over 32/255); `--tick_replay=check` as with the merge off
 (world matrix patches ~530,000 equal, a few hundred differ, as off).
 Left: a drive; on by default.
 
-## Set aside: the Fermi GPU's wrong course textures (2026-12-15)
+### Set aside: the Fermi GPU's wrong course textures (2026-12-15)
 
 On the low-end test PC (Windows 7, the Fermi GPU, `--renderer=d3d11`), the
 merged course draws come out wrong. Under Wine with DXVK they look right,
@@ -692,7 +728,7 @@ Starting points if it's picked up again:
 - Dump the material index itself as a color (a new debug view) to see
   which material each sign pixel gets.
 
-## Left
+### Left
 
 1. The marker fix was checked 2026-12-15 with paired dumps. At tick 420,
    0.3% of pixels differ by over 1/255. At tick 240, 6.9% do, all of it

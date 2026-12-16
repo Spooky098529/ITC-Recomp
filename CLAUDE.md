@@ -901,11 +901,14 @@ blended car (`--native_cockpit_dials`), and the TODO for smooth needles.
 code, `lifted::TryDirect`, what a swarm made direct (main thread -4.4%
 cycles a tick), and the two checks (the tick replay and an attract race's
 state digest, both against a baseline from the build before a change).
-`docs/scenery-batches.md` is course sections in one draw (on
-`game-speedup`, 2026-12-14 on): texture arrays, one merged course pixel
-shader and a per-material table, for low-end PCs' draw-bound drivers; set
-aside 2026-12-16 for merged objects drawn with a few small shaders (on
-`merged-objects`, its first section).
+`docs/scenery-batches.md` is fewer draws for low-end PCs' draw-bound
+drivers (`--merge_draws`). The plan is merged objects (on `merged-objects`,
+since 2026-12-16, its first section): a section's pieces grouped and drawn
+with the game's own shaders' layer versions, textures in arrays by class,
+each vertex's layers and texture offset in a copy of the streams; the
+course's main passes done (~2,100 -> ~950 draws a frame). The table
+approach before it (`game-speedup`, one merged pixel shader and a
+per-material table) is superseded, kept as history.
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 
