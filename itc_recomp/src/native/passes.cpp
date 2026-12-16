@@ -37,6 +37,8 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -58,6 +60,10 @@ ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
               "menus' elements, the font) with linear filtering where the game asks for point, "
               "so they scale smoothly above 1280x720 (the game's own sampling is point, "
               "for 1:1 pixels at 720p)");
+ITC_FLAG_BOOL(log_texture_classes, false, "ITC",
+              "A debugging aid: log every 900 frames the passes draw (30 s of race ticks) each shader pair's draws a frame and each "
+              "pixel shader's textures by format, size and levels (docs/scenery-batches.md, "
+              "merged objects: the texture array classes)");
 ITC_FLAG_BOOL(log_tick_repeats, false, "ITC",
               "Log every 5 s how far a race's render-only frames repeat their tick's first "
               "frame, draw by draw (docs/tick-replay.md: the shaders, pipeline, targets and "
@@ -73,6 +79,83 @@ ITC_FLAG_STRING(xbox_gamma, "off", "ITC",
                 "power (lighter shadows)");
 
 namespace native {
+
+namespace {
+// --log_texture_classes (render thread only).
+struct TextureClasses {
+  struct Texture {
+    uint32_t format, width, height, levels;
+  };
+  // By (vertex port, pixel port): draws, main view draws.
+  std::map<std::pair<uint64_t, uint64_t>, std::pair<uint64_t, uint64_t>> pairs;
+  // By pixel port: its textures (by image), and fetches GetImage refused
+  // (resolve destinations, cubes).
+  std::map<uint64_t, std::map<const void*, Texture>> textures;
+  std::map<uint64_t, uint64_t> refused;
+  uint64_t frames = 0;
+  // This frame's, by (pixel port, main view): its draws' texture sets (by
+  // image) and class sets (format, size, levels each), and their sums
+  // over frames: draws, distinct sets, distinct class sets.
+  struct Frame {
+    uint64_t draws = 0;
+    std::set<std::vector<const void*>> sets;
+    std::set<std::vector<uint64_t>> classes;
+  };
+  std::map<std::pair<uint64_t, bool>, Frame> frame;
+  std::map<std::pair<uint64_t, bool>, std::array<uint64_t, 3>> sums;
+  void EndFrame() {
+    for (auto& [key, f] : frame) {
+      auto& sum = sums[key];
+      sum[0] += f.draws;
+      sum[1] += f.sets.size();
+      sum[2] += f.classes.size();
+    }
+    frame.clear();
+  }
+
+  void Log() {
+    for (const auto& [key, sum] : sums) {
+      ITC_LOG_INFO("texture classes: sets ps_{:016X} {}: {:.1f} draws a frame, {:.1f} distinct "
+                   "texture sets, {:.1f} distinct class sets",
+                   key.first, key.second ? "main" : "other", double(sum[0]) / double(frames),
+                   double(sum[1]) / double(frames), double(sum[2]) / double(frames));
+    }
+    ITC_LOG_INFO("texture classes: {} frames", frames);
+    for (const auto& [ports, counts] : pairs) {
+      ITC_LOG_INFO("texture classes: pair vs_{:016X} ps_{:016X}: {:.1f} draws a frame, {:.1f} "
+                   "main view",
+                   ports.first, ports.second, double(counts.first) / double(frames),
+                   double(counts.second) / double(frames));
+    }
+    std::map<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>, uint64_t> all;
+    for (const auto& [port, images] : textures) {
+      std::map<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>, uint64_t> classes;
+      for (const auto& [image, t] : images) {
+        classes[{t.format, t.width, t.height, t.levels}]++;
+      }
+      std::string line;
+      for (const auto& [c, n] : classes) {
+        line += std::format(" [fmt {} {}x{} L{}: {}]", std::get<0>(c), std::get<1>(c),
+                            std::get<2>(c), std::get<3>(c), n);
+      }
+      ITC_LOG_INFO("texture classes: ps_{:016X}: {} textures, {} refused fetches:{}", port,
+                   images.size(), refused[port], line);
+    }
+    std::map<const void*, Texture> distinct;
+    for (const auto& [port, images] : textures) {
+      distinct.insert(images.begin(), images.end());
+    }
+    for (const auto& [image, t] : distinct) {
+      all[{t.format, t.width, t.height, t.levels}]++;
+    }
+    for (const auto& [c, n] : all) {
+      ITC_LOG_INFO("texture classes: all: fmt {} {}x{} L{}: {} textures", std::get<0>(c),
+                   std::get<1>(c), std::get<2>(c), std::get<3>(c), n);
+    }
+  }
+};
+TextureClasses g_texture_classes;
+}  // namespace
 
 
 namespace {
@@ -2549,6 +2632,12 @@ uint32_t Passes::PlaceKeptInline(const void* data, uint32_t size, uint64_t slot_
 
 void Passes::BeginFrame(uint32_t frame_index) {
   State& s = *state_;
+  if (ITC_FLAG(log_texture_classes)) [[unlikely]] {
+    g_texture_classes.EndFrame();
+    if (++g_texture_classes.frames % 900 == 0) {
+      g_texture_classes.Log();
+    }
+  }
   s.frame = frame_index;
   s.ring_offset = 0;
   s.rings[frame_index].block = 0;
@@ -3289,6 +3378,34 @@ void Passes::State::Draw(uint32_t device,
     s.stats.failed++;
     s.stats.failed_by[6]++;
     return;
+  }
+  if (ITC_FLAG(log_texture_classes) && pixel) [[unlikely]] {
+    TextureClasses& tc = g_texture_classes;
+    auto& counts = tc.pairs[{vertex->port_hash, pixel->port_hash}];
+    counts.first++;
+    counts.second += main_view_draw ? 1 : 0;
+    auto& images = tc.textures[pixel->port_hash];
+    TextureClasses::Frame& f = tc.frame[{pixel->port_hash, main_view_draw}];
+    f.draws++;
+    std::vector<const void*> set;
+    std::vector<uint64_t> classes;
+    for (uint32_t mask = pixel->TextureFetchMask(); mask; mask &= mask - 1) {
+      const uint32_t fc = uint32_t(std::countr_zero(mask));
+      TextureCache::ImageInfo info;
+      if (s.textures.GetImage(&s.regs.fetch[6 * fc], fc, info) && info.image) {
+        images[info.image] = {uint32_t(info.format), info.width, info.height, info.levels};
+        set.push_back(info.image);
+        classes.push_back(uint64_t(info.format) << 48 | uint64_t(info.width) << 32 |
+                          uint64_t(info.height) << 16 | info.levels);
+      } else {
+        tc.refused[pixel->port_hash]++;
+        // A resolve destination or cube: its fetch's address stands in.
+        set.push_back(reinterpret_cast<const void*>(uintptr_t(s.regs.fetch[6 * fc + 1])));
+        classes.push_back(~uint64_t(fc));
+      }
+    }
+    f.sets.insert(std::move(set));
+    f.classes.insert(std::move(classes));
   }
   PipelineKey key;
   std::memset(&key, 0, sizeof(key));

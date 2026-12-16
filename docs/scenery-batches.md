@@ -50,6 +50,46 @@ Next:
    variants differ in.
 2. Design the small shaders from that, for the user's review.
 
+### What the textures and shaders are (2026-12-16, an attract race)
+
+Measured with `--log_texture_classes` (a debugging aid in `passes.cpp`:
+every 900 frames the passes draw, each shader pair's draws a frame and each
+pixel shader's textures by format, size and levels, and per frame the
+distinct texture sets and class sets each pixel shader draws with),
+merging off, one attract race; the frames counted include the boot's, so
+the draw numbers are lower than a race's alone (the ratios hold). Formats:
+19 BC1, 21 BC3, 3 RGBA8.
+
+Draws a frame in the main view, by pixel shader file:
+
+| File | Draws | Distinct texture sets | Distinct class sets | Variants seen |
+|---|---|---|---|---|
+| `course.frag` | 175 | 57 | 17 | 4 |
+| `course_projected.frag` | 66 | 40 | 9 | 3 |
+| `lit.frag` (cars) | 40 | 10 | 7 | 10 |
+| `unlit.frag` | 8 | 3 | 2 | 2 |
+
+(Off the main view: 147 more `course.frag` draws, the +28 passes and the
+pre-pass, and 185 untextured `screen_motion.frag` draws, the depth passes,
+which the depth groups already join.)
+
+- Merging only pieces with identical textures: the course's main view
+  draws 241 -> ~97 at most (2.5x).
+- Arrays by (format, size, levels): -> ~26 at most (9x), counted over the
+  whole frame (merging is within a section, so fewer in practice).
+- The course's textures fall in 48 classes (`course_projected.frag`'s 25),
+  nearly all BC1 or BC3 with full mip chains; most are 512x256, 128x128,
+  512x128 and 256x256. 770 distinct textures in 75 classes overall.
+- The course's seven variants seen: `course.frag` tx0 times the vertex
+  color (96 draws); tx0 with a detail texture blended (47, two differ only
+  in what the shade multiplies); the same with a cube map reflection (33,
+  needs the normal and position). `course_projected.frag`: tx0 with the
+  projected light and shadow (33), with a normal map (26), and with a
+  detail texture too (8).
+- The cars' ten `lit.frag` variants: diffuse only (3), with specular (2),
+  with specular and a sphere map (2), the paint (3: Fresnel, backlit
+  highlights, reflection mask, fixed lights).
+
 The sections below are the table approach's history.
 
 ## Why so many draws
