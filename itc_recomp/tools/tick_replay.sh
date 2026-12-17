@@ -53,7 +53,6 @@ while kill -0 $GAME 2>/dev/null; do
   fi
 done
 kill $GAME 2>/dev/null; wait $GAME 2>/dev/null
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
 [ -z "$L" ] && L=$(newest_log)
 echo "log: $L"
 grep "state digest" "$L" | sed 's/.*state digest: //' > "$L.digest"

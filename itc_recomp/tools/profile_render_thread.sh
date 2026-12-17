@@ -47,7 +47,6 @@ else
 fi
 t0=$(date +%s); perf record -q -e cycles:u -t "$T" -o "$O" -- sleep 12 2>/dev/null; t1=$(date +%s)
 wait || true
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete 2>/dev/null || true
 L=$(ls -t "$D"/logs/*.log | head -1)
 frames=$(grep -E "\] fps " "$L" | while read -r day time rest; do
   e=$(date -d "${day#[} ${time%]}" +%s)

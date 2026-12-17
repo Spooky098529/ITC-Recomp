@@ -981,7 +981,6 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share \
   $B/itc --native_audio=true \
   --game_data_root="$G" --max_fps=144 --fullscreen=false \
   --log_fps=true --interpolate_draw_state=true <diagnostic flags>
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
 ```
 
 - Test runs use the command above (the docs' "standard flags"), which

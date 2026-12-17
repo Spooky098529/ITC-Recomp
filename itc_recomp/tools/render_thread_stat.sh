@@ -25,7 +25,6 @@ T=$(ps -L -o tid=,comm= -p "$P" | grep "render thread" | awk '{print $1}')
 perf stat -x, -e cycles:u,instructions:u,l2_cache_req_stat.ic_dc_miss_in_l2:u,ls_any_fills_from_sys.all:u \
   -t "$T" -o "$O.stat" -- sleep 10 2>/dev/null
 wait
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete 2>/dev/null
 L=$(ls -t "$B"/logs/*.log | head -1)
 python3 -I - "$O.stat" "$L" "$NAME" <<'PY'
 import re, sys

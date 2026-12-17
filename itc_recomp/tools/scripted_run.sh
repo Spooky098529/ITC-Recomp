@@ -60,11 +60,9 @@ start_game() {
 if ! start_game "$@"; then
   echo "boot stalled (no \"$BOOT_MARK\" in 30 s); restarting once"
   kill $GAME 2>/dev/null; wait $GAME 2>/dev/null
-  find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
   if ! start_game "$@"; then
     echo "boot stalled again; giving up"
     kill $GAME 2>/dev/null; wait $GAME 2>/dev/null
-    find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
     exit 1
   fi
 fi
@@ -83,7 +81,6 @@ else
   kill $PAD 2>/dev/null
 fi
 wait $PAD 2>/dev/null
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
 echo "log: $L"
 echo "end: $ending"
 # A second can log 31 ticks (the tick clock against the log's seconds).

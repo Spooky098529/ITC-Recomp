@@ -21,7 +21,6 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share \
   --interpolate_draw_state=true --log_level=info --skip_intro --attract_after_s=1 --replay_filters=false "$@" \
   >/dev/null 2>&1
 status=$?
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
 L=$(ls -t $B/logs/itc_*.log | head -1)
 echo "log: $L"
 echo "exit: $status (124: stopped by the timeout, as expected)"
