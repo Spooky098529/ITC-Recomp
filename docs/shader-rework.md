@@ -49,9 +49,14 @@ Much of what was built since works around that replay:
   HLSL from it through SPIRV-Cross as now (`compile_game.py`,
   `docs/d3d11-backend.md`). The translated shaders stay in the repo, moved
   aside, until nothing draws with them.
-- **Interpolation**, redone once the queue is gone (set aside until then):
-  blending the camera and the moving objects' transforms before they're
-  submitted, not constant blocks after.
+- **Interpolation**, a new one for the new path once the queue is gone
+  (set aside until then): the renderer has the camera and each moving
+  object's transform from the game, so it blends those, not recorded
+  constant blocks. Possibly in the shaders (the user's idea, 2026-12-17):
+  each block holds the previous tick's and this tick's values (camera,
+  transforms as position and rotation), and a per-frame amount picks the
+  moment; the vertex shader blends (rotations by quaternion, not matrix
+  rows), so an in-between frame uploads one number and redraws.
 - **System by system,** the queue staying for what isn't moved yet: in a
   frame, our renderer's passes draw the moved systems and the replay the
   rest, into the same targets.
