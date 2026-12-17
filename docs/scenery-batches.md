@@ -59,7 +59,20 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
 3. **The cars (milestone 3).** Built 2026-12-17 ("The cars as built",
    after the plan below), checked on Linux and D3D11 under Wine. The user's
    drive under Wine (2026-12-17) looked normal.
-4. **The vertex copies' memory.** `Plan::vertex_copies` stays in physical
+4. Done 2026-12-17 (the first part): **the vertex copies' memory.** A
+   course plan's copies go to the GPU alone (`AfterDraw`,
+   `VertexArena_GpuOnlyBlock`) once every segment's groups are made or
+   after `kFreezeDraws` passes; after that a segment whose offsets move,
+   or whose groups weren't made yet, draws its materials alone. The
+   vertex arena is 320 MB with `--merge_draws` (192 without; it filled at
+   191 MB). System memory for the copies ~115 MB -> ~55 MB (the models
+   not yet frozen). VRAM: the arena used 37 MB with merging off, 184 MB on
+   (90 s attract race): the copies duplicate the originals (still held
+   for depth, shadows and materials drawn alone) and the +28 pass has a
+   copy of its own. Next (the user's ask): only the merged vertices on
+   the GPU, one copy for both pair offsets, every draw of a joined shape
+   from it.
+   Was: **the vertex copies' memory.** `Plan::vertex_copies` stays in physical
    memory and is placed by address (`VertexArena::Place`), as the layer
    words are written after the load (`WriteLayerWords`,
    `Buffers_NoteWrite`). Hand it to the arena once the groups are made
