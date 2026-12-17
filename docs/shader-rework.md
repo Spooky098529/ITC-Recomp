@@ -127,10 +127,10 @@ them. No patches inside recorded blocks.
   under "Progress", tool `--log_constant_churn`,
   `src/debug/constant_churn.cpp`, fed from `native/kept_frame.cpp`'s two
   bind paths and `Passes::State::GetShader`); step 1 (mapping the course)
-  started: its result goes in "The course's uniform data" below.
-- **Next:** finish step 1 (every uniform slot of the course's shaders by
-  meaning, writer and update rate; its vertex inputs; its passes and their
-  cameras), then step 2 (the submit API, persistent blocks, the marker
+  mapped by reading (in "The course's uniform data" below; its open
+  questions listed there).
+- **Next:** step 1's open questions (the vertex formats from a log of the
+  declarations; the +28 passes' shaders), then step 2 (the submit API, persistent blocks, the marker
   command, our draws in `Passes`), then the course's first shader (its
   main vertex shader `vs_188488ABC9198C5E` and its pixel shaders) written
   by hand and its draw code changed, checked by frame dumps
@@ -151,7 +151,155 @@ them. No patches inside recorded blocks.
 
 ## The course's uniform data
 
-(Step 1, in progress.)
+Step 1, mapped 2026-12-17 by reading the code (not yet checked in a run).
+Paths under `itc_recomp/src/`; slots are vec4 entries of a stage's constant
+array ("cN" in the 360's terms).
+
+**The names are known:** each game shader's D3DX constant table is in
+`native/glsl/game/shaders.json` (by `lookup_hash`; the `.vert` files have
+`#define`s of the same names). The course's vertex shaders
+(`vs_188488ABC9198C5E`, `vs_36FEF714C44C5112`, `vs_E3F7CF8B2ABF2599`)
+read only: `matWVPVS` 0-3, `matWorldVS` 4-7, `TexOffsetVS` 9 (E3F7 also
+10), `MatColorVS` 13, `matTXVPVS` 70-77, `matPLVPVS` 87-90, `matPLMVPVS`
+119-134. Slots 8, 11-12, 14-17 and 100-103 change per tick but these
+shaders don't read them (other shaders' data left in the array).
+
+### Writers and update rates
+
+Per drawn shape, every pass (`SceneryModel::DrawShape`,
+`scenery_lists/model_draws.cpp:2408`, `sub_82147D88`):
+
+| Slots | Name | Source | Writer | Rate |
+|---|---|---|---|---|
+| VS 0-3 | matWVPVS | world x the pass's view-projection (pass +144, copied to DrawArea's frame +144) | `Recorder::RecordObject` (`:864`, `sub_825953D0`) | per pass, per tick (camera) |
+| VS 4-7 | matWorldVS | the identity for areas; the course set's model: identity plus the eye's translation | same | constant / per tick |
+| VS 8 | (eye) | `0x8265ECE0` | same | per tick |
+| PS 0-3 | (view) | `0x8265ECA0`, from pass +16 (`course_scenery/draw_area.cpp:131`) | `Recorder::RecordSceneLights` (`:898`, `sub_82595490`) | per pass, per tick |
+| PS 4 | EyePos | `0x8265ECE0` (`headlights.cpp:355`, from pass +400) | same | per tick |
+| PS 5-7 | DLightDir | `0x8296B950` | `SceneLights::RecordDirections` (`:928`, `sub_8258B980`) | per frame, probably static in a race |
+| PS 8-15 | PntLightPos | `0x8296B9E0` (headlights) | same | per tick |
+| PS 16-23 | PntLightAtten | `0x8296BA60` | same | per tick |
+| PS 24-31 | SpotLightDir | `0x8296BBE0` | same | per tick |
+| PS 32-39 | SpotLightCone | `0x8296BC60` | same | per tick |
+| PS 40 | AmbientColor | `0x8265ED00` | `SceneLights::RecordProjectors` (`:937`, `sub_82589B58`) | probably static |
+| PS 41-43 | DLightColor | `0x8296B980` | same | probably static |
+| PS 44-46 | (probably directional specular) | `0x8296B9B0` | same | probably static |
+| PS 47-54 | PntLightColor | `0x8296BAE0` | same | per tick |
+| PS 55-62 | PntLightSpecularColor | `0x8296BB60` | same | per tick |
+
+Today the camera and lights (9 + 63 vec4s, ~1.15 KB) are recorded again for
+every shape in every pass; the headlight arrays are rebuilt by
+`Scenery::RecordHeadlightProjectors` on every `DrawArea` (each visible area,
+each pass).
+
+Per material (`SceneryModel::RecordShape`, `sub_82146BD0`, `:1971-2300`;
+`Model::RecordShape`, `sub_82595550`, `:2667-2825`, for the course set's
+model):
+
+| Slots | Name | Source | Rate |
+|---|---|---|---|
+| VS 9-12 | TexOffsetVS | per texture: xy from the model's +320 float4 table at the record's +208, else (0, 0, 0, 1) (`:2101`) | animated, probably per tick (merged objects already put them in the vertices) |
+| VS 13 | MatColorVS | material record +0 | from the model file |
+| PS 63 | ? | record +64 (`:2134`) | from the model file |
+| PS 64 | ? | record +80, x from `pixel_c64_x` | from the model file |
+| PS 65 | MatAmbientDiffuse | record +16, w = `pixel_c64_z` | from the model file |
+| PS 66 | MatSpecularColor | record +32 | from the model file |
+| PS 67 | ModTexAlpha | each texture's third float (the +320 table, else record +240) | animated |
+| VS 86 | (probably a fog or depth range) | (near, far, 1/(far - near), 0), only with a range (the course set's model; `:2229`, put back from `0x8265ED20` at `:2276`) | per draw of that model |
+| PS 76 | ? | only when its argument is given (course draws give none; `:2240`, `0x8265ED30` at `:2281`) | |
+
+Depth draws (`RecordShapeDepthCheckedAt`, `:1536`, `sub_825960D0`): PS 43
+from `0x8265ED10` (four shadow weights, constant); their shaders come from
+the pass's own chunk and reuse RecordObject's VS 0-8.
+
+Projections (one chunk each, ordered by key into the passes, not per draw):
+
+| Slots | Name | What | Writer |
+|---|---|---|---|
+| VS 119+4k, k 0-4 | matPLMVPVS | other lit cars' headlight projectors (sampler 11 `plmask`) | `Scenery::RecordHeadlightProjectors` (`course_scenery/headlights.cpp:312-321`, `sub_820F34C8`), keys 150 (371 in pass 2) |
+| VS 87-90, PS 77 | matPLVPVS, shadowMapSize | the headlight projector into pass w1 (sampler 8 `plshd00`); PS 77 its size | `CarScene::Draw`'s `ProjectionChunk` (`car_scene_draw/scene_draw.cpp:356`, `sub_820C5DE8`), `:694` |
+| VS 70-73, PS 68 | matTXVPVS[0], ProjectionPos[0] | `TextureProjection::Fit` from above into pass w2 (sampler 9 `prjtx0`); PS 68 = (0, 1, 0, height) | `:793` |
+| VS 74-77, PS 69 | matTXVPVS[1], ProjectionPos[1] | the second fit into pass w3 (sampler 10 `prjtx1`) | `:814` |
+| VS 14-17 | (not read by the course) | orthographic light projection into pass 20, the cars' shadow map (sampler 7) | `:837` (`:528` in the front end) |
+| VS 100-103 | (not read by the course) | the motion blur's previous view-projection | `MotionBlur::Record` (`post_effects/record.cpp:373-381`, `sub_821363F0`) |
+| PS b0 | UseProjTex | 1 from the start of passes of types 10-18 and 20 to their end | `cameras/cameras.cpp:1324`, from `:1385` and `:1468` (`sub_820A0CC0`, `sub_820A1C30`) |
+| VS 86, PS 76 defaults | | `0x8265ED20`, `0x8265ED30` | `FramePasses::RecordConstants` (`frame_passes/frame_passes.cpp:88`, `sub_82096360`) |
+
+The car scene's records are the three 60-byte records at `0x82002D40` (a
+view pass each, 0-2), whose w1-w4 passes are 10/11/12/20, 13/14/15/20 and
+16/17/18/20. PS 245-247 and 254 are the shaders' own literals.
+
+### Vertex inputs
+
+Each shape has stream 0 (the full vertex: descriptor +240, buffer header
++288) and stream 1 (+320, positions only, for depth draws:
+`VertexDeclarations::ForDepth`, `sub_82589970`), its own vertex declaration
+(command 10) and an index buffer a material. Merged objects
+(`scenery_lists/batches.h`) copy the joined shapes' streams once, with 40
+more bytes a vertex in stream 0 (`kLayerWords` = 10: the layers of stages
+0 and 1, then TexOffsetVS 9-12's xy) and 32-bit index lists.
+
+What `vs_188488ABC9198C5E` reads (formats come from the declaration at run
+time, so the GLSL doesn't show them):
+
+| Fetch | Components | Probably | Use |
+|---|---|---|---|
+| 0 | xyzw | position | clip space (0-3), world (4-7) to interpolator 0; through the projectors: 87 to 4, 70 to 5, 74 to 6, the four at 119 to 7-10 |
+| 1 | xyz | normal | world 3x3, normalized, interpolator 1 |
+| 2 | xyzw | tangent, w its handedness | interpolator 2 |
+| 3 | xyzw | vertex color, times MatColorVS | interpolator 11 |
+| 4 | xy | UV0, plus TexOffsetVS | interpolator 3 |
+
+`vs_E3F7CF8B2ABF2599` adds fetch 5 (UV1 plus slot 10);
+`vs_36FEF714C44C5112` has no tangent (position, normal, color to
+interpolator 10, UV).
+
+### Passes
+
+The pass table at `0x82603060` (`course_scenery/draw.cpp`, `sub_820F6068`),
+20 entries of {player, viewport entry, camera pass, keys, mask}:
+
+| Entries | Camera passes | What the course draws |
+|---|---|---|
+| 0-2 | 0 (main view), 1 and 2 (split screen) | the course set's model, with VS 86's range; probably the sky |
+| 3-5 | 0, 1, 2 | the set's list at +528, culled by the viewport's far distance |
+| 6-12 | 3 (the 512x128 mirror), 4-9 (the 256x256 reflection cube's faces, for the paint) | with the shared shader pairs at +28 (the "+28 passes") |
+| 13-15 | 10, 13, 16 | depth only (`DrawShapeDepth`, mask 1): probably the headlight projector's shadow maps (sampled through VS 87, sampler 8) |
+| 16-18 | 0, 1, 2 | the areas' main draw; for type 0 also a depth pre-pass (key 163); for types 0-2 depth draws into the motion blur's velocity target (keys 116, 119; VS 100); then the light groups (billboards) |
+| 19 | 19 | the minimap |
+
+The course draws nothing into passes 11, 12 or 20; it only samples them.
+Each pass's camera: its +144 (view-projection), +16 (view) and +400 (eye),
+filled through `cameras::FromViewport` and `CameraPass::Update`
+(`headlights.cpp:158-172`); for passes 10-20 `CarScene::Draw` writes its
+projector and fit matrices over +144.
+
+### Open
+
+- The +28 pairs' shaders (passes 3-9).
+- The actual vertex formats (log the declarations' words).
+- PS 63 and 64 (record +64, +80): no course shader's table names them.
+- What `UseProjTex` (b0) means outside the projection passes.
+- Whether passes 10, 13, 16 (viewport entry 8) get `FromViewport` before or
+  after `CarScene::Draw`'s projector matrix.
+- `0x8296B9B0`'s purpose. The schema's names for `0x8265ED00`,
+  `0x8296B980`, `0x8296B9B0` ("projector origin/rows") are probably wrong:
+  the shader tables say ambient and directional light colors (not yet
+  corrected in `docs/known-data.md` or the schema).
+
+### What it means for the design
+
+- **Per frame, per pass (the camera block):** view-projection, view, eye;
+  the course's world is the identity, so its per-object data is nothing.
+- **Per frame (the lights block):** the directional light, ambient, the
+  headlights' arrays (positions, attenuation, spot directions and cones,
+  colors) and the projector matrices: once a frame instead of per shape
+  and per area.
+- **Per material (load once):** MatColorVS, PS 63-66; animated texture
+  offsets and ModTexAlpha (already in the merged vertices for the offsets)
+  as a small per-material or per-frame table.
+- **Vertex inputs:** position, normal, tangent, color, one or two UVs, as
+  typed attributes.
 
 ## Progress
 
