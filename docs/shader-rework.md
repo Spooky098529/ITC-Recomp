@@ -210,7 +210,11 @@ pipelines (keyed by our shaders, the render state and the target's format).
   bind paths and `Passes::State::GetShader`); step 1 (mapping the course)
   mapped by reading (in "The course's uniform data" below; its open
   questions listed there).
-- **Next:** step 2 as "Step 2's design" lays it out (with step 1's open questions as they come up: the
+- **Step 2's first part done:** the backend's blocks (`gpu::Backend::
+  CreateBlock`, `UpdateBlock`, `DestroyBlock`, `BindBlocks`;
+  `gpu/block_arena.*` for Vulkan, a constant buffer per block on D3D11),
+  built, unused so far.
+- **Next:** the rest of step 2 as "Step 2's design" lays it out (with step 1's open questions as they come up: the
   vertex formats from a log of the declarations, the +28 passes' shaders),
   then step 3, the course: its main vertex shader `vs_188488ABC9198C5E`
   and its pixel shaders first, written by hand, and its draw code changed,
@@ -233,6 +237,12 @@ pipelines (keyed by our shaders, the render state and the target's format).
   (`--interpolate_draw_state=false`, `--max_fps=30`).
 - **Terms:** say uniform blocks and vec4 slots of a shader's constant
   array, not the 360's "registers" (the user's call).
+
+## The other systems
+
+Mapped the same way (cars, shadows and projections, sprites and
+billboards, the HUD and UI movies, post effects) in
+`docs/shader-rework-systems.md`.
 
 ## The course's uniform data
 
