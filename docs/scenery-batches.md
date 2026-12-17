@@ -24,9 +24,11 @@ section's (or a car's) pieces and draw each group with one small shader.**
 
 Status: milestone 1 (the course's main passes) done 2026-12-16
 ("Milestone 1 as built"): ~2,100 -> ~950 draw calls a frame, render thread
-~-18% cycles a frame. Next, in order: the +28 shader pairs' passes, the
-cars (milestone 3, with the parts' matrices), the vertex copies held by
-the GPU only. All behind `--merge_draws` (off by default).
+~-18% cycles a frame, main thread ~-10% (0.205 and 0.175 Mcycles a frame
+off, 0.170 and 0.160 on; `MaterialColor`, the groups' checks, ~0.3%).
+The +28 passes done 2026-12-17: ~720-830 draw calls a frame. Next, in
+order: the cars (milestone 3, with the parts' matrices), the vertex copies
+held by the GPU only. All behind `--merge_draws` (off by default).
 
 ### Next steps (for whoever continues)
 
@@ -44,23 +46,15 @@ draw nothing new); D3D11 with `tools/wine_race.sh 70 --merge_draws=true
 --d3d11_as_windows_7=false` after building `win-amd64-cross-release-compat`.
 Frame dumps are large: delete them once compared (`/tmp` filled once).
 
-1. **The main thread's profile.** Unfinished: one run with merging on
-   (0.167 Mcycles a frame against 0.195 and 0.171 off). Run
-   `ITC_THREAD=main ITC_ARGS=--merge_draws=<v> tools/profile_render_thread.sh
-   itc_recomp/out/build/linux-amd64-release <name>
-   'MakeGroups|CheckGroups|RecordShapeCheckedAt'` twice each way,
-   alternating, to see what `CheckGroups` costs a draw.
-2. **The +28 shader pairs' passes.** `scenery_batches::Build`
-   (`scenery_lists/batches.cpp`) makes plans for pass 0 only (`passes =
-   1`); `kPairOffsets` = {0, 28}. Pass 1's segments need their own vertex
-   copy or a second set of layer words (its materials may group
-   differently), the vertex shaders the +28 pairs use need layer versions
-   (`compile_game.py`'s `layer_shaders()` takes `model.vert` variants
-   reading only fetch constant 95 and `course*.frag`; check the log for
-   `merged objects: a group's draw without layer versions`), and
-   `Shape::copy0`/`stream` are per pass already (`plan.shapes[pass]`).
-   First find out what those passes draw (pass types 3 and up in
-   `Scenery::DrawArea`, not the shadows').
+1. Done 2026-12-17: the main thread's profile (in Status above).
+2. Done 2026-12-17: **the +28 shader pairs' passes**, which are the
+   reflection passes (`Scenery::DrawArea` pass types 3 and up, not the
+   shadows'): with `--car_reflections=false --hud_mirror=false` the group
+   draws a frame fall from ~170 to ~100, the main passes' alone. Each pair
+   offset has its own vertex copy and groups (`Build`'s `passes` =
+   `kPairOffsets.size()`, `Copy::pass`); all their shaders have layer
+   versions. Frame at tick 300 against merging off: 0.08% of pixels differ
+   a little.
 3. **The cars (milestone 3).** The car's plans (`car_draw/part_batches.cpp`)
    are still off (`scenery_batches::kRendererMerges = false`, `batches.h`).
    Same method: their parts' streams already copied into a block with a

@@ -176,8 +176,9 @@ void Build(uint32_t model) {
   };
   std::vector<Built> built;
   uint32_t draws_before = 0, draws_after = 0, segments = 0;
-  // Merged objects: the main passes' (+0 pairs') segments for now.
-  const uint32_t passes = 1;
+  // Each pair offset's segments (merged objects: each with its own vertex
+  // copy below, its groups made apart).
+  const uint32_t passes = uint32_t(kPairOffsets.size());
   for (uint32_t pass = 0; pass < passes; pass++) {
     for (uint32_t i = 0; i < count; i++) {
       const uint8_t* sh = all + i * kShapeBytes;
@@ -267,7 +268,7 @@ void Build(uint32_t model) {
   // segments' indices moved to the copy. A shape whose streams can't be
   // read isn't joined.
   struct Copy {
-    uint32_t shape = 0, streams = 0;
+    uint32_t shape = 0, pass = 0, streams = 0;
     uint32_t header[3] = {}, word24[3] = {}, word28[3] = {}, stride[3] = {};
     std::vector<uint8_t> bytes[3];
   };
@@ -284,6 +285,7 @@ void Build(uint32_t model) {
     }
     Copy copy;
     copy.shape = b.shape;
+    copy.pass = b.pass;
     copy.streams = shape->streams;
     const uint8_t* bytes[3] = {};
     uint32_t vertices = UINT32_MAX;
@@ -351,10 +353,12 @@ void Build(uint32_t model) {
   }
   std::erase_if(built, [](const Built& b) { return b.segments.empty(); });
   for (const Built& b : built) {
-    for (const Segment& g : b.segments) {
-      draws_before += uint32_t(g.records.size());
+    if (b.pass == 0) {
+      for (const Segment& g : b.segments) {
+        draws_before += uint32_t(g.records.size());
+      }
+      draws_after += uint32_t(b.segments.size());
     }
-    draws_after += uint32_t(b.segments.size());
     segments += uint32_t(b.segments.size());
   }
   // The depth passes' groups: each mask's group 0 materials by their
@@ -543,7 +547,7 @@ void Build(uint32_t model) {
   // copy).
   uint32_t v = 0;
   for (const Copy& c : copies) {
-    Shape& s = plan.shapes[0][c.shape];
+    Shape& s = plan.shapes[c.pass][c.shape];
     s.streams = c.streams;
     for (uint32_t k = 0; k < c.streams; k++) {
       std::memcpy(vp + v, c.bytes[k].data(), c.bytes[k].size());
