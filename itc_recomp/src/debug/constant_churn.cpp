@@ -9,7 +9,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include <unordered_set>
+
 #include "base/flags.h"
+#include "base/hash.h"
 #include "base/log.h"
 
 ITC_FLAG_BOOL(log_constant_churn, false, "ITC",
@@ -74,6 +77,14 @@ struct ShaderStat {
 
 struct BlockStat {
   uint64_t bytes = 0, unchanged = 0, changed = 0, fresh = 0;
+  // Whole blocks: binds, those differing from the same draw's the frame
+  // before in any byte (in in-between frames too), those that were new
+  // draws; and by content: blocks whose bytes were bound by no draw the
+  // frame before nor earlier this frame (what a cache by content uploads),
+  // and their bytes.
+  uint64_t binds = 0, binds_changed = 0, binds_fresh = 0;
+  uint64_t kept_binds = 0, kept_binds_changed = 0;
+  uint64_t new_contents = 0, new_content_bytes = 0, distinct = 0;
 };
 
 struct State {
@@ -85,7 +96,9 @@ struct State {
   std::unordered_map<const gpu::Shader*, ShaderStat> shader_stats;
   BlockStat blocks[4];
   uint64_t frame = 0, frames = 0, kept_frames = 0, draws = 0;
-  bool in_frame = false;
+  bool in_frame = false, kept = false;
+  // Each block kind's contents bound this frame and the frame before.
+  std::unordered_set<uint64_t> contents[4], previous_contents[4];
   std::chrono::steady_clock::time_point logged = std::chrono::steady_clock::now();
 };
 
@@ -163,6 +176,37 @@ void Log() {
   ITC_LOG_INFO("constant churn: shader registers (seen in 4 frames or more): {} never changed, "
                "{} changed in 90% of frames or more, {} sometimes",
                never, every, sometimes);
+  {
+    uint32_t histogram[6] = {};  // changed in 0, <25, <50, <75, <90, >=90% of frames
+    for (const auto& [key, st] : s.registers) {
+      if (st.frames < 4) {
+        continue;
+      }
+      const double rate = double(st.changed_frames) / double(st.frames);
+      histogram[st.changed_frames == 0 ? 0 : rate < 0.25 ? 1 : rate < 0.5 ? 2 : rate < 0.75 ? 3
+                                        : rate < 0.9    ? 4
+                                                        : 5]++;
+    }
+    ITC_LOG_INFO("constant churn: slots by the share of frames they changed in: none {}, under "
+                 "25% {}, 25-50% {}, 50-75% {}, 75-90% {}, 90% or more {}",
+                 histogram[0], histogram[1], histogram[2], histogram[3], histogram[4],
+                 histogram[5]);
+  }
+  for (int b = 0; b < 4; b++) {
+    const BlockStat& st = s.blocks[b];
+    if (!st.binds) {
+      continue;
+    }
+    ITC_LOG_INFO(
+        "constant churn: {}: {:.0f} binds a frame; vs the same draw the frame before: {:.1f}% "
+        "differ in any byte ({:.1f}% in in-between frames), {:.1f}% new draws; by content: "
+        "{:.0f} distinct blocks a frame, {:.0f} not bound the frame before ({:.1f} KB a frame)",
+        kBlockNames[b], double(st.binds) / frames,
+        100.0 * double(st.binds_changed) / double(st.binds),
+        st.kept_binds ? 100.0 * double(st.kept_binds_changed) / double(st.kept_binds) : 0.0,
+        100.0 * double(st.binds_fresh) / double(st.binds), double(st.distinct) / frames,
+        double(st.new_contents) / frames, double(st.new_content_bytes) / frames / 1024.0);
+  }
   std::vector<std::pair<const gpu::Shader*, ShaderStat>> order(s.shader_stats.begin(),
                                                                s.shader_stats.end());
   std::sort(order.begin(), order.end(),
@@ -233,7 +277,13 @@ void ConstantChurn_BeginFrame(bool kept) {
     s.previous.swap(s.current);
     s.current.clear();
     s.frames++;
+    for (int b = 0; b < 4; b++) {
+      s.blocks[b].distinct += s.contents[b].size();
+      s.previous_contents[b].swap(s.contents[b]);
+      s.contents[b].clear();
+    }
   }
+  s.kept = kept;
   s.nth.clear();
   s.in_frame = true;
   s.frame++;
@@ -285,6 +335,22 @@ void ConstantChurn_Bind(const gpu::Pipeline* pipeline, const uint8_t* const byte
     }
     const std::vector<uint8_t>* old =
         before != s.previous.end() ? &before->second.blocks[b] : nullptr;
+    {
+      const bool fresh = !old || old->size() != size;
+      const bool differs = !fresh && std::memcmp(old->data(), bytes[b], size) != 0;
+      st.binds++;
+      st.binds_fresh += fresh;
+      st.binds_changed += differs;
+      if (s.kept) {
+        st.kept_binds++;
+        st.kept_binds_changed += differs;
+      }
+      const uint64_t hash = base::Hash64(bytes[b], size);
+      if (s.contents[b].insert(hash).second && !s.previous_contents[b].count(hash)) {
+        st.new_contents++;
+        st.new_content_bytes += size;
+      }
+    }
     for (uint32_t at = 0; at < size; at += kRegister) {
       const uint32_t n = std::min(kRegister, size - at);
       bool fresh = !old || old->size() < at + n;

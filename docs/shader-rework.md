@@ -81,6 +81,21 @@ each draw only binds buffers already on the GPU.
   constants bound a frame, 93-94% of it the same as the same draw's the
   frame before (~80-100 KB changed a frame). By block: the renderer's draw
   constants and the bool and loop constants never changed (~470 KB a
-  frame); vertex floats 83% unchanged, pixel floats 96-97%. No shader
-  register changed in 90% of frames or more (to check: the camera-baked
-  matrices, c0-c3 in most vertex shaders, were expected to).
+  frame); vertex floats 83% unchanged, pixel floats 96-97%.
+  Whole buffers (a shader reads its array from one buffer, so a buffer with
+  any slot changed is uploaded whole), one 45 s race, ~690 binds a frame,
+  ~55% of frames in-between:
+  - Vertex floats: on tick frames nearly every draw's buffer differs from
+    the frame before (48% over all frames, 5% on in-between frames: only
+    the draws interpolation patches, mostly the merged course's). Pixel
+    floats: about half on tick frames, 0.6% on in-between frames. The draw
+    constants and the bools and loops: none.
+  - So no slot changes in every frame: those that change do once a tick
+    (25-50% of frames at ~66 fps), the in-between frames reusing the tick's
+    values except interpolation's patches. A traced draw's first slots
+    were the same in its in-between frames as in its tick's.
+  - By content (a buffer per distinct block, shared by the draws binding
+    the same bytes): vertex floats 488 distinct blocks a frame, 239 not
+    bound the frame before (158 KB); pixel floats 68 and 26 (59 KB); draw
+    constants 10 and 0; bools and loops 2 and 0. About 570 buffers alive
+    and ~215 KB uploaded a frame against ~2,760 block copies and ~1.45 MB.
