@@ -208,6 +208,13 @@ class Backend final : public gpu::Backend {
                      const uint32_t offsets[4], const uint32_t sizes[4],
                      const uint8_t* const sources[4]) override;
   bool CopiesConstantsAtBind() const override { return !constant_offsets_; }
+  // Blocks kept on the GPU: each its own constant buffer (a multiple of 256
+  // bytes), rewritten with UpdateSubresource, bound as it is.
+  Block* CreateBlock(uint32_t size, const void* initial, bool changes) override;
+  void UpdateBlock(Block* block, const void* data, uint32_t size) override;
+  void DestroyBlock(Block* block) override;
+  void BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                  Block* const blocks[4]) override;
   void BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) override;
   void EndPass() override;
   void SetViewport(const Viewport& viewport) override;
@@ -468,6 +475,10 @@ class Backend final : public gpu::Backend {
   void SetBlocks(int stage, ID3D11Buffer* const buffers[4], const UINT* first,
                  const UINT* number);
   void SetVertexInfo();
+  // A draw's texture sets bound (their swizzled views drawn again first).
+  void BindTextureSets(TextureSet* vertex, TextureSet* pixel);
+  void RefreshSwizzles(TextureSet* vertex, TextureSet* pixel);
+  std::vector<uint8_t> block_scratch_;  // UpdateBlock's padding
   // The draws' pixel constant blocks (put back after the backend's own passes).
   ID3D11Buffer* pixel_constants_[4] = {};
   UINT pixel_first_[4] = {}, pixel_number_[4] = {};

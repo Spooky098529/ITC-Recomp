@@ -88,6 +88,15 @@ class SubmitThread final : public gpu::Backend {
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return inner_->ResourceLayout(pipeline);
   }
+  // Blocks: made on the device (thread safe) at once; updates (their bytes
+  // copied), destroys and binds in order on the submit thread.
+  Block* CreateBlock(uint32_t size, const void* initial, bool changes) override {
+    return inner_->CreateBlock(size, initial, changes);
+  }
+  void UpdateBlock(Block* block, const void* data, uint32_t size) override;
+  void DestroyBlock(Block* block) override;
+  void BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                  Block* const blocks[4]) override;
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
                      const uint32_t offsets[4], const uint32_t sizes[4],
                      const uint8_t* const sources[4]) override;

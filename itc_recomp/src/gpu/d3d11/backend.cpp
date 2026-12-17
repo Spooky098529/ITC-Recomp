@@ -1929,16 +1929,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   PipelineObject& p = Object(pipeline);
   // Swizzled views drawn again where their images changed (own passes,
   // before the constants are bound), then the constants and textures.
-  for (TextureSet* set : {vertex, pixel}) {
-    if (set && reinterpret_cast<TextureSetObject*>(set)->swizzled_views) {
-      const TextureSetObject& held = *reinterpret_cast<TextureSetObject*>(set);
-      for (ViewObject* view : std::span(held.views, held.view_count)) {
-        if (view && view->swizzled && view->copied != view->image->generation) {
-          RefreshSwizzle(*view);
-        }
-      }
-    }
-  }
+  RefreshSwizzles(vertex, pixel);
   // The constant blocks: the bytes written at their offsets (`sizes`, else
   // the whole ranges) copied from our memory into the buffer the shaders
   // read (no frame in flight reads the slot's ranges). Only what was written
@@ -1997,10 +1988,98 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
       std::copy(pixel_number, pixel_number + 4, pixel_number_);
     }
   }
+  BindTextureSets(vertex, pixel);
+}
+
+void Backend::RefreshSwizzles(TextureSet* vertex, TextureSet* pixel) {
+  for (TextureSet* set : {vertex, pixel}) {
+    if (set && reinterpret_cast<TextureSetObject*>(set)->swizzled_views) {
+      const TextureSetObject& held = *reinterpret_cast<TextureSetObject*>(set);
+      for (ViewObject* view : std::span(held.views, held.view_count)) {
+        if (view && view->swizzled && view->copied != view->image->generation) {
+          RefreshSwizzle(*view);
+        }
+      }
+    }
+  }
+}
+
+void Backend::BindTextureSets(TextureSet* vertex, TextureSet* pixel) {
   stage_sets_[0] = reinterpret_cast<TextureSetObject*>(vertex);
   stage_sets_[1] = reinterpret_cast<TextureSetObject*>(pixel);
   ApplyStageResources(true);
   ApplyStageResources(false);
+}
+
+namespace {
+struct BlockObject {
+  ComPtr<ID3D11Buffer> buffer;
+  uint32_t size = 0;  // the buffer's (a multiple of 256)
+};
+}  // namespace
+
+Block* Backend::CreateBlock(uint32_t size, const void* initial, bool /*changes*/) {
+  if (!size || size > kMaxBlockSize) {
+    return nullptr;
+  }
+  auto o = std::make_unique<BlockObject>();
+  o->size = (size + 255) & ~255u;
+  std::vector<uint8_t> bytes(o->size, 0);
+  if (initial) {
+    std::memcpy(bytes.data(), initial, size);
+  }
+  D3D11_BUFFER_DESC desc{};
+  desc.ByteWidth = o->size;
+  desc.Usage = D3D11_USAGE_DEFAULT;
+  desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+  D3D11_SUBRESOURCE_DATA data{bytes.data(), 0, 0};
+  if (FAILED(device_->CreateBuffer(&desc, &data, o->buffer.GetAddressOf()))) {
+    ITC_LOG_ERROR("d3d11: a block of {} bytes wasn't made", size);
+    return nullptr;
+  }
+  return reinterpret_cast<Block*>(o.release());
+}
+
+void Backend::UpdateBlock(Block* block, const void* data, uint32_t size) {
+  if (!block) {
+    return;
+  }
+  BlockObject& o = *reinterpret_cast<BlockObject*>(block);
+  // A constant buffer is updated whole: the bytes past `size` as zeros.
+  const void* from = data;
+  if (size < o.size) {
+    block_scratch_.assign(o.size, 0);
+    std::memcpy(block_scratch_.data(), data, size);
+    from = block_scratch_.data();
+  }
+  context_->UpdateSubresource(o.buffer.Get(), 0, nullptr, from, 0, 0);
+}
+
+void Backend::DestroyBlock(Block* block) {
+  delete reinterpret_cast<BlockObject*>(block);  // D3D11 keeps it while in use
+}
+
+void Backend::BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                         Block* const blocks[4]) {
+  call_times::Scope call_time(call_times::kBindResources);
+  PipelineObject& p = Object(pipeline);
+  RefreshSwizzles(vertex, pixel);
+  ID3D11Buffer* buffers[4];
+  UINT first[4] = {}, number[4];
+  for (int i = 0; i < 4; i++) {
+    const BlockObject* o = reinterpret_cast<const BlockObject*>(blocks[i]);
+    buffers[i] = o ? o->buffer.Get() : nullptr;
+    number[i] = o ? o->size / 16 : 16;
+  }
+  // Both stages get all four (our shaders may read any block in either).
+  SetBlocks(0, buffers, constant_offsets_ ? first : nullptr, number);
+  if (!p.id_pixel) {
+    SetBlocks(1, buffers, constant_offsets_ ? first : nullptr, number);
+    std::copy(buffers, buffers + 4, pixel_constants_);
+    std::copy(first, first + 4, pixel_first_);
+    std::copy(number, number + 4, pixel_number_);
+  }
+  BindTextureSets(vertex, pixel);
 }
 
 // Without D3D11.1's offsets (Windows 7): each block's range copied into a

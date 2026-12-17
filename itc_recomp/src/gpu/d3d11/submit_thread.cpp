@@ -46,6 +46,9 @@ enum class SubmitThread::Op : uint16_t {
   kDrawMovie,
   kApplyGamma,
   kSetDrawId,
+  kUpdateBlock,
+  kDestroyBlock,
+  kBindBlocks,
 };
 
 namespace {
@@ -86,6 +89,16 @@ struct BindResourcesArgs {
   bool has_sizes;
   bool has_sources;
   const uint8_t* sources[4];  // in the chunk, or null: the same as the last
+};
+struct UpdateBlockArgs {
+  Block* block;
+  uint32_t size;  // its bytes after the args
+};
+struct BindBlocksArgs {
+  Pipeline* pipeline;
+  TextureSet* vertex;
+  TextureSet* pixel;
+  Block* blocks[4];
 };
 struct BeginPassArgs {
   PassTarget color, depth;
@@ -397,6 +410,19 @@ void SubmitThread::Execute(const Chunk& chunk) {
         }
         break;
       }
+      case Op::kUpdateBlock: {
+        const auto& a = ITC_ARGS(UpdateBlockArgs);
+        b.UpdateBlock(a.block, reinterpret_cast<const uint8_t*>(&a) + Align8(sizeof(a)), a.size);
+        break;
+      }
+      case Op::kDestroyBlock:
+        b.DestroyBlock(ITC_ARGS(One<Block>).object);
+        break;
+      case Op::kBindBlocks: {
+        const auto& a = ITC_ARGS(BindBlocksArgs);
+        b.BindBlocks(a.pipeline, a.vertex, a.pixel, a.blocks);
+        break;
+      }
       case Op::kBindResources: {
         const auto& a = ITC_ARGS(BindResourcesArgs);
         b.BindResources(a.pipeline, a.vertex, a.pixel, a.constants, a.offsets,
@@ -585,6 +611,25 @@ void SubmitThread::UploadImage(Buffer* staging, Image* image, const ImageUpload*
 
 void SubmitThread::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
   *Put<UploadBufferArgs>(Op::kUploadBuffer) = {staging, buffer, region};
+}
+
+void SubmitThread::UpdateBlock(Block* block, const void* data, uint32_t size) {
+  uint8_t* bytes = nullptr;
+  *Put<UpdateBlockArgs>(Op::kUpdateBlock, Align8(size), &bytes) = {block, size};
+  std::memcpy(bytes, data, size);
+}
+
+void SubmitThread::DestroyBlock(Block* block) {
+  Put<One<Block>>(Op::kDestroyBlock)->object = block;
+}
+
+void SubmitThread::BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                              Block* const blocks[4]) {
+  BindBlocksArgs* a = Put<BindBlocksArgs>(Op::kBindBlocks);
+  a->pipeline = pipeline;
+  a->vertex = vertex;
+  a->pixel = pixel;
+  std::copy(blocks, blocks + 4, a->blocks);
 }
 
 void SubmitThread::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,

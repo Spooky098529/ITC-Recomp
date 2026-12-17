@@ -47,6 +47,7 @@ enum class Op : uint8_t {
   kApplyGamma,
   kSetDrawId,
   kEndFrame,
+  kBindBlocks,
   kCount,
 };
 
@@ -55,7 +56,7 @@ constexpr const char* kOpNames[] = {
     "viewport",  "scissor",       "depth bias",     "blend constants", "bind pipeline",
     "vertex buffers", "index buffer", "draw",       "draw indexed",  "clear color",
     "clear depth", "copy image",  "blit image",     "resolve image", "draw resolve",
-    "apply gamma", "set draw id", "end frame",
+    "apply gamma", "set draw id", "end frame", "bind blocks",
 };
 static_assert(std::size(kOpNames) == size_t(Op::kCount));
 
@@ -75,6 +76,11 @@ struct BindResourcesArgs {
   uint32_t blocks[4];
   uint32_t sizes[4];
   bool has_sizes, has_sources;
+};
+struct BindBlocksArgs {
+  gpu::Pipeline* pipeline;
+  uint32_t sets[2];
+  gpu::Block* blocks[4];
 };
 struct BeginPassArgs {
   gpu::PassTarget color, depth;
@@ -705,6 +711,30 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
   inner_->BindResources(pipeline, vertex, pixel, constants, offsets, sizes, sources);
 }
 
+void KeepingBackend::BindBlocks(gpu::Pipeline* pipeline, gpu::TextureSet* vertex,
+                                gpu::TextureSet* pixel, gpu::Block* const blocks[4]) {
+  if (recording_) {
+    KeptFrame& f = *recording_;
+    BindBlocksArgs a{};
+    a.pipeline = pipeline;
+    gpu::TextureSet* sets[2] = {vertex, pixel};
+    for (int i = 0; i < 2; i++) {
+      a.sets[i] = kNoSet;
+      if (sets[i]) {
+        auto it = f.set_index.find(sets[i]);
+        if (it == f.set_index.end()) {
+          NotKept("texture set not made this frame");
+        } else {
+          a.sets[i] = it->second;
+        }
+      }
+    }
+    std::copy(blocks, blocks + 4, a.blocks);
+    f.Put<BindBlocksArgs>(Op::kBindBlocks) = a;
+  }
+  inner_->BindBlocks(pipeline, vertex, pixel, blocks);
+}
+
 void KeepingBackend::BeginPass(const gpu::PassTarget& color, const gpu::PassTarget& depth,
                                const gpu::Rect& area) {
   if (recording_) {
@@ -1117,6 +1147,11 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
         inner_->BindResources(a.pipeline, set(a.sets[0]), set(a.sets[1]), ring, offsets,
                               a.has_sizes ? a.sizes : nullptr,
                               a.has_sources || by_bytes ? sources : nullptr);
+        break;
+      }
+      case Op::kBindBlocks: {
+        const auto& a = k.Get<BindBlocksArgs>(e);
+        inner_->BindBlocks(a.pipeline, set(a.sets[0]), set(a.sets[1]), a.blocks);
         break;
       }
       case Op::kBeginPass: {

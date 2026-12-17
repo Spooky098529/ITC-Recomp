@@ -318,6 +318,7 @@ struct ResolveDraw {
 struct TextureSet;
 struct Pipeline;
 struct Buffer;
+struct Block;
 struct Sampler;
 struct Image;
 struct View;

@@ -640,6 +640,7 @@ uint32_t Backend::BeginFrame() {
     WaitTimer wait(debug::InBetweenWait::kFence);
     vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
   }
+  blocks_.BeginFrame();
   if (!uploading_) {
     // (Uploads asked for before the first frame stay for it.)
     vk::vkResetCommandPool(device_, frame.upload_pool, 0);
@@ -1576,6 +1577,14 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
   return true;
 }
 
+
+Block* Backend::CreateBlock(uint32_t size, const void* initial, bool changes) {
+  if (!blocks_made_) {
+    blocks_made_ = true;
+    blocks_.Init(*this, context_.min_uniform_buffer_offset_alignment, uint32_t(frames_.size()));
+  }
+  return blocks_.Create(size, initial, changes);
+}
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                             Buffer* constants, const uint32_t offsets[4],

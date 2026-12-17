@@ -168,6 +168,17 @@ class KeepingBackend final : public gpu::Backend {
   void BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* vertex, gpu::TextureSet* pixel,
                      gpu::Buffer* constants, const uint32_t offsets[4], const uint32_t sizes[4],
                      const uint8_t* const sources[4]) override;
+  // Blocks last (like uploads): only their binds are kept, by block (an
+  // in-between frame binds them as they are then).
+  gpu::Block* CreateBlock(uint32_t size, const void* initial, bool changes) override {
+    return inner_->CreateBlock(size, initial, changes);
+  }
+  void UpdateBlock(gpu::Block* block, const void* data, uint32_t size) override {
+    inner_->UpdateBlock(block, data, size);
+  }
+  void DestroyBlock(gpu::Block* block) override { inner_->DestroyBlock(block); }
+  void BindBlocks(gpu::Pipeline* pipeline, gpu::TextureSet* vertex, gpu::TextureSet* pixel,
+                  gpu::Block* const blocks[4]) override;
   void BeginPass(const gpu::PassTarget& color, const gpu::PassTarget& depth,
                  const gpu::Rect& area) override;
   void EndPass() override;
