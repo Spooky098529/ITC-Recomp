@@ -26,9 +26,10 @@ Status: milestone 1 (the course's main passes) done 2026-12-16
 ("Milestone 1 as built"): ~2,100 -> ~950 draw calls a frame, render thread
 ~-18% cycles a frame, main thread ~-10% (0.205 and 0.175 Mcycles a frame
 off, 0.170 and 0.160 on; `MaterialColor`, the groups' checks, ~0.3%).
-The +28 passes done 2026-12-17: ~720-830 draw calls a frame. Next, in
-order: the cars (milestone 3, with the parts' matrices), the vertex copies
-held by the GPU only. All behind `--merge_draws` (off by default).
+The +28 passes done 2026-12-17: ~720-830 draw calls a frame. The cars
+built 2026-12-17 ("The cars as built"): ~685-780. Next: the cars' checks
+left (motion at 144 fps, D3D11), then the vertex copies held by the GPU
+only. All behind `--merge_draws` (off by default).
 
 ### Next steps (for whoever continues)
 
@@ -55,8 +56,10 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    `kPairOffsets.size()`, `Copy::pass`); all their shaders have layer
    versions. Frame at tick 300 against merging off: 0.08% of pixels differ
    a little.
-3. **The cars (milestone 3).** In progress from 2026-12-17; the plan is
-   "The cars' plan (milestone 3)" below.
+3. **The cars (milestone 3).** Built 2026-12-17 ("The cars as built",
+   after the plan below). Left: the car's motion at 144 fps looked at in
+   play (the parts' matrices blended in in-between frames), D3D11 under
+   Wine, the user's drive.
 4. **The vertex copies' memory.** `Plan::vertex_copies` stays in physical
    memory and is placed by address (`VertexArena::Place`), as the layer
    words are written after the load (`WriteLayerWords`,
@@ -180,6 +183,48 @@ tick 300 against merging off; the car's motion at 144 fps (in-between
 frames, the parts' matrices blended): `--tick_replay=check` compared as
 merging off; D3D11 under Wine.
 
+### The cars as built (2026-12-17)
+
+As the plan, with these differences and findings:
+
+- The words after stream 0's vertex are eleven: the part number, the
+  layers of stages 0 and 1, c9-c12's x and y (`kCarLayerWords`; the
+  part versions fetch the part at stride - 11, the rest where the
+  course's are). Every car vertex shader that gets a part version
+  (16, `car_part_shader()` in `compile_game.py`) reads fetch constant 95,
+  so the words go on stream 0 as the course's (not stream 1 as stage 2's
+  part word). The car's `lit.frag` and `unlit.frag` variants got pixel
+  layer versions (107 layer versions in all).
+- The plan is made at one batch, its parts' textures noted as they're
+  recorded at the next (`MaterialPick::textures`, `Captured`), and
+  finished at that batch's end (`Finish`: groups, copies, indices).
+  Materials get a vertex copy each (their vertices from the lowest to
+  the highest they use), ~3.7 MB for the attract race's car.
+- The groups' key (`PartMaterialGroupKey`, `model_draws.cpp`) holds the
+  pixel shader by its microcode hash: each part has its own shader
+  objects over the same few (keyed by object, 66 materials made 32
+  groups; by microcode, 17). A stage 0 or 1 texture without a class is
+  in the key itself (its members share it).
+- Sampler 6 (the car's sphere map): a material that doesn't set it draws
+  with the one an earlier material set. With all of the car's materials
+  in groups no part's own items set it before the runs, and three group
+  draws read the course's cube there (the body without reflections). So
+  the groups that set it go first in a run, and the runs with such a
+  group first in the car's entry.
+- The 0x40 marker's third word is 1 for a car's group (the part
+  versions); the 0x42 marker (`TakeCarPart`) keeps vertex c0-c7 and their
+  sources, and a part version's draw uploads c0-c127 as set and part k's
+  at c128 + 8k, with the kept frame's patches from the parts' sources.
+
+Checked (attract race, this PC): no errors; the car's 66 materials in 17
+groups of 8 segments; draws a frame (`--tick_replay=off`) ~730-830 with
+the car's merging off, ~685-780 on; frame at tick 300 with the tick
+replay on against merging off: 0.65% of pixels differ a little, the car
+the same (reflections included). Left: the motion at 144 fps in play,
+D3D11 under Wine, a drive. The groups left differ in real state (colors,
+pixel constants, textures without a class): fewer draws would need those
+per vertex too.
+
 The code, in short: `scenery_lists/batches.*` (plans, vertex copies,
 `Groups`, `FinishGroups`, `WriteLayerWords`), `scenery_lists/model_draws.cpp`
 (`MakeGroups`, `CheckGroups`, the group's draw in
@@ -189,7 +234,10 @@ layers, shared by both threads), `native/layer_arrays.*` (the arrays),
 in the shader lookup), `native/shader_ports.cpp` (`FindLayerShader`, the
 layer fetches in `MakeFromPort`), `render/state.cpp` (the 0x40 marker,
 `TextureFetchWords`), and `native/glsl/compile_game.py` (`write_layers`,
-`generated_layer_shaders.h`; run it after changing any shared GLSL).
+`generated_layer_shaders.h`; run it after changing any shared GLSL); the
+cars: `car_draw/part_batches.cpp` (`Build`, `Finish`, `DoPrepare`,
+`Flush`), `car_draw/car_draw.cpp` (`ModelDraw`'s pieces), and in
+`model_draws.cpp` `PartMaterialGroupKey`, `RecordJoinedGroupDraw`.
 
 The sections below record how it got here: the start, the tallies, the
 design as first proposed (milestone 1 as built differs: the layers are
