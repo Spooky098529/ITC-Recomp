@@ -1325,3 +1325,18 @@ folder, the runtime DLLs loaded from it (`WINEDEBUG=+loaddll`).
 
 - The user plays under Wine (keyboard, gamepad, menus, a driven race).
 - The frame rate under Wine (above).
+
+## The Windows 7 runner
+
+Test builds run on the Windows 7 test PC without anyone at it (2026-12-17,
+the user's setup). `itc_recomp/tools/win7_runner.bat` sits in the game's
+folder there and polls a share (mapped as `Z:`, its `ITC\WIN7\RUNNER`
+folder; another path as its first argument). `itc_recomp/tools/win7_job.sh`
+sends a job from here: `ITC_WIN7_RUNNER=<that folder as mounted here>
+win7_job.sh <build folder> <seconds> <job name> [itc flags]`. It copies the
+build's files into `inbox\`, with `job_name.txt`, `job_seconds.txt` and
+`job_args.txt`, then `READY` last. The runner copies the files next to
+itself, runs `itc.exe --first_time_launch=false --log_file=logs\run.log`
+with the flags for the seconds given, stops it, and puts the log (and a
+crash log) in `results\<job name>\`, with `done.txt` saying whether the game
+was still running at the end. `status.txt` says idle or running.
