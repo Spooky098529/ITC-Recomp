@@ -27,8 +27,8 @@ Status: milestone 1 (the course's main passes) done 2026-12-16
 ~-18% cycles a frame, main thread ~-10% (0.205 and 0.175 Mcycles a frame
 off, 0.170 and 0.160 on; `MaterialColor`, the groups' checks, ~0.3%).
 The +28 passes done 2026-12-17: ~720-830 draw calls a frame. The cars
-built 2026-12-17 ("The cars as built"): ~685-780. Next: the cars' checks
-left (motion at 144 fps, D3D11), then the vertex copies held by the GPU
+built 2026-12-17 ("The cars as built"): ~685-780. Next: the user's
+drive (the car's motion at 144 fps), then the vertex copies held by the GPU
 only. All behind `--merge_draws` (off by default).
 
 ### Next steps (for whoever continues)
@@ -57,9 +57,9 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    versions. Frame at tick 300 against merging off: 0.08% of pixels differ
    a little.
 3. **The cars (milestone 3).** Built 2026-12-17 ("The cars as built",
-   after the plan below). Left: the car's motion at 144 fps looked at in
-   play (the parts' matrices blended in in-between frames), D3D11 under
-   Wine, the user's drive.
+   after the plan below), checked on Linux and D3D11 under Wine. Left: the
+   user's drive (the car's motion at 144 fps: the parts' matrices blended
+   in in-between frames).
 4. **The vertex copies' memory.** `Plan::vertex_copies` stays in physical
    memory and is placed by address (`VertexArena::Place`), as the layer
    words are written after the load (`WriteLayerWords`,
@@ -220,8 +220,10 @@ Checked (attract race, this PC): no errors; the car's 66 materials in 17
 groups of 8 segments; draws a frame (`--tick_replay=off`) ~730-830 with
 the car's merging off, ~685-780 on; frame at tick 300 with the tick
 replay on against merging off: 0.65% of pixels differ a little, the car
-the same (reflections included). Left: the motion at 144 fps in play,
-D3D11 under Wine, a drive. The groups left differ in real state (colors,
+the same (reflections included). D3D11 under Wine (`wine_race.sh 70
+--d3d11_as_windows_7=false`): no errors, the car's 70 materials in 19
+groups, frame at tick 300 against merging off 0.85% of pixels differ a
+little, the car the same. Left: the motion at 144 fps in play, a drive. The groups left differ in real state (colors,
 pixel constants, textures without a class): fewer draws would need those
 per vertex too.
 
