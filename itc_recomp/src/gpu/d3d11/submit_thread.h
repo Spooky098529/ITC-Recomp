@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -131,6 +132,8 @@ class SubmitThread final : public gpu::Backend {
   enum class Op : uint16_t;
 
  private:
+  std::chrono::steady_clock::time_point cost_start_{};  // --log_frame_costs
+  std::chrono::steady_clock::duration cost_wait_{};
   // A piece of the recording: commands one after another, each a header and
   // its payload (8-byte aligned), with the bytes they point to after them.
   struct Chunk {

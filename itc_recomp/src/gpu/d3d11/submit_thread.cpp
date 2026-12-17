@@ -3,6 +3,8 @@
 
 #include "gpu/d3d11/submit_thread.h"
 
+#include "gpu/frame_time_log.h"
+
 #include <algorithm>
 #include <cstring>
 #include <new>
@@ -514,11 +516,14 @@ void SubmitThread::Execute(const Chunk& chunk) {
 uint32_t SubmitThread::BeginFrame() {
   const uint64_t frame = frames_begun_++;
   const uint32_t slots = inner_->FramesInFlight();
+  const auto wait_start = std::chrono::steady_clock::now();
   // The slot's last frame (frame - slots) run on the submit thread.
   if (frame >= slots) {
     std::unique_lock lock(mutex_);
     done_.wait(lock, [&] { return frames_done_ + slots > frame; });
   }
+  cost_start_ = std::chrono::steady_clock::now();
+  cost_wait_ = cost_start_ - wait_start;
   const uint32_t slot = uint32_t(frame % slots);
   inner_->BeginRecording(slot);
   for (HeldBlock& held : held_) {
@@ -535,6 +540,12 @@ bool SubmitThread::EndFrame(Image* shown, Extent2D size) {
   Hand();
   Release();
   holding_ = false;
+  if (gpu::LogFrameCosts()) {
+    using ms = std::chrono::duration<double, std::milli>;
+    gpu::FrameCost_Render(ms(std::chrono::steady_clock::now() - cost_start_).count(),
+                          ms(cost_wait_).count());
+    gpu::FrameCost_MaybeLog();
+  }
   // Shown or not is known on the submit thread only (a failed present is
   // logged there).
   return true;

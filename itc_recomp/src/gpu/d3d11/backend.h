@@ -287,6 +287,7 @@ class Backend final : public gpu::Backend {
     // Present, read when the slot comes round again.
     ComPtr<ID3D11Query> disjoint, started, ended;
     bool timed = false;
+    uint64_t serial = 0;  // --log_frame_costs: the frame's number
     // The frame's sets: the first sets_used, the rest kept from earlier
     // frames for their memory (a set and its two vectors were allocated for
     // each new set, and freed with the frame: ~2% of an Athlon II's render
@@ -371,6 +372,7 @@ class Backend final : public gpu::Backend {
 
   std::vector<Frame> frames_;
   gpu::GpuFrameTimes gpu_times_;
+  int gpu_misses_logged_ = 0;
   uint32_t frame_index_ = 0;
   uint32_t record_frame_ = 0;  // MakeTextureSet's slot (BeginRecording)
   bool split_ = false;

@@ -399,10 +399,21 @@ struct Scope {
 };
 
 void EndOfFrame() {
-  const bool on = ITC_FLAG(log_d3d11_stalls);
+  const bool on = ITC_FLAG(log_d3d11_stalls) || gpu::LogFrameCosts();
   const uint64_t tsc = __rdtsc();
   const auto now = std::chrono::steady_clock::now();
-  if (g_on && g_frame_tsc && tsc > g_frame_tsc) {
+  if (gpu::LogFrameCosts()) {
+    // This frame's time in the backend, its waits for the GPU apart.
+    double inside = -1, wait = -1;
+    if (g_on && g_frame_tsc && tsc > g_frame_tsc) {
+      const double ms = std::chrono::duration<double, std::milli>(now - g_frame_time).count();
+      const double per_ms = double(tsc - g_frame_tsc) / ms;
+      wait = double(g_stats[kWaitFrame].total) / per_ms;
+      inside = double(g_inside) / per_ms - wait;
+    }
+    gpu::FrameCost_Submit(inside, wait);
+  }
+  if (g_on && ITC_FLAG(log_d3d11_stalls) && g_frame_tsc && tsc > g_frame_tsc) {
     const double ms = std::chrono::duration<double, std::milli>(now - g_frame_time).count();
     const double per_ms = double(tsc - g_frame_tsc) / ms;
     if (g_usual_ms > 0 && ms > 40.0 && ms > 2.5 * g_usual_ms) {
@@ -653,7 +664,7 @@ bool Backend::Init() {
     if (FAILED(device_->CreateQuery(&query, &frame.done))) {
       return false;
     }
-    if (gpu::LogGpuFrameTime()) {
+    if (gpu::LogGpuFrameTime() || gpu::LogFrameCosts()) {
       D3D11_QUERY_DESC disjoint{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
       D3D11_QUERY_DESC timestamp{D3D11_QUERY_TIMESTAMP, 0};
       if (FAILED(device_->CreateQuery(&disjoint, &frame.disjoint)) ||
@@ -902,18 +913,32 @@ uint32_t Backend::BeginFrame() {
       D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock{};
       UINT64 started = 0, ended = 0;
       constexpr UINT kNoFlush = D3D11_ASYNC_GETDATA_DONOTFLUSH;
-      if (context_->GetData(frame.disjoint.Get(), &clock, sizeof(clock), kNoFlush) == S_OK &&
-          context_->GetData(frame.started.Get(), &started, sizeof(started), kNoFlush) == S_OK &&
-          context_->GetData(frame.ended.Get(), &ended, sizeof(ended), kNoFlush) == S_OK &&
-          !clock.Disjoint && clock.Frequency && ended >= started) {
-        gpu_times_.Add(double(ended - started) * 1000.0 / double(clock.Frequency));
+      const HRESULT hr_clock =
+          context_->GetData(frame.disjoint.Get(), &clock, sizeof(clock), kNoFlush);
+      const HRESULT hr_started =
+          context_->GetData(frame.started.Get(), &started, sizeof(started), kNoFlush);
+      const HRESULT hr_ended =
+          context_->GetData(frame.ended.Get(), &ended, sizeof(ended), kNoFlush);
+      if (hr_clock == S_OK && hr_started == S_OK && hr_ended == S_OK && !clock.Disjoint &&
+          clock.Frequency && ended >= started) {
+        const double ms = double(ended - started) * 1000.0 / double(clock.Frequency);
+        gpu_times_.Add(ms);
+        gpu::FrameCost_Gpu(frame.serial, ms);
       } else {
         gpu_times_.Missed();
+        if (gpu_misses_logged_ < 5) {
+          gpu_misses_logged_++;
+          ITC_LOG_INFO("D3D11: GPU timestamps not read: disjoint {:08X} (disjoint {}, {} Hz), "
+                       "start {:08X}, end {:08X} ({} to {})",
+                       uint32_t(hr_clock), int(clock.Disjoint), clock.Frequency,
+                       uint32_t(hr_started), uint32_t(hr_ended), started, ended);
+        }
       }
     }
     context_->Begin(frame.disjoint.Get());
     context_->End(frame.started.Get());
     frame.timed = true;
+    frame.serial = gpu::FrameCost_SubmitSerial();
   }
   // The renderer's constant ring starts over each frame: offsets name new
   // bytes now.

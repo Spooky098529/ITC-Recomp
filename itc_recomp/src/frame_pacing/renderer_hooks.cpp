@@ -336,6 +336,9 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer, InBetween& in_betwe
                                       .count());
   }
   const FrameTimes::Clock::time_point list_tick = interpolation::BlendState_NextReplayTickTime();
+  if (gpu::LogFrameCosts() && frame_pacing::GameMessages_InRace()) {
+    gpu::FrameCost_SetKind('L');
+  }
   Renderer_DrawFrame(ctx, renderer);
   in_between.list_shown = in_between.last_shown = FrameTimes::Clock::now();
   {
@@ -503,6 +506,9 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
     debug::SlowFrames_FrameStart();
   }
   const float drawn_amount = std::clamp(amount, 0.0f, 1.0f);
+  if (gpu::LogFrameCosts()) {
+    gpu::FrameCost_SetKind('i');
+  }
   if (!native::Renderer_DrawInBetween(drawn_amount)) {
     if (!in_between.list_pending) {
       debug::phases::Scope phase(debug::phases::kRenderWaitTick);
@@ -631,6 +637,9 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
       debug::SlowFrames_FrameStart();
     }
     const float amount = std::min(amount_at(start), 1.0f);
+    if (gpu::LogFrameCosts()) {
+      gpu::FrameCost_SetKind('i');
+    }
     if (native::Renderer_DrawInBetween(amount)) {
       NoteBlendStep(in_between, amount);
       pacer.OnRenderThreadFrame();
