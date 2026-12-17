@@ -29,7 +29,11 @@ drawn by our renderer (`--play_movies_with_ffmpeg`, on by default, since
 `docs/unlocked-res.md` covers drawing at other resolutions (`--width`,
 `--height`, `--fullscreen`, black bars) and what's left to try.
 `docs/windows.md` is the Windows build: cross-compiled on Linux, tested
-under Wine (the user has no Windows machine).
+under Wine (the user has no Windows machine). Builds can also be run on
+the user's Windows 7 test PC unattended: "The Windows 7 runner" there
+(`tools/win7_job.sh` drops a build and an optional `rungame.bat` on a
+share the PC polls, and reads the logs back; the share's mount path here is
+in memory, else ask the user).
 `docs/native-memory.md` is B7's first step (built on `native-heap`,
 merged into `rexglue-removal-project` 2026-10-22): one allocation layer of our own
 (`src/memory/heap.h`) under every allocation, recompiled and native alike
