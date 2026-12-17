@@ -14,6 +14,7 @@
 
 #include "base/int_hash.h"
 #include "base/log.h"
+#include "debug/constant_churn.h"
 #include "debug/render_phases.h"
 #include "interpolation/blend_state.h"
 #include "native/passes.h"
@@ -372,8 +373,13 @@ uint64_t KeepingBackend::recording_serial() const {
   return recording_ ? recording_->serial : 0;
 }
 
+namespace {
+bool g_drawing_kept = false;  // --log_constant_churn: DrawKept's frame
+}  // namespace
+
 uint32_t KeepingBackend::BeginFrame() {
   const uint32_t slot = inner_->BeginFrame();
+  debug::ConstantChurn_BeginFrame(g_drawing_kept);
   recording_ = nullptr;
   if (next_ == Keep::kTick) {
     recording_ = tick_.get();
@@ -680,8 +686,22 @@ void KeepingBackend::BindResources(gpu::Pipeline* pipeline, gpu::TextureSet* ver
     a.has_sizes = sizes != nullptr;
     a.has_sources = sources != nullptr;
     f.Put<BindResourcesArgs>(Op::kBindResources) = a;
-    have_block_bytes_ = false;
   }
+  if (debug::ConstantChurn_On()) {
+    auto range = constant_ranges_.find(constants);
+    const uint8_t* bytes[4] = {};
+    uint32_t block_sizes[4] = {};
+    for (int b = 0; b < 4; b++) {
+      block_sizes[b] = sizes ? sizes[b] : range != constant_ranges_.end() ? range->second[b] : 0;
+      bytes[b] = sources ? sources[b] : have_block_bytes_ ? block_bytes_[b] : nullptr;
+      if (!bytes[b] && block_sizes[b] && constants) {
+        const uint8_t* mapped = inner_->Mapped(constants);
+        bytes[b] = mapped ? mapped + offsets[b] : nullptr;
+      }
+    }
+    debug::ConstantChurn_Bind(pipeline, bytes, block_sizes);
+  }
+  have_block_bytes_ = false;
   inner_->BindResources(pipeline, vertex, pixel, constants, offsets, sizes, sources);
 }
 
@@ -882,7 +902,9 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
   KeptFrame& k = *tick_;
   g_draw_kept.frames++;
   next_ = Keep::kNone;
+  g_drawing_kept = true;
   const uint32_t slot = BeginFrame();
+  g_drawing_kept = false;
   passes.BeginKeptFrame(slot);
   static std::vector<interpolation::KeptSourceValue> values;
   interpolation::BlendState_EvaluateKeptSources(*k.sources, amount, values);
@@ -1084,6 +1106,13 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
           sources[b] = p.data                       ? p.data
                        : p.scratch_at != UINT32_MAX ? patched_.data() + p.scratch_at
                                                     : p.kept;
+        }
+        if (debug::ConstantChurn_On()) {
+          uint32_t block_sizes[4];
+          for (int b = 0; b < 4; b++) {
+            block_sizes[b] = k.blocks[a.blocks[b]].size;
+          }
+          debug::ConstantChurn_Bind(a.pipeline, sources, block_sizes);
         }
         inner_->BindResources(a.pipeline, set(a.sets[0]), set(a.sets[1]), ring, offsets,
                               a.has_sizes ? a.sizes : nullptr,

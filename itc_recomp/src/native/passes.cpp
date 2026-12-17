@@ -2,6 +2,7 @@
 #include "passes.h"
 #include "base/int_hash.h"
 #include "base/round.h"
+#include "debug/constant_churn.h"
 #include "debug/render_phases.h"
 #include <cstdlib>
 #include <optional>
@@ -2073,6 +2074,8 @@ gpu::Shader* Passes::State::GetShader(const TranslatedShader* shader) {
     ScopedCost cost(g_frame_costs.shader_ns);
     g_frame_costs.shaders++;
     const_cast<TranslatedShader*>(shader)->gpu = backend->CreateShader(desc);
+    debug::ConstantChurn_Shader(shader->gpu, shader->stage == ShaderStage::kVertex,
+                                shader->port_hash, shader->float_first);
   }
   return shader->gpu;
 }

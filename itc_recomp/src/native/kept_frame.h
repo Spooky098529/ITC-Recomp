@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "debug/constant_churn.h"
 #include "gpu/backend.h"
 
 namespace interpolation {
@@ -146,7 +147,9 @@ class KeepingBackend final : public gpu::Backend {
     return inner_->CreateShader(desc);
   }
   gpu::Pipeline* GetPipeline(const gpu::PipelineDesc& desc, bool* made = nullptr) override {
-    return inner_->GetPipeline(desc, made);
+    gpu::Pipeline* pipeline = inner_->GetPipeline(desc, made);
+    debug::ConstantChurn_Pipeline(pipeline, desc.vertex, desc.pixel);
+    return pipeline;
   }
   gpu::TextureSet* MakeTextureSet(gpu::Shader* shader, gpu::ShaderStage stage,
                                   gpu::View* const* views, uint32_t view_count,

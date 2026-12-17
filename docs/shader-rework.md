@@ -75,4 +75,12 @@ each draw only binds buffers already on the GPU.
 
 ## Progress
 
-- 2026-12-17: plan written; step 0 started.
+- 2026-12-17: plan written; step 0 started: `--log_constant_churn`
+  (`src/debug/constant_churn.cpp`, fed by `native/kept_frame.cpp`). First
+  attract races here (merged draws on): ~650-700 draws and ~1.4 MB of
+  constants bound a frame, 93-94% of it the same as the same draw's the
+  frame before (~80-100 KB changed a frame). By block: the renderer's draw
+  constants and the bool and loop constants never changed (~470 KB a
+  frame); vertex floats 83% unchanged, pixel floats 96-97%. No shader
+  register changed in 90% of frames or more (to check: the camera-baked
+  matrices, c0-c3 in most vertex shaders, were expected to).
