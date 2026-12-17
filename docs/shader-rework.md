@@ -139,6 +139,69 @@ them. No patches inside recorded blocks.
 Interpolation is set aside until step 5. Tested on this PC first (attract
 races, frame dumps), then measured on the Windows 7 PC through the runner.
 
+## Step 2's design
+
+What exists (2026-12-17): `gpu::Backend` binds a draw's uniform data as four
+blocks (slots 0-3: the draw constants, the vertex floats, the pixel floats,
+the bools and loops) at offsets in one buffer, `BindResources`. The replay
+writes every draw's blocks into a per-frame ring (`Passes::State`); D3D11
+copies them again at each bind (`Backend::BindResources`: a map and memcpy;
+without offsets on D3D11.0, `BindBlocksWithoutOffsets`, into per-slot
+buffers). Vulkan describes each buffer once (`DescribeConstants`, a
+descriptor set with four dynamic uniform buffers) and binds offsets. Two
+wrappers forward every call: the D3D11 submit thread
+(`gpu/d3d11/submit_thread.*`) and the tick replay's `KeepingBackend`
+(`native/kept_frame.*`).
+
+**Blocks that stay on the GPU** (the backend):
+
+- `Block* CreateBlock(uint32_t size)`, `UpdateBlock(Block*, data, size)`
+  (from this frame on, the new contents), `DestroyBlock`, and
+  `BindBlocks(pipeline, vertex textures, pixel textures, Block* const
+  blocks[4])` in place of `BindResources` for our draws.
+- Vulkan: blocks are slots in one persistent host-visible arena described
+  once; a block has a slot per frame in flight plus one, and an update
+  writes the next slot (the GPU may still read the last), so binding is the
+  same one descriptor set with four offsets. Unchanged blocks keep their
+  offset: nothing is written.
+- D3D11 (11.0 and 11.1 alike): a block is its own `ID3D11Buffer`, updated
+  with `UpdateSubresource` (the driver keeps frames in flight apart), bound
+  as it is (`VSSetConstantBuffers`); no copy at bind. Binds where the four
+  buffers are the same as bound are skipped (most of a pass's draws share
+  the camera and lights).
+- The submit thread forwards them in order (an update's bytes copied into
+  its queue); `KeepingBackend` records binds by block (an in-between frame
+  binds the blocks as they are then: interpolation is set aside).
+
+**Our shaders' four blocks:** 0 the camera (per pass), 1 the object
+(transform; per object, or none for the course), 2 the lights (per frame),
+3 the material (per material, set once at load). Bindings `b0`-`b3` in
+HLSL and `set = 1, binding = 0-3` in GLSL as the game shaders', so the
+pipelines' layouts are shared; written in `native/glsl/` (a new folder,
+`scene/`), compiled to SPIR-V and HLSL by the tools the hand-written
+shaders use.
+
+**The hand-off from the game thread:** the game's draw code runs on the main
+thread and the render thread draws later; today the command list carries
+everything between them. Our own hand-off, the scene packet, goes with the
+same frame:
+
+- resources registered once by their owners: meshes (vertex and index data
+  uploaded at load into GPU buffers, a vertex layout), materials (their
+  block's contents and textures), with handles;
+- per tick, written by the game's draw code: the values (each pass's
+  camera, the lights) and each pass's draw list (mesh, range, material,
+  object block, render state);
+- the render thread, at the frame's start, updates the blocks whose values
+  changed (compared with what it last sent) and keeps the lists for the
+  markers.
+
+**The marker:** a moved system records one command 7 item of type 0x44
+(after the merged objects' 0x40 and the car parts' 0x42, `render/state.cpp`)
+where its draws were, carrying its list's number; `Passes` draws that list
+into the pass then open (its targets, viewport and scissor), with our
+pipelines (keyed by our shaders, the render state and the target's format).
+
 ## For whoever continues
 
 - **Where it stands (2026-12-17):** the plan above; step 0 done (numbers
@@ -147,7 +210,7 @@ races, frame dumps), then measured on the Windows 7 PC through the runner.
   bind paths and `Passes::State::GetShader`); step 1 (mapping the course)
   mapped by reading (in "The course's uniform data" below; its open
   questions listed there).
-- **Next:** step 2 (with step 1's open questions as they come up: the
+- **Next:** step 2 as "Step 2's design" lays it out (with step 1's open questions as they come up: the
   vertex formats from a log of the declarations, the +28 passes' shaders),
   then step 3, the course: its main vertex shader `vs_188488ABC9198C5E`
   and its pixel shaders first, written by hand, and its draw code changed,
