@@ -28,7 +28,7 @@ Status: milestone 1 (the course's main passes) done 2026-12-16
 off, 0.170 and 0.160 on; `MaterialColor`, the groups' checks, ~0.3%).
 The +28 passes done 2026-12-17: ~720-830 draw calls a frame. The cars
 built 2026-12-17 ("The cars as built"): ~685-780. Next: the user's
-drive (the car's motion at 144 fps), then the vertex copies held by the GPU
+drive looked normal (2026-12-17); next the vertex copies held by the GPU
 only. All behind `--merge_draws` (off by default).
 
 ### Next steps (for whoever continues)
@@ -57,9 +57,8 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    versions. Frame at tick 300 against merging off: 0.08% of pixels differ
    a little.
 3. **The cars (milestone 3).** Built 2026-12-17 ("The cars as built",
-   after the plan below), checked on Linux and D3D11 under Wine. Left: the
-   user's drive (the car's motion at 144 fps: the parts' matrices blended
-   in in-between frames).
+   after the plan below), checked on Linux and D3D11 under Wine. The user's
+   drive under Wine (2026-12-17) looked normal.
 4. **The vertex copies' memory.** `Plan::vertex_copies` stays in physical
    memory and is placed by address (`VertexArena::Place`), as the layer
    words are written after the load (`WriteLayerWords`,
@@ -72,7 +71,12 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    goes (`Groups::~Groups`). The wire fence's mesh differs slightly in
    frame dumps (probably mip choice in the arrays). `LayerArrays` counted
    "missing" textures for a few seconds under Wine (textures not loaded
-   yet); not seen in frames.
+   yet); not seen in frames. In the user's drive under Wine with the cars
+   merged (2026-12-17, it looked normal), ~2,300 "missing" every 5 s from
+   when the cars' plans were finished to the end: probably a car's class
+   texture whose image the cache no longer has (a car's plan, and the
+   textures it acquired, outlive the car until 3,600 unused batches).
+   Not seen in frames; log the first few missing objects to find out.
 
 ### The cars' plan (milestone 3, written 2026-12-17)
 
@@ -223,7 +227,7 @@ replay on against merging off: 0.65% of pixels differ a little, the car
 the same (reflections included). D3D11 under Wine (`wine_race.sh 70
 --d3d11_as_windows_7=false`): no errors, the car's 70 materials in 19
 groups, frame at tick 300 against merging off 0.85% of pixels differ a
-little, the car the same. Left: the motion at 144 fps in play, a drive. The groups left differ in real state (colors,
+little, the car the same. The user's drive under Wine (2026-12-17): looked normal, no errors. The groups left differ in real state (colors,
 pixel constants, textures without a class): fewer draws would need those
 per vertex too.
 
