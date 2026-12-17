@@ -392,10 +392,13 @@ constexpr uint32_t kModelRecordMaterialsFrame = 288;
 // --merged_car_parts' (car_draw.h, PartBatch): a material left out, or
 // recorded with a marker (scenery_batches::kCarMaterialMarkerType, its
 // number and last triangle + 1) in place of its draw.
+// textures: where the material's stage 0-2 textures as recorded are
+// written (merged objects' cars, PartBatch's capture), or null.
 struct MaterialPick {
   bool skip = false;
   int32_t marker = -1;
   uint32_t end = 0;
+  uint32_t* textures = nullptr;
 };
 std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
                                              uint32_t frame, uint32_t model, uint32_t shape,
@@ -442,6 +445,28 @@ std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t g
 std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t buffers[3],
                                          uint32_t index_buffer, uint32_t start,
                                          uint32_t primitives);
+// Merged objects' cars: a part material's group key (what the recorder
+// sets from it but its stage 0 and 1 textures' layers and its c9-c12
+// offsets) with `textures` its stage 0-2 textures as recorded; its offsets
+// (vertex c9-c12 x and y) and layers. A texture of stages 0 and 1 is
+// acquired (native::TextureLayers_Acquire) when it has a class; else it's
+// in the key. nullopt for a material that can't join a group.
+struct PartGroupKey {
+  std::vector<uint32_t> key;
+  std::array<uint32_t, 8> offsets{};
+  uint32_t classes[2] = {}, layers[2] = {};
+  bool sets_sampler6 = false;  // else it draws with the one an earlier material set
+  std::vector<uint32_t> acquired;
+};
+std::optional<PartGroupKey> PartMaterialGroupKey(uint32_t model, uint32_t record,
+                                                 const uint32_t textures[3]);
+// Its offsets and textures' third floats now (offsets, thirds: 4 each).
+void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds);
+// A joined draw's chunk with a merged objects' group marker before it
+// (classes, a car's: the part versions): RecordJoinedDraw's.
+std::optional<uint32_t> RecordJoinedGroupDraw(const PartShape& shape, const uint32_t buffers[3],
+                                              uint32_t index_buffer, uint32_t start,
+                                              uint32_t primitives, const uint32_t classes[2]);
 // A chunk holding a car part's marker (scenery_batches::kCarPartMarkerType)
 // for part `number` of its segment.
 std::optional<uint32_t> RecordPartMarker(uint32_t number);

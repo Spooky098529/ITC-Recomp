@@ -31,10 +31,9 @@
 
 namespace scenery_batches {
 
-// Whether the renderer draws the cars' joined parts: not until they get
-// merged objects' layer draws too (docs/scenery-batches.md), so no car
-// plans are made.
-constexpr bool kRendererMerges = false;
+// Whether the cars' plans are made (merged objects' cars, car_draw.h,
+// PartBatch; docs/scenery-batches.md).
+constexpr bool kRendererMerges = true;
 
 // The marker the recorder puts before a group's draw (Groups), after its
 // first material's state: a command 7 of stage 1 and this type, one slot

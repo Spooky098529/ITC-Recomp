@@ -148,22 +148,23 @@ std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t par
 // entry (each part's constants, lights and materials items in order), or
 // each as before where the command list has no room for it.
 //
-// And a car's parts drawn a vertex shader at a time (part_batches.cpp): a
-// plan made once a car (from the parts a batch drew; again when a part's
-// data or materials change) joins its parts' opaque group 0 materials drawn
-// with the car's world matrix, a vertex shader at a time: their streams
-// copied one part after another into vertex buffers of their own, their
-// triangles (as lists, each part's vertex numbers moved by its place) into
-// an index buffer, in memory the GPU alone reads (VertexArena_GpuOnlyBlock).
-// Each part's joined materials are then recorded in a chunk of their own a
-// vertex shader, with a marker in place of each draw (MaterialPick), and
-// the batch hands the queue, before the parts' own items, each run (the
-// parts drawn one after another in the plan's order with the same world,
-// view-projection and key): the first part's constants and lights, the
-// runs' marker chunks and one draw of the joined buffers. The renderer draws
-// it with each material's state taken at its marker. No renderer draws
-// joined parts until the shared shaders (docs/scenery-batches.md), so the
-// plans are never made (scenery_batches::kRendererMerges).
+// And a car's parts drawn a group at a time (part_batches.cpp; merged
+// objects, docs/scenery-batches.md, "The cars' plan"): a plan made once a
+// car (from the parts a batch drew; again when a part's data or materials
+// change) picks its parts' opaque group 0 materials, a segment a vertex
+// shader. At the next batch their textures are noted as they're recorded
+// (MaterialPick::textures); then the segments' materials are put in groups
+// (the same state but their textures' layers and offsets), their vertices
+// copied (stream 0 with the part's number, the layers and the offsets
+// after each vertex) and each group's triangles put part after part in an
+// index buffer, in memory the GPU alone reads. From then on each part
+// records a state chunk for each group it's the first of (a marker in
+// place of its draw), and the batch hands the queue, after the parts' own
+// items, each run (parts drawn one after another in a segment with the
+// same view-projection and key): its lights, each part's constants and
+// marker (its matrices, kCarPartMarkerType), then for each group a state
+// chunk and one draw of its triangles of the run's parts, drawn with the
+// layer versions and the part versions of the vertex shaders.
 class PartBatch {
  public:
   // `sp` a frame below the caller's for the queue's call; `car` the scene
@@ -181,10 +182,16 @@ class PartBatch {
   // shader of the joined ones, with markers.
   struct Join {
     std::vector<scenery_lists::MaterialPick> own;
+    // A group's state chunk: its first material in the part recorded with
+    // a marker in place of its draw.
+    struct Piece {
+      uint32_t group = 0;
+      std::vector<scenery_lists::MaterialPick> picks;
+    };
     struct Segment {
       uint32_t segment = 0, segment_part = 0, materials = 0, triangles = 0;
       bool new_run = false;
-      std::vector<scenery_lists::MaterialPick> picks;
+      std::vector<Piece> pieces;
     };
     std::vector<Segment> segments;
     uint32_t plan_part = 0;
@@ -200,7 +207,7 @@ class PartBatch {
   static bool Prepare(uint32_t model, uint32_t shape, uint32_t world, uint32_t view_projection,
                       uint32_t key, Join& join);
   // The part's chunks recorded: its constants and lights items, and the
-  // segments' chunks in `join.segments`' order.
+  // pieces' chunks in `join.segments`' and their pieces' order.
   static void Committed(const Join& join, uint32_t constants, uint32_t lights,
                         const std::vector<uint32_t>& chunks);
 
@@ -217,9 +224,11 @@ class PartBatch {
     uint32_t constants, lights, key, world, view_projection;
     std::array<uint8_t, 64> world_bytes, view_projection_bytes;
     // Each part's: its number in the segment, its constants item (its
-    // matrices, taken at its marker) and its chunk.
+    // matrices, taken at its marker) and its groups' state chunks (group,
+    // chunk).
     struct Piece {
-      uint32_t segment_part, constants, chunk;
+      uint32_t segment_part, constants;
+      std::vector<std::pair<uint32_t, uint32_t>> chunks;
     };
     std::vector<Piece> pieces;
   };

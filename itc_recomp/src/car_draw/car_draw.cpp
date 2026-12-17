@@ -183,12 +183,14 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
     }
     uint32_t slots = 6 + 11 + 65 + *group0 + *group1;
     for (const PartBatch::Join::Segment& segment : join.segments) {
-      const auto more =
-          sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1, segment.picks.data());
-      if (!more) {
-        return std::nullopt;
+      for (const PartBatch::Join::Piece& piece : segment.pieces) {
+        const auto more =
+            sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1, piece.picks.data());
+        if (!more) {
+          return std::nullopt;
+        }
+        slots += *more;
       }
-      slots += *more;
     }
     if (int32_t(depth_too) != 0) {
       slots += 2 + sl::RecordShapeDepthSlotCount(model, shape, 0, 0, 0);
@@ -263,16 +265,18 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
     }
     command_list::Store(g.entry + 36, *materials);
     if (picked) {
-      // The joined materials, a chunk a vertex shader.
+      // The joined materials' groups, a state chunk each.
       std::vector<uint32_t> chunks;
       for (const PartBatch::Join::Segment& segment : join.segments) {
-        Frame(frame, sl::kModelRecordMaterialsFrame);
-        const auto chunk = sl::ModelRecordMaterials(calls.draw, record_frame, model, shape, 0,
-                                                    1, segment.picks.data());
-        if (!chunk) {
-          Declined("Model::RecordMaterials (joined)");
+        for (const PartBatch::Join::Piece& piece : segment.pieces) {
+          Frame(frame, sl::kModelRecordMaterialsFrame);
+          const auto chunk = sl::ModelRecordMaterials(calls.draw, record_frame, model, shape,
+                                                      0, 1, piece.picks.data());
+          if (!chunk) {
+            Declined("Model::RecordMaterials (joined)");
+          }
+          chunks.push_back(*chunk);
         }
-        chunks.push_back(*chunk);
       }
       PartBatch::Committed(join, *constants, *lights, chunks);
     }

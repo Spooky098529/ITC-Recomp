@@ -11,6 +11,7 @@
 #include "models/model_load.h"
 #include "native/shaders.h"
 #include "native/state.h"
+#include "native/texture_layers.h"
 #include "native/vertex_arena.h"
 #include "schema/frame_driver.h"
 #include "scenery_lists/batches.h"
@@ -63,15 +64,10 @@ constexpr uint64_t kBuildBackoff = 600;
 
 uint32_t Align(uint32_t v, uint32_t to) { return (v + to - 1) & ~(to - 1); }
 
-// The stream the part word is added to: the position's (fetch constant 94,
-// as the car part vertex shaders read it: native/shader_ports.cpp).
-constexpr uint32_t kPartStream = 1;
-
-// A part number as the position stream's added word: a float as the stream's endian
-// mode (0 none, 1 8-in-16, 2 8-in-32, 3 16-in-32) has its words, which the
-// vertex arena swaps back as it copies the stream in.
-uint32_t PartWord(uint32_t part, uint32_t endian) {
-  const uint32_t v = std::bit_cast<uint32_t>(float(part));
+// A float's bits as a stream's endian mode (0 none, 1 8-in-16, 2 8-in-32,
+// 3 16-in-32) has its words, which the vertex arena swaps back as it
+// copies the stream in.
+uint32_t StreamWord(uint32_t v, uint32_t endian) {
   switch (endian & 3) {
     case 1:
       return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
@@ -83,6 +79,21 @@ uint32_t PartWord(uint32_t part, uint32_t endian) {
       return v;
   }
 }
+uint32_t FloatWord(float f, uint32_t endian) { return StreamWord(std::bit_cast<uint32_t>(f), endian); }
+
+// The words after each vertex of stream 0's copy: the part's number in its
+// segment, the layers of stages 0 and 1, vertex c9-c12's x and y (floats;
+// the car part versions of the vertex shaders, native/shader_ports.cpp).
+constexpr uint32_t kCarLayerWords = 11;
+
+// A segment's group: materials of its parts with the same state but their
+// textures' layers and offsets, drawn a run at a time.
+struct Group {
+  uint32_t classes[2] = {};
+  bool sets_sampler6 = false;
+  std::vector<uint32_t> index_headers;  // from index kIndicesAHeader * n on
+  std::vector<uint32_t> part_first;     // by segment part: its first triangle (and the end)
+};
 
 // A segment: a vertex shader's joined materials (with the same streams).
 struct Segment {
@@ -90,18 +101,26 @@ struct Segment {
   uint32_t vertex_shader = 0;
   uint64_t vertex_hash = 0;  // its microcode's: objects that share it share a segment
   uint32_t endians[3] = {};
-  uint32_t buffers[3] = {};             // the joined streams' headers
-  std::vector<uint32_t> index_headers;  // from index kIndicesAHeader * n on
+  uint32_t buffers[3] = {};  // the copied streams' headers
   struct Part {
-    uint32_t plan_part = 0, first_index = 0;
+    uint32_t plan_part = 0;
+    // Until the plan's finished: the part's streams' bytes and vertices.
+    const uint8_t* bytes[3] = {};
+    uint32_t vertices = 0;
   };
   std::vector<Part> parts;
+  std::vector<Group> groups;
 };
 
 struct Material {
   uint32_t material = 0;  // its number in the group
   uint32_t segment = 0, segment_part = 0, triangles = 0;
   sl::PartMaterial info;
+  uint32_t group = 0;
+  bool first_in_part = false;  // its group's first in its part: records the state
+  uint32_t textures[3] = {};   // as recorded (the capture)
+  uint32_t offsets[8] = {}, thirds[4] = {};
+  std::vector<uint32_t> indices;  // until finished: its triangles, the part's numbers
 };
 
 struct Part {
@@ -112,12 +131,15 @@ struct Part {
   uint32_t buffers[3] = {};
   uint32_t words[3][2] = {};  // their headers' +24 and +28
   std::vector<Material> joined;
+  bool captured = false;
 };
 
 struct Plan {
   std::vector<uint32_t> worlds;  // the world matrices its parts were drawn with, sorted
   std::vector<Part> parts;
   std::vector<Segment> segments;
+  bool finished = false;  // the groups made and the copies written
+  std::vector<uint32_t> acquired;  // textures given layers (TextureLayers_Acquire)
   uint32_t data = 0, headers = 0;
   bool stale = false;
   uint64_t used = 0;   // the last batch that drew with it
@@ -144,6 +166,10 @@ void FreePlan(Plan& plan) {
     models::FreeLater(plan.headers);
   }
   plan.data = plan.headers = 0;
+  for (uint32_t t : plan.acquired) {
+    native::TextureLayers_Release(t);
+  }
+  plan.acquired.clear();
 }
 
 bool SameMaterial(const sl::PartMaterial& a, const sl::PartMaterial& b) {
@@ -169,19 +195,13 @@ bool PartUnchanged(const Part& part, const sl::PartShape& shape) {
 }
 
 // The plan from the parts a batch drew (model, shape, world), in the order
-// drawn.
+// drawn: its parts' joinable materials in segments, their triangles kept;
+// finished (Finish) once their textures are known.
 std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
                             std::vector<uint32_t> worlds) {
   auto plan = std::make_shared<Plan>();
   plan->worlds = std::move(worlds);
   const bool verbose = g_builds_logged++ < 8;
-  struct Built {
-    std::vector<std::vector<uint8_t>> streams[3];  // by segment part
-    std::vector<uint32_t> vertices;                // each segment part's
-    std::vector<std::vector<uint32_t>> indices;    // by segment part, its own numbers
-    const uint8_t* index_header = nullptr;         // a joined record's
-  };
-  std::vector<Built> built;
   uint32_t joined_materials = 0, before = 0;
   for (const auto& [model, shape_index, world] : drawn) {
     Part part;
@@ -190,7 +210,7 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
     part.world = world;
     const auto shape = sl::PartShapeInfo(model, shape_index, 0);
     const uint32_t p = uint32_t(plan->parts.size());
-    if (!shape || shape->skinned || shape->count <= 0 || shape->streams <= kPartStream) {
+    if (!shape || shape->skinned || shape->count <= 0) {
       if (verbose) {
         ITC_LOG_INFO("merged car parts: part {:08X} shape {} left out: {} {}", model, shape_index,
                      bool(shape), shape ? shape->skinned : false);
@@ -202,7 +222,7 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
     part.streams = shape->streams;
     // The streams' bytes and the vertices they hold.
     const uint8_t* bytes[3] = {};
-    uint32_t sizes[3] = {}, endians[3] = {};
+    uint32_t endians[3] = {};
     uint32_t vertices = UINT32_MAX;
     bool readable = true;
     for (uint32_t k = 0; k < shape->streams; k++) {
@@ -214,14 +234,14 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
       part.buffers[k] = header;
       part.words[k][0] = guest::LoadU32(header + 24);
       part.words[k][1] = guest::LoadU32(header + 28);
-      sizes[k] = (part.words[k][1] >> 2 & 0xFFFFFF) * 4;
+      const uint32_t size = (part.words[k][1] >> 2 & 0xFFFFFF) * 4;
       endians[k] = part.words[k][1] & 3;
-      bytes[k] = guest::PlainRange(part.words[k][0] & ~3u, sizes[k]);
+      bytes[k] = guest::PlainRange(part.words[k][0] & ~3u, size);
       if (!bytes[k]) {
         readable = false;
         break;
       }
-      vertices = std::min(vertices, sizes[k] / shape->strides[k]);
+      vertices = std::min(vertices, size / shape->strides[k]);
     }
     if (!readable || vertices == 0 || vertices == UINT32_MAX) {
       plan->parts.push_back(std::move(part));
@@ -234,13 +254,13 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
         continue;
       }
       before++;
-      if (info->blend != kOpaque || info->render_target ||
+      if (info->blend != kOpaque || info->render_target || info->textures > 3 ||
           (info->primitive_type != 4 && info->primitive_type != 6)) {
         if (verbose) {
           ITC_LOG_INFO("merged car parts: part {:08X} material {} left out: blend {:08X} target {} "
-                       "type {} ps {:016X} vs {:016X}",
+                       "type {} textures {} ps {:016X} vs {:016X}",
                        model, j, info->blend, info->render_target, info->primitive_type,
-                       PixelShaderHash(info->pixel_shader),
+                       info->textures, PixelShaderHash(info->pixel_shader),
                        VertexShaderHash(info->vertex_shader));
         }
         continue;
@@ -256,9 +276,8 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
       uint32_t s = 0;
       for (; s < plan->segments.size(); s++) {
         const Segment& g = plan->segments[s];
-        // (A segment's parts are its draw's matrices: at most kCarParts.)
-        const bool room = g.parts.size() < kCarParts ||
-                          g.parts.back().plan_part == p;
+        // (A segment's parts are its draws' matrices: at most kCarParts.)
+        const bool room = g.parts.size() < kCarParts || g.parts.back().plan_part == p;
         if (room && g.vertex_hash == vertex_hash &&
             g.shape.declaration == shape->declaration && g.shape.streams == shape->streams &&
             std::equal(g.shape.strides, g.shape.strides + 3, shape->strides) &&
@@ -272,68 +291,204 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
         g.vertex_shader = info->vertex_shader;
         g.vertex_hash = vertex_hash;
         std::copy(endians, endians + 3, g.endians);
-        built.emplace_back();
       }
       Segment& g = plan->segments[s];
-      Built& b = built[s];
       if (g.parts.empty() || g.parts.back().plan_part != p) {
-        g.parts.push_back({p, 0});
-        for (uint32_t k = 0; k < shape->streams; k++) {
-          const uint32_t n = vertices * shape->strides[k];
-          if (k != kPartStream) {
-            b.streams[k].emplace_back(bytes[k], bytes[k] + n);
-            continue;
-          }
-          // The position's stream: each vertex followed by its part's number
-          // (a float, in the stream's byte order), the car part vertex
-          // shader's index into the draw's matrices (vertex/model.vert).
-          const uint32_t stride = shape->strides[k];
-          const uint32_t word = PartWord(uint32_t(g.parts.size() - 1), endians[k]);
-          auto& out = b.streams[k].emplace_back(size_t(vertices) * (stride + 4));
-          for (uint32_t v = 0; v < vertices; v++) {
-            std::memcpy(out.data() + size_t(v) * (stride + 4), bytes[k] + size_t(v) * stride,
-                        stride);
-            std::memcpy(out.data() + size_t(v) * (stride + 4) + stride, &word, 4);
-          }
-        }
-        b.vertices.push_back(vertices);
-        b.indices.emplace_back();
+        Segment::Part& sp = g.parts.emplace_back();
+        sp.plan_part = p;
+        std::copy(bytes, bytes + 3, sp.bytes);
+        sp.vertices = vertices;
       }
-      if (!b.index_header) {
-        b.index_header = r + kIndexHeader;
-      }
-      b.indices.back().insert(b.indices.back().end(), triangles.begin(), triangles.end());
       Material m;
       m.material = uint32_t(j);
       m.segment = s;
       m.segment_part = uint32_t(g.parts.size() - 1);
       m.triangles = uint32_t(triangles.size() / 3);
       m.info = *info;
-      part.joined.push_back(m);
+      m.indices = std::move(triangles);
+      part.joined.push_back(std::move(m));
       joined_materials++;
     }
     plan->parts.push_back(std::move(part));
   }
-  if (joined_materials == 0) {
-    return plan;  // nothing to join: kept, so the parts aren't looked at again
+  if (verbose) {
+    ITC_LOG_INFO("merged car parts: a car's plan: {} parts, {} of {} materials in {} segments",
+                 plan->parts.size(), joined_materials, before, plan->segments.size());
   }
-  // The block: each segment's streams and indices, 256-byte aligned.
-  uint32_t data_bytes = 0, header_count = 0;
-  for (size_t s = 0; s < built.size(); s++) {
-    const Built& b = built[s];
-    for (uint32_t k = 0; k < plan->segments[s].shape.streams; k++) {
-      uint32_t n = 0;
-      for (const auto& part : b.streams[k]) {
-        n += uint32_t(part.size());
+  return plan;
+}
+
+// Every part with joinable materials has had them recorded (their textures
+// noted).
+bool Captured(const Plan& plan) {
+  for (const Part& part : plan.parts) {
+    if (!part.joined.empty() && !part.captured) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The plan finished: the materials' groups, the copies of the segments'
+// streams (each material's vertices, stream 0 with kCarLayerWords after
+// each) and each group's indices, in memory the GPU alone reads. Materials
+// that can't join a group are left to their parts. False with nothing
+// joined (no memory).
+bool Finish(Plan& plan) {
+  plan.finished = true;
+  struct Key {
+    uint32_t segment;
+    std::vector<uint32_t> words;
+    bool operator<(const Key& o) const {
+      return segment != o.segment ? segment < o.segment : words < o.words;
+    }
+  };
+  std::map<Key, uint32_t> groups;  // to its number in its segment
+  struct Words {
+    uint32_t layers[2];
+  };
+  std::vector<std::vector<Words>> layer_words(plan.parts.size());
+  for (size_t p = 0; p < plan.parts.size(); p++) {
+    Part& part = plan.parts[p];
+    std::vector<Material> kept;
+    for (Material& m : part.joined) {
+      const uint32_t record = sl::PartShapeInfo(part.model, part.shape, 0)->first +
+                              kRecordBytes * m.material;
+      auto key = sl::PartMaterialGroupKey(part.model, record, m.textures);
+      if (!key) {
+        continue;
       }
-      data_bytes += Align(n, 256);
+      plan.acquired.insert(plan.acquired.end(), key->acquired.begin(), key->acquired.end());
+      Segment& g = plan.segments[m.segment];
+      auto [at, added] = groups.try_emplace({m.segment, std::move(key->key)},
+                                            uint32_t(g.groups.size()));
+      if (added) {
+        Group& group = g.groups.emplace_back();
+        group.classes[0] = key->classes[0];
+        group.classes[1] = key->classes[1];
+        group.sets_sampler6 = key->sets_sampler6;
+      }
+      m.group = at->second;
+      sl::PartMaterialOffsets(part.model, record, m.offsets, m.thirds);
+      layer_words[p].push_back({{key->layers[0], key->layers[1]}});
+      kept.push_back(std::move(m));
     }
-    uint32_t indices = 0;
-    for (const auto& part : b.indices) {
-      indices += uint32_t(part.size());
+    part.joined = std::move(kept);
+    // Each group's first in the part records its state.
+    std::vector<std::pair<uint32_t, uint32_t>> seen;  // (segment, group)
+    for (Material& m : part.joined) {
+      const std::pair<uint32_t, uint32_t> sg{m.segment, m.group};
+      m.first_in_part = std::find(seen.begin(), seen.end(), sg) == seen.end();
+      if (m.first_in_part) {
+        seen.push_back(sg);
+      }
     }
-    data_bytes += Align(indices * 4, 256);
-    header_count += plan->segments[s].shape.streams + (indices + kIndicesAHeader - 1) / kIndicesAHeader;
+  }
+  // The copies: a segment's streams, part after part, each part's
+  // materials' vertices (from its lowest to its highest) one after another.
+  // `starts[p][i]`: part p's material i's first vertex in its segment's
+  // copy, less its lowest.
+  std::vector<std::vector<int64_t>> starts(plan.parts.size());
+  std::vector<std::array<std::vector<uint8_t>, 3>> streams(plan.segments.size());
+  for (size_t s = 0; s < plan.segments.size(); s++) {
+    Segment& g = plan.segments[s];
+    uint32_t vertices = 0;
+    for (uint32_t sp = 0; sp < g.parts.size(); sp++) {
+      const Segment::Part& gp = g.parts[sp];
+      Part& part = plan.parts[gp.plan_part];
+      starts[gp.plan_part].resize(part.joined.size());
+      for (size_t i = 0; i < part.joined.size(); i++) {
+        const Material& m = part.joined[i];
+        if (m.segment != s) {
+          continue;
+        }
+        const auto [lo, hi] = std::minmax_element(m.indices.begin(), m.indices.end());
+        const uint32_t n = *hi - *lo + 1;
+        starts[gp.plan_part][i] = int64_t(vertices) - *lo;
+        for (uint32_t k = 0; k < g.shape.streams; k++) {
+          const uint32_t stride = g.shape.strides[k];
+          const uint8_t* from = gp.bytes[k] + size_t(*lo) * stride;
+          auto& out = streams[s][k];
+          if (k != 0) {
+            out.insert(out.end(), from, from + size_t(n) * stride);
+            continue;
+          }
+          // Stream 0: each vertex followed by its words.
+          const uint32_t e = g.endians[0];
+          const Words& w = layer_words[gp.plan_part][i];
+          uint32_t words[kCarLayerWords] = {FloatWord(float(sp), e),
+                                            FloatWord(float(w.layers[0]), e),
+                                            FloatWord(float(w.layers[1]), e)};
+          for (uint32_t o = 0; o < 8; o++) {
+            words[3 + o] = StreamWord(m.offsets[o], e);
+          }
+          const size_t at = out.size();
+          out.resize(at + size_t(n) * (stride + 4 * kCarLayerWords));
+          for (uint32_t v = 0; v < n; v++) {
+            uint8_t* to = out.data() + at + size_t(v) * (stride + 4 * kCarLayerWords);
+            std::memcpy(to, from + size_t(v) * stride, stride);
+            std::memcpy(to + stride, words, sizeof(words));
+          }
+        }
+        vertices += n;
+      }
+    }
+  }
+  // Each group's indices: its members' triangles, part after part.
+  struct GroupIndices {
+    std::vector<uint32_t> indices;
+  };
+  std::vector<std::vector<GroupIndices>> group_indices(plan.segments.size());
+  for (size_t s = 0; s < plan.segments.size(); s++) {
+    Segment& g = plan.segments[s];
+    group_indices[s].resize(g.groups.size());
+    for (Group& group : g.groups) {
+      group.part_first.assign(g.parts.size() + 1, 0);
+    }
+    for (uint32_t sp = 0; sp < g.parts.size(); sp++) {
+      const uint32_t p = g.parts[sp].plan_part;
+      const Part& part = plan.parts[p];
+      for (size_t gi = 0; gi < g.groups.size(); gi++) {
+        auto& out = group_indices[s][gi].indices;
+        g.groups[gi].part_first[sp] = uint32_t(out.size() / 3);
+        for (size_t i = 0; i < part.joined.size(); i++) {
+          const Material& m = part.joined[i];
+          if (m.segment != s || m.group != gi) {
+            continue;
+          }
+          for (uint32_t v : m.indices) {
+            out.push_back(uint32_t(int64_t(v) + starts[p][i]));
+          }
+        }
+      }
+    }
+    for (size_t gi = 0; gi < g.groups.size(); gi++) {
+      g.groups[gi].part_first[g.parts.size()] =
+          uint32_t(group_indices[s][gi].indices.size() / 3);
+    }
+  }
+  // The block: each segment's streams and groups' indices, 256-byte aligned.
+  uint32_t data_bytes = 0, header_count = 0;
+  for (size_t s = 0; s < plan.segments.size(); s++) {
+    for (uint32_t k = 0; k < plan.segments[s].shape.streams; k++) {
+      data_bytes += Align(uint32_t(streams[s][k].size()), 256);
+      header_count++;
+    }
+    for (const GroupIndices& gi : group_indices[s]) {
+      const uint32_t n = uint32_t(gi.indices.size());
+      data_bytes += Align(n * 4, 256);
+      header_count += (n + kIndicesAHeader - 1) / kIndicesAHeader;
+    }
+  }
+  auto drop = [&plan] {
+    for (Part& part : plan.parts) {
+      part.joined.clear();
+    }
+    plan.segments.clear();
+  };
+  if (data_bytes == 0) {
+    drop();
+    return false;
   }
   const uint32_t data = models::AllocPhysicalEx(data_bytes, 0, 0xFFFFFFFFu, 4, 0x404);
   const uint32_t headers = models::AllocVirtual(header_count * kHeaderBytes);
@@ -348,14 +503,11 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
     if (headers) {
       models::FreeLater(headers);
     }
-    for (Part& part : plan->parts) {
-      part.joined.clear();
-    }
-    plan->segments.clear();
-    return plan;
+    drop();
+    return false;
   }
-  plan->data = data;
-  plan->headers = headers;
+  plan.data = data;
+  plan.headers = headers;
   std::vector<models::ModelBuffer> buffers;
   uint32_t d = 0, h = 0;
   auto put_word = [](uint8_t* p, uint32_t offset, uint32_t value) {
@@ -367,76 +519,75 @@ std::shared_ptr<Plan> Build(const std::vector<std::array<uint32_t, 3>>& drawn,
     std::memcpy(&v, p + offset, 4);
     return __builtin_bswap32(v);
   };
-  uint32_t draws = 0;
-  for (size_t s = 0; s < built.size(); s++) {
-    Segment& g = plan->segments[s];
-    const Built& b = built[s];
-    const Part& first = plan->parts[g.parts[0].plan_part];
-    // The streams: each part's after the one before, a header each (a copy
-    // of the first part's, at its data and size).
+  uint32_t draws = 0, materials = 0;
+  for (size_t s = 0; s < plan.segments.size(); s++) {
+    Segment& g = plan.segments[s];
+    const Part& first = plan.parts[g.parts[0].plan_part];
+    // The streams, a header each (a copy of the first part's, at its data
+    // and size).
     for (uint32_t k = 0; k < g.shape.streams; k++) {
-      uint32_t n = 0;
-      for (const auto& part : b.streams[k]) {
-        std::memcpy(dp + d + n, part.data(), part.size());
-        n += uint32_t(part.size());
-      }
+      const auto& bytes = streams[s][k];
+      std::memcpy(dp + d, bytes.data(), bytes.size());
       uint8_t* header = hp + h * kHeaderBytes;
       const uint8_t* original = guest::PlainRange(first.buffers[k], kHeaderBytes);
       if (original) {
         std::memcpy(header, original, kHeaderBytes);
       }
       put_word(header, 24, (data + d) | (first.words[k][0] & 3));
-      put_word(header, 28, (n / 4) << 2 | (first.words[k][1] & 3));
+      put_word(header, 28, uint32_t(bytes.size() / 4) << 2 | (first.words[k][1] & 3));
       g.buffers[k] = headers + h * kHeaderBytes;
       buffers.push_back({g.buffers[k], false});
       h++;
-      d += Align(n, 256);
+      d += Align(uint32_t(bytes.size()), 256);
     }
-    // The indices: each part's moved by its first vertex, 32-bit, in the
-    // 8-in-32 byte order.
-    const uint32_t index_data = data + d;
-    uint32_t i = 0, base = 0;
-    for (size_t sp = 0; sp < b.indices.size(); sp++) {
-      g.parts[sp].first_index = i;
-      for (uint32_t v : b.indices[sp]) {
-        put_word(dp + d, 4 * i, v + base);
-        i++;
+    // Each group's indices, 32-bit, in the 8-in-32 byte order (the header a
+    // copy of the first part's first record's).
+    const uint8_t* record = nullptr;
+    for (const Segment::Part& gp : g.parts) {
+      const Part& part = plan.parts[gp.plan_part];
+      for (const Material& m : part.joined) {
+        if (!record && m.segment == s) {
+          record = guest::PlainRange(
+              sl::PartShapeInfo(part.model, part.shape, 0)->first + kRecordBytes * m.material,
+              kRecordBytes);
+        }
       }
-      base += b.vertices[sp];
     }
-    for (uint32_t from = 0; from < i; from += kIndicesAHeader) {
-      uint8_t* header = hp + h * kHeaderBytes;
-      std::memcpy(header, b.index_header, kHeaderBytes);
-      put_word(header, 0, (word(header, 0) & ~(7u << 29)) | 1u << 31 | 2u << 29);
-      put_word(header, 24, index_data + 4 * from);
-      put_word(header, 28, 4 * (i - from));
-      g.index_headers.push_back(headers + h * kHeaderBytes);
-      buffers.push_back({headers + h * kHeaderBytes, true});
-      h++;
+    for (size_t gi = 0; gi < g.groups.size() && record; gi++) {
+      const auto& indices = group_indices[s][gi].indices;
+      const uint32_t index_data = data + d;
+      for (size_t i = 0; i < indices.size(); i++) {
+        put_word(dp + d, uint32_t(4 * i), indices[i]);
+      }
+      const uint32_t n = uint32_t(indices.size());
+      for (uint32_t from = 0; from < n; from += kIndicesAHeader) {
+        uint8_t* header = hp + h * kHeaderBytes;
+        std::memcpy(header, record + kIndexHeader, kHeaderBytes);
+        put_word(header, 0, (word(header, 0) & ~(7u << 29)) | 1u << 31 | 2u << 29);
+        put_word(header, 24, index_data + 4 * from);
+        put_word(header, 28, 4 * (n - from));
+        g.groups[gi].index_headers.push_back(headers + h * kHeaderBytes);
+        buffers.push_back({headers + h * kHeaderBytes, true});
+        h++;
+      }
+      d += Align(n * 4, 256);
+      draws++;
     }
-    d += Align(i * 4, 256);
-    draws++;
+    for (Segment::Part& gp : g.parts) {
+      std::fill(std::begin(gp.bytes), std::end(gp.bytes), nullptr);
+    }
   }
   native::VertexArena_GpuOnlyBlock(data, buffers);
-  for (size_t s = 0; s < plan->segments.size(); s++) {
-    const Segment& g = plan->segments[s];
-    uint32_t materials = 0;
-    for (const Part& part : plan->parts) {
-      for (const Material& m : part.joined) {
-        materials += m.segment == s;
-      }
-    }
-    if (verbose) {
-      ITC_LOG_INFO("merged car parts: segment {}: vertex shader {:08X} ({:016X}), declaration {:08X}, "
-                   "strides {} {} {}, {} parts, {} materials",
-                   s, g.vertex_shader, g.vertex_hash, g.shape.declaration, g.shape.strides[0],
-                   g.shape.strides[1], g.shape.strides[2], g.parts.size(), materials);
+  for (Part& part : plan.parts) {
+    for (Material& m : part.joined) {
+      m.indices = {};
+      materials++;
     }
   }
-  ITC_LOG_INFO("merged car parts: a car's plan: {} parts, {} of {} materials joined in {} "
+  ITC_LOG_INFO("merged car parts: a car's plan finished: {} materials in {} groups of {} "
                "segments ({} bytes)",
-               plan->parts.size(), joined_materials, before, draws, data_bytes);
-  return plan;
+               materials, draws, plan.segments.size(), data_bytes);
+  return true;
 }
 
 }  // namespace
@@ -511,21 +662,32 @@ bool PartBatch::DoPrepare(uint32_t model, uint32_t shape, uint32_t world,
     unplanned_ = true;
     return false;
   }
-  const Part& part = plan.parts[p];
+  Part& part = plan.parts[p];
   if (part.joined.empty()) {
     return false;
   }
-  // Unchanged since the plan: the shape's streams and each joined material.
+  // Unchanged since the plan: the shape's streams and each joined material
+  // (and, once its groups are made, its offsets and third floats).
   const auto now = sl::PartShapeInfo(model, shape, 0);
   if (!now || !PartUnchanged(part, *now)) {
     plan.stale = true;
     return false;
   }
   for (const Material& m : part.joined) {
-    const auto info = sl::PartMaterialInfo(model, now->first + kRecordBytes * m.material);
+    const uint32_t record = now->first + kRecordBytes * m.material;
+    const auto info = sl::PartMaterialInfo(model, record);
     if (!info || !SameMaterial(*info, m.info)) {
       plan.stale = true;
       return false;
+    }
+    if (plan.finished) {
+      uint32_t offsets[8], thirds[4];
+      sl::PartMaterialOffsets(model, record, offsets, thirds);
+      if (std::memcmp(offsets, m.offsets, sizeof(offsets)) ||
+          std::memcmp(thirds, m.thirds, sizeof(thirds))) {
+        plan.stale = true;
+        return false;
+      }
     }
   }
   join.own.assign(size_t(part.count), {});
@@ -542,6 +704,14 @@ bool PartBatch::DoPrepare(uint32_t model, uint32_t shape, uint32_t world,
       std::memcpy(join.view_projection_bytes.data() + 4 * w, &b, 4);
     }
   }
+  if (!plan.finished) {
+    // Recorded as before, their textures noted (the plan's finished with
+    // them at the batch's end).
+    for (Material& m : part.joined) {
+      join.own[m.material].textures = m.textures;
+    }
+    return true;
+  }
   for (const Material& m : part.joined) {
     join.own[m.material].skip = true;
     auto seg = std::find_if(join.segments.begin(), join.segments.end(),
@@ -550,56 +720,67 @@ bool PartBatch::DoPrepare(uint32_t model, uint32_t shape, uint32_t world,
       Join::Segment& s = join.segments.emplace_back();
       s.segment = m.segment;
       s.segment_part = m.segment_part;
-      s.picks.assign(size_t(part.count), {});
-      for (auto& pick : s.picks) {
-        pick.skip = true;
-      }
       seg = join.segments.end() - 1;
     }
     seg->materials++;
     seg->triangles += m.triangles;
+    if (m.first_in_part) {
+      // Its group's state: the material recorded with a marker in place of
+      // its draw.
+      Join::Piece& piece = seg->pieces.emplace_back();
+      piece.group = m.group;
+      piece.picks.assign(size_t(part.count), {});
+      for (auto& pick : piece.picks) {
+        pick.skip = true;
+      }
+      piece.picks[m.material].skip = false;
+      piece.picks[m.material].marker = 0;
+    }
   }
-  // Each segment's markers: on from its run's, or a run of its own.
+  // Each segment: on from its run, or a run of its own.
   for (Join::Segment& s : join.segments) {
     const int32_t r = current_run_[s.segment];
-    const bool goes_on = r >= 0 && runs_[size_t(r)].last_part + 1 == s.segment_part &&
-                         runs_[size_t(r)].view_projection_bytes == join.view_projection_bytes &&
-                         runs_[size_t(r)].key == key &&
-                         runs_[size_t(r)].materials + s.materials <= kMaxRunMaterials;
-    s.new_run = !goes_on;
-    uint32_t number = goes_on ? runs_[size_t(r)].materials : 0;
-    uint32_t end = goes_on ? runs_[size_t(r)].triangles : 0;
-    for (const Material& m : part.joined) {
-      if (m.segment != s.segment) {
-        continue;
-      }
-      end += m.triangles;
-      s.picks[m.material] = {false, int32_t(number++), end};
-    }
+    s.new_run = !(r >= 0 && runs_[size_t(r)].last_part + 1 == s.segment_part &&
+                  runs_[size_t(r)].view_projection_bytes == join.view_projection_bytes &&
+                  runs_[size_t(r)].key == key);
   }
   return true;
 }
 
 void PartBatch::DoCommitted(const Join& join, uint32_t constants, uint32_t lights,
                             const std::vector<uint32_t>& chunks) {
-  for (size_t i = 0; i < join.segments.size() && i < chunks.size(); i++) {
-    const Join::Segment& s = join.segments[i];
+  used_[join.plan_part] = 1;
+  cursor_ = join.plan_part + 1;
+  auto it = g_cars.find(car_);
+  if (it == g_cars.end() || !it->second.plan) {
+    return;
+  }
+  Plan& plan = *it->second.plan;
+  if (!plan.finished) {
+    plan.parts[join.plan_part].captured = true;
+    return;
+  }
+  size_t c = 0;
+  for (const Join::Segment& s : join.segments) {
+    Run::Piece piece{s.segment_part, constants, {}};
+    for (const Join::Piece& p : s.pieces) {
+      if (c < chunks.size()) {
+        piece.chunks.push_back({p.group, chunks[c++]});
+      }
+    }
     if (s.new_run) {
       current_run_[s.segment] = int32_t(runs_.size());
       runs_.push_back({s.segment, s.segment_part, s.segment_part, s.materials, s.triangles,
                        constants, lights, join.key, join.world, join.view_projection,
-                       join.world_bytes, join.view_projection_bytes,
-                       {{s.segment_part, constants, chunks[i]}}});
+                       join.world_bytes, join.view_projection_bytes, {std::move(piece)}});
     } else {
       Run& run = runs_[size_t(current_run_[s.segment])];
       run.last_part = s.segment_part;
       run.materials += s.materials;
       run.triangles += s.triangles;
-      run.pieces.push_back({s.segment_part, constants, chunks[i]});
+      run.pieces.push_back(std::move(piece));
     }
   }
-  used_[join.plan_part] = 1;
-  cursor_ = join.plan_part + 1;
 }
 
 void PartBatch::Flush() {
@@ -608,26 +789,59 @@ void PartBatch::Flush() {
   if (auto it = g_cars.find(car_); it != g_cars.end()) {
     car = &it->second;
   }
-  // Each run's draw: the joined streams, from its first part's indices.
-  std::vector<uint32_t> run_draws(runs_.size(), 0);
-  if (!runs_.empty() && car && car->plan) {
+  // Each run's groups: a state chunk (the first of the run's parts with
+  // one) and a draw of the group's triangles of the run's parts.
+  std::vector<std::vector<uint32_t>> run_draws(runs_.size());
+  std::vector<uint8_t> run_sets_sampler6(runs_.size(), 0);
+  if (!runs_.empty() && car && car->plan && car->plan->finished) {
     car->plan->used = g_batches;
     for (size_t r = 0; r < runs_.size(); r++) {
       const Run& run = runs_[r];
       const Segment& g = car->plan->segments[run.segment];
-      const uint32_t first = g.parts[run.first_part].first_index;
       sl::PartShape shape = g.shape;
-      shape.strides[kPartStream] += 4;  // the part word
-      const auto draw = sl::RecordJoinedDraw(shape, g.buffers,
-                                             g.index_headers[first / kIndicesAHeader],
-                                             first % kIndicesAHeader, run.triangles);
-      if (draw) {
-        run_draws[r] = *draw;
-      } else {
-        static int logged = 0;
-        if (logged++ < 5) {
-          ITC_LOG_ERROR("merged car parts: no room for a joined draw ({} materials left out)",
-                        run.materials);
+      shape.strides[0] += 4 * kCarLayerWords;
+      // The groups that set sampler 6 (the car's sphere map) first: a
+      // material that doesn't draws with the one an earlier material set,
+      // in its own draw one of the car's (with every material joined, no
+      // part's own items set it before the runs).
+      std::vector<uint32_t> order;
+      for (uint32_t pass = 0; pass < 2; pass++) {
+        for (uint32_t gi = 0; gi < g.groups.size(); gi++) {
+          if (g.groups[gi].sets_sampler6 == (pass == 0)) {
+            order.push_back(gi);
+          }
+        }
+      }
+      for (const uint32_t gi : order) {
+        const Group& group = g.groups[gi];
+        const uint32_t first = group.part_first[run.first_part];
+        const uint32_t triangles = group.part_first[run.last_part + 1] - first;
+        if (triangles == 0) {
+          continue;
+        }
+        uint32_t state = 0;
+        for (const Run::Piece& piece : run.pieces) {
+          for (const auto& [chunk_group, chunk] : piece.chunks) {
+            if (chunk_group == gi && !state) {
+              state = chunk;
+            }
+          }
+        }
+        const uint32_t start = 3 * first;
+        const auto draw = state ? sl::RecordJoinedGroupDraw(
+                                      shape, g.buffers, group.index_headers[start / kIndicesAHeader],
+                                      start % kIndicesAHeader, triangles, group.classes)
+                                : std::nullopt;
+        if (draw) {
+          run_sets_sampler6[r] |= group.sets_sampler6;
+          run_draws[r].push_back(state);
+          run_draws[r].push_back(*draw);
+        } else {
+          static int logged = 0;
+          if (logged++ < 5) {
+            ITC_LOG_ERROR("merged car parts: a group's draw left out ({})",
+                          state ? "no room" : "no state chunk");
+          }
         }
       }
     }
@@ -652,16 +866,25 @@ void PartBatch::Flush() {
       }
     }
     const size_t own_items = items.size();
-    for (size_t r = 0; r < runs_.size(); r++) {
+    // The runs that set sampler 6 first (as the groups in a run).
+    std::vector<size_t> run_order;
+    for (uint32_t pass = 0; pass < 2; pass++) {
+      for (size_t r = 0; r < runs_.size(); r++) {
+        if (bool(run_sets_sampler6[r]) == (pass == 0)) {
+          run_order.push_back(r);
+        }
+      }
+    }
+    for (const size_t r : run_order) {
       if (run_done[r] || runs_[r].key != key) {
         continue;
       }
       run_done[r] = 1;
-      if (!run_draws[r]) {
+      if (run_draws[r].empty()) {
         continue;
       }
-      // The lights, then each part's constants, its marker (its matrices
-      // taken) and its chunk (its materials' markers), then the draw.
+      // The lights, then each part's constants and marker (its matrices
+      // taken), then the groups' state chunks and draws.
       const size_t before = items.size();
       items.push_back(runs_[r].lights);
       bool recorded = true;
@@ -673,7 +896,6 @@ void PartBatch::Flush() {
         }
         items.push_back(piece.constants);
         items.push_back(*marker);
-        items.push_back(piece.chunk);
       }
       if (!recorded) {
         items.resize(before);
@@ -685,7 +907,7 @@ void PartBatch::Flush() {
         }
         continue;
       }
-      items.push_back(run_draws[r]);
+      items.insert(items.end(), run_draws[r].begin(), run_draws[r].end());
     }
     const bool runs = items.size() > own_items;
     const uint32_t count = uint32_t(end - first);
@@ -768,6 +990,10 @@ void PartBatch::Flush() {
       state.plan->used = state.plan->built = g_batches;
       state.builds++;
       state.next_build = state.builds > 3 ? g_batches + kBuildBackoff : 0;
+    } else if (!wanted && !state.plan->finished && !state.plan->stale &&
+               Captured(*state.plan)) {
+      // Its textures noted this batch: its groups and copies made.
+      Finish(*state.plan);
     }
   }
   noted_.clear();

@@ -3042,8 +3042,20 @@ uint32_t ProviderTexture(Slots& slots, ModelWords& words, const PlainRecord& rec
 
 template <typename Slots>
 void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame, Slots& slots,
-                            ListCursor& s, ModelWords& words, const PlainRecord& rec) {
+                            ListCursor& s, ModelWords& words, const PlainRecord& rec,
+                            uint32_t* captured = nullptr) {
   const TextureSource source = SourceOf(words, rec);
+  // (Each texture set kept in `captured` too, stages 0-2.)
+  struct Capturing {
+    ListCursor& s;
+    uint32_t* captured;
+    void Head(uint32_t k, uint32_t texture) {
+      if (captured && k < 3) {
+        captured[k] = texture;
+      }
+      s.Head(k, texture);
+    }
+  } heads{s, captured};
   // One texture as sampler 0 (the header, the texture slot's +0 then +4),
   // then its two states.
   auto single = [&](auto texture_of, bool texture_first) {
@@ -3055,7 +3067,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame, Slots& slots
     if (!texture_first) {
       texture = texture_of();
     }
-    s.Head(0, texture);
+    heads.Head(0, texture);
     TextureSamplerStates(s, rec, 1);
   };
   // Every texture from `texture_of(k)` (called before its slot), then the
@@ -3064,7 +3076,7 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame, Slots& slots
     s.Command(4, rec.texture_count(), 0);
     for (int32_t k = 0; k < int32_t(rec.texture_count()); k++) {
       const uint32_t texture = texture_of(uint32_t(k));
-      s.Head(uint32_t(k), texture);
+      heads.Head(uint32_t(k), texture);
     }
     TextureSamplerStates(s, rec, int32_t(rec.texture_count()));
   };
@@ -3118,8 +3130,8 @@ void RecordMaterialTextures(const DrawCalls& calls, uint32_t frame, Slots& slots
       const uint32_t texture =
           ProviderTexture(slots, words, rec, 0, 0x820D017C);
       s.Command(4, 2, 0);
-      s.Head(0, texture);
-      s.Head(1, words.vinyl_sheet());
+      heads.Head(0, texture);
+      heads.Head(1, words.vinyl_sheet());
       // Two textures' states, whatever the count.
       s.Command(2, 4, 0);
       for (uint32_t k = 0; k < 2; k++) {
@@ -3352,7 +3364,8 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
         cull = cull == 2 ? 6 : 2;
       }
       s.Put2(slot, 56, cull);
-      RecordMaterialTextures(calls, frame, slots, s, words, rec);
+      RecordMaterialTextures(calls, frame, slots, s, words, rec,
+                             picks ? picks[i].textures : nullptr);
       // Sampler 6 and its states 16, 20 and 36.
       if (SetsSampler6(rec)) {
         uint32_t texture = G::sampler6_texture();
@@ -3477,11 +3490,13 @@ std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t g
   return out;
 }
 
-std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t buffers[3],
-                                         uint32_t index_buffer, uint32_t start,
-                                         uint32_t primitives) {
+namespace {
+
+std::optional<uint32_t> JoinedDraw(const PartShape& shape, const uint32_t buffers[3],
+                                   uint32_t index_buffer, uint32_t start, uint32_t primitives,
+                                   const uint32_t* classes) {
   const uint32_t list = G::record_list();
-  const uint32_t slots = 2 + 1 + shape.streams + 2 + 2 + 1;
+  const uint32_t slots = 2 + 1 + shape.streams + 2 + 2 + 1 + (classes ? 2 : 0);
   if (!CanRecord(list, slots)) {
     return std::nullopt;
   }
@@ -3491,6 +3506,10 @@ std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t 
   s.Put3(header, 10, 1, 0);
   const uint32_t declaration = s.Take();
   s.Word(declaration, shape.declaration);
+  if (classes) {
+    s.Command(7, 1, 0x01000001u | scenery_batches::kMaterialMarkerType << 16);
+    s.Words4(s.Take(), classes[0], classes[1], 1, 0);
+  }
   s.Command(11, shape.streams, 0);
   for (uint32_t k = 0; k < shape.streams; k++) {
     const uint32_t slot = s.Command(k, buffers[k], 0);
@@ -3504,6 +3523,91 @@ std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t 
   s.Put3(slot, 4, start & 0xFFFF, primitives);
   s.End();
   return header;
+}
+
+}  // namespace
+
+std::optional<uint32_t> RecordJoinedDraw(const PartShape& shape, const uint32_t buffers[3],
+                                         uint32_t index_buffer, uint32_t start,
+                                         uint32_t primitives) {
+  return JoinedDraw(shape, buffers, index_buffer, start, primitives, nullptr);
+}
+
+std::optional<uint32_t> RecordJoinedGroupDraw(const PartShape& shape, const uint32_t buffers[3],
+                                              uint32_t index_buffer, uint32_t start,
+                                              uint32_t primitives, const uint32_t classes[2]) {
+  return JoinedDraw(shape, buffers, index_buffer, start, primitives, classes);
+}
+
+void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds) {
+  ModelWords words(model);
+  const PlainRecord rec(record);
+  const uint32_t textures = std::min(std::max(int32_t(rec.texture_count()), 0), 4);
+  for (uint32_t k = 0; k < 4; k++) {
+    offsets[2 * k] = offsets[2 * k + 1] = 0;
+    thirds[k] = 0;
+    if (k < textures) {
+      MaterialColor(rec, words.float4_values(), k, &offsets[2 * k], thirds[k]);
+    }
+  }
+}
+
+std::optional<PartGroupKey> PartMaterialGroupKey(uint32_t model, uint32_t record,
+                                                 const uint32_t textures[3]) {
+  ModelWords words(model);
+  const PlainRecord rec(record);
+  const int32_t count = int32_t(rec.texture_count());
+  const TextureSource source = SourceOf(words, rec);
+  if (count < 0 || count > 3 || source == TextureSource::kRenderTarget) {
+    return std::nullopt;
+  }
+  PartGroupKey out;
+  std::vector<uint32_t>& key = out.key;
+  key.reserve(64);
+  // What ModelRecordMaterialsChecked sets: the shaders, the blend, vertex
+  // c13 (+0), pixel c63-c66 (+64, +80, +16 with +88, +32), 96, 100, the
+  // cull mode, the textures' source, sampler states and third floats,
+  // sampler 6.
+  const PartMaterial info = *PartMaterialInfo(model, record);
+  key.insert(key.end(), {info.vertex_shader, info.pixel_shader, info.blend,
+                         info.render_state_96, info.render_state_100, rec.cull_mode(),
+                         uint32_t(source), uint32_t(count)});
+  uint32_t w[20];
+  rec.Words(0, 4, w);
+  rec.Words(64, 4, w + 4);
+  rec.Words(80, 4, w + 8);
+  rec.Words(16, 4, w + 12);
+  rec.Words(32, 4, w + 16);
+  key.insert(key.end(), w, w + 20);
+  key.push_back(rec.At(rec.pixel_c64_z_address()));
+  const bool sampler6 = SetsSampler6(rec);
+  key.push_back(sampler6);
+  out.sets_sampler6 = sampler6;
+  if (sampler6) {
+    key.insert(key.end(), {rec.environment_arg_0(), rec.environment_arg_1()});
+  }
+  const uint32_t states = source == TextureSource::kTwo1002 ? 2 : uint32_t(count);
+  for (uint32_t k = 0; k < states; k++) {
+    key.insert(key.end(), {rec.At(rec.sampler_state_0_address() + 4 * k),
+                           rec.At(rec.sampler_state_4_address() + 4 * k)});
+  }
+  uint32_t thirds[4];
+  PartMaterialOffsets(model, record, out.offsets.data(), thirds);
+  key.insert(key.end(), thirds, thirds + 4);
+  for (uint32_t k = 0; k < 3; k++) {
+    const uint32_t t = textures[k];
+    uint32_t layer = 0;
+    const uint32_t c = k < 2 && t ? native::TextureLayers_Acquire(t, layer) : 0;
+    if (c) {
+      out.acquired.push_back(t);
+      out.classes[k] = c;
+      out.layers[k] = layer;
+      key.insert(key.end(), {1, c});
+    } else {
+      key.insert(key.end(), {0, t});  // the same texture for every member
+    }
+  }
+  return out;
 }
 
 std::optional<uint32_t> RecordPartMarker(uint32_t number) {
