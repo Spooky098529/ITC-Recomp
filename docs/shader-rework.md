@@ -231,10 +231,61 @@ pipelines (keyed by our shaders, the render state and the target's format).
     race, its list drawn in the main view each frame (logged). Not yet run
     on D3D11.
   - `src/scene/` is the game's own Scene class, not this.
-- **Next:** the rest of step 2 as "Step 2's design" lays it out (with step 1's open question, the +28 passes' shaders, as it comes up),
-  then step 3, the course: its main vertex shader `vs_188488ABC9198C5E`
-  and its pixel shaders first, written by hand, and its draw code changed,
-  checked by frame dumps (`--native_renderer_dump`) against the replay's.
+- **Step 3 (the course) wired, not yet right (2026-12-17):**
+  `--scene_course_draws` (off; needs `--merge_draws=true`) draws the
+  course's merged groups with our programs and blocks. Its pieces:
+  - `src/draws/course.h`: the contract (the pass block 0, lights block 2,
+    material block 3, their slots; the 88-byte vertex layout).
+  - `src/draws/course_meshes.*`: each merged shape copy as a host-order
+    mesh in that layout, queued at load (loader thread), made at
+    `draws::HandOver` (main thread); layers, offsets and group indices
+    written into it as groups are made (`scenery_lists/batches.cpp`).
+    `SceneDraws::BeginPacket` uploads a packet's meshes and updates from one
+    staging buffer, merging overlapping updates (Vulkan doesn't order
+    copies among themselves).
+  - `native/glsl/scene/compile_scene.py`: the 28 course shader pairs (the
+    hand-written `model.vert` and `materials/course*.frag` with
+    `scene_interface.glsl` and `scene/vertex.glsl` standing in for the
+    replay's interface) into `native/generated_scene_course*.h`;
+    `native/scene_programs.*` finds and describes them. Run it again after
+    changing `course.h`.
+  - `src/draws/course_frame.*`: blocks 0 and 2 per camera pass from the
+    game's values at the pass's set-up (hooks in `course_scenery/`,
+    `car_scene_draw/scene_draw.cpp`, `cameras/cameras.cpp`), updated at the
+    hand-over only when their bytes change.
+  - `src/draws/course_draws.*`: `SceneryModel::RecordShape`'s group draw
+    (`scenery_lists/model_draws.cpp`, the `record` lambda) gathers the
+    shader objects, material words, textures and sampler states, and puts
+    our list's marker where the group's marker and draw were. A material
+    block a group (`Group::material_block`, reused through a free list).
+  - `native/scene_draws.*`: textures and samplers (layer class arrays, game
+    textures by object), resolved before the pass opens.
+  - **Bridges still on the replay** (to remove as the rest moves): the
+    program is learned from the replay's shader lookup by the pair of
+    shader objects (`scene_programs::Learn`; a pair's first draws stay
+    with the replay); the pipeline state (cull, depth, blend, write mask:
+    `RenderState::from_replay`) and the stage 6 (environment) and 8-11
+    (projector and shadow) textures are the replay's at the marker
+    (`TextureKind::kReplayStage`). The alpha test's function is assumed
+    "greater" (4, what the replay has at every course marker logged);
+    anisotropic filtering is plain linear (no `max_anisotropy` in
+    `draws::Texture` yet).
+  - **State:** the first attract race drew nearly every group ours
+    (logged), the geometry in place, but some surfaces show another
+    texture's or a flat color (signs, a building) and black patches by
+    the curb; ~26% of pixels differ from the replay's frame at the same
+    tick. `--scene_course_draws_only=<text>` limits ours to programs whose
+    name contains it, to find which are wrong.
+  - Found on the way, not ours: in `RecordShape`'s `record` lambda the
+    parameter `group` (the merged group's pointer) hides the function's
+    `group` (the shape's group number), so `if (group == 0)` there tests
+    the pointer: render states 96 and 100 (the alpha test) are set for
+    every unmerged material whatever the shape's group, and never for a
+    merged group's draw (it keeps the state before it).
+- **Next:** find the wrong programs (frame dumps per program against the
+  replay's), then take the bridges off one by one (the program picked on
+  the game thread, the state from the game's states, the projections'
+  textures from `course_frame`), then the course's other passes.
 - **Testing:** on this PC (Linux): `itc_recomp/tools/attract_race.sh <s>
   [flags]` (attract races with `--replay_filters=false`), merged draws on
   (`--merge_draws=true`, the course's GPU copies). The Windows 7 PC
