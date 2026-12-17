@@ -3,10 +3,14 @@
 #include "native/scene_programs.h"
 
 #include <cstddef>
+#include <format>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 
+#include "base/log.h"
 #include "draws/course.h"
+#include "guest.h"
 #include "native/generated_scene_course.h"
 #include "native/generated_scene_course_hlsl.h"
 
@@ -69,6 +73,23 @@ void Learn(uint32_t vertex_object, uint32_t pixel_object, uint64_t vertex_port_h
            uint64_t pixel_port_hash) {
   const draws::Program program = Find(vertex_port_hash, pixel_port_hash);
   std::lock_guard lock(g_learned_mutex);
+  if (program != draws::Program::kCount &&
+      !g_learned.contains(ObjectsKey(vertex_object, pixel_object))) {
+    // Which usage and usage index each of the vertex shader's fetches reads
+    // (the object's +60 count, +64 records: bits 12-15 the usage, 16-19
+    // the index): our programs assume TEXCOORD n for UVn.
+    static int logged = 0;
+    if (logged++ < 40) {
+      std::string fetches;
+      const uint32_t count = guest::LoadU32(vertex_object + 60);
+      for (uint32_t j = 0; j < count && j < 32; j++) {
+        const uint32_t w = guest::LoadU32(vertex_object + 64 + 4 * j);
+        fetches += std::format(" {}.{}", (w >> 12) & 0xF, (w >> 16) & 0xF);
+      }
+      ITC_LOG_INFO("scene_programs: {} (objects {:08X} {:08X}): fetches (usage.index){}",
+                   Name(program), vertex_object, pixel_object, fetches);
+    }
+  }
   g_learned[ObjectsKey(vertex_object, pixel_object)] = program;
 }
 

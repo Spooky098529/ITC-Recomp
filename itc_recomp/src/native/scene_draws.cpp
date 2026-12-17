@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "native/layer_arrays.h"
 #include "render/state.h"
@@ -15,6 +16,10 @@
 #include "native/generated_scene_test_frag_hlsl.h"
 #include "native/generated_scene_test_vert.h"
 #include "native/generated_scene_test_vert_hlsl.h"
+
+ITC_FLAG_BOOL(scene_layer_samplers_from_replay, false, "ITC",
+              "An experiment for --scene_course_draws: stages 0 and 1 sampled with the "
+              "replay's stage state and texture words");
 
 namespace native {
 
@@ -55,7 +60,9 @@ render::SamplerState SamplerFrom(const draws::Texture& t) {
 }  // namespace
 
 void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
-                                   std::function<void()> end_pass) {
+                                   std::function<void()> end_pass,
+                                   gpu::View* const* placeholders) {
+  placeholders_ = placeholders;
   textures_ = textures;
   layer_arrays_ = layer_arrays;
   end_pass_ = std::move(end_pass);
@@ -301,7 +308,12 @@ gpu::View* SceneDraws::ResolveView(const draws::Texture& texture, uint32_t bindi
       if (!object) {
         return nullptr;
       }
-      render::TextureFetchWords(stage, object, fetch_[binding]);
+      if (ITC_FLAG(scene_layer_samplers_from_replay)) {
+        const uint32_t* words = render::TextureDescriptor(stage);
+        std::copy(words, words + 6, fetch_[binding]);
+      } else {
+        render::TextureFetchWords(stage, object, fetch_[binding]);
+      }
       return layer_arrays_->View(texture.value, stage, end_pass_);
     }
     case draws::TextureKind::kReplayStage: {
@@ -335,6 +347,10 @@ gpu::Sampler* SceneDraws::ResolveSampler(const draws::Texture& texture, uint32_t
   state = texture.kind == draws::TextureKind::kReplayStage && texture.value < 26
               ? render::StageSampler(texture.value)
               : SamplerFrom(texture);
+  if (texture.kind == draws::TextureKind::kLayerClass &&
+      ITC_FLAG(scene_layer_samplers_from_replay)) {
+    state = render::StageSampler(binding);  // an experiment: stages 0, 1 bind 0, 1
+  }
   return textures_->GetSampler(state, fetch_[binding]);
 }
 
@@ -356,6 +372,15 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
   samplers_.resize(sampler_count);
   for (uint32_t i = 0; i < texture_count; i++) {
     views_[i] = ResolveView(draw.textures[i], i, program.stages[i], program.textures[i]);
+    if (!views_[i] && placeholders_ && draw.textures[i].kind != draws::TextureKind::kNone &&
+        draw.textures[i].kind != draws::TextureKind::kLayerClass) {
+      // A game texture or the replay's stage that can't be had: the
+      // replay's placeholder (white), as its own draws bind.
+      const gpu::ImageType type = program.textures[i];
+      views_[i] = placeholders_[type == gpu::ImageType::k3D     ? 1
+                                : type == gpu::ImageType::kCube ? 2
+                                                                : 0];
+    }
     if (!views_[i]) {
       if (texture_skips_logged_++ < 5) {
         ITC_LOG_WARN("native renderer: our draw's texture {} (kind {}, {:08X}) wasn't had",

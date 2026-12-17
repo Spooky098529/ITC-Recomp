@@ -4,6 +4,7 @@
 
 #include "draws/course_draws.h"
 
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <unordered_set>
@@ -257,6 +258,12 @@ void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t
   Flush();
   if (!mesh.mesh || mesh.vertices.empty() || count == 0 || first >= mesh.vertex_count ||
       count > mesh.vertex_count - first) {
+    static int logged = 0;
+    if (count && logged++ < 10) {
+      ITC_LOG_WARN("course_meshes: layer words not written (mesh {}, its CPU copy {} vertices "
+                   "of {}, range {}+{})",
+                   mesh.mesh, mesh.vertices.size() / V::kStride, mesh.vertex_count, first, count);
+    }
     return;
   }
   uint8_t* p = mesh.vertices.data() + size_t(first) * V::kStride;
@@ -270,6 +277,28 @@ void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t
   }
   draws::UpdateMesh(mesh.mesh, false, first * V::kStride,
                     std::span<const uint8_t>(p, size_t(count) * V::kStride));
+  static int dumped = 0;
+  if (dumped < 12) {
+    // A debugging aid (step 3): what a group's first vertex holds.
+    dumped++;
+    auto f = [&](uint32_t at) { float x; std::memcpy(&x, p + at, 4); return x; };
+    auto h = [&](uint32_t at, uint32_t half) {
+      uint16_t b;
+      std::memcpy(&b, p + at + 2 * half, 2);
+      const uint32_t sign = b >> 15, e = (b >> 10) & 31, m = b & 1023;
+      float v = e == 0 ? std::ldexp(float(m), -24) : std::ldexp(float(m | 1024), int(e) - 25);
+      return sign ? -v : v;
+    };
+    uint32_t l0, l1;
+    std::memcpy(&l0, p + V::kLayers, 4);
+    std::memcpy(&l1, p + V::kLayers + 4, 4);
+    ITC_LOG_INFO("course_meshes: mesh {} vertex {}: position ({} {} {}) uv0 ({} {}) uv1 ({} {}) "
+                 "layers {} {} offsets ({} {}) ({} {})",
+                 mesh.mesh, first, f(V::kPosition), f(V::kPosition + 4), f(V::kPosition + 8),
+                 h(V::kUv0, 0), h(V::kUv0, 1), h(V::kUv1, 0), h(V::kUv1, 1), l0, l1,
+                 f(V::kOffsets01), f(V::kOffsets01 + 4), f(V::kOffsets01 + 8),
+                 f(V::kOffsets01 + 12));
+  }
 }
 
 void WriteIndices(ShapeMesh& mesh, uint32_t first, std::span<const uint32_t> indices) {

@@ -27,6 +27,9 @@ ITC_FLAG_STRING(scene_course_draws_only, "", "ITC",
                 "compile_scene.py --list gives them, \"vs_<hash> + ps_<hash>\") contains "
                 "this text are drawn by ours; the others stay with the replay");
 
+ITC_FLAG_BOOL(scene_course_no_alpha_test, false, "ITC",
+              "An experiment for --scene_course_draws: no alpha test in our course draws");
+
 namespace draws::course_draws {
 
 namespace {
@@ -101,7 +104,8 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
   }
   // The alpha test: the function isn't set by the shape; the replay has
   // "greater" (4) at every course marker seen (scene_draws logs it).
-  m[material::kAlphaTest * 4 + 0] = in.alpha_test ? 4.0f : 7.0f;
+  m[material::kAlphaTest * 4 + 0] =
+      in.alpha_test && !ITC_FLAG(scene_course_no_alpha_test) ? 4.0f : 7.0f;
   m[material::kAlphaTest * 4 + 1] = float(in.alpha_ref & 0xFF) * (1.0f / 255.0f);
   const scenery_batches::Group& g = *in.group;
   if (!g.material_block) {

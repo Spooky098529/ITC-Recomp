@@ -25,8 +25,10 @@ class SceneDraws {
   explicit SceneDraws(gpu::Backend& backend) : backend_(backend) {}
   // Where draws' textures come from (Passes' texture cache and the merged
   // objects' arrays), and how to end the pass open before an array's copies.
+  // `placeholders`: the replay's white 1x1 views (2D array, 3D, cube), read
+  // when a texture can't be had, as the replay binds them.
   void SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
-                         std::function<void()> end_pass);
+                         std::function<void()> end_pass, gpu::View* const* placeholders);
   // At the replay's start, outside a pass: the frame's packet (null: none).
   void BeginPacket(const draws::Packet* packet);
   // The pass a list is drawn in: its target's format and samples, whether
@@ -65,6 +67,7 @@ class SceneDraws {
     uint8_t stages[draws::kMaxTextures] = {};
   };
   const Program* GetProgram(draws::Program program);
+  gpu::View* const* placeholders_ = nullptr;
   // The replay's alpha test seen at markers, logged when it changes.
   struct AlphaSeen {
     bool test = false;

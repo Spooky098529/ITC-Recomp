@@ -276,6 +276,32 @@ pipelines (keyed by our shaders, the render state and the target's format).
     the curb; ~26% of pixels differ from the replay's frame at the same
     tick. `--scene_course_draws_only=<text>` limits ours to programs whose
     name contains it, to find which are wrong.
+  - **Narrowed (later on 2026-12-17):** one race per vertex shader with
+    `--scene_course_draws_only=vs_<hash>`, against a run without our draws
+    (dumped at tick 240): `vs_0AA13C6A`, `vs_4044B298` and `vs_6C30284C`
+    match (0.03% of pixels, run-to-run noise; maybe little of theirs on
+    screen); `vs_1DA94D62` (signs: 9%), `vs_E76C7F59` (buildings, lamps:
+    9.5%), `vs_86F28F82` (4%) and `vs_6B79546E` (3.5%) don't. In
+    `vs_E76C7F59`'s frame whole wall panels are missing (the sky shows
+    through) and other walls are lit differently. Ruled out:
+    - the UV sets (every course vertex shader reads TEXCOORD0 first, as
+      ours assume: the shader objects' fetch records, logged by
+      `scene_programs::Learn`);
+    - the vertex data (`course_meshes` logs a few vertices after their
+      layer words: positions, UVs, layers stepping by material, all sane);
+    - layer words not written (logged: none skipped);
+    - the samplers (`--scene_layer_samplers_from_replay`: the replay's
+      stage state and words for stages 0 and 1, no change);
+    - the alpha test (`--scene_course_no_alpha_test`: no change);
+    - the passes' index regions overlapping (each pass's segments get
+      their own region in `Build`).
+    Fixed on the way: a texture the replay's stage doesn't have (stage 11,
+    the headlight masks) skipped the draw; it takes the replay's white
+    placeholder now, as the replay's own draws do.
+    Next to check: the depth and blend state at our marker against the
+    replay draw's own (a log of both for one group), the group's index
+    range against the replay group's index buffer, and the pixel output
+    with debugging colors (layer, UV) from our shaders.
   - Found on the way, not ours: in `RecordShape`'s `record` lambda the
     parameter `group` (the merged group's pointer) hides the function's
     `group` (the shape's group number), so `if (group == 0)` there tests
