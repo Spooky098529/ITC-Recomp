@@ -16,6 +16,10 @@
 #include "state.h"
 #include "textures.h"
 
+namespace draws {
+struct Packet;
+}
+
 namespace native {
 
 class KeepingBackend;
@@ -53,6 +57,12 @@ class Passes {
   // A merged objects' group's marker (render::LayerDrawMarker): the next
   // draw is drawn with its shaders' layer versions and the classes' arrays.
   void TakeLayerDraw(uint32_t class0, uint32_t class1, bool parts);
+  // Our own draws (docs/shader-rework.md, draws/draws.h): the frame's
+  // packet at the replay's start (blocks updated, meshes made), and a
+  // list's marker (render::SceneMarker): its draws in the pass the bound
+  // targets give.
+  void BeginScenePacket(const draws::Packet* packet);
+  void DrawSceneList(uint32_t list);
   // A car part's matrices (vertex c0-c7 now) for the car's group draws
   // (render::CarPartMarker).
   void TakeCarPart(uint32_t number);

@@ -871,6 +871,9 @@ set(ITC_SOURCES
     src/native/renderer.cpp
     src/gpu/frame_time_log.cpp
     src/gpu/block_arena.cpp
+    src/draws/draws.cpp
+    src/draws/test_draw.cpp
+    src/native/scene_draws.cpp
     src/gpu/vulkan/backend.cpp
     src/hooks/replay_commands.cpp
     src/native/shaders.cpp

@@ -1,0 +1,99 @@
+// See scene.h.
+
+#include "draws/draws.h"
+#include "draws/test_draw.h"
+
+#include <cstring>
+#include <deque>
+#include <memory>
+#include <mutex>
+
+namespace draws {
+
+namespace {
+
+uint32_t g_next_block = 1;
+uint32_t g_next_mesh = 1;
+std::unique_ptr<Packet> g_open;  // the game thread's
+
+std::mutex g_mutex;
+std::deque<std::unique_ptr<Packet>> g_handed;  // to the render thread, in order
+std::vector<std::unique_ptr<Packet>> g_free;
+std::unique_ptr<Packet> g_taken;               // the render thread's
+
+Packet& Open() {
+  if (!g_open) {
+    std::lock_guard lock(g_mutex);
+    if (!g_free.empty()) {
+      g_open = std::move(g_free.back());
+      g_free.pop_back();
+    } else {
+      g_open = std::make_unique<Packet>();
+    }
+  }
+  return *g_open;
+}
+
+uint32_t PutBytes(Packet& p, const void* data, size_t size) {
+  const uint32_t at = uint32_t(p.bytes.size());
+  p.bytes.resize(at + ((size + 15) & ~size_t(15)));
+  std::memcpy(p.bytes.data() + at, data, size);
+  return at;
+}
+
+}  // namespace
+
+uint32_t NewBlock() { return g_next_block++; }
+
+void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes) {
+  Packet& p = Open();
+  p.updates.push_back({block, size, PutBytes(p, data, size), changes});
+}
+
+uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
+                  std::span<const uint32_t> indices) {
+  Packet& p = Open();
+  MeshData m{g_next_mesh++, stride, 0, uint32_t(vertices.size()), 0,
+             uint32_t(indices.size_bytes())};
+  m.vertices_at = PutBytes(p, vertices.data(), vertices.size());
+  m.indices_at = PutBytes(p, indices.data(), indices.size_bytes());
+  p.meshes.push_back(m);
+  return m.mesh;
+}
+
+uint32_t OpenList(Target target) {
+  Packet& p = Open();
+  p.lists.push_back({target, {}});
+  return uint32_t(p.lists.size() - 1);
+}
+
+void Add(uint32_t list, const Draw& draw) {
+  Packet& p = Open();
+  if (list < p.lists.size()) {
+    p.lists[list].draws.push_back(draw);
+  }
+}
+
+void HandOver() {
+  TestDrawHandedOver();
+  Packet& p = Open();  // an empty packet too: one a frame
+  std::lock_guard lock(g_mutex);
+  g_handed.push_back(std::move(g_open));
+  (void)p;
+}
+
+const Packet* Take() {
+  std::lock_guard lock(g_mutex);
+  if (g_taken) {
+    g_taken->Clear();
+    g_free.push_back(std::move(g_taken));
+  }
+  if (g_handed.empty()) {
+    return nullptr;
+  }
+  g_taken = std::move(g_handed.front());
+  g_handed.pop_front();
+  return g_taken.get();
+}
+
+}  // namespace draws

@@ -1,5 +1,6 @@
 #include <format>
 #include "renderer.h"
+#include "draws/draws.h"
 #include "debug/render_phases.h"
 #include "debug/slow_frames.h"
 #include <optional>
@@ -188,6 +189,11 @@ ITC_FLAG_BOOL(capture_mouse, false, "UI/Window",
               "game doesn't use the mouse)");
 
 namespace native {
+
+// Render thread: the frame's packet of our own draws (draws/draws.h), from
+// the replay's start to the frame's BeginFrame.
+const draws::Packet* g_scene_packet = nullptr;
+
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -588,6 +594,10 @@ void Renderer::BeginFrame() {
         backend_->WaitIdle();
       }
       passes_.BeginFrame(frame_index_);
+      // Our own draws' packet, taken at the replay's start (blocks updated
+      // after the backend's wait for the frame slot).
+      passes_.BeginScenePacket(g_scene_packet);
+      g_scene_packet = nullptr;
     }
     // A dump starts 10 s into a race, or when asked for.
     const std::string& dump_root = ITC_FLAG(native_renderer_dump);
@@ -1041,6 +1051,12 @@ void render::LayerDrawMarker(uint32_t class0, uint32_t class1, bool parts) {
   }
 }
 
+void render::SceneMarker(uint32_t list) {
+  if (native::Renderer* renderer = native::GetRenderer()) {
+    renderer->passes().DrawSceneList(list);
+  }
+}
+
 void render::CarPartMarker(uint32_t number) {
   if (native::Renderer* renderer = native::GetRenderer()) {
     renderer->passes().TakeCarPart(number);
@@ -1113,6 +1129,7 @@ void Renderer_OnListHandedOver(bool logic_pass) {
 }
 
 void Renderer_OnReplayStart() {
+  g_scene_packet = draws::Take();
   {
     std::lock_guard lock(g_lists_mutex);
     g_lists_queued_most = std::max<uint64_t>(g_lists_queued_most, g_lists.size());

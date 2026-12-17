@@ -15,6 +15,7 @@
 // originally did), without the game's 2-vblank wait.
 
 #include <format>
+#include "draws/draws.h"
 #include "debug/in_between_log.h"
 #include "lifted/functions.h"
 #include "lifted/originals.h"
@@ -675,6 +676,7 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
               wait_start - times.pass_start);
   }
   debug::ImageDump_OnPass();
+  draws::HandOver();  // our own draws' packet, with the list (draws/draws.h)
   native::Renderer_OnListHandedOver(!frame_pacing::GameMessages_IsRenderOnlyPass());
   ctx.r3.u64 = renderer;
   {

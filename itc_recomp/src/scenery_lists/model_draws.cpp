@@ -4,6 +4,8 @@
 // unit's work as the translation does it (SSE vectors with word 0 in the top
 // lane, flush-to-zero on), the scalar work as its doubles rounded to single.
 
+#include "draws/draws.h"
+#include "draws/test_draw.h"
 #include "scenery_lists/scenery_lists.h"
 #include "scenery_lists/batches.h"
 
@@ -2240,6 +2242,11 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         s.Command(7, 1, 0x01014C01);
         slot = s.Take();
         CopyFloatsTo(s, slot, c76, 4);
+      }
+      if (const uint32_t test = draws::TestDrawList(); test != UINT32_MAX) [[unlikely]] {
+        s.Command(7, 1, 0x01000001u | draws::kMarkerType << 16);  // --scene_test_draw
+        slot = s.Take();
+        s.Words4(slot, test, 0, 0, 0);
       }
       if (group) {
         s.Command(7, 1, 0x01000001u | scenery_batches::kMaterialMarkerType << 16);

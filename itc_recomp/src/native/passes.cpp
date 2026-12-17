@@ -28,6 +28,7 @@
 #include "state.h"
 #include "draw_registers.h"
 #include "draw_constants.h"
+#include "native/scene_draws.h"
 
 #include <algorithm>
 #include <bit>
@@ -903,6 +904,7 @@ class ShaderLookupTable {
 
 struct Passes::State {
   gpu::Backend* backend = nullptr;
+  std::unique_ptr<SceneDraws> scene;  // our own draws (scene_draws.h)
   KeepingBackend* keeper = nullptr;  // --tick_replay
   std::array<KeptPatch, 256> kept_patches;  // a block's, the first kept_patch_count
   uint32_t frames_in_flight = 0;
@@ -2627,6 +2629,7 @@ Passes::~Passes() = default;
 bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolution_scale) {
   State& s = *state_;
   s.backend = &backend;
+  s.scene = std::make_unique<SceneDraws>(backend);
   s.scale = resolution_scale > 0.0f ? resolution_scale : 1.0f;
   s.main_view_scale =
       s.scale == 1.0f ? 1.0f : s.scale * float(kShownWidth) / float(kMainViewWidth);
@@ -5109,6 +5112,55 @@ void Passes::TakeCarPart(uint32_t number) {
     s.car_part_sources[number][r] = render::ConstantSource(0, r);
   }
   s.car_parts_taken |= 1u << number;
+}
+
+void Passes::BeginScenePacket(const draws::Packet* packet) {
+  state_->scene->BeginPacket(packet);
+}
+
+// A list's marker: its draws in the pass of the bound targets, over the
+// viewport the game set (its scissor too, when on), as the replay's draws.
+void Passes::DrawSceneList(uint32_t list) {
+  State& s = *state_;
+  const uint32_t color_object = render::BoundTargets().color[0];
+  const uint32_t depth_object = render::BoundTargets().depth;
+  Target* color = color_object ? s.GetTarget(color_object, false) : nullptr;
+  Target* depth = depth_object ? s.GetTarget(depth_object, true) : nullptr;
+  if ((!color && !depth) || (color && depth && color->samples != depth->samples)) {
+    return;
+  }
+  SceneDraws::PassInfo pass;
+  pass.color_format = color ? color->format : gpu::Format::kUndefined;
+  pass.depth = depth != nullptr;
+  pass.samples = color ? color->samples : depth->samples;
+  pass.main_view = color && color->surface.pitch == kMainViewPitch && color->surface.msaa == 1 &&
+                   color->format == gpu::Format::kR16G16B16A16Float;
+  if (!s.scene->Wants(list, pass)) {
+    return;
+  }
+  gpu::Extent2D guest_extent = color ? color->guest_extent : depth->guest_extent;
+  gpu::Extent2D extent = color ? color->extent : depth->extent;
+  if (color && depth) {
+    guest_extent = {std::min(color->guest_extent.width, depth->guest_extent.width),
+                    std::min(color->guest_extent.height, depth->guest_extent.height)};
+    extent = {std::min(color->extent.width, depth->extent.width),
+              std::min(color->extent.height, depth->extent.height)};
+  }
+  render::Viewport v = render::BoundTargets().viewport;
+  const uint64_t right = std::min<uint64_t>(uint64_t(v.x) + v.width, guest_extent.width);
+  const uint64_t bottom = std::min<uint64_t>(uint64_t(v.y) + v.height, guest_extent.height);
+  v.width = right > v.x ? uint32_t(right - v.x) : 0;
+  v.height = bottom > v.y ? uint32_t(bottom - v.y) : 0;
+  if (!v.width || !v.height) {
+    return;
+  }
+  s.BeginRendering(color, depth);
+  const float scale = color ? color->scale : depth->scale;
+  s.backend->SetViewport({float(v.x) * scale, float(v.y) * scale, float(v.width) * scale,
+                          float(v.height) * scale, v.min_z, v.max_z});
+  s.backend->SetScissor({0, 0, extent.width, extent.height});
+  s.scene->DrawList(list, pass);
+  s.recorded.valid = false;  // the replay's next draw sets its state again
 }
 
 void Passes::TakeLayerDraw(uint32_t class0, uint32_t class1, bool parts) {

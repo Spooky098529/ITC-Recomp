@@ -552,6 +552,11 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
         LayerDrawMarker(word(data), word(data + 4), word(data + 8) != 0);
       }
       break;
+    case 0x44:  // our own draws' list (draws::kMarkerType, draws/draws.h)
+      if (!vertex && count == 1) {
+        SceneMarker(word(data));
+      }
+      break;
     case 0x42:  // a car part (scenery_batches::kCarPartMarkerType)
       if (!vertex) {
         CarPartMarker(first);

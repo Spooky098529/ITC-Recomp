@@ -214,6 +214,23 @@ pipelines (keyed by our shaders, the render state and the target's format).
   CreateBlock`, `UpdateBlock`, `DestroyBlock`, `BindBlocks`;
   `gpu/block_arena.*` for Vulkan, a constant buffer per block on D3D11),
   built, unused so far.
+- **Step 2's path works (2026-12-17, Vulkan, this PC):** our draws go
+  from the game thread to the render thread and into the replay's pass.
+  - `src/draws/draws.h`: the game thread's packet (block updates, meshes,
+    draw lists), handed over beside `Renderer_OnListHandedOver` and taken
+    at `Renderer_OnReplayStart`.
+  - The marker: command 7, stage 1, type 0x44 (`render/state.cpp`,
+    `render::SceneMarker`).
+  - `native/scene_draws.*`: the render thread's side, owned by `Passes`
+    (`Passes::BeginScenePacket` after the backend's `BeginFrame`,
+    `Passes::DrawSceneList` at a marker: the bound targets' pass, the
+    game's viewport, our pipelines).
+  - Our programs: `native/glsl/scene/` (compiled by `compile.sh`).
+  - `--scene_test_draw`: a pink quad sliding in the main view (its marker
+    recorded with the merged course's group draws); seen in an attract
+    race, its list drawn in the main view each frame (logged). Not yet run
+    on D3D11.
+  - `src/scene/` is the game's own Scene class, not this.
 - **Next:** the rest of step 2 as "Step 2's design" lays it out (with step 1's open question, the +28 passes' shaders, as it comes up),
   then step 3, the course: its main vertex shader `vs_188488ABC9198C5E`
   and its pixel shaders first, written by hand, and its draw code changed,
