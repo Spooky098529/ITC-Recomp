@@ -248,6 +248,34 @@ Windows 7 PC with vsync: seconds whose steps were all 0.4-0.6 went from 0
 of 38 to 31 of 63; the others hold the long frames (texture batches, 77
 in 90 s).
 
+### Left on the Windows 7 PC: two separate issues (2026-12-17)
+
+With the pacing above and vsync, the steps are even in steady stretches,
+but the PC still shows hitches. Runs through the runner (`--log_slow_frames`,
+`--log_present_timing`, at 640x360 and at the normal size) separate two
+problems, independent of each other:
+
+1. **The heavy tick frame.** Every other frame (the tick's list, the whole
+   replay, ~750 draws) does all the work; the in-between frame from the
+   kept frame is light. On that PC the tick frame often takes longer than a
+   refresh (20-45 ms at the normal size, ~8 ms at 640x360), so it lands a
+   refresh late: frequent small judder (in the frame trace, a list's frame
+   2 refreshes after the last, the next 0). At 640x360 more seconds were
+   even (79% against 59%), so the GPU is part of it. Possible fixes: a
+   cheaper tick frame (more merging, the point of `--merge_draws`), or its
+   work spread over both frames. Tried and not kept: timing frames by the
+   refresh read at `Present`'s return and learning how late lists land
+   (even seconds 40%, no better).
+2. **Driver stalls.** Every few seconds a frame takes 100-270 ms; the
+   larger hitches. In nearly all of them `--log_slow_frames` saw no
+   textures, shaders, pipelines, file reads or late ticks, the render
+   thread wasn't busy (about a third of a core) and the size didn't change
+   them: time spent waiting inside NVIDIA's D3D11 driver (`nvwgf2umx.dll`,
+   whose threads burst alongside). The GPU's own frame times weren't
+   readable there (every frame "not read"). Next: time the backend's
+   D3D11 calls and log the slowest in each long frame, to find which call
+   stalls.
+
 ## The saved volumes after a boot (found 2026-12-11)
 
 The game's own bug: the music and effects volumes from the options are
