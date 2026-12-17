@@ -214,8 +214,7 @@ pipelines (keyed by our shaders, the render state and the target's format).
   CreateBlock`, `UpdateBlock`, `DestroyBlock`, `BindBlocks`;
   `gpu/block_arena.*` for Vulkan, a constant buffer per block on D3D11),
   built, unused so far.
-- **Next:** the rest of step 2 as "Step 2's design" lays it out (with step 1's open questions as they come up: the
-  vertex formats from a log of the declarations, the +28 passes' shaders),
+- **Next:** the rest of step 2 as "Step 2's design" lays it out (with step 1's open question, the +28 passes' shaders, as it comes up),
   then step 3, the course: its main vertex shader `vs_188488ABC9198C5E`
   and its pixel shaders first, written by hand, and its draw code changed,
   checked by frame dumps (`--native_renderer_dump`) against the replay's.
@@ -345,6 +344,21 @@ time, so the GLSL doesn't show them):
 | 3 | xyzw | vertex color, times MatColorVS | interpolator 11 |
 | 4 | xy | UV0, plus TexOffsetVS | interpolator 3 |
 
+The declarations, logged 2026-12-17 (`--log_vertex_declarations`, an
+attract race with `--merge_draws=true`; the same for all three course vertex
+shaders, the 360's `D3DDECLTYPE` values decoded):
+
+| Stream (stride) | Offset | Type | Usage |
+|---|---|---|---|
+| 0 (14 words: 4 plus merged objects' 10) | 0 | `D3DCOLOR` (0x00182886), 4 bytes | COLOR 0 |
+| 0 | 4, 8, 12 | `FLOAT16_2` (0x002C235F) | TEXCOORD 0, 1, 2 |
+| 1 (3 words) | 0 | `FLOAT3` (0x002A23B9) | POSITION |
+| 2 (4 words) | 0, 8 | `FLOAT16_4` (0x001A2360) | NORMAL 0, NORMAL 1 (the tangent, probably) |
+
+All plain PC formats (8-bit color, half floats, floats), so typed vertex
+inputs fit, with the data byte-swapped once where merged objects copy it at
+load (it's in the 360's byte order now, swapped by the shaders' fetches).
+
 `vs_E3F7CF8B2ABF2599` adds fetch 5 (UV1 plus slot 10);
 `vs_36FEF714C44C5112` has no tangent (position, normal, color to
 interpolator 10, UV).
@@ -372,7 +386,6 @@ projector and fit matrices over +144.
 ### Open
 
 - The +28 pairs' shaders (passes 3-9).
-- The actual vertex formats (log the declarations' words).
 - PS 63 and 64 (record +64, +80): no course shader's table names them.
 - What `UseProjTex` (b0) means outside the projection passes.
 - Whether passes 10, 13, 16 (viewport entry 8) get `FromViewport` before or

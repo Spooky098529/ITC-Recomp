@@ -42,6 +42,7 @@
 #include <set>
 #include <tuple>
 #include <unordered_map>
+#include <mutex>
 #include <unordered_set>
 #include <vector>
 #include "xenos_types.h"
@@ -62,6 +63,9 @@ ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
               "menus' elements, the font) with linear filtering where the game asks for point, "
               "so they scale smoothly above 1280x720 (the game's own sampling is point, "
               "for 1:1 pixels at 720p)");
+ITC_FLAG_BOOL(log_vertex_declarations, false, "ITC",
+              "Log each vertex shader's vertex declaration once (its elements' "
+              "streams, offsets, types and usages; docs/shader-rework.md)");
 ITC_FLAG_BOOL(log_texture_classes, false, "ITC",
               "A debugging aid: log every 900 frames the passes draw (30 s of race ticks) each shader pair's draws a frame and each "
               "pixel shader's textures by format, size and levels (docs/scenery-batches.md, "
@@ -2827,6 +2831,38 @@ void Passes::State::LogDrawLights(const TranslatedShader& vertex, const Translat
                main_view ? " main view" : "", seen.size(), state);
 }
 
+namespace {
+// --log_vertex_declarations: a declaration's elements (D3DVERTEXELEMENT9
+// as the library keeps them: +24 the count, +52 12-byte elements: +0 the
+// stream, +2 the offset, +4 the type, +9 the usage, +10 the usage index),
+// once for each vertex shader and declaration.
+void LogVertexDeclaration(uint64_t vertex, uint64_t pixel, uint32_t declaration,
+                          const uint8_t strides[16]) {
+  static std::mutex mutex;
+  static std::unordered_set<uint64_t> seen;
+  const uint32_t count = std::min<uint32_t>(guest::LoadU32(declaration + 24), 32);
+  std::string elements;
+  uint64_t key = vertex;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t e = declaration + 52 + 12 * i;
+    const uint32_t stream = guest::LoadU16(e), offset = guest::LoadU16(e + 2);
+    const uint32_t type = guest::LoadU32(e + 4);
+    const uint32_t usage = guest::LoadU8(e + 9), index = guest::LoadU8(e + 10);
+    key = key * 31 + (uint64_t(stream) << 48 ^ uint64_t(offset) << 32 ^ type ^ usage << 8 ^ index);
+    elements += std::format(" [s{} +{} type {:08X} usage {}.{}]", stream, offset, type, usage,
+                            index);
+  }
+  {
+    std::lock_guard lock(mutex);
+    if (!seen.insert(key).second) {
+      return;
+    }
+  }
+  ITC_LOG_INFO("vertex declaration: vs_{:016X} (with ps_{:016X}), strides (words) {} {} {}:{}",
+               vertex, pixel, strides[0], strides[1], strides[2], elements);
+}
+}  // namespace
+
 void Passes::State::Draw(uint32_t device,
                          const DrawCall& call) {
   State& s = *this;
@@ -2977,6 +3013,10 @@ void Passes::State::Draw(uint32_t device,
     if (pixel_object) {
       r.pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
                                r.interface);
+    }
+    if (ITC_FLAG(log_vertex_declarations) && declaration && r.vertex) [[unlikely]] {
+      LogVertexDeclaration(r.vertex->port_hash, r.pixel ? r.pixel->port_hash : 0, declaration,
+                           stream_strides);
     }
     // The layer versions (merged objects): the layers in interpolator 15.
     if (r.vertex && r.pixel && !rectangle_list && !(r.interface.interpolator_mask >> 15 & 1) &&
