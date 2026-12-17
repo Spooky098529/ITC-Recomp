@@ -549,7 +549,12 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
       break;
     case 0x40:  // a merged objects' group (scenery_batches::kMaterialMarkerType)
       if (!vertex && count == 1) {
-        LayerDrawMarker(word(data), word(data + 4));
+        LayerDrawMarker(word(data), word(data + 4), word(data + 8) != 0);
+      }
+      break;
+    case 0x42:  // a car part (scenery_batches::kCarPartMarkerType)
+      if (!vertex) {
+        CarPartMarker(first);
       }
       break;
     default:

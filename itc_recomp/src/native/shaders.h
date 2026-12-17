@@ -49,6 +49,9 @@ struct TranslatedShader {
   // float_first, the lowest to the highest it reads (0 to 255 for a shader
   // that addresses them by the loop index).
   uint32_t float_first = 0, float_count = 0;
+  // A car's part version (merged objects): c0-c7 the part's, at c128 + 8 *
+  // part (all 256 registers given).
+  bool part_matrices = false;
   // The vertex fetch constants it reads (0-95), one bit each: the vertex
   // buffers it fetches from.
   std::array<uint32_t, 3> vertex_fetch_constants{};
@@ -134,11 +137,12 @@ class ShaderCache {
   // as its GLSL is found and fitted by (shader_ports.h). Stops the program,
   // named, for a shader the table lacks or a draw its GLSL can't make (point
   // sprites).
-  // layers: its layer version (shader_ports.h, MakeFromPort), null if it
-  // has none or it can't be fitted.
+  // layers: its layer version (shader_ports.h, MakeFromPort; 1 the
+  // course's, 2 a car's part version), null if it has none or it can't be
+  // fitted.
   TranslatedShader* Get(ShaderStage stage, const uint8_t* ucode, uint32_t size_bytes,
                         uint64_t hash, const Interface& interface,
-                        const struct VertexFetchRemap* remap = nullptr, bool layers = false);
+                        const struct VertexFetchRemap* remap = nullptr, int layers = 0);
 
   // Shaders made from their GLSL so far.
   uint32_t ported() const { return ported_; }

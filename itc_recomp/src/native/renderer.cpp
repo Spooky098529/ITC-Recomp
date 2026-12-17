@@ -1034,9 +1034,15 @@ void render::DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_
   }
 }
 
-void render::LayerDrawMarker(uint32_t class0, uint32_t class1) {
+void render::LayerDrawMarker(uint32_t class0, uint32_t class1, bool parts) {
   if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->passes().TakeLayerDraw(class0, class1);
+    renderer->passes().TakeLayerDraw(class0, class1, parts);
+  }
+}
+
+void render::CarPartMarker(uint32_t number) {
+  if (native::Renderer* renderer = native::GetRenderer()) {
+    renderer->passes().TakeCarPart(number);
   }
 }
 

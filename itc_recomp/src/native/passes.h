@@ -52,7 +52,10 @@ class Passes {
   void BeginFrame(uint32_t frame_index);
   // A merged objects' group's marker (render::LayerDrawMarker): the next
   // draw is drawn with its shaders' layer versions and the classes' arrays.
-  void TakeLayerDraw(uint32_t class0, uint32_t class1);
+  void TakeLayerDraw(uint32_t class0, uint32_t class1, bool parts);
+  // A car part's matrices (vertex c0-c7 now) for the car's group draws
+  // (render::CarPartMarker).
+  void TakeCarPart(uint32_t number);
   // An indexed draw (render::DrawIndexed): command 18's item fields.
   void DrawIndexed(uint32_t type, uint32_t base_start,
                    uint32_t primitive_count);

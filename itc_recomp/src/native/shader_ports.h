@@ -111,7 +111,8 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
                   const std::vector<std::pair<uint32_t, uint32_t>>* swizzles = nullptr,
                   const struct LayerShader* layers = nullptr);
 // A port's layer version, or null (its lookup hash).
-const struct LayerShader* FindLayerShader(uint64_t port_hash);
+// parts: a car's part version (LayerShader::parts).
+const struct LayerShader* FindLayerShader(uint64_t port_hash, bool parts = false);
 
 
 uint32_t GamePortCount();

@@ -266,8 +266,13 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
       if (stride < 10) {
         return false;
       }
-      const uint32_t fetches[3][2] = {{stride - 10, 37}, {stride - 8, 38}, {stride - 4, 38}};
-      for (uint32_t j = 0; j < 3; j++) {
+      // A car's part version: the part number (a float) in the word before.
+      if (layers->parts && stride < 11) {
+        return false;
+      }
+      const uint32_t fetches[4][2] = {
+          {stride - 10, 37}, {stride - 8, 38}, {stride - 4, 38}, {stride - 11, 36}};
+      for (uint32_t j = 0; j < (layers->parts ? 4u : 3u); j++) {
         const uint32_t base = kSpecVertexFetches + 10 * (port.vertex_fetch_count + j);
         constants.push_back({base + 0, 95});
         constants.push_back({base + 1, fetches[j][0]});
@@ -340,9 +345,9 @@ bool MakeFromPort(const GamePort& port, const uint8_t* ucode, uint32_t size_byte
   return true;
 }
 
-const LayerShader* FindLayerShader(uint64_t port_hash) {
+const LayerShader* FindLayerShader(uint64_t port_hash, bool parts) {
   for (const LayerShader& l : kLayerShaders) {
-    if (l.hash == port_hash) {
+    if (l.hash == port_hash && l.parts == parts) {
       return &l;
     }
   }

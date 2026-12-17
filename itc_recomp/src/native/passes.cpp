@@ -796,6 +796,7 @@ struct ShaderLookup {
   // Their layer versions (merged objects' group draws), if both have one.
   TranslatedShader* layer_vertex = nullptr;
   TranslatedShader* layer_pixel = nullptr;
+  TranslatedShader* layer_part_vertex = nullptr;  // a car's (part matrices)
   ShaderCache::Interface interface;
   uint64_t vertex_hash = 0, pixel_hash = 0;
 };
@@ -1287,7 +1288,14 @@ struct Passes::State {
   // next draw's classes when pending, and the counts logged.
   LayerArrays layer_arrays;
   bool layer_pending = false;
+  bool layer_parts = false;  // a car's group
   uint32_t layer_classes[2] = {};
+  // A car's parts (TakeCarPart): each part's c0-c7 and their sources (the
+  // kept frame's patches), and which were taken in the current run.
+  static constexpr uint32_t kCarParts = 16;
+  float car_parts[kCarParts][8][4] = {};
+  uint32_t car_part_sources[kCarParts][8] = {};
+  uint32_t car_parts_taken = 0;
   uint64_t layer_draws = 0, layer_unmatched = 0, layer_frames = 0;
   std::chrono::steady_clock::time_point layer_logged{};
   gpu::TextureSet* LayerTextureSet(const TranslatedShader* shader);
@@ -2973,9 +2981,14 @@ void Passes::State::Draw(uint32_t device,
       ShaderCache::Interface layers = r.interface;
       layers.interpolator_mask |= 1u << 15;
       r.layer_vertex = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
-                                      r.vertex_hash, layers, remapped ? &remap : nullptr, true);
+                                      r.vertex_hash, layers, remapped ? &remap : nullptr, 1);
       r.layer_pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
-                                     layers, nullptr, true);
+                                     layers, nullptr, 1);
+      if (FindLayerShader(r.vertex->port_hash, true)) {
+        r.layer_part_vertex = s.shaders->Get(ShaderStage::kVertex, vertex_ucode, vertex_size,
+                                             r.vertex_hash, layers,
+                                             remapped ? &remap : nullptr, 2);
+      }
     }
     return r;
   };
@@ -3034,15 +3047,18 @@ void Passes::State::Draw(uint32_t device,
   bool layer_draw = false;
   if (s.layer_pending) [[unlikely]] {
     s.layer_pending = false;
-    if (lookup.layer_vertex && lookup.layer_pixel && !call.inline_vertices) {
-      vertex = lookup.layer_vertex;
+    TranslatedShader* layer_vertex = s.layer_parts ? lookup.layer_part_vertex
+                                                   : lookup.layer_vertex;
+    if (layer_vertex && lookup.layer_pixel && !call.inline_vertices) {
+      vertex = layer_vertex;
       pixel = lookup.layer_pixel;
       layer_draw = true;
       s.layer_draws++;
     } else if (s.layer_unmatched++ < 5) {
-      ITC_LOG_ERROR("merged objects: a group's draw without layer versions (vertex {:016X}, "
+      ITC_LOG_ERROR("merged objects: a {}group's draw without layer versions (vertex {:016X}, "
                     "pixel {:016X})",
-                    vertex ? vertex->port_hash : 0, pixel ? pixel->port_hash : 0);
+                    s.layer_parts ? "car " : "", vertex ? vertex->port_hash : 0,
+                    pixel ? pixel->port_hash : 0);
     }
   }
   if (!vertex || (pixel_object && !pixel)) {
@@ -3327,7 +3343,20 @@ void Passes::State::Draw(uint32_t device,
     const uint32_t packed = shader ? shader->float_count : 0;
     if (packed) {
       const float* from = source[shader->float_first];
-      if (!same || !SameBytes(copy, from, 16 * packed)) {
+      if (shader->part_matrices) [[unlikely]] {
+        // A car's group: c0-c127 as set, then part k's c0-c7 at c128 + 8k
+        // (zero for a part the run didn't take).
+        std::memcpy(copy, from, 16 * 128);
+        for (uint32_t k = 0; k < State::kCarParts; k++) {
+          float* to = reinterpret_cast<float*>(copy) + 4 * (128 + 8 * k);
+          if (s.car_parts_taken >> k & 1) {
+            std::memcpy(to, s.car_parts[k], sizeof(s.car_parts[k]));
+          } else {
+            std::memset(to, 0, sizeof(s.car_parts[k]));
+          }
+        }
+        same = false;
+      } else if (!same || !SameBytes(copy, from, 16 * packed)) {
         std::memcpy(copy, from, 16 * packed);
         same = false;
       }
@@ -3350,7 +3379,24 @@ void Passes::State::Draw(uint32_t device,
       // bits at a time: most have neither), from the lowest.
       const uint32_t first = shader->float_first;
       uint32_t count = 0;
-      if (first + packed <= 256) [[likely]] {
+      if (shader->part_matrices) [[unlikely]] {
+        // c0-c127 by their sources, then the parts' c0-c7 by theirs.
+        for (uint32_t reg = 0; reg < 128 && count < s.kept_patches.size(); reg++) {
+          if (uint32_t source = render::ConstantSource(stage, reg)) {
+            s.kept_patches[count++] = {16 * reg, source};
+          } else if (s.keep_leftover_patches && !render::ConstantWritten(stage, reg)) {
+            s.kept_patches[count++] = {16 * reg, kKeptLeftover};
+          }
+        }
+        for (uint32_t k = 0; k < State::kCarParts; k++) {
+          for (uint32_t r = 0; r < 8 && (s.car_parts_taken >> k & 1); r++) {
+            if (const uint32_t source = s.car_part_sources[k][r];
+                source && count < s.kept_patches.size()) {
+              s.kept_patches[count++] = {16 * (128 + 8 * k + r), source};
+            }
+          }
+        }
+      } else if (first + packed <= 256) [[likely]] {
         render::ForEachConstantWord(first, packed, [&](uint32_t word, uint64_t mask) {
           const uint64_t leftover =
               s.keep_leftover_patches ? ~render::g_written_constants[stage][word] : 0;
@@ -5006,8 +5052,25 @@ gpu::Image* Passes::shown() const {
   return state_->shown;
 }
 
-void Passes::TakeLayerDraw(uint32_t class0, uint32_t class1) {
+void Passes::TakeCarPart(uint32_t number) {
+  State& s = *state_;
+  if (number == 0) {
+    s.car_parts_taken = 0;
+  }
+  if (number >= State::kCarParts) {
+    return;
+  }
+  std::memcpy(s.car_parts[number], render::ShaderConstants().floats[0][0],
+              sizeof(s.car_parts[number]));
+  for (uint32_t r = 0; r < 8; r++) {
+    s.car_part_sources[number][r] = render::ConstantSource(0, r);
+  }
+  s.car_parts_taken |= 1u << number;
+}
+
+void Passes::TakeLayerDraw(uint32_t class0, uint32_t class1, bool parts) {
   state_->layer_pending = true;
+  state_->layer_parts = parts;
   state_->layer_classes[0] = class0;
   state_->layer_classes[1] = class1;
 }

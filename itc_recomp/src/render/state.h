@@ -257,7 +257,13 @@ void DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count);
 // command 7 of stage 1, type 0x40): the next draw is its group's, its
 // stage 0 and 1 textures the classes' arrays (native/texture_layers.h; 0
 // none).
-void LayerDrawMarker(uint32_t class0, uint32_t class1);
+// parts: a car's group (the part versions, the parts' matrices taken at
+// CarPartMarker).
+void LayerDrawMarker(uint32_t class0, uint32_t class1, bool parts);
+// A car part's marker (scenery_batches::kCarPartMarkerType, command 7 of
+// stage 1, type 0x42, `number` its place in its run): the vertex c0-c7 now
+// set are part `number`'s (0 starts a run).
+void CarPartMarker(uint32_t number);
 void DrawUP(uint32_t type, uint32_t count, uint32_t stride, uint32_t data);
 // Command 26's clear (flags: bits 0-3 render targets, 0x10 Z, 0x20
 // stencil; color a D3DCOLOR; rects: whether it gives rectangles, the whole

@@ -69,14 +69,17 @@ def read_variants():
     return variants
 
 
-def header(info, source, defines, layers=False):
+def header(info, source, defines, layers=False, parts=False):
     """The lines in front of a hand-written shader: the interface, the
     constants and textures by name, and the variant's defines. layers: a
     merged draw's layer version (docs/scenery-batches.md, merged objects):
     a vertex shader's three fetches after its own (fetch constant 95, the
     last ten words of stream 0's vertex: LAYERS in vertex/model.vert), the
     layers in interpolator 15 (a pixel shader's stages 0 and 1 read at
-    them: XE_LAYERS_REG in xe_interface.glsl)."""
+    them: XE_LAYERS_REG in xe_interface.glsl). parts: a car's layer version
+    of a vertex shader (merged objects' cars): a fourth fetch, the vertex's
+    part number (the word before the ten), picks c0-c7 from c128 + 8 * part
+    (PART_MATRICES in vertex/model.vert), all 256 float registers given."""
     pixel = info["stage"] == "ps"
     lines = ["#version 450",
              "#extension GL_GOOGLE_include_directive : require",
@@ -89,7 +92,7 @@ def header(info, source, defines, layers=False):
     # highest (all 256 when it indexes them by the loop counter), as the
     # renderer gives them; a constant's place is its register less the lowest.
     used = info["float_constants"]
-    packed = list(range(256)) if info["relative_constants"] else \
+    packed = list(range(256)) if info["relative_constants"] or parts else \
         (list(range(used[0], used[-1] + 1)) if used else [])
     lines.append("#define XE_FLOAT_CONSTANTS %d" % max(len(packed), 1))
     lines.append('#include "xe_interface.glsl"')
@@ -153,6 +156,9 @@ def header(info, source, defines, layers=False):
             fetches += [{"fetch_constant": 95}] * 3
             defines = list(defines) + ["LAYERS=%d" % first, "LAYERS_1=%d" % (first + 1),
                                        "LAYERS_2=%d" % (first + 2), "LAYERS_REG=%d" % LAYERS_REG]
+            if parts:
+                fetches += [{"fetch_constant": 95}]
+                defines = list(defines) + ["PART_MATRICES", "PART=%d" % (first + 3)]
         for n, f in enumerate(fetches):
             base = 100 + 10 * n
             lines.append("layout(constant_id = %d) const uint XE_VF%d_CONSTANT = %du;" % (
@@ -176,21 +182,41 @@ def header(info, source, defines, layers=False):
 LAYERS_REG = 15
 
 
+def car_part_shader(source, info, defines):
+    """A model vertex shader a car's parts can draw with in one draw: c0-c7
+    its only per-part constants (matWVPVS, matWorldVS) and every constant
+    below c128 (PART_MATRICES's c128-c255)."""
+    values = dict(d.split("=", 1) if "=" in d else (d, "") for d in defines)
+    if source != "vertex/model.vert" or "POSITION" not in values or any(
+            k in values for k in ("CLIP_POSITION_REG", "OLD_CLIP_POSITION_REG",
+                                  "COURSE_LIGHTS_REG")):
+        return False
+    registers = {c["name"]: (c["register"], c["count"]) for c in info["constants"]
+                 if c["set"] == "float4"}
+    return registers.get("matWVPVS") == (0, 4) and \
+        registers.get("matWorldVS", (4, 4)) == (4, 4) and \
+        all(r + n <= 128 for r, n in registers.values())
+
+
 def layer_shaders():
-    """The shaders that get a layer version: the course's pixel shaders
-    (materials/course*.frag) and the model vertex shaders whose fetches are
-    all fetch constant 95 (vertex/model.vert): (name, info, source, defines)."""
+    """The shaders that get a layer version: the course's and the car's pixel
+    shaders (materials/*.frag) and the model vertex shaders whose fetches are
+    all fetch constant 95 (vertex/model.vert), and the car's part versions:
+    (name, info, source, defines, parts)."""
     infos = {i["hash"]: i for i in json.load(open(os.path.join(GAME, "shaders.json")))}
     out = []
     for name, (source, defines) in sorted(read_variants().items()):
         info = infos.get(name[3:].upper())
         if not info:
             continue
-        if source in ("materials/course.frag", "materials/course_projected.frag"):
-            out.append((name, info, source, defines))
+        if source in ("materials/course.frag", "materials/course_projected.frag",
+                      "materials/lit.frag", "materials/unlit.frag"):
+            out.append((name, info, source, defines, False))
         elif source == "vertex/model.vert" and info["vertex_fetches"] and all(
                 f["fetch_constant"] == 95 for f in info["vertex_fetches"]):
-            out.append((name, info, source, defines))
+            out.append((name, info, source, defines, False))
+            if car_part_shader(source, info, defines):
+                out.append((name, info, source, defines, True))
     return out
 
 
@@ -205,29 +231,33 @@ def write_layers(folder):
              "// course's shaders (docs/scenery-batches.md, merged objects); don't edit.",
              "#pragma once", "#include <cstdint>", "", "namespace native {", ""]
     rows, hlsl = [], []
-    for name, info, source, defines in layer_shaders():
+    for name, info, source, defines, parts in layer_shaders():
         vertex = info["stage"] == "vs"
+        name = ("parts_" if parts else "") + name
         path = os.path.join(sources, "layers_%s.%s" % (name, "vert" if vertex else "frag"))
-        open(path, "w", newline="\n").write(header(info, source, defines, layers=True))
+        open(path, "w", newline="\n").write(header(info, source, defines, layers=True,
+                                                    parts=parts))
         words = compile_shader(path, folder)
         text = to_hlsl(compile_spirv(path, folder, names=True), vertex)
         data = [",".join("0x%x" % w for w in words[i:i + 12]) for i in range(0, len(words), 12)]
         lines.append("inline constexpr uint32_t k_layers_%s[] = {\n%s};" % (name, ",\n".join(data)))
         hlsl.append(("layers_" + name, text))
-        lookup = info.get("lookup_hash") or name[3:]
-        rows.append((int(lookup, 16) if isinstance(lookup, str) else lookup, name))
+        lookup = info.get("lookup_hash") or name[-16:]
+        rows.append((int(lookup, 16) if isinstance(lookup, str) else lookup, name, parts))
     lines += ["", "#if defined(_WIN32)"]
     for name, text in hlsl:
         lines.append('inline constexpr char k_hlsl_%s[] = R"hlsl(%s)hlsl";' % (name, text))
     lines += ["#endif", "",
-              "// A layer version: its port's lookup hash, SPIR-V and HLSL.",
+              "// A layer version: its port's lookup hash, SPIR-V and HLSL; parts a car's",
+              "// (the part number's fetch, c128 + 8 * part).",
               "struct LayerShader {", "  uint64_t hash;", "  const uint32_t* spirv;",
-              "  uint32_t spirv_words;", "  const char* hlsl;", "};",
+              "  uint32_t spirv_words;", "  const char* hlsl;", "  bool parts;", "};",
               "inline constexpr LayerShader kLayerShaders[] = {"]
-    for lookup, name in rows:
+    for lookup, name, parts in rows:
         lines.append("  {0x%016XULL, k_layers_%s, uint32_t(sizeof(k_layers_%s) / 4),\n"
-                     "#if defined(_WIN32)\n   k_hlsl_layers_%s\n#else\n   nullptr\n#endif\n  },"
-                     % (lookup, name, name, name))
+                     "#if defined(_WIN32)\n   k_hlsl_layers_%s,\n#else\n   nullptr,\n#endif\n"
+                     "   %s},"
+                     % (lookup, name, name, name, "true" if parts else "false"))
     lines += ["};", "", "}  // namespace native", ""]
     open(os.path.join(HERE, "..", "generated_layer_shaders.h"), "w", newline="\n").write(
         "\n".join(lines))
