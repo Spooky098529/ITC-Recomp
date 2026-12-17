@@ -55,36 +55,8 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    `kPairOffsets.size()`, `Copy::pass`); all their shaders have layer
    versions. Frame at tick 300 against merging off: 0.08% of pixels differ
    a little.
-3. **The cars (milestone 3).** The plan (2026-12-17): the car's existing
-   machinery in `car_draw/part_batches.cpp` (`PartBatch`: a plan per car
-   of its parts' streams copied into one block with a part word in stream
-   1, runs of consecutive parts of one vertex shader, combined queue
-   entries, `RecordPartMarker` 0x42 before each part's constants and
-   `kCarMaterialMarkerType` 0x41 for each joined material) was made for
-   the table approach; the renderer no longer takes its markers. Rework it
-   as the course's: (a) the parts' groups by the same rule (the same state
-   and constants but the textures' classes and offsets; parts whose
-   `MatColorVS`, `MatParam`, `MatAmbientDiffuse` differ stay apart, no
-   shader change for them); (b) the layer words added to the copied
-   stream as for the course (`kLayerWords`); (c) each part's matrices
-   (vertex c0-c7) by its part number: the layer versions of the car's
-   vertex shaders read them from a constant array indexed by the vertex's
-   part word (as stage 2's `PART_MATRICES` did, history below), the
-   renderer filling it from the 0x42 markers; (d) the car's pixel shaders
-   (`lit.frag`, `unlit.frag` variants) added to `layer_shaders()`. Start
-   by reading `PartBatch::Flush` and `DoPrepare` (above in that file) and
-   the table approach's stage 2 ("Stage 2 as built", history) for how
-   the part matrices went to the shader.
-   The car's plans are still off (`scenery_batches::kRendererMerges =
-   false`, `batches.h`).
-   Same method: their parts' streams already copied into a block with a
-   part word; add the layer words, give the car's `lit.frag`/`unlit`
-   variants and their vertex shaders layer versions, and the parts'
-   matrices (vertex c0-c7) per vertex or by part number (the table
-   approach's stage 2 had them; see its history below). The cars' parts
-   also differ by `MatColorVS`, `MatParam`, `MatAmbientDiffuse` ("What
-   joins within a section"): parts differing there stay apart, or those
-   go into the vertices too.
+3. **The cars (milestone 3).** In progress from 2026-12-17; the plan is
+   "The cars' plan (milestone 3)" below.
 4. **The vertex copies' memory.** `Plan::vertex_copies` stays in physical
    memory and is placed by address (`VertexArena::Place`), as the layer
    words are written after the load (`WriteLayerWords`,
@@ -98,6 +70,92 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    frame dumps (probably mip choice in the arrays). `LayerArrays` counted
    "missing" textures for a few seconds under Wine (textures not loaded
    yet); not seen in frames.
+
+### The cars' plan (milestone 3, written 2026-12-17)
+
+The goal: a car's opaque group 0 materials drawn a group at a time, as
+the course's are, with each part's matrices picked by a part number in
+its vertices. Behind `--merge_draws` with `--merged_car_parts`; the car's
+plans are made only when `scenery_batches::kRendererMerges` is true
+(`batches.h`; it gates nothing else now, so turn it on when this works).
+
+**What's there (the table approach's, kept).** `car_draw/part_batches.cpp`
+and `car_draw/car_draw.h` (`PartBatch`). `Car::DrawUpdate`'s parts, wheels
+and interior run inside one `PartBatch`; `ModelDraw` (`car_draw.cpp`) asks
+`PartBatch::Prepare` for each part's group 0 and gets `Join`: the part's
+own materials (`own` picks: the joined skipped) and, a segment (vertex
+shader microcode) at a time, the joined ones recorded in a chunk of their
+own with markers (`ModelRecordMaterialsChecked` in
+`scenery_lists/model_draws.cpp`: `picks[i].marker >= 0` records the
+material's state then a 0x41 marker in place of its draw).
+`PartBatch::Committed` puts the part into a run (consecutive parts of a
+segment with the same view-projection bytes and key, up to 16 parts,
+`kCarParts`). `Flush` hands the queue a combined entry a key: the parts'
+own items first, then each run's lights, each part's constants, a 0x42
+part marker (`RecordPartMarker`) and its chunk, then one joined draw
+(`RecordJoinedDraw`). The plan (`Build`) copies a segment's parts'
+streams one after another, stream 1 (fetch constant 94, the positions)
+4 bytes wider with the part word (`PartWord`), and an index buffer over
+them. The plan is made again when a part's data or materials change
+(`PartUnchanged`, `SameMaterial`) or the car's worlds change.
+
+**What changes.**
+
+1. *Shaders* (`compile_game.py`, `layer_shaders()`): the car's vertex
+   shaders (the `model.vert` variants the car draws with; their fetches
+   are on 95, 94 and 93) get a car layer version: eleven words after
+   stream 1's vertex (fetch constant 94): the part number, the layers of
+   stages 0 and 1, `TexOffsetVS`'s x and y for c9-c12; `matWVPVS` and
+   `matWorldVS` read from c128 + 8 * part (`PART_MATRICES`, restore from
+   `git show b4aa646f^:itc_recomp/src/native/glsl/vertex/model.vert`, lines
+   25-48), all 256 float registers declared so the renderer uploads
+   c128-c255. The car's pixel shaders (its `lit.frag` and `unlit.frag`
+   variants) get the same pixel layer version as the course's. The
+   generated table (`LayerShader`) needs a kind (course: 10 words on 95;
+   car: 11 words on 94), and `MakeFromPort` specializes the extra fetches
+   by it.
+2. *The vertices* (`part_batches.cpp`, `Build`): stream 1's copy 44 bytes
+   wider; a vertex for each (part, material) using it, as the course's
+   `Build` does a material at a time; the part word is the part's number
+   in its segment (< 16).
+3. *The groups*, made at the plan's first batch (main thread), as the
+   course's `MakeGroups`, keyed on what `ModelRecordMaterialsChecked` sets:
+   the shader pair (with its `force_pair_1005` and 1004 -> 1000 rules),
+   blend, the record's words 0-3 (c13, `MatColorVS`), 16, 32, 64, 80
+   (pixel c63-c66, `MatParam`/`MatAmbientDiffuse`), +88, the textures'
+   third floats, render states 96, 100 and cull, the sampler states, the
+   textures (`RecordMaterialTextures`: stages 0 and 1 by class, others by
+   object) and `SetsSampler6` with its environment args. Each group's
+   index buffer holds its members' triangles part by part in the
+   segment's part order, with each part's start kept, so a run of parts
+   a..b draws one contiguous range of each group. The offsets and third
+   floats checked each batch (as `CheckGroups`), the words written again
+   where offsets move.
+4. *Recording* (`Flush`): a run's items become the lights, then each
+   part's constants and its 0x42 marker, then for each group with members
+   in the run: its first member's state chunk ending in a group marker
+   (the classes and "car") and the group's draw over the run's range, the
+   joined streams set before and the parts' put back after (as the
+   course's group draw). The 0x41 picks then mean "state only, no draw".
+   The runs still go after the parts' own items (sampler 6, the sphere
+   map, is left by an earlier material: `SetsSampler6`).
+5. *Renderer* (`passes.cpp`, `render/state.cpp`): the 0x42 marker takes
+   vertex c0-c7 and their interpolation sources (`render::ConstantSource`)
+   into part slot k; a car group's draw uses the car layer versions and
+   the arrays, and its vertex constants get part k's c0-c7 at c128 + 8k
+   (unused slots zeroed), with the kept frame's patches for c128 on taken
+   from the parts' sources so in-between frames blend each part. All of
+   this existed for stage 2: `git show
+   b4aa646f^:itc_recomp/src/native/merged_draws.cpp` (`TakePart`,
+   `CarPart`) and `b4aa646f^`'s `passes.cpp` (search "A car's: each
+   part's c0-c7"; the kept frame's part sources next to it).
+
+**Checks** (this PC): attract races both ways (no errors, the
+`merged objects:` and `merged car parts:` log lines); draws a frame
+(`--tick_replay=off`), stage 2 had 414 -> 353 at tick 300; frame dumps at
+tick 300 against merging off; the car's motion at 144 fps (in-between
+frames, the parts' matrices blended): `--tick_replay=check` compared as
+merging off; D3D11 under Wine.
 
 The code, in short: `scenery_lists/batches.*` (plans, vertex copies,
 `Groups`, `FinishGroups`, `WriteLayerWords`), `scenery_lists/model_draws.cpp`
