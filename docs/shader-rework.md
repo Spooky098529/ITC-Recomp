@@ -58,6 +58,23 @@ each draw only binds buffers already on the GPU.
   named value, at which rate). Interpolation's patches target the new
   blocks (camera blends once a frame, not per draw).
 
+## The direction (2026-12-17, the user's call)
+
+We own both the shaders and the game code that feeds them, so both are
+rewritten rather than translated or remapped: no hashing of constant
+blocks, no generated remapping of the 360's array. The game code (native
+C++ now) that sets each shader's constants is changed to write named values
+into our own structs by how often they change: per frame (camera, fog,
+lights), per object (model matrix, set when it moves), per material (set at
+load). Each shader is rewritten by hand to read those blocks by name, with
+typed vertex inputs. A block is uploaded only when the code that owns it
+changes it, so nothing is compared or hashed to find what changed.
+
+Measured (step 0, below): even on tick frames ~88% of the bytes bound are
+the same as the frame before, and in-between frames change almost nothing
+beyond interpolation's patches; the data each shader reads splits cleanly
+into slots that change per tick and slots that don't.
+
 ## Steps
 
 0. **Measure what doesn't need re-sending.** Each draw's constant block
@@ -99,3 +116,6 @@ each draw only binds buffers already on the GPU.
     bound the frame before (158 KB); pixel floats 68 and 26 (59 KB); draw
     constants 10 and 0; bools and loops 2 and 0. About 570 buffers alive
     and ~215 KB uploaded a frame against ~2,760 block copies and ~1.45 MB.
+  - Bytes on tick frames alone: vertex floats 449 KB bound a frame, 31.8%
+    changed; pixel floats 528 KB, 7.5%; draw constants 120 KB, 0.1%; bools
+    and loops 371 KB, 0%: ~183 KB of ~1.47 MB (12%) new each tick.

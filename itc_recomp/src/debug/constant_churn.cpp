@@ -85,6 +85,8 @@ struct BlockStat {
   uint64_t binds = 0, binds_changed = 0, binds_fresh = 0;
   uint64_t kept_binds = 0, kept_binds_changed = 0;
   uint64_t new_contents = 0, new_content_bytes = 0, distinct = 0;
+  // Bytes on tick frames alone (not in-between): bound and changed.
+  uint64_t tick_bytes = 0, tick_changed = 0;
 };
 
 struct State {
@@ -200,12 +202,15 @@ void Log() {
     ITC_LOG_INFO(
         "constant churn: {}: {:.0f} binds a frame; vs the same draw the frame before: {:.1f}% "
         "differ in any byte ({:.1f}% in in-between frames), {:.1f}% new draws; by content: "
-        "{:.0f} distinct blocks a frame, {:.0f} not bound the frame before ({:.1f} KB a frame)",
+        "{:.0f} distinct blocks a frame, {:.0f} not bound the frame before ({:.1f} KB a frame); "
+        "on tick frames {:.1f} KB bound, {:.1f}% of its bytes changed",
         kBlockNames[b], double(st.binds) / frames,
         100.0 * double(st.binds_changed) / double(st.binds),
         st.kept_binds ? 100.0 * double(st.kept_binds_changed) / double(st.kept_binds) : 0.0,
         100.0 * double(st.binds_fresh) / double(st.binds), double(st.distinct) / frames,
-        double(st.new_contents) / frames, double(st.new_content_bytes) / frames / 1024.0);
+        double(st.new_contents) / frames, double(st.new_content_bytes) / frames / 1024.0,
+        double(st.tick_bytes) / double(std::max<uint64_t>(1, s.frames - s.kept_frames)) / 1024.0,
+        st.tick_bytes ? 100.0 * double(st.tick_changed) / double(st.tick_bytes) : 0.0);
   }
   std::vector<std::pair<const gpu::Shader*, ShaderStat>> order(s.shader_stats.begin(),
                                                                s.shader_stats.end());
@@ -361,6 +366,10 @@ void ConstantChurn_Bind(const gpu::Pipeline* pipeline, const uint8_t* const byte
         st.changed += n;
       } else {
         st.unchanged += n;
+      }
+      if (!s.kept) {
+        st.tick_bytes += n;
+        st.tick_changed += differs ? n : 0;
       }
       if (shader_stat) {
         shader_stat->changed_bytes += differs ? n : 0;
