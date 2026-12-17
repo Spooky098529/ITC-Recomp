@@ -117,16 +117,27 @@ them. No patches inside recorded blocks.
 ## Steps
 
 0. **Measure what doesn't need re-sending** (done, "Progress").
-1. **Map the course:** its draw code to the queue, every uniform slot of its
-   shaders by meaning and writer, its passes.
-2. **Our renderer's side:** the submit API, persistent per-frame,
-   per-object and per-material blocks, our passes drawing beside the
-   replay's.
-3. **The course moved:** its shaders written, its draw code submitting to
-   us; checked by frame dumps against the replay's.
-4. **The other systems** (cars, shadows, sprites and billboards, the HUD,
-   UI movies, post effects), each the same way.
+1. **Map the course** (done by reading, "The course's uniform data"; its
+   open questions left): its uniform data by name, writer and update rate,
+   its vertex inputs, its passes.
+2. **Our renderer's side:** an API the game calls to draw (meshes,
+   materials, transforms, a camera per pass), its data kept in GPU buffers
+   re-uploaded only when the game changes it; a marker command in the queue
+   where a moved system's draws were, the replay drawing our list into
+   that pass when it reaches it (while the rest still replays).
+3. **The course moved:** its shaders written by hand (typed vertex inputs:
+   position, normal, tangent, color, UVs; named uniform blocks: the camera
+   per pass, the lights once a frame, the materials once at load), its
+   draw code calling our renderer instead of recording 360 commands;
+   checked by frame dumps against the replay's.
+4. **The other systems one at a time:** cars, shadows, sprites and
+   billboards, the HUD and UI movies, post effects.
 5. **The queue and its replay removed** once nothing records into it.
+6. **A new interpolation** for the new path, possibly in the shaders
+   (previous and current values, a per-frame amount; "The design").
+
+Interpolation is set aside until step 5. Tested on this PC first (attract
+races, frame dumps), then measured on the Windows 7 PC through the runner.
 
 ## For whoever continues
 
@@ -136,8 +147,9 @@ them. No patches inside recorded blocks.
   bind paths and `Passes::State::GetShader`); step 1 (mapping the course)
   mapped by reading (in "The course's uniform data" below; its open
   questions listed there).
-- **Next:** step 1's open questions (the vertex formats from a log of the
-  declarations; the +28 passes' shaders), then step 2 (the submit API, persistent blocks, the marker
+- **Next:** step 2 (with step 1's open questions as they come up: the
+  vertex formats from a log of the declarations, the +28 passes' shaders),
+  then step 3 (the submit API, persistent blocks, the marker
   command, our draws in `Passes`), then the course's first shader (its
   main vertex shader `vs_188488ABC9198C5E` and its pixel shaders) written
   by hand and its draw code changed, checked by frame dumps
