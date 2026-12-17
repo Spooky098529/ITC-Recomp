@@ -149,11 +149,9 @@ races, frame dumps), then measured on the Windows 7 PC through the runner.
   questions listed there).
 - **Next:** step 2 (with step 1's open questions as they come up: the
   vertex formats from a log of the declarations, the +28 passes' shaders),
-  then step 3 (the submit API, persistent blocks, the marker
-  command, our draws in `Passes`), then the course's first shader (its
-  main vertex shader `vs_188488ABC9198C5E` and its pixel shaders) written
-  by hand and its draw code changed, checked by frame dumps
-  (`--native_renderer_dump`) against the replay's.
+  then step 3, the course: its main vertex shader `vs_188488ABC9198C5E`
+  and its pixel shaders first, written by hand, and its draw code changed,
+  checked by frame dumps (`--native_renderer_dump`) against the replay's.
 - **Testing:** on this PC (Linux): `itc_recomp/tools/attract_race.sh <s>
   [flags]` (attract races with `--replay_filters=false`), merged draws on
   (`--merge_draws=true`, the course's GPU copies). The Windows 7 PC
