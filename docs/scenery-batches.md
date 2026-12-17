@@ -150,6 +150,29 @@ them. The plan is made again when a part's data or materials change
    `CarPart`) and `b4aa646f^`'s `passes.cpp` (search "A car's: each
    part's c0-c7"; the kept frame's part sources next to it).
 
+**Where the old code is** (all in `b4aa646f^`, the commit before the
+table approach's renderer was removed; read with `git show
+b4aa646f^:<path>`):
+
+- Which car vertex shaders get a part version: `compile_game.py`'s
+  `merged_tables()` (lines ~389-440): `vertex/model.vert` variants with
+  `POSITION`, without `CLIP_POSITION_REG`, `OLD_CLIP_POSITION_REG` or
+  `COURSE_LIGHTS_REG`, with `matWVPVS` at c0-c3, `matWorldVS` (if any)
+  at c4-c7, and every constant below c128 (16 shaders then).
+- Their header: `header(..., part=True)` (lines ~145-147) adds a fetch
+  of constant 94 (`PART=<n>`, `PART_MATRICES`) and declares all 256
+  float registers (`packed = range(256)`) so c128-c255 reach the shader.
+- The renderer: `native/merged_draws.cpp` `TakePart` and `CarPart`
+  (lines ~585-610) and `native/passes.cpp` "A car's: each part's c0-c7"
+  (~3269), which copies part k's c0-c7 to c128 + 8k in the vertex
+  constants' upload.
+
+Where the car's draw meets the batch now: `car_draw/car_draw.cpp`
+`ModelDraw` (`PartBatch::Prepare` ~172, `PartBatch::Committed` ~277) and
+`scenery_lists/model_draws.cpp` `ModelRecordMaterialsChecked` (its
+`picks[i].marker >= 0` branch writes the 0x41 marker in place of the
+draw).
+
 **Checks** (this PC): attract races both ways (no errors, the
 `merged objects:` and `merged car parts:` log lines); draws a frame
 (`--tick_replay=off`), stage 2 had 414 -> 353 at tick 300; frame dumps at
