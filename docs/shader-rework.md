@@ -81,6 +81,32 @@ format). What's known of its path, and what's to map:
   (main view, reflections, shadow map, velocity for the motion blur, the
   mirror) and each pass's camera; the render states each draw sets.
 
+## Our draws beside the replay (the bridge while systems move)
+
+Until every system is moved, a frame mixes our draws with the replay's, in
+the same passes and order (the course draws into the main view between the
+replay's sky and cars, into the reflection map, the shadow map, the
+velocity pass...). The way in already exists: merged objects send markers
+through the queue as command 7 items of types the 360 never used
+(`render/state.cpp`'s `SetConstants`: type 0x40, a merged group's marker,
+`render::LayerDrawMarker`; 0x42, a car part's). A moved system:
+
+- submits its draws to our renderer's per-frame list for that pass (meshes,
+  materials, transforms; our blocks updated by their owners), and
+- records one marker command into the queue where its draws used to be
+  (a new type, e.g. 0x44, carrying the list's number);
+
+the replay, reaching the marker, has our renderer draw that list into the
+pass then open (`Passes`, `native/passes.h`), with the pass's targets and
+state. Removing the queue later only removes the markers.
+
+Interpolation with the tick replay (`docs/tick-replay.md`): an in-between
+frame is the kept frame's backend calls replayed, so our draws' calls are
+kept with it; their buffers are ours and persistent, so before the kept
+frame is replayed the per-frame camera block and the moving objects'
+blocks are rewritten at the frame's amount, and the kept calls draw with
+them. No patches inside recorded blocks.
+
 ## Steps
 
 0. **Measure what doesn't need re-sending** (done, "Progress").
