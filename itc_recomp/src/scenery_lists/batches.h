@@ -74,6 +74,11 @@ struct Group {
   // when written there.
   uint32_t mesh_first = 0;
   bool in_mesh = false;
+  // Its material block (draws/course_draws.h; 0: none yet) and the bytes
+  // last sent to it, written as it's drawn.
+  mutable uint32_t material_block = 0;
+  mutable bool material_sent = false;
+  mutable float material_bytes[32] = {};
 };
 struct Groups {
   ~Groups();  // its blocks freed (FreeLater) and its textures released

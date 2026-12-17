@@ -2,6 +2,8 @@
 
 #include "draws/course_meshes.h"
 
+#include "draws/course_draws.h"
+
 #include <cstring>
 #include <mutex>
 #include <unordered_set>
@@ -71,9 +73,8 @@ bool g_any = false;              // g_pending not empty (read without the lock f
 }  // namespace
 
 bool Enabled() {
-  // Off until the course's draws use the meshes (the lead's switch for step
-  // 3 goes here).
-  return false;
+  // Made only for our course draws (--scene_course_draws).
+  return course_draws::Enabled();
 }
 
 bool ConvertVertices(uint32_t declaration, const Stream streams[3], uint32_t stream_count,

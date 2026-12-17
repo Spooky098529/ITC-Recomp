@@ -179,8 +179,7 @@ def scene_header(info, source, defines, contract, used):
              "#define XE_PIXEL" if pixel else "#define XE_VERTEX",
              "#define SCENE_PASS_SLOTS %d" % p["kSlots"],
              "#define SCENE_LIGHTS_SLOTS %d" % l["kSlots"],
-             "#define SCENE_MATERIAL_SLOTS %d" % m["kSlots"],
-             "#define SCENE_LIGHTS_COUNTS %d" % l["kCounts"]]
+             "#define SCENE_MATERIAL_SLOTS %d" % m["kSlots"]]
     optional = [("pass", "kNdcOffset", "SCENE_PASS_NDC_OFFSET"),
                 ("pass", "kColorScale", "SCENE_PASS_COLOR_SCALE"),
                 ("lights", "kReaderScales", "SCENE_LIGHTS_READER_SCALES"),

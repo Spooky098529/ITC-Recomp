@@ -2,6 +2,8 @@
 
 #include "scenery_lists/batches.h"
 
+#include "draws/course_draws.h"
+
 #include "base/flags.h"
 #include "base/log.h"
 #include "draws/course.h"
@@ -797,6 +799,9 @@ void Release(uint32_t model) {
 }
 
 Groups::~Groups() {
+  for (const Group& group : groups) {
+    draws::course_draws::ReleaseBlock(group.material_block);
+  }
   for (uint32_t texture : textures) {
     native::TextureLayers_Release(texture);
   }
@@ -1000,6 +1005,9 @@ void ResetGroups(Groups& groups) {
     models::FreeLater(groups.headers);
   }
   groups.data = groups.headers = 0;
+  for (const Group& group : groups.groups) {
+    draws::course_draws::ReleaseBlock(group.material_block);
+  }
   groups.groups.clear();
   groups.made = false;
 }

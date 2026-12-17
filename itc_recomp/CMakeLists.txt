@@ -875,6 +875,7 @@ set(ITC_SOURCES
     src/draws/test_draw.cpp
     src/draws/course_meshes.cpp
     src/draws/course_frame.cpp
+    src/draws/course_draws.cpp
     src/native/scene_draws.cpp
     src/native/scene_programs.cpp
     src/gpu/vulkan/backend.cpp

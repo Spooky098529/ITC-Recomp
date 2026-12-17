@@ -60,13 +60,24 @@ class SceneDraws {
     // types, then the samplers' count. The vertex stage has none.
     std::vector<gpu::ImageType> textures;
     uint32_t samplers = 0;
+    // Each binding's game sampler stage (its fetch words' and sampler
+    // state's; scene_programs::TexturesOf), else the binding's own number.
+    uint8_t stages[draws::kMaxTextures] = {};
   };
   const Program* GetProgram(draws::Program program);
-  gpu::Buffer* Upload(const uint8_t* bytes, uint32_t size, uint32_t usage);
+  // The replay's alpha test seen at markers, logged when it changes.
+  struct AlphaSeen {
+    bool test = false;
+    gpu::CompareOp func = gpu::CompareOp::kAlways;
+    float ref = 0.0f;
+  };
+  AlphaSeen last_alpha_;
+  uint32_t alpha_logged_ = 0;
   // A draw's pixel texture set (null with no bindings); false if a texture
   // it needs can't be had.
   bool MakeTextureSet(const Program& program, const draws::Draw& draw, gpu::TextureSet*& set);
-  gpu::View* ResolveView(const draws::Texture& texture, uint32_t binding, gpu::ImageType type);
+  gpu::View* ResolveView(const draws::Texture& texture, uint32_t binding, uint32_t stage,
+                         gpu::ImageType type);
   gpu::Sampler* ResolveSampler(const draws::Texture& texture, uint32_t binding);
   // A layer class's first texture object (its fetch words give the class's
   // level range to the samplers), 0 if it has none.

@@ -2,10 +2,13 @@
 
 #include "native/scene_draws.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "base/log.h"
 #include "native/layer_arrays.h"
+#include "render/state.h"
+#include "native/scene_programs.h"
 #include "native/texture_layers.h"
 #include "native/textures.h"
 #include "native/generated_scene_test_frag.h"
@@ -58,22 +61,6 @@ void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_ar
   end_pass_ = std::move(end_pass);
 }
 
-gpu::Buffer* SceneDraws::Upload(const uint8_t* bytes, uint32_t size, uint32_t usage) {
-  if (!size) {
-    return nullptr;
-  }
-  gpu::Buffer* staging = backend_.CreateBuffer({size, gpu::kBufferCopySource, true});
-  gpu::Buffer* buffer = backend_.CreateBuffer({size, usage | gpu::kBufferCopyDest, false});
-  if (!staging || !buffer) {
-    ITC_LOG_ERROR("native renderer: a scene mesh's buffers ({} bytes) weren't made", size);
-    return nullptr;
-  }
-  std::memcpy(backend_.Mapped(staging), bytes, size);
-  backend_.UploadBuffer(staging, buffer, {0, 0, size});
-  staging_.push_back({staging, frame_});
-  return buffer;
-}
-
 void SceneDraws::BeginPacket(const draws::Packet* packet) {
   frame_++;
   for (size_t i = 0; i < staging_.size();) {
@@ -103,16 +90,57 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       backend_.UpdateBlock(it->second, bytes, u.size);
     }
   }
+  // Meshes made, and parts of meshes given new bytes (the course's layer
+  // words and group indices, draws/course_meshes.h), uploaded from one
+  // staging buffer in copies that never overlap within a buffer: Vulkan
+  // doesn't order copies among themselves. A mesh made in this packet takes
+  // the packet's updates before its upload; updates to one buffer that
+  // overlap are merged into one copy, applied in order (later bytes win).
+  struct Piece {
+    gpu::Buffer* buffer;
+    uint64_t offset;
+    std::vector<uint8_t> bytes;
+  };
+  std::vector<Piece> pieces;
+  std::unordered_map<uint64_t, size_t> made;  // mesh << 1 | indices -> its piece
+  auto make_buffer = [&](uint32_t size, uint32_t usage) -> gpu::Buffer* {
+    if (!size) {
+      return nullptr;
+    }
+    gpu::Buffer* buffer = backend_.CreateBuffer({size, usage | gpu::kBufferCopyDest, false});
+    if (!buffer) {
+      ITC_LOG_ERROR("native renderer: a scene mesh's buffer ({} bytes) wasn't made", size);
+    }
+    return buffer;
+  };
   for (const draws::MeshData& m : packet->meshes) {
     Mesh mesh;
     mesh.stride = m.vertex_stride;
-    mesh.vertices = Upload(packet->bytes.data() + m.vertices_at, m.vertex_bytes, gpu::kBufferVertex);
-    mesh.indices = Upload(packet->bytes.data() + m.indices_at, m.index_bytes, gpu::kBufferIndex);
+    mesh.vertices = make_buffer(m.vertex_bytes, gpu::kBufferVertex);
+    mesh.indices = make_buffer(m.index_bytes, gpu::kBufferIndex);
+    const uint8_t* bytes = packet->bytes.data();
+    if (mesh.vertices) {
+      made[uint64_t(m.mesh) << 1] = pieces.size();
+      pieces.push_back({mesh.vertices, 0,
+                        {bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes}});
+    }
+    if (mesh.indices) {
+      made[uint64_t(m.mesh) << 1 | 1] = pieces.size();
+      pieces.push_back({mesh.indices, 0,
+                        {bytes + m.indices_at, bytes + m.indices_at + m.index_bytes}});
+    }
     meshes_[m.mesh] = mesh;
   }
-  // Meshes' parts given new bytes (the course's layer words and group
-  // indices, draws/course_meshes.h), through a staging buffer each.
+  std::unordered_map<gpu::Buffer*, std::vector<const draws::MeshUpdate*>> updates;
   for (const draws::MeshUpdate& u : packet->mesh_updates) {
+    const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
+    if (auto m = made.find(uint64_t(u.mesh) << 1 | uint64_t(u.indices)); m != made.end()) {
+      std::vector<uint8_t>& to = pieces[m->second].bytes;
+      if (u.offset + uint64_t(u.size) <= to.size()) {
+        std::memcpy(to.data() + u.offset, bytes, u.size);
+      }
+      continue;
+    }
     auto it = meshes_.find(u.mesh);
     gpu::Buffer* buffer = it == meshes_.end()
                               ? nullptr
@@ -122,13 +150,52 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
                     u.mesh, u.size, u.offset);
       continue;
     }
-    gpu::Buffer* staging = backend_.CreateBuffer({u.size, gpu::kBufferCopySource, true});
-    if (!staging) {
-      continue;
+    updates[buffer].push_back(&u);
+  }
+  for (auto& [buffer, list] : updates) {
+    // Runs of overlapping or touching updates, by where they start; each run
+    // one piece, its updates applied in the packet's order.
+    std::vector<const draws::MeshUpdate*> by_start = list;
+    std::stable_sort(by_start.begin(), by_start.end(),
+                     [](const draws::MeshUpdate* a, const draws::MeshUpdate* b) {
+                       return a->offset < b->offset;
+                     });
+    for (size_t i = 0; i < by_start.size();) {
+      uint64_t start = by_start[i]->offset, end = start + by_start[i]->size;
+      size_t j = i + 1;
+      while (j < by_start.size() && by_start[j]->offset <= end) {
+        end = std::max<uint64_t>(end, by_start[j]->offset + uint64_t(by_start[j]->size));
+        j++;
+      }
+      Piece piece{buffer, start, std::vector<uint8_t>(end - start)};
+      for (const draws::MeshUpdate* u : list) {  // the packet's order
+        if (u->offset >= start && u->offset + uint64_t(u->size) <= end) {
+          std::memcpy(piece.bytes.data() + (u->offset - start),
+                      packet->bytes.data() + u->bytes_at, u->size);
+        }
+      }
+      pieces.push_back(std::move(piece));
+      i = j;
     }
-    std::memcpy(backend_.Mapped(staging), packet->bytes.data() + u.bytes_at, u.size);
-    backend_.UploadBuffer(staging, buffer, {0, u.offset, u.size});
-    staging_.push_back({staging, frame_});
+  }
+  if (!pieces.empty()) {
+    uint64_t total = 0;
+    for (const Piece& p : pieces) {
+      total += (p.bytes.size() + 15) & ~uint64_t(15);
+    }
+    gpu::Buffer* staging = backend_.CreateBuffer({total, gpu::kBufferCopySource, true});
+    if (staging) {
+      uint8_t* to = backend_.Mapped(staging);
+      uint64_t at = 0;
+      for (const Piece& p : pieces) {
+        std::memcpy(to + at, p.bytes.data(), p.bytes.size());
+        backend_.UploadBuffer(staging, p.buffer, {at, p.offset, p.bytes.size()});
+        at += (p.bytes.size() + 15) & ~uint64_t(15);
+      }
+      staging_.push_back({staging, frame_});
+    } else {
+      ITC_LOG_ERROR("native renderer: the scene's staging buffer ({} bytes) wasn't made", total);
+    }
   }
   // Meshes dropped: their buffers destroyed with the staging buffers, after
   // the frames that may still draw them.
@@ -172,10 +239,25 @@ const SceneDraws::Program* SceneDraws::GetProgram(draws::Program program) {
         p.pixel = backend_.CreateShader(ps);
         p.textures = ps.textures;
         p.samplers = ps.samplers;
+        for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+          p.stages[i] = uint8_t(i);
+        }
         break;
       }
-      default:
+      default: {
+        gpu::ShaderDesc vs, ps;
+        if (scene_programs::Describe(program, vs, ps)) {
+          p.vertex = backend_.CreateShader(vs);
+          p.pixel = backend_.CreateShader(ps);
+          p.textures = ps.textures;
+          p.samplers = ps.samplers;
+          const scene_programs::Textures t = scene_programs::TexturesOf(program);
+          for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+            p.stages[i] = i < t.count ? t.stages[i] : uint8_t(i);
+          }
+        }
         break;
+      }
     }
     if (!p.vertex || !p.pixel) {
       ITC_LOG_ERROR("native renderer: scene program {} wasn't made", n);
@@ -209,7 +291,7 @@ uint32_t SceneDraws::ClassObject(uint32_t id) {
 }
 
 gpu::View* SceneDraws::ResolveView(const draws::Texture& texture, uint32_t binding,
-                                   gpu::ImageType type) {
+                                   uint32_t stage, gpu::ImageType type) {
   switch (texture.kind) {
     case draws::TextureKind::kLayerClass: {
       // The class's array, its layers made up to date (outside a pass: the
@@ -219,8 +301,18 @@ gpu::View* SceneDraws::ResolveView(const draws::Texture& texture, uint32_t bindi
       if (!object) {
         return nullptr;
       }
-      render::TextureFetchWords(binding, object, fetch_[binding]);
-      return layer_arrays_->View(texture.value, binding, end_pass_);
+      render::TextureFetchWords(stage, object, fetch_[binding]);
+      return layer_arrays_->View(texture.value, stage, end_pass_);
+    }
+    case draws::TextureKind::kReplayStage: {
+      // The replay's stage as it is now (the bridge): its descriptor, looked
+      // up as the replay's own bind would.
+      if (texture.value >= 26) {
+        return nullptr;
+      }
+      const uint32_t* words = render::TextureDescriptor(texture.value);
+      std::copy(words, words + 6, fetch_[binding]);
+      return textures_->GetView(fetch_[binding], type, texture.value);
     }
     case draws::TextureKind::kGameTexture:
       // The object's fetch words as SetTexture would give a stage, looked up
@@ -229,8 +321,8 @@ gpu::View* SceneDraws::ResolveView(const draws::Texture& texture, uint32_t bindi
       if (!texture.value) {
         return nullptr;
       }
-      render::TextureFetchWords(binding, texture.value, fetch_[binding]);
-      return textures_->GetView(fetch_[binding], type, binding);
+      render::TextureFetchWords(stage, texture.value, fetch_[binding]);
+      return textures_->GetView(fetch_[binding], type, stage);
     default:
       return nullptr;
   }
@@ -240,7 +332,9 @@ gpu::Sampler* SceneDraws::ResolveSampler(const draws::Texture& texture, uint32_t
   // fetch_[binding] was set by ResolveView for the binding's texture (its
   // level range; a cube clamps to the edge).
   render::SamplerState& state = sampler_states_[binding];
-  state = SamplerFrom(texture);
+  state = texture.kind == draws::TextureKind::kReplayStage && texture.value < 26
+              ? render::StageSampler(texture.value)
+              : SamplerFrom(texture);
   return textures_->GetSampler(state, fetch_[binding]);
 }
 
@@ -261,7 +355,7 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
   views_.resize(texture_count);
   samplers_.resize(sampler_count);
   for (uint32_t i = 0; i < texture_count; i++) {
-    views_[i] = ResolveView(draw.textures[i], i, program.textures[i]);
+    views_[i] = ResolveView(draw.textures[i], i, program.stages[i], program.textures[i]);
     if (!views_[i]) {
       if (texture_skips_logged_++ < 5) {
         ITC_LOG_WARN("native renderer: our draw's texture {} (kind {}, {:08X}) wasn't had",
@@ -366,6 +460,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       continue;
     }
     gpu::PipelineDesc desc{};
+    std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
     desc.vertex = program->vertex;
     desc.pixel = program->pixel;
     desc.topology = uint32_t(gpu::Topology::kTriangleList);
@@ -383,6 +478,44 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     desc.dst_alpha = uint32_t(gpu::BlendFactor::kZero);
     desc.alpha_op = uint32_t(gpu::BlendOp::kAdd);
     desc.write_mask = 0xF;
+    if (d.state.from_replay) {
+      // The bridge: the replay's state at the marker, as its own draws map
+      // it (Passes' pipeline key).
+      const render::RenderStates& states = render::States();
+      desc.cull_mode = uint32_t(states.cull);
+      desc.front_clockwise = states.front_clockwise;
+      bool z_enable = pass.depth && states.z_enable;
+      const bool z_write = pass.depth && states.z_write;
+      if (z_enable && !z_write && states.z_func == gpu::CompareOp::kAlways) {
+        z_enable = false;
+      }
+      desc.z_enable = z_enable;
+      desc.z_write = z_write;
+      desc.z_func = pass.depth ? uint32_t(states.z_func) : 0;
+      const render::BlendState& blend = states.blend[0];
+      desc.src_color = uint32_t(blend.src_color);
+      desc.dst_color = uint32_t(blend.dst_color);
+      desc.color_op = uint32_t(blend.color_op);
+      desc.src_alpha = uint32_t(blend.src_alpha);
+      desc.dst_alpha = uint32_t(blend.dst_alpha);
+      desc.alpha_op = uint32_t(blend.alpha_op);
+      desc.blend_enable =
+          !(blend.src_color == gpu::BlendFactor::kOne && blend.dst_color == gpu::BlendFactor::kZero &&
+            blend.color_op == gpu::BlendOp::kAdd && blend.src_alpha == gpu::BlendFactor::kOne &&
+            blend.dst_alpha == gpu::BlendFactor::kZero && blend.alpha_op == gpu::BlendOp::kAdd);
+      desc.write_mask = states.color_write[0] & 0xF;
+      if (alpha_logged_ < 8 && (states.alpha_test != last_alpha_.test ||
+                                states.alpha_func != last_alpha_.func ||
+                                states.alpha_ref != last_alpha_.ref)) {
+        // What the material block's alpha test should agree with (step 3:
+        // the game thread writes it from the record; its function assumed).
+        alpha_logged_++;
+        last_alpha_ = {states.alpha_test, states.alpha_func, states.alpha_ref};
+        ITC_LOG_INFO("native renderer: our draws: the replay's alpha test at a marker: {} "
+                     "(function {}, reference {})",
+                     states.alpha_test, uint32_t(states.alpha_func), states.alpha_ref);
+      }
+    }
     desc.color_format = uint32_t(pass.color_format);
     desc.depth = pass.depth;
     desc.samples = pass.samples;

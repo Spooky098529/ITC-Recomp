@@ -20,6 +20,16 @@ namespace native::scene_programs {
 // group stays with the replay).
 draws::Program Find(uint64_t vertex_port_hash, uint64_t pixel_port_hash);
 
+// The bridge while the program is picked from the shader objects the game
+// sets (docs/shader-rework.md, step 3): the render thread's shader lookup
+// tells which pair of shader objects is which pair of ports (Learn); the
+// game thread asks by the objects (Learned: kCount until the replay has
+// drawn with them once, so the first draws stay with the replay). Any
+// thread.
+void Learn(uint32_t vertex_object, uint32_t pixel_object, uint64_t vertex_port_hash,
+           uint64_t pixel_port_hash);
+draws::Program Learned(uint32_t vertex_object, uint32_t pixel_object);
+
 // Whether the program is one of the course's.
 bool IsCourse(draws::Program program);
 

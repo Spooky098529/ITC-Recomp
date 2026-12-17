@@ -21,12 +21,11 @@ layout(set = 1, binding = 3, std140) uniform SceneMaterial {
 const vec4 kSceneIdentity[4] = vec4[](vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0),
                                       vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
 
-// The light loops' ranges (common.glsl's light_range): loop 31 the
-// directional lights, loop 30 the point lights, from the lights block's
-// counts; each from 0, by 1.
-uint xe_loop_count(uint n) {
-  return uint(n == 31u ? scene_lights[SCENE_LIGHTS_COUNTS].x : scene_lights[SCENE_LIGHTS_COUNTS].y);
-}
+// The light loops' ranges (common.glsl's light_range): none. The loop
+// counts are each game shader's own literals, not the pass's; the course's
+// shaders don't loop over lights (lit.frag's code reads them only to
+// compile). A program that loops would take its counts as constants.
+uint xe_loop_count(uint n) { return 0u; }
 int xe_loop_start(uint n) { return 0; }
 int xe_loop_step(uint n) { return 1; }
 

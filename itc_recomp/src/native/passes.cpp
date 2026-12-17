@@ -29,6 +29,7 @@
 #include "draw_registers.h"
 #include "draw_constants.h"
 #include "native/scene_draws.h"
+#include "native/scene_programs.h"
 
 #include <algorithm>
 #include <bit>
@@ -3018,6 +3019,10 @@ void Passes::State::Draw(uint32_t device,
       r.pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
                                r.interface);
     }
+    if (r.vertex && r.pixel) {
+      scene_programs::Learn(vertex_object, pixel_object, r.vertex->port_hash,
+                            r.pixel->port_hash);
+    }
     if (ITC_FLAG(log_vertex_declarations) && declaration && r.vertex) [[unlikely]] {
       LogVertexDeclaration(r.vertex->port_hash, r.pixel ? r.pixel->port_hash : 0, declaration,
                            stream_strides);
@@ -5147,12 +5152,20 @@ void Passes::DrawSceneList(uint32_t list) {
     extent = {std::min(color->extent.width, depth->extent.width),
               std::min(color->extent.height, depth->extent.height)};
   }
+  // The viewport as the replay works it out (clamped to the target, the
+  // ViewportEnable and HalfPixelOffset states). The replay's shaders add
+  // ndc_offset * w to the (host, y down) clip position; ours don't, so the
+  // viewport moves by the same amount (half the extent per unit of clip
+  // space, in pixels, y down in both).
   render::Viewport v = render::BoundTargets().viewport;
   const uint64_t right = std::min<uint64_t>(uint64_t(v.x) + v.width, guest_extent.width);
   const uint64_t bottom = std::min<uint64_t>(uint64_t(v.y) + v.height, guest_extent.height);
   v.width = right > v.x ? uint32_t(right - v.x) : 0;
   v.height = bottom > v.y ? uint32_t(bottom - v.y) : 0;
-  if (!v.width || !v.height) {
+  const render::RenderStates& states = render::States();
+  const DrawRegisters::Viewport vi =
+      HostViewport(v, states.viewport_enable, states.half_pixel_offset);
+  if (!vi.extent[0] || !vi.extent[1]) {
     return;
   }
   // Its textures had and their sets made first, outside the pass (as the
@@ -5160,8 +5173,11 @@ void Passes::DrawSceneList(uint32_t list) {
   s.scene->PrepareList(list);
   s.BeginRendering(color, depth);
   const float scale = color ? color->scale : depth->scale;
-  s.backend->SetViewport({float(v.x) * scale, float(v.y) * scale, float(v.width) * scale,
-                          float(v.height) * scale, v.min_z, v.max_z});
+  const float shift_x = vi.ndc_offset[0] * 0.5f * float(vi.extent[0]);
+  const float shift_y = vi.ndc_offset[1] * 0.5f * float(vi.extent[1]);
+  s.backend->SetViewport({(float(vi.offset[0]) + shift_x) * scale,
+                          (float(vi.offset[1]) + shift_y) * scale, float(vi.extent[0]) * scale,
+                          float(vi.extent[1]) * scale, vi.z_min, vi.z_max});
   s.backend->SetScissor({0, 0, extent.width, extent.height});
   s.scene->DrawList(list, pass);
   s.recorded.valid = false;  // the replay's next draw sets its state again

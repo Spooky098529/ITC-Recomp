@@ -4,6 +4,7 @@
 // unit's work as the translation does it (SSE vectors with word 0 in the top
 // lane, flush-to-zero on), the scalar work as its doubles rounded to single.
 
+#include "draws/course_draws.h"
 #include "draws/draws.h"
 #include "draws/test_draw.h"
 #include "scenery_lists/scenery_lists.h"
@@ -34,6 +35,7 @@
 #include <algorithm>
 #include <bit>
 #include <map>
+#include <optional>
 #include <tuple>
 #include <cstdlib>
 #include <cstring>
@@ -2074,6 +2076,10 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
     // copies, the group's indices, the shape's streams put back.
     auto record = [&](uint32_t material, int32_t i, const scenery_batches::Group* group) {
       const PlainRecord rec(material);
+      // What a merged group's draw through our renderer takes
+      // (draws/course_draws.h), gathered as the commands are written.
+      draws::course_draws::GroupDraw ours;
+      const bool try_ours = group && joined && draws::course_draws::Enabled();
       {
         const uint32_t ones = std::bit_cast<uint32_t>(float(one));
         fw.Store4(96, ones, ones, ones, ones);
@@ -2084,19 +2090,25 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         const uint32_t pair = rec.shared_pair();
         if (pair == 0) {
           const uint32_t pairs = m.shader_pairs();
+          ours.vertex_object =
+              schema::ModelShaderPair((rec.shader_pair() << 4) + pairs).vertex_shader();
+          ours.pixel_object =
+              schema::ModelShaderPair((rec.shader_pair() << 4) + pairs).pixel_shader();
           s.Command(8, 1, 0);
           slot = s.Take();
-          s.Word(slot, schema::ModelShaderPair((rec.shader_pair() << 4) + pairs).vertex_shader());
+          s.Word(slot, ours.vertex_object);
           s.Command(9, 1, 0);
           slot = s.Take();
-          s.Word(slot, schema::ModelShaderPair((rec.shader_pair() << 4) + pairs).pixel_shader());
+          s.Word(slot, ours.pixel_object);
         } else {
+          ours.vertex_object = models::SharedVertexShader(rec.shared_pair() + pair_offset);
+          ours.pixel_object = models::SharedPixelShader(rec.shared_pair() + pair_offset);
           s.Command(8, 1, 0);
           slot = s.Take();
-          s.Word(slot, models::SharedVertexShader(rec.shared_pair() + pair_offset));
+          s.Word(slot, ours.vertex_object);
           s.Command(9, 1, 0);
           slot = s.Take();
-          s.Word(slot, models::SharedPixelShader(rec.shared_pair() + pair_offset));
+          s.Word(slot, ours.pixel_object);
         }
       }
       // Vertex c9-c13: the textures' colors, then the material's +0.
@@ -2114,6 +2126,7 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         uint32_t w[4];
         rec.Words(0, 4, w);
         s.Words(vertex + 64, w, 4);
+        std::copy(w, w + 4, ours.c13);
       }
       // The model's per-draw hook (slot 1): the scenery models' is the empty
       // function, which runs no game code (the cursor carries on).
@@ -2144,12 +2157,15 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         w[11] = CopiedFloat(rec.At(rec.pixel_c64_z_address()));
         rec.Words(32, 4, w + 12);
         s.Words(pixel, w, 20);
+        std::copy(w, w + 20, ours.pixel);
       }
       // The blend (render state 3) and, for group 0, 96 and 100.
       s.Command(3, 1, 0);
       slot = s.Take();
       s.Put2(slot, 0,
              guest::LoadU32((fw.Load(80) << 2) + G::blend_states_address()));
+      ours.alpha_test = rec.render_state_96() != 0;
+      ours.alpha_ref = ours.alpha_test ? 64 : rec.render_state_100();
       if (group == 0) {
         if (rec.render_state_96() != 0) {
           s.Command(1, 2, 0);
@@ -2193,16 +2209,27 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
             });
           }
           s.Head(uint32_t(k), texture);
+          if (k < 4) {
+            ours.textures[k] = texture;
+          }
         }
         s.Command(2, rec.texture_count() * 3, 0);
         // The model's +432 read once (no call in this loop).
         const uint32_t state24 = m.sampler_state_24();
         for (int32_t k = 0; k < int32_t(rec.texture_count()); k++) {
           const uint32_t sampler = uint32_t(k);
-          s.Command(sampler, 0, rec.At(rec.sampler_state_0_address() + 4 * sampler));
-          s.Command(sampler, 4, rec.At(rec.sampler_state_4_address() + 4 * sampler));
+          const uint32_t u = rec.At(rec.sampler_state_0_address() + 4 * sampler);
+          const uint32_t v = rec.At(rec.sampler_state_4_address() + 4 * sampler);
+          s.Command(sampler, 0, u);
+          s.Command(sampler, 4, v);
           s.Command(sampler, 24, state24);
+          if (sampler < 4) {
+            ours.address_u[sampler] = u;
+            ours.address_v[sampler] = v;
+          }
         }
+        ours.mip_filter = state24;
+        ours.filter = 4;  // stages 0-3's Min/MagFilter, set above
       } else {
         s.Command(4, 4, 0);
         for (uint32_t k = 0; k < 4; k++) {
@@ -2242,13 +2269,26 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         s.Command(7, 1, 0x01014C01);
         slot = s.Take();
         CopyFloatsTo(s, slot, c76, 4);
+        ours.has_c76 = true;
+        guest::LoadWords(c76, 4, ours.c76);
       }
       if (const uint32_t test = draws::TestDrawList(); test != UINT32_MAX) [[unlikely]] {
         s.Command(7, 1, 0x01000001u | draws::kMarkerType << 16);  // --scene_test_draw
         slot = s.Take();
         s.Words4(slot, test, 0, 0, 0);
       }
-      if (group) {
+      std::optional<uint32_t> our_list;
+      if (try_ours) {
+        ours.shape = joined;
+        ours.group = group;
+        our_list = draws::course_draws::Record(ours);
+      }
+      if (our_list) {
+        // Our list's marker in place of the group's marker and draw.
+        s.Command(7, 1, 0x01000001u | draws::kMarkerType << 16);
+        slot = s.Take();
+        s.Words4(slot, *our_list, 0, 0, 0);
+      } else if (group) {
         s.Command(7, 1, 0x01000001u | scenery_batches::kMaterialMarkerType << 16);
         slot = s.Take();
         s.Words4(slot, group->classes[0], group->classes[1], 0, 0);

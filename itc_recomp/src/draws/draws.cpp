@@ -1,6 +1,9 @@
 // See scene.h.
 
 #include "draws/draws.h"
+
+#include "draws/course_frame.h"
+#include "draws/course_meshes.h"
 #include "draws/test_draw.h"
 
 #include <cstring>
@@ -87,6 +90,10 @@ void Add(uint32_t list, const Draw& draw) {
 }
 
 void HandOver() {
+  // The course's meshes made or freed (queued by the loader thread), then
+  // its pass and lights blocks updated, before the packet goes.
+  course_meshes::Flush();
+  course_frame::HandOver();
   TestDrawHandedOver();
   Packet& p = Open();  // an empty packet too: one a frame
   std::lock_guard lock(g_mutex);

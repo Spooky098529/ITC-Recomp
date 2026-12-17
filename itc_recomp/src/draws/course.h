@@ -24,7 +24,13 @@ constexpr uint32_t kView = 4;            // 4 slots: the view (PS c0-c3)
 constexpr uint32_t kEye = 8;             // 1 slot: the eye (VS c8, PS c4 EyePos), 0x8265ECE0
 constexpr uint32_t kRange = 9;           // 1 slot: VS c86 (near, far, 1/(far-near), 0)
 constexpr uint32_t kFlags = 10;          // 1 slot: x UseProjTex (PS b0) as 0 or 1
-constexpr uint32_t kSlots = 11;
+// The replay's half-pixel offset (DrawConstants::ndc_offset): xy added to
+// the clip position times w.
+constexpr uint32_t kNdcOffset = 11;
+// The target's exponent bias as a factor on the color (x; passes.cpp's
+// draw constants), 1 for the main view.
+constexpr uint32_t kColorScale = 12;
+constexpr uint32_t kSlots = 13;
 }  // namespace pass
 
 // --- Block 2: the lights and projections (per pass; updated once a tick) ---
@@ -40,10 +46,9 @@ constexpr uint32_t kProjector = 66;          // 4 slots: matPLVPVS (VS c87-c90)
 constexpr uint32_t kProjectorMasks = 70;     // 16 slots: matPLMVPVS (VS c119-c134)
 constexpr uint32_t kProjectionPos = 86;      // 2 slots: ProjectionPos[2] (PS c68-c69)
 constexpr uint32_t kShadowMapSize = 88;      // 1 slot: shadowMapSize (PS c77)
-// Loop constants the lighting reads (common.glsl, light_range): x the
-// directional lights' count, y the point lights' count (each loop's start 0,
-// step 1 unless the shaders' tables say otherwise: the shaders' agent checks).
-constexpr uint32_t kCounts = 89;  // 1 slot, as floats
+// The projection images' reader scales (stages 8-11 in x-w; the replay's
+// per-texture scale), 1 when they're read as they are.
+constexpr uint32_t kReaderScales = 89;
 constexpr uint32_t kSlots = 90;
 }  // namespace lights
 
@@ -57,7 +62,10 @@ constexpr uint32_t kMatAmbientDiffuse = 3;  // PS c65
 constexpr uint32_t kMatSpecularColor = 4;   // PS c66
 constexpr uint32_t kModTexAlpha = 5;        // PS c67
 constexpr uint32_t kPixelC76 = 6;           // PS c76 (rarely set)
-constexpr uint32_t kSlots = 7;
+// The alpha test: x the function (gpu::CompareOp; 7 always: none), y the
+// reference (0-1).
+constexpr uint32_t kAlphaTest = 7;
+constexpr uint32_t kSlots = 8;
 }  // namespace material
 // (Block 1, the object, isn't used by the course: its world is the
 // identity. Cars will use it.)

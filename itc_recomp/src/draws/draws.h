@@ -64,6 +64,10 @@ struct RenderState {
   uint8_t z_enable = 0, z_write = 0;
   uint8_t z_func = 7;      // gpu::CompareOp (7 always)
   uint8_t blend = 0;       // 0 opaque, 1 alpha blended
+  // The bridge (step 3): the cull, depth, blend and write mask the replay
+  // has set when the list's marker is reached (the game's state commands
+  // around the marker), the fields above ignored.
+  bool from_replay = false;
   bool operator==(const RenderState&) const = default;
 };
 
@@ -77,6 +81,9 @@ enum class TextureKind : uint8_t {
   kLayerClass,   // value: a texture class's array (native/texture_layers.h)
   kGameTexture,  // value: a game texture object's address (a resolve
                  // destination too: the projector and shadow maps)
+  kReplayStage,  // the bridge (step 3): what the replay has bound at stage
+                 // `value` when the marker is reached, with its sampler (the
+                 // projector and shadow images the cameras' chunks set)
 };
 struct Texture {
   TextureKind kind = TextureKind::kNone;

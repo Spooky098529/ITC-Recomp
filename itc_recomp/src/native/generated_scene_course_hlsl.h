@@ -89,22 +89,22 @@ struct LightReach
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _498[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _549[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _217_scene_material[7] : packoffset(c0);
-};
+static const float4 _597[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _648[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _279_scene_lights[90] : packoffset(c0);
+    float4 _92_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _220_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _462_scene_pass[11] : packoffset(c0);
+    float4 _291_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -154,30 +154,30 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 bool course_light_on(int i)
 {
-    return _279_scene_lights[42 + i].w > 0.5f;
+    return _92_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _279_scene_lights[3 + i].xyz - position;
+    float3 to_light = _92_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _279_scene_lights[11 + i].xyz;
+    float3 falloff = _92_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _279_scene_lights[27 + i];
-    float cosine = dot(direction, _279_scene_lights[19 + i].xyz);
-    float _351;
+    float4 cone = _92_scene_lights[27 + i];
+    float cosine = dot(direction, _92_scene_lights[19 + i].xyz);
+    float _456;
     if (cosine > cone.x)
     {
-        _351 = 1.0f;
+        _456 = 1.0f;
     }
     else
     {
-        _351 = (cosine - cone.y) * cone.z;
+        _456 = (cosine - cone.y) * cone.z;
     }
-    float spot = _351;
-    LightReach _369 = { spot > 0.0f, direction, spot * attenuation };
-    return _369;
+    float spot = _456;
+    LightReach _474 = { spot > 0.0f, direction, spot * attenuation };
+    return _474;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -186,9 +186,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _189 = color * factor;
-    bool3 _192 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_192.x ? 0.0f.xxx.x : _189.x, _192.y ? 0.0f.xxx.y : _189.y, _192.z ? 0.0f.xxx.z : _189.z);
+    float3 _307 = color * factor;
+    bool3 _310 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_310.x ? 0.0f.xxx.x : _307.x, _310.y ? 0.0f.xxx.y : _307.y, _310.z ? 0.0f.xxx.z : _307.z);
 }
 
 float3 point_light(float3 position, float3 normal)
@@ -206,7 +206,7 @@ float3 point_light(float3 position, float3 normal)
         LightReach reach = course_light_reach(param_1, param_2);
         if (reach.reaches)
         {
-            float3 param_3 = _279_scene_lights[42 + i].xyz;
+            float3 param_3 = _92_scene_lights[42 + i].xyz;
             float param_4 = max(dot(normal, reach.direction), 0.0f);
             float3 diffuse = scale_color(param_3, param_4);
             float3 param_5 = diffuse;
@@ -219,54 +219,71 @@ float3 point_light(float3 position, float3 normal)
 
 float xe_layer(uint stage)
 {
-    float _84;
+    float _127;
     if (stage == 0u)
     {
-        _84 = xe_layers.x;
+        _127 = xe_layers.x;
     }
     else
     {
-        float _96;
+        float _139;
         if (stage == 1u)
         {
-            _96 = xe_layers.y;
+            _139 = xe_layers.y;
         }
         else
         {
-            _96 = 0.0f;
+            _139 = 0.0f;
         }
-        _84 = _96;
+        _127 = _139;
     }
-    return _84;
+    return _127;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _92_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _117_dummy_parameter;
-    precise float2 _121 = offset / float2(int3(spvTextureSize(view, uint(0), _117_dummy_parameter)).xy);
-    precise float2 _122 = uv + _121;
-    float2 c = _122;
+    uint _158_dummy_parameter;
+    precise float2 _162 = offset / float2(int3(spvTextureSize(view, uint(0), _158_dummy_parameter)).xy);
+    precise float2 _163 = uv + _162;
+    float2 c = _163;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _133 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _133;
-        precise float2 _138 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _138;
+        precise float2 _174 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _174;
+        precise float2 _179 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _179;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _196 = scene_texture_result(param_1, param_2);
+        return _196;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _213 = scene_texture_result(param_4, param_5);
+    return _213;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -277,7 +294,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _217_scene_material[5].x;
+    float3 color = base.xyz * _220_scene_material[5].x;
     color *= shade;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
@@ -286,22 +303,82 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _217_scene_material[5].y;
+    float3 detail_color = detail.xyz * _220_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _272 = { float4(color, alpha), detail.w };
-    return _272;
+    Surface _383 = { float4(color, alpha), detail.w };
+    return _383;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_220_scene_material[7].x) & 7u;
+    float reference = _220_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _248 = alpha < reference;
+    bool _254;
+    if (_248)
+    {
+        _254 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _254 = _248;
+    }
+    bool _268;
+    if (!_254)
+    {
+        bool _260 = alpha == reference;
+        bool _267;
+        if (_260)
+        {
+            _267 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _267 = _260;
+        }
+        _268 = _267;
+    }
+    else
+    {
+        _268 = _254;
+    }
+    bool _282;
+    if (!_268)
+    {
+        bool _274 = alpha > reference;
+        bool _281;
+        if (_274)
+        {
+            _281 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _281 = _274;
+        }
+        _282 = _281;
+    }
+    else
+    {
+        _282 = _268;
+    }
+    return _282;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _295 = color * _291_scene_pass[12].x;
+    float4 c = _295;
+    return c;
 }
 
 void frag_main()
@@ -315,13 +392,13 @@ void frag_main()
     float param_3 = vertex_color.w;
     Surface surface = course_surface(param_2, param_3);
     float4 color = surface.color;
-    if (_462_scene_pass[10].x != 0.0f)
+    if (_291_scene_pass[10].x != 0.0f)
     {
-        float4 _469 = color;
-        float3 _472 = max(_469.xyz, 0.0f.xxx);
-        color.x = _472.x;
-        color.y = _472.y;
-        color.z = _472.z;
+        float4 _569 = color;
+        float3 _572 = max(_569.xyz, 0.0f.xxx);
+        color.x = _572.x;
+        color.y = _572.y;
+        color.z = _572.z;
     }
     float param_4 = color.w;
     if (!xe_alpha_test_passes(param_4))
@@ -448,22 +525,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _643[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _694[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _742[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _793[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _212_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _470_scene_material[7] : packoffset(c0);
+    float4 _465_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _551_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _636_scene_lights[90] : packoffset(c0);
+    float4 _535_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -522,54 +599,71 @@ uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _203;
+    float _244;
     if (stage == 0u)
     {
-        _203 = xe_layers.x;
+        _244 = xe_layers.x;
     }
     else
     {
-        float _214;
+        float _255;
         if (stage == 1u)
         {
-            _214 = xe_layers.y;
+            _255 = xe_layers.y;
         }
         else
         {
-            _214 = 0.0f;
+            _255 = 0.0f;
         }
-        _203 = _214;
+        _244 = _255;
     }
-    return _203;
+    return _244;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _212_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _234_dummy_parameter;
-    precise float2 _238 = offset / float2(int3(spvTextureSize(view, uint(0), _234_dummy_parameter)).xy);
-    precise float2 _239 = uv + _238;
-    float2 c = _239;
+    uint _274_dummy_parameter;
+    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
+    precise float2 _279 = uv + _278;
+    float2 c = _279;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _250 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _250;
-        precise float2 _255 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _255;
+        precise float2 _290 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _290;
+        precise float2 _295 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _295;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _312 = scene_texture_result(param_1, param_2);
+        return _312;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _329 = scene_texture_result(param_4, param_5);
+    return _329;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -580,7 +674,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _470_scene_material[5].x;
+    float3 color = base.xyz * _465_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -588,12 +682,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _470_scene_material[5].y;
+    float3 detail_color = detail.xyz * _465_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _521 = { float4(color, alpha), detail.w };
-    return _521;
+    Surface _631 = { float4(color, alpha), detail.w };
+    return _631;
 }
 
 float4 xe_cube(float4 src)
@@ -668,68 +762,68 @@ float3 cube_face_coords(float3 direction)
 
 float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
 {
-    uint _302_dummy_parameter;
-    precise float2 _304 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _302_dummy_parameter)));
-    precise float2 _305 = stf.xy + _304;
-    float2 st = _305;
-    precise float2 _307 = st * 2.0f;
-    precise float2 _310 = _307 + (-3.0f).xx;
-    st = _310;
-    precise float _316 = stf.z + offset.z;
-    float face_value = _316;
+    uint _342_dummy_parameter;
+    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
+    precise float2 _345 = stf.xy + _344;
+    float2 st = _345;
+    precise float2 _347 = st * 2.0f;
+    precise float2 _350 = _347 + (-3.0f).xx;
+    st = _350;
+    precise float _356 = stf.z + offset.z;
+    float face_value = _356;
     uint face = uint(clamp(face_value, 0.0f, 5.0f));
     bool negative = (face & 1u) != 0u;
     float face_sign = negative ? (-1.0f) : 1.0f;
     float3 direction;
     if ((face >> 1u) == 0u)
     {
-        float _340;
+        float _380;
         if (negative)
         {
-            _340 = st.x;
+            _380 = st.x;
         }
         else
         {
-            _340 = -st.x;
+            _380 = -st.x;
         }
-        direction = float3(face_sign, -st.y, _340);
+        direction = float3(face_sign, -st.y, _380);
     }
     else
     {
         if ((face >> 1u) == 1u)
         {
-            float _361;
+            float _401;
             if (negative)
             {
-                _361 = -st.y;
+                _401 = -st.y;
             }
             else
             {
-                _361 = st.y;
+                _401 = st.y;
             }
-            direction = float3(st.x, face_sign, _361);
+            direction = float3(st.x, face_sign, _401);
         }
         else
         {
-            float _374;
+            float _414;
             if (negative)
             {
-                _374 = -st.x;
+                _414 = -st.x;
             }
             else
             {
-                _374 = st.x;
+                _414 = st.x;
             }
-            direction = float3(_374, -st.y, face_sign);
+            direction = float3(_414, -st.y, face_sign);
         }
     }
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float3 _399 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _399;
-        precise float3 _404 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _404;
+        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
+        float3 dx = _439;
+        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
+        float3 dy = _444;
         return view.SampleGrad(s, direction, dx, dy);
     }
     return view.SampleLevel(s, direction, bias);
@@ -737,12 +831,72 @@ float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_465_scene_material[7].x) & 7u;
+    float reference = _465_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _493 = alpha < reference;
+    bool _499;
+    if (_493)
+    {
+        _499 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _499 = _493;
+    }
+    bool _512;
+    if (!_499)
+    {
+        bool _505 = alpha == reference;
+        bool _511;
+        if (_505)
+        {
+            _511 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _511 = _505;
+        }
+        _512 = _511;
+    }
+    else
+    {
+        _512 = _499;
+    }
+    bool _526;
+    if (!_512)
+    {
+        bool _518 = alpha > reference;
+        bool _525;
+        if (_518)
+        {
+            _525 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _525 = _518;
+        }
+        _526 = _525;
+    }
+    else
+    {
+        _526 = _512;
+    }
+    return _526;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _539 = color * _535_scene_pass[12].x;
+    float4 c = _539;
+    return c;
 }
 
 void frag_main()
@@ -754,7 +908,7 @@ void frag_main()
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_551_scene_pass[8].xyz - v_position.xyz);
+    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
     float3 param_2 = reflection;
     uint param_3 = 6u;
@@ -762,18 +916,18 @@ void frag_main()
     float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
     float param_6 = 0.0f;
     bool param_7 = true;
-    float4 _594 = color;
-    float3 _596 = _594.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _470_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _596.x;
-    color.y = _596.y;
-    color.z = _596.z;
-    if (_551_scene_pass[10].x != 0.0f)
+    float4 _699 = color;
+    float3 _701 = _699.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
+    color.x = _701.x;
+    color.y = _701.y;
+    color.z = _701.z;
+    if (_535_scene_pass[10].x != 0.0f)
     {
-        float4 _609 = color;
-        float3 _612 = max(_609.xyz, 0.0f.xxx);
-        color.x = _612.x;
-        color.y = _612.y;
-        color.z = _612.z;
+        float4 _714 = color;
+        float3 _717 = max(_714.xyz, 0.0f.xxx);
+        color.x = _717.x;
+        color.y = _717.y;
+        color.z = _717.z;
     }
     float param_8 = color.w;
     if (!xe_alpha_test_passes(param_8))
@@ -900,22 +1054,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _304[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _355[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _403[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _454[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _72_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _182_scene_material[7] : packoffset(c0);
+    float4 _200_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _262_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _297_scene_lights[90] : packoffset(c0);
+    float4 _271_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -963,54 +1117,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _64;
+    float _107;
     if (stage == 0u)
     {
-        _64 = xe_layers.x;
+        _107 = xe_layers.x;
     }
     else
     {
-        float _76;
+        float _119;
         if (stage == 1u)
         {
-            _76 = xe_layers.y;
+            _119 = xe_layers.y;
         }
         else
         {
-            _76 = 0.0f;
+            _119 = 0.0f;
         }
-        _64 = _76;
+        _107 = _119;
     }
-    return _64;
+    return _107;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _72_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _97_dummy_parameter;
-    precise float2 _101 = offset / float2(int3(spvTextureSize(view, uint(0), _97_dummy_parameter)).xy);
-    precise float2 _102 = uv + _101;
-    float2 c = _102;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _113 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _113;
-        precise float2 _118 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _118;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _176 = scene_texture_result(param_1, param_2);
+        return _176;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _193 = scene_texture_result(param_4, param_5);
+    return _193;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -1021,7 +1192,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _182_scene_material[5].x;
+    float3 color = base.xyz * _200_scene_material[5].x;
     color *= shade;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
@@ -1030,22 +1201,82 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _182_scene_material[5].y;
+    float3 detail_color = detail.xyz * _200_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _238 = { float4(color, alpha), detail.w };
-    return _238;
+    Surface _349 = { float4(color, alpha), detail.w };
+    return _349;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_200_scene_material[7].x) & 7u;
+    float reference = _200_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _228 = alpha < reference;
+    bool _234;
+    if (_228)
+    {
+        _234 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _234 = _228;
+    }
+    bool _248;
+    if (!_234)
+    {
+        bool _240 = alpha == reference;
+        bool _247;
+        if (_240)
+        {
+            _247 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _247 = _240;
+        }
+        _248 = _247;
+    }
+    else
+    {
+        _248 = _234;
+    }
+    bool _262;
+    if (!_248)
+    {
+        bool _254 = alpha > reference;
+        bool _261;
+        if (_254)
+        {
+            _261 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _261 = _254;
+        }
+        _262 = _261;
+    }
+    else
+    {
+        _262 = _248;
+    }
+    return _262;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _275 = color * _271_scene_pass[12].x;
+    float4 c = _275;
+    return c;
 }
 
 void frag_main()
@@ -1056,13 +1287,13 @@ void frag_main()
     float param_1 = vertex_color.w;
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
-    if (_262_scene_pass[10].x != 0.0f)
+    if (_271_scene_pass[10].x != 0.0f)
     {
-        float4 _269 = color;
-        float3 _272 = max(_269.xyz, 0.0f.xxx);
-        color.x = _272.x;
-        color.y = _272.y;
-        color.z = _272.z;
+        float4 _375 = color;
+        float3 _378 = max(_375.xyz, 0.0f.xxx);
+        color.x = _378.x;
+        color.y = _378.y;
+        color.z = _378.z;
     }
     float param_2 = color.w;
     if (!xe_alpha_test_passes(param_2))
@@ -1179,22 +1410,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _304[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _355[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _403[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _454[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _72_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _182_scene_material[7] : packoffset(c0);
+    float4 _200_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _262_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _297_scene_lights[90] : packoffset(c0);
+    float4 _271_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -1242,54 +1473,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _64;
+    float _107;
     if (stage == 0u)
     {
-        _64 = xe_layers.x;
+        _107 = xe_layers.x;
     }
     else
     {
-        float _76;
+        float _119;
         if (stage == 1u)
         {
-            _76 = xe_layers.y;
+            _119 = xe_layers.y;
         }
         else
         {
-            _76 = 0.0f;
+            _119 = 0.0f;
         }
-        _64 = _76;
+        _107 = _119;
     }
-    return _64;
+    return _107;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _72_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _97_dummy_parameter;
-    precise float2 _101 = offset / float2(int3(spvTextureSize(view, uint(0), _97_dummy_parameter)).xy);
-    precise float2 _102 = uv + _101;
-    float2 c = _102;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _113 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _113;
-        precise float2 _118 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _118;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _176 = scene_texture_result(param_1, param_2);
+        return _176;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _193 = scene_texture_result(param_4, param_5);
+    return _193;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -1300,7 +1548,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _182_scene_material[5].x;
+    float3 color = base.xyz * _200_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -1308,23 +1556,83 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _182_scene_material[5].y;
+    float3 detail_color = detail.xyz * _200_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _238 = { float4(color, alpha), detail.w };
-    return _238;
+    Surface _349 = { float4(color, alpha), detail.w };
+    return _349;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_200_scene_material[7].x) & 7u;
+    float reference = _200_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _228 = alpha < reference;
+    bool _234;
+    if (_228)
+    {
+        _234 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _234 = _228;
+    }
+    bool _248;
+    if (!_234)
+    {
+        bool _240 = alpha == reference;
+        bool _247;
+        if (_240)
+        {
+            _247 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _247 = _240;
+        }
+        _248 = _247;
+    }
+    else
+    {
+        _248 = _234;
+    }
+    bool _262;
+    if (!_248)
+    {
+        bool _254 = alpha > reference;
+        bool _261;
+        if (_254)
+        {
+            _261 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _261 = _254;
+        }
+        _262 = _261;
+    }
+    else
+    {
+        _262 = _248;
+    }
+    return _262;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _275 = color * _271_scene_pass[12].x;
+    float4 c = _275;
+    return c;
 }
 
 void frag_main()
@@ -1335,13 +1643,13 @@ void frag_main()
     float param_1 = vertex_color.w;
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
-    if (_262_scene_pass[10].x != 0.0f)
+    if (_271_scene_pass[10].x != 0.0f)
     {
-        float4 _269 = color;
-        float3 _272 = max(_269.xyz, 0.0f.xxx);
-        color.x = _272.x;
-        color.y = _272.y;
-        color.z = _272.z;
+        float4 _375 = color;
+        float3 _378 = max(_375.xyz, 0.0f.xxx);
+        color.x = _378.x;
+        color.y = _378.y;
+        color.z = _378.z;
     }
     float param_2 = color.w;
     if (!xe_alpha_test_passes(param_2))
@@ -1471,24 +1779,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _627 = { 0.0f.xxx, 0.0f.xxx };
-static const float _886[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1061[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
+static const float _985[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1159[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _502_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _863_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -1552,54 +1860,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -1607,35 +1932,35 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -1643,16 +1968,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -1662,16 +1987,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -1679,10 +2004,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _605 = in_light_frustum(param, param_1, param_2);
+    bool _709 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _605;
+    bool inside = _709;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -1694,44 +2019,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _502_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _502_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _502_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _502_scene_lights[27 + i];
-    float cosine = dot(direction, _502_scene_lights[19 + i].xyz);
-    float _572;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _676;
     if (cosine > cone.x)
     {
-        _572 = 1.0f;
+        _676 = 1.0f;
     }
     else
     {
-        _572 = (cosine - cone.y) * cone.z;
+        _676 = (cosine - cone.y) * cone.z;
     }
-    float spot = _572;
-    LightReach _590 = { spot > 0.0f, direction, spot * attenuation };
-    return _590;
+    float spot = _676;
+    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
+    return _694;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -1740,9 +2065,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -1753,7 +2078,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _627;
+    Light light = _730;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -1771,7 +2096,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _502_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -1779,7 +2104,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _502_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -1797,7 +2122,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -1805,12 +2130,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _495 = { float4(color, alpha), detail.w };
-    return _495;
+    Surface _604 = { float4(color, alpha), detail.w };
+    return _604;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -1820,56 +2145,116 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _768 = (coords.z * inverse_w) < 1.0f;
-    bool _774;
-    if (_768)
+    bool _871 = (coords.z * inverse_w) < 1.0f;
+    bool _877;
+    if (_871)
     {
-        _774 = coords.z > 0.0f;
+        _877 = coords.z > 0.0f;
     }
     else
     {
-        _774 = _768;
+        _877 = _871;
     }
-    bool _780 = (_774 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _788;
-    if (_780)
+    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _891;
+    if (_883)
     {
-        _788 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _788 = _780;
+        _891 = _883;
     }
-    bool _795;
-    if (_788)
+    bool _898;
+    if (_891)
     {
-        _795 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _795 = _788;
+        _898 = _891;
     }
-    bool inside = _795;
-    float _797;
+    bool inside = _898;
+    float _900;
     if (inside)
     {
-        _797 = facing * fade;
+        _900 = facing * fade;
     }
     else
     {
-        _797 = 0.0f;
+        _900 = 0.0f;
     }
-    return _797;
+    return _900;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
@@ -1884,15 +2269,15 @@ void frag_main()
     float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
     float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_863_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _863_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _886;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _985;
     if (projected)
     {
         uint param_5 = 8u;
         float4 param_6 = v_shadow;
-        float param_7 = _502_scene_lights[88].x;
+        float param_7 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
         for (int i = 0; i < 4; i++)
         {
@@ -1909,25 +2294,25 @@ void frag_main()
     float param_14 = 1.0f;
     Surface surface = course_surface(param_13, param_14);
     float4 color = surface.color;
-    float4 _942 = color;
-    float3 _944 = _942.xyz + light.specular;
-    color.x = _944.x;
-    color.y = _944.y;
-    color.z = _944.z;
+    float4 _1040 = color;
+    float3 _1042 = _1040.xyz + light.specular;
+    color.x = _1042.x;
+    color.y = _1042.y;
+    color.z = _1042.z;
     if (projected)
     {
         float4 param_15 = v_projector0;
-        float4 param_16 = _502_scene_lights[86];
+        float4 param_16 = _131_scene_lights[86];
         float2 param_17;
-        float _964 = projector_reach(param_15, param_16, param_17);
+        float _1062 = projector_reach(param_15, param_16, param_17);
         float2 shade_uv = param_17;
-        float shade = _964;
+        float shade = _1062;
         float4 param_18 = v_projector1;
-        float4 param_19 = _502_scene_lights[87];
+        float4 param_19 = _131_scene_lights[87];
         float2 param_20;
-        float _976 = projector_reach(param_18, param_19, param_20);
+        float _1074 = projector_reach(param_18, param_19, param_20);
         float2 light_uv = param_20;
-        float lit = _976;
+        float lit = _1074;
         uint param_21 = 9u;
         float2 param_22 = shade_uv;
         float2 param_23 = 0.00146484375f.xx;
@@ -1942,27 +2327,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
         if (shade != 0.0f)
         {
-            float4 _1009 = color;
-            float3 _1012 = _1009.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1012.x;
-            color.y = _1012.y;
-            color.z = _1012.z;
+            float4 _1107 = color;
+            float3 _1110 = _1107.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1110.x;
+            color.y = _1110.y;
+            color.z = _1110.z;
         }
-        float3 _1022;
+        float3 _1120;
         if (lit != 0.0f)
         {
-            _1022 = (light_texel.xyz * lit) * 3.0f;
+            _1120 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _1022 = 0.0f.xxx;
+            _1120 = 0.0f.xxx;
         }
-        float3 added = _1022;
-        float4 _1032 = color;
-        float3 _1037 = max(_1032.xyz + added, 0.0f.xxx);
-        color.x = _1037.x;
-        color.y = _1037.y;
-        color.z = _1037.z;
+        float3 added = _1120;
+        float4 _1130 = color;
+        float3 _1135 = max(_1130.xyz + added, 0.0f.xxx);
+        color.x = _1135.x;
+        color.y = _1135.y;
+        color.z = _1135.z;
     }
     float param_31 = color.w;
     if (!xe_alpha_test_passes(param_31))
@@ -2124,22 +2509,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _646[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _697[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _745[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _796[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _212_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _470_scene_material[7] : packoffset(c0);
+    float4 _465_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _554_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _639_scene_lights[90] : packoffset(c0);
+    float4 _535_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -2198,54 +2583,71 @@ uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _203;
+    float _244;
     if (stage == 0u)
     {
-        _203 = xe_layers.x;
+        _244 = xe_layers.x;
     }
     else
     {
-        float _214;
+        float _255;
         if (stage == 1u)
         {
-            _214 = xe_layers.y;
+            _255 = xe_layers.y;
         }
         else
         {
-            _214 = 0.0f;
+            _255 = 0.0f;
         }
-        _203 = _214;
+        _244 = _255;
     }
-    return _203;
+    return _244;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _212_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _234_dummy_parameter;
-    precise float2 _238 = offset / float2(int3(spvTextureSize(view, uint(0), _234_dummy_parameter)).xy);
-    precise float2 _239 = uv + _238;
-    float2 c = _239;
+    uint _274_dummy_parameter;
+    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
+    precise float2 _279 = uv + _278;
+    float2 c = _279;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _250 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _250;
-        precise float2 _255 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _255;
+        precise float2 _290 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _290;
+        precise float2 _295 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _295;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _312 = scene_texture_result(param_1, param_2);
+        return _312;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _329 = scene_texture_result(param_4, param_5);
+    return _329;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -2256,7 +2658,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _470_scene_material[5].x;
+    float3 color = base.xyz * _465_scene_material[5].x;
     color *= shade;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
@@ -2265,12 +2667,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _470_scene_material[5].y;
+    float3 detail_color = detail.xyz * _465_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _524 = { float4(color, alpha), detail.w };
-    return _524;
+    Surface _634 = { float4(color, alpha), detail.w };
+    return _634;
 }
 
 float4 xe_cube(float4 src)
@@ -2345,68 +2747,68 @@ float3 cube_face_coords(float3 direction)
 
 float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
 {
-    uint _302_dummy_parameter;
-    precise float2 _304 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _302_dummy_parameter)));
-    precise float2 _305 = stf.xy + _304;
-    float2 st = _305;
-    precise float2 _307 = st * 2.0f;
-    precise float2 _310 = _307 + (-3.0f).xx;
-    st = _310;
-    precise float _316 = stf.z + offset.z;
-    float face_value = _316;
+    uint _342_dummy_parameter;
+    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
+    precise float2 _345 = stf.xy + _344;
+    float2 st = _345;
+    precise float2 _347 = st * 2.0f;
+    precise float2 _350 = _347 + (-3.0f).xx;
+    st = _350;
+    precise float _356 = stf.z + offset.z;
+    float face_value = _356;
     uint face = uint(clamp(face_value, 0.0f, 5.0f));
     bool negative = (face & 1u) != 0u;
     float face_sign = negative ? (-1.0f) : 1.0f;
     float3 direction;
     if ((face >> 1u) == 0u)
     {
-        float _340;
+        float _380;
         if (negative)
         {
-            _340 = st.x;
+            _380 = st.x;
         }
         else
         {
-            _340 = -st.x;
+            _380 = -st.x;
         }
-        direction = float3(face_sign, -st.y, _340);
+        direction = float3(face_sign, -st.y, _380);
     }
     else
     {
         if ((face >> 1u) == 1u)
         {
-            float _361;
+            float _401;
             if (negative)
             {
-                _361 = -st.y;
+                _401 = -st.y;
             }
             else
             {
-                _361 = st.y;
+                _401 = st.y;
             }
-            direction = float3(st.x, face_sign, _361);
+            direction = float3(st.x, face_sign, _401);
         }
         else
         {
-            float _374;
+            float _414;
             if (negative)
             {
-                _374 = -st.x;
+                _414 = -st.x;
             }
             else
             {
-                _374 = st.x;
+                _414 = st.x;
             }
-            direction = float3(_374, -st.y, face_sign);
+            direction = float3(_414, -st.y, face_sign);
         }
     }
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float3 _399 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _399;
-        precise float3 _404 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _404;
+        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
+        float3 dx = _439;
+        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
+        float3 dy = _444;
         return view.SampleGrad(s, direction, dx, dy);
     }
     return view.SampleLevel(s, direction, bias);
@@ -2414,12 +2816,72 @@ float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_465_scene_material[7].x) & 7u;
+    float reference = _465_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _493 = alpha < reference;
+    bool _499;
+    if (_493)
+    {
+        _499 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _499 = _493;
+    }
+    bool _512;
+    if (!_499)
+    {
+        bool _505 = alpha == reference;
+        bool _511;
+        if (_505)
+        {
+            _511 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _511 = _505;
+        }
+        _512 = _511;
+    }
+    else
+    {
+        _512 = _499;
+    }
+    bool _526;
+    if (!_512)
+    {
+        bool _518 = alpha > reference;
+        bool _525;
+        if (_518)
+        {
+            _525 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _525 = _518;
+        }
+        _526 = _525;
+    }
+    else
+    {
+        _526 = _512;
+    }
+    return _526;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _539 = color * _535_scene_pass[12].x;
+    float4 c = _539;
+    return c;
 }
 
 void frag_main()
@@ -2431,7 +2893,7 @@ void frag_main()
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_554_scene_pass[8].xyz - v_position.xyz);
+    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
     float3 param_2 = reflection;
     uint param_3 = 6u;
@@ -2439,18 +2901,18 @@ void frag_main()
     float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
     float param_6 = 0.0f;
     bool param_7 = true;
-    float4 _597 = color;
-    float3 _599 = _597.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _470_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _599.x;
-    color.y = _599.y;
-    color.z = _599.z;
-    if (_554_scene_pass[10].x != 0.0f)
+    float4 _702 = color;
+    float3 _704 = _702.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
+    color.x = _704.x;
+    color.y = _704.y;
+    color.z = _704.z;
+    if (_535_scene_pass[10].x != 0.0f)
     {
-        float4 _612 = color;
-        float3 _615 = max(_612.xyz, 0.0f.xxx);
-        color.x = _615.x;
-        color.y = _615.y;
-        color.z = _615.z;
+        float4 _717 = color;
+        float3 _720 = max(_717.xyz, 0.0f.xxx);
+        color.x = _720.x;
+        color.y = _720.y;
+        color.z = _720.z;
     }
     float param_8 = color.w;
     if (!xe_alpha_test_passes(param_8))
@@ -2590,24 +3052,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _630 = { 0.0f.xxx, 0.0f.xxx };
-static const float _889[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1071[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
+static const float _988[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1169[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _505_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _866_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -2672,54 +3134,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -2727,35 +3206,35 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -2763,16 +3242,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -2782,16 +3261,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -2799,10 +3278,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _608 = in_light_frustum(param, param_1, param_2);
+    bool _712 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _608;
+    bool inside = _712;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -2814,44 +3293,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _505_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _505_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _505_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _505_scene_lights[27 + i];
-    float cosine = dot(direction, _505_scene_lights[19 + i].xyz);
-    float _575;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _679;
     if (cosine > cone.x)
     {
-        _575 = 1.0f;
+        _679 = 1.0f;
     }
     else
     {
-        _575 = (cosine - cone.y) * cone.z;
+        _679 = (cosine - cone.y) * cone.z;
     }
-    float spot = _575;
-    LightReach _593 = { spot > 0.0f, direction, spot * attenuation };
-    return _593;
+    float spot = _679;
+    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
+    return _697;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -2860,9 +3339,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -2873,7 +3352,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _630;
+    Light light = _733;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -2891,7 +3370,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _505_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -2899,7 +3378,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _505_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -2917,7 +3396,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     color *= shade;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
@@ -2926,12 +3405,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _498 = { float4(color, alpha), detail.w };
-    return _498;
+    Surface _607 = { float4(color, alpha), detail.w };
+    return _607;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -2941,56 +3420,116 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _771 = (coords.z * inverse_w) < 1.0f;
-    bool _777;
-    if (_771)
+    bool _874 = (coords.z * inverse_w) < 1.0f;
+    bool _880;
+    if (_874)
     {
-        _777 = coords.z > 0.0f;
+        _880 = coords.z > 0.0f;
     }
     else
     {
-        _777 = _771;
+        _880 = _874;
     }
-    bool _783 = (_777 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _791;
-    if (_783)
+    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _894;
+    if (_886)
     {
-        _791 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _791 = _783;
+        _894 = _886;
     }
-    bool _798;
-    if (_791)
+    bool _901;
+    if (_894)
     {
-        _798 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _798 = _791;
+        _901 = _894;
     }
-    bool inside = _798;
-    float _800;
+    bool inside = _901;
+    float _903;
     if (inside)
     {
-        _800 = facing * fade;
+        _903 = facing * fade;
     }
     else
     {
-        _800 = 0.0f;
+        _903 = 0.0f;
     }
-    return _800;
+    return _903;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
@@ -3005,15 +3544,15 @@ void frag_main()
     float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
     float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_866_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _866_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _889;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _988;
     if (projected)
     {
         uint param_5 = 8u;
         float4 param_6 = v_shadow;
-        float param_7 = _505_scene_lights[88].x;
+        float param_7 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
         for (int i = 0; i < 4; i++)
         {
@@ -3030,25 +3569,25 @@ void frag_main()
     float param_14 = v_color.w;
     Surface surface = course_surface(param_13, param_14);
     float4 color = surface.color;
-    float4 _952 = color;
-    float3 _954 = _952.xyz + light.specular;
-    color.x = _954.x;
-    color.y = _954.y;
-    color.z = _954.z;
+    float4 _1050 = color;
+    float3 _1052 = _1050.xyz + light.specular;
+    color.x = _1052.x;
+    color.y = _1052.y;
+    color.z = _1052.z;
     if (projected)
     {
         float4 param_15 = v_projector0;
-        float4 param_16 = _505_scene_lights[86];
+        float4 param_16 = _131_scene_lights[86];
         float2 param_17;
-        float _974 = projector_reach(param_15, param_16, param_17);
+        float _1072 = projector_reach(param_15, param_16, param_17);
         float2 shade_uv = param_17;
-        float shade = _974;
+        float shade = _1072;
         float4 param_18 = v_projector1;
-        float4 param_19 = _505_scene_lights[87];
+        float4 param_19 = _131_scene_lights[87];
         float2 param_20;
-        float _986 = projector_reach(param_18, param_19, param_20);
+        float _1084 = projector_reach(param_18, param_19, param_20);
         float2 light_uv = param_20;
-        float lit = _986;
+        float lit = _1084;
         uint param_21 = 9u;
         float2 param_22 = shade_uv;
         float2 param_23 = 0.00146484375f.xx;
@@ -3063,27 +3602,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
         if (shade != 0.0f)
         {
-            float4 _1019 = color;
-            float3 _1022 = _1019.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1022.x;
-            color.y = _1022.y;
-            color.z = _1022.z;
+            float4 _1117 = color;
+            float3 _1120 = _1117.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1120.x;
+            color.y = _1120.y;
+            color.z = _1120.z;
         }
-        float3 _1032;
+        float3 _1130;
         if (lit != 0.0f)
         {
-            _1032 = (light_texel.xyz * lit) * 3.0f;
+            _1130 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _1032 = 0.0f.xxx;
+            _1130 = 0.0f.xxx;
         }
-        float3 added = _1032;
-        float4 _1042 = color;
-        float3 _1047 = max(_1042.xyz + added, 0.0f.xxx);
-        color.x = _1047.x;
-        color.y = _1047.y;
-        color.z = _1047.z;
+        float3 added = _1130;
+        float4 _1140 = color;
+        float3 _1145 = max(_1140.xyz + added, 0.0f.xxx);
+        color.x = _1145.x;
+        color.y = _1145.y;
+        color.z = _1145.z;
     }
     float param_31 = color.w;
     if (!xe_alpha_test_passes(param_31))
@@ -3250,22 +3789,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _301[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _352[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _400[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _451[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _72_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _182_scene_material[7] : packoffset(c0);
+    float4 _200_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _259_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _294_scene_lights[90] : packoffset(c0);
+    float4 _271_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -3313,54 +3852,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _64;
+    float _107;
     if (stage == 0u)
     {
-        _64 = xe_layers.x;
+        _107 = xe_layers.x;
     }
     else
     {
-        float _76;
+        float _119;
         if (stage == 1u)
         {
-            _76 = xe_layers.y;
+            _119 = xe_layers.y;
         }
         else
         {
-            _76 = 0.0f;
+            _119 = 0.0f;
         }
-        _64 = _76;
+        _107 = _119;
     }
-    return _64;
+    return _107;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _72_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _97_dummy_parameter;
-    precise float2 _101 = offset / float2(int3(spvTextureSize(view, uint(0), _97_dummy_parameter)).xy);
-    precise float2 _102 = uv + _101;
-    float2 c = _102;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _113 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _113;
-        precise float2 _118 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _118;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _176 = scene_texture_result(param_1, param_2);
+        return _176;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _193 = scene_texture_result(param_4, param_5);
+    return _193;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -3371,7 +3927,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _182_scene_material[5].x;
+    float3 color = base.xyz * _200_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -3379,22 +3935,82 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _182_scene_material[5].y;
+    float3 detail_color = detail.xyz * _200_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _235 = { float4(color, alpha), detail.w };
-    return _235;
+    Surface _346 = { float4(color, alpha), detail.w };
+    return _346;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_200_scene_material[7].x) & 7u;
+    float reference = _200_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _228 = alpha < reference;
+    bool _234;
+    if (_228)
+    {
+        _234 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _234 = _228;
+    }
+    bool _248;
+    if (!_234)
+    {
+        bool _240 = alpha == reference;
+        bool _247;
+        if (_240)
+        {
+            _247 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _247 = _240;
+        }
+        _248 = _247;
+    }
+    else
+    {
+        _248 = _234;
+    }
+    bool _262;
+    if (!_248)
+    {
+        bool _254 = alpha > reference;
+        bool _261;
+        if (_254)
+        {
+            _261 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _261 = _254;
+        }
+        _262 = _261;
+    }
+    else
+    {
+        _262 = _248;
+    }
+    return _262;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _275 = color * _271_scene_pass[12].x;
+    float4 c = _275;
+    return c;
 }
 
 void frag_main()
@@ -3405,13 +4021,13 @@ void frag_main()
     float param_1 = vertex_color.w;
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
-    if (_259_scene_pass[10].x != 0.0f)
+    if (_271_scene_pass[10].x != 0.0f)
     {
-        float4 _266 = color;
-        float3 _269 = max(_266.xyz, 0.0f.xxx);
-        color.x = _269.x;
-        color.y = _269.y;
-        color.z = _269.z;
+        float4 _372 = color;
+        float3 _375 = max(_372.xyz, 0.0f.xxx);
+        color.x = _375.x;
+        color.y = _375.y;
+        color.z = _375.z;
     }
     float param_2 = color.w;
     if (!xe_alpha_test_passes(param_2))
@@ -3541,24 +4157,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _627 = { 0.0f.xxx, 0.0f.xxx };
-static const float _842[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1017[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
+static const float _941[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1115[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _502_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _818_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -3622,87 +4238,104 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -3710,16 +4343,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -3729,16 +4362,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -3746,10 +4379,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _605 = in_light_frustum(param, param_1, param_2);
+    bool _709 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _605;
+    bool inside = _709;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -3761,44 +4394,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _502_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _502_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _502_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _502_scene_lights[27 + i];
-    float cosine = dot(direction, _502_scene_lights[19 + i].xyz);
-    float _572;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _676;
     if (cosine > cone.x)
     {
-        _572 = 1.0f;
+        _676 = 1.0f;
     }
     else
     {
-        _572 = (cosine - cone.y) * cone.z;
+        _676 = (cosine - cone.y) * cone.z;
     }
-    float spot = _572;
-    LightReach _590 = { spot > 0.0f, direction, spot * attenuation };
-    return _590;
+    float spot = _676;
+    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
+    return _694;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -3807,9 +4440,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -3820,7 +4453,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _627;
+    Light light = _730;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -3838,7 +4471,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _502_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -3846,7 +4479,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _502_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -3864,7 +4497,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -3872,12 +4505,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _495 = { float4(color, alpha), detail.w };
-    return _495;
+    Surface _604 = { float4(color, alpha), detail.w };
+    return _604;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -3887,71 +4520,131 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _768 = (coords.z * inverse_w) < 1.0f;
-    bool _774;
-    if (_768)
+    bool _871 = (coords.z * inverse_w) < 1.0f;
+    bool _877;
+    if (_871)
     {
-        _774 = coords.z > 0.0f;
+        _877 = coords.z > 0.0f;
     }
     else
     {
-        _774 = _768;
+        _877 = _871;
     }
-    bool _780 = (_774 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _788;
-    if (_780)
+    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _891;
+    if (_883)
     {
-        _788 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _788 = _780;
+        _891 = _883;
     }
-    bool _795;
-    if (_788)
+    bool _898;
+    if (_891)
     {
-        _795 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _795 = _788;
+        _898 = _891;
     }
-    bool inside = _795;
-    float _797;
+    bool inside = _898;
+    float _900;
     if (inside)
     {
-        _797 = facing * fade;
+        _900 = facing * fade;
     }
     else
     {
-        _797 = 0.0f;
+        _900 = 0.0f;
     }
-    return _797;
+    return _900;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_818_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _818_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _842;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _941;
     if (projected)
     {
         uint param = 8u;
         float4 param_1 = v_shadow;
-        float param_2 = _502_scene_lights[88].x;
+        float param_2 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
         for (int i = 0; i < 4; i++)
         {
@@ -3968,25 +4661,25 @@ void frag_main()
     float param_9 = 1.0f;
     Surface surface = course_surface(param_8, param_9);
     float4 color = surface.color;
-    float4 _898 = color;
-    float3 _900 = _898.xyz + light.specular;
-    color.x = _900.x;
-    color.y = _900.y;
-    color.z = _900.z;
+    float4 _996 = color;
+    float3 _998 = _996.xyz + light.specular;
+    color.x = _998.x;
+    color.y = _998.y;
+    color.z = _998.z;
     if (projected)
     {
         float4 param_10 = v_projector0;
-        float4 param_11 = _502_scene_lights[86];
+        float4 param_11 = _131_scene_lights[86];
         float2 param_12;
-        float _920 = projector_reach(param_10, param_11, param_12);
+        float _1018 = projector_reach(param_10, param_11, param_12);
         float2 shade_uv = param_12;
-        float shade = _920;
+        float shade = _1018;
         float4 param_13 = v_projector1;
-        float4 param_14 = _502_scene_lights[87];
+        float4 param_14 = _131_scene_lights[87];
         float2 param_15;
-        float _932 = projector_reach(param_13, param_14, param_15);
+        float _1030 = projector_reach(param_13, param_14, param_15);
         float2 light_uv = param_15;
-        float lit = _932;
+        float lit = _1030;
         uint param_16 = 9u;
         float2 param_17 = shade_uv;
         float2 param_18 = 0.00146484375f.xx;
@@ -4001,27 +4694,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
         if (shade != 0.0f)
         {
-            float4 _965 = color;
-            float3 _968 = _965.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _968.x;
-            color.y = _968.y;
-            color.z = _968.z;
+            float4 _1063 = color;
+            float3 _1066 = _1063.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1066.x;
+            color.y = _1066.y;
+            color.z = _1066.z;
         }
-        float3 _978;
+        float3 _1076;
         if (lit != 0.0f)
         {
-            _978 = (light_texel.xyz * lit) * 3.0f;
+            _1076 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _978 = 0.0f.xxx;
+            _1076 = 0.0f.xxx;
         }
-        float3 added = _978;
-        float4 _988 = color;
-        float3 _993 = max(_988.xyz + added, 0.0f.xxx);
-        color.x = _993.x;
-        color.y = _993.y;
-        color.z = _993.z;
+        float3 added = _1076;
+        float4 _1086 = color;
+        float3 _1091 = max(_1086.xyz + added, 0.0f.xxx);
+        color.x = _1091.x;
+        color.y = _1091.y;
+        color.z = _1091.z;
     }
     float param_26 = color.w;
     if (!xe_alpha_test_passes(param_26))
@@ -4191,24 +4884,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _630 = { 0.0f.xxx, 0.0f.xxx };
-static const float _889[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1071[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
+static const float _988[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1169[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _505_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _866_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -4273,54 +4966,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -4328,35 +5038,35 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -4364,16 +5074,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -4383,16 +5093,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -4400,10 +5110,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _608 = in_light_frustum(param, param_1, param_2);
+    bool _712 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _608;
+    bool inside = _712;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -4415,44 +5125,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _505_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _505_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _505_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _505_scene_lights[27 + i];
-    float cosine = dot(direction, _505_scene_lights[19 + i].xyz);
-    float _575;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _679;
     if (cosine > cone.x)
     {
-        _575 = 1.0f;
+        _679 = 1.0f;
     }
     else
     {
-        _575 = (cosine - cone.y) * cone.z;
+        _679 = (cosine - cone.y) * cone.z;
     }
-    float spot = _575;
-    LightReach _593 = { spot > 0.0f, direction, spot * attenuation };
-    return _593;
+    float spot = _679;
+    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
+    return _697;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -4461,9 +5171,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -4474,7 +5184,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _630;
+    Light light = _733;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -4492,7 +5202,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _505_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -4500,7 +5210,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _505_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -4518,7 +5228,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -4526,13 +5236,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _498 = { float4(color, alpha), detail.w };
-    return _498;
+    Surface _607 = { float4(color, alpha), detail.w };
+    return _607;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -4542,56 +5252,116 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _771 = (coords.z * inverse_w) < 1.0f;
-    bool _777;
-    if (_771)
+    bool _874 = (coords.z * inverse_w) < 1.0f;
+    bool _880;
+    if (_874)
     {
-        _777 = coords.z > 0.0f;
+        _880 = coords.z > 0.0f;
     }
     else
     {
-        _777 = _771;
+        _880 = _874;
     }
-    bool _783 = (_777 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _791;
-    if (_783)
+    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _894;
+    if (_886)
     {
-        _791 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _791 = _783;
+        _894 = _886;
     }
-    bool _798;
-    if (_791)
+    bool _901;
+    if (_894)
     {
-        _798 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _798 = _791;
+        _901 = _894;
     }
-    bool inside = _798;
-    float _800;
+    bool inside = _901;
+    float _903;
     if (inside)
     {
-        _800 = facing * fade;
+        _903 = facing * fade;
     }
     else
     {
-        _800 = 0.0f;
+        _903 = 0.0f;
     }
-    return _800;
+    return _903;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
@@ -4606,15 +5376,15 @@ void frag_main()
     float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
     float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_866_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _866_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _889;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _988;
     if (projected)
     {
         uint param_5 = 8u;
         float4 param_6 = v_shadow;
-        float param_7 = _505_scene_lights[88].x;
+        float param_7 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
         for (int i = 0; i < 4; i++)
         {
@@ -4631,25 +5401,25 @@ void frag_main()
     float param_14 = v_color.w;
     Surface surface = course_surface(param_13, param_14);
     float4 color = surface.color;
-    float4 _952 = color;
-    float3 _954 = _952.xyz + light.specular;
-    color.x = _954.x;
-    color.y = _954.y;
-    color.z = _954.z;
+    float4 _1050 = color;
+    float3 _1052 = _1050.xyz + light.specular;
+    color.x = _1052.x;
+    color.y = _1052.y;
+    color.z = _1052.z;
     if (projected)
     {
         float4 param_15 = v_projector0;
-        float4 param_16 = _505_scene_lights[86];
+        float4 param_16 = _131_scene_lights[86];
         float2 param_17;
-        float _974 = projector_reach(param_15, param_16, param_17);
+        float _1072 = projector_reach(param_15, param_16, param_17);
         float2 shade_uv = param_17;
-        float shade = _974;
+        float shade = _1072;
         float4 param_18 = v_projector1;
-        float4 param_19 = _505_scene_lights[87];
+        float4 param_19 = _131_scene_lights[87];
         float2 param_20;
-        float _986 = projector_reach(param_18, param_19, param_20);
+        float _1084 = projector_reach(param_18, param_19, param_20);
         float2 light_uv = param_20;
-        float lit = _986;
+        float lit = _1084;
         uint param_21 = 9u;
         float2 param_22 = shade_uv;
         float2 param_23 = 0.00146484375f.xx;
@@ -4664,27 +5434,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
         if (shade != 0.0f)
         {
-            float4 _1019 = color;
-            float3 _1022 = _1019.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1022.x;
-            color.y = _1022.y;
-            color.z = _1022.z;
+            float4 _1117 = color;
+            float3 _1120 = _1117.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1120.x;
+            color.y = _1120.y;
+            color.z = _1120.z;
         }
-        float3 _1032;
+        float3 _1130;
         if (lit != 0.0f)
         {
-            _1032 = (light_texel.xyz * lit) * 3.0f;
+            _1130 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _1032 = 0.0f.xxx;
+            _1130 = 0.0f.xxx;
         }
-        float3 added = _1032;
-        float4 _1042 = color;
-        float3 _1047 = max(_1042.xyz + added, 0.0f.xxx);
-        color.x = _1047.x;
-        color.y = _1047.y;
-        color.z = _1047.z;
+        float3 added = _1130;
+        float4 _1140 = color;
+        float3 _1145 = max(_1140.xyz + added, 0.0f.xxx);
+        color.x = _1145.x;
+        color.y = _1145.y;
+        color.z = _1145.z;
     }
     float param_31 = color.w;
     if (!xe_alpha_test_passes(param_31))
@@ -4864,24 +5634,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _627 = { 0.0f.xxx, 0.0f.xxx };
-static const float _842[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1017[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
+static const float _941[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1115[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _502_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _818_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -4945,87 +5715,104 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -5033,16 +5820,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -5052,16 +5839,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -5069,10 +5856,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _605 = in_light_frustum(param, param_1, param_2);
+    bool _709 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _605;
+    bool inside = _709;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -5084,44 +5871,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _502_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _502_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _502_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _502_scene_lights[27 + i];
-    float cosine = dot(direction, _502_scene_lights[19 + i].xyz);
-    float _572;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _676;
     if (cosine > cone.x)
     {
-        _572 = 1.0f;
+        _676 = 1.0f;
     }
     else
     {
-        _572 = (cosine - cone.y) * cone.z;
+        _676 = (cosine - cone.y) * cone.z;
     }
-    float spot = _572;
-    LightReach _590 = { spot > 0.0f, direction, spot * attenuation };
-    return _590;
+    float spot = _676;
+    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
+    return _694;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -5130,9 +5917,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -5143,7 +5930,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _627;
+    Light light = _730;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -5161,7 +5948,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _502_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -5169,7 +5956,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _502_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -5187,7 +5974,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -5195,12 +5982,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _495 = { float4(color, alpha), detail.w };
-    return _495;
+    Surface _604 = { float4(color, alpha), detail.w };
+    return _604;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -5210,71 +5997,131 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _768 = (coords.z * inverse_w) < 1.0f;
-    bool _774;
-    if (_768)
+    bool _871 = (coords.z * inverse_w) < 1.0f;
+    bool _877;
+    if (_871)
     {
-        _774 = coords.z > 0.0f;
+        _877 = coords.z > 0.0f;
     }
     else
     {
-        _774 = _768;
+        _877 = _871;
     }
-    bool _780 = (_774 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _788;
-    if (_780)
+    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _891;
+    if (_883)
     {
-        _788 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _788 = _780;
+        _891 = _883;
     }
-    bool _795;
-    if (_788)
+    bool _898;
+    if (_891)
     {
-        _795 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _795 = _788;
+        _898 = _891;
     }
-    bool inside = _795;
-    float _797;
+    bool inside = _898;
+    float _900;
     if (inside)
     {
-        _797 = facing * fade;
+        _900 = facing * fade;
     }
     else
     {
-        _797 = 0.0f;
+        _900 = 0.0f;
     }
-    return _797;
+    return _900;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_818_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _818_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _842;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _941;
     if (projected)
     {
         uint param = 8u;
         float4 param_1 = v_shadow;
-        float param_2 = _502_scene_lights[88].x;
+        float param_2 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
         for (int i = 0; i < 4; i++)
         {
@@ -5291,25 +6138,25 @@ void frag_main()
     float param_9 = 1.0f;
     Surface surface = course_surface(param_8, param_9);
     float4 color = surface.color;
-    float4 _898 = color;
-    float3 _900 = _898.xyz + light.specular;
-    color.x = _900.x;
-    color.y = _900.y;
-    color.z = _900.z;
+    float4 _996 = color;
+    float3 _998 = _996.xyz + light.specular;
+    color.x = _998.x;
+    color.y = _998.y;
+    color.z = _998.z;
     if (projected)
     {
         float4 param_10 = v_projector0;
-        float4 param_11 = _502_scene_lights[86];
+        float4 param_11 = _131_scene_lights[86];
         float2 param_12;
-        float _920 = projector_reach(param_10, param_11, param_12);
+        float _1018 = projector_reach(param_10, param_11, param_12);
         float2 shade_uv = param_12;
-        float shade = _920;
+        float shade = _1018;
         float4 param_13 = v_projector1;
-        float4 param_14 = _502_scene_lights[87];
+        float4 param_14 = _131_scene_lights[87];
         float2 param_15;
-        float _932 = projector_reach(param_13, param_14, param_15);
+        float _1030 = projector_reach(param_13, param_14, param_15);
         float2 light_uv = param_15;
-        float lit = _932;
+        float lit = _1030;
         uint param_16 = 9u;
         float2 param_17 = shade_uv;
         float2 param_18 = 0.00146484375f.xx;
@@ -5324,27 +6171,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
         if (shade != 0.0f)
         {
-            float4 _965 = color;
-            float3 _968 = _965.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _968.x;
-            color.y = _968.y;
-            color.z = _968.z;
+            float4 _1063 = color;
+            float3 _1066 = _1063.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1066.x;
+            color.y = _1066.y;
+            color.z = _1066.z;
         }
-        float3 _978;
+        float3 _1076;
         if (lit != 0.0f)
         {
-            _978 = (light_texel.xyz * lit) * 3.0f;
+            _1076 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _978 = 0.0f.xxx;
+            _1076 = 0.0f.xxx;
         }
-        float3 added = _978;
-        float4 _988 = color;
-        float3 _993 = max(_988.xyz + added, 0.0f.xxx);
-        color.x = _993.x;
-        color.y = _993.y;
-        color.z = _993.z;
+        float3 added = _1076;
+        float4 _1086 = color;
+        float3 _1091 = max(_1086.xyz + added, 0.0f.xxx);
+        color.x = _1091.x;
+        color.y = _1091.y;
+        color.z = _1091.z;
     }
     float param_26 = color.w;
     if (!xe_alpha_test_passes(param_26))
@@ -5514,24 +6361,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _633 = { 0.0f.xxx, 0.0f.xxx };
-static const float _848[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1030[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _736 = { 0.0f.xxx, 0.0f.xxx };
+static const float _947[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1128[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _508_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _824_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -5596,87 +6443,104 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -5684,16 +6548,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -5703,16 +6567,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -5720,10 +6584,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _611 = in_light_frustum(param, param_1, param_2);
+    bool _715 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _611;
+    bool inside = _715;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -5735,44 +6599,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _508_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _508_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _508_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _508_scene_lights[27 + i];
-    float cosine = dot(direction, _508_scene_lights[19 + i].xyz);
-    float _578;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _682;
     if (cosine > cone.x)
     {
-        _578 = 1.0f;
+        _682 = 1.0f;
     }
     else
     {
-        _578 = (cosine - cone.y) * cone.z;
+        _682 = (cosine - cone.y) * cone.z;
     }
-    float spot = _578;
-    LightReach _596 = { spot > 0.0f, direction, spot * attenuation };
-    return _596;
+    float spot = _682;
+    LightReach _700 = { spot > 0.0f, direction, spot * attenuation };
+    return _700;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -5781,9 +6645,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -5794,7 +6658,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _633;
+    Light light = _736;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -5812,7 +6676,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _508_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -5820,7 +6684,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _508_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -5838,7 +6702,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -5846,14 +6710,14 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _501 = { float4(color, alpha), detail.w };
-    return _501;
+    Surface _610 = { float4(color, alpha), detail.w };
+    return _610;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -5863,71 +6727,131 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _774 = (coords.z * inverse_w) < 1.0f;
-    bool _780;
-    if (_774)
+    bool _877 = (coords.z * inverse_w) < 1.0f;
+    bool _883;
+    if (_877)
     {
-        _780 = coords.z > 0.0f;
+        _883 = coords.z > 0.0f;
     }
     else
     {
-        _780 = _774;
+        _883 = _877;
     }
-    bool _786 = (_780 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _794;
-    if (_786)
+    bool _889 = (_883 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _897;
+    if (_889)
     {
-        _794 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _897 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _794 = _786;
+        _897 = _889;
     }
-    bool _801;
-    if (_794)
+    bool _904;
+    if (_897)
     {
-        _801 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _904 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _801 = _794;
+        _904 = _897;
     }
-    bool inside = _801;
-    float _803;
+    bool inside = _904;
+    float _906;
     if (inside)
     {
-        _803 = facing * fade;
+        _906 = facing * fade;
     }
     else
     {
-        _803 = 0.0f;
+        _906 = 0.0f;
     }
-    return _803;
+    return _906;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_824_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _824_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _848;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _947;
     if (projected)
     {
         uint param = 8u;
         float4 param_1 = v_shadow;
-        float param_2 = _508_scene_lights[88].x;
+        float param_2 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
         for (int i = 0; i < 4; i++)
         {
@@ -5944,25 +6868,25 @@ void frag_main()
     float param_9 = v_color.w;
     Surface surface = course_surface(param_8, param_9);
     float4 color = surface.color;
-    float4 _911 = color;
-    float3 _913 = _911.xyz + light.specular;
-    color.x = _913.x;
-    color.y = _913.y;
-    color.z = _913.z;
+    float4 _1009 = color;
+    float3 _1011 = _1009.xyz + light.specular;
+    color.x = _1011.x;
+    color.y = _1011.y;
+    color.z = _1011.z;
     if (projected)
     {
         float4 param_10 = v_projector0;
-        float4 param_11 = _508_scene_lights[86];
+        float4 param_11 = _131_scene_lights[86];
         float2 param_12;
-        float _933 = projector_reach(param_10, param_11, param_12);
+        float _1031 = projector_reach(param_10, param_11, param_12);
         float2 shade_uv = param_12;
-        float shade = _933;
+        float shade = _1031;
         float4 param_13 = v_projector1;
-        float4 param_14 = _508_scene_lights[87];
+        float4 param_14 = _131_scene_lights[87];
         float2 param_15;
-        float _945 = projector_reach(param_13, param_14, param_15);
+        float _1043 = projector_reach(param_13, param_14, param_15);
         float2 light_uv = param_15;
-        float lit = _945;
+        float lit = _1043;
         uint param_16 = 9u;
         float2 param_17 = shade_uv;
         float2 param_18 = 0.00146484375f.xx;
@@ -5977,27 +6901,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
         if (shade != 0.0f)
         {
-            float4 _978 = color;
-            float3 _981 = _978.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _981.x;
-            color.y = _981.y;
-            color.z = _981.z;
+            float4 _1076 = color;
+            float3 _1079 = _1076.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1079.x;
+            color.y = _1079.y;
+            color.z = _1079.z;
         }
-        float3 _991;
+        float3 _1089;
         if (lit != 0.0f)
         {
-            _991 = (light_texel.xyz * lit) * 3.0f;
+            _1089 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _991 = 0.0f.xxx;
+            _1089 = 0.0f.xxx;
         }
-        float3 added = _991;
-        float4 _1001 = color;
-        float3 _1006 = max(_1001.xyz + added, 0.0f.xxx);
-        color.x = _1006.x;
-        color.y = _1006.y;
-        color.z = _1006.z;
+        float3 added = _1089;
+        float4 _1099 = color;
+        float3 _1104 = max(_1099.xyz + added, 0.0f.xxx);
+        color.x = _1104.x;
+        color.y = _1104.y;
+        color.z = _1104.z;
     }
     float param_26 = color.w;
     if (!xe_alpha_test_passes(param_26))
@@ -6159,22 +7083,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _277[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _328[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _376[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _427[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _72_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _182_scene_material[7] : packoffset(c0);
+    float4 _200_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _235_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _270_scene_lights[90] : packoffset(c0);
+    float4 _271_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -6219,54 +7143,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _64;
+    float _107;
     if (stage == 0u)
     {
-        _64 = xe_layers.x;
+        _107 = xe_layers.x;
     }
     else
     {
-        float _76;
+        float _119;
         if (stage == 1u)
         {
-            _76 = xe_layers.y;
+            _119 = xe_layers.y;
         }
         else
         {
-            _76 = 0.0f;
+            _119 = 0.0f;
         }
-        _64 = _76;
+        _107 = _119;
     }
-    return _64;
+    return _107;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _72_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _97_dummy_parameter;
-    precise float2 _101 = offset / float2(int3(spvTextureSize(view, uint(0), _97_dummy_parameter)).xy);
-    precise float2 _102 = uv + _101;
-    float2 c = _102;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _113 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _113;
-        precise float2 _118 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _118;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _176 = scene_texture_result(param_1, param_2);
+        return _176;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _193 = scene_texture_result(param_4, param_5);
+    return _193;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -6277,23 +7218,83 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _182_scene_material[5].x;
+    float3 color = base.xyz * _200_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     float4 detail = 0.0f.xxxx;
     float alpha = clamp(base.w * alpha_scale, 0.0f, 1.0f);
     color *= shade;
-    Surface _211 = { float4(color, alpha), detail.w };
-    return _211;
+    Surface _322 = { float4(color, alpha), detail.w };
+    return _322;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_200_scene_material[7].x) & 7u;
+    float reference = _200_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _228 = alpha < reference;
+    bool _234;
+    if (_228)
+    {
+        _234 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _234 = _228;
+    }
+    bool _248;
+    if (!_234)
+    {
+        bool _240 = alpha == reference;
+        bool _247;
+        if (_240)
+        {
+            _247 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _247 = _240;
+        }
+        _248 = _247;
+    }
+    else
+    {
+        _248 = _234;
+    }
+    bool _262;
+    if (!_248)
+    {
+        bool _254 = alpha > reference;
+        bool _261;
+        if (_254)
+        {
+            _261 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _261 = _254;
+        }
+        _262 = _261;
+    }
+    else
+    {
+        _262 = _248;
+    }
+    return _262;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _275 = color * _271_scene_pass[12].x;
+    float4 c = _275;
+    return c;
 }
 
 void frag_main()
@@ -6304,13 +7305,13 @@ void frag_main()
     float param_1 = vertex_color.w;
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
-    if (_235_scene_pass[10].x != 0.0f)
+    if (_271_scene_pass[10].x != 0.0f)
     {
-        float4 _242 = color;
-        float3 _245 = max(_242.xyz, 0.0f.xxx);
-        color.x = _245.x;
-        color.y = _245.y;
-        color.z = _245.z;
+        float4 _348 = color;
+        float3 _351 = max(_348.xyz, 0.0f.xxx);
+        color.x = _351.x;
+        color.y = _351.y;
+        color.z = _351.z;
     }
     float param_2 = color.w;
     if (!xe_alpha_test_passes(param_2))
@@ -6422,22 +7423,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _304[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _355[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _403[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _454[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _72_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _182_scene_material[7] : packoffset(c0);
+    float4 _200_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _262_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _297_scene_lights[90] : packoffset(c0);
+    float4 _271_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -6485,54 +7486,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _64;
+    float _107;
     if (stage == 0u)
     {
-        _64 = xe_layers.x;
+        _107 = xe_layers.x;
     }
     else
     {
-        float _76;
+        float _119;
         if (stage == 1u)
         {
-            _76 = xe_layers.y;
+            _119 = xe_layers.y;
         }
         else
         {
-            _76 = 0.0f;
+            _119 = 0.0f;
         }
-        _64 = _76;
+        _107 = _119;
     }
-    return _64;
+    return _107;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _72_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _97_dummy_parameter;
-    precise float2 _101 = offset / float2(int3(spvTextureSize(view, uint(0), _97_dummy_parameter)).xy);
-    precise float2 _102 = uv + _101;
-    float2 c = _102;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _113 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _113;
-        precise float2 _118 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _118;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _176 = scene_texture_result(param_1, param_2);
+        return _176;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _193 = scene_texture_result(param_4, param_5);
+    return _193;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -6543,7 +7561,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _182_scene_material[5].x;
+    float3 color = base.xyz * _200_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -6551,23 +7569,83 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _182_scene_material[5].y;
+    float3 detail_color = detail.xyz * _200_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _238 = { float4(color, alpha), detail.w };
-    return _238;
+    Surface _349 = { float4(color, alpha), detail.w };
+    return _349;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_200_scene_material[7].x) & 7u;
+    float reference = _200_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _228 = alpha < reference;
+    bool _234;
+    if (_228)
+    {
+        _234 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _234 = _228;
+    }
+    bool _248;
+    if (!_234)
+    {
+        bool _240 = alpha == reference;
+        bool _247;
+        if (_240)
+        {
+            _247 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _247 = _240;
+        }
+        _248 = _247;
+    }
+    else
+    {
+        _248 = _234;
+    }
+    bool _262;
+    if (!_248)
+    {
+        bool _254 = alpha > reference;
+        bool _261;
+        if (_254)
+        {
+            _261 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _261 = _254;
+        }
+        _262 = _261;
+    }
+    else
+    {
+        _262 = _248;
+    }
+    return _262;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _275 = color * _271_scene_pass[12].x;
+    float4 c = _275;
+    return c;
 }
 
 void frag_main()
@@ -6578,13 +7656,13 @@ void frag_main()
     float param_1 = vertex_color.w;
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
-    if (_262_scene_pass[10].x != 0.0f)
+    if (_271_scene_pass[10].x != 0.0f)
     {
-        float4 _269 = color;
-        float3 _272 = max(_269.xyz, 0.0f.xxx);
-        color.x = _272.x;
-        color.y = _272.y;
-        color.z = _272.z;
+        float4 _375 = color;
+        float3 _378 = max(_375.xyz, 0.0f.xxx);
+        color.x = _378.x;
+        color.y = _378.y;
+        color.z = _378.z;
     }
     float param_2 = color.w;
     if (!xe_alpha_test_passes(param_2))
@@ -6714,24 +7792,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _603 = { 0.0f.xxx, 0.0f.xxx };
-static const float _862[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1044[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _706 = { 0.0f.xxx, 0.0f.xxx };
+static const float _961[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1142[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _478_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _839_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -6793,54 +7871,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -6848,35 +7943,35 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -6884,16 +7979,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -6903,16 +7998,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -6920,10 +8015,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _581 = in_light_frustum(param, param_1, param_2);
+    bool _685 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _581;
+    bool inside = _685;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -6935,44 +8030,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _478_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _478_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _478_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _478_scene_lights[27 + i];
-    float cosine = dot(direction, _478_scene_lights[19 + i].xyz);
-    float _548;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _652;
     if (cosine > cone.x)
     {
-        _548 = 1.0f;
+        _652 = 1.0f;
     }
     else
     {
-        _548 = (cosine - cone.y) * cone.z;
+        _652 = (cosine - cone.y) * cone.z;
     }
-    float spot = _548;
-    LightReach _566 = { spot > 0.0f, direction, spot * attenuation };
-    return _566;
+    float spot = _652;
+    LightReach _670 = { spot > 0.0f, direction, spot * attenuation };
+    return _670;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -6981,9 +8076,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -6994,7 +8089,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _603;
+    Light light = _706;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -7012,7 +8107,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _478_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -7020,7 +8115,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _478_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -7038,13 +8133,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     float4 detail = 0.0f.xxxx;
     float alpha = clamp(base.w * alpha_scale, 0.0f, 1.0f);
     color *= shade;
-    Surface _471 = { float4(color, alpha), detail.w };
-    return _471;
+    Surface _580 = { float4(color, alpha), detail.w };
+    return _580;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -7054,56 +8149,116 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _744 = (coords.z * inverse_w) < 1.0f;
-    bool _750;
-    if (_744)
+    bool _847 = (coords.z * inverse_w) < 1.0f;
+    bool _853;
+    if (_847)
     {
-        _750 = coords.z > 0.0f;
+        _853 = coords.z > 0.0f;
     }
     else
     {
-        _750 = _744;
+        _853 = _847;
     }
-    bool _756 = (_750 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _764;
-    if (_756)
+    bool _859 = (_853 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _867;
+    if (_859)
     {
-        _764 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _867 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _764 = _756;
+        _867 = _859;
     }
-    bool _771;
-    if (_764)
+    bool _874;
+    if (_867)
     {
-        _771 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _874 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _771 = _764;
+        _874 = _867;
     }
-    bool inside = _771;
-    float _773;
+    bool inside = _874;
+    float _876;
     if (inside)
     {
-        _773 = facing * fade;
+        _876 = facing * fade;
     }
     else
     {
-        _773 = 0.0f;
+        _876 = 0.0f;
     }
-    return _773;
+    return _876;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
@@ -7118,15 +8273,15 @@ void frag_main()
     float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
     float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_839_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _839_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _862;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _961;
     if (projected)
     {
         uint param_5 = 8u;
         float4 param_6 = v_shadow;
-        float param_7 = _478_scene_lights[88].x;
+        float param_7 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
         for (int i = 0; i < 4; i++)
         {
@@ -7143,25 +8298,25 @@ void frag_main()
     float param_14 = v_color.w;
     Surface surface = course_surface(param_13, param_14);
     float4 color = surface.color;
-    float4 _925 = color;
-    float3 _927 = _925.xyz + light.specular;
-    color.x = _927.x;
-    color.y = _927.y;
-    color.z = _927.z;
+    float4 _1023 = color;
+    float3 _1025 = _1023.xyz + light.specular;
+    color.x = _1025.x;
+    color.y = _1025.y;
+    color.z = _1025.z;
     if (projected)
     {
         float4 param_15 = v_projector0;
-        float4 param_16 = _478_scene_lights[86];
+        float4 param_16 = _131_scene_lights[86];
         float2 param_17;
-        float _947 = projector_reach(param_15, param_16, param_17);
+        float _1045 = projector_reach(param_15, param_16, param_17);
         float2 shade_uv = param_17;
-        float shade = _947;
+        float shade = _1045;
         float4 param_18 = v_projector1;
-        float4 param_19 = _478_scene_lights[87];
+        float4 param_19 = _131_scene_lights[87];
         float2 param_20;
-        float _959 = projector_reach(param_18, param_19, param_20);
+        float _1057 = projector_reach(param_18, param_19, param_20);
         float2 light_uv = param_20;
-        float lit = _959;
+        float lit = _1057;
         uint param_21 = 9u;
         float2 param_22 = shade_uv;
         float2 param_23 = 0.00146484375f.xx;
@@ -7176,27 +8331,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
         if (shade != 0.0f)
         {
-            float4 _992 = color;
-            float3 _995 = _992.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _995.x;
-            color.y = _995.y;
-            color.z = _995.z;
+            float4 _1090 = color;
+            float3 _1093 = _1090.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1093.x;
+            color.y = _1093.y;
+            color.z = _1093.z;
         }
-        float3 _1005;
+        float3 _1103;
         if (lit != 0.0f)
         {
-            _1005 = (light_texel.xyz * lit) * 3.0f;
+            _1103 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _1005 = 0.0f.xxx;
+            _1103 = 0.0f.xxx;
         }
-        float3 added = _1005;
-        float4 _1015 = color;
-        float3 _1020 = max(_1015.xyz + added, 0.0f.xxx);
-        color.x = _1020.x;
-        color.y = _1020.y;
-        color.z = _1020.z;
+        float3 added = _1103;
+        float4 _1113 = color;
+        float3 _1118 = max(_1113.xyz + added, 0.0f.xxx);
+        color.x = _1118.x;
+        color.y = _1118.y;
+        color.z = _1118.z;
     }
     float param_31 = color.w;
     if (!xe_alpha_test_passes(param_31))
@@ -7358,22 +8513,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _646[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _697[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _745[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _796[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _212_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _470_scene_material[7] : packoffset(c0);
+    float4 _465_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _554_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _639_scene_lights[90] : packoffset(c0);
+    float4 _535_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -7432,54 +8587,71 @@ uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _203;
+    float _244;
     if (stage == 0u)
     {
-        _203 = xe_layers.x;
+        _244 = xe_layers.x;
     }
     else
     {
-        float _214;
+        float _255;
         if (stage == 1u)
         {
-            _214 = xe_layers.y;
+            _255 = xe_layers.y;
         }
         else
         {
-            _214 = 0.0f;
+            _255 = 0.0f;
         }
-        _203 = _214;
+        _244 = _255;
     }
-    return _203;
+    return _244;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _212_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _234_dummy_parameter;
-    precise float2 _238 = offset / float2(int3(spvTextureSize(view, uint(0), _234_dummy_parameter)).xy);
-    precise float2 _239 = uv + _238;
-    float2 c = _239;
+    uint _274_dummy_parameter;
+    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
+    precise float2 _279 = uv + _278;
+    float2 c = _279;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _250 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _250;
-        precise float2 _255 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _255;
+        precise float2 _290 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _290;
+        precise float2 _295 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _295;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _312 = scene_texture_result(param_1, param_2);
+        return _312;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _329 = scene_texture_result(param_4, param_5);
+    return _329;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -7490,7 +8662,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _470_scene_material[5].x;
+    float3 color = base.xyz * _465_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -7498,13 +8670,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _470_scene_material[5].y;
+    float3 detail_color = detail.xyz * _465_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _524 = { float4(color, alpha), detail.w };
-    return _524;
+    Surface _634 = { float4(color, alpha), detail.w };
+    return _634;
 }
 
 float4 xe_cube(float4 src)
@@ -7579,68 +8751,68 @@ float3 cube_face_coords(float3 direction)
 
 float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
 {
-    uint _302_dummy_parameter;
-    precise float2 _304 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _302_dummy_parameter)));
-    precise float2 _305 = stf.xy + _304;
-    float2 st = _305;
-    precise float2 _307 = st * 2.0f;
-    precise float2 _310 = _307 + (-3.0f).xx;
-    st = _310;
-    precise float _316 = stf.z + offset.z;
-    float face_value = _316;
+    uint _342_dummy_parameter;
+    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
+    precise float2 _345 = stf.xy + _344;
+    float2 st = _345;
+    precise float2 _347 = st * 2.0f;
+    precise float2 _350 = _347 + (-3.0f).xx;
+    st = _350;
+    precise float _356 = stf.z + offset.z;
+    float face_value = _356;
     uint face = uint(clamp(face_value, 0.0f, 5.0f));
     bool negative = (face & 1u) != 0u;
     float face_sign = negative ? (-1.0f) : 1.0f;
     float3 direction;
     if ((face >> 1u) == 0u)
     {
-        float _340;
+        float _380;
         if (negative)
         {
-            _340 = st.x;
+            _380 = st.x;
         }
         else
         {
-            _340 = -st.x;
+            _380 = -st.x;
         }
-        direction = float3(face_sign, -st.y, _340);
+        direction = float3(face_sign, -st.y, _380);
     }
     else
     {
         if ((face >> 1u) == 1u)
         {
-            float _361;
+            float _401;
             if (negative)
             {
-                _361 = -st.y;
+                _401 = -st.y;
             }
             else
             {
-                _361 = st.y;
+                _401 = st.y;
             }
-            direction = float3(st.x, face_sign, _361);
+            direction = float3(st.x, face_sign, _401);
         }
         else
         {
-            float _374;
+            float _414;
             if (negative)
             {
-                _374 = -st.x;
+                _414 = -st.x;
             }
             else
             {
-                _374 = st.x;
+                _414 = st.x;
             }
-            direction = float3(_374, -st.y, face_sign);
+            direction = float3(_414, -st.y, face_sign);
         }
     }
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float3 _399 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _399;
-        precise float3 _404 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _404;
+        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
+        float3 dx = _439;
+        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
+        float3 dy = _444;
         return view.SampleGrad(s, direction, dx, dy);
     }
     return view.SampleLevel(s, direction, bias);
@@ -7648,12 +8820,72 @@ float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_465_scene_material[7].x) & 7u;
+    float reference = _465_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _493 = alpha < reference;
+    bool _499;
+    if (_493)
+    {
+        _499 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _499 = _493;
+    }
+    bool _512;
+    if (!_499)
+    {
+        bool _505 = alpha == reference;
+        bool _511;
+        if (_505)
+        {
+            _511 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _511 = _505;
+        }
+        _512 = _511;
+    }
+    else
+    {
+        _512 = _499;
+    }
+    bool _526;
+    if (!_512)
+    {
+        bool _518 = alpha > reference;
+        bool _525;
+        if (_518)
+        {
+            _525 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _525 = _518;
+        }
+        _526 = _525;
+    }
+    else
+    {
+        _526 = _512;
+    }
+    return _526;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _539 = color * _535_scene_pass[12].x;
+    float4 c = _539;
+    return c;
 }
 
 void frag_main()
@@ -7665,7 +8897,7 @@ void frag_main()
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_554_scene_pass[8].xyz - v_position.xyz);
+    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
     float3 param_2 = reflection;
     uint param_3 = 6u;
@@ -7673,18 +8905,18 @@ void frag_main()
     float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
     float param_6 = 0.0f;
     bool param_7 = true;
-    float4 _597 = color;
-    float3 _599 = _597.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _470_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _599.x;
-    color.y = _599.y;
-    color.z = _599.z;
-    if (_554_scene_pass[10].x != 0.0f)
+    float4 _702 = color;
+    float3 _704 = _702.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
+    color.x = _704.x;
+    color.y = _704.y;
+    color.z = _704.z;
+    if (_535_scene_pass[10].x != 0.0f)
     {
-        float4 _612 = color;
-        float3 _615 = max(_612.xyz, 0.0f.xxx);
-        color.x = _615.x;
-        color.y = _615.y;
-        color.z = _615.z;
+        float4 _717 = color;
+        float3 _720 = max(_717.xyz, 0.0f.xxx);
+        color.x = _720.x;
+        color.y = _720.y;
+        color.z = _720.z;
     }
     float param_8 = color.w;
     if (!xe_alpha_test_passes(param_8))
@@ -7824,24 +9056,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _630 = { 0.0f.xxx, 0.0f.xxx };
-static const float _845[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1027[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
+static const float _944[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1125[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _505_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _821_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -7906,87 +9138,104 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -7994,16 +9243,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -8013,16 +9262,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -8030,10 +9279,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _608 = in_light_frustum(param, param_1, param_2);
+    bool _712 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _608;
+    bool inside = _712;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -8045,44 +9294,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _505_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _505_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _505_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _505_scene_lights[27 + i];
-    float cosine = dot(direction, _505_scene_lights[19 + i].xyz);
-    float _575;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _679;
     if (cosine > cone.x)
     {
-        _575 = 1.0f;
+        _679 = 1.0f;
     }
     else
     {
-        _575 = (cosine - cone.y) * cone.z;
+        _679 = (cosine - cone.y) * cone.z;
     }
-    float spot = _575;
-    LightReach _593 = { spot > 0.0f, direction, spot * attenuation };
-    return _593;
+    float spot = _679;
+    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
+    return _697;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -8091,9 +9340,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -8104,7 +9353,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _630;
+    Light light = _733;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -8122,7 +9371,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _505_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -8130,7 +9379,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _505_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -8148,7 +9397,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -8156,13 +9405,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _498 = { float4(color, alpha), detail.w };
-    return _498;
+    Surface _607 = { float4(color, alpha), detail.w };
+    return _607;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -8172,71 +9421,131 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _771 = (coords.z * inverse_w) < 1.0f;
-    bool _777;
-    if (_771)
+    bool _874 = (coords.z * inverse_w) < 1.0f;
+    bool _880;
+    if (_874)
     {
-        _777 = coords.z > 0.0f;
+        _880 = coords.z > 0.0f;
     }
     else
     {
-        _777 = _771;
+        _880 = _874;
     }
-    bool _783 = (_777 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _791;
-    if (_783)
+    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _894;
+    if (_886)
     {
-        _791 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _791 = _783;
+        _894 = _886;
     }
-    bool _798;
-    if (_791)
+    bool _901;
+    if (_894)
     {
-        _798 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _798 = _791;
+        _901 = _894;
     }
-    bool inside = _798;
-    float _800;
+    bool inside = _901;
+    float _903;
     if (inside)
     {
-        _800 = facing * fade;
+        _903 = facing * fade;
     }
     else
     {
-        _800 = 0.0f;
+        _903 = 0.0f;
     }
-    return _800;
+    return _903;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_821_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _821_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _845;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _944;
     if (projected)
     {
         uint param = 8u;
         float4 param_1 = v_shadow;
-        float param_2 = _505_scene_lights[88].x;
+        float param_2 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
         for (int i = 0; i < 4; i++)
         {
@@ -8253,25 +9562,25 @@ void frag_main()
     float param_9 = v_color.w;
     Surface surface = course_surface(param_8, param_9);
     float4 color = surface.color;
-    float4 _908 = color;
-    float3 _910 = _908.xyz + light.specular;
-    color.x = _910.x;
-    color.y = _910.y;
-    color.z = _910.z;
+    float4 _1006 = color;
+    float3 _1008 = _1006.xyz + light.specular;
+    color.x = _1008.x;
+    color.y = _1008.y;
+    color.z = _1008.z;
     if (projected)
     {
         float4 param_10 = v_projector0;
-        float4 param_11 = _505_scene_lights[86];
+        float4 param_11 = _131_scene_lights[86];
         float2 param_12;
-        float _930 = projector_reach(param_10, param_11, param_12);
+        float _1028 = projector_reach(param_10, param_11, param_12);
         float2 shade_uv = param_12;
-        float shade = _930;
+        float shade = _1028;
         float4 param_13 = v_projector1;
-        float4 param_14 = _505_scene_lights[87];
+        float4 param_14 = _131_scene_lights[87];
         float2 param_15;
-        float _942 = projector_reach(param_13, param_14, param_15);
+        float _1040 = projector_reach(param_13, param_14, param_15);
         float2 light_uv = param_15;
-        float lit = _942;
+        float lit = _1040;
         uint param_16 = 9u;
         float2 param_17 = shade_uv;
         float2 param_18 = 0.00146484375f.xx;
@@ -8286,27 +9595,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
         if (shade != 0.0f)
         {
-            float4 _975 = color;
-            float3 _978 = _975.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _978.x;
-            color.y = _978.y;
-            color.z = _978.z;
+            float4 _1073 = color;
+            float3 _1076 = _1073.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1076.x;
+            color.y = _1076.y;
+            color.z = _1076.z;
         }
-        float3 _988;
+        float3 _1086;
         if (lit != 0.0f)
         {
-            _988 = (light_texel.xyz * lit) * 3.0f;
+            _1086 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _988 = 0.0f.xxx;
+            _1086 = 0.0f.xxx;
         }
-        float3 added = _988;
-        float4 _998 = color;
-        float3 _1003 = max(_998.xyz + added, 0.0f.xxx);
-        color.x = _1003.x;
-        color.y = _1003.y;
-        color.z = _1003.z;
+        float3 added = _1086;
+        float4 _1096 = color;
+        float3 _1101 = max(_1096.xyz + added, 0.0f.xxx);
+        color.x = _1101.x;
+        color.y = _1101.y;
+        color.z = _1101.z;
     }
     float param_26 = color.w;
     if (!xe_alpha_test_passes(param_26))
@@ -8468,22 +9777,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _649[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _700[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _748[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _799[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _212_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _470_scene_material[7] : packoffset(c0);
+    float4 _465_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _557_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _642_scene_lights[90] : packoffset(c0);
+    float4 _535_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -8542,54 +9851,71 @@ uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _203;
+    float _244;
     if (stage == 0u)
     {
-        _203 = xe_layers.x;
+        _244 = xe_layers.x;
     }
     else
     {
-        float _214;
+        float _255;
         if (stage == 1u)
         {
-            _214 = xe_layers.y;
+            _255 = xe_layers.y;
         }
         else
         {
-            _214 = 0.0f;
+            _255 = 0.0f;
         }
-        _203 = _214;
+        _244 = _255;
     }
-    return _203;
+    return _244;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _212_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _234_dummy_parameter;
-    precise float2 _238 = offset / float2(int3(spvTextureSize(view, uint(0), _234_dummy_parameter)).xy);
-    precise float2 _239 = uv + _238;
-    float2 c = _239;
+    uint _274_dummy_parameter;
+    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
+    precise float2 _279 = uv + _278;
+    float2 c = _279;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _250 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _250;
-        precise float2 _255 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _255;
+        precise float2 _290 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _290;
+        precise float2 _295 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _295;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _312 = scene_texture_result(param_1, param_2);
+        return _312;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _329 = scene_texture_result(param_4, param_5);
+    return _329;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -8600,7 +9926,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _470_scene_material[5].x;
+    float3 color = base.xyz * _465_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -8608,14 +9934,14 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _470_scene_material[5].y;
+    float3 detail_color = detail.xyz * _465_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _527 = { float4(color, alpha), detail.w };
-    return _527;
+    Surface _637 = { float4(color, alpha), detail.w };
+    return _637;
 }
 
 float4 xe_cube(float4 src)
@@ -8690,68 +10016,68 @@ float3 cube_face_coords(float3 direction)
 
 float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
 {
-    uint _302_dummy_parameter;
-    precise float2 _304 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _302_dummy_parameter)));
-    precise float2 _305 = stf.xy + _304;
-    float2 st = _305;
-    precise float2 _307 = st * 2.0f;
-    precise float2 _310 = _307 + (-3.0f).xx;
-    st = _310;
-    precise float _316 = stf.z + offset.z;
-    float face_value = _316;
+    uint _342_dummy_parameter;
+    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
+    precise float2 _345 = stf.xy + _344;
+    float2 st = _345;
+    precise float2 _347 = st * 2.0f;
+    precise float2 _350 = _347 + (-3.0f).xx;
+    st = _350;
+    precise float _356 = stf.z + offset.z;
+    float face_value = _356;
     uint face = uint(clamp(face_value, 0.0f, 5.0f));
     bool negative = (face & 1u) != 0u;
     float face_sign = negative ? (-1.0f) : 1.0f;
     float3 direction;
     if ((face >> 1u) == 0u)
     {
-        float _340;
+        float _380;
         if (negative)
         {
-            _340 = st.x;
+            _380 = st.x;
         }
         else
         {
-            _340 = -st.x;
+            _380 = -st.x;
         }
-        direction = float3(face_sign, -st.y, _340);
+        direction = float3(face_sign, -st.y, _380);
     }
     else
     {
         if ((face >> 1u) == 1u)
         {
-            float _361;
+            float _401;
             if (negative)
             {
-                _361 = -st.y;
+                _401 = -st.y;
             }
             else
             {
-                _361 = st.y;
+                _401 = st.y;
             }
-            direction = float3(st.x, face_sign, _361);
+            direction = float3(st.x, face_sign, _401);
         }
         else
         {
-            float _374;
+            float _414;
             if (negative)
             {
-                _374 = -st.x;
+                _414 = -st.x;
             }
             else
             {
-                _374 = st.x;
+                _414 = st.x;
             }
-            direction = float3(_374, -st.y, face_sign);
+            direction = float3(_414, -st.y, face_sign);
         }
     }
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float3 _399 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _399;
-        precise float3 _404 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _404;
+        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
+        float3 dx = _439;
+        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
+        float3 dy = _444;
         return view.SampleGrad(s, direction, dx, dy);
     }
     return view.SampleLevel(s, direction, bias);
@@ -8759,12 +10085,72 @@ float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_465_scene_material[7].x) & 7u;
+    float reference = _465_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _493 = alpha < reference;
+    bool _499;
+    if (_493)
+    {
+        _499 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _499 = _493;
+    }
+    bool _512;
+    if (!_499)
+    {
+        bool _505 = alpha == reference;
+        bool _511;
+        if (_505)
+        {
+            _511 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _511 = _505;
+        }
+        _512 = _511;
+    }
+    else
+    {
+        _512 = _499;
+    }
+    bool _526;
+    if (!_512)
+    {
+        bool _518 = alpha > reference;
+        bool _525;
+        if (_518)
+        {
+            _525 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _525 = _518;
+        }
+        _526 = _525;
+    }
+    else
+    {
+        _526 = _512;
+    }
+    return _526;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _539 = color * _535_scene_pass[12].x;
+    float4 c = _539;
+    return c;
 }
 
 void frag_main()
@@ -8776,7 +10162,7 @@ void frag_main()
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_557_scene_pass[8].xyz - v_position.xyz);
+    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
     float3 param_2 = reflection;
     uint param_3 = 6u;
@@ -8784,18 +10170,18 @@ void frag_main()
     float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
     float param_6 = 0.0f;
     bool param_7 = true;
-    float4 _600 = color;
-    float3 _602 = _600.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _470_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _602.x;
-    color.y = _602.y;
-    color.z = _602.z;
-    if (_557_scene_pass[10].x != 0.0f)
+    float4 _705 = color;
+    float3 _707 = _705.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
+    color.x = _707.x;
+    color.y = _707.y;
+    color.z = _707.z;
+    if (_535_scene_pass[10].x != 0.0f)
     {
-        float4 _615 = color;
-        float3 _618 = max(_615.xyz, 0.0f.xxx);
-        color.x = _618.x;
-        color.y = _618.y;
-        color.z = _618.z;
+        float4 _720 = color;
+        float3 _723 = max(_720.xyz, 0.0f.xxx);
+        color.x = _723.x;
+        color.y = _723.y;
+        color.z = _723.z;
     }
     float param_8 = color.w;
     if (!xe_alpha_test_passes(param_8))
@@ -8922,22 +10308,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _301[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _352[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _400[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _451[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _72_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _182_scene_material[7] : packoffset(c0);
+    float4 _200_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _259_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _294_scene_lights[90] : packoffset(c0);
+    float4 _271_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -8985,54 +10371,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _64;
+    float _107;
     if (stage == 0u)
     {
-        _64 = xe_layers.x;
+        _107 = xe_layers.x;
     }
     else
     {
-        float _76;
+        float _119;
         if (stage == 1u)
         {
-            _76 = xe_layers.y;
+            _119 = xe_layers.y;
         }
         else
         {
-            _76 = 0.0f;
+            _119 = 0.0f;
         }
-        _64 = _76;
+        _107 = _119;
     }
-    return _64;
+    return _107;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _72_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _97_dummy_parameter;
-    precise float2 _101 = offset / float2(int3(spvTextureSize(view, uint(0), _97_dummy_parameter)).xy);
-    precise float2 _102 = uv + _101;
-    float2 c = _102;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _113 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _113;
-        precise float2 _118 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _118;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _176 = scene_texture_result(param_1, param_2);
+        return _176;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _193 = scene_texture_result(param_4, param_5);
+    return _193;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -9043,7 +10446,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _182_scene_material[5].x;
+    float3 color = base.xyz * _200_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -9051,22 +10454,82 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _182_scene_material[5].y;
+    float3 detail_color = detail.xyz * _200_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _235 = { float4(color, alpha), detail.w };
-    return _235;
+    Surface _346 = { float4(color, alpha), detail.w };
+    return _346;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_200_scene_material[7].x) & 7u;
+    float reference = _200_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _228 = alpha < reference;
+    bool _234;
+    if (_228)
+    {
+        _234 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _234 = _228;
+    }
+    bool _248;
+    if (!_234)
+    {
+        bool _240 = alpha == reference;
+        bool _247;
+        if (_240)
+        {
+            _247 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _247 = _240;
+        }
+        _248 = _247;
+    }
+    else
+    {
+        _248 = _234;
+    }
+    bool _262;
+    if (!_248)
+    {
+        bool _254 = alpha > reference;
+        bool _261;
+        if (_254)
+        {
+            _261 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _261 = _254;
+        }
+        _262 = _261;
+    }
+    else
+    {
+        _262 = _248;
+    }
+    return _262;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _275 = color * _271_scene_pass[12].x;
+    float4 c = _275;
+    return c;
 }
 
 void frag_main()
@@ -9077,13 +10540,13 @@ void frag_main()
     float param_1 = vertex_color.w;
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
-    if (_259_scene_pass[10].x != 0.0f)
+    if (_271_scene_pass[10].x != 0.0f)
     {
-        float4 _266 = color;
-        float3 _269 = max(_266.xyz, 0.0f.xxx);
-        color.x = _269.x;
-        color.y = _269.y;
-        color.z = _269.z;
+        float4 _372 = color;
+        float3 _375 = max(_372.xyz, 0.0f.xxx);
+        color.x = _375.x;
+        color.y = _375.y;
+        color.z = _375.z;
     }
     float param_2 = color.w;
     if (!xe_alpha_test_passes(param_2))
@@ -9213,24 +10676,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _627 = { 0.0f.xxx, 0.0f.xxx };
-static const float _886[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1061[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
+static const float _985[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1159[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _502_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _863_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -9294,54 +10757,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -9349,35 +10829,35 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -9385,16 +10865,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -9404,16 +10884,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -9421,10 +10901,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _605 = in_light_frustum(param, param_1, param_2);
+    bool _709 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _605;
+    bool inside = _709;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -9436,44 +10916,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _502_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _502_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _502_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _502_scene_lights[27 + i];
-    float cosine = dot(direction, _502_scene_lights[19 + i].xyz);
-    float _572;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _676;
     if (cosine > cone.x)
     {
-        _572 = 1.0f;
+        _676 = 1.0f;
     }
     else
     {
-        _572 = (cosine - cone.y) * cone.z;
+        _676 = (cosine - cone.y) * cone.z;
     }
-    float spot = _572;
-    LightReach _590 = { spot > 0.0f, direction, spot * attenuation };
-    return _590;
+    float spot = _676;
+    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
+    return _694;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -9482,9 +10962,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -9495,7 +10975,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _627;
+    Light light = _730;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -9513,7 +10993,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _502_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -9521,7 +11001,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _502_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -9539,7 +11019,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -9547,12 +11027,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _495 = { float4(color, alpha), detail.w };
-    return _495;
+    Surface _604 = { float4(color, alpha), detail.w };
+    return _604;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -9562,56 +11042,116 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _768 = (coords.z * inverse_w) < 1.0f;
-    bool _774;
-    if (_768)
+    bool _871 = (coords.z * inverse_w) < 1.0f;
+    bool _877;
+    if (_871)
     {
-        _774 = coords.z > 0.0f;
+        _877 = coords.z > 0.0f;
     }
     else
     {
-        _774 = _768;
+        _877 = _871;
     }
-    bool _780 = (_774 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _788;
-    if (_780)
+    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _891;
+    if (_883)
     {
-        _788 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _788 = _780;
+        _891 = _883;
     }
-    bool _795;
-    if (_788)
+    bool _898;
+    if (_891)
     {
-        _795 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _795 = _788;
+        _898 = _891;
     }
-    bool inside = _795;
-    float _797;
+    bool inside = _898;
+    float _900;
     if (inside)
     {
-        _797 = facing * fade;
+        _900 = facing * fade;
     }
     else
     {
-        _797 = 0.0f;
+        _900 = 0.0f;
     }
-    return _797;
+    return _900;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
@@ -9626,15 +11166,15 @@ void frag_main()
     float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
     float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_863_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _863_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _886;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _985;
     if (projected)
     {
         uint param_5 = 8u;
         float4 param_6 = v_shadow;
-        float param_7 = _502_scene_lights[88].x;
+        float param_7 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
         for (int i = 0; i < 4; i++)
         {
@@ -9651,25 +11191,25 @@ void frag_main()
     float param_14 = 1.0f;
     Surface surface = course_surface(param_13, param_14);
     float4 color = surface.color;
-    float4 _942 = color;
-    float3 _944 = _942.xyz + light.specular;
-    color.x = _944.x;
-    color.y = _944.y;
-    color.z = _944.z;
+    float4 _1040 = color;
+    float3 _1042 = _1040.xyz + light.specular;
+    color.x = _1042.x;
+    color.y = _1042.y;
+    color.z = _1042.z;
     if (projected)
     {
         float4 param_15 = v_projector0;
-        float4 param_16 = _502_scene_lights[86];
+        float4 param_16 = _131_scene_lights[86];
         float2 param_17;
-        float _964 = projector_reach(param_15, param_16, param_17);
+        float _1062 = projector_reach(param_15, param_16, param_17);
         float2 shade_uv = param_17;
-        float shade = _964;
+        float shade = _1062;
         float4 param_18 = v_projector1;
-        float4 param_19 = _502_scene_lights[87];
+        float4 param_19 = _131_scene_lights[87];
         float2 param_20;
-        float _976 = projector_reach(param_18, param_19, param_20);
+        float _1074 = projector_reach(param_18, param_19, param_20);
         float2 light_uv = param_20;
-        float lit = _976;
+        float lit = _1074;
         uint param_21 = 9u;
         float2 param_22 = shade_uv;
         float2 param_23 = 0.00146484375f.xx;
@@ -9684,27 +11224,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
         if (shade != 0.0f)
         {
-            float4 _1009 = color;
-            float3 _1012 = _1009.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1012.x;
-            color.y = _1012.y;
-            color.z = _1012.z;
+            float4 _1107 = color;
+            float3 _1110 = _1107.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1110.x;
+            color.y = _1110.y;
+            color.z = _1110.z;
         }
-        float3 _1022;
+        float3 _1120;
         if (lit != 0.0f)
         {
-            _1022 = (light_texel.xyz * lit) * 3.0f;
+            _1120 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _1022 = 0.0f.xxx;
+            _1120 = 0.0f.xxx;
         }
-        float3 added = _1022;
-        float4 _1032 = color;
-        float3 _1037 = max(_1032.xyz + added, 0.0f.xxx);
-        color.x = _1037.x;
-        color.y = _1037.y;
-        color.z = _1037.z;
+        float3 added = _1120;
+        float4 _1130 = color;
+        float3 _1135 = max(_1130.xyz + added, 0.0f.xxx);
+        color.x = _1135.x;
+        color.y = _1135.y;
+        color.z = _1135.z;
     }
     float param_31 = color.w;
     if (!xe_alpha_test_passes(param_31))
@@ -9879,24 +11419,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _633 = { 0.0f.xxx, 0.0f.xxx };
-static const float _892[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1074[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _736 = { 0.0f.xxx, 0.0f.xxx };
+static const float _991[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1172[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _508_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _869_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -9961,54 +11501,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -10016,35 +11573,35 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -10052,16 +11609,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -10071,16 +11628,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -10088,10 +11645,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _611 = in_light_frustum(param, param_1, param_2);
+    bool _715 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _611;
+    bool inside = _715;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -10103,44 +11660,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _508_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _508_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _508_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _508_scene_lights[27 + i];
-    float cosine = dot(direction, _508_scene_lights[19 + i].xyz);
-    float _578;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _682;
     if (cosine > cone.x)
     {
-        _578 = 1.0f;
+        _682 = 1.0f;
     }
     else
     {
-        _578 = (cosine - cone.y) * cone.z;
+        _682 = (cosine - cone.y) * cone.z;
     }
-    float spot = _578;
-    LightReach _596 = { spot > 0.0f, direction, spot * attenuation };
-    return _596;
+    float spot = _682;
+    LightReach _700 = { spot > 0.0f, direction, spot * attenuation };
+    return _700;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -10149,9 +11706,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -10162,7 +11719,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _633;
+    Light light = _736;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -10180,7 +11737,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _508_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -10188,7 +11745,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _508_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -10206,7 +11763,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -10214,14 +11771,14 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _501 = { float4(color, alpha), detail.w };
-    return _501;
+    Surface _610 = { float4(color, alpha), detail.w };
+    return _610;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -10231,56 +11788,116 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _774 = (coords.z * inverse_w) < 1.0f;
-    bool _780;
-    if (_774)
+    bool _877 = (coords.z * inverse_w) < 1.0f;
+    bool _883;
+    if (_877)
     {
-        _780 = coords.z > 0.0f;
+        _883 = coords.z > 0.0f;
     }
     else
     {
-        _780 = _774;
+        _883 = _877;
     }
-    bool _786 = (_780 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _794;
-    if (_786)
+    bool _889 = (_883 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _897;
+    if (_889)
     {
-        _794 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _897 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _794 = _786;
+        _897 = _889;
     }
-    bool _801;
-    if (_794)
+    bool _904;
+    if (_897)
     {
-        _801 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _904 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _801 = _794;
+        _904 = _897;
     }
-    bool inside = _801;
-    float _803;
+    bool inside = _904;
+    float _906;
     if (inside)
     {
-        _803 = facing * fade;
+        _906 = facing * fade;
     }
     else
     {
-        _803 = 0.0f;
+        _906 = 0.0f;
     }
-    return _803;
+    return _906;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
@@ -10295,15 +11912,15 @@ void frag_main()
     float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
     float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_869_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _869_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _892;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _991;
     if (projected)
     {
         uint param_5 = 8u;
         float4 param_6 = v_shadow;
-        float param_7 = _508_scene_lights[88].x;
+        float param_7 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
         for (int i = 0; i < 4; i++)
         {
@@ -10320,25 +11937,25 @@ void frag_main()
     float param_14 = v_color.w;
     Surface surface = course_surface(param_13, param_14);
     float4 color = surface.color;
-    float4 _955 = color;
-    float3 _957 = _955.xyz + light.specular;
-    color.x = _957.x;
-    color.y = _957.y;
-    color.z = _957.z;
+    float4 _1053 = color;
+    float3 _1055 = _1053.xyz + light.specular;
+    color.x = _1055.x;
+    color.y = _1055.y;
+    color.z = _1055.z;
     if (projected)
     {
         float4 param_15 = v_projector0;
-        float4 param_16 = _508_scene_lights[86];
+        float4 param_16 = _131_scene_lights[86];
         float2 param_17;
-        float _977 = projector_reach(param_15, param_16, param_17);
+        float _1075 = projector_reach(param_15, param_16, param_17);
         float2 shade_uv = param_17;
-        float shade = _977;
+        float shade = _1075;
         float4 param_18 = v_projector1;
-        float4 param_19 = _508_scene_lights[87];
+        float4 param_19 = _131_scene_lights[87];
         float2 param_20;
-        float _989 = projector_reach(param_18, param_19, param_20);
+        float _1087 = projector_reach(param_18, param_19, param_20);
         float2 light_uv = param_20;
-        float lit = _989;
+        float lit = _1087;
         uint param_21 = 9u;
         float2 param_22 = shade_uv;
         float2 param_23 = 0.00146484375f.xx;
@@ -10353,27 +11970,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
         if (shade != 0.0f)
         {
-            float4 _1022 = color;
-            float3 _1025 = _1022.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1025.x;
-            color.y = _1025.y;
-            color.z = _1025.z;
+            float4 _1120 = color;
+            float3 _1123 = _1120.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1123.x;
+            color.y = _1123.y;
+            color.z = _1123.z;
         }
-        float3 _1035;
+        float3 _1133;
         if (lit != 0.0f)
         {
-            _1035 = (light_texel.xyz * lit) * 3.0f;
+            _1133 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _1035 = 0.0f.xxx;
+            _1133 = 0.0f.xxx;
         }
-        float3 added = _1035;
-        float4 _1045 = color;
-        float3 _1050 = max(_1045.xyz + added, 0.0f.xxx);
-        color.x = _1050.x;
-        color.y = _1050.y;
-        color.z = _1050.z;
+        float3 added = _1133;
+        float4 _1143 = color;
+        float3 _1148 = max(_1143.xyz + added, 0.0f.xxx);
+        color.x = _1148.x;
+        color.y = _1148.y;
+        color.z = _1148.z;
     }
     float param_31 = color.w;
     if (!xe_alpha_test_passes(param_31))
@@ -10540,22 +12157,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _307[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _358[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _406[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _457[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _72_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _182_scene_material[7] : packoffset(c0);
+    float4 _200_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _265_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _300_scene_lights[90] : packoffset(c0);
+    float4 _271_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -10603,54 +12220,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _64;
+    float _107;
     if (stage == 0u)
     {
-        _64 = xe_layers.x;
+        _107 = xe_layers.x;
     }
     else
     {
-        float _76;
+        float _119;
         if (stage == 1u)
         {
-            _76 = xe_layers.y;
+            _119 = xe_layers.y;
         }
         else
         {
-            _76 = 0.0f;
+            _119 = 0.0f;
         }
-        _64 = _76;
+        _107 = _119;
     }
-    return _64;
+    return _107;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _72_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _97_dummy_parameter;
-    precise float2 _101 = offset / float2(int3(spvTextureSize(view, uint(0), _97_dummy_parameter)).xy);
-    precise float2 _102 = uv + _101;
-    float2 c = _102;
+    uint _138_dummy_parameter;
+    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
+    precise float2 _143 = uv + _142;
+    float2 c = _143;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _113 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _113;
-        precise float2 _118 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _118;
+        precise float2 _154 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _154;
+        precise float2 _159 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _159;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _176 = scene_texture_result(param_1, param_2);
+        return _176;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _193 = scene_texture_result(param_4, param_5);
+    return _193;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -10661,7 +12295,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _182_scene_material[5].x;
+    float3 color = base.xyz * _200_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -10669,24 +12303,84 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _182_scene_material[5].y;
+    float3 detail_color = detail.xyz * _200_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _241 = { float4(color, alpha), detail.w };
-    return _241;
+    Surface _352 = { float4(color, alpha), detail.w };
+    return _352;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_200_scene_material[7].x) & 7u;
+    float reference = _200_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _228 = alpha < reference;
+    bool _234;
+    if (_228)
+    {
+        _234 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _234 = _228;
+    }
+    bool _248;
+    if (!_234)
+    {
+        bool _240 = alpha == reference;
+        bool _247;
+        if (_240)
+        {
+            _247 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _247 = _240;
+        }
+        _248 = _247;
+    }
+    else
+    {
+        _248 = _234;
+    }
+    bool _262;
+    if (!_248)
+    {
+        bool _254 = alpha > reference;
+        bool _261;
+        if (_254)
+        {
+            _261 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _261 = _254;
+        }
+        _262 = _261;
+    }
+    else
+    {
+        _262 = _248;
+    }
+    return _262;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _275 = color * _271_scene_pass[12].x;
+    float4 c = _275;
+    return c;
 }
 
 void frag_main()
@@ -10697,13 +12391,13 @@ void frag_main()
     float param_1 = vertex_color.w;
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
-    if (_265_scene_pass[10].x != 0.0f)
+    if (_271_scene_pass[10].x != 0.0f)
     {
-        float4 _272 = color;
-        float3 _275 = max(_272.xyz, 0.0f.xxx);
-        color.x = _275.x;
-        color.y = _275.y;
-        color.z = _275.z;
+        float4 _378 = color;
+        float3 _381 = max(_378.xyz, 0.0f.xxx);
+        color.x = _381.x;
+        color.y = _381.y;
+        color.z = _381.z;
     }
     float param_2 = color.w;
     if (!xe_alpha_test_passes(param_2))
@@ -10833,24 +12527,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _603 = { 0.0f.xxx, 0.0f.xxx };
-static const float _818[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1000[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _706 = { 0.0f.xxx, 0.0f.xxx };
+static const float _917[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1098[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _478_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _794_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -10912,87 +12606,104 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -11000,16 +12711,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -11019,16 +12730,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -11036,10 +12747,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _581 = in_light_frustum(param, param_1, param_2);
+    bool _685 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _581;
+    bool inside = _685;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -11051,44 +12762,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _478_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _478_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _478_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _478_scene_lights[27 + i];
-    float cosine = dot(direction, _478_scene_lights[19 + i].xyz);
-    float _548;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _652;
     if (cosine > cone.x)
     {
-        _548 = 1.0f;
+        _652 = 1.0f;
     }
     else
     {
-        _548 = (cosine - cone.y) * cone.z;
+        _652 = (cosine - cone.y) * cone.z;
     }
-    float spot = _548;
-    LightReach _566 = { spot > 0.0f, direction, spot * attenuation };
-    return _566;
+    float spot = _652;
+    LightReach _670 = { spot > 0.0f, direction, spot * attenuation };
+    return _670;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -11097,9 +12808,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -11110,7 +12821,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _603;
+    Light light = _706;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -11128,7 +12839,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _478_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -11136,7 +12847,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _478_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -11154,13 +12865,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     float4 detail = 0.0f.xxxx;
     float alpha = clamp(base.w * alpha_scale, 0.0f, 1.0f);
     color *= shade;
-    Surface _471 = { float4(color, alpha), detail.w };
-    return _471;
+    Surface _580 = { float4(color, alpha), detail.w };
+    return _580;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -11170,71 +12881,131 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _744 = (coords.z * inverse_w) < 1.0f;
-    bool _750;
-    if (_744)
+    bool _847 = (coords.z * inverse_w) < 1.0f;
+    bool _853;
+    if (_847)
     {
-        _750 = coords.z > 0.0f;
+        _853 = coords.z > 0.0f;
     }
     else
     {
-        _750 = _744;
+        _853 = _847;
     }
-    bool _756 = (_750 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _764;
-    if (_756)
+    bool _859 = (_853 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _867;
+    if (_859)
     {
-        _764 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _867 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _764 = _756;
+        _867 = _859;
     }
-    bool _771;
-    if (_764)
+    bool _874;
+    if (_867)
     {
-        _771 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _874 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _771 = _764;
+        _874 = _867;
     }
-    bool inside = _771;
-    float _773;
+    bool inside = _874;
+    float _876;
     if (inside)
     {
-        _773 = facing * fade;
+        _876 = facing * fade;
     }
     else
     {
-        _773 = 0.0f;
+        _876 = 0.0f;
     }
-    return _773;
+    return _876;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_794_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _794_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _818;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _917;
     if (projected)
     {
         uint param = 8u;
         float4 param_1 = v_shadow;
-        float param_2 = _478_scene_lights[88].x;
+        float param_2 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
         for (int i = 0; i < 4; i++)
         {
@@ -11251,25 +13022,25 @@ void frag_main()
     float param_9 = v_color.w;
     Surface surface = course_surface(param_8, param_9);
     float4 color = surface.color;
-    float4 _881 = color;
-    float3 _883 = _881.xyz + light.specular;
-    color.x = _883.x;
-    color.y = _883.y;
-    color.z = _883.z;
+    float4 _979 = color;
+    float3 _981 = _979.xyz + light.specular;
+    color.x = _981.x;
+    color.y = _981.y;
+    color.z = _981.z;
     if (projected)
     {
         float4 param_10 = v_projector0;
-        float4 param_11 = _478_scene_lights[86];
+        float4 param_11 = _131_scene_lights[86];
         float2 param_12;
-        float _903 = projector_reach(param_10, param_11, param_12);
+        float _1001 = projector_reach(param_10, param_11, param_12);
         float2 shade_uv = param_12;
-        float shade = _903;
+        float shade = _1001;
         float4 param_13 = v_projector1;
-        float4 param_14 = _478_scene_lights[87];
+        float4 param_14 = _131_scene_lights[87];
         float2 param_15;
-        float _915 = projector_reach(param_13, param_14, param_15);
+        float _1013 = projector_reach(param_13, param_14, param_15);
         float2 light_uv = param_15;
-        float lit = _915;
+        float lit = _1013;
         uint param_16 = 9u;
         float2 param_17 = shade_uv;
         float2 param_18 = 0.00146484375f.xx;
@@ -11284,27 +13055,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
         if (shade != 0.0f)
         {
-            float4 _948 = color;
-            float3 _951 = _948.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _951.x;
-            color.y = _951.y;
-            color.z = _951.z;
+            float4 _1046 = color;
+            float3 _1049 = _1046.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1049.x;
+            color.y = _1049.y;
+            color.z = _1049.z;
         }
-        float3 _961;
+        float3 _1059;
         if (lit != 0.0f)
         {
-            _961 = (light_texel.xyz * lit) * 3.0f;
+            _1059 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _961 = 0.0f.xxx;
+            _1059 = 0.0f.xxx;
         }
-        float3 added = _961;
-        float4 _971 = color;
-        float3 _976 = max(_971.xyz + added, 0.0f.xxx);
-        color.x = _976.x;
-        color.y = _976.y;
-        color.z = _976.z;
+        float3 added = _1059;
+        float4 _1069 = color;
+        float3 _1074 = max(_1069.xyz + added, 0.0f.xxx);
+        color.x = _1074.x;
+        color.y = _1074.y;
+        color.z = _1074.z;
     }
     float param_26 = color.w;
     if (!xe_alpha_test_passes(param_26))
@@ -11474,24 +13245,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _630 = { 0.0f.xxx, 0.0f.xxx };
-static const float _845[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1027[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
+static const float _944[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1125[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _505_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _821_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -11556,87 +13327,104 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -11644,16 +13432,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -11663,16 +13451,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -11680,10 +13468,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _608 = in_light_frustum(param, param_1, param_2);
+    bool _712 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _608;
+    bool inside = _712;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -11695,44 +13483,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _505_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _505_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _505_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _505_scene_lights[27 + i];
-    float cosine = dot(direction, _505_scene_lights[19 + i].xyz);
-    float _575;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _679;
     if (cosine > cone.x)
     {
-        _575 = 1.0f;
+        _679 = 1.0f;
     }
     else
     {
-        _575 = (cosine - cone.y) * cone.z;
+        _679 = (cosine - cone.y) * cone.z;
     }
-    float spot = _575;
-    LightReach _593 = { spot > 0.0f, direction, spot * attenuation };
-    return _593;
+    float spot = _679;
+    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
+    return _697;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -11741,9 +13529,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -11754,7 +13542,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _630;
+    Light light = _733;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -11772,7 +13560,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _505_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -11780,7 +13568,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _505_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -11798,7 +13586,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     color *= shade;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
@@ -11807,12 +13595,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _498 = { float4(color, alpha), detail.w };
-    return _498;
+    Surface _607 = { float4(color, alpha), detail.w };
+    return _607;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -11822,71 +13610,131 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _771 = (coords.z * inverse_w) < 1.0f;
-    bool _777;
-    if (_771)
+    bool _874 = (coords.z * inverse_w) < 1.0f;
+    bool _880;
+    if (_874)
     {
-        _777 = coords.z > 0.0f;
+        _880 = coords.z > 0.0f;
     }
     else
     {
-        _777 = _771;
+        _880 = _874;
     }
-    bool _783 = (_777 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _791;
-    if (_783)
+    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _894;
+    if (_886)
     {
-        _791 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _791 = _783;
+        _894 = _886;
     }
-    bool _798;
-    if (_791)
+    bool _901;
+    if (_894)
     {
-        _798 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _798 = _791;
+        _901 = _894;
     }
-    bool inside = _798;
-    float _800;
+    bool inside = _901;
+    float _903;
     if (inside)
     {
-        _800 = facing * fade;
+        _903 = facing * fade;
     }
     else
     {
-        _800 = 0.0f;
+        _903 = 0.0f;
     }
-    return _800;
+    return _903;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_821_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _821_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _845;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _944;
     if (projected)
     {
         uint param = 8u;
         float4 param_1 = v_shadow;
-        float param_2 = _505_scene_lights[88].x;
+        float param_2 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
         for (int i = 0; i < 4; i++)
         {
@@ -11903,25 +13751,25 @@ void frag_main()
     float param_9 = v_color.w;
     Surface surface = course_surface(param_8, param_9);
     float4 color = surface.color;
-    float4 _908 = color;
-    float3 _910 = _908.xyz + light.specular;
-    color.x = _910.x;
-    color.y = _910.y;
-    color.z = _910.z;
+    float4 _1006 = color;
+    float3 _1008 = _1006.xyz + light.specular;
+    color.x = _1008.x;
+    color.y = _1008.y;
+    color.z = _1008.z;
     if (projected)
     {
         float4 param_10 = v_projector0;
-        float4 param_11 = _505_scene_lights[86];
+        float4 param_11 = _131_scene_lights[86];
         float2 param_12;
-        float _930 = projector_reach(param_10, param_11, param_12);
+        float _1028 = projector_reach(param_10, param_11, param_12);
         float2 shade_uv = param_12;
-        float shade = _930;
+        float shade = _1028;
         float4 param_13 = v_projector1;
-        float4 param_14 = _505_scene_lights[87];
+        float4 param_14 = _131_scene_lights[87];
         float2 param_15;
-        float _942 = projector_reach(param_13, param_14, param_15);
+        float _1040 = projector_reach(param_13, param_14, param_15);
         float2 light_uv = param_15;
-        float lit = _942;
+        float lit = _1040;
         uint param_16 = 9u;
         float2 param_17 = shade_uv;
         float2 param_18 = 0.00146484375f.xx;
@@ -11936,27 +13784,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
         if (shade != 0.0f)
         {
-            float4 _975 = color;
-            float3 _978 = _975.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _978.x;
-            color.y = _978.y;
-            color.z = _978.z;
+            float4 _1073 = color;
+            float3 _1076 = _1073.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1076.x;
+            color.y = _1076.y;
+            color.z = _1076.z;
         }
-        float3 _988;
+        float3 _1086;
         if (lit != 0.0f)
         {
-            _988 = (light_texel.xyz * lit) * 3.0f;
+            _1086 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _988 = 0.0f.xxx;
+            _1086 = 0.0f.xxx;
         }
-        float3 added = _988;
-        float4 _998 = color;
-        float3 _1003 = max(_998.xyz + added, 0.0f.xxx);
-        color.x = _1003.x;
-        color.y = _1003.y;
-        color.z = _1003.z;
+        float3 added = _1086;
+        float4 _1096 = color;
+        float3 _1101 = max(_1096.xyz + added, 0.0f.xxx);
+        color.x = _1101.x;
+        color.y = _1101.y;
+        color.z = _1101.z;
     }
     float param_26 = color.w;
     if (!xe_alpha_test_passes(param_26))
@@ -12118,22 +13966,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _643[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _694[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _742[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _793[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _212_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _470_scene_material[7] : packoffset(c0);
+    float4 _465_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _551_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _636_scene_lights[90] : packoffset(c0);
+    float4 _535_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -12192,54 +14040,71 @@ uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _203;
+    float _244;
     if (stage == 0u)
     {
-        _203 = xe_layers.x;
+        _244 = xe_layers.x;
     }
     else
     {
-        float _214;
+        float _255;
         if (stage == 1u)
         {
-            _214 = xe_layers.y;
+            _255 = xe_layers.y;
         }
         else
         {
-            _214 = 0.0f;
+            _255 = 0.0f;
         }
-        _203 = _214;
+        _244 = _255;
     }
-    return _203;
+    return _244;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _212_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _234_dummy_parameter;
-    precise float2 _238 = offset / float2(int3(spvTextureSize(view, uint(0), _234_dummy_parameter)).xy);
-    precise float2 _239 = uv + _238;
-    float2 c = _239;
+    uint _274_dummy_parameter;
+    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
+    precise float2 _279 = uv + _278;
+    float2 c = _279;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _250 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _250;
-        precise float2 _255 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _255;
+        precise float2 _290 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _290;
+        precise float2 _295 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _295;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _312 = scene_texture_result(param_1, param_2);
+        return _312;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _329 = scene_texture_result(param_4, param_5);
+    return _329;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -12250,7 +14115,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _470_scene_material[5].x;
+    float3 color = base.xyz * _465_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -12258,12 +14123,12 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _470_scene_material[5].y;
+    float3 detail_color = detail.xyz * _465_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _521 = { float4(color, alpha), detail.w };
-    return _521;
+    Surface _631 = { float4(color, alpha), detail.w };
+    return _631;
 }
 
 float4 xe_cube(float4 src)
@@ -12338,68 +14203,68 @@ float3 cube_face_coords(float3 direction)
 
 float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
 {
-    uint _302_dummy_parameter;
-    precise float2 _304 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _302_dummy_parameter)));
-    precise float2 _305 = stf.xy + _304;
-    float2 st = _305;
-    precise float2 _307 = st * 2.0f;
-    precise float2 _310 = _307 + (-3.0f).xx;
-    st = _310;
-    precise float _316 = stf.z + offset.z;
-    float face_value = _316;
+    uint _342_dummy_parameter;
+    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
+    precise float2 _345 = stf.xy + _344;
+    float2 st = _345;
+    precise float2 _347 = st * 2.0f;
+    precise float2 _350 = _347 + (-3.0f).xx;
+    st = _350;
+    precise float _356 = stf.z + offset.z;
+    float face_value = _356;
     uint face = uint(clamp(face_value, 0.0f, 5.0f));
     bool negative = (face & 1u) != 0u;
     float face_sign = negative ? (-1.0f) : 1.0f;
     float3 direction;
     if ((face >> 1u) == 0u)
     {
-        float _340;
+        float _380;
         if (negative)
         {
-            _340 = st.x;
+            _380 = st.x;
         }
         else
         {
-            _340 = -st.x;
+            _380 = -st.x;
         }
-        direction = float3(face_sign, -st.y, _340);
+        direction = float3(face_sign, -st.y, _380);
     }
     else
     {
         if ((face >> 1u) == 1u)
         {
-            float _361;
+            float _401;
             if (negative)
             {
-                _361 = -st.y;
+                _401 = -st.y;
             }
             else
             {
-                _361 = st.y;
+                _401 = st.y;
             }
-            direction = float3(st.x, face_sign, _361);
+            direction = float3(st.x, face_sign, _401);
         }
         else
         {
-            float _374;
+            float _414;
             if (negative)
             {
-                _374 = -st.x;
+                _414 = -st.x;
             }
             else
             {
-                _374 = st.x;
+                _414 = st.x;
             }
-            direction = float3(_374, -st.y, face_sign);
+            direction = float3(_414, -st.y, face_sign);
         }
     }
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float3 _399 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _399;
-        precise float3 _404 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _404;
+        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
+        float3 dx = _439;
+        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
+        float3 dy = _444;
         return view.SampleGrad(s, direction, dx, dy);
     }
     return view.SampleLevel(s, direction, bias);
@@ -12407,12 +14272,72 @@ float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_465_scene_material[7].x) & 7u;
+    float reference = _465_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _493 = alpha < reference;
+    bool _499;
+    if (_493)
+    {
+        _499 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _499 = _493;
+    }
+    bool _512;
+    if (!_499)
+    {
+        bool _505 = alpha == reference;
+        bool _511;
+        if (_505)
+        {
+            _511 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _511 = _505;
+        }
+        _512 = _511;
+    }
+    else
+    {
+        _512 = _499;
+    }
+    bool _526;
+    if (!_512)
+    {
+        bool _518 = alpha > reference;
+        bool _525;
+        if (_518)
+        {
+            _525 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _525 = _518;
+        }
+        _526 = _525;
+    }
+    else
+    {
+        _526 = _512;
+    }
+    return _526;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _539 = color * _535_scene_pass[12].x;
+    float4 c = _539;
+    return c;
 }
 
 void frag_main()
@@ -12424,7 +14349,7 @@ void frag_main()
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_551_scene_pass[8].xyz - v_position.xyz);
+    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
     float3 param_2 = reflection;
     uint param_3 = 6u;
@@ -12432,18 +14357,18 @@ void frag_main()
     float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
     float param_6 = 0.0f;
     bool param_7 = true;
-    float4 _594 = color;
-    float3 _596 = _594.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _470_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _596.x;
-    color.y = _596.y;
-    color.z = _596.z;
-    if (_551_scene_pass[10].x != 0.0f)
+    float4 _699 = color;
+    float3 _701 = _699.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
+    color.x = _701.x;
+    color.y = _701.y;
+    color.z = _701.z;
+    if (_535_scene_pass[10].x != 0.0f)
     {
-        float4 _609 = color;
-        float3 _612 = max(_609.xyz, 0.0f.xxx);
-        color.x = _612.x;
-        color.y = _612.y;
-        color.z = _612.z;
+        float4 _714 = color;
+        float3 _717 = max(_714.xyz, 0.0f.xxx);
+        color.x = _717.x;
+        color.y = _717.y;
+        color.z = _717.z;
     }
     float param_8 = color.w;
     if (!xe_alpha_test_passes(param_8))
@@ -12583,24 +14508,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _630 = { 0.0f.xxx, 0.0f.xxx };
-static const float _889[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1071[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
+static const float _988[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1169[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _505_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _866_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -12665,54 +14590,71 @@ uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 bool in_light_frustum(float4 coords, out float2 uv, out float depth)
@@ -12720,35 +14662,35 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -12756,16 +14698,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -12775,16 +14717,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -12792,10 +14734,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _608 = in_light_frustum(param, param_1, param_2);
+    bool _712 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _608;
+    bool inside = _712;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -12807,44 +14749,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _505_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _505_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _505_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _505_scene_lights[27 + i];
-    float cosine = dot(direction, _505_scene_lights[19 + i].xyz);
-    float _575;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _679;
     if (cosine > cone.x)
     {
-        _575 = 1.0f;
+        _679 = 1.0f;
     }
     else
     {
-        _575 = (cosine - cone.y) * cone.z;
+        _679 = (cosine - cone.y) * cone.z;
     }
-    float spot = _575;
-    LightReach _593 = { spot > 0.0f, direction, spot * attenuation };
-    return _593;
+    float spot = _679;
+    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
+    return _697;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -12853,9 +14795,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -12866,7 +14808,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _630;
+    Light light = _733;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -12884,7 +14826,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _505_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -12892,7 +14834,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _505_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -12910,7 +14852,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -12918,13 +14860,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _498 = { float4(color, alpha), detail.w };
-    return _498;
+    Surface _607 = { float4(color, alpha), detail.w };
+    return _607;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -12934,56 +14876,116 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _771 = (coords.z * inverse_w) < 1.0f;
-    bool _777;
-    if (_771)
+    bool _874 = (coords.z * inverse_w) < 1.0f;
+    bool _880;
+    if (_874)
     {
-        _777 = coords.z > 0.0f;
+        _880 = coords.z > 0.0f;
     }
     else
     {
-        _777 = _771;
+        _880 = _874;
     }
-    bool _783 = (_777 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _791;
-    if (_783)
+    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _894;
+    if (_886)
     {
-        _791 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _791 = _783;
+        _894 = _886;
     }
-    bool _798;
-    if (_791)
+    bool _901;
+    if (_894)
     {
-        _798 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _798 = _791;
+        _901 = _894;
     }
-    bool inside = _798;
-    float _800;
+    bool inside = _901;
+    float _903;
     if (inside)
     {
-        _800 = facing * fade;
+        _903 = facing * fade;
     }
     else
     {
-        _800 = 0.0f;
+        _903 = 0.0f;
     }
-    return _800;
+    return _903;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
@@ -12998,15 +15000,15 @@ void frag_main()
     float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
     float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_866_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _866_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _889;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _988;
     if (projected)
     {
         uint param_5 = 8u;
         float4 param_6 = v_shadow;
-        float param_7 = _505_scene_lights[88].x;
+        float param_7 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
         for (int i = 0; i < 4; i++)
         {
@@ -13023,25 +15025,25 @@ void frag_main()
     float param_14 = v_color.w;
     Surface surface = course_surface(param_13, param_14);
     float4 color = surface.color;
-    float4 _952 = color;
-    float3 _954 = _952.xyz + light.specular;
-    color.x = _954.x;
-    color.y = _954.y;
-    color.z = _954.z;
+    float4 _1050 = color;
+    float3 _1052 = _1050.xyz + light.specular;
+    color.x = _1052.x;
+    color.y = _1052.y;
+    color.z = _1052.z;
     if (projected)
     {
         float4 param_15 = v_projector0;
-        float4 param_16 = _505_scene_lights[86];
+        float4 param_16 = _131_scene_lights[86];
         float2 param_17;
-        float _974 = projector_reach(param_15, param_16, param_17);
+        float _1072 = projector_reach(param_15, param_16, param_17);
         float2 shade_uv = param_17;
-        float shade = _974;
+        float shade = _1072;
         float4 param_18 = v_projector1;
-        float4 param_19 = _505_scene_lights[87];
+        float4 param_19 = _131_scene_lights[87];
         float2 param_20;
-        float _986 = projector_reach(param_18, param_19, param_20);
+        float _1084 = projector_reach(param_18, param_19, param_20);
         float2 light_uv = param_20;
-        float lit = _986;
+        float lit = _1084;
         uint param_21 = 9u;
         float2 param_22 = shade_uv;
         float2 param_23 = 0.00146484375f.xx;
@@ -13056,27 +15058,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
         if (shade != 0.0f)
         {
-            float4 _1019 = color;
-            float3 _1022 = _1019.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1022.x;
-            color.y = _1022.y;
-            color.z = _1022.z;
+            float4 _1117 = color;
+            float3 _1120 = _1117.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1120.x;
+            color.y = _1120.y;
+            color.z = _1120.z;
         }
-        float3 _1032;
+        float3 _1130;
         if (lit != 0.0f)
         {
-            _1032 = (light_texel.xyz * lit) * 3.0f;
+            _1130 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _1032 = 0.0f.xxx;
+            _1130 = 0.0f.xxx;
         }
-        float3 added = _1032;
-        float4 _1042 = color;
-        float3 _1047 = max(_1042.xyz + added, 0.0f.xxx);
-        color.x = _1047.x;
-        color.y = _1047.y;
-        color.z = _1047.z;
+        float3 added = _1130;
+        float4 _1140 = color;
+        float3 _1145 = max(_1140.xyz + added, 0.0f.xxx);
+        color.x = _1145.x;
+        color.y = _1145.y;
+        color.z = _1145.z;
     }
     float param_31 = color.w;
     if (!xe_alpha_test_passes(param_31))
@@ -13243,22 +15245,22 @@ struct Surface
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float4 _646[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _697[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float4 _745[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float2 _796[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _212_scene_lights[90] : packoffset(c0);
+};
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _470_scene_material[7] : packoffset(c0);
+    float4 _465_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _554_scene_pass[11] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _639_scene_lights[90] : packoffset(c0);
+    float4 _535_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -13317,54 +15319,71 @@ uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
 
 float xe_layer(uint stage)
 {
-    float _203;
+    float _244;
     if (stage == 0u)
     {
-        _203 = xe_layers.x;
+        _244 = xe_layers.x;
     }
     else
     {
-        float _214;
+        float _255;
         if (stage == 1u)
         {
-            _214 = xe_layers.y;
+            _255 = xe_layers.y;
         }
         else
         {
-            _214 = 0.0f;
+            _255 = 0.0f;
         }
-        _203 = _214;
+        _244 = _255;
     }
-    return _203;
+    return _244;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _212_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _234_dummy_parameter;
-    precise float2 _238 = offset / float2(int3(spvTextureSize(view, uint(0), _234_dummy_parameter)).xy);
-    precise float2 _239 = uv + _238;
-    float2 c = _239;
+    uint _274_dummy_parameter;
+    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
+    precise float2 _279 = uv + _278;
+    float2 c = _279;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _250 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _250;
-        precise float2 _255 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _255;
+        precise float2 _290 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _290;
+        precise float2 _295 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _295;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _312 = scene_texture_result(param_1, param_2);
+        return _312;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _329 = scene_texture_result(param_4, param_5);
+    return _329;
 }
 
 Surface course_surface(float3 shade, float vertex_alpha)
@@ -13375,7 +15394,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _470_scene_material[5].x;
+    float3 color = base.xyz * _465_scene_material[5].x;
     float alpha_scale = vertex_alpha;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -13383,13 +15402,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _470_scene_material[5].y;
+    float3 detail_color = detail.xyz * _465_scene_material[5].y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _524 = { float4(color, alpha), detail.w };
-    return _524;
+    Surface _634 = { float4(color, alpha), detail.w };
+    return _634;
 }
 
 float4 xe_cube(float4 src)
@@ -13464,68 +15483,68 @@ float3 cube_face_coords(float3 direction)
 
 float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
 {
-    uint _302_dummy_parameter;
-    precise float2 _304 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _302_dummy_parameter)));
-    precise float2 _305 = stf.xy + _304;
-    float2 st = _305;
-    precise float2 _307 = st * 2.0f;
-    precise float2 _310 = _307 + (-3.0f).xx;
-    st = _310;
-    precise float _316 = stf.z + offset.z;
-    float face_value = _316;
+    uint _342_dummy_parameter;
+    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
+    precise float2 _345 = stf.xy + _344;
+    float2 st = _345;
+    precise float2 _347 = st * 2.0f;
+    precise float2 _350 = _347 + (-3.0f).xx;
+    st = _350;
+    precise float _356 = stf.z + offset.z;
+    float face_value = _356;
     uint face = uint(clamp(face_value, 0.0f, 5.0f));
     bool negative = (face & 1u) != 0u;
     float face_sign = negative ? (-1.0f) : 1.0f;
     float3 direction;
     if ((face >> 1u) == 0u)
     {
-        float _340;
+        float _380;
         if (negative)
         {
-            _340 = st.x;
+            _380 = st.x;
         }
         else
         {
-            _340 = -st.x;
+            _380 = -st.x;
         }
-        direction = float3(face_sign, -st.y, _340);
+        direction = float3(face_sign, -st.y, _380);
     }
     else
     {
         if ((face >> 1u) == 1u)
         {
-            float _361;
+            float _401;
             if (negative)
             {
-                _361 = -st.y;
+                _401 = -st.y;
             }
             else
             {
-                _361 = st.y;
+                _401 = st.y;
             }
-            direction = float3(st.x, face_sign, _361);
+            direction = float3(st.x, face_sign, _401);
         }
         else
         {
-            float _374;
+            float _414;
             if (negative)
             {
-                _374 = -st.x;
+                _414 = -st.x;
             }
             else
             {
-                _374 = st.x;
+                _414 = st.x;
             }
-            direction = float3(_374, -st.y, face_sign);
+            direction = float3(_414, -st.y, face_sign);
         }
     }
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float3 _399 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _399;
-        precise float3 _404 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _404;
+        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
+        float3 dx = _439;
+        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
+        float3 dy = _444;
         return view.SampleGrad(s, direction, dx, dy);
     }
     return view.SampleLevel(s, direction, bias);
@@ -13533,12 +15552,72 @@ float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_465_scene_material[7].x) & 7u;
+    float reference = _465_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _493 = alpha < reference;
+    bool _499;
+    if (_493)
+    {
+        _499 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _499 = _493;
+    }
+    bool _512;
+    if (!_499)
+    {
+        bool _505 = alpha == reference;
+        bool _511;
+        if (_505)
+        {
+            _511 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _511 = _505;
+        }
+        _512 = _511;
+    }
+    else
+    {
+        _512 = _499;
+    }
+    bool _526;
+    if (!_512)
+    {
+        bool _518 = alpha > reference;
+        bool _525;
+        if (_518)
+        {
+            _525 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _525 = _518;
+        }
+        _526 = _525;
+    }
+    else
+    {
+        _526 = _512;
+    }
+    return _526;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _539 = color * _535_scene_pass[12].x;
+    float4 c = _539;
+    return c;
 }
 
 void frag_main()
@@ -13550,7 +15629,7 @@ void frag_main()
     Surface surface = course_surface(param, param_1);
     float4 color = surface.color;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_554_scene_pass[8].xyz - v_position.xyz);
+    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
     float3 param_2 = reflection;
     uint param_3 = 6u;
@@ -13558,18 +15637,18 @@ void frag_main()
     float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
     float param_6 = 0.0f;
     bool param_7 = true;
-    float4 _597 = color;
-    float3 _599 = _597.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _470_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _599.x;
-    color.y = _599.y;
-    color.z = _599.z;
-    if (_554_scene_pass[10].x != 0.0f)
+    float4 _702 = color;
+    float3 _704 = _702.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
+    color.x = _704.x;
+    color.y = _704.y;
+    color.z = _704.z;
+    if (_535_scene_pass[10].x != 0.0f)
     {
-        float4 _612 = color;
-        float3 _615 = max(_612.xyz, 0.0f.xxx);
-        color.x = _615.x;
-        color.y = _615.y;
-        color.z = _615.z;
+        float4 _717 = color;
+        float3 _720 = max(_717.xyz, 0.0f.xxx);
+        color.x = _720.x;
+        color.y = _720.y;
+        color.z = _720.z;
     }
     float param_8 = color.w;
     if (!xe_alpha_test_passes(param_8))
@@ -13709,24 +15788,24 @@ struct Light
 #endif
 static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
 
-static const float2 _343[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _630 = { 0.0f.xxx, 0.0f.xxx };
-static const float _845[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1027[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _445_scene_material[7] : packoffset(c0);
-};
+static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
+static const float _944[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const float4 _1125[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _505_scene_lights[90] : packoffset(c0);
+    float4 _131_scene_lights[90] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _259_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _821_scene_pass[11] : packoffset(c0);
+    float4 _329_scene_pass[13] : packoffset(c0);
 };
 
 Texture2DArray<float4> tx0_view : register(t0);
@@ -13791,87 +15870,104 @@ bool in_light_frustum(float4 coords, out float2 uv, out float depth)
     float3 p = coords.xyz * (1.0f / coords.w);
     uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
     depth = p.z;
-    bool _246 = abs(p.x) < 1.0f;
-    bool _253;
-    if (_246)
+    bool _361 = abs(p.x) < 1.0f;
+    bool _368;
+    if (_361)
     {
-        _253 = abs(p.y) < 1.0f;
+        _368 = abs(p.y) < 1.0f;
     }
     else
     {
-        _253 = _246;
+        _368 = _361;
     }
-    bool _259;
-    if (_253)
+    bool _374;
+    if (_368)
     {
-        _259 = p.z < 1.0f;
+        _374 = p.z < 1.0f;
     }
     else
     {
-        _259 = _253;
+        _374 = _368;
     }
-    bool _265;
-    if (_259)
+    bool _380;
+    if (_374)
     {
-        _265 = p.z > 0.0f;
+        _380 = p.z > 0.0f;
     }
     else
     {
-        _265 = _259;
+        _380 = _374;
     }
-    return _265;
+    return _380;
 }
 
 float xe_layer(uint stage)
 {
-    float _123;
+    float _166;
     if (stage == 0u)
     {
-        _123 = xe_layers.x;
+        _166 = xe_layers.x;
     }
     else
     {
-        float _135;
+        float _178;
         if (stage == 1u)
         {
-            _135 = xe_layers.y;
+            _178 = xe_layers.y;
         }
         else
         {
-            _135 = 0.0f;
+            _178 = 0.0f;
         }
-        _123 = _135;
+        _166 = _178;
     }
-    return _123;
+    return _166;
 }
 
-float4 scene_texture_result(float4 texel, uint stage)
+float4 scene_texture_result(inout float4 texel, uint stage)
 {
+    if ((stage >= 8u) && (stage <= 11u))
+    {
+        float reader_scale = _131_scene_lights[89][stage - 8u];
+        if (reader_scale > 0.0f)
+        {
+            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+        }
+        else
+        {
+            if (reader_scale < 0.0f)
+            {
+                texel *= (-reader_scale);
+            }
+        }
+    }
     return texel;
 }
 
 float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
 {
-    uint _156_dummy_parameter;
-    precise float2 _160 = offset / float2(int3(spvTextureSize(view, uint(0), _156_dummy_parameter)).xy);
-    precise float2 _161 = uv + _160;
-    float2 c = _161;
+    uint _197_dummy_parameter;
+    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
+    precise float2 _202 = uv + _201;
+    float2 c = _202;
     if (computed_lod)
     {
         float gradient_scale = exp2(bias);
-        precise float2 _172 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _172;
-        precise float2 _177 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _177;
+        precise float2 _213 = ddx_coarse(c) * gradient_scale;
+        float2 dx = _213;
+        precise float2 _218 = ddy_coarse(c) * gradient_scale;
+        float2 dy = _218;
         uint param = stage;
         float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
         uint param_2 = stage;
-        return scene_texture_result(param_1, param_2);
+        float4 _235 = scene_texture_result(param_1, param_2);
+        return _235;
     }
     uint param_3 = stage;
     float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
     uint param_5 = stage;
-    return scene_texture_result(param_4, param_5);
+    float4 _252 = scene_texture_result(param_4, param_5);
+    return _252;
 }
 
 float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
@@ -13879,16 +15975,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
     float4 param = coords;
     float2 param_1;
     float param_2;
-    bool _275 = in_light_frustum(param, param_1, param_2);
+    bool _390 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _275;
+    bool inside = _390;
     float texel = 1.0f / map_size;
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
         uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_343[k] * texel);
+        float2 param_4 = uv + (_458[k] * texel);
         float2 param_5 = 0.00146484375f.xx;
         float param_6 = 0.0f;
         bool param_7 = true;
@@ -13898,16 +15994,16 @@ float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_consta
             count += 1.0f;
         }
     }
-    float _373;
+    float _488;
     if (inside)
     {
-        _373 = count / 16.0f;
+        _488 = count / 16.0f;
     }
     else
     {
-        _373 = 1.0f;
+        _488 = 1.0f;
     }
-    return _373;
+    return _488;
 }
 
 float light_mask(int i)
@@ -13915,10 +16011,10 @@ float light_mask(int i)
     float4 param = v_mask[i];
     float2 param_1;
     float param_2;
-    bool _608 = in_light_frustum(param, param_1, param_2);
+    bool _712 = in_light_frustum(param, param_1, param_2);
     float2 uv = param_1;
     float depth = param_2;
-    bool inside = _608;
+    bool inside = _712;
     uint param_3 = 11u;
     float2 param_4 = uv;
     float2 param_5 = 0.00146484375f.xx;
@@ -13930,44 +16026,44 @@ float light_mask(int i)
 
 bool course_light_on(int i)
 {
-    return _505_scene_lights[42 + i].w > 0.5f;
+    return _131_scene_lights[42 + i].w > 0.5f;
 }
 
 LightReach course_light_reach(int i, float3 position)
 {
-    float3 to_light = _505_scene_lights[3 + i].xyz - position;
+    float3 to_light = _131_scene_lights[3 + i].xyz - position;
     float distance2 = dot(to_light, to_light);
     float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _505_scene_lights[11 + i].xyz;
+    float3 falloff = _131_scene_lights[11 + i].xyz;
     float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _505_scene_lights[27 + i];
-    float cosine = dot(direction, _505_scene_lights[19 + i].xyz);
-    float _575;
+    float4 cone = _131_scene_lights[27 + i];
+    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
+    float _679;
     if (cosine > cone.x)
     {
-        _575 = 1.0f;
+        _679 = 1.0f;
     }
     else
     {
-        _575 = (cosine - cone.y) * cone.z;
+        _679 = (cosine - cone.y) * cone.z;
     }
-    float spot = _575;
-    LightReach _593 = { spot > 0.0f, direction, spot * attenuation };
-    return _593;
+    float spot = _679;
+    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
+    return _697;
 }
 
 float times(float a, float b)
 {
-    float _401;
+    float _516;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _401 = 0.0f;
+        _516 = 0.0f;
     }
     else
     {
-        _401 = a * b;
+        _516 = a * b;
     }
-    return _401;
+    return _516;
 }
 
 float3 scale_color(float3 color, float factor)
@@ -13976,9 +16072,9 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _419 = color * factor;
-    bool3 _422 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_422.x ? 0.0f.xxx.x : _419.x, _422.y ? 0.0f.xxx.y : _419.y, _422.z ? 0.0f.xxx.z : _419.z);
+    float3 _534 = color * factor;
+    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
 }
 
 float specular_power(float cosine, float shininess)
@@ -13989,7 +16085,7 @@ float specular_power(float cosine, float shininess)
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
 {
-    Light light = _630;
+    Light light = _733;
     for (int i = 0; i < 4; i++)
     {
         int param = i;
@@ -14007,7 +16103,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         float param_3 = reach.strength;
         float param_4 = shadowing[i];
         float strength = times(param_3, param_4);
-        float3 param_5 = _505_scene_lights[42 + i].xyz;
+        float3 param_5 = _131_scene_lights[42 + i].xyz;
         float param_6 = max(dot(normal, reach.direction), 0.0f);
         float3 diffuse = scale_color(param_5, param_6);
         float3 param_7 = diffuse;
@@ -14015,7 +16111,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_7, param_8);
         float param_9 = dot(reflection, reach.direction);
         float param_10 = 30.0f;
-        float3 param_11 = _505_scene_lights[50 + i].xyz * _445_scene_material[4].xyz;
+        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
         float param_12 = specular_power(param_9, param_10);
         float3 highlight = scale_color(param_11, param_12);
         float3 param_13 = highlight;
@@ -14033,7 +16129,7 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_3 = 0.0f;
     bool param_4 = true;
     float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _445_scene_material[5].x;
+    float3 color = base.xyz * _259_scene_material[5].x;
     float alpha_scale = 1.0f;
     uint param_5 = 1u;
     float2 param_6 = uv1.xy;
@@ -14041,13 +16137,13 @@ Surface course_surface(float3 shade, float vertex_alpha)
     float param_8 = 0.0f;
     bool param_9 = true;
     float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _445_scene_material[5].y;
+    float3 detail_color = detail.xyz * _259_scene_material[5].y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _498 = { float4(color, alpha), detail.w };
-    return _498;
+    Surface _607 = { float4(color, alpha), detail.w };
+    return _607;
 }
 
 float projector_reach(float4 coords, float4 projection, out float2 uv)
@@ -14057,71 +16153,131 @@ float projector_reach(float4 coords, float4 projection, out float2 uv)
     float inverse_w = 1.0f / coords.w;
     float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
     uv = float2(p.x, 1.0f - p.y);
-    bool _771 = (coords.z * inverse_w) < 1.0f;
-    bool _777;
-    if (_771)
+    bool _874 = (coords.z * inverse_w) < 1.0f;
+    bool _880;
+    if (_874)
     {
-        _777 = coords.z > 0.0f;
+        _880 = coords.z > 0.0f;
     }
     else
     {
-        _777 = _771;
+        _880 = _874;
     }
-    bool _783 = (_777 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _791;
-    if (_783)
+    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _894;
+    if (_886)
     {
-        _791 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
+        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
     }
     else
     {
-        _791 = _783;
+        _894 = _886;
     }
-    bool _798;
-    if (_791)
+    bool _901;
+    if (_894)
     {
-        _798 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
+        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
     }
     else
     {
-        _798 = _791;
+        _901 = _894;
     }
-    bool inside = _798;
-    float _800;
+    bool inside = _901;
+    float _903;
     if (inside)
     {
-        _800 = facing * fade;
+        _903 = facing * fade;
     }
     else
     {
-        _800 = 0.0f;
+        _903 = 0.0f;
     }
-    return _800;
+    return _903;
 }
 
 bool xe_alpha_test_passes(float alpha)
 {
-    return true;
+    uint function = uint(_259_scene_material[7].x) & 7u;
+    float reference = _259_scene_material[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return !(alpha == reference);
+    }
+    bool _287 = alpha < reference;
+    bool _293;
+    if (_287)
+    {
+        _293 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _293 = _287;
+    }
+    bool _307;
+    if (!_293)
+    {
+        bool _299 = alpha == reference;
+        bool _306;
+        if (_299)
+        {
+            _306 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _306 = _299;
+        }
+        _307 = _306;
+    }
+    else
+    {
+        _307 = _293;
+    }
+    bool _320;
+    if (!_307)
+    {
+        bool _313 = alpha > reference;
+        bool _319;
+        if (_313)
+        {
+            _319 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _319 = _313;
+        }
+        _320 = _319;
+    }
+    else
+    {
+        _320 = _307;
+    }
+    return _320;
 }
 
 float4 xe_color_output(float4 color, int target)
 {
-    return color;
+    precise float4 _333 = color * _329_scene_pass[12].x;
+    float4 c = _333;
+    return c;
 }
 
 void frag_main()
 {
     float3 position = v_position.xyz;
     float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_821_scene_pass[8].xyz - position);
+    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
     float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _821_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _845;
+    bool projected = _329_scene_pass[10].x != 0.0f;
+    float shadowing[4] = _944;
     if (projected)
     {
         uint param = 8u;
         float4 param_1 = v_shadow;
-        float param_2 = _505_scene_lights[88].x;
+        float param_2 = _131_scene_lights[88].x;
         shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
         for (int i = 0; i < 4; i++)
         {
@@ -14138,25 +16294,25 @@ void frag_main()
     float param_9 = v_color.w;
     Surface surface = course_surface(param_8, param_9);
     float4 color = surface.color;
-    float4 _908 = color;
-    float3 _910 = _908.xyz + light.specular;
-    color.x = _910.x;
-    color.y = _910.y;
-    color.z = _910.z;
+    float4 _1006 = color;
+    float3 _1008 = _1006.xyz + light.specular;
+    color.x = _1008.x;
+    color.y = _1008.y;
+    color.z = _1008.z;
     if (projected)
     {
         float4 param_10 = v_projector0;
-        float4 param_11 = _505_scene_lights[86];
+        float4 param_11 = _131_scene_lights[86];
         float2 param_12;
-        float _930 = projector_reach(param_10, param_11, param_12);
+        float _1028 = projector_reach(param_10, param_11, param_12);
         float2 shade_uv = param_12;
-        float shade = _930;
+        float shade = _1028;
         float4 param_13 = v_projector1;
-        float4 param_14 = _505_scene_lights[87];
+        float4 param_14 = _131_scene_lights[87];
         float2 param_15;
-        float _942 = projector_reach(param_13, param_14, param_15);
+        float _1040 = projector_reach(param_13, param_14, param_15);
         float2 light_uv = param_15;
-        float lit = _942;
+        float lit = _1040;
         uint param_16 = 9u;
         float2 param_17 = shade_uv;
         float2 param_18 = 0.00146484375f.xx;
@@ -14171,27 +16327,27 @@ void frag_main()
         float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
         if (shade != 0.0f)
         {
-            float4 _975 = color;
-            float3 _978 = _975.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _978.x;
-            color.y = _978.y;
-            color.z = _978.z;
+            float4 _1073 = color;
+            float3 _1076 = _1073.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
+            color.x = _1076.x;
+            color.y = _1076.y;
+            color.z = _1076.z;
         }
-        float3 _988;
+        float3 _1086;
         if (lit != 0.0f)
         {
-            _988 = (light_texel.xyz * lit) * 3.0f;
+            _1086 = (light_texel.xyz * lit) * 3.0f;
         }
         else
         {
-            _988 = 0.0f.xxx;
+            _1086 = 0.0f.xxx;
         }
-        float3 added = _988;
-        float4 _998 = color;
-        float3 _1003 = max(_998.xyz + added, 0.0f.xxx);
-        color.x = _1003.x;
-        color.y = _1003.y;
-        color.z = _1003.z;
+        float3 added = _1086;
+        float4 _1096 = color;
+        float3 _1101 = max(_1096.xyz + added, 0.0f.xxx);
+        color.x = _1101.x;
+        color.y = _1101.y;
+        color.z = _1101.z;
     }
     float param_26 = color.w;
     if (!xe_alpha_test_passes(param_26))
@@ -14342,21 +16498,21 @@ inline constexpr char k_hlsl_scene_vs_0AA13C6A33820C28[] = R"hlsl(// The interpo
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float4 _296[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float4 _309[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _188_scene_pass[11] : packoffset(c0);
+    float4 _38_scene_pass[13] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _286_scene_material[7] : packoffset(c0);
+    float4 _299_scene_material[8] : packoffset(c0);
 };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _295_scene_lights[90] : packoffset(c0);
+    float4 _308_scene_lights[90] : packoffset(c0);
 };
 
 
@@ -14433,7 +16589,7 @@ void vertex_shader(float vertex_index)
     xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
     out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
     float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_188_scene_pass[0]), float4(_188_scene_pass[1]), float4(_188_scene_pass[2]), float4(_188_scene_pass[3])));
+    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
     float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
     out_interpolators[0].x = world_position.xyz.x;
     out_interpolators[0].y = world_position.xyz.y;
@@ -14442,18 +16598,22 @@ void vertex_shader(float vertex_index)
     out_interpolators[1].x = normal.x;
     out_interpolators[1].y = normal.y;
     out_interpolators[1].z = normal.z;
-    float2 _265 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[2].x = _265.x;
-    out_interpolators[2].y = _265.y;
-    float2 _275 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[3].x = _275.x;
-    out_interpolators[3].y = _275.y;
-    out_interpolators[4] = in_color * _286_scene_material[0];
+    float2 _278 = in_uv0 + xe_vertex_offsets[0].xy;
+    out_interpolators[2].x = _278.x;
+    out_interpolators[2].y = _278.y;
+    float2 _288 = in_uv1 + xe_vertex_offsets[1].xy;
+    out_interpolators[3].x = _288.x;
+    out_interpolators[3].y = _288.y;
+    out_interpolators[4] = in_color * _299_scene_material[0];
 }
 
 float4 scene_host_position(float4 guest)
 {
     float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
+    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
+    precise float2 _52 = p.xy + _49;
+    p.x = _52.x;
+    p.y = _52.y;
     return p;
 }
 
@@ -14617,21 +16777,21 @@ inline constexpr char k_hlsl_scene_vs_1DA94D62376538E1[] = R"hlsl(// The interpo
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float4 _442[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float4 _455[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _188_scene_pass[11] : packoffset(c0);
+    float4 _38_scene_pass[13] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _276_scene_material[7] : packoffset(c0);
+    float4 _289_scene_material[8] : packoffset(c0);
 };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _285_scene_lights[90] : packoffset(c0);
+    float4 _298_scene_lights[90] : packoffset(c0);
 };
 
 
@@ -14706,7 +16866,7 @@ void vertex_shader(float vertex_index)
     xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
     out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
     float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_188_scene_pass[0]), float4(_188_scene_pass[1]), float4(_188_scene_pass[2]), float4(_188_scene_pass[3])));
+    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
     float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
     out_interpolators[0].x = world_position.xyz.x;
     out_interpolators[0].y = world_position.xyz.y;
@@ -14715,24 +16875,28 @@ void vertex_shader(float vertex_index)
     out_interpolators[1].x = normal.x;
     out_interpolators[1].y = normal.y;
     out_interpolators[1].z = normal.z;
-    float2 _265 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[2].x = _265.x;
-    out_interpolators[2].y = _265.y;
-    out_interpolators[10] = in_color * _276_scene_material[0];
-    out_interpolators[3] = mul(world_position, float4x4(float4(_285_scene_lights[66]), float4(_285_scene_lights[67]), float4(_285_scene_lights[68]), float4(_285_scene_lights[69])));
+    float2 _278 = in_uv0 + xe_vertex_offsets[0].xy;
+    out_interpolators[2].x = _278.x;
+    out_interpolators[2].y = _278.y;
+    out_interpolators[10] = in_color * _289_scene_material[0];
+    out_interpolators[3] = mul(world_position, float4x4(float4(_298_scene_lights[66]), float4(_298_scene_lights[67]), float4(_298_scene_lights[68]), float4(_298_scene_lights[69])));
     for (int i = 0; i < 2; i++)
     {
-        out_interpolators[4 + i] = mul(world_position, float4x4(float4(_285_scene_lights[58 + (4 * i)]), float4(_285_scene_lights[58 + ((4 * i) + 1)]), float4(_285_scene_lights[58 + ((4 * i) + 2)]), float4(_285_scene_lights[58 + ((4 * i) + 3)])));
+        out_interpolators[4 + i] = mul(world_position, float4x4(float4(_298_scene_lights[58 + (4 * i)]), float4(_298_scene_lights[58 + ((4 * i) + 1)]), float4(_298_scene_lights[58 + ((4 * i) + 2)]), float4(_298_scene_lights[58 + ((4 * i) + 3)])));
     }
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        out_interpolators[6 + i_1] = mul(world_position, float4x4(float4(_285_scene_lights[70 + (4 * i_1)]), float4(_285_scene_lights[70 + ((4 * i_1) + 1)]), float4(_285_scene_lights[70 + ((4 * i_1) + 2)]), float4(_285_scene_lights[70 + ((4 * i_1) + 3)])));
+        out_interpolators[6 + i_1] = mul(world_position, float4x4(float4(_298_scene_lights[70 + (4 * i_1)]), float4(_298_scene_lights[70 + ((4 * i_1) + 1)]), float4(_298_scene_lights[70 + ((4 * i_1) + 2)]), float4(_298_scene_lights[70 + ((4 * i_1) + 3)])));
     }
 }
 
 float4 scene_host_position(float4 guest)
 {
     float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
+    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
+    precise float2 _52 = p.xy + _49;
+    p.x = _52.x;
+    p.y = _52.y;
     return p;
 }
 
@@ -14895,21 +17059,21 @@ inline constexpr char k_hlsl_scene_vs_4044B298F90682EF[] = R"hlsl(// The interpo
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float4 _452[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float4 _465[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _188_scene_pass[11] : packoffset(c0);
+    float4 _38_scene_pass[13] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _286_scene_material[7] : packoffset(c0);
+    float4 _299_scene_material[8] : packoffset(c0);
 };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _295_scene_lights[90] : packoffset(c0);
+    float4 _308_scene_lights[90] : packoffset(c0);
 };
 
 
@@ -14986,7 +17150,7 @@ void vertex_shader(float vertex_index)
     xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
     out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
     float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_188_scene_pass[0]), float4(_188_scene_pass[1]), float4(_188_scene_pass[2]), float4(_188_scene_pass[3])));
+    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
     float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
     out_interpolators[0].x = world_position.xyz.x;
     out_interpolators[0].y = world_position.xyz.y;
@@ -14995,27 +17159,31 @@ void vertex_shader(float vertex_index)
     out_interpolators[1].x = normal.x;
     out_interpolators[1].y = normal.y;
     out_interpolators[1].z = normal.z;
-    float2 _265 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[2].x = _265.x;
-    out_interpolators[2].y = _265.y;
-    float2 _275 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[3].x = _275.x;
-    out_interpolators[3].y = _275.y;
-    out_interpolators[11] = in_color * _286_scene_material[0];
-    out_interpolators[4] = mul(world_position, float4x4(float4(_295_scene_lights[66]), float4(_295_scene_lights[67]), float4(_295_scene_lights[68]), float4(_295_scene_lights[69])));
+    float2 _278 = in_uv0 + xe_vertex_offsets[0].xy;
+    out_interpolators[2].x = _278.x;
+    out_interpolators[2].y = _278.y;
+    float2 _288 = in_uv1 + xe_vertex_offsets[1].xy;
+    out_interpolators[3].x = _288.x;
+    out_interpolators[3].y = _288.y;
+    out_interpolators[11] = in_color * _299_scene_material[0];
+    out_interpolators[4] = mul(world_position, float4x4(float4(_308_scene_lights[66]), float4(_308_scene_lights[67]), float4(_308_scene_lights[68]), float4(_308_scene_lights[69])));
     for (int i = 0; i < 2; i++)
     {
-        out_interpolators[5 + i] = mul(world_position, float4x4(float4(_295_scene_lights[58 + (4 * i)]), float4(_295_scene_lights[58 + ((4 * i) + 1)]), float4(_295_scene_lights[58 + ((4 * i) + 2)]), float4(_295_scene_lights[58 + ((4 * i) + 3)])));
+        out_interpolators[5 + i] = mul(world_position, float4x4(float4(_308_scene_lights[58 + (4 * i)]), float4(_308_scene_lights[58 + ((4 * i) + 1)]), float4(_308_scene_lights[58 + ((4 * i) + 2)]), float4(_308_scene_lights[58 + ((4 * i) + 3)])));
     }
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        out_interpolators[7 + i_1] = mul(world_position, float4x4(float4(_295_scene_lights[70 + (4 * i_1)]), float4(_295_scene_lights[70 + ((4 * i_1) + 1)]), float4(_295_scene_lights[70 + ((4 * i_1) + 2)]), float4(_295_scene_lights[70 + ((4 * i_1) + 3)])));
+        out_interpolators[7 + i_1] = mul(world_position, float4x4(float4(_308_scene_lights[70 + (4 * i_1)]), float4(_308_scene_lights[70 + ((4 * i_1) + 1)]), float4(_308_scene_lights[70 + ((4 * i_1) + 2)]), float4(_308_scene_lights[70 + ((4 * i_1) + 3)])));
     }
 }
 
 float4 scene_host_position(float4 guest)
 {
     float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
+    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
+    precise float2 _52 = p.xy + _49;
+    p.x = _52.x;
+    p.y = _52.y;
     return p;
 }
 
@@ -15179,21 +17347,21 @@ inline constexpr char k_hlsl_scene_vs_6B79546EE6E18088[] = R"hlsl(// The interpo
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float4 _483[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float4 _496[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _213_scene_pass[11] : packoffset(c0);
+    float4 _65_scene_pass[13] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _317_scene_material[7] : packoffset(c0);
+    float4 _330_scene_material[8] : packoffset(c0);
 };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _326_scene_lights[90] : packoffset(c0);
+    float4 _339_scene_lights[90] : packoffset(c0);
 };
 
 
@@ -15285,7 +17453,7 @@ void vertex_shader(float vertex_index)
     xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
     out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
     float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_213_scene_pass[0]), float4(_213_scene_pass[1]), float4(_213_scene_pass[2]), float4(_213_scene_pass[3])));
+    out_position = mul(position, float4x4(float4(_65_scene_pass[0]), float4(_65_scene_pass[1]), float4(_65_scene_pass[2]), float4(_65_scene_pass[3])));
     float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
     out_interpolators[0].x = world_position.xyz.x;
     out_interpolators[0].y = world_position.xyz.y;
@@ -15299,24 +17467,28 @@ void vertex_shader(float vertex_index)
     float4 tangent = in_tangent;
     float3 param_1 = mul(tangent.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
     out_interpolators[2] = float4(normalized(param_1), tangent.w);
-    float2 _306 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[3].x = _306.x;
-    out_interpolators[3].y = _306.y;
-    out_interpolators[11] = in_color * _317_scene_material[0];
-    out_interpolators[4] = mul(world_position, float4x4(float4(_326_scene_lights[66]), float4(_326_scene_lights[67]), float4(_326_scene_lights[68]), float4(_326_scene_lights[69])));
+    float2 _319 = in_uv0 + xe_vertex_offsets[0].xy;
+    out_interpolators[3].x = _319.x;
+    out_interpolators[3].y = _319.y;
+    out_interpolators[11] = in_color * _330_scene_material[0];
+    out_interpolators[4] = mul(world_position, float4x4(float4(_339_scene_lights[66]), float4(_339_scene_lights[67]), float4(_339_scene_lights[68]), float4(_339_scene_lights[69])));
     for (int i = 0; i < 2; i++)
     {
-        out_interpolators[5 + i] = mul(world_position, float4x4(float4(_326_scene_lights[58 + (4 * i)]), float4(_326_scene_lights[58 + ((4 * i) + 1)]), float4(_326_scene_lights[58 + ((4 * i) + 2)]), float4(_326_scene_lights[58 + ((4 * i) + 3)])));
+        out_interpolators[5 + i] = mul(world_position, float4x4(float4(_339_scene_lights[58 + (4 * i)]), float4(_339_scene_lights[58 + ((4 * i) + 1)]), float4(_339_scene_lights[58 + ((4 * i) + 2)]), float4(_339_scene_lights[58 + ((4 * i) + 3)])));
     }
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        out_interpolators[7 + i_1] = mul(world_position, float4x4(float4(_326_scene_lights[70 + (4 * i_1)]), float4(_326_scene_lights[70 + ((4 * i_1) + 1)]), float4(_326_scene_lights[70 + ((4 * i_1) + 2)]), float4(_326_scene_lights[70 + ((4 * i_1) + 3)])));
+        out_interpolators[7 + i_1] = mul(world_position, float4x4(float4(_339_scene_lights[70 + (4 * i_1)]), float4(_339_scene_lights[70 + ((4 * i_1) + 1)]), float4(_339_scene_lights[70 + ((4 * i_1) + 2)]), float4(_339_scene_lights[70 + ((4 * i_1) + 3)])));
     }
 }
 
 float4 scene_host_position(float4 guest)
 {
     float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
+    precise float2 _76 = _65_scene_pass[11].xy * guest.w;
+    precise float2 _79 = p.xy + _76;
+    p.x = _79.x;
+    p.y = _79.y;
     return p;
 }
 
@@ -15480,21 +17652,21 @@ inline constexpr char k_hlsl_scene_vs_6C30284CE74E8A43[] = R"hlsl(// The interpo
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float4 _493[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float4 _506[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _213_scene_pass[11] : packoffset(c0);
+    float4 _65_scene_pass[13] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _327_scene_material[7] : packoffset(c0);
+    float4 _340_scene_material[8] : packoffset(c0);
 };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _336_scene_lights[90] : packoffset(c0);
+    float4 _349_scene_lights[90] : packoffset(c0);
 };
 
 
@@ -15588,7 +17760,7 @@ void vertex_shader(float vertex_index)
     xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
     out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
     float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_213_scene_pass[0]), float4(_213_scene_pass[1]), float4(_213_scene_pass[2]), float4(_213_scene_pass[3])));
+    out_position = mul(position, float4x4(float4(_65_scene_pass[0]), float4(_65_scene_pass[1]), float4(_65_scene_pass[2]), float4(_65_scene_pass[3])));
     float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
     out_interpolators[0].x = world_position.xyz.x;
     out_interpolators[0].y = world_position.xyz.y;
@@ -15602,27 +17774,31 @@ void vertex_shader(float vertex_index)
     float4 tangent = in_tangent;
     float3 param_1 = mul(tangent.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
     out_interpolators[2] = float4(normalized(param_1), tangent.w);
-    float2 _306 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[3].x = _306.x;
-    out_interpolators[3].y = _306.y;
-    float2 _316 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[4].x = _316.x;
-    out_interpolators[4].y = _316.y;
-    out_interpolators[12] = in_color * _327_scene_material[0];
-    out_interpolators[5] = mul(world_position, float4x4(float4(_336_scene_lights[66]), float4(_336_scene_lights[67]), float4(_336_scene_lights[68]), float4(_336_scene_lights[69])));
+    float2 _319 = in_uv0 + xe_vertex_offsets[0].xy;
+    out_interpolators[3].x = _319.x;
+    out_interpolators[3].y = _319.y;
+    float2 _329 = in_uv1 + xe_vertex_offsets[1].xy;
+    out_interpolators[4].x = _329.x;
+    out_interpolators[4].y = _329.y;
+    out_interpolators[12] = in_color * _340_scene_material[0];
+    out_interpolators[5] = mul(world_position, float4x4(float4(_349_scene_lights[66]), float4(_349_scene_lights[67]), float4(_349_scene_lights[68]), float4(_349_scene_lights[69])));
     for (int i = 0; i < 2; i++)
     {
-        out_interpolators[6 + i] = mul(world_position, float4x4(float4(_336_scene_lights[58 + (4 * i)]), float4(_336_scene_lights[58 + ((4 * i) + 1)]), float4(_336_scene_lights[58 + ((4 * i) + 2)]), float4(_336_scene_lights[58 + ((4 * i) + 3)])));
+        out_interpolators[6 + i] = mul(world_position, float4x4(float4(_349_scene_lights[58 + (4 * i)]), float4(_349_scene_lights[58 + ((4 * i) + 1)]), float4(_349_scene_lights[58 + ((4 * i) + 2)]), float4(_349_scene_lights[58 + ((4 * i) + 3)])));
     }
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        out_interpolators[8 + i_1] = mul(world_position, float4x4(float4(_336_scene_lights[70 + (4 * i_1)]), float4(_336_scene_lights[70 + ((4 * i_1) + 1)]), float4(_336_scene_lights[70 + ((4 * i_1) + 2)]), float4(_336_scene_lights[70 + ((4 * i_1) + 3)])));
+        out_interpolators[8 + i_1] = mul(world_position, float4x4(float4(_349_scene_lights[70 + (4 * i_1)]), float4(_349_scene_lights[70 + ((4 * i_1) + 1)]), float4(_349_scene_lights[70 + ((4 * i_1) + 2)]), float4(_349_scene_lights[70 + ((4 * i_1) + 3)])));
     }
 }
 
 float4 scene_host_position(float4 guest)
 {
     float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
+    precise float2 _76 = _65_scene_pass[11].xy * guest.w;
+    precise float2 _79 = p.xy + _76;
+    p.x = _79.x;
+    p.y = _79.y;
     return p;
 }
 
@@ -15787,21 +17963,21 @@ inline constexpr char k_hlsl_scene_vs_86F28F82FA50FE98[] = R"hlsl(// The interpo
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float4 _265[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float4 _278[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _188_scene_pass[11] : packoffset(c0);
+    float4 _38_scene_pass[13] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _251_scene_material[7] : packoffset(c0);
+    float4 _264_scene_material[8] : packoffset(c0);
 };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _260_scene_lights[90] : packoffset(c0);
+    float4 _273_scene_lights[90] : packoffset(c0);
 };
 
 
@@ -15876,19 +18052,23 @@ void vertex_shader(float vertex_index)
     xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
     out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
     float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_188_scene_pass[0]), float4(_188_scene_pass[1]), float4(_188_scene_pass[2]), float4(_188_scene_pass[3])));
-    float2 _229 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[1].x = _229.x;
-    out_interpolators[1].y = _229.y;
-    float2 _240 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[2].x = _240.x;
-    out_interpolators[2].y = _240.y;
-    out_interpolators[3] = in_color * _251_scene_material[0];
+    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
+    float2 _242 = in_uv0 + xe_vertex_offsets[0].xy;
+    out_interpolators[1].x = _242.x;
+    out_interpolators[1].y = _242.y;
+    float2 _253 = in_uv1 + xe_vertex_offsets[1].xy;
+    out_interpolators[2].x = _253.x;
+    out_interpolators[2].y = _253.y;
+    out_interpolators[3] = in_color * _264_scene_material[0];
 }
 
 float4 scene_host_position(float4 guest)
 {
     float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
+    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
+    precise float2 _52 = p.xy + _49;
+    p.x = _52.x;
+    p.y = _52.y;
     return p;
 }
 
@@ -16051,21 +18231,21 @@ inline constexpr char k_hlsl_scene_vs_E76C7F598230D74B[] = R"hlsl(// The interpo
 #define XE_SLOT_15 xe_slot_15
 #define XE_SLOT_15_ON 1
 #endif
-static const float4 _255[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
+static const float4 _268[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _188_scene_pass[11] : packoffset(c0);
+    float4 _38_scene_pass[13] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _241_scene_material[7] : packoffset(c0);
+    float4 _254_scene_material[8] : packoffset(c0);
 };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _250_scene_lights[90] : packoffset(c0);
+    float4 _263_scene_lights[90] : packoffset(c0);
 };
 
 
@@ -16138,16 +18318,20 @@ void vertex_shader(float vertex_index)
     xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
     out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
     float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_188_scene_pass[0]), float4(_188_scene_pass[1]), float4(_188_scene_pass[2]), float4(_188_scene_pass[3])));
-    float2 _229 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[1].x = _229.x;
-    out_interpolators[1].y = _229.y;
-    out_interpolators[2] = in_color * _241_scene_material[0];
+    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
+    float2 _242 = in_uv0 + xe_vertex_offsets[0].xy;
+    out_interpolators[1].x = _242.x;
+    out_interpolators[1].y = _242.y;
+    out_interpolators[2] = in_color * _254_scene_material[0];
 }
 
 float4 scene_host_position(float4 guest)
 {
     float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
+    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
+    precise float2 _52 = p.xy + _49;
+    p.x = _52.x;
+    p.y = _52.y;
     return p;
 }
 

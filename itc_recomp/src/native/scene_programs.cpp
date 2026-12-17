@@ -3,6 +3,8 @@
 #include "native/scene_programs.h"
 
 #include <cstddef>
+#include <mutex>
+#include <unordered_map>
 
 #include "draws/course.h"
 #include "native/generated_scene_course.h"
@@ -54,6 +56,27 @@ constexpr Attribute kAttributes[] = {
 };
 
 }  // namespace
+
+namespace {
+std::mutex g_learned_mutex;
+std::unordered_map<uint64_t, draws::Program> g_learned;  // objects -> program
+uint64_t ObjectsKey(uint32_t vertex_object, uint32_t pixel_object) {
+  return uint64_t(vertex_object) << 32 | pixel_object;
+}
+}  // namespace
+
+void Learn(uint32_t vertex_object, uint32_t pixel_object, uint64_t vertex_port_hash,
+           uint64_t pixel_port_hash) {
+  const draws::Program program = Find(vertex_port_hash, pixel_port_hash);
+  std::lock_guard lock(g_learned_mutex);
+  g_learned[ObjectsKey(vertex_object, pixel_object)] = program;
+}
+
+draws::Program Learned(uint32_t vertex_object, uint32_t pixel_object) {
+  std::lock_guard lock(g_learned_mutex);
+  auto it = g_learned.find(ObjectsKey(vertex_object, pixel_object));
+  return it == g_learned.end() ? draws::Program::kCount : it->second;
+}
 
 draws::Program Find(uint64_t vertex_port_hash, uint64_t pixel_port_hash) {
   for (const scene_course::Program& p : scene_course::kPrograms) {
