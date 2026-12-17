@@ -29,6 +29,8 @@
 #include <memory>
 #include <vector>
 
+#include "models/model_load.h"
+
 namespace scenery_batches {
 
 // Whether the cars' plans are made (merged objects' cars, car_draw.h,
@@ -91,7 +93,15 @@ struct Segment {
   std::vector<uint32_t> vertex_first, vertex_count;
   std::shared_ptr<Groups> groups;  // written by the recorder only
 };
+// A plan's vertex copies held by the GPU alone (Freeze): from then on no
+// layer words are written, so a segment can only lose its groups (a moved
+// offset, a group made after) and draw its materials alone. Main thread.
+struct CopiesState {
+  bool frozen = false;
+  uint32_t draws = 0;  // the model's passes drawn with the plan (AfterDraw)
+};
 struct Shape {
+  std::shared_ptr<CopiesState> copies;  // the plan's
   std::vector<Segment> segments;
   std::vector<uint8_t> joined;  // by group 0 material: in a segment
   // Merged objects: the copy of the shape's streams (their headers and
@@ -136,6 +146,9 @@ struct Plan {
   std::array<std::vector<DepthShape>, kDepthKinds.size()> depth;
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
   uint32_t vertex_copies = 0;  // the shapes' streams' copies (AllocPhysicalEx's)
+  uint32_t vertex_copy_bytes = 0;
+  std::vector<models::ModelBuffer> copy_buffers;  // the copies' headers
+  std::shared_ptr<CopiesState> copies = std::make_shared<CopiesState>();
   uint32_t headers = 0;       // their headers (AllocVirtual's)
   uint32_t vertex_data = 0;   // the model's +20, +40 and +412 when the plan was made
   uint32_t shapes_address = 0;
@@ -164,6 +177,11 @@ void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& g
 // their own and their members' words written; false (nothing joined) if
 // there's no memory.
 bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups);
+// After a pass drew the model with the plan: its vertex copies handed to
+// the GPU alone (VertexArena_GpuOnlyBlock, their system memory given back)
+// once every segment's groups are made, or after kFreezeDraws passes.
+constexpr uint32_t kFreezeDraws = 1800;
+void AfterDraw(const Plan& plan);
 // The groups dropped (their blocks freed), to be made again.
 void ResetGroups(Groups& groups);
 // The model's plan, or null (none, or --scenery_batches=false). Main thread.

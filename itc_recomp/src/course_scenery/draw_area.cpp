@@ -251,6 +251,9 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
         FlushOff();
       }
     }
+    if (shapes) {
+      scenery_batches::AfterDraw(*plan);  // its copies the GPU's once grouped
+    }
     // The bloom targets' depth (types 0, 1 and 2, with post effects 3, 7
     // and 11 set and their +52 0).
     static constexpr struct {

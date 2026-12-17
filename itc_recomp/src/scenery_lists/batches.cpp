@@ -17,6 +17,7 @@
 #include <bit>
 #include <cstring>
 #include <memory>
+#include <atomic>
 #include <mutex>
 #include <unordered_map>
 
@@ -52,6 +53,8 @@ constexpr uint32_t kIndexHeader = 352;  // in a record
 constexpr uint32_t kHeaderBytes = 32;
 
 std::mutex g_mutex;
+// The plans' vertex copies' bytes, all together (logged).
+std::atomic<uint64_t> g_vertex_copy_bytes{0};
 // Shared: a draw keeps the plan it found while the loader thread replaces
 // or drops it.
 std::unordered_map<uint32_t, std::shared_ptr<const Plan>> g_plans;
@@ -512,6 +515,12 @@ void Build(uint32_t model) {
   Plan plan;
   plan.data = data;
   plan.vertex_copies = vertex_copies;
+  plan.vertex_copy_bytes = copy_bytes;
+  {
+    const uint64_t all = g_vertex_copy_bytes += copy_bytes;
+    ITC_LOG_INFO("scenery_batches: model {:08X}'s vertex copies {} KB ({} MB in system memory)", model,
+                 copy_bytes / 1024, all / (1024 * 1024));
+  }
   plan.headers = headers;
   plan.vertex_data = vertex_data;
   plan.shapes_address = shapes;
@@ -559,6 +568,7 @@ void Build(uint32_t model) {
       PutWord(h, 28, uint32_t(c.bytes[k].size() / 4) << 2 | (c.word28[k] & 3));
       s.stream[k] = headers + n * kHeaderBytes;
       s.stride[k] = c.stride[k] + (k == 0 ? 4 * kLayerWords : 0);
+      plan.copy_buffers.push_back({s.stream[k], false});
       if (k == 0) {
         s.copy0 = vertex_copies + v;
         s.endian0 = c.word28[0] & 3;
@@ -581,6 +591,7 @@ void Build(uint32_t model) {
       out.groups = std::make_shared<Groups>();
     }
     s.joined = std::move(b.joined);
+    s.copies = plan.copies;
   }
   for (BuiltDepth& b : built_depth) {
     DepthShape& s = plan.depth[b.mask][b.shape];
@@ -642,6 +653,9 @@ void Release(uint32_t model) {
   models::FreeLater(plan->headers);
   if (plan->vertex_copies) {
     models::FreeLater(plan->vertex_copies);
+    if (!plan->copies->frozen) {
+      g_vertex_copy_bytes -= plan->vertex_copy_bytes;
+    }
   }
 }
 
@@ -737,6 +751,40 @@ bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
   }
   native::VertexArena_GpuOnlyBlock(groups.data, buffers);
   return true;
+}
+
+void AfterDraw(const Plan& plan) {
+  CopiesState& c = *plan.copies;
+  if (c.frozen || plan.vertex_copies == 0) {
+    return;
+  }
+  c.draws++;
+  bool all = c.draws >= kFreezeDraws;
+  if (!all && c.draws % 30 == 0) {
+    all = true;
+    for (const auto& shapes : plan.shapes) {
+      for (const Shape& s : shapes) {
+        for (const Segment& g : s.segments) {
+          if (!g.groups->made) {
+            all = false;
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (!all) {
+    return;
+  }
+  c.frozen = true;
+  native::VertexArena_GpuOnlyBlock(plan.vertex_copies, plan.copy_buffers);
+  const uint64_t left = g_vertex_copy_bytes -= plan.vertex_copy_bytes;
+  static int logged = 0;
+  if (logged++ < 3 || left == 0) {
+    ITC_LOG_INFO("scenery_batches: vertex copies the GPU's after {} draws ({} MB left in "
+                 "system memory)",
+                 c.draws, left / (1024 * 1024));
+  }
 }
 
 void ResetGroups(Groups& groups) {

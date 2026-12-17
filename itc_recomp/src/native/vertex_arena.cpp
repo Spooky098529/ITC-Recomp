@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "buffers.h"
 #include "gpu_memory.h"
@@ -24,6 +25,8 @@
 #include "models/model_load.h"
 #include "schema/models.h"
 #include "state.h"
+
+ITC_FLAG_DECLARE(bool, merge_draws);
 
 namespace native {
 
@@ -35,6 +38,10 @@ constexpr uint32_t kInlineSlotBytes = 16u << 20;
 // A range key's address bits (its top two: the endian mode, Place).
 constexpr uint32_t kAddressBits = 0x3FFFFFFFu;
 constexpr uint32_t kRangeBytes = 192u << 20;
+// With --merge_draws: more, for the course's vertex copies the arena holds
+// (scenery_batches::AfterDraw: ~100 MB of the course's at a time).
+constexpr uint32_t kMergedRangeBytes = 320u << 20;
+uint32_t RangeBytes() { return ITC_FLAG(merge_draws) ? kMergedRangeBytes : kRangeBytes; }
 // Staging: a chunk a frame slot, more while one frame needs more (a load),
 // given back when the slot comes round again.
 constexpr uint32_t kStagingChunk = 16u << 20;
@@ -279,7 +286,7 @@ bool VertexArena::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
 
   s.inline_start = AlignUp(kQuadIndices + 4 * 6 * kBuiltinPrimitives);
   s.range_start = s.inline_start + frames_in_flight * kInlineSlotBytes;
-  s.size = s.range_start + kRangeBytes;
+  s.size = s.range_start + RangeBytes();
   s.object = backend.CreateBuffer(
       {s.size, gpu::kBufferIndex | gpu::kBufferVertex | gpu::kBufferCopyDest, false});
   if (!s.object) {
@@ -291,7 +298,7 @@ bool VertexArena::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
   // dynamic buffer: docs/windows.md, round fifteen).
   backend.SetStreamRegion(s.object, s.inline_start, kInlineSlotBytes, frames_in_flight);
   gpu_memory::Allocated(gpu_memory::Kind::kMirror, s.size);
-  s.free_space.emplace(s.range_start, kRangeBytes);
+  s.free_space.emplace(s.range_start, RangeBytes());
 
   s.frames.resize(frames_in_flight);
   for (State::Frame& f : s.frames) {
@@ -324,7 +331,7 @@ bool VertexArena::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
   s.Copy(indices.data(), uint32_t(indices.size() * 4), kQuadIndices);
   ITC_LOG_INFO("native renderer: vertex arena of {} MB (device-local): {} MB of ranges, {} x "
                "{} MB of inline vertices",
-               s.size >> 20, kRangeBytes >> 20, frames_in_flight, kInlineSlotBytes >> 20);
+               s.size >> 20, RangeBytes() >> 20, frames_in_flight, kInlineSlotBytes >> 20);
   // From here on memcpy keeps the writes into physical memory for us.
   Buffers_CollectMirrorWrites();
   memory::AddPhysicalFreeListener(&OnPhysicalFreed);
@@ -751,7 +758,7 @@ std::string VertexArena::TakeStats() {
       "MB, {:.1f} again after a write), {:.2f} MB inline; memcpy's writes {:.1f} ({:.1f} marking "
       "a range); {} given back; {} left out (full), {} inline left out; {} buffers held by "
       "object ({:.1f} MB, {} models), {:.1f} MB of their data given back so far",
-      s.used_bytes / 1048576.0, kRangeBytes >> 20, s.ranges.size(), st.placed / frames,
+      s.used_bytes / 1048576.0, RangeBytes() >> 20, s.ranges.size(), st.placed / frames,
       st.copied / frames, st.copied_bytes / frames / 1048576.0, st.recopied / frames,
       st.inline_bytes / frames / 1048576.0, st.writes / frames, st.writes_hit / frames, st.freed,
       st.full, st.inline_full, s.held.size(), s.held_bytes / 1048576.0, s.held_blocks.size(),

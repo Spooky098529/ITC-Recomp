@@ -1843,7 +1843,9 @@ void MakeGroups(const scenery_batches::Shape& shape, const scenery_batches::Segm
   groups.offsets.assign(count, {});
   groups.thirds.assign(count, {});
   groups.layers.assign(count, {});
-  if (shape.copy0 == 0 || m.texture_provider() == 0 ||
+  // (No words written once the copies are the GPU's: drawn alone.)
+  if (shape.copy0 == 0 || (shape.copies && shape.copies->frozen) ||
+      m.texture_provider() == 0 ||
       m.vtable().draw_hook() != kEmptyFunction) {
     return;
   }
@@ -1941,6 +1943,9 @@ bool CheckGroups(const scenery_batches::Shape& shape, const scenery_batches::Seg
           groups.offsets[n][2 * k + 1] = xy[1];
           moved = true;
         }
+      }
+      if (moved && shape.copies && shape.copies->frozen) {
+        return false;  // the words can't be written again: drawn alone
       }
       if (moved) {
         scenery_batches::WriteLayerWords(shape, segment, groups, n);
