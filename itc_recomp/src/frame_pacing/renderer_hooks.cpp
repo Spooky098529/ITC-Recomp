@@ -257,6 +257,11 @@ struct InBetween {
   // compositor at its present's start, can come out a refresh early, and
   // two frames were blended for the same moment: a freeze, then a jump).
   FrameTimes::Clock::time_point last_planned{};
+  // With the compositor's count: how many refreshes later than planned the
+  // lists' frames and the in-between frames went out (averages; a list's
+  // frame draws the whole replay, longer than a refresh on slow PCs), added
+  // to their plans so each is blended for the refresh it reaches.
+  float list_late = 0, between_late = 0;
   // --log_present_timing: each frame's moment of the game (ticks since the
   // first list plus its amount), and the steps between frames once a second.
   int64_t lists = 0;
@@ -400,7 +405,7 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
                                 tick * 9 / 10);
   // When a frame started at `start`, taking `cost`, reaches the screen.
   const gpu::ShownAt shown_at = gpu::LastShownAt();
-  auto refresh_of = [&](Clock::time_point start, Clock::duration cost) {
+  auto refresh_of = [&](Clock::time_point start, Clock::duration cost, float late) {
     if (refresh > Clock::duration{} && shown_at.period.count() > 0 &&
         start - shown_at.time < std::chrono::milliseconds(200)) {
       // The compositor's count (D3D11): the last frame goes out at
@@ -408,7 +413,8 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
       // refresh after that it can make.
       const Clock::duration p = shown_at.period;
       const Clock::duration ahead = start + std::chrono::milliseconds(3) - shown_at.time;
-      const int64_t n = ahead <= p ? 1 : (ahead + p - Clock::duration(1)) / p;
+      const int64_t n = (ahead <= p ? 1 : (ahead + p - Clock::duration(1)) / p) +
+                        int64_t(late + 0.5f);
       return shown_at.time + n * p;
     }
     if (refresh > Clock::duration{} && in_between.last_shown != Clock::time_point{}) {
@@ -423,8 +429,8 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
     (void)cost;
     return start;
   };
-  auto show_time = [&](Clock::time_point start, Clock::duration cost) {
-    Clock::time_point at = refresh_of(start, cost);
+  auto show_time = [&](Clock::time_point start, Clock::duration cost, float late) {
+    Clock::time_point at = refresh_of(start, cost, late);
     const Clock::duration p = shown_at.period.count() > 0 ? Clock::duration(shown_at.period) : refresh;
     if (p > Clock::duration{} && in_between.last_planned != Clock::time_point{} &&
         at < in_between.last_planned + p && in_between.last_planned + p - at < 4 * p) {
@@ -441,6 +447,21 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
     return known ? ticks(shown - in_between.list_tick - delay)
                  : in_between.list_amount + ticks(shown - in_between.list_shown);
   };
+  // After a frame planned for `planned`: how many refreshes later it went
+  // out, into `late`'s average (the compositor's count only).
+  auto NoteLate = [&](float& late, Clock::time_point planned) {
+    const gpu::ShownAt after = gpu::LastShownAt();
+    if (after.period.count() <= 0 || refresh <= Clock::duration{} ||
+        after.time - planned > std::chrono::milliseconds(500) ||
+        planned - after.time > std::chrono::milliseconds(500)) {
+      return;
+    }
+    // (Against the plan before the refreshes `late` added to it.)
+    const float off = std::chrono::duration<float>(after.time - planned).count() /
+                          std::chrono::duration<float>(after.period).count() +
+                      float(int64_t(late + 0.5f));
+    late = std::clamp(late * 0.9f + std::max(off, 0.0f) * 0.1f, 0.0f, 3.0f);
+  };
   auto note_list = [&] {
     in_between.list_pending = true;
     in_between.pending_since = Clock::now();
@@ -455,13 +476,16 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
       Renderer_DrawList(ctx, renderer, in_between);
       return;
     }
-    const Clock::time_point list_shows = show_time(now, in_between.list_cost);
+    const Clock::time_point list_shows =
+        show_time(now, in_between.list_cost, in_between.list_late);
     const float list_amount = ticks(list_shows - list_tick - delay);
-    const float old_amount = amount_at(show_time(now, in_between.cost));
+    const float old_amount =
+        amount_at(show_time(now, in_between.cost, in_between.between_late));
     if (list_amount >= 0.0f || old_amount >= 1.0f) {
       interpolation::BlendState_SetNextReplayAmount(std::clamp(list_amount, 0.0f, 1.0f));
       Renderer_DrawList(ctx, renderer, in_between);
       in_between.last_planned = list_shows;
+      NoteLate(in_between.list_late, list_shows);
       return;
     }
     // Early: the shown list's frames until its moment.
@@ -486,7 +510,7 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
       now = Clock::now();
     }
   }
-  const Clock::time_point shows = show_time(now, in_between.cost);
+  const Clock::time_point shows = show_time(now, in_between.cost, in_between.between_late);
   const float amount = amount_at(shows);
   if (amount >= 1.0f) {
     // Past the shown list: none until the next.
@@ -513,6 +537,7 @@ void PacedStep(lifted::Regs& ctx, uint32_t renderer, InBetween& in_between,
     return;
   }
   in_between.last_planned = shows;
+  NoteLate(in_between.between_late, shows);
   NoteBlendStep(in_between, drawn_amount);
   pacer.OnRenderThreadFrame();
   g_frames_since_list++;
@@ -551,6 +576,7 @@ void Renderer_ThreadLoop(lifted::Regs& ctx, uint32_t renderer) {
       in_between.list_pending = false;
       in_between.ready_seen = 0;  // timed afresh in the next race
       in_between.last_planned = {};
+      in_between.list_late = in_between.between_late = 0;
       Renderer_DrawList(ctx, renderer, in_between);
       continue;
     }
