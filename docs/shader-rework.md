@@ -121,6 +121,38 @@ them. No patches inside recorded blocks.
    UI movies, post effects), each the same way.
 5. **The queue and its replay removed** once nothing records into it.
 
+## For whoever continues
+
+- **Where it stands (2026-12-17):** the plan above; step 0 done (numbers
+  under "Progress", tool `--log_constant_churn`,
+  `src/debug/constant_churn.cpp`, fed from `native/kept_frame.cpp`'s two
+  bind paths and `Passes::State::GetShader`); step 1 (mapping the course)
+  started: its result goes in "The course's uniform data" below.
+- **Next:** finish step 1 (every uniform slot of the course's shaders by
+  meaning, writer and update rate; its vertex inputs; its passes and their
+  cameras), then step 2 (the submit API, persistent blocks, the marker
+  command, our draws in `Passes`), then the course's first shader (its
+  main vertex shader `vs_188488ABC9198C5E` and its pixel shaders) written
+  by hand and its draw code changed, checked by frame dumps
+  (`--native_renderer_dump`) against the replay's.
+- **Testing:** on this PC (Linux): `itc_recomp/tools/attract_race.sh <s>
+  [flags]` (attract races with `--replay_filters=false`), merged draws on
+  (`--merge_draws=true`, the course's GPU copies). The Windows 7 PC
+  (D3D11.0, where the constant copies cost most) through the runner
+  (`docs/windows.md`, "The Windows 7 runner"); its logs are written locally
+  and moved after a run (logging over the share made the game hitch).
+- **Related state on this branch:** frame pacing on Windows 7 with vsync
+  (`docs/known-issues.md`, "Microstutter while driving" and "Left on the
+  Windows 7 PC"); per-frame costs `--log_frame_costs` (a tick frame ~6.5 ms
+  on the render thread there, an in-between ~2 ms); D3D11 call timing
+  `--log_d3d11_stalls`.
+- **Terms:** say uniform blocks and vec4 slots of a shader's constant
+  array, not the 360's "registers" (the user's call).
+
+## The course's uniform data
+
+(Step 1, in progress.)
+
 ## Progress
 
 - 2026-12-17: plan written; step 0 started: `--log_constant_churn`
