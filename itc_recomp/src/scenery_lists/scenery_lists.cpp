@@ -101,7 +101,7 @@ uint32_t ModelListLoad(uint32_t list, uint32_t container, uint32_t frame,
       // Scenery::Draw draws the course set's +528 list with them), then
       // their vertex data only the GPU reads.
       scenery_batches::Build(model);
-      native::VertexArena_GpuOnlyModel(model);
+      scenery_batches::HandOver(model);
     }
     track_zones::List64Insert(nodes, model, uint32_t(int32_t(int16_t(l.list_count()))));
     r3 = nodes;

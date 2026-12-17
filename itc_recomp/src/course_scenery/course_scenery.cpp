@@ -1721,7 +1721,7 @@ uint32_t LoadModel(ParseCalls& parse, uint32_t model, uint32_t entry,
     // The course's models: their solid pieces joined (--scenery_batches),
     // then their vertex data only the GPU reads.
     scenery_batches::Build(model);
-    native::VertexArena_GpuOnlyModel(model);
+    scenery_batches::HandOver(model);
     return schema::Model(model).shape_count();
   }
   return parse.Call(lr, 0x82596920, {model, entry, 0});

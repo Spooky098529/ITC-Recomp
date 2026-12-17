@@ -100,16 +100,35 @@ struct CopiesState {
   bool frozen = false;
   uint32_t draws = 0;  // the model's passes drawn with the plan (AfterDraw)
 };
+// A shape's copy (merged objects): every material's vertices, a range each
+// (stream 0's with kLayerWords after each vertex, zero until its group
+// writes them), and each material's triangles in it as a list. Every draw
+// of the shape (the passes' colors, the groups, the depth passes) reads the
+// copy, so its own buffers never go to the GPU (HandOver).
+struct MaterialCopy {
+  uint32_t index_buffer = 0;  // its header (32-bit list); 0 when no triangles
+  uint32_t primitives = 0;
+  uint32_t vertex_first = 0, vertex_count = 0;
+};
+struct ShapeCopy {
+  uint32_t streams = 0;  // 0: the shape isn't copied
+  uint32_t stream[3] = {}, stride[3] = {};
+  uint32_t copy0 = 0, endian0 = 0;  // stream 0's data and byte order
+  uint32_t records = 0;             // its material block's first record
+  std::vector<MaterialCopy> materials;  // by material in the block
+  // The words written per material (WriteLayerWords; shared by the passes'
+  // groups: logged when one writes others than another wrote).
+  std::shared_ptr<std::vector<std::array<uint32_t, kLayerWords + 1>>> written;
+  const MaterialCopy* Of(uint32_t record) const {
+    const uint32_t j = (record - records) / 512;
+    return record >= records && j < materials.size() ? &materials[j] : nullptr;
+  }
+};
 struct Shape {
   std::shared_ptr<CopiesState> copies;  // the plan's
   std::vector<Segment> segments;
   std::vector<uint8_t> joined;  // by group 0 material: in a segment
-  // Merged objects: the copy of the shape's streams (their headers and
-  // strides; stream 0's with kLayerWords after each vertex), stream 0's
-  // data and byte order.
-  uint32_t streams = 0;
-  uint32_t stream[3] = {}, stride[3] = {};
-  uint32_t copy0 = 0, endian0 = 0;
+  const ShapeCopy* copy = nullptr;  // the plan's (its shape_copies)
 };
 
 // The depth passes' (Model::DrawShapeDepth: the shadows' and the bloom
@@ -125,6 +144,7 @@ struct DepthGroup {
   std::vector<uint32_t> records;  // its materials' records
 };
 struct DepthShape {
+  const ShapeCopy* copy = nullptr;  // the plan's
   std::vector<DepthGroup> groups;
   std::vector<uint8_t> joined;  // by group 0 material: in a group
 };
@@ -144,6 +164,8 @@ struct Plan {
   std::array<std::vector<Shape>, kPairOffsets.size()> shapes;
   // By kDepthKinds' index, then shape index (no groups: none).
   std::array<std::vector<DepthShape>, kDepthKinds.size()> depth;
+  std::vector<ShapeCopy> shape_copies;  // by shape index
+  std::vector<uint32_t> copied_objects;  // the copied shapes' own buffers (sorted)
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
   uint32_t vertex_copies = 0;  // the shapes' streams' copies (AllocPhysicalEx's)
   uint32_t vertex_copy_bytes = 0;
@@ -163,6 +185,13 @@ bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out);
 // After Model::Load (the course's area models), before
 // VertexArena_GpuOnlyModel (the index data is read here; given back after).
 void Build(uint32_t model);
+// The copy of the shape at `shape_address`, or null (none: drawn from its
+// own buffers); the plan holding it kept by the returned pointer.
+std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy);
+// After Build: the model's buffers handed to the GPU alone
+// (VertexArena_GpuOnlyModel), but the copied shapes' (their copies hold
+// what they draw); their system memory given back with the rest.
+void HandOver(uint32_t model);
 // The depth shapes for the recorder's `mask` and `with_flagged`, or null
 // (a pick with none).
 const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,

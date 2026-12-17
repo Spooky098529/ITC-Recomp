@@ -1519,14 +1519,20 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
   const PlainShape sh(at);
   const uint32_t stream =
       sh.skinned() == 1 ? sh.skinned_stream1() : sh.vertex_buffer1_address();
+  // Merged objects: the shape's copy (batches.h, ShapeCopy) when it has one.
+  const scenery_batches::ShapeCopy* copy = joined ? joined->copy : nullptr;
+  std::shared_ptr<const scenery_batches::Plan> copy_plan;
+  if (!copy && sh.skinned() != 1) {
+    copy_plan = scenery_batches::CopyOf(at, &copy);
+  }
   command_list::OpenChunk(list);
   ListCursor s(list, false);
   const uint32_t header = s.Command(10, 1, 0);
   const uint32_t declaration = s.Take();
   s.Word(declaration, DepthVertexDeclaration(int32_t(sh.stream1_type())));
   s.Command(11, 1, 0);
-  uint32_t slot = s.Command(1, stream, 0);
-  s.Word(slot + 12, sh.stream1_stride());
+  uint32_t slot = s.Command(1, copy ? copy->stream[1] : stream, 0);
+  s.Word(slot + 12, copy ? copy->stride[1] : sh.stream1_stride());
   s.Command(7, 1, 0x01012B01);
   {
     uint32_t w[4];
@@ -1589,6 +1595,13 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
     }
     const PlainRecord r(record);
     if (!DepthRecords(r, mask, with_flagged)) {
+      continue;
+    }
+    if (copy) {
+      const scenery_batches::MaterialCopy* mc = copy->Of(record);
+      if (mc && mc->primitives) {
+        draw(r.render_state_100(), r.cull_mode(), mc->index_buffer, 4, mc->primitives);
+      }
       continue;
     }
     draw(r.render_state_100(), r.cull_mode(), r.index_buffer_address(), r.primitive_type(),
@@ -1844,7 +1857,7 @@ void MakeGroups(const scenery_batches::Shape& shape, const scenery_batches::Segm
   groups.thirds.assign(count, {});
   groups.layers.assign(count, {});
   // (No words written once the copies are the GPU's: drawn alone.)
-  if (shape.copy0 == 0 || (shape.copies && shape.copies->frozen) ||
+  if (!shape.copy || (shape.copies && shape.copies->frozen) ||
       m.texture_provider() == 0 ||
       m.vtable().draw_hook() != kEmptyFunction) {
     return;
@@ -1972,6 +1985,13 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
     stream = sh.skinned_stream1();
     second = sh.skinned_stream2();
   }
+  // Merged objects: the shape's copy (batches.h, ShapeCopy), which every
+  // draw of it reads (its own buffers aren't the GPU's).
+  const scenery_batches::ShapeCopy* copy = joined ? joined->copy : nullptr;
+  std::shared_ptr<const scenery_batches::Plan> copy_plan;
+  if (!copy && sh.skinned() != 1) {
+    copy_plan = scenery_batches::CopyOf(at, &copy);
+  }
   command_list::OpenChunk(list);
   // The frame's +80 to +127 (the original's temporaries) through its bytes.
   const FrameWords fw(frame, 128);
@@ -1993,13 +2013,28 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
   const bool short_streams = type == 9 || type == 10 || sh.stream2_type() == 6;
   uint32_t slot;
   s.Command(11, short_streams ? 2 : 3, 0);
-  slot = s.Command(0, sh.vertex_buffer0_address(), 0);
-  s.Word(slot + 12, sh.stream0_stride());
-  slot = s.Command(1, stream, 0);
-  s.Word(slot + 12, sh.stream1_stride());
-  if (!short_streams) {
-    slot = s.Command(2, second, 0);
-    s.Word(slot + 12, sh.stream2_stride());
+  if (copy && copy->streams == (short_streams ? 2u : 3u)) {
+    for (uint32_t k = 0; k < copy->streams; k++) {
+      slot = s.Command(k, copy->stream[k], 0);
+      s.Word(slot + 12, copy->stride[k]);
+    }
+  } else {
+    if (copy) {
+      static int logged = 0;
+      if (logged++ < 5) {
+        ITC_LOG_ERROR("scenery_batches: shape {:08X}'s copy has {} streams, its draw {}", at,
+                      copy->streams, short_streams ? 2 : 3);
+      }
+    }
+    copy = nullptr;
+    slot = s.Command(0, sh.vertex_buffer0_address(), 0);
+    s.Word(slot + 12, sh.stream0_stride());
+    slot = s.Command(1, stream, 0);
+    s.Word(slot + 12, sh.stream1_stride());
+    if (!short_streams) {
+      slot = s.Command(2, second, 0);
+      s.Word(slot + 12, sh.stream2_stride());
+    }
   }
   if (sh.skinned() == 1) {
     const uint32_t indices = sh.skin();
@@ -2210,27 +2245,22 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         s.Command(7, 1, 0x01000001u | scenery_batches::kMaterialMarkerType << 16);
         slot = s.Take();
         s.Words4(slot, group->classes[0], group->classes[1], 0, 0);
-        s.Command(11, joined->streams, 0);
-        for (uint32_t k = 0; k < joined->streams; k++) {
-          slot = s.Command(k, joined->stream[k], 0);
-          s.Word(slot + 12, joined->stride[k]);
-        }
         s.Command(12, 1, 0);
         slot = s.Take();
         s.Word(slot, group->index_buffer);
         s.Command(18, 1, 0);
         slot = s.Take();
         s.Put3(slot, 4, 0, group->primitives);
-        s.Command(11, joined->streams, 0);
-        slot = s.Command(0, sh.vertex_buffer0_address(), 0);
-        s.Word(slot + 12, sh.stream0_stride());
-        if (joined->streams > 1) {
-          slot = s.Command(1, stream, 0);
-          s.Word(slot + 12, sh.stream1_stride());
-        }
-        if (joined->streams > 2) {
-          slot = s.Command(2, second, 0);
-          s.Word(slot + 12, sh.stream2_stride());
+      } else if (copy) {
+        // The draw, its triangles in the copy (none: nothing drawn).
+        const scenery_batches::MaterialCopy* mc = copy->Of(material);
+        if (mc && mc->primitives) {
+          s.Command(12, 1, 0);
+          slot = s.Take();
+          s.Word(slot, mc->index_buffer);
+          s.Command(18, 1, 0);
+          slot = s.Take();
+          s.Put3(slot, 4, 0, mc->primitives);
         }
       } else {
         // The draw.
@@ -2537,6 +2567,11 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   // back before a guest call).
   ProviderSlots slots(calls, frame, [] {});
   const uint32_t at = ShapeAt(model, shape);
+  // Merged objects: the shape's copy (batches.h, ShapeCopy) when it has one
+  // (its own buffers aren't the GPU's).
+  const scenery_batches::ShapeCopy* copy = nullptr;
+  const std::shared_ptr<const scenery_batches::Plan> copy_plan =
+      Shape(at).skinned() == 1 ? nullptr : scenery_batches::CopyOf(at, &copy);
   uint32_t stream = Shape(at).vertex_buffer1_address();
   uint32_t second = Shape(at).vertex_buffer2_address();
   if (Shape(at).skinned() == 1) {
@@ -2556,16 +2591,32 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
   const bool short_streams = type == 9 || type == 10 || guest::LoadU32(Shape(at).stream2_address() + 4) == 6;
   uint32_t slot;
   Slot(Take(list), 11, short_streams ? 2 : 3, 0);
-  slot = Take(list);
-  Slot(slot, 0, Shape(at).vertex_buffer0_address(), 0);
-  command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream0_address() + 8));
-  slot = Take(list);
-  Slot(slot, 1, stream, 0);
-  command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream1_address() + 8));
-  if (!short_streams) {
+  if (copy && copy->streams != (short_streams ? 2u : 3u)) {
+    static int logged = 0;
+    if (logged++ < 5) {
+      ITC_LOG_ERROR("scenery_batches: shape {:08X}'s copy has {} streams, its draw {}", at,
+                    copy->streams, short_streams ? 2 : 3);
+    }
+    copy = nullptr;
+  }
+  if (copy) {
+    for (uint32_t k = 0; k < copy->streams; k++) {
+      slot = Take(list);
+      Slot(slot, k, copy->stream[k], 0);
+      command_list::Store(slot + 12, copy->stride[k]);
+    }
+  } else {
     slot = Take(list);
-    Slot(slot, 2, second, 0);
-    command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream2_address() + 8));
+    Slot(slot, 0, Shape(at).vertex_buffer0_address(), 0);
+    command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream0_address() + 8));
+    slot = Take(list);
+    Slot(slot, 1, stream, 0);
+    command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream1_address() + 8));
+    if (!short_streams) {
+      slot = Take(list);
+      Slot(slot, 2, second, 0);
+      command_list::Store(slot + 12, guest::LoadU32(Shape(at).stream2_address() + 8));
+    }
   }
   if (Shape(at).skinned() == 1) {
     const uint32_t indices = Shape(at).skin().address;
@@ -2749,12 +2800,22 @@ uint32_t ModelRecordShapeChecked(const DrawCalls& calls, uint32_t frame,
         Slot(Take(list), 7, 1, 0x01014C01);
         command_list::CopyFromGuest(Take(list), c76, 4);
       }
-      // The draw.
-      Slot(Take(list), 12, 1, 0);
-      command_list::Store(Take(list), Record(material).index_buffer_address());
-      Slot(Take(list), 18, 1, 0);
-      slot = Take(list);
-      Slot(slot, Record(material).primitive_type(), 0, Record(material).draw_count());
+      // The draw (merged objects: its triangles in the shape's copy; one
+      // with none keeps its own, drawing nothing).
+      const scenery_batches::MaterialCopy* mc = copy ? copy->Of(material) : nullptr;
+      if (mc && mc->primitives) {
+        Slot(Take(list), 12, 1, 0);
+        command_list::Store(Take(list), mc->index_buffer);
+        Slot(Take(list), 18, 1, 0);
+        slot = Take(list);
+        Slot(slot, 4, 0, mc->primitives);
+      } else {
+        Slot(Take(list), 12, 1, 0);
+        command_list::Store(Take(list), Record(material).index_buffer_address());
+        Slot(Take(list), 18, 1, 0);
+        slot = Take(list);
+        Slot(slot, Record(material).primitive_type(), 0, Record(material).draw_count());
+      }
       // The constants put back (the addresses from the frame's +84 and +88).
       if (range != 0) {
         Slot(Take(list), 7, 1, 0x00015601);

@@ -69,9 +69,20 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    not yet frozen). VRAM: the arena used 37 MB with merging off, 184 MB on
    (90 s attract race): the copies duplicate the originals (still held
    for depth, shadows and materials drawn alone) and the +28 pass has a
-   copy of its own. Next (the user's ask): only the merged vertices on
-   the GPU, one copy for both pair offsets, every draw of a joined shape
-   from it.
+   copy of its own. Then (2026-12-17, the user's ask): only the merged
+   vertices on the GPU. Each shape has one copy (`ShapeCopy`) holding
+   every material's vertices (a range each) and a 32-bit list per
+   material; every draw of the shape reads it (the passes' colors with
+   both pair offsets, the groups, materials drawn alone, the depth and
+   shadow passes, and the generic `Model::RecordShape`, which draws the
+   scenery lists' models), looked up by shape address (`CopyOf`). The
+   copied shapes' own buffers aren't handed to the GPU (`HandOver`); their
+   system memory is given back with the rest. Shapes it can't copy
+   (skinned, unreadable indices) keep their own buffers. The passes share
+   each material's layer words (the layers agree; only scrolling offsets
+   are rewritten, remaking both passes' groups). Arena use with merging on:
+   184 -> ~113-127 MB (37 with it off); 90 s attract race, no errors; the
+   frame looked right (the user too).
    Was: **the vertex copies' memory.** `Plan::vertex_copies` stays in physical
    memory and is placed by address (`VertexArena::Place`), as the layer
    words are written after the load (`WriteLayerWords`,

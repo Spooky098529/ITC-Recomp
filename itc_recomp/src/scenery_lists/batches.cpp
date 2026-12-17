@@ -51,6 +51,9 @@ constexpr uint32_t kRecordBytes = 512;
 constexpr uint32_t kBlockHead = 16;     // a material block's counts before its records
 constexpr uint32_t kIndexHeader = 352;  // in a record
 constexpr uint32_t kHeaderBytes = 32;
+// A shape's vertex buffers' objects (in the shape: the headers ModelBuffers
+// lists).
+constexpr uint32_t kVertexBufferObjects[3] = {288, 320, 352};
 
 std::mutex g_mutex;
 // The plans' vertex copies' bytes, all together (logged).
@@ -58,6 +61,8 @@ std::atomic<uint64_t> g_vertex_copy_bytes{0};
 // Shared: a draw keeps the plan it found while the loader thread replaces
 // or drops it.
 std::unordered_map<uint32_t, std::shared_ptr<const Plan>> g_plans;
+// The copied shapes' addresses: their models (CopyOf).
+std::unordered_map<uint32_t, uint32_t> g_shape_models;
 
 uint32_t Word(const uint8_t* p, uint32_t offset) {
   uint32_t v;
@@ -167,6 +172,111 @@ void Build(uint32_t model) {
   if (!all) {
     return;
   }
+  // Each shape's copy: every material's triangles read (a shape with one
+  // it can't read isn't copied, drawn from its own buffers as before), each
+  // material's vertices a range of the copy, its triangles moved there.
+  struct Copied {
+    bool ok = false;
+    uint32_t block = 0, materials = 0;
+    const uint8_t* records = nullptr;
+    std::vector<std::vector<uint32_t>> triangles;  // by material, in the copy
+    std::vector<uint32_t> vertex_first, vertex_count;
+    uint32_t streams = 0;
+    uint32_t header[3] = {}, word24[3] = {}, word28[3] = {}, stride[3] = {};
+    std::vector<uint8_t> bytes[3];
+  };
+  std::vector<Copied> copied(count);
+  std::vector<uint32_t> copied_objects;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint8_t* sh = all + i * kShapeBytes;
+    if (Word(sh, 428) == 1) {
+      continue;  // skinned
+    }
+    Copied& c = copied[i];
+    c.block = Word(sh, 396);
+    const uint8_t* head = guest::PlainRange(c.block, kBlockHead);
+    if (!head) {
+      continue;
+    }
+    c.materials = Word(head, 8);
+    c.records = guest::PlainRange(c.block + kBlockHead, c.materials * kRecordBytes);
+    if (!c.records || c.materials == 0 || c.materials > 0x1000) {
+      continue;
+    }
+    const auto shape = scenery_lists::PartShapeInfo(model, i, 0);
+    if (!shape || shape->skinned || shape->streams < 2 || shape->streams > 3 ||
+        shape->first != c.block + kBlockHead) {
+      continue;
+    }
+    c.streams = shape->streams;
+    const uint8_t* bytes[3] = {};
+    uint32_t vertices = UINT32_MAX;
+    for (uint32_t k = 0; k < c.streams; k++) {
+      c.header[k] = shape->buffers[k];
+      c.stride[k] = shape->strides[k];
+      if (!c.header[k] || c.stride[k] == 0 || c.stride[k] % 4 != 0) {
+        vertices = 0;
+        break;
+      }
+      c.word24[k] = guest::LoadU32(c.header[k] + 24);
+      c.word28[k] = guest::LoadU32(c.header[k] + 28);
+      const uint32_t size = (c.word28[k] >> 2 & 0xFFFFFF) * 4;
+      bytes[k] = guest::PlainRange(c.word24[k] & ~3u, size);
+      if (!bytes[k]) {
+        vertices = 0;
+        break;
+      }
+      vertices = std::min(vertices, size / c.stride[k]);
+    }
+    if (vertices == 0 || vertices == UINT32_MAX) {
+      continue;
+    }
+    c.triangles.resize(c.materials);
+    bool readable = true;
+    for (uint32_t j = 0; j < c.materials && readable; j++) {
+      readable = ReadTriangles(c.records + j * kRecordBytes, c.triangles[j]);
+      for (uint32_t v : c.triangles[j]) {
+        readable = readable && v < vertices;
+      }
+    }
+    if (!readable) {
+      continue;
+    }
+    std::vector<uint32_t> from;
+    std::vector<uint32_t> copy_of(vertices, UINT32_MAX);
+    for (uint32_t j = 0; j < c.materials; j++) {
+      const size_t first = from.size();
+      for (uint32_t& v : c.triangles[j]) {
+        uint32_t& n = copy_of[v];
+        if (n == UINT32_MAX) {
+          n = uint32_t(from.size());
+          from.push_back(v);
+        }
+        v = n;
+      }
+      for (size_t n = first; n < from.size(); n++) {
+        copy_of[from[n]] = UINT32_MAX;
+      }
+      c.vertex_first.push_back(uint32_t(first));
+      c.vertex_count.push_back(uint32_t(from.size() - first));
+    }
+    for (uint32_t k = 0; k < c.streams; k++) {
+      const uint32_t stride = c.stride[k];
+      const uint32_t out_stride = stride + (k == 0 ? 4 * kLayerWords : 0);
+      c.bytes[k].assign(from.size() * out_stride, 0);
+      for (size_t n = 0; n < from.size(); n++) {
+        std::memcpy(c.bytes[k].data() + n * out_stride, bytes[k] + size_t(from[n]) * stride,
+                    stride);
+      }
+    }
+    c.ok = true;
+    for (uint32_t k = 0; k < 3; k++) {
+      copied_objects.push_back(shapes + i * kShapeBytes + kVertexBufferObjects[k]);
+    }
+    for (uint32_t j = 0; j < c.materials; j++) {
+      copied_objects.push_back(c.block + kBlockHead + j * kRecordBytes + kIndexHeader);
+    }
+  }
   struct Segment {
     const uint8_t* first = nullptr;  // a record whose index header the segment's copies
     std::vector<uint32_t> records, ends, indices;
@@ -179,23 +289,13 @@ void Build(uint32_t model) {
   };
   std::vector<Built> built;
   uint32_t draws_before = 0, draws_after = 0, segments = 0;
-  // Each pair offset's segments (merged objects: each with its own vertex
-  // copy below, its groups made apart).
+  // Each pair offset's segments (merged objects: their groups made apart,
+  // over the shape's one copy).
   const uint32_t passes = uint32_t(kPairOffsets.size());
   for (uint32_t pass = 0; pass < passes; pass++) {
     for (uint32_t i = 0; i < count; i++) {
-      const uint8_t* sh = all + i * kShapeBytes;
-      if (Word(sh, 428) == 1) {
-        continue;  // skinned
-      }
-      const uint32_t block = Word(sh, 396);
-      const uint8_t* head = guest::PlainRange(block, kBlockHead);
-      if (!head) {
-        continue;
-      }
-      const uint32_t materials = Word(head, 8);
-      const uint8_t* records = guest::PlainRange(block + kBlockHead, materials * kRecordBytes);
-      if (!records || materials < 2) {
+      const Copied& c = copied[i];
+      if (!c.ok || c.materials < 2) {
         continue;
       }
       // The joinable ones, a segment a vertex shader.
@@ -203,8 +303,8 @@ void Build(uint32_t model) {
         uint32_t j, vertex_shader, pair;
       };
       std::vector<Pick> order;
-      for (uint32_t j = 0; j < materials; j++) {
-        const uint8_t* r = records + j * kRecordBytes;
+      for (uint32_t j = 0; j < c.materials; j++) {
+        const uint8_t* r = c.records + j * kRecordBytes;
         if (Joinable(r)) {
           const uint32_t pair = Word(r, 392) + kPairOffsets[pass];
           order.push_back({j, models::SharedVertexShader(pair), pair});
@@ -219,8 +319,7 @@ void Build(uint32_t model) {
       Built b;
       b.shape = i;
       b.pass = pass;
-      b.joined.assign(materials, 0);
-      uint32_t joined = 0;
+      b.joined.assign(c.materials, 0);
       for (size_t n = 0; n < order.size(); n++) {
         if (n == 0 || order[n].vertex_shader != order[n - 1].vertex_shader ||
             b.segments.back().records.size() >= kMaxSegmentMaterials) {
@@ -228,30 +327,25 @@ void Build(uint32_t model) {
         }
         Segment& g = b.segments.back();
         const uint32_t j = order[n].j;
-        const uint8_t* r = records + j * kRecordBytes;
-        const size_t before = g.indices.size();
-        if (!ReadTriangles(r, g.indices)) {
-          g.indices.resize(before);
-          continue;
-        }
-        if (g.indices.size() == before) {
+        if (c.triangles[j].empty()) {
           continue;  // nothing left of it
         }
+        g.indices.insert(g.indices.end(), c.triangles[j].begin(), c.triangles[j].end());
         if (!g.first) {
-          g.first = r;
+          g.first = c.records + j * kRecordBytes;
         }
-        g.records.push_back(block + kBlockHead + j * kRecordBytes);
+        g.records.push_back(c.block + kBlockHead + j * kRecordBytes);
         g.ends.push_back(uint32_t(g.indices.size() / 3));
+        g.vertex_first.push_back(c.vertex_first[j]);
+        g.vertex_count.push_back(c.vertex_count[j]);
         b.joined[j] = 1;
-        joined++;
       }
       // A segment of one material is no fewer draws: drawn as before.
       for (size_t n = 0; n < b.segments.size();) {
         Segment& g = b.segments[n];
         if (g.records.size() < 2) {
           for (uint32_t record : g.records) {
-            b.joined[(record - block - kBlockHead) / kRecordBytes] = 0;
-            joined--;
+            b.joined[(record - c.block - kBlockHead) / kRecordBytes] = 0;
           }
           b.segments.erase(b.segments.begin() + std::ptrdiff_t(n));
         } else {
@@ -261,100 +355,9 @@ void Build(uint32_t model) {
       if (b.segments.empty()) {
         continue;
       }
-      (void)joined;
       built.push_back(std::move(b));
     }
   }
-  // Each shape's streams copied (batches.h, merged objects): a vertex for
-  // each of its segments' materials using it, in their order, stream 0's
-  // with kLayerWords after it (zero until the shape's groups are made); the
-  // segments' indices moved to the copy. A shape whose streams can't be
-  // read isn't joined.
-  struct Copy {
-    uint32_t shape = 0, pass = 0, streams = 0;
-    uint32_t header[3] = {}, word24[3] = {}, word28[3] = {}, stride[3] = {};
-    std::vector<uint8_t> bytes[3];
-  };
-  std::vector<Copy> copies;
-  for (Built& b : built) {
-    auto drop = [&] {
-      b.segments.clear();
-      b.joined.assign(b.joined.size(), 0);
-    };
-    const auto shape = scenery_lists::PartShapeInfo(model, b.shape, 0);
-    if (!shape || shape->streams == 0 || shape->streams > 3) {
-      drop();
-      continue;
-    }
-    Copy copy;
-    copy.shape = b.shape;
-    copy.pass = b.pass;
-    copy.streams = shape->streams;
-    const uint8_t* bytes[3] = {};
-    uint32_t vertices = UINT32_MAX;
-    for (uint32_t k = 0; k < copy.streams; k++) {
-      copy.header[k] = shape->buffers[k];
-      copy.stride[k] = shape->strides[k];
-      if (!copy.header[k] || copy.stride[k] == 0 || copy.stride[k] % 4 != 0) {
-        vertices = 0;
-        break;
-      }
-      copy.word24[k] = guest::LoadU32(copy.header[k] + 24);
-      copy.word28[k] = guest::LoadU32(copy.header[k] + 28);
-      const uint32_t size = (copy.word28[k] >> 2 & 0xFFFFFF) * 4;
-      bytes[k] = guest::PlainRange(copy.word24[k] & ~3u, size);
-      if (!bytes[k]) {
-        vertices = 0;
-        break;
-      }
-      vertices = std::min(vertices, size / copy.stride[k]);
-    }
-    bool readable = vertices != 0 && vertices != UINT32_MAX;
-    for (const Segment& g : b.segments) {
-      for (uint32_t v : g.indices) {
-        readable = readable && v < vertices;
-      }
-    }
-    if (!readable) {
-      drop();
-      continue;
-    }
-    // Each material's vertices: the original's numbers, a copy each.
-    std::vector<uint32_t> from;
-    std::vector<uint32_t> copy_of(vertices, UINT32_MAX);
-    for (Segment& g : b.segments) {
-      size_t t = 0;
-      for (size_t m = 0; m < g.ends.size(); m++) {
-        const size_t first = from.size();
-        std::vector<uint32_t> used;
-        for (; t < size_t(g.ends[m]) * 3; t++) {
-          uint32_t& c = copy_of[g.indices[t]];
-          if (c == UINT32_MAX) {
-            c = uint32_t(from.size());
-            from.push_back(g.indices[t]);
-            used.push_back(g.indices[t]);
-          }
-          g.indices[t] = c;
-        }
-        for (uint32_t v : used) {
-          copy_of[v] = UINT32_MAX;
-        }
-        g.vertex_first.push_back(uint32_t(first));
-        g.vertex_count.push_back(uint32_t(from.size() - first));
-      }
-    }
-    for (uint32_t k = 0; k < copy.streams; k++) {
-      const uint32_t stride = copy.stride[k];
-      const uint32_t out_stride = stride + (k == 0 ? 4 * kLayerWords : 0);
-      copy.bytes[k].assign(from.size() * out_stride, 0);
-      for (size_t c = 0; c < from.size(); c++) {
-        std::memcpy(copy.bytes[k].data() + c * out_stride, bytes[k] + size_t(from[c]) * stride,
-                    stride);
-      }
-    }
-    copies.push_back(std::move(copy));
-  }
-  std::erase_if(built, [](const Built& b) { return b.segments.empty(); });
   for (const Built& b : built) {
     if (b.pass == 0) {
       for (const Segment& g : b.segments) {
@@ -375,18 +378,8 @@ void Build(uint32_t model) {
   uint32_t depth_before = 0, depth_after = 0;
   for (uint32_t m = 0; m < kDepthKinds.size(); m++) {
     for (uint32_t i = 0; i < count; i++) {
-      const uint8_t* sh = all + i * kShapeBytes;
-      if (Word(sh, 428) == 1) {
-        continue;  // skinned
-      }
-      const uint32_t block = Word(sh, 396);
-      const uint8_t* head = guest::PlainRange(block, kBlockHead);
-      if (!head) {
-        continue;
-      }
-      const uint32_t materials = Word(head, 8);
-      const uint8_t* records = guest::PlainRange(block + kBlockHead, materials * kRecordBytes);
-      if (!records || materials < 2) {
+      const Copied& c = copied[i];
+      if (!c.ok || c.materials < 2) {
         continue;
       }
       struct Pick {
@@ -399,8 +392,8 @@ void Build(uint32_t model) {
         }
       }
       std::vector<Pick> order;
-      for (uint32_t j = 0; j < materials; j++) {
-        const uint8_t* r = records + j * kRecordBytes;
+      for (uint32_t j = 0; j < c.materials; j++) {
+        const uint8_t* r = c.records + j * kRecordBytes;
         const DepthKind& kind = kDepthKinds[m];
         // The main pass's depth only where its color draw is joined too:
         // the same triangles, in the same order, so the color draw's depth
@@ -419,7 +412,7 @@ void Build(uint32_t model) {
       BuiltDepth b;
       b.shape = i;
       b.mask = m;
-      b.joined.assign(materials, 0);
+      b.joined.assign(c.materials, 0);
       for (size_t n = 0; n < order.size(); n++) {
         if (n == 0 || order[n].state_100 != order[n - 1].state_100 ||
             order[n].cull != order[n - 1].cull) {
@@ -427,23 +420,21 @@ void Build(uint32_t model) {
         }
         Segment& g = b.groups.back();
         const uint32_t j = order[n].j;
-        const uint8_t* r = records + j * kRecordBytes;
-        const size_t before = g.indices.size();
-        if (!ReadTriangles(r, g.indices) || g.indices.size() == before) {
-          g.indices.resize(before);
+        if (c.triangles[j].empty()) {
           continue;
         }
+        g.indices.insert(g.indices.end(), c.triangles[j].begin(), c.triangles[j].end());
         if (!g.first) {
-          g.first = r;
+          g.first = c.records + j * kRecordBytes;
         }
-        g.records.push_back(block + kBlockHead + j * kRecordBytes);
+        g.records.push_back(c.block + kBlockHead + j * kRecordBytes);
         b.joined[j] = 1;
       }
       uint32_t joined = 0;
       for (size_t n = 0; n < b.groups.size();) {
         if (b.groups[n].records.size() < 2) {
           for (uint32_t record : b.groups[n].records) {
-            b.joined[(record - block - kBlockHead) / kRecordBytes] = 0;
+            b.joined[(record - c.block - kBlockHead) / kRecordBytes] = 0;
           }
           b.groups.erase(b.groups.begin() + std::ptrdiff_t(n));
         } else {
@@ -462,10 +453,26 @@ void Build(uint32_t model) {
       built_depth.push_back(std::move(b));
     }
   }
-  if (built.empty() && built_depth.empty()) {
+  uint32_t data_bytes = 0, copy_bytes = 0, shapes_copied = 0;
+  for (const Copied& c : copied) {
+    if (!c.ok) {
+      continue;
+    }
+    shapes_copied++;
+    for (uint32_t k = 0; k < c.streams; k++) {
+      copy_bytes += Align(uint32_t(c.bytes[k].size()), 256);
+    }
+    segments += c.streams;  // (their headers)
+    for (const std::vector<uint32_t>& t : c.triangles) {
+      if (!t.empty()) {
+        data_bytes += Align(uint32_t(t.size()) * 4, 256);
+        segments++;
+      }
+    }
+  }
+  if (shapes_copied == 0) {
     return;
   }
-  uint32_t data_bytes = 0;
   for (const Built& b : built) {
     for (const Segment& g : b.segments) {
       data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
@@ -475,13 +482,6 @@ void Build(uint32_t model) {
     for (const Segment& g : b.groups) {
       data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
     }
-  }
-  uint32_t copy_bytes = 0;
-  for (const Copy& c : copies) {
-    for (uint32_t k = 0; k < c.streams; k++) {
-      copy_bytes += Align(uint32_t(c.bytes[k].size()), 256);
-    }
-    segments += c.streams;  // (their headers)
   }
   const uint32_t vertex_copies =
       copy_bytes ? models::AllocPhysicalEx(copy_bytes, 0, 0xFFFFFFFFu, 4, 0x404) : 0;
@@ -517,9 +517,10 @@ void Build(uint32_t model) {
   plan.vertex_copies = vertex_copies;
   plan.vertex_copy_bytes = copy_bytes;
   {
-    const uint64_t all = g_vertex_copy_bytes += copy_bytes;
-    ITC_LOG_INFO("scenery_batches: model {:08X}'s vertex copies {} KB ({} MB in system memory)", model,
-                 copy_bytes / 1024, all / (1024 * 1024));
+    const uint64_t in_all = g_vertex_copy_bytes += copy_bytes;
+    ITC_LOG_INFO("scenery_batches: model {:08X}'s vertex copies {} KB, {} of {} shapes ({} MB "
+                 "in system memory)",
+                 model, copy_bytes / 1024, shapes_copied, count, in_all / (1024 * 1024));
   }
   plan.headers = headers;
   plan.vertex_data = vertex_data;
@@ -531,18 +532,21 @@ void Build(uint32_t model) {
   for (auto& shapes : plan.depth) {
     shapes.resize(count);
   }
+  plan.shape_copies.resize(count);
+  std::sort(copied_objects.begin(), copied_objects.end());
+  plan.copied_objects = std::move(copied_objects);
   std::vector<models::ModelBuffer> buffers;
   uint32_t d = 0, n = 0;
-  // A run's indices and header (a copy of a joined material's, 32-bit (bit
-  // 31) in the 8-in-32 byte order (bits 29-30: 2), at its indices): the
-  // header's address.
-  auto put = [&](const Segment& g) {
-    const uint32_t bytes = uint32_t(g.indices.size()) * 4;
-    for (size_t i = 0; i < g.indices.size(); i++) {
-      PutWord(dp + d, uint32_t(4 * i), g.indices[i]);
+  // A run's indices and header (a copy of a material's, 32-bit (bit 31) in
+  // the 8-in-32 byte order (bits 29-30: 2), at its indices): the header's
+  // address.
+  auto put = [&](const uint8_t* first, const std::vector<uint32_t>& indices) {
+    const uint32_t bytes = uint32_t(indices.size()) * 4;
+    for (size_t i = 0; i < indices.size(); i++) {
+      PutWord(dp + d, uint32_t(4 * i), indices[i]);
     }
     uint8_t* h = hp + n * kHeaderBytes;
-    std::memcpy(h, g.first + kIndexHeader, kHeaderBytes);
+    std::memcpy(h, first + kIndexHeader, kHeaderBytes);
     PutWord(h, 0, (Word(h, 0) & ~(7u << 29)) | 1u << 31 | 2u << 29);
     PutWord(h, 24, data + d);
     PutWord(h, 28, bytes);
@@ -552,12 +556,17 @@ void Build(uint32_t model) {
     n++;
     return header;
   };
-  // The streams' copies: a header each (a copy of the shape's, at the
-  // copy).
+  // The shapes' copies: a header each stream (a copy of the shape's, at the
+  // copy), a list each material.
   uint32_t v = 0;
-  for (const Copy& c : copies) {
-    Shape& s = plan.shapes[c.pass][c.shape];
+  for (uint32_t i = 0; i < count; i++) {
+    const Copied& c = copied[i];
+    if (!c.ok) {
+      continue;
+    }
+    ShapeCopy& s = plan.shape_copies[i];
     s.streams = c.streams;
+    s.records = c.block + kBlockHead;
     for (uint32_t k = 0; k < c.streams; k++) {
       std::memcpy(vp + v, c.bytes[k].data(), c.bytes[k].size());
       uint8_t* h = hp + n * kHeaderBytes;
@@ -576,12 +585,31 @@ void Build(uint32_t model) {
       v += Align(uint32_t(c.bytes[k].size()), 256);
       n++;
     }
+    s.materials.resize(c.materials);
+    for (uint32_t j = 0; j < c.materials; j++) {
+      MaterialCopy& m = s.materials[j];
+      m.vertex_first = c.vertex_first[j];
+      m.vertex_count = c.vertex_count[j];
+      if (!c.triangles[j].empty()) {
+        m.index_buffer = put(c.records + j * kRecordBytes, c.triangles[j]);
+        m.primitives = uint32_t(c.triangles[j].size() / 3);
+      }
+    }
+    s.written = std::make_shared<std::vector<std::array<uint32_t, kLayerWords + 1>>>(
+        c.materials, std::array<uint32_t, kLayerWords + 1>{});
+    for (auto& pass_shapes : plan.shapes) {
+      pass_shapes[i].copy = &s;
+      pass_shapes[i].copies = plan.copies;
+    }
+    for (auto& depth_shapes : plan.depth) {
+      depth_shapes[i].copy = &s;
+    }
   }
   for (Built& b : built) {
     Shape& s = plan.shapes[b.pass][b.shape];
     for (Segment& g : b.segments) {
       scenery_batches::Segment& out = s.segments.emplace_back();
-      out.index_buffer = put(g);
+      out.index_buffer = put(g.first, g.indices);
       out.primitives = uint32_t(g.indices.size() / 3);
       out.records = std::move(g.records);
       out.ends = std::move(g.ends);
@@ -591,13 +619,12 @@ void Build(uint32_t model) {
       out.groups = std::make_shared<Groups>();
     }
     s.joined = std::move(b.joined);
-    s.copies = plan.copies;
   }
   for (BuiltDepth& b : built_depth) {
     DepthShape& s = plan.depth[b.mask][b.shape];
     for (Segment& g : b.groups) {
       DepthGroup& out = s.groups.emplace_back();
-      out.index_buffer = put(g);
+      out.index_buffer = put(g.first, g.indices);
       out.primitives = uint32_t(g.indices.size() / 3);
       out.records = std::move(g.records);
     }
@@ -607,7 +634,65 @@ void Build(uint32_t model) {
   ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws, depth {} in {}", model,
                draws_before, draws_after, depth_before, depth_after);
   std::lock_guard lock(g_mutex);
+  // (A plan moved keeps its vectors' elements where they are: the shapes'
+  // copy pointers stay good.)
+  for (uint32_t i = 0; i < count; i++) {
+    if (copied[i].ok) {
+      g_shape_models[shapes + i * kShapeBytes] = model;
+    }
+  }
   g_plans[model] = std::make_shared<const Plan>(std::move(plan));
+}
+
+std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy) {
+  *copy = nullptr;
+  if (!ITC_FLAG(merge_draws) || !ITC_FLAG(scenery_batches)) {
+    return nullptr;
+  }
+  std::lock_guard lock(g_mutex);
+  auto owner = g_shape_models.find(shape_address);
+  if (owner == g_shape_models.end()) {
+    return nullptr;
+  }
+  auto it = g_plans.find(owner->second);
+  if (it == g_plans.end()) {
+    return nullptr;
+  }
+  const Plan& plan = *it->second;
+  const uint32_t i = (shape_address - plan.shapes_address) / kShapeBytes;
+  if (i >= plan.shape_copies.size() || plan.shape_copies[i].streams == 0) {
+    return nullptr;
+  }
+  *copy = &plan.shape_copies[i];
+  return it->second;
+}
+
+void HandOver(uint32_t model) {
+  std::shared_ptr<const Plan> plan;
+  {
+    std::lock_guard lock(g_mutex);
+    auto it = g_plans.find(model);
+    if (it != g_plans.end()) {
+      plan = it->second;
+    }
+  }
+  if (!plan) {
+    native::VertexArena_GpuOnlyModel(model);
+    return;
+  }
+  std::vector<models::ModelBuffer> buffers = models::ModelBuffers(model);
+  const size_t before = buffers.size();
+  std::erase_if(buffers, [&](const models::ModelBuffer& b) {
+    return std::binary_search(plan->copied_objects.begin(), plan->copied_objects.end(),
+                              b.object);
+  });
+  static int logged = 0;
+  if (logged++ < 3) {
+    ITC_LOG_INFO("scenery_batches: model {:08X}'s own buffers to the GPU: {} of {} (the "
+                 "others' shapes drawn from their copies)",
+                 model, buffers.size(), before);
+  }
+  native::VertexArena_GpuOnlyBlock(plan->vertex_data, buffers);
 }
 
 const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
@@ -648,6 +733,11 @@ void Release(uint32_t model) {
     }
     plan = std::move(it->second);
     g_plans.erase(it);
+    for (uint32_t i = 0; i < plan->shape_copies.size(); i++) {
+      if (plan->shape_copies[i].streams != 0) {
+        g_shape_models.erase(plan->shapes_address + i * kShapeBytes);
+      }
+    }
   }
   models::FreeLater(plan->data);
   models::FreeLater(plan->headers);
@@ -673,12 +763,14 @@ Groups::~Groups() {
 
 void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& groups,
                      uint32_t n) {
-  if (n >= segment.vertex_first.size() || n >= groups.layers.size() || shape.copy0 == 0) {
+  const ShapeCopy* copy = shape.copy;
+  if (!copy || n >= segment.vertex_first.size() || n >= groups.layers.size() ||
+      copy->copy0 == 0) {
     return;
   }
-  const uint32_t stride = shape.stride[0];
+  const uint32_t stride = copy->stride[0];
   const uint32_t first = segment.vertex_first[n], count = segment.vertex_count[n];
-  uint8_t* p = guest::PlainRange(shape.copy0 + first * stride, count * stride);
+  uint8_t* p = guest::PlainRange(copy->copy0 + first * stride, count * stride);
   if (!p || count == 0) {
     return;
   }
@@ -688,13 +780,33 @@ void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& g
   for (uint32_t i = 0; i < 8; i++) {
     words[2 + i] = groups.offsets[n][i];
   }
+  // The passes' groups share the copy: words other than another group
+  // wrote for the material leave that group's draw wrong (logged).
+  const uint32_t j = (segment.records[n] - copy->records) / kRecordBytes;
+  if (copy->written && j < copy->written->size()) {
+    auto& w = (*copy->written)[j];
+    // (Offsets that move, scrolling coordinates, remake the groups of both:
+    // only the layers can differ between them.)
+    if (w[kLayerWords] && (w[0] != words[0] || w[1] != words[1])) {
+      static int logged = 0;
+      if (logged++ < 20) {
+        ITC_LOG_INFO("scenery_batches: material {:08X}'s layer words written again with "
+                     "others (layers {} {} -> {} {})",
+                     segment.records[n], std::bit_cast<float>(w[0]),
+                     std::bit_cast<float>(w[1]), std::bit_cast<float>(words[0]),
+                     std::bit_cast<float>(words[1]));
+      }
+    }
+    std::memcpy(w.data(), words, sizeof(words));
+    w[kLayerWords] = 1;
+  }
   for (uint32_t i = 0; i < kLayerWords; i++) {
-    words[i] = StreamWord(words[i], shape.endian0);
+    words[i] = StreamWord(words[i], copy->endian0);
   }
   for (uint32_t c = 0; c < count; c++) {
     std::memcpy(p + c * stride + stride - 4 * kLayerWords, words, sizeof(words));
   }
-  native::Buffers_NoteWrite(shape.copy0 + first * stride, count * stride, 0);
+  native::Buffers_NoteWrite(copy->copy0 + first * stride, count * stride, 0);
 }
 
 bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
