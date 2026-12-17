@@ -1,5 +1,7 @@
 #include "gpu/frame_time_log.h"
 
+#include <mutex>
+
 #include <algorithm>
 
 #include "base/flags.h"
@@ -36,6 +38,21 @@ void GpuFrameTimes::MaybeLog() {
                frames_ ? sum_ / frames_ : 0.0, worst_, frames_, missed_);
   sum_ = worst_ = 0.0;
   frames_ = missed_ = 0;
+}
+
+namespace {
+std::mutex g_shown_mutex;
+ShownAt g_shown;
+}  // namespace
+
+void NoteShownAt(const ShownAt& shown) {
+  std::lock_guard lock(g_shown_mutex);
+  g_shown = shown;
+}
+
+ShownAt LastShownAt() {
+  std::lock_guard lock(g_shown_mutex);
+  return g_shown;
 }
 
 }  // namespace gpu

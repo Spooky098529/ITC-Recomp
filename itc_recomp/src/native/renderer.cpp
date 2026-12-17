@@ -375,6 +375,7 @@ class Renderer {
     return true;
   }
   bool DrawInBetween(float amount);
+  SDL_Window* Window() const { return window_; }
 
  private:
   bool OpenWindow();
@@ -1144,6 +1145,28 @@ bool Renderer_CanDrawInBetween(float& kept_amount) {
 
 bool Renderer_DrawInBetween(float amount) {
   return g_renderer && g_renderer->DrawInBetween(amount);
+}
+
+std::chrono::nanoseconds Renderer_RefreshPeriod() {
+  if (!ITC_FLAG(vsync) || !g_renderer) {
+    return {};
+  }
+  // Looked up again every 2 s (a window moved to another screen).
+  static std::atomic<int64_t> period{0};
+  static std::atomic<int64_t> looked{0};
+  const int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
+  if (now - looked.load(std::memory_order_relaxed) > 2'000'000'000) {
+    looked.store(now, std::memory_order_relaxed);
+    int64_t ns = 0;
+    if (SDL_Window* window = g_renderer->Window()) {
+      const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+      if (mode && mode->refresh_rate > 20.0f) {
+        ns = int64_t(1e9 / double(mode->refresh_rate));
+      }
+    }
+    period.store(ns, std::memory_order_relaxed);
+  }
+  return std::chrono::nanoseconds(period.load(std::memory_order_relaxed));
 }
 
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most) {

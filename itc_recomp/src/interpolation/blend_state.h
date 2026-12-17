@@ -10,6 +10,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -194,6 +195,11 @@ struct KeptSpriteCorner {
 std::span<const KeptSpriteCorner> BlendState_KeptSpriteCorners(const KeptSources& sources);
 // The frame being replayed: its amount and tick.
 float BlendState_ReplayAmount();
+// Render thread, before a list's frame is drawn: its tick's time on the
+// game's grid, and the amount it's drawn at (the frame pacer's, by when it
+// reaches the screen, in place of the one recorded with it).
+std::chrono::steady_clock::time_point BlendState_NextReplayTickTime();
+void BlendState_SetNextReplayAmount(float amount);
 uint64_t BlendState_ReplayTick();
 
 // Diagnostics (--log_frame_times): render thread time spent replaying

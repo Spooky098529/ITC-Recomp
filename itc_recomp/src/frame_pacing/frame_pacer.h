@@ -41,6 +41,9 @@ class FramePacer {
   // How far the current moment is between the last tick and the next, from
   // 0 to 1. For interpolation.
   float TickProgress() const;
+  // Main thread: the current tick's time on the 30 Hz grid (when it was
+  // due, not when it ran).
+  Clock::time_point TickGridTime() const { return next_tick_ - kTickPeriod; }
 
   // The tick replay (docs/tick-replay.md): the frame cap's period (zero
   // uncapped), a precise sleep, and a frame drawn by the render thread alone

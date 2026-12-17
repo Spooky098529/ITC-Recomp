@@ -27,4 +27,15 @@ class GpuFrameTimes {
   std::chrono::steady_clock::time_point last_ = std::chrono::steady_clock::now();
 };
 
+// The refresh the last present will be shown at, as the backend learned it
+// (D3D11 with the compositor: its refresh count and time; none elsewhere,
+// period zero), for the frame pacer (frame_pacing/renderer_hooks.cpp).
+struct ShownAt {
+  uint64_t refresh = 0;
+  std::chrono::steady_clock::time_point time{};  // that refresh's
+  std::chrono::nanoseconds period{};
+};
+void NoteShownAt(const ShownAt& shown);  // the backend's thread, after a present
+ShownAt LastShownAt();                   // any thread
+
 }  // namespace gpu

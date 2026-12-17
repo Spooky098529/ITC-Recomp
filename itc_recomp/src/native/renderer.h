@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 
 namespace native {
@@ -24,6 +25,9 @@ bool Renderer_ReplayingLogicList();
 bool Renderer_TickReplayOn();
 bool Renderer_CanDrawInBetween(float& kept_amount);
 bool Renderer_DrawInBetween(float amount);
+// With --vsync: the screen's refresh period (from the window's display
+// mode; zero when unknown or without vsync). Any thread.
+std::chrono::nanoseconds Renderer_RefreshPeriod();
 // Since the last call: frames replayed with no list handed over, and the
 // most lists waiting at a frame's start.
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most);

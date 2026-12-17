@@ -882,7 +882,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     shown_ok = true;
   }
   LARGE_INTEGER present_start{};
-  if (options_.log_present_timing) {
+  if (options_.log_present_timing || options_.vsync) {
     QueryPerformanceCounter(&present_start);
   }
   HRESULT hr = options_.vsync
@@ -892,7 +892,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     ITC_LOG_ERROR("D3D11: Present: {:08X}", uint32_t(hr));
     shown_ok = false;
   }
-  if (options_.log_present_timing) {
+  if (options_.log_present_timing || options_.vsync) {
     NotePresent(present_start.QuadPart);
   }
   if (frame.timed) {
@@ -938,6 +938,19 @@ void Backend::NotePresent(int64_t present_start_qpc) {
   const int64_t vblank_count =
       info.cRefresh ? int64_t(info.cRefresh) : int64_t(info.qpcVBlank) / period;
   const uint64_t refresh = uint64_t(vblank_count + whole + 1);
+  {
+    // For the frame pacer: that refresh and its time, on steady_clock.
+    const int64_t refresh_qpc = int64_t(info.qpcVBlank) + (whole + 1) * period;
+    const auto steady_now = std::chrono::steady_clock::now();
+    gpu::NoteShownAt(
+        {refresh,
+         steady_now + std::chrono::nanoseconds(
+                          int64_t(double(refresh_qpc - now) * 1e9 / frequency)),
+         std::chrono::nanoseconds(int64_t(double(period) * 1e9 / frequency))});
+  }
+  if (!options_.log_present_timing) {
+    return;
+  }
   const double phase_ms = double(since - whole * period) * 1000.0 / frequency;
   if (t.last_refresh != 0) {
     if (refresh <= t.last_refresh) {

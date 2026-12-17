@@ -712,8 +712,12 @@ struct ReplayFrame {
   std::vector<std::pair<const TickProduct*, LiveCar>> live_cars;
   // The logic pass's world sprites' corners (BlendState_NoteSpriteCorner).
   std::vector<KeptSpriteCorner> sprite_corners;
-  float amount = 1;
+  // Set again by the frame pacer before the render thread draws it
+  // (BlendState_SetNextReplayAmount, under g_replay_mutex).
+  mutable float amount = 1;
   uint64_t tick = 0;  // which tick the frame draws
+  // The tick's time on the game's 30 Hz grid (FramePacer::TickGridTime).
+  std::chrono::steady_clock::time_point tick_time{};
 };
 
 std::mutex g_replay_mutex;
@@ -2013,6 +2017,7 @@ class DrawState {
     std::shared_ptr<ReplayFrame> frame = by_tick_ ? SpareFrame() : std::make_shared<ReplayFrame>();
     frame->amount = ITC_FLAG(interpolate_draw_state) ? amount_ : 1.0f;
     frame->tick = ticks_;
+    frame->tick_time = frame_pacing::GetFramePacer().TickGridTime();
     frame->plans = plans_;
     const size_t product_count = tick_outputs_.size() + pass_outputs_.size();
     frame->own_products.clear();
@@ -4864,6 +4869,18 @@ uint32_t BlendState_KeptSourceCount(const KeptSources& sources) {
 }
 
 float BlendState_ReplayAmount() { return GetReplayCameras().amount(); }
+
+std::chrono::steady_clock::time_point BlendState_NextReplayTickTime() {
+  std::lock_guard lock(g_replay_mutex);
+  return g_replay_frame ? g_replay_frame->tick_time : std::chrono::steady_clock::time_point{};
+}
+
+void BlendState_SetNextReplayAmount(float amount) {
+  std::lock_guard lock(g_replay_mutex);
+  if (g_replay_frame && ITC_FLAG(interpolate_draw_state)) {
+    g_replay_frame->amount = amount;
+  }
+}
 uint64_t BlendState_ReplayTick() { return GetReplayCameras().tick(); }
 
 void BlendState_EvaluateKeptSources(const KeptSources& kept, float amount,

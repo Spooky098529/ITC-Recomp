@@ -229,6 +229,25 @@ and the presents' deviation 2-3 ms; the user felt it smoother. Both are the
 defaults since. Left: about one 40-57 ms frame every 20 s, from texture
 streaming (76 textures, 4 MB in one tick) or the system taking the CPU.
 
+Driven again on the Windows 7 PC (2026-12-17, through the runner,
+`docs/windows.md`): with vsync on, presents were even (60 a second, the
+compositor missing none), yet it still looked like 30 fps in spells. The
+log's blend steps went 0.12, 0.88, 0.12, ... ticks: the tick's frame was
+blended for the moment the main thread recorded it, which wobbles against
+the screen, so each pair of frames showed nearly the same moment.
+`force_even_frame_pace` now times every frame, the tick's own included,
+by when it reaches the screen, a steady delay behind the game's 30 Hz grid
+(how long after its tick a list is ready and drawn, mean plus twice its
+spread), a tick's frame held back until its moment comes. With vsync the
+screen time is the refresh it lands on: from the compositor's refresh
+count on D3D11 (`gpu::ShownAt`), from the screen's refresh rate
+elsewhere, and each frame at least a refresh after the last. Without vsync
+frames are timed by their starts. `--log_present_timing` adds a line a
+second of each frame's amount and refreshes since the last. On the
+Windows 7 PC with vsync: seconds whose steps were all 0.4-0.6 went from 0
+of 38 to 31 of 63; the others hold the long frames (texture batches, 77
+in 90 s).
+
 ## The saved volumes after a boot (found 2026-12-11)
 
 The game's own bug: the music and effects volumes from the options are
