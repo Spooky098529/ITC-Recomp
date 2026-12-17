@@ -39,6 +39,24 @@ struct RenderState {
 // Which passes a list draws in: its marker is skipped in others.
 enum class Target : uint8_t { kAny, kMainView };
 
+// A texture a draw samples, in its program's binding order (the pixel
+// stage's set; scene_draws resolves them on the render thread).
+enum class TextureKind : uint8_t {
+  kNone,
+  kLayerClass,   // value: a texture class's array (native/texture_layers.h)
+  kGameTexture,  // value: a game texture object's address (a resolve
+                 // destination too: the projector and shadow maps)
+};
+struct Texture {
+  TextureKind kind = TextureKind::kNone;
+  uint32_t value = 0;
+  // The sampler as the game sets it: D3D sampler states (filters,
+  // addressing; the texture_layers/replay's own decoding applies).
+  uint32_t min_filter = 0, mag_filter = 0, mip_filter = 0;
+  uint32_t address_u = 0, address_v = 0, address_w = 0;
+};
+constexpr uint32_t kMaxTextures = 12;
+
 struct Draw {
   Program program;
   RenderState state;
@@ -46,6 +64,7 @@ struct Draw {
   uint32_t first_index = 0, index_count = 0;
   int32_t base_vertex = 0;
   uint32_t blocks[4] = {};  // block numbers (0: none)
+  Texture textures[kMaxTextures] = {};
 };
 
 struct List {
