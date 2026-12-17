@@ -49,8 +49,9 @@ Much of what was built since works around that replay:
   HLSL from it through SPIRV-Cross as now (`compile_game.py`,
   `docs/d3d11-backend.md`). The translated shaders stay in the repo, moved
   aside, until nothing draws with them.
-- **Interpolation** blends the camera and the moving objects' transforms
-  before they're submitted, not constant blocks after.
+- **Interpolation**, redone once the queue is gone (set aside until then):
+  blending the camera and the moving objects' transforms before they're
+  submitted, not constant blocks after.
 - **System by system,** the queue staying for what isn't moved yet: in a
   frame, our renderer's passes draw the moved systems and the replay the
   rest, into the same targets.
@@ -100,7 +101,8 @@ the replay, reaching the marker, has our renderer draw that list into the
 pass then open (`Passes`, `native/passes.h`), with the pass's targets and
 state. Removing the queue later only removes the markers.
 
-Interpolation with the tick replay (`docs/tick-replay.md`): an in-between
+Later, not during this work (interpolation is set aside, "For whoever
+continues"): with the tick replay (`docs/tick-replay.md`), an in-between
 frame is the kept frame's backend calls replayed, so our draws' calls are
 kept with it; their buffers are ours and persistent, so before the kept
 frame is replayed the per-frame camera block and the moving objects'
@@ -146,10 +148,11 @@ them. No patches inside recorded blocks.
   Windows 7 PC"); per-frame costs `--log_frame_costs` (a tick frame ~6.5 ms
   on the render thread there, an in-between ~2 ms); D3D11 call timing
   `--log_d3d11_stalls`.
-- **Interpolation may break during this work** (the user's call,
-  2026-12-17): moved systems can draw at the tick's state on in-between
-  frames until their blocks are blended as "Our draws beside the replay"
-  describes.
+- **Interpolation is set aside until this is done** (the user's calls,
+  2026-12-17): it's built on the command queue, so it may break as systems
+  move, and isn't worked on or kept working meanwhile; it's redone on the
+  new path afterwards. Test without it where it gets in the way
+  (`--interpolate_draw_state=false`, `--max_fps=30`).
 - **Terms:** say uniform blocks and vec4 slots of a shader's constant
   array, not the 360's "registers" (the user's call).
 
