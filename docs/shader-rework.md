@@ -146,6 +146,10 @@ them. No patches inside recorded blocks.
   Windows 7 PC"); per-frame costs `--log_frame_costs` (a tick frame ~6.5 ms
   on the render thread there, an in-between ~2 ms); D3D11 call timing
   `--log_d3d11_stalls`.
+- **Interpolation may break during this work** (the user's call,
+  2026-12-17): moved systems can draw at the tick's state on in-between
+  frames until their blocks are blended as "Our draws beside the replay"
+  describes.
 - **Terms:** say uniform blocks and vec4 slots of a shader's constant
   array, not the 360's "registers" (the user's call).
 
