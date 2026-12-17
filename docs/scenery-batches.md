@@ -55,8 +55,28 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    `kPairOffsets.size()`, `Copy::pass`); all their shaders have layer
    versions. Frame at tick 300 against merging off: 0.08% of pixels differ
    a little.
-3. **The cars (milestone 3).** The car's plans (`car_draw/part_batches.cpp`)
-   are still off (`scenery_batches::kRendererMerges = false`, `batches.h`).
+3. **The cars (milestone 3).** The plan (2026-12-17): the car's existing
+   machinery in `car_draw/part_batches.cpp` (`PartBatch`: a plan per car
+   of its parts' streams copied into one block with a part word in stream
+   1, runs of consecutive parts of one vertex shader, combined queue
+   entries, `RecordPartMarker` 0x42 before each part's constants and
+   `kCarMaterialMarkerType` 0x41 for each joined material) was made for
+   the table approach; the renderer no longer takes its markers. Rework it
+   as the course's: (a) the parts' groups by the same rule (the same state
+   and constants but the textures' classes and offsets; parts whose
+   `MatColorVS`, `MatParam`, `MatAmbientDiffuse` differ stay apart, no
+   shader change for them); (b) the layer words added to the copied
+   stream as for the course (`kLayerWords`); (c) each part's matrices
+   (vertex c0-c7) by its part number: the layer versions of the car's
+   vertex shaders read them from a constant array indexed by the vertex's
+   part word (as stage 2's `PART_MATRICES` did, history below), the
+   renderer filling it from the 0x42 markers; (d) the car's pixel shaders
+   (`lit.frag`, `unlit.frag` variants) added to `layer_shaders()`. Start
+   by reading `PartBatch::Flush` and `DoPrepare` (above in that file) and
+   the table approach's stage 2 ("Stage 2 as built", history) for how
+   the part matrices went to the shader.
+   The car's plans are still off (`scenery_batches::kRendererMerges =
+   false`, `batches.h`).
    Same method: their parts' streams already copied into a block with a
    part word; add the layer words, give the car's `lit.frag`/`unlit`
    variants and their vertex shaders layer versions, and the parts'
