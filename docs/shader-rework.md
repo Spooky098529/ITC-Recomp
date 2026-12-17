@@ -1,94 +1,99 @@
-# Shader rework: our own shaders, PC-shaped
+# Shader rework: the game draws through our renderer
 
-The plan (2026-12-17, on `merged-objects`, the user's call) for replacing the
-game's translated shaders with our own, written the way a PC renderer's are:
-data uploaded once and reused, re-sent only when it changes.
+The plan (2026-12-17, on `merged-objects`, the user's calls) for drawing the
+way a PC renderer does: the game logic hands our renderer what to draw, our
+renderer keeps its data on the GPU (meshes and materials uploaded once,
+transforms when they change, the camera once a frame), and conventional
+shaders we write read it by name. The 360's command queue, and the replay
+of it every frame, goes away system by system.
 
 ## Why
 
-The game's shaders (`src/native/glsl/game/`, 37 vertex and 114 pixel
-shaders, `docs/shaders.md`) are translations of the 360's shader microcode,
-and keep its shape:
+Today the game's draw code still talks to the 360's device: for each draw it
+sets shader constants, textures, samplers and render states, and those calls
+are recorded into the 360-style command list (`docs/gpu-functions.md`, "The
+path from the game to the GPU": ~2,200 indexed draws and ~50,000 state items
+a race frame, ~30,700 constant slots). Our renderer replays the list every
+frame and translates it into D3D11 or Vulkan calls.
 
-- **Constants:** one flat bank of float4 registers (`xe_fc[...]`, the 360's
-  c0-c255), plus its bool and loop constants, in one uniform block a draw
-  (`xe_interface.glsl`), read by register number, with no names.
-- **Vertex input:** raw words fetched through the 360's vertex fetch
-  constants, their format, stride, offset and byte order baked in as
-  specialization constants and decoded in the shader (`xe_vfetch`).
-- **Shader code:** the microcode's temp registers (`r0`, `r1`, ...), its
-  predicate, 16 generic interpolators, its control flow.
+Much of what was built since works around that replay:
 
-The game writes its constants into the 360's one shared bank before each
-draw and overwrites them for the next, so the renderer snapshots each draw's
-block into a buffer of its own, every frame: 550-800 constant buffer
-rewrites a frame, in-between frames included (on D3D11.0, Windows 7, with no
-constant buffer offsets, each one a buffer of its own). Most of those bytes
-are the same as the frame before (materials, fog, light settings), and many
-that change only change because the game bakes the camera into each object's
-matrix (world x view x projection, the "products" in
-`docs/frame-interpolation.md`).
+- **Constants:** the game writes one shared array (the 360's 256 vec4
+  slots) before each draw and overwrites it for the next, so the renderer
+  snapshots each draw's part into a buffer of its own, every frame (550-800
+  uniform buffer copies a frame on D3D11.0, ~1.45 MB), though ~94% of it is
+  what the same draw had the frame before (measured, "Progress").
+- **Interpolation:** the tick's frame is kept (`native/kept_frame.*`) and
+  in-between frames are drawn from it, values patched inside the recorded
+  constant blocks.
+- **State:** each draw's state is looked up again every frame (texture sets,
+  pipelines) from the replayed commands.
+- **Shaders:** the game's shaders (`src/native/glsl/game/`, 37 vertex and
+  114 pixel shaders) are translations of the 360's microcode: one unnamed
+  vec4 array a stage read by index, raw vertex words decoded in the shader
+  (`xe_vfetch`), the microcode's temporaries and control flow.
 
-A PC renderer uploads per-frame data (camera, fog) once a frame, per-object
-data (a model matrix) when the object moves, per-material data once, and
-each draw only binds buffers already on the GPU.
+## The design
 
-## What changes
+- **The game logic calls our renderer.** Each system's draw code (native C++
+  now) is changed to submit to an API of ours instead of recording 360
+  commands: a mesh (our GPU buffers), a material (its textures and
+  constants, uploaded once), a transform (per object, set when it moves),
+  for a pass whose camera is set once a frame.
+- **Our renderer keeps the data.** Uniform blocks by update rate: per frame
+  (camera, fog, lights), per object, per material. A block is uploaded when
+  the code that owns it changes it: nothing is compared or hashed to find
+  what changed.
+- **Conventional shaders,** written by hand: typed vertex inputs, named
+  uniforms in those blocks, no 360 slots or microcode shape. GLSL, with the
+  HLSL from it through SPIRV-Cross as now (`compile_game.py`,
+  `docs/d3d11-backend.md`). The translated shaders stay in the repo, moved
+  aside, until nothing draws with them.
+- **Interpolation** blends the camera and the moving objects' transforms
+  before they're submitted, not constant blocks after.
+- **System by system,** the queue staying for what isn't moved yet: in a
+  frame, our renderer's passes draw the moved systems and the replay the
+  rest, into the same targets.
 
-- **Our shaders take over.** New hand-written GLSL in its own folder; the
-  HLSL comes from it through SPIRV-Cross as now (`compile_game.py`,
-  `docs/d3d11-backend.md`, "Shaders for D3D11"). The translated shaders are
-  kept in the repo (moved aside, e.g. `glsl/game/` to `glsl/xenos/`) but
-  builds use ours.
-- **Shader by shader, with a fallback during the move.** A draw uses ours
-  where one exists and the translated one otherwise. The busiest first: the
-  course, the cars, the shadows. The hand-written shaders already there
-  (`materials/`, `post/`, `boot/`) are the starting point for their kinds.
-- **What "ours" means:**
-  - Typed vertex inputs (the input layout from the game's vertex
-    declaration) instead of decoding raw words in the shader.
-  - Named constants in blocks by how often they change: per frame (camera,
-    fog, lights), per object (model matrix), per material (load once).
-  - The combined matrices split where the data allows: the model matrix
-    per object and the view-projection per frame (interpolation already
-    knows each product's factors, as it blends them).
-- **The renderer:** constant buffers that persist across frames and are
-  rewritten only when their contents change; the game's constant writes
-  routed to the right block by a per-shader map (which register is which
-  named value, at which rate). Interpolation's patches target the new
-  blocks (camera blends once a frame, not per draw).
+## The course first
 
-## The direction (2026-12-17, the user's call)
+The course is the natural first system: merged objects
+(`docs/scenery-batches.md`) already gives it our own GPU data (each shape's
+vertices copied once, per-material index lists, textures in arrays by
+format). What's known of its path, and what's to map:
 
-We own both the shaders and the game code that feeds them, so both are
-rewritten rather than translated or remapped: no hashing of constant
-blocks, no generated remapping of the 360's array. The game code (native
-C++ now) that sets each shader's constants is changed to write named values
-into our own structs by how often they change: per frame (camera, fog,
-lights), per object (model matrix, set when it moves), per material (set at
-load). Each shader is rewritten by hand to read those blocks by name, with
-typed vertex inputs. A block is uploaded only when the code that owns it
-changes it, so nothing is compared or hashed to find what changed.
-
-Measured (step 0, below): even on tick frames ~88% of the bytes bound are
-the same as the frame before, and in-between frames change almost nothing
-beyond interpolation's patches; the data each shader reads splits cleanly
-into slots that change per tick and slots that don't.
+- `Scenery::Draw` (course_scenery/draw.cpp) walks the visible areas;
+  `Scenery::DrawArea` (course_scenery/draw_area.cpp, `sub_820F3B70`) draws
+  an area's models for a pass. Its world matrix is the identity and its
+  view-projection is the camera pass's (copied to its frame at +144 and noted
+  for interpolation): the course's per-object data is nothing, and its
+  per-tick constants (slots 0-3 of its vertex shaders) are the camera.
+- Each model's shapes are recorded by `RecordShapeCheckedAt` (main pass),
+  the +28 passes, `DrawShapeDepth` (depth) and the shadow passes
+  (scenery_lists/model_draws.cpp), merged by `scenery_batches`; materials'
+  constants by `Model::RecordMaterials` and the material passes
+  (`docs/functions/material-passes.md`); textures through the texture
+  provider's slots (animated textures).
+- To map next: per course shader (`vs_188488ABC9198C5E` and the others the
+  measurement lists), what each of its uniform slots holds and which code
+  writes it (the per-tick ones: slots 0-3, 8, 11-12, 14-17, 70-77, 87-90,
+  100-103, 119-122 of the main one); which passes the course draws into
+  (main view, reflections, shadow map, velocity for the motion blur, the
+  mirror) and each pass's camera; the render states each draw sets.
 
 ## Steps
 
-0. **Measure what doesn't need re-sending.** Each draw's constant block
-   compared with the same draw's on the frame before, register by register
-   (the same draw: the same pipeline, its nth bind in the frame), added up
-   per shader and register: registers that never change, change every frame
-   for every draw (camera-like), or change per object; bytes of each class.
-   That gives the size of the saving and, per shader, the map for its
-   blocks. Runs on this PC (the game sends the same constants here).
-1. **The renderer's side for one shader:** persistent blocks, the routing,
-   interpolation's patches; the first shader rewritten end to end (the
-   course's main one), checked by frame dumps against the translated one.
-2. **The rest by usage**, busiest first, each checked the same way.
-3. **The fallback removed** once every shader drawn in play is ours.
+0. **Measure what doesn't need re-sending** (done, "Progress").
+1. **Map the course:** its draw code to the queue, every uniform slot of its
+   shaders by meaning and writer, its passes.
+2. **Our renderer's side:** the submit API, persistent per-frame,
+   per-object and per-material blocks, our passes drawing beside the
+   replay's.
+3. **The course moved:** its shaders written, its draw code submitting to
+   us; checked by frame dumps against the replay's.
+4. **The other systems** (cars, shadows, sprites and billboards, the HUD,
+   UI movies, post effects), each the same way.
+5. **The queue and its replay removed** once nothing records into it.
 
 ## Progress
 

@@ -914,10 +914,10 @@ course's main passes done (~2,100 -> ~950 draws a frame). The table
 approach before it (`game-speedup`, one merged pixel shader and a
 per-material table) is superseded, kept as history.
 `docs/shader-rework.md` is the plan (on `merged-objects`, since
-2026-12-17) for our own PC-shaped shaders replacing the translated ones:
-typed vertex inputs, named constants in blocks by update rate, uploaded once
-and re-sent only when they change; step 0 measures what doesn't need
-re-sending.
+2026-12-17) for the game logic drawing through our renderer instead of the
+360's command queue: data kept on the GPU (uploaded once, re-sent when its
+owner changes it), conventional hand-written shaders, system by system, the
+course first; step 0 measured what doesn't need re-sending.
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 
