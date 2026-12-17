@@ -14,10 +14,13 @@
 #include <span>
 #include <thread>
 
+#include <intrin.h>
+
 #include <d3dcompiler.h>
 #include <dwmapi.h>
 #pragma comment(lib, "dwmapi")  // DwmGetCompositionTimingInfo
 
+#include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
 #include "base/round.h"
@@ -335,6 +338,104 @@ Backend::Backend(const Options& options) : options_(options) {
 }
 
 // Nothing bound is known: every piece set again by its next call.
+// --log_d3d11_stalls: each kind of backend call's time in a frame (by the
+// TSC, rated against the steady clock each frame), and on a frame much
+// longer than the usual one, where its time went. A kind's time includes
+// the kinds inside it (a draw's includes its constants' and the driver's
+// draw); "in the backend" counts only the outermost.
+ITC_FLAG_BOOL(log_d3d11_stalls, false, "ITC",
+              "On D3D11, log where a frame much longer than usual spent its time in the "
+              "backend: each kind of call's total, count and longest");
+
+namespace call_times {
+enum Kind {
+  kBeginFrame, kWaitFrame, kReadbacks, kEndFrame, kPresent, kCreate, kCreateImage, kCreateView,
+  kDestroy, kUploadImage, kUploadBuffer, kWriteStream, kGetPipeline, kTextureSet,
+  kBindResources, kSetBlocks, kConstants, kFlushDraw, kDraw, kDriverDraw, kBeginPass, kEndPass,
+  kClear, kCopy, kResolve, kOwnDraws, kCount
+};
+constexpr const char* kNames[kCount] = {
+    "BeginFrame", "waiting for an old frame", "readbacks", "EndFrame", "Present", "creating",
+    "creating images", "creating views", "destroying", "image uploads", "buffer uploads",
+    "stream writes", "pipelines", "texture sets", "binding", "constant blocks bound",
+    "constant blocks written", "draw state", "draws", "the driver's draw calls", "BeginPass",
+    "EndPass", "clears", "copies", "resolves", "own draws"};
+struct Stat {
+  uint64_t total = 0, longest = 0;
+  uint32_t count = 0;
+};
+bool g_on = false;
+Stat g_stats[kCount];
+int g_depth = 0;
+uint64_t g_inside = 0;
+uint64_t g_frame_tsc = 0;
+std::chrono::steady_clock::time_point g_frame_time{};
+double g_usual_ms = 0;
+
+struct Scope {
+  explicit Scope(Kind k) : kind(k) {
+    if (g_on) {
+      top = g_depth++ == 0;
+      start = __rdtsc();
+    }
+  }
+  ~Scope() {
+    if (!g_on || !start) {
+      return;
+    }
+    const uint64_t took = __rdtsc() - start;
+    Stat& st = g_stats[kind];
+    st.total += took;
+    st.longest = std::max(st.longest, took);
+    st.count++;
+    g_depth--;
+    if (top) {
+      g_inside += took;
+    }
+  }
+  Kind kind;
+  bool top = false;
+  uint64_t start = 0;
+};
+
+void EndOfFrame() {
+  const bool on = ITC_FLAG(log_d3d11_stalls);
+  const uint64_t tsc = __rdtsc();
+  const auto now = std::chrono::steady_clock::now();
+  if (g_on && g_frame_tsc && tsc > g_frame_tsc) {
+    const double ms = std::chrono::duration<double, std::milli>(now - g_frame_time).count();
+    const double per_ms = double(tsc - g_frame_tsc) / ms;
+    if (g_usual_ms > 0 && ms > 40.0 && ms > 2.5 * g_usual_ms) {
+      int order[kCount];
+      for (int i = 0; i < kCount; i++) {
+        order[i] = i;
+      }
+      std::sort(order, order + kCount,
+                [](int a, int b) { return g_stats[a].total > g_stats[b].total; });
+      std::string top;
+      for (int i = 0; i < 8 && g_stats[order[i]].total; i++) {
+        const Stat& st = g_stats[order[i]];
+        top += std::format("{}{} {:.1f} ms ({}, longest {:.1f})", i ? "; " : "", kNames[order[i]],
+                           double(st.total) / per_ms, st.count, double(st.longest) / per_ms);
+      }
+      ITC_LOG_INFO(
+          "D3D11 stall: frame {:.1f} ms (usual {:.1f}): in the backend {:.1f} ms, outside "
+          "{:.1f} | {}",
+          ms, g_usual_ms, double(g_inside) / per_ms, ms - double(g_inside) / per_ms, top);
+    }
+    g_usual_ms = g_usual_ms > 0 ? g_usual_ms * 0.95 + std::min(ms, 2 * g_usual_ms) * 0.05 : ms;
+  }
+  for (Stat& st : g_stats) {
+    st = {};
+  }
+  g_inside = 0;
+  g_depth = 0;
+  g_frame_tsc = tsc;
+  g_frame_time = now;
+  g_on = on;
+}
+}  // namespace call_times
+
 void Backend::ForgetBound() {
   bound_.layout = Stale<ID3D11InputLayout>();
   bound_.topology = D3D11_PRIMITIVE_TOPOLOGY(-1);
@@ -733,6 +834,7 @@ bool Backend::CreateOwnResources() {
 // Frames: each slot's frame waited for (an event query) before its slot's
 // resources are used again.
 void Backend::WaitFrame(Frame& frame) {
+  call_times::Scope call_time(call_times::kWaitFrame);
   if (!frame.submitted) {
     return;
   }
@@ -765,6 +867,7 @@ void Backend::WaitQuery(ID3D11Query* query) {
 }
 
 void Backend::FinishReadbacks(Frame& frame) {
+  call_times::Scope call_time(call_times::kReadbacks);
   for (Readback& r : frame.readbacks) {
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context_->Map(r.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) {
@@ -788,6 +891,7 @@ void Backend::FinishReadbacks(Frame& frame) {
 }
 
 uint32_t Backend::BeginFrame() {
+  call_times::Scope call_time(call_times::kBeginFrame);
   Frame& frame = frames_[frame_index_];
   WaitFrame(frame);
   FinishReadbacks(frame);
@@ -841,6 +945,7 @@ void Backend::BeginRecording(uint32_t slot) {
 }
 
 bool Backend::EndFrame(Image* shown, Extent2D size) {
+  // (Not timed as a whole: it ends the timed frame. Its Present is.)
   Frame& frame = frames_[frame_index_];
   if (window_resized_.exchange(false)) {
     int width = 0, height = 0;
@@ -885,9 +990,12 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   if (options_.log_present_timing || options_.vsync) {
     QueryPerformanceCounter(&present_start);
   }
-  HRESULT hr = options_.vsync
-                   ? swapchain_->Present(1, 0)
-                   : swapchain_->Present(0, tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+  HRESULT hr;
+  {
+    call_times::Scope present_time(call_times::kPresent);
+    hr = options_.vsync ? swapchain_->Present(1, 0)
+                        : swapchain_->Present(0, tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+  }
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D11: Present: {:08X}", uint32_t(hr));
     shown_ok = false;
@@ -903,6 +1011,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   frame.submitted = true;
   frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
   LogCounts();
+  call_times::EndOfFrame();
   return shown_ok;
 }
 
@@ -1026,6 +1135,7 @@ uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
 }
 
 Sampler* Backend::CreateSampler(const SamplerDesc& desc) {
+  call_times::Scope call_time(call_times::kCreate);
   D3D11_SAMPLER_DESC info{};
   const bool anisotropic = desc.max_anisotropy >= 1.0f;
   if (anisotropic) {
@@ -1168,6 +1278,7 @@ bool Backend::MakeViews(ImageObject& o) {
 }
 
 Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
+  call_times::Scope call_time(call_times::kCreateImage);
   auto object = std::make_unique<ImageObject>();
   ImageObject& o = *object;
   o.desc = desc;
@@ -1262,6 +1373,7 @@ Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
 }
 
 void Backend::DestroyImage(Image* image) {
+  call_times::Scope call_time(call_times::kDestroy);
   if (!image) {
     return;
   }
@@ -1278,6 +1390,7 @@ void Backend::DestroyImage(Image* image) {
 // Buffers: the GPU's own are D3D11 buffers; host-visible ones are memory of
 // ours, copied into a dynamic buffer where the GPU reads them (constants).
 Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
+  call_times::Scope call_time(call_times::kCreate);
   auto object = std::make_unique<BufferObject>();
   BufferObject& o = *object;
   o.desc = desc;
@@ -1322,6 +1435,7 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
 }
 
 void Backend::DestroyBuffer(Buffer* buffer) {
+  call_times::Scope call_time(call_times::kDestroy);
   if (buffer) {
     delete &Object(buffer);
   }
@@ -1331,6 +1445,7 @@ void Backend::DestroyBuffer(Buffer* buffer) {
 // runs a frame's image uploads before its other commands, as the interface asks.
 void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                           uint32_t count) {
+  call_times::Scope call_time(call_times::kUploadImage);
   ImageObject& o = Object(image);
   const uint8_t* memory = Object(staging).memory.get();
   for (uint32_t i = 0; i < count; i++) {
@@ -1368,6 +1483,7 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
 }
 
 void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
+  call_times::Scope call_time(call_times::kUploadBuffer);
   if (WriteStream(staging, buffer, region)) {
     EndStreamWrites();
     return;
@@ -1410,6 +1526,7 @@ void Backend::SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_byte
 }
 
 bool Backend::WriteStream(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
+  call_times::Scope call_time(call_times::kWriteStream);
   const BufferObject& to = Object(buffer);
   if (&to != stream_.arena || region.dest_offset < stream_.start) {
     return false;
@@ -1445,6 +1562,7 @@ bool Backend::WriteStream(Buffer* staging, Buffer* buffer, const BufferUpload& r
 }
 
 void Backend::EndStreamWrites() {
+  call_times::Scope call_time(call_times::kWriteStream);
   if (stream_.mapped) {
     context_->Unmap(stream_.buffer.Get(), 0);
     stream_.mapped = nullptr;
@@ -1452,6 +1570,7 @@ void Backend::EndStreamWrites() {
 }
 
 Shader* Backend::CreateShader(const ShaderDesc& desc) {
+  call_times::Scope call_time(call_times::kCreate);
   if (!desc.hlsl) {
     ITC_LOG_ERROR("D3D11: a shader without HLSL");
     return nullptr;
@@ -1490,6 +1609,7 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
 }
 
 Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
+  call_times::Scope call_time(call_times::kGetPipeline);
   auto [it, added] = pipelines_.try_emplace(desc);
   if (!added) {
     return it->second ? reinterpret_cast<Pipeline*>(it->second.get()) : nullptr;
@@ -1588,6 +1708,7 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
 TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
                                     uint32_t view_count, Sampler* const* samplers,
                                     uint32_t sampler_count, bool* found) {
+  call_times::Scope call_time(call_times::kTextureSet);
   Frame& frame = frames_[record_frame_];
   if (view_count > TextureSetObject::kMaxViews || sampler_count > TextureSetObject::kMaxSamplers) {
     ITC_LOG_ERROR("D3D11: a texture set of {} views and {} samplers (at most {} and {})",
@@ -1681,6 +1802,7 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
 // A stage's textures as bound (a view that's a target now is left out: D3D11
 // would unbind the target for it).
 void Backend::ApplyStageResources(bool vertex_stage) {
+  call_times::Scope call_time(call_times::kBindResources);
   const int s = vertex_stage ? 0 : 1;
   ID3D11ShaderResourceView* views[32];
   ID3D11SamplerState* const* samplers = nullptr;
@@ -1739,6 +1861,7 @@ void Backend::ApplyStageResources(bool vertex_stage) {
 // differ from what's bound (first and number: with offsets).
 void Backend::SetBlocks(int stage, ID3D11Buffer* const buffers[4], const UINT* first,
                         const UINT* number) {
+  call_times::Scope call_time(call_times::kSetBlocks);
   ID3D11Buffer** held = bound_.constants[stage];
   bool same = true;
   for (int i = 0; i < 4; i++) {
@@ -1777,6 +1900,7 @@ void Backend::SetVertexInfo() {
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
                             Buffer* constants, const uint32_t offsets[4],
                             const uint32_t sizes[4], const uint8_t* const sources[4]) {
+  call_times::Scope call_time(call_times::kBindResources);
   PipelineObject& p = Object(pipeline);
   // Swizzled views drawn again where their images changed (own passes,
   // before the constants are bound), then the constants and textures.
@@ -1860,6 +1984,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
 bool Backend::BindBlocksWithoutOffsets(const BufferObject& c, const uint32_t offsets[4],
                                        const uint8_t* const sources[4], const uint32_t sizes[4],
                                        ID3D11Buffer* buffers[4]) {
+  call_times::Scope call_time(call_times::kConstants);
   for (int i = 0; i < 4; i++) {
     buffers[i] = nullptr;
     if (!c.ranges[i] || offsets[i] >= c.desc.size) {
@@ -1997,6 +2122,7 @@ void Backend::ApplyTargets() {
 }
 
 void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) {
+  call_times::Scope call_time(call_times::kBeginPass);
   color_image_ = color.image ? &Object(color.image) : nullptr;
   depth_image_ = depth.image ? &Object(depth.image) : nullptr;
   color_target_ = color_image_ ? color_image_->rtv.Get() : nullptr;
@@ -2049,6 +2175,7 @@ void Backend::ClearPart(ImageObject& image, ID3D11RenderTargetView* target, cons
 }
 
 void Backend::EndPass() {
+  call_times::Scope call_time(call_times::kEndPass);
   in_pass_ = false;
   color_image_ = depth_image_ = nullptr;
   color_target_ = nullptr;
@@ -2109,6 +2236,7 @@ void Backend::BindIndexBuffer(Buffer* buffer, uint64_t offset, bool index_32bit)
 
 // What changed since the last draw, applied.
 bool Backend::FlushDraw() {
+  call_times::Scope call_time(call_times::kFlushDraw);
   PipelineObject* p = pipeline_;
   if (!p) {
     return false;
@@ -2236,6 +2364,7 @@ bool Backend::FlushDraw() {
 
 void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
                    uint32_t first_instance) {
+  call_times::Scope call_time(call_times::kDraw);
   if (!pipeline_ || pipeline_->culls_all || !FlushDraw()) {
     return;
   }
@@ -2250,6 +2379,7 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   }
   counts_.draws++;
   if (!pipeline_->fan) {
+    call_times::Scope driver_time(call_times::kDriverDraw);
     context_->DrawInstanced(vertices, instances, first_vertex, first_instance);
     return;
   }
@@ -2295,6 +2425,7 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
 
 void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_index,
                           int32_t base_vertex, uint32_t first_instance) {
+  call_times::Scope call_time(call_times::kDraw);
   if (!pipeline_ || pipeline_->culls_all) {
     return;
   }
@@ -2316,12 +2447,14 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
     counts_.vertex_info++;
   }
   counts_.draws++;
+  call_times::Scope driver_time(call_times::kDriverDraw);
   context_->DrawIndexedInstanced(indices, instances, first_index, base_vertex, first_instance);
 }
 
 // Copies and clears in the frame (outside passes).
 
 void Backend::ClearColor(Image* image, const uint32_t bits[4]) {
+  call_times::Scope call_time(call_times::kClear);
   ImageObject& o = Object(image);
   if (!o.rtv) {
     return;
@@ -2334,6 +2467,7 @@ void Backend::ClearColor(Image* image, const uint32_t bits[4]) {
 
 void Backend::ClearDepthStencil(Image* image, float depth, uint32_t stencil, bool clear_depth,
                                 bool clear_stencil) {
+  call_times::Scope call_time(call_times::kClear);
   ImageObject& o = Object(image);
   if (!o.dsv) {
     return;
@@ -2345,6 +2479,7 @@ void Backend::ClearDepthStencil(Image* image, float depth, uint32_t stencil, boo
 }
 
 void Backend::CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) {
+  call_times::Scope call_time(call_times::kCopy);
   ImageObject& from = Object(source);
   ImageObject& to = Object(dest);
   // Depth and multisampled images copy whole subresources only.
@@ -2368,6 +2503,7 @@ void Backend::CopyImage(Image* source, Image* dest, uint32_t width, uint32_t hei
 
 void Backend::CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
                              uint32_t dest_layer, uint32_t levels) {
+  call_times::Scope call_time(call_times::kCopy);
   ImageObject& from = Object(source);
   ImageObject& to = Object(dest);
   // A copy D3D11 would refuse (a native runtime skips it without a word; DXVK
@@ -2410,6 +2546,7 @@ void Backend::CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
 
 void Backend::BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                         Filter filter) {
+  call_times::Scope call_time(call_times::kCopy);
   ImageObject& s = Object(source);
   ImageObject& d = Object(dest);
   if (!s.srv_2d || !d.rtv) {
@@ -2431,6 +2568,7 @@ void Backend::BlitImage(Image* source, const Rect& from, Image* dest, const Rect
 }
 
 void Backend::ResolveImage(Image* source, Image* dest, uint32_t width, uint32_t height) {
+  call_times::Scope call_time(call_times::kResolve);
   ImageObject& from = Object(source);
   ImageObject& to = Object(dest);
   if (from.desc.width == to.desc.width && from.desc.height == to.desc.height) {
@@ -2464,6 +2602,7 @@ void Backend::CopyBufferToImage(Buffer* buffer, Image* image, const ImageUpload*
 
 void Backend::CopyImageToBuffer(Image* image, Buffer* buffer, uint64_t offset, uint32_t width,
                                 uint32_t height) {
+  call_times::Scope call_time(call_times::kCopy);
   ImageObject& o = Object(image);
   BufferObject& b = Object(buffer);
   if (!b.memory || o.desc.type == ImageType::k3D || o.desc.samples > 1) {
@@ -2503,6 +2642,7 @@ void Backend::CopyImageToBuffer(Image* image, Buffer* buffer, uint64_t offset, u
 // through the swizzle (docs/d3d11-backend.md, open question 4), drawn again
 // when the image changes.
 View* Backend::CreateView(Image* image, const ViewDesc& desc) {
+  call_times::Scope call_time(call_times::kCreateView);
   auto object = std::make_unique<ViewObject>();
   ViewObject& v = *object;
   ImageObject& o = Object(image);
@@ -2579,6 +2719,7 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
 }
 
 void Backend::DestroyView(View* view) {
+  call_times::Scope call_time(call_times::kDestroy);
   if (view) {
     delete reinterpret_cast<ViewObject*>(view);
   }
@@ -2703,6 +2844,7 @@ void Backend::EndOwnPass() {
 // The renderer's own passes.
 
 bool Backend::DrawResolve(const ResolveDraw& draw) {
+  call_times::Scope call_time(call_times::kOwnDraws);
   ImageObject& source = Object(draw.source);
   ImageObject& dest = Object(draw.dest);
   if (!source.srv_2d || !dest.rtv) {
@@ -2729,6 +2871,7 @@ bool Backend::DrawResolve(const ResolveDraw& draw) {
 }
 
 bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect& area) {
+  call_times::Scope call_time(call_times::kOwnDraws);
   ImageObject& target = Object(target_image);
   if (!target.rtv) {
     return false;
@@ -2751,6 +2894,7 @@ bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect&
 }
 
 bool Backend::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) {
+  call_times::Scope call_time(call_times::kOwnDraws);
   ImageObject& o = Object(image);
   if (gamma_failed_ || !o.uav) {
     return false;
@@ -2825,6 +2969,7 @@ bool Backend::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256])
 
 // The draw ID pass: the draw's vertex side with id.frag.
 Pipeline* Backend::GetIdPipeline(const PipelineDesc& desc) {
+  call_times::Scope call_time(call_times::kGetPipeline);
   PipelineDesc key = desc;
   key.pixel = nullptr;
   key.blend_enable = key.src_color = key.dst_color = key.color_op = 0;

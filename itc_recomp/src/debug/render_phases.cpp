@@ -45,6 +45,12 @@ struct PerThread {
   double rdtsc_cost = 0;  // TSC cycles a read
   std::chrono::steady_clock::time_point interval_start{};
   ThreadPhases at_interval;  // the counts at the interval's start
+  // Each frame on its own: a frame much longer than the usual one is logged
+  // with its phases.
+  ThreadPhases at_frame;
+  uint64_t frame_tsc = 0;
+  std::chrono::steady_clock::time_point frame_start{};
+  double usual_ms = 0;
 };
 
 PerThread g_render, g_main;
@@ -98,6 +104,25 @@ void FrameDone() {
   s->last = now;
   p.frames++;
   const auto clock = std::chrono::steady_clock::now();
+  if (p.frame_tsc && now > p.frame_tsc) {
+    const double ms = std::chrono::duration<double, std::milli>(clock - p.frame_start).count();
+    const double per_ms = double(now - p.frame_tsc) / ms;
+    if (p.usual_ms > 0 && ms > 40.0 && ms > 2.5 * p.usual_ms) {
+      std::string line;
+      for (int i = p.first; i <= p.last; i++) {
+        const double took = double(s->cycles[i] - p.at_frame.cycles[i]) / per_ms;
+        if (took >= 0.5) {
+          line += std::format("{}{} {:.1f}", line.empty() ? "" : ", ", kNames[i], took);
+        }
+      }
+      ITC_LOG_INFO("render phases: {}: long frame {:.1f} ms (usual {:.1f}), ms: {}", p.name, ms,
+                   p.usual_ms, line);
+    }
+    p.usual_ms = p.usual_ms > 0 ? p.usual_ms * 0.95 + (std::min)(ms, 2 * p.usual_ms) * 0.05 : ms;
+  }
+  p.at_frame = *s;
+  p.frame_tsc = now;
+  p.frame_start = clock;
   const double seconds = std::chrono::duration<double>(clock - p.interval_start).count();
   if (seconds < 1.0) {
     return;

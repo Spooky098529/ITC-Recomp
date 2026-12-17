@@ -1355,4 +1355,8 @@ call itc_timed.bat 60 on
 ```
 
 Each run's log goes to `<label>.log` in the results; the script can copy
-anything else there through `%OUT%`.
+anything else there through `%OUT%`. Logs and other output are written on
+the PC's own disk during the run and moved to the share after it: writing
+the log over the share made the game hitch (100-150 ms frames, ~30 in a
+minute against 4 with the log local, 2026-12-17), so `--log_file` or
+`--profile_samples` pointing into `%OUT%` gives false stalls.

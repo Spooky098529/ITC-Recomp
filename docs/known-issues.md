@@ -266,7 +266,15 @@ problems, independent of each other:
    work spread over both frames. Tried and not kept: timing frames by the
    refresh read at `Present`'s return and learning how late lists land
    (even seconds 40%, no better).
-2. **Driver stalls.** Every few seconds a frame takes 100-270 ms; the
+2. **Driver stalls.** Mostly not the driver (2026-12-17): the runner was
+   writing the log over the share, and those writes stalled the main
+   thread's game update (100-150 ms frames, the render thread waiting for
+   the tick). With the log on the PC's own disk a race had 4 long frames
+   in 60 s (40-60 ms) against ~30. Left: the race's first ~3 s (pipelines,
+   shaders and textures made; `--log_d3d11_stalls` showed single draws'
+   state taking up to ~100 ms then), and the GPU waits now and then
+   (`BeginFrame` waiting for an old frame, up to ~130 ms once). Below, what
+   was read before that was found: every few seconds a frame took 100-270 ms; the
    larger hitches. In nearly all of them `--log_slow_frames` saw no
    textures, shaders, pipelines, file reads or late ticks, the render
    thread wasn't busy (about a third of a core) and the size didn't change
