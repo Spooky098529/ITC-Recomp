@@ -1338,5 +1338,21 @@ build's files into `inbox\`, with `job_name.txt`, `job_seconds.txt` and
 `job_args.txt`, then `READY` last. The runner copies the files next to
 itself, runs `itc.exe --first_time_launch=false --log_file=logs\run.log`
 with the flags for the seconds given, stops it, and puts the log (and a
-crash log) in `results\<job name>\`, with `done.txt` saying whether the game
-was still running at the end. `status.txt` says idle or running.
+crash log) in `results\<job name>\` (`itc.log`), with `runs.txt` saying
+whether the game was still running at the end and `done.txt` written last.
+`status.txt` says idle or running.
+
+To compare builds or flags, or gather profiling output, a job can carry its
+own script: `RUNGAME=<a .bat> win7_job.sh ...` sends it as `rungame.bat`,
+which the runner calls instead (the seconds are then only how long
+`win7_job.sh` waits). Every job carries `itc_timed.bat`, one timed run:
+
+```bat
+set "ARGS=--skip_intro --attract_after_s=1 --replay_filters=false --log_level=info --log_fps=true --merge_draws=false"
+call itc_timed.bat 60 off
+set "ARGS=--skip_intro --attract_after_s=1 --replay_filters=false --log_level=info --log_fps=true --merge_draws=true"
+call itc_timed.bat 60 on
+```
+
+Each run's log goes to `<label>.log` in the results; the script can copy
+anything else there through `%OUT%`.
