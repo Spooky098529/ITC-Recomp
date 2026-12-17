@@ -358,6 +358,11 @@ bool Finish(Plan& plan) {
       if (!key) {
         continue;
       }
+      // The shaders by their microcode (each part has its own objects over
+      // the same few; the vertex shader's is the segment's).
+      const uint64_t pixel_hash = PixelShaderHash(m.info.pixel_shader);
+      key->key[0] = uint32_t(pixel_hash);
+      key->key[1] = uint32_t(pixel_hash >> 32);
       plan.acquired.insert(plan.acquired.end(), key->acquired.begin(), key->acquired.end());
       Segment& g = plan.segments[m.segment];
       auto [at, added] = groups.try_emplace({m.segment, std::move(key->key)},
