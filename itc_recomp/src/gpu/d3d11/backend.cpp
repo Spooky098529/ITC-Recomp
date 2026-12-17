@@ -939,18 +939,11 @@ void Backend::NotePresent(int64_t present_start_qpc) {
       info.cRefresh ? int64_t(info.cRefresh) : int64_t(info.qpcVBlank) / period;
   const uint64_t refresh = uint64_t(vblank_count + whole + 1);
   {
-    // For the frame pacer: the refresh the frame goes out at, counted from
-    // when Present returned (it blocks while the frame before is queued, so
-    // its start says a refresh too early then), and that refresh's time on
-    // steady_clock.
-    const int64_t since_end = now - int64_t(info.qpcVBlank);
-    const int64_t whole_end =
-        since_end >= 0 ? since_end / period : -((-since_end + period - 1) / period);
-    const uint64_t refresh_end = uint64_t(vblank_count + whole_end + 1);
-    const int64_t refresh_qpc = int64_t(info.qpcVBlank) + (whole_end + 1) * period;
+    // For the frame pacer: that refresh and its time, on steady_clock.
+    const int64_t refresh_qpc = int64_t(info.qpcVBlank) + (whole + 1) * period;
     const auto steady_now = std::chrono::steady_clock::now();
     gpu::NoteShownAt(
-        {refresh_end,
+        {refresh,
          steady_now + std::chrono::nanoseconds(
                           int64_t(double(refresh_qpc - now) * 1e9 / frequency)),
          std::chrono::nanoseconds(int64_t(double(period) * 1e9 / frequency))});
