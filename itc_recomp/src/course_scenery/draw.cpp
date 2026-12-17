@@ -16,6 +16,7 @@
 #include "guest.h"
 
 #include "base/flags.h"
+#include "draws/course_frame.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
 #include "interpolation/blend_state.h"
@@ -261,6 +262,7 @@ void Draw(const scenery_lists::DrawCalls& draws,
       G::set_key_a(desc.key_a());
       G::set_key_b(desc.key_b());
       copy(kViewCopy, pass.view_address(), 0x820F645C);
+      draws::course_frame::OnPass(description, view_projection);  // our draws' blocks
       const Entry row = EntryAt(entry);
       for (uint32_t i = 0; int32_t(i) < int32_t(schema::ModelList(list).count()); i++) {
         const uint32_t model = ListModel(list + 4, i);

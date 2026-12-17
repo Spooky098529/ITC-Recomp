@@ -1,0 +1,333 @@
+// See course_frame.h.
+
+#include "draws/course_frame.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+#include "base/log.h"
+#include "command_list/command_list.h"
+#include "draws/course.h"
+#include "draws/draws.h"
+#include "guest.h"
+#include "schema/course_scenery.h"
+#include "schema/frame_passes.h"
+#include "schema/scenery_lists.h"
+
+namespace draws::course_frame {
+
+namespace {
+
+namespace pass_slots = draws::course::pass;
+namespace light_slots = draws::course::lights;
+using G = schema::SceneryListsGlobals;
+
+using Vec4 = std::array<float, 4>;
+
+// The keyed values: the lights block's slots from kTextureProjection to
+// kShadowMapSize (VS c70-c77, c87-c90, c119-c134, PS c68, c69, c77, in that
+// order, as course.h lays them out), then UseProjTex.
+constexpr uint32_t kKeyedFirst = light_slots::kTextureProjection;
+constexpr uint32_t kKeyedSlots = light_slots::kShadowMapSize + 1 - kKeyedFirst;  // 31
+constexpr uint32_t kUseProjTex = kKeyedSlots;  // the flag's index
+static_assert(light_slots::kProjector == kKeyedFirst + 8);
+static_assert(light_slots::kProjectorMasks == kKeyedFirst + 12);
+static_assert(light_slots::kProjectionPos == kKeyedFirst + 28);
+static_assert(light_slots::kShadowMapSize == kKeyedFirst + 30);
+
+int32_t VertexIndex(uint32_t c) {
+  if (c >= 70 && c <= 77) {
+    return int32_t(c - 70);
+  }
+  if (c >= 87 && c <= 90) {
+    return int32_t(8 + c - 87);
+  }
+  if (c >= 119 && c <= 134) {
+    return int32_t(12 + c - 119);
+  }
+  return -1;  // not read by the course (c14-c17, the cars' shadow map)
+}
+int32_t PixelIndex(uint32_t c) {
+  switch (c) {
+    case 68: return 28;
+    case 69: return 29;
+    case 77: return 30;
+    default: return -1;
+  }
+}
+
+// The keyed values as the constant array holds them at some point of the
+// queue.
+struct Keyed {
+  Vec4 slots[kKeyedSlots + 1] = {};
+};
+
+// A chunk's value at its key, in the order the chunks were made (the queue
+// keeps equal keys in that order).
+struct Event {
+  uint32_t key;
+  uint32_t index;
+  Vec4 value;
+};
+
+struct PassData {
+  uint32_t pass_block = 0, lights_block = 0;
+  bool seen = false;  // set up this frame
+  uint32_t key_a = 0, key_b = 0;
+  Vec4 pass[pass_slots::kSlots] = {};
+  Vec4 lights[light_slots::kSlots] = {};
+  bool sent = false;  // the blocks' first updates made
+  Vec4 sent_pass[pass_slots::kSlots] = {};
+  Vec4 sent_lights[light_slots::kSlots] = {};
+};
+
+PassData g_passes[kCameraPasses];
+uint32_t g_current = UINT32_MAX;
+std::vector<Event> g_events;
+int32_t g_last_event[kKeyedSlots + 1];  // each index's last event this frame
+bool g_last_event_set = false;
+Keyed g_end;  // after every chunk of the frames handed over
+bool g_logged_differed = false, g_logged_keys = false;
+bool g_handed_over = false;  // HandOver has run (frames are known)
+
+void ResetLastEvents() {
+  std::fill(std::begin(g_last_event), std::end(g_last_event), -1);
+  g_last_event_set = true;
+}
+
+// A frame's chunks are a few dozen once repeats are dropped; past this many
+// the hand-over isn't being called (our draws off), so they're folded into
+// the end state rather than kept.
+constexpr size_t kMaxEvents = 4096;
+
+void SortEvents() {
+  // The queue's order: by key, equal keys in the order they were made.
+  std::stable_sort(g_events.begin(), g_events.end(),
+                   [](const Event& a, const Event& b) { return a.key < b.key; });
+}
+
+// Every chunk so far applied to the end state, and the list emptied.
+void Fold() {
+  SortEvents();
+  for (const Event& e : g_events) {
+    g_end.slots[e.index] = e.value;
+  }
+  g_events.clear();
+  ResetLastEvents();
+}
+
+void Push(uint32_t key, uint32_t index, const Vec4& value) {
+  if (!g_last_event_set) {
+    ResetLastEvents();
+  }
+  // The same value at the same key as this index's last chunk changes
+  // nothing (RecordHeadlightProjectors makes the same masks for every area).
+  const int32_t last = g_last_event[index];
+  if (last >= 0 && g_events[size_t(last)].key == key && g_events[size_t(last)].value == value) {
+    return;
+  }
+  if (g_events.size() >= kMaxEvents) [[unlikely]] {
+    Fold();
+  }
+  g_last_event[index] = int32_t(g_events.size());
+  g_events.push_back({key, index, value});
+}
+
+// `count` vec4s of 360-order memory as host floats.
+void LoadVec4s(uint32_t address, uint32_t count, Vec4* out) {
+  for (uint32_t i = 0; i < count; i++) {
+    uint32_t w[4];
+    guest::LoadWords(address + 16 * i, 4, w);
+    std::memcpy(out[i].data(), w, 16);
+  }
+}
+
+// SceneLights::RecordDirections' normalize: each vector (w too) times the
+// reciprocal of its x, y, z length; a zero length gives zeros (the original
+// gives the dot product there). The original refines an estimate once; this
+// is the plain division (the same to within a rounding).
+void LoadNormalized(uint32_t address, uint32_t count, Vec4* out) {
+  LoadVec4s(address, count, out);
+  for (uint32_t i = 0; i < count; i++) {
+    Vec4& v = out[i];
+    const float dot = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if (dot == 0.0f) {
+      v = {0, 0, 0, 0};
+      continue;
+    }
+    const float scale = 1.0f / std::sqrt(dot);
+    for (float& c : v) {
+      c *= scale;
+    }
+  }
+}
+
+// The keyed values at `key`: the last frame's end, then this frame's chunks
+// with lower keys (sorted) in order.
+Keyed Resolve(uint32_t key) {
+  Keyed k = g_end;
+  for (const Event& e : g_events) {
+    if (e.key >= key) {
+      break;
+    }
+    k.slots[e.index] = e.value;
+  }
+  return k;
+}
+
+}  // namespace
+
+Blocks BlocksFor(uint32_t camera_pass) {
+  if (camera_pass >= kCameraPasses) {
+    return {};
+  }
+  return {g_passes[camera_pass].pass_block, g_passes[camera_pass].lights_block};
+}
+
+Blocks Current() { return BlocksFor(g_current); }
+
+void OnPass(uint32_t description, uint32_t view_projection) {
+  const schema::SceneryPassDesc desc(description);
+  const uint32_t n = desc.camera_pass();
+  if (n >= kCameraPasses) {
+    g_current = UINT32_MAX;
+    return;
+  }
+  PassData& p = g_passes[n];
+  if (p.pass_block == 0) {
+    p.pass_block = draws::NewBlock();
+    p.lights_block = draws::NewBlock();
+  }
+  g_current = n;
+
+  // Block 0: what Recorder::RecordObject and RecordSceneLights read for
+  // every shape (the course's world the identity), and VS c86 as the merged
+  // draws find it (the value FramePasses::RecordConstants sets and the range
+  // draws put back). kFlags is resolved at the hand-over.
+  Vec4 pass[pass_slots::kSlots] = {};
+  LoadVec4s(view_projection, 4, &pass[pass_slots::kViewProjection]);
+  LoadVec4s(G::view_address(), 4, &pass[pass_slots::kView]);
+  LoadVec4s(G::camera_position_address(), 1, &pass[pass_slots::kEye]);
+  LoadVec4s(schema::FramePassesGlobals::vertex_c86_address(), 1, &pass[pass_slots::kRange]);
+
+  // Block 2's pixel part, as SceneLights::RecordDirections and
+  // RecordProjectors copy it for every shape (PS c5-c62). The keyed part
+  // (from kTextureProjection on) is resolved at the hand-over.
+  Vec4 lights[light_slots::kSlots] = {};
+  auto at = [&](uint32_t c) { return &lights[light_slots::kPixelFirst + c - light_slots::kPixelC0]; };
+  LoadNormalized(G::light_directions_address(), 3, at(5));
+  LoadVec4s(G::headlight_eyes_address(), 8, at(8));
+  LoadVec4s(G::headlight_shapes_address(), 8, at(16));
+  LoadNormalized(G::headlight_directions_address(), 8, at(24));
+  LoadVec4s(G::headlight_extras_address(), 8, at(32));
+  LoadVec4s(G::projector_origin_address(), 1, at(40));
+  (*at(40))[3] = G::one();
+  LoadVec4s(G::projector_rows_a_address(), 3, at(41));
+  LoadVec4s(G::projector_rows_b_address(), 3, at(44));
+  LoadVec4s(G::headlight_colors_a_address(), 8, at(47));
+  LoadVec4s(G::headlight_colors_b_address(), 8, at(55));
+
+  // A pass is set up once for each visible area (Scenery::DrawArea), and
+  // RecordHeadlightProjectors depends only on the pass, so its values should
+  // be the same each time in a frame; the last is kept, and a difference is
+  // logged once.
+  if (g_handed_over && p.seen && !g_logged_differed &&
+      (std::memcmp(p.pass, pass, sizeof(pass)) != 0 ||
+       std::memcmp(p.lights, lights, sizeof(Vec4) * kKeyedFirst) != 0)) {
+    g_logged_differed = true;
+    ITC_LOG_WARN("course_frame: camera pass {}'s uniform data differed between its set-ups "
+                 "in one frame (the last kept)",
+                 n);
+  }
+  std::memcpy(p.pass, pass, sizeof(pass));
+  std::memcpy(p.lights, lights, sizeof(Vec4) * kKeyedFirst);
+  p.key_a = desc.key_a();
+  p.key_b = desc.key_b();
+  p.seen = true;
+}
+
+void OnVertexChunk(uint32_t key, uint32_t first_c, const float* values, uint32_t count) {
+  for (uint32_t i = 0; i < count; i++) {
+    const int32_t index = VertexIndex(first_c + i);
+    if (index >= 0) {
+      Vec4 v;
+      std::memcpy(v.data(), values + 4 * i, 16);
+      Push(key, uint32_t(index), v);
+    }
+  }
+}
+
+void OnPixelChunk(uint32_t key, uint32_t c, const float values[4]) {
+  const int32_t index = PixelIndex(c);
+  if (index >= 0) {
+    Vec4 v;
+    std::memcpy(v.data(), values, 16);
+    Push(key, uint32_t(index), v);
+  }
+}
+
+void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
+                       uint32_t pixel_slot) {
+  // (A full list's Allocate gives 0: nothing to read there.)
+  if (matrix_slots != 0) {
+    float m[16];
+    command_list::LoadWords(matrix_slots, m, 16);
+    OnVertexChunk(key, reg, m, 4);
+  }
+  if (pixel_slot != 0) {
+    float v[4];
+    command_list::LoadWords(pixel_slot, v, 4);
+    OnPixelChunk(key, pixel_reg, v);
+  }
+}
+
+void OnUseProjTex(uint32_t key, bool on) {
+  Push(key, kUseProjTex, Vec4{on ? 1.0f : 0.0f, 0, 0, 0});
+}
+
+void HandOver() {
+  SortEvents();
+  for (uint32_t n = 0; n < kCameraPasses; n++) {
+    PassData& p = g_passes[n];
+    if (!p.seen) {
+      continue;
+    }
+    p.seen = false;
+    // The merged draws go in at the pass's key_a or key_b (the groups): the
+    // chunks the course sets never fall between them, which is checked.
+    const Keyed k = Resolve(p.key_a);
+    if (p.key_b != p.key_a && !g_logged_keys) {
+      const Keyed kb = Resolve(p.key_b);
+      if (std::memcmp(&k, &kb, sizeof(k)) != 0) {
+        g_logged_keys = true;
+        ITC_LOG_WARN("course_frame: camera pass {}'s keys {} and {} see different projections "
+                     "(key {} used)",
+                     n, p.key_a, p.key_b, p.key_a);
+      }
+    }
+    std::copy(k.slots, k.slots + kKeyedSlots, p.lights + kKeyedFirst);
+    p.pass[pass_slots::kFlags] = k.slots[kUseProjTex];
+    // kCounts isn't the pass's (left 0: see course.h's note on it).
+
+    const bool pass_changed = !p.sent || std::memcmp(p.pass, p.sent_pass, sizeof(p.pass)) != 0;
+    const bool lights_changed =
+        !p.sent || std::memcmp(p.lights, p.sent_lights, sizeof(p.lights)) != 0;
+    if (pass_changed) {
+      draws::UpdateBlock(p.pass_block, p.pass, sizeof(p.pass));
+      std::memcpy(p.sent_pass, p.pass, sizeof(p.pass));
+    }
+    if (lights_changed) {
+      draws::UpdateBlock(p.lights_block, p.lights, sizeof(p.lights));
+      std::memcpy(p.sent_lights, p.lights, sizeof(p.lights));
+    }
+    p.sent = true;
+  }
+  Fold();
+  g_handed_over = true;
+  g_current = UINT32_MAX;
+}
+
+}  // namespace draws::course_frame

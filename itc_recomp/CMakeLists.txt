@@ -873,7 +873,10 @@ set(ITC_SOURCES
     src/gpu/block_arena.cpp
     src/draws/draws.cpp
     src/draws/test_draw.cpp
+    src/draws/course_meshes.cpp
+    src/draws/course_frame.cpp
     src/native/scene_draws.cpp
+    src/native/scene_programs.cpp
     src/gpu/vulkan/backend.cpp
     src/hooks/replay_commands.cpp
     src/native/shaders.cpp

@@ -2675,6 +2675,7 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
     return false;
   }
   s.layer_arrays.Init(&backend, &s.textures);
+  s.scene->SetTextureSources(&s.textures, &s.layer_arrays, [&s] { s.EndRendering(); });
   s.depth_filterable = backend.CanFilter(kDepthFormat);
   ITC_LOG_INFO("native renderer: depth targets {} handed to their resolves' textures (linear "
                "filtering of the depth format {})",
@@ -5154,6 +5155,9 @@ void Passes::DrawSceneList(uint32_t list) {
   if (!v.width || !v.height) {
     return;
   }
+  // Its textures had and their sets made first, outside the pass (as the
+  // replay's draws make theirs before BeginRendering).
+  s.scene->PrepareList(list);
   s.BeginRendering(color, depth);
   const float scale = color ? color->scale : depth->scale;
   s.backend->SetViewport({float(v.x) * scale, float(v.y) * scale, float(v.width) * scale,

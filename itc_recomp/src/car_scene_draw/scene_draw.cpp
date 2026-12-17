@@ -21,6 +21,7 @@
 #include "cameras/cameras.h"
 #include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
+#include "draws/course_frame.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "models/texture_provider.h"
@@ -361,7 +362,8 @@ uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t 
   command_list::StoreU16(chunk + 2, 5);
   command_list::Store(chunk + 4, 0);
   Command(s.matrix_command, 7, 4, 0x10004u | (reg << 8));
-  CopyMatrixToSlots(Allocate(4, s.matrix), matrix, s.copy_lr);
+  const uint32_t matrix_slots = Allocate(4, s.matrix);
+  CopyMatrixToSlots(matrix_slots, matrix, s.copy_lr);
   Command(s.states, 2, 3, 0);
   Command(s.state20, sampler, 20, state);
   Command(s.state16, sampler, 16, state);
@@ -375,13 +377,17 @@ uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t 
     command_list::Store(slot + 0, sampler);
     command_list::Store(slot + 4, RenderTarget(target));
   }
+  uint32_t pixel_slot = 0;
   if (s.pixel != 0) {
     Command(s.pixel_command, 7, 1, 0x01010001u | (pixel_reg << 8));
-    pixel(Allocate(1, s.pixel));
+    pixel_slot = Allocate(1, s.pixel);
+    pixel(pixel_slot);
   }
   Command(s.end, 36, 0, 0);
   Close(s.close);
   Submit(chunk, key, s.submit);
+  // Our draws' copy of the chunk's values at its key (draws/course_frame.h).
+  draws::course_frame::OnProjectionChunk(key, reg, matrix_slots, pixel_reg, pixel_slot);
   return chunk;
 }
 

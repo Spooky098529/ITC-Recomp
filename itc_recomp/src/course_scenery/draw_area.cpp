@@ -14,6 +14,7 @@
 #include "guest.h"
 
 #include "base/flags.h"
+#include "draws/course_frame.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
 #include "interpolation/blend_state.h"
@@ -131,6 +132,7 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
   matrix_math::Copy(kViewCopy, pass.view_address());
   interpolation::BlendState_OnCopy(kViewCopy, pass.view_address(), 0x820F3C70);
   FlushOff();
+  draws::course_frame::OnPass(description, view_projection);  // our draws' blocks
 
   // Model::DrawShapeDepth: natively (its queue entry handed over from its
   // frame), else its adapter; the context its wrapper keeps has the

@@ -19,6 +19,7 @@
 #include "base/log.h"
 #include "cameras/cameras.h"
 #include "command_list/command_list.h"
+#include "draws/course_frame.h"
 #include "debug/frame_state_diff.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
@@ -333,6 +334,8 @@ uint64_t Recorder::Run(uint32_t description) {
         float fs[16];
         command_list::LoadWords(matrix, fs, 16);
         interpolation::BlendState_OnCopy({matrix, fs}, {out, fs}, 0x820F3A30);
+        draws::course_frame::OnVertexChunk(desc.camera_pass() == 2 ? 371u : 150u,
+                                           0x77 + 4 * uint32_t(slot), fs, 4);
       }
       FlushOff();
       {

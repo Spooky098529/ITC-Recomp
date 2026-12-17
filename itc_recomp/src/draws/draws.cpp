@@ -61,6 +61,18 @@ uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
   return m.mesh;
 }
 
+void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
+                std::span<const uint8_t> bytes) {
+  if (bytes.empty()) {
+    return;
+  }
+  Packet& p = Open();
+  p.mesh_updates.push_back(
+      {mesh, indices, byte_offset, PutBytes(p, bytes.data(), bytes.size()), uint32_t(bytes.size())});
+}
+
+void DestroyMesh(uint32_t mesh) { Open().destroyed_meshes.push_back(mesh); }
+
 uint32_t OpenList(Target target) {
   Packet& p = Open();
   p.lists.push_back({target, {}});

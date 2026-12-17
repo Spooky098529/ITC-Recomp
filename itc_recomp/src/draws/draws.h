@@ -24,6 +24,37 @@ namespace draws {
 // The programs: our hand-written shader pairs (native/scene_draws.cpp).
 enum class Program : uint8_t {
   kTest,  // --scene_test_draw: a colored quad (glsl/scene/test.*)
+  // The course's shader pairs (native/scene_programs.h): kCourse<the vertex
+  // shader's port hash>_<the pixel shader's>, their first 8 digits; written
+  // by native/glsl/scene/compile_scene.py --list.
+  kCourse1684090C_197CCCA2,
+  kCourse1684090C_1D294C09,
+  kCourse1684090C_53C20517,
+  kCourse1684090C_959EB72B,
+  kCourse1684090C_AF8C30E4,
+  kCourse1684090C_B9876682,
+  kCourse188488AB_A38DF64E,
+  kCourse36FEF714_BCE303B3,
+  kCourse44ED2F69_92355BEB,
+  kCourse4EFF1B39_654A188A,
+  kCourse4EFF1B39_7D9889AF,
+  kCourse4EFF1B39_87D87FF3,
+  kCourse4EFF1B39_A79C043E,
+  kCourse4EFF1B39_D81F95EF,
+  kCourse4EFF1B39_FB2B0F39,
+  kCourse7DD79DCA_02E13744,
+  kCourse7DD79DCA_0FC44A2B,
+  kCourse7DD79DCA_3D74C039,
+  kCourse7DD79DCA_A479B633,
+  kCourse7DD79DCA_A88B5308,
+  kCourse7DD79DCA_E4790209,
+  kCourse7DD79DCA_F785BBAF,
+  kCourseE3F7CF8B_33AE995D,
+  kCourseE3F7CF8B_4C302AE0,
+  kCourseE3F7CF8B_794AB03B,
+  kCourseE3F7CF8B_B6BE65E9,
+  kCourseE3F7CF8B_B6F76A90,
+  kCourseE3F7CF8B_F1E007F2,
   kCount,
 };
 
@@ -85,15 +116,28 @@ struct MeshData {
   uint32_t indices_at, index_bytes;    // 32-bit indices
 };
 
+// A made mesh's vertex or index bytes from `offset` on given new contents
+// (applied after the packet's meshes are made, in order).
+struct MeshUpdate {
+  uint32_t mesh;
+  bool indices;
+  uint32_t offset;           // in the mesh's vertex or index buffer, bytes
+  uint32_t bytes_at, size;   // in Packet::bytes
+};
+
 struct Packet {
   std::vector<uint8_t> bytes;
   std::vector<BlockUpdate> updates;
   std::vector<MeshData> meshes;
+  std::vector<MeshUpdate> mesh_updates;
+  std::vector<uint32_t> destroyed_meshes;  // applied last
   std::vector<List> lists;
   void Clear() {
     bytes.clear();
     updates.clear();
     meshes.clear();
+    mesh_updates.clear();
+    destroyed_meshes.clear();
     lists.clear();
   }
 };
@@ -103,6 +147,13 @@ uint32_t NewBlock();  // a number for a block (made by its first update)
 void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes = true);
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
                   std::span<const uint32_t> indices);
+// Part of a mesh's vertices (indices false) or indices given new bytes from
+// `byte_offset` on; the range must lie inside what MakeMesh gave it.
+void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
+                std::span<const uint8_t> bytes);
+// A mesh no longer drawn: its buffers freed once the frames in flight are
+// done with them.
+void DestroyMesh(uint32_t mesh);
 // A list in this frame's packet, its number for the marker.
 uint32_t OpenList(Target target);
 void Add(uint32_t list, const Draw& draw);

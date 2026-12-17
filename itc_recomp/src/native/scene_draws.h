@@ -7,17 +7,26 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
 #include "gpu/backend.h"
 #include "draws/draws.h"
+#include "render/state.h"
 
 namespace native {
+
+class LayerArrays;
+class TextureCache;
 
 class SceneDraws {
  public:
   explicit SceneDraws(gpu::Backend& backend) : backend_(backend) {}
+  // Where draws' textures come from (Passes' texture cache and the merged
+  // objects' arrays), and how to end the pass open before an array's copies.
+  void SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
+                         std::function<void()> end_pass);
   // At the replay's start, outside a pass: the frame's packet (null: none).
   void BeginPacket(const draws::Packet* packet);
   // The pass a list is drawn in: its target's format and samples, whether
@@ -30,6 +39,11 @@ class SceneDraws {
   };
   // Whether `list` draws in this pass (its target), before Passes opens it.
   bool Wants(uint32_t list, const PassInfo& pass) const;
+  // Before the pass is begun (Wants true): the list's draws' textures
+  // resolved and their sets made, as the replay makes its sets before its
+  // pass (loads and array copies are made outside one). A draw whose
+  // textures can't be had is skipped by DrawList.
+  void PrepareList(uint32_t list);
   // Inside the pass, its viewport and scissor set: the list's draws.
   void DrawList(uint32_t list, const PassInfo& pass);
 
@@ -42,9 +56,21 @@ class SceneDraws {
   struct Program {
     gpu::Shader* vertex = nullptr;
     gpu::Shader* pixel = nullptr;
+    // The pixel stage's bindings (its ShaderDesc's): the textures' view
+    // types, then the samplers' count. The vertex stage has none.
+    std::vector<gpu::ImageType> textures;
+    uint32_t samplers = 0;
   };
   const Program* GetProgram(draws::Program program);
   gpu::Buffer* Upload(const uint8_t* bytes, uint32_t size, uint32_t usage);
+  // A draw's pixel texture set (null with no bindings); false if a texture
+  // it needs can't be had.
+  bool MakeTextureSet(const Program& program, const draws::Draw& draw, gpu::TextureSet*& set);
+  gpu::View* ResolveView(const draws::Texture& texture, uint32_t binding, gpu::ImageType type);
+  gpu::Sampler* ResolveSampler(const draws::Texture& texture, uint32_t binding);
+  // A layer class's first texture object (its fetch words give the class's
+  // level range to the samplers), 0 if it has none.
+  uint32_t ClassObject(uint32_t id);
 
   gpu::Backend& backend_;
   const draws::Packet* packet_ = nullptr;
@@ -63,6 +89,40 @@ class SceneDraws {
   // list once).
   std::vector<bool> drawn_;
   uint32_t lists_logged_ = 0, skipped_logged_ = 0;
+
+  // Textures (SetTextureSources).
+  TextureCache* textures_ = nullptr;
+  LayerArrays* layer_arrays_ = nullptr;
+  std::function<void()> end_pass_;
+  // Each binding's fetch words and sampler state, kept at fixed addresses:
+  // the texture cache's GetSampler remembers its last answer by them.
+  uint32_t fetch_[draws::kMaxTextures][6] = {};
+  render::SamplerState sampler_states_[draws::kMaxTextures];
+  // Each layer class's objects as last read, by class number - 1.
+  struct ClassObjects {
+    uint64_t generation = 0;
+    std::vector<uint32_t> objects;
+    uint64_t checked = 0;  // frame_
+    uint32_t first = 0;
+  };
+  std::vector<ClassObjects> classes_;
+  // The list PrepareList made sets for: a set a draw (null: none, or the
+  // draw skipped), and whether each draw's textures were had.
+  uint32_t prepared_list_ = UINT32_MAX;
+  uint64_t prepared_frame_ = 0;
+  std::vector<gpu::TextureSet*> sets_;
+  std::vector<bool> resolved_;
+  // The last set made this frame, reused by draws binding the same.
+  struct LastSet {
+    gpu::Shader* shader = nullptr;
+    uint64_t frame = 0;
+    std::vector<gpu::View*> views;
+    std::vector<gpu::Sampler*> samplers;
+    gpu::TextureSet* set = nullptr;
+  } last_set_;
+  std::vector<gpu::View*> views_;
+  std::vector<gpu::Sampler*> samplers_;
+  uint32_t texture_skips_logged_ = 0;
 };
 
 }  // namespace native

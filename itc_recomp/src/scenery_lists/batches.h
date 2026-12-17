@@ -27,8 +27,10 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
+#include "draws/course_meshes.h"
 #include "models/model_load.h"
 
 namespace scenery_batches {
@@ -68,6 +70,10 @@ struct Group {
   uint32_t index_buffer = 0;      // its header
   uint32_t primitives = 0;
   uint32_t classes[2] = {};       // stages 0 and 1's (0: none)
+  // Its indices in the shape's mesh (draws/course_meshes.h; GroupMesh),
+  // when written there.
+  uint32_t mesh_first = 0;
+  bool in_mesh = false;
 };
 struct Groups {
   ~Groups();  // its blocks freed (FreeLater) and its textures released
@@ -91,6 +97,9 @@ struct Segment {
   // vertices) and each material's vertices there (first, count).
   std::vector<uint32_t> indices;
   std::vector<uint32_t> vertex_first, vertex_count;
+  // Its region of the shape's mesh's indices (as many as `indices`), where
+  // its groups' indices are written one after another (FinishGroups).
+  uint32_t mesh_first = 0;
   std::shared_ptr<Groups> groups;  // written by the recorder only
 };
 // A plan's vertex copies held by the GPU alone (Freeze): from then on no
@@ -109,6 +118,7 @@ struct MaterialCopy {
   uint32_t index_buffer = 0;  // its header (32-bit list); 0 when no triangles
   uint32_t primitives = 0;
   uint32_t vertex_first = 0, vertex_count = 0;
+  uint32_t mesh_first = 0;  // its triangles in the shape's mesh's indices
 };
 struct ShapeCopy {
   uint32_t streams = 0;  // 0: the shape isn't copied
@@ -119,6 +129,11 @@ struct ShapeCopy {
   // The words written per material (WriteLayerWords; shared by the passes'
   // groups: logged when one writes others than another wrote).
   std::shared_ptr<std::vector<std::array<uint32_t, kLayerWords + 1>>> written;
+  // Our mesh of the copy (draws/course_meshes.h; null: none): its vertices
+  // the copy's in its order, its indices each material's triangles (their
+  // mesh_first), then each segment's region (pass by pass, the segments'
+  // mesh_first).
+  std::shared_ptr<draws::course_meshes::ShapeMesh> mesh;
   const MaterialCopy* Of(uint32_t record) const {
     const uint32_t j = (record - records) / 512;
     return record >= records && j < materials.size() ? &materials[j] : nullptr;
@@ -211,6 +226,12 @@ bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups);
 // once every segment's groups are made, or after kFreezeDraws passes.
 constexpr uint32_t kFreezeDraws = 1800;
 void AfterDraw(const Plan& plan);
+// Our meshes (draws/course_meshes.h), main thread: a group's one draw, or
+// a material's triangles alone (`record` its record), in the shape copy's
+// mesh; none when the mesh isn't made or the group's indices weren't
+// written there.
+std::optional<draws::course_meshes::Range> GroupMesh(const Shape& shape, const Group& group);
+std::optional<draws::course_meshes::Range> MaterialMesh(const ShapeCopy& copy, uint32_t record);
 // The groups dropped (their blocks freed), to be made again.
 void ResetGroups(Groups& groups);
 // The model's plan, or null (none, or --scenery_batches=false). Main thread.

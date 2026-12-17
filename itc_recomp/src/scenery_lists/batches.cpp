@@ -4,6 +4,8 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "draws/course.h"
+#include "draws/course_meshes.h"
 #include "guest.h"
 #include "models/memory_blocks.h"
 #include "models/model.h"
@@ -184,6 +186,7 @@ void Build(uint32_t model) {
     uint32_t streams = 0;
     uint32_t header[3] = {}, word24[3] = {}, word28[3] = {}, stride[3] = {};
     std::vector<uint8_t> bytes[3];
+    uint32_t declaration = 0, vertices = 0;  // the shape's, and the copy's count
   };
   std::vector<Copied> copied(count);
   std::vector<uint32_t> copied_objects;
@@ -209,6 +212,7 @@ void Build(uint32_t model) {
       continue;
     }
     c.streams = shape->streams;
+    c.declaration = shape->declaration;
     const uint8_t* bytes[3] = {};
     uint32_t vertices = UINT32_MAX;
     for (uint32_t k = 0; k < c.streams; k++) {
@@ -269,6 +273,7 @@ void Build(uint32_t model) {
                     stride);
       }
     }
+    c.vertices = uint32_t(from.size());
     c.ok = true;
     for (uint32_t k = 0; k < 3; k++) {
       copied_objects.push_back(shapes + i * kShapeBytes + kVertexBufferObjects[k]);
@@ -630,6 +635,43 @@ void Build(uint32_t model) {
     }
     s.joined = std::move(b.joined);
   }
+  // Our meshes of the copies (draws/course_meshes.h): made on the main
+  // thread (Flush), from here queued.
+  if (draws::course_meshes::Enabled()) {
+    uint32_t meshes = 0;
+    for (uint32_t i = 0; i < count; i++) {
+      const Copied& c = copied[i];
+      if (!c.ok) {
+        continue;
+      }
+      ShapeCopy& s = plan.shape_copies[i];
+      draws::course_meshes::Stream streams[3];
+      for (uint32_t k = 0; k < c.streams; k++) {
+        streams[k] = {c.bytes[k].data(), s.stride[k], c.word28[k] & 3};
+      }
+      std::vector<uint8_t> vertices;
+      if (!draws::course_meshes::ConvertVertices(c.declaration, streams, c.streams, c.vertices,
+                                                 vertices)) {
+        continue;
+      }
+      std::vector<uint32_t> indices;
+      for (uint32_t j = 0; j < c.materials; j++) {
+        s.materials[j].mesh_first = uint32_t(indices.size());
+        indices.insert(indices.end(), c.triangles[j].begin(), c.triangles[j].end());
+      }
+      for (auto& pass_shapes : plan.shapes) {
+        for (scenery_batches::Segment& g : pass_shapes[i].segments) {
+          g.mesh_first = uint32_t(indices.size());
+          indices.insert(indices.end(), g.indices.begin(), g.indices.end());
+        }
+      }
+      s.mesh = std::make_shared<draws::course_meshes::ShapeMesh>();
+      draws::course_meshes::Queue(s.mesh, std::move(vertices), std::move(indices));
+      meshes++;
+    }
+    ITC_LOG_INFO("scenery_batches: model {:08X}: {} of {} copied shapes as our meshes", model,
+                 meshes, shapes_copied);
+  }
   native::VertexArena_GpuOnlyBlock(data, buffers);
   ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws, depth {} in {}", model,
                draws_before, draws_after, depth_before, depth_after);
@@ -739,6 +781,11 @@ void Release(uint32_t model) {
       }
     }
   }
+  for (const ShapeCopy& s : plan->shape_copies) {
+    if (s.mesh) {
+      draws::course_meshes::Release(s.mesh);
+    }
+  }
   models::FreeLater(plan->data);
   models::FreeLater(plan->headers);
   if (plan->vertex_copies) {
@@ -770,6 +817,11 @@ void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& g
   }
   const uint32_t stride = copy->stride[0];
   const uint32_t first = segment.vertex_first[n], count = segment.vertex_count[n];
+  // Our mesh's vertices too (draws/course_meshes.h): the layers as integers.
+  if (copy->mesh) {
+    draws::course_meshes::WriteLayers(*copy->mesh, first, count, groups.layers[n].data(),
+                                      groups.offsets[n].data());
+  }
   uint8_t* p = guest::PlainRange(copy->copy0 + first * stride, count * stride);
   if (!p || count == 0) {
     return;
@@ -840,6 +892,9 @@ bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
   }
   std::vector<models::ModelBuffer> buffers;
   uint32_t d = 0;
+  // Our mesh: the groups' indices one after another in the segment's region.
+  draws::course_meshes::ShapeMesh* mesh = shape.copy ? shape.copy->mesh.get() : nullptr;
+  uint32_t mesh_at = segment.mesh_first;
   for (size_t g = 0; g < groups.groups.size(); g++) {
     const std::vector<uint32_t>& v = indices[g];
     for (size_t i = 0; i < v.size(); i++) {
@@ -857,6 +912,13 @@ bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
     group.primitives = uint32_t(v.size() / 3);
     buffers.push_back({group.index_buffer, true});
     d += Align(uint32_t(v.size()) * 4, 256);
+    group.in_mesh = false;
+    if (mesh) {
+      draws::course_meshes::WriteIndices(*mesh, mesh_at, v);
+      group.mesh_first = mesh_at;
+      group.in_mesh = mesh->mesh != 0;
+      mesh_at += uint32_t(v.size());
+    }
     for (uint32_t n : group.members) {
       WriteLayerWords(shape, segment, groups, n);
     }
@@ -890,6 +952,12 @@ void AfterDraw(const Plan& plan) {
   }
   c.frozen = true;
   native::VertexArena_GpuOnlyBlock(plan.vertex_copies, plan.copy_buffers);
+  // No layer words are written from here on: our meshes' CPU copies go too.
+  for (const ShapeCopy& s : plan.shape_copies) {
+    if (s.mesh) {
+      draws::course_meshes::DropVertices(*s.mesh);
+    }
+  }
   const uint64_t left = g_vertex_copy_bytes -= plan.vertex_copy_bytes;
   static int logged = 0;
   if (logged++ < 3 || left == 0) {
@@ -897,6 +965,31 @@ void AfterDraw(const Plan& plan) {
                  "system memory)",
                  c.draws, left / (1024 * 1024));
   }
+}
+
+std::optional<draws::course_meshes::Range> GroupMesh(const Shape& shape, const Group& group) {
+  if (!group.in_mesh || !shape.copy || !shape.copy->mesh) {
+    return std::nullopt;
+  }
+  draws::course_meshes::Flush();
+  const uint32_t mesh = shape.copy->mesh->mesh;
+  if (!mesh) {
+    return std::nullopt;
+  }
+  return draws::course_meshes::Range{mesh, group.mesh_first, group.primitives * 3, 0};
+}
+
+std::optional<draws::course_meshes::Range> MaterialMesh(const ShapeCopy& copy, uint32_t record) {
+  const MaterialCopy* m = copy.Of(record);
+  if (!m || m->primitives == 0 || !copy.mesh) {
+    return std::nullopt;
+  }
+  draws::course_meshes::Flush();
+  const uint32_t mesh = copy.mesh->mesh;
+  if (!mesh) {
+    return std::nullopt;
+  }
+  return draws::course_meshes::Range{mesh, m->mesh_first, m->primitives * 3, 0};
 }
 
 void ResetGroups(Groups& groups) {
