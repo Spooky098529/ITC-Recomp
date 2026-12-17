@@ -1019,7 +1019,9 @@ find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
   renderer's dump (`--native_renderer_dump=<dir>`, 10 s into a race or
   when `<dir>/now` appears). The attract mode puts a random sepia or
   grayscale filter over the screen: a gray or brown frame from an attract
-  race is the game's, not a rendering bug. Never screenshot the user's desktop. Without the GPU plugin, `--skip_intro` sometimes
+  race is the game's, not a rendering bug. Run attract races with
+  `--replay_filters=false` (the user's call, 2026-12-17): no filter, so
+  frames from different runs and builds compare. Never screenshot the user's desktop. Without the GPU plugin, `--skip_intro` sometimes
   stalls the boot (no "Resolve (822AFA58) called from 8258D9E8" in the
   log; "called from 8248466C" before the movies moved to our FFmpeg):
   restart it.
