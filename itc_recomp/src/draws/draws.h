@@ -133,6 +133,9 @@ struct MeshUpdate {
 };
 
 struct Packet {
+  // Numbered as opened (game thread): a marker carries its packet's number,
+  // so the render thread can tell a list drawn from another frame's packet.
+  uint32_t serial = 0;
   std::vector<uint8_t> bytes;
   std::vector<BlockUpdate> updates;
   std::vector<MeshData> meshes;
@@ -161,6 +164,8 @@ void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
 // A mesh no longer drawn: its buffers freed once the frames in flight are
 // done with them.
 void DestroyMesh(uint32_t mesh);
+// This frame's packet's number, the marker's second word.
+uint32_t PacketSerial();
 // A list in this frame's packet, its number for the marker.
 uint32_t OpenList(Target target);
 void Add(uint32_t list, const Draw& draw);

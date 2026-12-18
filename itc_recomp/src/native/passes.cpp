@@ -2691,6 +2691,9 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
 void Passes::SetKeeper(KeepingBackend* keeper) {
   State& s = *state_;
   s.keeper = keeper;
+  if (s.scene) {
+    s.scene->SetKeeper(keeper);
+  }
   if (keeper) {
     keeper->SetInlineRegion(s.arena.object(), s.arena.inline_start(),
                             VertexArena::inline_slot_bytes());
@@ -5180,6 +5183,23 @@ void Passes::DrawSceneList(uint32_t list) {
                           (float(vi.offset[1]) + shift_y) * scale, float(vi.extent[0]) * scale,
                           float(vi.extent[1]) * scale, vi.z_min, vi.z_max});
   s.backend->SetScissor({0, 0, extent.width, extent.height});
+  // The depth bias as the replay's draw would set it from the game's
+  // states at the marker (the course's decals, signs and panels lie on
+  // other surfaces); dynamic state, so not setting it left the previous
+  // draw's.
+  {
+    float slope = 0.0f, constant = 0.0f;
+    if (depth) {
+      if ((states.depth_bias_slope != 0.0f || states.depth_bias_constant != 0.0f) &&
+          states.cull != gpu::CullMode::kFrontAndBack) {
+        slope = states.depth_bias_slope;
+        constant = states.depth_bias_constant;
+      }
+      constant *= depth->surface.format == 0 ? float((1u << 24) - 1) : float(1u << 24);
+      slope *= xenos::kPolygonOffsetScaleSubpixelUnit * std::max(scale, 1.0f);
+    }
+    s.backend->SetDepthBias(constant, slope);
+  }
   s.scene->DrawList(list, pass);
   s.recorded.valid = false;  // the replay's next draw sets its state again
 }

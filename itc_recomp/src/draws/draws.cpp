@@ -17,6 +17,7 @@ namespace {
 
 uint32_t g_next_block = 1;
 uint32_t g_next_mesh = 1;
+uint32_t g_next_serial = 1;
 std::unique_ptr<Packet> g_open;  // the game thread's
 
 std::mutex g_mutex;
@@ -33,6 +34,7 @@ Packet& Open() {
     } else {
       g_open = std::make_unique<Packet>();
     }
+    g_open->serial = g_next_serial++;
   }
   return *g_open;
 }
@@ -100,6 +102,8 @@ void HandOver() {
   g_handed.push_back(std::move(g_open));
   (void)p;
 }
+
+uint32_t PacketSerial() { return Open().serial; }
 
 const Packet* Take() {
   std::lock_guard lock(g_mutex);

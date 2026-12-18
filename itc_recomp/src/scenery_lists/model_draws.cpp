@@ -2071,15 +2071,15 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
     fw.StoreFloat(116, float(one));
     fw.StoreFloat(120, float(zero));
     fw.StoreFloat(124, float(zero));
-    // A material recorded; with `group` (scenery_batches::Groups, merged
+    // A material recorded; with `merged` (scenery_batches::Groups, merged
     // objects), its draw is the group's: the marker, the segment's stream
     // copies, the group's indices, the shape's streams put back.
-    auto record = [&](uint32_t material, int32_t i, const scenery_batches::Group* group) {
+    auto record = [&](uint32_t material, int32_t i, const scenery_batches::Group* merged) {
       const PlainRecord rec(material);
       // What a merged group's draw through our renderer takes
       // (draws/course_draws.h), gathered as the commands are written.
       draws::course_draws::GroupDraw ours;
-      const bool try_ours = group && joined && draws::course_draws::Enabled();
+      const bool try_ours = merged && joined && draws::course_draws::Enabled();
       {
         const uint32_t ones = std::bit_cast<uint32_t>(float(one));
         fw.Store4(96, ones, ones, ones, ones);
@@ -2159,7 +2159,8 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         s.Words(pixel, w, 20);
         std::copy(w, w + 20, ours.pixel);
       }
-      // The blend (render state 3) and, for group 0, 96 and 100.
+      // The blend (render state 3) and, for the shape's group 0, 96 and 100
+      // (`group`, the function's; a merged group is `merged`).
       s.Command(3, 1, 0);
       slot = s.Take();
       s.Put2(slot, 0,
@@ -2275,29 +2276,29 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
       if (const uint32_t test = draws::TestDrawList(); test != UINT32_MAX) [[unlikely]] {
         s.Command(7, 1, 0x01000001u | draws::kMarkerType << 16);  // --scene_test_draw
         slot = s.Take();
-        s.Words4(slot, test, 0, 0, 0);
+        s.Words4(slot, test, draws::PacketSerial(), 0, 0);
       }
       std::optional<uint32_t> our_list;
       if (try_ours) {
         ours.shape = joined;
-        ours.group = group;
+        ours.group = merged;
         our_list = draws::course_draws::Record(ours);
       }
       if (our_list) {
         // Our list's marker in place of the group's marker and draw.
         s.Command(7, 1, 0x01000001u | draws::kMarkerType << 16);
         slot = s.Take();
-        s.Words4(slot, *our_list, 0, 0, 0);
-      } else if (group) {
+        s.Words4(slot, *our_list, draws::PacketSerial(), 0, 0);
+      } else if (merged) {
         s.Command(7, 1, 0x01000001u | scenery_batches::kMaterialMarkerType << 16);
         slot = s.Take();
-        s.Words4(slot, group->classes[0], group->classes[1], 0, 0);
+        s.Words4(slot, merged->classes[0], merged->classes[1], 0, 0);
         s.Command(12, 1, 0);
         slot = s.Take();
-        s.Word(slot, group->index_buffer);
+        s.Word(slot, merged->index_buffer);
         s.Command(18, 1, 0);
         slot = s.Take();
-        s.Put3(slot, 4, 0, group->primitives);
+        s.Put3(slot, 4, 0, merged->primitives);
       } else if (copy) {
         // The draw, its triangles in the copy (none: nothing drawn).
         const scenery_batches::MaterialCopy* mc = copy->Of(material);

@@ -554,7 +554,7 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
       break;
     case 0x44:  // our own draws' list (draws::kMarkerType, draws/draws.h)
       if (!vertex && count == 1) {
-        SceneMarker(word(data));
+        SceneMarker(word(data), word(data + 4));
       }
       break;
     case 0x42:  // a car part (scenery_batches::kCarPartMarkerType)

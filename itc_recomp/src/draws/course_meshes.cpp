@@ -9,6 +9,7 @@
 #include <mutex>
 #include <unordered_set>
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "draws/course.h"
 #include "draws/draws.h"
@@ -52,6 +53,15 @@ uint32_t FetchWord(const uint8_t* p, uint32_t endian) {
 }
 
 void Put(uint8_t* p, uint32_t value) { std::memcpy(p, &value, 4); }
+
+// A half-float pair's word with x in its low 16 bits (as R16G16 takes it),
+// from a fetched word: the 8-in-32 swap the course's streams use leaves the
+// pair's first half (x) in the high 16 bits (the declaration's component
+// order puts it back for the replay's fetches; seen in frame dumps, the
+// textures turned 90 degrees otherwise).
+uint32_t HalfPair(uint32_t fetched, uint32_t endian) {
+  return (endian & 3) == 2 ? fetched >> 16 | fetched << 16 : fetched;
+}
 
 // WriteLayers writes the eight offset floats in one run.
 static_assert(V::kOffsets23 == V::kOffsets01 + 16 && V::kOffsets23 + 16 == V::kStride);
@@ -166,18 +176,17 @@ bool ConvertVertices(uint32_t declaration, const Stream streams[3], uint32_t str
       Put(o + V::kPosition + 12,
           position.type == kFloat4 ? FetchWord(p + 12, endian) : 0x3F800000u);
     }
-    // Half floats: each fetched word holds x in its low 16 bits, y in its
-    // high (the 360's 16_16_FLOAT), as R16G16 takes them in memory on the
-    // PC. Missing ones stay zero (the shaders without them don't read them).
+    // Half floats: R16G16 takes x in the low 16 bits of each word
+    // (HalfPair). Missing ones stay zero (the shaders without them don't read them).
     if (normal.present) {
       const uint32_t endian = streams[normal.stream].endian;
-      Put(o + V::kNormal, FetchWord(at(normal, v), endian));
-      Put(o + V::kNormal + 4, FetchWord(at(normal, v) + 4, endian));
+      Put(o + V::kNormal, HalfPair(FetchWord(at(normal, v), endian), endian));
+      Put(o + V::kNormal + 4, HalfPair(FetchWord(at(normal, v) + 4, endian), endian));
     }
     if (tangent.present) {
       const uint32_t endian = streams[tangent.stream].endian;
-      Put(o + V::kTangent, FetchWord(at(tangent, v), endian));
-      Put(o + V::kTangent + 4, FetchWord(at(tangent, v) + 4, endian));
+      Put(o + V::kTangent, HalfPair(FetchWord(at(tangent, v), endian), endian));
+      Put(o + V::kTangent + 4, HalfPair(FetchWord(at(tangent, v) + 4, endian), endian));
     }
     // D3DCOLOR: the fetched word is 0xAARRGGBB (x its low byte); the
     // swizzle zyxw gives r, g, b, a, stored in that order. Missing: white.
@@ -193,7 +202,8 @@ bool ConvertVertices(uint32_t declaration, const Stream streams[3], uint32_t str
     constexpr uint32_t kUvOffsets[3] = {V::kUv0, V::kUv1, V::kUv2};
     for (uint32_t k = 0; k < 3; k++) {
       if (uv[k].present) {
-        Put(o + kUvOffsets[k], FetchWord(at(uv[k], v), streams[uv[k].stream].endian));
+        Put(o + kUvOffsets[k], HalfPair(FetchWord(at(uv[k], v), streams[uv[k].stream].endian),
+                                         streams[uv[k].stream].endian));
       }
     }
   }

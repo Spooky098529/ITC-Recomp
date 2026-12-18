@@ -193,6 +193,8 @@ namespace native {
 // Render thread: the frame's packet of our own draws (draws/draws.h), from
 // the replay's start to the frame's BeginFrame.
 const draws::Packet* g_scene_packet = nullptr;
+// The packet the frame's markers draw from (its serial; 0 none).
+uint32_t g_scene_serial = 0;
 
 namespace {
 
@@ -597,6 +599,7 @@ void Renderer::BeginFrame() {
       // Our own draws' packet, taken at the replay's start (blocks updated
       // after the backend's wait for the frame slot).
       passes_.BeginScenePacket(g_scene_packet);
+      g_scene_serial = g_scene_packet ? g_scene_packet->serial : 0;
       g_scene_packet = nullptr;
     }
     // A dump starts 10 s into a race, or when asked for.
@@ -1051,7 +1054,19 @@ void render::LayerDrawMarker(uint32_t class0, uint32_t class1, bool parts) {
   }
 }
 
-void render::SceneMarker(uint32_t list) {
+void render::SceneMarker(uint32_t list, uint32_t serial) {
+  // The marker's packet must be the one taken for this list's replay: one
+  // from another frame would draw that frame's lists here (logged, not
+  // drawn).
+  const uint32_t taken = native::g_scene_serial;
+  if (taken != serial) {
+    static uint64_t mismatched = 0;
+    if (mismatched++ < 10 || mismatched % 1000 == 0) {
+      ITC_LOG_WARN("native renderer: our draws: a marker of packet {} met packet {} ({} so far)",
+                   serial, taken, mismatched);
+    }
+    return;
+  }
   if (native::Renderer* renderer = native::GetRenderer()) {
     renderer->passes().DrawSceneList(list);
   }
@@ -1129,7 +1144,7 @@ void Renderer_OnListHandedOver(bool logic_pass) {
 }
 
 void Renderer_OnReplayStart() {
-  g_scene_packet = draws::Take();
+  g_scene_packet = nullptr;
   {
     std::lock_guard lock(g_lists_mutex);
     g_lists_queued_most = std::max<uint64_t>(g_lists_queued_most, g_lists.size());
@@ -1140,6 +1155,11 @@ void Renderer_OnReplayStart() {
     } else {
       g_replaying_logic_list = g_lists.front();
       g_lists.pop_front();
+      // Our draws' packet handed over with this list (draws::HandOver runs
+      // just before Renderer_OnListHandedOver: one each, in order). A list
+      // replayed without one being handed over takes none, so the packets
+      // stay paired with their lists.
+      g_scene_packet = draws::Take();
     }
   }
   if (g_renderer) {  // made by the first command (GetRenderer)

@@ -13,6 +13,7 @@
 
 #include "gpu/backend.h"
 #include "draws/draws.h"
+#include "native/kept_frame.h"
 #include "render/state.h"
 
 namespace native {
@@ -31,6 +32,8 @@ class SceneDraws {
                          std::function<void()> end_pass, gpu::View* const* placeholders);
   // At the replay's start, outside a pass: the frame's packet (null: none).
   void BeginPacket(const draws::Packet* packet);
+  // --tick_replay: in-between frames patch our blocks (LiveBlock).
+  void SetKeeper(KeepingBackend* keeper) { keeper_ = keeper; }
   // The pass a list is drawn in: its target's format and samples, whether
   // it has depth, whether it's the main view.
   struct PassInfo {
@@ -76,6 +79,25 @@ class SceneDraws {
   };
   AlphaSeen last_alpha_;
   uint32_t alpha_logged_ = 0;
+  uint64_t texture_skips_total_ = 0, other_skips_total_ = 0;
+  // --scene_check_blocks: the blocks' contents as last sent, and the counts.
+  void CheckBlocks(const draws::Draw& d);
+  // The pass (0) or lights (2) block `id` with the replay's values at the
+  // marker, this frame's copy (scene_draws.cpp).
+  gpu::Block* LiveBlock(uint32_t id, uint32_t index);
+  struct Live {
+    gpu::Block* block = nullptr;
+    uint32_t size = 0;
+    uint64_t frame = 0;
+    std::vector<float> bytes;
+  };
+  std::unordered_map<uint32_t, Live> live_;
+  std::vector<KeptPatch> live_patches_;
+  KeepingBackend* keeper_ = nullptr;
+  std::unordered_map<uint32_t, std::vector<float>> block_copies_;
+  uint64_t check_draws_ = 0;
+  uint64_t check_differs_[16] = {};
+  uint32_t check_logged_[16] = {};
   // A draw's pixel texture set (null with no bindings); false if a texture
   // it needs can't be had.
   bool MakeTextureSet(const Program& program, const draws::Draw& draw, gpu::TextureSet*& set);

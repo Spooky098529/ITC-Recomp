@@ -308,8 +308,42 @@ pipelines (keyed by our shaders, the render state and the target's format).
     the pointer: render states 96 and 100 (the alpha test) are set for
     every unmerged material whatever the shape's group, and never for a
     merged group's draw (it keeps the state before it).
-- **Next:** find the wrong programs (frame dumps per program against the
-  replay's), then take the bridges off one by one (the program picked on
+  - **Found and fixed (2026-12-18):**
+    - The wrong textures (signs turned 90 degrees, the TRD sign showing
+      another part of its image, black road lines and curb): half-float
+      pairs (UVs, normals, tangents) were copied with x in the high 16
+      bits. The course's streams use the 8-in-32 swap, which leaves a
+      pair's first half high; the replay's fetch puts it back through the
+      declaration's component order. `course_meshes`' `HalfPair` swaps
+      the halves (any pair read with the 8-in-32 swap). With it, a frame
+      with interpolation off differs from the replay's on 4.4% of pixels
+      (edges, ~0.2% on later frames of the same run), from 26%.
+    - The `group` shadowing above: fixed (`RecordShape`'s lambda takes
+      `merged`; `group == 0` is the shape's group again, as before merged
+      objects). The replay's frame is unchanged by it (0.02%).
+    - Packets paired with their lists: `Renderer_OnReplayStart` takes a
+      packet only for a list handed over (`draws::Take` with the list it
+      pops), and every marker carries its packet's serial
+      (`draws::PacketSerial`, the marker's second word); a marker meeting
+      another packet is logged and not drawn (none seen).
+    - The depth bias at our lists, set as the replay sets it (no change in
+      frames).
+    - Interpolation (the user saw course pieces flicker at 144 fps): our
+      pass and lights blocks hold the tick's camera and lights, the
+      replay's draws are blended. `SceneDraws::LiveBlock` makes a copy of
+      each a frame with the replay's constants at the marker
+      (`kReplayParts`: c0-c3 and the others `--scene_check_blocks` found
+      equal with interpolation off), and with `--tick_replay` notes their
+      sources (`KeepingBackend::NoteOwnBlock`); in-between frames rewrite
+      the copies patched at their amount before drawing (`DrawKept`). A
+      bridge on the replay like the others: interpolation on our path is
+      redone later.
+    - Diagnostics added: `--scene_check_blocks` (each course draw's pass,
+      lights and material blocks against the replay's constants at its
+      marker, and the replay stages' texture words), `--scene_course_draws_black`
+      (our draws drawn black, to see which objects are ours).
+- **Next:** what's left of the 4.4% (edges: filtering or mips), then take
+  the bridges off one by one (the program picked on
   the game thread, the state from the game's states, the projections'
   textures from `course_frame`), then the course's other passes.
 - **Testing:** on this PC (Linux): `itc_recomp/tools/attract_race.sh <s>

@@ -5,6 +5,8 @@
 #include "draws/course_draws.h"
 
 #include <algorithm>
+
+#include "base/flags.h"
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -18,6 +20,10 @@
 #include "schema/course_scenery.h"
 #include "schema/frame_passes.h"
 #include "schema/scenery_lists.h"
+
+ITC_FLAG_BOOL(scene_course_draws_black, false, "ITC",
+              "A debugging aid for --scene_course_draws: our course draws drawn black, to "
+              "see where their geometry lands");
 
 namespace draws::course_frame {
 
@@ -220,7 +226,9 @@ void OnPass(uint32_t description, uint32_t view_projection) {
   // The course's passes draw into targets without an exponent bias, and
   // the half-pixel offset is the viewport's (Passes::DrawSceneList shifts
   // it as the replay's shaders shift positions), so these are fixed.
-  pass[pass_slots::kColorScale] = {1.0f, 1.0f, 1.0f, 1.0f};
+  pass[pass_slots::kColorScale] = ITC_FLAG(scene_course_draws_black)
+                                      ? Vec4{0.0f, 0.0f, 0.0f, 0.0f}
+                                      : Vec4{1.0f, 1.0f, 1.0f, 1.0f};
   pass[pass_slots::kNdcOffset] = {0.0f, 0.0f, 0.0f, 0.0f};
 
   // Block 2's pixel part, as SceneLights::RecordDirections and

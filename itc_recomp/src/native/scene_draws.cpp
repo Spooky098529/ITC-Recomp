@@ -4,9 +4,14 @@
 
 #include <algorithm>
 #include <cstring>
+#include <unordered_map>
+#include <string>
+#include <format>
+#include <cmath>
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "draws/course.h"
 #include "native/layer_arrays.h"
 #include "render/state.h"
 #include "native/scene_programs.h"
@@ -17,6 +22,9 @@
 #include "native/generated_scene_test_vert.h"
 #include "native/generated_scene_test_vert_hlsl.h"
 
+ITC_FLAG_BOOL(scene_check_blocks, false, "ITC",
+              "A debugging aid for --scene_course_draws: each course draw's blocks compared "
+              "with the replay's constants at its marker, differences logged");
 ITC_FLAG_BOOL(scene_layer_samplers_from_replay, false, "ITC",
               "An experiment for --scene_course_draws: stages 0 and 1 sampled with the "
               "replay's stage state and texture words");
@@ -69,6 +77,16 @@ void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_ar
 }
 
 void SceneDraws::BeginPacket(const draws::Packet* packet) {
+  if (packet_ && !drawn_.empty() && (frame_ % 300) == 0) {
+    // How the last packet's lists went (a debugging aid for step 3).
+    size_t drawn = 0;
+    for (bool d : drawn_) {
+      drawn += d;
+    }
+    ITC_LOG_INFO("native renderer: our draws: frame {}: {} of {} lists drawn at their marker; "
+                 "draws skipped so far: {} for textures, {} for program or mesh",
+                 frame_, drawn, drawn_.size(), texture_skips_total_, other_skips_total_);
+  }
   frame_++;
   for (size_t i = 0; i < staging_.size();) {
     if (staging_[i].frame + kStagingFrames < frame_) {
@@ -86,6 +104,12 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   }
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
+    {
+      // Kept for the replay's blends (LiveBlock) and --scene_check_blocks.
+      std::vector<float>& copy = block_copies_[u.block];
+      copy.resize(u.size / 4);
+      std::memcpy(copy.data(), bytes, u.size & ~3u);
+    }
     auto it = blocks_.find(u.block);
     if (it == blocks_.end()) {
       gpu::Block* block = backend_.CreateBlock(u.size, bytes, u.changes);
@@ -448,6 +472,180 @@ bool SceneDraws::Wants(uint32_t list, const PassInfo& pass) const {
   }
 }
 
+namespace {
+// The course blocks' slots the replay's constants fill (the same ones as at
+// the marker when nothing is blended: --scene_check_blocks found no
+// differences with interpolation off).
+struct ReplayPart {
+  const char* name;
+  uint32_t block;     // d.blocks index
+  uint32_t slot;      // first slot in the block
+  uint32_t stage;     // 0 vertex, 1 pixel
+  uint32_t constant;  // first constant
+  uint32_t count;     // slots
+};
+constexpr ReplayPart kReplayParts[] = {
+    {"matWVPVS", 0, draws::course::pass::kViewProjection, 0, 0, 4},
+    {"view", 0, draws::course::pass::kView, 1, 0, 4},
+    {"EyePos", 0, draws::course::pass::kEye, 1, 4, 1},
+    {"lights c5-c62", 2, draws::course::lights::kPixelFirst, 1, 5, 58},
+    {"matTXVPVS", 2, draws::course::lights::kTextureProjection, 0, 70, 8},
+    {"matPLVPVS", 2, draws::course::lights::kProjector, 0, 87, 4},
+    {"matPLMVPVS", 2, draws::course::lights::kProjectorMasks, 0, 119, 16},
+    {"ProjectionPos", 2, draws::course::lights::kProjectionPos, 1, 68, 2},
+};
+}  // namespace
+
+gpu::Block* SceneDraws::LiveBlock(uint32_t id, uint32_t index) {
+  // Interpolation blends the replay's constants (the camera, the lights'
+  // positions) to each frame, and our blocks hold the tick's: a copy of the
+  // block a frame with the replay's values at the marker, and with
+  // --tick_replay their sources noted, for in-between frames to patch.
+  auto copy = block_copies_.find(id);
+  if (copy == block_copies_.end() || copy->second.empty()) {
+    return nullptr;
+  }
+  Live& live = live_[id];
+  if (live.frame == frame_ && live.block) {
+    return live.block;
+  }
+  const render::Constants& k = render::ShaderConstants();
+  live.bytes = copy->second;
+  live_patches_.clear();
+  for (const ReplayPart& p : kReplayParts) {
+    if (p.block != index) {
+      continue;
+    }
+    for (uint32_t r = 0; r < p.count; r++) {
+      const size_t at = size_t(p.slot + r) * 4;
+      if (at + 4 > live.bytes.size()) {
+        break;
+      }
+      std::memcpy(live.bytes.data() + at, k.floats[p.stage][p.constant + r], 16);
+      if (const uint32_t source = render::ConstantSource(p.stage, p.constant + r)) {
+        live_patches_.push_back({uint32_t(at * 4), source});
+      }
+    }
+  }
+  const uint32_t size = uint32_t(live.bytes.size() * 4);
+  if (!live.block || live.size != size) {
+    if (live.block) {
+      backend_.DestroyBlock(live.block);
+    }
+    live.block = backend_.CreateBlock(size, live.bytes.data(), true);
+    live.size = size;
+  } else {
+    backend_.UpdateBlock(live.block, live.bytes.data(), size);
+  }
+  live.frame = frame_;
+  if (keeper_ && keeper_->keeping() && live.block) {
+    keeper_->NoteOwnBlock(live.block, live.bytes.data(), size, live_patches_);
+  }
+  return live.block;
+}
+
+void SceneDraws::CheckBlocks(const draws::Draw& d) {
+  // Each of the course blocks' slots against the replay's constants at the
+  // marker (what its own draw would have read): which parts differ.
+  namespace c = draws::course;
+  const render::Constants& k = render::ShaderConstants();
+  struct Part {
+    const char* name;
+    uint32_t block;      // d.blocks index
+    uint32_t slot;       // first slot in the block
+    uint32_t stage;      // 0 vertex, 1 pixel
+    uint32_t constant;   // first constant
+    uint32_t count;      // slots
+  };
+  static constexpr Part kParts[] = {
+      {"matWVPVS", 0, c::pass::kViewProjection, 0, 0, 4},
+      {"EyePos", 0, c::pass::kEye, 1, 4, 1},
+      {"lights c5-c62", 2, c::lights::kPixelFirst, 1, 5, 58},
+      {"matTXVPVS", 2, c::lights::kTextureProjection, 0, 70, 8},
+      {"matPLVPVS", 2, c::lights::kProjector, 0, 87, 4},
+      {"matPLMVPVS", 2, c::lights::kProjectorMasks, 0, 119, 16},
+      {"ProjectionPos", 2, c::lights::kProjectionPos, 1, 68, 2},
+      {"shadowMapSize", 2, c::lights::kShadowMapSize, 1, 77, 1},
+      {"MatColorVS", 3, c::material::kMatColorVS, 0, 13, 1},
+      {"PS c63-c67", 3, c::material::kBaseColor, 1, 63, 5},
+  };
+  check_draws_++;
+  for (size_t i = 0; i < std::size(kParts); i++) {
+    const Part& p = kParts[i];
+    auto it = block_copies_.find(d.blocks[p.block]);
+    if (it == block_copies_.end()) {
+      continue;
+    }
+    bool same = true;
+    float ours = 0, theirs = 0;
+    uint32_t at = 0;
+    for (uint32_t n = 0; n < p.count * 4 && same; n++) {
+      const size_t o = size_t(p.slot) * 4 + n;
+      ours = o < it->second.size() ? it->second[o] : 0.0f;
+      theirs = k.floats[p.stage][p.constant + n / 4][n % 4];
+      if (std::abs(ours - theirs) > 1e-4f * std::max(1.0f, std::abs(theirs))) {
+        same = false;
+        at = n;
+      }
+    }
+    if (!same) {
+      check_differs_[i]++;
+      if (check_logged_[i]++ < 4) {
+        ITC_LOG_INFO("native renderer: our draws' check: {} differs ({} {}: component {}: ours "
+                     "{}, the replay's {})",
+                     p.name, p.stage ? "PS c" : "VS c", p.constant + at / 4, at, ours, theirs);
+      }
+    }
+  }
+  // UseProjTex (PS b0) against the pass block's flag.
+  if (auto it = block_copies_.find(d.blocks[0]); it != block_copies_.end()) {
+    const bool ours = it->second.size() > c::pass::kFlags * 4 &&
+                      it->second[c::pass::kFlags * 4] != 0.0f;
+    const bool theirs = (k.bool_loop.bools[1][0] & 1u) != 0;
+    if (ours != theirs) {
+      check_differs_[14]++;
+      if (check_logged_[14]++ < 4) {
+        ITC_LOG_INFO("native renderer: our draws' check: UseProjTex ours {}, the replay's {}",
+                     ours, theirs);
+      }
+    }
+  }
+  // Each binding's texture words against the replay stage's (stages other
+  // than the layer classes').
+  {
+    const Program* program = GetProgram(d.program);
+    for (uint32_t i = 0; program && i < program->textures.size(); i++) {
+      const uint32_t stage = program->stages[i];
+      if (d.textures[i].kind == draws::TextureKind::kLayerClass) {
+        continue;
+      }
+      uint32_t ours[6];
+      if (d.textures[i].kind == draws::TextureKind::kGameTexture) {
+        render::TextureFetchWords(stage, d.textures[i].value, ours);
+      } else {
+        std::copy(render::TextureDescriptor(stage), render::TextureDescriptor(stage) + 6, ours);
+      }
+      const uint32_t* theirs = render::TextureDescriptor(stage);
+      if (std::memcmp(ours, theirs, sizeof(ours)) != 0) {
+        check_differs_[15]++;
+        if (check_logged_[15]++ < 6) {
+          ITC_LOG_INFO("native renderer: our draws' check: stage {}'s texture (kind {}) words "
+                       "{:08X} {:08X}, the replay's {:08X} {:08X}",
+                       stage, uint32_t(d.textures[i].kind), ours[0], ours[1], theirs[0], theirs[1]);
+        }
+      }
+    }
+  }
+  if (check_draws_ % 20000 == 0) {
+    std::string line;
+    for (size_t i = 0; i < std::size(kParts); i++) {
+      line += std::format(" {} {}", kParts[i].name, check_differs_[i]);
+    }
+    line += std::format(" UseProjTex {} textures {}", check_differs_[14], check_differs_[15]);
+    ITC_LOG_INFO("native renderer: our draws' check: {} draws; differing:{}", check_draws_, line);
+  }
+}
+
 void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   if (!Wants(list, pass)) {
     return;
@@ -473,11 +671,13 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const draws::Draw& d = list_draws[n];
     if (!resolved_[n]) {
       texture_skipped++;
+      texture_skips_total_++;
       continue;
     }
     const Program* program = GetProgram(d.program);
     auto mesh = meshes_.find(d.mesh);
     if (!program || mesh == meshes_.end() || !mesh->second.vertices || !mesh->second.indices) {
+      other_skips_total_++;
       if (skipped_logged_++ < 3) {
         ITC_LOG_WARN("native renderer: our draw skipped (program {}, mesh {} {})",
                      program != nullptr, d.mesh, mesh != meshes_.end());
@@ -553,6 +753,20 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       if (d.blocks[b]) {
         auto it = blocks_.find(d.blocks[b]);
         blocks[b] = it != blocks_.end() ? it->second : nullptr;
+      }
+    }
+    if (ITC_FLAG(scene_check_blocks) && d.state.from_replay) [[unlikely]] {
+      CheckBlocks(d);
+    }
+    if (d.state.from_replay) {
+      // The pass and lights blocks as the replay has them at the marker
+      // (interpolation's blends; patched again in in-between frames).
+      for (int b : {0, 2}) {
+        if (blocks[b]) {
+          if (gpu::Block* live = LiveBlock(d.blocks[b], uint32_t(b))) {
+            blocks[b] = live;
+          }
+        }
       }
     }
     backend_.BindPipeline(pipeline);

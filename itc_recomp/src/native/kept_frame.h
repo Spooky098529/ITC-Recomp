@@ -82,6 +82,12 @@ class KeepingBackend final : public gpu::Backend {
   // Passes, while keeping, just before BindResources: the four blocks'
   // bytes as placed (the ring itself may be slow to read back).
   void NoteBlockBytes(const uint8_t* const bytes[4]);
+  // Our own draws (scene_draws.cpp), while keeping: a block of theirs whose
+  // `size` bytes are `bytes` in this frame, with interpolation's blends at
+  // `patches` (offsets into it): an in-between frame rewrites it so patched
+  // before drawing. The first note of a block in a frame counts.
+  void NoteOwnBlock(gpu::Block* block, const void* bytes, uint32_t size,
+                    std::span<const KeptPatch> patches);
   // After the frame's EndFrame: the tick's frame takes its interpolation
   // sources, a candidate is compared with it.
   void FinishFrame(std::shared_ptr<const interpolation::KeptSources> sources);
