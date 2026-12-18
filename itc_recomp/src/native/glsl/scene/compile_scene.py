@@ -1,23 +1,37 @@
-"""Compiles the course's programs (docs/shader-rework.md, step 3) into
-../../generated_scene_course.h and ../../generated_scene_course_hlsl.h,
-checked in so the build doesn't need a shader compiler. Run from anywhere
-after changing a course shader (scene/course_<kind>.vert and .frag) or
-draws/course.h:
+"""Compiles our hand-written scene programs (docs/shader-rework.md, steps 3
+and 4), a system at a time, into ../../generated_scene_<system>.h and
+../../generated_scene_<system>_hlsl.h, checked in so the build doesn't need
+a shader compiler. Run from anywhere after changing a system's shaders or
+the header its module reads:
 
-    python3 compile_scene.py [--check-hlsl] [--list]
+    python3 compile_scene.py [system ...] [--check-hlsl] [--list]
 
-A program is a kind of course material and its variant (draws/course.h's
-Kind and variant bits); the programs compiled are those ProgramOfPair gives
-for the course's shared pairs (read from course.h). Each kind's shaders are
-hand-written, one source a stage (KINDS below), the variant's switches
-given as defines. In front of each source's code (after its #version line)
-go course.h's constants as COURSE_<NAMESPACE>_<NAME> (pass::kColorScale is
-COURSE_PASS_COLOR_SCALE), so the shaders' block sizes and slots follow it.
+With no system named, every system with programs is compiled. A system is
+a module in systems/ (systems/<system>.py; "Step 4's groundwork" in
+docs/shader-rework.md): the course's (systems/course.py) is the model. A
+module gives:
 
-The generated header lists each program with its SPIR-V, its HLSL's index
-(Windows), the vertex locations its vertex shader reads and its pixel
-textures (count, cube bits), which scene_programs.cpp checks against
-course.h's TexturesOf.
+    NAME            the system ("course": native::scene_course, the files
+                    generated_scene_course.h and _hlsl.h)
+    TITLE           what the programs are, for the headers' first lines
+    HEADER_COMMENT  the generated header's first comment lines
+    INCLUDES        #include lines the key fields need
+    STRUCT_COMMENT  the comment above the Program struct
+    KEY_FIELDS      the struct's first fields (C++ lines), naming a program
+    contract()      #define lines put after each source's #version line
+                    (the system's block slots, vertex layout...)
+    programs()      the programs: dicts of key (KEY_FIELDS' initializers),
+                    stem (the shaders' names' start), vertex and pixel
+                    ((source file relative to native/glsl/scene/,
+                    [defines])), suffix (after the shaders' names in the
+                    program's name, for logs) and list (a line for --list)
+
+A system whose programs() is empty gets no header. The generated header
+lists each program with its SPIR-V, its HLSL's index in kHlsl (Windows), the
+vertex locations its vertex shader reads (a bit a location) and its pixel
+textures (how many; which are cubes and which plain 2D textures, a bit a
+binding; the others 2D arrays). native/scene_programs.h's FillShaders makes
+the shader descriptions from one.
 
 --list prints the programs. --check-hlsl also compiles every HLSL shader
 with D3DCompile under Wine.
@@ -25,6 +39,7 @@ with D3DCompile under Wine.
 Needs glslangValidator, spirv-opt and spirv-cross (compile_game.py's
 functions are used)."""
 import argparse
+import importlib.util
 import os
 import re
 import subprocess
@@ -34,114 +49,27 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 GLSL = os.path.dirname(HERE)
 NATIVE = os.path.dirname(GLSL)
+SYSTEMS = os.path.join(HERE, "systems")
 sys.path.insert(0, GLSL)
 import compile_game  # noqa: E402
 
-COURSE_H = os.path.join(NATIVE, "..", "draws", "course.h")
+
+def load_systems(names):
+    found = sorted(f[:-3] for f in os.listdir(SYSTEMS) if f.endswith(".py"))
+    for name in names:
+        if name not in found:
+            raise SystemExit("no system %s (systems/: %s)" % (name, " ".join(found)))
+    modules = []
+    for name in names or found:
+        spec = importlib.util.spec_from_file_location("scene_system_" + name,
+                                                      os.path.join(SYSTEMS, name + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        modules.append(module)
+    return modules
 
 
-def snake(name):
-    """kColorScale -> COLOR_SCALE."""
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", name[1:]).upper()
-
-
-def read_contract(text):
-    """course.h's block and vertex constants as #define lines, and the
-    variant bits: (defines, {name: value})."""
-    defines = []
-    for match in re.finditer(r"namespace (\w+) \{(.*?)\}  // namespace \1", text, re.S):
-        if match.group(1) not in ("pass", "lights", "material", "vertex"):
-            continue
-        for name, value in re.findall(r"constexpr uint32_t (k\w+) = (\d+);", match.group(2)):
-            defines.append("#define COURSE_%s_%s %s" % (match.group(1).upper(), snake(name),
-                                                        value))
-    bits = {}
-    match = re.search(r"namespace variant \{(.*?)\}  // namespace variant", text, re.S)
-    for name, shift in re.findall(r"constexpr uint16_t (k\w+) = 1 << (\d+);", match.group(1)):
-        bits[name] = 1 << int(shift)
-    return defines, bits
-
-
-def read_programs(text, bits):
-    """The (kind, variant) pairs ProgramOfPair gives, sorted, each with its
-    pairs."""
-    body = re.search(r"constexpr Program ProgramOfPair\(uint32_t pair\) \{(.*?)\n\}", text,
-                     re.S).group(1)
-    names = dict(bits)
-    for name, expr in re.findall(r"constexpr uint16_t (k\w+) = ([^;]+);", body):
-        names[name] = evaluate(expr, names)
-    programs = {}
-    pairs = []
-    for statement in re.split(r";", body):
-        pairs += [int(p) for p in re.findall(r"case (\d+):", statement)]
-        ret = re.search(r"return \{Kind::(k\w+),\s*([^}]+)\}", statement)
-        if ret:
-            key = (ret.group(1), evaluate(ret.group(2), names))
-            programs.setdefault(key, []).extend(pairs)
-            pairs = []
-    return sorted(programs.items())
-
-
-def evaluate(expr, names):
-    value = 0
-    for term in expr.split("|"):
-        value |= names[term.strip()]
-    return value
-
-
-# Each kind: its sources and its variant bits' defines (vertex, pixel).
-def defines_of(kind, variant, bits):
-    on = lambda name: (variant & bits[name]) != 0  # noqa: E731
-    vertex, pixel = [], []
-    shades = [d for b, d in (("kShadeBase", "SHADE_BASE"), ("kShadeDetail", "SHADE_DETAIL"),
-                             ("kShadeResult", "SHADE_RESULT")) if on(b)]
-    detail = ["DETAIL_BLEND" if on("kDetailBlend") else "DETAIL_ADD"]
-    if kind == "kVertexColor":
-        if on("kTwoTextures"):
-            vertex.append("TWO_TEXTURES")
-            pixel += ["TWO_TEXTURES"] + detail
-        if on("kVertexAlpha"):
-            pixel.append("VERTEX_ALPHA")
-        pixel += shades
-    elif kind == "kVertexColorWorld":
-        if not on("kTwoTextures"):
-            raise SystemExit("vertex_color_world has two textures in every variant")
-        pixel += detail
-        if on("kVertexAlpha"):
-            pixel.append("VERTEX_ALPHA")
-        pixel += shades
-        if on("kEnvCube"):
-            pixel.append("ENV_CUBE")
-        if on("kPointLights"):
-            pixel.append("POINT_LIGHTS")
-    elif kind == "kLitProjected":
-        if on("kTwoTextures"):
-            vertex.append("HAS_TX1")
-            pixel += ["HAS_TX1"] + detail
-        if on("kColor"):
-            pixel.append("HAS_COLOR")
-        pixel += shades
-    elif kind == "kLitProjectedBump":
-        if on("kTwoTextures"):
-            vertex.append("TWO_UVS")
-            pixel += ["TWO_UVS"] + detail
-        if on("kColor"):
-            pixel.append("VERTEX_COLOR")
-        pixel += shades
-    else:
-        raise SystemExit("no shaders for kind %s" % kind)
-    return vertex, pixel
-
-
-SOURCES = {
-    "kVertexColor": "course_vertex_color",
-    "kVertexColorWorld": "course_vertex_color_world",
-    "kLitProjected": "course_lit_projected",
-    "kLitProjectedBump": "course_lit_projected_bump",
-}
-
-
-def preprocess(path, folder):
+def preprocess(path):
     """The source's text with its defines applied (glslangValidator -E)."""
     return subprocess.run(["glslangValidator", "-E", path], check=True, stdout=subprocess.PIPE,
                           text=True).stdout
@@ -152,34 +80,34 @@ def words_array(name, words):
     return "inline constexpr uint32_t k_scene_%s[] = {\n%s};" % (name, ",\n".join(rows))
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--check-hlsl", action="store_true",
-                        help="compile every HLSL shader with D3DCompile under Wine")
-    parser.add_argument("--list", action="store_true", help="print the programs only")
-    args = parser.parse_args()
-    text = open(COURSE_H).read()
-    contract, bits = read_contract(text)
-    programs = read_programs(text, bits)
+TEXTURE = r"uniform\s+(texture2DArray|textureCube|texture2D|texture3D)\s+\w+\s*;"
+
+
+def compile_system(system, check_hlsl, list_only):
+    programs = system.programs()
+    if not programs:
+        print("%s: no programs" % system.NAME)
+        return
     shaders = {}  # (source file, defines) -> name
-    entries = []  # (kind, variant, pairs, vertex name, pixel name)
-    for (kind, variant), pairs in programs:
-        vdefines, pdefines = defines_of(kind, variant, bits)
+    entries = []  # (program, vertex name, pixel name)
+    for program in programs:
         names = []
-        for ext, defines, stage in (("vert", vdefines, "vs"), ("frag", pdefines, "ps")):
-            key = ("%s.%s" % (SOURCES[kind], ext), tuple(defines))
+        for ext, stage in (("vertex", "vs"), ("pixel", "ps")):
+            source, defines = program[ext]
+            key = (source, tuple(defines))
             if key not in shaders:
-                shaders[key] = "%s_%s_%d" % (SOURCES[kind][7:], stage,
+                shaders[key] = "%s_%s_%d" % (program["stem"], stage,
                                              sum(1 for k in shaders if k[0] == key[0]))
             names.append(shaders[key])
-        entries.append((kind, variant, pairs, names[0], names[1], vdefines, pdefines))
-    if args.list:
-        for kind, variant, pairs, vname, pname, vdefines, pdefines in entries:
-            print("%s variant 0x%03X (pairs %s): %s [%s] + %s [%s]" % (
-                kind, variant, " ".join(map(str, pairs)), vname, " ".join(vdefines), pname,
-                " ".join(pdefines)))
+        entries.append((program, names[0], names[1]))
+    if list_only:
+        for program, vname, pname in entries:
+            print("%s: %s: %s [%s] + %s [%s]" % (
+                system.NAME, program["list"], vname, " ".join(program["vertex"][1]), pname,
+                " ".join(program["pixel"][1])))
         return
 
+    contract = system.contract()
     spirv, hlsl, checks, info = {}, {}, [], {}
     with tempfile.TemporaryDirectory() as folder:
         for (source, defines), name in sorted(shaders.items(), key=lambda s: s[1]):
@@ -193,16 +121,17 @@ def main():
             vertex = source.endswith(".vert")
             path = os.path.join(folder, "%s.%s" % (name, "vert" if vertex else "frag"))
             open(path, "w", newline="\n").write(code)
-            flat = preprocess(path, folder)
+            flat = preprocess(path)
             if vertex:
                 mask = 0
                 for location in re.findall(r"layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*in\b", flat):
                     mask |= 1 << int(location)
                 info[name] = mask
             else:
-                views = re.findall(r"uniform\s+(texture2DArray|textureCube)\s+\w+\s*;", flat)
-                info[name] = (len(views), sum(1 << i for i, v in enumerate(views)
-                                              if v == "textureCube"))
+                views = re.findall(TEXTURE, flat)
+                info[name] = (len(views),
+                              sum(1 << i for i, v in enumerate(views) if v == "textureCube"),
+                              sum(1 << i for i, v in enumerate(views) if v == "texture2D"))
             spirv[name] = compile_game.compile_shader(path, folder)
             code = compile_game.to_hlsl(compile_game.compile_spirv(path, folder, names=True),
                                         vertex, interpolators=False)
@@ -210,26 +139,17 @@ def main():
             hlsl_path = os.path.join(folder, name + ".hlsl")
             open(hlsl_path, "w", newline="\n").write(code)
             checks.append(("vs_5_0" if vertex else "ps_5_0", hlsl_path))
-        if args.check_hlsl and not compile_game.check_hlsl(checks):
+        if check_hlsl and not compile_game.check_hlsl(checks):
             raise SystemExit("an HLSL shader didn't compile; nothing written")
 
-    lines = ["// Generated by src/native/glsl/scene/compile_scene.py: the course's programs",
-             "// (docs/shader-rework.md, step 3), our hand-written course shaders",
-             "// (native/glsl/scene/course_*) by kind and variant; don't edit.",
-             "#pragma once", "#include <cstdint>", "", '#include "draws/course.h"', "",
-             "namespace native::scene_course {", ""]
+    space = "native::scene_%s" % system.NAME
+    lines = list(system.HEADER_COMMENT) + ["#pragma once", "#include <cstdint>", ""] + \
+        list(system.INCLUDES) + ["", "namespace %s {" % space, ""]
     for name in sorted(spirv):
         lines.append(words_array(name, spirv[name]))
     hlsl_index = {name: n for n, name in enumerate(sorted(hlsl))}
-    lines += ["",
-              "// A program: its kind and variant (draws/course.h), its shaders (the",
-              "// HLSL's index in kHlsl, Windows only), the vertex locations it reads",
-              "// (a bit a location, draws::course::vertex's) and its pixel textures",
-              "// (how many, which are cubes: a bit a binding).",
-              "struct Program {",
-              "  draws::course::Kind kind;",
-              "  uint16_t variant;",
-              "  const uint32_t* vertex_spirv;",
+    lines += [""] + list(system.STRUCT_COMMENT) + ["struct Program {"] + list(system.KEY_FIELDS)
+    lines += ["  const uint32_t* vertex_spirv;",
               "  uint32_t vertex_words;",
               "  const uint32_t* pixel_spirv;",
               "  uint32_t pixel_words;",
@@ -238,25 +158,26 @@ def main():
               "  uint8_t texture_count;",
               "  uint16_t cube_textures;",
               "  const char* name;",
+              "  uint16_t plain_2d_textures;  // texture2D, not an array",
               "};",
               "inline constexpr Program kPrograms[] = {"]
-    for kind, variant, pairs, vname, pname, vdefines, pdefines in entries:
-        count, cube = info[pname]
-        lines.append("  {draws::course::Kind::%s, 0x%03X,\n"
+    for program, vname, pname in entries:
+        count, cube, plain = info[pname]
+        lines.append("  {%s,\n"
                      "   k_scene_%s, uint32_t(sizeof(k_scene_%s) / 4),\n"
                      "   k_scene_%s, uint32_t(sizeof(k_scene_%s) / 4),\n"
                      "   %d, %d, 0x%03X, %d, 0x%X,\n"
-                     "   \"%s + %s (pairs %s)\"}," % (
-                         kind, variant, vname, vname, pname, pname, hlsl_index[vname],
+                     "   \"%s + %s%s\", 0x%X}," % (
+                         program["key"], vname, vname, pname, pname, hlsl_index[vname],
                          hlsl_index[pname], info[vname], count, cube, vname, pname,
-                         " ".join(map(str, pairs))))
-    lines += ["};", "", "}  // namespace native::scene_course", ""]
-    open(os.path.join(NATIVE, "generated_scene_course.h"), "w", newline="\n").write(
-        "\n".join(lines))
+                         program["suffix"], plain))
+    lines += ["};", "", "}  // namespace %s" % space, ""]
+    out_name = os.path.join(NATIVE, "generated_scene_%s.h" % system.NAME)
+    open(out_name, "w", newline="\n").write("\n".join(lines))
 
-    out = ["// Generated by src/native/glsl/scene/compile_scene.py: the course's programs as",
+    out = ["// Generated by src/native/glsl/scene/compile_scene.py: %s as" % system.TITLE,
            "// HLSL (Shader Model 5) for the D3D11 backend, through SPIRV-Cross; don't edit.",
-           "#pragma once", "", "namespace native::scene_course {", "", "#if defined(_WIN32)"]
+           "#pragma once", "", "namespace %s {" % space, "", "#if defined(_WIN32)"]
     for name in sorted(hlsl):
         if ")hlsl\"" in hlsl[name]:
             raise SystemExit("%s's HLSL holds the literal's end" % name)
@@ -265,11 +186,22 @@ def main():
     out += ["", "// By kPrograms' vertex_hlsl and pixel_hlsl.",
             "inline constexpr const char* kHlsl[] = {"]
     out += ["    k_hlsl_scene_%s," % name for name in sorted(hlsl)]
-    out += ["};", "#endif", "", "}  // namespace native::scene_course", ""]
-    open(os.path.join(NATIVE, "generated_scene_course_hlsl.h"), "w", newline="\n").write(
-        "\n".join(out))
+    out += ["};", "#endif", "", "}  // namespace %s" % space, ""]
+    open(os.path.join(NATIVE, "generated_scene_%s_hlsl.h" % system.NAME), "w",
+         newline="\n").write("\n".join(out))
 
-    print("%d programs, %d shaders compiled" % (len(entries), len(shaders)))
+    print("%s: %d programs, %d shaders compiled" % (system.NAME, len(entries), len(shaders)))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("systems", nargs="*", help="the systems (systems/<name>.py); all if none")
+    parser.add_argument("--check-hlsl", action="store_true",
+                        help="compile every HLSL shader with D3DCompile under Wine")
+    parser.add_argument("--list", action="store_true", help="print the programs only")
+    args = parser.parse_args()
+    for system in load_systems(args.systems):
+        compile_system(system, args.check_hlsl, args.list)
 
 
 if __name__ == "__main__":

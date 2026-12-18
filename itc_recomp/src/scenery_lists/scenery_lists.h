@@ -470,6 +470,11 @@ std::optional<uint32_t> RecordJoinedGroupDraw(const PartShape& shape, const uint
 // A chunk holding a car part's marker (scenery_batches::kCarPartMarkerType)
 // for part `number` of its segment.
 std::optional<uint32_t> RecordPartMarker(uint32_t number);
+// A chunk holding only our draws' list's marker (draws::kMarkerCommand,
+// draws/draws.h; `our_list` draws::OpenList's number), to hand to the render
+// queue where a moved system's chunk went (step 4's systems,
+// docs/shader-rework.md, "Step 4's groundwork"); none with no room.
+std::optional<uint32_t> RecordSceneListMarker(uint32_t our_list);
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,
                                    uint32_t mask, uint32_t with_flagged);
 bool CommandListHasRoom(uint32_t list, uint32_t slots);

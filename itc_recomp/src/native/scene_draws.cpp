@@ -249,6 +249,42 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     }
     meshes_[m.mesh] = mesh;
   }
+  // Frame meshes (draws::FrameMesh): this packet's only, packed into one
+  // buffer, destroyed with the staging buffers after the frames that draw
+  // them.
+  frame_meshes_.clear();
+  if (!packet->frame_meshes.empty()) {
+    uint64_t total = 0;
+    for (const draws::MeshData& m : packet->frame_meshes) {
+      total += ((uint64_t(m.vertex_bytes) + 15) & ~uint64_t(15)) +
+               ((uint64_t(m.index_bytes) + 15) & ~uint64_t(15));
+    }
+    gpu::Buffer* buffer =
+        total <= UINT32_MAX ? make_buffer(uint32_t(total), gpu::kBufferVertex | gpu::kBufferIndex)
+                            : nullptr;
+    if (buffer) {
+      Piece piece{buffer, 0, std::vector<uint8_t>(total)};
+      const uint8_t* bytes = packet->bytes.data();
+      uint64_t at = 0;
+      for (const draws::MeshData& m : packet->frame_meshes) {
+        Mesh mesh;
+        mesh.stride = m.vertex_stride;
+        mesh.vertices = buffer;
+        mesh.vertex_offset = at;
+        std::memcpy(piece.bytes.data() + at, bytes + m.vertices_at, m.vertex_bytes);
+        at += (uint64_t(m.vertex_bytes) + 15) & ~uint64_t(15);
+        if (m.index_bytes) {
+          mesh.indices = buffer;
+          mesh.index_offset = at;
+          std::memcpy(piece.bytes.data() + at, bytes + m.indices_at, m.index_bytes);
+          at += (uint64_t(m.index_bytes) + 15) & ~uint64_t(15);
+        }
+        frame_meshes_[m.mesh] = mesh;
+      }
+      pieces.push_back(std::move(piece));
+      staging_.push_back({buffer, frame_});
+    }
+  }
   if (ITC_FLAG(scene_check_mesh_updates)) [[unlikely]] {
     CheckMeshUpdates(*packet);
   }
@@ -390,8 +426,41 @@ const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
                      scene_programs::Name(draw.course));
       }
     }
+  } else if (draw.program != draws::Program::kCount) {
+    // Step 4's families (native/scene/<system>.cpp), made the first time a
+    // draw needs one.
+    const uint64_t key = uint64_t(draw.program) << 32 | draw.variant;
+    auto [it, made] = family_programs_.try_emplace(key);
+    p = &it->second;
+    if (made) {
+      scene_programs::FamilyProgram f;
+      if (scene_programs::DescribeFamily(draw.program, draw.variant, f)) {
+        p->vertex = backend_.CreateShader(f.vertex);
+        p->pixel = backend_.CreateShader(f.pixel);
+        p->textures = f.pixel.textures;
+        p->samplers = f.pixel.samplers;
+        std::copy(std::begin(f.stages), std::end(f.stages), std::begin(p->stages));
+      }
+      if (!p->vertex || !p->pixel) {
+        ITC_LOG_ERROR("native renderer: our program {} of family {} wasn't made", draw.variant,
+                      uint32_t(draw.program));
+      } else {
+        ITC_LOG_INFO("native renderer: our program made: family {} program {}: {}",
+                     uint32_t(draw.program), draw.variant, f.name ? f.name : "");
+      }
+    }
   }
   return p && p->vertex && p->pixel ? p : nullptr;
+}
+
+const SceneDraws::Mesh* SceneDraws::FindMesh(uint32_t mesh) const {
+  if (auto it = meshes_.find(mesh); it != meshes_.end()) {
+    return &it->second;
+  }
+  if (auto it = frame_meshes_.find(mesh); it != frame_meshes_.end()) {
+    return &it->second;
+  }
+  return nullptr;
 }
 
 uint32_t SceneDraws::ClassObject(uint32_t id) {
@@ -564,6 +633,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     prepared_list_ = list;
     prepared_frame_ = frame_;
   }
+  scissor_ = {};  // Passes set the whole target's
   // Counted for the log: draws drawn, skipped for their textures, and the
   // textures bound.
   uint32_t drawn = 0, texture_skipped = 0, textures_bound = 0;
@@ -576,12 +646,13 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       continue;
     }
     const Program* program = GetProgram(d);
-    auto mesh = meshes_.find(d.mesh);
-    if (!program || mesh == meshes_.end() || !mesh->second.vertices || !mesh->second.indices) {
+    const Mesh* mesh = FindMesh(d.mesh);
+    const bool indexed = d.index_count != 0;
+    if (!program || !mesh || !mesh->vertices || (indexed && !mesh->indices)) {
       other_skips_total_++;
       if (skipped_logged_++ < 3) {
         ITC_LOG_WARN("native renderer: our draw skipped (program {}, mesh {} {})",
-                     program != nullptr, d.mesh, mesh != meshes_.end());
+                     program != nullptr, d.mesh, mesh != nullptr);
       }
       continue;
     }
@@ -589,7 +660,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
     desc.vertex = program->vertex;
     desc.pixel = program->pixel;
-    desc.topology = uint32_t(gpu::Topology::kTriangleList);
+    desc.topology = d.topology;
     // The draw's state, as the game thread gives it (depth only in passes
     // with a depth target).
     desc.cull_mode = d.state.cull;
@@ -628,12 +699,31 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
         blocks[b] = it != blocks_.end() ? it->second : nullptr;
       }
     }
+    // The draw's scissor (the game's pixels, scaled as the viewport), else
+    // the whole target as Passes set it.
+    if (d.scissor != scissor_) {
+      scissor_ = d.scissor;
+      gpu::Rect r{0, 0, pass.width, pass.height};
+      if (d.scissor.width) {
+        const float scale = pass.scale;
+        const uint32_t x = std::min(uint32_t(float(d.scissor.x) * scale), pass.width);
+        const uint32_t y = std::min(uint32_t(float(d.scissor.y) * scale), pass.height);
+        r = {int32_t(x), int32_t(y),
+             std::min(uint32_t(std::ceil(float(d.scissor.width) * scale)), pass.width - x),
+             std::min(uint32_t(std::ceil(float(d.scissor.height) * scale)), pass.height - y)};
+      }
+      backend_.SetScissor(r);
+    }
     backend_.BindPipeline(pipeline);
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
-    const uint64_t offset = 0;
-    backend_.BindVertexBuffers(mesh->second.vertices, 1, &offset);
-    backend_.BindIndexBuffer(mesh->second.indices, 0, true);
-    backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);
+    const uint64_t offset = mesh->vertex_offset;
+    backend_.BindVertexBuffers(mesh->vertices, 1, &offset);
+    if (indexed) {
+      backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, true);
+      backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);
+    } else {
+      backend_.Draw(d.vertex_count, 1, uint32_t(d.base_vertex), 0);
+    }
     drawn++;
     textures_bound += uint32_t(program->textures.size());
   }

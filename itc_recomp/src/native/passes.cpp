@@ -5169,6 +5169,9 @@ void Passes::DrawSceneList(uint32_t list) {
   s.scene->PrepareList(list);
   s.BeginRendering(color, depth);
   const float scale = color ? color->scale : depth->scale;
+  pass.width = extent.width;
+  pass.height = extent.height;
+  pass.scale = scale;
   const float shift_x = vi.ndc_offset[0] * 0.5f * float(vi.extent[0]);
   const float shift_y = vi.ndc_offset[1] * 0.5f * float(vi.extent[1]);
   s.backend->SetViewport({(float(vi.offset[0]) + shift_x) * scale,

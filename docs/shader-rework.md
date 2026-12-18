@@ -501,6 +501,70 @@ Mapped the same way (cars, shadows and projections, sprites and
 billboards, the HUD and UI movies, post effects) in
 `docs/shader-rework-systems.md`.
 
+### Step 4's groundwork (2026-12-18)
+
+The shared pieces the five systems use, so each system's work adds its own
+files and fills its own slot (paths under `itc_recomp/src/`):
+
+- **Program families:** `draws::Program` has a value a system (`kCars`,
+  `kShadows`, `kSprites`, `kUi`, `kPost`); a draw names its family there
+  and its program within the family in `Draw::variant` (packed as the
+  system likes: its kind and switches). On the render thread
+  `SceneDraws::GetProgram` makes a family's programs the first time a draw
+  needs one, through `scene_programs::DescribeFamily`, which calls the
+  system's `scene_programs::<system>::Describe(variant, FamilyProgram&)`
+  (`native/scene/<system>.cpp`). `FamilyProgram` holds the two
+  `gpu::ShaderDesc`s, each pixel texture binding's game sampler stage (its
+  fetch words' stage; the binding's number by default) and a name;
+  `scene_programs::FillShaders(p, kHlsl, program)` fills the shaders,
+  textures and samplers from a generated program, the system adding its
+  vertex input.
+- **Shaders:** `native/glsl/scene/compile_scene.py [system ...]` compiles
+  every system that has programs, each from its own module
+  (`native/glsl/scene/systems/<system>.py`: its contract's defines and its
+  programs, each a vertex and pixel source with defines; `course.py` is the
+  model), into `native/generated_scene_<system>.h` and `_hlsl.h`
+  (`native::scene_<system>::kPrograms`, with each program's vertex
+  locations and pixel textures: count, cubes, plain 2D). A system's
+  shaders go in `native/glsl/scene/<system>/`.
+- **Draws:** `Draw::topology` (a `gpu::Topology`), non-indexed draws
+  (`index_count` 0: `vertex_count` vertices from `base_vertex`), a
+  per-draw `Draw::scissor` in the game's pixels (scaled as the viewport;
+  width 0 the whole target), and frame meshes (`draws::FrameMesh`: vertices
+  the CPU builds every frame, indices optional, gone with the packet;
+  uploaded in one buffer a packet).
+- **Markers:** `draws::kMarkerCommand` (the 0x44 marker's command word, its
+  vec4 the list's number and `PacketSerial()`), and
+  `scenery_lists::RecordSceneListMarker(list)`: a chunk holding only the
+  marker, to hand to the render queue at a bucket and key where a system's
+  chunk went.
+- **Flags and hand-over:** each system's `--scene_<system>_draws` (off;
+  `draws::<system>::Enabled()`), and `draws::<system>::HandOver()` called
+  by `draws::HandOver` before the packet goes.
+- **Build:** `CMakeLists.txt` takes `src/draws/*/*.cpp` and
+  `src/native/scene/*.cpp` by glob: a system adds files without editing
+  it.
+- **Blocks:** numbers from `draws::NewBlock`, slots fixed in the system's
+  contract header. The course's pass blocks (`course_frame::BlocksFor`,
+  block 0: view-projection, view, eye, range, flags) exist for the camera
+  passes the course draws in; a system can bind them where they fit.
+
+Each system owns (and only it edits):
+
+| System | Game thread | Render thread | Shaders | Flag |
+|---|---|---|---|---|
+| Cars | `draws/cars/` (`cars.h`: `Enabled`, `HandOver`) | `native/scene/cars.cpp` | `systems/cars.py`, `scene/cars/`, `generated_scene_cars*.h` | `--scene_cars_draws` |
+| Shadows | `draws/shadows/` | `native/scene/shadows.cpp` | `systems/shadows.py`, `scene/shadows/`, `generated_scene_shadows*.h` | `--scene_shadows_draws` |
+| Sprites | `draws/sprites/` | `native/scene/sprites.cpp` | `systems/sprites.py`, `scene/sprites/`, `generated_scene_sprites*.h` | `--scene_sprites_draws` |
+| HUD and UI | `draws/ui/` | `native/scene/ui.cpp` | `systems/ui.py`, `scene/ui/`, `generated_scene_ui*.h` | `--scene_ui_draws` |
+| Post effects | `draws/post/` | `native/scene/post.cpp` | `systems/post.py`, `scene/post/`, `generated_scene_post*.h` | `--scene_post_draws` |
+
+The game's draw code each system changes (its recorders, in the
+subsystems' own folders) is its own too; shared files (`draws/draws.*`,
+`native/scene_draws.*`, `native/scene_programs.*`, `native/passes.cpp`,
+`scenery_lists/model_draws.cpp`) take only small additions, each in its
+own place.
+
 ## The course's uniform data
 
 Step 1, mapped 2026-12-17 by reading the code (not yet checked in a run).

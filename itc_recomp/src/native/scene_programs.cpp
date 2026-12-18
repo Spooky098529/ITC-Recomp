@@ -102,4 +102,18 @@ const char* Name(course::Program program) {
   return p ? p->name : nullptr;
 }
 
+bool DescribeFamily(draws::Program family, uint32_t variant, FamilyProgram& program) {
+  for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+    program.stages[i] = uint8_t(i);
+  }
+  switch (family) {
+    case draws::Program::kCars: return cars::Describe(variant, program);
+    case draws::Program::kShadows: return shadows::Describe(variant, program);
+    case draws::Program::kSprites: return sprites::Describe(variant, program);
+    case draws::Program::kUi: return ui::Describe(variant, program);
+    case draws::Program::kPost: return post::Describe(variant, program);
+    default: return false;
+  }
+}
+
 }  // namespace native::scene_programs

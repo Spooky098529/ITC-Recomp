@@ -3762,6 +3762,19 @@ std::optional<uint32_t> RecordPartMarker(uint32_t number) {
   return header;
 }
 
+std::optional<uint32_t> RecordSceneListMarker(uint32_t our_list) {
+  const uint32_t list = G::record_list();
+  if (!CanRecord(list, 3)) {
+    return std::nullopt;
+  }
+  command_list::OpenChunk(list);
+  ListCursor s(list, true);
+  const uint32_t header = s.Command(7, 1, draws::kMarkerCommand);
+  s.Words4(s.Take(), our_list, draws::PacketSerial(), 0, 0);
+  s.End();
+  return header;
+}
+
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,
                                    uint32_t mask, uint32_t with_flagged) {
   return RecordShapeDepthSlots(model, shape, group, mask, with_flagged);

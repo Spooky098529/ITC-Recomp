@@ -1052,6 +1052,15 @@ file(GLOB ITC_LIFTED_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_
     "${CMAKE_CURRENT_SOURCE_DIR}/src/lifted/*.cpp")
 list(APPEND ITC_SOURCES ${ITC_LIFTED_SOURCES})
 
+# Step 4's systems moved to our renderer (docs/shader-rework.md, "Step 4's
+# groundwork"): each system's game thread code in src/draws/<system>/ and
+# its render thread programs in src/native/scene/, taken by glob so the
+# systems' agents add files without editing this list.
+file(GLOB ITC_SCENE_SYSTEM_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/draws/*/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/native/scene/*.cpp")
+list(APPEND ITC_SOURCES ${ITC_SCENE_SYSTEM_SOURCES})
+
 # The game's executable, from our sources (the recompiled code, generated/,
 # and the harnesses that compared against it, src/harnesses/, aren't built
 # since the rewiring's stage 5: docs/rexglue-removal.md, "Before E1: the

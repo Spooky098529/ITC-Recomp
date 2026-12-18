@@ -38,6 +38,10 @@ class SceneDraws {
     bool depth = false;
     uint32_t samples = 1;
     bool main_view = false;
+    // The target's size in host pixels and its scale from the game's
+    // (draws' scissors are in the game's pixels).
+    uint32_t width = 0, height = 0;
+    float scale = 1.0f;
   };
   // Whether `list` draws in this pass (its target), before Passes opens it.
   bool Wants(uint32_t list, const PassInfo& pass) const;
@@ -61,9 +65,12 @@ class SceneDraws {
   uint64_t mesh_check_bytes_ = 0, mesh_check_meshes_made_ = 0, mesh_check_logged_ = 0;
   struct Mesh {
     gpu::Buffer* vertices = nullptr;
-    gpu::Buffer* indices = nullptr;
+    gpu::Buffer* indices = nullptr;  // null: drawn without indices only
     uint32_t stride = 0;
+    uint64_t vertex_offset = 0, index_offset = 0;  // in the buffers (frame meshes)
   };
+  // The packet's draws' mesh (MakeMesh's or FrameMesh's), null if none.
+  const Mesh* FindMesh(uint32_t mesh) const;
   struct Program {
     gpu::Shader* vertex = nullptr;
     gpu::Shader* pixel = nullptr;
@@ -97,6 +104,11 @@ class SceneDraws {
   bool test_program_made_ = false;
   // The course's, by kind << 16 | variant.
   std::unordered_map<uint32_t, Program> course_programs_;
+  // Step 4's families' (scene_programs::DescribeFamily), by family << 32 |
+  // variant.
+  std::unordered_map<uint64_t, Program> family_programs_;
+  // This packet's frame meshes (draws::FrameMesh), in one buffer.
+  std::unordered_map<uint32_t, Mesh> frame_meshes_;
   // Staging buffers, destroyed a few frames after their uploads.
   struct Staging {
     gpu::Buffer* buffer;
@@ -108,6 +120,7 @@ class SceneDraws {
   // list once).
   std::vector<bool> drawn_;
   uint32_t lists_logged_ = 0, skipped_logged_ = 0;
+  draws::Scissor scissor_;  // the last set in DrawList
 
   // Textures (SetTextureSources).
   TextureCache* textures_ = nullptr;

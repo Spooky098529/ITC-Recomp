@@ -23,12 +23,23 @@
 
 namespace draws {
 
-// The programs: our hand-written shader pairs (native/scene_draws.cpp).
+// The program families: our hand-written shader pairs (native/scene_draws.cpp).
+// A draw names its family here and its program within the family in
+// Draw::variant (Draw::course for the course). Step 4's systems
+// (docs/shader-rework.md, "Step 4's groundwork") each own one family: its
+// game thread code in draws/<system>/, its shaders in
+// native/glsl/scene/<system>/ (listed by native/glsl/scene/systems/<system>.py),
+// its programs described by native/scene/<system>.cpp.
 enum class Program : uint8_t {
   kTest,  // --scene_test_draw: a colored quad (glsl/scene/test.*)
   // The course's hand-written shaders (glsl/scene/course_*), the kind and
   // variant in Draw::course (draws/course.h).
   kCourse,
+  kCars,     // draws/cars/: the car parts, wheels, interior, lamps
+  kShadows,  // draws/shadows/: the depth, shadow and projection passes
+  kSprites,  // draws/sprites/: billboards, race overlays, particles
+  kUi,       // draws/ui/: the HUD, UI movies, the font, the minimap's markers
+  kPost,     // draws/post/: the post effects and the full-screen passes
   kCount,
 };
 
@@ -72,14 +83,29 @@ struct Texture {
 };
 constexpr uint32_t kMaxTextures = 12;
 
+// A rectangle of the pass's target in the game's pixels (its guest size,
+// scaled as the viewport is); width 0: the whole target.
+struct Scissor {
+  uint16_t x = 0, y = 0, width = 0, height = 0;
+  bool operator==(const Scissor&) const = default;
+};
+
 struct Draw {
   Program program;
   // Program::kCourse's kind and variant (draws/course.h).
   course::Program course;
+  // The other families' program within the family, as the system packs it
+  // (its kind and switches; native/scene/<system>.cpp's Describe reads it).
+  uint32_t variant = 0;
   RenderState state;
-  uint32_t mesh;  // MakeMesh's number
+  uint32_t mesh;  // MakeMesh's or FrameMesh's number
+  // Indexed (index_count > 0): first_index, index_count, base_vertex.
+  // Not indexed (index_count 0): vertex_count vertices from base_vertex.
   uint32_t first_index = 0, index_count = 0;
   int32_t base_vertex = 0;
+  uint32_t vertex_count = 0;
+  uint8_t topology = 3;  // gpu::Topology (3: triangle list)
+  Scissor scissor;
   uint32_t blocks[4] = {};  // block numbers (0: none)
   Texture textures[kMaxTextures] = {};
 };
@@ -120,11 +146,14 @@ struct Packet {
   std::vector<MeshData> meshes;
   std::vector<MeshUpdate> mesh_updates;
   std::vector<uint32_t> destroyed_meshes;  // applied last
+  // Meshes for this packet's draws only (FrameMesh): CPU-built vertices.
+  std::vector<MeshData> frame_meshes;
   std::vector<List> lists;
   void Clear() {
     bytes.clear();
     updates.clear();
     meshes.clear();
+    frame_meshes.clear();
     mesh_updates.clear();
     destroyed_meshes.clear();
     lists.clear();
@@ -143,6 +172,11 @@ void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
 // A mesh no longer drawn: its buffers freed once the frames in flight are
 // done with them.
 void DestroyMesh(uint32_t mesh);
+// A mesh for this frame's draws only (vertices the CPU builds every frame:
+// sprites, UI quads, glyphs, full-screen quads), gone with the packet.
+// Without indices, draw it with Draw::vertex_count.
+uint32_t FrameMesh(std::span<const uint8_t> vertices, uint32_t stride,
+                   std::span<const uint32_t> indices = {});
 // This frame's packet's number, the marker's second word.
 uint32_t PacketSerial();
 // A list in this frame's packet, its number for the marker.
@@ -152,8 +186,12 @@ void Add(uint32_t list, const Draw& draw);
 // at the hand-over (the course's projection textures); null when not there.
 Draw* AddedDraw(uint32_t list, uint32_t index);
 // The marker's command 7 item: stage 1, type 0x44 (render/state.cpp), one
-// vec4 whose x is the list's number.
+// vec4: the list's number, PacketSerial(), 0, 0. kMarkerCommand is the
+// command's word (as a writer's Command(7, 1, word) takes it). A chunk
+// holding only a marker, to hand to the render queue at a bucket and key:
+// scenery_lists::RecordSceneListMarker (scenery_lists/scenery_lists.h).
 constexpr uint32_t kMarkerType = 0x44;
+constexpr uint32_t kMarkerCommand = 0x01000001u | kMarkerType << 16;
 // With the frame's command list (main thread).
 void HandOver();
 

@@ -6,6 +6,12 @@
 #include "draws/course_frame.h"
 #include "draws/course_meshes.h"
 #include "draws/test_draw.h"
+// Step 4's systems (docs/shader-rework.md, "Step 4's groundwork").
+#include "draws/cars/cars.h"
+#include "draws/post/post.h"
+#include "draws/shadows/shadows.h"
+#include "draws/sprites/sprites.h"
+#include "draws/ui/ui.h"
 
 #include <cstring>
 #include <deque>
@@ -79,6 +85,19 @@ void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
 
 void DestroyMesh(uint32_t mesh) { Open().destroyed_meshes.push_back(mesh); }
 
+uint32_t FrameMesh(std::span<const uint8_t> vertices, uint32_t stride,
+                   std::span<const uint32_t> indices) {
+  Packet& p = Open();
+  MeshData m{g_next_mesh++, stride, 0, uint32_t(vertices.size()), 0,
+             uint32_t(indices.size_bytes())};
+  m.vertices_at = PutBytes(p, vertices.data(), vertices.size());
+  if (!indices.empty()) {
+    m.indices_at = PutBytes(p, indices.data(), indices.size_bytes());
+  }
+  p.frame_meshes.push_back(m);
+  return m.mesh;
+}
+
 uint32_t OpenList(Target target) {
   Packet& p = Open();
   p.lists.push_back({target, {}});
@@ -106,6 +125,12 @@ void HandOver() {
   course_meshes::Flush();
   course_frame::HandOver();
   course_draws::HandOver();  // its draws' projection textures, now resolved
+  // Step 4's systems, each its own (draws/<system>/).
+  cars::HandOver();
+  shadows::HandOver();
+  sprites::HandOver();
+  ui::HandOver();
+  post::HandOver();
   TestDrawHandedOver();
   Packet& p = Open();  // an empty packet too: one a frame
   std::lock_guard lock(g_mutex);
