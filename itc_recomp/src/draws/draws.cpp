@@ -17,7 +17,9 @@
 #include "base/hash.h"
 #include "base/log.h"
 
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 
 #include <algorithm>
 #include <cstring>
@@ -109,11 +111,13 @@ void LogUploads() {
             [](const auto& a, const auto& b) { return a.second.bytes > b.second.bytes; });
   for (size_t i = 0; i < callers.size() && i < 25; i++) {
     const void* address = reinterpret_cast<const void*>(uintptr_t(callers[i].first >> 2));
-    Dl_info info{};
     uintptr_t offset = uintptr_t(address);
+#ifndef _WIN32
+    Dl_info info{};
     if (dladdr(address, &info) && info.dli_fbase) {
       offset -= uintptr_t(info.dli_fbase);
     }
+#endif
     const UploadTotals& t = callers[i].second;
     ITC_LOG_INFO("uploads:   caller +{:x} ({}): {:.1f} a frame, {:.1f} KB; unchanged {:.1f}, "
                  "{:.1f} KB; held by another block {:.1f}, {:.1f} KB",

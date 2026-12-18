@@ -27,6 +27,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -139,8 +140,8 @@ T Raw(const void* base, uint32_t offset) {
 }
 
 double Wrap(double angle) {
-  angle = std::remainder(angle, 2.0 * M_PI);
-  return angle <= -M_PI ? angle + 2.0 * M_PI : angle;
+  angle = std::remainder(angle, 2.0 * std::numbers::pi);
+  return angle <= -std::numbers::pi ? angle + 2.0 * std::numbers::pi : angle;
 }
 
 double StepSeconds() {
@@ -677,13 +678,13 @@ Measure Compare(size_t qi, const Values& ref, const Values& cand, const Values& 
       const double z = aw * bz + ax * by - ay * bx + az * bw;
       const double w = aw * bw - ax * bx - ay * by - az * bz;
       m.diff = 2.0 * std::atan2(std::sqrt(x * x + y * y + z * z), std::fabs(w));
-      m.rel = m.diff / M_PI;
+      m.rel = m.diff / std::numbers::pi;
       m.floor = 0.01;
       return m;
     }
     case Kind::kAngle:
       m.diff = Wrap(m.cand - m.ref);
-      m.rel = std::fabs(m.diff) / M_PI;
+      m.rel = std::fabs(m.diff) / std::numbers::pi;
       m.floor = 0.01;
       return m;
     case Kind::kInt:
@@ -1733,7 +1734,7 @@ double OutputDiff(const Output& o, double ref, double cand) {
 double OutputRel(const Output& o, double ref, double diff) {
   if (diff == 0.0) return 0.0;
   if (o.type == Type::kU8 || o.type == Type::kU32 || o.type == Type::kS32) return 1.0;
-  if (o.type == Type::kAngle) return std::fabs(diff) / M_PI;
+  if (o.type == Type::kAngle) return std::fabs(diff) / std::numbers::pi;
   return std::fabs(diff) / std::max(std::fabs(ref), 1e-6);
 }
 
