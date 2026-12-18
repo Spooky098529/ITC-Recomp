@@ -143,7 +143,7 @@ struct Pending {
 std::vector<Pending> g_pending;
 
 struct Counts {
-  uint64_t runs = 0, no_program = 0, no_mesh = 0;
+  uint64_t runs = 0, no_program = 0, no_mesh = 0, no_environment = 0;
 } g_counts;
 std::vector<uint64_t> g_unknown_logged;
 std::vector<uint32_t> g_programs_logged;
@@ -385,6 +385,19 @@ std::optional<uint32_t> RecordRun(const RunDraw& run) {
       }
       return std::nullopt;
     }
+    // A material sampling stage 6 without setting it draws with whatever the
+    // render thread's stage 6 holds then (the mirrors' reflection, a render
+    // target): not known here, so its run stays with the replay.
+    if (!g.environment) {
+      bool samples_6 = false;
+      for (uint32_t t = 0; t < p->texture_count && t < draws::kMaxTextures; t++) {
+        samples_6 |= p->stages[t] == 6;
+      }
+      if (samples_6) {
+        g_counts.no_environment++;
+        return std::nullopt;
+      }
+    }
     programs.push_back(*p);
     if (std::find(g_programs_logged.begin(), g_programs_logged.end(), p->variant) ==
         g_programs_logged.end()) {
@@ -469,7 +482,7 @@ std::optional<uint32_t> RecordRun(const RunDraw& run) {
     d.blocks[0] = g_scene_blocks.blocks[pending.scene].block;
     // The environment: the group's own, else the one the scene leaves at
     // sampler 6 (the materials that don't set it draw with it).
-    const uint32_t environment = g.environment ? g.environment : G::sampler6_texture();
+    const uint32_t environment = g.environment;  // set (RecordRun refuses otherwise)
     for (uint32_t b = 0; b < program.texture_count && b < draws::kMaxTextures; b++) {
       const uint32_t stage = program.stages[b];
       draws::Texture& x = d.textures[b];
@@ -507,8 +520,9 @@ std::optional<uint32_t> RecordRun(const RunDraw& run) {
   pending.list = list;
   g_pending.push_back(std::move(pending));
   if (++g_counts.runs % 20000 == 1) {
-    ITC_LOG_INFO("car draws: {} runs ours; refused: {} no program, {} no mesh", g_counts.runs,
-                 g_counts.no_program, g_counts.no_mesh);
+    ITC_LOG_INFO("car draws: {} runs ours; refused: {} no program, {} no mesh, {} sampling "
+                 "stage 6 unset",
+                 g_counts.runs, g_counts.no_program, g_counts.no_mesh, g_counts.no_environment);
   }
   return list;
 }
