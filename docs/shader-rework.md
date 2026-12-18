@@ -136,6 +136,36 @@ them. No patches inside recorded blocks.
 6. **A new interpolation** for the new path, possibly in the shaders
    (previous and current values, a per-frame amount; "The design").
 
+### Step 3 in detail (2026-12-18)
+
+What's there now is a bridge, not step 3: the course's groups are drawn
+from our meshes and blocks, but the program, the render state and some
+textures are read from the replay at the marker (`scene_programs::Learn`,
+`RenderState::from_replay`, `TextureKind::kReplayStage`), and the shaders
+are the game's own, ported. Step 3 is:
+
+1. **Hand-written shaders.** One GLSL vertex and pixel shader per kind of
+   course material (what each of the course's programs does, read from
+   their ports: lit wall, sign, road, emissive, ...), written from scratch:
+   the 88-byte vertex (`draws/course.h`) as typed inputs, the pass, lights
+   and material blocks by name, the layer arrays. No port of the game's
+   shaders.
+2. **The program picked on the game thread**, from the group's material
+   (which shader pair the record would use), not learned from the replay.
+3. **The state on the game thread**: cull, depth, blend and the alpha test
+   from the render states the record sets, put in the draw, not read from
+   the replay.
+4. **The textures from the game**: the layer arrays, the game's textures
+   by handle, the projection textures from `course_frame`; no replay stages.
+5. **The blocks** as now (`course_frame`): the camera per pass, the lights
+   once a frame, the materials once at load.
+6. **Checked** by frame dumps against the replay's, interpolation off
+   (`--interpolate_draw_state=false --max_fps=30`), one kind at a time.
+7. **The bridge removed**: `Learn`, `from_replay`, `kReplayStage` and the
+   ported course shaders.
+
+Interpolation isn't kept working: it's built on the queue this removes.
+
 Interpolation is set aside until step 5. Tested on this PC first (attract
 races, frame dumps), then measured on the Windows 7 PC through the runner.
 

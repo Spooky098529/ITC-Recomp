@@ -234,12 +234,6 @@ struct KeptFrame {
   };
   std::vector<SpritePatch> sprite_patches;
   uint32_t sprite_corners = 0;
-  // Our own draws' blocks to rewrite patched (NoteOwnBlock).
-  struct OwnBlock {
-    gpu::Block* block;
-    uint32_t bytes_at, size, patch_first, patch_count;
-  };
-  std::vector<OwnBlock> own_blocks;
   uint32_t slot = 0;
   float amount = 1;
   uint64_t tick = 0;
@@ -248,7 +242,6 @@ struct KeptFrame {
   uint32_t draws = 0, lasting_uploads = 0, destroys = 0;
 
   void Clear() {
-    own_blocks.clear();
     sprite_patches.clear();
     sprite_corners = 0;
     entries.clear();
@@ -527,24 +520,6 @@ void KeepingBackend::NotePatches(gpu::Buffer* buffer, uint32_t offset,
   f.pending_patches[{buffer, offset}] = {uint32_t(f.pending_pool.size()),
                                          uint32_t(patches.size())};
   f.pending_pool.insert(f.pending_pool.end(), patches.begin(), patches.end());
-}
-
-void KeepingBackend::NoteOwnBlock(gpu::Block* block, const void* bytes, uint32_t size,
-                                  std::span<const KeptPatch> patches) {
-  if (!recording_ || !block) {
-    return;
-  }
-  KeptFrame& f = *recording_;
-  for (const KeptFrame::OwnBlock& o : f.own_blocks) {
-    if (o.block == block) {
-      return;
-    }
-  }
-  const uint32_t at = uint32_t(f.bytes.size());
-  f.bytes.resize(at + size);
-  std::memcpy(f.bytes.data() + at, bytes, size);
-  f.own_blocks.push_back({block, at, size, uint32_t(f.patches.size()), uint32_t(patches.size())});
-  f.patches.insert(f.patches.end(), patches.begin(), patches.end());
 }
 
 void KeepingBackend::NoteBlockBytes(const uint8_t* const bytes[4]) {
@@ -1111,26 +1086,6 @@ bool KeepingBackend::DrawKept(Passes& passes, float amount, const std::string& d
     g_draw_kept.blocks_with_patches += block.patch_count != 0;
     return true;
   };
-  // Our own draws' blocks, patched at this amount (once a frame each, before
-  // any draw).
-  for (const KeptFrame::OwnBlock& o : k.own_blocks) {
-    static std::vector<uint8_t> patched;
-    patched.assign(k.bytes.data() + o.bytes_at, k.bytes.data() + o.bytes_at + o.size);
-    for (uint32_t p = 0; p < o.patch_count; p++) {
-      const KeptPatch& patch = k.patches[o.patch_first + p];
-      if (patch.source == 0 || patch.source > values.size() || patch.offset + 16 > o.size) {
-        continue;
-      }
-      const interpolation::KeptSourceValue& v = values[patch.source - 1];
-      float* to = reinterpret_cast<float*>(patched.data() + patch.offset);
-      for (int c = 0; c < 4; c++) {
-        if ((v.mask >> c) & 1) {
-          to[c] = v.v[c];
-        }
-      }
-    }
-    inner_->UpdateBlock(o.block, patched.data(), o.size);
-  }
   for (const KeptFrame::Entry& e : k.entries) {
     switch (e.op) {
       case Op::kUse: {

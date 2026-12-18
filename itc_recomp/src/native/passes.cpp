@@ -2691,9 +2691,6 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
 void Passes::SetKeeper(KeepingBackend* keeper) {
   State& s = *state_;
   s.keeper = keeper;
-  if (s.scene) {
-    s.scene->SetKeeper(keeper);
-  }
   if (keeper) {
     keeper->SetInlineRegion(s.arena.object(), s.arena.inline_start(),
                             VertexArena::inline_slot_bytes());

@@ -105,7 +105,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
     {
-      // Kept for the replay's blends (LiveBlock) and --scene_check_blocks.
+      // Kept for --scene_check_blocks.
       std::vector<float>& copy = block_copies_[u.block];
       copy.resize(u.size / 4);
       std::memcpy(copy.data(), bytes, u.size & ~3u);
@@ -472,78 +472,6 @@ bool SceneDraws::Wants(uint32_t list, const PassInfo& pass) const {
   }
 }
 
-namespace {
-// The course blocks' slots the replay's constants fill (the same ones as at
-// the marker when nothing is blended: --scene_check_blocks found no
-// differences with interpolation off).
-struct ReplayPart {
-  const char* name;
-  uint32_t block;     // d.blocks index
-  uint32_t slot;      // first slot in the block
-  uint32_t stage;     // 0 vertex, 1 pixel
-  uint32_t constant;  // first constant
-  uint32_t count;     // slots
-};
-constexpr ReplayPart kReplayParts[] = {
-    {"matWVPVS", 0, draws::course::pass::kViewProjection, 0, 0, 4},
-    {"view", 0, draws::course::pass::kView, 1, 0, 4},
-    {"EyePos", 0, draws::course::pass::kEye, 1, 4, 1},
-    {"lights c5-c62", 2, draws::course::lights::kPixelFirst, 1, 5, 58},
-    {"matTXVPVS", 2, draws::course::lights::kTextureProjection, 0, 70, 8},
-    {"matPLVPVS", 2, draws::course::lights::kProjector, 0, 87, 4},
-    {"matPLMVPVS", 2, draws::course::lights::kProjectorMasks, 0, 119, 16},
-    {"ProjectionPos", 2, draws::course::lights::kProjectionPos, 1, 68, 2},
-};
-}  // namespace
-
-gpu::Block* SceneDraws::LiveBlock(uint32_t id, uint32_t index) {
-  // Interpolation blends the replay's constants (the camera, the lights'
-  // positions) to each frame, and our blocks hold the tick's: a copy of the
-  // block a frame with the replay's values at the marker, and with
-  // --tick_replay their sources noted, for in-between frames to patch.
-  auto copy = block_copies_.find(id);
-  if (copy == block_copies_.end() || copy->second.empty()) {
-    return nullptr;
-  }
-  Live& live = live_[id];
-  if (live.frame == frame_ && live.block) {
-    return live.block;
-  }
-  const render::Constants& k = render::ShaderConstants();
-  live.bytes = copy->second;
-  live_patches_.clear();
-  for (const ReplayPart& p : kReplayParts) {
-    if (p.block != index) {
-      continue;
-    }
-    for (uint32_t r = 0; r < p.count; r++) {
-      const size_t at = size_t(p.slot + r) * 4;
-      if (at + 4 > live.bytes.size()) {
-        break;
-      }
-      std::memcpy(live.bytes.data() + at, k.floats[p.stage][p.constant + r], 16);
-      if (const uint32_t source = render::ConstantSource(p.stage, p.constant + r)) {
-        live_patches_.push_back({uint32_t(at * 4), source});
-      }
-    }
-  }
-  const uint32_t size = uint32_t(live.bytes.size() * 4);
-  if (!live.block || live.size != size) {
-    if (live.block) {
-      backend_.DestroyBlock(live.block);
-    }
-    live.block = backend_.CreateBlock(size, live.bytes.data(), true);
-    live.size = size;
-  } else {
-    backend_.UpdateBlock(live.block, live.bytes.data(), size);
-  }
-  live.frame = frame_;
-  if (keeper_ && keeper_->keeping() && live.block) {
-    keeper_->NoteOwnBlock(live.block, live.bytes.data(), size, live_patches_);
-  }
-  return live.block;
-}
-
 void SceneDraws::CheckBlocks(const draws::Draw& d) {
   // Each of the course blocks' slots against the replay's constants at the
   // marker (what its own draw would have read): which parts differ.
@@ -757,17 +685,6 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     if (ITC_FLAG(scene_check_blocks) && d.state.from_replay) [[unlikely]] {
       CheckBlocks(d);
-    }
-    if (d.state.from_replay) {
-      // The pass and lights blocks as the replay has them at the marker
-      // (interpolation's blends; patched again in in-between frames).
-      for (int b : {0, 2}) {
-        if (blocks[b]) {
-          if (gpu::Block* live = LiveBlock(d.blocks[b], uint32_t(b))) {
-            blocks[b] = live;
-          }
-        }
-      }
     }
     backend_.BindPipeline(pipeline);
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
