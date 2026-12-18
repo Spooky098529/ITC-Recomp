@@ -974,6 +974,12 @@ date as you learn things.
 - No `-march=native`.
 - Use American English only (spelling and wording) in replies, code,
   comments, docs and commit messages.
+- Don't run the shader generators (`src/native/glsl/scene/compile_scene.py`,
+  `compile_game.py` and the like) unless the user asks: the checked-in
+  generated headers are the working shaders now, and some are hand-edited
+  (`generated_scene_cars_hlsl.h`'s `car_ps_0` and `car_ps_1`, whose inputs
+  match `car_vs`'s outputs for D3D11's linkage by register order). Fix a
+  shader by editing its generated header.
 - Find problems with logs, not guesses: add logging, have the user run the
   game, read the log, then fix what it shows. Guessing at causes cost many
   runs on the marker above opponents (see "World-space sprites").
