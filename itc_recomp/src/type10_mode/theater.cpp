@@ -2,6 +2,8 @@
 // see type10_mode.h.
 
 #include "base/log.h"
+#include "frame_pacing/time_step.h"
+#include "replays/replay_entries.h"
 #include "type10_mode/internal.h"
 
 namespace type10_mode {
@@ -193,6 +195,11 @@ uint64_t OnDone(uint64_t r3, uint32_t sp, const Calls& calls) {
       pages.set_page(kNone);
       r3 = calls.Call(kSetUpRace, frame, 0x8228AB8C, G::kept_replay().address,
                       G::race_data(), G::recordings());
+      // With delta time, the race plays the kept replay's entries
+      // (replays/replay_entries.h; none for an old replay: its records play).
+      if (frame_pacing::DeltaTimeOn()) {
+        replays::Copy(replays::Slot::kRace, replays::Slot::kKept);
+      }
       break;
     }
     case 2:

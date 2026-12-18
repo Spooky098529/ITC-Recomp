@@ -33,6 +33,18 @@ void SimStep_OnLogicPassStart();
 // The game mode changes (Modes::Tick, before the old mode is deleted): the
 // notes cleared, so no render-only pass steps the old race's world.
 void SimStep_OnModeChange();
+// --delta_time only (else nothing): delta time's own per-race state put back
+// to its start, the same in a race and in its replay, at RaceReplay::
+// SaveStart (the race's countdown), RestoreStart (the replay's and the
+// theater's start) and RestoreEnd, and at the replay's anchor
+// (RaceStates::OnCountdown with flags 0x40). Cleared: the track collision's
+// kept tick contacts and the pairs' owed solve time (the kept solve boxes
+// are taken again with nothing owed), the world's shares, the latched input
+// edges, every vehicle's DeltaStepState, these notes (the world, director
+// and scene, the pass stepped, the camera passes, the time since the
+// tick's steps); then the simulation's clock restarted
+// (TimeStep_RestartForReplay).
+void SimStep_ResetForReplay();
 
 // RaceWorld::Tick ran its `steps` steps of `step_dt` on this logic pass
 // (`world` the race world, its state machine); the current dispatcher noted.

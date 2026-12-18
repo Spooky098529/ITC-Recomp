@@ -14,6 +14,7 @@
 #include "hooks/vehicle.h"
 #include "input/keyboard.h"
 #include "input/pad_ticks.h"
+#include "replays/replay_play.h"
 #include "memory/c_runtime_heap.h"
 #include "hooks/heap.h"
 #include "memory/handles.h"
@@ -965,9 +966,29 @@ uint32_t PlayerUpdate(uint32_t slot, uint32_t index, uint32_t player,
       // and halfword +12 kept.
       const uint16_t kept12 = input.camera();
       const uint32_t kept_flags = input.flags() & 0xC0;
-      if (ReplayNextThisTick(record, player) == 0) {
+      // With delta time, player 0's record from the replay's entries
+      // (replays/replay_play.h; none: the game's own records). The game's
+      // own record is still taken, its position kept with the ticks, and
+      // compared.
+      uint8_t entry[20];
+      const replays::InputAnswer answer = frame_pacing::DeltaTimeOn() && player == 0
+                                              ? replays::TakeInput(entry)
+                                              : replays::InputAnswer::kNotPlaying;
+      if (answer == replays::InputAnswer::kEnd) {
         const schema::RaceData data(Globals::race_data());
         data.set_flags(data.flags() | 0x20000);
+      } else if (ReplayNextThisTick(record, player) == 0 &&
+                 answer == replays::InputAnswer::kNotPlaying) {
+        const schema::RaceData data(Globals::race_data());
+        data.set_flags(data.flags() | 0x20000);
+      }
+      if (answer == replays::InputAnswer::kInput) {
+        uint8_t game[20];
+        for (uint32_t i = 0; i < 20; i++) {
+          game[i] = guest::LoadU8(record + i);
+          guest::StoreU8(record + i, entry[i]);
+        }
+        replays::CompareGameRecord(game, entry);
       }
       const uint32_t replayed = input.flags();
       input.set_camera(kept12);
@@ -975,6 +996,14 @@ uint32_t PlayerUpdate(uint32_t slot, uint32_t index, uint32_t player,
       race = Globals::race_data();
     } else if ((flags & 0x20) != 0) {
       RecordingAppend(record, player);
+      if (frame_pacing::DeltaTimeOn() && player == 0) {
+        // The race's replay entries (replays/replay_play.h): this pass's input.
+        uint8_t bytes[20];
+        for (uint32_t i = 0; i < 20; i++) {
+          bytes[i] = guest::LoadU8(record + i);
+        }
+        replays::OnInputRecorded(bytes);
+      }
       race = Globals::race_data();
     }
     if (counting(race) && held_before && (input.flags() & 0x20000) == 0) {

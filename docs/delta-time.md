@@ -266,7 +266,8 @@ Known not done (step 3, as met):
   only: holding it flickers at 30 Hz). The intro (view 3) and cutscene
   (view 5) cameras stay at 30 Hz against a smoothly moving car.
 - Recorded inputs (attract races, replays, the theater) diverge with the
-  flag on (already "Left for later").
+  flag on (already "Left for later"; the replays and the theater are
+  fixed since, "Replays" under "Delta time fixes").
 - The state digest and the frame dumps differ by design with the flag on;
   `--find_per_frame_state` and `FrameStateDiff` don't wrap the new step.
 
@@ -967,6 +968,104 @@ the director's update), and the held 20,000 gave the record's -18,801. No
 error lines, with the flag and without (an attract race). Not checked: a
 drive in the cockpit view.
 
+#### Replays
+
+On `delta-time-fixes` (2026-12-18, by a swarm; the user's design): the
+game's replay is the countdown's snapshot (`RaceReplay::SaveStart`,
+`RestoreStart`, `docs/functions/replay-snapshots.md`) and player 0's input
+record once a tick (`InputRecording::Append` and `Next`), the AI driving
+live. With the flag on, the race and its replay step the simulation by
+their own frames' times, so the replay drifted. Now, with `--delta_time`,
+a replay is a list of entries of our own, one per main-loop pass that fed
+the simulation (`src/replays/`). With the flag off none of it runs (the
+attract race's state digest matches the baseline tick for tick).
+
+- **An entry** (`replays::ReplayEntry`, `replay_entries.h`): the pass's
+  delta (the float `GetTimeDelta()` gave it, bit for bit: the step count,
+  step length, substeps and the collision world's share all follow from
+  it; 0 for a banked pass), its flags (`kLogic`: a 30 Hz logic pass, so the
+  input, the AI, the edge latch and the race states fall on the same
+  entries; `kInput`: PlayerUpdate took a record on it; `kSimulated`: the
+  world ticked, or `SimStep_BeforeDraw` stepped or banked) and player 0's
+  20-byte `CarInput` record (as the record branch appends it; on entries
+  without `kInput`, the one in effect).
+- **Recording** (`replay_play.cpp`): from the pass after the race's anchor
+  (`RaceStates::OnCountdown` calling `SaveStart`) to the replay's start
+  (`SaveEnd`) or `Replay::Keep` (`RaceStates::OnRaceEnd`), whichever comes
+  first. Each pass notes its delta and kind at its start
+  (`TimeStep_StartPass`), what simulated (`SimStep_NoteWorld`,
+  `SimStep_BeforeDraw`) and the input (`PlayerUpdate`'s 0x20 branch), and is
+  recorded at its end if it simulated or took input; the pause and the fades
+  aren't. At the end the entries after the last input are cut at the first
+  logic entry past it (the replay ends, as the original's, on the tick that
+  finds no record).
+- **The anchors and the resets**: the replay's anchor is the same
+  `OnCountdown` with the race data's flag 0x80 (a hand edit in
+  `lifted/batch_008.cpp`'s `f821643E0`, which skips `SaveStart` there).
+  `frame_pacing::SimStep_ResetForReplay()` puts delta time's own per-race
+  state back to its start at `SaveStart`, `RestoreStart`, `RestoreEnd` and
+  the replay's anchor: the track collision's tick contacts and the pairs'
+  owed time, the world's shares, the latched input edges, every vehicle's
+  `DeltaStepState`, the world, director and scene notes; then
+  `TimeStep_RestartForReplay()` makes the next pass a logic pass with
+  nothing owed (and the rest of the anchor's pass 1/30 s). Neither anchor's
+  pass is in the timeline, so entry 0 is the first logic pass after it on
+  both sides.
+- **Playback**: from the replay's anchor, the passes take the entries'
+  deltas instead of the frame's. While "driving", each pass plays the
+  entries due by real time (`replays::PlanPass`: entry i is due once real
+  time since the start reaches the simulated time it brings the world to):
+  a logic pass exactly when the next entry is a logic one, else a
+  render-only pass playing the render-only entries due, in order, each its
+  own steps (at most 16 a pass when the replay's frames come slower than
+  the race's; the camera then moves once for them). The pass sleeps until
+  the next entry is due, keeping the `--max_fps` slot, so the replay moves
+  every frame at the race's speed; more than 0.25 s behind (a hitch), the
+  lag is dropped, not caught up. PlayerUpdate's 0x40 branch takes the
+  entry's input in place of the game's record (the game's own record is
+  still read, keeping its position, and compared), then keeps the viewer's
+  0xC0 flags and camera halfword as before. A driven pass that consumes
+  nothing (the viewer's pause) leaves driving: the accumulator runs the
+  passes, each logic pass taking the next logic entry on trial, and the
+  first that consumes it drives again; render-only entries left when the
+  viewer paused are stepped at once, so the next entry is a tick's. When the
+  entries run out, the frame's own delta again; with none (an old replay)
+  the game's records play as before.
+- **The copies**: three stores, one per copy the game keeps (`Slot`): the
+  race's (played by the replay after the race and by the theater), the kept
+  replay's (`Keep` at `OnRaceEnd`), and the save buffers' (`Replay::CopyFrom`,
+  `race_screens/dialog.cpp`, both ways: the save and the load). The theater
+  takes the kept replay's after `Replay::SetUpRace` (`type10_mode/theater.cpp`).
+  A mode change stops recording and playback (`Modes::Tick`); the kept and
+  saved ones stay.
+- **The saved file** (`saves/slot_steps.cpp`, with the flag on): our own
+  header of four little-endian words (`ITRP`, version 1, the game's byte
+  count, the entries' byte count), the game's 1,296,624 bytes unchanged, then
+  the entries (`replays::Serialize`: `ITCR`, version 1, 28 bytes an entry,
+  the count; each the delta's bits, the flags, three zero bytes, the input):
+  about 1 MB per 5 minutes at 144 fps. The game still sees only its own
+  bytes and size. A file without the header (older ones, or written with the
+  flag off) loads as before and plays its records; a flag-off build reading
+  one of ours skips the header and plays the records. Old replays break
+  under the flag (the user's call).
+- **`--log_replay_steps`** (with `--delta_time`, off by default): the
+  recording's start and its count, the playback's start, the world ticks
+  between `RestoreStart` and the replay's anchor (should be 0), any world
+  tick after an anchor in its own pass, the first dropouts, resumes and
+  divergences as they happen, and at the replay's end the entries played,
+  the mismatch counts (simulated or not unlike the race, inputs not taken,
+  PlayerUpdate on an entry without input or with no entry, the game's
+  records unlike the entries) and the player car's position at ticks 1, 30,
+  150, 300, 600, 900, 1,800, 3,600, 5,400 and 7,200 in the race and in the
+  replay, with the distance between them.
+
+Checked: the build, the unit tests (365, all pass), the attract race's
+state digest with the flag off against the baseline (equal on all 871
+ticks), an attract race with the flag on at 144 fps (no errors, 30 ticks a
+second; attract races don't reach replays). Not checked yet: a race, its
+replay and the theater (player 1, the second human, still plays the
+game's own records).
+
 ## Left for later
 
 - **Below 30 fps the race runs in slow motion, as the original did** (the
@@ -977,10 +1076,6 @@ drive in the cockpit view.
   again if, say, the menus are uncapped too: then the frame's real time,
   with the ticks catching up.
 
-- **Recorded inputs** (the user's call, 2026-12-18: fix later): attract
-  races, the replays and the replay theater feed inputs tick by tick into a
-  simulation that now steps by varying amounts, so they won't play back the
-  same race. Until fixed they need the fixed step (the flag off).
 - The state digest and frame dumps against a baseline only check "the same
   as before": with the flag on, the game changes by design.
 

@@ -338,6 +338,8 @@ set(ITC_SOURCES
     src/hooks/replay_snapshots.cpp
     src/replay_snapshots/records.cpp
     src/replay_snapshots/race_replay.cpp
+    src/replays/replay_entries.cpp
+    src/replays/replay_play.cpp
     src/hooks/race_screens.cpp
     src/hooks/race_screens_unseen.cpp
     src/race_screens/menu_list.cpp

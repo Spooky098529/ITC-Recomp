@@ -5,12 +5,15 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "camera_modes/camera_modes.h"
+#include "car_physics/step_scale.h"
 #include "frame_pacing/game_messages.h"
 #include "frame_pacing/time_step.h"
 #include "hooks/camera_modes.h"
 #include "hooks/course_scenery.h"
 #include "hooks/race_update.h"
 #include "hooks/race_world.h"
+#include "replays/replay_entries.h"
+#include "replays/replay_play.h"
 #include "schema/camera_modes.h"
 #include "schema/boot_mode.h"
 #include "schema/car_physics.h"
@@ -158,11 +161,36 @@ void SimStep_OnModeChange() {
   vehicle::VehicleClearInputEdges();
 }
 
+void SimStep_ResetForReplay() {
+  if (!DeltaTimeOn()) {
+    return;
+  }
+  // The tick's contacts and the pairs' owed time (g_world_pairs_owed = 0:
+  // CollisionWorld::Update keeps the boxes again on its next step).
+  track_collision::TrackCollisionClearTickContacts();
+  car_physics::g_pairs_share = 1.0;
+  car_physics::g_world_share = 1.0;
+  vehicle::VehicleClearInputEdges();
+  // The traction counter's float is taken from its field again.
+  car_physics::DeltaStepStates().clear();
+  SimStep_OnLogicPassStart();
+  g_ran_pass = ~uint64_t(0);
+  g_cameras_pass = ~uint64_t(0);
+  g_cameras_set = 0;
+  g_since_logic = 0.0;
+  TimeStep_RestartForReplay();
+  if (ITC_FLAG(log_sim_steps)) {
+    ITC_LOG_INFO("sim steps: delta time's state reset for the replay (pass {})",
+                 GameMessages_PassNumber());
+  }
+}
+
 void SimStep_NoteWorld(uint32_t world, int steps, double step_dt) {
   g_world = world;
   g_world_dispatcher = GameMessages_CurrentDispatcher();
   g_ran_pass = GameMessages_PassNumber();
   g_since_logic = 0.0;
+  replays::OnWorldTicked();  // a replay's entry: recorded or consumed
   Note(false, step_dt * steps, steps);
   LogStats();
 }
@@ -227,12 +255,49 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
     }
     camera_modes::LogCutsceneMotion(g_director, true, GameMessages_PassNumber(), 0,
                                     schema::RaceWorld(g_world).state(), false);
+    // A replay whose viewer paused after the logic pass: the render-only
+    // entries the race stepped before its next tick are stepped now, so the
+    // next entry is that tick's (replays/replay_play.h).
+    const replays::ReplayEntry* cut = nullptr;
+    size_t cut_count = 0;
+    if (replays::RenderOnlyEntriesCut(&cut, &cut_count)) {
+      for (size_t i = 0; i < cut_count; i++) {
+        const double d = cut[i].delta;
+        const int n = SimStep_Count(d);
+        if (n != 0) {
+          hooks::RaceWorldSimSteps(ctx, d / n, n);
+        }
+      }
+      replays::OnRenderOnlyEntriesPlayed();
+    }
     g_ran_pass = GameMessages_PassNumber();
     return;
   }
-  const double dt = GetTimeDelta();
-  const int steps = SimStep_Count(dt);
+  double dt = GetTimeDelta();
+  int steps = SimStep_Count(dt);
+  // A replay playing: the pass's entries in order, each its own steps (one
+  // entry: the race's own steps), in place of the pass's delta.
+  const replays::ReplayEntry* played = nullptr;
+  size_t played_count = 0;
+  const bool playing = replays::RenderOnlyEntries(&played, &played_count);
+  if (playing) {
+    dt = 0.0;
+    steps = 0;
+    for (size_t i = 0; i < played_count; i++) {
+      const double d = played[i].delta;
+      const int n = SimStep_Count(d);
+      if (n != 0) {
+        hooks::RaceWorldSimSteps(ctx, d / n, n);
+      }
+      dt += d;
+      steps += n;
+    }
+    if (played_count != 0) {
+      replays::OnRenderOnlyEntriesPlayed();
+    }
+  }
   if (steps == 0) {
+    replays::OnRenderOnlySimulated();  // a race recording: a banked pass
     // Under the delta's floor: banked for the next pass, nothing moved. The
     // camera passes still set from the viewports (unchanged since the last
     // pass's), for the race overlays' recording (step 3b).
@@ -245,7 +310,10 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
     LogStats();
     return;
   }
-  hooks::RaceWorldSimSteps(ctx, dt / steps, steps);
+  if (!playing) {
+    hooks::RaceWorldSimSteps(ctx, dt / steps, steps);
+  }
+  replays::OnRenderOnlySimulated();  // a race recording: a stepped pass
   // The camera: the chase (0), in-car (1), bumper (2) and TV (4) views. The
   // intro's (3) and the cutscene's (5) count ticks: their tick's shot is put
   // on the cars where they are now, its time taken the tick's share on

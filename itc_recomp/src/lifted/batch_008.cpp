@@ -7,6 +7,7 @@
 #include "lifted/functions.h"
 #include "lifted/names.h"
 #include "lifted/sdk.h"
+#include "replays/replay_play.h"  // hand edit: f821643E0's replay anchor
 #include "schema/camera_modes.h"
 #include "schema/car_dealer.h"
 #include "schema/car_physics.h"
@@ -309,7 +310,12 @@ lifted::Result f821643E0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 25) & 0x1;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   // bne 0x82164424
-  if (!cr0.eq) goto loc_82164424;
+  if (!cr0.eq) {
+    // Hand edit (not lift.py's): delta time's replay anchor, the replay's
+    // countdown (replays/replay_play.h).
+    replays::OnCountdownInReplay();
+    goto loc_82164424;
+  }
   // bl 0x82104d40
   // (left out: dead in C++)
   { const lifted::Result o = game::RaceReplay::SaveStart(LIFTED_ARGS(0x82164410, r31)); r3 = o.r3; f1 = o.f1; }

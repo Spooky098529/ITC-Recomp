@@ -37,6 +37,11 @@ bool TimeStep_WaitForPass(bool in_race, bool skip_tick_wait);
 // Main thread, right after: the coming pass starts. A logic pass takes its
 // tick from the accumulator; GetTimeDelta's value is set; --log_fps.
 void TimeStep_StartPass(bool logic_pass);
+// --delta_time only (else nothing): the simulation's clock started again, for
+// a replay's start and the race's countdown (frame_pacing::
+// SimStep_ResetForReplay): the next pass is a logic pass, the clock counts
+// from it, and the rest of the current pass takes 1/30 s.
+void TimeStep_RestartForReplay();
 
 // A precise sleep. Any thread.
 void SleepUntil(Clock::time_point until);

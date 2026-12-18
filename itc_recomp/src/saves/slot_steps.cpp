@@ -5,6 +5,8 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "frame_pacing/time_step.h"
+#include "replays/replay_entries.h"
 #include "save_interface/save_interface.h"
 #include "saves/saves.h"
 #include "schema/achievements.h"
@@ -12,6 +14,9 @@
 #include "schema/files_and_saves.h"
 #include "schema/save_interface.h"
 
+#include <algorithm>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -35,6 +40,23 @@ constexpr const char* kSaveFile = "TXR_DATA_1";
 constexpr const char* kReplayPrefix = "rep";
 constexpr const char* kTitleSuffix = ".title";
 constexpr uint32_t kContentFileNameBytes = 42;
+// With delta time, a saved replay is our own file: a header of four
+// little-endian words (kReplayMagic, kReplayVersion, the game's bytes, the
+// entries' bytes), the game's replay bytes as before (1,296,624), then the
+// replay's entries (replays::Serialize). The game sees only its own bytes:
+// the content's size it checks (1,296,624 against kFreeBytes) and the bytes
+// a read or write reports are unchanged. A file without the header (an old
+// replay, or one written with --delta_time off) is read as before and plays
+// without entries (the game's own records).
+constexpr uint32_t kReplayMagic = 0x50525449;  // "ITRP"
+constexpr uint32_t kReplayVersion = 1;
+constexpr uint32_t kReplayHeaderBytes = 16;
+// The most entry bytes a file may hold (~2.4 million entries, hours at any
+// frame rate): a larger count is a damaged file.
+constexpr uint32_t kReplayMaxEntryBytes = 64u << 20;
+// The most game bytes a file may claim (the game's are 1,296,624; only the
+// slot's size of them is read).
+constexpr uint32_t kReplayMaxGameBytes = 16u << 20;
 constexpr uint32_t kDisplayNameChars = 128;
 constexpr uint32_t kContentDataBytes = XContentData::kSize;
 // The XOVERLAPPED (achievements.toml's AchievementOverlapped) the content
@@ -192,6 +214,90 @@ std::u16string ReadTitle(const std::string& file) {
     title.assign(file.begin(), file.end());
   }
   return title;
+}
+
+void PutU32(std::vector<uint8_t>& bytes, uint32_t v) {
+  for (int i = 0; i < 4; i++) {
+    bytes.push_back(uint8_t(v >> (8 * i)));
+  }
+}
+
+uint32_t GetU32(const uint8_t* p) {
+  return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+}
+
+// A saved replay's file (our header, the game's bytes, the save buffers'
+// entries) from the game's bytes.
+std::vector<uint8_t> ReplayFile(const std::vector<uint8_t>& game) {
+  std::vector<uint8_t> entries;
+  replays::Serialize(replays::Slot::kSaveBuffer, entries);
+  std::vector<uint8_t> bytes;
+  bytes.reserve(kReplayHeaderBytes + game.size() + entries.size());
+  PutU32(bytes, kReplayMagic);
+  PutU32(bytes, kReplayVersion);
+  PutU32(bytes, uint32_t(game.size()));
+  PutU32(bytes, uint32_t(entries.size()));
+  bytes.insert(bytes.end(), game.begin(), game.end());
+  bytes.insert(bytes.end(), entries.begin(), entries.end());
+  return bytes;
+}
+
+// What a replay's read takes from its file.
+struct ReplayRead {
+  std::vector<uint8_t> game;  // the game's bytes, at most the slot's size
+  bool ok = false;            // false: the file can't be read, or is refused
+};
+
+// A saved replay's file read: ours (the header's) with its entries into the
+// save buffers' slot (only with delta time), or an old one as before (the
+// slot left empty). Refused (ok false) for our header with another version
+// or sizes that don't fit the file.
+ReplayRead ReadReplay(const std::string& name, uint32_t size) {
+  ReplayRead read;
+  const bool entries_on = frame_pacing::DeltaTimeOn();
+  if (entries_on) {
+    replays::Clear(replays::Slot::kSaveBuffer);
+  }
+  auto head = saves::Read(name, kReplayHeaderBytes);
+  if (!head) {
+    return read;
+  }
+  if (head->size() < kReplayHeaderBytes || GetU32(head->data()) != kReplayMagic) {
+    // An old replay: the game's bytes alone.
+    auto bytes = saves::Read(name, size);
+    if (!bytes) {
+      return read;
+    }
+    if (entries_on) {
+      ITC_LOG_INFO("saves: \"{}\" is an old replay: no entries, its records play", name);
+    }
+    read.game = std::move(*bytes);
+    read.ok = true;
+    return read;
+  }
+  const uint8_t* h = head->data();
+  const uint32_t version = GetU32(h + 4), game = GetU32(h + 8), entries = GetU32(h + 12);
+  if (version != kReplayVersion || entries > kReplayMaxEntryBytes ||
+      game > kReplayMaxGameBytes) {
+    ITC_LOG_WARN("saves: refused the replay \"{}\" (version {}, {} and {} bytes)", name,
+                 version, game, entries);
+    return read;
+  }
+  const uint32_t total = kReplayHeaderBytes + game + entries;
+  auto bytes = saves::Read(name, total);
+  if (!bytes || bytes->size() != total) {
+    ITC_LOG_WARN("saves: refused the replay \"{}\": short file", name);
+    return read;
+  }
+  const uint8_t* game_bytes = bytes->data() + kReplayHeaderBytes;
+  read.game.assign(game_bytes, game_bytes + std::min(game, size));
+  read.ok = true;
+  if (entries_on &&
+      !replays::Deserialize(replays::Slot::kSaveBuffer,
+                            std::span<const uint8_t>(game_bytes + game, entries))) {
+    ITC_LOG_WARN("saves: the replay \"{}\"'s entries can't be read: its records play", name);
+  }
+  return read;
 }
 
 // The file a read or write step opens: the path at +802 ("TXR360:\TXR_DATA_1").
@@ -378,7 +484,10 @@ int32_t WriteFile(uint32_t address) {
   for (uint32_t i = 0; i < size; i++) {
     bytes[i] = guest::LoadU8(data + i);
   }
-  if (name.empty() || !saves::Write(name, bytes.data(), size)) {
+  if (!IsGameData(content) && frame_pacing::DeltaTimeOn()) {
+    bytes = ReplayFile(bytes);
+  }
+  if (name.empty() || !saves::Write(name, bytes.data(), uint32_t(bytes.size()))) {
     ITC_LOG_WARN("saves: can't write the save \"{}\" ({} bytes)", name, size);
     slot.set_file_event(0);
     slot.set_file_handle(0xFFFFFFFF);
@@ -398,11 +507,19 @@ int32_t ReadFile(uint32_t address) {
     return waited;
   }
   const uint32_t data = slot.data(), size = slot.data_size();
+  const std::string content = SlotContent(slot);
   std::string name = SlotFileName(slot);
   if (!name.empty()) {
-    name = ContentFile(SlotContent(slot), name);
+    name = ContentFile(content, name);
   }
-  auto bytes = name.empty() ? std::nullopt : saves::Read(name, size);
+  std::optional<std::vector<uint8_t>> bytes;
+  if (!name.empty() && !IsGameData(content)) {
+    if (ReplayRead read = ReadReplay(name, size); read.ok) {
+      bytes = std::move(read.game);
+    }
+  } else if (!name.empty()) {
+    bytes = saves::Read(name, size);
+  }
   if (!bytes) {
     ITC_LOG_WARN("saves: can't read the save \"{}\"", name);
     slot.set_file_event(0);

@@ -9,10 +9,14 @@
 #include "base/log.h"
 #include "car_physics/car_physics.h"
 #include "car_physics/vehicle_host.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "guest.h"
 #include "hooks/vehicle.h"
 #include "native/buffers.h"
 #include "race_world/race_world.h"
+#include "replays/replay_entries.h"
+#include "replays/replay_play.h"
 #include "schema/car_physics.h"
 #include "schema/race_world.h"
 #include "schema/replay_snapshots.h"
@@ -160,11 +164,23 @@ uint64_t RaceReplaySaveStart(uint32_t frame, const ReplayCalls& calls) {
   ResetWorld(frame, calls);
   ResetVehicles(0, frame, calls);
   PutBack(kBlockA, false, frame, calls);
-  return ListRacers(frame, calls);
+  const uint64_t r3 = ListRacers(frame, calls);
+  // Delta time's own state from its start (the replay's start resets it the
+  // same way).
+  frame_pacing::SimStep_ResetForReplay();
+  // Delta time's replay entries recorded from the next pass
+  // (replays/replay_play.h).
+  if (frame_pacing::DeltaTimeOn()) {
+    replays::OnSaveStart();
+  }
+  return r3;
 }
 
 uint32_t RaceReplaySaveEnd() {
   ITC_NATIVE_RUNNING("sub_82104E68 RaceReplay::SaveEnd");
+  if (frame_pacing::DeltaTimeOn()) {
+    replays::OnSaveEnd();  // the race's entries complete
+  }
   ClearRecords(Recordings() + kBlockB);
   return RaceSnapshotSave(Recordings() + kBlockB);
 }
@@ -178,6 +194,10 @@ uint64_t RaceReplayRestoreStart(uint32_t frame, const ReplayCalls& calls) {
   PutBack(kBlockA, false, frame, calls);
   const uint64_t r3 = ListRacers(frame, calls);
   guest::StoreU32(Recordings() + kRestored, 1);
+  frame_pacing::SimStep_ResetForReplay();  // as at SaveStart
+  if (frame_pacing::DeltaTimeOn()) {
+    replays::OnRestoreStart();
+  }
   return r3;
 }
 
@@ -190,6 +210,10 @@ uint64_t RaceReplayRestoreEnd(uint32_t frame, const ReplayCalls& calls) {
   PutBack(kBlockB, true, frame, calls);
   const uint64_t r3 = ListRacers(frame, calls);
   guest::StoreU32(Recordings() + kRestored, 1);
+  if (frame_pacing::DeltaTimeOn()) {
+    replays::EndPlayback();  // the replay over (its log at the pass's end)
+  }
+  frame_pacing::SimStep_ResetForReplay();
   return r3;
 }
 
