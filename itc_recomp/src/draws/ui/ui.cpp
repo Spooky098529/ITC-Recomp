@@ -3,6 +3,7 @@
 #include "draws/ui/ui.h"
 
 #include <bit>
+#include <algorithm>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -137,7 +138,15 @@ uint32_t VertexCount() { return uint32_t(g_vertices.size() / vertex::kStride); }
 
 // A clip rectangle (left, top, right, bottom) as a scissor; false when it
 // holds no pixel (the replay draws nothing then).
-bool ScissorOf(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, Scissor& s) {
+// The edges are signed 16-bit (the Course In screen's time zone list is
+// clipped from x = -144): past the screen's left or top edge, the scissor
+// starts at 0.
+bool ScissorOf(uint32_t left_bits, uint32_t top_bits, uint32_t right_bits, uint32_t bottom_bits,
+               Scissor& s) {
+  const int32_t left = std::max<int32_t>(int16_t(left_bits), 0);
+  const int32_t top = std::max<int32_t>(int16_t(top_bits), 0);
+  const int32_t right = int16_t(right_bits);
+  const int32_t bottom = int16_t(bottom_bits);
   if (right <= left || bottom <= top) {
     return false;
   }

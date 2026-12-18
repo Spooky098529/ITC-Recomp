@@ -5,6 +5,7 @@
 // unit's work as the translation does it (SSE vectors with word 0 in the top
 // lane, flush-to-zero on), the scalar work as its doubles rounded to single.
 
+#include "draws/cars/cars.h"
 #include "draws/course_draws.h"
 #include "draws/course_frame.h"
 #include "draws/draws.h"
@@ -1710,6 +1711,68 @@ bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t mode
 
 }  // namespace
 
+namespace {
+
+// Model::DrawShape's shape drawn through the cars' programs
+// (draws/cars/cars.h, PartReady and RecordPartGroup), a marker entry a group
+// at the keys and depths the course path gives; nullopt when the cars' draws
+// can't take every material.
+std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t frame,
+                                           uint32_t model, uint32_t view_projection,
+                                           uint32_t world, uint32_t shape) {
+  const uint32_t record_frame = frame - kModelRecordMaterialsFrame;
+  draws::cars::PartGroup groups[2];
+  draws::cars::PartGroup ours[2];
+  uint32_t ours_count = 0;
+  const uint32_t keys[2] = {G::group0_key_address(), G::group1_key_address()};
+  for (int32_t g = 0; g < 2; g++) {
+    groups[g].group = g;
+    groups[g].key = guest::LoadU32(keys[g]);
+    if (models::MaterialCount(model, shape, g) == 0) {
+      continue;
+    }
+    guest::StoreU32(record_frame, frame);  // its back chain, as stwu
+    auto materials = PartMaterialDraws(calls, record_frame, model, shape, g);
+    if (!materials) {
+      return std::nullopt;
+    }
+    groups[g].materials = std::move(*materials);
+    ours[ours_count++] = groups[g];
+  }
+  if (ours_count == 0 || !draws::cars::PartReady(model, shape, ours, ours_count)) {
+    return std::nullopt;
+  }
+  float object[36];
+  float lights[252];
+  ObjectValues(view_projection, world, object);
+  SceneLightsValues(lights);
+  const double depth = double(object[14]);  // the recorded constants' +72
+  const bool negate[2] = {true, false};
+  const uint32_t lrs[2] = {0x82596C38, 0x82596CA8};
+  SceneryDraw draw;
+  draw.queued = false;
+  draw.r3 = 0;
+  for (int32_t g = 0; g < 2; g++) {
+    if (groups[g].materials.empty()) {
+      continue;
+    }
+    const uint32_t our_list =
+        draws::cars::RecordPartGroup(model, shape, groups[g], object, lights);
+    draw.r3 = calls.submit(calls.user, RecordSceneListMarker(our_list), groups[g].key,
+                           negate[g] ? -depth : depth, frame, lrs[g]);
+    draw.queued = true;
+  }
+  static bool logged = false;
+  if (!logged) {
+    logged = true;
+    ITC_LOG_INFO("Model::DrawShape: model {:08X} shape {} drawn through the cars' programs",
+                 model, shape);
+  }
+  return draw;
+}
+
+}  // namespace
+
 std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame,
                                           uint32_t model, uint32_t view_projection,
                                           uint32_t world, uint32_t shape, uint32_t depth_too,
@@ -1769,6 +1832,15 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
       }
       return draw;
     }
+  }
+  // A model whose materials use the car parts' shaders (the garage stage's
+  // floor, Floor::Draw sub_820C8480: its own pair, vs_C5A6F2B6 and
+  // ps_9C3EB092, the parts' ps_00):
+  // drawn through the cars' programs as car_draw's ModelDrawOurs draws a
+  // part, the object and the scene's lights given as values.
+  if (std::optional<SceneryDraw> part = ModelDrawAsPart(calls, frame, model, view_projection,
+                                                        world, shape)) {
+    return part;
   }
   static int reasons_logged = 0;
   if (reasons_logged++ < 10) {
