@@ -6,10 +6,9 @@
 #include "action_mappers/action_mappers.h"
 #include "base/log.h"
 #include "car_physics/vehicle_host.h"
-#include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
+#include "draws/cars/cars.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "memory/handles.h"
 #include "memory/host_copy.h"
 #include "models/model.h"
@@ -34,7 +33,6 @@ namespace {
 
 namespace sl = scenery_lists;
 
-constexpr uint32_t kRecordList = schema::FrameDriverGlobals::scene_list_address();
 using G = schema::CarDrawGlobals;
 
 constexpr uint32_t kOne = 0x82000A30;   // 1.0
@@ -49,27 +47,6 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
   const uint32_t frame = stack - bytes;
   guest::StoreU32(frame, stack);
   return frame;
-}
-
-// The depth the object's recorded constants hold (the header's +72, in the
-// command list's slots: a host float), as the original's lfs.
-double SlotDepth(uint32_t constants) {
-  return double(command_list::LoadFloat(constants + 72));
-}
-
-// A slot, which the checks before made sure of.
-uint32_t Take(uint32_t list, uint32_t count) {
-  const uint32_t slot = command_list::AllocateSlots(list, count);
-  if (slot == 0) {
-    ITC_LOG_ERROR("car_draw: the command list refused a slot after its checks");
-    std::abort();
-  }
-  return slot;
-}
-
-[[noreturn]] void Declined(const char* what) {
-  ITC_LOG_ERROR("car_draw: {} declined after its checks", what);
-  std::abort();
 }
 
 }  // namespace
@@ -159,32 +136,32 @@ uint32_t OwnedWords::Load(uint32_t address) const {
 
 // --- Model::Draw ---
 
-std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model,
-                              uint32_t view_projection, uint32_t world, uint32_t shape,
-                              uint32_t depth_too, uint32_t caller_r24) {
-  ITC_NATIVE_RUNNING("sub_820D04E8 Model::Draw");
-  const uint32_t list = guest::LoadU32(kRecordList);
-  // Every slot it would take, checked before anything is done: the two
-  // entries, RecordObject's 11, RecordSceneLights' 65, the groups'
-  // materials and the depth entry.
-  {
-    const auto group0 = sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1);
-    const auto group1 = sl::ModelRecordMaterialsSlotCount(model, shape, 1, 1);
-    if (!group0 || !group1) {
-      return std::nullopt;
-    }
-    uint32_t slots = 6 + 11 + 65 + *group0 + *group1;
-    if (int32_t(depth_too) != 0) {
-      slots += 2 + sl::RecordShapeDepthSlotCount(model, shape, 0, 0, 0);
-    }
-    if (!sl::CommandListHasRoom(list, slots)) {
-      return std::nullopt;
-    }
+namespace {
+
+// A part left undrawn (logged, the first few): r3 0, nothing queued.
+Draw NotDrawn(uint32_t model, uint32_t shape, const char* why) {
+  static int logged = 0;
+  if (logged++ < 10) {
+    ITC_LOG_WARN("car draws: model {:08X} shape {} not drawn: {}", model, shape, why);
   }
+  Draw draw;
+  draw.r3 = 0;
+  return draw;
+}
+
+// Model::Draw through our draws (docs/shader-rework.md, step 5): each group
+// with materials drawn from a list of ours (draws/cars/cars.h,
+// RecordPartGroup; the blended materials too), its marker's chunk handed to
+// the render queue in place of the group's entry, with the key and depth the
+// entry had; the depth pre-pass (`depth_too`) the same way at the depth key
+// (RecordPartDepth). Nothing else is recorded. Where a part can't be drawn
+// ours (a shader without a program of ours, a mesh that can't be made: none
+// in an attract race), it isn't drawn, logged.
+std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t model,
+                                  uint32_t view_projection, uint32_t world, uint32_t shape,
+                                  uint32_t depth_too) {
   const uint32_t frame = Frame(stack, kModelDrawFrame);
   Draw draw;
-  // The model's header word (+28), read through its host owner (a part
-  // model inside a car's host object) once looked up.
   if (OwnedWords(model).Load(schema::Model(model).header_address()) == 0) {
     draw.r3 = model;
     return draw;
@@ -195,82 +172,80 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
     draw.r3 = visible;
     return draw;
   }
-  command_list::OpenChunk(list);
-  const uint32_t entry0 = Take(list, 3);
-  const uint32_t entry1 = Take(list, 3);
-  command_list::CloseChunk(list);
-  // The recorder's wrapper's context: the return address and r24-r31 there
-  // (the caller's r24, the world matrix, the shape, the view-projection,
-  // 0x82970000, the second and first entries, the model).
-  interpolation::BlendState_BeforeRecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({0x820D0564, caller_r24, world, shape,
-                                              view_projection, 0x82970000u, entry1, entry0,
-                                              model});
-  const auto constants = sl::RecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({});
-  interpolation::BlendState_AfterRecordObject();
-  const auto lights = sl::RecordSceneLights();
-  if (!constants || !lights) {
-    Declined("Model::Draw's recorders");
-  }
-  // Model::RecordMaterials' frame below this one (it saves its arguments in
-  // this frame).
   const uint32_t record_frame = frame - sl::kModelRecordMaterialsFrame;
-  struct Group {
-    int32_t group;
-    uint32_t entry;
-    uint32_t key;
-    uint32_t lr;
+  draws::cars::PartGroup groups[2];
+  draws::cars::PartGroup ours[2];
+  uint32_t ours_count = 0;
+  const uint32_t keys[2] = {G::key_group0_address(), G::key_group1_address()};
+  for (int32_t g = 0; g < 2; g++) {
+    groups[g].group = g;
+    groups[g].key = guest::LoadU32(keys[g]);
+    if (models::MaterialCount(model, shape, g) == 0) {
+      continue;
+    }
+    Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
+    auto materials = sl::PartMaterialDraws(calls.draw, record_frame, model, shape, g);
+    if (!materials) {
+      return NotDrawn(model, shape, "a material's textures can't be had without recording");
+    }
+    groups[g].materials = std::move(*materials);
+    ours[ours_count++] = groups[g];
+  }
+  if (ours_count == 0) {
+    draw.r3 = 0;  // no materials: nothing queued (the count's r3)
+    return draw;
+  }
+  if (!draws::cars::PartReady(model, shape, ours, ours_count)) {
+    return NotDrawn(model, shape, "no program or mesh of ours (draws/cars: PartReady)");
+  }
+  float object[36];
+  float lights[252];
+  sl::ObjectValues(view_projection, world, object);
+  sl::SceneLightsValues(lights);
+  const double depth = double(object[14]);  // the recorded constants' +72
+  // Our list's chunk, handed to the render queue at `key` with the entry's
+  // depth.
+  auto submit = [&](uint32_t our_list, uint32_t key, uint32_t lr) {
+    return calls.draw.submit(calls.draw.user, sl::RecordSceneListMarker(our_list), key, depth,
+                             frame, lr);
   };
-  const Group groups[2] = {{0, entry0, G::key_group0_address(), 0x820D05EC},
-                           {1, entry1, G::key_group1_address(), 0x820D0654}};
-  for (const Group& g : groups) {
-    if (models::MaterialCount(model, shape, g.group) == 0) {
-      // r3 the count's.
+  const uint32_t lrs[2] = {0x820D05EC, 0x820D0654};
+  for (int32_t g = 0; g < 2; g++) {
+    if (models::MaterialCount(model, shape, g) == 0) {
       draw.queued = false;
       draw.r3 = 0;
       continue;
     }
-    // The entry's three chain heads (slots, host order: command_list's).
-    command_list::StoreU16(g.entry + 2, 3);
-    command_list::Store(g.entry + 4, *constants);
-    command_list::StoreU16(g.entry + 18, 3);
-    command_list::Store(g.entry + 20, *lights);
-    command_list::StoreU16(g.entry + 34, 4);
-    Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
-    const auto materials =
-        sl::ModelRecordMaterials(calls.draw, record_frame, model, shape, g.group, 1);
-    if (!materials) {
-      Declined("Model::RecordMaterials");
-    }
-    command_list::Store(g.entry + 36, *materials);
-    draw.r3 = calls.draw.submit(calls.draw.user, g.entry, guest::LoadU32(g.key),
-                                SlotDepth(*constants), frame, g.lr);
+    const uint32_t our_list =
+        draws::cars::RecordPartGroup(model, shape, groups[g], object, lights);
+    draw.r3 = submit(our_list, groups[g].key, lrs[g]);
     draw.queued = true;
   }
   if (int32_t(depth_too) == 0) {
     return draw;
   }
-  command_list::OpenChunk(list);
-  const uint32_t entry = Take(list, 2);
-  command_list::CloseChunk(list);
   if (models::MaterialCount(model, shape, 0) == 0) {
     draw.queued = false;
     draw.r3 = 0;
     return draw;
   }
-  command_list::StoreU16(entry + 2, 3);
-  command_list::Store(entry + 4, *constants);
-  command_list::StoreU16(entry + 18, 4);
-  const auto depth = sl::RecordShapeDepth(model, shape, 0, 0, 0);
-  if (!depth) {
-    Declined("Model::RecordShapeDepth");
-  }
-  command_list::Store(entry + 20, *depth);
-  draw.r3 = calls.draw.submit(calls.draw.user, entry, G::key_depth(),
-                              SlotDepth(*constants), frame, 0x820D06E4);
+  draws::cars::PartGroup depth_group = groups[0];
+  depth_group.key = G::key_depth();
+  const uint32_t depth_list =
+      draws::cars::RecordPartDepth(model, shape, depth_group, object, lights);
+  draw.r3 = submit(depth_list, depth_group.key, 0x820D06E4);
   draw.queued = true;
   return draw;
+}
+
+}  // namespace
+
+std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model,
+                              uint32_t view_projection, uint32_t world, uint32_t shape,
+                              uint32_t depth_too, uint32_t caller_r24) {
+  ITC_NATIVE_RUNNING("sub_820D04E8 Model::Draw");
+  static_cast<void>(caller_r24);  // (the recorder's context: nothing is recorded)
+  return ModelDrawOurs(calls, stack, model, view_projection, world, shape, depth_too);
 }
 
 // --- CarPart::Draw ---

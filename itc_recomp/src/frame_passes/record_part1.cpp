@@ -1,177 +1,120 @@
-// FramePasses::Record's part 1 (record.h): slots 0 to 153 of the chunk,
-// heads 0 to 5, step for step as the recompiled code from the AllocateSlots
-// call returning to 0x820964A8 to the one returning to 0x82096EA0 (where
-// part 2 starts). Commands (docs/gpu-functions.md): 1 render states, 2
-// sampler states, 8/9 shaders, 23 targets, 26 Clear, 29 targets back, 30
-// viewport, 34/35 save/restore, 36 a chain's end.
+// FramePasses::Record's part 1 (record.h): heads 1 to 5, in the order of the
+// recompiled code from the AllocateSlots call returning to 0x820964A8 to the
+// one returning to 0x82096EA0 (where part 2 starts), as pass list ops
+// (draws/frame/frame.h) where the original recorded commands
+// (docs/gpu-functions.md): 1 render states, 2 sampler states, 8/9 shaders,
+// 23 targets, 30 viewport, 34/35 save/restore. Head 0 (command 29 with
+// mask 0x8F and a Clear: flags 49, color 0xFF000000, Z 0.0, stencil 0) was
+// recorded but never handed to the render queue: it isn't made.
 
 #include "frame_passes/record.h"
 
-#include "command_list/command_list.h"
 #include "models/model.h"
 #include "schema/frame_passes.h"
 
-#include <initializer_list>
-#include <utility>
+#include <bit>
 
 namespace frame_passes::record {
 
 namespace {
 
 using G = schema::FramePassesGlobals;
-
-// The floats the chunks read: 0.0 (the Clear's Z, the viewport's near Z,
-// the original's f31), 1.0 (the viewport's far Z) and the LOD bias.
-
-// A float as the original moves it: loaded to a double, stored as a float
-// (the host conversion quiets signaling NaNs as the recompiled code does).
-float LoadConverted(uint32_t address) {
-  const double value = double(guest::LoadFloat(address));
-  return float(value);
-}
-
-// Command 1 with these render states: [1, count, 0], then [state, value]
-// slots (+8, +12 left as they were).
-void RenderStates(Recorder& r, std::initializer_list<std::pair<uint32_t, uint32_t>> states) {
-  r.Slot3(1, uint32_t(states.size()), 0);
-  for (const auto& [state, value] : states) {
-    r.Slot2(state, value);
-  }
-}
+using draws::frame::Chain;
 
 // The state resets of heads 1 and 2: alpha blend (60), alpha test (96),
 // alpha reference (100) 0, alpha function (104) 4, Z enable (40) and Z
 // write (48) 1, fill mode (52) 0, Z function (44) 6, the high-precision
 // blend per target (308-320).
-void StateResets(Recorder& r, uint32_t blend, uint32_t test, uint32_t high_precision) {
-  RenderStates(r, {{60, blend},
-                   {96, test},
-                   {100, 0},
-                   {104, 4},
-                   {40, 1},
-                   {48, 1},
-                   {52, 0},
-                   {44, 6},
-                   {308, high_precision},
-                   {312, high_precision},
-                   {316, high_precision},
-                   {320, high_precision}});
+void StateResets(Chain& c, uint32_t blend, uint32_t test, uint32_t high_precision) {
+  c.RenderStates({{60, blend},
+                  {96, test},
+                  {100, 0},
+                  {104, 4},
+                  {40, 1},
+                  {48, 1},
+                  {52, 0},
+                  {44, 6},
+                  {308, high_precision},
+                  {312, high_precision},
+                  {316, high_precision},
+                  {320, high_precision}});
 }
-
-// Sampler 6's states (+12 left as it was): [6, state, value].
-void Sampler6(Recorder& r, uint32_t state, uint32_t value) { r.Slot3(6, state, value); }
-
-// A chain's end: command 36.
-void End(Recorder& r) { r.Slot3(36, 0, 0); }
 
 }  // namespace
 
 void RecordPart1(Recorder& r) {
-  // Head 0: the targets back (command 29, mask 0x8F) and the Clear.
-  r.Head();
-  r.Slot3(29, 1, 0);
-  r.Slot1(0x8F);
-  r.Slot3(26, 1, 0);
-  // The Clear's 280 bytes: flags 49, color 0xFF000000, Z 0.0, stencil 0
-  // (+12 to +267 left as they were).
-  const uint32_t clear = r.Bytes(280);
   const float zero = LoadConverted(G::zero_address());  // the original's f31
-  command_list::StoreFloat(clear + 272, zero);
-  r.Store(clear + 276, 0);
-  r.Store(clear + 268, 0xFF000000u);
-  r.Store(clear + 4, 0);
-  r.Store(clear + 0, 0);
-  r.Store(clear + 8, 49);
-  End(r);
+  const uint32_t lod_bias = std::bit_cast<uint32_t>(LoadConverted(G::lod_bias_address()));
 
-  // Head 1 (kept at the frame's +104): the state resets, samplers 0-3's
-  // LOD bias, filters and mip filter, sampler 6's, the constants.
-  r.StoreFrame(104, r.Head());
-  StateResets(r, 0, 0, 0);
-  r.Slot3(2, 21, 0);
-  r.StoreFrame(88, 0x82970000u);
-  for (uint32_t sampler = 0; sampler < 4; sampler++) {
-    // The LOD bias (28) through the frame's +84.
-    const uint32_t s = r.Slot2(sampler, 28);
-    guest::StoreFloat(r.frame + 84, LoadConverted(G::lod_bias_address()));
-    r.Store(s + 8, r.LoadFrame(84));
-    r.Slot3(sampler, 20, 1);  // min filter
-    r.Slot3(sampler, 16, 1);  // mag filter
-    r.Slot3(sampler, 24, 1);  // mip filter
+  // Head 1: the state resets, samplers 0-3's LOD bias (28), min, mag and
+  // mip filters (20, 16, 24) 1, sampler 6's filters and address U and V
+  // (0, 4), the constants.
+  {
+    Chain& c = r.Head();
+    StateResets(c, 0, 0, 0);
+    for (uint32_t sampler = 0; sampler < 4; sampler++) {
+      c.SamplerState(sampler, 28, lod_bias);
+      c.SamplerState(sampler, 20, 1);
+      c.SamplerState(sampler, 16, 1);
+      c.SamplerState(sampler, 24, 1);
+    }
+    c.SamplerState(6, 20, 1);
+    c.SamplerState(6, 16, 1);
+    c.SamplerState(6, 24, 2);
+    c.SamplerState(6, 0, 2);
+    c.SamplerState(6, 4, 2);
+    Recorder::Constants(c);
   }
-  Sampler6(r, 20, 1);
-  Sampler6(r, 16, 1);
-  Sampler6(r, 24, 2);
-  Sampler6(r, 0, 2);  // address U
-  Sampler6(r, 4, 2);  // address V
-  r.Constants();
-  End(r);
 
-  // Head 2 (only in a register): the state resets with alpha blend and
-  // test on, the high-precision blend on, the constants.
-  r.Head();
-  StateResets(r, 1, 1, 1);
-  r.Constants();
-  End(r);
-
-  // Head 3 (the frame's +96): save (34), an empty slot, render targets 0-3
-  // = 0 (23), the shared shader pair 0's vertex shader (8) and a pixel
-  // shader 0 (9).
-  r.StoreFrame(96, r.Head());
-  r.Slot3(34, 1, 0);
-  r.Slot();
-  r.Slot3(23, 4, 0);
-  for (uint32_t target = 0; target < 4; target++) {
-    r.Slot2(target, 0);
+  // Head 2: the state resets with alpha blend and test on, the
+  // high-precision blend on, the constants.
+  {
+    Chain& c = r.Head();
+    StateResets(c, 1, 1, 1);
+    Recorder::Constants(c);
   }
-  r.Slot3(8, 1, 0);
-  r.Slot1(models::SharedVertexShader(0));
-  r.Slot3(9, 1, 0);
-  r.Slot1(0);
-  End(r);
 
-  // Head 4 (the frame's +100): restore (35) and an empty slot.
-  r.StoreFrame(100, r.Head());
-  r.Slot3(35, 1, 0);
-  r.Slot();
-  End(r);
+  // Head 3: the bound targets saved (34), render targets 0-3 = 0 (23), the
+  // shared shader pair 0's vertex shader (8) and pixel shader 0 (9).
+  {
+    Chain& c = r.Head();
+    c.SaveBound();
+    for (uint32_t target = 0; target < 4; target++) {
+      c.RenderTarget(target, 0);
+    }
+    c.VertexShader(models::SharedVertexShader(0));
+    c.PixelShader(0);
+  }
 
-  // Head 5 (the frame's +112): alpha blend on, alpha test, Z enable, Z
-  // write and fill mode 0, Z function 6, the high-precision blend on;
-  // samplers 0-3's filters 0 and mip filter 2 (the counter at the frame's
-  // +80), sampler 6's address U and V 2, the samplers recorder, the
+  // Head 4: the saved targets back (35).
+  r.Head().RestoreBound();
+
+  // Head 5: alpha blend on, alpha test, Z enable, Z write and fill mode 0, Z
+  // function 6, the high-precision blend on; samplers 0-3's filters 0 and
+  // mip filter 2, sampler 6's address U and V 2, the samplers recorder, the
   // viewport (0, 0, 1280 x 720, Z 0.0 to 1.0).
-  r.StoreFrame(112, r.Head());
-  RenderStates(r, {{60, 1},
-                   {96, 0},
-                   {40, 0},
-                   {48, 0},
-                   {52, 0},
-                   {44, 6},
-                   {308, 1},
-                   {312, 1},
-                   {316, 1},
-                   {320, 1}});
-  r.Slot3(2, 14, 0);
-  r.StoreFrame(80, 0);
-  for (uint32_t sampler = 0; sampler < 4; sampler++) {
-    r.Slot3(sampler, 20, 0);  // min filter
-    r.Slot3(sampler, 16, 0);  // mag filter
-    r.Slot3(sampler, 24, 2);  // mip filter
-    r.StoreFrame(80, sampler + 1);
+  {
+    Chain& c = r.Head();
+    c.RenderStates({{60, 1},
+                    {96, 0},
+                    {40, 0},
+                    {48, 0},
+                    {52, 0},
+                    {44, 6},
+                    {308, 1},
+                    {312, 1},
+                    {316, 1},
+                    {320, 1}});
+    for (uint32_t sampler = 0; sampler < 4; sampler++) {
+      c.SamplerState(sampler, 20, 0);
+      c.SamplerState(sampler, 16, 0);
+      c.SamplerState(sampler, 24, 2);
+    }
+    c.SamplerState(6, 0, 2);
+    c.SamplerState(6, 4, 2);
+    Recorder::Samplers(c);
+    c.Viewport(0, 0, 1280, 720, zero, LoadConverted(G::one_address()));
   }
-  Sampler6(r, 0, 2);
-  Sampler6(r, 4, 2);
-  r.Samplers();
-  r.Slot3(30, 1, 0);
-  const uint32_t viewport = r.Slot();
-  command_list::StoreFloat(viewport + 8, zero);
-  command_list::StoreU16(viewport + 0, 0);
-  command_list::StoreFloat(viewport + 12, LoadConverted(G::one_address()));
-  command_list::StoreU16(viewport + 2, 0);
-  command_list::StoreU16(viewport + 6, 720);
-  command_list::StoreU16(viewport + 4, 1280);
-  End(r);
 }
 
 }  // namespace frame_passes::record

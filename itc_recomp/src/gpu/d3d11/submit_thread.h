@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -55,7 +56,6 @@ class SubmitThread final : public gpu::Backend {
     inner_->SetStreamRegion(buffer, start, slot_bytes, slots);
   }
   bool CanFilter(Format format) const override { return inner_->CanFilter(format); }
-  bool PixelPrimitiveId() const override { return inner_->PixelPrimitiveId(); }
   uint32_t MaxSamples(Format format, uint32_t wanted) const override {
     return inner_->MaxSamples(format, wanted);
   }
@@ -88,6 +88,15 @@ class SubmitThread final : public gpu::Backend {
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return inner_->ResourceLayout(pipeline);
   }
+  // Blocks: made on the device (thread safe) at once; updates (their bytes
+  // copied), destroys and binds in order on the submit thread.
+  Block* CreateBlock(uint32_t size, const void* initial, bool changes) override {
+    return inner_->CreateBlock(size, initial, changes);
+  }
+  void UpdateBlock(Block* block, const void* data, uint32_t size) override;
+  void DestroyBlock(Block* block) override;
+  void BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                  Block* const blocks[4]) override;
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
                      const uint32_t offsets[4], const uint32_t sizes[4],
                      const uint8_t* const sources[4]) override;
@@ -132,6 +141,8 @@ class SubmitThread final : public gpu::Backend {
   enum class Op : uint16_t;
 
  private:
+  std::chrono::steady_clock::time_point cost_start_{};  // --log_frame_costs
+  std::chrono::steady_clock::duration cost_wait_{};
   // A piece of the recording: commands one after another, each a header and
   // its payload (8-byte aligned), with the bytes they point to after them.
   struct Chunk {
@@ -147,9 +158,18 @@ class SubmitThread final : public gpu::Backend {
   // Room for a command's payload (`T`) and `extra` bytes after it, both
   // 8-byte aligned; the extra bytes' place in `*extra_at`.
   template <typename T>
-  T* Put(Op op, size_t extra = 0, uint8_t** extra_at = nullptr);
-  uint8_t* Reserve(size_t bytes);
-  void Hand();          // the current chunk to the submit thread
+  T* Put(Op op, size_t extra = 0, uint8_t** extra_at = nullptr) {
+    return PutIn<T>(current_, op, extra, extra_at);
+  }
+  // Into `into` (current_, or uploads_ for a frame's image uploads).
+  template <typename T>
+  T* PutIn(Chunk*& into, Op op, size_t extra = 0, uint8_t** extra_at = nullptr);
+  uint8_t* Reserve(size_t bytes, Chunk*& into);
+  // The current chunk to the submit thread; in a frame, held until the
+  // frame's end (Release).
+  void Hand();
+  // The frame's held chunks to the submit thread, its image uploads first.
+  void Release();
   void Drain();         // until the submit thread has run everything recorded
   void Run();           // the submit thread
   void Execute(const Chunk& chunk);
@@ -174,6 +194,16 @@ class SubmitThread final : public gpu::Backend {
   uint64_t frames_done_ = 0;      // frames whose EndFrame the submit thread ran
   // The render thread's.
   Chunk* current_ = nullptr;
+  // A frame's commands are held until its end, its image uploads recorded
+  // apart and run first (the interface's order: uploads before the frame's
+  // commands, as Vulkan's): an upload between the draws that sample its
+  // image makes the driver keep the image's earlier contents for them (the
+  // merged draws' material tables, ~90 a frame, kept the Athlon's NVIDIA
+  // driver's worker threads busy; docs/scenery-batches.md).
+  bool holding_ = false;
+  std::vector<Chunk*> held_chunks_;
+  Chunk* uploads_ = nullptr;
+  std::vector<Chunk*> upload_chunks_;
   uint64_t frames_begun_ = 0;
   bool started_ = false;
   // Constant blocks copied (CopiesConstantsAtBind): each block's last, as

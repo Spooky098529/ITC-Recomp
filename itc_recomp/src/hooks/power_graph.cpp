@@ -1,12 +1,10 @@
 // The power graph natively: the adapters in front of src/power_graph/
 // (docs/functions/power-graph.md). Line::RecordFlat (sub_8217B508) has no
 // adapter: only PowerGraph::Draw calls it, and its plain C++ is called from
-// Draw's. With the command list's diagnostics on (they name who allocates
-// slots by the return address), the original PowerGraph::Draw runs (its
-// Line::RecordFlat calls still come to our direct entry, so the slots stay
-// host order). Line::RecordFlat's own original would store the slots in 360
-// order: where the plain C++ declines, the program stops instead
-// (command_list::HostOrderStop).
+// Draw's. With the flag off the original PowerGraph::Draw runs (its
+// Line::RecordFlat calls still come to our direct entry). Line::RecordFlat's
+// own original recorded into the 360 command list (gone): where the plain
+// C++ declines, the program stops instead.
 
 #include "hooks/power_graph.h"
 #include "lifted/names.h"
@@ -15,7 +13,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/car_makers.h"
 #include "hooks/direct_slots.h"
 #include "hooks/front_end_car_draw.h"
@@ -24,9 +22,6 @@
 #include "schema/app_start_up.h"
 #include "lifted/sdk.h"
 
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_car_makers);
 ITC_FLAG_DECLARE(bool, native_career);
 
@@ -38,9 +33,8 @@ ITC_FLAG_BOOL(native_power_graph, true, "ITC",
               "former with --native_career too), PowerGraph::Draw sub_8217C708 with Line::RecordFlat sub_8217B508, no adapter: "
               "only it calls it; the render manager's getters, the render queue's Add and the "
               "original Line::RecordFlat where its plain C++ declines are guest calls) natively "
-              "instead of through the translated code (the same writes; the original with the "
-              "command list's diagnostics on or a segment count above 32; checked by "
-              "--run_harnesses=power_graph)");
+              "instead of through the translated code (the original with a segment count above "
+              "32)");
 
 namespace {
 
@@ -98,17 +92,14 @@ void hooks::PowerGraphDraw(lifted::Regs& ctx) {
   guest_call::InFrame(ctx, pg::kDrawFrame, pg::kTorqueLineReturn, [&](uint32_t frame) {
     draw_frame = frame;
     pg::LineCalls calls;
-    calls.list_and_queue = [&](uint32_t line_frame) {
-      std::pair<uint32_t, uint32_t> answer;
-      From(ctx, line_frame, pg::kLineFrame, 0x8217B538, [&] {
+    calls.queue = [&](uint32_t line_frame) {
+      uint32_t queue = 0;
+      From(ctx, line_frame, pg::kLineFrame, 0x8217B564, [&] {
         const uint32_t scene =
-            VtableCall(ctx, guest::LoadU32(kRenderManager), 32, 0x8217B538);
-        answer.first = VtableCall(ctx, scene, 4, 0x8217B548);
-        const uint32_t again =
             VtableCall(ctx, guest::LoadU32(kRenderManager), 32, 0x8217B564);
-        answer.second = VtableCall(ctx, again, 8, 0x8217B574);
+        queue = VtableCall(ctx, scene, 8, 0x8217B574);
       });
-      return answer;
+      return queue;
     };
     calls.add = [&](uint32_t line_frame, uint32_t queue, uint32_t chunk, uint32_t key) {
       From(ctx, line_frame, pg::kLineFrame, 0x8217B6B0, [&] {
@@ -118,12 +109,11 @@ void hooks::PowerGraphDraw(lifted::Regs& ctx) {
         VtableCall(ctx, queue, 16, 0x8217B6B0);
       });
     };
-    // Where the plain C++ declines (a chunk open, the list full, the
-    // transform on another list), the original Line::RecordFlat would store
-    // the slots in 360 order, but they're host order (command_list.h): the
-    // program stops, named. Never seen in play.
+    // Where the plain C++ declines, the original Line::RecordFlat would
+    // record into the 360 command list, gone: the program stops, named.
+    // Never seen in play.
     calls.original = [](uint32_t, uint32_t) {
-      command_list::HostOrderStop("Line::RecordFlat sub_8217B508's original (PowerGraph::Draw)");
+      base::Unreached("Line::RecordFlat sub_8217B508's original (PowerGraph::Draw)");
     };
     pg::Draw(frame, x, y, car, calls);
   });
@@ -231,8 +221,7 @@ void hooks::CarListDrawCarPowerGraph(lifted::Regs& ctx) {
 
 ITC_NATIVE_ENTRY_ALWAYS(8217C708) {
   
-  if (!ITC_FLAG(native_power_graph) || ITC_FLAG(log_overlay_uploads) ||
-      ITC_FLAG(log_slot_callers) || ITC_FLAG(log_recording_by_pass)) {
+  if (!ITC_FLAG(native_power_graph)) {
     lifted::original::c8217C708(ctx);
     return;
   }
@@ -255,21 +244,19 @@ ITC_NATIVE_ENTRY(82250700, ITC_FLAG(native_power_graph)) {
 // Line::RecordFlat: r3 = Draw's (not read), r4 = the sprite, r5 = the pass,
 // r6 = the key; its guest calls from its 128-byte frame as PowerGraph::Draw's
 // adapter makes them; r3 as RenderQueue::Add leaves it. Where the plain C++
-// hands back, the program stops (the original would write the host-order
-// slots in 360 order).
+// hands back, the program stops (the original recorded into the 360
+// command list, gone).
 ITC_DIRECT_ENTRY(8217B508) {
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   pg::LineCalls calls;
-  calls.list_and_queue = [&](uint32_t line_frame) {
-    std::pair<uint32_t, uint32_t> answer;
-    From(ctx, line_frame, pg::kLineFrame, 0x8217B538, [&] {
-      const uint32_t scene = VtableCall(ctx, guest::LoadU32(kRenderManager), 32, 0x8217B538);
-      answer.first = VtableCall(ctx, scene, 4, 0x8217B548);
-      const uint32_t again = VtableCall(ctx, guest::LoadU32(kRenderManager), 32, 0x8217B564);
-      answer.second = VtableCall(ctx, again, 8, 0x8217B574);
+  calls.queue = [&](uint32_t line_frame) {
+    uint32_t queue = 0;
+    From(ctx, line_frame, pg::kLineFrame, 0x8217B564, [&] {
+      const uint32_t scene = VtableCall(ctx, guest::LoadU32(kRenderManager), 32, 0x8217B564);
+      queue = VtableCall(ctx, scene, 8, 0x8217B574);
     });
-    return answer;
+    return queue;
   };
   calls.add = [&](uint32_t line_frame, uint32_t queue, uint32_t chunk, uint32_t key) {
     From(ctx, line_frame, pg::kLineFrame, 0x8217B6B0, [&] {
@@ -286,7 +273,7 @@ ITC_DIRECT_ENTRY(8217B508) {
     ctx.lr = lr;
     return;
   }
-  // The original would store the slots in 360 order, but they're host order
-  // (command_list.h): the program stops, named. Never seen in play.
-  command_list::HostOrderStop("Line::RecordFlat sub_8217B508's original");
+  // The original recorded into the 360 command list, gone: the program
+  // stops, named. Never seen in play.
+  base::Unreached("Line::RecordFlat sub_8217B508's original");
 }

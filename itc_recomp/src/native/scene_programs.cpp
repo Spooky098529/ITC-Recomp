@@ -1,0 +1,119 @@
+// See scene_programs.h.
+
+#include "native/scene_programs.h"
+
+#include <cstddef>
+
+#include "native/generated_scene_course.h"
+#include "native/generated_scene_course_hlsl.h"
+
+namespace native::scene_programs {
+
+namespace {
+
+namespace course = draws::course;
+namespace vertex = draws::course::vertex;
+
+constexpr const scene_course::Program* Get(course::Program program) {
+  for (const scene_course::Program& p : scene_course::kPrograms) {
+    if (p.kind == program.kind && p.variant == program.variant) {
+      return &p;
+    }
+  }
+  return nullptr;
+}
+
+// Every program the game thread can pick is compiled, and its pixel shader's
+// textures are what course.h's TexturesOf binds.
+constexpr bool AllCompiled() {
+  for (uint32_t pair = 2000; pair <= course::kFogPair; pair++) {
+    const course::Program program = course::ProgramOfPair(pair);
+    if (program.kind == course::Kind::kNone) {
+      continue;
+    }
+    const scene_course::Program* p = Get(program);
+    if (!p) {
+      return false;
+    }
+    const course::TextureStages t = course::TexturesOf(program);
+    if (t.count != p->texture_count || t.cube != p->cube_textures) {
+      return false;
+    }
+  }
+  return true;
+}
+static_assert(AllCompiled(), "draws/course.h's programs differ from generated_scene_course.h's "
+                             "(run native/glsl/scene/compile_scene.py)");
+
+// draws::course::vertex's attributes by location (course.h's comments).
+struct Attribute {
+  uint32_t offset;
+  gpu::Format format;
+};
+constexpr Attribute kAttributes[] = {
+    {vertex::kPosition, gpu::Format::kR32G32B32A32Float},   // 0
+    {vertex::kNormal, gpu::Format::kR16G16B16A16Float},     // 1
+    {vertex::kTangent, gpu::Format::kR16G16B16A16Float},    // 2
+    {vertex::kColor, gpu::Format::kR8G8B8A8Unorm},          // 3
+    {vertex::kUv0, gpu::Format::kR16G16Float},              // 4
+    {vertex::kUv1, gpu::Format::kR16G16Float},              // 5
+    {vertex::kUv2, gpu::Format::kR16G16Float},              // 6
+    {vertex::kLayers, gpu::Format::kR32G32Uint},            // 7
+    {vertex::kOffsets01, gpu::Format::kR32G32B32A32Float},  // 8
+    {vertex::kOffsets23, gpu::Format::kR32G32B32A32Float},  // 9
+};
+
+}  // namespace
+
+bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps) {
+  const scene_course::Program* p = Get(program);
+  if (!p) {
+    return false;
+  }
+  vs = {};
+  vs.stage = gpu::ShaderStage::kVertex;
+  vs.spirv = p->vertex_spirv;
+  vs.spirv_words = p->vertex_words;
+  vs.bindings = {{0, vertex::kStride, false}};
+  for (uint32_t location = 0; location < std::size(kAttributes); location++) {
+    if (p->attributes & (1u << location)) {
+      vs.attributes.push_back(
+          {location, 0, kAttributes[location].format, kAttributes[location].offset});
+    }
+  }
+  ps = {};
+  ps.stage = gpu::ShaderStage::kPixel;
+  ps.spirv = p->pixel_spirv;
+  ps.spirv_words = p->pixel_words;
+  for (uint32_t i = 0; i < p->texture_count; i++) {
+    ps.textures.push_back((p->cube_textures & (1u << i)) ? gpu::ImageType::kCube
+                                                          : gpu::ImageType::k2DArray);
+  }
+  ps.samplers = p->texture_count;
+#if defined(_WIN32)
+  vs.hlsl = scene_course::kHlsl[p->vertex_hlsl];
+  ps.hlsl = scene_course::kHlsl[p->pixel_hlsl];
+#endif
+  return true;
+}
+
+const char* Name(course::Program program) {
+  const scene_course::Program* p = Get(program);
+  return p ? p->name : nullptr;
+}
+
+bool DescribeFamily(draws::Program family, uint32_t variant, FamilyProgram& program) {
+  for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+    program.stages[i] = uint8_t(i);
+  }
+  switch (family) {
+    case draws::Program::kCars: return cars::Describe(variant, program);
+    case draws::Program::kShadows: return shadows::Describe(variant, program);
+    case draws::Program::kSprites: return sprites::Describe(variant, program);
+    case draws::Program::kUi: return ui::Describe(variant, program);
+    case draws::Program::kPost: return post::Describe(variant, program);
+    default: return false;
+  }
+}
+
+}  // namespace native::scene_programs

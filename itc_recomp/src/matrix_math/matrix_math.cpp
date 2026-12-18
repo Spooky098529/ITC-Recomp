@@ -5,9 +5,7 @@
 
 #include "base/log.h"
 #include "c_runtime/math.h"
-#include "command_list/command_list.h"
 #include "camera_modes/camera_modes.h"
-#include "interpolation/blend_state.h"
 #include "schema/matrix_math.h"
 #include "schema/scene_models.h"
 #include "schema/vehicle_accessors.h"
@@ -195,8 +193,6 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
 // blobs through their table: before, every handle (a stack frame too) was
 // described out of line first, then went through guest::LoadWords'
 // out-of-line copies and PlainRangeOther.
-// Never the command list's slots (host order, command_list.h): a product
-// stored there goes through MultiplyIntoList.
 inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
     if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
@@ -772,9 +768,8 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
   for (uint32_t i = 0; i < 4; i++) {
     StoreVector(at + 16 * i, F(rows[i]));
   }
-  // out = in * the turn, noted for interpolation as the original's call.
+  // out = in * the turn.
   Multiply(out, in, turn);
-  interpolation::BlendState_OnMultiply(out, in, turn, kRotateReturn<kAxis>);
 }
 
 // The same on host-order matrices: the turn built in `turn` (a host Mat4
@@ -793,8 +788,6 @@ void Rotate(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,
     std::memcpy(&turn.r[i], w, 16);
   }
   Multiply(out, in, turn);
-  interpolation::BlendState_OnMultiply({ids.out, out}, {ids.in, in}, {ids.turn, turn},
-                                       kRotateReturn<kAxis>);
 }
 
 }  // namespace
@@ -843,45 +836,7 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b) {
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint32_t caller) {
   bool found;
-  const Operands at = MultiplyFound(out, a, b, &found);
-  if (found) [[likely]] {
-    // The bytes as they are after the product (an operand that is out holds
-    // it), read where they are when interpolation reads them.
-    interpolation::BlendState_OnMultiply(interpolation::NotedMatrix::Guest(ids.out, at.out),
-                                         interpolation::NotedMatrix::Guest(ids.a, at.a),
-                                         interpolation::NotedMatrix::Guest(ids.b, at.b), caller);
-  } else {
-    interpolation::BlendState_OnMultiply(ids.out, ids.a, ids.b, caller);
-  }
-}
-
-namespace {
-// a and b read from their 360-order memory (b first, as MultiplyAt reads
-// them), their product (MultiplyWords: Multiply's bits) stored at out's
-// 16-byte boundary in the list's host order.
-void ListProduct(uint32_t out, uint32_t a, uint32_t b, uint32_t* aw, uint32_t* bw,
-                 uint32_t* product) {
-  LoadRange(b, 16, bw);
-  LoadRange(a, 16, aw);
-  MultiplyWords(product, aw, bw);
-  command_list::StoreWords(out & ~0xFu, product, 16);
-}
-}  // namespace
-
-ListWords MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b) {
-  ListWords w;
-  ListProduct(out, a, b, w.a, w.b, w.product);
-  return w;
-}
-
-void MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids,
-                      uint32_t caller) {
-  uint32_t aw[16], bw[16], product[16];
-  ListProduct(out, a, b, aw, bw, product);
-  interpolation::BlendState_OnMultiply(
-      interpolation::NotedMatrix(ids.out, reinterpret_cast<const float*>(product)),
-      interpolation::NotedMatrix(ids.a, reinterpret_cast<const float*>(aw)),
-      interpolation::NotedMatrix(ids.b, reinterpret_cast<const float*>(bw)), caller);
+  MultiplyFound(out, a, b, &found);
 }
 
 uint8_t* MatrixBytes(uint32_t address, uint32_t size) {
@@ -967,9 +922,7 @@ void Copy(uint32_t dst, uint32_t src) {
   }
   NOTE_HOST_HELPER(src, false);
   NOTE_HOST_HELPER(dst, true);
-  // Overlapping: both in 360-order memory, or both in the command list's
-  // host-order slots (a word loaded and stored through the same swap moves
-  // its bytes as they are, so the passes are right for either).
+  // Overlapping, in 360-order memory.
   // Twice a word at a time, once eight bytes at a time (both words read
   // before either is written), then twice a word at a time again.
   for (int pass = 0; pass < 2; pass++) {
@@ -1705,7 +1658,6 @@ void Multiply(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b) {
 void Multiply(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b, const MultiplyIds& ids,
               uint32_t caller) {
   Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply({ids.out, out}, {ids.a, a}, {ids.b, b}, caller);
 }
 
 void Copy(vl::Mat4& dst, const vl::Mat4& src) {
@@ -1717,7 +1669,6 @@ void Copy(vl::Mat4& dst, const vl::Mat4& src) {
 
 void Copy(vl::Mat4& dst, const vl::Mat4& src, const CopyIds& ids, uint32_t caller) {
   Copy(dst, src);
-  interpolation::BlendState_OnCopy({ids.dst, dst}, {ids.src, src}, caller);
 }
 
 void RotateX(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,

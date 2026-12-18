@@ -12,7 +12,8 @@
 #include "car_makers/car_makers.h"
 #include "car_physics/car_physics.h"
 #include "career/career.h"
-#include "command_list/command_list.h"
+#include "draws/sprites/sprites.h"
+#include "gpu/types.h"
 #include "guest.h"
 #include "minimap/minimap.h"
 #include "race_overlays/race_overlays.h"
@@ -22,7 +23,6 @@
 #include "schema/car_list.h"
 #include "schema/car_makers.h"
 #include "schema/car_physics.h"
-#include "schema/command_list.h"
 #include "schema/power_graph.h"
 #include "schema/power_graph_screen.h"
 #include "schema/race_event.h"
@@ -37,6 +37,7 @@
 #include "xaudio/ppc_float.h"
 
 #include <bit>
+#include <optional>
 #include <cmath>
 
 namespace power_graph {
@@ -55,9 +56,6 @@ constexpr uint32_t kPowerScale = 0x82009EBC;   // 0.32
 constexpr uint32_t kCountScale = 0x82002CE8;   // 0.0025
 // The empty destructor the sprites' arrays are destroyed with.
 constexpr uint32_t kEmptyDestructor = 0x82106540;
-// A line's slots: the header, the transform's five, [13], the vertices'
-// header and three, [15].
-constexpr uint32_t kLineSlots = 12;
 
 double Lfs(uint32_t address) {
   return double(guest::LoadFloat(address));
@@ -76,50 +74,36 @@ using Sprite = schema::OverlaySprite;
 bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame,
                     const LineCalls& calls) {
   ITC_NATIVE_RUNNING("sub_8217B508 Line::RecordFlat");
-  const auto [list, queue] = calls.list_and_queue(frame);
+  const uint32_t queue = calls.queue(frame);
   G::set_line_queue(queue);
-  G::set_line_list(list);
-  const schema::CommandList l(list);
-  const uint32_t used = l.used();
-  if (G::transform_list() != list || l.chunk_open() != 0 ||
-      schema::CommandListGlobals::open_chunks() != 0 || used + kLineSlots < used ||
-      used + kLineSlots >= l.capacity()) {
-    return false;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t header = command_list::AllocateSlots(list, 1);
-  minimap::RecordTransform(pass, sprite, frame - minimap::kTransformProduct);
-  // The slots are host order (command_list.h): words through command_list's
-  // helpers, the header's halfwords at their 360 offsets.
-  const uint32_t slot = command_list::AllocateSlots(list, 1);
-  command_list::Store(slot + 0, 13);
-  command_list::Store(slot + 8, 1);
-  command_list::Store(slot + 12, 0);
-  command_list::Store(slot + 4, 2);
-  uint32_t vertex = command_list::AllocateVertices(list, 2, true);
+  // The transform's product on the stack, as the original's
+  // Primitive::RecordTransform leaves it (the primitive drawer's vertex
+  // shader 1 doesn't read it: the ends are the screen's pixels).
+  minimap::PrimitiveTransform(pass, sprite, frame - minimap::kTransformProduct);
+  // The two ends: x, y, z and the color as ARGB from the color words' low
+  // bytes, a line in the screen's pixels with the vertex color (the
+  // primitive drawer's shaders 1 and 0). The states the replay would find
+  // weren't logged (the front end's graph isn't in an attract race): no
+  // depth, no culling, alpha blending, as the UI's draws in the front end.
   const Sprite s(sprite);
-  command_list::StoreFloat(vertex + 0, s.end0_x());
-  command_list::StoreFloat(vertex + 4, s.end0_y());
-  command_list::StoreFloat(vertex + 8, s.end0_z());
   const uint32_t color0 = (s.end0_alpha() << 24) | (uint32_t(s.end0_red_byte()) << 16) |
                           (uint32_t(s.end0_green_byte()) << 8) | s.end0_blue_byte();
-  command_list::Store(vertex + 12, color0);
-  vertex += 24;
-  command_list::StoreFloat(vertex + 0, s.end1_x());
-  command_list::StoreFloat(vertex + 4, s.end1_y());
-  command_list::StoreFloat(vertex + 8, s.end1_z());
   const uint32_t color1 = (s.end1_alpha() << 24) | (uint32_t(s.end1_red_byte()) << 16) |
                           (uint32_t(s.end1_green_byte()) << 8) | s.end1_blue_byte();
-  command_list::Store(vertex + 12, color1);
-  command_list::Store(command_list::AllocateSlots(list, 1), 15);
-  command_list::CloseChunk(list);
-  const int32_t slots = command_list::ChunkSlots(list);
-  command_list::StoreU16(header + 0, 0);
-  command_list::StoreU16(header + 2, 0);
-  command_list::Store(header + 4, 0);
-  command_list::Store(header + 12, 0);
-  command_list::Store(header + 8, uint32_t(slots - 1));
-  calls.add(frame, G::line_queue(), header, key);
+  const draws::sprites::Vertex ends[2] = {
+      {s.end0_x(), s.end0_y(), s.end0_z(), color0, 0.0f, 0.0f},
+      {s.end1_x(), s.end1_y(), s.end1_z(), color1, 0.0f, 0.0f}};
+  float transform[16];
+  draws::sprites::ScreenTransform(transform);
+  draws::RenderState state;
+  state.cull = uint8_t(gpu::CullMode::kNone);
+  state.z_enable = state.z_write = 0;
+  state.blend = 1;
+  state.src_color = state.src_alpha = uint8_t(gpu::BlendFactor::kSrcAlpha);
+  state.dst_color = state.dst_alpha = uint8_t(gpu::BlendFactor::kOneMinusSrcAlpha);
+  const uint32_t ours =
+      minimap::AddColored(transform, ends, uint8_t(gpu::Topology::kLineList), state);
+  calls.add(frame, G::line_queue(), draws::sprites::RecordMarker(ours), key);
   return true;
 }
 

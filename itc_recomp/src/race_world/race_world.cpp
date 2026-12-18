@@ -608,6 +608,48 @@ void TickVehicles(uint32_t frame, const vehicle::GuestCall& call) {
   }
 }
 
+// Delta time's split of TickVehicles (docs/delta-time.md, step 2): the same
+// walk over the racers, each doing one part of Vehicle::Tick.
+namespace {
+
+template <typename Each>
+void ForEachRacerVehicle(Each each) {
+  uint32_t m = Manager();
+  for (int32_t i = 0; i < int32_t(M(m).racer_count()); i++) {
+    const uint32_t slot = M(m).racers_address() + 4 * uint32_t(i);
+    const uint32_t index = E(guest::LoadU32(slot)).vehicle_index();
+    const uint32_t vehicle = va::VehicleGet(index);
+    m = Manager();
+    const uint32_t record =
+        E(guest::LoadU32(M(m).racers_address() + 4 * uint32_t(i))).record();
+    const uint32_t car = record * schema::Car::kSize +
+                         RD(guest::LoadU32(kRaceData)).racer_records_address();
+    each(vehicle, index, car);
+    m = Manager();
+  }
+}
+
+}  // namespace
+
+void TickVehiclesSnapshot() {
+  ForEachRacerVehicle([](uint32_t vehicle, uint32_t index, uint32_t) {
+    vehicle::VehicleTickSnapshot(vehicle);
+    vehicle::VehicleLatchInputEdges(index);
+  });
+}
+
+void TickVehiclesStatus(uint32_t frame, const vehicle::GuestCall& call) {
+  ForEachRacerVehicle([&](uint32_t vehicle, uint32_t, uint32_t car) {
+    vehicle::VehicleTickStatus(vehicle, car, 1, frame - 144, call);
+  });
+}
+
+void SimStepVehicles(uint32_t frame, double dt, const vehicle::GuestCall& call) {
+  ForEachRacerVehicle([&](uint32_t vehicle, uint32_t index, uint32_t) {
+    vehicle::VehicleSimStep(vehicle, index, dt, frame - 144, call);
+  });
+}
+
 void RefreshVehicles(uint32_t frame, const Original& original) {
   ITC_NATIVE_RUNNING("sub_82171560 RaceManager::RefreshVehicles");
   uint32_t m = Manager();

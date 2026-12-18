@@ -8,7 +8,6 @@
 
 #include "base/log.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/owner_fields.h"
 #include "native/buffers.h"
@@ -164,7 +163,7 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
         for (uint32_t at = 12; at < 64; at += 16) {
           guest::StoreFloat(drawn + at, one);
         }
-        MultiplyNoted(drawn, world, light, sites.multiply[i]);
+        matrix_math::Multiply(drawn, world, light);
       }
       left = ShapeDepth(calls, frame, model, view_projection, drawn, shape, i & 1,
                         sites.draw[i]);
@@ -245,7 +244,6 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
   {
     const BlockMatrices m(block);
     MultiplyMatrices(m, frame + 144, frame + 144, block + 16);
-    NoteMultiply(m, frame + 144, frame + 144, block + 16, 0x820E6B28);
   }
   left = Left{false, frame + 144};
   const uint32_t world = frame + 144;
@@ -333,7 +331,7 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
         for (uint32_t at = 12; at < 64; at += 16) {
           guest::StoreFloat(product + at, one);
         }
-        MultiplyNoted(product, world, frame + light.shadow, light.multiply);
+        matrix_math::Multiply(product, world, frame + light.shadow);
         left = ShapeDepth(calls, frame, part_model(m), frame + 336, product, shape, 0,
                           light.draw);
         restore();

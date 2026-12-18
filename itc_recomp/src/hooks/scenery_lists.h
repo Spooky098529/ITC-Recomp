@@ -20,10 +20,6 @@ struct SceneryDrawGuest {
   lifted::Regs& ctx;
 };
 scenery_lists::DrawCalls SceneryListsDrawCalls(SceneryDrawGuest* guest);
-// Whether the command list's diagnostics are on (--log_overlay_uploads,
-// --log_slot_callers, --log_recording_by_pass): the recorders' originals run
-// then, and so do their native callers'.
-bool SceneryListsSlotDiagnostics();
 
 // ModelList::Release (sub_82147FB8): r3 = the list; the guest calls from a
 // 128-byte frame like the original's.
@@ -63,48 +59,18 @@ void SceneryListsTextureProviderSet(lifted::Regs& ctx);
 // view-projection, r5 = the world matrix, r6 = the shape; the product in a
 // 192-byte frame like the original's (at r1 - 96).
 void SceneryListsIsShapeVisible(lifted::Regs& ctx);
-// Recorder::RecordObject (sub_825953D0): r4 = the view-projection, r5 = the
-// world matrix; r3 = the header slot. False, with nothing done, where the
-// original must run (--native_scenery_lists off, the command list's
-// diagnostics on, or the plain C++ declines). Called from its wrapper
-// (src/interpolation/blend_state.cpp), inside the interpolation's hooks.
-bool SceneryListsRecordObject(lifted::Regs& ctx);
-// The same without the flag (the harness's steps): the original runs where
-// the plain C++ declines.
-void SceneryListsRecordObjectSteps(lifted::Regs& ctx);
-// Recorder::RecordSceneLights (sub_82595490): r3 = the header slot.
-void SceneryListsRecordSceneLights(lifted::Regs& ctx);
-
-// Model::RecordShapeDepth (sub_825960D0): r3 = the model, r4 = the shape,
-// r5 = the group, r7 = the mask, r8 = the byte; r3 = the chunk's first slot
-// or 0.
-void SceneryListsRecordShapeDepth(lifted::Regs& ctx);
 // Model::DrawShapeDepth (sub_82596D48): r3 = the model, r4 = the
 // view-projection, r5 = the world matrix, r6 = the shape, r7 = the group,
 // r8 = the mask, r9 = the byte; the render queue's slot 4 a guest call from
 // a 160-byte frame like the original's.
 void SceneryListsDrawShapeDepth(lifted::Regs& ctx);
 
-// SceneryModel::RecordShape (sub_82146BD0): r3 = the model, r4 = the
-// shape, r5 = the group, r6 = whether to set the shaders, r7 = pixel c76,
-// r8 = the range, r9 = the shared pair's offset; the guest calls from a
-// 304-byte frame like the original's.
-void SceneryListsRecordShape(lifted::Regs& ctx);
 // SceneryModel::DrawShape (sub_82147D88): r3 = the model, r4 = the
 // view-projection, r5 = the world matrix, r6 = the shape, r7 = the depth
 // pass too, r8 = pixel c76, r9 = the range, r10 = the pair offset; from a
 // 208-byte frame.
 void SceneryListsDrawShape(lifted::Regs& ctx);
 
-// Model::RecordShape (sub_82595550, behind --native_models): r3 = the
-// model, r4 = the shape, r5 = the group, r6 = whether to set the shaders,
-// r7 = pixel c76, r8 = the range; the guest calls from a 304-byte frame like
-// the original's.
-void SceneryListsModelRecordShape(lifted::Regs& ctx);
-// Model::RecordMaterials (sub_820CECA0, behind --native_models): r3 = the
-// model, r4 = the shape, r5 = the group, r6 = whether to set the shaders;
-// the guest calls from a 288-byte frame like the original's.
-void SceneryListsModelRecordMaterials(lifted::Regs& ctx);
 // Model::DrawShape (sub_82596B18): r3 = the model, r4 = the view-projection,
 // r5 = the world matrix, r6 = the shape, r7 = the depth pass too, r8 =
 // pixel c76, r9 = the range; from a 208-byte frame.

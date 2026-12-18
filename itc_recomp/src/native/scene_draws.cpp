@@ -1,0 +1,803 @@
+// See scene_draws.h.
+
+#include "native/scene_draws.h"
+
+#include <algorithm>
+#include <cstring>
+#include <unordered_map>
+#include <string>
+#include <format>
+#include <bit>
+#include <cmath>
+
+#include "base/flags.h"
+#include "base/log.h"
+#include "draws/course.h"
+#include "guest.h"
+#include "schema/device_state.h"
+#include "native/layer_arrays.h"
+#include "render/state.h"
+#include "native/scene_programs.h"
+#include "native/texture_layers.h"
+#include "native/textures.h"
+#include "native/generated_scene_test_frag.h"
+#include "native/generated_scene_test_frag_hlsl.h"
+#include "native/generated_scene_test_vert.h"
+#include "native/generated_scene_test_vert_hlsl.h"
+
+namespace native {
+
+namespace {
+constexpr uint64_t kStagingFrames = 4;  // more than the frames in flight
+
+// The game's address modes (D3D's on the 360) as the renderer's, as
+// render/state.cpp maps a stage's.
+gpu::AddressMode AddressMode(uint32_t mode) {
+  using A = gpu::AddressMode;
+  switch (mode & 7) {
+    case 0: return A::kRepeat;
+    case 1: return A::kMirroredRepeat;
+    case 6: return A::kClampToBorder;
+    case 3: case 5: case 7: return A::kMirrorClampToEdge;
+    default: return A::kClampToEdge;  // 2, 4: to the edge, halfway
+  }
+}
+
+// A draw texture's sampler states as a stage's sampler (render/state.cpp's
+// ApplySamplerState and MapSampler): a filter is linear when it's linear or
+// anisotropic (4); anisotropic filters take their anisotropy from the
+// game's table by MaxAnisotropy.
+render::SamplerState SamplerFrom(const draws::Texture& t) {
+  render::SamplerState m;
+  m.address[0] = AddressMode(t.address_u);
+  m.address[1] = AddressMode(t.address_v);
+  m.address[2] = AddressMode(t.address_w);
+  auto linear = [](uint32_t filter) {
+    return ((filter | filter >> 2) & 3) == 1 || (filter >> 2) != 0;
+  };
+  m.mag_filter = linear(t.mag_filter) ? gpu::Filter::kLinear : gpu::Filter::kNearest;
+  m.min_filter = linear(t.min_filter) ? gpu::Filter::kLinear : gpu::Filter::kNearest;
+  m.mip_mode = (t.mip_filter & 3) == 1 ? gpu::MipMode::kLinear : gpu::MipMode::kNearest;
+  m.base_level_only = (t.mip_filter & 3) == 2;
+  if ((t.min_filter >> 2) != 0 || (t.mag_filter >> 2) != 0) {
+    const uint32_t aniso =
+        guest::LoadU32(schema::DeviceStateGlobals::anisotropy_table_address() +
+                       4 * (t.max_anisotropy & 0xFF)) & 7;
+    m.max_anisotropy = aniso >= 1 ? float(1u << (aniso - 1)) : 0.0f;
+  }
+  m.mip_lod_bias = std::bit_cast<float>(t.lod_bias);
+  return m;
+}
+}  // namespace
+
+void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
+                                   std::function<void()> end_pass,
+                                   gpu::View* const* placeholders,
+                                   gpu::View* const* zeros) {
+  placeholders_ = placeholders;
+  zeros_ = zeros;
+  textures_ = textures;
+  layer_arrays_ = layer_arrays;
+  end_pass_ = std::move(end_pass);
+}
+
+ITC_FLAG_BOOL(scene_check_mesh_updates, false, "ITC",
+              "A debugging aid for our course draws: a CPU copy of our meshes, each "
+              "update checked against it (vertex updates may change only the layer words and "
+              "offsets, indices must be below the vertex count), and the updates counted");
+
+void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
+  namespace V = draws::course::vertex;
+  const uint8_t* bytes = packet.bytes.data();
+  for (const draws::MeshData& m : packet.meshes) {
+    MeshCopy& c = mesh_copies_[m.mesh];
+    c.stride = m.vertex_stride;
+    c.vertices.assign(bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes);
+    c.indices.assign(bytes + m.indices_at, bytes + m.indices_at + m.index_bytes);
+  }
+  uint64_t vertex_updates = 0, index_updates = 0, update_bytes = 0;
+  for (const draws::MeshUpdate& u : packet.mesh_updates) {
+    update_bytes += u.size;
+    auto it = mesh_copies_.find(u.mesh);
+    if (it == mesh_copies_.end()) {
+      if (mesh_check_logged_++ < 20) {
+        ITC_LOG_WARN("scene mesh check: an update to mesh {} with no copy", u.mesh);
+      }
+      continue;
+    }
+    MeshCopy& c = it->second;
+    const uint8_t* from = bytes + u.bytes_at;
+    if (u.indices) {
+      index_updates++;
+      const uint32_t vertex_count = c.stride ? uint32_t(c.vertices.size() / c.stride) : 0;
+      if (u.offset % 4 || u.size % 4 || u.offset + uint64_t(u.size) > c.indices.size()) {
+        if (mesh_check_logged_++ < 20) {
+          ITC_LOG_WARN("scene mesh check: mesh {}'s index update {}+{} outside its {} bytes",
+                       u.mesh, u.offset, u.size, c.indices.size());
+        }
+        continue;
+      }
+      for (uint32_t i = 0; i < u.size / 4; i++) {
+        uint32_t index;
+        std::memcpy(&index, from + 4 * i, 4);
+        if (index >= vertex_count && mesh_check_logged_++ < 20) {
+          ITC_LOG_WARN("scene mesh check: mesh {}'s index {} (at byte {}) is {}, of {} vertices",
+                       u.mesh, u.offset / 4 + i, u.offset + 4 * i, index, vertex_count);
+        }
+      }
+      std::memcpy(c.indices.data() + u.offset, from, u.size);
+      continue;
+    }
+    vertex_updates++;
+    if (c.stride != V::kStride || u.offset % c.stride || u.size % c.stride ||
+        u.offset + uint64_t(u.size) > c.vertices.size()) {
+      if (mesh_check_logged_++ < 20) {
+        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex update {}+{} not whole vertices of its "
+                     "{} bytes (stride {})",
+                     u.mesh, u.offset, u.size, c.vertices.size(), c.stride);
+      }
+      continue;
+    }
+    for (uint32_t v = 0; v < u.size / c.stride; v++) {
+      const uint8_t* now = from + size_t(v) * c.stride;
+      const uint8_t* was = c.vertices.data() + u.offset + size_t(v) * c.stride;
+      // Everything before the layer words must stay as made.
+      if (std::memcmp(now, was, V::kLayers) != 0 && mesh_check_logged_++ < 20) {
+        float a[3], b[3];
+        std::memcpy(a, was, 12);
+        std::memcpy(b, now, 12);
+        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex {} changed outside its layers: "
+                     "position ({} {} {}) -> ({} {} {})",
+                     u.mesh, u.offset / c.stride + v, a[0], a[1], a[2], b[0], b[1], b[2]);
+      }
+    }
+    std::memcpy(c.vertices.data() + u.offset, from, u.size);
+  }
+  for (uint32_t mesh : packet.destroyed_meshes) {
+    mesh_copies_.erase(mesh);
+  }
+  mesh_check_frames_++;
+  mesh_check_vertex_updates_ += vertex_updates;
+  mesh_check_index_updates_ += index_updates;
+  mesh_check_bytes_ += update_bytes;
+  mesh_check_meshes_made_ += packet.meshes.size();
+  if (mesh_check_frames_ % 300 == 0) {
+    ITC_LOG_INFO("scene mesh check: last 300 packets: {} meshes made, {} vertex and {} index "
+                 "updates ({} KB), {} problems logged so far",
+                 mesh_check_meshes_made_, mesh_check_vertex_updates_, mesh_check_index_updates_,
+                 mesh_check_bytes_ / 1024, mesh_check_logged_);
+    mesh_check_meshes_made_ = mesh_check_vertex_updates_ = mesh_check_index_updates_ = 0;
+    mesh_check_bytes_ = 0;
+  }
+}
+
+void SceneDraws::BeginPacket(const draws::Packet* packet) {
+  if (packet_ && !drawn_.empty() && (frame_ % 300) == 0) {
+    // How the last packet's lists went (a debugging aid for step 3).
+    size_t drawn = 0;
+    for (bool d : drawn_) {
+      drawn += d;
+    }
+    ITC_LOG_INFO("native renderer: our draws: frame {}: {} of {} lists drawn at their marker; "
+                 "draws skipped so far: {} for textures, {} for program or mesh",
+                 frame_, drawn, drawn_.size(), texture_skips_total_, other_skips_total_);
+  }
+  frame_++;
+  for (size_t i = 0; i < staging_.size();) {
+    if (staging_[i].frame + kStagingFrames < frame_) {
+      backend_.DestroyBuffer(staging_[i].buffer);
+      staging_[i] = staging_.back();
+      staging_.pop_back();
+    } else {
+      i++;
+    }
+  }
+  packet_ = packet;
+  drawn_.assign(packet ? packet->lists.size() : 0, false);
+  if (!packet) {
+    return;
+  }
+  for (const draws::BlockUpdate& u : packet->updates) {
+    const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
+    auto it = blocks_.find(u.block);
+    if (it == blocks_.end()) {
+      gpu::Block* block = backend_.CreateBlock(u.size, bytes, u.changes);
+      if (!block) {
+        ITC_LOG_ERROR("native renderer: scene block {} ({} bytes) wasn't made", u.block, u.size);
+      }
+      blocks_[u.block] = block;
+    } else {
+      backend_.UpdateBlock(it->second, bytes, u.size);
+    }
+  }
+  // Meshes made, and parts of meshes given new bytes (the course's layer
+  // words and group indices, draws/course_meshes.h), uploaded from one
+  // staging buffer in copies that never overlap within a buffer: Vulkan
+  // doesn't order copies among themselves. A mesh made in this packet takes
+  // the packet's updates before its upload; updates to one buffer that
+  // overlap are merged into one copy, applied in order (later bytes win).
+  struct Piece {
+    gpu::Buffer* buffer;
+    uint64_t offset;
+    std::vector<uint8_t> bytes;
+  };
+  std::vector<Piece> pieces;
+  std::unordered_map<uint64_t, size_t> made;  // mesh << 1 | indices -> its piece
+  auto make_buffer = [&](uint32_t size, uint32_t usage) -> gpu::Buffer* {
+    if (!size) {
+      return nullptr;
+    }
+    gpu::Buffer* buffer = backend_.CreateBuffer({size, usage | gpu::kBufferCopyDest, false});
+    if (!buffer) {
+      ITC_LOG_ERROR("native renderer: a scene mesh's buffer ({} bytes) wasn't made", size);
+    }
+    return buffer;
+  };
+  for (const draws::MeshData& m : packet->meshes) {
+    Mesh mesh;
+    mesh.stride = m.vertex_stride;
+    mesh.vertices = make_buffer(m.vertex_bytes, gpu::kBufferVertex);
+    mesh.indices = make_buffer(m.index_bytes, gpu::kBufferIndex);
+    const uint8_t* bytes = packet->bytes.data();
+    if (mesh.vertices) {
+      made[uint64_t(m.mesh) << 1] = pieces.size();
+      pieces.push_back({mesh.vertices, 0,
+                        {bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes}});
+    }
+    if (mesh.indices) {
+      made[uint64_t(m.mesh) << 1 | 1] = pieces.size();
+      pieces.push_back({mesh.indices, 0,
+                        {bytes + m.indices_at, bytes + m.indices_at + m.index_bytes}});
+    }
+    meshes_[m.mesh] = mesh;
+  }
+  // Frame meshes (draws::FrameMesh): this packet's only, packed into one
+  // buffer, destroyed with the staging buffers after the frames that draw
+  // them.
+  frame_meshes_.clear();
+  if (!packet->frame_meshes.empty()) {
+    uint64_t total = 0;
+    for (const draws::MeshData& m : packet->frame_meshes) {
+      total += ((uint64_t(m.vertex_bytes) + 15) & ~uint64_t(15)) +
+               ((uint64_t(m.index_bytes) + 15) & ~uint64_t(15));
+    }
+    gpu::Buffer* buffer =
+        total <= UINT32_MAX ? make_buffer(uint32_t(total), gpu::kBufferVertex | gpu::kBufferIndex)
+                            : nullptr;
+    if (buffer) {
+      Piece piece{buffer, 0, std::vector<uint8_t>(total)};
+      const uint8_t* bytes = packet->bytes.data();
+      uint64_t at = 0;
+      for (const draws::MeshData& m : packet->frame_meshes) {
+        Mesh mesh;
+        mesh.stride = m.vertex_stride;
+        mesh.vertices = buffer;
+        mesh.vertex_offset = at;
+        std::memcpy(piece.bytes.data() + at, bytes + m.vertices_at, m.vertex_bytes);
+        at += (uint64_t(m.vertex_bytes) + 15) & ~uint64_t(15);
+        if (m.index_bytes) {
+          mesh.indices = buffer;
+          mesh.index_offset = at;
+          std::memcpy(piece.bytes.data() + at, bytes + m.indices_at, m.index_bytes);
+          at += (uint64_t(m.index_bytes) + 15) & ~uint64_t(15);
+        }
+        frame_meshes_[m.mesh] = mesh;
+      }
+      pieces.push_back(std::move(piece));
+      staging_.push_back({buffer, frame_});
+    }
+  }
+  if (ITC_FLAG(scene_check_mesh_updates)) [[unlikely]] {
+    CheckMeshUpdates(*packet);
+  }
+  std::unordered_map<gpu::Buffer*, std::vector<const draws::MeshUpdate*>> updates;
+  for (const draws::MeshUpdate& u : packet->mesh_updates) {
+    const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
+    if (auto m = made.find(uint64_t(u.mesh) << 1 | uint64_t(u.indices)); m != made.end()) {
+      std::vector<uint8_t>& to = pieces[m->second].bytes;
+      if (u.offset + uint64_t(u.size) <= to.size()) {
+        std::memcpy(to.data() + u.offset, bytes, u.size);
+      }
+      continue;
+    }
+    auto it = meshes_.find(u.mesh);
+    gpu::Buffer* buffer = it == meshes_.end()
+                              ? nullptr
+                              : (u.indices ? it->second.indices : it->second.vertices);
+    if (!buffer || u.offset + uint64_t(u.size) > backend_.MemorySize(buffer)) {
+      ITC_LOG_ERROR("native renderer: scene mesh {}'s update ({} bytes at {}) has no buffer",
+                    u.mesh, u.size, u.offset);
+      continue;
+    }
+    updates[buffer].push_back(&u);
+  }
+  for (auto& [buffer, list] : updates) {
+    // Runs of overlapping or touching updates, by where they start; each run
+    // one piece, its updates applied in the packet's order.
+    std::vector<const draws::MeshUpdate*> by_start = list;
+    std::stable_sort(by_start.begin(), by_start.end(),
+                     [](const draws::MeshUpdate* a, const draws::MeshUpdate* b) {
+                       return a->offset < b->offset;
+                     });
+    for (size_t i = 0; i < by_start.size();) {
+      uint64_t start = by_start[i]->offset, end = start + by_start[i]->size;
+      size_t j = i + 1;
+      while (j < by_start.size() && by_start[j]->offset <= end) {
+        end = std::max<uint64_t>(end, by_start[j]->offset + uint64_t(by_start[j]->size));
+        j++;
+      }
+      Piece piece{buffer, start, std::vector<uint8_t>(end - start)};
+      for (const draws::MeshUpdate* u : list) {  // the packet's order
+        if (u->offset >= start && u->offset + uint64_t(u->size) <= end) {
+          std::memcpy(piece.bytes.data() + (u->offset - start),
+                      packet->bytes.data() + u->bytes_at, u->size);
+        }
+      }
+      pieces.push_back(std::move(piece));
+      i = j;
+    }
+  }
+  if (!pieces.empty()) {
+    uint64_t total = 0;
+    for (const Piece& p : pieces) {
+      total += (p.bytes.size() + 15) & ~uint64_t(15);
+    }
+    gpu::Buffer* staging = backend_.CreateBuffer({total, gpu::kBufferCopySource, true});
+    if (staging) {
+      uint8_t* to = backend_.Mapped(staging);
+      uint64_t at = 0;
+      for (const Piece& p : pieces) {
+        std::memcpy(to + at, p.bytes.data(), p.bytes.size());
+        backend_.UploadBuffer(staging, p.buffer, {at, p.offset, p.bytes.size()});
+        at += (p.bytes.size() + 15) & ~uint64_t(15);
+      }
+      staging_.push_back({staging, frame_});
+    } else {
+      ITC_LOG_ERROR("native renderer: the scene's staging buffer ({} bytes) wasn't made", total);
+    }
+  }
+  // Meshes dropped: their buffers destroyed with the staging buffers, after
+  // the frames that may still draw them.
+  for (uint32_t mesh : packet->destroyed_meshes) {
+    auto it = meshes_.find(mesh);
+    if (it == meshes_.end()) {
+      continue;
+    }
+    for (gpu::Buffer* buffer : {it->second.vertices, it->second.indices}) {
+      if (buffer) {
+        staging_.push_back({buffer, frame_});
+      }
+    }
+    meshes_.erase(it);
+  }
+}
+
+const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
+  Program* p = nullptr;
+  if (draw.program == draws::Program::kTest) {
+    p = &test_program_;
+    if (!test_program_made_) {
+      test_program_made_ = true;
+      gpu::ShaderDesc vs;
+      vs.stage = gpu::ShaderStage::kVertex;
+      vs.spirv = k_scene_test_vert;
+      vs.spirv_words = std::size(k_scene_test_vert);
+      vs.hlsl = k_hlsl_scene_test_vert;
+      vs.bindings = {{0, 16, false}};
+      vs.attributes = {{0, 0, gpu::Format::kR32G32B32A32Float, 0}};
+      gpu::ShaderDesc ps;
+      ps.stage = gpu::ShaderStage::kPixel;
+      ps.spirv = k_scene_test_frag;
+      ps.spirv_words = std::size(k_scene_test_frag);
+      ps.hlsl = k_hlsl_scene_test_frag;
+      p->vertex = backend_.CreateShader(vs);
+      p->pixel = backend_.CreateShader(ps);
+      p->textures = ps.textures;
+      p->samplers = ps.samplers;
+      for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+        p->stages[i] = uint8_t(i);
+      }
+      if (!p->vertex || !p->pixel) {
+        ITC_LOG_ERROR("native renderer: the scene test program wasn't made");
+      }
+    }
+  } else if (draw.program == draws::Program::kCourse) {
+    // The course's programs by kind and variant (draws/course.h), made the
+    // first time a draw needs one.
+    const uint32_t key = uint32_t(draw.course.kind) << 16 | draw.course.variant;
+    auto [it, made] = course_programs_.try_emplace(key);
+    p = &it->second;
+    if (made) {
+      gpu::ShaderDesc vs, ps;
+      if (scene_programs::Describe(draw.course, vs, ps)) {
+        p->vertex = backend_.CreateShader(vs);
+        p->pixel = backend_.CreateShader(ps);
+        p->textures = ps.textures;
+        p->samplers = ps.samplers;
+        const draws::course::TextureStages t = draws::course::TexturesOf(draw.course);
+        for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+          p->stages[i] = i < t.count ? t.stages[i] : uint8_t(i);
+        }
+      }
+      if (!p->vertex || !p->pixel) {
+        ITC_LOG_ERROR("native renderer: the course program {} variant {:03X} wasn't made",
+                      draws::course::KindName(draw.course.kind), draw.course.variant);
+      } else {
+        ITC_LOG_INFO("native renderer: course program made: {} variant {:03X}: {}",
+                     draws::course::KindName(draw.course.kind), draw.course.variant,
+                     scene_programs::Name(draw.course));
+      }
+    }
+  } else if (draw.program != draws::Program::kCount) {
+    // Step 4's families (native/scene/<system>.cpp), made the first time a
+    // draw needs one.
+    const uint64_t key = uint64_t(draw.program) << 32 | draw.variant;
+    auto [it, made] = family_programs_.try_emplace(key);
+    p = &it->second;
+    if (made) {
+      scene_programs::FamilyProgram f;
+      if (scene_programs::DescribeFamily(draw.program, draw.variant, f)) {
+        p->vertex = backend_.CreateShader(f.vertex);
+        p->pixel = backend_.CreateShader(f.pixel);
+        p->textures = f.pixel.textures;
+        p->samplers = f.pixel.samplers;
+        std::copy(std::begin(f.stages), std::end(f.stages), std::begin(p->stages));
+        p->texture_scales_block = f.texture_scales_block;
+      }
+      if (!p->vertex || !p->pixel) {
+        ITC_LOG_ERROR("native renderer: our program {} of family {} wasn't made", draw.variant,
+                      uint32_t(draw.program));
+      } else {
+        ITC_LOG_INFO("native renderer: our program made: family {} program {}: {}",
+                     uint32_t(draw.program), draw.variant, f.name ? f.name : "");
+      }
+    }
+  }
+  return p && p->vertex && p->pixel ? p : nullptr;
+}
+
+const SceneDraws::Mesh* SceneDraws::FindMesh(uint32_t mesh) const {
+  if (auto it = meshes_.find(mesh); it != meshes_.end()) {
+    return &it->second;
+  }
+  if (auto it = frame_meshes_.find(mesh); it != frame_meshes_.end()) {
+    return &it->second;
+  }
+  return nullptr;
+}
+
+uint32_t SceneDraws::ClassObject(uint32_t id) {
+  if (id == 0) {
+    return 0;
+  }
+  if (classes_.size() < id) {
+    classes_.resize(id);
+  }
+  ClassObjects& c = classes_[id - 1];
+  if (c.checked != frame_) {
+    c.checked = frame_;
+    if (TextureLayers_Class(id, c.generation, c.objects)) {
+      c.first = 0;
+      for (uint32_t object : c.objects) {
+        if (object) {
+          c.first = object;
+          break;
+        }
+      }
+    }
+  }
+  return c.first;
+}
+
+gpu::View* SceneDraws::ResolveView(const draws::Texture& texture, uint32_t binding,
+                                   uint32_t stage, gpu::ImageType type) {
+  switch (texture.kind) {
+    case draws::TextureKind::kLayerClass: {
+      // The class's array, its layers made up to date (outside a pass: the
+      // open one is ended before the first copy). Its samplers read the
+      // level range of the class's first object.
+      const uint32_t object = ClassObject(texture.value);
+      if (!object) {
+        return nullptr;
+      }
+      render::TextureFetchWords(stage, object, fetch_[binding]);
+      return layer_arrays_->View(texture.value, stage, end_pass_);
+    }
+    case draws::TextureKind::kGameTexture:
+      // The object's fetch words as SetTexture would give a stage, looked up
+      // as the replay's binds are (a resolve destination's address gives
+      // its image).
+      if (!texture.value) {
+        return nullptr;
+      }
+      render::TextureFetchWords(stage, texture.value, fetch_[binding]);
+      return textures_->GetView(fetch_[binding], type, stage);
+    default:
+      return nullptr;
+  }
+}
+
+gpu::Sampler* SceneDraws::ResolveSampler(const draws::Texture& texture, uint32_t binding) {
+  // fetch_[binding] was set by ResolveView for the binding's texture (its
+  // level range; a cube clamps to the edge).
+  render::SamplerState& state = sampler_states_[binding];
+  state = SamplerFrom(texture);
+  return textures_->GetSampler(state, fetch_[binding]);
+}
+
+bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
+                                gpu::TextureSet*& set) {
+  set = nullptr;
+  const size_t texture_count = program.textures.size();
+  const size_t sampler_count = program.samplers;
+  if (!texture_count && !sampler_count) {
+    return true;
+  }
+  if (!textures_ || !layer_arrays_ || texture_count > draws::kMaxTextures ||
+      sampler_count > draws::kMaxTextures) {
+    return false;
+  }
+  // The bindings in the program's order: texture i is draw.textures[i], and
+  // sampler i samples it with its states.
+  views_.resize(texture_count);
+  samplers_.resize(sampler_count);
+  for (uint32_t i = 0; i < texture_count; i++) {
+    const uint64_t mismatched_before = textures_ ? textures_->mismatched_total() : 0;
+    views_[i] = ResolveView(draw.textures[i], i, program.stages[i], program.textures[i]);
+    if (!views_[i] && zeros_ && textures_ && textures_->mismatched_total() != mismatched_before) {
+      // Another dimension than the binding's (the car trim's cube given the
+      // mirrors' 2D reflection): transparent black, as the replay binds.
+      const gpu::ImageType type = program.textures[i];
+      views_[i] = zeros_[type == gpu::ImageType::k3D     ? 1
+                         : type == gpu::ImageType::kCube ? 2
+                                                         : 0];
+    }
+    if (!views_[i] && placeholders_ && draw.textures[i].kind != draws::TextureKind::kNone &&
+        draw.textures[i].kind != draws::TextureKind::kLayerClass) {
+      // A game texture that can't be had: the replay's placeholder
+      // (white), as its own draws bind.
+      const gpu::ImageType type = program.textures[i];
+      static uint32_t placeholders_logged[32] = {};  // by program family
+      if (placeholders_logged[uint32_t(draw.program) & 31]++ < 20) {
+        ITC_LOG_INFO("native renderer: our draw's texture {} (program {:03X} variant {:X}, stage "
+                     "{}, kind {}, value {:08X}) not had: the placeholder (binding type {}, fetch "
+                     "words {:08X} {:08X} {:08X} {:08X} {:08X} {:08X})",
+                     i, uint32_t(draw.program), uint32_t(draw.variant), program.stages[i],
+                     uint32_t(draw.textures[i].kind), draw.textures[i].value, uint32_t(type),
+                     fetch_[i][0], fetch_[i][1], fetch_[i][2], fetch_[i][3], fetch_[i][4],
+                     fetch_[i][5]);
+      }
+      views_[i] = placeholders_[type == gpu::ImageType::k3D     ? 1
+                                : type == gpu::ImageType::kCube ? 2
+                                                                : 0];
+    }
+    if (!views_[i]) {
+      if (texture_skips_logged_++ < 5) {
+        ITC_LOG_WARN("native renderer: our draw's texture {} (kind {}, {:08X}) wasn't had",
+                     i, uint32_t(draw.textures[i].kind), draw.textures[i].value);
+      }
+      return false;
+    }
+  }
+  for (uint32_t i = 0; i < sampler_count; i++) {
+    if (i >= texture_count) {
+      // A sampler with no texture of its own: its fetch words unset.
+      std::fill(std::begin(fetch_[i]), std::end(fetch_[i]), 0u);
+    }
+    samplers_[i] = ResolveSampler(draw.textures[i], i);
+    if (!samplers_[i]) {
+      return false;
+    }
+  }
+  // The previous draw's set again when it binds the same (sets last their
+  // frame).
+  LastSet& last = last_set_;
+  if (last.set && last.frame == frame_ && last.shader == program.pixel && last.views == views_ &&
+      last.samplers == samplers_) {
+    set = last.set;
+    return true;
+  }
+  set = backend_.MakeTextureSet(program.pixel, gpu::ShaderStage::kPixel, views_.data(),
+                                uint32_t(texture_count), samplers_.data(),
+                                uint32_t(sampler_count));
+  if (!set) {
+    return false;
+  }
+  last.shader = program.pixel;
+  last.frame = frame_;
+  last.views = views_;
+  last.samplers = samplers_;
+  last.set = set;
+  return true;
+}
+
+gpu::Block* SceneDraws::ScaleBlock(const Program& program) {
+  // Each pixel texture's reader scale (fetch_ holds the bindings' words from
+  // MakeTextureSet), a block a set of scales, made once.
+  std::array<uint32_t, 12> bits = {};
+  for (size_t i = 0; i < program.textures.size() && i < bits.size(); i++) {
+    bits[i] = std::bit_cast<uint32_t>(textures_->ReaderScale(fetch_[i]));
+  }
+  auto [it, made] = scale_block_cache_.try_emplace(bits, nullptr);
+  if (made) {
+    it->second = backend_.CreateBlock(sizeof(bits), bits.data(), false);
+  }
+  return it->second;
+}
+
+void SceneDraws::PrepareList(uint32_t list) {
+  if (!packet_ || list >= packet_->lists.size()) {
+    return;
+  }
+  const std::vector<draws::Draw>& list_draws = packet_->lists[list].draws;
+  prepared_list_ = list;
+  prepared_frame_ = frame_;
+  sets_.assign(list_draws.size(), nullptr);
+  resolved_.assign(list_draws.size(), false);
+  scale_blocks_.assign(list_draws.size(), nullptr);
+  for (size_t i = 0; i < list_draws.size(); i++) {
+    const Program* program = GetProgram(list_draws[i]);
+    if (program) {
+      resolved_[i] = MakeTextureSet(*program, list_draws[i], sets_[i]);
+      if (resolved_[i] && program->texture_scales_block >= 0) {
+        scale_blocks_[i] = ScaleBlock(*program);
+      }
+    }
+  }
+}
+
+bool SceneDraws::Wants(uint32_t list, const PassInfo& pass) const {
+  if (!packet_ || list >= packet_->lists.size() || drawn_[list]) {
+    return false;
+  }
+  switch (packet_->lists[list].target) {
+    case draws::Target::kMainView: return pass.main_view;
+    default: return true;
+  }
+}
+
+void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
+  if (!Wants(list, pass)) {
+    return;
+  }
+  drawn_[list] = true;
+  if (prepared_list_ != list || prepared_frame_ != frame_) {
+    // Not prepared before the pass: textures can't be had inside it (an
+    // array's copies end it), so only draws binding none are drawn.
+    resolved_.assign(packet_->lists[list].draws.size(), false);
+    sets_.assign(resolved_.size(), nullptr);
+    scale_blocks_.assign(resolved_.size(), nullptr);
+    for (size_t i = 0; i < resolved_.size(); i++) {
+      const Program* program = GetProgram(packet_->lists[list].draws[i]);
+      resolved_[i] = program && program->textures.empty() && !program->samplers;
+    }
+    prepared_list_ = list;
+    prepared_frame_ = frame_;
+  }
+  scissor_ = {};  // Passes set the whole target's
+  // Counted for the log: draws drawn, skipped for their textures, and the
+  // textures bound.
+  uint32_t drawn = 0, texture_skipped = 0, textures_bound = 0;
+  // The depth bias set (Passes set the pass's before the list).
+  float bias_constant = pass.bias_constant, bias_slope = pass.bias_slope;
+  const std::vector<draws::Draw>& list_draws = packet_->lists[list].draws;
+  for (size_t n = 0; n < list_draws.size(); n++) {
+    const draws::Draw& d = list_draws[n];
+    if (!resolved_[n]) {
+      texture_skipped++;
+      texture_skips_total_++;
+      continue;
+    }
+    const Program* program = GetProgram(d);
+    const Mesh* mesh = FindMesh(d.mesh);
+    const bool indexed = d.index_count != 0;
+    if (!program || !mesh || !mesh->vertices || (indexed && !mesh->indices)) {
+      other_skips_total_++;
+      if (skipped_logged_++ < 3) {
+        ITC_LOG_WARN("native renderer: our draw skipped (program {}, mesh {} {})",
+                     program != nullptr, d.mesh, mesh != nullptr);
+      }
+      continue;
+    }
+    gpu::PipelineDesc desc{};
+    std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
+    desc.vertex = program->vertex;
+    desc.pixel = program->pixel;
+    desc.topology = d.topology;
+    // The draw's state, as the game thread gives it (depth only in passes
+    // with a depth target).
+    desc.cull_mode = d.state.cull;
+    desc.front_clockwise = d.state.front_clockwise;
+    desc.z_enable = pass.depth && d.state.z_enable;
+    desc.z_write = pass.depth && d.state.z_write;
+    desc.z_func = pass.depth ? d.state.z_func : 0;
+    desc.blend_enable = d.state.blend;
+    if (d.state.blend) {
+      desc.src_color = d.state.src_color;
+      desc.dst_color = d.state.dst_color;
+      desc.color_op = d.state.color_op;
+      desc.src_alpha = d.state.src_alpha;
+      desc.dst_alpha = d.state.dst_alpha;
+      desc.alpha_op = d.state.alpha_op;
+    } else {
+      desc.src_color = uint32_t(gpu::BlendFactor::kOne);
+      desc.dst_color = uint32_t(gpu::BlendFactor::kZero);
+      desc.color_op = uint32_t(gpu::BlendOp::kAdd);
+      desc.src_alpha = uint32_t(gpu::BlendFactor::kOne);
+      desc.dst_alpha = uint32_t(gpu::BlendFactor::kZero);
+      desc.alpha_op = uint32_t(gpu::BlendOp::kAdd);
+    }
+    desc.write_mask = d.state.write_mask & 0xF;
+    desc.color_format = uint32_t(pass.color_format);
+    desc.depth = pass.depth;
+    desc.samples = pass.samples;
+    gpu::Pipeline* pipeline = backend_.GetPipeline(desc);
+    if (!pipeline) {
+      continue;
+    }
+    gpu::Block* blocks[4] = {};
+    for (int b = 0; b < 4; b++) {
+      if (d.blocks[b]) {
+        auto it = blocks_.find(d.blocks[b]);
+        blocks[b] = it != blocks_.end() ? it->second : nullptr;
+      }
+    }
+    if (program->texture_scales_block >= 0 && program->texture_scales_block < 4) {
+      blocks[program->texture_scales_block] = scale_blocks_[n];
+    }
+    // The draw's scissor (the game's pixels, scaled as the viewport), else
+    // the whole target as Passes set it.
+    if (d.scissor != scissor_) {
+      scissor_ = d.scissor;
+      gpu::Rect r{0, 0, pass.width, pass.height};
+      if (d.scissor.width) {
+        const float scale = pass.scale;
+        const uint32_t x = std::min(uint32_t(float(d.scissor.x) * scale), pass.width);
+        const uint32_t y = std::min(uint32_t(float(d.scissor.y) * scale), pass.height);
+        r = {int32_t(x), int32_t(y),
+             std::min(uint32_t(std::ceil(float(d.scissor.width) * scale)), pass.width - x),
+             std::min(uint32_t(std::ceil(float(d.scissor.height) * scale)), pass.height - y)};
+      }
+      backend_.SetScissor(r);
+    }
+    // The draw's own depth bias (draws::Draw::depth_bias: the game's units,
+    // the slope a render state's; or RenderState::own_depth_bias: the slope
+    // already in D3D's slope-scale units), else the pass's.
+    if (pass.depth) {
+      float constant = pass.bias_constant, slope = pass.bias_slope;
+      if (d.depth_bias.set) {
+        constant = d.depth_bias.constant * pass.bias_constant_scale;
+        slope = d.depth_bias.slope * pass.bias_slope_scale;
+      } else if (d.state.own_depth_bias) {
+        constant = d.state.depth_bias_constant * pass.bias_constant_scale;
+        slope = d.state.depth_bias_slope * (pass.bias_slope_scale / 16.0f);
+      }
+      if (constant != bias_constant || slope != bias_slope) {
+        backend_.SetDepthBias(constant, slope);
+        bias_constant = constant;
+        bias_slope = slope;
+      }
+    }
+    backend_.BindPipeline(pipeline);
+    backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
+    const uint64_t offset = mesh->vertex_offset;
+    backend_.BindVertexBuffers(mesh->vertices, 1, &offset);
+    if (indexed) {
+      backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, true);
+      backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);
+    } else {
+      backend_.Draw(d.vertex_count, 1, uint32_t(d.base_vertex), 0);
+    }
+    drawn++;
+    textures_bound += uint32_t(program->textures.size());
+  }
+  if (lists_logged_ < 3) {
+    lists_logged_++;
+    ITC_LOG_INFO("native renderer: our draws: list {} ({} draws: {} drawn, {} skipped for their "
+                 "textures, {} textures bound) in a pass (color format {}, depth {}, main view {})",
+                 list, list_draws.size(), drawn, texture_skipped, textures_bound,
+                 uint32_t(pass.color_format), pass.depth, pass.main_view);
+  }
+}
+
+}  // namespace native

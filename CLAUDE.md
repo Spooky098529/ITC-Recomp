@@ -29,7 +29,11 @@ drawn by our renderer (`--play_movies_with_ffmpeg`, on by default, since
 `docs/unlocked-res.md` covers drawing at other resolutions (`--width`,
 `--height`, `--fullscreen`, black bars) and what's left to try.
 `docs/windows.md` is the Windows build: cross-compiled on Linux, tested
-under Wine (the user has no Windows machine).
+under Wine (the user has no Windows machine). Builds can also be run on
+the user's Windows 7 test PC unattended: "The Windows 7 runner" there
+(`tools/win7_job.sh` drops a build and an optional `rungame.bat` on a
+share the PC polls, and reads the logs back; the share's mount path here is
+in memory, else ask the user).
 `docs/native-memory.md` is B7's first step (built on `native-heap`,
 merged into `rexglue-removal-project` 2026-10-22): one allocation layer of our own
 (`src/memory/heap.h`) under every allocation, recompiled and native alike
@@ -105,8 +109,7 @@ opens it in its place while `first_time_launch` is true.
 Vulkan 1.3, and why not OpenGL.
 `docs/arm-port.md` is the ARM Linux build (on `arm`, 2026-12-11 to 12):
 NEON beside the raw x86 intrinsics, cross-compiled here
-(`linux-arm64-cross-release`), running on the user's AYN Thor under
-DroidDeck; the archive's load race it exposed (the callers' state and request
+(`linux-arm64-cross-release`), running on an ARM Android handheld under DroidDeck; the archive's load race it exposed (the callers' state and request
 now written by `Archive::Queue`, `archive::LoadMarks`, every build); left:
 the dropped barriers' audit, CI, speed.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on
@@ -255,9 +258,8 @@ floats with `harness::Outputs` (two NaNs match). Its sixth run
 2026-10-23; summary `docs/loops/b7-loop-2026-10-23-1106.md`) made the
 action mappers and the game's data tables native as far as they were
 ready (`action-mappers.md`, `data-tables.md`;
-`--native_action_mappers`, `--native_data_tables`; ours 971 -> 1,023),
-with no change in the game's behavior (the user's call: B7 only moves
-the game off the recompiled code); the rest waits on the input
+`--native_action_mappers`, `--native_data_tables`; ours 971 -> 1,023);
+the rest waits on the input
 manager's vtable targets, the input processor's constructor and the
 archive.
 Its seventh run (`b7-loop-23-10-26-3`, merged into
@@ -827,8 +829,7 @@ translates every function still recompiled from `generated/` into
 plain C++ with typed parameters. Native code calls native code
 directly, or through a dispatch table by address for vtables and
 function pointers, and the SDK only for its imports. Agents rewire the
-existing ports and delete their adapters. "No behavior change" is
-loosened, there's no mapping or harness per function, lifted-looking
+existing ports and delete their adapters. There's no mapping or harness per function, lifted-looking
 code is accepted, and validation is done once at the end. The
 multiplayer modes are skipped. Its sweep (2026-11-15) lifted 3,010
 functions, vector code included (`src/lifted/`, `--native_lifted_000`
@@ -875,15 +876,26 @@ game through a virtual pad (`pad_record.py`, `scripted_run.sh`), for test
 runs past the title screen, and (since 2026-11-22) by tick with a state
 digest (`tick_replay.sh`: the same game tick for tick, compared with a
 baseline).
-`docs/tick-replay.md` is the tick replay (on `tick-replay`, 2026-12-04;
-`--tick_replay=on`, on by default since 2026-12-04 on `speedup-misc`,
-`off` for the old per-frame passes; made for 60 fps on the user's Athlon): in
-races the main thread runs only logic passes, and the render thread draws
-each tick's frame once, keeps it at the `gpu::Backend` boundary
-(`native/kept_frame.*`), and draws the in-between frames from it alone,
-with interpolation's blends, the glow's weight, the needles' poses and the
-sprites' corners patched in at each frame's amount (`check` compares
-instead).
+`docs/tick-replay.md` is the tick replay (on `tick-replay`, 2026-12-04):
+in races the main thread runs only logic passes, and the render thread drew
+each tick's frame once, kept it at the `gpu::Backend` boundary and drew the
+in-between frames from it with interpolation's blends patched in. Since the
+shader rework's step 5 (2026-12-18, on `merged-objects`) the kept frame,
+interpolation's draw-state code and their flags (`--tick_replay`,
+`--interpolate_draw_state`, `--force_even_frame_pace`) are gone: frames above
+30 fps repeat the tick's frame until step 7, delta time.
+`docs/delta-time.md` is that step's plan (2026-12-18, not started): the
+race simulation (car physics, collision, vehicles, race cameras) stepped
+every frame by `GetTimeDelta()`, the rest kept at the 30 Hz tick by an
+accumulator that replaces the frame pacer, and (its last section) where
+the fixed-step timers in the simulation are: the full list, by area, in
+`docs/delta-time-timers.md`.
+`docs/unit-tests.md` is the physics' unit tests (`itc_recomp/unit_tests/`,
+2026-12-18, on `merged-objects`): the car physics called without the game on
+cars made from scratch, comparing delta time's forms with the old 1/60 s step
+(`CompareForms`), with coverage reports; run
+`itc_recomp/tools/unit_tests.sh [build dir] [filter]` (its own build folder,
+the game's build untouched); a case is a `test_<area>.cpp` in that folder.
 `docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
 the hot paths without byte swapping: the game's objects they touch as
 host-order structs, swapped only at file loads (part of E5's step 10).
@@ -902,9 +914,24 @@ blended car (`--native_cockpit_dials`), and the TODO for smooth needles.
 code, `lifted::TryDirect`, what a swarm made direct (main thread -4.4%
 cycles a tick), and the two checks (the tick replay and an attract race's
 state digest, both against a baseline from the build before a change).
-`docs/scenery-batches.md` is course sections in one draw (on
-`game-speedup`, 2026-12-14 on): texture arrays, one merged course pixel
-shader and a per-material table, for the Athlon's draw-bound driver.
+`docs/scenery-batches.md` is fewer draws for low-end PCs' draw-bound
+drivers (`--merge_draws`). The plan is merged objects (on `merged-objects`,
+since 2026-12-16, its first section): a section's pieces grouped and drawn
+with the game's own shaders' layer versions, textures in arrays by class,
+each vertex's layers and texture offset in a copy of the streams; the
+course's main passes done (~2,100 -> ~950 draws a frame). The table
+approach before it (`game-speedup`, one merged pixel shader and a
+per-material table) is superseded, kept as history.
+`docs/shader-rework.md` is the plan (on `merged-objects`, since
+2026-12-17) for the game logic drawing through our renderer instead of the
+360's command queue: data kept on the GPU (uploaded once, re-sent when its
+owner changes it), conventional hand-written shaders, system by system, the
+course first; step 0 measured what doesn't need re-sending. Since step 5
+(2026-12-18) the game draws only through our packet (`src/draws/`): the
+command list (`src/command_list/`, `CommandList::AllocateSlots`), the render
+queue's chunk walk, the replay (`graphics/replay_commands.*`,
+`native/passes.cpp`'s draw path), the translated game shaders and the
+vertex arena are deleted ("Step 5's state" there).
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 
@@ -972,8 +999,7 @@ G="$PWD/itc/Import Tuner Challenge (USA)"; B=itc_recomp/out/build/linux-amd64-re
 XDG_DATA_DIRS=/usr/local/share:/usr/share \
   $B/itc --native_audio=true \
   --game_data_root="$G" --max_fps=144 --fullscreen=false \
-  --log_fps=true --interpolate_draw_state=true <diagnostic flags>
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
+  --log_fps=true <diagnostic flags>
 ```
 
 - Test runs use the command above (the docs' "standard flags"), which
@@ -1015,7 +1041,10 @@ find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
   renderer's dump (`--native_renderer_dump=<dir>`, 10 s into a race or
   when `<dir>/now` appears). The attract mode puts a random sepia or
   grayscale filter over the screen: a gray or brown frame from an attract
-  race is the game's, not a rendering bug. Never screenshot the user's desktop. Without the GPU plugin, `--skip_intro` sometimes
+  race is the game's, not a rendering bug. Run attract races with
+  `--replay_filters=false` (the user's call, 2026-12-17): no filter, so
+  frames from different runs and builds compare (`attract_race.sh` passes
+  it; a later flag overrides). Never screenshot the user's desktop. Without the GPU plugin, `--skip_intro` sometimes
   stalls the boot (no "Resolve (822AFA58) called from 8258D9E8" in the
   log; "called from 8248466C" before the movies moved to our FFmpeg):
   restart it.
@@ -1071,8 +1100,11 @@ texture animations (flashing lights, signs, the off-ramp chevron), the
 minimap triangle's flashing, the car's reflections, buildings' lighting,
 play time and the glow (bloom; `src/interpolation/glow.cpp`, v0.3.9) are all done. Interpolation is
 on by default (marked experimental in `itc.toml`, which also turns logging
-off); `interpolate_draw_state = false` and `max_fps = 30` there give the
-original 30 fps.
+off); `max_fps = 30` there gives the original 30 fps. On `merged-objects`
+since the shader rework's step 5 (2026-12-18), interpolation's draw-state
+code is deleted with the replay it was built on (`interpolate_draw_state`
+is gone): frames above 30 fps repeat the tick's frame until step 7 steps
+the race simulation by delta time (`docs/delta-time.md`).
 Our renderer always draws the glow (`--glow`, the emulated GPU's switch
 from SDK patch 0001, went with the patch in E4); `--motion_blur=false` leaves out the motion blur (on by default;
 defined in `src/native/renderer.cpp` since SDK patch 0002 was removed). Known issues are in

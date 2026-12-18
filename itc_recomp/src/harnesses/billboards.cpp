@@ -1,5 +1,5 @@
 // The light glows' billboard functions (src/hooks/billboards.cpp and the
-// vertex builder's adapter in src/interpolation/blend_state.cpp) against the
+// vertex builder's adapter there) against the
 // recompiled ones.
 
 #include "harness.h"

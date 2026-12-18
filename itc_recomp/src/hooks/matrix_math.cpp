@@ -1,9 +1,8 @@
 // The game's matrix and quaternion math natively: adapters in front of
 // src/matrix_math/matrix_math.cpp (docs/functions/matrix-math.md).
-// Matrix::Multiply's and Matrix::Copy's adapters are the interpolation's
-// wrappers in src/interpolation/blend_state.cpp, Vec4::Transform's the
-// diagnostics' wrapper in src/debug/frame_state_diff.cpp (one override per
-// function); they read this flag too.
+// Vec4::Transform's adapter is the diagnostics' wrapper in
+// src/debug/frame_state_diff.cpp (one override per function); it reads this
+// flag too.
 
 #include "guest.h"
 #include "lifted/originals.h"
@@ -37,6 +36,27 @@ ITC_FLAG_BOOL(native_matrix_math, true, "ITC",
     call;                                     \
     ctx.fpscr.enableFlushMode();              \
   }
+
+// Matrix::Multiply: r3 = out, r4 = a, r5 = b; out = a * b (4x4). The work
+// natively (the translated code leaves flush-to-zero on) or translated.
+ITC_NATIVE_ENTRY_ALWAYS(8209BD50) {
+  if (ITC_FLAG(native_matrix_math)) {
+    matrix_math::Multiply(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+    ctx.fpscr.enableFlushMode();
+  } else {
+    lifted::original::c8209BD50(ctx);
+  }
+}
+
+// Matrix::Copy: r3 = destination, r4 = source; copies a 4x4 matrix.
+ITC_NATIVE_ENTRY_ALWAYS(820A0AC0) {
+  if (ITC_FLAG(native_matrix_math)) {
+    ctx.fpscr.disableFlushMode();
+    matrix_math::Copy(ctx.r3.u32, ctx.r4.u32);
+  } else {
+    lifted::original::c820A0AC0(ctx);
+  }
+}
 
 // Scalar work first, the vector unit's (Matrix::Multiply's) last.
 #define ITC_MATRIX_MIXED(address, call)        \

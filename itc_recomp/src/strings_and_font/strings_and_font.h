@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "archive/archive.h"
 
 #include <cstdint>
@@ -210,19 +212,22 @@ bool FontAddGlyph(uint32_t font, uint32_t c, uint32_t color, double x, double y)
 // line. False, with nothing done, for rotated text (the original runs).
 bool FontBuildVertices(uint32_t font, uint32_t text);
 
-// Font::DrawPass (sub_82109EF0) for pass 0, up to the render queue: the
-// counts, the chunk of render states, vertices and draws on the font's
-// command list (+4). `kind` says what was done.
+// Font::DrawPass (sub_82109EF0) for pass 0, for our renderer
+// (docs/shader-rework-step4-hud.md): the counts and the glyphs' vertices as
+// the original builds them, but into a scratch block of the heap instead of
+// the command list, then copied into `vertices` (channel 0's first; `counts`
+// each channel's vertices) with nothing recorded. `kind` says what was done.
 struct DrawPassResult {
   enum Kind {
     kOriginal,  // nothing done that the original won't redo: it must run
-                // (rotated text, another chunk open, the list too full)
-    kNothing,   // no text or no glyphs: returned before the list
-    kRecorded,  // the chunk recorded; its first slot is at 0x826C5BFC
+                // (rotated text)
+    kNothing,   // no glyphs: nothing to draw
+    kRecorded,  // the vertices built
   } kind;
-  uint32_t chunk;  // kRecorded: the chunk's first slot (0x826C5BFC's word)
+  uint32_t chunk;  // always 0 (the original's chunk, 0x826C5BFC's word)
 };
-DrawPassResult FontDrawPass(uint32_t font, uint32_t text);
+DrawPassResult FontDrawVertices(uint32_t font, uint32_t text, uint32_t counts[4],
+                                std::vector<uint8_t>& vertices);
 
 // Font::Draw (sub_8210A400)'s set-up: Font::SetParams and the page (+36)
 // from the parameters' +60.

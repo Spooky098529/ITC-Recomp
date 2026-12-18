@@ -6,7 +6,6 @@
 #include "base/log.h"
 #include "car_physics/float_ops.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "model_animation/model_animation.h"
 #include "native/buffers.h"
@@ -99,7 +98,6 @@ uint32_t ModelPointFind(uint32_t point, uint32_t model, uint32_t stack,
   const uint32_t matrix = p.matrix_address();
   const uint32_t from = sk.matrices() + (uint32_t(n) << 6);
   matrix_math::Copy(matrix, from);
-  interpolation::BlendState_OnCopy(matrix, from, 0x820D045C);
   const double x = Lfs(p.matrix_row3_x_address());
   const double y = Lfs(p.matrix_row3_y_address());
   const double z = Lfs(p.matrix_row3_z_address());
@@ -111,9 +109,7 @@ uint32_t ModelPointFind(uint32_t point, uint32_t model, uint32_t stack,
   Stfs(p.matrix_row3_y_address(), Fmuls(y, tenth));
   Stfs(p.matrix_row3_z_address(), Fmuls(z, tenth));
   matrix_math::Multiply(f + 80, matrix, turn);
-  interpolation::BlendState_OnMultiply(f + 80, matrix, turn, 0x820D04B0);
   matrix_math::Copy(matrix, f + 80);
-  interpolation::BlendState_OnCopy(matrix, f + 80, 0x820D04BC);
   Move8(p.matrix_row3_xy_address(), p.position_xy_address());
   Move8(p.matrix_row3_zw_address(), p.position_zw_address());
   matrix_math::Inverse(p.inverse_address(), matrix);

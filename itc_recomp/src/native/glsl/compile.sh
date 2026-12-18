@@ -50,6 +50,9 @@ compile resolve_ms_frag resolve.frag -DMULTISAMPLE
 compile id_frag id.frag
 compile gamma_comp gamma.comp
 compile movie_frag movie.frag
+# Our own draws' programs (docs/shader-rework.md, src/scene/).
+compile scene_test_vert scene/test.vert
+compile scene_test_frag scene/test.frag
 # The D3D11 backend's alone (what Vulkan does with its own commands): HLSL only.
 HLSL_ONLY=1 compile blit_frag blit.frag
 HLSL_ONLY=1 compile swizzle_frag swizzle.frag

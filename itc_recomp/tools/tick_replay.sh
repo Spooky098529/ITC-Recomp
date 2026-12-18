@@ -40,7 +40,7 @@ SDL_GAMECONTROLLER_IGNORE_DEVICES=0x2E24/0x072F XDG_DATA_DIRS=/usr/local/share:/
   timeout 300 "${RUN[@]}" \
   --native_audio=true \
   --game_data_root="$G" --max_fps=144 --fullscreen=false --log_fps=true \
-  --interpolate_draw_state=true --log_level=info --skip_intro \
+  --log_level=info --skip_intro \
   --state_digest=true --pad_ticks_play="$TICKS_ARG" "$@" >/dev/null 2>&1 &
 GAME=$!
 L=""
@@ -53,7 +53,6 @@ while kill -0 $GAME 2>/dev/null; do
   fi
 done
 kill $GAME 2>/dev/null; wait $GAME 2>/dev/null
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
 [ -z "$L" ] && L=$(newest_log)
 echo "log: $L"
 grep "state digest" "$L" | sed 's/.*state digest: //' > "$L.digest"

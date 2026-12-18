@@ -39,7 +39,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/archive.h"
 #include "hooks/billboards.h"
 #include "hooks/cameras.h"
@@ -95,8 +95,7 @@ ITC_FLAG_BOOL(native_course_scenery, true, "ITC",
               "Scenery::RecordHeadlightProjectors sub_820F34C8 (no adapter; the headlight slots and "
               "projectors' chunks, its callees' plain C++ called directly inside their wraps' "
               "checks, the render manager's getters and queue guest calls; with --native_cameras, "
-              "--native_matrix_math and --native_vehicle_accessors and the command list's "
-              "diagnostics off, else its original), "
+              "--native_matrix_math and --native_vehicle_accessors, else its original), "
               "Scenery::DrawArea sub_820F3B70 (no adapter; the headlights', the scenery models' draws', the "
               "light groups' and their callees' plain C++; with those flags, --native_billboards, "
               "--native_post_effects and --native_data_files, else its original), "
@@ -307,6 +306,25 @@ void hooks::CourseSceneryUpdate(lifted::Regs& ctx) {
 }
 ITC_COURSE_SCENERY(820F4558, hooks::CourseSceneryUpdate(ctx))
 
+uint32_t hooks::CourseSceneryRefreshCameraPasses(lifted::Regs& ctx) {
+  ctx.fpscr.disableFlushMode();
+  const uint64_t lr = ctx.lr;
+  const uint32_t stack = ctx.r1.u32;
+  const uint32_t frame = stack - 208;
+  guest::StoreU32(frame, stack);
+  GuestCalls call{&ctx};
+  const Calls calls{&call, [](void* user, uint32_t function, const uint32_t* args, int count,
+                              uint32_t frame, uint32_t back) {
+                      const uint32_t r3 = CallGuest(user, function, args, count, frame, back);
+                      static_cast<GuestCalls*>(user)->ctx->fpscr.disableFlushMode();
+                      return r3;
+                    },
+                    SceneryLoads()};
+  const uint32_t set = course_scenery::RefreshCameraPasses(calls, frame);
+  ctx.lr = lr;
+  return set;
+}
+
 // AnimationSet::FindByTexture (sub_82146A38) has no adapter (removed
 // 2026-11-13, B7 loop): its only caller in play, LightGroups::Draw, calls
 // its plain C++.
@@ -314,10 +332,6 @@ ITC_COURSE_SCENERY(820F4558, hooks::CourseSceneryUpdate(ctx))
 // --- The course set's draws ---
 
 void hooks::CourseSceneryDrawSetLists(lifted::Regs& ctx) {
-  if (hooks::SceneryListsSlotDiagnostics()) {
-    lifted::original::c820F52A8(ctx);
-    return;
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   hooks::SceneryDrawGuest guest{ctx};
@@ -336,14 +350,12 @@ void hooks::CourseSceneryDrawSetLists(lifted::Regs& ctx) {
 // original leaves it, lr put back, flush-to-zero off (the harness's steps:
 // its callers in play, Scenery::DrawArea and Scenery::Draw, call its plain
 // C++, and its adapter is removed, 2026-11-13). Where its callees' plain
-// C++ may not run (their flags) or with the command list's diagnostics on,
-// the program stops (the original would store its chunk 360 order into the
-// host-order slots, 2026-12-14).
+// C++ may not run (their flags), the program stops (the original recorded
+// into the 360 command list, gone).
 void hooks::CourseSceneryRecordHeadlightProjectors(lifted::Regs& ctx) {
   if (!ITC_FLAG(native_cameras) || !ITC_FLAG(native_matrix_math) ||
-      !ITC_FLAG(native_vehicle_accessors) || hooks::SceneryListsSlotDiagnostics()) {
-    // The original stores its chunk 360 order: the slots are host order.
-    command_list::HostOrderStop("sub_820F34C8 Scenery::RecordHeadlightProjectors' original");
+      !ITC_FLAG(native_vehicle_accessors)) {
+    base::Unreached("sub_820F34C8 Scenery::RecordHeadlightProjectors' original");
   }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -364,7 +376,7 @@ bool hooks::CourseSceneryDrawAreaNative() {
   return ITC_FLAG(native_course_scenery) && ITC_FLAG(native_cameras) &&
          ITC_FLAG(native_matrix_math) && ITC_FLAG(native_vehicle_accessors) &&
          ITC_FLAG(native_post_effects) && ITC_FLAG(native_data_files) &&
-         hooks::LightGroupsNative() && !hooks::SceneryListsSlotDiagnostics();
+         hooks::LightGroupsNative();
 }
 
 void hooks::CourseSceneryDrawArea(lifted::Regs& ctx) {

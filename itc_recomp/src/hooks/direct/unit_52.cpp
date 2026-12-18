@@ -3,6 +3,7 @@
 // address, reached through ITC_DIRECT_ENTRY's lifted::entry::e<address>.
 // Swarm unit 52's shims that need nothing private to an area's hooks file.
 
+#include "base/unreached.h"
 #include "hooks/native_entry.h"
 #include "lifted/originals.h"
 
@@ -239,7 +240,9 @@ ITC_DIRECT_ENTRY(82148650) { hooks::SceneryListsSetBillboardPass(ctx); }
 ITC_DIRECT_ENTRY(82589970) { hooks::SceneryListsDepthVertexDeclaration(ctx); }
 ITC_DIRECT_ENTRY(82596B18) { hooks::SceneryListsModelDrawShape(ctx); }
 ITC_DIRECT_ENTRY(82596D48) { hooks::SceneryListsDrawShapeDepth(ctx); }
-// SceneLights::RecordProjectors and RecordDirections: r3 = the out (no
-// steps; RecordSceneLights' plain C++ calls them).
-ITC_DIRECT_ENTRY(82589B58) { scenery_lists::SceneLightsRecordProjectors(ctx.r3.u32); }
-ITC_DIRECT_ENTRY(8258B980) { scenery_lists::SceneLightsRecordDirections(ctx.r3.u32); }
+// SceneLights::RecordProjectors and RecordDirections: wrote into the 360
+// command list's slots for Recorder::RecordSceneLights (gone with the list,
+// docs/shader-rework.md, step 5; our draws take the same values from
+// scenery_lists::SceneLightsValues). Never reached in play.
+ITC_DIRECT_ENTRY(82589B58) { base::Unreached("sub_82589B58 SceneLights::RecordProjectors"); }
+ITC_DIRECT_ENTRY(8258B980) { base::Unreached("sub_8258B980 SceneLights::RecordDirections"); }

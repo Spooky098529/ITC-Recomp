@@ -329,6 +329,13 @@ uint32_t Create(uint32_t stack, uint32_t device, uint32_t index,
   }
   const schema::PostEffectTableEntry table(G::effect_table_address() + index * 36);
   const uint32_t entry = table.address;
+  // The single view's effects (entries 0 to 3: the glow, kind 1, the color
+  // filter, the motion blur) were 1024 x 576, the 360's 3D view: the scene
+  // target's 1280 x 720 now (app_start_up/scene_target.cpp).
+  if (index <= 3) {
+    table.set_width(1280);
+    table.set_height(720);
+  }
   const uint32_t kind = table.kind();
   static constexpr uint32_t kSizes[6] = {8480, 8112, 8128, 8224, 8068, 8068};
   if (kind <= 5) {

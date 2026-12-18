@@ -16,7 +16,6 @@
 #include "car_physics/car_physics.h"
 #include "car_specs/car_specs.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "location_screen/internal.h"
 #include "matrix_math/matrix_math.h"
 #include "race_event/race_event.h"
@@ -65,7 +64,6 @@ void Copy64(uint32_t to, uint32_t from) {
 // the original call's return address.
 void Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller) {
   mm::Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, caller);
 }
 
 }  // namespace

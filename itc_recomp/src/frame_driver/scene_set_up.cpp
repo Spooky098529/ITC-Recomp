@@ -6,10 +6,8 @@
 #include "guest.h"
 
 #include "base/log.h"
-#include "command_list/command_list.h"
 #include "frame_driver/frame_driver.h"
 #include "graphics/video_output.h"
-#include "schema/command_list.h"
 #include "schema/frame_driver.h"
 #include "schema/framework.h"
 
@@ -101,45 +99,6 @@ constexpr Float4Of kDefaults[] = {
 using G = schema::FrameDriverGlobals;
 
 }  // namespace
-
-uint32_t CommandListInit(uint32_t list, uint32_t slots,
-                         const SceneSetUpCalls& calls) {
-  ITC_NATIVE_RUNNING("sub_8258CD28 CommandList::Init");
-  const schema::CommandList l(list);
-  const uint32_t old = l.allocation();
-  if (old != 0) {
-    calls.operator_delete(old);
-    l.set_allocation(0);
-  }
-  l.set_buffer0(0);
-  l.set_buffer1(0);
-  if (slots & 1) {
-    slots++;
-  }
-  const uint32_t bytes = slots > 0x0FFFFFFFu ? 0xFFFFFFFFu : slots << 4;
-  const uint32_t memory = calls.operator_new(bytes);
-  const uint32_t half = slots >> 1;
-  const uint32_t recorded = l.buffer() ^ 1;
-  const uint32_t second = (half << 4) + memory;
-  const uint32_t used = l.used();
-  l.set_capacity(half);
-  l.set_allocation(memory);
-  l.set_buffer0(memory);
-  l.set_buffer(recorded);
-  l.set_buffer1(second);
-  // buffer0 + 4 x the buffer: buffer0 or buffer1.
-  const uint32_t first_buffer = Load(l.buffer0_address() + 4 * recorded);
-  l.set_last_used(used);
-  l.set_used(0);
-  const uint32_t back = recorded ^ 1;
-  l.set_buffer(back);
-  l.set_next_chunk(first_buffer);
-  const uint32_t back_buffer = Load(l.buffer0_address() + 4 * back);
-  l.set_last_used(0);
-  l.set_used(0);
-  l.set_next_chunk(back_buffer);
-  return 1;
-}
 
 void ColorRectSetTargets(uint32_t queue, uint32_t list) {
   ITC_NATIVE_RUNNING("sub_82178B28 ColorRect::SetTargets");
@@ -235,6 +194,7 @@ uint32_t SceneConstruct(uint32_t scene, uint32_t block, uint32_t frame,
   namespace vo = graphics::video_output;
   constexpr uint32_t kDelegateVtable = 0x82002850;
   constexpr uint32_t kFunctorBase = 0x82000ABC;
+  constexpr uint32_t kListVtable = 0x8206C080;
   const schema::AppScene s(scene);
   const schema::AppSceneInitBlock init(block);
   const uint32_t list = s.command_list_address();
@@ -243,7 +203,14 @@ uint32_t SceneConstruct(uint32_t scene, uint32_t block, uint32_t frame,
   calls.set_register(29, list);
   calls.set_register(28, block);
   s.set_vtable(schema::AppScene::kVtable);
-  command_list::Construct(list);
+  // The embedded object the 360's command list was (+8, 53 bytes; the list
+  // itself is gone, docs/shader-rework.md, step 5): its vtable and zeros,
+  // as CommandList::CommandList left it, so nothing of it is ever freed.
+  guest::StoreU32(list, kListVtable);
+  for (uint32_t at = 4; at < 52; at += 4) {
+    guest::StoreU32(list + at, 0);
+  }
+  guest::StoreU8(list + 52, 0);
   calls.set_register(30, queue);
   calls.render_queue_construct(queue);
   const uint32_t interface = init.framework_interface().address;
@@ -256,7 +223,15 @@ uint32_t SceneConstruct(uint32_t scene, uint32_t block, uint32_t frame,
                                     : calls.vcall(driver, 12, 0, 0, 0x82098AF8);
   calls.set_register(27, video_output);
   Store(frame + 80, vo::LockDevice(video_output));
-  calls.in_frame(112, 0x82098B14, [&](uint32_t) { CommandListInit(list, 512000, calls); });
+  // CommandList::Init's (its list's buffers no longer made: 8 MB nothing
+  // uses since our draws went into our lists): only the primitive
+  // declaration it made, from the frames it made it in.
+  calls.in_frame(112, 0x82098B14, [&](uint32_t) {
+    calls.in_frame(96, 0x82591870, [&](uint32_t) {
+      G::set_primitive_declaration(calls.create_declaration(0x8206CBB4, 0x82591870));
+      G::set_primitive_declaration_ready(1);
+    });
+  });
   calls.vcall(queue, 0, Load(frame + 80), 0, 0x82098B2C);
   ColorRectSetTargets(queue, list);
   DrawGlobalsInit(0x200000, 16384, calls);

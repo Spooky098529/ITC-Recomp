@@ -4,6 +4,7 @@
 
 #include "app_start_up/start_up.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
@@ -27,9 +28,18 @@ void Parameters(uint32_t at, uint32_t edram) {
   Store(at + 8, 0);
 }
 
+ITC_FLAG_BOOL(hdr, true, "ITC",
+              "The 3D view drawn in floating point (the game's own, values above white kept "
+              "for the glow and motion blur); false: in 8-bit color, as the screen (lighter "
+              "on the GPU, the glow a little dimmer around the brightest lights)");
+
+// The 3D view's color: the 360's 7e3 float format (drawn as RGBA16F), or
+// with --hdr=false 8-bit color (the game's own 8888 surfaces' format).
 constexpr uint32_t kColorFormat = 0x1A2201BF;
+constexpr uint32_t kColor8Format = 0x18280186;
 constexpr uint32_t kDepthFormat = 0x1A220197;
 constexpr uint32_t kTextureFormat = 0x182801B6;
+constexpr uint32_t kSceneWidth = 1280, kSceneHeight = 720;
 
 }  // namespace
 
@@ -58,16 +68,20 @@ uint32_t SceneTargetConstruct(uint32_t target, uint32_t frame,
   ITC_NATIVE_RUNNING("sub_8209B070 SceneTarget::SceneTarget");
   namespace vo = graphics::video_output;
   const schema::SceneTarget self(target);
-  self.set_width(1024);
+  // The original's 1024 x 576 (the 360's 3D view, upscaled to the screen
+  // after): the screen's 1280 x 720, so the view is drawn at the frame's
+  // size and nothing is upscaled.
+  self.set_width(kSceneWidth);
   self.set_mode(0);
-  self.set_height(576);
+  self.set_height(kSceneHeight);
   const uint32_t local = frame + 80;
   Store(local, vo::LockDevice(video_output(0)));
   const uint32_t width = self.width();
   const uint32_t height = self.height();
   Parameters(frame + 112, 0);
   Parameters(frame + 96, 0);
-  self.set_color(graphics::CreateSurface(width, height, kColorFormat, 1, frame + 112));
+  self.set_color(graphics::CreateSurface(width, height, ITC_FLAG(hdr) ? kColorFormat : kColor8Format,
+                                         1, frame + 112));
   Store(frame + 96, graphics::SurfaceEdramTiles(width, height, kTextureFormat, 1));
   Store(frame + 100, 0);
   self.set_depth(graphics::CreateSurface(width, height, kDepthFormat, 1, frame + 96));

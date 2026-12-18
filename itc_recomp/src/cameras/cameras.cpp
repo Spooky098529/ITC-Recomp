@@ -8,15 +8,15 @@
 #include "c_runtime/exit.h"
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
-#include "command_list/command_list.h"
+#include "draws/cars/cars.h"
+#include "draws/frame/frame.h"
+#include "draws/course_frame.h"
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/heap.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
-#include "schema/command_list.h"
 #include "schema/post_effects.h"
 #include "schema/video_output.h"
 #include "vehicle_accessors/vectors.h"
@@ -47,13 +47,10 @@ using Fpscr = ::base::FloatMode;
 // any camera (a pass or AppCameraCamera).
 using Cam = schema::CameraPass;
 using G = schema::CamerasGlobals;
-// Other areas' objects: the viewports (camera-modes.toml), the command list
-// (command-list.toml), the clear item (post-effects.toml), the video output
+// Other areas' objects: the viewports (camera-modes.toml), the clear item (post-effects.toml), the video output
 // (video-output.toml).
 using Viewport = schema::Viewport;
 using Entry = schema::ViewportEntry;
-using List = schema::CommandList;
-using ListG = schema::CommandListGlobals;
 using ClearItem = schema::ClearItem;
 using VideoOutput = schema::VideoOutput;
 
@@ -483,10 +480,7 @@ void Update(uint32_t camera, uint32_t frame) {
   // Copied to +208, then +208 to +16 (Matrix::Copy twice, apart: the words
   // stored), noted with the matrices' data under their addresses.
   StoreMatrix(c.view_built_address(), m);
-  interpolation::BlendState_OnCopy({c.view_built_address(), m}, {m_id, m}, 0x825936C4);
   StoreMatrix(c.view_address(), m);
-  interpolation::BlendState_OnCopy({c.view_address(), m}, {c.view_built_address(), m},
-                                   0x825936D4);
   Stfs(c.aspect_address(), Fdivs(Lfs(c.width_address()), Lfs(c.height_address())));
   BuildProjection(camera, c.field_of_view_address(), c.aspect_address(), c.far_address(),
                   c.near_address());
@@ -496,9 +490,6 @@ void Update(uint32_t camera, uint32_t frame) {
     vl::Mat4 product;
     matrix_math::Multiply(product, m, projection);
     StoreMatrix(c.view_projection_address() & ~0xFu, product);
-    interpolation::BlendState_OnMultiply({c.view_projection_address(), product},
-                                         {c.view_address(), m},
-                                         {c.projection_address(), projection}, 0x82593798);
   }
   // +372: the half field of view's polynomials, as BuildProjection's (the
   // translation's steps in its order; the original's stack words held here).
@@ -1178,180 +1169,64 @@ uint32_t ViewportLookAt(uint32_t viewport, uint32_t eye, uint32_t target) {
   return ViewportUpdateEntries(viewport);
 }
 
-namespace {
+// The passes' chunks are pass lists of ours since step 5 of the shader
+// rework (draws/frame/frame.h, docs/shader-rework-step5-frame.md): each
+// chunk the original recorded is a chain of ops in its order, with a
+// marker chunk in its place.
 
-// The command list's slots are host order (command_list.h): a float stored
-// there as Stfs would, a host word.
-void SlotFloat(uint32_t address, double value) {
-  command_list::StoreFloat(address, float(value));
-}
-
-// Command 26's 280-byte item (schema::ClearItem's layout, in host order):
-// the flags (+8), the color (+268), the stencil (+276), the rectangles (+4)
-// and their count (+0), all words, and the depth (+272).
-void ClearSlots(uint32_t item, uint32_t flags, uint32_t color, double depth) {
-  command_list::Store(item + 8, flags);
-  command_list::Store(item + 268, color);
-  command_list::Store(item + 276, 0);
-  command_list::Store(item + 4, 0);
-  command_list::Store(item + 0, 0);
-  SlotFloat(item + 272, depth);
-}
-
-}  // namespace
-
-std::optional<uint32_t> RecordViewport(uint32_t list, uint32_t pass) {
+uint32_t RecordViewport(uint32_t pass) {
   ITC_NATIVE_RUNNING("sub_820A0978 CameraPass::RecordViewport");
-  // What the original's command list calls would print about: another chunk
-  // open (OpenChunk), or the list full on any of its four allocations.
-  if (List(list).chunk_open() == 0 && ListG::open_chunks() != 0) {
-    return std::nullopt;
-  }
-  const List l(list);
-  if (l.used() + 4 >= l.capacity() || l.used() + 4 < l.used()) {
-    // (each allocation compares the count so far; the last one is the
-    // largest unless the count wraps, which is left to the original too)
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  auto slot = [&] { return command_list::AllocateSlots(list, 1); };
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  uint32_t s = slot();
-  command_list::Store(s + 8, 0);
-  command_list::Store(s + 0, 30);
-  command_list::Store(s + 4, 1);
-  s = slot();
+  // Command 30: the pass's viewport (halfwords, as the original's), depths
+  // 0.0 to 1.0.
   const Cam p(pass);
-  command_list::StoreU16(s + 0, uint16_t(p.viewport_x()));
-  command_list::StoreU16(s + 2, uint16_t(p.viewport_y()));
-  command_list::StoreU16(s + 4, uint16_t(p.viewport_width()));
-  const uint32_t height = p.viewport_height();
-  SlotFloat(s + 8, kZero);
-  SlotFloat(s + 12, kOne);
-  command_list::StoreU16(s + 6, uint16_t(height));
-  s = slot();
-  command_list::Store(s + 4, 0);
-  command_list::Store(s + 0, 36);
-  command_list::Store(s + 8, 0);
-  command_list::CloseChunk(list);
-  return chunk;
+  draws::frame::Chain chain;
+  chain.Viewport(uint16_t(p.viewport_x()), uint16_t(p.viewport_y()),
+                 uint16_t(p.viewport_width()), uint16_t(p.viewport_height()), float(kZero),
+                 float(kOne));
+  return chain.Marker();
 }
 
-std::optional<uint32_t> RecordClear(uint32_t list, uint32_t flags, uint32_t color,
-                                    uint32_t depth) {
+uint32_t RecordClear(uint32_t flags, uint32_t color, uint32_t depth) {
   ITC_NATIVE_RUNNING("sub_8209FA38 RecordClear");
-  // Another chunk open, or the list full on any allocation (1, 1, 18 and 1
-  // slots: the last the largest unless the count wraps, left to the
-  // original too).
-  if (List(list).chunk_open() == 0 && ListG::open_chunks() != 0) {
-    return std::nullopt;
-  }
-  const uint32_t used = List(list).used();
-  if (used + 21 >= List(list).capacity() || used + 21 < used) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t chunk = command_list::AllocateSlots(list, 1);
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  uint32_t s = command_list::AllocateSlots(list, 1);
-  command_list::Store(s + 8, 0);
-  command_list::Store(s + 0, 26);
-  command_list::Store(s + 4, 1);
-  ClearSlots(command_list::AllocateBytes(list, ClearItem::kSize, false), flags, color,
-             double(float(double(int64_t(uint64_t(depth))))));
-  s = command_list::AllocateSlots(list, 1);
-  command_list::Store(s + 4, 0);
-  command_list::Store(s + 0, 36);
-  command_list::Store(s + 8, 0);
-  command_list::CloseChunk(list);
-  return chunk;
+  // Command 26: the flags, the color, the depth (an unsigned integer, as a
+  // float), stencil 0.
+  draws::frame::Chain chain;
+  chain.Clear(flags, color, float(double(int64_t(uint64_t(depth)))), 0);
+  return chain.Marker();
 }
 
 namespace {
 
-// Whether `slots` more fit on the list with no message from its calls: no
-// other chunk open (unless the list's own is), and the slots used then below
-// the capacity (each allocation's check; the last is the largest unless the
-// count wraps, which is left to the original too).
-bool Room(uint32_t list, uint32_t slots) {
-  if (List(list).chunk_open() == 0 && ListG::open_chunks() != 0) {
-    return false;
+// Commands 23 (the four render targets, `surfaces` the pass's color surface
+// each, else 0) and 24 (the depth surface, +580).
+void Targets(draws::frame::Chain& chain, uint32_t pass, bool surfaces) {
+  for (uint32_t i = 0; i < 4; i++) {
+    chain.RenderTarget(i, surfaces ? Cam(pass).color_surface().address : 0);
   }
-  const uint32_t used = List(list).used();
-  return used + slots < List(list).capacity() && used + slots >= used;
+  chain.DepthTarget(Cam(pass).depth_surface().address);
 }
 
-uint32_t Slot(uint32_t list) {
-  return command_list::AllocateSlots(list, 1);
-}
-// A chunk's header slot: +2 = 5, +4 = 0.
-uint32_t Header(uint32_t list) {
-  const uint32_t s = Slot(list);
-  command_list::StoreU16(s + 2, 5);
-  command_list::Store(s + 4, 0);
-  return s;
-}
-// A command slot: [id, arg1, arg2].
-void Command(uint32_t list, uint32_t id, uint32_t arg1, uint32_t arg2) {
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 8, arg2);
-  command_list::Store(s + 0, id);
-  command_list::Store(s + 4, arg1);
-}
-// Command 23 with the four render targets (`surface` each) and command 24
-// with the depth surface (+580).
-void Targets(uint32_t list, uint32_t pass, bool surfaces) {
-  Command(list, 23, 4, 0);
-  for (uint32_t i = 0; i < 4; i++) {
-    const uint32_t s = Slot(list);
-    command_list::Store(s + 0, i);
-    command_list::Store(s + 4, surfaces ? Cam(pass).color_surface().address : 0);
-  }
-  Command(list, 24, 1, 0);
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 0, Cam(pass).depth_surface().address);
-}
-// Command 26 and its 280-byte item: the flags, the color, the depth.
-void Clear(uint32_t list, uint32_t flags, uint32_t color, double depth) {
-  Command(list, 26, 1, 0);
-  ClearSlots(command_list::AllocateBytes(list, ClearItem::kSize, false), flags, color, depth);
-}
-// The second chunk: a header, command 7 (1, 0x01020001) with its 4-byte item
-// (`value`), command 36.
-uint32_t ConstantsChunk(uint32_t list, uint32_t value) {
-  const uint32_t header = Header(list);
-  Command(list, 7, 1, 0x01020001);
-  const uint32_t s = command_list::AllocateBytes(list, 4, false);
-  command_list::Store(s + 0, value);
-  Command(list, 36, 0, 0);
-  return header;
+// The second chunk: command 7 (pixel bool 0 = `value`).
+draws::frame::Chain ConstantsChain(uint32_t value) {
+  draws::frame::Chain chain;
+  chain.Constants(1, 2, 0, 1, &value);
+  return chain;
 }
 
 }  // namespace
 
-std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
+Submissions RecordBegin(uint32_t pass) {
   ITC_NATIVE_RUNNING("sub_820A0CC0 CameraPass::RecordBegin");
   const Cam p(pass);
   const uint32_t type = p.type();
   Submissions out;
-  const double zero = kZero;
   if (type == 3 || type == 4 || type == 19) {
-    if (!Room(list, 28)) {
-      return std::nullopt;
-    }
-    command_list::OpenChunk(list);
-    const uint32_t header = Header(list);
-    Targets(list, pass, true);
+    draws::frame::Chain chain;
+    Targets(chain, pass, true);
     const uint32_t depth = p.clear_depth();
-    Clear(list, 49, p.clear_color(),
-          double(float(double(int64_t(uint64_t(depth))))));
-    Command(list, 36, 0, 0);
-    command_list::CloseChunk(list);
+    chain.Clear(49, p.clear_color(), float(double(int64_t(uint64_t(depth)))), 0);
     out.count = 1;
-    out.chunk[0] = header;
+    out.chunk[0] = chain.Marker();
     out.key[0] = type == 3 ? 49 : type == 4 ? 55 : 103;
     return out;
   }
@@ -1370,23 +1245,13 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
   // everywhere (the parking area's dark cars, whose one light is shadowed).
   // So it always clears, as the original does without pass 10: the same
   // start the 360 gives it.
-  const bool clears = true;
-  if (!Room(list, clears ? 32 : 13)) {
-    return std::nullopt;
-  }
   const uint32_t set = type == 20 ? 0 : (type - 10) % 3;
-  command_list::OpenChunk(list);
-  const uint32_t header = Header(list);
-  Targets(list, pass, set != 0);
-  if (clears) {
-    Clear(list, set == 0 ? 48 : 49, 0, zero);
-  }
-  Command(list, 36, 0, 0);
-  const uint32_t second = ConstantsChunk(list, 1);
-  command_list::CloseChunk(list);
+  draws::frame::Chain chain;
+  Targets(chain, pass, set != 0);
+  chain.Clear(set == 0 ? 48 : 49, 0, float(kZero), 0);
   out.count = 2;
-  out.chunk[0] = header;
-  out.chunk[1] = second;
+  out.chunk[0] = chain.Marker();
+  out.chunk[1] = ConstantsChain(1).Marker();
   static constexpr uint32_t kFirst[3] = {16, 4, 13}, kLast[3] = {41, 29, 38};
   if (type == 20) {
     out.key[0] = 22;
@@ -1398,18 +1263,19 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
     out.key[0] = kFirst[set];
     out.key[1] = 161;
   }
+  draws::course_frame::OnUseProjTex(out.key[1], true);  // our draws' copy
+  draws::cars::OnUseProjTex(out.key[1], true);
   return out;
 }
 
-std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
-                                     base::FunctionRef<uint32_t(uint32_t id)> render_target) {
+Submissions RecordEnd(uint32_t pass, base::FunctionRef<uint32_t(uint32_t id)> render_target) {
   ITC_NATIVE_RUNNING("sub_820A1C30 CameraPass::RecordEnd");
   const uint32_t type = Cam(pass).type();
   if (type < 3 || type > 20) {
     return Submissions{};
   }
-  // The render target's id, the resolve's mode (+4) and face (+40), whether
-  // the constants' chunk follows, and the keys.
+  // The render target's id, the resolve's mode (its flags) and face (its
+  // slice), whether the constants' chunk follows, and the keys.
   uint32_t id, mode, face = 0;
   bool constants = false;
   Submissions out;
@@ -1438,36 +1304,21 @@ std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
     out.key[0] = 24;
     out.key[1] = 603;
   }
-  if (!Room(list, constants ? 12 : 8)) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t header = Header(list);
-  Command(list, 25, 1, 0);
-  const uint32_t r = command_list::AllocateResolve(list, false);
-  command_list::Store(r + 0, 2);
-  command_list::Store(r + 4, mode);
+  // Command 25: the bound target resolved into the render target's texture
+  // (its destination only: no rectangle, point or clear color given), level
+  // 0, slice the face, clear Z 0.0, stencil 0.
+  draws::frame::Chain chain;
   const uint32_t texture = render_target(id);
-  command_list::Store(r + 24, texture);
-  command_list::Store(r + 36, 0);
-  command_list::Store(r + 40, face);
-  command_list::Store(r + 52, 0);
-  SlotFloat(r + 48, kZero);
-  command_list::StoreU8(r + 44, 0);
-  command_list::StoreU8(r + 45, 0);
-  command_list::StoreU8(r + 46, 0);
-  command_list::StoreU8(r + 47, 255);
-  command_list::Store(r + 56, 0x18280186);
-  command_list::Store(r + 60, 0);
-  command_list::Store(r + 64, 0x1A220197);
-  Command(list, 36, 0, 0);
+  const float no_color[4] = {};
+  chain.Resolve(mode, texture, face != 0, no_color, float(kZero), 0);
   out.count = 1;
-  out.chunk[0] = header;
+  out.chunk[0] = chain.Marker();
   if (constants) {
     out.count = 2;
-    out.chunk[1] = ConstantsChunk(list, 0);
+    out.chunk[1] = ConstantsChain(0).Marker();
+    draws::course_frame::OnUseProjTex(out.key[1], false);  // our draws' copy
+    draws::cars::OnUseProjTex(out.key[1], false);
   }
-  command_list::CloseChunk(list);
   return out;
 }
 
@@ -1577,7 +1428,6 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
   // addresses they had.
   const uint32_t view_out = p.view_address();
   StoreMatrix(view_out, view);
-  interpolation::BlendState_OnCopy({view_out, view}, {view_id, view}, 0x820A3D18);
   vl::Mat4 turn;
   matrix_math::RotateZ(view, view, guest::LoadFloat(p.roll_address()), turn,
                        {view_out, view_out, frame - 80});
@@ -1596,9 +1446,6 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
   vl::Mat4 product;
   matrix_math::Multiply(product, view, projection);
   StoreMatrix(p.view_projection_address() & ~0xFu, product);
-  interpolation::BlendState_OnMultiply({p.view_projection_address(), product},
-                                       {view_out, view}, {p.projection_address(), projection},
-                                       0x820A3D90);
   return true;
 }
 

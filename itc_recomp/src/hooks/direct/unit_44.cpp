@@ -224,14 +224,6 @@ ITC_DIRECT_ENTRY(8235A720) {
 // PassList::Clear: r3 the list, left as it came.
 ITC_DIRECT_ENTRY(8258EB38) { graphics::device_shaders::PassListClear(ctx.r3.u32); }
 
-// PassList::Add, a leaf: r3 the list, r4 {the chunk, the key}, r5 {the
-// sequence, a word}, r6 the bucket; stored at the caller's sp + 32 and + 40
-// as the original does; r3 0 or 1.
-ITC_DIRECT_ENTRY(8258EB88) {
-  ctx.r3.u64 = graphics::render_queue::PassListAdd(ctx.r3.u32, ctx.r4.u64, ctx.r5.u64,
-                                                   ctx.r6.u32, ctx.r1.u32);
-}
-
 // PassList::PassList: r3 the list (returned), r4 the items, r5 the buckets.
 // Its host arrays; where operator new[] would take its error path (counts
 // past the 32-bit sizes, never asked for), the program stops (no fallback

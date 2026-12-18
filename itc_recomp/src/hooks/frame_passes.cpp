@@ -3,10 +3,9 @@
 // WorkMem::Flip (sub_82589A78) has no adapter: only FramePasses::FlipWorkMem
 // calls it; nor RecordPrimitiveReset (sub_82589990): only Record's adapter
 // calls its work (hooks::FramePassesRecordPrimitiveReset), and the flag
-// switches that. The recorders' originals (the flag off, the command list's
-// diagnostics on, or ours declining) would store the command list's slots
-// in 360 order, which are host order since 2026-12-14 (command_list.h): the
-// program stops there instead (command_list::HostOrderStop).
+// switches that. The recorders' originals (the flag off, or ours declining)
+// recorded into the 360 command list (gone): the program stops there
+// instead.
 
 #include "guest.h"
 #include "lifted/names.h"
@@ -15,7 +14,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "frame_passes/frame_passes.h"
 #include "hooks/frame_passes.h"
 #include "hooks/guest_call.h"
@@ -25,9 +24,6 @@
 #include "schema/device_shaders.h"
 #include "schema/frame_passes.h"
 
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_video_output);
 
 ITC_FLAG_BOOL(native_frame_passes, true, "ITC",
@@ -42,15 +38,13 @@ ITC_FLAG_BOOL(native_frame_passes, true, "ITC",
               "pool's post, Job::Wait's wrap and the run loop's adds guest calls) and "
               "FramePasses::Record sub_82096418 (the getters and the render queue's adds guest "
               "calls; SceneTarget::RecordPasses and RecordPrimitiveReset through their adapters)) natively "
-              "instead of through the translated code (the same writes, the slots in host order; "
-              "off, with the command list's diagnostics on or where ours declines, the program "
-              "stops, as the recorders' originals would write the slots in 360 order)");
+              "instead of through the translated code (off, or where ours declines, the program "
+              "stops: the recorders' originals recorded into the 360 command list, gone)");
 
 namespace fp = frame_passes;
 
 bool hooks::NativeFramePasses() {
-  return ITC_FLAG(native_frame_passes) && !ITC_FLAG(log_overlay_uploads) &&
-         !ITC_FLAG(log_slot_callers) && !ITC_FLAG(log_recording_by_pass);
+  return ITC_FLAG(native_frame_passes);
 }
 
 #define ITC_FRAME_PASSES_FALLBACK(address) \
@@ -76,49 +70,24 @@ ITC_NATIVE_ENTRY_ALWAYS(82096350) {
   lifted::CallFromContext(ctx, ctx.ctr.u32);
 }
 
-// FramePasses::RecordConstants and RecordSamplers: r4 = the command list;
-// r3 the last slot, r4 = 1 (the count of the original's last AllocateSlots).
-// Their originals would write the host-order slots in 360 order: they stop.
+// FramePasses::RecordConstants and RecordSamplers (vtable slots 5 and 6):
+// recorded into the 360 command list (gone); nothing calls them but the
+// original Record (Record's chains take their ops, RecordConstantsInto and
+// RecordSamplersInto). Stops, named.
 ITC_NATIVE_ENTRY_ALWAYS(82096360) {
-  REX_FUNC_PROLOGUE();
-  if (!hooks::NativeFramePasses()) {
-    command_list::HostOrderStop("FramePasses::RecordConstants' original (sub_82096360)");
-  }
-  const auto last = fp::RecordConstants(ctx.r4.u32);
-  if (!last) {
-    command_list::HostOrderStop(
-        "FramePasses::RecordConstants' original (sub_82096360, the list without room)");
-  }
-  ctx.r3.u64 = *last;
-  ctx.r4.u64 = 1;
+  base::Unreached("sub_82096360 FramePasses::RecordConstants");
 }
-
 ITC_NATIVE_ENTRY_ALWAYS(82096030) {
-  REX_FUNC_PROLOGUE();
-  if (!hooks::NativeFramePasses()) {
-    command_list::HostOrderStop("FramePasses::RecordSamplers' original (sub_82096030)");
-  }
-  const auto last = fp::RecordSamplers(ctx.r4.u32);
-  if (!last) {
-    command_list::HostOrderStop(
-        "FramePasses::RecordSamplers' original (sub_82096030, the list without room)");
-  }
-  ctx.r3.u64 = *last;
-  ctx.r4.u64 = 1;
+  base::Unreached("sub_82096030 FramePasses::RecordSamplers");
 }
 
 void hooks::FramePassesRecordPrimitiveReset(lifted::Regs& ctx) {
   const uint64_t lr = ctx.lr;
-  bool done = false;
   guest_call::InFrame(ctx, fp::kRecordPrimitiveResetFrame, 0x82589A6C, [&](uint32_t) {
-    const auto chunk = fp::RecordPrimitiveReset();
-    if (!chunk) {
-      return;
-    }
-    done = true;
+    const uint32_t chunk = fp::RecordPrimitiveReset();
     // The render queue's slot 4: r4 = the chunk, r5 = 0, f1 = 0.0.
     ctx.r3.u64 = schema::FramePassesGlobals::render_queue();
-    ctx.r4.u64 = *chunk;
+    ctx.r4.u64 = chunk;
     ctx.r5.u64 = 0;
     ctx.fpscr.disableFlushMode();
     ctx.f1.f64 = double(schema::FramePassesGlobals::zero());
@@ -128,12 +97,6 @@ void hooks::FramePassesRecordPrimitiveReset(lifted::Regs& ctx) {
     lifted::CallFromContext(ctx, function);
   });
   ctx.lr = lr;
-  if (!done) {
-    // The original would write the host-order slots in 360 order.
-    command_list::HostOrderStop(
-        "FramePasses::RecordPrimitiveReset's original (sub_82589990, a chunk open or the "
-        "list without room)");
-  }
 }
 
 
@@ -258,13 +221,11 @@ ITC_NATIVE_ENTRY_ALWAYS(82098630) {
 // the original's (the getters, the render queue's adds with f1 = 0.0, the
 // original's f31); SceneTarget::RecordPasses and RecordPrimitiveReset
 // through their adapters' work. r3 as the last leaves it. Where the plain
-// C++ declines, or with the flag off or the command list's diagnostics on,
-// the program stops: the original would write the host-order slots in 360
-// order.
+// C++ declines, or with the flag off, the program stops: the original
+// recorded into the 360 command list, gone.
 void hooks::FramePassesRecord(lifted::Regs& ctx) {
   if (!hooks::NativeFramePasses()) {
-    // The original would write the host-order slots in 360 order.
-    command_list::HostOrderStop("FramePasses::Record's original (sub_82096418)");
+    base::Unreached("FramePasses::Record's original (sub_82096418)");
   }
   const uint32_t passes = ctx.r3.u32;
   const uint64_t lr = ctx.lr;
@@ -286,11 +247,10 @@ void hooks::FramePassesRecord(lifted::Regs& ctx) {
       ctx.r4.u64 = chunk;
       vcall(queue, 16, return_address);
     };
-    auto record_passes = [&](uint32_t list) {
+    auto record_passes = [&]() {
       ctx.r7.u64 = 121;
       ctx.r6.u64 = 602;
       ctx.r5.u64 = 150;
-      ctx.r4.u64 = list;
       ctx.r3.u64 = schema::FramePassesGlobals::scene_target();
       ctx.lr = 0x82098620;
       hooks::SceneTargetRecordPassesOrOriginal(ctx);
@@ -304,12 +264,9 @@ void hooks::FramePassesRecord(lifted::Regs& ctx) {
   });
   ctx.lr = lr;
   if (!done) {
-    // The original (a chunk open, the list without room, or this's slots 5
-    // and 6 not the recorders) would write the host-order slots in 360
-    // order.
-    command_list::HostOrderStop(
-        "FramePasses::Record's original (sub_82096418, declined: a chunk open, the list "
-        "without room or other recorders)");
+    // The original (this's slots 5 and 6 not the recorders) recorded into
+    // the 360 command list, gone.
+    base::Unreached("FramePasses::Record's original (sub_82096418, other recorders)");
   }
 }
 

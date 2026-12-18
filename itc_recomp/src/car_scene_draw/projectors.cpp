@@ -5,13 +5,12 @@
 
 #include "car_scene_draw/car_scene_draw.h"
 
-#include "car_draw/noted_matrices.h"
+#include "matrix_math/matrix_math.h"
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/car_scene_draw.h"
 
@@ -41,7 +40,7 @@ bool Tangent(double x, double* result) {
 }
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller) {
-  car_draw::MultiplyNoted(out, a, b, caller);
+  matrix_math::Multiply(out, a, b);
 }
 
 }  // namespace

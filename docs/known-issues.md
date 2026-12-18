@@ -138,8 +138,7 @@ cap, a 40 s attract race had one slow frame (11.5 ms against 7.0, with 53
 textures loaded). Run it beside `--log_gpu_frame_time` and
 `--log_thread_cpu`.
 
-The user's first log (2026-12-09, `itc_072.log`; Windows 7, Athlon II X4
-640, GTX 550 Ti on D3D11, bitblt discard swap chain, the user's
+The user's first log (2026-12-09, `itc_072.log`; Windows 7, the low-end test PC, a Fermi GPU on D3D11, bitblt discard swap chain, the user's
 `max_fps = 60`): **not streaming**. Most slow frames (19 to 47 of every
 10 s in the bad spells) are "none of these": no textures, shaders,
 pipelines or file reads, the list on time, the logic ~9 ms. They come in
@@ -158,7 +157,7 @@ frame is heaviest (the most draws, the largest gap between the two draw
 times); on fast PCs both draws are short and the gap hides. The texture
 loads are a few slow frames in 10 s at most, ~30-40 ms. The GPU's
 timestamps were never read on this machine (every frame "not read").
-With Aero on (the user's PC), the compositor shows a new picture once a
+With Aero on (the low-end test PC), the compositor shows a new picture once a
 refresh, so the in-between frame's 4 ms early arrival also lets both of
 a tick's frames land on the same refresh while the game's tick clock
 drifts through that window against the display's: one never shown, the
@@ -220,7 +219,7 @@ with no new frame, the rest a few around single slow frames; the
 compositor never missed or dropped one; blend steps were even in 161 of
 237 seconds, 1-2 long in most others.
 
-On the AYN Thor (2026-12-14, `profile_drive.sh` runs): with the cost skip
+On the ARM handheld (2026-12-14, `profile_drive.sh` runs): with the cost skip
 gone and `force_even_frame_pace` on, presents still came in ~3 / ~30 ms
 pairs in some seconds. `--log_in_between_frames` showed
 `vkAcquireNextImageKHR` blocking 4-6 ms on average (worst 16) through the
@@ -229,6 +228,61 @@ gamescope layer, with 3 swapchain images. With 4 (`--swapchain_images`,
 and the presents' deviation 2-3 ms; the user felt it smoother. Both are the
 defaults since. Left: about one 40-57 ms frame every 20 s, from texture
 streaming (76 textures, 4 MB in one tick) or the system taking the CPU.
+
+Driven again on the Windows 7 PC (2026-12-17, through the runner,
+`docs/windows.md`): with vsync on, presents were even (60 a second, the
+compositor missing none), yet it still looked like 30 fps in spells. The
+log's blend steps went 0.12, 0.88, 0.12, ... ticks: the tick's frame was
+blended for the moment the main thread recorded it, which wobbles against
+the screen, so each pair of frames showed nearly the same moment.
+`force_even_frame_pace` now times every frame, the tick's own included,
+by when it reaches the screen, a steady delay behind the game's 30 Hz grid
+(how long after its tick a list is ready and drawn, mean plus twice its
+spread), a tick's frame held back until its moment comes. With vsync the
+screen time is the refresh it lands on: from the compositor's refresh
+count on D3D11 (`gpu::ShownAt`), from the screen's refresh rate
+elsewhere, and each frame at least a refresh after the last. Without vsync
+frames are timed by their starts. `--log_present_timing` adds a line a
+second of each frame's amount and refreshes since the last. On the
+Windows 7 PC with vsync: seconds whose steps were all 0.4-0.6 went from 0
+of 38 to 31 of 63; the others hold the long frames (texture batches, 77
+in 90 s).
+
+### Left on the Windows 7 PC: two separate issues (2026-12-17)
+
+With the pacing above and vsync, the steps are even in steady stretches,
+but the PC still shows hitches. Runs through the runner (`--log_slow_frames`,
+`--log_present_timing`, at 640x360 and at the normal size) separate two
+problems, independent of each other:
+
+1. **The heavy tick frame.** Every other frame (the tick's list, the whole
+   replay, ~750 draws) does all the work; the in-between frame from the
+   kept frame is light. On that PC the tick frame often takes longer than a
+   refresh (20-45 ms at the normal size, ~8 ms at 640x360), so it lands a
+   refresh late: frequent small judder (in the frame trace, a list's frame
+   2 refreshes after the last, the next 0). At 640x360 more seconds were
+   even (79% against 59%), so the GPU is part of it. Possible fixes: a
+   cheaper tick frame (more merging, the point of `--merge_draws`), or its
+   work spread over both frames. Tried and not kept: timing frames by the
+   refresh read at `Present`'s return and learning how late lists land
+   (even seconds 40%, no better).
+2. **Driver stalls.** Mostly not the driver (2026-12-17): the runner was
+   writing the log over the share, and those writes stalled the main
+   thread's game update (100-150 ms frames, the render thread waiting for
+   the tick). With the log on the PC's own disk a race had 4 long frames
+   in 60 s (40-60 ms) against ~30. Left: the race's first ~3 s (pipelines,
+   shaders and textures made; `--log_d3d11_stalls` showed single draws'
+   state taking up to ~100 ms then), and the GPU waits now and then
+   (`BeginFrame` waiting for an old frame, up to ~130 ms once). Below, what
+   was read before that was found: every few seconds a frame took 100-270 ms; the
+   larger hitches. In nearly all of them `--log_slow_frames` saw no
+   textures, shaders, pipelines, file reads or late ticks, the render
+   thread wasn't busy (about a third of a core) and the size didn't change
+   them: time spent waiting inside NVIDIA's D3D11 driver (`nvwgf2umx.dll`,
+   whose threads burst alongside). The GPU's own frame times weren't
+   readable there (every frame "not read"). Next: time the backend's
+   D3D11 calls and log the slowest in each long frame, to find which call
+   stalls.
 
 ## The saved volumes after a boot (found 2026-12-11)
 

@@ -881,9 +881,7 @@ pause menu runs at the race's rate.
 
 In every pause sub-menu, an arrow points at the selected item. At 144 fps
 the user sees it slide fast in the direction pressed and end up out of
-position; after the second build below "it moves at 30 fps, but then keeps
-moving, like something keeps reading the input and playing its
-animation". Not fixed yet.
+position; after the second build below, it moved at 30 fps but kept moving afterward, as if the input were still read and its animation played. Not fixed yet.
 
 **What draws it.** The sub-screens (`8220DB98`, `8220E988`, `8220EBD8`,
 `8220C578`, `8220C5D0`, picked by `8220F638`) don't queue text like the

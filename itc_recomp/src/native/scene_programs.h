@@ -1,0 +1,91 @@
+// The course's programs (docs/shader-rework.md, step 3): our hand-written
+// course shaders (native/glsl/scene/course_*, compiled by compile_scene.py
+// into generated_scene_course.h) by kind and variant (draws/course.h). The
+// game thread picks a draw's (course::ProgramOfPair); the render thread
+// makes its shaders from Describe.
+
+#pragma once
+
+#include "draws/course.h"
+#include "draws/draws.h"
+#include "gpu/types.h"
+
+namespace native::scene_programs {
+
+// The program's two shaders for Backend::CreateShader: the vertex input
+// (one binding of draws::course::vertex::kStride, the attributes it reads
+// at their locations and formats), the pixel textures' types (course.h's
+// TexturesOf) and samplers. false: no such program compiled.
+bool Describe(draws::course::Program program, gpu::ShaderDesc& vertex, gpu::ShaderDesc& pixel);
+
+// "<vertex shader> + <pixel shader> (pairs ...)", for logs; null when no
+// such program.
+const char* Name(draws::course::Program program);
+
+// --- Step 4's families (docs/shader-rework.md, "Step 4's groundwork") ---
+// A program of a family other than the test's and the course's: its two
+// shaders for Backend::CreateShader (the vertex input's bindings and
+// attributes, the pixel textures' types and samplers), each pixel texture
+// binding's game sampler stage (its fetch words' stage for
+// render::TextureFetchWords; set to the binding's number before Describe)
+// and a name for logs.
+struct FamilyProgram {
+  gpu::ShaderDesc vertex, pixel;
+  uint8_t stages[draws::kMaxTextures] = {};
+  const char* name = nullptr;
+  // A block binding (0-3) SceneDraws fills with each pixel texture's reader
+  // scale (TextureCache::ReaderScale: how a resolved image is kept; a float
+  // a binding, in vec4 slots 0-2), in place of the draw's own; -1 none.
+  int8_t texture_scales_block = -1;
+};
+// Each system's, in native/scene/<system>.cpp: the program `variant`
+// (draws::Draw::variant) of its family; false: none such.
+namespace cars {
+bool Describe(uint32_t variant, FamilyProgram& program);
+}
+namespace shadows {
+bool Describe(uint32_t variant, FamilyProgram& program);
+}
+namespace sprites {
+bool Describe(uint32_t variant, FamilyProgram& program);
+}
+namespace ui {
+bool Describe(uint32_t variant, FamilyProgram& program);
+}
+namespace post {
+bool Describe(uint32_t variant, FamilyProgram& program);
+}
+// A generated program's (native/generated_scene_<system>.h's kPrograms
+// entry, `hlsl` its kHlsl; compile_scene.py) shaders, pixel textures and
+// samplers (a sampler a texture) and name into `program`. The vertex input
+// (bindings, and attributes at the locations p.attributes reads) is the
+// system's to add.
+template <class GeneratedProgram>
+void FillShaders(const GeneratedProgram& p, const char* const* hlsl, FamilyProgram& program) {
+  gpu::ShaderDesc& vs = program.vertex;
+  gpu::ShaderDesc& ps = program.pixel;
+  vs = {};
+  vs.stage = gpu::ShaderStage::kVertex;
+  vs.spirv = p.vertex_spirv;
+  vs.spirv_words = p.vertex_words;
+  ps = {};
+  ps.stage = gpu::ShaderStage::kPixel;
+  ps.spirv = p.pixel_spirv;
+  ps.spirv_words = p.pixel_words;
+  for (uint32_t i = 0; i < p.texture_count; i++) {
+    ps.textures.push_back((p.cube_textures & (1u << i))       ? gpu::ImageType::kCube
+                          : (p.plain_2d_textures & (1u << i)) ? gpu::ImageType::k2D
+                                                              : gpu::ImageType::k2DArray);
+  }
+  ps.samplers = p.texture_count;
+  if (hlsl) {
+    vs.hlsl = hlsl[p.vertex_hlsl];
+    ps.hlsl = hlsl[p.pixel_hlsl];
+  }
+  program.name = p.name;
+}
+
+// The family's Describe (false for kTest, kCourse and unknown families).
+bool DescribeFamily(draws::Program family, uint32_t variant, FamilyProgram& program);
+
+}  // namespace native::scene_programs

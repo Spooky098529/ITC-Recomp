@@ -12,9 +12,11 @@
 #pragma once
 
 #include "c_runtime/exit.h"
+#include "draws/sprites/sprites.h"
 
 #include <cstdint>
 #include <optional>
+#include <span>
 
 namespace car_scene_draw {
 struct SceneDrawCalls;
@@ -83,22 +85,25 @@ uint32_t List80Insert(uint32_t list, uint32_t matrix, uint32_t position);
 // original then runs (its stores the same again).
 bool List80Copy(uint32_t out, uint32_t list, uint32_t position);
 
-// --- Recording ---
+// --- Recording (through our renderer, draws/sprites/sprites.h) ---
 
-// Primitive::RecordTransform records on the command list at
-// schema::MinimapGlobals::triangle_list. Where Primitive::RecordTransform's product goes: the original's frame
+// Where Primitive::RecordTransform's product goes: the original's frame
 // (r1 - 160 + 80, so r1 - 80), where the interpolation notes it.
 constexpr uint32_t kTransformProduct = 80;
 
-// Primitive::RecordTransform (sub_8217AEA8, probably): `product` =
-// Matrix::Multiply(the primitive's +0, the pass's view-projection +144),
-// noted for interpolation, then a slot of command 7 (+0 = 7, +4 = 0, +8 =
-// 1, bytes +12 = 0 and +13 = 4) and four slots with the product's rows on
-// the list at [0x826D83D4]. Returns the last slot (the original's r3).
-// nullopt, with nothing done, where the list hasn't room for the five slots
-// (the original prints a message there and writes through 0).
-std::optional<uint32_t> RecordTransform(uint32_t pass, uint32_t primitive,
-                                        uint32_t product);
+// Primitive::RecordTransform (sub_8217AEA8, probably) without its recording:
+// `product` = Matrix::Multiply(the primitive's +0, the pass's view-projection
+// +144), noted for interpolation. (The original then put the product in
+// command 7's slots for the primitive drawer's vertex shader 0: our draws
+// take it as their transform.)
+void PrimitiveTransform(uint32_t pass, uint32_t primitive, uint32_t product);
+
+// A draw of the primitive drawer's pixel shader 0 (the vertex color alone)
+// in this frame's packet, in a list of its own: `vertices` as `topology`
+// (gpu::Topology) by `transform` (rows as the game's) with `state`. Returns
+// the list (for draws::sprites::RecordMarker).
+uint32_t AddColored(const float transform[16], std::span<const draws::sprites::Vertex> vertices,
+                    uint8_t topology, const draws::RenderState& state);
 
 // Triangle::Record (sub_8217DAA0): which recording the triangle's kind
 // (+64) takes: 0 Triangle::RecordFlat, 1 sub_8217C4C0 (never seen in play;
@@ -112,19 +117,14 @@ TriangleRecording TriangleRecord(uint32_t triangle);
 // RecordTransform's product is made below it, as the original's call does.
 constexpr uint32_t kRecordFlatFrame = 128;
 
-// Triangle::RecordFlat (sub_8217C370): on the list at [0x826D83D4] a chunk
-// (OpenChunk, its header slot), Primitive::RecordTransform(pass, triangle)
-// with its product at `frame` - 80, [13, 4, 0, 0], the three vertices
-// (AllocateVertices(3), with its header: x, y, z from +80, +96, +112 and the
-// color as ARGB from the low bytes of +140, +128, +132, +136, 16 bytes on
-// for the others; +16 to +23 not written), a slot with +0 = 15, CloseChunk,
-// and the header's +0, +2, +4, +12 = 0 and +8 = ChunkSlots - 1. Returns the
-// header, which the adapter hands to the render queue (its slot 4, with the
-// key and 0.0). nullopt, with nothing done, where the original's command
-// list calls would print a message (a chunk open on any list, or no room
-// for the 14 slots).
-std::optional<uint32_t> TriangleRecordFlat(uint32_t triangle, uint32_t pass,
-                                           uint32_t frame);
+// Triangle::RecordFlat (sub_8217C370) through our renderer: the transform
+// (PrimitiveTransform(pass, triangle) with its product at `frame` - 80), the
+// three vertices (x, y, z from +80, +96, +112 and the color as ARGB from the
+// low bytes of +140, +128, +132, +136, 16 bytes on for the others) drawn as
+// a triangle with the vertex color, and a chunk holding only its marker.
+// Returns the chunk, which the adapter hands to the render queue (its slot
+// 4, with the key and 0.0).
+uint32_t TriangleRecordFlat(uint32_t triangle, uint32_t pass, uint32_t frame);
 
 // --- The markers' draws ---
 

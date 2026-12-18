@@ -1,12 +1,9 @@
 // The world-space sprites' recorders (docs/functions/sprites.md) as plain
 // C++: a single sprite (the marker above opponents) and a sprite list (the
-// light trails), each recorded as quads into the command list at
-// [0x826C5D60] and handed to the render queue at [0x826C5D5C]. Their command
-// list calls (OpenChunk, the constants and vertices' allocations,
-// CloseChunk) and the matrix product call the plain C++ directly, with
-// their entries' checks, fallbacks and frame interpolation's note; the
-// single slots' fallback (frame interpolation's AllocateSlots wrap) and
-// the queue go by address (the queue's Add straight from the registers
+// light trails, smoke, particles), each drawn through our renderer
+// (draws/sprites/sprites.h): its quads built on the CPU, a chunk holding only
+// its list's marker on the command list at [0x826C5D60], handed to the
+// render queue at [0x826C5D5C] (the queue's Add straight from the registers
 // where lifted::TryDirect answers it). Render-path code: checked by frame
 // dumps. Their wraps in src/frame_pacing/per_frame_logic.cpp (the corners
 // blended between ticks) stay.

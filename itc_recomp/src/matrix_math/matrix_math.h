@@ -14,10 +14,9 @@
 //   to single, the operands in the PowerPC code's order; flush-to-zero off
 //   (the adapters' job).
 // Built with -ffp-model=strict and -ffp-contract=off (CMakeLists.txt).
-// Adapters: src/hooks/matrix_math.cpp; Matrix::Multiply's and
-// Matrix::Copy's in src/interpolation/blend_state.cpp, Vec4::Transform's in
-// src/debug/frame_state_diff.cpp (they keep the interpolation's and the
-// diagnostics' calls around the work).
+// Adapters: src/hooks/matrix_math.cpp; Vec4::Transform's in
+// src/debug/frame_state_diff.cpp (it keeps the diagnostics' calls around the
+// work).
 
 #pragma once
 
@@ -33,12 +32,7 @@ struct Mat4;
 namespace matrix_math {
 
 // Matrix::Multiply (sub_8209BD50): out = a * b, both read first (any
-// alignment), out stored aligned (to its 16-byte boundary, as stvx). Multiply,
-// Copy, Inverse, Vec4Transform, MultiplyUnaligned, MultiplyReversed and the
-// Rotates read and store an operand in the command list's slots as host
-// words (command_list.h), the rest in 360 order: a product or copy into a
-// constants payload holds the same values the 360 order's bytes did. The
-// others (quaternions, Set, SwapXZ...) are never handed slots.
+// alignment), out stored aligned (to its 16-byte boundary, as stvx).
 void Multiply(uint32_t out, uint32_t a, uint32_t b);
 // Multiply's work on bytes and words, for callers that found the matrices
 // themselves (car_draw's block matrices): out = a * b with a and b as
@@ -48,9 +42,7 @@ void MultiplyBytes(uint8_t* out, const uint8_t* a, const uint8_t* b);
 void MultiplyWords(uint32_t* out, const uint32_t* a, const uint32_t* b);
 // The guest-order bytes of [address, address + size) when Multiply reads
 // and writes them in place (plain memory, a blob, a scene model's matrix),
-// else nullptr (guest::LoadWords and StoreWords then). Never for the
-// command list's slots (host order since 2026-12-14): a product stored
-// there goes through MultiplyIntoList, chosen where the call is written.
+// else nullptr (guest::LoadWords and StoreWords then).
 uint8_t* MatrixBytes(uint32_t address, uint32_t size);
 // Matrix::Copy (sub_820A0AC0): the 16 words, copied five times over as the
 // original does (it only matters when the two overlap).
@@ -62,9 +54,7 @@ void Inverse(uint32_t out, uint32_t in);
 // sub_820A2D30): out = in * the turn about that axis by the float at
 // `angle`, its sine and cosine from the game's polynomials (not std::sin).
 // The turn is built at `turn` (64 bytes of guest memory, 16-byte aligned:
-// the original's stack, r1 - 80), then multiplied with Multiply and noted
-// for interpolation (interpolation::BlendState_OnMultiply) with the return
-// address of the original's call.
+// the original's stack, r1 - 80), then multiplied with Multiply.
 void RotateX(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn);
 void RotateY(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn);
 void RotateZ(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn);
@@ -152,10 +142,7 @@ void IdentityMatrixExit();
 // passed by reference. An output may be the same object as an input: each
 // shares its address version's steps (the same loads and stores in the same
 // order, the same arithmetic), so the two give the same bits, and logs the
-// same "native running" line. No interpolation note: a product or copy
-// interpolation notes (BlendState_OnMultiply or OnCopy after it) keeps its
-// operands at their addresses and calls the address versions, or calls the
-// noted host overloads below.
+// same "native running" line.
 // Multiply: out = a * b (MultiplyWords' product, as Multiply's).
 void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
               const vector_library::Mat4& b);
@@ -165,13 +152,10 @@ void Copy(vector_library::Mat4& dst, const vector_library::Mat4& src);
 
 // --- Noted host-order overloads (the host-order plan's wave D) ---
 //
-// The products and copies interpolation notes, on host-order matrices: the
-// work as the host overloads above, then the note with the matrices' data
-// (interpolation::BlendState_OnMultiply or OnCopy's NotedMatrix overloads,
-// the data after the work) under the identities given: the 32-bit numbers
-// the operands were noted under before (their 360 addresses: a heap or image
-// address, a handle, a guest stack frame address), unchanged, so pairing
-// comes out the same. Nothing is read or stored at an identity.
+// The products and copies frame interpolation noted (its notes went with
+// the replay, docs/shader-rework.md): the work as the host overloads above;
+// the identities (the operands' 360 addresses) and `caller` (the original
+// call's return address) are no longer read.
 struct MultiplyIds {
   uint32_t out, a, b;
 };
@@ -181,33 +165,12 @@ struct CopyIds {
 struct RotateIds {
   uint32_t out, in, turn;
 };
-// out = a * b, noted with `caller` (the guest return address of the
-// Matrix::Multiply call it replaces), as Multiply(uint32_t...) followed by
-// BlendState_OnMultiply(out, a, b, caller).
+// out = a * b.
 void Multiply(vector_library::Mat4& out, const vector_library::Mat4& a,
               const vector_library::Mat4& b, const MultiplyIds& ids, uint32_t caller);
-// Multiply(out, a, b) on the 360-order operands at those addresses, then
-// noted with `caller` under `ids` (often out, a, b; as
-// BlendState_OnMultiply(ids.out, ids.a, ids.b, caller) after it), the
-// operands' bytes handed to interpolation as found for the product, so it
-// doesn't look them up again (none found: noted by address). An id other
-// than its operand's address: the bytes there hold the same values (a copy).
+// Multiply(out, a, b) on the 360-order operands at those addresses.
 void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint32_t caller);
-// Multiply for a product stored into the command list's slots (host order,
-// command_list.h): a and b read from their 360-order memory, the product's
-// bits Multiply's, stored at out's 16-byte boundary as host words. The noted
-// form notes it as Multiply(out, a, b, ids, caller) does, the three
-// matrices' values handed over (nothing read at an identity); the other
-// returns them (host words), for a caller that notes it later itself.
-struct ListWords {
-  uint32_t a[16], b[16], product[16];
-};
-ListWords MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b);
-void MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids,
-                      uint32_t caller);
-// dst = src, noted with `caller` (the Matrix::Copy call's return address), as
-// Copy(uint32_t...) followed by BlendState_OnCopy(dst, src, caller). Not for
-// the motion blur's copy (interpolation::BlendState_MotionBlurCopy).
+// dst = src.
 void Copy(vector_library::Mat4& dst, const vector_library::Mat4& src, const CopyIds& ids,
           uint32_t caller);
 // RotateX, RotateY and RotateZ on host order: out = in * the turn about the

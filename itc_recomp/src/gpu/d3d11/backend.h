@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -151,6 +152,17 @@ class Backend final : public gpu::Backend {
   std::string AttachWindow(SDL_Window* window) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
+  // The disk cache's name for an HLSL with its profile and defines
+  // (d3d11_shaders/<key>.dxbc).
+  using Defines = std::vector<std::pair<std::string, std::string>>;
+  static uint64_t ShaderKey(const char* hlsl, const char* profile, const Defines& defines);
+  // Called once a session for each HLSL a shader is first made from (from
+  // the memory cache's miss, compiled or read from disk), under the compile
+  // lock.
+  void SetShaderListener(
+      std::function<void(const char* hlsl, const char* profile, const Defines& defines)> f) {
+    shader_listener_ = std::move(f);
+  }
   Extent2D OutputSize() const override { return shared_output_size_.load(); }
   void WindowResized() override { window_resized_ = true; }
   uint32_t BeginFrame() override;
@@ -195,6 +207,13 @@ class Backend final : public gpu::Backend {
                      const uint32_t offsets[4], const uint32_t sizes[4],
                      const uint8_t* const sources[4]) override;
   bool CopiesConstantsAtBind() const override { return !constant_offsets_; }
+  // Blocks kept on the GPU: each its own constant buffer (a multiple of 256
+  // bytes), rewritten with UpdateSubresource, bound as it is.
+  Block* CreateBlock(uint32_t size, const void* initial, bool changes) override;
+  void UpdateBlock(Block* block, const void* data, uint32_t size) override;
+  void DestroyBlock(Block* block) override;
+  void BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                  Block* const blocks[4]) override;
   void BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) override;
   void EndPass() override;
   void SetViewport(const Viewport& viewport) override;
@@ -274,6 +293,7 @@ class Backend final : public gpu::Backend {
     // Present, read when the slot comes round again.
     ComPtr<ID3D11Query> disjoint, started, ended;
     bool timed = false;
+    uint64_t serial = 0;  // --log_frame_costs: the frame's number
     // The frame's sets: the first sets_used, the rest kept from earlier
     // frames for their memory (a set and its two vectors were allocated for
     // each new set, and freed with the frame: ~2% of an Athlon II's render
@@ -353,10 +373,12 @@ class Backend final : public gpu::Backend {
                                      ID3DBlob**);
   CompileFn compile_ = nullptr;
   std::mutex compile_mutex_;
+  std::function<void(const char*, const char*, const Defines&)> shader_listener_;
   std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
 
   std::vector<Frame> frames_;
   gpu::GpuFrameTimes gpu_times_;
+  int gpu_misses_logged_ = 0;
   uint32_t frame_index_ = 0;
   uint32_t record_frame_ = 0;  // MakeTextureSet's slot (BeginRecording)
   bool split_ = false;
@@ -452,6 +474,10 @@ class Backend final : public gpu::Backend {
   void SetBlocks(int stage, ID3D11Buffer* const buffers[4], const UINT* first,
                  const UINT* number);
   void SetVertexInfo();
+  // A draw's texture sets bound (their swizzled views drawn again first).
+  void BindTextureSets(TextureSet* vertex, TextureSet* pixel);
+  void RefreshSwizzles(TextureSet* vertex, TextureSet* pixel);
+  std::vector<uint8_t> block_scratch_;  // UpdateBlock's padding
   // The draws' pixel constant blocks (put back after the backend's own passes).
   ID3D11Buffer* pixel_constants_[4] = {};
   UINT pixel_first_[4] = {}, pixel_number_[4] = {};

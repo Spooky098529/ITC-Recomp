@@ -9,7 +9,7 @@
 #include "hooks/car_draw.h"
 #include "hooks/native_entry.h"
 #include "lifted/originals.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 
 #include "base/flags.h"
 #include "frame_pacing/game_messages.h"
@@ -51,7 +51,7 @@ ITC_FLAG_BOOL(native_car_draw, true, "ITC",
               "BlinkTimers::Advance as --per_tick_blink_timers says) with LightPoints::DrawFront "
               "sub_820DDAE8, DrawSides sub_820DDB98, DrawRear sub_820DDC48 and their neons "
               "sub_820DCC10, sub_820DD0B0 and sub_820DD5C0 (no adapters: only it calls them; the "
-              "LEDs and spots guest calls), the parts' small draws "
+              "LEDs, spots and LightKit::ChaseLevel natively too), the parts' small draws "
               "(PartsPoints::DrawFrontBumperLights sub_820DE1C8, DrawRearBumperLights "
               "sub_820DE3C0, DrawLeftDoorPanel sub_820DE6E0, DrawDoorWindows02 sub_820DE760, "
               "DrawRightDoorPanel sub_820DE8C8, DrawDoorWindows01 sub_820DE948, DrawDoorsBody "
@@ -112,8 +112,7 @@ ITC_FLAG_BOOL(native_car_draw, true, "ITC",
 namespace hooks {
 
 bool CarDrawModelCalleesNative() {
-  return ITC_FLAG(native_scenery_lists) && ITC_FLAG(native_models) &&
-         !SceneryListsSlotDiagnostics();
+  return ITC_FLAG(native_scenery_lists) && ITC_FLAG(native_models);
 }
 
 bool CarDrawLightingCalleesNative() {
@@ -127,7 +126,7 @@ bool CarDrawHeightCalleesNative() {
 }
 
 bool CarDrawMorphCalleesNative() {
-  return !SceneryListsSlotDiagnostics() && ITC_FLAG(native_second_set) &&
+  return ITC_FLAG(native_second_set) &&
          ITC_FLAG(native_models) && ITC_FLAG(native_c_runtime);
 }
 
@@ -586,11 +585,10 @@ ITC_DIRECT_ENTRY(8258A9E8) {
   }
   ctx.r3.u64 = *memory;
 }
-// Model::QueueJobRelease: r4 = the job (r3 not read); r3 the render queue
-// call's. Where the plain C++ declines (no room on the list) the program
-// stops, named: the original would write the command list's slots in 360
-// order (they're host order since 2026-12-14), and on a full list stores at
-// AllocateSlots' 0 anyway.
+// Model::QueueJobRelease: r4 = the job (r3 not read); r3 the job. Waits
+// for the job and marks it, nothing recorded (car_draw.h); reached only from
+// the lifted originals of Model::MorphShape and SkinShape, whose plain C++
+// blend in place.
 ITC_DIRECT_ENTRY(82594E88) {
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -599,9 +597,6 @@ ITC_DIRECT_ENTRY(82594E88) {
     hooks::SceneryDrawGuest guest{ctx};
     const car_draw::Calls calls = hooks::CarDrawCalls(&guest);
     left = car_draw::ModelQueueJobRelease(calls, ctx.r4.u32, ctx.r1.u32);
-  }
-  if (!left) {
-    command_list::HostOrderStop("Model::QueueJobRelease sub_82594E88 (no room on the list)");
   }
   ctx.lr = lr;
   hooks::LeaveLeft(ctx, *left);
@@ -662,7 +657,7 @@ ITC_DIRECT_ENTRY(820D04E8) {
                                ctx.r6.u32, ctx.r7.u32, 0);
   }
   if (!draw) {
-    command_list::HostOrderStop("Model::Draw sub_820D04E8 (its plain C++ declined)");
+    base::Unreached("Model::Draw sub_820D04E8 (its plain C++ declined)");
   }
   ctx.lr = lr;
   hooks::LeaveDraw(ctx, *draw);

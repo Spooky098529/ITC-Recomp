@@ -7,33 +7,12 @@
 // matrix (car + 16), A and B the needle's two local matrices, and its angle a
 // stateless map of one of the car's gauge values (car + 696 speed, + 700 revs,
 // + 704 boost, + 712, + 716, + 720). Render-only passes see the tick's car
-// world, but the rest of the car is drawn blended between ticks, and the old
-// way (the needle's whole matrix blended between ticks) cut across the dial on
-// fast swings. So here:
-//
-// - the gauge values are the logic pass's, read on it and kept, so the
-//   needles step once a tick as on the 360 (car + 704 also drifts on
-//   render-only passes: sub_820DAC68 lowers it every call);
-// - the car's world matrix is blended between its last two ticks by the
-//   frame's amount, as the car's parts are (blend_state.cpp's PlanProduct and
-//   BlendProduct);
-// - the needle is drawn with its tick pose, as the original draws it (the
-//   game culls it with the tick's camera: posed on the blended car, it was
-//   culled on logic passes at speed, behind the cockpit camera), and its
-//   pose on the blended car goes to the replay beside it
-//   (BlendState_SetLivePose), which gives it the frame's camera.
-//
-// So the needle's turn (B * RotZ(angle) * A, the needle on the dash) is the
-// tick's, never blended, and only the car under it is: the needle stays on
-// its spindle while the dial moves with the car.
-//
-// Possible improvement: needles that sweep instead of stepping at 30 Hz. In
-// InputsFor, blend the kept gauge values between the last two ticks by the
-// frame's amount (keeping the previous tick's as the world matrix's are) and
-// work the angle out from them for the frame pose; the tick pose handed to the
-// game stays on the tick's values. The turn would still be RotZ about the
-// spindle, so the needle wouldn't cut across the dial as the old matrix blend
-// did: that blended the finished matrix, not the angle.
+// world. The gauge values are the logic pass's, read on it and kept, so the
+// needles step once a tick as on the 360 (car + 704 also drifts on
+// render-only passes: sub_820DAC68 lowers it every call). Frame
+// interpolation's blend of the car under the needle (the replay's draw
+// state) went with the replay (docs/shader-rework.md); InputsFor still keeps
+// the last two ticks' car worlds for a new interpolation.
 //
 // The angle maps (sub_820D3688, sub_820D3740) use the game's operations in its
 // order; the rotation's sine and cosine come from the C library rather than
@@ -41,13 +20,13 @@
 // and poses with the translated code's on logic passes.
 
 #include "frame_pacing/game_messages.h"
+#include "frame_pacing/time_step.h"
 #include "base/fmadds.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "hooks/native_entry.h"
 #include "lifted/originals.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "native/renderer.h"
 #include "interpolation/transform.h"
 
@@ -98,9 +77,6 @@ constexpr uint32_t kCarWorld = 16;
 // The gauge values the angle maps read, in the order kept.
 constexpr std::array<uint32_t, 6> kGaugeOffsets = {696, 700, 704, 712, 716, 720};
 enum Gauge { kSpeed, kRevs, kBoost, k712, k716, k720 };
-// blend_state.cpp's kCutDistance: a car world moving further in a tick is
-// taken as the newer tick's.
-constexpr float kCutDistance = 8.0f;
 
 float Constant(uint32_t offset) {
   return guest::LoadFloat(kConstants + offset);
@@ -283,7 +259,10 @@ PoseInputs InputsFor(uint32_t car) {
   uint64_t logic_passes = 0, render_only_passes = 0;
   frame_pacing::GameMessages_PassCounts(logic_passes, render_only_passes);
   CarDials& dials = g_cars[car];
-  if (!frame_pacing::GameMessages_IsRenderOnlyPass() || dials.tick == 0) {
+  // With delta time Car::TickUpdate writes the gauges (+696 to +720) on
+  // every pass (docs/delta-time.md, step 3b): read on every pass too.
+  if (!frame_pacing::GameMessages_IsRenderOnlyPass() || dials.tick == 0 ||
+      frame_pacing::DeltaTimeOn()) {
     // +696 to +720 read at once (one lookup of the car's host object), each
     // gauge's word taken from there.
     uint32_t w[(kGaugeOffsets.back() - kGaugeOffsets.front()) / 4 + 1];
@@ -301,15 +280,11 @@ PoseInputs InputsFor(uint32_t car) {
   }
   PoseInputs inputs{dials.gauges, dials.world_now, dials.world_now, dials.world_before,
                     dials.has_before};
-  float amount = interpolation::BlendState_Amount();
-  if (dials.has_before && amount < 1.0f) {
-    auto a = interpolation::ScaledTransformFromWorldMatrix(dials.world_before);
-    auto b = interpolation::ScaledTransformFromWorldMatrix(dials.world_now);
-    if (a && b && interpolation::Distance(a->transform.position, b->transform.position) <=
-                      kCutDistance) {
-      inputs.world =
-          interpolation::WorldMatrixFromScaledTransform(interpolation::Blend(*a, *b, amount));
-    }
+  if (frame_pacing::DeltaTimeOn()) {
+    // Delta time moves the car's draw block on every pass (docs/delta-time.md,
+    // step 2): the needles placed on its pose now (and, since step 3b, the
+    // gauges read now, above).
+    inputs.world = inputs.tick = LoadMatrix(car + kCarWorld);
   }
   return inputs;
 }
@@ -402,17 +377,7 @@ void DrawNeedle(lifted::Regs& ctx, uint32_t frame, uint32_t part, uint32_t camer
   ctx.r3.u32 = part, ctx.r4.u32 = camera, ctx.r5.u32 = world_at;
   ctx.r6.u64 = 0, ctx.r7.u64 = 0;
   ctx.lr = lr;
-  interpolation::BlendState_SetLivePose(world.data());
-  // --tick_replay=on: the kept frame poses it again for its in-between frames.
-  const bool on_car = inputs.has_before && native::Renderer_TickReplayOn();
-  if (on_car) {
-    interpolation::BlendState_SetLiveCar(on_dash.data(), inputs.before.data(), inputs.tick.data());
-  }
   lifted::Enter(ctx, game::CarPart::Draw);
-  if (on_car) {
-    interpolation::BlendState_SetLiveCar(nullptr, nullptr, nullptr);
-  }
-  interpolation::BlendState_SetLivePose(nullptr);
   ctx.r1.u32 = r1;
 }
 

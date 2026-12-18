@@ -16,7 +16,6 @@
 #include "models/texture_provider.h"
 #include "models/xpr.h"
 #include "native/buffers.h"
-#include "native/vertex_arena.h"
 #include "scenery_lists/batches.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/course_scenery.h"
@@ -1714,11 +1713,14 @@ struct ParseCalls {
 // (the model's +412 natively).
 uint32_t LoadModel(ParseCalls& parse, uint32_t model, uint32_t entry,
                    uint32_t lr) {
+  if (model != 0) {
+    scenery_batches::BeforeLoad(model);
+  }
   if (model != 0 && models::ModelLoad(model, entry, 0, parse.ModelLoad())) {
     // The course's models: their solid pieces joined (--scenery_batches),
     // then their vertex data only the GPU reads.
     scenery_batches::Build(model);
-    native::VertexArena_GpuOnlyModel(model);
+    scenery_batches::HandOver(model);
     return schema::Model(model).shape_count();
   }
   return parse.Call(lr, 0x82596920, {model, entry, 0});

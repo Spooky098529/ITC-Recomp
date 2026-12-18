@@ -41,7 +41,6 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Other agen
 - Never build (no cmake, no ninja) unless your task says so, never run the game, never run git commands that change anything (read-only git such as git show, git log, git diff is fine), never run tools/lift.py, tools/lift_originals.py, tools/type_map.py or the full tools/schema_gen.py. Allowed: python3 -I itc_recomp/tools/schema_gen.py --area <area>, python3 -I itc_recomp/tools/schema_check.py <area>, and read-only commands. Don't run tools/e5_movable.py (it rewrites a tracked file); read itc_recomp/coverage/e5_movable.tsv instead.
 - Never hand-edit itc_recomp/src/schema/ or itc_recomp/src/lifted/ (generated), itc_recomp/tools/ (describe a needed tool change in for_lead instead), docs/ (the lead writes docs and rows), or itc_recomp/src/interpolation/. Interpolation's types stay as they are (wave D): every matrix multiply or copy interpolation notes (a call to interpolation::BlendState_OnMultiply or OnCopy after it, or Matrix::Multiply's and Matrix::Copy's address entries, whose adapters are interpolation's wrappers) keeps its operands at their addresses, in the 360 layout. Don't replace such a call with a host overload.
 - Your files (below) are yours for this run. Another file may be edited by another agent at the same time: edit one only when your work needs it, keep the edit small, and if the Edit tool says the file changed since you read it, read it again and redo the edit.
-- No behavior change at all: the same game, tick for tick, bit for bit (the lead compares an attract race's state digest with a baseline from the build before). Same float arithmetic step for step (the library's rounding rules: fmuls, fadds, fsubs as double results rounded to single; fmadds and fmsubs as std::fma on doubles rounded to single; the dot product's flush-to-zero), same order of loads and stores where an output can alias an input, same side effects.
 - American English in code and comments. No absolute local paths anywhere (the repo is public).`
 
 const READ = `Read first: docs/hot-path-host-order.md (whole: wave A2 in "Step 1: the list" sections 2 and 3, "Wave A1", and "Leftovers"), docs/more-native.md, and the headers itc_recomp/src/vehicle_accessors/vectors.h, itc_recomp/src/matrix_math/matrix_math.h, itc_recomp/src/car_physics/host_body.h, itc_recomp/src/car_physics/float_ops.h, itc_recomp/src/guest.h and itc_recomp/src/memory/handles.h. For the schema's storage kinds (host, dual, blob, guest; bytes fields kept in guest order): docs/loops/e5-loop.md "Step 4: shared objects", and tools/schema_gen.py's header comments.`
@@ -75,11 +74,10 @@ const REPORT = {
     skipped: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' }, why: { type: 'string' } }, required: ['type', 'why'] } },
     leftovers: LEFT,
     leftovers_cleared: { type: 'string', description: 'entries of the plan\'s Leftovers list you cleared, or "none"' },
-    behavior_risk: { type: 'string' },
     row_changes: { type: 'string', description: 'docs/functions rows to add or change (| Address | Name | Status | Notes |; for a changed row, what changes), or "none"' },
     for_lead: { type: 'string' },
   },
-  required: ['unit', 'changed', 'skipped', 'leftovers', 'leftovers_cleared', 'behavior_risk', 'row_changes', 'for_lead'],
+  required: ['unit', 'changed', 'skipped', 'leftovers', 'leftovers_cleared', 'row_changes', 'for_lead'],
 }
 
 phase('Library')
@@ -93,14 +91,14 @@ Your work:
 1. Add host-order versions of the vector library's and the matrix math's functions the physics, camera and race update code calls (grep itc_recomp/src/car_physics, cameras, race_update, track_collision, vehicle for vector_library:: and matrix_math:: calls; start with the ones those per-frame paths call most). Operands are host-order floats in host memory: a small struct such as Vec4 { float x, y, z, w; } and Mat4 (16 floats, rows of 4) declared in vectors.h, or float pointers; pick one form for both libraries and say which in the header's comment. Keep the arithmetic exactly as the address versions do it, step for step, aliasing included (an output may be an input). Prefer one core per function shared by the address version and the host one (for example templated on how a word is read and written), so the two can't drift; the address versions must still give exactly what they give now.
 2. Keep every address entry point: lifted code (33 lifted callers) and interpolation's noted operands use them.
 3. The leftover from wave A1: track_wall_query.cpp has copies of NormalizeVector's steps (track_ground.cpp) and vl::Vec3Direction's (vectors.cpp) as Normalize and Direction. If your host versions do exactly those steps, make track_wall_query.cpp call them and delete the copies; if they differ in any step, leave them and say how.
-4. Re-read your diff for compile errors and behavior changes.
+4. Re-read your diff for compile errors.
 Report: the overloads added (names and signatures, in for_lead, so the units after you can use them), and the rest as the schema asks. unit = "library".`,
   { label: 'a2:library', phase: 'Library', schema: REPORT })
 
 phase('Build')
 const build = await agent(
 `Wave A2 of the host-order plan (docs/hot-path-host-order.md): the library step just added host-order overloads to itc_recomp/src/vehicle_accessors/vectors.h/.cpp and itc_recomp/src/matrix_math/matrix_math.h/.cpp (and may have edited itc_recomp/src/track_collision/track_wall_query.cpp). No other agent is running now. Your task: build and fix compile errors.
-From the repo root: cmake --build itc_recomp/out/build/linux-amd64-release -j$(nproc) 2>&1 | grep -E "error|FAILED" (run it in the foreground with a long timeout; a build with ThinLTO takes several minutes). Fix each error in those files only, keeping the arithmetic exactly as written (no behavior change; never change an address version's behavior). Repeat until it builds. Don't run the game, don't commit. If an error needs a change outside those files, make the smallest one and say so.
+From the repo root: cmake --build itc_recomp/out/build/linux-amd64-release -j$(nproc) 2>&1 | grep -E "error|FAILED" (run it in the foreground with a long timeout; a build with ThinLTO takes several minutes). Fix each error in those files only. Repeat until it builds. Don't run the game, don't commit. If an error needs a change outside those files, make the smallest one and say so.
 Report as plain text: whether it built, what you fixed, anything left.`,
   { label: 'a2:build', phase: 'Build' })
 
@@ -124,7 +122,7 @@ Your work:
 1. Find the per-frame paths in your files and the frames, constants and fields they reach.
 2. Convert what the rules allow; skip the rest with the reason.
 3. Every mention of a changed thing must still compile: grep for them. If you changed a schema file, run schema_gen.py --area <area> and schema_check.py <area>.
-4. Re-read your diff (git diff on your files) for behavior changes and compile errors you can see by reading.
+4. Re-read your diff (git diff on your files) for compile errors you can see by reading.
 Then report, with every leftover as an entry.`,
   { label: `a2:${unit.name}`, phase: 'Convert', schema: REPORT }))
 

@@ -21,7 +21,6 @@
 #include "car_physics/car_physics.h"
 #include "car_physics/vehicle_host.h"
 #include "debug/frame_state_diff.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/car_physics.h"
 #include "schema/cameras.h"
@@ -136,15 +135,12 @@ void Drawer::Run(uint32_t manager, uint32_t description) {
     Store(f + 352 + at, Load(f + 112 + at));
   }
   matrix_math::Copy(f + 416, camera.view_projection_address());
-  interpolation::BlendState_OnCopy(f + 416, camera.view_projection_address(), 0x820F5820);
   FlushOff();
   const uint32_t key_b = desc.key_b();
   const uint32_t key_a = desc.key_a();
   G::set_draw_key_a(key_a);
   G::set_draw_key_b(key_b);
   matrix_math::Copy(G::view_copy_address(), camera.view_address());
-  interpolation::BlendState_OnCopy(G::view_copy_address(), camera.view_address(),
-                                   0x820F5848);
   FlushOff();
   Map(set);
   Points(set, pass);
@@ -399,7 +395,6 @@ void Drawer::CarMarkers(uint32_t pass) {
         matrix_math::RotateY(f + 112, f + 112, f + 80, f - 80);
         FlushOff();
         matrix_math::Multiply(f + 112, f + 112, f + 480);
-        interpolation::BlendState_OnMultiply(f + 112, f + 112, f + 480, 0x820F5EB4);
         FlushOff();
       } else {
         const uint32_t sections_now = schema::TrackRouteFile(G::route()).sections();

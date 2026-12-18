@@ -444,6 +444,14 @@ struct UpdateRegisters {
 // into r3).
 uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
                 const UpdateRegisters& registers, bool native_queue);
+// Scenery::Update's first part: the enabled camera passes of the table at
+// 0x82602F80 set from their viewports (cameras::FromViewport, then
+// CameraPass::Update through `calls` from a 112-byte frame below `frame`,
+// its back chain `frame`, with FromViewport's return address). Delta time
+// (docs/delta-time.md, step 3b) also runs it alone on render-only passes,
+// after the camera's step, so the cars record with this pass's camera.
+// Returns the passes set, a bit each (bit n: pass n).
+uint32_t RefreshCameraPasses(const Calls& calls, uint32_t frame);
 
 // Scenery::DrawSetLists (sub_820F52A8): r4's pass description (+20 its
 // camera pass, +24 and +28 the draw keys): the texture provider at the

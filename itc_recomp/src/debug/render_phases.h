@@ -43,8 +43,6 @@ enum Phase : uint8_t {
   kRenderOther,           // the frame driver's own code and what isn't below
   kRenderWaitTick,        // waiting for the main thread's frame
   kRenderReplay,          // the render queue's replay, outside what's below
-  kRenderConstants,       // interpolation's constant replay (BlendState_ReplayConstants,
-                          // with the upload it wraps) and its frame start
   kRenderDraw,            // Passes' draws (ReadState and Draw's own work)
   kRenderTextureSets,     // Passes::State::GetTextureSet (and the backend's MakeTextureSet)
   kRenderBackendState,    // backend: viewport, scissor, bias, blend constants, pipeline, buffers
@@ -56,15 +54,11 @@ enum Phase : uint8_t {
   kRenderBeginFrame,      // the backend's BeginFrame (a frame slot) and Passes::BeginFrame
   kRenderEndPasses,       // Passes::EndFrame (the frame's last passes) and its uploads
   kRenderPresent,         // the backend's EndFrame (the present)
-  kRenderInBetween,       // --tick_replay=on: an in-between frame's own work (the kept
-                          // frame's patches and calls; the backend's under its phases)
   // The main thread.
   kMainOther,             // the game's Update and the rest of the main loop
   kMainWaitRender,        // the game's wait for the frame in flight (the render thread)
   kMainPacing,            // frame pacing (the frame cap's wait)
-  kMainDrawStep,          // the game's Draw step, outside interpolation
-  kMainInterpolation,     // interpolation's DrawState (BeforeDraw, AfterDraw, its notes)
-  kMainTickPlans,         // interpolation's once-a-tick work (MatchTick, PlanTick, in AfterDraw)
+  kMainDrawStep,          // the game's Draw step
   kCount
 };
 

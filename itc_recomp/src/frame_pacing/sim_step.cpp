@@ -1,0 +1,266 @@
+// Delta time's per-pass simulation step: see sim_step.h.
+
+#include "frame_pacing/sim_step.h"
+
+#include "base/flags.h"
+#include "base/log.h"
+#include "frame_pacing/game_messages.h"
+#include "frame_pacing/time_step.h"
+#include "hooks/camera_modes.h"
+#include "hooks/course_scenery.h"
+#include "hooks/race_update.h"
+#include "hooks/race_world.h"
+#include "schema/camera_modes.h"
+#include "schema/boot_mode.h"
+#include "schema/car_physics.h"
+#include "schema/race_world.h"
+#include "track_collision/track_collision.h"
+#include "track_zones/track_zones.h"
+#include "vehicle/vehicle.h"
+#include "vehicle_accessors/vehicle_accessors.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <format>
+#include <string>
+
+ITC_FLAG_BOOL(log_sim_steps, false, "ITC",
+              "With --delta_time: log once a second the passes, mean delta and simulation steps "
+              "by pass type, and the player car's position on the last few passes");
+
+namespace frame_pacing {
+
+namespace {
+
+// RaceWorld's state while it runs Tick (the intro's and the driving's).
+constexpr uint32_t kWorldTicking = 7;
+
+// What the latest logic pass ran (cleared when a logic pass starts).
+uint32_t g_world = 0;
+uint32_t g_world_dispatcher = 0;
+uint32_t g_director = 0;
+uint32_t g_scene = 0;
+// The pass the last steps ran on (so a pass never steps twice).
+uint64_t g_ran_pass = ~uint64_t(0);
+// The render-only pass whose camera passes were last set from their
+// viewports after the steps, and which (SimStep_CurrentCameraPasses).
+uint64_t g_cameras_pass = ~uint64_t(0);
+uint32_t g_cameras_set = 0;
+// The simulated time since the latest logic pass's steps (SimStep_TickFraction).
+double g_since_logic = 0.0;
+
+// --log_sim_steps.
+struct PassStats {
+  uint64_t passes = 0;
+  double delta = 0.0;
+  uint64_t steps = 0;
+};
+PassStats g_stats[2];  // logic, render-only
+uint64_t g_skipped_not_simulating = 0, g_skipped_state = 0;
+struct RingEntry {
+  uint64_t pass = 0;
+  bool render_only = false;
+  double delta = 0.0;
+  int steps = 0;
+  float x = 0, y = 0, z = 0;
+  bool has_car = false;
+};
+constexpr int kRing = 6;
+RingEntry g_ring[kRing];
+int g_ring_next = 0, g_ring_count = 0;
+std::chrono::steady_clock::time_point g_last_log{};
+
+void Note(bool render_only, double delta, int steps) {
+  if (!ITC_FLAG(log_sim_steps)) {
+    return;
+  }
+  PassStats& stats = g_stats[render_only ? 1 : 0];
+  stats.passes++;
+  stats.delta += delta;
+  stats.steps += uint64_t(steps);
+  RingEntry entry;
+  entry.pass = GameMessages_PassNumber();
+  entry.render_only = render_only;
+  entry.delta = delta;
+  entry.steps = steps;
+  // The followed car's body position (RaceScene::Update's Racers::Vehicle 0).
+  const uint32_t vehicle = track_zones::RacersVehicle(0);
+  if (vehicle != 0) {
+    const uint32_t body = schema::Vehicle(vehicle).body<schema::View>().address;
+    if (body != 0) {
+      const uint32_t position = vehicle_accessors::RigidBodyPosition(body);
+      entry.x = guest::LoadFloat(position + 0);
+      entry.y = guest::LoadFloat(position + 4);
+      entry.z = guest::LoadFloat(position + 8);
+      entry.has_car = true;
+    }
+  }
+  g_ring[g_ring_next] = entry;
+  g_ring_next = (g_ring_next + 1) % kRing;
+  g_ring_count = std::min(g_ring_count + 1, kRing);
+}
+
+void LogStats() {
+  if (!ITC_FLAG(log_sim_steps)) {
+    return;
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now - g_last_log < std::chrono::seconds(1)) {
+    return;
+  }
+  g_last_log = now;
+  const auto type = [](const PassStats& s) {
+    const double mean = s.passes != 0 ? s.delta / double(s.passes) * 1000.0 : 0.0;
+    return std::format("{} passes mean delta {:.3f} ms {} steps", s.passes, mean, s.steps);
+  };
+  ITC_LOG_INFO("sim steps: logic {}; render-only {}; skipped {} (not simulating {}, world "
+               "state not 7 {})",
+               type(g_stats[0]), type(g_stats[1]),
+               g_skipped_not_simulating + g_skipped_state, g_skipped_not_simulating,
+               g_skipped_state);
+  std::string ring;
+  for (int i = 0; i < g_ring_count; i++) {
+    const RingEntry& e = g_ring[(g_ring_next - g_ring_count + i + kRing) % kRing];
+    ring += std::format("{}[{} {} {:.3f} ms n {}", ring.empty() ? "" : " ", e.pass,
+                        e.render_only ? "render" : "logic", e.delta * 1000.0, e.steps);
+    ring += e.has_car ? std::format(" ({:.3f}, {:.3f}, {:.3f})]", e.x, e.y, e.z)
+                      : std::string(" (no car)]");
+  }
+  ITC_LOG_INFO("sim steps: last passes {}", ring);
+  g_stats[0] = {};
+  g_stats[1] = {};
+  g_skipped_not_simulating = 0;
+  g_skipped_state = 0;
+}
+
+}  // namespace
+
+int SimStep_Count(double delta) {
+  if (delta <= 0.0) {
+    return 0;
+  }
+  return std::max(1, int(std::ceil(delta * 60.0 - 1e-3)));
+}
+
+void SimStep_OnLogicPassStart() {
+  g_world = 0;
+  g_world_dispatcher = 0;
+  g_director = 0;
+  g_scene = 0;
+}
+
+void SimStep_OnModeChange() {
+  SimStep_OnLogicPassStart();
+  // The tick's kept contacts are the old mode's world's.
+  track_collision::TrackCollisionClearTickContacts();
+  vehicle::VehicleClearInputEdges();
+}
+
+void SimStep_NoteWorld(uint32_t world, int steps, double step_dt) {
+  g_world = world;
+  g_world_dispatcher = GameMessages_CurrentDispatcher();
+  g_ran_pass = GameMessages_PassNumber();
+  g_since_logic = 0.0;
+  Note(false, step_dt * steps, steps);
+  LogStats();
+}
+
+void SimStep_NoteDirector(uint32_t director) {
+  g_director = director;
+}
+
+void SimStep_NoteScene(uint32_t scene) {
+  g_scene = scene;
+}
+
+uint32_t SimStep_CurrentCameraPasses() {
+  if (!GameMessages_IsRenderOnlyPass() || g_cameras_pass != GameMessages_PassNumber()) {
+    return 0;
+  }
+  return g_cameras_set;
+}
+
+double SimStep_TickFraction() {
+  return std::clamp(g_since_logic * double(kTicksPerSecond), 0.0, 1.0);
+}
+
+void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
+  if (!GameMessages_IsRenderOnlyPass()) {
+    return;
+  }
+  if (g_world == 0 || dispatcher != g_world_dispatcher ||
+      g_ran_pass == GameMessages_PassNumber()) {
+    if (g_world == 0 && ITC_FLAG(log_sim_steps) && GameMessages_InRace()) {
+      g_skipped_not_simulating++;
+    }
+    return;
+  }
+  // The world is still one of the dispatcher's machines (the mode's notes are
+  // cleared when it's deleted, SimStep_OnModeChange; this also covers a new
+  // mode made at the old one's address).
+  {
+    const schema::ModeDispatcher d(dispatcher);
+    const uint32_t count = std::min<uint32_t>(d.handler_count(), 50);
+    bool found = false;
+    for (uint32_t i = 0; i < count && !found; i++) {
+      found = schema::host::LoadU32(d.handlers() + 4 * i) == g_world;
+    }
+    if (!found) {
+      if (ITC_FLAG(log_sim_steps)) {
+        ITC_LOG_INFO("sim steps: the world {:08X} isn't the dispatcher's: notes cleared", g_world);
+      }
+      SimStep_OnLogicPassStart();
+      return;
+    }
+  }
+  // The pause (state 24) and the race's end are posted during the logic
+  // pass's Update and delivered after its Draw: by the next render-only pass
+  // the world has left state 7.
+  if (schema::RaceWorld(g_world).state() != kWorldTicking) {
+    if (ITC_FLAG(log_sim_steps)) {
+      g_skipped_state++;
+    }
+    return;
+  }
+  const double dt = GetTimeDelta();
+  const int steps = SimStep_Count(dt);
+  if (steps == 0) {
+    // Under the delta's floor: banked for the next pass, nothing moved. The
+    // camera passes still set from the viewports (unchanged since the last
+    // pass's), for the race overlays' recording (step 3b).
+    if (g_scene != 0) {
+      g_cameras_set = hooks::CourseSceneryRefreshCameraPasses(ctx);
+      g_cameras_pass = GameMessages_PassNumber();
+    }
+    g_ran_pass = GameMessages_PassNumber();
+    Note(true, 0.0, 0);
+    LogStats();
+    return;
+  }
+  hooks::RaceWorldSimSteps(ctx, dt / steps, steps);
+  // The camera: the chase (0), in-car (1), bumper (2) and TV (4) views. The
+  // intro's (3) and the cutscene's (5) count ticks and stay on them.
+  if (g_director != 0) {
+    const uint32_t view = schema::CameraDirector(g_director).view();
+    if (view == 0 || view == 1 || view == 2 || view == 4) {
+      hooks::CameraModesSimStep(ctx, g_director);
+    }
+  }
+  if (g_scene != 0) {
+    // The camera passes from the viewports the camera just moved, as
+    // RaceScene::Update's Scenery::Update sets them on a logic pass (step
+    // 3b): the cars' draws, the race overlays' recordings and everything
+    // else before Scenery::Draw would otherwise use the passes the last
+    // Draw left (a pass behind the car and the camera).
+    g_cameras_set = hooks::CourseSceneryRefreshCameraPasses(ctx);
+    g_cameras_pass = GameMessages_PassNumber();
+    hooks::RaceUpdateSimTickUpdate(ctx, g_scene);
+  }
+  g_ran_pass = GameMessages_PassNumber();
+  g_since_logic += dt;
+  Note(true, dt, steps);
+  LogStats();
+}
+
+}  // namespace frame_pacing

@@ -14,6 +14,8 @@
 #include "base/flags.h"
 #include "camera_modes/camera_modes.h"
 #include "hooks/camera_modes.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "hooks/direct_slots.h"
 #include "hooks/archive.h"
 #include "hooks/c_runtime.h"
@@ -1429,6 +1431,26 @@ ITC_REGS_STEP(CameraModesStep821594B8) {
     });
   };
   cm::DirectorUpdate(director, frame, calls);
+  if (frame_pacing::DeltaTimeOn()) {
+    frame_pacing::SimStep_NoteDirector(director);
+  }
+  ctx.lr = lr;
+}
+
+void CameraModesSimStep(lifted::Regs& ctx, uint32_t director) {
+  ctx.fpscr.disableFlushMode();
+  const uint64_t lr = ctx.lr;
+  const uint32_t frame = ctx.r1.u32 - 176;
+  cm::DirectorUpdateCalls calls;
+  calls.slot0 = [&ctx, frame](uint32_t camera, uint32_t which) {
+    const uint32_t back = which == 0 ? 0x82159614 : 0x82159648;
+    CallFrom(ctx, frame, 176, back, [&] {
+      ctx.r3.u64 = camera;
+      ctx.ctr.u64 = guest::LoadU32(guest::LoadU32(camera));
+      lifted::CallFromContext(ctx, ctx.ctr.u32);
+    });
+  };
+  cm::DirectorCameraUpdate(director, calls);
   ctx.lr = lr;
 }
 
@@ -1470,8 +1492,8 @@ ITC_REGS_STEP(CameraModesStep8217BE98) {
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - 272;
   cm::GarageCalls calls;
-  calls.queue_and_list = [&ctx](uint32_t f) {
-    std::pair<uint32_t, uint32_t> answer;
+  calls.queue = [&ctx](uint32_t f) {
+    uint32_t queue = 0;
     CallFrom(ctx, f, 272, 0x8217BEC8, [&] {
       const auto slot = [&](uint32_t object, uint32_t offset, uint32_t back) {
         ctx.r3.u64 = object;
@@ -1485,11 +1507,9 @@ ITC_REGS_STEP(CameraModesStep8217BE98) {
         return ctx.r3.u32;
       };
       const uint32_t scene = slot(schema::AppStartUpGlobals::render_app().address, 32, 0x8217BEC8);
-      answer.first = slot(scene, 8, 0x8217BED8);
-      const uint32_t again = slot(schema::AppStartUpGlobals::render_app().address, 32, 0x8217BEF4);
-      answer.second = slot(again, 4, 0x8217BF04);
+      queue = slot(scene, 8, 0x8217BED8);
     });
-    return answer;
+    return queue;
   };
   calls.pass_update = [&ctx](uint32_t pass, uint32_t f) {
     CallFrom(ctx, f - 112, 112, 0x820AA534, [&] {

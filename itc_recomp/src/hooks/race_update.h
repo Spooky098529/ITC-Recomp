@@ -36,4 +36,10 @@ void RaceUpdateTickUpdate(lifted::Regs& ctx);
 // leaves it, lr put back.
 void RaceUpdateUpdate(lifted::Regs& ctx);
 
+// Delta time's per-pass copy of the pose (docs/delta-time.md, step 2):
+// Car::TickUpdate of the race scene `scene` without its logic (no model
+// remade, no pool index released), from a frame as RaceScene::Update's
+// below r1; lr put back.
+void RaceUpdateSimTickUpdate(lifted::Regs& ctx, uint32_t scene);
+
 }  // namespace hooks

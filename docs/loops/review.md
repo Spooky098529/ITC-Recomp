@@ -857,8 +857,7 @@ When the user has reviewed a run's section, its heading gets
 - The tuning machine's replay (`itc_4744`) logged one SDK
   "BaseHeap::Release failed because address is not a region start"
   line, the intermittent one noted in earlier runs; not looked into.
-- After the run stopped, by the user's call (2026-11-09: "they will be
-  seen in play"; the loop's rules unchanged): the garage screen's and
+- After the run stopped, by the user's call (2026-11-09: they may be seen in play; the loop's rules unchanged): the garage screen's and
   tuning machine's functions never seen in play ported
   (630e529f..f558b529): 53 of the garage screen's 56 (49 Native,
   `ResetStand`, `SetUpActions` and the six reply handlers Overridden,

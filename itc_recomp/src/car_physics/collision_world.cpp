@@ -5,6 +5,7 @@
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
+#include "car_physics/step_scale.h"
 #include "car_physics/vehicle_host.h"
 
 #include "base/log.h"
@@ -19,6 +20,9 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <bit>
+#include <cmath>
+#include <utility>
+#include <vector>
 
 namespace car_physics {
 
@@ -1329,9 +1333,21 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
         const double py = Lfs(schema::CollisionWorldObject(o).push_out_address() + 4);
         const double sy = Lfs(schema::CollisionWorldObject(o).push_scale_address() + 4);
         const double sz = Lfs(schema::CollisionWorldObject(o).push_scale_address() + 8);
-        Stfs(schema::CollisionWorldObject(o).push_out_address() + 4, Fmuls(sy, py));
-        const double x = Fmuls(sx, Lfs(push));
-        const double z = Fmuls(sz, Lfs(schema::CollisionWorldObject(o).push_out_address() + 8));
+        // Each pass fixes the push scale's share of the overlap (x and z
+        // all, y a quarter) an update. The original's update ran once a
+        // tick (1/30 s); with delta time's world after every step, the
+        // share kept over the step's part of a tick, 1 - (1 - s)^share
+        // (1.0 stays exactly 1.0).
+        double ex = sx, ey = sy, ez = sz;
+        if (DeltaStep()) {
+          auto kept = [](double scale) { return 1.0 - std::pow(1.0 - scale, g_pairs_share); };
+          ex = kept(sx);
+          ey = kept(sy);
+          ez = kept(sz);
+        }
+        Stfs(schema::CollisionWorldObject(o).push_out_address() + 4, Fmuls(ey, py));
+        const double x = Fmuls(ex, Lfs(push));
+        const double z = Fmuls(ez, Lfs(schema::CollisionWorldObject(o).push_out_address() + 8));
         Stfs(push, x);
         Stfs(schema::CollisionWorldObject(o).push_out_address() + 8, z);
         const uint32_t body = Obj(objects, o).body();
@@ -1347,12 +1363,106 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
   return r3;
 }
 
+namespace {
+
+// Delta time's pairs solved once per 1/30 s (step_scale.h): the narrow phase
+// compares each box's previous placement with its current one, and the
+// previous is the last update's (a step ago). The original's solve saw the
+// boxes' move over its tick, so a crash found as an impact once a tick read
+// as an overlap (no impulse) with the per-step world. Each box's placement
+// at the window's start (its current one before the window's first update)
+// is kept and stands in as the previous one for the solve, then the last
+// update's is put back for the ground and the walls (whose query takes a
+// step's move). Main thread only.
+struct SolveBox {
+  uint32_t object;
+  schema::BoxShapeData box;
+};
+std::vector<SolveBox> g_solve_boxes;
+
+schema::BoxShapeData* PreviousBox(uint32_t object) {
+  uint32_t previous = 0;
+  if (!collision::CollisionShapePrevious(schema::CollisionWorldObject(object).shape_record_address(),
+                                         &previous)) {
+    return nullptr;
+  }
+  return schema::BoxShape(previous).direct();
+}
+schema::BoxShapeData* CurrentBox(uint32_t object) {
+  uint32_t current = 0;
+  if (!collision::CollisionShapeCurrent(schema::CollisionWorldObject(object).shape_record_address(),
+                                        &current)) {
+    return nullptr;
+  }
+  return schema::BoxShape(current).direct();
+}
+
+// The window's first update: the boxes' placements as the last solve (or
+// the last update before a fresh window) left them.
+void KeepSolveBoxes() {
+  g_solve_boxes.clear();
+  Objects objects;
+  for (uint32_t o = schema::CollisionWorld(World()).active().address; o != 0;
+       o = Obj(objects, o).next()) {
+    if (const schema::BoxShapeData* box = CurrentBox(o)) {
+      g_solve_boxes.push_back({o, *box});
+    }
+  }
+}
+
+// Swaps each kept box with its object's previous one (`kept` then holds the
+// last update's) and works the motion and bounds out again; called before
+// and after the solve. Objects placed anew in the window (ResetTransform:
+// CollisionWorldForgetSolveBox) or added in it have none and keep theirs.
+void SwapSolveBoxes(uint32_t frame) {
+  Objects objects;
+  for (uint32_t o = schema::CollisionWorld(World()).active().address; o != 0;
+       o = Obj(objects, o).next()) {
+    for (SolveBox& kept : g_solve_boxes) {
+      if (kept.object != o) {
+        continue;
+      }
+      if (schema::BoxShapeData* previous = PreviousBox(o)) {
+        std::swap(*previous, kept.box);
+        const uint32_t record = schema::CollisionWorldObject(o).shape_record_address();
+        collision::CollisionShapeUpdateMotion(record, frame);
+        collision::CollisionShapeUpdateBounds(record);
+      }
+      break;
+    }
+  }
+}
+
+}  // namespace
+
+void CollisionWorldForgetSolveBox(uint32_t object) {
+  std::erase_if(g_solve_boxes, [object](const SolveBox& kept) { return kept.object == object; });
+}
+
+struct CollisionWorldWindow {
+  double owed;
+  std::vector<SolveBox> boxes;
+};
+
+std::shared_ptr<const CollisionWorldWindow> CollisionWorldSaveWindow() {
+  return std::make_shared<const CollisionWorldWindow>(
+      CollisionWorldWindow{g_world_pairs_owed, g_solve_boxes});
+}
+
+void CollisionWorldRestoreWindow(const CollisionWorldWindow& window) {
+  g_world_pairs_owed = window.owed;
+  g_solve_boxes = window.boxes;
+}
+
 uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
                               const CollisionGuestCall& guest) {
   ITC_NATIVE_RUNNING("sub_820B92C8 CollisionWorld::Update");
   const uint32_t f = frame;
   schema::CollisionWorld(World()).set_contacts_used(uint32_t(0));
   schema::CollisionWorld(World()).set_updating(uint32_t(1));
+  if (DeltaStep() && !(dt == kZeroValue) && g_world_pairs_owed == 0.0) {
+    KeepSolveBoxes();
+  }
   Objects objects;
   for (uint32_t o = schema::CollisionWorld(World()).active().address; o != 0;
        o = Obj(objects, o).next()) {
@@ -1368,9 +1478,33 @@ uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
     Obj(objects, o).set_first_contact(uint32_t(0));
   }
   // fcmpu then beq: a NaN step isn't equal to 0.0.
-  if (!(dt == kZeroValue)) {
-    r3 = CollisionWorldSolvePairs(dt, f - 208, r3, guest);
+  bool solve = !(dt == kZeroValue);
+  bool keep_moved = false;  // a skipped solve leaves +moved for the next
+  if (solve && DeltaStep()) {
+    // The pairs once per 1/30 s of game time (step_scale.h), with the time
+    // owed since the last solve (the pair clock's, the push-out shares').
+    g_world_pairs_owed += g_world_share;
+    if (g_world_pairs_owed < 1.0 - 1e-3) {
+      solve = false;
+      keep_moved = true;
+    } else {
+      dt = dt * (g_world_pairs_owed / g_world_share);
+      g_pairs_share = g_world_pairs_owed;
+      g_world_pairs_owed = 0.0;
+    }
   }
+  if (solve) {
+    const bool swap = DeltaStep() && !g_solve_boxes.empty();
+    if (swap) {
+      SwapSolveBoxes(f - 848);
+    }
+    r3 = CollisionWorldSolvePairs(dt, f - 208, r3, guest);
+    if (swap) {
+      SwapSolveBoxes(f - 848);
+      g_solve_boxes.clear();
+    }
+  }
+  g_pairs_share = 1.0;
   r3 = CollisionWorldCollideAll(f - 96, r3, guest);
   uint32_t world = World();
   uint32_t o = schema::CollisionWorld(world).active().address;
@@ -1400,7 +1534,9 @@ uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
   if (o != 0) {
     for (; o != 0; o = Obj(objects, o).next()) {
       const uint32_t pushes = Obj(objects, o).push_count();
-      Obj(objects, o).set_moved(uint32_t(0));
+      if (!keep_moved) {
+        Obj(objects, o).set_moved(uint32_t(0));
+      }
       if (pushes != 0) {
         vl::Vec4Copy(schema::CollisionWorldObject(o).push_address(), ops::kZeroVector);
         vl::Vec4Copy(schema::CollisionWorldObject(o).pair_torque_address(), ops::kZeroVector);

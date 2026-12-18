@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "gpu/block_arena.h"
 #include "gpu/backend.h"
 #include "gpu/frame_time_log.h"
 #include "gpu/vulkan/device_context.h"
@@ -138,6 +139,17 @@ class Backend final : public gpu::Backend {
   void BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel, Buffer* constants,
                      const uint32_t offsets[4], const uint32_t sizes[4],
                      const uint8_t* const sources[4]) override;
+  // Blocks kept on the GPU: slots of one arena (gpu/block_arena.h), made
+  // with the first block.
+  Block* CreateBlock(uint32_t size, const void* initial, bool changes) override;
+  void UpdateBlock(Block* block, const void* data, uint32_t size) override {
+    blocks_.Update(block, data, size);
+  }
+  void DestroyBlock(Block* block) override { blocks_.Destroy(block); }
+  void BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                  Block* const blocks[4]) override {
+    blocks_.Bind(pipeline, vertex, pixel, blocks);
+  }
   void BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) override;
   void SetViewport(const Viewport& viewport) override;
   void SetScissor(const Rect& scissor) override;
@@ -156,7 +168,6 @@ class Backend final : public gpu::Backend {
   void CopyImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;
   void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest, uint32_t dest_layer,
                       uint32_t levels) override;
-  bool PixelPrimitiveId() const override { return primitive_id_; }
   void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                  Filter filter) override;
   void ResolveImage(Image* source, Image* dest, uint32_t width, uint32_t height) override;
@@ -223,7 +234,6 @@ class Backend final : public gpu::Backend {
   std::vector<VkImage> swapchain_images_;
   std::vector<VkSemaphore> render_done_;  // one per swapchain image
   bool swapchain_stale_ = false;
-  bool primitive_id_ = false;  // the geometryShader feature, enabled
   std::atomic<bool> window_resized_{false};
 
   struct Frame {
@@ -252,6 +262,8 @@ class Backend final : public gpu::Backend {
   bool AddTexturePool(Frame& frame);
   std::vector<Frame> frames_;
   uint32_t frame_index_ = 0;
+  gpu::BlockArena blocks_;
+  bool blocks_made_ = false;
   uint64_t sets_generations_ = 0;  // the last Frame::sets_generation given
   // --log_gpu_frame_time: two timestamps a frame slot, around its command
   // buffer (not the uploads submitted before it).

@@ -1,6 +1,5 @@
 // The app's scene's set-up as plain C++ (docs/functions/frame-driver.md):
-// Scene::Scene and what only it calls (CommandList::Init, the color
-// rectangles' targets, the graphics library's draw globals and the
+// Scene::Scene and what only it calls (the color rectangles' targets, the graphics library's draw globals and the
 // primitive vertex declaration). The guest calls (the interfaces' slots,
 // the render queue's constructor and Init, CreateVertexDeclaration,
 // operator new and delete, the memory blocks' makers, the run loop's and
@@ -43,14 +42,6 @@ struct SceneSetUpCalls {
   std::function<void(int reg, uint64_t value)> set_register;
 };
 
-// sub_8258CD28 CommandList::Init: the old memory (+20) deleted, `slots`
-// rounded up to even, operator new(slots x 16; -1 above 0x0FFFFFFF slots)
-// into +20 and +24, +28 the second half, +8 half the slots, and both
-// buffers begun (+4 flipped twice, +32, +16, +12) as the original leaves
-// them. Returns 1. From a 112-byte frame (its calls').
-uint32_t CommandListInit(uint32_t list, uint32_t slots,
-                         const SceneSetUpCalls& calls);
-
 // sub_82178B28 ColorRect::SetTargets: [0x826D83D0] = `queue`,
 // [0x826D83D4] = `list`.
 void ColorRectSetTargets(uint32_t queue, uint32_t list);
@@ -74,11 +65,12 @@ uint32_t PrimitiveDeclInit(const SceneSetUpCalls& calls);
 
 // sub_82098A98 Scene::Scene: `scene` (80 bytes), `block` (+0 the run
 // loop, +4 the framework's +8 interface), its 192-byte frame at `frame`:
-// the vtable, the command list (CommandList::CommandList's plain C++) and
-// the render queue made, the interface kept, the video output (the
-// interface's slot 1, then its slot 3: FrameDriver::GetVideoOutput's plain
-// C++ where it is that), the device locked into the frame's +80, the list
-// sized (512,000 slots), the queue's Init (slot 0), the color rectangles'
+// the vtable, the embedded list object at +8 (the 360 command list's, gone:
+// its vtable and zeros) and the render queue made, the interface kept, the
+// video output (the interface's slot 1, then its slot 3:
+// FrameDriver::GetVideoOutput's plain C++ where it is that), the device
+// locked into the frame's +80, CommandList::Init's primitive declaration
+// (the list's buffers no longer made), the queue's Init (slot 0), the color rectangles'
 // targets, the draw globals (2 MB, 16,384), the list and queue published
 // ([0x8296B918], [0x8296B91C], [0x82970BD8], [0x82970BD4]), the primitive
 // declaration, the device unlocked; then Scene::Draw added as the frame

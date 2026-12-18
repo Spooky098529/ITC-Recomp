@@ -14,7 +14,6 @@
 #include "camera_modes/steps.h"
 #include "car_physics/car_physics.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/cameras.h"
 #include "schema/material_passes.h"
@@ -138,7 +137,6 @@ std::optional<uint32_t> ProjectorMatrices(const ProjectorArgs& a, uint32_t sp) {
   Stfs(f + 236, one);
   Stfs(f + 80, a.side != 0 ? minus_one : one);
   matrix_math::Copy(f + 112, a.matrix);
-  interpolation::BlendState_OnCopy(f + 112, a.matrix, 0x820D1F48);
   Stfs(f + 152, zero);
   Stfs(f + 148, zero);
   Stfs(f + 144, zero);
@@ -157,7 +155,6 @@ std::optional<uint32_t> ProjectorMatrices(const ProjectorArgs& a, uint32_t sp) {
     Stfs(f + at, one);
   }
   matrix_math::Multiply(f + 304, world, a.matrix);
-  interpolation::BlendState_OnMultiply(f + 304, world, a.matrix, 0x820D1FD4);
   matrix_math::Vec4Transform(f + 96, f + 304, a.point);
   const double z = Lfs(f + 104);
   // The size from the point's depth.
@@ -212,7 +209,6 @@ std::optional<uint32_t> ProjectorMatrices(const ProjectorArgs& a, uint32_t sp) {
   car_physics::MatrixMultiplyTranslation(f + 240, f + 240, f + 96, f - 192);
   matrix_math::Inverse(f + 368, world);
   matrix_math::Multiply(a.view, f + 368, f + 240);
-  interpolation::BlendState_OnMultiply(a.view, f + 368, f + 240, 0x820D21F8);
   {
     FlushToZero ftz;
     StoreIdentity(f + 112);

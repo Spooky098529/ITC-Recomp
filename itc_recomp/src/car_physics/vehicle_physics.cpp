@@ -8,6 +8,7 @@
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
+#include "car_physics/step_scale.h"
 
 #include "base/log.h"
 #include "c_runtime/arrays.h"
@@ -95,6 +96,10 @@ bool CollisionObjectResetTransform(uint32_t object, uint32_t frame) {
     return false;
   }
   ITC_NATIVE_RUNNING("sub_820B7998 CollisionObject::ResetTransform");
+  // Placed anew: delta time's pairs solve doesn't take its placement at the
+  // window's start (step_scale.h, g_world_pairs_owed; nothing kept with the
+  // flag off).
+  CollisionWorldForgetSolveBox(object);
   schema::CollisionWorldObject(object).set_moved(uint32_t(1));
   co::CollisionShapePlace(record,
                           va::RigidBodyMatrix(schema::CollisionWorldObject(object).body().address), place_frame);
@@ -176,6 +181,8 @@ bool VehicleDestroyPhysics(uint32_t vehicle, uint32_t* r3) {
     return false;
   }
   ITC_NATIVE_RUNNING("sub_820B0E70 Vehicle::DestroyPhysics");
+  // Delta time's per-vehicle state (step_scale.h) goes with the physics.
+  EraseDeltaStepState(HVehicle(vehicle));
   if (object != 0) {
     uint32_t ignored = 0;
     CollisionWorldRemoveObject(object, &ignored);
@@ -462,8 +469,17 @@ uint32_t VehiclePhysicsStep(schema::VehicleData* h, double dt, uint32_t frame,
   Stfs(h->collision_object + 144, Fneg(travel));
   VehicleTractionControl(h, f);
   VehicleShiftGears(h, f - 96);
+  const float smoothed_before = h->steering_smoothed;
   if (!VehicleUpdateSteering(h, f - 160)) {
+    // Tan's error path: the lifted original halves steering_smoothed toward
+    // the clamped steering a step; with delta time's step, redone from the
+    // value before as the native one does (pow(0.5, the step's share)).
     original(0x820B18B8);
+    if (DeltaStep()) {
+      const double clamped = 2.0 * double(h->steering_smoothed) - double(smoothed_before);
+      const double kept = PerStep(0.5, StepScale(h));
+      h->steering_smoothed = float(double(smoothed_before) * kept + clamped * (1.0 - kept));
+    }
   }
   VehicleUpdateWheelAxes(h, f - 256);
   VehicleSuspensionTorques(h, f - 256);
@@ -564,6 +580,10 @@ bool SetUpFits() {
 void SetUp(uint32_t vehicle, uint32_t data, uint32_t byte, uint32_t groups,
            uint32_t frame, bool reset, double* f1, uint32_t* r3) {
   const uint32_t v = vehicle, f = frame;
+  // Delta time's per-vehicle state (step_scale.h) starts again with the
+  // physics (a respawn's or placement's reset, or a vehicle made at an old
+  // address after a lifted DestroyPhysics).
+  EraseDeltaStepState(HVehicle(vehicle));
   double reset_f1 = 0.0;
   VehicleReset(v, f - 240, &reset_f1);
   Clear(schema::Vehicle(v).wheels_address(), 1472);

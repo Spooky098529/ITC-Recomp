@@ -1,40 +1,15 @@
-// The graphics library's indexed draw without its GPU packets
-// (docs/pc-renderer.md, step 3): no GPU runs the command buffer, so the
-// draw (sub_825BE708) keeps only what isn't a packet: the shader load
-// (sub_822AED18: SQ_PROGRAM_CNTL and the other shadow fields the renderer
-// reads, the vertex shader's patch for the bound declaration) and the
-// dirty masks cleared. The packet writers the original draw calls write
-// only packets and the command buffer's position: their work is Dropped
-// (the graphics rule; "The indexed draw without its packets" in
-// docs/native-renderer.md found no other device field changed). Tiled
-// draws (predicated tiling) take the same path: their packets went into
-// chains only the tiling worker's job reads, which never runs.
+// The graphics library's draws: their GPU packets' writers dropped
+// (docs/pc-renderer.md, step 3: no GPU runs the command buffer), and the
+// draws themselves stopped (below): only the replay of 360 commands made
+// them.
 
-#include "hooks/draw_packets.h"
 #include "hooks/native_entry.h"
 #include "guest.h"
-#include "native/state.h"
 
 #include "base/log.h"
 #include "hooks/command_buffer.h"
-#include "hooks/shader_load.h"
 
-namespace native {
-namespace {
-
-// Device fields (see "The library's packets").
-constexpr uint32_t kDeviceVertexConstantsDirty = 0;
-constexpr uint32_t kDevicePixelConstantsDirty = 8;
-constexpr uint32_t kDeviceShaderStateDirty = 16;
-constexpr uint32_t kDeviceRenderStateDirty = 24;
-constexpr uint32_t kDeviceOtherStateDirty = 32;
-constexpr uint32_t kDeviceHizState = 11584;  // set when render state bit 1 is dirty
-constexpr uint32_t kShaderFence = 8;         // in a shader object
-// Shader state dirty bits 49-52 (vertex and pixel shaders): sub_822AED18.
-constexpr uint64_t kShaderBits = 0xFull << 49;
-
-}  // namespace
-}  // namespace native
+#include <cstdlib>
 
 // The draw's packet writers, r3 the device: shader constants (sub_822AE1D0),
 // register blocks from the shadow (sub_822ADE30, sub_822ADEF0), fetch
@@ -56,31 +31,25 @@ ITC_NATIVE_ENTRY_ALWAYS(8229EF48) {
   hooks::EndCommandSegment(ctx);
 }
 
-// DrawIndexedVertices (sub_825BE708, wrapped in src/hooks/replay_commands.cpp): r3
-// device, r4 primitive type, r5 base vertex, r6 start index, r7 index
-// count. The original writes the dirty state's packets (five masks at
-// device +0..+32) and DRAW_INDX.
-void native::DrawPackets_IndexedDraw(lifted::Regs& ctx) {
-  uint32_t device = ctx.r3.u32;
-  guest::StoreU64(device + kDeviceVertexConstantsDirty, 0);
-  guest::StoreU64(device + kDevicePixelConstantsDirty, 0);
-  uint64_t shader_state = guest::LoadU64(device + kDeviceShaderStateDirty);
-  if (shader_state & kShaderBits) {
-    // A shader's fence (+8) is the command position it was last loaded at;
-    // the library patches a vertex shader in place only once the GPU has
-    // passed it, and otherwise copies it into the command buffer. Nothing
-    // reads the shaders but us, so they're never in use.
-    for (uint32_t field : {kDeviceVertexShader, kDevicePixelShader}) {
-      if (uint32_t shader = guest::LoadU32(device + field)) {
-        guest::StoreU32(shader + kShaderFence, 0);
-      }
-    }
-    hooks::LoadShaders(device, shader_state, ctx.r1.u32, ctx.r13.u64);
-  }
-  guest::StoreU64(device + kDeviceShaderStateDirty, 0);
-  if (guest::LoadU64(device + kDeviceRenderStateDirty) & 0x2) {
-    guest::StoreU64(device + kDeviceHizState, 0xFFFFFFFFFF000000ull);  // lis r11,-256; std
-  }
-  guest::StoreU64(device + kDeviceRenderStateDirty, 0);
-  guest::StoreU64(device + kDeviceOtherStateDirty, 0);
+// The library's draws (DrawIndexedVertices sub_825BE708, DrawVertices
+// sub_825BE300, BeginVertices sub_825BD8F0 with EndVertices sub_825BDDA0,
+// BeginIndexedVertices sub_825BDDC0): their callers are the render
+// commands' handlers (the tables 0x8265EDE0 and 0x8265ED48) and the
+// primitive drawer, which only the replay of 360 commands ran; the game
+// records none since docs/shader-rework.md's step 5, and the replay is
+// gone. Every draw is ours (draws/draws.h): one reaching these would draw
+// nothing, so the program stops, named.
+namespace {
+[[noreturn]] void LibraryDraw(const char* name, uint32_t caller) {
+  ITC_LOG_ERROR("native renderer: the library's {} called from {:08X}: only the replay of 360 "
+                "commands drew this way, and it's gone (docs/shader-rework.md)",
+                name, caller);
+  std::abort();
 }
+}  // namespace
+
+ITC_NATIVE_ENTRY_ALWAYS(825BE708) { LibraryDraw("DrawIndexedVertices", uint32_t(ctx.lr)); }
+ITC_NATIVE_ENTRY_ALWAYS(825BE300) { LibraryDraw("DrawVertices", uint32_t(ctx.lr)); }
+ITC_NATIVE_ENTRY_ALWAYS(825BD8F0) { LibraryDraw("BeginVertices", uint32_t(ctx.lr)); }
+ITC_NATIVE_ENTRY_ALWAYS(825BDDA0) { LibraryDraw("EndVertices", uint32_t(ctx.lr)); }
+ITC_NATIVE_ENTRY_ALWAYS(825BDDC0) { LibraryDraw("BeginIndexedVertices", uint32_t(ctx.lr)); }

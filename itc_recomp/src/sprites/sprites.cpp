@@ -1,11 +1,12 @@
 #include "sprites/sprites.h"
 
 #include "guest.h"
-#include "schema/command_list.h"
 #include "schema/race_overlays.h"
 #include "schema/sprites.h"
 
-#include "command_list/command_list.h"
+#include "draws/sprites/sprites.h"
+#include "gpu/types.h"
+#include "render/state.h"
 
 #include "base/float_mode.h"
 #include <simde/x86/sse.h>
@@ -110,104 +111,54 @@ int32_t TurnSide(const float a[4], const float b[4], float zero) {
   return y > zero ? 1 : -1;
 }
 
-namespace {
-
-// One command slot's words (+0, +4, +8), stored in the original's order
-// (the slots are host order, command_list.h).
-void Slot3(uint32_t slot, uint32_t w0, uint32_t w1, uint32_t w2) {
-  command_list::Store(slot + 0, w0);
-  command_list::Store(slot + 4, w1);
-  command_list::Store(slot + 8, w2);
-}
-void Slot2(uint32_t slot, uint32_t w0, uint32_t w1) {
-  command_list::Store(slot + 0, w0);
-  command_list::Store(slot + 4, w1);
-}
-
-// The slots a screen rectangle allocates, in order (the vertices' 6 last but
-// three), each checked as AllocateSlots does (32-bit).
-constexpr uint32_t kScreenRectAllocations[] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                               1, 1, 1, 1, 1, 6, 1, 1, 1};
-
-}  // namespace
-
-std::optional<uint32_t> RecordScreenRect(uint32_t list, uint32_t rect) {
-  // What the original's command list calls would print about: another chunk
-  // open (OpenChunk), or the list full on any allocation.
-  const schema::CommandList cl(list);
-  if (cl.chunk_open() == 0 && schema::CommandListGlobals::open_chunks() != 0) {
-    return std::nullopt;
-  }
-  {
-    uint32_t used = cl.used();
-    const uint32_t limit = cl.capacity();
-    for (uint32_t count : kScreenRectAllocations) {
-      used += count;
-      if (used >= limit) {
-        return std::nullopt;
-      }
-    }
-  }
-  command_list::OpenChunk(list);
-  auto slot = [&] { return command_list::AllocateSlots(list, 1); };
-
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  uint32_t s = slot();
-  command_list::Store(s + 8, 0);
-  command_list::Store(s + 0, 4);
-  command_list::Store(s + 4, 1);
-  s = slot();
-  command_list::Store(s + 0, 0);
-  command_list::Store(s + 4, guest::LoadU32(rect + 112));
-  Slot3(slot(), 1, 5, 0);
-  // The blend states: alpha blending on (+116) or off.
-  const bool blend = guest::LoadU32(rect + 116) != 0;
-  Slot2(slot(), 56, 6);
-  Slot2(slot(), 96, 0);
-  Slot2(slot(), 60, blend ? 1 : 0);
-  Slot2(slot(), 72, blend ? 6 : 1);
-  Slot2(slot(), 76, blend ? 7 : 0);
-  Slot3(slot(), 2, 2, 0);
-  Slot3(slot(), 0, 20, 1);
-  Slot3(slot(), 0, 16, 1);
-  Slot3(slot(), 13, 1, 0);
-  Slot3(slot(), 6, 1, 2);
-  Slot3(slot(), 5, 4, 0);
-
-  // The quad: four 24-byte vertices (x, y, 1.0, white, u, v) at the
-  // rectangle's corners, the integers converted to floats.
-  const uint32_t v = command_list::AllocateVertices(list, 4, false);
-  // The floats go through registers (lfs, stfs) in the original, but the
-  // translated code stores their words unchanged (a signaling NaN stays one,
-  // seen in the harness), so they're copied as words.
-  const uint32_t one = G::one_word();
+uint32_t RecordScreenRect(uint32_t rect) {
+  // The quad: four vertices (x, y, 1.0, white, u, v) at the rectangle's
+  // corners, the integers converted to floats (the sums wrapping at 32
+  // bits, as the original's), drawn as its strip's two triangles (0, 1, 2
+  // and 2, 1, 3).
+  const float one = std::bit_cast<float>(G::one_word());
   const int32_t x = int32_t(guest::LoadU32(rect + 80));
   const int32_t y = int32_t(guest::LoadU32(rect + 84));
   const int32_t width = int32_t(guest::LoadU32(rect + 88));
   const int32_t height = int32_t(guest::LoadU32(rect + 92));
-  const uint32_t x0 = std::bit_cast<uint32_t>(float(x));
-  const uint32_t y0 = std::bit_cast<uint32_t>(float(y));
-  const uint32_t x1 = std::bit_cast<uint32_t>(float(int32_t(uint32_t(x) + uint32_t(width))));
-  const uint32_t y1 = std::bit_cast<uint32_t>(float(int32_t(uint32_t(y) + uint32_t(height))));
-  const uint32_t u0 = guest::LoadU32(rect + 96);
-  const uint32_t v0 = guest::LoadU32(rect + 100);
-  const uint32_t u1 = guest::LoadU32(rect + 104);
-  const uint32_t v1 = guest::LoadU32(rect + 108);
-  const uint32_t corners[4][4] = {{x0, y0, u0, v0}, {x1, y0, u1, v0}, {x0, y1, u0, v1},
-                                  {x1, y1, u1, v1}};
-  // The vertices are words of the list: host order.
-  for (uint32_t i = 0; i < 4; i++) {
-    const uint32_t vertex[6] = {corners[i][0], corners[i][1], one,
-                                0xFFFFFFFF,    corners[i][2], corners[i][3]};
-    command_list::StoreWords(v + 24 * i, vertex, 6);
-  }
-  Slot3(slot(), 15, 1, 0);
-  slot();  // allocated and left as it was, as the original does
-  Slot3(slot(), 36, 0, 0);
-  command_list::CloseChunk(list);
-  return chunk;
+  const float x0 = float(x), y0 = float(y);
+  const float x1 = float(int32_t(uint32_t(x) + uint32_t(width)));
+  const float y1 = float(int32_t(uint32_t(y) + uint32_t(height)));
+  const float u0 = guest::LoadFloat(rect + 96), v0 = guest::LoadFloat(rect + 100);
+  const float u1 = guest::LoadFloat(rect + 104), v1 = guest::LoadFloat(rect + 108);
+  using V = draws::sprites::Vertex;
+  const V q[4] = {{x0, y0, one, 0xFFFFFFFFu, u0, v0},
+                  {x1, y0, one, 0xFFFFFFFFu, u1, v0},
+                  {x0, y1, one, 0xFFFFFFFFu, u0, v1},
+                  {x1, y1, one, 0xFFFFFFFFu, u1, v1}};
+  const V tri[6] = {q[0], q[1], q[2], q[2], q[1], q[3]};
+  // The primitive drawer's shaders 1 and 2 (the screen's pixels, the
+  // texture times the vertex color).
+  float transform[16];
+  draws::sprites::ScreenTransform(transform);
+  draws::sprites::Sprite sprite;
+  sprite.transform = transform;
+  draws::RenderState& st = sprite.state;
+  // Render state 56 = 6: back faces culled, the front clockwise. Depth off,
+  // as at every UI draw (the rectangle is drawn with them, layer 604).
+  st.cull = 2;
+  st.front_clockwise = 1;
+  st.z_enable = st.z_write = 0;
+  // Alpha blending on (+116): render states 60, 72 and 76.
+  const bool blend = guest::LoadU32(rect + 116) != 0;
+  st.blend = blend ? 1 : 0;
+  st.src_color = st.src_alpha = uint8_t(render::BlendFactor(blend ? 6 : 1));
+  st.dst_color = st.dst_alpha = uint8_t(render::BlendFactor(blend ? 7 : 0));
+  st.color_op = st.alpha_op = uint8_t(gpu::BlendOp::kAdd);
+  // The texture (+112), linear (sampler states 20 and 16); its mip filter
+  // and addressing as the UI's draws find them (none, clamped).
+  sprite.texture.kind = draws::TextureKind::kGameTexture;
+  sprite.texture.value = guest::LoadU32(rect + 112);
+  sprite.texture.min_filter = sprite.texture.mag_filter = 1;
+  sprite.texture.mip_filter = 2;
+  sprite.texture.address_u = sprite.texture.address_v = 2;
+  const uint32_t ours = draws::sprites::Add(sprite, tri);
+  return draws::sprites::RecordMarker(ours);
 }
 
 }  // namespace sprites

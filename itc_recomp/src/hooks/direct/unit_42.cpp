@@ -4,7 +4,7 @@
 // Swarm unit 42's shims that need nothing private to an area's hooks file.
 
 #include "hooks/native_entry.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "car_scene_draw/car_scene_draw.h"
 #include "hooks/billboards.h"
 #include "hooks/car_scene_draw.h"
@@ -15,26 +15,11 @@
 
 // --- sprites ---
 
-// Billboards::RecordState: r3 = the camera pass set, r4 = the command list,
-// r5 = the material, from its frame below r1; r3 = the last slot.
-// Flush-to-zero off at entry and exit (its harness steps' mapping). Outside
-// the recording's conditions (hooks::BillboardsNative: a flag off, the slot
-// diagnostics) the program stops: the original would write the host-order
-// slots in 360 order.
+// Billboards::RecordState: its commands are recorded no more (our renderer
+// draws the billboards, sprites/billboard_record.cpp); only an original
+// Billboards::Record (never run) would call it, so the program stops.
 ITC_DIRECT_ENTRY(8209C1A0) {
-  if (!hooks::BillboardsNative()) {
-    // The original would write the command list's slots in 360 order (host
-    // order since 2026-12-14, command_list.h).
-    command_list::HostOrderStop("sub_8209C1A0 Billboards::RecordState's original");
-  }
-  ctx.fpscr.disableFlushMode();
-  const uint64_t lr = ctx.lr;
-  const car_scene_draw::SceneDrawCalls calls = hooks::CarSceneDrawRootCalls(ctx);
-  const uint32_t r3 = sprites::RecordBillboardState(calls, ctx.r1.u32, ctx.r3.u32, ctx.r4.u32,
-                                                    ctx.r5.u32);
-  ctx.lr = lr;
-  ctx.r3.u64 = r3;
-  ctx.fpscr.disableFlushMode();
+  base::Unreached("sub_8209C1A0 Billboards::RecordState (no longer recorded)");
 }
 
 // LightGroups::Draw: r3 = the set, r4 = the groups, r5 = the XPR, r6 = the

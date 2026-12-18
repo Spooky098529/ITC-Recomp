@@ -60,9 +60,7 @@ once at the end.
 ## What's loosened
 
 - **Behavior:** the lifted code follows the recompiled code statement
-  by statement, so it should match. "B7: no behavior change" is
-  loosened only for what doesn't matter, such as the bytes register
-  saves leave in a stack frame.
+  by statement, so it should match.
 - **No mapping step and no harness per function.** Rows are written by
   the tool: "Lifted by `lift.py`", what it could tell (callees,
   callers, imports), "Not seen in play" where it applies. Nothing is

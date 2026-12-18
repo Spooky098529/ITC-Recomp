@@ -1,13 +1,13 @@
 // Scenery::RecordHeadlightProjectors (sub_820F34C8, course_scenery.h;
 // docs/functions/course-scenery.md): the cars' headlight slots and up to
-// five headlight projectors on the scene's command list, step for step as
+// five headlight projectors for the course's draws, step for step as
 // the translated code (built with strict floats, CMakeLists.txt; the float
 // and vector steps are the car scene draw's, car_scene_draw/ops.h). Its
 // 640-byte frame keeps the original's temporaries at their offsets (its
-// callees and frame interpolation read them by guest address); its callees'
-// plain C++ runs inside the checks their diagnostics' wraps put around the
-// originals, and the chunks are recorded with the original's calls (the
-// render manager's getters before every command list call).
+// callees read them by guest address); its callees' plain C++ runs inside
+// the checks their diagnostics' wraps put around the originals. The
+// projectors' chunks aren't recorded (step 5, docs/shader-rework.md): their
+// matrices go straight to our course draws.
 
 #include "course_scenery/course_scenery.h"
 
@@ -15,12 +15,10 @@
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
-#include "app_start_up/start_up.h"
 #include "base/log.h"
 #include "cameras/cameras.h"
-#include "command_list/command_list.h"
+#include "draws/course_frame.h"
 #include "debug/frame_state_diff.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "native/buffers.h"
 #include "schema/cameras.h"
@@ -58,9 +56,6 @@ constexpr uint32_t kBeam = 0x820DAAC8;
 constexpr uint32_t kBeamShape = 0x820DAB10;
 constexpr uint32_t kBeamColor = 0x820DAA38;
 constexpr uint32_t kBuild = 0x82597610;
-constexpr uint32_t kOpenChunk = 0x8258C9D0;
-constexpr uint32_t kAllocateSlots = 0x8258CAA0;
-constexpr uint32_t kAllocateBytes = 0x8258CB98;
 constexpr uint32_t kCameraPassUpdate = 0x820A3978;
 
 // Flush-to-zero off, as the callees' plain C++ expects at entry.
@@ -96,56 +91,6 @@ class Recorder {
                                     int(fregs.size()), f_, lr);
     FlushOff();
     return r3;
-  }
-  uint64_t VtableCall(uint32_t object, uint32_t slot, uint32_t lr,
-                      std::initializer_list<uint64_t> more = {},
-                      std::initializer_list<double> fregs = {}) {
-    uint64_t regs[4] = {object, 0, 0, 0};
-    int count = 1;
-    for (const uint64_t r : more) {
-      regs[count++] = r;
-    }
-    const uint32_t function = Load(Load(object) + 4 * slot);
-    const uint64_t r3 =
-        calls_.call(function, regs, count, fregs.begin(), int(fregs.size()), f_, lr);
-    FlushOff();
-    return r3;
-  }
-  // The render manager's getters (slot 8, then `slot` of its answer) with
-  // the return addresses x and x + 16: the command list (1) or the render
-  // queue (2).
-  uint32_t Get(uint32_t slot, uint32_t x) {
-    return uint32_t(VtableCall(Scene(x), slot, x + 16));
-  }
-  // The render manager's slot 8 (return address x): its plain C++ called
-  // directly where it's the game's (app_start_up::RenderManagerScene).
-  uint32_t Scene(uint32_t x) {
-    const uint32_t manager = SceneGlobals::render_manager().address;
-    const auto scene = app_start_up::RenderManagerScene(manager);
-    return scene ? *scene : uint32_t(VtableCall(manager, 8, x));
-  }
-  void Open(uint32_t x) {
-    const uint32_t list = Get(1, x);
-    if (command_list::OpenChunk(list) == command_list::OpenResult::kNested) {
-      Call(kOpenChunk, {list}, x + 0x14);
-    }
-  }
-  uint32_t Allocate(uint32_t x) {
-    const uint32_t list = Get(1, x);
-    const uint32_t first = command_list::AllocateSlots(list, 1);
-    if (first != 0) {
-      return first;
-    }
-    // A full list: the original prints its message and returns 0.
-    return uint32_t(Call(kAllocateSlots, {list, 1}, x + 0x18));
-  }
-  uint32_t AllocateBytes(uint32_t bytes, uint32_t x) {
-    const uint32_t list = Get(1, x);
-    const uint32_t first = command_list::AllocateBytes(list, bytes, false);
-    if (first != 0) {
-      return first;
-    }
-    return uint32_t(Call(kAllocateBytes, {list, bytes, 0}, x + 0x1C));
   }
   void Transform(uint32_t out, uint32_t m, uint32_t v) {
     debug::Vec4Transform(out, m, v);
@@ -309,44 +254,17 @@ uint64_t Recorder::Run(uint32_t description) {
           return uint64_t(out);
         });
       }
-      // Its chunk: a header, command 7 vertex c(0x77 + 4 x slot) x4, the
-      // matrix (Matrix::Copy, noted for interpolation as its wrapper does),
-      // command 36.
-      Open(0x820F3958);
-      // (The list's slots in host order: command_list's stores; the
-      // projector built on the frame, 360 order, swapped at its copy.)
-      const uint32_t chunk = Allocate(0x820F3980);
-      command_list::Store(chunk + 4, 0);
-      command_list::StoreU16(chunk + 2, 5);
-      {
-        const uint32_t command = Allocate(0x820F39BC);
-        const uint32_t reg = ((uint32_t(slot) << 10) + 0x7700u) | 0x10000u | 4u;
-        command_list::Store(command + 0, 7);
-        command_list::Store(command + 4, 4);
-        command_list::Store(command + 8, reg);
-      }
-      const uint32_t matrix = AllocateBytes(64, 0x820F3A0C);
-      // A slot (host order): the copy swapped at the copy, noted with its
-      // value handed over for both.
-      command_list::CopyFromGuest(matrix, out, 16);
+      // The original's chunk set vertex c(0x77 + 4 x slot) x4 to the
+      // projector at key 150 (371 for the second camera pass): handed
+      // straight to our course draws (draws/course_frame.h), nothing
+      // recorded (step 5, docs/shader-rework.md).
       {
         float fs[16];
-        command_list::LoadWords(matrix, fs, 16);
-        interpolation::BlendState_OnCopy({matrix, fs}, {out, fs}, 0x820F3A30);
+        guest::LoadWords(out, 16, reinterpret_cast<uint32_t*>(fs));
+        draws::course_frame::OnVertexChunk(desc.camera_pass() == 2 ? 371u : 150u,
+                                           0x77 + 4 * uint32_t(slot), fs, 4);
       }
-      FlushOff();
-      {
-        const uint32_t command = Allocate(0x820F3A44);
-        command_list::Store(command + 4, 0);
-        command_list::Store(command + 8, 0);
-        command_list::Store(command + 0, 36);
-      }
-      command_list::CloseChunk(Get(1, 0x820F3A80));
-      const bool second = desc.camera_pass() == 2;
-      const uint32_t x = second ? 0x820F3AB4 : 0x820F3AD0;
-      const uint32_t object = Scene(x);
-      const uint32_t queue = uint32_t(VtableCall(object, 2, x + 16));
-      r3 = VtableCall(queue, 4, 0x820F3AFC, {chunk, second ? 371u : 150u}, {zero});
+      r3 = out;
     }
     Copy16Interleaved(kSceneLight, scene0.projector_c_lo_address());
   }

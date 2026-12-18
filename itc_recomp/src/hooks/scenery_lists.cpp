@@ -18,7 +18,7 @@
 
 #include "base/flags.h"
 #include "c_runtime/arrays.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/guest_call.h"
 #include "hooks/models.h"
 #include "schema/scenery_lists.h"
@@ -29,16 +29,6 @@
 #include <optional>
 #include "lifted/sdk.h"
 
-// The command list's diagnostics (blend_state.cpp) see who allocates slots:
-// with any of them on, the recorders' originals would run; they write the
-// command list's slots in 360 order (host order since 2026-12-14,
-// command_list.h), so the program stops instead (command_list::
-// HostOrderStop), as where ours declines (a full list, a case it leaves to
-// the original: never seen in play).
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
-ITC_FLAG_DECLARE(bool, native_models);
 ITC_FLAG_DECLARE(bool, native_c_runtime);
 
 ITC_FLAG_BOOL(native_scenery_lists, true, "ITC",
@@ -53,16 +43,10 @@ ITC_FLAG_BOOL(native_scenery_lists, true, "ITC",
               "Race::CourseLayout sub_8228F408 (with sub_8228F484), PointList::IsEntryOn "
               "sub_82147B18, PassDescription::SetBillboardPass sub_82148650 (with sub_8209BD40; no adapter), "
               "VertexDeclarations::ForDepth sub_82589970 (no adapter: only RecordShapeDepth's plain "
-              "C++ calls it), Model::IsShapeVisible sub_825951E0, "
-              "Recorder::RecordObject sub_825953D0 (inside its interpolation wrapper, "
-              "src/interpolation/blend_state.cpp), Recorder::RecordSceneLights sub_82595490 "
-              "(with SceneLights::RecordDirections sub_8258B980 and RecordProjectors "
-              "sub_82589B58, no adapters: only it calls them), Model::RecordShapeDepth "
-              "sub_825960D0, Model::DrawShapeDepth sub_82596D48 (no adapter; RecordObject with the "
-              "interpolation's hooks; the render queue's slot 4 a guest call), "
-              "SceneryModel::RecordShape sub_82146BD0, SceneryModel::DrawShape sub_82147D88 (no adapter) and "
-              "Model::DrawShape sub_82596B18 (no adapter; with Model::RecordShape sub_82595550's plain C++; "
-              "that one's adapter under --native_models) "
+              "C++ called it), Model::IsShapeVisible sub_825951E0, "
+              "Model::DrawShapeDepth sub_82596D48 (no adapter; the render queue's slot 4 a guest "
+              "call), SceneryModel::DrawShape sub_82147D88 (no adapter) and "
+              "Model::DrawShape sub_82596B18 (no adapter; both drawn by our lists, src/draws/) "
               "(the model's slot 1, the texture provider's slots 5 and 6 and the render "
               "queue's slot 4 guest calls; the material animation, never seen in play, the "
               "original's), TextureProvider::ClearAll "
@@ -237,71 +221,12 @@ ITC_REGS_STEP(SceneryListsTextureProviderSet) {
   }
 }
 
-namespace {
-
-bool SlotDiagnostics() {
-  return ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
-         ITC_FLAG(log_recording_by_pass);
-}
-
-}  // namespace
 
 ITC_REGS_STEP(SceneryListsIsShapeVisible) {
   ctx.fpscr.disableFlushMode();
   ctx.r3.u64 = scenery_lists::IsShapeVisible(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
                                              ctx.r6.u32, ctx.r1.u32 - 96);
   ctx.fpscr.disableFlushMode();
-}
-
-ITC_REGS_STEP(SceneryListsRecordObjectSteps) {
-  ctx.fpscr.disableFlushMode();
-  const auto header = SlotDiagnostics()
-                          ? std::nullopt
-                          : scenery_lists::RecordObject(ctx.r4.u32, ctx.r5.u32);
-  if (!header) {
-    command_list::HostOrderStop("sub_825953D0 Recorder::RecordObject's original");
-  }
-  ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = *header;
-}
-
-// Always true: where ours declines (the flag off, the slot diagnostics, the
-// list full), the program stops instead of returning false to its caller's
-// original (command_list::HostOrderStop).
-bool SceneryListsRecordObject(lifted::Regs& ctx) {
-  if (!ITC_FLAG(native_scenery_lists) || SlotDiagnostics()) {
-    command_list::HostOrderStop("sub_825953D0 Recorder::RecordObject's original");
-  }
-  ctx.fpscr.disableFlushMode();
-  const auto header = scenery_lists::RecordObject(ctx.r4.u32, ctx.r5.u32);
-  if (!header) {
-    command_list::HostOrderStop("sub_825953D0 Recorder::RecordObject's original");
-  }
-  ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = *header;
-  return true;
-}
-
-ITC_REGS_STEP(SceneryListsRecordSceneLights) {
-  ctx.fpscr.disableFlushMode();
-  const auto header =
-      SlotDiagnostics() ? std::nullopt : scenery_lists::RecordSceneLights();
-  if (!header) {
-    command_list::HostOrderStop("sub_82595490 Recorder::RecordSceneLights's original");
-  }
-  ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = *header;
-}
-
-ITC_REGS_STEP(SceneryListsRecordShapeDepth) {
-  const auto first =
-      SlotDiagnostics() ? std::nullopt
-                        : scenery_lists::RecordShapeDepth(ctx.r3.u32, ctx.r4.u32,
-                                                          ctx.r5.s32, ctx.r7.u32, ctx.r8.u32);
-  if (!first) {
-    command_list::HostOrderStop("sub_825960D0 Model::RecordShapeDepth's original");
-  }
-  ctx.r3.u64 = *first;
 }
 
 ITC_REGS_STEP(SceneryListsDrawShapeDepth) {
@@ -317,13 +242,10 @@ ITC_REGS_STEP(SceneryListsDrawShapeDepth) {
                                            ctx.r7.u32,  ctx.r6.u32, 0,
                                            ctx.r3.u32,  ctx.r5.u32, ctx.r4.u32};
   const auto draw =
-      SlotDiagnostics()
-          ? std::nullopt
-          : scenery_lists::DrawShapeDepth(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
-                                          ctx.r7.u32, ctx.r8.u32, ctx.r9.u32,
-                                          ctx.r1.u32 - kFrame, context);
+      scenery_lists::DrawShapeDepth(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32,
+                                    ctx.r8.u32, ctx.r9.u32, ctx.r1.u32 - kFrame, context);
   if (!draw) {
-    command_list::HostOrderStop("sub_82596D48 Model::DrawShapeDepth's original");
+    base::Unreached("sub_82596D48 Model::DrawShapeDepth's original");
   }
   if (!draw->submit) {
     // r3 stays the model when its +28 is 0 (nothing ran).
@@ -414,10 +336,6 @@ struct DrawContext {
 
 }  // namespace
 
-bool SceneryListsSlotDiagnostics() {
-  return SlotDiagnostics();
-}
-
 scenery_lists::DrawCalls SceneryListsDrawCalls(SceneryDrawGuest* guest) {
   scenery_lists::DrawCalls calls;
   calls.call = &DrawContext::Call;
@@ -426,38 +344,7 @@ scenery_lists::DrawCalls SceneryListsDrawCalls(SceneryDrawGuest* guest) {
   return calls;
 }
 
-// Under the slot diagnostics too (their original read the texture
-// animations, host order since wave C, swapped).
-ITC_REGS_STEP(SceneryListsRecordShape) {
-  ctx.fpscr.disableFlushMode();
-  const uint64_t lr = ctx.lr;
-  const uint32_t frame = ctx.r1.u32 - scenery_lists::kRecordShapeFrame;
-  SceneryDrawGuest context{ctx};
-  scenery_lists::DrawCalls calls;
-  calls.call = &DrawContext::Call;
-  calls.submit = &DrawContext::Submit;
-  calls.user = &context;
-  const uint32_t model = ctx.r3.u32, shape = ctx.r4.u32, set_shaders = ctx.r6.u32;
-  const uint32_t c76 = ctx.r7.u32, range = ctx.r8.u32, pair_offset = ctx.r9.u32;
-  const int32_t group = ctx.r5.s32;
-  // The back chain first (as stwu): the plain C++ writes into the frame.
-  const uint32_t chain = guest::LoadU32(frame);
-  guest::StoreU32(frame, ctx.r1.u32);
-  const auto first = scenery_lists::SceneryRecordShape(calls, frame, model, shape, group,
-                                                       set_shaders, c76, range, pair_offset);
-  if (!first) {
-    guest::StoreU32(frame, chain);
-    command_list::HostOrderStop("sub_82146BD0 SceneryModel::RecordShape's original");
-  }
-  ctx.lr = lr;
-  ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = *first;
-}
-
 ITC_REGS_STEP(SceneryListsDrawShape) {
-  if (SlotDiagnostics()) {
-    command_list::HostOrderStop("sub_82147D88 SceneryModel::DrawShape's original");
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - scenery_lists::kSceneryDrawShapeFrame;
@@ -473,7 +360,7 @@ ITC_REGS_STEP(SceneryListsDrawShape) {
       ctx.r8.u32, ctx.r9.u32, ctx.r10.u32, 0);
   if (!draw) {
     guest::StoreU32(frame, chain);
-    command_list::HostOrderStop("sub_82147D88 SceneryModel::DrawShape's original");
+    base::Unreached("sub_82147D88 SceneryModel::DrawShape's original");
   }
   ctx.lr = lr;
   // r3 is the last queue call's, or as the original leaves it (the model
@@ -486,60 +373,7 @@ ITC_REGS_STEP(SceneryListsDrawShape) {
   }
 }
 
-ITC_REGS_STEP(SceneryListsModelRecordShape) {
-  if (SlotDiagnostics()) {
-    command_list::HostOrderStop("sub_82595550 Model::RecordShape's original");
-  }
-  ctx.fpscr.disableFlushMode();
-  const uint64_t lr = ctx.lr;
-  const uint32_t frame = ctx.r1.u32 - scenery_lists::kModelRecordShapeFrame;
-  SceneryDrawGuest context{ctx};
-  scenery_lists::DrawCalls calls;
-  calls.call = &DrawContext::Call;
-  calls.submit = &DrawContext::Submit;
-  calls.user = &context;
-  // The back chain first (as stwu): the plain C++ writes into the frame.
-  const uint32_t chain = guest::LoadU32(frame);
-  guest::StoreU32(frame, ctx.r1.u32);
-  const auto first = scenery_lists::ModelRecordShape(calls, frame, ctx.r3.u32, ctx.r4.u32,
-                                                     ctx.r5.s32, ctx.r6.u32, ctx.r7.u32,
-                                                     ctx.r8.u32);
-  if (!first) {
-    guest::StoreU32(frame, chain);
-    command_list::HostOrderStop("sub_82595550 Model::RecordShape's original");
-  }
-  ctx.lr = lr;
-  ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = *first;
-}
-
-ITC_REGS_STEP(SceneryListsModelRecordMaterials) {
-  if (SlotDiagnostics()) {
-    command_list::HostOrderStop("sub_820CECA0 Model::RecordMaterials's original");
-  }
-  ctx.fpscr.disableFlushMode();
-  const uint64_t lr = ctx.lr;
-  const uint32_t frame = ctx.r1.u32 - scenery_lists::kModelRecordMaterialsFrame;
-  SceneryDrawGuest context{ctx};
-  const scenery_lists::DrawCalls calls = SceneryListsDrawCalls(&context);
-  // The back chain first (as stwu): the plain C++ writes into the frame.
-  const uint32_t chain = guest::LoadU32(frame);
-  guest::StoreU32(frame, ctx.r1.u32);
-  const auto first = scenery_lists::ModelRecordMaterials(calls, frame, ctx.r3.u32,
-                                                         ctx.r4.u32, ctx.r5.s32, ctx.r6.u32);
-  if (!first) {
-    guest::StoreU32(frame, chain);
-    command_list::HostOrderStop("sub_820CECA0 Model::RecordMaterials's original");
-  }
-  ctx.lr = lr;
-  ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = *first;
-}
-
 ITC_REGS_STEP(SceneryListsModelDrawShape) {
-  if (SlotDiagnostics()) {
-    command_list::HostOrderStop("sub_82596B18 Model::DrawShape's original");
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - scenery_lists::kModelDrawShapeFrame;
@@ -556,7 +390,7 @@ ITC_REGS_STEP(SceneryListsModelDrawShape) {
                                                   ctx.r8.u32, ctx.r9.u32, 0);
   if (!draw) {
     guest::StoreU32(frame, chain);
-    command_list::HostOrderStop("sub_82596B18 Model::DrawShape's original");
+    base::Unreached("sub_82596B18 Model::DrawShape's original");
   }
   ctx.lr = lr;
   // r3 is the last queue call's, or as the original leaves it (the model
@@ -570,9 +404,6 @@ ITC_REGS_STEP(SceneryListsModelDrawShape) {
 }
 
 ITC_REGS_STEP(SceneryListsPointListDraw) {
-  if (SlotDiagnostics()) {
-    command_list::HostOrderStop("sub_82148058 PointList::Draw's original");
-  }
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
   const uint32_t frame = ctx.r1.u32 - scenery_lists::kPointListDrawFrame;
@@ -588,7 +419,7 @@ ITC_REGS_STEP(SceneryListsPointListDraw) {
                                                ctx.r5.u32, 0, ctx.r3.u32);
   if (!r3) {
     guest::StoreU32(frame, chain);
-    command_list::HostOrderStop("sub_82148058 PointList::Draw's original");
+    base::Unreached("sub_82148058 PointList::Draw's original");
   }
   ctx.lr = lr;
   ctx.fpscr.disableFlushMode();
@@ -609,6 +440,23 @@ ITC_SCENERY_LISTS(82147FB8, SceneryListsModelListRelease)
 // B7 loop): their callers in play (Scenery::Draw, DrawArea, DrawSetLists,
 // Minimap::Draw, PointList::Draw, Floor::Draw) call their plain C++; their
 // register steps stay as the harness's.
+
+// The recorders into the 360 command list (gone, docs/shader-rework.md,
+// step 5), never reached in play since our draws replaced their callers:
+// Recorder::RecordObject and RecordSceneLights (their callers in play
+// Model::DrawShape, SceneryModel::DrawShape and DrawShapeDepth, drawn by our
+// lists; the last other caller Accessory::DrawShapes, never seen in play),
+// Model::RecordShapeDepth, SceneryModel::RecordShape, Model::RecordShape
+// and Model::RecordMaterials.
+#define ITC_RECORDER_GONE(address, name) \
+  ITC_NATIVE_ENTRY_ALWAYS(address) { base::Unreached("sub_" #address " " name); }
+ITC_RECORDER_GONE(825953D0, "Recorder::RecordObject")
+ITC_RECORDER_GONE(82595490, "Recorder::RecordSceneLights")
+ITC_RECORDER_GONE(825960D0, "Model::RecordShapeDepth")
+ITC_RECORDER_GONE(82146BD0, "SceneryModel::RecordShape")
+ITC_RECORDER_GONE(82595550, "Model::RecordShape")
+ITC_RECORDER_GONE(820CECA0, "Model::RecordMaterials")
+
 // AnimationSet::CurrentFrame: always native (the set is host order).
 ITC_NATIVE_ENTRY_ALWAYS(82146B80) { hooks::SceneryListsAnimationCurrentFrame(ctx); }
 ITC_SCENERY_LISTS(8228F408, SceneryListsCourseLayout)
@@ -616,23 +464,10 @@ ITC_SCENERY_LISTS(8228F408, SceneryListsCourseLayout)
 // loop): its callers in play, Scenery::DrawSetLists and Minimap::Draw, call
 // its plain C++.
 ITC_SCENERY_LISTS(825951E0, SceneryListsIsShapeVisible)
-ITC_SCENERY_LISTS(82595490, SceneryListsRecordSceneLights)
-ITC_SCENERY_LISTS(825960D0, SceneryListsRecordShapeDepth)
 // Model::DrawShapeDepth (sub_82596D48) has no adapter (removed 2026-11-13, B7
 // loop): its callers in play (the car draw's, Scenery::DrawArea) call its
 // plain C++; SceneryListsDrawShapeDepth stays as the harness's steps.
-ITC_SCENERY_LISTS(82146BD0, SceneryListsRecordShape)
 ITC_SCENERY_LISTS(82148058, SceneryListsPointListDraw)
 ITC_SCENERY_LISTS(82594328, SceneryListsTextureProviderClearAll)
 ITC_SCENERY_LISTS(82594718, SceneryListsTextureProviderSet)
 
-// Model::RecordShape's row is in docs/functions/models.md: behind that file's
-// flag.
-ITC_NATIVE_ENTRY(82595550, ITC_FLAG(native_models)) {
-  hooks::SceneryListsModelRecordShape(ctx);
-}
-
-// Model::RecordMaterials' row is in docs/functions/models.md too.
-ITC_NATIVE_ENTRY(820CECA0, ITC_FLAG(native_models)) {
-  hooks::SceneryListsModelRecordMaterials(ctx);
-}

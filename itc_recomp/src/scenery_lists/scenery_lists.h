@@ -158,13 +158,9 @@ bool TextureProviderSet(uint32_t provider, uint32_t slot, uint32_t value);
 
 // --- The model draws (model_draws.cpp, built with strict floats) ---
 //
-// The recorders work on the command list at [0x8296B918]: each opens a
-// chunk (or finds the list's open), takes its slots and closes the chunk at
-// the end. They return nullopt, with nothing done, where the original's
-// command list calls would print a message (a chunk open on another list,
-// or no room for their slots): the original runs there.
+// The draws go into our lists (src/draws/); nothing is recorded into the
+// 360 command list (gone, docs/shader-rework.md, step 5).
 
-constexpr uint32_t kRecordList = 0x8296B918;
 // The render queue the draws hand their entries to (its vtable slot 4).
 constexpr uint32_t kRenderQueue = 0x8296B91C;
 
@@ -177,47 +173,6 @@ constexpr uint32_t kRenderQueue = 0x8296B91C;
 // 0 when all eight are past one plane, else 1.
 uint32_t IsShapeVisible(uint32_t model, uint32_t view_projection, uint32_t world,
                         uint32_t shape, uint32_t product);
-
-// Recorder::RecordObject (sub_825953D0): the header (7, 9, 0x00010009),
-// c0-c3 = world x view-projection (Matrix::Multiply, noted for
-// interpolation with the original's return address), c4-c7 the world
-// matrix (Matrix::Copy, noted), c8 the 16 bytes at 0x8265ECE0, command 36,
-// the chunk closed. Returns the header slot. The interpolation's hooks
-// around it (BlendState_BeforeRecordObject and After, the caller's
-// context) are its adapter's.
-std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world);
-
-// Recorder::RecordSceneLights (sub_82595490, probably): the header (7, 63,
-// 0x0101003F), c0-c3 the view at 0x8265ECA0 (Matrix::Copy, noted), c4 the
-// 16 bytes at 0x8265ECE0, c5-c39 SceneLightsRecordDirections, c40-c62
-// SceneLightsRecordProjectors, command 36, the chunk closed. Returns the
-// header slot.
-std::optional<uint32_t> RecordSceneLights();
-
-// SceneLights::RecordDirections (sub_8258B980, probably): at `out`, 3
-// vectors from 0x8296B950 normalized (the translation's estimate and Newton
-// step; a zero length gives its zero dot product), 8 from 0x8296B9E0 and 8
-// from 0x8296BA60 copied, 8 from 0x8296BBE0 normalized, 8 from 0x8296BC60
-// copied.
-void SceneLightsRecordDirections(uint32_t out);
-// SceneLights::RecordProjectors (sub_82589B58, probably): at `out`, the
-// x, y, z at 0x8265ED00 with w 1.0, 12 floats from 0x8296B980, 12 from
-// 0x8296B9B0, 32 from 0x8296BAE0 and 32 from 0x8296BB60 (lfs and stfs).
-void SceneLightsRecordProjectors(uint32_t out);
-
-// Model::RecordShapeDepth (sub_825960D0, probably): the depth-only record
-// of shape `shape`'s `group` materials: command 10, the depth vertex
-// declaration (VertexDeclarations::ForDepth of the shape's +260), the
-// stream (11; the shape's +320, or with +428 = 1 its +412; stride +264),
-// pixel c43 from 0x8265ED10, the index buffer (22) when +428 is 1 and
-// [+408]'s +20 isn't 0, then each material (render states 100 and 56,
-// command 12 with &+352, the draw 18 from +348 and +340), skipping those
-// whose +404 doesn't share `mask` (when not 0) and those with +388 set
-// unless `with_flagged`'s low byte is; command 36, the chunk closed.
-// Returns the chunk's first slot, or 0 (nothing recorded) when the group
-// has no materials (the count +8 or +12 of the shape's +396 block).
-std::optional<uint32_t> RecordShapeDepth(uint32_t model, uint32_t shape,
-                                         int32_t group, uint32_t mask, uint32_t with_flagged);
 
 // What Model::DrawShapeDepth leaves for its adapter: r3 as the original
 // leaves it when nothing goes to the render queue, else the queue entry,
@@ -232,16 +187,11 @@ struct DepthDraw {
 
 // Model::DrawShapeDepth (sub_82596D48, probably): nothing when the model's
 // +28 is 0 or the shape isn't visible (IsShapeVisible, its product at
-// `frame` - 96); then Recorder::RecordObject (with the interpolation's hooks
-// and `context`, the caller's return address and registers its wrapper
-// would keep), a 2-slot entry (+2 = 3, +4 the constants, +18 = 4, +20 =
-// RecordShapeDepth(group, mask, with_flagged)) in a chunk of its own, for
-// the render queue with the key [0x8296B8FC] and minus the constants'
-// +72, when the group (`group`'s low byte: 0 or 1) has materials. nullopt,
-// with nothing done, where a recorder would decline (a chunk open on
-// another list, or no room for all the slots). `joined`
-// (--scenery_batches, scenery_lists/batches.h): the shape's depth groups,
-// each recorded as one draw.
+// `frame` - 96); in a shadow pass (draws::shadows::IsShadowKey) our draws
+// (draws/shadows/shadows.h), a chunk of ours queued with the depth key
+// [0x8296B8FC] and minus our product's depth, when the group (`group`'s low
+// byte: 0 or 1) has materials; other keys aren't drawn (logged; none in
+// play). `context` and `joined` are no longer read.
 std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection,
                                         uint32_t world, uint32_t shape, uint32_t group,
                                         uint32_t mask, uint32_t with_flagged, uint32_t frame,
@@ -272,37 +222,18 @@ constexpr uint32_t kEmptyFunction = 0x82106540;
 // SceneryModel::RecordShape's frame (its caller's r1 less this).
 constexpr uint32_t kRecordShapeFrame = 304;
 
-// SceneryModel::RecordShape (sub_82146BD0): the shape's group `group`
-// materials recorded (docs/functions/scenery-lists.md has the commands),
-// the model's vtable slot 1 (with &the blend index at `frame` + 80) and the
-// texture provider's slots 5 and 6 guest calls from `frame`, the
-// originals' stack temporaries (+80, +96 to +127) written there as the
-// original does. Returns 0 when the group has no materials, else the
-// chunk's first slot. nullopt, with nothing done, where the original must
-// run: a vertex declaration the plain C++ leaves to it, a material
-// animation (+396 not -1, never seen in play), more than 4 textures on a
-// material, a chunk open on another list, or no room for its slots.
-std::optional<uint32_t> SceneryRecordShape(const DrawCalls& calls, uint32_t frame,
-                                           uint32_t model, uint32_t shape, int32_t group,
-                                           uint32_t set_shaders, uint32_t c76, uint32_t range,
-                                           uint32_t pair_offset);
-
 // SceneryModel::DrawShape's frame.
 constexpr uint32_t kSceneryDrawShapeFrame = 208;
 
 // SceneryModel::DrawShape (sub_82147D88): nothing when the model's +28 is
 // 0 or the shape isn't visible (IsShapeVisible, its product at `frame` -
-// 96); then a chunk with two 3-slot entries, RecordObject (inside the
-// interpolation's hooks, with the context its wrapper keeps: the return
-// address 0x82147E10 and r24-r31 = `caller_r24`, the world matrix,
-// 0x82960000, the shape, the view-projection, the second and first entries
-// and the model) and RecordSceneLights, each group with materials recorded
-// (SceneryRecordShape with the shaders) and handed to the render queue
-// (keys [0x8296B90C] with minus the constants' +72 and [0x8296B900] with
-// it), and with `depth_too` a 2-slot entry for group 0's RecordShapeDepth
-// (key [0x8296B908]). Returns r3 as the original leaves it when nothing
-// went to the queue (the model for +28 = 0, 0 when not visible); nullopt,
-// with nothing done, where a recorder would decline.
+// 96); then each group with materials drawn by our lists (the course's
+// draws, draws/course_draws.h), a chunk of ours handed to the render queue
+// (keys [0x8296B90C] with minus the depth and [0x8296B900] with it). No
+// depth pre-pass (our color draws write the depth). A shape with a material
+// our draws refuse isn't drawn (logged; none in play). Returns r3 as the
+// original leaves it when nothing went to the queue (the model for +28 = 0,
+// 0 when not visible).
 struct SceneryDraw {
   bool queued = false;  // r3 is the last queue call's (also in `r3`)
   uint32_t r3 = 0;
@@ -313,7 +244,9 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
                                             uint32_t caller_r24,
-                                            const scenery_batches::Shape* joined = nullptr);
+                                            const scenery_batches::Shape* joined = nullptr,
+                                            const scenery_batches::DepthShape* depth_joined =
+                                                nullptr);
 // `joined` (--scenery_batches, scenery_lists/batches.h): the shape's group 0
 // materials in its segments are recorded with markers, each segment then
 // drawn at once; the others as before.
@@ -326,39 +259,11 @@ bool SceneryHasEmptyDrawHook(uint32_t model);
 // Model::RecordShape's frame.
 constexpr uint32_t kModelRecordShapeFrame = 304;
 
-// Model::RecordShape (sub_82595550, docs/functions/models.md): as
-// SceneryRecordShape without the course's texture animations, the shared
-// pair's offset and the samplers' states 12/16/20/36 around the materials:
-// the arguments saved in the caller's frame (`frame` + 332 to + 364), the
-// header slot at `frame` + 92, the put-back constants' addresses at + 84 and
-// + 88; per material its shaders (with `set_shaders`), vertex c9-c13, the
-// model's vtable slot 1 (&the blend index at `frame` + 80), pixel c63-c67
-// (c64 the material's +80 with w the float at +92, c65 its +16 with w the
-// float at +88), render state 3 from the table at 0x8265EEB4, 96 and 100
-// for group 0, 56, the textures (the provider's slot 5) with sampler states
-// 0 and 4, the environment textures (slots 6 and 5, when neither id is
-// -1), vertex c86 from `range` (through `frame` + 112) and pixel c76 (`c76`'s
-// words), the draw, the constants put back. Returns 0 when the group has no
-// materials, else the chunk's first slot. nullopt, with nothing done, where
-// the original must run: a vertex declaration the plain C++ leaves to it,
-// a material animation (+396 not -1), more than 4 textures on a material,
-// a chunk open on another list, or no room for its slots.
-std::optional<uint32_t> ModelRecordShape(const DrawCalls& calls, uint32_t frame,
-                                         uint32_t model, uint32_t shape, int32_t group,
-                                         uint32_t set_shaders, uint32_t c76, uint32_t range);
-
 // Model::DrawShape's frame.
 constexpr uint32_t kModelDrawShapeFrame = 208;
 
-// Model::DrawShape (sub_82596B18): as SceneryDrawShape with ModelRecordShape
-// for the groups, the interpolation's context of its own (the return address
-// 0x82596BA0 and r24-r31 = `caller_r24`, the world matrix, the shape, the
-// view-projection, 0x82970000, the second and first entries, the model) and
-// its queue calls' return addresses. r3 as the original leaves it: the
-// model for +28 = 0, 0 when not visible, else the last queue call's, or
-// the lights' header when no group has materials, or the command list after
-// the depth entry's chunk when group 0 has none. nullopt, with nothing done,
-// where a recorder would decline.
+// Model::DrawShape (sub_82596B18): as SceneryDrawShape, with its own
+// gather (the models' records) and its queue calls' return addresses.
 std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame,
                                           uint32_t model, uint32_t view_projection,
                                           uint32_t world, uint32_t shape, uint32_t depth_too,
@@ -367,41 +272,74 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
 // Model::RecordMaterials' frame.
 constexpr uint32_t kModelRecordMaterialsFrame = 288;
 
-// Model::RecordMaterials (sub_820CECA0, docs/functions/models.md): the car
-// parts' Model::RecordShape: the arguments saved in the caller's frame
-// (`frame` + 316, + 324, + 332), the header slot at `frame` + 84 and the
-// blend table (0x826018A4) at + 80; the shape's declaration, streams and
-// indices, then per material its shaders (with `set_shaders`: the model's
-// pair, the shared pair 1005 when the model's +440 is set, 1000's for 1004),
-// render state 3, vertex c9-c13, pixel c63-c67, render state 96 for group
-// 0, 48 (by [0x826C5104]), 100 and 56 (2 and 6 swapped when [0x826C5100]
-// is set), the textures (the model's +444, +452, +456, +460 or the
-// provider's slot 5, by the shared pair or the category, or
-// CameraPasses::RenderTarget(0) for category 5) with their sampler states
-// 0 and 4, sampler 6 ([0x8296B8F0] or the provider's slot 6) with its
-// states 16, 20 and 36, and the draw. The provider's slots and
-// RenderTarget are guest calls from `frame`; the stack temporaries (+80 to
-// +111) are written there as the original does. Returns 0 when the group
-// has no materials, else the chunk's first slot. nullopt, with nothing
-// done, where the original must run: a vertex declaration the plain C++
-// leaves to it, more than 4 textures on a material, a chunk open on
-// another list, or no room for its slots.
-std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
-                                             uint32_t frame, uint32_t model, uint32_t shape,
-                                             int32_t group, uint32_t set_shaders);
-
-// For native draws over these recorders (Model::Draw, src/car_draw/), to
-// check every slot before anything is done: the slots ModelRecordMaterials
-// takes (0 for a group without materials; nullopt where it declines), the
-// slots RecordShapeDepth takes (0 when it records nothing), and the command
-// list's checks before a recorder (its chunk open or none open on any list,
-// and room for `slots`).
-std::optional<uint32_t> ModelRecordMaterialsSlotCount(uint32_t model,
-                                                      uint32_t shape, int32_t group,
-                                                      uint32_t set_shaders);
-uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,
-                                   uint32_t mask, uint32_t with_flagged);
-bool CommandListHasRoom(uint32_t list, uint32_t slots);
+// Our car draws (draws/cars/): what Model::RecordMaterials would set for a
+// part's material (its shader objects, render state 3's blend from the car
+// blend table, 96 and 100, whether its texture is CameraPasses::
+// RenderTarget's, its indices) and shape (its declaration, streams and
+// group).
+struct PartMaterial {
+  uint32_t vertex_shader = 0, pixel_shader = 0, blend = 0;
+  uint32_t render_state_96 = 0, render_state_100 = 0;
+  bool render_target = false;
+  uint32_t textures = 0;
+  uint32_t index_buffer = 0, primitive_type = 0, draw_count = 0;
+};
+std::optional<PartMaterial> PartMaterialInfo(uint32_t model, uint32_t record);
+struct PartShape {
+  bool skinned = false;
+  uint32_t types[3] = {};
+  uint32_t declaration = 0;
+  uint32_t streams = 0;  // 2 or 3
+  uint32_t buffers[3] = {};
+  // A skinned shape's streams as its draws bind them: stream 0's, then the
+  // morph's or skin's output (the shape's +412 and +420 headers).
+  uint32_t skinned_buffers[3] = {};
+  uint32_t strides[3] = {};
+  uint32_t first = 0;  // the group's first record
+  int32_t count = 0;
+};
+std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group);
+// Our car draws (draws/cars/): what
+// ModelRecordMaterials sets from a part material's record, as it records
+// them: vertex c13, pixel c63-c67 (float bits, host order), render states
+// 48 (ZWriteEnable), 96 (AlphaTestEnable), 100 (AlphaRef) and 56 (the cull
+// mode, swapped as the recorder swaps it), its textures' sampler states 0
+// and 4 (AddressU, AddressV; stages 0-3), and whether it sets sampler 6.
+struct PartMaterialState {
+  uint32_t c13[4] = {};
+  uint32_t pixel[20] = {};  // c63-c67
+  uint32_t z_write = 1, alpha_test = 0, alpha_ref = 0, cull = 0;
+  uint32_t record_cull = 0;  // the record's cull mode, not swapped (the depth pre-pass's)
+  uint32_t address_u[4] = {}, address_v[4] = {};
+  bool sets_sampler6 = false;
+};
+PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record);
+// Its offsets and textures' third floats now (offsets, thirds: 4 each).
+void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds);
+// A chunk of ours holding only `our_list` (draws::OpenList's number,
+// draws/draws.h), to hand to the render queue.
+uint32_t RecordSceneListMarker(uint32_t our_list);
+// Our car draws (draws/cars/, docs/shader-rework.md step 5), nothing
+// recorded: RecordObject's c0-c8 (the product, the world, the eye: 36
+// floats) and RecordSceneLights' c0-c62 (252 floats) as their slots would
+// hold them; and what ModelRecordMaterials would set for each material of a
+// group: its PartMaterialInfo, its stage 0-3 textures (the texture
+// provider's slots and CameraPasses::RenderTarget as guest calls from
+// `frame`) and sampler 6's. nullopt for a group with a material it can't
+// describe (more than 4 textures, a shared pair that sets none).
+void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]);
+void SceneLightsValues(float out[252]);
+struct PartMaterialDraw {
+  uint32_t record = 0;
+  PartMaterial info;
+  uint32_t texture_count = 0;
+  uint32_t textures[4] = {};
+  bool sets_sampler6 = false;
+  uint32_t environment = 0;
+};
+std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& calls,
+                                                               uint32_t frame, uint32_t model,
+                                                               uint32_t shape, int32_t group);
 
 // PointList::Draw's frame.
 constexpr uint32_t kPointListDrawFrame = 464;

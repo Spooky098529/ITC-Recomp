@@ -7,6 +7,7 @@
 
 #include "car_draw/car_draw.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "debug/frame_state_diff.h"
 #include "guest.h"
@@ -25,6 +26,8 @@
 #include <bit>
 #include <cstddef>
 #include <cstring>
+#include <optional>
+
 
 namespace car_draw {
 

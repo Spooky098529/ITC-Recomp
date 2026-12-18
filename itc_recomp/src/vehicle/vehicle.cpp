@@ -7,6 +7,7 @@
 
 #include "car_physics/car_physics.h"
 #include "car_physics/float_ops.h"
+#include "car_physics/step_scale.h"
 
 #include "ai_drivers/ai_drivers.h"
 #include "base/log.h"
@@ -37,6 +38,7 @@
 
 #include <bit>
 #include <cstring>
+#include <unordered_map>
 
 namespace vehicle {
 
@@ -464,6 +466,11 @@ double PedalCurve(const schema::CarInput& in, InputHalf pedal, InputByte rate_of
 
 void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original) {
+  VehicleApplyInput(vehicle, input, frame, steer_original, double(G::step_seconds()));
+}
+
+void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
+                       const SteerOriginal& steer_original, double dt) {
   const uint32_t v = vehicle;
   const schema::Vehicle veh(v);
   // The vehicle's host struct for the physics' setters (found once).
@@ -472,7 +479,6 @@ void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
   const uint32_t kind = uint32_t(int32_t(int8_t(in.kind())));
   const uint32_t flags = in.flags();
   ITC_NATIVE_RUNNING("sub_820BFD30 Vehicle::ApplyInput");
-  const double dt = double(G::step_seconds());
   const double zero = Lfs(kZero);
   const double one = Lfs(kOne);
   const double twentieth = Lfs(kTwentieth);
@@ -1292,6 +1298,130 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
     }
     VehicleUpdateTrackPositions(v, f - 112);
   }
+  if (!VehicleStatusUpdate(s, v, car, flag, f - 384)) {
+    GuestRegisters r;
+    r.r3 = s;
+    r.r4 = v;
+    r.r5 = car;
+    r.r6 = flag;
+    call(0x820C23E8, f, r);
+  }
+}
+
+// --- Vehicle::Tick split for delta time (docs/delta-time.md, step 2) ---
+
+void VehicleTickSnapshot(uint32_t vehicle) {
+  const uint32_t v = vehicle;
+  const schema::Vehicle veh(v);
+  const schema::VehicleStatus st(veh.status_address());
+  HStatus(st.address)->speed_kmh = float(Fmuls(double(veh.speed()), Lfs(kKmh)));
+  const schema::TrackPositionData* const own = tc::OwnTrackPosition(cp::HVehicle(v));
+  HStatus(st.address)->route_section = own->route_section;
+  HStatus(st.address)->route_slice = own->route_slice;
+}
+
+namespace {
+
+// The edge flags VehicleSimStep clears after a tick's first step.
+constexpr uint32_t kInputEdges = 0x1u | 0x2u | 0x10000u;
+// The edges latched by VehicleLatchInputEdges and not yet stepped, by the
+// input record's address (main thread only).
+std::unordered_map<uint32_t, uint32_t> g_pending_edges;
+
+uint32_t InputRecordOf(uint32_t racer) {
+  return vector_library::LoadWord(G::input_records_address() + ((racer << 2) & 0x3FCu));
+}
+
+}  // namespace
+
+void VehicleLatchInputEdges(uint32_t racer) {
+  const uint32_t input = InputRecordOf(racer);
+  const uint32_t edges = schema::CarInput(input).flags() & kInputEdges;
+  if (edges != 0) {
+    g_pending_edges[input] |= edges;
+  }
+}
+
+void VehicleClearInputEdges() {
+  g_pending_edges.clear();
+}
+
+void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
+                    const GuestCall& call) {
+  const uint32_t v = vehicle, f = frame;
+  const uint32_t input = InputRecordOf(racer);
+  // Edges latched on a tick no step took (its record since rebuilt).
+  const auto pending = g_pending_edges.find(input);
+  if (pending != g_pending_edges.end()) {
+    const schema::CarInput in(input);
+    in.set_flags(in.flags() | pending->second);
+    g_pending_edges.erase(pending);
+  }
+  const uint32_t input_frame = f - 176;
+  auto steer = [&](double target, double step, double f3, uint32_t left, uint32_t right) {
+    GuestRegisters r;
+    r.r3 = v;
+    r.r4 = left;
+    r.r5 = right;
+    r.f1 = target;
+    r.f2 = step;
+    r.f3 = f3;
+    call(0x820B5FD8, input_frame, r);
+  };
+  VehicleApplyInput(v, input, input_frame, steer, dt);
+  {
+    // The edge flags act on the tick's first step: shift up and down and
+    // the nitrous toggle. The automatic gearbox's request 0x2000 stays for
+    // every step of the tick, as VehicleTick keeps it for both of its
+    // steps (UpdateGearbox clears +2286 every step, so the request holds
+    // it for the whole tick).
+    const schema::CarInput in(input);
+    in.set_flags(in.flags() & ~kInputEdges);
+  }
+  // The substeps cover this step, about as long as the original's (1/600 s:
+  // 10 a 1/60 s step): as many as round(dt / that), at least one, each dt /
+  // their count (the suspension's -dv/dt and the tire forces' averaging see
+  // the substep's span). Per-substep behavior without dt (ABS's on and off,
+  // the clutch's share of the engine-to-wheels gap, the undriven wheels'
+  // tire loop) then keeps the original's rate, and the substeps' error is
+  // the original's at 1/120 s (5 of 1/600) and close to it at other steps,
+  // where 10 a step had them shrink with the step (10,000 a second at 1
+  // kHz). Put back after, for the fixed-step callers.
+  schema::VehicleData* const h = cp::HVehicle(v);
+  const float substep_dt = h->substep_dt;
+  const uint32_t substep_count = h->substep_count;
+  h->substep_count = DeltaSubsteps(dt, substep_count, double(G::step_seconds()));
+  h->substep_dt = float(dt / double(h->substep_count));
+  if (cp::CollisionWorldCallbackKnown()) {
+    // The per-step values without dt scale with this step
+    // (car_physics/step_scale.h).
+    const cp::DeltaStepScope scaled;
+    cp::VehiclePhysicsStep(h, dt, f - 112, [&](uint32_t address) {
+      GuestRegisters r;
+      r.r3 = v;
+      call(address, f - 112, r);
+    });
+  } else {
+    GuestRegisters r;
+    r.r3 = v;
+    r.f1 = dt;
+    call(0x820B6498, f, r);
+  }
+  h->substep_dt = substep_dt;
+  h->substep_count = substep_count;
+  // BeginStep's dt and 1/dt pinned to the fixed step's: the AI reads
+  // inverse_dt once a tick for its yaw (AiDriver::ReadVehicle) and keeps the
+  // fixed 60 it was written for; nothing else reads them between steps (the
+  // physics step sets both again, ApplyInput takes `dt`).
+  h->dt = G::step_seconds();
+  h->inverse_dt = float(Fdivs(Lfs(kOne), double(G::step_seconds())));
+  VehicleUpdateTrackPositions(v, f - 112);
+}
+
+void VehicleTickStatus(uint32_t vehicle, uint32_t car, uint32_t flag, uint32_t frame,
+                       const GuestCall& call) {
+  const uint32_t v = vehicle, f = frame;
+  const uint32_t s = schema::Vehicle(v).status_address();
   if (!VehicleStatusUpdate(s, v, car, flag, f - 384)) {
     GuestRegisters r;
     r.r3 = s;

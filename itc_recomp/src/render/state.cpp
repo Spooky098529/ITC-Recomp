@@ -5,8 +5,7 @@
 #include <climits>
 #include <cstring>
 
-#include "base/hash.h"
-#include "command_list/command_list.h"
+#include "guest.h"
 #include "schema/device_state.h"
 
 namespace render {
@@ -15,42 +14,17 @@ namespace {
 
 RenderStates g_states;
 Targets g_targets;
-Bindings g_bindings;
-Constants g_constants;
 
 // A sampler stage: its descriptor words and what the sampler setters keep
-// beside them (the device's per-stage bytes), and the bound texture.
+// beside them (the device's per-stage bytes), and the texture merged in
+// (TextureFetchWords' copy; 0 on the stages themselves).
 struct Stage {
   uint32_t words[6] = {};
   uint8_t max_anisotropy = 0, z_filters = 0, max_mip = 0, min_mip = 0;
   uint32_t texture = 0;
-  // The sampler as Vulkan's (SamplerState), and what it's made from: the
-  // mag and min filters (point 0, linear 1) and whether each asked for
-  // anisotropy.
-  SamplerState sampler;
-  uint8_t filters[2] = {};
-  bool anisotropic[2] = {};
 };
-// The sampler states (bit state / 4) whose descriptor bits and sampler
-// fields no other state or ApplyTexture writes, so applying a value twice is
-// applying it once: AddressU, V, W, BorderColor, MipFilter, MipMapLodBias,
-// TrilinearThreshold, AnisotropyBias, H and VGradientExpBias,
-// WhiteBorderColorW and PointBorderEnable. (The filters, MaxAnisotropy, the
-// z filters and the mip levels read other state.)
-constexpr uint32_t kPlainStates = 1u << 0 | 1u << 1 | 1u << 2 | 1u << 3 | 1u << 6 | 1u << 7 |
-                                  1u << 14 | 1u << 15 | 1u << 16 | 1u << 17 | 1u << 18 |
-                                  1u << 19;
 constexpr uint32_t kStages = 26;
 Stage g_stages[kStages];
-// Each stage's value each sampler state was last set to (state / 4), for
-// the states whose fields only they write (kPlainStates): set again to the
-// same value, nothing changes. `set`: which have one. Apart from Stage, which
-// SetTexture reads.
-struct PlainStates {
-  uint32_t values[20] = {};
-  uint32_t set = 0;
-};
-PlainStates g_plain_states[kStages];
 bool g_stages_set_up = false;
 
 // rlwimi: `word`'s bits in `mask` from `value` rotated left by `shift`.
@@ -164,8 +138,6 @@ gpu::BlendOp BlendOp(uint32_t op) {
 
 const RenderStates& States() { return g_states; }
 const Targets& BoundTargets() { return g_targets; }
-const Bindings& BoundResources() { return g_bindings; }
-const Constants& ShaderConstants() { return g_constants; }
 
 namespace {
 
@@ -218,60 +190,8 @@ void SetMipLevel(Stage& s, uint32_t value, bool max) {
   (max ? s.max_mip : s.min_mip) = uint8_t(value);
 }
 
-// The GPU's clamp modes (D3D's address modes on the 360) as the renderer's;
-// mirror clamp to edge where a device lacks it is the sampler cache's.
-gpu::AddressMode AddressMode(uint32_t mode) {
-  using A = gpu::AddressMode;
-  switch (mode & 7) {
-    case 0: return A::kRepeat;
-    case 1: return A::kMirroredRepeat;
-    case 6: return A::kClampToBorder;
-    case 3: case 5: case 7: return A::kMirrorClampToEdge;
-    default: return A::kClampToEdge;  // 2, 4: to the edge, halfway
-  }
-}
-
-// The stage's sampler from what its sampler states set: as the GPU reads
-// the merged descriptor (a filter is linear when its field is 1 or the
-// stage is anisotropic; anisotropy from the game's table by MaxAnisotropy
-// when either filter asks for it).
-void MapSampler(Stage& s) {
-  using G = schema::DeviceStateGlobals;
-  SamplerState& m = s.sampler;
-  const uint32_t aniso = (s.anisotropic[0] || s.anisotropic[1])
-                             ? guest::LoadU32(G::anisotropy_table_address() +
-                                              4 * s.max_anisotropy) & 7
-                             : 0;
-  m.max_anisotropy = aniso >= 1 ? float(1u << (aniso - 1)) : 0.0f;
-  m.mag_filter = s.filters[0] == 1 || aniso >= 1 ? gpu::Filter::kLinear : gpu::Filter::kNearest;
-  m.min_filter = s.filters[1] == 1 || aniso >= 1 ? gpu::Filter::kLinear : gpu::Filter::kNearest;
-}
-
 void ApplySamplerState(Stage& s, uint32_t state, uint32_t value) {
   using G = schema::DeviceStateGlobals;
-  // The sampler, as the renderer's.
-  switch (state) {
-    case 0: case 4: case 8:  // AddressU, V, W
-      s.sampler.address[state / 4] = AddressMode(value);
-      break;
-    case 12:  // BorderColor: opaque white unless 0
-      s.sampler.border =
-          value != 0 ? gpu::BorderColor::kOpaqueWhite : gpu::BorderColor::kTransparentBlack;
-      break;
-    case 16: case 20:  // MagFilter, MinFilter (4 anisotropic, as linear)
-      s.filters[state == 20] = uint8_t((value | value >> 2) & 3);
-      s.anisotropic[state == 20] = (value >> 2) != 0;
-      break;
-    case 24:  // MipFilter: point 0, linear 1, none 2
-      s.sampler.mip_mode = (value & 3) == 1 ? gpu::MipMode::kLinear : gpu::MipMode::kNearest;
-      s.sampler.base_level_only = (value & 3) == 2;
-      break;
-    case 28:  // MipMapLodBias, in levels
-      s.sampler.mip_lod_bias = std::bit_cast<float>(value);
-      break;
-    default:
-      break;
-  }
   switch (state) {
     case 0: Insert(s.words[0], value, 10, 0x1C00); break;   // AddressU
     case 4: Insert(s.words[0], value, 13, 0xE000); break;   // AddressV
@@ -310,11 +230,6 @@ void ApplySamplerState(Stage& s, uint32_t state, uint32_t value) {
     case 72: Insert(s.words[5], value, 2, 0x4); break;           // WhiteBorderColorW
     case 76: Insert(s.words[1], value == 0 ? 1 : 0, 11, 0x800); break;  // PointBorderEnable
     default: break;
-  }
-  // The filters and anisotropy MapSampler derives change only with these
-  // (the anisotropy table it reads is the image's).
-  if (state == 16 || state == 20 || state == 36) {
-    MapSampler(s);
   }
 }
 
@@ -356,7 +271,6 @@ void ApplyTexture(Stage& s, uint32_t texture) {
 
 void SetUpStages() {
   g_stages_set_up = true;
-  g_fetch_generation++;
   for (uint32_t stage = 0; stage < kStages; stage++) {
     for (uint32_t state = 0; state < 80; state += 4) {
       ApplySamplerState(g_stages[stage], state,
@@ -366,21 +280,13 @@ void SetUpStages() {
   }
 }
 
-void SetTexture(uint32_t stage, uint32_t texture) {
+void TextureFetchWords(uint32_t stage, uint32_t texture, uint32_t out[6]) {
   if (!g_stages_set_up) {
     SetUpStages();
   }
-  if (stage < kStages) {
-    // The generation moves only when the descriptor does (most sets repeat
-    // it): the renderer copies the descriptors again only then.
-    Stage& s = g_stages[stage];
-    uint32_t before[6];
-    std::memcpy(before, s.words, sizeof(before));
-    ApplyTexture(s, texture);
-    if (std::memcmp(before, s.words, sizeof(before))) {
-      g_fetch_generation++;
-    }
-  }
+  Stage s = g_stages[stage < kStages ? stage : 0];
+  ApplyTexture(s, texture);
+  std::memcpy(out, s.words, 24);
 }
 
 void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {
@@ -388,370 +294,8 @@ void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {
     SetUpStages();
   }
   if (stage < kStages) {
-    // As SetTexture: the generation moves only with the descriptor (the
-    // sampler itself is compared by value where it's used).
-    Stage& s = g_stages[stage];
-    const uint32_t index = state >> 2;
-    const bool plain = (state & 3) == 0 && index < 20 && ((kPlainStates >> index) & 1);
-    if (plain) {
-      PlainStates& p = g_plain_states[stage];
-      if (((p.set >> index) & 1) && p.values[index] == value) {
-        return;  // the same again: nothing would change
-      }
-      p.values[index] = value;
-      p.set |= 1u << index;
-    }
-    uint32_t before[6];
-    std::memcpy(before, s.words, sizeof(before));
-    ApplySamplerState(s, state, value);
-    if (std::memcmp(before, s.words, sizeof(before))) {
-      g_fetch_generation++;
-    }
+    ApplySamplerState(g_stages[stage], state, value);
   }
-}
-
-const SamplerState& StageSampler(uint32_t stage) {
-  if (!g_stages_set_up) {
-    SetUpStages();
-  }
-  return g_stages[stage < kStages ? stage : 0].sampler;
-}
-
-const uint32_t* TextureDescriptor(uint32_t stage) {
-  if (!g_stages_set_up) {
-    SetUpStages();
-  }
-  return g_stages[stage < kStages ? stage : 0].words;
-}
-
-namespace {
-// Each register's source; which are set is g_constant_source_any (state.h).
-uint32_t g_source[2][256] = {};
-}  // namespace
-
-void SetConstantSource(uint32_t stage, uint32_t reg, uint32_t source) {
-  if (stage > 1 || reg >= 256) {
-    return;
-  }
-  g_source[stage][reg] = source;
-  if (source) {
-    g_constant_source_any[stage][reg >> 6] |= uint64_t(1) << (reg & 63);
-    g_constant_sources_used = true;
-  } else {
-    g_constant_source_any[stage][reg >> 6] &= ~(uint64_t(1) << (reg & 63));
-  }
-}
-
-bool AnyConstantSource(uint32_t stage, uint32_t first, uint32_t count) {
-  if (!g_constant_sources_used || stage > 1 || first >= 256) {
-    return false;
-  }
-  bool any = false;
-  ForEachConstantWord(first, count, [&](uint32_t word, uint64_t mask) {
-    any |= (g_constant_source_any[stage][word] & mask) != 0;
-  });
-  return any;
-}
-
-// The sources set in the range cleared, a word of registers at a time.
-void ClearConstantSources(uint32_t stage, uint32_t first, uint32_t count) {
-  if (!g_constant_sources_used || stage > 1 || first >= 256) {
-    return;
-  }
-  ForEachConstantWord(first, count, [&](uint32_t word, uint64_t mask) {
-    uint64_t& any = g_constant_source_any[stage][word];
-    for (uint64_t bits = any & mask; bits; bits &= bits - 1) {
-      g_source[stage][64 * word + uint32_t(std::countr_zero(bits))] = 0;
-    }
-    any &= ~mask;
-  });
-}
-
-void ResetConstantSources() {
-  if (g_constant_sources_used) {
-    std::memset(g_source, 0, sizeof(g_source));
-    std::memset(g_constant_source_any, 0, sizeof(g_constant_source_any));
-    g_constant_sources_used = false;
-  }
-}
-
-uint32_t ConstantSource(uint32_t stage, uint32_t reg) {
-  return stage < 2 && reg < 256 ? g_source[stage][reg] : 0;
-}
-
-void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data,
-                  bool host_order) {
-  // A word of `data`: host order (the command list's) or the 360's.
-  auto word = [host_order](uint32_t address) {
-    return host_order ? command_list::Load(address) : guest::LoadU32(address);
-  };
-  switch (type) {
-    case 0:  // loops: an int4 each (count, start, step)
-      g_bool_loop_generation++;
-      for (uint32_t i = 0; i < count && first + i < 16; i++, data += 16) {
-        int32_t* loop = g_constants.bool_loop.loops[vertex ? 0 : 1][first + i];
-        for (uint32_t c = 0; c < 3; c++) {
-          loop[c] = int32_t(word(data + 4 * c));
-        }
-      }
-      break;
-    case 1: {  // floats: a vec4 a register
-      if (g_constant_sources_used) [[unlikely]] {
-        ClearConstantSources(vertex ? 0 : 1, first, count);
-      }
-      MarkConstantsWritten(vertex ? 0 : 1, first, count);
-      const uint32_t n = first < 256 ? std::min(count, 256 - first) : 0;
-      if (n == 0) {
-        break;
-      }
-      uint8_t* to = reinterpret_cast<uint8_t*>(&g_constants.floats[vertex ? 0 : 1][first][0]);
-      if (host_order) [[likely]] {
-        // The command list's payload: host floats, copied as they are.
-        std::memcpy(to, command_list::Bytes(data), size_t(n) * 16);
-        break;
-      }
-      // 360 order: the run translated once and byte-swapped straight into
-      // the block (the same bits as LoadFloat's), where it's in plain
-      // memory: four words at a time (the compiler left the plain loop
-      // scalar).
-      if (const uint8_t* p = guest::PlainRange(data, n * 16)) [[likely]] {
-        for (uint32_t k = guest::SwapWords(p, to, n * 4); k < n * 4; k++) {
-          uint32_t v;
-          std::memcpy(&v, p + 4 * k, 4);
-          v = __builtin_bswap32(v);
-          std::memcpy(to + 4 * k, &v, 4);
-        }
-        break;
-      }
-      for (uint32_t i = 0; i < n; i++, data += 16) {
-        for (uint32_t c = 0; c < 4; c++) {
-          g_constants.floats[vertex ? 0 : 1][first + i][c] = guest::LoadFloat(data + 4 * c);
-        }
-      }
-      break;
-    }
-    case 2:  // bools: a word each, its low bit
-      g_bool_loop_generation++;
-      for (uint32_t i = 0; i < count && first + i < 128; i++, data += 4) {
-        uint32_t n = first + i;
-        uint32_t& bits = g_constants.bool_loop.bools[vertex ? 0 : 1][n >> 5];
-        bits = (bits & ~(1u << (n & 31))) | (word(data) & 1) << (n & 31);
-      }
-      break;
-    case 0x40:  // a joined material's marker (scenery_batches::kMaterialMarkerType)
-      if (!vertex && count == 1) {
-        MergedMaterialMarker(first, word(data));
-      }
-      break;
-    default:
-      break;
-  }
-}
-
-// The device's bool and loop block, a word at a time (what a shader's
-// literal records write): words 0-3 the vertex shader's 128 bools, 4-7 the
-// pixel shader's, then 32 loop constants (0-15 the vertex shader's, 16-31
-// the pixel shader's), each count | start << 8 | step << 16 (step signed).
-namespace {
-
-void SetBoolLoopWord(uint32_t word, uint32_t value) {
-  g_bool_loop_generation++;
-  if (word < 8) {
-    g_constants.bool_loop.bools[word >> 2][word & 3] = value;
-    return;
-  }
-  int32_t* loop = g_constants.bool_loop.loops[(word - 8) >> 4][(word - 8) & 15];
-  loop[0] = int32_t(value & 0xFF);
-  loop[1] = int32_t(value >> 8 & 0xFF);
-  loop[2] = int32_t(int8_t(value >> 16));
-}
-uint32_t BoolLoopWord(uint32_t word) {
-  if (word < 8) {
-    return g_constants.bool_loop.bools[word >> 2][word & 3];
-  }
-  const int32_t* loop = g_constants.bool_loop.loops[(word - 8) >> 4][(word - 8) & 15];
-  return uint32_t(loop[0] & 0xFF) | uint32_t(loop[1] & 0xFF) << 8 | uint32_t(loop[2] & 0xFF) << 16;
-}
-
-}  // namespace
-
-// A shader's literal constants (its file's def and defi: the float, bool
-// and loop constants it sets for itself), from the records its object
-// carries (the file header copied at the vertex shader's +592, the pixel
-// shader's +56; its +12 the records' offset): words copied to places in
-// the block from the device's +1024 (as Device::SetVertexShader and
-// SetPixelShader apply them), of which the constants are taken here.
-void ApplyLiterals(uint32_t header) {
-  const uint32_t at = guest::LoadU32(header + 12);
-  if (!at) {
-    return;
-  }
-  const uint32_t p = header + at;
-  auto put = [](uint32_t offset, uint32_t value) {
-    if (offset >= 768 && offset < 768 + 4096) {  // vertex floats (device +1792)
-      uint32_t i = (offset - 768) >> 2;
-      if (g_constant_sources_used) [[unlikely]] {
-        ClearConstantSources(0, i >> 2, 1);
-      }
-      MarkConstantsWritten(0, i >> 2, 1);
-      g_constants.floats[0][i >> 2][i & 3] = std::bit_cast<float>(value);
-    } else if (offset >= 4864 && offset < 4864 + 4096) {  // pixel floats (+5888)
-      uint32_t i = (offset - 4864) >> 2;
-      if (g_constant_sources_used) [[unlikely]] {
-        ClearConstantSources(1, i >> 2, 1);
-      }
-      MarkConstantsWritten(1, i >> 2, 1);
-      g_constants.floats[1][i >> 2][i & 3] = std::bit_cast<float>(value);
-    } else if (offset >= 8960 && offset < 8960 + 160) {  // bools and loops (+9984)
-      SetBoolLoopWord((offset - 8960) >> 2, value);
-    }
-  };
-  auto get = [](uint32_t offset) -> uint32_t {
-    if (offset >= 8960 && offset < 8960 + 160) {
-      return BoolLoopWord((offset - 8960) >> 2);
-    }
-    return 0;
-  };
-  // A run of words wholly in one stage's float registers, from plain
-  // memory: translated once and byte-swapped four words at a time (the same
-  // bits as put's, a word at a time).
-  auto put_floats = [](uint32_t offset, uint32_t count, uint32_t from) {
-    if (offset & 3) {
-      return false;
-    }
-    const uint32_t end_offset = offset + 4 * count;
-    float* to;
-    if (offset >= 768 && end_offset <= 768 + 4096) {
-      to = &g_constants.floats[0][0][0] + ((offset - 768) >> 2);
-    } else if (offset >= 4864 && end_offset <= 4864 + 4096) {
-      to = &g_constants.floats[1][0][0] + ((offset - 4864) >> 2);
-    } else {
-      return false;
-    }
-    const uint8_t* p = guest::PlainRange(from, 4 * count);
-    if (!p) {
-      return false;
-    }
-    if (g_constant_sources_used) [[unlikely]] {
-      const bool vertex_floats = offset < 4864;
-      const uint32_t word = (offset - (vertex_floats ? 768 : 4864)) >> 2;
-      ClearConstantSources(vertex_floats ? 0 : 1, word >> 2, ((word + count + 3) >> 2) - (word >> 2));
-    }
-    {
-      const bool vertex_floats = offset < 4864;
-      const uint32_t word = (offset - (vertex_floats ? 768 : 4864)) >> 2;
-      MarkConstantsWritten(vertex_floats ? 0 : 1, word >> 2, ((word + count + 3) >> 2) - (word >> 2));
-    }
-    uint8_t* out = reinterpret_cast<uint8_t*>(to);
-    for (uint32_t i = guest::SwapWords(p, out, count); i < count; i++) {
-      uint32_t v;
-      std::memcpy(&v, p + 4 * i, 4);
-      v = __builtin_bswap32(v);
-      std::memcpy(out + 4 * i, &v, 4);
-    }
-    return true;
-  };
-  uint32_t record = p + 24;
-  const uint32_t end = guest::LoadU32(p + 16) + record;
-  bool masked = false;
-  while (record < end) {
-    const uint16_t count = guest::LoadU16(record + 2), offset = guest::LoadU16(record);
-    record += 4;
-    if (count == 0) {
-      masked = true;
-      break;
-    }
-    if (!put_floats(offset, count, record)) {
-      for (uint32_t i = 0; i < count; i++) {
-        put(offset + 4 * i, guest::LoadU32(record + 4 * i));
-      }
-    }
-    record += uint32_t(count) << 2;
-  }
-  // The masked records: a pair of words a word (and-mask, or-value).
-  while (masked && record < end) {
-    uint16_t count = guest::LoadU16(record + 2);
-    uint32_t offset = guest::LoadU16(record);
-    record += 4;
-    if (count == 0) {
-      break;
-    }
-    do {
-      put(offset, (guest::LoadU32(record) & get(offset)) | guest::LoadU32(record + 4));
-      record += 8;
-      offset += 4;
-      count = uint16_t(count - 2);
-    } while (count != 0);
-  }
-}
-
-// Each bound shader's program control words (words 0 and 1 of its program
-// control block), read when it's bound (ShaderControls, once a draw, ORs
-// them): 0 without one.
-namespace {
-uint32_t g_vertex_controls[2] = {}, g_pixel_controls[2] = {};
-}  // namespace
-
-void SetVertexShader(uint32_t shader) {
-  g_bindings.vertex_shader = shader;
-  g_vertex_controls[0] = g_vertex_controls[1] = 0;
-  if (shader) {
-    ApplyLiterals(shader + 592);
-    const uint32_t header = shader + 592 + guest::LoadU32(shader + 612);
-    g_vertex_controls[0] = guest::LoadU32(header);
-    g_vertex_controls[1] = guest::LoadU32(header + 4);
-  }
-}
-
-void SetPixelShader(uint32_t shader) {
-  g_bindings.pixel_shader = shader;
-  g_pixel_controls[0] = g_pixel_controls[1] = 0;
-  if (shader) {
-    ApplyLiterals(shader + 56);
-    const uint32_t header = shader + 56 + guest::LoadU32(shader + 76);
-    g_pixel_controls[0] = guest::LoadU32(header);
-    g_pixel_controls[1] = guest::LoadU32(header + 4);
-  }
-}
-void SetVertexLayout(uint32_t declaration) {
-  g_bindings.declaration = declaration;
-  g_bindings.declaration_hash = 0;
-  if (declaration) {
-    // Its element count (+24) and 12-byte elements (+52).
-    const uint32_t count = guest::LoadU32(declaration + 24);
-    g_bindings.declaration_hash =
-        base::Hash64(guest::Pointer(declaration + 52), 12 * std::min(count, 64u)) ^ count;
-  }
-}
-void SetIndexBuffer(uint32_t buffer) { g_bindings.index_buffer = buffer; }
-
-void SetVertexBuffer(uint32_t stream, uint32_t buffer, uint32_t offset, uint32_t stride) {
-  if (stream >= 16) {
-    return;
-  }
-  if (buffer) {
-    const schema::DeviceVertexBuffer b(buffer);
-    const uint32_t address = b.data() + offset;
-    // The GPU's address of the CPU's (as the library's Physical).
-    const uint32_t fetch0 = ((((address >> 20) & 0xFFF) + 512) & 0x1000) + (address & 0x1FFFFFFF);
-    const uint32_t fetch1 = b.data_size() - offset;
-    // The generation moves only when the fetch words do.
-    if (g_bindings.stream_fetch[stream][0] != fetch0 ||
-        g_bindings.stream_fetch[stream][1] != fetch1) {
-      g_bindings.stream_fetch[stream][0] = fetch0;
-      g_bindings.stream_fetch[stream][1] = fetch1;
-      g_fetch_generation++;
-    }
-    g_bindings.stream_buffer[stream] = buffer;
-  }
-  g_bindings.strides[stream] = uint8_t(stride >> 2);
-}
-
-void ShaderControls(uint32_t& program_control, uint32_t& context_misc) {
-  // Read when each shader was bound (SetVertexShader, SetPixelShader): a
-  // shader object's program control block doesn't change while it's bound.
-  program_control = g_vertex_controls[0] | g_pixel_controls[0];
-  context_misc = g_vertex_controls[1] | g_pixel_controls[1];
 }
 
 void SetRenderTarget(uint32_t index, uint32_t surface) {
@@ -796,13 +340,6 @@ void RestoreTargets() {
 void SetViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height, float min_z,
                  float max_z) {
   g_targets.viewport = {x, y, width, height, min_z, max_z};
-}
-
-void ResetRenderStates() {
-  g_states = RenderStates{};
-  g_blend_fields = 0x00010001;
-  g_blend_enable = g_separate_alpha = false;
-  StoreBlends(CurrentBlend());
 }
 
 void SetScissorRect(int32_t left, int32_t top, int32_t right, int32_t bottom) {

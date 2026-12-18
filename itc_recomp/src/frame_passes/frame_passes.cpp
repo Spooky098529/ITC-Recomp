@@ -1,15 +1,14 @@
 // The frame passes object (frame_passes.h, docs/functions/frame-passes.md):
-// step for step as the recompiled functions, the command list as plain C++
-// (src/command_list/), the guest calls through the adapter.
+// step for step as the recompiled functions, the guest calls through the
+// adapter.
 
 #include "frame_passes/frame_passes.h"
 
 #include "guest.h"
 
 #include "base/log.h"
-#include "command_list/command_list.h"
+#include "draws/frame/frame.h"
 #include "graphics/video_output.h"
-#include "schema/command_list.h"
 #include "schema/frame_passes.h"
 #include "schema/morph_jobs.h"
 
@@ -22,46 +21,6 @@ using G = schema::FramePassesGlobals;
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
-
-// Whether the list has room for `slots` more (a record inside a chunk
-// already open: only the room).
-bool Room(uint32_t list, uint64_t slots) {
-  const schema::CommandList l(list);
-  return uint64_t(l.used()) + slots < l.capacity();
-}
-// Whether a record opening its own chunk may go on: no chunk open (on this
-// list or another), and room for `slots`.
-bool Ready(uint32_t list, uint64_t slots) {
-  return schema::CommandList(list).chunk_open() == 0 &&
-         schema::CommandListGlobals::open_chunks() == 0 && Room(list, slots);
-}
-
-uint32_t Slot(uint32_t list) { return command_list::AllocateSlots(list, 1); }
-// The slots hold host-order words (command_list.h); Store above is for the
-// guest's 360-order globals and frames.
-// A slot with [a, b, c] (+12 left as it was).
-uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 0, a);
-  command_list::Store(s + 4, b);
-  command_list::Store(s + 8, c);
-  return s;
-}
-// A slot with [a, b] (+8, +12 left as they were).
-uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 0, a);
-  command_list::Store(s + 4, b);
-  return s;
-}
-// A slot with the 16 bytes at `from` (the original's two doubleword copies;
-// a 360-order global, swapped into the host-order slot word by word).
-uint32_t Slot16(uint32_t list, uint32_t from) {
-  const uint32_t s = Slot(list);
-  command_list::CopyFromGuest(s, from, 4);
-  return s;
-}
-
 }  // namespace
 
 void WorkMemFlip() {
@@ -84,56 +43,39 @@ uint32_t DelegateSlot2Target(uint32_t object) {
   return schema::FramePassesDelegateObject(object).vtable().slot_2();
 }
 
-std::optional<uint32_t> RecordConstants(uint32_t list) {
-  ITC_NATIVE_RUNNING("sub_82096360 FramePasses::RecordConstants");
-  if (!Room(list, 4)) {
-    return std::nullopt;
+void RecordConstantsInto(draws::frame::Chain& chain) {
+  // Vertex c86 and pixel c76, each from its 16 bytes (360 order).
+  uint32_t words[4];
+  for (uint32_t i = 0; i < 4; i++) {
+    words[i] = guest::LoadU32(G::vertex_c86_address() + 4 * i);
   }
-  Slot3(list, 7, 1, 0x00015601u);  // vertex, float, c86, 1
-  Slot16(list, G::vertex_c86_address());
-  Slot3(list, 7, 1, 0x01014C01u);  // pixel, float, c76, 1
-  return Slot16(list, G::pixel_c76_address());
+  chain.Constants(0, 1, 86, 1, words);
+  for (uint32_t i = 0; i < 4; i++) {
+    words[i] = guest::LoadU32(G::pixel_c76_address() + 4 * i);
+  }
+  chain.Constants(1, 1, 76, 1, words);
 }
 
-std::optional<uint32_t> RecordSamplers(uint32_t list) {
-  ITC_NATIVE_RUNNING("sub_82096030 FramePasses::RecordSamplers");
-  if (!Room(list, 24)) {
-    return std::nullopt;
-  }
-  // Samplers 0-3: address U (0) and V (4) = 2.
-  Slot3(list, 2, 8, 0);
+void RecordSamplersInto(draws::frame::Chain& chain) {
+  // As RecordSamplers, in its order.
   for (uint32_t sampler = 0; sampler < 4; sampler++) {
-    Slot3(list, sampler, 0, 2);
-    Slot3(list, sampler, 4, 2);
+    chain.SamplerState(sampler, 0, 2);
+    chain.SamplerState(sampler, 4, 2);
   }
-  // Their min (20) and mag (16) filters = 0, mip filter (24) = 2.
-  Slot3(list, 2, 12, 0);
   for (uint32_t sampler = 0; sampler < 4; sampler++) {
-    Slot3(list, sampler, 20, 0);
-    Slot3(list, sampler, 16, 0);
-    Slot3(list, sampler, 24, 2);
+    chain.SamplerState(sampler, 20, 0);
+    chain.SamplerState(sampler, 16, 0);
+    chain.SamplerState(sampler, 24, 2);
   }
-  // Render state 324 = 0.
-  Slot3(list, 1, 1, 0);
-  return Slot2(list, 324, 0);
+  chain.RenderState(324, 0);
 }
 
-std::optional<uint32_t> RecordPrimitiveReset() {
+uint32_t RecordPrimitiveReset() {
   ITC_NATIVE_RUNNING("sub_82589990 FramePasses::RecordPrimitiveReset");
-  const uint32_t list = G::command_list().address;
-  if (!Ready(list, 5)) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t chunk = Slot(list);
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  Slot3(list, 1, 2, 0);
-  Slot2(list, 328, 1);       // primitive reset enable
-  Slot2(list, 332, 0xFFFF);  // the reset index
-  Slot3(list, 36, 0, 0);
-  command_list::CloseChunk(list);
-  return chunk;
+  draws::frame::Chain chain;
+  chain.RenderState(328, 1);       // primitive reset enable
+  chain.RenderState(332, 0xFFFF);  // the reset index
+  return chain.Marker();
 }
 
 bool JobWait(uint32_t job, const std::function<void(uint32_t object)>& wait) {

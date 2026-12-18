@@ -1,16 +1,18 @@
 // The light glows' billboards natively: adapters in front of
-// src/sprites/billboards.cpp (docs/functions/sprites.md). The vertex
-// builder's adapter (sub_8209C6E0) is in src/interpolation/blend_state.cpp,
-// with the camera blend around it.
+// src/sprites/billboards.cpp (docs/functions/sprites.md).
 
 #include "guest.h"
 #include "hooks/native_entry.h"
 #include "lifted/sdk.h"
 
 #include "base/flags.h"
+#include "base/unreached.h"
 #include "car_scene_draw/car_scene_draw.h"
 #include "hooks/billboards.h"
 #include "hooks/car_scene_draw.h"
+#include "hooks/guest_call.h"
+#include "lifted/entries.h"
+#include "lifted/names.h"
 #include "hooks/scenery_lists.h"
 #include "sprites/billboards.h"
 
@@ -37,11 +39,16 @@ ITC_NATIVE_ENTRY(8209F5C8, ITC_FLAG(native_billboards)) {
   sprites::SetBillboardLights(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
 }
 
+// Billboards::BuildVertices (sub_8209C6E0): its callers in play
+// (RecordBillboards, src/sprites/billboard_record.cpp) call its plain C++;
+// only the fallback originals reach this entry, which recorded the ring's
+// draw into the 360 command list (gone). A stop, named.
+ITC_NATIVE_ENTRY_ALWAYS(8209C6E0) { base::Unreached("sub_8209C6E0 Billboards::BuildVertices"); }
+
 // --- The recording (src/sprites/billboard_record.cpp) ---
 
 bool hooks::BillboardsNative() {
-  return ITC_FLAG(native_billboards) && ITC_FLAG(native_matrix_math) &&
-         !hooks::SceneryListsSlotDiagnostics();
+  return ITC_FLAG(native_billboards) && ITC_FLAG(native_matrix_math);
 }
 
 void hooks::BillboardsRecord(lifted::Regs& ctx) {

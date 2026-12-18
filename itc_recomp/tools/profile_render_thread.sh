@@ -25,7 +25,7 @@ mkdir -p itc_recomp/out/profiles; O=itc_recomp/out/profiles/$NAME.data
 # As players get it: our audio and a window, not
 # fullscreen (the SDK's --fullscreen defaults to true).
 defaults=(--native_audio=true
-  --game_data_root="$G" --max_fps=0 --log_fps=true --interpolate_draw_state=true
+  --game_data_root="$G" --max_fps=0 --log_fps=true
   --skip_intro --attract_after_s=1 --fullscreen=false)
 read -ra extra <<< "${ITC_ARGS:-}"
 flags=()
@@ -47,7 +47,6 @@ else
 fi
 t0=$(date +%s); perf record -q -e cycles:u -t "$T" -o "$O" -- sleep 12 2>/dev/null; t1=$(date +%s)
 wait || true
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete 2>/dev/null || true
 L=$(ls -t "$D"/logs/*.log | head -1)
 frames=$(grep -E "\] fps " "$L" | while read -r day time rest; do
   e=$(date -d "${day#[} ${time%]}" +%s)

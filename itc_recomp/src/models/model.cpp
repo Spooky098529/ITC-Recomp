@@ -5,6 +5,7 @@
 #include "scenery_lists/batches.h"
 
 #include "base/log.h"
+#include "draws/shadows/shadows.h"
 #include "guest.h"
 #include "lifted/entries.h"
 #include "lifted/lifted.h"
@@ -83,6 +84,7 @@ void FreeIfAny(uint32_t block) {
 uint32_t Release(uint32_t model) {
   const schema::Model m(model);
   scenery_batches::Release(model);
+  draws::shadows::OnModelReleased(model);  // the shadow passes' meshes
   FreeIfAny(m.header_block().address);
   FreeIfAny(m.vertex_data());
   for (uint32_t i = 0; i < m.shader_pair_count(); i++) {
@@ -345,7 +347,6 @@ struct SkinCalls {
   }
 };
 
-constexpr uint32_t kJobQueue = 0x8296B910;  // the object whose slot 1 takes the job
 constexpr uint32_t kSkinBlend = 0x8258BCD8;  // the blend done in place, with no queue
 
 }  // namespace
@@ -390,7 +391,6 @@ lifted::Result ModelSkinShape(uint64_t model, uint64_t a, uint64_t b, uint64_t s
   }
   // The job record at the frame's +80, in the original's order.
   guest::StoreU32(frame + 80, guest::LoadU32(skin + 8));
-  const uint32_t queue = guest::LoadU32(kJobQueue);
   guest::StoreU32(frame + 84, guest::LoadU32(skin + 12));
   const uint32_t bones = guest::LoadU32(skin + 16);
   guest::StoreU32(frame + 92, data_a);
@@ -405,14 +405,11 @@ lifted::Result ModelSkinShape(uint64_t model, uint64_t a, uint64_t b, uint64_t s
   guest::StoreU32(frame + 116, guest::LoadU32(skin + 0));
   guest::StoreU32(frame + 120, guest::LoadU32(stream_a + 4));
   guest::StoreU32(frame + 124, guest::LoadU32(stream_b + 4));
-  if (queue != 0) {
-    const uint32_t target = guest::LoadU32(guest::VtableWord(queue) + 4);
-    const lifted::Result job = lifted::Call(target, calls.MakeArgs(queue, r1 + 80, 0x825950E0));
-    calls.f1 = job.f1;
-    guest::StoreU32(skin + 20, uint32_t(job.r3));
-    // Model::QueueJobRelease (car_draw's direct entry).
-    return lifted::entry::e82594E88(calls.MakeArgs(model, job.r3, 0x825950F0));
-  }
+  // The original, with the job queue [0x8296B910] set, made a job (the queue's
+  // slot 1) skinning on a worker thread and queued its release
+  // (Model::QueueJobRelease: command 22 for the replay); here the blend runs
+  // in place either way (what it did without a queue), so the vertices are
+  // there when our car draws read them (docs/shader-rework.md, step 5).
   const uint64_t r3 = lifted::Call(kSkinBlend, calls.MakeArgs(r1 + 80, a, 0x82595100)).r3;
   guest::StoreU32(skin + 20, 0);
   return {r3, calls.f1};

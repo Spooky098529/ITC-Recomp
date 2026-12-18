@@ -8,7 +8,6 @@
 #include "car_models/load_slots.h"
 #include "car_physics/float_ops.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/heap.h"
 #include "model_animation/model_animation.h"
@@ -221,7 +220,6 @@ void FileLoaded(FileLoadedSet set, uint32_t request, uint32_t buffer,
           const uint32_t to = NodeMatrix(c, k);
           const uint32_t from = c.skeleton_node_matrices<schema::View>().address + matrix;
           matrix_math::Copy(to, from);
-          interpolation::BlendState_OnCopy(to, from, variant.copies[k]);
           found++;
         }
       }

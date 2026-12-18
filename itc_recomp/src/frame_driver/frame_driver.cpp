@@ -8,7 +8,6 @@
 #include "guest.h"
 
 #include "base/log.h"
-#include "command_list/command_list.h"
 #include "framework/run_loop.h"
 #include "graphics/video_output.h"
 #include "schema/frame_driver.h"
@@ -126,12 +125,9 @@ void FlipPrimitiveWord() {
 void SceneUpdate(uint32_t scene, const app_states::AppCalls& calls) {
   ITC_NATIVE_RUNNING("sub_820988C8 Scene::Update");
   const Scene s(scene);
-  const uint32_t list = s.command_list_address();
-  command_list::Flip(list);
-  command_list::BeginTick(list);
   FlipPrimitiveWord();
   const uint32_t queue = s.render_queue_address();
-  calls.set_register(30, list);
+  calls.set_register(30, scene + 8);  // (the original's r30: the old list's address)
   calls.set_register(31, queue);
   calls.call(s.render_queue_vtable().flip(), queue, std::nullopt, std::nullopt, 0x82098910);
   calls.call(s.render_queue_vtable().clear_recording(), queue, std::nullopt, std::nullopt,

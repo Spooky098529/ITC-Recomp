@@ -8,11 +8,11 @@
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
+#include "car_physics/step_scale.h"
 #include "car_physics/vehicle_rdata.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/car_physics.h"
 #include "vehicle_accessors/vectors.h"
@@ -1051,6 +1051,13 @@ void VehicleUpdateDrivetrain(schema::VehicleData* h, uint32_t frame) {
         ratio = Fneg(ratio);
       }
       clutch = Fmuls(c, c);
+      if (DeltaStep()) {
+        // The solve closes the clutch squared's share of the engine-to-wheels
+        // gap each substep (t0 below closes it all in one): a share kept a
+        // 1/600 s substep, so with delta time's substeps 1 - pow(1 - c^2,
+        // the substep's share). 0.0 and 1.0 stay exact.
+        clutch = double(float(1.0 - PerStep(1.0 - clutch, SubstepScale(h))));
+      }
     }
   }
   const uint32_t drive = vw.U(kDriveType);
@@ -1167,9 +1174,17 @@ void VehicleUpdateDrivetrain(schema::VehicleData* h, uint32_t frame) {
   vw.SetF(k2220, float(engine));
   const double old = double(vw.F(k2224));
   const double next_momentum = Fmuls(engine, scale);
-  const double smoothed = Fmadds(double(vw.F(k2220)), damping, old);
-  vw.SetF(k2212, float(next_momentum));
-  vw.SetF(k2224, float(Fmuls(smoothed, rdata::k82002A58)));
+  if (DeltaStep()) {
+    // 0.2 kept a 1/600 s substep (+ 0.8 of +2220): with delta time's step,
+    // pow(0.2, the substep's share) kept.
+    const double kept = PerStep(rdata::k82002A58, SubstepScale(h));
+    vw.SetF(k2212, float(next_momentum));
+    vw.SetF(k2224, float(old * kept + double(vw.F(k2220)) * (1.0 - kept)));
+  } else {
+    const double smoothed = Fmadds(double(vw.F(k2220)), damping, old);
+    vw.SetF(k2212, float(next_momentum));
+    vw.SetF(k2224, float(Fmuls(smoothed, rdata::k82002A58)));
+  }
 }
 
 namespace {
@@ -1280,6 +1295,12 @@ void VehicleUpdateGearbox(schema::VehicleData* h, uint32_t manual, uint32_t fram
     } else {
       f12 = rdata::Float(0x82002A74);
       f11 = rdata::Float(0x82002A78);
+    }
+    if (DeltaStep()) {
+      // The ratio's slew bounds are a 1/60 s step's factors: raised to the
+      // step's share with delta time's step.
+      f12 = PerStep(f12, StepScale(h));
+      f11 = PerStep(f11, StepScale(h));
     }
     f12 = Fmuls(f0, f12);
     f0 = Fmuls(f0, f11);
@@ -1457,12 +1478,19 @@ L51FC:
     }
     r10 = r11;
   }
-  // The clutch: out while braking near idle on a request, else ramped in.
-  f12 = rdata::Float(0x82002204);
+  // The clutch: out while braking near idle on a request, else ramped in
+  // (0.05 a 1/60 s step, here and below: its share with delta time's step).
+  f12 = DeltaStep() ? rdata::Float(0x82002204) * StepScale(h) : rdata::Float(0x82002204);
   if (!(f6 == f7) && r7 > 1 &&
       !(double(h->rpm) > Fmuls(lfs_data(data_view.idle_rpm_address()), rdata::Float(0x820021E8))) &&
       (r4 != 0 || h->unknown_2286 != 0)) {
     h->clutch = float(f7);
+    if (DeltaStep()) {
+      // Held out: the end's ramp below then leaves the clutch at one step's
+      // add, a level the drivetrain reads (0.05 every 1/60 s step in the
+      // original), not a rate: the whole 0.05 at any step.
+      f12 = rdata::Float(0x82002204);
+    }
   } else {
     f0 = Fadds(double(h->clutch), f12);
     h->clutch = float(f0);

@@ -29,22 +29,27 @@ thread_local ThreadPhases* t_phases = nullptr;
 namespace {
 
 constexpr const char* kNames[kCount] = {
-    "other", "wait for tick", "replay", "constants", "draws", "texture sets",
+    "other", "wait for tick", "replay", "draws", "texture sets",
     "backend state", "backend resources", "backend draws", "backend passes",
     "clears and resolves", "texture loads", "begin frame", "end passes", "present",
-    "in-between frames",
-    "other", "wait for render", "pacing", "draw step", "interpolation", "tick plans",
+    "other", "wait for render", "pacing", "draw step",
 };
 
 struct PerThread {
   ThreadPhases phases;
   const char* name = "";
-  Phase first = kRenderOther, last = kRenderInBetween;
+  Phase first = kRenderOther, last = kRenderPresent;
   uint64_t frames = 0;
   uint64_t interval_tsc = 0;
   double rdtsc_cost = 0;  // TSC cycles a read
   std::chrono::steady_clock::time_point interval_start{};
   ThreadPhases at_interval;  // the counts at the interval's start
+  // Each frame on its own: a frame much longer than the usual one is logged
+  // with its phases.
+  ThreadPhases at_frame;
+  uint64_t frame_tsc = 0;
+  std::chrono::steady_clock::time_point frame_start{};
+  double usual_ms = 0;
 };
 
 PerThread g_render, g_main;
@@ -67,7 +72,7 @@ void RegisterThread(Thread thread) {
   PerThread& p = thread == Thread::kRender ? g_render : g_main;
   p.name = thread == Thread::kRender ? "render thread" : "main thread";
   p.first = thread == Thread::kRender ? kRenderOther : kMainOther;
-  p.last = thread == Thread::kRender ? kRenderInBetween : kMainTickPlans;
+  p.last = thread == Thread::kRender ? kRenderPresent : kMainDrawStep;
   p.phases.current = p.first;
   p.phases.last = ReadTsc();
   p.interval_tsc = p.phases.last;
@@ -98,6 +103,25 @@ void FrameDone() {
   s->last = now;
   p.frames++;
   const auto clock = std::chrono::steady_clock::now();
+  if (p.frame_tsc && now > p.frame_tsc) {
+    const double ms = std::chrono::duration<double, std::milli>(clock - p.frame_start).count();
+    const double per_ms = double(now - p.frame_tsc) / ms;
+    if (p.usual_ms > 0 && ms > 40.0 && ms > 2.5 * p.usual_ms) {
+      std::string line;
+      for (int i = p.first; i <= p.last; i++) {
+        const double took = double(s->cycles[i] - p.at_frame.cycles[i]) / per_ms;
+        if (took >= 0.5) {
+          line += std::format("{}{} {:.1f}", line.empty() ? "" : ", ", kNames[i], took);
+        }
+      }
+      ITC_LOG_INFO("render phases: {}: long frame {:.1f} ms (usual {:.1f}), ms: {}", p.name, ms,
+                   p.usual_ms, line);
+    }
+    p.usual_ms = p.usual_ms > 0 ? p.usual_ms * 0.95 + (std::min)(ms, 2 * p.usual_ms) * 0.05 : ms;
+  }
+  p.at_frame = *s;
+  p.frame_tsc = now;
+  p.frame_start = clock;
   const double seconds = std::chrono::duration<double>(clock - p.interval_start).count();
   if (seconds < 1.0) {
     return;

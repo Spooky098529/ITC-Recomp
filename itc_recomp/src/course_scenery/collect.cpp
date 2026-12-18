@@ -11,8 +11,8 @@
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "cameras/cameras.h"
+#include "draws/course_frame.h"
 #include "game_data/data_file.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/camera_modes.h"
@@ -320,15 +320,9 @@ uint32_t CollectModels(uint32_t stack, uint32_t manager, uint32_t view,
   return r3;
 }
 
-uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
-                const UpdateRegisters& registers, bool native_queue) {
-  ITC_NATIVE_RUNNING("sub_820F4558 Scenery::Update");
+uint32_t RefreshCameraPasses(const Calls& calls, uint32_t frame) {
   constexpr uint32_t kCameraPassUpdate = 0x820A3978;
-  const uint32_t frame = stack - 208;
-  guest::StoreU32(frame, stack);
-  const Manager m(manager);
-  const uint32_t list_a = m.list_a_pool_address(), list_b = m.list_b_pool_address();
-  const double far = Viewport(ViewportOf(0)).far_distance();
+  uint32_t set = 0;
   // The camera passes the table names, set from their viewports when enabled.
   for (uint32_t i = 0; i < 14; i++) {
     const schema::SceneryViewMask record = ViewMaskAt(i);
@@ -341,7 +335,20 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
     guest::StoreU32(from_viewport, frame);
     const uint32_t args[1] = {pass};
     calls.call(calls.user, kCameraPassUpdate, args, 1, from_viewport, 0x820AA534);
+    set |= 1u << (record.camera_pass() & 31);
   }
+  return set;
+}
+
+uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
+                const UpdateRegisters& registers, bool native_queue) {
+  ITC_NATIVE_RUNNING("sub_820F4558 Scenery::Update");
+  const uint32_t frame = stack - 208;
+  guest::StoreU32(frame, stack);
+  const Manager m(manager);
+  const uint32_t list_a = m.list_a_pool_address(), list_b = m.list_b_pool_address();
+  const double far = Viewport(ViewportOf(0)).far_distance();
+  RefreshCameraPasses(calls, frame);
   ListClear(list_a);
   ListClear(list_b);
   // A list sorted and cut to its cap when above 1 item; `limit` before the
@@ -509,7 +516,6 @@ uint32_t DrawSetLists(const scenery_lists::DrawCalls& calls, uint32_t stack,
   G::set_key_a(p.key_a());
   G::set_key_b(p.key_b());
   matrix_math::Copy(kViewCopy, camera_pass.view_address());
-  interpolation::BlendState_OnCopy(kViewCopy, camera_pass.view_address(), 0x820F5368);
   uint32_t r3 = kViewCopy;
   const uint32_t view_projection = camera_pass.view_projection_address();  // the original's r24
   const uint32_t world = frame + 80;
@@ -550,6 +556,8 @@ uint32_t DrawSetLists(const scenery_lists::DrawCalls& calls, uint32_t stack,
     }
   };
   prepare(0x820F53B4);
+  // Our course draws' blocks for the pass (its view-projection's copy).
+  draws::course_frame::OnPass(pass, copy);
   for (uint32_t i = 0; int32_t(i) < int32_t(schema::ModelList(list_a).count()); i++) {
     const uint32_t model = ListModel(list_a + 4, i);
     schema::SceneryModel(model).set_texture_provider(provider);

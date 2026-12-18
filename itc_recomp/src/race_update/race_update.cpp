@@ -11,7 +11,6 @@
 #include "car_physics/car_physics.h"
 #include "car_physics/vehicle_host.h"
 #include "hooks/vehicle.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "native/buffers.h"
 #include "post_effects/post_effects.h"
@@ -321,12 +320,11 @@ void MultiplyInto(uint32_t out, const vector_library::Mat4& a, uint32_t a_id,
   uint32_t w[16];
   std::memcpy(w, &product, sizeof(w));
   guest::StoreWords(out & ~0xFu, 16, w);
-  interpolation::BlendState_OnMultiply({out, product}, {a_id, a}, {b_id, b}, lr);
 }
 
 }  // namespace
 
-uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
+uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots, bool with_logic) {
   ITC_NATIVE_RUNNING("sub_8215C780 Car::TickUpdate");
   namespace va = vehicle_accessors;
   using ops::Lfs;
@@ -390,7 +388,7 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
       const uint32_t flags = racer.flags();
       const uint32_t slot = slot_at(v).address;
       set_seen(v, 1);
-      if ((flags & 0x200) != 0 && v != 0) {
+      if (with_logic && (flags & 0x200) != 0 && v != 0) {
         const uint32_t index = racer.record();
         const uint32_t car = index * 3936 + G::race_data().racer_records_address();
         uint64_t pick;
@@ -580,7 +578,7 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots) {
   }
   // The slots no racer has: their pool index released once their model is
   // done loading (or there's none).
-  for (int32_t v = 0; v < int32_t(race_scene.car_slot_count()); v++) {
+  for (int32_t v = 0; with_logic && v < int32_t(race_scene.car_slot_count()); v++) {
     const schema::RaceCarSlot slot = slot_at(uint32_t(v));
     if (was_seen(uint32_t(v)) != 0) {
       continue;

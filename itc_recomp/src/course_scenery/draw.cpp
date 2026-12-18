@@ -15,11 +15,13 @@
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
+#include "base/flags.h"
+#include "draws/course_frame.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "model_animation/model_animation.h"
+#include "scenery_lists/batches.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
@@ -29,7 +31,10 @@
 #include "sprites/billboards.h"
 
 #include <initializer_list>
+#include <memory>
 #include <utility>
+
+ITC_FLAG_DECLARE(bool, scenery_batches_main);
 
 namespace course_scenery {
 
@@ -134,7 +139,6 @@ void Draw(const scenery_lists::DrawCalls& draws,
   };
   auto copy = [&](uint32_t to, uint32_t from, uint32_t lr) {
     matrix_math::Copy(to, from);
-    interpolation::BlendState_OnCopy(to, from, lr);
     FlushOff();
   };
   // The identity at +128 and its copy at `world` (ld and std).
@@ -256,6 +260,7 @@ void Draw(const scenery_lists::DrawCalls& draws,
       G::set_key_a(desc.key_a());
       G::set_key_b(desc.key_b());
       copy(kViewCopy, pass.view_address(), 0x820F645C);
+      draws::course_frame::OnPass(description, view_projection);  // our draws' blocks
       const Entry row = EntryAt(entry);
       for (uint32_t i = 0; int32_t(i) < int32_t(schema::ModelList(list).count()); i++) {
         const uint32_t model = ListModel(list + 4, i);
@@ -270,7 +275,19 @@ void Draw(const scenery_lists::DrawCalls& draws,
         const uint32_t frame = f - scenery_lists::kSceneryDrawShapeFrame;
         const uint32_t chain = Load(frame);
         Store(frame, f);
-        const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model, view_projection, world, 0, 0, 0, 0, 0, kViewCopy);
+        // --scenery_batches: the shape's joined materials a segment at a
+        // time (its plan built at ModelList::Load).
+        const std::shared_ptr<const scenery_batches::Plan> plan =
+            ITC_FLAG(scenery_batches_main) && scenery_lists::SceneryHasEmptyDrawHook(model)
+                ? scenery_batches::Find(model)
+                : nullptr;
+        const scenery_batches::Shape* joined =
+            plan && !plan->shapes[0].empty() && !plan->shapes[0][0].segments.empty()
+                ? &plan->shapes[0][0]
+                : nullptr;
+        const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model, view_projection,
+                                                           world, 0, 0, 0, 0, 0, kViewCopy,
+                                                           joined);
         FlushOff();
         if (!drawn) {
           Store(frame, chain);

@@ -4,7 +4,8 @@
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "game_messages.h"
-#include "frame_pacer.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 
@@ -23,7 +24,6 @@
 #include "hooks/framework.h"
 #include "hooks/input_update.h"
 #include "hooks/lifted_call.h"
-#include "interpolation/blend_state.h"
 #include "native/textures.h"
 #include "race_update/draw_step.h"
 #include "schema/app_states.h"
@@ -442,7 +442,6 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
     debug::FrameStateDiff_Before();
     debug::IdleTimerScan_Before();
     debug::MenuSelectionScan_Before();
-    interpolation::BlendState_SetHandler(target);
     g_current_handler = target;
     g_current_message = guest::LoadU32(message);
     InputLog_Run(kMessageRun, g_current_message, target);
@@ -465,7 +464,6 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
     InputWatch_After(kMessageRun, target);
     g_current_handler = 0;
     g_current_message = ~0u;
-    interpolation::BlendState_SetHandler(0);
     debug::MenuSelectionScan_After("message handler", target);
     debug::IdleTimerScan_After("message handler", target);
     debug::FrameStateDiff_After("message handler", target);
@@ -515,8 +513,17 @@ void LogDispatchChange(uint32_t dispatcher, DispatchCall&& now) {
   last = std::move(now);
 }
 
+// The dispatcher DispatchMessages is delivering for (0 outside it), for
+// delta time's notes (sim_step.cpp).
+uint32_t g_dispatcher = 0;
+
 void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
   guest::StackFrame frame(ctx, 144);
+  struct CurrentDispatcher {
+    uint32_t saved;
+    explicit CurrentDispatcher(uint32_t now) : saved(g_dispatcher) { g_dispatcher = now; }
+    ~CurrentDispatcher() { g_dispatcher = saved; }
+  } current_dispatcher(dispatcher);
   uint32_t message = frame.Local(80);
   Counts& counts = GetCounts();
   const schema::ModeDispatcher d(dispatcher);
@@ -573,16 +580,26 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
           return list;
         }();
         if (!only.empty()) {
+          // Delta time (step 3b): the pass's simulation step, camera,
+          // camera passes and pose copy before the handlers that record
+          // (the race overlays), not only before Draw; the step runs once a
+          // pass (sim_step.cpp).
+          if (DeltaTimeOn()) {
+            SimStep_BeforeDraw(ctx, dispatcher);
+          }
           Deliver(ctx, dispatcher, message, &only);
         }
         continue;
       }
     } else if (id == kDraw) {
       counts.draws++;
+      // Delta time: a render-only pass's simulation step, camera and pose
+      // copy, before its Draw (sim_step.cpp).
+      if (DeltaTimeOn()) {
+        SimStep_BeforeDraw(ctx, dispatcher);
+      }
       debug::phases::Scope phase(debug::phases::kMainDrawStep);
-      interpolation::BlendState_BeforeDraw(g_render_only_pass);
       Deliver(ctx, dispatcher, message);
-      interpolation::BlendState_AfterDraw();
       continue;
     } else {
       counts.others++;
@@ -631,7 +648,14 @@ void GameMessages_PassCounts(uint64_t& logic, uint64_t& render_only) {
   render_only = g_passes[1];
 }
 
+uint32_t GameMessages_CurrentDispatcher() {
+  return g_dispatcher;
+}
+
 void GameMessages_SetRenderOnlyPass(bool render_only) {
+  if (!render_only && DeltaTimeOn()) {
+    SimStep_OnLogicPassStart();
+  }
   // The game's own random generator advances only on logic passes, as at the
   // original 30 fps: its seed saved when a render-only pass starts, put back
   // when the next pass starts (the camera shake draws from it every frame).
@@ -930,9 +954,6 @@ ITC_NATIVE_ENTRY_ALWAYS(82099A98) {
     lifted::original::c82099A98(ctx);
   }
   frame_pacing::g_current_tick = 0;
-  if (target == 0x82091A58) {  // FrameDriver::StartFrame: the list handed over
-    frame_pacing::Renderer_AfterStartFrame();
-  }
   frame_pacing::InputWatch_After(frame_pacing::kTickRun, target);
   debug::MenuSelectionScan_After("tick handler", target);
   debug::IdleTimerScan_After("tick handler", target);

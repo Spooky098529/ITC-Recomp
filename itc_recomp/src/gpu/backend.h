@@ -129,6 +129,23 @@ class Backend {
                              Buffer* constants, const uint32_t offsets[4],
                              const uint32_t sizes[4], const uint8_t* const sources[4]) = 0;
 
+  // Uniform blocks kept on the GPU (docs/shader-rework.md, "Step 2's
+  // design"), for the draws that don't come from the replay: made once (with
+  // `initial` bytes, or zeros), rewritten only when their owner changes them.
+  // `changes`: UpdateBlock may be called (at most once a frame, after
+  // BeginFrame); else the block is set once. At most kMaxBlockSize bytes.
+  static constexpr uint32_t kMaxBlockSize = 16384;
+  virtual Block* CreateBlock(uint32_t size, const void* initial, bool changes) = 0;
+  // From this frame's draws on, `size` bytes of new contents.
+  virtual void UpdateBlock(Block* block, const void* data, uint32_t size) = 0;
+  // After the frames in flight are done with it.
+  virtual void DestroyBlock(Block* block) = 0;
+  // In a pass: the draw's texture sets and its four blocks (bindings 0-3,
+  // the same slots as BindResources' blocks; null: nothing the shaders
+  // read), for `pipeline`.
+  virtual void BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                          Block* const blocks[4]) = 0;
+
   // A pass drawing into `color` and `depth` (either may have no image)
   // within `area`, until EndPass. Copies, clears, uploads and Use aren't
   // made inside one.
@@ -164,9 +181,6 @@ class Backend {
   // kCopyDest.
   virtual void CopyImageLayer(Image* source, uint32_t source_layer, Image* dest,
                               uint32_t dest_layer, uint32_t levels) = 0;
-  // Whether a pixel shader can read its primitive's number (Vulkan: the
-  // geometryShader feature).
-  virtual bool PixelPrimitiveId() const { return true; }
   // `from` scaled into `to` with `filter` (color).
   virtual void BlitImage(Image* source, const Rect& from, Image* dest, const Rect& to,
                          Filter filter) = 0;

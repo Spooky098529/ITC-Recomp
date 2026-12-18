@@ -2,6 +2,8 @@
 
 #include "post_effects/post_effects.h"
 
+#include "draws/frame/frame.h"
+
 #include <cstring>
 #include "base/fmadds.h"
 
@@ -9,13 +11,11 @@
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
-#include "command_list/command_list.h"
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
 #include "schema/car_draw.h"
-#include "schema/command_list.h"
 #include "schema/course_scenery.h"
 #include "schema/graphics_resources.h"
 #include "schema/post_effects.h"
@@ -181,54 +181,15 @@ namespace {
 constexpr uint32_t kOne = 0x8200882C;   // 1.0
 constexpr uint32_t kZero = 0x82000A34;  // 0.0
 
-// Whether `slots` more fit on the list: each AllocateSlots' check (the
-// slots used then below the capacity); the last is the largest unless the
-// count wraps, which is left to the original too.
-bool Room(uint32_t list, uint32_t slots) {
-  const schema::CommandList commands(list);
-  const uint32_t used = commands.used();
-  return used + slots < commands.capacity() && used + slots >= used;
-}
+namespace frame = draws::frame;
 
-uint32_t Slot(uint32_t list) {
-  return command_list::AllocateSlots(list, 1);
-}
-
-// A slot with [a, b, c].
-uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 0, a);
-  command_list::Store(s + 4, b);
-  command_list::Store(s + 8, c);
-  return s;
-}
-
-// A slot with [a, b] (+8 left as it was).
-uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 0, a);
-  command_list::Store(s + 4, b);
-  return s;
-}
-
-// Command 1 with eight render states, [state, value] each.
-void RenderStates(uint32_t list, const uint32_t (&states)[8][2]) {
-  Slot3(list, 1, 8, 0);
+// The eight render states, [state, value] each, into the pending chain
+// (draws/frame/frame.h: the open chunk's ops, its marker put in by the
+// chunk's next draw or end).
+void RenderStates(const uint32_t (&states)[8][2]) {
   for (const auto& state : states) {
-    Slot2(list, state[0], state[1]);
+    frame::Pending().RenderState(state[0], state[1]);
   }
-}
-
-// Command 7's slot and the 16 bytes `read()` gives (four words, stored in
-// the list's host order).
-template <typename Read>
-uint32_t PixelConstants(uint32_t list, uint32_t reg, uint32_t count, Read read) {
-  Slot3(list, 7, count, (reg << 8) | 0x01010000u | count);
-  const uint32_t s = Slot(list);
-  uint32_t words[4];
-  read(words);
-  command_list::StoreWords(s, words, 4);
-  return s;
 }
 
 uint32_t SingleBits(double value) {
@@ -237,97 +198,66 @@ uint32_t SingleBits(double value) {
 
 }  // namespace
 
-std::optional<uint32_t> RecordBeginStates(uint32_t list) {
+// The helpers' ops go into the open chunk's pending chain
+// (draws/frame/frame.h).
+
+void RecordBeginStates() {
   ITC_NATIVE_RUNNING("sub_82133340 PostEffect::RecordBeginStates");
-  if (!Room(list, 24)) {
-    return std::nullopt;
-  }
-  Slot3(list, 34, 1, 0);
-  Slot(list);  // command 34's one slot, left as it was
-  // Command 2: samplers 0-4, states 0 and 4, = 2.
-  Slot3(list, 2, 10, 0);
+  frame::Chain& chain = frame::Pending();
+  chain.SaveBound();  // command 34
+  // Samplers 0-4, states 0 and 4, = 2.
   for (uint32_t sampler = 0; sampler < 5; sampler++) {
-    Slot3(list, sampler, 0, 2);
-    Slot3(list, sampler, 4, 2);
+    chain.SamplerState(sampler, 0, 2);
+    chain.SamplerState(sampler, 4, 2);
   }
-  RenderStates(list,
-               {{96, 0}, {40, 0}, {304, 0}, {324, 1}, {308, 0}, {312, 0}, {316, 0}, {320, 0}});
-  Slot3(list, 3, 1, 0);
-  return Slot2(list, 0, 0x10001);
+  RenderStates({{96, 0}, {40, 0}, {304, 0}, {324, 1}, {308, 0}, {312, 0}, {316, 0}, {320, 0}});
+  chain.BlendControl(0, 0x10001);
 }
 
-std::optional<uint32_t> RecordEndStates(uint32_t list) {
+void RecordEndStates() {
   ITC_NATIVE_RUNNING("sub_82133608 PostEffect::RecordEndStates");
-  if (!Room(list, 13)) {
-    return std::nullopt;
-  }
-  Slot3(list, 35, 1, 0);
-  Slot(list);  // command 35's one slot, left as it was
-  RenderStates(list,
-               {{60, 0}, {40, 1}, {304, 1}, {324, 0}, {308, 1}, {312, 1}, {316, 1}, {320, 1}});
-  Slot3(list, 3, 1, 0);
-  return Slot2(list, 0, 0x10001);
+  frame::Chain& chain = frame::Pending();
+  chain.RestoreBound();  // command 35
+  RenderStates({{60, 0}, {40, 1}, {304, 1}, {324, 0}, {308, 1}, {312, 1}, {316, 1}, {320, 1}});
+  chain.BlendControl(0, 0x10001);
 }
 
-std::optional<uint32_t> RecordTargets(uint32_t list, uint32_t surface,
-                                      uint32_t depth) {
+void RecordTargets(uint32_t surface, uint32_t depth) {
   ITC_NATIVE_RUNNING("sub_82133790 PostEffect::RecordTargets");
-  if (!Room(list, 7)) {
-    return std::nullopt;
-  }
-  Slot3(list, 23, 4, 0);
+  frame::Chain& chain = frame::Pending();
   for (uint32_t target = 0; target < 4; target++) {
-    Slot2(list, target, surface);
+    chain.RenderTarget(target, surface);
   }
-  Slot3(list, 24, 1, 0);
-  const uint32_t s = Slot(list);
-  command_list::Store(s, depth);
-  return s;
+  chain.DepthTarget(depth);
 }
 
-std::optional<uint32_t> RecordPixelConstants(uint32_t list, uint32_t source,
-                                             uint32_t reg, uint32_t count) {
+void RecordPixelConstants(uint32_t source, uint32_t reg, uint32_t count) {
   ITC_NATIVE_RUNNING("sub_82133D00 PostEffect::RecordPixelConstants");
-  if (!Room(list, 2)) {
-    return std::nullopt;
-  }
   // The 16 bytes read from `source` (360-order guest memory: a record's
-  // frame) as words, stored host order.
-  return PixelConstants(list, reg, count, [&](uint32_t (&words)[4]) {
-    for (int i = 0; i < 4; i++) {
-      words[i] = guest::LoadU32(source + 4 * i);
-    }
-  });
+  // frame) as words; the command's count, as the original's header gives
+  // it, with one slot of data (registers past the first take the slots
+  // after, as the original's: never more than one in play).
+  uint32_t words[4];
+  for (int i = 0; i < 4; i++) {
+    words[i] = guest::LoadU32(source + 4 * i);
+  }
+  (void)count;
+  frame::Pending().Constants(1, 1, reg, 1, words);
 }
 
-std::optional<uint32_t> RecordPixelBool(uint32_t list, uint32_t value,
-                                        uint32_t reg) {
+void RecordPixelBool(uint32_t value, uint32_t reg) {
   ITC_NATIVE_RUNNING("sub_82133D70 PostEffect::RecordPixelBool");
-  if (!Room(list, 2)) {
-    return std::nullopt;
-  }
-  Slot3(list, 7, 1, (reg << 8) | 0x01020000u | 1u);
-  const uint32_t s = command_list::AllocateBytes(list, 4, false);
-  command_list::Store(s, value);
-  return s;
+  frame::Pending().Constants(1, 2, reg, 1, &value);
 }
 
-std::optional<uint32_t> RecordTexelSize(uint32_t list, double width,
-                                        double height) {
+void RecordTexelSize(double width, double height) {
   ITC_NATIVE_RUNNING("sub_82133DD8 PostEffect::RecordTexelSize");
-  if (!Room(list, 2)) {
-    return std::nullopt;
-  }
   const double one = Constant(kOne);
   const double zero = Constant(kZero);
   const uint32_t c32[4] = {SingleBits(double(float(one / width))),
                            SingleBits(double(float(one / height))), SingleBits(zero),
                            SingleBits(zero)};
-  return PixelConstants(list, 32, 1, [&](uint32_t (&words)[4]) {
-    for (int i = 0; i < 4; i++) {
-      words[i] = c32[i];
-    }
-  });
+  frame::Pending().Constants(1, 1, 32, 1, c32);
 }
 
 uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
@@ -359,9 +289,8 @@ uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
       {x1, y0, one, one, value, value, value, one, one, zero},
       {x0, y1, one, one, value, value, value, one, zero, one},
   };
-  // Stored in the host's order: their only reader is the renderer's inline
-  // draw, which takes every inline vertex as host order (the command list's
-  // payloads are, command_list.h).
+  // Stored in the host's order: their only reader is our post draws
+  // (draws/post/post.h), which take them as host order.
   uint8_t* const p = guest::Pointer(v);
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j < 10; j++) {
@@ -372,41 +301,25 @@ uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
   return v;
 }
 
-std::optional<uint32_t> RecordResolve(uint32_t effect, uint32_t list,
-                                      uint32_t texture, uint32_t flags, uint32_t more_flags,
-                                      bool by_view) {
+void RecordResolve(uint32_t effect, uint32_t texture, uint32_t flags, uint32_t more_flags,
+                   bool by_view) {
   ITC_NATIVE_RUNNING("sub_82133F58 PostEffect::RecordResolve");
-  if (!Room(list, 6)) {
-    return std::nullopt;
-  }
-  Slot3(list, 25, 1, 0);
-  const uint32_t item = command_list::AllocateResolve(list, false);
   if (more_flags != 0) {
     flags |= more_flags << 26;
   }
-  command_list::Store(item + 0, 2);
+  // Into `texture`, level and slice 0; the clear color (0, 0, 0, 255) and
+  // the parameters weren't passed (the item's +0: 2, or 3 with the view's
+  // rectangle), clear Z 0.0, stencil 0.
+  const float no_color[4] = {};
+  const float zero = float(Constant(kZero));
   if (by_view) {
-    command_list::Store(item + 0, 3);
     const PostEffect e(effect);
-    command_list::Store(item + 8, e.x());
-    command_list::Store(item + 12, e.y());
-    command_list::Store(item + 16, e.width() + e.x());
-    command_list::Store(item + 20, e.height() + e.y());
+    const int32_t rect[4] = {int32_t(e.x()), int32_t(e.y()), int32_t(e.width() + e.x()),
+                             int32_t(e.height() + e.y())};
+    frame::Pending().ResolveRect(flags, rect, texture, false, no_color, zero, 0);
+  } else {
+    frame::Pending().Resolve(flags, texture, false, no_color, zero, 0);
   }
-  command_list::Store(item + 4, flags);
-  command_list::Store(item + 24, texture);
-  command_list::Store(item + 36, 0);
-  command_list::Store(item + 40, 0);
-  command_list::Store(item + 52, 0);
-  command_list::StoreFloat(item + 48, float(Constant(kZero)));
-  command_list::StoreU8(item + 44, 0);
-  command_list::StoreU8(item + 45, 0);
-  command_list::StoreU8(item + 46, 0);
-  command_list::StoreU8(item + 47, 255);
-  command_list::Store(item + 56, 0x18280186);
-  command_list::Store(item + 60, more_flags);
-  command_list::Store(item + 64, 0x1A220197);
-  return item;
 }
 
 // --- The glare's definition ---
@@ -607,7 +520,7 @@ std::optional<uint32_t> TargetFilterConstruct(uint32_t frame, uint32_t filter,
 
 uint32_t InitEdramBase() {
   ITC_NATIVE_RUNNING("sub_825D99D0 PostEffects::InitEdramBase");
-  const uint32_t tiles = graphics::SurfaceEdramTiles(1024, 576, 0x1A2201BF, 1);
+  const uint32_t tiles = graphics::SurfaceEdramTiles(1280, 720, 0x1A2201BF, 1);
   G::set_edram_base(tiles);
   return tiles;
 }

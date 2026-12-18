@@ -16,7 +16,7 @@ EXE=${1:?usage: render_thread_stat.sh <executable> <name>}; NAME=${2:?name}
 B=itc_recomp/out/build/linux-amd64-release; G="$PWD/itc/Import Tuner Challenge (USA)"
 mkdir -p itc_recomp/out/profiles; O=itc_recomp/out/profiles/$NAME
 XDG_DATA_DIRS=/usr/local/share:/usr/share timeout 32 "$B/$EXE" --native_audio=true \
-  --game_data_root="$G" --max_fps=60 --log_fps=true --log_level=info --interpolate_draw_state=true \
+  --game_data_root="$G" --max_fps=60 --log_fps=true --log_level=info \
   --skip_intro --attract_after_s=1 --fullscreen=false --log_render_phases=true ${ITC_ARGS:-} >/dev/null 2>&1 &
 sleep 14
 P=$(pgrep -n -x "$EXE")
@@ -25,7 +25,6 @@ T=$(ps -L -o tid=,comm= -p "$P" | grep "render thread" | awk '{print $1}')
 perf stat -x, -e cycles:u,instructions:u,l2_cache_req_stat.ic_dc_miss_in_l2:u,ls_any_fills_from_sys.all:u \
   -t "$T" -o "$O.stat" -- sleep 10 2>/dev/null
 wait
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete 2>/dev/null
 L=$(ls -t "$B"/logs/*.log | head -1)
 python3 -I - "$O.stat" "$L" "$NAME" <<'PY'
 import re, sys

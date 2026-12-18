@@ -24,7 +24,6 @@ using namespace car_physics::ops;
 namespace {
 
 constexpr uint32_t kOne = 0x82000A30;         // 1.0
-constexpr uint32_t kScale = 0x82001070;       // the scale matrix's
 constexpr uint32_t kAlphaScale = 0x82000C44;  // the alpha's to an integer
 
 constexpr uint32_t kPositions = 384, kColors = 640, kCoords = 896;
@@ -66,9 +65,10 @@ void EffectBegin(uint32_t frame) {
   for (uint32_t i = 0; i < 64; i += 4) {
     guest::StoreU32(frame + kMatrix + i, guest::LoadU32(frame + kIdentity + i));
   }
-  const double scale = Lfs(kScale);
-  Stfs(frame + kMatrix, scale);
-  Stfs(frame + kMatrix + 20, scale);
+  // The original scales by the float at 0x82001070 (0.8, 1024/1280): its
+  // quad was drawn into the race's 1024x576 scene target. Our UI draws in
+  // the 1280x720 screen's pixels, so the matrix stays the identity and the
+  // mirror sits in its panel's box.
 }
 
 double EffectQuad(uint32_t frame, uint32_t primitive, uint32_t texture) {

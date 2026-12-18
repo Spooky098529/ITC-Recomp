@@ -13,9 +13,10 @@
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
+#include "base/flags.h"
+#include "draws/course_frame.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "post_effects/post_effects.h"
 #include "scenery_lists/batches.h"
@@ -28,11 +29,34 @@
 #include "sprites/billboards.h"
 
 #include <array>
+#include <filesystem>
+#include <string>
 #include <initializer_list>
+
+ITC_FLAG_DECLARE(bool, scenery_batches_main);
+ITC_FLAG_DECLARE(bool, scenery_batches_offset_pairs);
+ITC_FLAG_DECLARE(bool, scenery_batches_depth);
+ITC_FLAG_DECLARE(bool, scenery_batches_prepass);
+ITC_FLAG_DECLARE(std::string, native_renderer_dump);
 
 namespace course_scenery {
 
 namespace {
+
+// A debugging aid: with --native_renderer_dump, the course's main merge
+// (and its pre-pass) off while `<dump dir>/nomerge` exists, checked about
+// once a second, so one view can be dumped both ways.
+bool MergeSwitchedOff() {
+  static uint32_t calls = 0;
+  static bool off = false;
+  if (ITC_FLAG(native_renderer_dump).empty()) {
+    return false;
+  }
+  if (calls++ % 2000 == 0) {
+    off = std::filesystem::exists(ITC_FLAG(native_renderer_dump) + "/nomerge");
+  }
+  return off;
+}
 
 using namespace car_scene_draw::ops;
 
@@ -95,8 +119,6 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
   }
   const uint32_t view_projection = f + 144, world = f + 208;
   matrix_math::Copy(view_projection, pass.view_projection_address());
-  interpolation::BlendState_OnCopy(view_projection, pass.view_projection_address(),
-                                   0x820F3C3C);
   FlushOff();
   // The depth buckets' key 163 here; the draws' keys the description's.
   G::set_key_depth(163);
@@ -105,8 +127,8 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
   G::set_key_a(key_a);
   G::set_key_b(key_b);
   matrix_math::Copy(kViewCopy, pass.view_address());
-  interpolation::BlendState_OnCopy(kViewCopy, pass.view_address(), 0x820F3C70);
   FlushOff();
+  draws::course_frame::OnPass(description, view_projection);  // our draws' blocks
 
   // Model::DrawShapeDepth: natively (its queue entry handed over from its
   // frame), else its adapter; the context its wrapper keeps has the
@@ -117,9 +139,10 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const std::array<uint32_t, 9> context = {kDepthContextReturn, 1, mask, 0, shape,
                                              depth_r28, model, world, view_projection};
     // --scenery_batches: the shape's depth groups a draw each.
-    const scenery_batches::Plan* plan = scenery_batches::Find(model);
+    const std::shared_ptr<const scenery_batches::Plan> plan = scenery_batches::Find(model);
     const std::vector<scenery_batches::DepthShape>* shapes =
-        plan ? scenery_batches::DepthShapes(*plan, mask) : nullptr;
+        plan && ITC_FLAG(scenery_batches_depth) ? scenery_batches::DepthShapes(*plan, mask, 1)
+                                                 : nullptr;
     const scenery_batches::DepthShape* joined =
         shapes && shape < shapes->size() && !(*shapes)[shape].groups.empty()
             ? &(*shapes)[shape]
@@ -194,11 +217,13 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const uint32_t pair_offset = (kind == 0 || kind == 1 || kind == 2) ? 0 : 28;
     // --scenery_batches: the shapes' joined materials drawn a segment at a
     // time, the segments of the pass's pair offset (batches.h).
-    const scenery_batches::Plan* plan = scenery_lists::SceneryHasEmptyDrawHook(model)
-                                            ? scenery_batches::Find(model)
-                                            : nullptr;
+    const std::shared_ptr<const scenery_batches::Plan> plan =
+        scenery_lists::SceneryHasEmptyDrawHook(model) ? scenery_batches::Find(model) : nullptr;
+    const bool joining =
+        pair_offset == 0 ? ITC_FLAG(scenery_batches_main) && !MergeSwitchedOff()
+                         : ITC_FLAG(scenery_batches_offset_pairs);
     const std::vector<scenery_batches::Shape>* shapes =
-        plan ? &plan->shapes[pair_offset == 0 ? 0 : 1] : nullptr;
+        plan && joining ? &plan->shapes[pair_offset == 0 ? 0 : 1] : nullptr;
     for (uint32_t i = 0; int32_t(i) < int32_t(schema::Model(model).shape_count()); i++) {
       const scenery_batches::Shape* joined =
           shapes && i < shapes->size() && !(*shapes)[i].segments.empty() ? &(*shapes)[i]
@@ -206,9 +231,16 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
       const uint32_t frame = f - scenery_lists::kSceneryDrawShapeFrame;
       const uint32_t chain = Load(frame);
       Store(frame, f);
-      const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model,
-                                                         view_projection, world, i, depth_too, 0,
-                                                         0, pair_offset, pass.address, joined);
+      // The main pass's depth (depth_too): its depth groups.
+      const std::vector<scenery_batches::DepthShape>* depth =
+          plan && depth_too && ITC_FLAG(scenery_batches_prepass) && !MergeSwitchedOff()
+              ? scenery_batches::DepthShapes(*plan, 0, 0)
+              : nullptr;
+      const scenery_batches::DepthShape* depth_joined =
+          depth && i < depth->size() && !(*depth)[i].groups.empty() ? &(*depth)[i] : nullptr;
+      const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model, view_projection,
+                                                         world, i, depth_too, 0, 0, pair_offset,
+                                                         pass.address, joined, depth_joined);
       FlushOff();
       if (!drawn) {
         Store(frame, chain);
@@ -216,6 +248,9 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
         draws.call(draws.user, kDrawShape, args, 8, f, 0x820F3D84);
         FlushOff();
       }
+    }
+    if (shapes) {
+      scenery_batches::AfterDraw(*plan);  // its copies the GPU's once grouped
     }
     // The bloom targets' depth (types 0, 1 and 2, with post effects 3, 7
     // and 11 set and their +52 0).

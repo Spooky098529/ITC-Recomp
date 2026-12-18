@@ -12,7 +12,7 @@ Uses AI assistance (Claude Code).
   Vulkan, or with Direct3D 11 on Windows (`renderer = "d3d11"` in `itc.toml`,
   for GPUs and drivers where Vulkan doesn't work well).
 - **Frame interpolation in races.** Game logic still runs at its original
-  30 Hz, and frames are blended between ticks, so races play smoothly at an uncapped FPS (`--max_fps=0`), or with a cap set in `itc.toml` (`max_fps`). `interpolate_draw_state = false` and `max_fps = 30` there give the original
+  30 Hz, and frames are blended between ticks, so races play smoothly at an uncapped FPS (`--max_fps=0`), or with a cap set in `itc.toml` (`max_fps`). `max_fps = 30` there gives the original
   30 fps game. Be aware that the internal game logic is still expecting a consistent 30hz update rate, if your machine cannot keep up, the game will run in slow motion.
 
 ## Requirements
@@ -53,10 +53,8 @@ again.
 
 | Setting | What it does |
 |---|---|
-| `interpolate_draw_state` | Frame interpolation in races (`true` by default). |
 | `max_fps` | The frame cap (144 by default); `0` is unlimited. |
 | `vsync` | Vsync (`false` by default). |
-| `force_even_frame_pace` | Even frame pacing in races (`true` by default); try `false` if races look worse. |
 | `width`, `height` | A bigger window, drawn at that resolution instead of the game's 1280x720. |
 | `fullscreen` | Fills the screen, drawn at the screen's resolution. With `width`/`height`, drawn at that resolution and scaled to the screen. |
 | `renderer` | `"vulkan"` (the default), or `"d3d11"` on Windows. |
@@ -74,8 +72,7 @@ The keyboard's key bindings are in the file's `[keyboard_menu]` (menus)
 and `[keyboard_race]` (racing) sections, named for the game's actions, and
 the hotkeys (fullscreen, quit) in `[hotkeys]`.
 
-For the original 30 fps game, set `interpolate_draw_state = false` and
-`max_fps = 30`. By default the game runs in a 1280x720 window at its own
+For the original 30 fps game, set `max_fps = 30`. By default the game runs in a 1280x720 window at its own
 resolution, as on the console. Screens and windows that aren't 16:9 get
 black bars.
 

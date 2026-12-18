@@ -149,6 +149,18 @@ vec4 xe_texture_result(vec4 texel, uint stage) {
   return texel;
 }
 
+// A merged draw's layer versions (docs/scenery-batches.md, merged objects):
+// stages 0 and 1 are texture arrays, each vertex's layers in interpolator
+// XE_LAYERS_REG (x stage 0's, y stage 1's); else every texture is layer 0.
+#if defined(XE_PIXEL) && defined(XE_LAYERS_REG)
+layout(location = XE_LAYERS_REG) in vec4 xe_layers;
+float xe_layer(uint stage) {
+  return stage == 0u ? xe_layers.x : (stage == 1u ? xe_layers.y : 0.0);
+}
+#else
+float xe_layer(uint stage) { return 0.0; }
+#endif
+
 // 1D and 2D textures are 2D arrays (a 1D texture is a row); offset is the
 // instruction's texel offset plus the rounding offset (1.5/1024 of a texel);
 // bias the instruction's LOD bias.
@@ -159,10 +171,12 @@ vec4 xe_tfetch2d(texture2DArray view, sampler s, uint stage, vec2 uv, vec2 offse
   if (computed_lod) {
   precise float gradient_scale = exp2(bias);
   precise vec2 dx = dFdxCoarse(c) * gradient_scale, dy = dFdyCoarse(c) * gradient_scale;
-  return xe_texture_result(textureGrad(sampler2DArray(view, s), vec3(c, 0.0), dx, dy), stage);
+  return xe_texture_result(
+      textureGrad(sampler2DArray(view, s), vec3(c, xe_layer(stage)), dx, dy), stage);
   }
 #endif
-  return xe_texture_result(textureLod(sampler2DArray(view, s), vec3(c, 0.0), bias), stage);
+  return xe_texture_result(textureLod(sampler2DArray(view, s), vec3(c, xe_layer(stage)), bias),
+                           stage);
 }
 vec4 xe_tfetch1d(texture2DArray view, sampler s, uint stage, float u, float offset, float bias,
                  bool computed_lod) {

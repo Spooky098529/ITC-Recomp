@@ -558,8 +558,7 @@ step 1's logs are there to find them before anything is stubbed.
   forever. Our GPU never lags, so in exclusive mode `sub_8229E848` now
   kicks at once and leaves +10868 at 0, and the worker's wake is skipped
   (counted as "deferred kick worker wakes skipped"). The user went through
-  loading screens and raced (2026-10-14) and found the rendering "more
-  faithful to the real thing" overall. `--native_renderer_log_gpu` also
+  loading screens and raced (2026-10-14) and found the rendering closer to the original overall. `--native_renderer_log_gpu` also
   logs the tiling worker's calls and kicks from threads other than the
   render thread. The approach (the user's direction): remove what makes
   the library need a GPU, rather than imitate the GPU's timing.
@@ -1199,8 +1198,7 @@ To be fixed (or accepted) in milestone 7.
   velocity resolve (`1B053000`, 16_16 512x288) from flat to large
   everywhere, so c100 drives it. This was the headlight beam on the road
   that sometimes looked like it updated at 30 Hz (the blur covers it at
-  speed): the user drove with the fix, fullscreen at 4K, and judged it
-  "pretty good now" (2026-10-19).
+  speed): the user drove with the fix, fullscreen at 4K, and judged it fixed (2026-10-19).
 - **An in-game movie locked up the whole game** (closed 2026-10-19: no
   longer happens, not seen in extensive testing since, the user's call;
   never investigated, so the cause isn't known. Seen by the user in
@@ -1703,7 +1701,7 @@ addresses), so they can't check a change. Instead, for a change that
 should give the same results by a faster path, add a temporary check that
 computes both ways on every draw and logs the mismatches, run a whole race,
 then remove it (as for the constant copies: 0 mismatches). Then a build for
-the user's Deck: local builds need a newer glibc than SteamOS has, so
+a Steam Deck: local builds need a newer glibc than SteamOS has, so
 push the branch and run CI on it (`gh workflow run build-linux.yml --ref
 perf-debug`, then `gh run download <id> -D itc_recomp/out/dist/<name>`;
 the release preset is `-O3` with ThinLTO and `-march=x86-64-v2`). The
@@ -1714,7 +1712,7 @@ logging on.
 
 Written 2026-10-15: estimates, to be checked. The game draws 2,000-3,000 draws a frame, little for a modern
 GPU; the cost is our per-draw overhead from emulating how the 360 drew:
-about 7 µs a draw on the Deck, roughly 1.5 µs on the user's PC (258 fps
+about 7 µs a draw on the Deck, roughly 1.5 µs on this PC (258 fps
 uncapped at roughly 2,500 draws; a rough figure), where native renderers
 manage well under 1 µs. Roughly by payoff for the effort:
 

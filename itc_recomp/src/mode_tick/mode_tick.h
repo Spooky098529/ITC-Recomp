@@ -67,25 +67,16 @@ constexpr uint32_t kFadeRect = 112;
 uint32_t ScreenFadesUpdate(uint32_t frame,
                            const std::function<void(uint32_t key, uint32_t rect)>& draw);
 
-// sub_8209CE68 ScreenFades::RecordScissor's two chunks on the scene's
-// command list `list` (the adapter's getters: [0x826BABA0]'s slot 8, then 1),
-// each handed to the render queue (slot 8, then 2; its slot 4) by the
-// adapter: the scissor rectangle (command 31: 0, 0, 1280, 720) with the key
-// and -10,000.0, then commands 1 and 200 with the key and -9,000.0.
-// ScissorChunksFit says whether both can be recorded without the messages
-// the original's command list calls would print (a chunk open, the list
-// full): else the original runs.
-bool ScissorChunksFit(uint32_t list);
-uint32_t RecordScissorChunk(uint32_t list);
-uint32_t RecordScissorEndChunk(uint32_t list);
+// sub_8209CE68 ScreenFades::RecordScissor's two chunks (pass lists of
+// ours), each handed to the render queue (the scene's: [0x826BABA0]'s slot
+// 8, then 2; its slot 4) by the adapter: the scissor rectangle (command 31:
+// 0, 0, 1280, 720) with the key and -10,000.0, then render state 200 off
+// with the key and -9,000.0.
+uint32_t RecordScissorChunk();
+uint32_t RecordScissorEndChunk();
 
-// sub_8217A370 ColorRect::RecordFlat's chunk on the command list at
-// [0x826D83D0 + 4]: the blend states by the alpha, the helper object's
-// draw and four 24-byte vertices of the rectangle `rect`. Returns its first
-// slot, which the adapter hands to the render queue at [0x826D83D0] (its
-// slot 4, with the key and 0.0); nullopt, with nothing done, where the
-// original's command list calls would print a message.
-std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect);
+// sub_8217A370 ColorRect::RecordFlat: drawn by our renderer
+// (draws::ui::AddColorRect, from hooks/mode_tick.cpp), nothing recorded.
 
 // --- The music ---
 

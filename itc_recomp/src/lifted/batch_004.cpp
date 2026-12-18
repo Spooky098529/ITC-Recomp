@@ -2,7 +2,6 @@
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
-#include "command_list/command_list.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"
@@ -21,6 +20,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "base/unreached.h"
 
 #include <bit>
 #include <cstdlib>
@@ -6069,125 +6069,15 @@ loc_820EF770:
 
 // sub_820EF9B8 game::Accessory::DrawShapes: lifted from generated/ by lift.py.
 lifted::Result f820EF9B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  ITC_NATIVE_RUNNING("sub_820EF9B8 (lifted)");
-  uint64_t r12 = 0, r21 = 0, r22 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e6c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-192(r1)
-  ea = -192 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // mr r29,r5
-  r29 = r5;
-  // mr r28,r6
-  r28 = r6;
-  // mr r25,r7
-  r25 = r7;
-  // mr r24,r8
-  r24 = r8;
-  // mr r23,r9
-  r23 = r9;
-  // mr r30,r10
-  r30 = r10;
-  // bl 0x825953d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Recorder::RecordObject(LIFTED_ARGS(0x820EF9E4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r27,r3
-  r27 = r3;
-  // mr r4,r29
-  r4 = r29;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x82595490
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Recorder::RecordSceneLights(LIFTED_ARGS(0x820EF9F4, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r22,r3
-  r22 = r3;
-  // addi r21,r27,16
-  r21 = uint64_t(int64_t(int64_t(r27) + 16));
-  // li r26,0
-  r26 = uint64_t(int64_t(0));
-  // cmplwi cr6,r28,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r28), 0, so);
-  // beq cr6,0x820efa1c
-  if (cr6.eq) goto loc_820EFA1C;
-  // mr r5,r25
-  r5 = r25;
-  // mr r4,r28
-  r4 = r28;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x825953d0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Recorder::RecordObject(LIFTED_ARGS(0x820EFA18, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r26,r3
-  r26 = r3;
-loc_820EFA1C:
-  // cmpwi cr6,r30,-1
-  cr6 = lifted::Compare<int32_t>(int32_t(r30), -1, so);
-  // bne cr6,0x820efa30
-  if (!cr6.eq) goto loc_820EFA30;
-  // lwz r29,412(r31)
-  r29 = guest::LoadU32(schema::Accessory(uint32_t(r31)).shape_count_address());
-  // li r30,0
-  r30 = uint64_t(int64_t(0));
-  // b 0x820efa64
-  goto loc_820EFA64;
-loc_820EFA30:
-  // li r29,1
-  r29 = uint64_t(int64_t(1));
-  // b 0x820efa64
-  goto loc_820EFA64;
-loc_820EFA38:
-  // mr r10,r24
-  r10 = r24;
-  // lfs f1,56(r21)
-  lifted::ScalarFloatMode();
-  // The recorded constants are command list slots, host order since
-  // 2026-12-14 (command_list.h): read as a host float, not swapped (the
-  // swapped bits were a wrong depth, sometimes a NaN that hung the render
-  // queue's replay).
-  f1 = double(command_list::LoadFloat(
-      schema::RecordedObjectConstants(uint32_t(r21) - 16).depth_address()));
-  // mr r9,r28
-  r9 = r28;
-  // stw r23,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r23));
-  // mr r7,r26
-  r7 = r26;
-  // mr r6,r22
-  r6 = r22;
-  // mr r5,r27
-  r5 = r27;
-  // mr r4,r30
-  r4 = r30;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x820ef790
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Accessory::DrawShape(LIFTED_ARGS(0x820EFA60, r31)); r3 = o.r3; f1 = o.f1; }
-  // addi r30,r30,1
-  r30 = uint64_t(int64_t(int64_t(r30) + 1));
-loc_820EFA64:
-  // cmpw cr6,r30,r29
-  cr6 = lifted::Compare<int32_t>(int32_t(r30), int32_t(r29), so);
-  // blt cr6,0x820efa38
-  if (cr6.lt) goto loc_820EFA38;
-  // addi r1,r1,192
-  r1 = uint64_t(int64_t(int64_t(r1) + 192));
-  // b 0x825a6ebc
-  // (left out: dead in C++)
-  return {r3, f1};
+  // Recorded the accessory's object and lights constants into the 360
+  // command list (Recorder::RecordObject, RecordSceneLights) and drew its
+  // shapes through Accessory::DrawShape, which recorded them: the list is
+  // gone (docs/shader-rework.md, step 5). Never seen in play (its only
+  // caller Accessory::Draw, neither seen): a stop, named.
+  static_cast<void>(r1), static_cast<void>(r13), static_cast<void>(r3), static_cast<void>(r4);
+  static_cast<void>(r5), static_cast<void>(r6), static_cast<void>(r7), static_cast<void>(r8);
+  static_cast<void>(r9), static_cast<void>(r10), static_cast<void>(f1);
+  base::Unreached("sub_820EF9B8 Accessory::DrawShapes");
 }
 
 // sub_820EFA78 game::Accessory::Draw: lifted from generated/ by lift.py.

@@ -7,7 +7,6 @@
 #include "game_data/data_file.h"
 #include "guest.h"
 #include "memory/heap.h"
-#include "native/vertex_arena.h"
 #include "memory/c_runtime_heap.h"
 #include "models/model.h"
 #include "schema/course_scenery.h"
@@ -15,6 +14,7 @@
 #include "schema/race_states.h"
 #include "schema/scenery_lists.h"
 #include "schema/sprites.h"
+#include "scenery_lists/batches.h"
 #include "track_zones/track_zones.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -90,11 +90,17 @@ uint32_t ModelListLoad(uint32_t list, uint32_t container, uint32_t frame,
     guest::StoreU32(frame + 80, model);
     const uint32_t entry = game_data::GetEntry(container, uint32_t(i), false);
     memory::PhysicalTag tag("model vertices: scenery lists");
+    if (model != 0) {
+      scenery_batches::BeforeLoad(model);
+    }
     if (model == 0 || !models::ModelLoad(model, entry, 0, calls.model_load)) {
       calls.load(calls.user, model, entry);
     } else {
-      // The scenery's models: their vertex data only the GPU reads.
-      native::VertexArena_GpuOnlyModel(model);
+      // The scenery's models: their solid pieces joined (--scenery_batches;
+      // Scenery::Draw draws the course set's +528 list with them), then
+      // their vertex data only the GPU reads.
+      scenery_batches::Build(model);
+      scenery_batches::HandOver(model);
     }
     track_zones::List64Insert(nodes, model, uint32_t(int32_t(int16_t(l.list_count()))));
     r3 = nodes;

@@ -1,8 +1,8 @@
 // The front end's power and torque graph as plain C++ (B7 in
 // docs/rexglue-removal.md; the functions are in
 // docs/functions/power-graph.md): two sets of 32 stack sprites, one line
-// segment each, from a car data's torque curve, recorded as two-vertex
-// lines on the scene's command list. They work on guest memory with the
+// segment each, from a car data's torque curve, drawn as two-vertex lines
+// through our renderer (draws/sprites/sprites.h). They work on guest memory with the
 // originals' loads and stores (the sprites live in the original's frame,
 // which the adapter makes). Their guest calls (the render manager's
 // getters, the render queue's Add, the original Line::RecordFlat where the
@@ -44,9 +44,9 @@ constexpr uint32_t kPowerLineReturn = 0x8217CA14;
 // Line::RecordFlat's guest calls, made by the adapter.
 struct LineCalls {
   // From Line::RecordFlat's frame `frame`: [0x826BABA0]'s slot 8 and its
-  // answer's slot 1 (the command list), then slot 8 again and its answer's
-  // slot 2 (the render queue); returns {the list, the queue}.
-  std::function<std::pair<uint32_t, uint32_t>(uint32_t frame)> list_and_queue;
+  // answer's slot 2 (the render queue; the original first asked slot 1 for
+  // the 360 command list, gone); returns the queue.
+  std::function<uint32_t(uint32_t frame)> queue;
   // From `frame`: the queue's slot 4 (RenderQueue::Add) with r4 = `chunk`,
   // r5 = `key`, f1 = 0.0 (0x82000A34).
   std::function<void(uint32_t frame, uint32_t queue, uint32_t chunk, uint32_t key)> add;
@@ -57,19 +57,15 @@ struct LineCalls {
 
 // sub_8217B508 Line::RecordFlat: r4 = `sprite` (+0 its world matrix, +80
 // and +96 the ends' x, y, z, +112 and +128 their colors as words), r5 =
-// `pass`, r6 = `key`, its frame at `frame`. The list and queue from the
-// getters, stored at [0x826D83DC] and [0x826D83D8] (PowerGraphGlobals'
-// line_list and line_queue); then on the list a
-// chunk: OpenChunk, a header slot, Primitive::RecordTransform(pass, sprite)
-// with its product at `frame` - 80 (on [0x826D83D4]'s list), [13, 2, 1, 0],
-// the two vertices (AllocateVertices(2), with its header: x, y, z and the
-// color as ARGB from the color words' low bytes; +16 to +23 not written), a
-// slot with +0 = 15, CloseChunk, the header's +0, +2, +4, +12 = 0 and +8 =
-// ChunkSlots - 1; the queue's Add. False after the getters and their
-// stores, with nothing else done, where the original's command list calls
-// would print a message (a chunk open on any list, no room for the 12
-// slots) or Primitive::RecordTransform's list isn't this one: the original
-// then runs (its getters and stores the same again).
+// `pass`, r6 = `key`, its frame at `frame`. The queue from the getters,
+// stored at [0x826D83D8] (PowerGraphGlobals' line_queue; the original also
+// stored the 360 command list at [0x826D83DC]); Primitive::RecordTransform's
+// product (pass,
+// sprite) at `frame` - 80 (minimap::PrimitiveTransform); the line drawn
+// through our renderer (draws/sprites/sprites.h: the ends in the screen's
+// pixels, x, y, z and the color as ARGB from the color words' low bytes), a
+// chunk holding only its marker given to the queue's Add.
+// Always true (the original never runs).
 bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame,
                     const LineCalls& calls);
 

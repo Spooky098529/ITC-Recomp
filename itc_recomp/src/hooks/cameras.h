@@ -33,11 +33,9 @@ bool CameraConstruct(lifted::Regs& ctx);
 // natively, without the flag: r3 = the pass; the scene's getters and the
 // render queue called as the originals do, from frames like theirs, and
 // RecordEnd's CameraPasses::RenderTarget through its override (the
-// diagnostics' wrapper). False where the original must run (the command
-// list's diagnostics on, or a chunk its calls would print about), r3 put
-// back.
-bool CameraPassRecordBegin(lifted::Regs& ctx);
-bool CameraPassRecordEnd(lifted::Regs& ctx);
+// diagnostics' wrapper).
+void CameraPassRecordBegin(lifted::Regs& ctx);
+void CameraPassRecordEnd(lifted::Regs& ctx);
 
 // CameraPasses::MakeRenderTarget (sub_8209FBF0) natively, without the
 // flag: r3 = the id; from a frame like the original's (112 bytes), the video

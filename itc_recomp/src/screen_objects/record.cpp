@@ -1,23 +1,21 @@
-// ScreenObject::Record (sub_82130978, docs/functions/screen-objects.md) as
-// plain C++: lift.py's translation of generated/ (itc_recomp/tools/lift.py,
-// docs/loops/lift-sweep.md), made with the tool's own functions since the
-// tool leaves out functions with an override of ours (this one's wrap in
-// src/debug/frame_state_diff.cpp, which calls it with --native_screen_objects).
-// Statement by statement as the recompiled code: registers as locals, guest
-// memory through guest::Load and guest::Store, the command list's functions and
-// the 87 calls through vtables by the dispatch table (lifted::Call: their
-// overrides and wraps, AllocateSlots' interpolation among them, still run),
-// the lifted callees (sub_8212F600, sub_8212F778) and the native copies of
-// sub_8212F538 and sub_82130618 (vertex_arrays.cpp, the fan and rings in
-// host order) called directly. r4 to r10 and f1 are the caller's, passed
-// on as the original's calls through vtables pass every argument register.
-// Don't edit by hand beyond this header and the names: made again with the
-// tool if the translation changes. Since 2026-12-14 the command list's slots
-// are host order (command_list.h): the stores into slots (the registers
-// AllocateSlots and AllocateResolve return) go through command_list::Store,
-// StoreU16 and StoreU8, and command 7's payload (the frame's four floats,
-// copied by ld/std) through command_list::CopyFromGuest; a re-made
-// translation must keep these.
+// ScreenObject::Record (sub_82130978, docs/functions/screen-objects.md): the
+// nitrous's radial blur, through our renderer (docs/shader-rework.md, step 5;
+// docs/shader-rework-step5-frame.md). Written by hand from lift.py's
+// translation of generated/ (the version before 2026-12-18 in history).
+//
+// The original recorded one chunk of the scene's command list: the camera
+// pass's viewport, the frame resolved into the object's texture, render
+// states, blend control 0x10706, vertex c0 (the view's corner), the shared
+// shader pair 8, the vertex declaration, the texture and its sampler states,
+// the rings' and the fan's inline draws, the render states back and the end.
+// Now the state is pass lists of ours (draws/frame/frame.h), the draws ours
+// (draws::post's textured color program: pair 8 is the post's pair 7 pixel
+// shader, tx0 times the vertex color with its alpha, over a vertex shader
+// that adds c0 to the position, done here on the CPU), and only the marker
+// chunk goes to the render queue in the chunk's place, with the same key.
+// The game logic between (the fade's counter, the texture coordinates'
+// updates, the settings handed to the objects at +88 and +92) is the
+// original's, call for call.
 
 #include "screen_objects/screen_objects.h"
 
@@ -25,1894 +23,269 @@
 #include "lifted/sdk.h"
 
 #include "base/log.h"
-#include "command_list/command_list.h"
+#include "draws/frame/frame.h"
+#include "draws/post/post.h"
+#include "guest.h"
+#include "render/state.h"
 
 #include <bit>
-#include <cstdlib>
-
-// A call by address or an import passes every argument register.
-#define LIFTED_ARGS \
-  lifted::Args { r1, r13, {r3, r4, r5, r6, r7, r8, r9, r10}, \
-                 {f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13} }
+#include <cstring>
+#include <vector>
 
 namespace screen_objects {
+
+namespace {
+
+constexpr uint32_t kRenderManager = 0x826BABA0;  // [..]: the render manager
+constexpr uint32_t kCameraPasses = 0x826BAC00;   // 592 bytes a camera pass
+constexpr uint32_t kZero = 0x82000A34;           // 0.0f
+constexpr uint32_t kOne = 0x82000A30;            // 1.0f
+constexpr uint32_t kEndThreshold = 0x82002A14;
+constexpr uint32_t kFadeScale = 0x820087DC;
+constexpr uint32_t kStrengthScale = 0x82001BE4;
+
+// The object's fields (schema::ScreenObject's offsets).
+constexpr uint32_t kTexture = 4, kWidth = 8, kHeight = 12, kX = 16, kY = 20;
+constexpr uint32_t kRunning = 24, kHidden = 25, kStopping = 26, kSpeedSet = 27;
+constexpr uint32_t kStrength = 76, kCameraPass = 80, kKey = 84, kGlow = 88, kSecond = 92;
+constexpr uint32_t kFanVertices = 96, kFanCount = 60096;
+constexpr uint32_t kFadeFlag = 76108, kFadeWord = 76112, kFade0 = 76116, kFade1 = 76120;
+constexpr uint32_t kRingVertices = 76136, kRingCount = 127976;
+constexpr uint32_t kEnd0 = 127980, kEnd1 = 127996;
+
+// The game's vertex: 20 bytes, host order (vertex_arrays.cpp): x, y, the
+// color (D3DCOLOR), u, v.
+constexpr uint32_t kVertexStride = 20;
+
+float LoadF(uint32_t address) { return guest::LoadFloat(address); }
+
+// A word of the fan's or rings' vertices (host order, vertex_arrays.cpp).
+uint32_t LoadVertexWord(uint32_t address) {
+  uint32_t v;
+  std::memcpy(&v, guest::Pointer(address), 4);
+  return v;
+}
+
+// The caller's registers, passed on to the calls by address as the
+// original's calls passed every argument register.
+struct Regs {
+  uint64_t r1, r13, r4, r5, r6, r7, r8, r9, r10;
+};
+
+lifted::Result CallAt(const Regs& regs, uint32_t function, uint64_t r3, double f1 = 0.0,
+                      double f2 = 0.0, double f3 = 0.0, uint64_t r4 = 0, uint64_t r5 = 0,
+                      bool own_r4_r5 = false) {
+  lifted::Args a{regs.r1, regs.r13,
+                 {r3, own_r4_r5 ? r4 : regs.r4, own_r4_r5 ? r5 : regs.r5, regs.r6, regs.r7,
+                  regs.r8, regs.r9, regs.r10},
+                 {f1, f2, f3}};
+  return lifted::Call(function, a);
+}
+
+uint32_t Slot(uint32_t object, uint32_t byte) {
+  return guest::LoadU32(lifted::VtableWord(object) + byte);
+}
+
+// The render manager's slot 8, then `byte` of its answer (8: the render
+// queue; the original also fetched the 360 command list at 4, gone).
+uint32_t Get(const Regs& regs, uint32_t byte) {
+  const uint32_t manager = guest::LoadU32(kRenderManager);
+  const uint32_t scene = uint32_t(CallAt(regs, Slot(manager, 32), manager).r3);
+  return uint32_t(CallAt(regs, Slot(scene, byte), scene).r3);
+}
+
+// The game's vertices from `at` as draws::post's (40 bytes: the position in
+// the target's pixels moved by c0, the view's corner, as the pair's vertex
+// shader moves it; the color as D3DCOLOR's red, green, blue, alpha; u, v).
+std::vector<uint8_t> PostVertices(uint32_t at, uint32_t count, float x, float y) {
+  std::vector<uint8_t> out(size_t(count) * draws::post::vertex::kStride);
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t v = at + i * kVertexStride;
+    const uint32_t color = LoadVertexWord(v + 8);
+    const float values[10] = {
+        std::bit_cast<float>(LoadVertexWord(v + 0)) + x,
+        std::bit_cast<float>(LoadVertexWord(v + 4)) + y,
+        0.0f,
+        1.0f,
+        float((color >> 16) & 0xFF) / 255.0f,
+        float((color >> 8) & 0xFF) / 255.0f,
+        float(color & 0xFF) / 255.0f,
+        float(color >> 24) / 255.0f,
+        std::bit_cast<float>(LoadVertexWord(v + 12)),
+        std::bit_cast<float>(LoadVertexWord(v + 16)),
+    };
+    std::memcpy(out.data() + size_t(i) * draws::post::vertex::kStride, values, sizeof(values));
+  }
+  return out;
+}
+
+}  // namespace
 
 lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
                       uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9,
                       uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_82130978 ScreenObject::Record");
-  uint64_t r11 = 0, r12 = 0, r15 = 0, r16 = 0, r17 = 0, r18 = 0, r19 = 0, r20 = 0, r21 = 0, r22 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
-  double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0, f28 = 0.0, f29 = 0.0, f30 = 0.0, f31 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  lifted::Temp temp{};
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e54
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // addi r12,r1,-144
-  r12 = uint64_t(int64_t(int64_t(r1) + -144));
-  // bl 0x825a7918
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-288(r1)
-  ea = -288 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r29,r3
-  r29 = r3;
-  // li r31,0
-  r31 = uint64_t(int64_t(0));
-  // lbz r11,24(r29)
-  r11 = guest::LoadU8(uint32_t(r29) + 24);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq 0x82131668
-  if (cr0.eq) goto loc_82131668;
-  // lis r30,-32148
-  r30 = uint64_t(int64_t(-2106851328));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // bl 0x8258c9d0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258C9D0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // mr r15,r3
-  r15 = r3;
-  // li r24,5
-  r24 = uint64_t(int64_t(5));
-  // lis r11,-32148
-  r11 = uint64_t(int64_t(-2106851328));
-  // addi r25,r11,-21504
-  r25 = uint64_t(int64_t(int64_t(r11) + -21504));
-  // stw r31,4(r15)
-  command_list::Store(uint32_t(r15) + 4, uint32_t(r31));
-  // sth r24,2(r15)
-  command_list::StoreU16(uint32_t(r15) + 2, uint16_t(r24));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,80(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 80);
-  // mulli r11,r11,592
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(592))));
-  // lwz r10,0(r3)
-  r10 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r10,32(r10)
-  r10 = guest::LoadU32(uint32_t(r10) + 32);
-  // add r27,r11,r25
-  r27 = r11 + r25;
-  // mtctr r10
-  ctr = r10;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r11,30
-  r11 = uint64_t(int64_t(30));
-  // li r28,1
-  r28 = uint64_t(int64_t(1));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // lwz r10,496(r27)
-  r10 = guest::LoadU32(uint32_t(r27) + 496);
-  // lfs f28,2612(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2612);
-  f28 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // sth r10,0(r3)
-  command_list::StoreU16(uint32_t(r3) + 0, uint16_t(r10));
-  // lfs f29,2608(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 2608);
-  f29 = double(temp.f32);
-  // lwz r11,500(r27)
-  r11 = guest::LoadU32(uint32_t(r27) + 500);
-  // sth r11,2(r3)
-  command_list::StoreU16(uint32_t(r3) + 2, uint16_t(r11));
-  // lwz r11,504(r27)
-  r11 = guest::LoadU32(uint32_t(r27) + 504);
-  // sth r11,4(r3)
-  command_list::StoreU16(uint32_t(r3) + 4, uint16_t(r11));
-  // lwz r11,508(r27)
-  r11 = guest::LoadU32(uint32_t(r27) + 508);
-  // stfs f28,8(r3)
-  temp.f32 = float(f28);
-  command_list::Store(uint32_t(r3) + 8, temp.u32);
-  // stfs f29,12(r3)
-  temp.f32 = float(f29);
-  command_list::Store(uint32_t(r3) + 12, temp.u32);
-  // sth r11,6(r3)
-  command_list::StoreU16(uint32_t(r3) + 6, uint16_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r11,25
-  r11 = uint64_t(int64_t(25));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,0
-  r4 = uint64_t(int64_t(0));
-  // bl 0x8258cc30
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CC30, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r27,2
-  r27 = uint64_t(int64_t(2));
-  // li r23,3
-  r23 = uint64_t(int64_t(3));
-  // stw r27,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r27));
-  // lwz r11,16(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 16);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne cr6,0x82130b4c
-  if (!cr6.eq) goto loc_82130B4C;
-  // lwz r11,20(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 20);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x82130b50
-  if (cr6.eq) goto loc_82130B50;
-loc_82130B4C:
-  // stw r23,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r23));
-loc_82130B50:
-  // stw r31,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
-  // lis r10,6184
-  r10 = uint64_t(int64_t(405274624));
-  // lis r9,6690
-  r9 = uint64_t(int64_t(438435840));
-  // lwz r8,4(r29)
-  r8 = guest::LoadU32(uint32_t(r29) + 4);
-  // li r11,255
-  r11 = uint64_t(int64_t(255));
-  // stfs f28,48(r3)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f28);
-  command_list::Store(uint32_t(r3) + 48, temp.u32);
-  // ori r10,r10,390
-  r10 = r10 | 390;
-  // stw r31,36(r3)
-  command_list::Store(uint32_t(r3) + 36, uint32_t(r31));
-  // ori r9,r9,407
-  r9 = r9 | 407;
-  // stw r31,40(r3)
-  command_list::Store(uint32_t(r3) + 40, uint32_t(r31));
-  // stw r31,52(r3)
-  command_list::Store(uint32_t(r3) + 52, uint32_t(r31));
-  // stw r8,24(r3)
-  command_list::Store(uint32_t(r3) + 24, uint32_t(r8));
-  // stb r11,47(r3)
-  command_list::StoreU8(uint32_t(r3) + 47, uint8_t(r11));
-  // stb r31,44(r3)
-  command_list::StoreU8(uint32_t(r3) + 44, uint8_t(r31));
-  // stb r31,45(r3)
-  command_list::StoreU8(uint32_t(r3) + 45, uint8_t(r31));
-  // stb r31,46(r3)
-  command_list::StoreU8(uint32_t(r3) + 46, uint8_t(r31));
-  // stw r10,56(r3)
-  command_list::Store(uint32_t(r3) + 56, uint32_t(r10));
-  // stw r31,60(r3)
-  command_list::Store(uint32_t(r3) + 60, uint32_t(r31));
-  // stw r9,64(r3)
-  command_list::Store(uint32_t(r3) + 64, uint32_t(r9));
-  // lwz r11,16(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 16);
-  // stw r11,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r11));
-  // lwz r11,20(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 20);
-  // stw r11,12(r3)
-  command_list::Store(uint32_t(r3) + 12, uint32_t(r11));
-  // lwz r10,16(r29)
-  r10 = guest::LoadU32(uint32_t(r29) + 16);
-  // lwz r11,8(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 8);
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // stw r11,16(r3)
-  command_list::Store(uint32_t(r3) + 16, uint32_t(r11));
-  // lwz r11,12(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 12);
-  // lwz r10,20(r29)
-  r10 = guest::LoadU32(uint32_t(r29) + 20);
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // stw r11,20(r3)
-  command_list::Store(uint32_t(r3) + 20, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r26,4
-  r26 = uint64_t(int64_t(4));
-  // stw r28,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // stw r26,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r26));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r19,60
-  r19 = uint64_t(int64_t(60));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r19,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r19));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r20,40
-  r20 = uint64_t(int64_t(40));
-  // stw r31,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
-  // stw r20,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r20));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r21,304
-  r21 = uint64_t(int64_t(304));
-  // stw r31,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
-  // stw r21,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r21));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r22,56
-  r22 = uint64_t(int64_t(56));
-  // stw r31,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
-  // stw r22,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r22));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r23,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r23));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lis r11,1
-  r11 = uint64_t(int64_t(65536));
-  // stw r31,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
-  // addi r10,r25,496
-  r10 = uint64_t(int64_t(int64_t(r25) + 496));
-  // ori r11,r11,1798
-  r11 = r11 | 1798;
-  // stw r11,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
-  // lwz r11,80(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 80);
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // mulli r11,r11,592
-  r11 = uint64_t(int64_t(static_cast<int64_t>(r11 * static_cast<uint64_t>(592))));
-  // lwz r9,0(r3)
-  r9 = guest::LoadU32(uint32_t(r3) + 0);
-  // add r11,r11,r10
-  r11 = r11 + r10;
-  // lwz r9,32(r9)
-  r9 = guest::LoadU32(uint32_t(r9) + 32);
-  // lwa r10,0(r11)
-  r10 = uint64_t(int64_t(int32_t(guest::LoadU32(uint32_t(r11) + 0))));
-  // lwa r11,4(r11)
-  r11 = uint64_t(int64_t(int32_t(guest::LoadU32(uint32_t(r11) + 4))));
-  // std r10,80(r1)
-  guest::StoreU64(uint32_t(r1) + 80, r10);
-  // std r11,96(r1)
-  guest::StoreU64(uint32_t(r1) + 96, r11);
-  // lfd f13,96(r1)
-  lifted::ScalarFloatMode();
-  f13 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 96)));
-  // fcfid f13,f13
-  f13 = double(std::bit_cast<int64_t>(f13));
-  // frsp f30,f13
-  f30 = double(float(f13));
-  // lfd f0,80(r1)
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 80)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f31,f0
-  f31 = double(float(f0));
-  // mtctr r9
-  ctr = r9;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lis r10,1
-  r10 = uint64_t(int64_t(65536));
-  // li r11,7
-  r11 = uint64_t(int64_t(7));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // ori r10,r10,1
-  r10 = r10 | 1;
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // stw r10,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r10));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // stfs f31,96(r1)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f31);
-  guest::StoreU32(uint32_t(r1) + 96, temp.u32);
-  // stfs f30,100(r1)
-  temp.f32 = float(f30);
-  guest::StoreU32(uint32_t(r1) + 100, temp.u32);
-  // stfs f28,104(r1)
-  temp.f32 = float(f28);
-  guest::StoreU32(uint32_t(r1) + 104, temp.u32);
-  // stfs f28,108(r1)
-  temp.f32 = float(f28);
-  guest::StoreU32(uint32_t(r1) + 108, temp.u32);
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // addi r11,r1,96
-  r11 = uint64_t(int64_t(int64_t(r1) + 96));
-  // ld r10,0(r11)
-  r10 = guest::LoadU64(uint32_t(r11) + 0);
-  // ld r11,8(r11)
-  r11 = guest::LoadU64(uint32_t(r11) + 8);
-  // std r10,0(r3)
-  // (the slot holds host words: the frame's four 360-order floats copied swapped)
-  // std r11,8(r3)
-  command_list::CopyFromGuest(uint32_t(r3), uint32_t(r1) + 96, 4);
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r11,8
-  r11 = uint64_t(int64_t(8));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // mr r25,r3
-  r25 = r3;
-  // li r3,8
-  r3 = uint64_t(int64_t(8));
-  // bl 0x825896d8
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x825896D8, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r3,0(r25)
-  command_list::Store(uint32_t(r25) + 0, uint32_t(r3));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r11,9
-  r11 = uint64_t(int64_t(9));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // mr r25,r3
-  r25 = r3;
-  // li r3,8
-  r3 = uint64_t(int64_t(8));
-  // bl 0x82589700
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x82589700, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r3,0(r25)
-  command_list::Store(uint32_t(r25) + 0, uint32_t(r3));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r11,10
-  r11 = uint64_t(int64_t(10));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 0);
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r26,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r26));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r31,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
-  // lwz r11,4(r29)
-  r11 = guest::LoadU32(uint32_t(r29) + 4);
-  // stw r11,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r27,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r27));
-  // stw r24,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r24));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r31,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
-  // stw r31,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
-  // stw r27,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r27));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r31,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
-  // stw r26,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r26));
-  // stw r27,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r27));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r24,20
-  r24 = uint64_t(int64_t(20));
-  // stw r31,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
-  // stw r28,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r28));
-  // stw r24,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r24));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r11,16
-  r11 = uint64_t(int64_t(16));
-  // stw r31,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
-  // stw r28,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r28));
-  // stw r11,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // addis r25,r29,1
-  r25 = uint64_t(int64_t(int64_t(r29) + 65536));
-  // li r11,24
-  r11 = uint64_t(int64_t(24));
-  // stw r31,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r31));
-  // addi r25,r25,10572
-  r25 = uint64_t(int64_t(int64_t(r25) + 10572));
-  // stw r27,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r27));
-  // li r17,19
-  r17 = uint64_t(int64_t(19));
-  // li r18,6
-  r18 = uint64_t(int64_t(6));
-  // stw r11,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r11));
-  // lbz r11,0(r25)
-  r11 = guest::LoadU8(uint32_t(r25) + 0);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne 0x82131238
-  if (!cr0.eq) goto loc_82131238;
-  // lbz r11,27(r29)
-  r11 = guest::LoadU8(uint32_t(r29) + 27);
-  // lbz r10,25(r29)
-  r10 = guest::LoadU8(uint32_t(r29) + 25);
-  // cntlzw r11,r11
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  // rlwinm r11,r11,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  // or r11,r11,r10
-  r11 = r11 | r10;
-  // clrlwi. r11,r11,24
-  r11 = uint32_t(r11) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x821311a4
-  if (!cr0.eq) goto loc_821311A4;
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x82130618
-  // (left out: dead in C++)
-  { const lifted::Result o = UpdateRingCoordinates(r1, r13, r3); r3 = o.r3; f1 = o.f1; }
-  // clrlwi r11,r3,24
-  r11 = uint32_t(r3) & 0xFF;
-  // cntlzw r11,r11
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  // rlwinm r11,r11,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  // stb r11,0(r25)
-  guest::StoreU8(uint32_t(r25) + 0, uint8_t(r11));
-loc_821311A4:
-  // addis r27,r29,2
-  r27 = uint64_t(int64_t(int64_t(r29) + 131072));
-  // addi r27,r27,-3096
-  r27 = uint64_t(int64_t(int64_t(r27) + -3096));
-  // lwz r11,0(r27)
-  r11 = guest::LoadU32(uint32_t(r27) + 0);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x82131238
-  if (cr6.eq) goto loc_82131238;
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r17,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r17));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // addis r11,r29,1
-  r11 = uint64_t(int64_t(int64_t(r29) + 65536));
-  // stw r18,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r18));
-  // lwz r10,0(r27)
-  r10 = guest::LoadU32(uint32_t(r27) + 0);
-  // addi r11,r11,10600
-  r11 = uint64_t(int64_t(int64_t(r11) + 10600));
-  // sth r24,6(r3)
-  command_list::StoreU16(uint32_t(r3) + 6, uint16_t(r24));
-  // stw r11,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r11));
-  // sth r10,4(r3)
-  command_list::StoreU16(uint32_t(r3) + 4, uint16_t(r10));
-loc_82131238:
-  // mr r3,r29
-  r3 = r29;
-  // bl 0x8212f600
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::f8212F600(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
-  // addis r16,r29,2
-  r16 = uint64_t(int64_t(int64_t(r29) + 131072));
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // addi r16,r16,-3076
-  r16 = uint64_t(int64_t(int64_t(r16) + -3076));
-  // lfs f0,10772(r11)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 10772);
-  f0 = double(temp.f32);
-  // lfs f13,0(r16)
-  temp.u32 = guest::LoadU32(uint32_t(r16) + 0);
-  f13 = double(temp.f32);
-  // fcmpu cr6,f13,f0
-  cr6 = lifted::CompareFloat(f13, f0);
-  // bgt cr6,0x82131268
-  if (cr6.gt) goto loc_82131268;
-  // lbz r11,0(r25)
-  r11 = guest::LoadU8(uint32_t(r25) + 0);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq 0x821314bc
-  if (cr0.eq) goto loc_821314BC;
-loc_82131268:
-  // lwz r3,88(r29)
-  r3 = guest::LoadU32(uint32_t(r29) + 88);
-  // lfs f1,40(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 40);
-  f1 = double(temp.f32);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,8(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 8);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,88(r29)
-  r3 = guest::LoadU32(uint32_t(r29) + 88);
-  // lfs f1,44(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 44);
-  f1 = double(temp.f32);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,40(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 40);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,88(r29)
-  r3 = guest::LoadU32(uint32_t(r29) + 88);
-  // lfs f1,48(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 48);
-  f1 = double(temp.f32);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,44(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 44);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,92(r29)
-  r3 = guest::LoadU32(uint32_t(r29) + 92);
-  // cmplwi r3,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  // beq 0x821312d8
-  if (cr0.eq) goto loc_821312D8;
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lfs f3,72(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 72);
-  f3 = double(temp.f32);
-  // lfs f2,68(r29)
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 68);
-  f2 = double(temp.f32);
-  // lfs f1,64(r29)
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 64);
-  f1 = double(temp.f32);
-  // lwz r11,16(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 16);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-loc_821312D8:
-  // lis r11,1
-  r11 = uint64_t(int64_t(65536));
-  // addis r23,r29,1
-  r23 = uint64_t(int64_t(int64_t(r29) + 65536));
-  // ori r11,r11,10580
-  r11 = r11 | 10580;
-  // addi r23,r23,10576
-  r23 = uint64_t(int64_t(int64_t(r23) + 10576));
-  // mr r27,r31
-  r27 = r31;
-  // lfsx f0,r29,r11
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + uint32_t(r11));
-  f0 = double(temp.f32);
-  // lis r11,-32255
-  r11 = uint64_t(int64_t(-2113863680));
-  // lfs f12,-30756(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + -30756);
-  f12 = double(temp.f32);
-  // lwz r11,0(r23)
-  r11 = guest::LoadU32(uint32_t(r23) + 0);
-  // fmuls f13,f0,f12
-  f13 = double(float(f0 * f12));
-  // std r11,96(r1)
-  guest::StoreU64(uint32_t(r1) + 96, r11);
-  // lfd f0,96(r1)
-  f0 = std::bit_cast<double>(uint64_t(guest::LoadU64(uint32_t(r1) + 96)));
-  // fcfid f0,f0
-  f0 = double(std::bit_cast<int64_t>(f0));
-  // frsp f0,f0
-  f0 = double(float(f0));
-  // fcmpu cr6,f0,f13
-  cr6 = lifted::CompareFloat(f0, f13);
-  // bge cr6,0x82131344
-  if (!cr6.lt) goto loc_82131344;
-  // lbz r11,26(r29)
-  r11 = guest::LoadU8(uint32_t(r29) + 26);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne 0x82131344
-  if (!cr0.eq) goto loc_82131344;
-  // fdivs f0,f0,f13
-  f0 = double(float(f0 / f13));
-  // lfs f13,76(r29)
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 76);
-  f13 = double(temp.f32);
-  // lis r11,-32256
-  r11 = uint64_t(int64_t(-2113929216));
-  // fadds f0,f0,f29
-  f0 = double(float(f0 + f29));
-  // fmuls f13,f0,f13
-  f13 = double(float(f0 * f13));
-  // lfs f0,7140(r11)
-  temp.u32 = guest::LoadU32(uint32_t(r11) + 7140);
-  f0 = double(temp.f32);
-  // fmuls f31,f13,f0
-  f31 = double(float(f13 * f0));
-  // b 0x82131378
-  goto loc_82131378;
-loc_82131344:
-  // lbz r11,26(r29)
-  r11 = guest::LoadU8(uint32_t(r29) + 26);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne 0x8213135c
-  if (!cr0.eq) goto loc_8213135C;
-  // lfs f31,76(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 76);
-  f31 = double(temp.f32);
-  // mr r27,r28
-  r27 = r28;
-  // b 0x82131378
-  goto loc_82131378;
-loc_8213135C:
-  // lis r11,1
-  r11 = uint64_t(int64_t(65536));
-  // lfs f13,76(r29)
-  lifted::ScalarFloatMode();
-  temp.u32 = guest::LoadU32(uint32_t(r29) + 76);
-  f13 = double(temp.f32);
-  // ori r11,r11,10584
-  r11 = r11 | 10584;
-  // lfsx f11,r29,r11
-  temp.u32 = guest::LoadU32(uint32_t(r29) + uint32_t(r11));
-  f11 = double(temp.f32);
-  // fmuls f12,f11,f12
-  f12 = double(float(f11 * f12));
-  // fdivs f0,f0,f12
-  f0 = double(float(f0 / f12));
-  // fmuls f31,f0,f13
-  f31 = double(float(f0 * f13));
-loc_82131378:
-  // lbz r11,27(r29)
-  r11 = guest::LoadU8(uint32_t(r29) + 27);
-  // lbz r10,25(r29)
-  r10 = guest::LoadU8(uint32_t(r29) + 25);
-  // cntlzw r11,r11
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  // rlwinm r11,r11,27,31,31
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  // or r11,r11,r10
-  r11 = r11 | r10;
-  // clrlwi. r11,r11,24
-  r11 = uint32_t(r11) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x821313e8
-  if (!cr0.eq) goto loc_821313E8;
-  // mr r3,r29
-  r3 = r29;
-  // fmr f1,f31
-  lifted::ScalarFloatMode();
-  f1 = f31;
-  // bl 0x8212f538
-  // (left out: dead in C++)
-  { const lifted::Result o = UpdateFanCoordinates(r1, r13, r3, r4, r5, r6, r7, r8, f1); r3 = o.r3; f1 = o.f1; }
-  // clrlwi. r11,r27,24
-  r11 = uint32_t(r27) & 0xFF;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  // bne 0x821313c0
-  if (!cr0.eq) goto loc_821313C0;
-  // lbz r10,26(r29)
-  r10 = guest::LoadU8(uint32_t(r29) + 26);
-  // cmplwi r10,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r10), 0, so);
-  // bne 0x821313c0
-  if (!cr0.eq) goto loc_821313C0;
-  // lwz r11,0(r23)
-  r11 = guest::LoadU32(uint32_t(r23) + 0);
-  // addi r11,r11,1
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  // b 0x821313e4
-  goto loc_821313E4;
-loc_821313C0:
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne cr6,0x821313e8
-  if (!cr6.eq) goto loc_821313E8;
-  // lbz r11,26(r29)
-  r11 = guest::LoadU8(uint32_t(r29) + 26);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq 0x821313e8
-  if (cr0.eq) goto loc_821313E8;
-  // lwz r11,0(r23)
-  r11 = guest::LoadU32(uint32_t(r23) + 0);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq 0x821313e8
-  if (cr0.eq) goto loc_821313E8;
-  // addi r11,r11,-1
-  r11 = uint64_t(int64_t(int64_t(r11) + -1));
-loc_821313E4:
-  // stw r11,0(r23)
-  guest::StoreU32(uint32_t(r23) + 0, uint32_t(r11));
-loc_821313E8:
-  // addis r27,r29,1
-  r27 = uint64_t(int64_t(int64_t(r29) + 65536));
-  // addi r27,r27,-5440
-  r27 = uint64_t(int64_t(int64_t(r27) + -5440));
-  // lwz r11,0(r27)
-  r11 = guest::LoadU32(uint32_t(r27) + 0);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq cr6,0x82131478
-  if (cr6.eq) goto loc_82131478;
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r17,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r17));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r26,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r26));
-  // lwz r10,0(r27)
-  r10 = guest::LoadU32(uint32_t(r27) + 0);
-  // addi r11,r29,96
-  r11 = uint64_t(int64_t(int64_t(r29) + 96));
-  // sth r24,6(r3)
-  command_list::StoreU16(uint32_t(r3) + 6, uint16_t(r24));
-  // stw r11,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r11));
-  // sth r10,4(r3)
-  command_list::StoreU16(uint32_t(r3) + 4, uint16_t(r10));
-loc_82131478:
-  // lbz r11,26(r29)
-  r11 = guest::LoadU8(uint32_t(r29) + 26);
-  // cmplwi r11,0
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // beq 0x82131490
-  if (cr0.eq) goto loc_82131490;
-  // mr r3,r29
-  r3 = r29;
-  // fmr f1,f31
-  lifted::ScalarFloatMode();
-  f1 = f31;
-  // bl 0x8212f778
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::f8212F778(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
-loc_82131490:
-  // lwz r11,0(r23)
-  r11 = guest::LoadU32(uint32_t(r23) + 0);
-  // cmplwi cr6,r11,0
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  // bne cr6,0x821314bc
-  if (!cr6.eq) goto loc_821314BC;
-  // lis r11,1
-  r11 = uint64_t(int64_t(65536));
-  // stfs f28,0(r16)
-  lifted::ScalarFloatMode();
-  temp.f32 = float(f28);
-  guest::StoreU32(uint32_t(r16) + 0, temp.u32);
-  // stb r31,24(r29)
-  guest::StoreU8(uint32_t(r29) + 24, uint8_t(r31));
-  // ori r11,r11,62444
-  r11 = r11 | 62444;
-  // stb r31,0(r25)
-  guest::StoreU8(uint32_t(r25) + 0, uint8_t(r31));
-  // stw r31,0(r23)
-  guest::StoreU32(uint32_t(r23) + 0, uint32_t(r31));
-  // stb r31,26(r29)
-  guest::StoreU8(uint32_t(r29) + 26, uint8_t(r31));
-  // stfsx f28,r29,r11
-  temp.f32 = float(f28);
-  guest::StoreU32(uint32_t(r29) + uint32_t(r11), temp.u32);
-loc_821314BC:
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r28,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r28));
-  // stw r26,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r26));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r19,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r19));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r20,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r20));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r21,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r21));
-  // stw r28,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r28));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // stw r22,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r22));
-  // stw r18,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r18));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r4,1
-  r4 = uint64_t(int64_t(1));
-  // bl 0x8258caa0
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CAA0, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // li r11,36
-  r11 = uint64_t(int64_t(36));
-  // stw r31,4(r3)
-  command_list::Store(uint32_t(r3) + 4, uint32_t(r31));
-  // stw r31,8(r3)
-  command_list::Store(uint32_t(r3) + 8, uint32_t(r31));
-  // stw r11,0(r3)
-  command_list::Store(uint32_t(r3) + 0, uint32_t(r11));
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,4(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 4);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // bl 0x8258ca50
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(0x8258CA50, LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,-21600(r30)
-  r3 = guest::LoadU32(uint32_t(r30) + -21600);
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,32(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 32);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r11,8(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 8);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-  // lwz r11,0(r3)
-  r11 = guest::LoadU32(uint32_t(r3) + 0);
-  // lwz r5,84(r29)
-  r5 = guest::LoadU32(uint32_t(r29) + 84);
-  // fmr f1,f28
-  lifted::ScalarFloatMode();
-  f1 = f28;
-  // mr r4,r15
-  r4 = r15;
-  // lwz r11,16(r11)
-  r11 = guest::LoadU32(uint32_t(r11) + 16);
-  // mtctr r11
-  ctr = r11;
-  // bctrl
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::Call(uint32_t(uint32_t(ctr)), LIFTED_ARGS); r3 = o.r3; f1 = o.f1; }
-loc_82131668:
-  // stb r31,27(r29)
-  guest::StoreU8(uint32_t(r29) + 27, uint8_t(r31));
-  // addi r1,r1,288
-  r1 = uint64_t(int64_t(int64_t(r1) + 288));
-  // addi r12,r1,-144
-  r12 = uint64_t(int64_t(int64_t(r1) + -144));
-  // bl 0x825a7964
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // b 0x825a6ea4
-  // (left out: dead in C++)
-  return {r3, f1};
+  const uint32_t object = uint32_t(r3);
+  if (guest::LoadU8(object + kRunning) == 0) {
+    guest::StoreU8(object + kSpeedSet, 0);
+    return {r3, f1};
+  }
+  // The original's 288-byte frame (its callees' frames go below it).
+  const uint32_t sp = uint32_t(r1) - 288;
+  guest::StoreU32(sp, uint32_t(r1));
+  const Regs regs{(r1 & 0xFFFFFFFF00000000ull) | sp, r13, r4, r5, r6, r7, r8, r9, r10};
+
+  const float zero = LoadF(kZero), one = LoadF(kOne);
+  const uint32_t pass = kCameraPasses + 592 * guest::LoadU32(object + kCameraPass);
+  const uint32_t texture = guest::LoadU32(object + kTexture);
+
+  // --- The state before the draws (the original's commands 30, 25, 1, 3,
+  // 7, 8, 9, 2; its 10 and 4, the declaration and texture, are our draws'
+  // own) ---
+  draws::frame::Chain before;
+  // The camera pass's viewport (halfwords), Z 0.0 to 1.0.
+  before.Viewport(uint16_t(guest::LoadU32(pass + 496)), uint16_t(guest::LoadU32(pass + 500)),
+                  uint16_t(guest::LoadU32(pass + 504)), uint16_t(guest::LoadU32(pass + 508)),
+                  zero, one);
+  // The frame resolved into the texture: by the screen's rectangle when it
+  // isn't at the corner, else whole; no clear.
+  {
+    const float no_color[4] = {};
+    const uint32_t x = guest::LoadU32(object + kX), y = guest::LoadU32(object + kY);
+    if (x != 0 || y != 0) {
+      const int32_t rect[4] = {int32_t(x), int32_t(y),
+                               int32_t(guest::LoadU32(object + kWidth) + x),
+                               int32_t(guest::LoadU32(object + kHeight) + y)};
+      before.ResolveRect(0, rect, texture, false, no_color, zero, 0);
+    } else {
+      before.Resolve(0, texture, false, no_color, zero, 0);
+    }
+  }
+  // Alpha blend on, Z off, the viewport transform off, no culling.
+  before.RenderStates({{60, 1}, {40, 0}, {304, 0}, {56, 0}});
+  before.BlendControl(0, 0x10706);
+  // Vertex c0: the view's corner (the pass's x and y as floats).
+  const float view_x = float(double(int32_t(guest::LoadU32(pass + 496))));
+  const float view_y = float(double(int32_t(guest::LoadU32(pass + 500))));
+  {
+    const uint32_t c0[4] = {std::bit_cast<uint32_t>(view_x), std::bit_cast<uint32_t>(view_y),
+                            std::bit_cast<uint32_t>(zero), std::bit_cast<uint32_t>(zero)};
+    before.Constants(0, 1, 0, 1, c0);
+  }
+  // The shared pair 8 (the replay's later draws inherit the shaders).
+  before.VertexShader(uint32_t(CallAt(regs, 0x825896D8, 8).r3));
+  before.PixelShader(uint32_t(CallAt(regs, 0x82589700, 8).r3));
+  // Sampler 0: clamped, linear, mip filter 2.
+  before.SamplerState(0, 0, 2);
+  before.SamplerState(0, 4, 2);
+  before.SamplerState(0, 20, 1);
+  before.SamplerState(0, 16, 1);
+  before.SamplerState(0, 24, 2);
+
+  // --- The draws: pair 8 over the texture, blended by its alpha ---
+  const uint32_t ours = draws::post::OpenList();
+  auto draw = [&](uint32_t vertices, uint32_t count, gpu::Topology topology, uint64_t site) {
+    const std::vector<uint8_t> v = PostVertices(vertices, count, view_x, view_y);
+    draws::post::Vertices d;
+    d.kind = draws::post::kTexturedColor;
+    d.vertices = v.data();
+    d.vertex_count = count;
+    d.topology = uint8_t(topology);
+    d.state = draws::post::StateFrom(true, 0x10706);
+    d.texture_count = 1;
+    d.textures[0] = draws::post::GameTexture(texture, 1, 1, 2, 2, 2);
+    draws::post::AddVertices(ours, (uint64_t(object) << 8) | site, d);
+  };
+
+  // The rings (a triangle strip), until the fade's flag is set: their
+  // coordinates moved first while the speed was set and the object shown,
+  // the flag set when that answers 0.
+  const bool shown = guest::LoadU8(object + kSpeedSet) != 0 && guest::LoadU8(object + kHidden) == 0;
+  if (guest::LoadU8(object + kFadeFlag) == 0) {
+    if (shown) {
+      const lifted::Result o = UpdateRingCoordinates(regs.r1, r13, object);
+      guest::StoreU8(object + kFadeFlag, uint8_t(o.r3) == 0 ? 1 : 0);
+    }
+    if (const uint32_t count = guest::LoadU32(object + kRingCount)) {
+      draw(object + kRingVertices, count, gpu::Topology::kTriangleStrip, 0);
+    }
+  }
+  lifted::f8212F600(regs.r1, r13, object, r4, r5, r6, r7, r8, r9, r10, f1);
+
+  if (LoadF(object + kEnd1) > LoadF(kEndThreshold) || guest::LoadU8(object + kFadeFlag) != 0) {
+    // The settings handed to the objects at +88 (slots 2, 10, 11) and +92
+    // (slot 4).
+    const uint32_t glow = guest::LoadU32(object + kGlow);
+    CallAt(regs, Slot(glow, 8), glow, LoadF(object + 40));
+    CallAt(regs, Slot(glow, 40), glow, LoadF(object + 44));
+    CallAt(regs, Slot(glow, 44), glow, LoadF(object + 48));
+    if (const uint32_t second = guest::LoadU32(object + kSecond)) {
+      CallAt(regs, Slot(second, 16), second, LoadF(object + 64), LoadF(object + 68),
+             LoadF(object + 72));
+    }
+    // The strength: faded in by the counter while it's below its end and not
+    // stopping; the object's while not stopping; else faded out.
+    const uint32_t counter_address = object + kFadeWord;
+    const float fade_scale = LoadF(kFadeScale);
+    const float end = float(double(LoadF(object + kFade0)) * double(fade_scale));
+    const float counter = float(double(guest::LoadU32(counter_address)));
+    const bool stopping = guest::LoadU8(object + kStopping) != 0;
+    bool full = false;
+    float strength;
+    if (counter < end && !stopping) {
+      const float t = float(double(counter) / double(end));
+      strength = float(double(float(double(float(double(t) + double(one))) *
+                                    double(LoadF(object + kStrength)))) *
+                       double(LoadF(kStrengthScale)));
+    } else if (!stopping) {
+      strength = LoadF(object + kStrength);
+      full = true;
+    } else {
+      const float out = float(double(LoadF(object + kFade1)) * double(fade_scale));
+      strength = float(double(float(double(counter) / double(out))) *
+                       double(LoadF(object + kStrength)));
+    }
+    if (shown) {
+      UpdateFanCoordinates(regs.r1, r13, object, r4, r5, r6, r7, r8, strength);
+      const uint32_t count = guest::LoadU32(counter_address);
+      const bool stopping_now = guest::LoadU8(object + kStopping) != 0;
+      if (!full && !stopping_now) {
+        guest::StoreU32(counter_address, count + 1);
+      } else if (!full && stopping_now && count != 0) {
+        guest::StoreU32(counter_address, count - 1);
+      }
+    }
+    // The fan (a triangle list).
+    if (const uint32_t count = guest::LoadU32(object + kFanCount)) {
+      draw(object + kFanVertices, count, gpu::Topology::kTriangleList, 1);
+    }
+    if (guest::LoadU8(object + kStopping) != 0) {
+      lifted::f8212F778(regs.r1, r13, object, r4, r5, r6, r7, r8, r9, r10, strength);
+    }
+    if (guest::LoadU32(counter_address) == 0) {
+      // Done: stopped.
+      guest::StoreFloat(object + kEnd1, zero);
+      guest::StoreU8(object + kRunning, 0);
+      guest::StoreU8(object + kFadeFlag, 0);
+      guest::StoreU32(counter_address, 0);
+      guest::StoreU8(object + kStopping, 0);
+      guest::StoreFloat(object + kEnd0, zero);
+    }
+  }
+
+  // --- The state after: alpha blend on, Z on, the viewport transform on,
+  // culling 6 ---
+  draws::frame::Chain after;
+  after.RenderStates({{60, 1}, {40, 1}, {304, 1}, {56, 6}});
+
+  // The marker chunk to the render queue (its slot 4: the chunk, the key,
+  // f1 = 0.0) in the original chunk's place.
+  const uint32_t chunk = draws::frame::Markers({before.list(), ours, after.list()});
+  const uint32_t queue = Get(regs, 8);
+  const lifted::Result o = CallAt(regs, Slot(queue, 16), queue, zero, 0.0, 0.0, chunk,
+                                  guest::LoadU32(object + kKey), true);
+  guest::StoreU8(object + kSpeedSet, 0);
+  return {o.r3, o.f1};
 }
 
 }  // namespace screen_objects

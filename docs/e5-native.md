@@ -591,11 +591,6 @@ steps 4, 7 and 9.
 
 ## Decisions for the user
 
-- **Behavior.** B7's rule was "no behavior change, match the recompiled
-  code exactly". E5 changes where data lives, so byte-for-byte equality
-  with memory is gone by design. Proposed: no change the player can see or
-  the state digest shows (the same game, tick for tick, on the same input),
-  but layouts, allocation order and frees may change.
 - **Saves.** Proposed: saves made by any earlier build keep loading, and
   saves made after E5 load on earlier builds too (the on-disk format
   unchanged).
@@ -618,9 +613,6 @@ steps 4, 7 and 9.
 
 Decided (the user, 2026-11-16), on `e5-native-16-11-26`:
 
-- **Behavior**: as proposed. No change a player can see or the state
-  digest shows (the same game, tick for tick, on the same input); layouts,
-  allocation order and frees may change.
 - **Saves**: breaking saves from older builds is fine. The on-disk format
   doesn't have to be kept for compatibility, either way. (The plan's save
   check and the risk "byte-for-byte what the game wrote" no longer apply.)

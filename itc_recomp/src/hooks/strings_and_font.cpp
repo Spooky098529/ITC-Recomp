@@ -21,11 +21,12 @@
 // originals leave that a caller could read (r3) are left the same.
 
 #include "guest.h"
+#include "draws/ui/ui.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/app_start_up.h"
 #include "hooks/archive.h"
 #include "hooks/guest_call.h"
@@ -50,8 +51,8 @@ ITC_FLAG_BOOL(native_strings_and_font, true, "ITC",
               "Strings::CopyPage sub_8210A5E8, "
               "the font's pixel shader entries sub_825D9590, Font::SetParams sub_82108368 (and "
               "under Font::TextWidth sub_82108B30, which has no adapter: its caller "
-              "UiMovie::ScrollOffset is switched by --native_ui_movies_game), Font::DrawPass sub_82109EF0 (without the "
-              "command list's diagnostics; with Font::CountGlyphs sub_82108210, "
+              "UiMovie::ScrollOffset is switched by --native_ui_movies_game), Font::DrawPass sub_82109EF0 (with "
+              "Font::CountGlyphs sub_82108210, "
               "Font::BuildVertices sub_82109AA8, Font::LineX sub_82108FE0 with Font::LineWidth "
               "sub_82108458 and sub_82108810, Font::LineY sub_82108568, Font::AddGlyph "
               "sub_82109560, Font::ClipGlyph sub_82108C90 and Font::OutCode sub_821082A0, no "
@@ -69,15 +70,6 @@ ITC_FLAG_BOOL(native_strings_and_font, true, "ITC",
 using namespace strings_and_font;
 
 hooks::GuestStandIn hooks::g_text_draw_stand_in = nullptr;
-
-// The command list's diagnostics (blend_state.cpp) see the slots the
-// originals allocate through AllocateSlots: with any of them on, the
-// originals ran. Since the slots are host order (2026-12-14,
-// command_list.h), Font::DrawPass's original would write them 360 order:
-// those paths stop the program instead (DrawPassOriginalStop).
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
 #define ITC_STRINGS_AND_FONT_FALLBACK(address) \
   REX_FUNC_PROLOGUE();                         \
@@ -229,44 +221,56 @@ ITC_NATIVE_ENTRY_ALWAYS(825D9590) {
 
 namespace {
 
-bool SlotDiagnostics() {
-  return ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
-         ITC_FLAG(log_recording_by_pass);
-}
-
-// Font::DrawPass's original (lifted, 360 order) would record into the
-// host-order slots: --native_strings_and_font off, the slot diagnostics on,
-// pass 1 (the second pass), rotated text, another chunk open or the list
-// full. None is seen in play. Font::Draw's and Text::Draw's originals reach
+// Font::DrawPass's original (lifted) recorded into the 360 command list,
+// gone: --native_strings_and_font off, pass 1 (the second pass) or rotated
+// text. None is seen in play. Font::Draw's and Text::Draw's originals reach
 // DrawPass through this adapter, so they stop here too.
 [[noreturn]] void DrawPassOriginalStop() {
-  command_list::HostOrderStop("Font::DrawPass's original (sub_82109EF0)");
+  base::Unreached("Font::DrawPass's original (sub_82109EF0)");
 }
 
-// Font::DrawPass for pass 0 from a frame like the original's (192 bytes):
-// the plain C++ up to the render queue, then the chunk handed to it (the
-// font's +8, its vtable slot 4: r4 = the chunk, r5 = the parameters' +116
-// + 1, f1 = 0.0) and 0x826C5BFC cleared, as the original. False, with
-// nothing done that the original won't redo, where it must run.
+// Font::DrawPass for pass 0, drawn by our renderer
+// (docs/shader-rework-step4-hud.md): the plain C++ builds the glyphs'
+// vertices, which go to our list for the text's bucket (the parameters' +116
+// + 1); only that list's marker is handed to the font's render queue (its
+// vtable slot 4, f1 = 0.0, from a frame like the original's, 192 bytes) when
+// the list is new, where the original's chunk went; 0x826C5BFC cleared, as
+// the original. False, with nothing done that the original won't redo,
+// where it must run.
 bool DrawPass(lifted::Regs& ctx, uint32_t font, uint32_t text) {
-  const DrawPassResult result = FontDrawPass(font, text);
+  static std::vector<uint8_t> vertices;
+  uint32_t counts[4] = {};
+  const DrawPassResult result = FontDrawVertices(font, text, counts, vertices);
   if (result.kind == DrawPassResult::kOriginal) {
     return false;
   }
   if (result.kind == DrawPassResult::kNothing) {
     return true;
   }
-  if (result.chunk != 0) {
+  const schema::Font f(font);
+  const schema::FontDrawParams params = f.params();
+  const uint32_t queue = f.render_queue().address;
+  const int32_t bucket = int32_t(params.layer()) + 1;
+  uint16_t clip[4] = {};
+  if (params.clip_x() != 0 || params.clip_y() != 0 || params.clip_width() != 0 ||
+      params.clip_height() != 0) {
+    // As SetScissorRect's halfwords: left, top, right, bottom.
+    for (uint32_t k = 0; k < 4; k++) {
+      clip[k] = uint16_t(guest::LoadU32(params.clip_x_address() + 4 * k));
+    }
+  }
+  draws::ui::AddText(queue, uint32_t(bucket), f.page().texture().address, counts, vertices,
+                     clip);
+  if (const std::optional<uint32_t> marker = draws::ui::MarkerFor()) {
     guest_call::InFrame(ctx, 192, 0x8210A3F0, [&](uint32_t) {
-      const schema::FontDrawParams params = schema::Font(font).params();
-      const schema::RenderQueue queue = schema::Font(font).render_queue();
       ctx.fpscr.disableFlushMode();
       ctx.f1.f64 = double(schema::StringsAndFontGlobals::zero());
-      ctx.r3.u64 = queue.address;
-      ctx.r4.u64 = result.chunk;
-      ctx.r5.s64 = int64_t(int32_t(params.layer())) + 1;
-      lifted::CallFromContext(ctx, queue.vtable().add());
+      ctx.r3.u64 = queue;
+      ctx.r4.u64 = *marker;
+      ctx.r5.s64 = bucket;
+      lifted::CallFromContext(ctx, f.render_queue().vtable().add());
     });
+    draws::ui::NoteAdded(queue);
   }
   schema::StringsAndFontGlobals::set_chunk(0);
   return true;
@@ -293,12 +297,12 @@ void FontDraw(lifted::Regs& ctx, SetUp set_up) {
 }  // namespace
 
 // Font::DrawPass: r3 = the font, r4 = the text, r5 = the pass. Where the
-// original would have run (pass 1, never in play; the command list's
-// diagnostics on; where FontDrawPass says it must run; the flag off), the
-// program stops: the original writes the slots 360 order.
+// original would have run (pass 1, never in play; rotated text; the flag
+// off), the program stops: the original recorded into the 360 command list,
+// gone.
 ITC_NATIVE_ENTRY_ALWAYS(82109EF0) {
   REX_FUNC_PROLOGUE();
-  if (!ITC_FLAG(native_strings_and_font) || ctx.r5.u32 != 0 || SlotDiagnostics()) {
+  if (!ITC_FLAG(native_strings_and_font) || ctx.r5.u32 != 0) {
     DrawPassOriginalStop();
   }
   const uint64_t lr = ctx.lr;
@@ -312,7 +316,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82109EF0) {
 // Font::Draw: r3 = the font, r4 = the draw parameters, r5 = the text.
 ITC_NATIVE_ENTRY_ALWAYS(8210A400) {
   ITC_STRINGS_AND_FONT_FALLBACK(8210A400)
-  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0 || SlotDiagnostics()) {
+  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0) {
     lifted::original::c8210A400(ctx);
     return;
   }
@@ -335,7 +339,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8210A758) {
     lifted::original::c8210A758(ctx);
     return;
   }
-  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0 || SlotDiagnostics()) {
+  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0) {
     lifted::original::c8210A758(ctx);
     return;
   }

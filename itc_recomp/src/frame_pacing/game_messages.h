@@ -30,6 +30,10 @@ bool GameMessages_IsRenderOnlyPass();
 // Which main loop pass this is (counts up by one per pass).
 uint64_t GameMessages_PassNumber();
 
+// Main thread: the mode dispatcher whose messages are being delivered (0
+// outside the dispatch).
+uint32_t GameMessages_CurrentDispatcher();
+
 // Any thread, for diagnostics: the current pass's number and type as of its
 // start, and whether the caller is the main thread.
 void GameMessages_PassFromAnyThread(uint64_t& number, bool& render_only, bool& main_thread);

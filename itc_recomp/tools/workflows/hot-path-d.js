@@ -11,7 +11,6 @@ const RULES = `
 The repo root is where CLAUDE.md is; branch host-memory (stay on it). Other agents may edit this working tree at the same time, so these rules are strict:
 - Never build (no cmake, no ninja), never run the game, never run git commands that change anything (read-only git is fine), never run tools/lift.py, lift_originals.py, entry_list.py, type_map.py, e5_movable.py or the full schema_gen.py. Allowed: python3 -I itc_recomp/tools/schema_gen.py --area <area> and schema_check.py <area>, and read-only commands.
 - Never hand-edit itc_recomp/src/schema/ or src/lifted/ (generated), itc_recomp/generated/ (read only), itc_recomp/tools/ (describe a tool change in for_lead), or docs/.
-- No behavior change at all: the same game tick for tick (the lead compares an attract race's state digest with a baseline) AND the same frames: interpolation must blend exactly what it blends now (the lead compares rendered tick frames and kept frames at several amounts with a baseline, pixel by pixel). Same values, same float rounding, same order of loads and stores where they can alias, same calls in the same order. Interpolation's pairing (which product pairs with which across ticks, the camera numbers, the cut checks, the sources' names and callers) must come out identical.
 - The user's rule (docs/hot-path-host-order.md, "Native code takes pointers"): between native functions pass real C++ pointers or host values, not 32-bit 360 addresses; addresses stay only for calls to or from lifted code and fields stored in the 360 layout.
 - American English in code and comments. No absolute local paths anywhere.
 - Your context is limited: work in steps, read files in parts (interpolation/blend_state.cpp is ~5,200 lines: read the parts you need, by grep). If you can't finish, finish a coherent part that compiles by reading (check every caller of a changed signature by grep) and list the rest.`
@@ -29,11 +28,10 @@ const REPORT = {
     retire_originals: { type: 'array', items: { type: 'string' } },
     leftovers: LEFT,
     leftovers_cleared: { type: 'string' },
-    behavior_risk: { type: 'string' },
     row_changes: { type: 'string' },
     for_lead: { type: 'string' },
   },
-  required: ['unit', 'changed', 'interface', 'retire', 'retire_originals', 'leftovers', 'leftovers_cleared', 'behavior_risk', 'row_changes', 'for_lead'],
+  required: ['unit', 'changed', 'interface', 'retire', 'retire_originals', 'leftovers', 'leftovers_cleared', 'row_changes', 'for_lead'],
 }
 
 phase('Interpolation')

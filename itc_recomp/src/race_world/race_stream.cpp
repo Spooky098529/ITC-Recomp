@@ -22,6 +22,9 @@
 #include "car_physics/vehicle_host.h"
 #include "car_physics/float_ops.h"
 #include "data_tables/data_tables.h"
+#include "debug/step_harness.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "guest.h"
 #include "memory/host_copy.h"
 #include "hooks/vehicle.h"
@@ -1078,9 +1081,50 @@ void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make) {
   }
   Stream(G::racers_manager().address, frame, heap, make);
   calls.update_drivers(frame, 0x82174D04);
+  if (debug::StepHarnessWanted()) {
+    // The step harness (docs/delta-time.md): the tick's simulation run the
+    // original way and delta time's from this state, which it puts back.
+    debug::StepHarnessCalls harness;
+    harness.world = world;
+    harness.frame = frame;
+    harness.vehicles_tick = [&] { TickVehicles(frame - 128, calls.tick); };
+    harness.vehicles_snapshot = [] { TickVehiclesSnapshot(); };
+    harness.vehicles_sim_step = [&](double dt) { SimStepVehicles(frame - 128, dt, calls.tick); };
+    harness.vehicles_status = [&] { TickVehiclesStatus(frame - 128, calls.tick); };
+    harness.world_tick = [&] { track_collision::TrackCollisionTick(frame - 144, calls.collision); };
+    harness.world_step = [&](double dt) {
+      track_collision::TrackCollisionWorldStep(dt, frame - 144, calls.collision);
+    };
+    harness.refresh = [&] { RefreshVehicles(frame - 112, RefreshOriginal(calls)); };
+    harness.tick_call = calls.tick;
+    debug::StepHarness_OnWorldTick(harness);
+  }
+  if (frame_pacing::DeltaTimeOn()) {
+    // Delta time (docs/delta-time.md, step 2): this pass's share of the
+    // simulation in steps of at most 1/60, the tick's logic around it; the
+    // render-only passes until the next tick step the same way
+    // (frame_pacing/sim_step.cpp).
+    const double dt = frame_pacing::GetTimeDelta();
+    const int steps = frame_pacing::SimStep_Count(dt);
+    const double step_dt = steps != 0 ? dt / steps : 0.0;  // 0 steps: banked
+    TickVehiclesSnapshot();
+    SimSteps(frame, step_dt, steps, calls);
+    TickVehiclesStatus(frame - 128, calls.tick);
+    track_collision::TrackCollisionFlags();
+    frame_pacing::SimStep_NoteWorld(world, steps, step_dt);
+    return;
+  }
   TickVehicles(frame - 128, calls.tick);
   track_collision::TrackCollisionTick(frame - 144, calls.collision);
   RefreshVehicles(frame - 112, RefreshOriginal(calls));
+}
+
+void SimSteps(uint32_t frame, double step_dt, int steps, const StartCalls& calls) {
+  for (int k = 0; k < steps; k++) {
+    SimStepVehicles(frame - 128, step_dt, calls.tick);
+    track_collision::TrackCollisionWorldStep(step_dt, frame - 144, calls.collision);
+    RefreshVehicles(frame - 112, RefreshOriginal(calls));
+  }
 }
 
 }  // namespace race_world

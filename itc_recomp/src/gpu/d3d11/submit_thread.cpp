@@ -3,6 +3,8 @@
 
 #include "gpu/d3d11/submit_thread.h"
 
+#include "gpu/frame_time_log.h"
+
 #include <algorithm>
 #include <cstring>
 #include <new>
@@ -44,6 +46,9 @@ enum class SubmitThread::Op : uint16_t {
   kDrawMovie,
   kApplyGamma,
   kSetDrawId,
+  kUpdateBlock,
+  kDestroyBlock,
+  kBindBlocks,
 };
 
 namespace {
@@ -84,6 +89,16 @@ struct BindResourcesArgs {
   bool has_sizes;
   bool has_sources;
   const uint8_t* sources[4];  // in the chunk, or null: the same as the last
+};
+struct UpdateBlockArgs {
+  Block* block;
+  uint32_t size;  // its bytes after the args
+};
+struct BindBlocksArgs {
+  Pipeline* pipeline;
+  TextureSet* vertex;
+  TextureSet* pixel;
+  Block* blocks[4];
 };
 struct BeginPassArgs {
   PassTarget color, depth;
@@ -191,41 +206,46 @@ bool SubmitThread::Init() {
   return true;
 }
 
-uint8_t* SubmitThread::Reserve(size_t bytes) {
-  if (current_ && (current_->used >= kHandBytes || current_->used + bytes > current_->capacity)) {
-    Hand();
+uint8_t* SubmitThread::Reserve(size_t bytes, Chunk*& into) {
+  if (into && (into->used >= kHandBytes || into->used + bytes > into->capacity)) {
+    if (&into == &current_) {
+      Hand();
+    } else {
+      upload_chunks_.push_back(into);
+      into = nullptr;
+    }
   }
-  if (!current_) {
+  if (!into) {
     {
       std::lock_guard lock(mutex_);
       for (size_t i = 0; i < free_.size(); i++) {
         if (free_[i]->capacity >= bytes) {
-          current_ = free_[i];
+          into = free_[i];
           free_.erase(free_.begin() + ptrdiff_t(i));
           break;
         }
       }
     }
-    if (!current_) {
+    if (!into) {
       auto chunk = std::make_unique<Chunk>();
       chunk->capacity = std::max(kChunkBytes, bytes);
       chunk->data.reset(new uint8_t[chunk->capacity]);
-      current_ = chunk.get();
+      into = chunk.get();
       std::lock_guard lock(mutex_);
       chunks_.push_back(std::move(chunk));
     }
-    current_->used = 0;
+    into->used = 0;
   }
-  uint8_t* at = current_->data.get() + current_->used;
-  current_->used += bytes;
+  uint8_t* at = into->data.get() + into->used;
+  into->used += bytes;
   return at;
 }
 
 template <typename T>
-T* SubmitThread::Put(Op op, size_t extra, uint8_t** extra_at) {
+T* SubmitThread::PutIn(Chunk*& into, Op op, size_t extra, uint8_t** extra_at) {
   static_assert(std::is_trivially_copyable_v<T> && alignof(T) <= 8);
   const size_t payload = Align8(sizeof(T)) + Align8(extra);
-  uint8_t* at = Reserve(sizeof(Header) + payload);
+  uint8_t* at = Reserve(sizeof(Header) + payload, into);
   Header* header = new (at) Header{op, 0, uint32_t(payload)};
   (void)header;
   T* args = new (at + sizeof(Header)) T{};
@@ -242,6 +262,11 @@ void SubmitThread::Hand() {
   if (!current_->used) {
     return;  // kept for the next commands
   }
+  if (holding_) {
+    held_chunks_.push_back(current_);
+    current_ = nullptr;
+    return;
+  }
   bool wake;
   {
     std::lock_guard lock(mutex_);
@@ -254,8 +279,31 @@ void SubmitThread::Hand() {
   }
 }
 
+void SubmitThread::Release() {
+  if (uploads_ && uploads_->used) {
+    upload_chunks_.push_back(uploads_);
+    uploads_ = nullptr;
+  }
+  if (upload_chunks_.empty() && held_chunks_.empty()) {
+    return;
+  }
+  bool wake;
+  {
+    std::lock_guard lock(mutex_);
+    queue_.insert(queue_.end(), upload_chunks_.begin(), upload_chunks_.end());
+    queue_.insert(queue_.end(), held_chunks_.begin(), held_chunks_.end());
+    wake = waiting_;
+  }
+  upload_chunks_.clear();
+  held_chunks_.clear();
+  if (wake) {
+    work_.notify_one();
+  }
+}
+
 void SubmitThread::Drain() {
   Hand();
+  Release();
   std::unique_lock lock(mutex_);
   done_.wait(lock, [&] { return queue_.empty() && !running_; });
 }
@@ -360,6 +408,19 @@ void SubmitThread::Execute(const Chunk& chunk) {
         } else {
           b.UploadBuffer(a.staging, a.buffer, a.region);
         }
+        break;
+      }
+      case Op::kUpdateBlock: {
+        const auto& a = ITC_ARGS(UpdateBlockArgs);
+        b.UpdateBlock(a.block, reinterpret_cast<const uint8_t*>(&a) + Align8(sizeof(a)), a.size);
+        break;
+      }
+      case Op::kDestroyBlock:
+        b.DestroyBlock(ITC_ARGS(One<Block>).object);
+        break;
+      case Op::kBindBlocks: {
+        const auto& a = ITC_ARGS(BindBlocksArgs);
+        b.BindBlocks(a.pipeline, a.vertex, a.pixel, a.blocks);
         break;
       }
       case Op::kBindResources: {
@@ -481,23 +542,36 @@ void SubmitThread::Execute(const Chunk& chunk) {
 uint32_t SubmitThread::BeginFrame() {
   const uint64_t frame = frames_begun_++;
   const uint32_t slots = inner_->FramesInFlight();
+  const auto wait_start = std::chrono::steady_clock::now();
   // The slot's last frame (frame - slots) run on the submit thread.
   if (frame >= slots) {
     std::unique_lock lock(mutex_);
     done_.wait(lock, [&] { return frames_done_ + slots > frame; });
   }
+  cost_start_ = std::chrono::steady_clock::now();
+  cost_wait_ = cost_start_ - wait_start;
   const uint32_t slot = uint32_t(frame % slots);
   inner_->BeginRecording(slot);
   for (HeldBlock& held : held_) {
     held = {};
   }
   Put<NoArgs>(Op::kBeginFrame);
+  Hand();  // the frame's start ahead of its uploads
+  holding_ = true;
   return slot;
 }
 
 bool SubmitThread::EndFrame(Image* shown, Extent2D size) {
   *Put<EndFrameArgs>(Op::kEndFrame) = {shown, size};
   Hand();
+  Release();
+  holding_ = false;
+  if (gpu::LogFrameCosts()) {
+    using ms = std::chrono::duration<double, std::milli>;
+    gpu::FrameCost_Render(ms(std::chrono::steady_clock::now() - cost_start_).count(),
+                          ms(cost_wait_).count());
+    gpu::FrameCost_MaybeLog();
+  }
   // Shown or not is known on the submit thread only (a failed present is
   // logged there).
   return true;
@@ -530,13 +604,32 @@ void SubmitThread::DestroyView(View* view) {
 void SubmitThread::UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                                uint32_t count) {
   uint8_t* extra = nullptr;
-  *Put<UploadImageArgs>(Op::kUploadImage, sizeof(ImageUpload) * count, &extra) = {staging, image,
-                                                                                  count};
+  *PutIn<UploadImageArgs>(holding_ ? uploads_ : current_, Op::kUploadImage,
+                          sizeof(ImageUpload) * count, &extra) = {staging, image, count};
   std::memcpy(extra, regions, sizeof(ImageUpload) * count);
 }
 
 void SubmitThread::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
   *Put<UploadBufferArgs>(Op::kUploadBuffer) = {staging, buffer, region};
+}
+
+void SubmitThread::UpdateBlock(Block* block, const void* data, uint32_t size) {
+  uint8_t* bytes = nullptr;
+  *Put<UpdateBlockArgs>(Op::kUpdateBlock, Align8(size), &bytes) = {block, size};
+  std::memcpy(bytes, data, size);
+}
+
+void SubmitThread::DestroyBlock(Block* block) {
+  Put<One<Block>>(Op::kDestroyBlock)->object = block;
+}
+
+void SubmitThread::BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
+                              Block* const blocks[4]) {
+  BindBlocksArgs* a = Put<BindBlocksArgs>(Op::kBindBlocks);
+  a->pipeline = pipeline;
+  a->vertex = vertex;
+  a->pixel = pixel;
+  std::copy(blocks, blocks + 4, a->blocks);
 }
 
 void SubmitThread::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,

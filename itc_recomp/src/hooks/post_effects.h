@@ -27,8 +27,7 @@ post_effects::RecordCalls PostEffectsRecordCalls(lifted::Regs& ctx);
 
 // Glow::Record (sub_821379D8) natively with --native_post_effects (r3 =
 // the glow; r3 as the render queue's call leaves it), or the original
-// (also where the plain C++ declines). Frame interpolation's wrap
-// (src/interpolation/glow.cpp) calls it around its own work.
+// (also where the plain C++ declines). Its entry's work.
 void PostEffectsGlowRecord(lifted::Regs& ctx);
 
 // PostEffects::InitBoot (sub_82138C38; r3 = the device or 0) natively with

@@ -10,7 +10,7 @@
 namespace hooks {
 
 // Whether the recording's plain C++ may run: --native_billboards and
-// --native_matrix_math on, the command list's diagnostics off.
+// --native_matrix_math on.
 bool BillboardsNative();
 
 // Billboards::Record (sub_8209CC38): r3 = the set, r4 = the material; r3

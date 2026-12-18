@@ -18,10 +18,9 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share \
   timeout "$SECONDS_TO_RUN" "$B/itc" \
   --native_audio=true \
   --game_data_root="$G" --max_fps=144 --fullscreen=false --log_fps=true \
-  --interpolate_draw_state=true --log_level=info --skip_intro --attract_after_s=1 "$@" \
+  --log_level=info --skip_intro --attract_after_s=1 --replay_filters=false "$@" \
   >/dev/null 2>&1
 status=$?
-find /dev/shm -maxdepth 1 -user "$USER" -name 'xenia_memory_*' -delete
 L=$(ls -t $B/logs/itc_*.log | head -1)
 echo "log: $L"
 echo "exit: $status (124: stopped by the timeout, as expected)"

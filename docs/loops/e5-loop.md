@@ -744,8 +744,7 @@ Step 3's ("The lead's check after each batch"), plus:
 
 ### Decided (2026-11-22)
 
-The lead's recommendations, by the user's call ("I don't care about any of
-these details, what I want is guest memory out of the picture"): host
+The lead's recommendations, by the user's call (the goal is guest memory gone, the details left to the lead): host
 structs at the guest offsets (repacked at step 10, the end); virtual calls through
 the bridge first (`VtableWord`), C++ virtual functions per hierarchy after
 the moves; agents per unit; the pilot `AppStates` with `StateLayer`; types
@@ -973,8 +972,7 @@ Rows proposed by the agents await the user's review (not written).
 
 ## Step 5 as one swarm (2026-11-24)
 
-`docs/e5-native.md` step 5 (the game's files): the user's go-ahead
-(2026-11-24, "do step 5"), run as step 4's swarm was (one Workflow, 6
+`docs/e5-native.md` step 5 (the game's files): the user's go-ahead (2026-11-24), run as step 4's swarm was (one Workflow, 6
 agents at a time, units sharing files never side by side, edits only, the
 lead's validation once at the end). The script:
 `itc_recomp/tools/workflows/e5-step5-swarm.js`, `args`:
@@ -1060,8 +1058,7 @@ pause menu included); a frame dump (normal).
 
 ## Step 6 as one swarm (2026-11-24)
 
-`docs/e5-native.md` step 6 (control flow and threads), the user's call
-(2026-11-24: "do step 6", "make use of an agent swarm for this too").
+`docs/e5-native.md` step 6 (control flow and threads), the user's call (2026-11-24, as a swarm too).
 
 ### Groundwork: the stacks in PC memory (done 2026-11-24, `db5a8a0d`)
 
@@ -1113,8 +1110,7 @@ lifted code's float mode switches are as the original made them.
 
 ## Step 7 as one swarm (2026-11-24)
 
-`docs/e5-native.md` step 7 (the renderer's memory), the user's call
-(2026-11-24: "do step 7 with another swarm").
+`docs/e5-native.md` step 7 (the renderer's memory), the user's call (2026-11-24, as another swarm).
 
 ### Groundwork: the physical memory out of guest memory (done 2026-11-24, `3987bc46`)
 
@@ -1200,7 +1196,7 @@ itself).
 ## Step 9 as one swarm (2026-11-24)
 
 `docs/e5-native.md` step 9 (the heap and the image out of the guest
-mapping), the user's call (2026-11-24: "do step 9, make use of a swarm").
+mapping), the user's call (2026-11-24, as a swarm).
 
 ### Groundwork: the heap and the image in blocks of their own (done 2026-11-24, `95c5f19f`)
 
@@ -1262,8 +1258,7 @@ the lifted code's 32-bit addresses).
 
 ## Step 10 as one swarm (2026-11-25)
 
-`docs/e5-native.md` step 10, the user's call (2026-11-24: "do step 10, make
-use of a swarm"). What step 10 can remove now: `base`, the pointer every
+`docs/e5-native.md` step 10, the user's call (2026-11-24, as a swarm). What step 10 can remove now: `base`, the pointer every
 function took for the guest mapping, which since step 9 only stood for an
 unmapped range. Everything else step 10 lists (`guest.h`'s 32-bit
 addresses, `lifted::Call` and the dispatch table, the lifted runtime) goes

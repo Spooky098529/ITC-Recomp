@@ -169,8 +169,7 @@ void UnlockDevice(uint32_t video_output, uint32_t local) {
   lock.semaphore.release();
 }
 
-uint32_t ResolveFrontBuffer(uint32_t video_output, uint32_t sp,
-                            const replay_commands::GuestCall& call) {
+uint32_t ResolveFrontBuffer(uint32_t video_output, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258D998 VideoOutput::ResolveFrontBuffer");
   const uint32_t frame = sp - 112;
   guest::StoreU32(frame, sp);

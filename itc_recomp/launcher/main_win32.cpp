@@ -581,20 +581,16 @@ class Window {
     y += kRow + 20;
 
     // Frame rate.
-    Group(page, L"Frame rate", x, y, width, 3 * kRow + 28);
+    Group(page, L"Frame rate", x, y, width, kRow + 28);
     y += 22;
     Label(page, "Frame rate cap", x + 12, y);
     HWND max_fps = Number(page, field, y, 80, 0, 1000, GetInt("max_fps", 144));
     Make(L"STATIC", L"0: unlimited", SS_LEFT, field + 90, y + 4, 120, 20, page);
     saves_.push_back([this, max_fps] { config_.SetInt("", "max_fps", NumberValue(max_fps)); });
-    y += kRow;
-    Check(page, "interpolate_draw_state", "Frame interpolation", true, field, y);
-    y += kRow;
-    Check(page, "force_even_frame_pace", "Even frame pacing", true, field, y);
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 8 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 9 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
@@ -606,6 +602,8 @@ class Window {
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
     y += kRow;
     Check(page, "motion_blur", "Motion blur", true, field, y);
+    y += kRow;
+    Check(page, "hdr", "HDR (the glow's brightest lights)", true, field, y);
     y += kRow;
     Check(page, "car_reflections", "Car reflections", true, field, y);
     y += kRow;

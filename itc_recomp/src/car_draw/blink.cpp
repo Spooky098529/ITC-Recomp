@@ -120,6 +120,86 @@ double LightKitBlinkLevel(uint64_t counter, double a, double b, double rate,
   return Single(in * full);
 }
 
+// --- The LEDs' phase ---
+
+double LightKitPhase(uint64_t counter, double rate) {
+  const uint64_t mask = std::rotl(counter, 1) - 1;
+  const double frames = base::Fmadds(rate, Lfs(0x82002C38), Lfs(0x82000D44));
+  const int64_t period = ToInt32(frames);
+  const int64_t value = int64_t(counter);
+  const int64_t quotient =
+      (period != 0 && !(value == INT64_MIN && period == -1)) ? value / period : 0;
+  if (period == 0) {
+    Trap();
+  }
+  const uint64_t check = uint64_t(period) & ~mask;
+  const double length = Single(double(period));
+  const uint64_t remainder = counter - uint64_t(quotient) * uint64_t(period);
+  if (int64_t(check) == -1) {
+    Trap();
+  }
+  return Single(Single(double(int64_t(remainder))) / length);
+}
+
+// --- LightKit::ChaseLevel ---
+
+double LightKitChaseLevel(uint64_t counter, double rate, int32_t count, int32_t index) {
+  ITC_NATIVE_RUNNING("sub_820DC5C8 LightKit::ChaseLevel");
+  const uint64_t mask = std::rotl(counter, 1) - 1;
+  const schema::CarScene scene = G::scene();
+  const int32_t race = int32_t(scene.model_set());
+  double full = Lfs(0x82002A3C);
+  // The period in frames: rate x [0x820056D0] + [0x820056C8] (doubles,
+  // fused), truncated as fctiwz.
+  const double frames = base::Fma(rate, LoadDouble(0x820056D0), LoadDouble(0x820056C8));
+  const int64_t period = ToInt32(frames);
+  const int64_t value = int64_t(counter);
+  const int64_t quotient =
+      (period != 0 && !(value == INT64_MIN && period == -1)) ? value / period : 0;
+  if (period == 0) {
+    Trap();
+  }
+  const uint64_t check = uint64_t(period) & ~mask;
+  const uint64_t remainder = counter - uint64_t(quotient) * uint64_t(period);
+  const double low_index = Single(double(int64_t(index)));
+  const double high_index = Single(double(int64_t(index) + 5));
+  const double length = Single(double(period));
+  const double phase = Single(double(int64_t(remainder)));
+  const double slots = Single(double(int64_t(count) + 5));
+  if (int64_t(check) == -1) {
+    Trap();
+  }
+  // t, and the LED's window: index / (count + 5) to (index + 5) / (count + 5).
+  const double t = Single(phase / length);
+  const double low = Single(low_index / slots);
+  const double high = Single(high_index / slots);
+  const double width = Single(high - low);
+  if (race == 1 && int32_t(schema::RaceStatesGlobals::race_data().mode()) == 2) {
+    full = Lfs(0x82002A10);
+  }
+  const double zero = Lfs(0x82000A34);
+  if (low > t || high < t) {
+    return zero;
+  }
+  // A ramp up to [0x82002208] of the window (times [0x820021F4]), down after
+  // (1 - (x - it) x [0x82002A40]).
+  double x = Single(Single(t - low) / width);
+  const double peak = Lfs(0x82002208);
+  const double one = Lfs(0x82000A30);
+  if (x < peak) {
+    x = Single(x * Lfs(0x820021F4));
+  } else {
+    x = base::FmaddsNegated(Single(x - peak), Lfs(0x82002A40), -one);
+  }
+  if (x > one) {
+    return full;
+  }
+  if (x < zero) {
+    return zero;
+  }
+  return Single(full * x);
+}
+
 // --- BlinkTimers::Advance ---
 
 void BlinkTimersAdvance(uint32_t block, uint32_t stack) {

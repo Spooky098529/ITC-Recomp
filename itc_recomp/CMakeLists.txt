@@ -53,6 +53,7 @@ set(ITC_SOURCES
     src/base/log.cpp
     src/base/os_memory.cpp
     src/base/fma.cpp
+    src/base/unreached.cpp
     src/audio/native_audio.cpp
     src/audio/render_driver.cpp
     src/audio/output_mix.cpp
@@ -121,7 +122,6 @@ set(ITC_SOURCES
     src/ui_movies/keys.cpp
     src/ui_movies/animation.cpp
     src/ui_movies/track_properties.cpp
-    src/ui_movies/recording.cpp
     src/ui_movies/draw.cpp
     src/ui_movies/files.cpp
     src/hooks/ui_movies_game.cpp
@@ -416,11 +416,7 @@ set(ITC_SOURCES
     src/hooks/render_queue.cpp
     src/hooks/direct_calls.cpp
     src/graphics/render_queue.cpp
-    src/hooks/single_commands.cpp
-    src/graphics/single_commands.cpp
-    src/graphics/replay_commands.cpp
     src/graphics/shader_patch.cpp
-    src/graphics/inline_draws.cpp
     src/graphics/resolve.cpp
     src/hooks/predicated_tiling.cpp
     src/graphics/predicated_tiling.cpp
@@ -795,7 +791,6 @@ set(ITC_SOURCES
     src/xact/tracks.cpp
     src/hooks/command_list.cpp
     src/hooks/command_list_lifted.cpp
-    src/command_list/command_list.cpp
     src/hooks/c_runtime.cpp
     src/hooks/math.cpp
     src/c_runtime/math.cpp
@@ -832,10 +827,12 @@ set(ITC_SOURCES
     src/input/physical_pad.cpp
     src/input/xinput.cpp
     src/input/pad_ticks.cpp
-    src/frame_pacing/frame_pacer.cpp
+    src/frame_pacing/time_step.cpp
+    src/frame_pacing/sim_step.cpp
     src/frame_pacing/renderer_hooks.cpp
     src/debug/state_capture.cpp
     src/debug/state_digest.cpp
+    src/debug/step_harness.cpp
     src/debug/frame_state_diff.cpp
     src/debug/idle_timer_scan.cpp
     src/debug/menu_selection_scan.cpp
@@ -847,29 +844,32 @@ set(ITC_SOURCES
     src/hooks/shader_compiles.cpp
     src/hooks/movies.cpp
     src/movies/movie.cpp
-    src/debug/replay_stats.cpp
     src/debug/profile_samples.cpp
     src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
     src/debug/slow_frames.cpp
-    src/debug/in_between_log.cpp
     src/debug/nan_key_log.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
     src/native/disk_cache.cpp
     src/hooks/draw_packets.cpp
-    src/native/merged_draws.cpp
     src/native/passes.cpp
-    src/native/vertex_arena.cpp
-    src/native/kept_frame.cpp
-    src/native/shader_ports.cpp
-    src/native/port_spirv.cpp
+    src/native/layer_arrays.cpp
+    src/native/texture_layers.cpp
     src/native/refcount.cpp
     src/native/renderer.cpp
     src/gpu/frame_time_log.cpp
+    src/gpu/block_arena.cpp
+    src/draws/draws.cpp
+    src/draws/test_draw.cpp
+    src/draws/course_meshes.cpp
+    src/draws/course_frame.cpp
+    src/draws/course_draws.cpp
+    src/native/scene_draws.cpp
+    src/native/scene_programs.cpp
     src/gpu/vulkan/backend.cpp
-    src/hooks/replay_commands.cpp
     src/native/shaders.cpp
+    src/native/model_pages.cpp
     src/native/draw_registers.cpp
     src/render/state.cpp
     src/graphics/shader_load.cpp
@@ -879,8 +879,6 @@ set(ITC_SOURCES
     src/interpolation/transform.cpp
     src/frame_pacing/game_messages.cpp
     src/frame_pacing/per_frame_logic.cpp
-    src/interpolation/blend_state.cpp
-    src/interpolation/glow.cpp
 )
 
 # The C runtime's math (src/c_runtime/math.cpp) must give the translated
@@ -1041,6 +1039,15 @@ file(GLOB ITC_LIFTED_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_
     "${CMAKE_CURRENT_SOURCE_DIR}/src/lifted/*.cpp")
 list(APPEND ITC_SOURCES ${ITC_LIFTED_SOURCES})
 
+# Step 4's systems moved to our renderer (docs/shader-rework.md, "Step 4's
+# groundwork"): each system's game thread code in src/draws/<system>/ and
+# its render thread programs in src/native/scene/, taken by glob so the
+# systems' agents add files without editing this list.
+file(GLOB ITC_SCENE_SYSTEM_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/draws/*/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/native/scene/*.cpp")
+list(APPEND ITC_SOURCES ${ITC_SCENE_SYSTEM_SOURCES})
+
 # The game's executable, from our sources (the recompiled code, generated/,
 # and the harnesses that compared against it, src/harnesses/, aren't built
 # since the rewiring's stage 5: docs/rexglue-removal.md, "Before E1: the
@@ -1137,6 +1144,14 @@ endif()
 # docs/coverage.md) instrumented the recompiled code, which isn't built since
 # the rewiring's stage 5: no recompiled function runs. Its last list stays in
 # coverage/seen_in_play.txt.
+
+# The physics' unit tests (itc_unit_tests, docs/unit-tests.md): off by
+# default and left out of `all`; itc_recomp/tools/unit_tests.sh builds them
+# on their own in a build folder of their own instead.
+option(ITC_UNIT_TESTS "Add the physics' unit tests (itc_unit_tests)" OFF)
+if(ITC_UNIT_TESTS)
+    add_subdirectory(unit_tests)
+endif()
 
 # Decodes one XMA wave from a game bank with our FFmpeg (B2 in
 # docs/rexglue-removal.md; how to run it is at the top of the file). Not

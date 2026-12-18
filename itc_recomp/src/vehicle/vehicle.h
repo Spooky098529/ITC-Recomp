@@ -18,6 +18,7 @@
 
 #include "base/function_ref.h"
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -122,6 +123,10 @@ using SteerOriginal =
 // Leaves r3 the vehicle and f1 dt (RampReverseThrottle's).
 void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original);
+// The same with the step's seconds given (delta time's per-pass step,
+// docs/delta-time.md); the form above passes the float at 0x82601838.
+void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
+                       const SteerOriginal& steer_original, double dt);
 // Vehicle::SlipWheelValue (sub_820C0310): once (bit 0x1 of [0x826C2E3C]),
 // the threshold [0x826C2E38] = speed x 1/3.6; for each wheel on the
 // ground, its slip (the point velocity along its forward and side axes
@@ -228,6 +233,40 @@ using GuestCall = std::function<void(uint32_t address, uint32_t r1, const GuestR
 // through `call`. `frame`: the original's 144 bytes.
 void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
                  uint32_t frame, const GuestCall& call);
+
+// Vehicle::Tick split for delta time's per-pass step (docs/delta-time.md,
+// step 2; --delta_time only, VehicleTick above unchanged):
+// - VehicleTickSnapshot: the status record's speed and route position, as
+//   VehicleTick's start (once a tick).
+// - VehicleSimStep: one of VehicleTick's steps with `dt`: ApplyInput, the
+//   edge flags cleared, the physics step with DeltaSubsteps' count of
+//   substeps, each dt / the count (both put back after), BeginStep's dt and
+//   inverse_dt then pinned to the fixed step's (the AI reads inverse_dt),
+//   UpdateTrackPositions. `frame`: VehicleTick's.
+// - VehicleTickStatus: VehicleStatus::Update, as VehicleTick's end (once a
+//   tick).
+// - VehicleLatchInputEdges: the racer's input record's edge flags (shift
+//   up and down, the nitrous toggle) kept until a step applies them, once a
+//   tick before the steps: a logic pass whose delta is banked takes no
+//   step, and the controllers rebuild the record on the next tick.
+void VehicleTickSnapshot(uint32_t vehicle);
+void VehicleLatchInputEdges(uint32_t racer);
+// What VehicleLatchInputEdges kept, dropped (a mode change).
+void VehicleClearInputEdges();
+void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
+                    const GuestCall& call);
+// VehicleSimStep's substeps for a step of `dt`: about as long as the
+// fixed step's (`fixed_count` a `fixed_dt` step, 10 of 1/600 s), as many as
+// round(dt / that), at least one (none if the fixed step has none).
+inline uint32_t DeltaSubsteps(double dt, uint32_t fixed_count, double fixed_dt) {
+  if (fixed_count == 0) {
+    return 0;
+  }
+  const double count = std::round(dt * double(fixed_count) / fixed_dt);
+  return count < 1.0 ? 1u : uint32_t(count);
+}
+void VehicleTickStatus(uint32_t vehicle, uint32_t car, uint32_t flag, uint32_t frame,
+                       const GuestCall& call);
 
 // --- The vehicle placed on the route ---
 

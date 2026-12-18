@@ -2,7 +2,7 @@
 
 Status (2026-12-12, on `arm`): it runs on ARM. The ARM build compiles and
 links on this PC (`linux-arm64-cross-release`, "Building here" below) and
-plays on the user's AYN Thor under DroidDeck: menus, the garage and races,
+plays on an ARM Android handheld under DroidDeck: menus, the garage and races,
 interpolated at the screen's 60 Hz (~55-60 fps in races, down to ~50 in the
 busiest stretches; speed not looked at yet, by the user's call). A load
 race that left the game on a black screen there is fixed for every build
@@ -148,14 +148,14 @@ has a release fence for its `eieio`. `Resource::Unlock` (`sub_822A6630`) is
 native; its `sync` followed a data cache flush for the GPU, which the port
 dropped (the renderer doesn't read textures that way). The rest are in
 code that's replaced, dropped or never called. No fence has been added:
-nothing seen on the Thor pointed at them.
+nothing seen on the ARM handheld pointed at them.
 
 Our own threads (main, render, audio) share data through `std::atomic`,
 which is correct on ARM as long as the memory orders are right. Code that
 only works because x86 keeps stores in order would show up as rare bugs on
 ARM: look for plain or `volatile` flags handed between threads.
 
-## The load race (found on the Thor, fixed 2026-12-12)
+## The load race (found on the ARM handheld, fixed 2026-12-12)
 
 Some loads into a race stopped on a black screen (the game kept ticking).
 The stall logging in `CarScene::LoadsDone` (`src/scene/scene.cpp`: after 5 s
@@ -169,7 +169,7 @@ every build had it: the load sites queued a file (`Archive::Load`, then
 the request number the loader's callback matches by. When the loader
 finished the file before those writes, the callback found no request (or its
 "done" was written over by the late 2), and the slot said "loading" forever.
-The 360's DVD was never that fast; on a PC it's rare; on the Thor, whose main
+The 360's DVD was never that fast; on a PC it's rare; on the ARM handheld, whose main
 thread can be descheduled or sit on a slower core, it happened often enough
 to see.
 
@@ -201,7 +201,7 @@ the default).
 
 ## Step 4: running it
 
-The user has an AYN Thor (Snapdragon 8 Gen 2, Adreno 740), an Android
+The test device is an ARM Android
 handheld. In order:
 
 1. **CI smoke test.** On the arm64 runner, run an attract race on
@@ -212,7 +212,7 @@ handheld. In order:
    Its digests come from x86 baselines and may differ in the last bit
    (host libm, NaN bit patterns), so compare an ARM run with another ARM
    run, and with the x86 baseline only to see how far apart they are.
-3. **The Thor, under DroidDeck** (the user's choice; done 2026-12-12: it
+3. **An ARM Android handheld, under DroidDeck** (the choice; done 2026-12-12: it
    runs and plays, see the status at the top). DroidDeck is an
    Android app with a Linux runtime, and it uses Mesa's Turnip driver, the
    same one ROCKNIX and Snapdragon X laptops use. The `linux-arm64` zip runs
@@ -256,7 +256,7 @@ hot spots to NEON, as in step 1.
 ## Later: Android
 
 An Android build is the user's goal after this one. This port is about half
-of it: steps 1 and 2 carry over unchanged (Android on the Thor is arm64,
+of it: steps 1 and 2 carry over unchanged (Android on the handheld is arm64,
 with the same CPU, NEON, FPCR and memory ordering), and the aarch64 FFmpeg
 config only needs a rebuild with the NDK. What Android adds:
 
@@ -266,7 +266,7 @@ config only needs a rebuild with the NDK. What Android adds:
 - **Packaging.** An APK built with Gradle around SDL3's Android activity.
   SDL gives the window, input and audio (AAudio).
 - **Vulkan.** Android's own loader, over Turnip or Qualcomm's driver. The
-  Thor's Adreno 740 has Vulkan 1.3 and BC textures.
+  test device's GPU has Vulkan 1.3 and BC textures.
 - **Game data.** Android's storage rules: the player picks the game's
   folder (the storage access framework), or the data is copied into the
   app's own folder.

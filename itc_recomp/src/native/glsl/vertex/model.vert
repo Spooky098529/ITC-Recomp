@@ -28,7 +28,46 @@
 #define tex_offset(i) TexOffsetVS(i)
 #endif
 
+// LAYERS (a merged draw's layer version; docs/scenery-batches.md, merged
+// objects): three fetches after the shader's own (LAYERS, LAYERS_1,
+// LAYERS_2: the last ten words of stream 0's vertex) give its textures'
+// layers (stages 0 and 1, passed on in interpolator LAYERS_REG) and its
+// material's c9-c12 (each x and y), which TexOffsetVS reads in place of the
+// constants.
+#ifdef LAYERS
+vec4 xe_vertex_offsets[4];
+#undef tex_offset
+#define tex_offset(i) xe_vertex_offsets[TexOffsetVS_REG - 9 + (i)]
+#endif
+
+// PART_MATRICES (a car's layer version): the vertex's part (fetch PART, the
+// word before the layer words) picks matWVPVS and matWorldVS (c0-c7 as the
+// part's own draw had them) from c128 + 8 * part.
+#ifdef PART_MATRICES
+int xe_part = 0;
+#undef matWVPVS
+#define matWVPVS(i) xe_fc[128 + 8 * xe_part + (i)]
+#ifdef matWorldVS
+#undef matWorldVS
+#define matWorldVS(i) xe_fc[132 + 8 * xe_part + (i)]
+#endif
+#endif
+
 void vertex_shader(float vertex_index) {
+#ifdef PART_MATRICES
+  xe_part = clamp(int(fetch_attribute(PART, 1u).x), 0, 15);
+#endif
+#ifdef LAYERS
+  {
+    vec4 offsets_a = fetch_attribute(LAYERS_1, 15u);
+    vec4 offsets_b = fetch_attribute(LAYERS_2, 15u);
+    xe_vertex_offsets[0] = vec4(offsets_a.xy, 0.0, 0.0);
+    xe_vertex_offsets[1] = vec4(offsets_a.zw, 0.0, 0.0);
+    xe_vertex_offsets[2] = vec4(offsets_b.xy, 0.0, 0.0);
+    xe_vertex_offsets[3] = vec4(offsets_b.zw, 0.0, 0.0);
+    out_interpolators[LAYERS_REG] = vec4(fetch_attribute(LAYERS, 3u).xy, 0.0, 0.0);
+  }
+#endif
   vec4 position = fetch_attribute(POSITION, 15u);
   out_position = MATRIX(matWVPVS) * position;
 #if defined(WORLD_POSITION_REG) || defined(SHADOW_REG) || defined(COURSE_LIGHTS_REG)

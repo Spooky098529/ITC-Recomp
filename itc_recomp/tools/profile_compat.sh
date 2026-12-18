@@ -8,7 +8,7 @@
 S=${ITC_PROFILE_DIR:-$(mktemp -d)}; mkdir -p "$S"; echo "profile files: $S"
 export WINEPREFIX=$PWD/itc_recomp/out/wineprefix WINEDLLOVERRIDES="mscoree,mshtml=" XDG_DATA_DIRS=/usr/local/share:/usr/share
 B=itc_recomp/out/build/win-amd64-cross-release-compat; G="Z:$(pwd | tr / '\\')\\itc\\Import Tuner Challenge (USA)"
-(timeout 45 wine $B/itc-compat.exe --game_data_root="$G" --log_level=info --renderer=d3d11 --d3d11_as_windows_7=true --interpolate_draw_state=false --max_fps=30 --skip_intro --attract_after_s=1 >/dev/null 2>&1 &); sleep 24
+(timeout 45 wine $B/itc-compat.exe --game_data_root="$G" --log_level=info --renderer=d3d11 --d3d11_as_windows_7=true --max_fps=30 --skip_intro --attract_after_s=1 >/dev/null 2>&1 &); sleep 24
 P=$(for p in $(pgrep -f "itc-compat.exe"); do echo "$(ls /proc/$p/task 2>/dev/null | wc -l) $p"; done | sort -rn | head -1 | awk '{print $2}')
 perf record -q -e cycles:u -p $P -o $S/compat.perf -- sleep 10 2>/dev/null; sleep 14
 BASE=$(perf script -i $S/compat.perf --show-mmap-events 2>/dev/null | grep "PERF_RECORD_MMAP" | grep -oE "\[0x[0-9a-f]+\(0x4[0-9a-f]{6}\) @ 0 00:00 0 0\]: r-xp //anon" | head -1 | grep -oE "0x[0-9a-f]+" | head -1)

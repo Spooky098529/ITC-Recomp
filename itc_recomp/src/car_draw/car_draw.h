@@ -22,13 +22,15 @@
 
 #pragma once
 
-#include "car_draw/noted_matrices.h"
+#include "matrix_math/matrix_math.h"
 #include "scenery_lists/scenery_lists.h"
 
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace load_poll {
 struct Calls;
@@ -57,8 +59,8 @@ struct Calls {
       memcpy;
   // Any guest function `function` from the frame at `sp` with `lr`, r3 on
   // from `regs` (`count` of them, all 64 bits); its r3 (64 bits). The
-  // callees still recompiled (the morph's job maker, the light kit's LEDs
-  // and spots) and the originals where a plain C++ declines.
+  // callees still lifted (the morph's job maker) and the originals where a
+  // plain C++ declines.
   std::function<uint64_t(uint32_t function, const uint64_t* regs, int count, uint32_t sp,
                          uint32_t lr)>
       call;
@@ -138,6 +140,7 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
 std::optional<Draw> CarPartDraw(const Calls& calls, uint32_t stack, uint32_t part,
                                 uint32_t view_projection, uint32_t world, uint32_t r6,
                                 uint32_t r7, uint32_t caller_r24, uint32_t caller_r28);
+
 
 // A guest-shaped record's words read through its host owner (car_draw.cpp):
 // a point record (schema::CarPart) kept in a host owner's bytes (SceneParts'
@@ -302,13 +305,13 @@ std::optional<uint32_t> WorkMemAllocVertexBuffer(uint32_t header_out,
 constexpr uint32_t kQueueJobReleaseFrame = 144;
 
 // Model::QueueJobRelease (sub_82594E88): r3 = the model (not read), r4 = a
-// job: on the command list [0x8296B918] a chunk of four slots, the head
-// (+2 = 4, +4 = the second slot), command 22 (+0 = 22, +4 = 1, +8 = 0), its
-// argument (+4 = the job, +8 = 1) and command 36 (+4, +8 = 0), handed to
-// the render queue (its slot 4, a guest call from this frame returning to
-// 0x82594F4C) with the bucket [0x8296B904] and the key [0x82000A34]. r3 the
-// queue call's (in the context). nullopt, with nothing done, where the
-// list has no room for the four slots (or a chunk is open on another list).
+// job. The original put command 22 on the command list for the replay
+// (which waited for the job, marked it and deleted it after the frame);
+// done here instead, nothing recorded: unless the job's slot 2 says it's
+// released, its slot 1 (the wait) and slot 3 (the mark), and it's deleted
+// (slot 0, r4 = 1) at a release in a later frame. Guest calls from this
+// frame. Not reached in play since Model::MorphShape and SkinShape blend in
+// place (docs/shader-rework.md, step 5). r3 the job.
 std::optional<Left> ModelQueueJobRelease(const Calls& calls, uint32_t job,
                                          uint32_t stack);
 
@@ -320,21 +323,22 @@ constexpr uint32_t kMorphShapeFrame = 128;
 // [model + 40] + 544 x r5): stream 0's bytes ([[shape + 400] + 12]) from the
 // work memory (the header's address to the shape's +412, the memory to
 // +416), stream 1's the same (+420, +424) unless 0 (+424 = 0); the record's
-// +8 and +12 = +416 and +424. With the pool maker [0x8296B914], its slot 1
-// (a guest call, r3 the maker, r4 the record, returning to 0x825951A4)
-// makes the job, which goes to [shape + 408] + 20 and to
-// Model::QueueJobRelease; without one, Morph::Blend(record) (its plain C++,
-// else its original returning to 0x825951CC) and [+408] + 20 = 0. Either
-// way +428 = 1. nullopt, with nothing done, where an allocation would print
-// its debug message or the release has no room.
+// +8 and +12 = +416 and +424. The original, with the pool maker
+// [0x8296B914], made a job (the maker's slot 1) blending on a worker thread
+// and queued its release (Model::QueueJobRelease: command 22 for the
+// replay); here Morph::Blend(record) runs in place either way (its plain
+// C++, else its original returning to 0x825951CC: what the original did
+// without a maker), so the vertices are there when our car draws read them
+// (docs/shader-rework.md, step 5), and [+408] + 20 = 0. +428 = 1. nullopt,
+// with nothing done, where an allocation would print its debug message.
 std::optional<Left> ModelMorphShape(const Calls& calls, uint32_t model,
                                     uint32_t morph, uint64_t shape_index, uint32_t stack);
 
 // --- The light kit (light_kit.cpp) ---
 //
-// Part 2: SceneLights::Draw, LightPoints::DrawFront, DrawSides, DrawRear and
-// their neons. The LEDs and spots (not seen in play) and
-// LightKit::ChaseLevel stay guest calls from the original's frames.
+// Part 2: SceneLights::Draw, LightPoints::DrawFront, DrawSides, DrawRear,
+// their neons, LEDs and spots (the LEDs and spots never seen in play; ported
+// by reading, step 5 of docs/shader-rework.md) and LightKit::ChaseLevel.
 
 // SceneLights::Draw's frame, LightPoints::Draw*'s and the neons'.
 constexpr uint32_t kSceneLightsDrawFrame = 976;
@@ -358,13 +362,52 @@ Left LightPointsDrawNeon(const Calls& calls, LightGroup which, uint32_t stack,
                          uint32_t group, uint64_t counter, uint32_t block,
                          uint32_t view_projection, uint32_t caller_r24, uint32_t caller_r28);
 
+// The LEDs' phase t (LightPoints::DrawFrontLeds' and the like's start): the
+// period fctiwz(rate x [0x82002C38] + [0x82000D44], single, fused), the
+// counter's remainder in it over it (traps as BlinkLevel's).
+double LightKitPhase(uint64_t counter, double rate);
+
+// LightKit::ChaseLevel (sub_820DC5C8, a leaf): r3 = a group's counter, f3
+// its rate (f1 and f2, its fractions, not read), r7 = the LED count, r8 =
+// an LED's index: t, the counter's phase in the period (rate x [0x820056D0]
+// + [0x820056C8], doubles fused, truncated; traps as BlinkLevel's); 0.0
+// outside the window index / (count + 5) to (index + 5) / (count + 5); in
+// it x = (t - its start) / its width, x [0x820021F4] below [0x82002208],
+// else 1 - (x - [0x82002208]) x [0x82002A40] (fused, single); the full
+// level ([0x82002A3C], [0x82002A10] in a race of mode 2, as BlinkLevel's)
+// above 1.0, 0.0 below 0.0, else x times it. Returns f1.
+double LightKitChaseLevel(uint64_t counter, double rate, int32_t count, int32_t index);
+
+// LightPoints::DrawFrontLeds (sub_820DCC70), DrawSidesLeds (sub_820DD110),
+// DrawRearLeds (sub_820DD620), in a 160-byte frame below `stack`: r3 = the
+// group, r4 = its counter, r5 = the block, r6 = the view-projection: the
+// 11 LEDs (records group + 256 + 240k, models +260, shapes +484) each
+// PartModel::SetAlpha(level) then CarPart::Draw(record, r6, block + 16, 0,
+// 0), by the record's mode: 2 all at 1.0; 3 one pulse level (t, the phase
+// as BlinkLevel's, below [0x82001BE4]: t x [0x820021E8], else 1 - (t -
+// it) x [0x820021E8]); 4 a chase up (indices 1 to 11) while t is below
+// [0x82001BE4], else down (10 to 0); 5 up; 6 down (ChaseLevel with the
+// count 11). Never seen in play; ported by reading the lifted code.
+Left LightPointsDrawLeds(const Calls& calls, LightGroup which, uint32_t stack, uint32_t group,
+                         uint64_t counter, uint32_t block, uint32_t view_projection);
+
+// LightPoints::DrawFrontSpots (sub_820DCF98), DrawSidesSpots (sub_820DD438),
+// DrawRearSpots (sub_820DD948), in a 144-byte frame below `stack`: r3 = the
+// group, r5 = the block, r6 = the view-projection: the six spots (records
+// group + 2896 + 240k, models +2900, shapes +3124) PartModel::SetAlpha 1.0,
+// then CarPart::Draw(record, r6, block + 16, 0, 0) by the record's mode: 7
+// all six, 8 spots 0, 1, 4, 5, 9 spots 0 and 5; the sides also 10 spots 0
+// and 1, 11 spots 0 to 2. Never seen in play; ported by reading.
+Left LightPointsDrawSpots(const Calls& calls, LightGroup which, uint32_t stack, uint32_t group,
+                          uint32_t block, uint32_t view_projection);
+
 // LightPoints::DrawFront (sub_820DDAE8), DrawSides (sub_820DDB98),
 // DrawRear (sub_820DDC48): by the record's mode (unsigned): 0 nothing (r3
 // the group); 1 the neon; up to 6 the LEDs (sub_820DCC70, sub_820DD110,
 // sub_820DD620); up to 9 (the sides 11) the spots (sub_820DCF98,
 // sub_820DD438, sub_820DD948); above, nothing. Each with the
 // view-projection copied (memcpy) into this frame (+208 the neon's, +80 the
-// LEDs', +144 the spots'). The LEDs and spots are guest calls.
+// LEDs', +144 the spots').
 Left LightPointsDraw(const Calls& calls, LightGroup which, uint32_t stack,
                      uint32_t group, uint64_t counter, uint32_t block, uint32_t view_projection,
                      uint32_t caller_r24, uint32_t caller_r28);
@@ -824,11 +867,6 @@ void MultiplyMatrices(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t
 // matrix_math::Copy(to, from) with `from` read through `m` (an overlapping
 // copy goes to matrix_math::Copy); not noted.
 void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from);
-// noted_matrices.h's notes with the operands' guest-order bytes found
-// through `m` (the block's from its host bytes, the rest by address), after
-// the work (lamps.cpp).
-void NoteMultiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr);
-void NoteCopy(const BlockMatrices& m, uint32_t dst, uint32_t src, uint32_t lr);
 
 // TrafficPoints::DrawBody (sub_820E55A0, 144): r3 = the body's records (the
 // point block + 16), r4 = the block, r5 = the camera pass: records 0 to 3

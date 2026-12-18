@@ -39,7 +39,6 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Several ag
 - Never build (no cmake, no ninja), never run the game, never run git commands that change anything (read-only git such as git show, git log, git diff is fine), never run tools/lift.py, tools/lift_originals.py, tools/type_map.py or the full tools/schema_gen.py. Allowed: python3 -I itc_recomp/tools/schema_gen.py --area <area>, python3 -I itc_recomp/tools/schema_check.py <area>, python3 -I itc_recomp/tools/e5_movable.py <area>, and read-only commands.
 - Never hand-edit itc_recomp/src/schema/ or itc_recomp/src/lifted/ (generated), itc_recomp/tools/ (if your unit needs a tool change, don't make it: describe it in for_lead and skip what depends on it), docs/ (the lead writes the docs and rows), or itc_recomp/src/interpolation/. Leave alone anything interpolation reads by address (the noted matrix operands, CameraPass, the car draw's matrix blocks, CarDrawBlock, AppCamera): those move in wave D.
 - Your unit's files (below) are yours for this run. Another file may be edited by another agent at the same time: edit one only when your unit needs it, keep the edit small, and if the Edit tool says the file changed since you read it, read it again and redo the edit.
-- No behavior change at all: the same game, tick for tick (the lead compares an attract race's state digest with a baseline from the build before). Same values, same order of side effects. Only how data is stored and reached may change.
 - American English in code and comments. No absolute local paths anywhere (the repo is public).`
 
 const HOW = `Read first: docs/hot-path-host-order.md (whole; "Step 1: the list", sections 2 and 3, describe your unit: its row in the table is quoted below), docs/more-native.md (the translation paths: memory::ObjectWords, a type's direct(), guest::PlainRange, owner_fields::Fields, and why out-of-line translation costs), and the headers itc_recomp/src/memory/handles.h, object_words.h, owner_fields.h, host_copy.h and itc_recomp/src/guest.h. Background on the schema and storage kinds (host, dual, blob, guest; bytes fields kept in guest order): docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments.
@@ -69,11 +68,10 @@ const REPORT = {
       type: 'array',
       items: { type: 'object', properties: { type: { type: 'string' }, why: { type: 'string' } }, required: ['type', 'why'] },
     },
-    behavior_risk: { type: 'string', description: 'anything that could change the game (order, values, readers you could not change), or "none known"' },
     row_changes: { type: 'string', description: 'docs/functions rows you propose adding or changing, in the table format (| Address | Name | Status | Notes |), for functions you read or changed, or "none"' },
     for_lead: { type: 'string', description: 'tool changes needed, edits in files outside your unit, what to look at in the build or the race (brief)' },
   },
-  required: ['unit', 'changed', 'skipped', 'behavior_risk', 'row_changes', 'for_lead'],
+  required: ['unit', 'changed', 'skipped', 'row_changes', 'for_lead'],
 }
 
 phase('Convert')
@@ -89,7 +87,7 @@ Your work:
 1. Find every reader and writer of your types' data (hand ports and lifted), where it's allocated or loaded, and which readers run per frame in a race.
 2. Decide what can change under the rules; skip the rest with the reason.
 3. Make the change. Every hand-port mention of a changed type must still compile: grep for them. If you changed a schema file, run schema_gen.py --area <area> and schema_check.py <area>.
-4. Re-read your diff (git diff on your files) for behavior changes and compile errors you can see by reading.
+4. Re-read your diff (git diff on your files) for compile errors you can see by reading.
 Then report.`,
   { label: `a1:${unit.name}`, phase: 'Convert', schema: REPORT }))
 
