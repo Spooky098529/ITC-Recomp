@@ -1,8 +1,9 @@
-// UI through our renderer (docs/shader-rework.md, step 4;
-// docs/shader-rework-step4-hud.md): the HUD's and UI movies' quads
-// (ui_movies::RecordQuad's callers: pictures and primitives, the mirror
-// quad, the rival logo) and the font's glyphs (Font::DrawPass) drawn by our
-// own programs instead of the 360 command list's replay.
+// UI through our renderer (docs/shader-rework.md, steps 4 and 5;
+// docs/shader-rework-step4-hud.md): the HUD's and UI movies' quads (the quad
+// recorders' callers: pictures and primitives, the mirror quad, the rival
+// logo), the font's glyphs (Font::DrawPass) and the screen fades' color
+// rectangles (ColorRect::RecordFlat) drawn by our own programs; nothing of
+// them is recorded into the 360 command list but our lists' markers.
 //
 // This system's slot: its game thread code lives in draws/ui/ (any .cpp
 // there is built: CMakeLists.txt's glob), its shaders in
@@ -12,15 +13,13 @@
 // draws name draws::Program::kUi and their program in Draw::variant.
 //
 // How it draws: the recorders (hooks/ui_movies.cpp's quad recorder,
-// hooks/strings_and_font.cpp's DrawPass) hand their vertices here instead of
-// recording a chunk; each run of them in one render queue bucket becomes
+// hooks/strings_and_font.cpp's DrawPass, hooks/mode_tick.cpp's color
+// rectangle) hand their vertices here instead of recording a chunk; each run of them in one render queue bucket becomes
 // one list of ours, its marker a chunk of its own handed to the render queue
 // at that bucket and key where the first of them would have gone (the
 // replay reaches it in the queue's order). The vertices are the game's,
 // built on the CPU every frame in the 1280x720 screen's pixels: one frame
 // mesh a packet. One block, the screen's (its size), bound as block 0.
-//
-// Behind --scene_ui_draws (off: the replay draws it as before).
 
 #pragma once
 
@@ -65,9 +64,6 @@ enum Variant : uint32_t {
 
 // --- game thread ---
 
-// --scene_ui_draws.
-bool Enabled();
-
 // The quad recorder's vertices: `quad` (a schema::UiMovieQuad) drawn as the
 // replay would draw its chunk (its strip as triangles, its texture, filter,
 // blend mode and clip). Its list: the run open for (`queue`, `bucket`) when
@@ -81,7 +77,13 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad);
 void AddText(uint32_t queue, uint32_t bucket, uint32_t texture, const uint32_t counts[4],
              std::span<const uint8_t> vertices, const uint16_t clip[4]);
 
-// After AddQuad or AddText: the chunk to hand to the render queue at its
+// A color rectangle (a schema::ColorRect: ColorRect::RecordFlat's, the
+// screen fades') drawn as the replay drew its chunk: the drawer's untextured
+// strip of four corners at z 1.0 in the rectangle's color, blended (src
+// alpha, 1 - src alpha) when its alpha is above 0, else opaque.
+void AddColorRect(uint32_t queue, uint32_t bucket, uint32_t rect);
+
+// After AddQuad, AddText or AddColorRect: the chunk to hand to the render queue at its
 // bucket (key 0), recorded in `command_list` (a chunk holding only our
 // list's marker), when a new list was opened; none when the draws went into
 // the run already open. Then MarkerHanded once it's in the queue.

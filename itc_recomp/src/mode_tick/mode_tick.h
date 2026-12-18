@@ -79,13 +79,8 @@ bool ScissorChunksFit(uint32_t list);
 uint32_t RecordScissorChunk(uint32_t list);
 uint32_t RecordScissorEndChunk(uint32_t list);
 
-// sub_8217A370 ColorRect::RecordFlat's chunk on the command list at
-// [0x826D83D0 + 4]: the blend states by the alpha, the helper object's
-// draw and four 24-byte vertices of the rectangle `rect`. Returns its first
-// slot, which the adapter hands to the render queue at [0x826D83D0] (its
-// slot 4, with the key and 0.0); nullopt, with nothing done, where the
-// original's command list calls would print a message.
-std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect);
+// sub_8217A370 ColorRect::RecordFlat: drawn by our renderer
+// (draws::ui::AddColorRect, from hooks/mode_tick.cpp), nothing recorded.
 
 // --- The music ---
 

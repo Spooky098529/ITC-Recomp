@@ -145,43 +145,35 @@ void Submit(lifted::Regs& ctx, uint32_t frame_bytes, uint32_t return_address,
 // The depths' floats: 0.0 for the quads (the caller's f1 isn't read).
 constexpr uint32_t kQuadDepth = schema::UiMoviesGlobals::zero_address();
 constexpr uint32_t kClipResetDepth = schema::UiMoviesGlobals::clip_reset_depth_address();
-constexpr uint32_t kStateResetDepth = schema::UiMoviesGlobals::state_reset_depth_address();
 
 // The command list the recorders record into.
 uint32_t MovieCommandList() {
   return schema::UiMoviesGlobals::command_list<schema::View>().address;
 }
 
-// A quad recorder: r3 = the quad, r4 = the key (f1 isn't read).
+// A quad recorder: r3 = the quad, r4 = the key (f1 isn't read). Drawn by
+// our renderer (docs/shader-rework-step4-hud.md): the quad's vertices to our
+// list for its bucket, and only that list's marker handed to the render
+// queue when the list is new.
 bool RecordQuad(lifted::Regs& ctx, bool textured, uint32_t return_address) {
   if (!ITC_FLAG(native_ui_movies) || SlotDiagnostics()) {
     return false;
   }
   const uint32_t key = ctx.r4.u32;
-  if (draws::ui::Enabled()) {
-    // Drawn by our renderer (docs/shader-rework-step4-hud.md): the quad's
-    // vertices to our list for its bucket, and only that list's marker
-    // handed to the render queue when the list is new.
-    const uint32_t queue = schema::UiMoviesGlobals::renderer().address;
-    draws::ui::AddQuad(queue, key, ctx.r3.u32);
-    if (const std::optional<uint32_t> marker = draws::ui::MarkerFor(MovieCommandList())) {
-      Submit(ctx, 160, return_address, *marker, key, kQuadDepth);
-      draws::ui::NoteAdded(queue);
-    }
-    return true;
+  const uint32_t queue = schema::UiMoviesGlobals::renderer().address;
+  debug::MovieBlinkLog_Quad(ctx.r3.u32, textured);
+  draws::ui::AddQuad(queue, key, ctx.r3.u32);
+  if (const std::optional<uint32_t> marker = draws::ui::MarkerFor(MovieCommandList())) {
+    Submit(ctx, 160, return_address, *marker, key, kQuadDepth);
+    draws::ui::NoteAdded(queue);
   }
-  const std::optional<uint32_t> chunk = ui_movies::RecordQuad(MovieCommandList(), ctx.r3.u32, textured);
-  if (!chunk) {
-    return false;
-  }
-  Submit(ctx, 160, return_address, *chunk, key, kQuadDepth);
   return true;
 }
 }  // namespace
 
-// sub_8259DAD0: a textured quad or primitive recorded and handed on. Where
-// ours declines (the flag off, the slot diagnostics, the list full or a chunk
-// open elsewhere), the original would store the slots in 360 order: stopped.
+// sub_8259DAD0: a textured quad or primitive drawn by our renderer. Where
+// ours declines (the flag off, the slot diagnostics), the original would
+// store the slots in 360 order: stopped.
 ITC_NATIVE_ENTRY_ALWAYS(8259DAD0) {
   
   if (!RecordQuad(ctx, true, 0x8259E090)) {
@@ -197,35 +189,15 @@ ITC_NATIVE_ENTRY_ALWAYS(8259E098) {
   }
 }
 
-// sub_8259D7B0: r3 = a key (f1 isn't read): the clip reset to the whole
-// screen and the state reset, each recorded and handed on.
+// sub_8259D7B0: r3 = a key (f1 isn't read): the original records the clip
+// reset to the whole screen and the state reset (the scissor test off), each
+// a chunk handed to the render queue. They only put back the replay's
+// scissor state after the quads and texts, which our renderer draws with
+// their own scissors: nothing is recorded (docs/shader-rework-step4-hud.md).
 ITC_NATIVE_ENTRY_ALWAYS(8259D7B0) {
-  
-  const uint32_t list = MovieCommandList();
-  if (!ITC_FLAG(native_ui_movies) || SlotDiagnostics() ||
-      !ui_movies::ChunksFit(list,
-                            {ui_movies::kResetChunkSlots, ui_movies::kResetChunkSlots})) {
+  if (!ITC_FLAG(native_ui_movies) || SlotDiagnostics()) {
     // The original stores the slots in 360 order (command_list.h).
     command_list::HostOrderStop("UiMovie's clip and state reset recorder's original (sub_8259D7B0)");
-  }
-  const uint32_t key = ctx.r3.u32;
-  Submit(ctx, 144, 0x8259D888, ui_movies::RecordClipReset(list), key,
-         kClipResetDepth);
-  if (draws::ui::Enabled()) {
-    draws::ui::NoteAdded(schema::UiMoviesGlobals::renderer().address);
-  }
-  // The renderer only takes the chunk (it doesn't record into the list), so
-  // the second still fits; checked again all the same.
-  const uint32_t list_now = MovieCommandList();
-  if (!ui_movies::ChunksFit(list_now, {ui_movies::kResetChunkSlots})) {
-    ITC_LOG_ERROR("ui_movies: the state reset chunk no longer fits after the clip reset's");
-    return;
-  }
-  Submit(ctx, 144, 0x8259D924, ui_movies::RecordStateReset(list_now), key,
-         kStateResetDepth);
-  if (draws::ui::Enabled()) {
-    // Ours too (another bucket): our quads' run in theirs stays open.
-    draws::ui::NoteAdded(schema::UiMoviesGlobals::renderer().address);
   }
 }
 

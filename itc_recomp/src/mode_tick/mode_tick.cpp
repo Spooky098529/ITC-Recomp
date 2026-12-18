@@ -246,67 +246,6 @@ uint32_t RecordScissorEndChunk(uint32_t list) {
   return chunk;
 }
 
-std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect_address) {
-  ITC_NATIVE_RUNNING("sub_8217A370 ColorRect::RecordFlat");
-  const schema::ColorRect rect(rect_address);
-  const uint32_t list = G::color_rect_list();
-  const bool blend = rect.alpha() > 0;
-  // The header, the blend states (6 or 4), 13, 6, 5, the vertices (6), 15,
-  // a slot left as it is and 36.
-  if (!ChunkFits(list, blend ? 19 : 17)) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  auto slot = [&] { return command_list::AllocateSlots(list, 1); };
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  uint32_t last;
-  if (blend) {
-    WriteSlot(slot(), {{4, 5}, {0, 1}, {8, 0}});
-    WriteSlot(slot(), {{0, 56}, {4, 6}});
-    WriteSlot(slot(), {{4, 0}, {0, 96}});
-    WriteSlot(slot(), {{4, 1}, {0, 60}});
-    WriteSlot(slot(), {{4, 6}, {0, 72}});
-    last = slot();
-    WriteSlot(last, {{4, 7}, {0, 76}});
-  } else {
-    WriteSlot(slot(), {{8, 0}, {4, 3}, {0, 1}});
-    WriteSlot(slot(), {{0, 56}, {4, 6}});
-    WriteSlot(slot(), {{4, 0}, {0, 96}});
-    last = slot();
-    WriteSlot(last, {{4, 0}, {0, 60}});
-  }
-  WriteSlot(slot(), {{4, 1}, {0, 13}, {8, 0}});
-  WriteSlot(slot(), {{0, 6}, {4, 1}, {8, 0}});
-  WriteSlot(slot(), {{0, 5}, {4, 4}, {8, 0}});
-  uint32_t vertex = command_list::AllocateVertices(list, 4, false);
-  const uint32_t z = G::float_one();  // 1.0
-  const int32_t x = rect.x();
-  const int32_t y = rect.y();
-  const int32_t right = int32_t(rect.width() + uint32_t(x));
-  const int32_t bottom = int32_t(rect.height() + uint32_t(y));
-  const float corners[4][2] = {{float(x), float(y)},
-                               {float(right), float(y)},
-                               {float(x), float(bottom)},
-                               {float(right), float(bottom)}};
-  for (const auto& corner : corners) {
-    command_list::StoreFloat(vertex + 0, corner[0]);
-    command_list::StoreFloat(vertex + 4, corner[1]);
-    command_list::Store(vertex + 8, z);
-    const uint32_t color = (uint32_t(rect.alpha()) << 24) |
-                           (uint32_t(rect.red_byte()) << 16) |
-                           (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
-    command_list::Store(vertex + 12, color);
-    vertex += 24;
-  }
-  WriteSlot(slot(), {{4, 1}, {0, 15}, {8, 0}});
-  slot();
-  WriteSlot(slot(), {{4, 0}, {0, 36}, {8, 0}});
-  command_list::CloseChunk(list);
-  return chunk;
-}
-
 MusicIds MusicPlay(uint32_t pcr, uint32_t frame, uint32_t name) {
   ITC_NATIVE_RUNNING("sub_821063B0 Music::Play");
   // The names (bgm_tmp_01 to bgm_tmp_17 and BGM_SYSTEM, in the image) in the

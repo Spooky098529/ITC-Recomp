@@ -24,6 +24,7 @@
 #include "base/log.h"
 #include "guest.h"
 #include "schema/tuning_screen.h"
+#include "schema/ui_movies.h"
 #include "schema/ui_movies_game.h"
 #include "ui_movies/game.h"
 #include "ui_movies/ui_movies.h"
@@ -354,7 +355,7 @@ void debug::MovieBlinkLog_BeforeDraw(uint32_t movie, bool draw_only) {
   g_quads.clear();
 }
 
-void debug::MovieBlinkLog_Quad(uint32_t quad, uint32_t vertices, bool textured) {
+void debug::MovieBlinkLog_Quad(uint32_t quad, bool textured) {
   if (g_drawing == nullptr) {
     return;
   }
@@ -367,12 +368,18 @@ void debug::MovieBlinkLog_Quad(uint32_t quad, uint32_t vertices, bool textured) 
                                  q.clipped() != 0 ? (uint32_t(q.clip_2()) << 16) | q.clip_3() : 0u,
                                  q.vertex_count()};
   for (uint32_t i = 0; i < q.vertex_count() && i < 64; i++) {
-    const uint32_t v = vertices + 24 * i;
-    // x, y, z at +0..+8, the color at +12, u and v at +16 and +20 (only
-    // written for textured quads).
-    for (uint32_t k = 0; k < 6; k++) {
-      words.push_back(k >= 4 && !textured ? 0u : guest::LoadU32(v + 4 * k));
-    }
+    // The vertex the recorder draws: x, y, z, the color (the alpha and the
+    // low bytes of the quad's colors), u and v (textured quads only).
+    const schema::UiMovieQuadPosition position(q.positions() + 16 * i);
+    const schema::UiMovieQuadColor color(q.colors() + 16 * i);
+    words.push_back(std::bit_cast<uint32_t>(position.x()));
+    words.push_back(std::bit_cast<uint32_t>(position.y()));
+    words.push_back(std::bit_cast<uint32_t>(position.z()));
+    words.push_back((uint32_t(color.alpha()) << 24) | (uint32_t(color.red_low()) << 16) |
+                    (uint32_t(color.green_low()) << 8) | color.blue_low());
+    const schema::UiMovieQuadCoord uv(q.coords() + 16 * i);
+    words.push_back(textured ? std::bit_cast<uint32_t>(uv.u()) : 0u);
+    words.push_back(textured ? std::bit_cast<uint32_t>(uv.v()) : 0u);
   }
   g_quads.push_back(std::move(words));
 }

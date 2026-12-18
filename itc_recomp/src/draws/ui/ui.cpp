@@ -14,18 +14,14 @@
 #include "gpu/types.h"
 #include "render/state.h"
 #include "schema/device_shaders.h"
+#include "schema/mode_tick.h"
 #include "schema/ui_movies.h"
 #include "schema/ui_movies_game.h"
 #include "ui_movies/ui_movies.h"
 
-ITC_FLAG_BOOL(scene_ui_draws, false, "ITC",
-              "docs/shader-rework.md, step 4: the HUD's and UI movies' quads and the font's "
-              "glyphs drawn by our own programs instead of the 360 command list's replay "
-              "(docs/shader-rework-step4-hud.md)");
-
 ITC_FLAG_BOOL(scene_ui_draws_black, false, "ITC",
-              "A debugging aid for --scene_ui_draws: our UI draws' vertex colors made black "
-              "(their alpha kept), to see which are ours");
+              "A debugging aid for the UI's draws (docs/shader-rework-step4-hud.md): their "
+              "vertex colors made black (their alpha kept)");
 
 namespace draws::ui {
 
@@ -159,6 +155,36 @@ Draw NewDraw(uint32_t variant, uint32_t mode) {
   return d;
 }
 
+// A strip's vertices (the drawer's vertex, 24 bytes) to the frame's as a
+// triangle list, drawn into `list` with `d`.
+struct V {
+  float x, y, z;
+  uint32_t color;
+  float u, v;
+};
+static_assert(sizeof(V) == vertex::kStride);
+
+void PutStrip(uint32_t list, const Draw& d, V* strip, uint32_t n) {
+  if (n < 3) {
+    return;
+  }
+  if (ITC_FLAG(scene_ui_draws_black)) [[unlikely]] {
+    for (uint32_t i = 0; i < n; i++) {
+      strip[i].color &= 0xFF000000u;
+    }
+  }
+  const uint32_t first = VertexCount();
+  const size_t at = g_vertices.size();
+  g_vertices.resize(at + size_t(n - 2) * 3 * vertex::kStride);
+  uint8_t* out = g_vertices.data() + at;
+  for (uint32_t i = 0; i + 2 < n; i++) {
+    for (uint32_t k = 0; k < 3; k++, out += vertex::kStride) {
+      std::memcpy(out, &strip[i + k], vertex::kStride);
+    }
+  }
+  Put(list, d, first, (n - 2) * 3);
+}
+
 uint32_t g_unknown_modes_logged = 0;
 
 // The screen block (made with the first draws).
@@ -174,8 +200,6 @@ uint32_t ScreenBlock() {
 }
 
 }  // namespace
-
-bool Enabled() { return ITC_FLAG(scene_ui_draws); }
 
 void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
   const schema::UiMovieQuad q(quad);
@@ -200,12 +224,6 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
   // The strip's vertices as the recorder copies them (the color's bytes from
   // the quad's +92, the texture coordinates only when textured), then its
   // triangles as a list.
-  struct V {
-    float x, y, z;
-    uint32_t color;
-    float u, v;
-  };
-  static_assert(sizeof(V) == vertex::kStride);
   V strip[16];
   const uint32_t n = count < 16 ? count : 16;
   for (uint32_t i = 0; i < n; i++) {
@@ -217,9 +235,6 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
     v.z = position.z();
     v.color = (uint32_t(color.alpha()) << 24) | (uint32_t(color.red_low()) << 16) |
               (uint32_t(color.green_low()) << 8) | color.blue_low();
-    if (ITC_FLAG(scene_ui_draws_black)) [[unlikely]] {
-      v.color &= 0xFF000000u;
-    }
     v.u = v.v = 0.0f;
     if (texture) {
       const schema::UiMovieQuadCoord uv(q.coords() + 16 * i);
@@ -227,16 +242,28 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
       v.v = uv.v();
     }
   }
-  const uint32_t first = VertexCount();
-  const size_t at = g_vertices.size();
-  g_vertices.resize(at + size_t(n - 2) * 3 * vertex::kStride);
-  uint8_t* out = g_vertices.data() + at;
-  for (uint32_t i = 0; i + 2 < n; i++) {
-    for (uint32_t k = 0; k < 3; k++, out += vertex::kStride) {
-      std::memcpy(out, &strip[i + k], vertex::kStride);
-    }
-  }
-  Put(list, d, first, (n - 2) * 3);
+  PutStrip(list, d, strip, n);
+}
+
+void AddColorRect(uint32_t queue, uint32_t bucket, uint32_t rect_address) {
+  const schema::ColorRect rect(rect_address);
+  const uint32_t list = ListFor(queue, bucket);
+  // ColorRect::RecordFlat's chunk: cull mode 6 and alpha test off (no culling
+  // here: the strip faces the screen, so both draw it), blended or opaque by
+  // the alpha, the drawer's strip with vertex shader 1 and pixel shader 0.
+  Draw d = NewDraw(kColored, rect.alpha() > 0 ? 0 : 4);
+  const float z = std::bit_cast<float>(schema::ModeTickGlobals::float_one());
+  const int32_t x = rect.x();
+  const int32_t y = rect.y();
+  const int32_t right = int32_t(rect.width() + uint32_t(x));
+  const int32_t bottom = int32_t(rect.height() + uint32_t(y));
+  const uint32_t color = (uint32_t(rect.alpha()) << 24) | (uint32_t(rect.red_byte()) << 16) |
+                         (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
+  V strip[4] = {{float(x), float(y), z, color, 0.0f, 0.0f},
+                {float(right), float(y), z, color, 0.0f, 0.0f},
+                {float(x), float(bottom), z, color, 0.0f, 0.0f},
+                {float(right), float(bottom), z, color, 0.0f, 0.0f}};
+  PutStrip(list, d, strip, 4);
 }
 
 void AddText(uint32_t queue, uint32_t bucket, uint32_t texture, const uint32_t counts[4],
