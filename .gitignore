@@ -16,3 +16,6 @@
 
 # Python bytecode the tools write when they run.
 __pycache__/
+
+# The user's screenshots
+screenshots/
