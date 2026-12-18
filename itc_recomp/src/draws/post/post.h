@@ -6,8 +6,8 @@
 // (the race's upscale of its 1024x576 view, the menus' tiled frame, the
 // shrink of mode 0), drawn by our own programs from the game thread.
 //
-// The recorders (post_effects/record.cpp, scene_target/scene_target.cpp)
-// keep what isn't a draw in their chunks (the targets bound, resolves,
+// The recorders (post_effects/record.cpp, scene_target/scene_target.cpp,
+// and sub_821356B0's in hooks/command_list_lifted.cpp) keep what isn't a draw in their chunks (the targets bound, resolves,
 // clears, render and sampler states the replay's later draws inherit) and
 // put a 0x44 marker where each run of draws into one target was: their
 // shader pairs, textures, constants and inline quads are no longer
@@ -22,7 +22,8 @@
 // programs described on the render thread by native/scene/post.cpp. Its
 // draws name draws::Program::kPost and their Kind in Draw::variant.
 //
-// Behind --scene_post_draws (off: the replay draws it as before).
+// Our draws are the only path (docs/shader-rework.md, step 5): nothing of
+// these draws is recorded into the 360 command list but their markers.
 
 #pragma once
 
@@ -31,9 +32,6 @@
 #include "draws/draws.h"
 
 namespace draws::post {
-
-// --scene_post_draws.
-bool Enabled();
 
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: nothing to finish (each draw's block is updated as it's
