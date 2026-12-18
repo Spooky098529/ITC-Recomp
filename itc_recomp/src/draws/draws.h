@@ -107,6 +107,13 @@ struct Draw {
   uint8_t topology = 3;  // gpu::Topology (3: triangle list)
   Scissor scissor;
   uint32_t blocks[4] = {};  // block numbers (0: none)
+  // The depth bias the draw sets, as the game's render states take it
+  // (DepthBias, 208; SlopeScaleDepthBias, 204); not set: the pass's at the
+  // marker.
+  struct DepthBias {
+    bool set = false;
+    float constant = 0.0f, slope = 0.0f;
+  } depth_bias;
   Texture textures[kMaxTextures] = {};
 };
 

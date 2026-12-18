@@ -8,6 +8,7 @@
 #include "base/log.h"
 #include "draws/course.h"
 #include "draws/course_meshes.h"
+#include "draws/shadows/shadows.h"
 #include "guest.h"
 #include "models/memory_blocks.h"
 #include "models/model.h"
@@ -712,6 +713,9 @@ std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** cop
 }
 
 void HandOver(uint32_t model) {
+  // The shadow passes' meshes read first (--scene_shadows_draws): the data
+  // leaves system memory below.
+  draws::shadows::OnModelLoaded(model);
   std::shared_ptr<const Plan> plan;
   {
     std::lock_guard lock(g_mutex);

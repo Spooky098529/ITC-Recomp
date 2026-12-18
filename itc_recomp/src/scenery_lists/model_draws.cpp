@@ -6,6 +6,7 @@
 
 #include "draws/course_draws.h"
 #include "draws/draws.h"
+#include "draws/shadows/shadows.h"
 #include "draws/test_draw.h"
 #include "scenery_lists/scenery_lists.h"
 #include "scenery_lists/batches.h"
@@ -1694,8 +1695,27 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   command_list::Store(entry + 4, *constants);
   command_list::StoreU16(entry + 2, 3);
   command_list::StoreU16(entry + 18, 4);
+  // --scene_shadows_draws (draws/shadows/shadows.h): in a shadow pass, our
+  // list's marker in place of the shape's depth recording.
+  std::optional<uint32_t> shadow_marker;
+  if (draws::shadows::Enabled()) {
+    draws::shadows::DepthCall call;
+    call.model = model;
+    call.shape_at = at;
+    call.group = which;
+    call.mask = mask;
+    call.with_flagged = with_flagged;
+    call.view_projection = view_projection;
+    call.world = world;
+    call.key = G::depth_key();
+    if (const std::optional<uint32_t> ours = draws::shadows::RecordDepth(call)) {
+      shadow_marker = RecordSceneListMarker(*ours);
+    }
+  }
   command_list::Store(entry + 16 + 4,
-                      RecordShapeDepthCheckedAt(at, which, mask, with_flagged, joined));
+                      shadow_marker ? *shadow_marker
+                                    : RecordShapeDepthCheckedAt(at, which, mask, with_flagged,
+                                                                joined));
   draw.submit = true;
   draw.entry = entry;
   draw.key = G::depth_key();

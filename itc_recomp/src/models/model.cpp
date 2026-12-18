@@ -5,6 +5,7 @@
 #include "scenery_lists/batches.h"
 
 #include "base/log.h"
+#include "draws/shadows/shadows.h"
 #include "guest.h"
 #include "lifted/entries.h"
 #include "lifted/lifted.h"
@@ -83,6 +84,7 @@ void FreeIfAny(uint32_t block) {
 uint32_t Release(uint32_t model) {
   const schema::Model m(model);
   scenery_batches::Release(model);
+  draws::shadows::OnModelReleased(model);  // --scene_shadows_draws' meshes
   FreeIfAny(m.header_block().address);
   FreeIfAny(m.vertex_data());
   for (uint32_t i = 0; i < m.shader_pair_count(); i++) {

@@ -42,6 +42,12 @@ class SceneDraws {
     // (draws' scissors are in the game's pixels).
     uint32_t width = 0, height = 0;
     float scale = 1.0f;
+    // The depth bias Passes set at the marker (host units), and the factors
+    // from the game's units to the host's for a draw's own
+    // (draws::Draw::depth_bias): the constant by the depth format's, the
+    // slope (D3D's slope scale) by 1/16-pixel units and the draw scale.
+    float bias_constant = 0.0f, bias_slope = 0.0f;
+    float bias_constant_scale = 0.0f, bias_slope_scale = 0.0f;
   };
   // Whether `list` draws in this pass (its target), before Passes opens it.
   bool Wants(uint32_t list, const PassInfo& pass) const;
