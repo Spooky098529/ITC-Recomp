@@ -96,8 +96,11 @@ uint32_t RemakeCarModel(const GuestCall& call, uint32_t stack, uint32_t scene,
 // plain C++ directly; SceneModel::PollLoad, ScenePools::ReleaseB (inside
 // their diagnostics' wraps), Stages::Copy and memcpy where they refuse
 // through `call`; RemakeCarModel's callees as it makes them. Returns r3 as
-// the original leaves it.
-uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots);
+// the original leaves it. Without `with_logic` (delta time's per-pass copy
+// of the pose, docs/delta-time.md, step 2) only the draw blocks are filled:
+// no model remade, no pool index released.
+uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots,
+                    bool with_logic = true);
 
 // The guest calls RaceScene::Update makes besides `call`'s: a call with r3
 // and f1 (the post effect's vtable slot 24, Glow::SetFromSpeed, and

@@ -17,11 +17,15 @@ inline constexpr Clock::duration kTickPeriod =
 
 // The seconds the current pass's simulation step covers, set once at the
 // pass's start: exactly 1.0f / 30 (the game's [0x820029EC], 0x3D088889)
-// unless --delta_time, then the time since the last pass's start, clamped
-// to 1/240 .. 1/15 s.
+// unless --delta_time, then the simulation time due since the last pass's:
+// real time, but kept to the logic's (the ticks run x 1/30 plus the current
+// tick's elapsed part), at most 1/15 s, and 0 when under 1/1000 s (banked
+// for the next pass: no step this pass).
 float GetTimeDelta();
 // GetTimeDelta() x 30: exactly 1.0f unless --delta_time.
 float GetTimeScale();
+// Whether --delta_time is on.
+bool DeltaTimeOn();
 
 // Main thread, once a pass (FrameDriver::WaitForFrame): sleeps until the
 // coming pass may start and returns whether it's a logic pass. In races: a

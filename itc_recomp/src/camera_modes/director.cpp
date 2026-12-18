@@ -710,6 +710,28 @@ void DirectorResume(uint32_t director, uint32_t frame,
   post_effects::ColorFilterSet(filter, 8116, zero);
 }
 
+namespace {
+
+// DirectorUpdate's end, the cameras' own update (DirectorCameraUpdate), with
+// `first` viewport 0 as DirectorUpdate read it at its start.
+void CameraUpdate(const Director& d, const schema::Viewport& first,
+                  const DirectorUpdateCalls& calls) {
+  calls.slot0(d.camera(), 0);
+  if (G::viewports().split() != 0) {
+    const uint32_t second = d.camera2();
+    if (second != 0) {
+      calls.slot0(second, 1);
+    }
+  }
+  cameras::ViewportUpdate(first.address);
+  const schema::Viewports again = G::viewports();
+  if (again.split() != 0) {
+    cameras::ViewportUpdate(again.second().address);
+  }
+}
+
+}  // namespace
+
 void DirectorUpdate(uint32_t director, uint32_t frame,
                     const DirectorUpdateCalls& calls) {
   ITC_NATIVE_RUNNING("sub_821594B8 CameraDirector::Update");
@@ -769,18 +791,11 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
     d.set_view1_look_angle(
         float(Fmuls(Fmuls(value, Lfs(0x82002BD4)), Lfs(0x820093CC))));
   }
-  calls.slot0(d.camera(), 0);
-  if (G::viewports().split() != 0) {
-    const uint32_t second = d.camera2();
-    if (second != 0) {
-      calls.slot0(second, 1);
-    }
-  }
-  cameras::ViewportUpdate(first.address);
-  const schema::Viewports again = G::viewports();
-  if (again.split() != 0) {
-    cameras::ViewportUpdate(again.second().address);
-  }
+  CameraUpdate(d, first, calls);
+}
+
+void DirectorCameraUpdate(uint32_t director, const DirectorUpdateCalls& calls) {
+  CameraUpdate(Director(director), G::viewports().first(), calls);
 }
 
 }  // namespace camera_modes

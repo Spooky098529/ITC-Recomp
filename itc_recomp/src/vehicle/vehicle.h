@@ -122,6 +122,10 @@ using SteerOriginal =
 // Leaves r3 the vehicle and f1 dt (RampReverseThrottle's).
 void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original);
+// The same with the step's seconds given (delta time's per-pass step,
+// docs/delta-time.md); the form above passes the float at 0x82601838.
+void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
+                       const SteerOriginal& steer_original, double dt);
 // Vehicle::SlipWheelValue (sub_820C0310): once (bit 0x1 of [0x826C2E3C]),
 // the threshold [0x826C2E38] = speed x 1/3.6; for each wheel on the
 // ground, its slip (the point velocity along its forward and side axes
@@ -228,6 +232,23 @@ using GuestCall = std::function<void(uint32_t address, uint32_t r1, const GuestR
 // through `call`. `frame`: the original's 144 bytes.
 void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
                  uint32_t frame, const GuestCall& call);
+
+// Vehicle::Tick split for delta time's per-pass step (docs/delta-time.md,
+// step 2; --delta_time only, VehicleTick above unchanged):
+// - VehicleTickSnapshot: the status record's speed and route position, as
+//   VehicleTick's start (once a tick).
+// - VehicleSimStep: one of VehicleTick's steps with `dt`: ApplyInput, the
+//   edge flags cleared, the physics step with substep_dt = dt / the substep
+//   count (put back after), BeginStep's dt and inverse_dt then pinned to the
+//   fixed step's (the AI reads inverse_dt), UpdateTrackPositions. `frame`:
+//   VehicleTick's.
+// - VehicleTickStatus: VehicleStatus::Update, as VehicleTick's end (once a
+//   tick).
+void VehicleTickSnapshot(uint32_t vehicle);
+void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
+                    const GuestCall& call);
+void VehicleTickStatus(uint32_t vehicle, uint32_t car, uint32_t flag, uint32_t frame,
+                       const GuestCall& call);
 
 // --- The vehicle placed on the route ---
 

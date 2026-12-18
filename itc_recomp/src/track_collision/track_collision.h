@@ -397,6 +397,15 @@ uint32_t TrackCollisionResetWorld();
 // the count. `frame`: the original's 144 bytes; `guest` the update's guest
 // calls (its adapter's).
 void TrackCollisionTick(uint32_t frame, const car_physics::CollisionGuestCall& guest);
+// TrackCollisionTick split for delta time (docs/delta-time.md, step 2;
+// --delta_time only): TrackCollisionWorldStep is its world update with `dt`
+// (0.0 when the cars don't collide), after each simulation step;
+// TrackCollisionFlags its racers' contact flags and off-ground counter, once
+// a tick, from the last world update's contacts. Both return early as it
+// does while the mesh or the route isn't loaded.
+void TrackCollisionWorldStep(double dt, uint32_t frame,
+                             const car_physics::CollisionGuestCall& guest);
+void TrackCollisionFlags();
 
 // --- The mesh's and the route's lifetime (src/track_collision/track_mesh.cpp).
 // The pages come from the allocation layer (src/memory/heap.h), so the

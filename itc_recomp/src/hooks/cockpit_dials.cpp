@@ -20,6 +20,7 @@
 // and poses with the translated code's on logic passes.
 
 #include "frame_pacing/game_messages.h"
+#include "frame_pacing/time_step.h"
 #include "base/fmadds.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
@@ -276,6 +277,11 @@ PoseInputs InputsFor(uint32_t car) {
   }
   PoseInputs inputs{dials.gauges, dials.world_now, dials.world_now, dials.world_before,
                     dials.has_before};
+  if (frame_pacing::DeltaTimeOn()) {
+    // Delta time moves the car's draw block on every pass (docs/delta-time.md,
+    // step 2): the needles placed on its pose now, the gauges kept per tick.
+    inputs.world = inputs.tick = LoadMatrix(car + kCarWorld);
+  }
   return inputs;
 }
 

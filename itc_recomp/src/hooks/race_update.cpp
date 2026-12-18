@@ -9,8 +9,11 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "hooks/course_scenery.h"
 #include "race_update/race_update.h"
+#include "schema/race_update.h"
 #include "lifted/sdk.h"
 
 ITC_FLAG_BOOL(native_race_update, true, "ITC",
@@ -115,9 +118,21 @@ ITC_REGS_STEP(RaceUpdateUpdate) {
     ctx.fpscr.disableFlushMode();
     return ctx.r3.u64;
   };
+  if (frame_pacing::DeltaTimeOn()) {
+    frame_pacing::SimStep_NoteScene(ctx.r3.u32);
+  }
   const uint64_t r3 = race_update::Update(calls, ctx.r1.u32, ctx.r3.u32);
   ctx.lr = lr;
   ctx.r3.u64 = r3;
+}
+
+void RaceUpdateSimTickUpdate(lifted::Regs& ctx, uint32_t scene) {
+  const uint64_t lr = ctx.lr;
+  ctx.fpscr.disableFlushMode();
+  const race_update::GuestCall call = RaceUpdateGuestCall(ctx);
+  race_update::TickUpdate(call, ctx.r1.u32 - 144,
+                          schema::RaceScene(scene).car_slot_count_address(), false);
+  ctx.lr = lr;
 }
 
 }  // namespace hooks

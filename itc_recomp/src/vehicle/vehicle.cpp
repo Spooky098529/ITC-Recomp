@@ -464,6 +464,11 @@ double PedalCurve(const schema::CarInput& in, InputHalf pedal, InputByte rate_of
 
 void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original) {
+  VehicleApplyInput(vehicle, input, frame, steer_original, double(G::step_seconds()));
+}
+
+void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
+                       const SteerOriginal& steer_original, double dt) {
   const uint32_t v = vehicle;
   const schema::Vehicle veh(v);
   // The vehicle's host struct for the physics' setters (found once).
@@ -472,7 +477,6 @@ void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
   const uint32_t kind = uint32_t(int32_t(int8_t(in.kind())));
   const uint32_t flags = in.flags();
   ITC_NATIVE_RUNNING("sub_820BFD30 Vehicle::ApplyInput");
-  const double dt = double(G::step_seconds());
   const double zero = Lfs(kZero);
   const double one = Lfs(kOne);
   const double twentieth = Lfs(kTwentieth);
@@ -1292,6 +1296,80 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
     }
     VehicleUpdateTrackPositions(v, f - 112);
   }
+  if (!VehicleStatusUpdate(s, v, car, flag, f - 384)) {
+    GuestRegisters r;
+    r.r3 = s;
+    r.r4 = v;
+    r.r5 = car;
+    r.r6 = flag;
+    call(0x820C23E8, f, r);
+  }
+}
+
+// --- Vehicle::Tick split for delta time (docs/delta-time.md, step 2) ---
+
+void VehicleTickSnapshot(uint32_t vehicle) {
+  const uint32_t v = vehicle;
+  const schema::Vehicle veh(v);
+  const schema::VehicleStatus st(veh.status_address());
+  HStatus(st.address)->speed_kmh = float(Fmuls(double(veh.speed()), Lfs(kKmh)));
+  const schema::TrackPositionData* const own = tc::OwnTrackPosition(cp::HVehicle(v));
+  HStatus(st.address)->route_section = own->route_section;
+  HStatus(st.address)->route_slice = own->route_slice;
+}
+
+void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
+                    const GuestCall& call) {
+  const uint32_t v = vehicle, f = frame;
+  const uint32_t input =
+      vector_library::LoadWord(G::input_records_address() + ((racer << 2) & 0x3FCu));
+  const uint32_t input_frame = f - 176;
+  auto steer = [&](double target, double step, double f3, uint32_t left, uint32_t right) {
+    GuestRegisters r;
+    r.r3 = v;
+    r.r4 = left;
+    r.r5 = right;
+    r.f1 = target;
+    r.f2 = step;
+    r.f3 = f3;
+    call(0x820B5FD8, input_frame, r);
+  };
+  VehicleApplyInput(v, input, input_frame, steer, dt);
+  {
+    const schema::CarInput in(input);
+    in.set_flags(in.flags() & 0xFFFFFFFCu & ~0x10000u);
+  }
+  // The substeps cover this step: substep_dt is dt / substep_count (fixed at
+  // 1/600 for 1/60 steps), or the suspension's -dv/dt and the tire forces'
+  // averaging see the wrong span. Put back after, for the fixed-step callers.
+  schema::VehicleData* const h = cp::HVehicle(v);
+  const float substep_dt = h->substep_dt;
+  h->substep_dt = float(dt / double(h->substep_count));
+  if (cp::CollisionWorldCallbackKnown()) {
+    cp::VehiclePhysicsStep(h, dt, f - 112, [&](uint32_t address) {
+      GuestRegisters r;
+      r.r3 = v;
+      call(address, f - 112, r);
+    });
+  } else {
+    GuestRegisters r;
+    r.r3 = v;
+    r.f1 = dt;
+    call(0x820B6498, f, r);
+  }
+  h->substep_dt = substep_dt;
+  // BeginStep's dt and 1/dt pinned to the fixed step's: the AI reads
+  // inverse_dt once a tick for its yaw (AiDriver::ReadVehicle), which a
+  // varying step would scale (step 3 gives it a fixed 60).
+  h->dt = G::step_seconds();
+  h->inverse_dt = float(Fdivs(Lfs(kOne), double(G::step_seconds())));
+  VehicleUpdateTrackPositions(v, f - 112);
+}
+
+void VehicleTickStatus(uint32_t vehicle, uint32_t car, uint32_t flag, uint32_t frame,
+                       const GuestCall& call) {
+  const uint32_t v = vehicle, f = frame;
+  const uint32_t s = schema::Vehicle(v).status_address();
   if (!VehicleStatusUpdate(s, v, car, flag, f - 384)) {
     GuestRegisters r;
     r.r3 = s;

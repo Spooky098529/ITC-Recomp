@@ -527,6 +527,12 @@ ITC_REGS_STEP(RaceWorldTick) {
   rw::Tick(ctx.r3.u32, ctx.r1.u32 - 128, NativeHeapActive(), MakeCalls(ctx));
 }
 
+void RaceWorldSimSteps(lifted::Regs& ctx, double step_dt, int steps) {
+  ctx.fpscr.disableFlushMode();
+  const uint32_t frame = ctx.r1.u32 - 128;  // as RaceWorldTick's
+  rw::SimSteps(frame, step_dt, steps, StartCalls(ctx, frame - 224));
+}
+
 RaceWorldStandIn g_recorded_stand_in = nullptr;
 
 }  // namespace hooks

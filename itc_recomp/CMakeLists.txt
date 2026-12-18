@@ -828,6 +828,7 @@ set(ITC_SOURCES
     src/input/xinput.cpp
     src/input/pad_ticks.cpp
     src/frame_pacing/time_step.cpp
+    src/frame_pacing/sim_step.cpp
     src/frame_pacing/renderer_hooks.cpp
     src/debug/state_capture.cpp
     src/debug/state_digest.cpp

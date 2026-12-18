@@ -499,6 +499,11 @@ struct DirectorUpdateCalls {
 // not 0); Viewport::Update on viewport 0 and, in split screen, viewport 1.
 void DirectorUpdate(uint32_t director, uint32_t frame,
                     const DirectorUpdateCalls& calls);
+// DirectorUpdate's end, the cameras' own update: slot 0 of the camera
+// (+68528), and in split screen of the second (+68532), through
+// `calls.slot0`; Viewport::Update of viewport 0, and of viewport 1 when
+// split. Also delta time's per-pass camera step (docs/delta-time.md, step 2).
+void DirectorCameraUpdate(uint32_t director, const DirectorUpdateCalls& calls);
 
 // CutsceneShot::Init's guest calls: the copies List16::Copy32 and
 // Insert32 refuse (memcpy), and CameraAnims::Load of the asset id.

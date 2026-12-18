@@ -152,6 +152,14 @@ using Original = std::function<void(uint32_t address, uint32_t sp, uint32_t r3)>
 // the count read again each pass. `frame`: the original's 128 bytes;
 // `call`: Vehicle::Tick's guest calls.
 void TickVehicles(uint32_t frame, const vehicle::GuestCall& call);
+// TickVehicles split for delta time's per-pass step (docs/delta-time.md,
+// step 2; --delta_time only): the same walk over the racers, each doing one
+// part of Vehicle::Tick: its status snapshot (vehicle::VehicleTickSnapshot),
+// its VehicleStatus::Update (VehicleTickStatus) or one physics step of `dt`
+// (VehicleSimStep). `frame` as TickVehicles'.
+void TickVehiclesSnapshot();
+void TickVehiclesStatus(uint32_t frame, const vehicle::GuestCall& call);
+void SimStepVehicles(uint32_t frame, double dt, const vehicle::GuestCall& call);
 // RaceManager::RefreshVehicles (sub_82171560): each racer's
 // Vehicle::Refresh (its original through `original` where it refuses).
 // `frame`: the original's 112 bytes.
@@ -552,7 +560,17 @@ void Stream(uint32_t manager, uint32_t sp, bool heap, const MakeCalls& make);
 // TrackCollision::Tick and RaceManager::RefreshVehicles. `frame`: the
 // original's 128 bytes (nothing kept in it). r3 isn't kept (the state
 // machine's handler call doesn't read it).
+//
+// With --delta_time (docs/delta-time.md, step 2) the last three are replaced
+// by the status snapshot, SimSteps with GetTimeDelta() in n steps
+// (frame_pacing::SimStep_Count), VehicleStatus::Update and TrackCollision's
+// contact flags, and the world noted for the render-only passes' steps.
 void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make);
+// Delta time's simulation steps (docs/delta-time.md, step 2): `steps` times,
+// each racer's physics step of `step_dt` (SimStepVehicles), the collision
+// world's update with it (TrackCollisionWorldStep) and
+// RaceManager::RefreshVehicles. `frame`: RaceWorld::Tick's.
+void SimSteps(uint32_t frame, double step_dt, int steps, const StartCalls& calls);
 
 // --- The save data ---
 

@@ -5,6 +5,8 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "hooks/lifted_call.h"
 #include "lifted/entries.h"
 #include "mode_tick/mode_tick.h"
@@ -94,6 +96,10 @@ uint64_t ModesTick(uint32_t sp, uint64_t r13, uint32_t holder, uint32_t layer) {
   if (guest::LoadU8(frame + 88) != 0) {
     // The mode changes: the old one's slot 1 and slot 7 (deleted), the
     // next pass makes the new one.
+    // Delta time: no render-only pass steps the old mode's race world.
+    if (frame_pacing::DeltaTimeOn()) {
+      frame_pacing::SimStep_OnModeChange();
+    }
     G::set_old_mode_type(G::mode_type());
     G::set_mode_type(guest::LoadU32(frame + 92));
     uint32_t mode = modes.mode().address;

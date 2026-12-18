@@ -92,6 +92,55 @@ void TrackCollisionTick(uint32_t frame, const cp::CollisionGuestCall& guest) {
   }
 }
 
+// Delta time's split of TrackCollision::Tick (docs/delta-time.md, step 2).
+
+void TrackCollisionWorldStep(double dt, uint32_t frame, const cp::CollisionGuestCall& guest) {
+  const uint32_t records = G::race_data().racer_records_address();
+  if (schema::TrackMesh(kMesh).state() != 2 || schema::TrackRoute(kRoute).state() != 2) {
+    return;
+  }
+  const uint32_t collide = RacersCarsCollide(records);
+  if (collide == 0) {
+    dt = Lfs(kZero);
+  }
+  cp::CollisionWorldUpdate(dt, frame - 176, collide, guest);
+}
+
+void TrackCollisionFlags() {
+  namespace va = vehicle_accessors;
+  if (schema::TrackMesh(kMesh).state() != 2 || schema::TrackRoute(kRoute).state() != 2) {
+    return;
+  }
+  for (int32_t i = 0; i < int32_t(RaceRacerCount()); i++) {
+    const schema::MinimapRacerEntry racer(guest::LoadU32(G::racers_manager().racers_address() + 4 * uint32_t(i)));
+    const schema::Vehicle vehicle(va::VehicleGet(racer.vehicle_index()));
+    const schema::VehicleStatus status(vehicle.status_address());
+    uint32_t contact =
+        schema::CollisionWorldObject(vehicle.collision_object()).first_contact().address;
+    vehicle.set_collision_flags(0);
+    while (contact != 0) {
+      if (va::ContactObject(contact) != 0) {
+        vehicle.set_collision_flags(vehicle.collision_flags() | 1);
+      } else {
+        va::ContactOtherObject(contact);
+        vehicle.set_collision_flags(vehicle.collision_flags() | 2);
+        Stfs(status.unknown_76_address(), double(va::ContactStrength(contact)));
+      }
+      contact = va::ContactNext(contact, 0xFFFFFFFF);
+    }
+    const uint32_t off_ground = status.unknown_80();
+    if (vehicle.wheels_on_ground() == 0) {
+      status.set_unknown_80(off_ground + 1);
+      continue;
+    }
+    if (int32_t(off_ground) >= 10) {
+      vehicle.set_collision_flags(vehicle.collision_flags() | 4);
+      status.set_landing_ticks(status.unknown_80());
+    }
+    status.set_unknown_80(0);
+  }
+}
+
 uint32_t TrackCollisionResetWorld() {
   ITC_NATIVE_RUNNING("sub_820FEAF8 TrackCollision::ResetWorld");
   const uint32_t r3 = cp::CollisionWorldReset();

@@ -4,6 +4,8 @@
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "game_messages.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 
@@ -511,8 +513,17 @@ void LogDispatchChange(uint32_t dispatcher, DispatchCall&& now) {
   last = std::move(now);
 }
 
+// The dispatcher DispatchMessages is delivering for (0 outside it), for
+// delta time's notes (sim_step.cpp).
+uint32_t g_dispatcher = 0;
+
 void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
   guest::StackFrame frame(ctx, 144);
+  struct CurrentDispatcher {
+    uint32_t saved;
+    explicit CurrentDispatcher(uint32_t now) : saved(g_dispatcher) { g_dispatcher = now; }
+    ~CurrentDispatcher() { g_dispatcher = saved; }
+  } current_dispatcher(dispatcher);
   uint32_t message = frame.Local(80);
   Counts& counts = GetCounts();
   const schema::ModeDispatcher d(dispatcher);
@@ -575,6 +586,11 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
       }
     } else if (id == kDraw) {
       counts.draws++;
+      // Delta time: a render-only pass's simulation step, camera and pose
+      // copy, before its Draw (sim_step.cpp).
+      if (DeltaTimeOn()) {
+        SimStep_BeforeDraw(ctx, dispatcher);
+      }
       debug::phases::Scope phase(debug::phases::kMainDrawStep);
       Deliver(ctx, dispatcher, message);
       continue;
@@ -625,7 +641,14 @@ void GameMessages_PassCounts(uint64_t& logic, uint64_t& render_only) {
   render_only = g_passes[1];
 }
 
+uint32_t GameMessages_CurrentDispatcher() {
+  return g_dispatcher;
+}
+
 void GameMessages_SetRenderOnlyPass(bool render_only) {
+  if (!render_only && DeltaTimeOn()) {
+    SimStep_OnLogicPassStart();
+  }
   // The game's own random generator advances only on logic passes, as at the
   // original 30 fps: its seed saved when a render-only pass starts, put back
   // when the next pass starts (the camera shake draws from it every frame).

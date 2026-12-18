@@ -14,6 +14,8 @@
 #include "base/flags.h"
 #include "camera_modes/camera_modes.h"
 #include "hooks/camera_modes.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "hooks/direct_slots.h"
 #include "hooks/archive.h"
 #include "hooks/c_runtime.h"
@@ -1429,6 +1431,26 @@ ITC_REGS_STEP(CameraModesStep821594B8) {
     });
   };
   cm::DirectorUpdate(director, frame, calls);
+  if (frame_pacing::DeltaTimeOn()) {
+    frame_pacing::SimStep_NoteDirector(director);
+  }
+  ctx.lr = lr;
+}
+
+void CameraModesSimStep(lifted::Regs& ctx, uint32_t director) {
+  ctx.fpscr.disableFlushMode();
+  const uint64_t lr = ctx.lr;
+  const uint32_t frame = ctx.r1.u32 - 176;
+  cm::DirectorUpdateCalls calls;
+  calls.slot0 = [&ctx, frame](uint32_t camera, uint32_t which) {
+    const uint32_t back = which == 0 ? 0x82159614 : 0x82159648;
+    CallFrom(ctx, frame, 176, back, [&] {
+      ctx.r3.u64 = camera;
+      ctx.ctr.u64 = guest::LoadU32(guest::LoadU32(camera));
+      lifted::CallFromContext(ctx, ctx.ctr.u32);
+    });
+  };
+  cm::DirectorCameraUpdate(director, calls);
   ctx.lr = lr;
 }
 

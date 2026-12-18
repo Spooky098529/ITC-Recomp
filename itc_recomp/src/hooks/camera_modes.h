@@ -87,4 +87,10 @@ using CameraConstructStandIn = uint32_t (*)(uint32_t function, uint32_t r3, uint
 void SetCameraConstructStandIn(CameraConstructStandIn stand_in);
 void CameraModesStep82156CC0(lifted::Regs& ctx);
 
+// Delta time's per-pass camera step (docs/delta-time.md, step 2): the
+// director's cameras' own update (camera_modes::DirectorCameraUpdate, slot 0
+// through the translated code as CameraModesStep821594B8 calls it) from a
+// 176-byte frame below r1; lr put back.
+void CameraModesSimStep(lifted::Regs& ctx, uint32_t director);
+
 }  // namespace hooks

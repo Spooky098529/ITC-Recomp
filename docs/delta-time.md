@@ -1,7 +1,7 @@
 # Delta time: the race simulation stepped every frame
 
-The plan (2026-12-18, on `merged-objects`, not started) for the shader
-rework's step 7 (`docs/shader-rework.md`), which replaced a new
+The plan (2026-12-18, on `merged-objects`; steps 1 and 2 done, see their
+states below) for the shader rework's step 7 (`docs/shader-rework.md`), which replaced a new
 interpolation by the user's call: instead of drawing in-between frames by
 blending two ticks, the race's simulation runs every frame, stepped by
 the frame's time, and the rest of the game keeps its fixed 30 Hz tick. The user's call (2026-12-18): the "no
@@ -95,7 +95,8 @@ with the game's passes unchanged (the flag off and on).
   `frame_pacer.*`, deleted).
 - **The time functions**: `frame_pacing::GetTimeDelta()` (exactly
   `1.0f / 30`, bit for bit the game's `[0x820029EC]`, unless `--delta_time`;
-  then the time since the last pass's start, clamped to 1/240 .. 1/15 s)
+  then the time since the last pass's start, clamped to 1/240 .. 1/15 s;
+  1/1000 .. 1/15 since step 2)
   and `GetTimeScale()` (`GetTimeDelta() × 30`, exactly 1.0 with the flag
   off). Nothing reads them yet.
 - **The flag**: `--delta_time`, off by default. For now it changes only
@@ -127,6 +128,147 @@ with the game's passes unchanged (the flag off and on).
   title screen at 30 fps, no error lines; the user clicked through the
   menus during the boot run and they stepped correctly.
 
+### Step 2's state
+
+Done 2026-12-18 as a prototype, checked in attract races (below): with
+`--delta_time=true`, in a race, the simulation runs on every main-loop
+pass stepped by `GetTimeDelta()`, and the rest of the race keeps the logic
+passes. With the flag off every path is the one before (the split
+functions are new code beside the originals, which are unchanged).
+
+- **What steps every pass**: n = ceil(delta × 60) steps (at most 1/60
+  each; `SimStep_Count`, an epsilon keeping a jittery 1/30 at 2) of delta /
+  n, each: every racer's `ApplyInput`, the edge flags' clear, the physics
+  step and `UpdateTrackPositions` (`vehicle::VehicleSimStep`, one iteration
+  of `Vehicle::Tick`'s loop), then the collision world's update with the
+  step's dt (`track_collision::TrackCollisionWorldStep`, `TrackCollision::
+  Tick`'s world part), then `RaceManager::RefreshVehicles`
+  (`race_world::SimSteps`). After the steps, the race camera's own update
+  (`camera_modes::DirectorCameraUpdate`: the cameras' slot 0 and
+  `Viewport::Update`, split out of the end of `DirectorUpdate`; views 0, 1,
+  2 and 4 only) and the pose copied to the cars' draw blocks
+  (`Car::TickUpdate` with `with_logic` false: no model remade, no pool index
+  released).
+- **Where it runs** (the design's "shape B"): on a logic pass,
+  `RaceWorld::Tick` (`race_stream.cpp`) runs the pass's steps in place of
+  its three simulation calls, and the camera and the pose copy run where
+  they always ran, later in the same pass (the director's and
+  `RaceScene::Update`'s own calls), so the logic pass keeps its order:
+  input, simulation, camera, race states, scene. On a render-only pass,
+  `SimStep_BeforeDraw` (`src/frame_pacing/sim_step.cpp`), called by the
+  dispatch just before Draw (`game_messages.cpp`), runs the steps, the
+  camera (`hooks::CameraModesSimStep`) and the copy
+  (`hooks::RaceUpdateSimTickUpdate`). Once a pass either way, before the
+  pass's Draw.
+- **When it runs on render-only passes**: only when the latest logic pass
+  ran `RaceWorld::Tick` on the same dispatcher (the notes,
+  `SimStep_NoteWorld`, `NoteDirector`, `NoteScene`, cleared when a logic
+  pass starts) and the world is still in state 7. The pause (state 24) and
+  the race's end are delivered after the logic pass's Draw, so the state
+  check keeps the next render-only passes from stepping into them; menus and
+  loading make no notes. The camera runs only if the director's update ran
+  on that logic pass, the copy only if `RaceScene::Update` did.
+- **What stays on the logic passes**: `RaceWorld::Tick`'s `Stream` and
+  `AiDrivers::UpdateAll`; the status snapshot (speed and route position,
+  `VehicleTickSnapshot`, before the steps) and `VehicleStatus::Update`
+  (`VehicleTickStatus`, after them: once a tick, now after every racer's
+  steps and the world update rather than per racer before the world);
+  `TrackCollision`'s contact flags and off-ground counter
+  (`TrackCollisionFlags`, from the last world update's contacts); the racer
+  controllers; the director's input, view switching, `SetMode` and TV
+  tracking; the race states, HUD, sounds, overlays and the rest of
+  `RaceScene::Update`.
+- **Two step-3 changes the prototype needed** (in `VehicleSimStep`):
+  `substep_dt` is set to dt / `substep_count` around the physics step and
+  put back after (with 1/600 kept, the suspension's -dv/dt and the tire
+  forces' averaging would see the wrong span), and `BeginStep`'s `dt` and
+  `inverse_dt` are pinned back to the fixed step's after it
+  (`AiDriver::ReadVehicle` reads `inverse_dt` once a tick for the AI's yaw;
+  the pin also leaves `Settle` and the placement steps their values).
+- **Untouched fixed-step runs**: `Settle` (`race_start.cpp`), the lifted
+  entries of `Vehicle::Tick` and `TrackCollision::Tick`, `StreamTraffic`'s
+  and `GiveVehicle`'s placement step: they call the unchanged originals
+  (`VehicleTick`, `TrackCollisionTick`, `VehicleApplyInput`'s four-argument
+  form, which passes 1/60).
+- **The simulation's clock follows the logic's** (`TimeStep_StartPass`,
+  fixed after the first check): with the flag on, `GetTimeDelta()` is how
+  far a clock reading the logic passes run × 1/30 plus the current tick's
+  elapsed part (the accumulator, at most a tick) has moved since the last
+  delta handed out, at most 1/15 s. Under 1/1000 s it's 0 and banked for
+  the next pass (no step that pass: uncapped at ~1,400 fps the passes step
+  every other time), where the first version raised every delta to the
+  floor and simulated ~1.37 s a second. Below 30 fps, when the accumulator
+  drops the backlog, the simulation drops it too, where the first version
+  stepped the clamped 66.7 ms a tick (twice the logic's time). Checked: the
+  deltas add up to the ticks' time within one tick over a whole race
+  (uncapped, at 144, and through a frame dump's 12 fps stretch: 33.333 ms
+  a logic pass).
+- **The notes cleared when the mode changes** (`SimStep_OnModeChange`, from
+  `Modes::Tick` before the old mode is deleted), and the world checked to
+  be one of the delivering dispatcher's machines before a render-only pass
+  steps it, so a race mode torn down between logic passes is never stepped.
+- **The cockpit needles** are placed on the car's draw-block world every
+  pass with the flag on (`hooks/cockpit_dials.cpp`, `InputsFor`; the gauges
+  stay per tick), so they don't lag the dash in the in-car view.
+- **Smaller changes**: `frame_pacing::DeltaTimeOn()`;
+  `GameMessages_CurrentDispatcher()` (the dispatcher being delivered,
+  nesting-safe).
+- **Checked** (2026-12-18, `itc_recomp/out/delta_time/step2/` and
+  `step2_fix/`): flag off, the state digest tick for tick and a 150-frame
+  dump the same as before; flag on, attract races at 144 and uncapped and
+  a boot through the intro with no errors, the car moving on every
+  render-only pass. Flag on at 30 fps the digest differs from the flag off
+  from the first ticks by design (the collision world now updates after
+  every step, the status after the world). At the 144 cap a logic pass's
+  delta is ~5.3 ms against ~7.0 for render-only passes: step 1's pacing
+  (the tick comes due between frame slots), not a drift.
+- **`--log_sim_steps`** (off by default): once a second, by pass type
+  (logic, render-only), the passes, their mean delta and the steps run,
+  the render-only passes skipped (not simulating, or the world's state not
+  7), and a line with the last 6 passes (number, type, delta, n, the
+  followed car's body position), so a log shows the car moving on
+  render-only passes.
+
+Known not done (step 3, as met):
+
+- The per-step constants without dt: traction control's counter, the
+  clutch's +0.05, the nitrous drain, the turbo's spool and blow-off,
+  `steering_smoothed`, the engine shake (its impulse scales with dt too),
+  `TurnWheels`' limit, the tire wear's cap, the CVT's slew, `unknown_2224`
+  (per substep, and substeps now vary), `UpdateTireForces`' minimum slip
+  (0.0006 / `substep_dt`), `SolvePairs`' vertical push-out quarter (now n
+  times a tick).
+- Uncapped, the simulation's steps shrink to ~0.7-1.4 ms (12 times as
+  many as at 60 Hz), so the per-step constants above weigh most there: the
+  uncapped race trails the 144 one by ~25 m after 27 s (the 144 one the
+  flag off by ~12 m).
+- The chase camera's smoothing (0.07 a call), its pull-back thresholds on
+  the speed change a call (`0x826D8224`, `0x826D8228`) and the shake now
+  apply per pass: tighter at high frame rates. The TV view's shot change
+  and filter pick can now happen on a render-only pass (its `rand` draw
+  there discarded by `--game_rand_by_tick`).
+- Contacts aren't accumulated: the tick's flags, `CountHits`, `Damage` and
+  `RacersStill` see only the last world update's. Pulse flags (backfire,
+  `blow_off_open`, `unknown_2281`/`2282`/`2248`) aren't latched: only the
+  last step's reaches the sounds and overlays. The automatic shift request
+  0x2000 acts every step.
+- `brake_efficiency` and `oil_factor` still wear on the tick.
+- Render-only passes don't update what reads the tick's state: the race
+  overlays (the marker above opponents and the light trails record with the
+  logic pass's camera and slot 4's positions, and record during Update,
+  before a pass's step: a pass behind), the cockpit dials' gauges (read on
+  logic passes only; their placement follows the car), `RaceScene::Update`'s
+  lights and camera passes (probably the headlight beam, not yet looked at
+  in a frame), the motion blur's
+  view-projection pair (moved only on logic passes: its length grows
+  through a tick), the look-back (+380, used by the logic pass's camera
+  only: holding it flickers at 30 Hz). The intro (view 3) and cutscene
+  (view 5) cameras stay at 30 Hz against a smoothly moving car.
+- Recorded inputs (attract races, replays, the theater) diverge with the
+  flag on (already "Left for later").
+- The state digest and the frame dumps differ by design with the flag on;
+  `--find_per_frame_state` and `FrameStateDiff` don't wrap the new step.
+
 ## Left for later
 
 - **Recorded inputs** (the user's call, 2026-12-18: fix later): attract
@@ -150,17 +292,21 @@ checkers). What follows is the summary a plan needs.
 
 ### Where the simulation runs in a tick
 
-The race mode's Update handlers run on logic passes, in this order
-(driving; `docs/pause-menu-fix.md`'s lists): the rival logo cutscene
-(`821594B8`, the camera director), `RaceOverlays::OnUpdate`,
-`RaceFlow::OnState7` (the racer controllers: the pad read and
-`AiDriver::DriveCar`, filling the input records at `0x826C5B30`),
-`RaceStates::FreeRunTick` (race progress), `RaceHudMachine::PreRaceUpdate`,
-**`RaceWorld::Tick` `sub_82174BC0`** (the simulation), and
-`RaceSounds::IdleTick`. The race states and the HUD run between the input
-and the simulation and read the previous tick's state; the sounds after.
-`RaceScene::Update` (`Car::TickUpdate` `sub_8215C780`, the vehicle's pose
-copied to the car's draw block) runs once a tick after the race states.
+The race mode's dispatcher delivers each message to its state machines in
+the order `RaceMode::Init` adds them (`docs/functions/game-modes.md`,
+`sub_82151D20`; `Deliver` in `game_messages.cpp` walks them in table
+order): +848 the course set-up, +97548 `RaceFlow` (`RaceFlow::OnState7`,
+the racer controllers: the pad read and `AiDriver::DriveCar`, filling the
+input records at `0x826C5B30`), **+116812 `RaceWorld`
+(`RaceWorld::Tick` `sub_82174BC0`, the simulation)**, +10528 the camera
+director (`821594B8`, through the rival logo's wrapper), +107168 the race
+states (`RaceStates::FreeRunTick`, race progress), +87936 the race scene
+(`RaceScene::Update`: `Car::TickUpdate` `sub_8215C780`, the vehicle's pose
+copied to the car's draw block), +128664 the HUD, +138284 the sounds and
++147944 the overlays. So the race states, the HUD and the sounds read this
+tick's simulation. (An earlier version of this section, from a handler
+list sorted by address, had the race states and the HUD before the
+simulation: wrong.)
 `GameMessages::Dispatch` drops Update on render-only passes (except
 `8215E150` and `82159948`), and `Modes::Tick` runs every pass.
 

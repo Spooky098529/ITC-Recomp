@@ -25,7 +25,16 @@ namespace frame_pacing {
 namespace {
 
 constexpr float kFixedDelta = 1.0f / 30.0f;  // 0x3D088889, as [0x820029EC]
-constexpr double kMinDelta = 1.0 / 240, kMaxDelta = 1.0 / 15;
+// --delta_time: the simulation's time follows the logic's, not the wall
+// clock's. Its clock reads the logic passes run times 1/30 plus how far into
+// the current tick real time is (the accumulator, at most a tick), so it
+// never gains on the ticks: uncapped, a delta under the floor is banked (0,
+// carried to the next pass) rather than raised to it, and below 30 fps, when
+// the accumulator drops the backlog, the simulation drops it too. Between
+// two passes it advances at most two ticks, the ceiling.
+constexpr double kMinDelta = 1.0 / 1000, kMaxDelta = 1.0 / 15;
+Clock::duration g_logic_time{};  // logic passes run x kTickPeriod
+Clock::duration g_sim_time{};    // what the deltas handed out add up to
 
 // The accumulator: real time since the current tick's slot (when it was due,
 // not when it ran), as of `g_acc_time`. A tick is due once it reaches
@@ -111,6 +120,10 @@ float GetTimeScale() {
   return g_scale;
 }
 
+bool DeltaTimeOn() {
+  return ITC_FLAG(delta_time);
+}
+
 bool TimeStep_WaitForPass(bool in_race, bool skip_tick_wait) {
   if (!in_race) {
     if (skip_tick_wait) {
@@ -159,9 +172,21 @@ void TimeStep_StartPass(bool logic_pass) {
     g_ticks++;
   }
   const Clock::time_point start = Clock::now();
-  if (ITC_FLAG(delta_time) && g_pass_start != Clock::time_point{}) {
-    g_delta = float(std::clamp(std::chrono::duration<double>(start - g_pass_start).count(),
-                               kMinDelta, kMaxDelta));
+  if (ITC_FLAG(delta_time)) {
+    if (logic_pass) {
+      g_logic_time += kTickPeriod;
+    } else {
+      Accumulate(start);
+    }
+    const Clock::duration target =
+        g_logic_time + std::clamp(g_acc, Clock::duration::zero(), kTickPeriod);
+    const double pending = std::chrono::duration<double>(target - g_sim_time).count();
+    if (pending < kMinDelta) {
+      g_delta = 0.0f;  // banked (or, after a dropped backlog, nothing due)
+    } else {
+      g_delta = float(std::min(pending, kMaxDelta));
+      g_sim_time = target;
+    }
     g_scale = g_delta * 30.0f;
   } else {
     g_delta = kFixedDelta;
