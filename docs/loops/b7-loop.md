@@ -571,9 +571,6 @@ Calls so far for decisions the loop meets often:
   `AudioManager::LoadBank`), not a separate player to replace with a
   host library (2026-10-31); libraries replaced wholesale aren't mapped
   ("Rules that still hold").
-- B7 changes no game behavior: stack leftovers and unwritten words are
-  copied as the original leaves them (track zones, the race overlays'
-  machine).
 - Xbox features a subsystem sets up for its own use (voice, XHV): not
   made, their game-level users seen in play skipped natively with what
   they'd read with the feature absent, Status Dropped (the voice

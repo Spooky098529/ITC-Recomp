@@ -258,9 +258,8 @@ floats with `harness::Outputs` (two NaNs match). Its sixth run
 2026-10-23; summary `docs/loops/b7-loop-2026-10-23-1106.md`) made the
 action mappers and the game's data tables native as far as they were
 ready (`action-mappers.md`, `data-tables.md`;
-`--native_action_mappers`, `--native_data_tables`; ours 971 -> 1,023),
-with no change in the game's behavior (the user's call: B7 only moves
-the game off the recompiled code); the rest waits on the input
+`--native_action_mappers`, `--native_data_tables`; ours 971 -> 1,023);
+the rest waits on the input
 manager's vtable targets, the input processor's constructor and the
 archive.
 Its seventh run (`b7-loop-23-10-26-3`, merged into
@@ -830,8 +829,7 @@ translates every function still recompiled from `generated/` into
 plain C++ with typed parameters. Native code calls native code
 directly, or through a dispatch table by address for vtables and
 function pointers, and the SDK only for its imports. Agents rewire the
-existing ports and delete their adapters. "No behavior change" is
-loosened, there's no mapping or harness per function, lifted-looking
+existing ports and delete their adapters. There's no mapping or harness per function, lifted-looking
 code is accepted, and validation is done once at the end. The
 multiplayer modes are skipped. Its sweep (2026-11-15) lifted 3,010
 functions, vector code included (`src/lifted/`, `--native_lifted_000`

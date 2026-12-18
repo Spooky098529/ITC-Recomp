@@ -5,8 +5,6 @@ spending time building register data for calls between native code and the
 lifted code (`lifted::Args`, `lifted::Regs`, calls by address through
 `lifted::Call` and the dispatch table, `std::function` callbacks over
 `Regs`), and on per-access address translation where a hot path pays it.
-The game's behavior stays exactly the same (the user's rule: behavior
-changes are hard to debug).
 
 ## The survey
 
