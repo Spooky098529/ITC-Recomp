@@ -904,6 +904,8 @@ class ShaderLookupTable {
 }  // namespace
 
 struct Passes::State {
+  // DrawQueue's order of the packet's places (kept for its capacity).
+  std::vector<const draws::Place*> queue_order;
   gpu::Backend* backend = nullptr;
   std::unique_ptr<SceneDraws> scene;  // our own draws (scene_draws.h)
   KeepingBackend* keeper = nullptr;  // --tick_replay
@@ -5212,6 +5214,38 @@ void Passes::DrawSceneList(uint32_t list) {
   }
   s.scene->DrawList(list, pass);
   s.recorded.valid = false;  // the replay's next draw sets its state again
+}
+
+void Passes::DrawQueue(uint32_t queue) {
+  State& s = *state_;
+  const draws::Packet* packet = s.scene->packet();
+  if (!packet) {
+    return;
+  }
+  // As RenderQueue::Replay sorted its pass list: each bucket in turn, its
+  // items by key, equal keys by sequence (the queue's count of adds: no two
+  // the same).
+  std::vector<const draws::Place*>& order = s.queue_order;
+  order.clear();
+  for (const draws::Place& place : packet->places) {
+    if (place.queue == queue) {
+      order.push_back(&place);
+    }
+  }
+  std::sort(order.begin(), order.end(), [](const draws::Place* a, const draws::Place* b) {
+    if (a->bucket != b->bucket) {
+      return a->bucket < b->bucket;
+    }
+    if (a->key != b->key) {
+      return a->key < b->key;
+    }
+    return a->sequence < b->sequence;
+  });
+  for (const draws::Place* place : order) {
+    for (const uint32_t list : packet->chunks[place->chunk - 1]) {
+      DrawSceneList(list);
+    }
+  }
 }
 
 void Passes::TakeLayerDraw(uint32_t class0, uint32_t class1, bool parts) {

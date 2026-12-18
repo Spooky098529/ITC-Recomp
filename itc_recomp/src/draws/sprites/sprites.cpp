@@ -97,31 +97,7 @@ uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   return list;
 }
 
-std::optional<uint32_t> RecordMarker(uint32_t command_list, uint32_t list) {
-  namespace cl = ::command_list;
-  // The header, the marker command and its vec4, and command 36.
-  if (cl::OpenChunk(command_list) == cl::OpenResult::kNested) {
-    return std::nullopt;  // never seen in play
-  }
-  constexpr uint32_t count = 4;
-  const uint32_t first = cl::AllocateSlots(command_list, count);
-  if (first == 0) {
-    cl::CloseChunk(command_list);
-    return std::nullopt;
-  }
-  uint32_t at = first;
-  auto put = [&](std::initializer_list<uint32_t> words) {
-    cl::StoreWords(at, words.begin(), 4);
-    at += 16;
-  };
-  put({0, 0, 0, 0});
-  cl::StoreU16(first + 2, 5);  // the chunk's kind: inline commands
-  put({7, 1, kMarkerCommand, 0});
-  put({list, PacketSerial(), 0, 0});
-  put({36, 0, 0, 0});
-  cl::CloseChunk(command_list);
-  return first;
-}
+std::optional<uint32_t> RecordMarker(uint32_t, uint32_t list) { return NewChunk({list}); }
 
 void HandOver() {
   Frame& f = g_frame;

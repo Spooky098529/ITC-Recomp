@@ -13,6 +13,9 @@
 #include "draws/sprites/sprites.h"
 #include "draws/ui/ui.h"
 
+#include "base/log.h"
+
+#include <algorithm>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -124,6 +127,55 @@ Draw* AddedDraw(uint32_t list, uint32_t index) {
     return nullptr;
   }
   return &p.lists[list].draws[index];
+}
+
+namespace {
+uint32_t g_open_chunk = 0;  // OpenChunk's, in the open packet
+uint32_t g_open_chunk_serial = 0;
+}  // namespace
+
+uint32_t NewChunk(std::initializer_list<uint32_t> lists) {
+  Packet& p = Open();
+  p.chunks.emplace_back(lists);
+  return uint32_t(p.chunks.size());
+}
+
+uint32_t OpenChunk() {
+  g_open_chunk = NewChunk({});
+  g_open_chunk_serial = PacketSerial();
+  return g_open_chunk;
+}
+
+void ChunkAdd(uint32_t list) {
+  Packet& p = Open();
+  if (g_open_chunk == 0 || g_open_chunk_serial != p.serial || g_open_chunk > p.chunks.size()) {
+    static uint64_t dropped = 0;
+    if (dropped++ < 10) {
+      ITC_LOG_ERROR("draws: list {} put in no open chunk: not drawn", list);
+    }
+    return;
+  }
+  p.chunks[g_open_chunk - 1].push_back(list);
+}
+
+void CloseChunk() { g_open_chunk = 0; }
+
+void AddPlace(const Place& place) {
+  Packet& p = Open();
+  if (place.chunk == 0 || place.chunk > p.chunks.size()) {
+    static uint64_t refused = 0;
+    if (refused++ < 10) {
+      ITC_LOG_ERROR("draws: render queue add of chunk {:08X}, not one of this frame's: not drawn",
+                    place.chunk);
+    }
+    return;
+  }
+  p.places.push_back(place);
+}
+
+void ClearPlaces(uint32_t queue) {
+  Packet& p = Open();
+  std::erase_if(p.places, [&](const Place& place) { return place.queue == queue; });
 }
 
 void HandOver() {

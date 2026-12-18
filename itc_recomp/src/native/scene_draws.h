@@ -37,6 +37,7 @@ class SceneDraws {
                          gpu::View* const* zeros);
   // At the replay's start, outside a pass: the frame's packet (null: none).
   void BeginPacket(const draws::Packet* packet);
+  const draws::Packet* packet() const { return packet_; }
   // The pass a list is drawn in: its target's format and samples, whether
   // it has depth, whether it's the main view.
   struct PassInfo {

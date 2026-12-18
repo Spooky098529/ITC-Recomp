@@ -150,35 +150,20 @@ class Recorder {
   uint32_t frame_;
 };
 
-// --- The list's steps (Ready checked: none fails) ---
+// --- The chunks: our lists (draws/draws.h) ---
 
-uint32_t Slot(uint32_t list) {
-  return command_list::AllocateSlots(list, 1);
-}
-// A slot with [a, b, c] (+12 left as it was).
-uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
-  const uint32_t s = Slot(list);
-  SlotStore(s + 0, a);
-  SlotStore(s + 4, b);
-  SlotStore(s + 8, c);
-  return s;
-}
-// The chunk's header: [+2] = 5 (a halfword), [+4] = 0.
-uint32_t Header(uint32_t list) {
-  const uint32_t s = Slot(list);
-  command_list::StoreU16(s + 2, 5);
-  SlotStore(s + 4, 0);
-  return s;
-}
+// A chunk's start: a new chunk of ours, open (its number for the render
+// queue).
+uint32_t Header(uint32_t) { return draws::OpenChunk(); }
 // What the chunks set besides draws (targets, resolves, clears, render and
 // sampler states, shaders) are ops of the open chunk's pending chain
 // (draws/frame/frame.h), its marker put in before the chunk's next draw and
 // at its end (End): nothing but markers is recorded into the list.
 draws::frame::Chain& Ops() { return draws::frame::Pending(); }
-// The chunk's end: the pending ops' marker, then command 36.
+// The chunk's end: the pending ops' list, then the chunk closed.
 void End(uint32_t list) {
   draws::frame::FlushPending(list);
-  Slot3(list, 36, 0, 0);
+  draws::CloseChunk();
 }
 // Sampler 0's three states (20 = 0, 16 = 0, 24 = 2).
 void SamplerStates() {
@@ -256,7 +241,6 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   ITC_NATIVE_RUNNING("sub_821351F0 ColorFilter::Record");
   const schema::ColorFilter f(filter);
   post::Constants constants;
-  command_list::OpenChunk(list);
   const uint32_t header = Header(list);
   RecordResolve(filter, list, HeaderOf(f.frame_texture()), 0, 0, true);
   RecordBeginStates(list);
@@ -315,7 +299,6 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   OurQuad(list, Site(filter, 0), q, FullQuad(filter, one, true));
   RecordEndStates(list);
   End(list);
-  command_list::CloseChunk(list);
   const uint32_t r3 = r.Submit(header, f.sort_key(), zero, 0x82135670, 0x82135680, 0x8213569C);
   f.set_reset(0);
   return r3;
@@ -354,7 +337,6 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
   }
   ITC_NATIVE_RUNNING("sub_82135B50 TargetFilter::Record");
   const bool second = (flags & 2) != 0;
-  command_list::OpenChunk(list);
   const uint32_t header = Header(list);
   RecordBeginStates(list);
   SamplerStates();
@@ -379,7 +361,6 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
   }
   RecordEndStates(list);
   End(list);
-  command_list::CloseChunk(list);
   const uint32_t r3 =
       r.Submit(header, f.sort_key(), Lfs(kZero), 0x821360EC, 0x821360FC, 0x8213611C);
   f.set_reset(0);
@@ -427,7 +408,6 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   }
   // --- The blur's chunk ---
   list = r.Get(4, 0x82136608, 0x82136618);
-  command_list::OpenChunk(list);
   const uint32_t draw = Header(list);
   // The velocities drawn into +8072 (with +8076's depth); the velocity draws
   // (Scenery::DrawArea's, ours: draws/shadows/shadows.h) carry their own
@@ -496,7 +476,6 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   }
   RecordEndStates(list);
   End(list);
-  command_list::CloseChunk(list);
   // The chunks to the render queue: the velocities with the key +12 - 2,
   // their resolve with +12, the blur with +8 (the upload chunk is gone:
   // above).
@@ -854,7 +833,6 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   }
   ITC_NATIVE_RUNNING("sub_821379D8 Glow::Record");
   const schema::Glow g(glow);
-  command_list::OpenChunk(list);
   const uint32_t header = Header(list);
   RecordBeginStates(list);
   // The frame resolved into +8352's texture (by the view).
@@ -958,7 +936,6 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   }
   RecordEndStates(list);
   End(list);
-  command_list::CloseChunk(list);
   const uint32_t r3 = r.Submit(header, g.sort_key(), zero, 0x821384E0, 0x821384F0, 0x8213850C);
   g.set_reset(0);
   return r3;

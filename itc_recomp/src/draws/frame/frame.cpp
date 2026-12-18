@@ -2,11 +2,9 @@
 
 #include "draws/frame/frame.h"
 
-#include "command_list/command_list.h"
 #include "draws/ui/ui.h"
 #include "gpu/types.h"
 #include "render/state.h"
-#include "schema/command_list.h"
 
 #include <algorithm>
 #include <bit>
@@ -193,49 +191,14 @@ void Chain::MovieFrame(uint32_t movie) {
 
 bool Chain::empty() const { return ops_ == 0; }
 
-bool MarkersFit(uint32_t command_list, uint32_t markers) {
-  const schema::CommandList l(command_list);
-  if (l.chunk_open() != 0 || schema::CommandListGlobals::open_chunks() != 0) {
-    return false;
-  }
-  const uint32_t used = l.used();
-  const uint32_t slots = markers * kMarkerSlots;
-  return used + slots >= used && used + slots < l.capacity();
-}
+bool MarkersFit(uint32_t, uint32_t) { return true; }
 
 namespace {
 
-// A chunk as the recorders' (its first slot: kind 5, inline last), command
-// 7 with each list's marker vec4 (draws/draws.h: the list, the packet's
-// serial), and the end.
-std::optional<uint32_t> MarkerChunk(uint32_t command_list,
-                                    std::initializer_list<uint32_t> our_lists) {
-  if (!MarkersFit(command_list, uint32_t(our_lists.size()))) {
-    return std::nullopt;
-  }
-  const uint32_t l = command_list;
-  command_list::OpenChunk(l);
-  auto slot = [&] { return command_list::AllocateSlots(l, 1); };
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  for (const uint32_t our_list : our_lists) {
-    uint32_t at = slot();
-    command_list::Store(at + 0, 7);
-    command_list::Store(at + 4, 1);
-    command_list::Store(at + 8, kMarkerCommand);
-    at = slot();
-    command_list::Store(at + 0, our_list);
-    command_list::Store(at + 4, PacketSerial());
-    command_list::Store(at + 8, 0);
-    command_list::Store(at + 12, 0);
-  }
-  const uint32_t at = slot();
-  command_list::Store(at + 0, 36);
-  command_list::Store(at + 4, 0);
-  command_list::Store(at + 8, 0);
-  command_list::CloseChunk(l);
-  return chunk;
+// A chunk of our lists (draws/draws.h), handed to the render queue where
+// the chain's chunk went.
+std::optional<uint32_t> MarkerChunk(uint32_t, std::initializer_list<uint32_t> our_lists) {
+  return NewChunk(our_lists);
 }
 
 // The screen block of the flat rectangles (draws/ui/ui.h's contract: the
@@ -252,15 +215,7 @@ std::optional<uint32_t> Markers(uint32_t command_list, std::initializer_list<uin
   return MarkerChunk(command_list, lists);
 }
 
-void InlineMarker(uint32_t command_list, uint32_t list) {
-  const uint32_t header = command_list::AllocateSlots(command_list, 1);
-  command_list::Store(header + 0, 7);
-  command_list::Store(header + 4, 1);
-  command_list::Store(header + 8, kMarkerCommand);
-  const uint32_t data = command_list::AllocateSlots(command_list, 1);
-  const uint32_t words[4] = {list, PacketSerial(), 0, 0};
-  command_list::StoreWords(data, words, 4);
-}
+void InlineMarker(uint32_t, uint32_t list) { ChunkAdd(list); }
 
 namespace {
 
@@ -291,9 +246,6 @@ void FlushPending(uint32_t command_list) {
 
 std::optional<uint32_t> FlatRect(uint32_t command_list, const float corners[4][2], float z,
                                  uint32_t color, bool blend) {
-  if (!MarkersFit(command_list, 2)) {
-    return std::nullopt;
-  }
   if (!g_screen_block) {
     g_screen_block = NewBlock();
     const float slots[4] = {2.0f / float(ui::kScreenWidth), 2.0f / float(ui::kScreenHeight),

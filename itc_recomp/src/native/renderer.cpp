@@ -1077,6 +1077,13 @@ void render::SceneMarker(uint32_t list, uint32_t serial) {
   passes.DrawSceneList(list);
 }
 
+void render::DrawQueue(uint32_t queue) {
+  native::g_commands_seen = true;
+  if (native::Renderer* renderer = native::GetRenderer()) {
+    renderer->passes().DrawQueue(queue);
+  }
+}
+
 void render::CarPartMarker(uint32_t number) {
   if (native::Renderer* renderer = native::GetRenderer()) {
     renderer->passes().TakeCarPart(number);

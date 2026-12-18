@@ -63,6 +63,9 @@ class Passes {
   // targets give.
   void BeginScenePacket(const draws::Packet* packet);
   void DrawSceneList(uint32_t list);
+  // Render queue `queue`'s chunks from the packet's places, in the queue's
+  // order (render::DrawQueue).
+  void DrawQueue(uint32_t queue);
   // A car part's matrices (vertex c0-c7 now) for the car's group draws
   // (render::CarPartMarker).
   void TakeCarPart(uint32_t number);

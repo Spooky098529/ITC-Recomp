@@ -1700,14 +1700,8 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
     call.world = world;
     call.key = key;
     const draws::shadows::Recorded ours = draws::shadows::RecordDepth(call);
-    command_list::OpenChunk(list);
-    const uint32_t entry = command_list::AllocateSlots(list, 1);
-    command_list::CloseChunk(list);
-    const std::optional<uint32_t> marker = RecordSceneListMarker(ours.list);
-    command_list::Store(entry + 4, marker.value_or(0));
-    command_list::StoreU16(entry + 2, 4);
     draw.submit = true;
-    draw.entry = entry;
+    draw.entry = RecordSceneListMarker(ours.list).value_or(0);
     draw.key = key;
     draw.depth = -double(ours.depth);
     return draw;
@@ -2334,7 +2328,7 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         guest::LoadWords(c76, 4, ours.c76);
       }
       if (const uint32_t test = draws::TestDrawList(); test != UINT32_MAX) [[unlikely]] {
-        s.Command(7, 1, 0x01000001u | draws::kMarkerType << 16);  // --scene_test_draw
+        s.Command(7, 1, 0x01440001u);  // --scene_test_draw
         slot = s.Take();
         s.Words4(slot, test, draws::PacketSerial(), 0, 0);
       }
@@ -2346,7 +2340,7 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
       }
       if (our_list) {
         // Our list's marker in place of the group's marker and draw.
-        s.Command(7, 1, 0x01000001u | draws::kMarkerType << 16);
+        s.Command(7, 1, 0x01440001u);
         slot = s.Take();
         s.Words4(slot, *our_list, draws::PacketSerial(), 0, 0);
       } else if (merged) {
@@ -2846,20 +2840,7 @@ bool IsIdentity(uint32_t address) {
 // An entry for the render queue holding our list's marker (one out-of-line
 // item, kind 4: the last), handed over where the shape's entry would go.
 std::optional<uint32_t> SceneListEntry(uint32_t our_list) {
-  const uint32_t list = G::record_list();
-  if (!CanRecord(list, 4)) {
-    return std::nullopt;
-  }
-  const std::optional<uint32_t> marker = RecordSceneListMarker(our_list);
-  if (!marker) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t entry = command_list::AllocateSlots(list, 1);
-  command_list::CloseChunk(list);
-  command_list::StoreU16(entry + 2, 4);
-  command_list::Store(entry + 4, *marker);
-  return entry;
+  return RecordSceneListMarker(our_list);
 }
 
 }  // namespace
@@ -4534,16 +4515,7 @@ std::optional<uint32_t> RecordPartMarker(uint32_t number) {
 }
 
 std::optional<uint32_t> RecordSceneListMarker(uint32_t our_list) {
-  const uint32_t list = G::record_list();
-  if (!CanRecord(list, 3)) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  ListCursor s(list, true);
-  const uint32_t header = s.Command(7, 1, draws::kMarkerCommand);
-  s.Words4(s.Take(), our_list, draws::PacketSerial(), 0, 0);
-  s.End();
-  return header;
+  return draws::NewChunk({our_list});
 }
 
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,

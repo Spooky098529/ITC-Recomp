@@ -13,6 +13,8 @@
 #include "base/log.h"
 #include "graphics/device_shaders.h"
 #include "graphics/resources.h"
+#include "draws/draws.h"
+#include "render/state.h"
 #include "models/texture_provider.h"
 
 #include <bit>
@@ -194,6 +196,7 @@ uint32_t ClearRecording(uint32_t queue, uint32_t sp, const GuestCall& call) {
   const uint32_t list = QueueSlot(queue, kRecordingSlot, kRecordingFunction, Recording,
                                   sp, 0x8258ED9C, call);
   device_shaders::PassListClear(list);
+  draws::ClearPlaces(queue);
   // lfs, then stfs: the float through a double, as the original.
   const double zero = G::zero();
   State(queue).set_sequence(float(zero));
@@ -360,7 +363,16 @@ uint64_t Add(uint32_t queue, uint32_t chunk, uint32_t bucket, double key, uint32
   const uint64_t sequence_word = uint64_t(std::bit_cast<uint32_t>(float(sequence))) << 32;
   const uint32_t list = QueueSlot(queue, kRecordingSlot, kRecordingFunction, Recording,
                                   sp, 0x8258EE60, call);
-  const uint32_t added = PassListAdd(list, chunk_key, sequence_word, bucket, sp);
+  (void)chunk_key;
+  (void)sequence_word;
+  uint32_t added = 0;
+  {
+    const ListAccess a(list);
+    if (bucket < a.bucket_count()) {
+      draws::AddPlace({queue, bucket, float(key), float(sequence), chunk});
+      added = 1;
+    }
+  }
   const RenderQueueState now = State(queue);
   const double before = now.sequence();
   const double step = G::sequence_step();
@@ -638,89 +650,9 @@ void Replay(uint32_t queue, uint32_t device, uint32_t video_output, uint32_t sp,
   G::set_replay_drawer_state(state.drawer_state_address());
   G::set_replay_render_targets(state.render_target_0_address());
   models::PointersClear(state.release_list_address());
-  const ListAccess list(QueueSlot(queue, kReplayingSlot, kReplayingFunction, Replaying,
-                                  frame, 0x825912BC, call));
-  uint32_t* const entries = g_entries;
-  uint32_t buckets_left = list.bucket_count();
-  if (buckets_left != 0) {
-    uint32_t bucket = list.buckets();
-    do {
-      const uint32_t first = list.BucketFirst(bucket);
-      uint32_t n = 0;
-      list.set_cleared_28(0);
-      list.set_current_item(0);
-      list.set_bucket_done(1);
-      if (first != 0) {
-        list.set_current_item(first);
-        list.set_bucket_done(0);
-      }
-      if (list.bucket_done() == 0) {
-        uint32_t item = list.current_item();
-        do {
-          if (n == kEntryCapacity) [[unlikely]] {
-            // Past the original's array too (never: a list holds 4,096).
-            ITC_LOG_ERROR("RenderQueue::Replay: more than {} items in a bucket", kEntryCapacity);
-            list.set_bucket_done(1);
-            break;
-          }
-          entries[n] = item + 4;  // the item's chunk word: its RenderQueueEntry
-          n++;
-          item = list.ItemNext(item);
-          list.set_current_item(item);
-          if (item == 0) {
-            list.set_bucket_done(1);
-          }
-        } while (list.bucket_done() == 0);
-        if (n != 0) {
-          const int32_t last = int32_t(n - 1);
-          if (last > 0) {
-            const int32_t p = Partition(entries, 0, last, kMassGetter, list, frame, call);
-            QuickSort(entries, 0, p - 1, kMassGetter, list, frame, call);
-            QuickSort(entries, p + 1, last, kMassGetter, list, frame, call);
-          }
-          // Each run of equal keys (compared as the original's fcmpu: a NaN
-          // key ends a run of none, and the original then loops for good).
-          uint32_t start = 0;
-          do {
-            uint32_t* const run = entries + start;
-            const double key = list.EntryKey(run[0]);
-            uint32_t equal = 0;
-            if (start < n) {
-              uint32_t k = start;
-              const uint32_t* at_k = run;
-              do {
-                const double other = list.EntryKey(*at_k);
-                if (!(key == other)) break;
-                k++;
-                equal++;
-                at_k++;
-              } while (k < n);
-            }
-            const int32_t run_last = int32_t(equal - 1);
-            if (run_last > 0) {
-              const int32_t p = Partition(run, 0, run_last, kSequenceGetter, list, frame, call);
-              QuickSort(run, 0, p - 1, kSequenceGetter, list, frame, call);
-              QuickSort(run, p + 1, run_last, kSequenceGetter, list, frame, call);
-            }
-            start += equal;
-          } while (start < n);
-          uint32_t left = n;
-          const uint32_t* at_entry = entries;
-          do {
-            if (debug::RecordedCommands_On()) [[unlikely]] {
-              debug::RecordedCommands_OnChunk((bucket - list.buckets()) / 16,
-                                              list.EntryKey(*at_entry));
-            }
-            ChunkChainRun(queue, list.EntryChunk(*at_entry), frame, call, single);
-            left--;
-            at_entry++;
-          } while (left != 0);
-        }
-      }
-      buckets_left--;
-      bucket += 16;
-    } while (buckets_left != 0);
-  }
+  // The chunks the game handed to the queue, in the queue's order: our
+  // lists (draws/draws.h, the packet's places), drawn by the renderer.
+  render::DrawQueue(queue);
   // The release list: each object's slot 0 with r4 = 1, the element then 0.
   PtrVector vector = G::release_list();
   const uint32_t first = vector.first().address;

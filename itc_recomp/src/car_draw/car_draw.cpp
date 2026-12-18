@@ -227,19 +227,14 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   sl::ObjectValues(view_projection, world, object);
   sl::SceneLightsValues(lights);
   const double depth = double(object[14]);  // the recorded constants' +72
-  // A 1-slot entry (+2 = 4, +4 the marker's chunk) for our list, handed to
-  // the render queue at `key` with the entry's depth.
+  // Our list's chunk, handed to the render queue at `key` with the entry's
+  // depth.
   auto submit = [&](uint32_t our_list, uint32_t key, uint32_t lr) {
     const auto marker = sl::RecordSceneListMarker(our_list);
     if (!marker) {
       Declined("Model::Draw's marker");
     }
-    command_list::OpenChunk(list);
-    const uint32_t entry = Take(list, 1);
-    command_list::CloseChunk(list);
-    command_list::StoreU16(entry + 2, 4);
-    command_list::Store(entry + 4, *marker);
-    return calls.draw.submit(calls.draw.user, entry, key, depth, frame, lr);
+    return calls.draw.submit(calls.draw.user, *marker, key, depth, frame, lr);
   };
   const uint32_t lrs[2] = {0x820D05EC, 0x820D0654};
   for (int32_t g = 0; g < 2; g++) {

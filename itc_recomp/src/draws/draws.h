@@ -16,6 +16,7 @@
 #pragma once
 
 #include <cstdint>
+#include <initializer_list>
 #include <span>
 #include <vector>
 
@@ -196,6 +197,20 @@ struct MeshUpdate {
   uint32_t bytes_at, size;   // in Packet::bytes
 };
 
+// The frame's order (docs/shader-rework.md, "Step 5's state"): where the
+// game hands a chunk to the render queue (RenderQueue::Add: a bucket, a key,
+// and the queue's count of adds so far), its place; the render thread draws
+// the chunks' lists in the order the queue sorted them: by bucket, then key,
+// then sequence (graphics/render_queue.h). A chunk is a run of lists, drawn
+// one after another.
+struct Place {
+  uint32_t queue;     // the render queue object (the game's: one in play)
+  uint32_t bucket;
+  float key;
+  float sequence;     // the queue's state +84 at the add
+  uint32_t chunk;     // Chunk's number (1-based)
+};
+
 struct Packet {
   // Numbered as opened (game thread): a marker carries its packet's number,
   // so the render thread can tell a list drawn from another frame's packet.
@@ -208,7 +223,12 @@ struct Packet {
   // Meshes for this packet's draws only (FrameMesh): CPU-built vertices.
   std::vector<MeshData> frame_meshes;
   std::vector<List> lists;
+  // Each chunk's lists (chunk n at n - 1), and the places they were given.
+  std::vector<std::vector<uint32_t>> chunks;
+  std::vector<Place> places;
   void Clear() {
+    chunks.clear();
+    places.clear();
     bytes.clear();
     updates.clear();
     meshes.clear();
@@ -246,13 +266,21 @@ void AddOp(uint32_t list, const PassOp& op);
 // A draw already added to this frame's packet, to finish values known only
 // at the hand-over (the course's projection textures); null when not there.
 Draw* AddedDraw(uint32_t list, uint32_t index);
-// The marker's command 7 item: stage 1, type 0x44 (render/state.cpp), one
-// vec4: the list's number, PacketSerial(), 0, 0. kMarkerCommand is the
-// command's word (as a writer's Command(7, 1, word) takes it). A chunk
-// holding only a marker, to hand to the render queue at a bucket and key:
-// scenery_lists::RecordSceneListMarker (scenery_lists/scenery_lists.h).
-constexpr uint32_t kMarkerType = 0x44;
-constexpr uint32_t kMarkerCommand = 0x01000001u | kMarkerType << 16;
+// A chunk of `lists` (drawn in that order), its number (never 0) to hand
+// to the render queue (RenderQueue::Add) where the game's chunk of render
+// commands went.
+uint32_t NewChunk(std::initializer_list<uint32_t> lists);
+// The chunk the game's record keeps open while it records (the post
+// effects' chunks hold several lists): OpenChunk makes it (its number),
+// ChunkAdd puts a list at its end, CloseChunk ends it. ChunkAdd with none
+// open drops the list, logged.
+uint32_t OpenChunk();
+void ChunkAdd(uint32_t list);
+void CloseChunk();
+// RenderQueue::Add's place for `chunk` (graphics/render_queue.cpp), and
+// RenderQueue::ClearRecording's: the queue's places so far dropped.
+void AddPlace(const Place& place);
+void ClearPlaces(uint32_t queue);
 // With the frame's command list (main thread).
 void HandOver();
 

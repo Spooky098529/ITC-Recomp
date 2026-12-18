@@ -299,42 +299,13 @@ void AddText(uint32_t queue, uint32_t bucket, uint32_t texture, const uint32_t c
   }
 }
 
-std::optional<uint32_t> MarkerFor(uint32_t command_list_address) {
+std::optional<uint32_t> MarkerFor(uint32_t) {
   if (!g_marker_list) {
     return std::nullopt;
   }
   const uint32_t our_list = *g_marker_list;
   g_marker_list.reset();
-  // A chunk as the recorders' (its first slot: kind 5, inline last), then
-  // command 7 with our marker's vec4 (draws/draws.h) and the end.
-  const uint32_t list = command_list_address;
-  if (!ui_movies::ChunksFit(list, {{1, 1, 1, 1}})) {
-    // No room: the list's draws are dropped (none seen).
-    ITC_LOG_WARN("draws::ui: no room for a marker; list {} not drawn", our_list);
-    std::erase_if(g_draws, [&](const Pending& p) { return p.list == our_list; });
-    g_run.open = false;
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  auto slot = [&] { return command_list::AllocateSlots(list, 1); };
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  uint32_t at = slot();
-  command_list::Store(at + 0, 7);
-  command_list::Store(at + 4, 1);
-  command_list::Store(at + 8, kMarkerCommand);
-  at = slot();
-  command_list::Store(at + 0, our_list);
-  command_list::Store(at + 4, PacketSerial());
-  command_list::Store(at + 8, 0);
-  command_list::Store(at + 12, 0);
-  at = slot();
-  command_list::Store(at + 0, 36);
-  command_list::Store(at + 4, 0);
-  command_list::Store(at + 8, 0);
-  command_list::CloseChunk(list);
-  return chunk;
+  return NewChunk({our_list});
 }
 
 void NoteAdded(uint32_t queue) {
