@@ -111,6 +111,13 @@ void Add(uint32_t list, const Draw& draw) {
   }
 }
 
+void AddOp(uint32_t list, const PassOp& op) {
+  Packet& p = Open();
+  if (list < p.lists.size()) {
+    p.lists[list].ops.push_back(op);
+  }
+}
+
 Draw* AddedDraw(uint32_t list, uint32_t index) {
   Packet& p = Open();
   if (list >= p.lists.size() || index >= p.lists[list].draws.size()) {

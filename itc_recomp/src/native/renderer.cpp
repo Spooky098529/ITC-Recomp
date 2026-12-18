@@ -1057,7 +1057,14 @@ void render::LayerDrawMarker(uint32_t class0, uint32_t class1, bool parts) {
 void render::SceneMarker(uint32_t list, uint32_t serial) {
   // The marker's packet must be the one taken for this list's replay: one
   // from another frame would draw that frame's lists here (logged, not
-  // drawn).
+  // drawn). The frame is begun first: its packet is the one taken at the
+  // replay's start only once begun, and a marker can be a list's first
+  // command (the frame's own pass lists, draws/frame/frame.h).
+  native::Renderer* renderer = native::GetRenderer();
+  if (!renderer) {
+    return;
+  }
+  native::Passes& passes = renderer->passes();
   const uint32_t taken = native::g_scene_serial;
   if (taken != serial) {
     static uint64_t mismatched = 0;
@@ -1067,9 +1074,7 @@ void render::SceneMarker(uint32_t list, uint32_t serial) {
     }
     return;
   }
-  if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->passes().DrawSceneList(list);
-  }
+  passes.DrawSceneList(list);
 }
 
 void render::CarPartMarker(uint32_t number) {

@@ -183,4 +183,10 @@ uint32_t SaveSurfaces(uint32_t count, uint32_t sp, const GuestCall& call);
 // surface, viewport).
 uint32_t RestoreSavedSurfaces(uint32_t count);
 
+// One item's work of 29 (`mask`) and of 34, for the frame's pass lists
+// (native/scene/frame.cpp, docs/shader-rework-step5-frame.md), which apply
+// them where the chains' commands were.
+void RestoreSurfaceSet(uint32_t mask);
+void SaveBoundSurfaces();
+
 }  // namespace graphics::replay_commands

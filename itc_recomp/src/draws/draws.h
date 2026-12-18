@@ -122,9 +122,48 @@ struct Draw {
   Texture textures[kMaxTextures] = {};
 };
 
+// The frame's structure (docs/shader-rework-step5-frame.md): what the game's
+// frame passes, camera passes and screen fades set between the systems'
+// draws, in the game's order. A list holding ops is a pass list: where its
+// marker is met, its ops are applied in order (every time: one chain can be
+// handed to the render queue at several buckets), and it has no draws.
+// Targets, clears, viewports, scissors and resolves are the passes part 2
+// draws from; the render, sampler, shader and constant ops are the state the
+// replay's remaining draws read (gone with the replay).
+enum class PassOpKind : uint8_t {
+  kRenderState,      // a: the game's render state (a byte offset), b: value
+  kSamplerState,     // a: stage, b: the game's sampler state, c: value
+  kVertexShader,     // a: the game's vertex shader object (0 none)
+  kPixelShader,      // a: the game's pixel shader object (0 none)
+  kConstants,        // a: stage (0 vertex, 1 pixel), b: type (0 loops, 1
+                     // floats, 2 bools), c: first, d: count; words: the
+                     // values (4 a loop or float register, 1 a bool)
+  kRenderTarget,     // a: index (0-3), b: the surface object (0 none)
+  kDepthTarget,      // a: the depth surface object (0 none)
+  kRestoreTargets,   // a: mask (bits 0-3 render targets, 7 depth): the
+                     // saved set's (the game's 0x82970BC0)
+  kViewport,         // a, b, c, d: x, y, width, height (pixels); words[0],
+                     // words[1]: min and max Z (float bits)
+  kScissor,          // a, b, c, d: left, top, right, bottom (signed); on
+  kClear,            // a: flags (bits 0-3 targets, 0x10 Z, 0x20 stencil),
+                     // b: color (D3DCOLOR), c: stencil, words[0]: Z bits
+  kResolve,          // a: flags, b: destination texture object, c: bits (1
+                     // rect, 4 point, 8 level or slice), d: clear stencil;
+                     // words[0-3] rect, [4-5] point, [6-9] clear color,
+                     // [10] clear Z (float bits)
+  kSaveBound,        // the bound targets saved (the game's command 34)
+  kRestoreBound,     // and put back (35)
+};
+struct PassOp {
+  PassOpKind kind;
+  uint32_t a = 0, b = 0, c = 0, d = 0;
+  uint32_t words[16] = {};
+};
+
 struct List {
   Target target = Target::kAny;
   std::vector<Draw> draws;
+  std::vector<PassOp> ops;  // a pass list's (PassOp)
 };
 
 struct BlockUpdate {
@@ -194,6 +233,8 @@ uint32_t PacketSerial();
 // A list in this frame's packet, its number for the marker.
 uint32_t OpenList(Target target);
 void Add(uint32_t list, const Draw& draw);
+// A pass list's next op (PassOp; draws/frame/frame.h builds them).
+void AddOp(uint32_t list, const PassOp& op);
 // A draw already added to this frame's packet, to finish values known only
 // at the hand-over (the course's projection textures); null when not there.
 Draw* AddedDraw(uint32_t list, uint32_t index);

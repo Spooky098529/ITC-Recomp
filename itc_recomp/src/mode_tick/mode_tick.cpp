@@ -6,15 +6,15 @@
 #include "base/log.h"
 #include "guest.h"
 #include "c_runtime/strings.h"
-#include "command_list/command_list.h"
+#include "draws/frame/frame.h"
 #include "helpers/compare_string.h"
 #include "hooks/last_error.h"
-#include "schema/command_list.h"
 #include "schema/mode_tick.h"
 #include "schema/race_states.h"
 #include "schema/scene_target.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <bit>
 #include <climits>
 #include <cmath>
 
@@ -167,29 +167,6 @@ void BuildFadeRect(uint32_t rect_address, uint32_t layer) {
   rect.set_alpha(int32_t(guest::LoadU32(G::fade_alpha_0_address() + 4 * layer)));
 }
 
-// A slot's three words (+0, +4, +8) in the order given (host order: the
-// command list's slots, command_list.h).
-struct SlotWrite {
-  uint32_t offset, value;
-};
-void WriteSlot(uint32_t slot, std::initializer_list<SlotWrite> writes) {
-  for (const SlotWrite& w : writes) {
-    command_list::Store(slot + w.offset, w.value);
-  }
-}
-
-// Whether `slots` more slots can be allocated on `list` without the
-// original's messages: no chunk open (on it or another list), and room
-// (the count not wrapping).
-bool ChunkFits(uint32_t list, uint32_t slots) {
-  const schema::CommandList commands(list);
-  if (commands.chunk_open() != 0 || schema::CommandListGlobals::open_chunks() != 0) {
-    return false;
-  }
-  const uint32_t used = commands.used();
-  return used + slots >= used && used + slots < commands.capacity();
-}
-
 }  // namespace
 
 uint32_t ScreenFadesUpdate(uint32_t frame,
@@ -213,75 +190,33 @@ uint32_t ScreenFadesUpdate(uint32_t frame,
              : 0;
 }
 
-bool ScissorChunksFit(uint32_t list) { return ChunkFits(list, 8); }
+// The fades' chunks are pass lists of ours since step 5 of the shader
+// rework (draws/frame/frame.h, docs/shader-rework-step5-frame.md), their
+// marker chunks recorded in the chunks' places.
+bool ScissorChunksFit(uint32_t list) { return draws::frame::MarkersFit(list, 2); }
 
 uint32_t RecordScissorChunk(uint32_t list) {
   ITC_NATIVE_RUNNING("sub_8209CE68 ScreenFades::RecordScissor");
-  command_list::OpenChunk(list);
-  auto slot = [&] { return command_list::AllocateSlots(list, 1); };
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  WriteSlot(slot(), {{8, 0}, {0, 31}, {4, 1}});
-  const uint32_t s = slot();
-  command_list::StoreU16(s + 0, 0);
-  command_list::StoreU16(s + 2, 0);
-  command_list::StoreU16(s + 4, 1280);
-  command_list::StoreU16(s + 6, 720);
-  WriteSlot(slot(), {{4, 0}, {0, 36}, {8, 0}});
-  command_list::CloseChunk(list);
-  return chunk;
+  // Command 31: the scissor on, over the 1280x720 screen.
+  draws::frame::Chain chain;
+  chain.Scissor(0, 0, 1280, 720);
+  return chain.Marker(list).value_or(0);
 }
 
 uint32_t RecordScissorEndChunk(uint32_t list) {
-  command_list::OpenChunk(list);
-  auto slot = [&] { return command_list::AllocateSlots(list, 1); };
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  WriteSlot(slot(), {{0, 1}, {4, 1}, {8, 0}});
-  WriteSlot(slot(), {{4, 0}, {0, 200}});
-  WriteSlot(slot(), {{0, 36}, {4, 0}, {8, 0}});
-  command_list::CloseChunk(list);
-  return chunk;
+  // Command 1: render state 200 (the scissor) off.
+  draws::frame::Chain chain;
+  chain.RenderState(200, 0);
+  return chain.Marker(list).value_or(0);
 }
 
 std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect_address) {
   ITC_NATIVE_RUNNING("sub_8217A370 ColorRect::RecordFlat");
   const schema::ColorRect rect(rect_address);
   const uint32_t list = G::color_rect_list();
-  const bool blend = rect.alpha() > 0;
-  // The header, the blend states (6 or 4), 13, 6, 5, the vertices (6), 15,
-  // a slot left as it is and 36.
-  if (!ChunkFits(list, blend ? 19 : 17)) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  auto slot = [&] { return command_list::AllocateSlots(list, 1); };
-  const uint32_t chunk = slot();
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  uint32_t last;
-  if (blend) {
-    WriteSlot(slot(), {{4, 5}, {0, 1}, {8, 0}});
-    WriteSlot(slot(), {{0, 56}, {4, 6}});
-    WriteSlot(slot(), {{4, 0}, {0, 96}});
-    WriteSlot(slot(), {{4, 1}, {0, 60}});
-    WriteSlot(slot(), {{4, 6}, {0, 72}});
-    last = slot();
-    WriteSlot(last, {{4, 7}, {0, 76}});
-  } else {
-    WriteSlot(slot(), {{8, 0}, {4, 3}, {0, 1}});
-    WriteSlot(slot(), {{0, 56}, {4, 6}});
-    WriteSlot(slot(), {{4, 0}, {0, 96}});
-    last = slot();
-    WriteSlot(last, {{4, 0}, {0, 60}});
-  }
-  WriteSlot(slot(), {{4, 1}, {0, 13}, {8, 0}});
-  WriteSlot(slot(), {{0, 6}, {4, 1}, {8, 0}});
-  WriteSlot(slot(), {{0, 5}, {4, 4}, {8, 0}});
-  uint32_t vertex = command_list::AllocateVertices(list, 4, false);
-  const uint32_t z = G::float_one();  // 1.0
+  // The drawer's quad (the helper object's strip of four vertices, depth
+  // 1.0, the rectangle's color), blended by its alpha when that's above 0,
+  // drawn by our renderer (draws::frame::FlatRect).
   const int32_t x = rect.x();
   const int32_t y = rect.y();
   const int32_t right = int32_t(rect.width() + uint32_t(x));
@@ -290,21 +225,10 @@ std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect_address) {
                                {float(right), float(y)},
                                {float(x), float(bottom)},
                                {float(right), float(bottom)}};
-  for (const auto& corner : corners) {
-    command_list::StoreFloat(vertex + 0, corner[0]);
-    command_list::StoreFloat(vertex + 4, corner[1]);
-    command_list::Store(vertex + 8, z);
-    const uint32_t color = (uint32_t(rect.alpha()) << 24) |
-                           (uint32_t(rect.red_byte()) << 16) |
-                           (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
-    command_list::Store(vertex + 12, color);
-    vertex += 24;
-  }
-  WriteSlot(slot(), {{4, 1}, {0, 15}, {8, 0}});
-  slot();
-  WriteSlot(slot(), {{4, 0}, {0, 36}, {8, 0}});
-  command_list::CloseChunk(list);
-  return chunk;
+  const uint32_t color = (uint32_t(rect.alpha()) << 24) | (uint32_t(rect.red_byte()) << 16) |
+                         (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
+  return draws::frame::FlatRect(list, corners, std::bit_cast<float>(G::float_one()), color,
+                                rect.alpha() > 0);
 }
 
 MusicIds MusicPlay(uint32_t pcr, uint32_t frame, uint32_t name) {

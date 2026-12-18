@@ -19,6 +19,10 @@
 #include <functional>
 #include <optional>
 
+namespace draws::frame {
+class Chain;
+}
+
 namespace frame_passes {
 
 // sub_82589A78 WorkMem::Flip: the work memory's current buffer
@@ -47,14 +51,23 @@ std::optional<uint32_t> RecordConstants(uint32_t list);
 // the last slot (the original's r3); nullopt where the list hasn't room.
 std::optional<uint32_t> RecordSamplers(uint32_t list);
 
+// The same two as ops of a pass list of ours (draws/frame/frame.h): what
+// Record's chains take since step 5 of the shader rework
+// (docs/shader-rework-step5-frame.md). The two above stay for FramePasses'
+// vtable slots 5 and 6, which nothing calls but the original Record.
+void RecordConstantsInto(draws::frame::Chain& chain);
+void RecordSamplersInto(draws::frame::Chain& chain);
+
 // RecordPrimitiveReset's frame (its r1 less this, below its caller's).
 constexpr uint32_t kRecordPrimitiveResetFrame = 128;
 
-// sub_82589990 FramePasses::RecordPrimitiveReset: on the list at
-// [0x8296B918] a chunk with command 1 (render state 328 = 1, 332 =
-// 0xFFFF) and command 36. Returns the chunk, which the adapter hands to the
-// render queue at [0x8296B91C] (its slot 4, bucket 0, f1 = 0.0); nullopt,
-// with nothing done, where a chunk is open or the list hasn't room.
+// sub_82589990 FramePasses::RecordPrimitiveReset: render state 328 = 1
+// (primitive reset on) and 332 = 0xFFFF (its index), the original's chunk
+// on the list at [0x8296B918], now a pass list of ours (draws/frame/frame.h)
+// whose marker chunk is recorded there instead. Returns the chunk, which the
+// adapter hands to the render queue at [0x8296B91C] (its slot 4, bucket 0,
+// f1 = 0.0); nullopt, with nothing done, where a chunk is open or the list
+// hasn't room.
 std::optional<uint32_t> RecordPrimitiveReset();
 
 // sub_82094B10 Job::Wait: when the job's byte +18 is set (posted,
@@ -134,11 +147,13 @@ struct RecordCalls {
 // frame at `frame`. The +4 interface's slot 3 (the scene), the scene's
 // slots 1 (its command list) and 2 (its render queue); the render queue's
 // sort keys [0x8296B90C] = 168, [0x8296B900] = 270, [0x8296B908] = 163;
-// one chunk opened on the list with the frame's 18 pass chunks (record.h),
-// closed; 58 render queue adds; the scene target's passes and the
-// primitive reset. False (nothing done but the three getters: the original
-// runs then) where a chunk is open, the list hasn't room for its 359
-// slots, or this's slots 5 and 6 aren't RecordConstants and RecordSamplers.
+// the frame's pass chains (record.h: where the original recorded 18 chunks
+// in one chunk of the list, 17 pass lists of ours, each with a marker chunk
+// on the list; the first, never handed on, isn't made); 58 render queue
+// adds of the markers; the scene target's passes and the primitive reset.
+// False (nothing done but the three getters: the program stops then) where
+// a chunk is open, the list hasn't room for the 17 markers, or this's slots
+// 5 and 6 aren't RecordConstants and RecordSamplers.
 bool Record(uint32_t passes, uint32_t frame, const RecordCalls& calls);
 
 }  // namespace frame_passes

@@ -1,68 +1,24 @@
 // FramePasses::Record (record.h, frame_passes.h,
 // docs/functions/frame-passes.md): the getters and the render queue as
-// guest calls through the adapter, the chunks recorded by the three parts,
-// then the render queue's 58 adds, the scene target's passes and the
-// primitive reset.
+// guest calls through the adapter, the heads' pass lists made by the three
+// parts and their markers recorded, then the render queue's 58 adds, the
+// scene target's passes and the primitive reset.
 
 #include "frame_passes/record.h"
 
 #include "base/log.h"
-#include "command_list/command_list.h"
 #include "schema/command_list.h"
 #include "schema/frame_passes.h"
 
 namespace frame_passes {
-
-namespace record {
-
-uint32_t Recorder::Slot() const { return command_list::AllocateSlots(list, 1); }
-
-uint32_t Recorder::Slot3(uint32_t a, uint32_t b, uint32_t c) const {
-  const uint32_t s = Slot();
-  Store(s + 0, a);
-  Store(s + 4, b);
-  Store(s + 8, c);
-  return s;
-}
-
-uint32_t Recorder::Slot2(uint32_t a, uint32_t b) const {
-  const uint32_t s = Slot();
-  Store(s + 0, a);
-  Store(s + 4, b);
-  return s;
-}
-
-uint32_t Recorder::Slot1(uint32_t a) const {
-  const uint32_t s = Slot();
-  Store(s, a);
-  return s;
-}
-
-uint32_t Recorder::Head() {
-  const uint32_t s = Slot();
-  command_list::StoreU16(s + 2, 5);
-  Store(s + 4, 0);
-  heads.push_back(s);
-  return s;
-}
-
-uint32_t Recorder::Bytes(uint32_t bytes) const {
-  return command_list::AllocateBytes(list, bytes, false);
-}
-
-void Recorder::Constants() const { RecordConstants(list); }
-void Recorder::Samplers() const { RecordSamplers(list); }
-
-}  // namespace record
 
 namespace {
 
 constexpr uint32_t kRecordConstants = 0x82096360;
 constexpr uint32_t kRecordSamplers = 0x82096030;
 
-// The render queue's adds after the chunk closes: the head (by its index
-// in Recorder::heads), the bucket, the call's return address. Head 0 (the
-// first chunk's) isn't added.
+// The render queue's adds: the head (its number, 1 to 17), the bucket, the
+// call's return address. Head 0 (the original's first chunk) isn't added.
 struct Add {
   uint32_t head;
   uint32_t bucket;
@@ -90,16 +46,15 @@ constexpr Add kAdds[] = {
 
 bool Record(uint32_t passes, uint32_t frame, const RecordCalls& calls) {
   ITC_NATIVE_RUNNING("sub_82096418 FramePasses::Record");
+  (void)frame;  // the original kept the heads and passed floats in it
   const schema::FramePasses p(passes);
   const uint32_t scene = calls.vcall(p.services().address, 12, 0x82096440);
   const uint32_t list = calls.vcall(scene, 4, 0x82096454);
   const uint32_t queue = calls.vcall(scene, 8, 0x8209646C);
-  // Declined (the original then) where a chunk is open, the list hasn't
-  // room for every slot, or this's slots 5 and 6 aren't the recorders.
+  // Declined where a chunk is open, the list hasn't room for the markers,
+  // or this's slots 5 and 6 aren't the recorders.
   const auto vtable = p.vtable();
-  const schema::CommandList l(list);
-  if (l.chunk_open() != 0 || schema::CommandListGlobals::open_chunks() != 0 ||
-      uint64_t(l.used()) + record::kSlots >= l.capacity() ||
+  if (!draws::frame::MarkersFit(list, record::kHeads) ||
       vtable.slot_5_record_constants() != kRecordConstants ||
       vtable.slot_6_record_samplers() != kRecordSamplers) {
     return false;
@@ -109,15 +64,18 @@ bool Record(uint32_t passes, uint32_t frame, const RecordCalls& calls) {
   G::set_sort_key_group0(168);
   G::set_sort_key_group1(270);
   G::set_sort_key_depth(163);
-  command_list::OpenChunk(list);
-  record::Recorder r{list, passes, frame, {}};
-  r.heads.reserve(18);
+  record::Recorder r;
+  r.heads.reserve(record::kHeads);
   record::RecordPart1(r);
   record::RecordPart2(r);
   record::RecordPart3(r);
-  command_list::CloseChunk(list);
+  // Each head's marker chunk on the list (room checked above).
+  uint32_t markers[record::kHeads + 1] = {};
+  for (uint32_t h = 0; h < r.heads.size() && h < record::kHeads; h++) {
+    markers[h + 1] = r.heads[h].Marker(list).value_or(0);
+  }
   for (const Add& add : kAdds) {
-    calls.add(queue, add.head < r.heads.size() ? r.heads[add.head] : 0, add.bucket, add.lr);
+    calls.add(queue, add.head <= record::kHeads ? markers[add.head] : 0, add.bucket, add.lr);
   }
   calls.record_passes(list);
   calls.primitive_reset();

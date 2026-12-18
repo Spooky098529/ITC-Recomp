@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <span>
+
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -53,6 +55,15 @@ class SceneDraws {
     float bias_constant = 0.0f, bias_slope = 0.0f;
     float bias_constant_scale = 0.0f, bias_slope_scale = 0.0f;
   };
+  // A pass list's ops (draws::PassOp; the frame's structure,
+  // native/scene/frame.h): empty for a list of draws or one not in the
+  // packet.
+  std::span<const draws::PassOp> Ops(uint32_t list) const {
+    if (!packet_ || list >= packet_->lists.size()) {
+      return {};
+    }
+    return packet_->lists[list].ops;
+  }
   // Whether `list` draws in this pass (its target), before Passes opens it.
   bool Wants(uint32_t list, const PassInfo& pass) const;
   // Before the pass is begun (Wants true): the list's draws' textures
