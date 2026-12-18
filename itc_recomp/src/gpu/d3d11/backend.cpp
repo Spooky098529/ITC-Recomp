@@ -1524,6 +1524,31 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
                               Object(staging).memory.get() + region.source_offset, 0, 0);
 }
 
+void Backend::UploadBufferStrided(Buffer* staging, Buffer* buffer, const BufferUpload& region,
+                                  uint64_t stride, uint32_t count) {
+  BufferObject& to = Object(buffer);
+  if (&to == stream_.arena) {
+    // The stream region's uploads one by one, as UploadBuffer takes them.
+    for (uint32_t i = 0; i < count; i++) {
+      UploadBuffer(staging, buffer,
+                   {region.source_offset, region.dest_offset + i * stride, region.size});
+    }
+    return;
+  }
+  call_times::Scope call_time(call_times::kUploadBuffer);
+  const uint8_t* from = Object(staging).memory.get() + region.source_offset;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint64_t at = region.dest_offset + i * stride;
+    if (!to.buffer) {
+      std::memcpy(to.memory.get() + at, from, region.size);
+      continue;
+    }
+    // D3D11 has no copy with many regions: a box a place.
+    D3D11_BOX box{UINT(at), 0, 0, UINT(at + region.size), 1, 1};
+    context_->UpdateSubresource(to.buffer.Get(), 0, &box, from, 0, 0);
+  }
+}
+
 void Backend::SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_bytes,
                               uint32_t slots) {
   stream_ = {};

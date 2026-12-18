@@ -72,6 +72,8 @@ class SubmitThread final : public gpu::Backend {
   void UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
+  void UploadBufferStrided(Buffer* staging, Buffer* buffer, const BufferUpload& region,
+                           uint64_t stride, uint32_t count) override;
   Shader* CreateShader(const ShaderDesc& desc) override { return inner_->CreateShader(desc); }
   Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) override {
     return inner_->GetPipeline(desc, made);

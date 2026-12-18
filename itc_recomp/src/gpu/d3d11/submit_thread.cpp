@@ -22,6 +22,7 @@ enum class SubmitThread::Op : uint16_t {
   kDestroyView,
   kUploadImage,
   kUploadBuffer,
+  kUploadBufferStrided,
   kBindResources,
   kBeginPass,
   kEndPass,
@@ -78,6 +79,13 @@ struct UploadBufferArgs {
   Buffer* staging;
   Buffer* buffer;
   BufferUpload region;
+};
+struct UploadBufferStridedArgs {
+  Buffer* staging;
+  Buffer* buffer;
+  BufferUpload region;
+  uint64_t stride;
+  uint32_t count;
 };
 struct BindResourcesArgs {
   Pipeline* pipeline;
@@ -410,6 +418,11 @@ void SubmitThread::Execute(const Chunk& chunk) {
         }
         break;
       }
+      case Op::kUploadBufferStrided: {
+        const auto& a = ITC_ARGS(UploadBufferStridedArgs);
+        b.UploadBufferStrided(a.staging, a.buffer, a.region, a.stride, a.count);
+        break;
+      }
       case Op::kUpdateBlock: {
         const auto& a = ITC_ARGS(UpdateBlockArgs);
         b.UpdateBlock(a.block, reinterpret_cast<const uint8_t*>(&a) + Align8(sizeof(a)), a.size);
@@ -611,6 +624,13 @@ void SubmitThread::UploadImage(Buffer* staging, Image* image, const ImageUpload*
 
 void SubmitThread::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
   *Put<UploadBufferArgs>(Op::kUploadBuffer) = {staging, buffer, region};
+}
+
+void SubmitThread::UploadBufferStrided(Buffer* staging, Buffer* buffer,
+                                       const BufferUpload& region, uint64_t stride,
+                                       uint32_t count) {
+  *Put<UploadBufferStridedArgs>(Op::kUploadBufferStrided) = {staging, buffer, region, stride,
+                                                             count};
 }
 
 void SubmitThread::UpdateBlock(Block* block, const void* data, uint32_t size) {

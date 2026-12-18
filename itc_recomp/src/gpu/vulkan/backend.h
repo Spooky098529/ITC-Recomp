@@ -119,6 +119,8 @@ class Backend final : public gpu::Backend {
   void UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
+  void UploadBufferStrided(Buffer* staging, Buffer* buffer, const BufferUpload& region,
+                           uint64_t stride, uint32_t count) override;
   Shader* CreateShader(const ShaderDesc& desc) override;
   static ShaderObject& Object(Shader* shader) { return *reinterpret_cast<ShaderObject*>(shader); }
   Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) override;

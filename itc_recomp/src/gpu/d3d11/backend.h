@@ -186,6 +186,8 @@ class Backend final : public gpu::Backend {
   void UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
+  void UploadBufferStrided(Buffer* staging, Buffer* buffer, const BufferUpload& region,
+                           uint64_t stride, uint32_t count) override;
   void SetStreamRegion(Buffer* buffer, uint64_t start, uint64_t slot_bytes,
                        uint32_t slots) override;
   // An upload into the stream region written into the stream buffer (mapped

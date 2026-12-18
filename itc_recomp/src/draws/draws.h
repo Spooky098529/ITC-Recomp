@@ -189,12 +189,17 @@ struct MeshData {
 };
 
 // A made mesh's vertex or index bytes from `offset` on given new contents
-// (applied after the packet's meshes are made, in order).
+// (applied after the packet's meshes are made, in order). Strided (count
+// above 1, vertices only): the same `size` bytes written at offset + i *
+// stride for each i below count (stride at least size), held once.
 struct MeshUpdate {
   uint32_t mesh;
   bool indices;
   uint32_t offset;           // in the mesh's vertex or index buffer, bytes
   uint32_t bytes_at, size;   // in Packet::bytes
+  uint32_t stride = 0, count = 1;
+  // The bytes from offset to the end of the last copy.
+  uint64_t Extent() const { return uint64_t(count - 1) * stride + size; }
 };
 
 // The frame's order (docs/shader-rework.md, "Step 5's state"): where the
@@ -248,6 +253,11 @@ uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
 // `byte_offset` on; the range must lie inside what MakeMesh gave it.
 void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
                 std::span<const uint8_t> bytes);
+// `count` of a mesh's vertices given the same bytes at the same place in
+// each: `bytes` written at byte_offset + i * stride for i in [0, count)
+// (stride at least bytes.size()); the packet holds them once.
+void UpdateMeshStrided(uint32_t mesh, uint32_t byte_offset, uint32_t stride, uint32_t count,
+                       std::span<const uint8_t> bytes);
 // A mesh no longer drawn: its buffers freed once the frames in flight are
 // done with them.
 void DestroyMesh(uint32_t mesh);

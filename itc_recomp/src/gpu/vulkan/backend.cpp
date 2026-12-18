@@ -1209,6 +1209,20 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
   (void)commands;
 }
 
+void Backend::UploadBufferStrided(Buffer* staging, Buffer* buffer, const BufferUpload& region,
+                                  uint64_t stride, uint32_t count) {
+  if (count == 0) {
+    return;
+  }
+  // One region a place, all from the same source bytes, joined into the
+  // same vkCmdCopyBuffer as UploadBuffer's (the places never overlap).
+  UploadBuffer(staging, buffer, region);
+  buffer_copies_.reserve(buffer_copies_.size() + count - 1);
+  for (uint32_t i = 1; i < count; i++) {
+    buffer_copies_.push_back({region.source_offset, region.dest_offset + i * stride, region.size});
+  }
+}
+
 Shader* Backend::CreateShader(const ShaderDesc& desc) {
   auto object = std::make_unique<ShaderObject>();
   ShaderObject& o = *object;

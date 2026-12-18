@@ -4,7 +4,6 @@
 
 #include "draws/course_draws.h"
 
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -25,10 +24,10 @@ namespace {
 
 namespace V = draws::course::vertex;
 
-// --log_memory_use: the CPU copies held and the layer words' rewrites.
-std::atomic<int64_t> g_held_bytes{0}, g_held_meshes{0};
+// --log_memory_use: the layer words' rewrites.
 struct RewriteCounts {
-  uint64_t calls = 0, vertices = 0, bytes = 0, scroll_calls = 0, scroll_vertices = 0;
+  // bytes: written into the meshes; sent: in the packets (the words once a call).
+  uint64_t calls = 0, vertices = 0, bytes = 0, sent = 0, scroll_calls = 0, scroll_vertices = 0;
   uint64_t frames = 0, frames_with = 0;
   bool this_frame = false;
 };
@@ -48,12 +47,13 @@ void LogStats() {
     return;
   }
   g_last_log = now;
-  ITC_LOG_INFO("course_meshes: CPU copies {:.1f} MB in {} meshes; layer rewrites in {} frames: "
-               "{} calls, {} vertices, {:.1f} MB re-sent, in {} frames; of them scrolling {} "
-               "calls, {} vertices",
-               g_held_bytes.load() / 1048576.0, g_held_meshes.load(), r.frames, r.calls,
-               r.vertices, r.bytes / 1048576.0, r.frames_with, r.scroll_calls,
-               r.scroll_vertices);
+  // No CPU copies are held since WriteLayers sends only the words (the
+  // line's start kept for the logs' readers).
+  ITC_LOG_INFO("course_meshes: CPU copies none; layer rewrites in {} frames: {} calls, {} "
+               "vertices, {:.1f} MB written ({:.1f} KB sent), in {} frames; of them scrolling "
+               "{} calls, {} vertices",
+               r.frames, r.calls, r.vertices, r.bytes / 1048576.0, r.sent / 1024.0,
+               r.frames_with, r.scroll_calls, r.scroll_vertices);
   r = {};
 }
 
@@ -99,8 +99,12 @@ uint32_t HalfPair(uint32_t fetched, uint32_t endian) {
   return (endian & 3) == 2 ? fetched >> 16 | fetched << 16 : fetched;
 }
 
-// WriteLayers writes the eight offset floats in one run.
-static_assert(V::kOffsets23 == V::kOffsets01 + 16 && V::kOffsets23 + 16 == V::kStride);
+// WriteLayers sends the layer words and the eight offset floats as one run,
+// the vertex's last 40 bytes.
+static_assert(V::kOffsets01 == V::kLayers + 8 && V::kOffsets23 == V::kOffsets01 + 16 &&
+              V::kOffsets23 + 16 == V::kStride);
+constexpr uint32_t kWordBytes = V::kStride - V::kLayers;
+static_assert(kWordBytes == 40);
 
 struct Element {
   bool present = false;
@@ -259,13 +263,6 @@ void Release(const std::shared_ptr<ShapeMesh>& mesh) {
   g_any = true;
 }
 
-ShapeMesh::~ShapeMesh() {
-  if (!vertices.empty()) {
-    g_held_bytes -= int64_t(vertices.size());
-    g_held_meshes--;
-  }
-}
-
 void CountScrollRewrite(uint32_t vertices) {
   g_rewrites.scroll_calls++;
   g_rewrites.scroll_vertices += vertices;
@@ -297,7 +294,6 @@ void Flush() {
       }
       m.mesh = 0;
       m.released = true;
-      DropVertices(m);
       continue;
     }
     // A mesh released before it was made (its release later in the list)
@@ -307,65 +303,44 @@ void Flush() {
     }
     m.vertex_count = uint32_t(p.vertices.size() / course::vertex::kStride);
     m.mesh = draws::MakeMesh(p.vertices, course::vertex::kStride, p.indices);
-    if (m.keep_vertices) {
-      m.vertices = std::move(p.vertices);
-      if (!m.vertices.empty()) {
-        g_held_bytes += int64_t(m.vertices.size());
-        g_held_meshes++;
-      }
-    }
+    p.vertices = {};  // the packet holds them now
   }
 }
 
 void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t layers[2],
                  const uint32_t offsets[8]) {
   Flush();
-  if (!mesh.mesh || mesh.vertices.empty() || count == 0 || first >= mesh.vertex_count ||
+  if (!mesh.mesh || count == 0 || first >= mesh.vertex_count ||
       count > mesh.vertex_count - first) {
     static int logged = 0;
     if (count && logged++ < 10) {
-      ITC_LOG_WARN("course_meshes: layer words not written (mesh {}, its CPU copy {} vertices "
-                   "of {}, range {}+{})",
-                   mesh.mesh, mesh.vertices.size() / V::kStride, mesh.vertex_count, first, count);
+      ITC_LOG_WARN("course_meshes: layer words not written (mesh {}, {} vertices, range {}+{})",
+                   mesh.mesh, mesh.vertex_count, first, count);
     }
     return;
   }
-  uint8_t* p = mesh.vertices.data() + size_t(first) * V::kStride;
-  for (uint32_t v = 0; v < count; v++) {
-    uint8_t* o = p + size_t(v) * V::kStride;
-    Put(o + V::kLayers, layers[0]);
-    Put(o + V::kLayers + 4, layers[1]);
-    for (uint32_t i = 0; i < 8; i++) {
-      Put(o + V::kOffsets01 + 4 * i, offsets[i]);
-    }
+  // The words as each vertex holds them (host order, as ConvertVertices
+  // writes the rest).
+  uint8_t words[kWordBytes];
+  Put(words, layers[0]);
+  Put(words + 4, layers[1]);
+  for (uint32_t i = 0; i < 8; i++) {
+    Put(words + (V::kOffsets01 - V::kLayers) + 4 * i, offsets[i]);
   }
-  draws::UpdateMesh(mesh.mesh, false, first * V::kStride,
-                    std::span<const uint8_t>(p, size_t(count) * V::kStride));
+  draws::UpdateMeshStrided(mesh.mesh, first * V::kStride + V::kLayers, V::kStride, count,
+                           std::span<const uint8_t>(words, kWordBytes));
   g_rewrites.calls++;
   g_rewrites.vertices += count;
-  g_rewrites.bytes += uint64_t(count) * V::kStride;
+  g_rewrites.bytes += uint64_t(count) * kWordBytes;
+  g_rewrites.sent += kWordBytes;
   g_rewrites.this_frame = true;
   static int dumped = 0;
   if (dumped < 12) {
-    // A debugging aid (step 3): what a group's first vertex holds.
+    // A debugging aid (step 3): the words a group's vertices are given.
     dumped++;
-    auto f = [&](uint32_t at) { float x; std::memcpy(&x, p + at, 4); return x; };
-    auto h = [&](uint32_t at, uint32_t half) {
-      uint16_t b;
-      std::memcpy(&b, p + at + 2 * half, 2);
-      const uint32_t sign = b >> 15, e = (b >> 10) & 31, m = b & 1023;
-      float v = e == 0 ? std::ldexp(float(m), -24) : std::ldexp(float(m | 1024), int(e) - 25);
-      return sign ? -v : v;
-    };
-    uint32_t l0, l1;
-    std::memcpy(&l0, p + V::kLayers, 4);
-    std::memcpy(&l1, p + V::kLayers + 4, 4);
-    ITC_LOG_INFO("course_meshes: mesh {} vertex {}: position ({} {} {}) uv0 ({} {}) uv1 ({} {}) "
-                 "layers {} {} offsets ({} {}) ({} {})",
-                 mesh.mesh, first, f(V::kPosition), f(V::kPosition + 4), f(V::kPosition + 8),
-                 h(V::kUv0, 0), h(V::kUv0, 1), h(V::kUv1, 0), h(V::kUv1, 1), l0, l1,
-                 f(V::kOffsets01), f(V::kOffsets01 + 4), f(V::kOffsets01 + 8),
-                 f(V::kOffsets01 + 12));
+    auto f = [&](uint32_t i) { float x; std::memcpy(&x, &offsets[i], 4); return x; };
+    ITC_LOG_INFO("course_meshes: mesh {} vertices {}+{}: layers {} {} offsets ({} {}) ({} {})",
+                 mesh.mesh, first, count, layers[0], layers[1], f(0), f(1), f(2), f(3));
   }
 }
 
@@ -377,15 +352,6 @@ void WriteIndices(ShapeMesh& mesh, uint32_t first, std::span<const uint32_t> ind
   draws::UpdateMesh(mesh.mesh, true, first * 4,
                     std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(indices.data()),
                                              indices.size_bytes()));
-}
-
-void DropVertices(ShapeMesh& mesh) {
-  mesh.keep_vertices = false;
-  if (!mesh.vertices.empty()) {
-    g_held_bytes -= int64_t(mesh.vertices.size());
-    g_held_meshes--;
-  }
-  mesh.vertices = {};
 }
 
 }  // namespace draws::course_meshes

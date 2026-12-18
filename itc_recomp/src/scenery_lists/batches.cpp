@@ -798,9 +798,6 @@ const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
   c.copy.streams = info->streams;
   c.copy.records = records;
   c.copy.mesh = std::make_shared<draws::course_meshes::ShapeMesh>();
-  // No layer words are written into our own copies (WriteLayerWords takes
-  // the plans' shapes; a changed shape is read again): no CPU copy kept.
-  c.copy.mesh->keep_vertices = false;
   draws::course_meshes::Queue(c.copy.mesh, std::move(converted), std::move(indices));
   c.failed = false;
   return &c.copy;
@@ -994,17 +991,10 @@ void AfterDraw(const Plan& plan) {
     return;
   }
   c.frozen = true;
-  // No layer words are written from here on: our meshes' CPU copies go too.
-  for (const ShapeCopy& s : plan.shape_copies) {
-    if (s.mesh) {
-      draws::course_meshes::DropVertices(*s.mesh);
-    }
-  }
+  // No layer words are written from here on.
   static int logged = 0;
   if (logged++ < 3) {
-    ITC_LOG_INFO("scenery_batches: a model's copies frozen after {} draws (our meshes' CPU "
-                 "copies dropped)",
-                 c.draws);
+    ITC_LOG_INFO("scenery_batches: a model's copies frozen after {} draws", c.draws);
   }
 }
 
