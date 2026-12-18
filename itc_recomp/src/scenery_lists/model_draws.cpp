@@ -1516,9 +1516,16 @@ void SwapHookWords(uint32_t address) {
 // RecordShapeDepth's recording, its room checked, from the shape's address.
 // Its slots through one ListCursor (no guest call inside), the shape's and
 // records' words through their bytes.
+// `color_joined` (the main pass's pre-pass with our course draws on): by
+// group 0 material, whether its color draw is merged (scenery_batches::
+// Shape::joined); those get no depth draw here, their color draws writing
+// the depth themselves (docs/shader-rework.md, step 3: a depth from the
+// game's shader and a color from ours differ in the last bits, and the
+// color failed its depth test).
 uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
                                    uint32_t with_flagged,
-                                   const scenery_batches::DepthShape* joined = nullptr) {
+                                   const scenery_batches::DepthShape* joined = nullptr,
+                                   const std::vector<uint8_t>* color_joined = nullptr) {
   const uint32_t list = G::record_list();
   const PlainShape sh(at);
   const uint32_t stream =
@@ -1566,7 +1573,12 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
   // when its records' states still agree and the recorder still picks them
   // all; else each as before.
   std::vector<uint8_t> apart;
-  if (joined && group == 0) {
+  if (color_joined && group != 0) {
+    color_joined = nullptr;
+  }
+  if (joined && group == 0 && color_joined) {
+    // The depth groups hold only materials whose color draw is merged.
+  } else if (joined && group == 0) {
     for (const scenery_batches::DepthGroup& g : joined->groups) {
       const PlainRecord first(g.records.front());
       const uint32_t state_100 = first.render_state_100(), cull = first.cull_mode();
@@ -1595,6 +1607,9 @@ uint32_t RecordShapeDepthCheckedAt(uint32_t at, int32_t group, uint32_t mask,
   for (int32_t i = 0; i < count; i++, record += 512) {
     if (joined && size_t(i) < joined->joined.size() && joined->joined[size_t(i)] &&
         (apart.empty() || !apart[size_t(i)])) {
+      continue;
+    }
+    if (color_joined && size_t(i) < color_joined->size() && (*color_joined)[size_t(i)]) {
       continue;
     }
     const PlainRecord r(record);
@@ -2544,8 +2559,11 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   command_list::StoreU16(entry + 2, 3);
   command_list::Store(entry + 4, *constants);
   command_list::StoreU16(entry + 18, 4);
-  command_list::Store(entry + 16 + 4, RecordShapeDepthCheckedAt(ShapeAt(model, shape), 0, 0,
-                                                                 0, depth_joined));
+  command_list::Store(
+      entry + 16 + 4,
+      RecordShapeDepthCheckedAt(ShapeAt(model, shape), 0, 0, 0, depth_joined,
+                                joined && draws::course_draws::Enabled() ? &joined->joined
+                                                                         : nullptr));
   draw.r3 = calls.submit(calls.user, entry, G::scenery_depth_key(), -RecordedDepth(*constants),
                          frame, 0x82147FB0);
   draw.queued = true;

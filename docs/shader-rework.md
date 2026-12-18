@@ -477,6 +477,24 @@ pipelines (keyed by our shaders, the render state and the target's format).
 - **Terms:** say uniform blocks and vec4 slots of a shader's constant
   array, not the 360's "registers" (the user's call).
 
+### The flicker (2026-12-18)
+
+With our course draws on, triangles popped in and out (whole parts of
+facades, deterministic: the same frames in every run). The game draws the
+course's depth in a pre-pass (`SceneryDrawShape`'s depth_too) and its color
+after with "greater or equal"; the pre-pass was still the replay's (the
+game's shader), the color ours, and the two positions differ in the last
+bits, so whole distant triangles failed. Found with 150 consecutive frames
+dumped with and without our draws (`--tick_replay_dump_frames=150`, the
+same tick) and compared frame by frame (84 of 150 frames differed), then
+one kind at a time (`--scene_course_draws_only`) and the depth test forced
+(`--scene_course_z_func=7`). Fixed: with our course draws on, the pre-pass
+skips every material whose color draw is merged (`RecordShapeDepthCheckedAt`'s
+`color_joined`); their color draws (ours, or the replay's merged ones)
+write the depth themselves. After: 11 of 150 frames differ, by small dots
+at most (the barrier's reflectors, drawn by the replay on our surfaces:
+the same last-bits difference; they go when their system moves).
+
 ## The other systems
 
 Mapped the same way (cars, shadows and projections, sprites and
