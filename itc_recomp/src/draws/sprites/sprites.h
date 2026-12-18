@@ -1,24 +1,24 @@
-// The world-space sprites through our renderer (docs/shader-rework.md, step
-// 4; docs/shader-rework-step4-sprites.md): the light glows' billboards
-// (LightGroups::Draw, Billboards::Record) and the race overlays (light
-// trails, smoke, particles, sparks, light sprites, the marker above
-// opponents: SpriteList::Record, Sprite::Record).
+// The sprites through our renderer (docs/shader-rework.md, steps 4 and 5;
+// docs/shader-rework-step4-sprites.md): the light glows' billboards
+// (LightGroups::Draw, Billboards::Record), the race overlays (light trails,
+// smoke, particles, sparks, light sprites, the marker above opponents:
+// SpriteList::Record, Sprite::Record), the marker's screen rectangle
+// (ScreenRect::Record), the minimap's markers (Triangle::RecordFlat) and the
+// power graph's lines (Line::RecordFlat): everything the game drew through
+// the primitive drawer for this system.
 //
-// The game's recorders build each sprite's camera-facing quads on the CPU
-// as before; with our draws on they hand them here instead of recording 360
-// commands: the vertices go into the frame's one vertex buffer
-// (draws::FrameMesh, made at the hand-over), the transform (the pass's
-// view-projection times the object's matrix) into a block kept on the GPU
-// (updated only when it changes), and a chunk holding only the draw's
-// list's marker goes to the render queue at the chunk's layer and key.
-// Their program is native/glsl/scene/sprites/sprite.* (compile_scene.py
-// sprites), described by native/scene/sprites.cpp.
-//
-// Behind --scene_sprites_draws (off: the replay draws them as before).
+// The game's recorders build their vertices on the CPU as before and hand
+// them here instead of recording 360 commands: the vertices go into the
+// frame's one vertex buffer (draws::FrameMesh, made at the hand-over), the
+// transform (the pass's view-projection times the object's matrix, or the
+// screen's pixels to clip space) into a block kept on the GPU (updated only
+// when it changes), and a chunk holding only the draw's list's marker goes to
+// the render queue at the chunk's layer and key. Their programs are
+// native/glsl/scene/sprites/sprite.* (compile_scene.py sprites), described
+// by native/scene/sprites.cpp.
 
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -56,41 +56,40 @@ struct Vertex {
 };
 static_assert(sizeof(Vertex) == vertex::kStride);
 
-// The program (Draw::variant): the only one so far.
+// The programs (Draw::variant): the primitive drawer's pixel shaders 2 (the
+// texture times the vertex color) and 0 (the vertex color alone).
 constexpr uint32_t kProgramTextured = 0;
+constexpr uint32_t kProgramColor = 1;
 
-// --scene_sprites_draws.
-bool Enabled();
-
-// A sprite draw: its vertices (a triangle list, in the game's winding), the
-// transform (16 host floats, rows as the game's), its texture (stage 0) and
-// fixed-function state, its alpha test.
+// A sprite draw: its vertices (`topology`'s, in the game's winding), the
+// transform (16 host floats, rows as the game's), its program, texture
+// (stage 0; none for kProgramColor) and fixed-function state, its alpha
+// test.
 struct Sprite {
   const float* transform = nullptr;
+  uint32_t program = kProgramTextured;
+  uint8_t topology = 3;  // gpu::Topology (3: triangle list)
   Texture texture;
   RenderState state;
   uint32_t alpha_func = 7;  // gpu::CompareOp (7 always)
   float alpha_ref = 0.0f;
 };
+
+// The game's 1280x720 screen's pixels to clip space, as the primitive
+// drawer's vertex shader 1 (the viewport transform off) puts them: a pixel's
+// center on the position minus half a pixel, z kept (rows as the game's,
+// for Sprite::transform; sprite.vert's y flip included).
+void ScreenTransform(float out[16]);
 // Game thread: the draw added to this frame's packet in a list of its own;
 // the list's number (for RecordMarker).
 uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices);
 
-// A chunk on command list `command_list` holding `list`'s marker (the 0x44
-// command, draws::kMarkerCommand), laid out as the render queue runs a chunk
-// handed to it (kind 5: the commands inline after the header, up to command
-// 36); its header for RenderQueue::Add, none with no room.
-//
-// `before` and `after` (slots of four words, in the command list's layout:
-// a command 1 or 2 and its items) go before and after the marker: the
-// render and sampler states the game's chunk set, which the chunks after it
-// in the queue (systems still replayed) find in effect. Only those: no
-// shaders, constants, textures or vertices. A bridge while the queue stays
-// (docs/shader-rework-step4-sprites.md, "The states left to the replay").
-using Slot = std::array<uint32_t, 4>;
-std::optional<uint32_t> RecordMarker(uint32_t command_list, uint32_t list,
-                                     std::span<const Slot> before = {},
-                                     std::span<const Slot> after = {});
+// A chunk on command list `command_list` holding only `list`'s marker (the
+// 0x44 command, draws::kMarkerCommand), laid out as the render queue runs a
+// chunk handed to it (kind 5: the commands inline after the header, up to
+// command 36); its header for RenderQueue::Add, none with no room. The
+// ordering's bridge until the queue goes (docs/shader-rework.md, step 5).
+std::optional<uint32_t> RecordMarker(uint32_t command_list, uint32_t list);
 
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: the frame's vertices made a frame mesh and given to its

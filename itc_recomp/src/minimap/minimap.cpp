@@ -6,13 +6,13 @@
 #include "base/log.h"
 #include "c_runtime/exit.h"
 #include "c_runtime/strings.h"
-#include "command_list/command_list.h"
+#include "draws/sprites/sprites.h"
+#include "gpu/types.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/career.h"
-#include "schema/command_list.h"
 #include "schema/minimap.h"
 #include "schema/race_event.h"
 #include "schema/race_setup.h"
@@ -22,6 +22,9 @@
 #include "schema/track_route.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <cstring>
+#include <span>
+
 namespace minimap {
 
 namespace {
@@ -30,6 +33,10 @@ using G = schema::MinimapGlobals;
 using List = schema::MinimapList80;
 using Entry = schema::MinimapRacerEntry;
 using TriangleView = schema::MinimapTriangle;
+
+// The markers' triangles' culling as the replay had it at their draws.
+constexpr uint8_t kTriangleCull = 0;  // gpu::CullMode
+constexpr uint8_t kTriangleFrontClockwise = 0;
 
 // The originals' lfs and stfs copy of a float.
 void CopyFloat(uint32_t to, uint32_t from) {
@@ -262,15 +269,8 @@ bool List80Copy(uint32_t out, uint32_t list, uint32_t position) {
   return c_runtime::Memcpy(out, from, 64);
 }
 
-std::optional<uint32_t> RecordTransform(uint32_t pass, uint32_t primitive,
-                                        uint32_t product) {
+void PrimitiveTransform(uint32_t pass, uint32_t primitive, uint32_t product) {
   ITC_NATIVE_RUNNING("sub_8217AEA8 Primitive::RecordTransform");
-  const uint32_t list = G::triangle_list();
-  const schema::CommandList l(list);
-  const uint32_t used = l.used();
-  if (used + 5 < used || used + 5 >= l.capacity()) {
-    return std::nullopt;
-  }
   // The original's 1.0 stores before the multiply (overwritten by it).
   const uint32_t one = guest::LoadU32(G::one_address());
   for (uint32_t offset : {12u, 28u, 44u, 60u}) {
@@ -278,21 +278,16 @@ std::optional<uint32_t> RecordTransform(uint32_t pass, uint32_t primitive,
   }
   matrix_math::Multiply(product, primitive, pass + 144);
   interpolation::BlendState_OnMultiply(product, primitive, pass + 144, 0x8217AEDC);
-  // The slots in host order (command_list.h): single 7's header, then the
-  // product's rows, copied from the 360-order stack product word for word
-  // (the originals' lfs and stfs: the same bits).
-  const uint32_t header = command_list::AllocateSlots(list, 1);
-  command_list::Store(header + 4, 0);
-  command_list::Store(header + 0, 7);
-  command_list::Store(header + 8, 1);
-  command_list::StoreU8(header + 12, 0);
-  command_list::StoreU8(header + 13, 4);
-  uint32_t slot = 0;
-  for (uint32_t row = 0; row < 4; row++) {
-    slot = command_list::AllocateSlots(list, 1);
-    command_list::CopyFromGuest(slot, product + 16 * row, 4);
-  }
-  return slot;
+}
+
+uint32_t AddColored(const float transform[16], std::span<const draws::sprites::Vertex> vertices,
+                    uint8_t topology, const draws::RenderState& state) {
+  draws::sprites::Sprite sprite;
+  sprite.transform = transform;
+  sprite.program = draws::sprites::kProgramColor;
+  sprite.topology = topology;
+  sprite.state = state;
+  return draws::sprites::Add(sprite, vertices);
 }
 
 TriangleRecording TriangleRecord(uint32_t triangle) {
@@ -305,49 +300,36 @@ TriangleRecording TriangleRecord(uint32_t triangle) {
 std::optional<uint32_t> TriangleRecordFlat(uint32_t triangle, uint32_t pass,
                                            uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8217C370 Triangle::RecordFlat");
-  const uint32_t list = G::triangle_list();
-  // The header, the transform's five, [13], the vertices' header and five,
-  // and [15]: 14 slots, with no chunk open on any list.
-  const schema::CommandList l(list);
-  const uint32_t used = l.used();
-  if (l.chunk_open() != 0 || schema::CommandListGlobals::open_chunks() != 0 ||
-      used + 14 < used || used + 14 >= l.capacity()) {
-    return std::nullopt;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t header = command_list::AllocateSlots(list, 1);
-  RecordTransform(pass, triangle, frame - kTransformProduct);
-  // The slots in host order (command_list.h); the triangle (on the stack)
-  // stays 360 order.
-  const uint32_t slot = command_list::AllocateSlots(list, 1);
-  command_list::Store(slot + 0, 13);
-  command_list::Store(slot + 4, 4);
-  command_list::Store(slot + 8, 0);
-  command_list::Store(slot + 12, 0);
-  uint32_t vertex = command_list::AllocateVertices(list, 3, true);
+  // The transform as Primitive::RecordTransform made it (its product on the
+  // stack, as the original's).
+  const uint32_t product = frame - kTransformProduct;
+  PrimitiveTransform(pass, triangle, product);
+  uint32_t words[16];
+  guest::LoadWords(product, 16, words);
+  float transform[16];
+  std::memcpy(transform, words, sizeof(transform));
+  // The three vertices: x, y, z from +80, +96, +112, the color as ARGB from
+  // the low bytes of +140, +128, +132, +136 (16 bytes on for the others).
+  draws::sprites::Vertex vertices[3];
   for (uint32_t i = 0; i < 3; i++) {
     // The view moved 16 bytes a vertex: its vertex 0 and color 0 are vertex
     // i's.
     const TriangleView from(triangle + 16 * i);
-    command_list::StoreFloat(vertex + 0, from.vertex0_x());
-    command_list::StoreFloat(vertex + 4, from.vertex0_y());
-    command_list::StoreFloat(vertex + 8, from.vertex0_z());
     const uint32_t color = (from.color0_alpha() << 24) |
                            (uint32_t(from.color0_red_byte()) << 16) |
                            (uint32_t(from.color0_green_byte()) << 8) |
                            from.color0_blue_byte();
-    command_list::Store(vertex + 12, color);
-    vertex += 24;
+    vertices[i] = {from.vertex0_x(), from.vertex0_y(), from.vertex0_z(), color, 0.0f, 0.0f};
   }
-  command_list::Store(command_list::AllocateSlots(list, 1), 15);
-  command_list::CloseChunk(list);
-  const int32_t slots = command_list::ChunkSlots(list);
-  command_list::StoreU16(header + 0, 0);
-  command_list::StoreU16(header + 2, 0);
-  command_list::Store(header + 4, 0);
-  command_list::Store(header + 12, 0);
-  command_list::Store(header + 8, uint32_t(slots - 1));
-  return header;
+  // The primitive drawer's shaders 0 and 0 (the transform, the vertex color),
+  // a triangle list; the states the chunk found where the render queue
+  // replayed it (depth off, opaque, no culling; logged).
+  draws::RenderState state;
+  state.cull = kTriangleCull;
+  state.front_clockwise = kTriangleFrontClockwise;
+  state.z_enable = state.z_write = 0;
+  const uint32_t list = AddColored(transform, vertices, uint8_t(gpu::Topology::kTriangleList), state);
+  return draws::sprites::RecordMarker(G::triangle_list(), list);
 }
 
 // --- The markers' draws ---

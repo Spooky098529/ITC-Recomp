@@ -3,10 +3,11 @@
 Step 4 of `docs/shader-rework.md` for the sprites and billboards system
 (2026-12-18): the light glows' billboards and the race overlays (light
 trails, smoke, particles, sparks, the light sprites, the marker above
-opponents). Behind `--scene_sprites_draws` (off by default). It needs
-nothing else: it works with `--merge_draws` on or off and with
-`--scene_course_draws` on or off. Interpolation isn't kept working. The game
-was mapped in `docs/shader-rework-systems.md`, "Sprites, billboards and
+opponents). It was behind `--scene_sprites_draws` (off by default) until
+step 5's part 1 (below), which removed the flag: our draws are the only
+path. It needs nothing else: it works with `--merge_draws` on or off and
+with `--scene_course_draws` on or off. Interpolation isn't kept working. The
+game was mapped in `docs/shader-rework-systems.md`, "Sprites, billboards and
 particles".
 
 ## What moved
@@ -72,18 +73,14 @@ All of both recorders' draws, in every pass they draw in:
   - The billboards' blend mode 2 (alpha test, reference 64) wasn't seen.
     Its alpha function (greater) and its blend (source alpha) are guesses.
 
-### The states left to the replay (a bridge)
+### The states left to the replay (a bridge, removed in step 5)
 
-The game's chunks also leave their render and sampler states set for the
-chunks after them in the queue. Our marker chunk
-(`draws::sprites::RecordMarker`) carries the same render-state (command 1)
-and sampler-state (command 2) items before the marker, and the billboards'
-end states after it. It carries nothing else.
-
-This is only for the systems still replayed, and goes with the queue in
-step 5. The check below found no difference with or without it at tick 300.
-It's kept because those states are what the next chunks find, and a later
-chunk may read them.
+The game's chunks also left their render and sampler states set for the
+chunks after them in the queue, and in step 4 our marker chunk
+(`draws::sprites::RecordMarker`) carried the same render-state (command 1)
+and sampler-state (command 2) items around the marker. The check found no
+difference with or without them; step 5's part 1 removed them (every system
+moves off the replay), so the marker chunk now holds only the marker.
 
 ### Shared files touched (small, each in its own place)
 
@@ -154,9 +151,110 @@ than 1/255 frame by frame.
     `BuildVertices` and the vertex ring. The cull by distance and facing has
     to match.
   - The overlays could upload per-particle records once a tick instead.
-- The billboards' chunk that holds `BuildVertices`' commands is still
-  recorded, but never handed over. It goes when the vertices are built
-  elsewhere.
-- The state items in the marker chunk ("The states left to the replay") go
-  with the queue in step 5.
-- `ScreenRect` (the marker's arrow) is the UI system's.
+- (Done in step 5's part 1, below: the billboards' chunk holding
+  `BuildVertices`' commands, the marker chunk's state items, and
+  `ScreenRect`, the marker's arrow.)
+
+## Step 5, part 1 (2026-12-18)
+
+The unit "sprites and screen objects" of step 5's part 1
+(`docs/shader-rework.md`, "Step 5 in detail"): every recorder of the system
+draws through `draws::` lists, so that nothing reaches the command list but
+the marker chunk (the step 4 ordering, `draws::sprites::RecordMarker`, kept
+for part 2 to replace).
+
+### What moved
+
+- **The flag is gone:** `--scene_sprites_draws` and
+  `--scene_sprites_draws_hide` are removed, with the old recording paths
+  behind them:
+  - the overlays' 360 chunks (`OpenAndRecordStates`, the quads' commands, the
+    merged lists' drawer draw; `--merged_light_trails` went with it);
+  - `Billboards::RecordState` (`sub_8209C1A0`). Its direct entry for the
+    retired originals now stops the program, named.
+  - `RecordMarker`'s state items (above).
+- **The billboards' vertex chunk:** `Billboards::BuildVertices` is called
+  with no slot allocator (`sprites::SlotAllocator{}`). It still builds the
+  quads into the game's vertex ring, which our draw copies, but it records
+  no command 10 or 19 and opens no chunk. Alpha modes that aren't quad
+  lists (points; the light groups never give one) draw nothing, with a
+  warning.
+- **The marker's screen rectangle** (`ScreenRect::Record`, `sub_82128E70`,
+  and `Draw`, `sub_82129280`; `sprites/sprites.cpp`, `hooks/sprites.cpp`):
+  the primitive drawer's shaders 1 and 2.
+  - The quad is in the 1280x720 screen's pixels, the transform
+    `draws::sprites::ScreenTransform` (the pixel's center at the position
+    minus half a pixel, as the UI's draws).
+  - The states are the chunk's own: render state 56 = 6, blending by +116,
+    min and mag filters linear. Depth off, mip filter none and clamped
+    addressing are taken from the UI's draws (layer 604 is drawn with
+    them). Not logged: the rectangle isn't drawn in an attract race.
+- **The minimap's markers** (`Triangle::RecordFlat`, `sub_8217C370`;
+  `minimap/minimap.cpp`, `hooks/minimap.cpp`): the drawer's shaders 0 and
+  0, a new program (variant 1, `kProgramColor`: `sprite.frag` with
+  `VERTEX_COLOR_ONLY`).
+  - The transform is `Primitive::RecordTransform`'s product, still made on
+    the stack and noted (`minimap::PrimitiveTransform`); its slots are
+    gone.
+  - The states were logged from the replay at our markers: depth off, no
+    culling, opaque.
+  - `Primitive::RecordTransform`'s entry (`sub_8217AEA8`) now stops the
+    program: only the lifted kind-1 recording (`sub_8217C4C0`, already
+    stopped before it, never seen) called it.
+- **The power graph's lines** (`Line::RecordFlat`, `sub_8217B508`;
+  `power_graph/power_graph.cpp`): the drawer's shaders 1 and 0, a line list
+  in the screen's pixels (`minimap::AddColored`). The states aren't the
+  replay's: the graph is in the front end only, so they weren't logged.
+  Depth off, no culling, alpha blending, as the UI's draws in the front end.
+  The user checks the tuning and car list screens.
+
+### The check
+
+Attract races, `--merge_draws=true --interpolate_draw_state=false
+--max_fps=30`, Vulkan:
+
+- **150 frames from tick 300** against the baseline before the swarm: 0 of
+  149 frames differ (the 150th was cut short by the timeout).
+- **The replay's remaining draws** (`draws.txt`, one dump at tick 300):
+  none of the system's shaders. The drawer's draws left (vertex shader 1,
+  pixel shader 2, strips) are the UI's and the scene target's. The
+  minimap's (`vs 5710A26B`, `ps 46E16128`), in the step 4 list of what was
+  left, is gone.
+- The attract race's camera doesn't show the minimap, so its markers aren't
+  in the compared frames. Their lists were reached (the survey above).
+- No error lines.
+
+### What's left
+
+- **The screen objects** (`ScreenObject::Record`, `sub_82130978`,
+  `screen_objects/record.cpp`: the nitrous's radial blur) still record into
+  the command list. This is lift.py's translation of 1,038 lines with 87
+  indirect calls. It does three things:
+  - resolves the frame into the object's texture (command 25);
+  - binds one of the shared model shader pairs (`sub_825896D8`,
+    `sub_82589700`);
+  - draws the fan or rings.
+
+  Moving it needs a resolve in our own passes (the frame structure unit's
+  `draws::` resolve, which doesn't exist yet) and a hand-written port of
+  that shader pair. It's never reached in an attract race (only the
+  player's nitrous starts it), so it couldn't be checked here.
+- **The minimap's map:** its course shapes go through
+  `SceneryModel::DrawShape`, the course's (and `scenery_lists`') recording,
+  not this system's.
+- **Paths no longer reached, left in place:**
+  - The vertex builder's entry for lifted callers (`sub_8209C6E0`, in
+    `interpolation/blend_state.cpp`) still passes an allocator and so would
+    record. Only the retired original `Billboards::Record` called it.
+  - `BuildBillboardVertices`' allocator path is kept for that caller.
+- **Not seen in a run:**
+  - the screen rectangle;
+  - the power graph (front end: the user checks it);
+  - split screen;
+  - the mirror pass;
+  - the billboards' blend modes other than 4.
+- **D3D11 not run.**
+- **Elsewhere:** `scenery_lists/batches.cpp`'s help text still names
+  `--merged_light_trails`, which no longer exists.
+- **Data on the GPU** is as in step 4's list: the quads are still built on
+  the CPU.

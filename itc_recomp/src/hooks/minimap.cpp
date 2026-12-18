@@ -106,18 +106,10 @@ ITC_REGS_STEP(MinimapList80Copy) {
 }
 
 ITC_REGS_STEP(MinimapRecordTransform) {
-  if (!ITC_FLAG(native_minimap) || ITC_FLAG(log_overlay_uploads) ||
-      ITC_FLAG(log_slot_callers) || ITC_FLAG(log_recording_by_pass)) {
-    command_list::HostOrderStop("Primitive::RecordTransform's original (sub_8217AEA8)");
-  }
-  const auto slot = minimap::RecordTransform(ctx.r3.u32, ctx.r4.u32,
-                                             ctx.r1.u32 - minimap::kTransformProduct);
-  if (!slot) {
-    // The list full: the original would write part of its slots, 360 order.
-    command_list::HostOrderStop("Primitive::RecordTransform's original (sub_8217AEA8, list full)");
-  }
-  ctx.fpscr.disableFlushMode();
-  ctx.r3.u64 = *slot;
+  // Its slots are recorded no more (our draws take the transform,
+  // minimap::PrimitiveTransform); only the lifted Triangle::Record kind 1
+  // (sub_8217C4C0, stopped before it, never seen in play) calls it.
+  command_list::HostOrderStop("Primitive::RecordTransform (sub_8217AEA8, no longer recorded)");
 }
 
 ITC_REGS_STEP(MinimapTriangleRecordFlat) {
@@ -126,10 +118,10 @@ ITC_REGS_STEP(MinimapTriangleRecordFlat) {
     command_list::HostOrderStop("Triangle::RecordFlat's original (sub_8217C370)");
   }
   const uint32_t key = ctx.r5.u32;
+  ctx.fpscr.disableFlushMode();
   const auto chunk = minimap::TriangleRecordFlat(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - minimap::kRecordFlatFrame);
   if (!chunk) {
-    // A chunk open or the list full: the original would write slots, 360 order.
-    command_list::HostOrderStop("Triangle::RecordFlat's original (sub_8217C370, chunk open or list full)");
+    return;  // no room for the marker's chunk: nothing drawn
   }
   const uint64_t lr = ctx.lr;
   guest_call::InFrame(ctx, minimap::kRecordFlatFrame, 0x8217C4B8, [&](uint32_t) {
