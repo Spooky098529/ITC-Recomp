@@ -302,22 +302,15 @@ void OnPixelChunk(uint32_t key, uint32_t c, const float values[4]) {
   }
 }
 
-void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
-                       uint32_t pixel_slot, uint32_t sampler, uint32_t filter,
+void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,
+                       const float* pixel, uint32_t sampler, uint32_t filter,
                        uint32_t texture) {
   if (!course_draws::Enabled()) {
     return;  // only for our course draws
   }
-  // (A full list's Allocate gives 0: nothing to read there.)
-  if (matrix_slots != 0) {
-    float m[16];
-    command_list::LoadWords(matrix_slots, m, 16);
-    OnVertexChunk(key, reg, m, 4);
-  }
-  if (pixel_slot != 0) {
-    float v[4];
-    command_list::LoadWords(pixel_slot, v, 4);
-    OnPixelChunk(key, pixel_reg, v);
+  OnVertexChunk(key, reg, matrix, 4);
+  if (pixel) {
+    OnPixelChunk(key, pixel_reg, pixel);
   }
   OnTextureChunk(key, sampler, texture, filter, 2);
 }

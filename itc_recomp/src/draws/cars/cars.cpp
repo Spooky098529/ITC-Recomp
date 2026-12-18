@@ -513,14 +513,13 @@ std::optional<uint32_t> RecordRun(const RunDraw& run) {
   return list;
 }
 
-void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
-                       uint32_t pixel_slot, uint32_t sampler, uint32_t filter, uint32_t texture) {
+void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,
+                       const float* pixel, uint32_t sampler, uint32_t filter, uint32_t texture) {
   if (!Enabled()) {
     return;
   }
-  if (matrix_slots != 0 && reg <= 17 && reg + 4 > 14) {
-    float m[16];
-    command_list::LoadWords(matrix_slots, m, 16);
+  if (reg <= 17 && reg + 4 > 14) {
+    const float* m = matrix;
     for (uint32_t i = 0; i < 4; i++) {
       const uint32_t c = reg + i;
       if (c >= 14 && c <= 17) {
@@ -530,9 +529,9 @@ void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32
       }
     }
   }
-  if (pixel_slot != 0 && pixel_reg == 77) {
+  if (pixel && pixel_reg == 77) {
     Vec4 v;
-    command_list::LoadWords(pixel_slot, v.data(), 4);
+    std::memcpy(v.data(), pixel, 16);
     Push(key, kKeyedShadowMapSize, v);
   }
   if (sampler == 7) {

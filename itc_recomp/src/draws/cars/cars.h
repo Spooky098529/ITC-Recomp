@@ -100,12 +100,13 @@ struct RunDraw {
 std::optional<uint32_t> RecordRun(const RunDraw& run);
 
 // --- What the queue's chunks leave at a key (as draws/course_frame.h) ---
-// CarScene::Draw's projection chunks (car_scene_draw/scene_draw.cpp): vertex
-// `reg` x4 at `matrix_slots`, pixel `pixel_reg` at `pixel_slot` (0: none),
-// the texture at `sampler` with Min/MagFilter `filter`. The cars read c14-c17
-// (matDLVPVS), c77 (shadowMapSize) and sampler 7 (dlshd00).
-void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
-                       uint32_t pixel_slot, uint32_t sampler, uint32_t filter, uint32_t texture);
+// What CarScene::Draw's projection chunks set (car_scene_draw/scene_draw.cpp;
+// their values handed over, the chunks no longer recorded): vertex `reg` x4
+// = `matrix` (16 host-order floats), pixel `pixel_reg` = `pixel` (4 floats;
+// none when null), the texture at `sampler` with Min/MagFilter `filter`. The
+// cars read c14-c17 (matDLVPVS), c77 (shadowMapSize) and sampler 7 (dlshd00).
+void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,
+                       const float* pixel, uint32_t sampler, uint32_t filter, uint32_t texture);
 // UseProjTex (pixel b0) set to `on` by a chunk at `key` (cameras.cpp).
 void OnUseProjTex(uint32_t key, bool on);
 

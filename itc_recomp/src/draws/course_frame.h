@@ -49,13 +49,13 @@ void OnPass(uint32_t description, uint32_t view_projection);
 void OnVertexChunk(uint32_t key, uint32_t first_c, const float* values, uint32_t count);
 // The same for a pixel stage vec4 (c68, c69, c77).
 void OnPixelChunk(uint32_t key, uint32_t c, const float values[4]);
-// The same from the command list's slots (host order): a projection chunk
-// of CarScene::Draw (vertex `reg` x4 at `matrix_slots`; pixel `pixel_reg`
-// at `pixel_slot` when `pixel_slot` isn't 0), and the texture it binds at
-// `sampler` (a render target's texture object; Min/MagFilter `filter`,
-// MipFilter 2).
-void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
-                       uint32_t pixel_slot, uint32_t sampler, uint32_t filter,
+// What CarScene::Draw's projection chunk set (its values handed over, the
+// chunk no longer recorded): vertex `reg` x4 = `matrix` (16 host-order
+// floats), pixel `pixel_reg` = `pixel` (4 floats; none when null), and the
+// texture bound at `sampler` (a render target's texture object;
+// Min/MagFilter `filter`, MipFilter 2).
+void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,
+                       const float* pixel, uint32_t sampler, uint32_t filter,
                        uint32_t texture);
 // A queue chunk binding `texture` (a game texture object) at `sampler` with
 // these sampler states at `key` (SceneDraw::SharedTextures' plmask00 at 11);
