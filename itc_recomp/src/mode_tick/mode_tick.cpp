@@ -210,27 +210,6 @@ uint32_t RecordScissorEndChunk(uint32_t list) {
   return chain.Marker(list).value_or(0);
 }
 
-std::optional<uint32_t> ColorRectRecordFlat(uint32_t rect_address) {
-  ITC_NATIVE_RUNNING("sub_8217A370 ColorRect::RecordFlat");
-  const schema::ColorRect rect(rect_address);
-  const uint32_t list = G::color_rect_list();
-  // The drawer's quad (the helper object's strip of four vertices, depth
-  // 1.0, the rectangle's color), blended by its alpha when that's above 0,
-  // drawn by our renderer (draws::frame::FlatRect).
-  const int32_t x = rect.x();
-  const int32_t y = rect.y();
-  const int32_t right = int32_t(rect.width() + uint32_t(x));
-  const int32_t bottom = int32_t(rect.height() + uint32_t(y));
-  const float corners[4][2] = {{float(x), float(y)},
-                               {float(right), float(y)},
-                               {float(x), float(bottom)},
-                               {float(right), float(bottom)}};
-  const uint32_t color = (uint32_t(rect.alpha()) << 24) | (uint32_t(rect.red_byte()) << 16) |
-                         (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
-  return draws::frame::FlatRect(list, corners, std::bit_cast<float>(G::float_one()), color,
-                                rect.alpha() > 0);
-}
-
 MusicIds MusicPlay(uint32_t pcr, uint32_t frame, uint32_t name) {
   ITC_NATIVE_RUNNING("sub_821063B0 Music::Play");
   // The names (bgm_tmp_01 to bgm_tmp_17 and BGM_SYSTEM, in the image) in the

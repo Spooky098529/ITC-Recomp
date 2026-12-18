@@ -338,30 +338,11 @@ using DrawNodeCall = uint32_t (*)(void* user, DrawCall kind, uint32_t context, u
 uint32_t DrawNode(uint32_t context, uint32_t scene, uint32_t node, uint64_t layer,
                   uint32_t stack, DrawNodeCall call, void* user);
 
-// The recorders (recording.cpp), on the command list `list` (the global at
-// 0x82970C1C). Each records a chunk and returns its first slot, which the
-// caller hands to the renderer (vtable slot 4); nothing is done (nullopt)
-// where the original's command list calls would print a message (another
-// chunk open, the list full), which the caller leaves to the original.
-//
-// Whether chunks with these allocations (slot counts, in order) fit, one
-// after the other, as the command list's OpenChunk and AllocateSlots check.
+// The command list helper (recording.cpp): whether chunks with these
+// allocations (slot counts, in order) fit on the command list `list`, one
+// after the other, as the command list's OpenChunk and AllocateSlots check
+// (draws::ui's markers check theirs with it).
 bool ChunksFit(uint32_t list, std::initializer_list<std::vector<uint32_t>> chunks);
-// sub_8259DAD0 (textured) and sub_8259E098 (untextured): a quad or
-// primitive built by the caller (+68 the blend mode, +80 the vertex count,
-// +84 the texture, +88, +92 and +96 the positions, colors and texture
-// coordinates, 16 bytes a vertex, +100 clipped, +104..+110 the clip
-// rectangle, +112 the texture stage flag): the clip (command 31 with the
-// rectangle, or 1 and 200), the texture (command 4 and +84), the blend
-// states by mode, the texture stage, 13, 6, the vertices (command 5) and
-// 15, then 36.
-std::optional<uint32_t> RecordQuad(uint32_t list, uint32_t quad, bool textured);
-// sub_8259D7B0's two chunks (4 slots each; check them with ChunksFit
-// first): the clip set to the whole screen (command 31, 0, 0, 1280, 720,
-// then 36), and commands 1 and 200, then 36.
-extern const std::vector<uint32_t> kResetChunkSlots;
-uint32_t RecordClipReset(uint32_t list);
-uint32_t RecordStateReset(uint32_t list);
 
 // --- The tracks' properties (track_properties.cpp) ---
 

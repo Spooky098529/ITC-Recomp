@@ -9,7 +9,9 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "base/log.h"
 #include "command_list/command_list.h"
+#include "draws/ui/ui.h"
 #include "hooks/app_start_up.h"
 #include "hooks/c_runtime.h"
 #include "hooks/direct_slots.h"
@@ -195,21 +197,23 @@ void RecordScissor(lifted::Regs& ctx, uint32_t key) {
 }
 
 // ColorRect::RecordFlat (r3 = the rectangle, r4 = the camera pass, r5 = the
-// key) natively, its chunk handed to the render queue at [0x826D83D0] from a
-// 368-byte frame like the original's; where the plain C++ declines, the
-// program stops (the original writes 360 order; never seen in play).
+// key) drawn by our renderer (draws::ui::AddColorRect,
+// docs/shader-rework-step4-hud.md): only our list's marker, when the list is
+// new, is recorded on the command list at [0x826D83D4] and handed to the
+// render queue at [0x826D83D0] where the original's chunk went, from a
+// 368-byte frame like the original's.
 void RecordColorRect(lifted::Regs& ctx, uint32_t rect, uint32_t key) {
-  const auto chunk = mode_tick::ColorRectRecordFlat(rect);
-  if (!chunk) {
-    // The original would record in 360 order into the host-order slots
-    // (command_list.h): never seen in play (a chunk open, the list full).
-    command_list::HostOrderStop("ColorRect::RecordFlat's original (sub_8217A370)");
+  ITC_NATIVE_RUNNING("sub_8217A370 ColorRect::RecordFlat");
+  const uint32_t queue = schema::ModeTickGlobals::color_rect_queue();
+  draws::ui::AddColorRect(queue, key, rect);
+  if (const std::optional<uint32_t> marker =
+          draws::ui::MarkerFor(schema::ModeTickGlobals::color_rect_list())) {
+    guest_call::InFrame(ctx, 368, 0x8217A74C, [&](uint32_t) {
+      Submit(ctx, queue, *marker, key, schema::ModeTickGlobals::float_zero_address(),
+             0x8217A74C);
+    });
+    draws::ui::NoteAdded(queue);
   }
-  guest_call::InFrame(ctx, 368, 0x8217A74C, [&](uint32_t) {
-    Submit(ctx, schema::ModeTickGlobals::color_rect_queue(), *chunk, key,
-           schema::ModeTickGlobals::float_zero_address(),
-           0x8217A74C);
-  });
 }
 
 }  // namespace
@@ -300,15 +304,7 @@ ITC_DIRECT_ENTRY(8217A370) {
     command_list::HostOrderStop("ColorRect::RecordFlat's original (sub_8217A370) with the slot diagnostics");
   }
   const uint64_t lr = ctx.lr;
-  const auto chunk = mode_tick::ColorRectRecordFlat(ctx.r3.u32);
-  if (!chunk) {
-    command_list::HostOrderStop("ColorRect::RecordFlat's original (sub_8217A370)");
-  }
-  const uint32_t key = ctx.r5.u32;
-  guest_call::InFrame(ctx, 368, 0x8217A74C, [&](uint32_t) {
-    Submit(ctx, schema::ModeTickGlobals::color_rect_queue(), *chunk, key,
-           schema::ModeTickGlobals::float_zero_address(), 0x8217A74C);
-  });
+  RecordColorRect(ctx, ctx.r3.u32, ctx.r5.u32);
   ctx.lr = lr;
 }
 // SignInWatch::CheckIdle: no arguments (r3 left, as the original). Where
