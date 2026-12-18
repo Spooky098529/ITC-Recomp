@@ -84,6 +84,17 @@ uint64_t PhysicalPad_LastReadHash(uint32_t user) {
   return user < 4 ? g_last_read_hash[user] : 0;
 }
 
+void PhysicalPad_Analogs(const XInputGamepad& g, float values[8]) {
+  values[0] = float(g.thumb_lx) * kStickScale;
+  values[1] = float(g.thumb_ly) * kStickScale;
+  values[2] = float(g.left_trigger) * kTriggerScale;
+  values[3] = kZero;
+  values[4] = float(g.thumb_rx) * kStickScale;
+  values[5] = float(g.thumb_ry) * kStickScale;
+  values[6] = float(g.right_trigger) * kTriggerScale;
+  values[7] = kZero;
+}
+
 bool PhysicalPad_Read(PhysicalPad& pad, uint32_t user) {
   if (user < 4) {
     g_last_read_hash[user] = 0;

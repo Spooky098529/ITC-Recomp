@@ -82,6 +82,30 @@ bool Connected(uint32_t user) {
 // The keys' last state, to count a change as a packet.
 KeyboardPad g_last_keys = {};
 
+// SDL's state as XInput's gamepad.
+XInputGamepad FromPad(const GamepadState& pad) {
+  uint16_t buttons = 0;
+  for (size_t i = 0; i < kButtons.size(); i++) {
+    if (pad.buttons & (1u << i)) {
+      buttons |= kButtons[i];
+    }
+  }
+  return {
+      buttons,
+      uint8_t(pad.axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] >> 7),
+      uint8_t(pad.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] >> 7),
+      pad.axes[SDL_GAMEPAD_AXIS_LEFTX],
+      int16_t(~pad.axes[SDL_GAMEPAD_AXIS_LEFTY]),
+      pad.axes[SDL_GAMEPAD_AXIS_RIGHTX],
+      int16_t(~pad.axes[SDL_GAMEPAD_AXIS_RIGHTY]),
+  };
+}
+
+XInputGamepad FromKeys(const KeyboardPad& keys) {
+  return {keys.buttons,  keys.left_trigger, keys.right_trigger, keys.thumb_lx,
+          keys.thumb_ly, keys.thumb_rx,     keys.thumb_ry};
+}
+
 }  // namespace
 
 namespace {
@@ -135,30 +159,29 @@ uint32_t GetStateLive(uint32_t user, XInputState* state) {
     packets.number++;
   }
   if (state) {
-    uint16_t buttons = 0;
-    for (size_t i = 0; i < kButtons.size(); i++) {
-      if (pad.buttons & (1u << i)) {
-        buttons |= kButtons[i];
-      }
-    }
     state->packet_number = packets.number;
-    state->gamepad = {
-        buttons,
-        uint8_t(pad.axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] >> 7),
-        uint8_t(pad.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] >> 7),
-        pad.axes[SDL_GAMEPAD_AXIS_LEFTX],
-        int16_t(~pad.axes[SDL_GAMEPAD_AXIS_LEFTY]),
-        pad.axes[SDL_GAMEPAD_AXIS_RIGHTX],
-        int16_t(~pad.axes[SDL_GAMEPAD_AXIS_RIGHTY]),
-    };
-    if (keyboard) {
-      state->gamepad = {keys.buttons,  keys.left_trigger, keys.right_trigger, keys.thumb_lx,
-                        keys.thumb_ly, keys.thumb_rx,     keys.thumb_ry};
-    }
+    state->gamepad = keyboard ? FromKeys(keys) : FromPad(pad);
   }
   return kXInputSuccess;
 }
 }  // namespace
+
+bool XInput_PeekGamepad(uint32_t user, XInputGamepad* gamepad) {
+  if (PadTicks_Playing()) {
+    return false;
+  }
+  KeyboardPad keys{};
+  if (user == 0 && Keyboard_Read(&keys)) {
+    *gamepad = FromKeys(keys);
+    return true;
+  }
+  GamepadState pad;
+  if (user >= kGamepadSlots || !Gamepads_Read(int(user), &pad)) {
+    return false;
+  }
+  *gamepad = FromPad(pad);
+  return true;
+}
 
 // The game stores the capabilities in the pad on connect (+192); nothing
 // known reads them, so they're fixed: a wired gamepad with every button but

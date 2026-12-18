@@ -4,6 +4,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "camera_modes/camera_modes.h"
 #include "frame_pacing/game_messages.h"
 #include "frame_pacing/time_step.h"
 #include "hooks/camera_modes.h"
@@ -187,6 +188,9 @@ double SimStep_TickFraction() {
 
 void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
   if (!GameMessages_IsRenderOnlyPass()) {
+    camera_modes::LogCutsceneMotion(g_director, false, GameMessages_PassNumber(), 0,
+                                    g_world != 0 ? schema::RaceWorld(g_world).state() : 0,
+                                    false);
     return;
   }
   if (g_world == 0 || dispatcher != g_world_dispatcher ||
@@ -221,6 +225,9 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
     if (ITC_FLAG(log_sim_steps)) {
       g_skipped_state++;
     }
+    camera_modes::LogCutsceneMotion(g_director, true, GameMessages_PassNumber(), 0,
+                                    schema::RaceWorld(g_world).state(), false);
+    g_ran_pass = GameMessages_PassNumber();
     return;
   }
   const double dt = GetTimeDelta();
@@ -240,11 +247,20 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
   }
   hooks::RaceWorldSimSteps(ctx, dt / steps, steps);
   // The camera: the chase (0), in-car (1), bumper (2) and TV (4) views. The
-  // intro's (3) and the cutscene's (5) count ticks and stay on them.
+  // intro's (3) and the cutscene's (5) count ticks: their tick's shot is put
+  // on the cars where they are now, its time taken the tick's share on
+  // (camera_modes::DirectorCameraPass), so the camera and the cars move
+  // together.
+  bool placed = false;
   if (g_director != 0) {
     const uint32_t view = schema::CameraDirector(g_director).view();
     if (view == 0 || view == 1 || view == 2 || view == 4) {
       hooks::CameraModesSimStep(ctx, g_director);
+    } else if (view == 3 || view == 5) {
+      ctx.fpscr.disableFlushMode();
+      const double fraction =
+          std::clamp((g_since_logic + dt) * double(kTicksPerSecond), 0.0, 1.0);
+      placed = camera_modes::DirectorCameraPass(g_director, fraction, ctx.r1.u32 - 320);
     }
   }
   if (g_scene != 0) {
@@ -259,6 +275,7 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
   }
   g_ran_pass = GameMessages_PassNumber();
   g_since_logic += dt;
+  camera_modes::LogCutsceneMotion(g_director, true, g_ran_pass, steps, kWorldTicking, placed);
   Note(true, dt, steps);
   LogStats();
 }

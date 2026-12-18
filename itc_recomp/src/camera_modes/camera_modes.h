@@ -504,6 +504,19 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
 // `calls.slot0`; Viewport::Update of viewport 0, and of viewport 1 when
 // split. Also delta time's per-pass camera step (docs/delta-time.md, step 2).
 void DirectorCameraUpdate(uint32_t director, const DirectorUpdateCalls& calls);
+// Delta time: the intro's (view 3) and the cutscene's (view 5) camera on a
+// render-only pass after the pass's simulation steps: what the latest tick's
+// IntroCamera::Update or Cutscene::Step placed (a shot, the orbit, an
+// animation's time) put on its car where the car is now, the orbit's frames
+// and the animation's time taken `fraction` (0-1) of a tick on, then
+// Viewport::Update; no counter, timer, shot or cut moves. False where the
+// view is another or its tick placed nothing. `frame`: 256 bytes of scratch.
+bool DirectorCameraPass(uint32_t director, double fraction, uint32_t frame);
+// --log_cutscene_motion: one line a pass during views 3 and 5 (the pass's
+// type, the world's state, the steps, the camera's eye and target, the first
+// cars' positions).
+void LogCutsceneMotion(uint32_t director, bool render_only, uint64_t pass, int steps,
+                       uint32_t world_state, bool placed);
 
 // CutsceneShot::Init's guest calls: the copies List16::Copy32 and
 // Insert32 refuse (memcpy), and CameraAnims::Load of the asset id.

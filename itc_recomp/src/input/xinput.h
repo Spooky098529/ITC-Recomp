@@ -48,4 +48,11 @@ uint32_t XInput_GetCapabilities(uint32_t user, uint32_t flags, XInputCapabilitie
 // Motor speeds 0..65535, held until the next call.
 uint32_t XInput_SetState(uint32_t user, uint16_t left_motor, uint16_t right_motor);
 
+// The gamepad `user` holds now, for a read between the game's ticks (delta
+// time's camera stick, docs/delta-time.md, "Delta time fixes"), as
+// XInput_GetState would give it: no packet counted and nothing recorded for
+// the pad by tick. False when not connected, and while the pad by tick plays
+// (the game's own reads are the input then).
+bool XInput_PeekGamepad(uint32_t user, XInputGamepad* gamepad);
+
 }  // namespace input

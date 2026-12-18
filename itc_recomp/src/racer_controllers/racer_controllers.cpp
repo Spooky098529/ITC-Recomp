@@ -9,8 +9,11 @@
 #include "base/log.h"
 #include "data_tables/data_tables.h"
 #include "debug/pause_menu_log.h"
+#include "frame_pacing/game_messages.h"
+#include "frame_pacing/time_step.h"
 #include "hooks/vehicle.h"
 #include "input/keyboard.h"
+#include "input/pad_ticks.h"
 #include "memory/c_runtime_heap.h"
 #include "hooks/heap.h"
 #include "memory/handles.h"
@@ -30,6 +33,7 @@
 #include "track_collision/track_collision.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <algorithm>
 #include <bit>
 #include <optional>
 
@@ -532,6 +536,122 @@ void PostMessage(uint32_t owner, uint32_t message) {
   record.set_arg1(0);
 }
 
+// --- Delta time's camera stick (docs/delta-time.md, "Delta time fixes") ---
+
+namespace {
+
+// Per racer (the vehicle index's low byte): whose pad its latest camera
+// stick read was, and how; the logic pass it was read on (0: none).
+struct CameraRead {
+  uint64_t logic_pass = 0;
+  uint32_t player = 0;
+  bool keyboard = false;
+  bool wheel = false;  // the control map's wheel half (+60)
+};
+CameraRead g_camera_reads[256];
+
+uint64_t LogicPasses() {
+  uint64_t logic = 0, render_only = 0;
+  frame_pacing::GameMessages_PassCounts(logic, render_only);
+  return logic;
+}
+
+void NoteCameraRead(uint32_t index, uint32_t player, bool keyboard, bool wheel) {
+  g_camera_reads[index & 0xFF] = {LogicPasses(), player, keyboard, wheel};
+}
+
+void ForgetCameraRead(uint32_t index) {
+  g_camera_reads[index & 0xFF].logic_pass = 0;
+}
+
+// Control's actions for each control map word (ControlTo's switch): the
+// first, and the second read when the first reads 0 (0: one action alone).
+struct ControlActions {
+  uint16_t first;
+  uint16_t second;
+};
+constexpr ControlActions kControlActions[31] = {
+    {0, 0},     {155, 156}, {154, 153}, {155, 0},   {156, 0},   {153, 0},   {154, 0},
+    {159, 0},   {158, 0},   {160, 0},   {157, 0},   {152, 0},   {151, 0},   {163, 0},
+    {164, 0},   {161, 0},   {162, 0},   {165, 0},   {169, 170}, {168, 167}, {169, 0},
+    {170, 0},   {167, 0},   {168, 0},   {166, 0},   {173, 174}, {172, 171}, {173, 0},
+    {174, 0},   {171, 0},   {172, 0},
+};
+
+// PlayerInput::Read's kind 3 (its slot +56) for `player` from the pad read
+// now: nullopt when that slot isn't ActionMapper::AnalogRaw.
+std::optional<uint32_t> AnalogNow(uint32_t player, uint32_t id) {
+  const uint32_t entry = MapperEntry(player);
+  if (int32_t(schema::PlayerMapperEntry(entry).unread()) == 1) {
+    return 0;
+  }
+  const uint32_t mapper = schema::PlayerMapperEntry(entry).mapper<schema::View>().address;
+  if (Load(Load(mapper) + 56) != 0x8210BA28) {
+    return std::nullopt;
+  }
+  return action_mappers::AnalogRawNow(mapper, id);
+}
+
+}  // namespace
+
+std::optional<int16_t> CameraStickNow(uint32_t index) {
+  const CameraRead& read = g_camera_reads[index & 0xFF];
+  if (!frame_pacing::DeltaTimeOn() || read.logic_pass == 0 ||
+      LogicPasses() - read.logic_pass > 1 || input::PadTicks_Playing()) {
+    return std::nullopt;
+  }
+  uint32_t word = 0;
+  if (read.keyboard) {
+    using input::RaceAction;
+    input::RaceKeys keys;
+    if (!input::Keyboard_PeekRace(&keys)) {
+      return std::nullopt;
+    }
+    word = uint32_t(int32_t(keys.Held(RaceAction::kSwingRight) ? 32767 : 0) -
+                    (keys.Held(RaceAction::kSwingLeft) ? 32767 : 0));
+  } else {
+    const uint32_t control = Load(ControlMap(read.player) + (read.wheel ? 60 : 0) + 48);
+    // Control 0 and those above 30 read nothing (ReadPad's word keeps the
+    // handbrake's): left to the tick's record.
+    if (control == 0 || control > 30) {
+      return std::nullopt;
+    }
+    const ControlActions actions = kControlActions[control];
+    const std::optional<uint32_t> first = AnalogNow(read.player, actions.first);
+    if (!first) {
+      return std::nullopt;
+    }
+    word = *first;
+    if (actions.second != 0) {
+      if (word != 0) {
+        word = uint32_t(0) - word;
+      } else {
+        const std::optional<uint32_t> second = AnalogNow(read.player, actions.second);
+        if (!second) {
+          return std::nullopt;
+        }
+        word = *second;
+      }
+    }
+  }
+  // ReadPad's +12: x -110 / 100, within ±32,767, a dead zone of 7,500, x
+  // 32,767 / 25,267, within ±32,767.
+  int32_t v = Mul(int32_t(word), -110) / 100;
+  v = std::clamp(v, -32767, 32767);
+  if (v >= 0) {
+    v -= 7500;
+    if (v < 0) {
+      return 0;
+    }
+  } else {
+    v += 7500;
+    if (v > 0) {
+      return 0;
+    }
+  }
+  return int16_t(std::clamp(Mul(v, 32767) / 25267, -32767, 32767));
+}
+
 uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owner,
                  uint32_t may_pause, uint32_t sp, const Calls& calls) {
   ITC_NATIVE_RUNNING("sub_8215FCA8 PlayerControl::ReadPad");
@@ -690,6 +810,9 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   if (kb) {
     word_value = axis(RaceAction::kSwingLeft, RaceAction::kSwingRight);
   }
+  if (frame_pacing::DeltaTimeOn()) {
+    NoteCameraRead(index, player, kb, input.kind() == 1);
+  }
   OrFlags(record, answer != 0 ? 0x02000000 : 0x01000000);
   v = Mul(int32_t(word_value), -110) / 100;
   bool positive;
@@ -792,6 +915,9 @@ uint32_t PlayerUpdate(uint32_t slot, uint32_t index, uint32_t player,
     held_before = (input.flags() & 0x20000) != 0;
   }
   uint32_t result = 0;
+  if (frame_pacing::DeltaTimeOn()) {
+    ForgetCameraRead(index);  // ReadPad notes it again when it reads the pad
+  }
   if ((racer.flags() & 0x400) != 0) {
     ai_drivers::ClearCarInput(record);
   } else {
@@ -868,6 +994,9 @@ void DriveByAiWithPad(uint32_t index, uint32_t hold, uint32_t player,
     using input::RaceAction;
     camera = uint32_t(int32_t(keys.Held(RaceAction::kSwingRight) ? 32767 : 0) -
                       (keys.Held(RaceAction::kSwingLeft) ? 32767 : 0));
+  }
+  if (frame_pacing::DeltaTimeOn()) {
+    NoteCameraRead(index, player, kb, false);
   }
   flags |= answer != 0 ? 0x02000000 : 0x01000000;
   copy[0] = uint8_t(flags >> 24);

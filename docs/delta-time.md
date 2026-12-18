@@ -803,7 +803,178 @@ on `delta-time-fixes`: the cockpit view's look on the right stick is
 choppy (its angle set from the tick's input record), the light trails
 step at 30 Hz, and the cars judder in animations such as the rival intro.
 
+### Delta time fixes
+
+On `delta-time-fixes` (2026-12-18), after the user's drive above: what
+still stepped at 30 Hz with `--delta_time` at 144 fps, each behind
+`DeltaTimeOn()`.
+
+#### The light trails
+
+The head and tail lights' trails (`ParticlesB`, points 4 to 7: a ring of
+up to 15 entries, one particle each, drawn by `ParticlesB::Record` as
+separate camera-facing quads, sized by +100, colored from +80 with the
+alpha as an integer at +92). `--log_light_trails` (with `--delta_time`,
+off by default) logs on every race pass the first car's trail: its newest
+particle's distance to the lamp as of the pass, the emitter's (the lamp at
+the tick), the added head's, the ring's count and its oldest entries' size
+and alpha. An attract race (night, the red tail-light trail seen in a frame
+dump) showed what stepped at 30 Hz: not the positions (step 3b's velocity
+share keeps the newest within ~0.1-0.2 m of the lamp while the lamp itself
+moves ~1.5 m a tick: the particles move at nearly the car's speed, the
+trail ~1 m long), but everything else the tick advances: an entry emitted
+only on logic passes (a new particle popping in at full alpha once a tick,
+with its random spread, so the head jumped ~0.1 m), each particle's size
+growing once a tick (the table's 15-tick life, 0.2 to 0.7 m: steps of 5 to
+17%), and the last 10 ticks' fade in tenths.
+
+The fix (`per_frame_logic.cpp`, `MoveOverlayForRecording`, for a
+render-only recording that stepped, everything put back after it; no emit,
+`rand` or counter): each entry's size taken the tick's share further
+(`+ share / (2 x the table's life)`) and its fade computed from its life
+less the share (the alpha and its integer); and a head added in the ring's
+free slot when the next emit will find room (the ring not full, the newest
+emitted this tick or the one before): a copy of the newest moved by the
+lamp's movement since the tick (`race_overlays::LampPointNow`, the lamp's
+world point as `UpdateParticlesB` places it, on scratch guest stack below
+the recording's frame), as the next emit's particle after its update (the
+size, life) and faded in by the share, so the next tick's real particle
+appears where the added head was. The log after it: the added head's
+distance to the lamp stays the same through each tick (e.g. 0.147 m on
+all four render-only passes) while the newest's grows (0.147 to 0.213 m);
+sizes go 0.633, 0.640, 0.647, 0.654, 0.661 m over a tick. Attract races
+with and without `--delta_time` ran with no error lines. Not checked: a
+frame dump of a render-only pass (the dump takes the next frame, which
+can be either), and a drive.
+
+#### The intro and cutscene cameras (the rival intro)
+
+The race start's intro (view 3, `IntroCamera::Update`) and the cutscenes
+(view 5, `Cutscene::Update` and `Cutscene::Step`, the rival intro among
+them) place the camera relative to a car: each shot's eye and target (the
+intro's base eye and target, its orbit, the cutscene's animation evaluated
+at the shot's time) go through that car's body matrix (`Vec4Transform`).
+They run once a tick, in the director's update on logic passes, and
+`SimStep_BeforeDraw` left them out ("count ticks and stay on them", step
+3b's "Left" 5). The race world runs `RaceWorld::Tick` (state 7) through
+the race intro (`docs/functions/race-world.md`), so on render-only passes
+the cars moved while the camera kept the tick's place: the car the camera
+is on crept forward through each tick and snapped back at the next, and the
+animation's own move stepped at 30 Hz. Read from the code; no run reached
+a camera intro (attract races and `race_test.jsonl`'s race have none:
+`IntroCamera::Update` never logged as running), so the log flag below is
+for a drive.
+
+The fix (`src/camera_modes/views.cpp`): the tick notes what it placed
+(`IntroUpdate`: the shot stepped, or the orbit's frames since the shots
+ended and whether the count went on; `CutsceneTick`: the shot, its time
+evaluated, whether the next tick evaluates time + 1 of the same shot (not
+ending, not held by flag 0x10), the eye and target in the car's frame as
+`CutsceneShot::Step` transformed them, the roll and zoom as set; cleared
+at each tick's start). On a render-only pass that stepped,
+`SimStep_BeforeDraw` calls `camera_modes::DirectorCameraPass` for views 3
+and 5 with the tick's share simulated after this pass's steps:
+
+- **The intro's shots**: the base eye and target through the car's body
+  matrix where it is now (`IntroStepShot`'s placement, without its frame
+  count or phase).
+- **The intro's orbit**: its frames since the shots ended plus the share
+  (when the tick counted a frame), then through the body matrix.
+- **The cutscene**: the shot's animation evaluated at time + 1 too (as the
+  next tick will), flipped and swapped as `Step` does, eye, target, roll
+  and zoom taken between the tick's and it by the share (only the tick's
+  where the shot ends or holds, or where the animation's camera falls back
+  to its original), through the car's body matrix; the zoom's near plane
+  and the roll as `Cutscene::Step` sets them.
+
+Then `Viewport::Update`, and the camera passes are set from the viewport
+after it as for the other views. No shot, cut, timer, fade cue or script
+moves on render-only passes; the rival logo is untouched. With
+`--delta_time=false` none of it runs (the notes are written only with the
+flag on).
+
+`--log_cutscene_motion` (off by default, with `--delta_time`): during
+views 3 and 5, one line a pass (the pass's number and type, the view, the
+world's state, the steps, whether the camera was moved on a render-only
+pass, its eye and target, the tick's shot and time or orbit frames, and the
+first four cars' positions). It shows which case a drive meets: the cars'
+positions changing on render-only passes with "moved" and an eye that
+follows them is the fix working; a world state other than 7 on render-only
+passes (no steps, nothing moving between ticks) would mean the intro isn't
+simulated there at all.
+
+Checked: built; attract races with `--delta_time` ran with no error lines
+(no view 3 or 5 in them). Not checked: a rival intro in a drive.
+
+#### The cockpit view's look (the right stick)
+
+In the cockpit view (the director's view 1, `ViewCamera1`), the right stick
+turns the look: `CameraDirector::Update` sets the camera's look angle
+(director +12960, the camera's +1104, which its update reads directly, no
+easing) from the followed racer's input record's halfword +12, which
+`PlayerControl::ReadPad` (or `RacerControl::DriveByAiWithPad`) writes once
+a tick from the action mappers, themselves updated once a tick
+(`--input_mappers_by_tick`) from the physical pads read once a tick. The
+angle is an absolute function of the stick, so it stepped at 30 Hz however
+smoothly the stick moved.
+
+The fix: on every pass (logic and render-only), the look angle is set from
+the stick read now, through the same chain the tick takes, so it matches
+the tick's when the pad hasn't moved; the input record and everything the
+logic reads stay on the tick.
+
+- `camera_modes::LookAngleNow` (`camera_modes/director.cpp`), from
+  `DirectorUpdate` (after Update's own angle) and `DirectorCameraUpdate`
+  (render-only passes): in view 1, `racer_controllers::CameraStickNow` of
+  the followed racer (`followed_input`'s low byte), then Update's
+  `Single(value) × [0x82002BD4] × [0x820093CC]`.
+- `CameraStickNow` (`racer_controllers.cpp`): only while the racer's latest
+  logic pass read its pad (`ReadPad` and `DriveByAiWithPad` note the
+  player, keyboard or not, and the wheel's map half; `PlayerUpdate` forgets
+  it first, so a frozen or AI-driven racer, a pad that isn't connected or a
+  paused race keep the tick's angle). The keys: Swing left and right held
+  now (`input::Keyboard_PeekRace`, without the pressed counts
+  `Keyboard_ReadRace` keeps). The pad: the control map's +48 control
+  (ControlTo's actions, the second read when the first is 0, negated),
+  each action's `PlayerInput::Read` kind 3 from the mapper read now; then
+  ReadPad's scaling (× -110 / 100, ±32,767, the 7,500 dead zone, × 32,767 /
+  25,267, ±32,767). Left to the tick's record: control 0 or above 30
+  (ReadPad's word keeps the handbrake's there), a read slot other than
+  `ActionMapper::AnalogRaw`, the pad by tick playing.
+- `action_mappers::AnalogRawNow`: what `AnalogRaw` would answer were the
+  mapper updated now: the mapper's own logical pad (its player's, checked
+  against its pad values pointer) from `input::XInput_PeekGamepad` (the
+  gamepad or the keys' pad as `XInput_GetState` gives it, no packet counted
+  and nothing recorded for the pad by tick; `xinput.cpp`'s conversion now
+  shared by both) through `PhysicalPad_Analogs` (the read's sticks and
+  triggers) and the logical pad's add and clamp, then `ActionMapper::Update`'s
+  raw values (the buttons as the tick's listener holds them) and
+  `Analog`'s kind and link for the action.
+
+`--log_camera_stick` (with `--delta_time`, off by default) logs, in every
+view, each change of the stick read now with the pass's type, the view and
+the tick's record. Checked with the virtual pad (`race_test.jsonl` with
+the right stick held at 20,000 from 85 s, then a 2 s sine of ±30,000 from
+95 to 115 s; `scripted_run.sh` as it is no longer finds its boot mark, so
+a copy waiting for `sub_822AFA58 Device::Resolve`): the race reached views
+0, 1 and 2; the stick read now changed on every render-only pass (e.g. in
+view 1: -31,586 on a logic pass, -31,442, -31,135, -30,803, -30,627 on the
+four render-only passes, -30,256 on the next logic pass, its record's
+-30,256); on 189 of the 265 logged logic passes it equaled the tick's
+record exactly (the rest: the stick moved between the tick's pad read and
+the director's update), and the held 20,000 gave the record's -18,801. No
+error lines, with the flag and without (an attract race). Not checked: a
+drive in the cockpit view.
+
 ## Left for later
+
+- **Below 30 fps the race runs in slow motion, as the original did** (the
+  user's call, 2026-12-18: kept for now). `GetTimeDelta()` is how far the
+  logic's clock (`logic_time` plus the current tick's part) moved since the
+  last pass, not the frame's real time; below 30 fps one tick runs a pass
+  and the backlog is dropped, so the delta is 33.3 ms a pass. Look at it
+  again if, say, the menus are uncapped too: then the frame's real time,
+  with the ticks catching up.
 
 - **Recorded inputs** (the user's call, 2026-12-18: fix later): attract
   races, the replays and the replay theater feed inputs tick by tick into a

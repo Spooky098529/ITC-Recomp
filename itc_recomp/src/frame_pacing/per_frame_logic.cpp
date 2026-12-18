@@ -88,6 +88,10 @@ ITC_FLAG_BOOL(per_tick_play_time, true, "ITC",
               "Count play time once per tick on render-only passes");
 ITC_FLAG_BOOL(log_replays, false, "ITC",
               "Log how replays from the logic pass's state went, every 2 s");
+ITC_FLAG_BOOL(log_light_trails, false, "ITC",
+              "With --delta_time: log on every race pass the first car's light trail head: "
+              "its newest particle's and (render-only passes) the added one's distance to the "
+              "lamp");
 
 // Blink timers (r3 = timer set, from the car's draw, sub_820DDE58): adds one
 // to each of four frame counters (+8, +16, +24, +32, 64-bit) and resets each
@@ -534,6 +538,100 @@ void NoteOverlayTick(uint32_t index, uint32_t overlay, const schema::CarOverlays
   tick.has_followed = OverlayBodyPosition(overlay, 0, tick.followed);
 }
 
+// `address`'s word set to `bits` (the old kept to put back).
+void SetForRecording(uint32_t address, uint32_t bits) {
+  g_overlay_moved.emplace_back(address, guest::LoadU32(address));
+  guest::StoreU32(address, bits);
+}
+
+// A light trail's (ParticlesB's) ring of entries, when sane.
+struct TrailRing {
+  uint32_t entries = 0;
+  int32_t capacity = 0, count = 0, oldest = 0;
+  // The address of the `n`th entry from the oldest.
+  uint32_t At(int32_t n) const {
+    return entries + uint32_t((oldest + n) % capacity) * schema::ParticlesBEntry::kSize;
+  }
+};
+bool ReadTrailRing(uint32_t effect, TrailRing* ring) {
+  const schema::ParticlesB b(effect);
+  ring->entries = b.entries_address();
+  ring->capacity = int32_t(b.capacity());
+  ring->count = int32_t(b.count());
+  ring->oldest = int32_t(b.oldest());
+  constexpr int32_t kMostEntries =
+      int32_t((schema::ParticlesB::kSize - 128) / schema::ParticlesBEntry::kSize);
+  return ring->capacity > 0 && ring->capacity <= kMostEntries && ring->count > 0 &&
+         ring->count <= ring->capacity && ring->oldest >= 0 && ring->oldest < ring->capacity;
+}
+
+// Scratch guest stack for the lamps' world points (below the recording's
+// frame, unused while it's taken), and --log_light_trails' once a pass.
+uint32_t g_overlay_scratch = 0;
+bool g_trail_logged = false;
+
+float Distance(const float a[3], uint32_t b) {
+  const float dx = a[0] - guest::LoadFloat(b + 0);
+  const float dy = a[1] - guest::LoadFloat(b + 4);
+  const float dz = a[2] - guest::LoadFloat(b + 8);
+  return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// --log_light_trails: the trail's newest particle's (and the added head's)
+// distance to its lamp as of this pass, with the ring's state and its table.
+void LogTrailHead(uint32_t index, uint32_t lamp_index, uint32_t effect, const TrailRing& ring,
+                  uint32_t newest, bool added, double fraction) {
+  const uint32_t overlay = g_overlay_ticks[index].overlay;
+  float lamp[3];
+  if (overlay == 0 ||
+      !race_overlays::LampPointNow(overlay, int32_t(4 + lamp_index), g_overlay_scratch, lamp)) {
+    return;
+  }
+  const schema::ParticlesB b(effect);
+  const schema::ParticlesBEntry entry(newest);
+  const float newest_gap =
+      Distance(lamp, schema::OverlayParticle(entry.particle_address()).position_address());
+  const float emitter_gap = Distance(lamp, b.position_address());
+  float head_gap = -1.0f;
+  if (added) {
+    head_gap = Distance(lamp, schema::OverlayParticle(schema::ParticlesBEntry(ring.At(ring.count))
+                                                          .particle_address())
+                                  .position_address());
+  }
+  ITC_LOG_INFO("light trail: pass {} {} fraction {:.3f} overlay {} lamp {}: newest {:.3f} m, "
+               "emitter {:.3f} m, added head {:.3f} m; count {}/{} life {} (table {}, fade {}); "
+               "oldest size {:.3f} alpha {}; the third oldest size {:.3f} alpha {}",
+               frame_pacing::GameMessages_PassNumber(),
+               frame_pacing::GameMessages_IsRenderOnlyPass() ? "render-only" : "logic", fraction,
+               index, 4 + lamp_index, newest_gap, emitter_gap, head_gap, ring.count,
+               ring.capacity, entry.life(), b.params().life(), b.params().fade_ticks(),
+               schema::ParticlesBEntry(ring.At(0)).size(),
+               schema::ParticlesBEntry(ring.At(0)).alpha_int(),
+               schema::ParticlesBEntry(ring.At(std::min(2, ring.count - 1))).size(),
+               schema::ParticlesBEntry(ring.At(std::min(2, ring.count - 1))).alpha_int());
+}
+
+// On a logic pass, after the updates (--log_light_trails): the first car
+// overlay's trail head as the logic pass draws it.
+void LogLogicTrailHead(uint32_t index, uint32_t overlay) {
+  if (g_trail_logged || g_overlay_ticks[index].overlay != overlay) {
+    return;
+  }
+  const uint8_t* effects = schema::CarOverlays(overlay).particles_b();
+  for (uint32_t i = 0; i < 4; i++) {
+    uint32_t effect;
+    std::memcpy(&effect, effects + 4 * i, 4);
+    effect = __builtin_bswap32(effect);
+    TrailRing ring;
+    if (effect == 0 || !ReadTrailRing(effect, &ring)) {
+      continue;
+    }
+    g_trail_logged = true;
+    LogTrailHead(index, i, effect, ring, ring.At(ring.count - 1), false, 0.0);
+    return;
+  }
+}
+
 // On a render-only pass that stepped, before the recordings: the car
 // overlay's marker and light trails moved to this pass.
 void MoveOverlayForRecording(uint32_t index, uint32_t overlay, double fraction) {
@@ -558,28 +656,62 @@ void MoveOverlayForRecording(uint32_t index, uint32_t overlay, double fraction) 
   }
   // The light trails: ParticlesB::Update moves each particle by its velocity
   // (+16) once a tick; here by that times the tick's share simulated so far.
+  // Their age shows in their size and fade, also taken that share further,
+  // and the trail's head follows the lamp: CarOverlays::UpdateParticlesB
+  // emits a particle at the lamp only on logic passes, so between ticks the
+  // lamp (moved on every pass) drew away from the newest particle by up to a
+  // tick's travel and the gap closed at the next emit (the trail stepped at
+  // 30 Hz). A copy of the newest, moved by the lamp's movement since the
+  // emit (the next emit's place, as of this pass) and faded in by the
+  // share, is drawn in the ring's free slot ("Delta time fixes").
   const uint8_t* effects = self.particles_b();
+  const uint32_t scratch = g_overlay_scratch;
   for (uint32_t i = 0; i < 4; i++) {
     uint32_t effect;
     std::memcpy(&effect, effects + 4 * i, 4);
     effect = __builtin_bswap32(effect);
-    if (effect == 0) {
+    TrailRing ring;
+    if (effect == 0 || !ReadTrailRing(effect, &ring)) {
       continue;
     }
     const schema::ParticlesB b(effect);
-    const int32_t capacity = int32_t(b.capacity());
-    const int32_t count = int32_t(b.count());
-    const int32_t oldest = int32_t(b.oldest());
-    constexpr int32_t kMostEntries =
-        int32_t((schema::ParticlesB::kSize - 128) / schema::ParticlesBEntry::kSize);
-    if (capacity <= 0 || capacity > kMostEntries || count <= 0 || count > capacity ||
-        oldest < 0 || oldest >= capacity) {
-      continue;
+    const schema::OverlayParams table = b.params();
+    const int32_t most_life = int32_t(table.life());
+    const uint32_t fade_ticks = table.fade_ticks();
+    // The added head, from the newest before any is moved: when the next
+    // emit will find room (the ring not full) and the emitter ran lately
+    // (the newest emitted this tick or the one before: a full ring declines
+    // an emit, and the emitter's position, +2784, is set on every tick).
+    const schema::ParticlesBEntry newest(ring.At(ring.count - 1));
+    float lamp[3];
+    bool added = false;
+    if (ring.count < ring.capacity && newest.particle_count() == 1 &&
+        int32_t(newest.life()) >= most_life - 2 && most_life > 0 &&
+        race_overlays::LampPointNow(overlay, int32_t(4 + i), scratch, lamp)) {
+      const uint32_t slot = ring.At(ring.count);
+      for (uint32_t at = 0; at < schema::ParticlesBEntry::kSize; at += 4) {
+        SetForRecording(slot + at, guest::LoadU32(newest.address + at));
+      }
+      const schema::ParticlesBEntry head(slot);
+      const uint32_t emitter = b.position_address();
+      const uint32_t position = schema::OverlayParticle(head.particle_address()).position_address();
+      for (uint32_t k = 0; k < 3; k++) {
+        guest::StoreFloat(position + 4 * k,
+                          guest::LoadFloat(position + 4 * k) +
+                              (lamp[k] - guest::LoadFloat(emitter + 4 * k)));
+      }
+      // As the next emit's particle after its tick's update: its size
+      // (the table's plus 1 / (twice its life)) and alpha, here faded in.
+      head.set_size(float(double(table.size()) + 1.0 / double(2 * most_life)));
+      head.set_life(uint32_t(most_life - 1));
+      const float alpha = float(double(newest.most_alpha()) * fraction);
+      head.set_alpha(alpha);
+      head.set_alpha_int(uint32_t(int32_t(alpha)));
+      SetForRecording(b.count_address(), uint32_t(ring.count + 1));
+      added = true;
     }
-    for (int32_t n = 0; n < count; n++) {
-      const schema::ParticlesBEntry entry(b.entries_address() +
-                                          uint32_t((oldest + n) % capacity) *
-                                              schema::ParticlesBEntry::kSize);
+    for (int32_t n = 0; n < ring.count; n++) {
+      const schema::ParticlesBEntry entry(ring.At(n));
       // One particle fits in an entry (48 bytes from +128 of 176).
       if (entry.particle_count() == 0) {
         continue;
@@ -590,6 +722,27 @@ void MoveOverlayForRecording(uint32_t index, uint32_t overlay, double fraction) 
                            float(guest::LoadFloat(velocity + 4) * fraction),
                            float(guest::LoadFloat(velocity + 8) * fraction)};
       MoveForRecording(particle.position_address(), by);
+      // The size grows by 1 / (twice the table's life) a tick; the alpha
+      // is the most times life / the fade's ticks while life is below them
+      // (ParticlesB::Update), here with life less the share.
+      if (most_life > 0 && int32_t(entry.life()) > 0) {
+        SetForRecording(entry.size_address(),
+                        std::bit_cast<uint32_t>(float(
+                            double(entry.size()) + fraction / double(2 * most_life))));
+      }
+      const double life = double(int32_t(entry.life())) - fraction;
+      if (fade_ticks > 0 && double(fade_ticks) > life) {
+        const double most = entry.most_alpha();
+        const float alpha =
+            float(std::clamp(most * std::max(life, 0.0) / double(fade_ticks), 0.0,
+                             std::max(most, 0.0)));
+        SetForRecording(entry.alpha_address(), std::bit_cast<uint32_t>(alpha));
+        SetForRecording(entry.alpha_int_address(), uint32_t(int32_t(alpha)));
+      }
+    }
+    if (ITC_FLAG(log_light_trails) && !g_trail_logged) {
+      g_trail_logged = true;
+      LogTrailHead(index, i, effect, ring, newest.address, added, fraction);
     }
   }
 }
@@ -696,12 +849,19 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
     }
   };
   const auto none = [](uint32_t, uint32_t, const schema::CarOverlaysData*) {};
+  g_trail_logged = false;
+  g_overlay_scratch = ctx.r1.u32 - 512;
   if (!render_only) {
     for_each_overlay(kUpdateSlot, none);
     if (delta_time) {
       for_each_overlay(0, [](uint32_t i, uint32_t overlay, const schema::CarOverlaysData* car) {
         NoteOverlayTick(i, overlay, car);
       });
+      if (ITC_FLAG(log_light_trails)) {
+        for_each_overlay(0, [](uint32_t i, uint32_t overlay, const schema::CarOverlaysData*) {
+          LogLogicTrailHead(i, overlay);
+        });
+      }
     }
   }
   if (current_passes != 0) {

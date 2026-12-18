@@ -26,6 +26,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <vector>
 
 #include "memory/owner_fields.h"
@@ -159,6 +160,14 @@ uint32_t Released(uint32_t mapper, uint32_t id);
 uint32_t AnalogValue(uint32_t mapper, uint32_t id, double* f1);
 // Slot 14 (sub_8210BA28): the u16 at +1072 + 2i.
 uint32_t AnalogRaw(uint32_t mapper, uint32_t id);
+// Delta time's camera stick (docs/delta-time.md, "Delta time fixes"): what
+// AnalogRaw(mapper, id) would answer were the mapper updated now (Update's
+// raw values and Analog's kinds and links) from its pad read fresh (the
+// sticks and triggers; the buttons as the tick's listener holds them), for a
+// read between the game's ticks. Nothing is written. Nullopt when the mapper
+// doesn't read its player's logical pad, the pad isn't connected, or the pad
+// by tick plays.
+std::optional<uint32_t> AnalogRawNow(uint32_t mapper, uint32_t id);
 // Slot 2 (sub_8210B698): the threshold entry's on (f1), off (f2) and
 // suppress ticks (r7); its counter and state cleared.
 uint32_t SetThreshold(uint32_t mapper, uint32_t id, double on, double off,

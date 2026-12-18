@@ -4699,6 +4699,21 @@ bool UpdateParticlesB(uint32_t overlays, uint32_t frame) {
   return true;
 }
 
+bool LampPointNow(uint32_t overlays, int32_t index, uint32_t frame, float out[3]) {
+  const schema::CarOverlays self(overlays);
+  const uint32_t view = View(overlays, self.view_slot());
+  if (view == 0 || schema::OverlayView(view).model() == 0 ||
+      OverlayViewHasPoint(view, index) == 0) {
+    return false;
+  }
+  const double shift = G::axle_scale();
+  WorldPoint(view, index, frame, &shift);
+  for (uint32_t k = 0; k < 3; k++) {
+    out[k] = guest::LoadFloat(frame + 80 + 4 * k);
+  }
+  return true;
+}
+
 void UpdateParticlesC(uint32_t overlays, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82125798 CarOverlays::UpdateParticlesC");
   const schema::CarOverlays self(overlays);

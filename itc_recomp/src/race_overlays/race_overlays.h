@@ -279,6 +279,14 @@ uint32_t ModelHasPoint(uint32_t model, int32_t index);
 // OverlayView::HasPoint (sub_82126A78): ModelHasPoint on the view's model.
 uint32_t OverlayViewHasPoint(uint32_t view, int32_t index);
 
+// Delta time (docs/delta-time.md, "Delta time fixes"): the car overlays'
+// model point `index` (4 to 7, the lamps) in world space as of now, placed
+// as CarOverlays::UpdateParticlesB places its emitter (its body matrix, the
+// axle shift), in `out`; `frame` is scratch guest stack (176 bytes, as
+// UpdateParticlesB's frame + 80 to + 176 is used). False without the view,
+// its model or the point.
+bool LampPointNow(uint32_t overlays, int32_t index, uint32_t frame, float out[3]);
+
 }  // namespace race_overlays
 
 namespace race_overlays {

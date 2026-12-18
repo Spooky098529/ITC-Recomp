@@ -13,15 +13,18 @@
 #include "camera_modes/steps.h"
 #include "camera_modes/words.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "cameras/cameras.h"
 #include "data_tables/data_tables.h"
+#include "frame_pacing/time_step.h"
 #include "guest.h"
 #include "hooks/vehicle.h"
 #include "matrix_math/matrix_math.h"
 #include "race_overlays/race_overlays.h"
 #include "track_collision/track_collision.h"
+#include "track_zones/track_zones.h"
 #include "car_physics/vehicle_host.h"
 #include "vehicle/vehicle.h"
 #include "vehicle_accessors/vectors.h"
@@ -33,7 +36,14 @@
 #include "schema/race_states.h"
 #include "schema/race_world.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <format>
+
+ITC_FLAG_BOOL(log_cutscene_motion, false, "ITC",
+              "With --delta_time: during the race's intro (view 3) and cutscenes (view 5), log "
+              "each pass's type, the camera's eye and target and the first cars' positions");
 
 namespace camera_modes {
 
@@ -385,6 +395,37 @@ void Shake(uint32_t camera, uint32_t frame) {
   ShakeRandom(viewport, Fmuls(over, Lfs(0x8200222C)), frame - 160);
 }
 
+// --- Delta time: what the intro's and the cutscene's tick placed ---
+
+namespace {
+
+// What the latest IntroCamera::Update placed the camera with (delta time
+// only), for IntroPass on the render-only passes after it.
+struct IntroNote {
+  uint32_t camera = 0;  // 0: nothing placed
+  bool orbit = false;   // the orbit (phases 1 and 2), else a shot
+  uint32_t shot = 0;    // the shot stepped
+  int32_t since = 0;    // the orbit's frames since the shots ended
+  bool counted = false; // the frame count went on (no screen fade hold)
+};
+IntroNote g_intro;
+
+// What the latest Cutscene::Step placed the camera with (delta time only),
+// for CutscenePass: the shot, its time evaluated, whether the next tick
+// evaluates time + 1 of the same shot, and the shot's eye and target in the
+// car's frame (after the flip and the swap), its roll and zoom as set.
+struct CutsceneNote {
+  uint32_t cutscene = 0;  // 0: nothing placed
+  uint32_t shot = 0;
+  uint32_t time = 0;
+  bool advances = false;
+  float eye[4] = {}, target[4] = {};
+  float roll = 0, zoom = 0;
+};
+CutsceneNote g_cutscene;
+
+}  // namespace
+
 // --- The intro camera ---
 
 uint32_t IntroStepShot(uint32_t shot, uint32_t frame) {
@@ -499,6 +540,10 @@ void IntroUpdate(uint32_t camera, uint32_t frame) {
   const uint32_t f = frame;
   TargetTrack(cam.tracker_address(), cam.vehicle(), f - 256);
   const uint32_t list = cam.shots_address();
+  const bool delta_time = frame_pacing::DeltaTimeOn();
+  if (delta_time) {
+    g_intro = {};
+  }
   if (schema::List16(list).count() == 0) {
     // No shots: the race's flag word (+0x59AE4) bit 1, phase 2.
     const uint32_t flags = G::race_data() + 0x59AE4;
@@ -516,6 +561,10 @@ void IntroUpdate(uint32_t camera, uint32_t frame) {
     if ((IntroStepShot(shot, f - 272) & 0xFF) == 0) {
       cam.set_shot(cam.shot() + 1);
     }
+    if (delta_time) {
+      g_intro.camera = camera;
+      g_intro.shot = shot;
+    }
     const uint32_t count = uint32_t(int16_t(schema::List16(list).count()));
     if (!(cam.shot() < count)) {
       const uint32_t frames = cam.frames();
@@ -532,6 +581,11 @@ void IntroUpdate(uint32_t camera, uint32_t frame) {
     StoreDoubleword(f + 80, r84);
     const double f11 = Single(double(int64_t(r84)));
     const int32_t since = int32_t(frames - Load(kKept));
+    if (delta_time) {
+      g_intro.camera = camera;
+      g_intro.orbit = true;
+      g_intro.since = since;
+    }
     const uint32_t r80 = schema::CarSpecCopies(spec).unknown_80();
     StoreDoubleword(f + 240, r80);
     StoreDoubleword(f + 96, uint64_t(int64_t(since)));
@@ -591,6 +645,9 @@ void IntroUpdate(uint32_t camera, uint32_t frame) {
   // The frames counted unless the screen fade holds them.
   if (int32_t(G::paused()) == 0) {
     cam.set_frames(cam.frames() + 1);
+    if (delta_time) {
+      g_intro.counted = true;
+    }
   }
 }
 
@@ -820,6 +877,10 @@ uint32_t CutsceneTick(uint32_t cutscene, uint32_t frame,
                       const CutsceneTickCalls& calls) {
   ITC_NATIVE_RUNNING("sub_82155A28 Cutscene::Step");
   const schema::Cutscene c(cutscene);
+  const bool delta_time = frame_pacing::DeltaTimeOn();
+  if (delta_time) {
+    g_cutscene = {};
+  }
   const uint32_t logo = c.rival_logo_address();
   uint32_t r29 = 1;
   const uint32_t one = Load(kOne);
@@ -855,8 +916,18 @@ uint32_t CutsceneTick(uint32_t cutscene, uint32_t frame,
   const uint32_t shot =
       uint32_t(int64_t(LoadS16(node + 2)) * 608) + list + schema::List16::kSize;
   double f1 = 0;
+  const uint32_t time = delta_time ? schema::CutsceneShot(shot).time() : 0;
   const uint32_t r30 = CutsceneStep(shot, frame + 80, frame - 304,
       [&](uint32_t object) { calls.camera_original(shot, object); }, &f1);
+  if (delta_time) {
+    // Step's frame (304 bytes below), read before anything else uses the
+    // stack there: the eye (+160) and target (+144) in the car's frame as it
+    // transformed them.
+    for (uint32_t i = 0; i < 4; i++) {
+      g_cutscene.eye[i] = guest::LoadFloat(frame - 304 + 160 + 4 * i);
+      g_cutscene.target[i] = guest::LoadFloat(frame - 304 + 144 + 4 * i);
+    }
+  }
   if ((r30 & 0x20) != 0) {
     const uint32_t next = c.shot() + 1;
     const uint32_t count = uint32_t(int16_t(schema::List16(c.shots_address()).count()));
@@ -885,6 +956,17 @@ uint32_t CutsceneTick(uint32_t cutscene, uint32_t frame,
             schema::Viewport(viewport).base_up_address(), 4);
   viewport = c.viewport().address;
   CopyWords(schema::Viewport(viewport).look_address(), c.tracker_address(), 4);
+  if (delta_time) {
+    // The camera placed: the shot, its time and the eye and target noted
+    // after Step.
+    CutsceneNote& n = g_cutscene;
+    n.cutscene = cutscene;
+    n.shot = shot;
+    n.time = time;
+    n.advances = (r30 & 0x30) == 0;
+    n.roll = float(Lfs(frame + 144));
+    n.zoom = float(Lfs(frame + 148));
+  }
   if ((rival.flags() & 8) != 0) {
     calls.draw(logo);
   }
@@ -896,6 +978,9 @@ uint32_t CutsceneUpdate(uint32_t cutscene, uint32_t frame,
                         const CutsceneTickCalls& calls) {
   ITC_NATIVE_RUNNING("sub_821561F8 Cutscene::Update");
   const schema::Cutscene c(cutscene);
+  if (frame_pacing::DeltaTimeOn()) {
+    g_cutscene = {};
+  }
   uint32_t r3 = cutscene;
   if (int32_t(c.script()) != -1) {
     r3 = CutsceneTick(cutscene, frame - 192, calls);
@@ -906,6 +991,204 @@ uint32_t CutsceneUpdate(uint32_t cutscene, uint32_t frame,
   const uint32_t done = G::race_data() + 0x59AE4;
   Store(done, Load(done) | 1);
   return r3;
+}
+
+// --- Delta time: the intro's and the cutscene's cameras on every pass ---
+
+namespace {
+
+// The vehicle's body matrix copied to `at` (64 bytes), as the shots read it.
+void CopyBodyMatrix(uint32_t at, uint32_t vehicle) {
+  const uint32_t body_matrix =
+      vehicle_accessors::RigidBodyMatrix(schema::Vehicle(vehicle).body().address);
+  CopyDoublewords(at, body_matrix, 8);
+}
+
+void StoreVec4(uint32_t at, const float v[4]) {
+  for (uint32_t i = 0; i < 4; i++) {
+    guest::StoreFloat(at + 4 * i, v[i]);
+  }
+}
+
+// The intro on a render-only pass: the tick's shot or orbit placed on the
+// car where it is now (the orbit at the tick's frames plus `fraction`); no
+// counter, phase or shot moves.
+bool IntroPass(uint32_t camera, double fraction, uint32_t frame) {
+  const IntroNote& n = g_intro;
+  if (n.camera == 0 || n.camera != camera) {
+    return false;
+  }
+  const schema::IntroCamera cam(camera);
+  if (!n.orbit) {
+    // IntroCamera::StepShot's placement: the base eye and target through
+    // the body's matrix.
+    const schema::IntroShot s(n.shot);
+    const uint32_t viewport = s.viewport().address;
+    if (viewport == 0 || s.vehicle() == 0) {
+      return false;
+    }
+    CopyBodyMatrix(frame + 176, s.vehicle());
+    const schema::Viewport vp(viewport);
+    matrix_math::Vec4Transform(vp.eye_address(), frame + 176, vp.base_eye_address());
+    matrix_math::Vec4Transform(vp.target_address(), frame + 176, vp.base_target_address());
+    cameras::ViewportUpdate(viewport);
+    return true;
+  }
+  // IntroCamera::Update's orbit, its frames since the shots ended taken
+  // between this tick's and the next's.
+  const uint32_t vehicle = cam.vehicle();
+  const uint32_t viewport = cam.viewport().address;
+  if (vehicle == 0 || viewport == 0) {
+    return false;
+  }
+  const uint32_t spec = vehicle_accessors::ObjectRecord1888(schema::Vehicle(vehicle).car());
+  const double c = Lfs(0x82002CCC);
+  const double f11 = Single(double(int64_t(schema::CarSpecCopies(spec).unknown_84())));
+  const double f80 = Single(double(int64_t(schema::CarSpecCopies(spec).unknown_80())));
+  const double f76 = Single(double(int64_t(schema::CarSpecCopies(spec).unknown_76())));
+  const double since = double(n.since) + (n.counted ? fraction : 0.0);
+  const double t = std::clamp(since * double(Lfs(0x820029E8)), 0.0, 1.0);
+  const double f25 = f80 * c;
+  const double f27 = f76 * c + Lfs(0x82008230);
+  const double f26 = f11 * c + Lfs(0x82002A14);
+  const double angle = std::bit_cast<double>(Load64(0x820093A8));
+  const double f28 = std::sin(angle) * f27 + f25;
+  const double f9 = std::cos(angle) * f27;
+  const double u = 1.0 - t;
+  const double tt = t * t, uu = u * u;
+  const double mid = u * t * Lfs(0x820021E8);
+  const float eye[4] = {float(uu * f9 - f9 * tt - f9 * mid), float((tt + mid + uu) * f28),
+                        float(-f26 * mid - f26 * uu), 1.0f};
+  const float target[4] = {0.0f, float(f25), 0.0f, 1.0f};
+  CopyBodyMatrix(frame + 176, vehicle);
+  StoreVec4(frame + 80, eye);
+  StoreVec4(frame + 96, target);
+  matrix_math::Vec4Transform(cam.viewport().eye_address(), frame + 176, frame + 80);
+  matrix_math::Vec4Transform(cam.viewport().target_address(), frame + 176, frame + 96);
+  cameras::ViewportUpdate(viewport);
+  return true;
+}
+
+// The cutscene on a render-only pass: the tick's shot placed on its car
+// where it is now, its eye, target, roll and zoom taken between the tick's
+// time and the next (the shot's animation evaluated at time + 1, as the
+// next tick will) by `fraction`, unless the shot ends or holds.
+bool CutscenePass(uint32_t cutscene, double fraction, uint32_t frame) {
+  const CutsceneNote& n = g_cutscene;
+  if (n.cutscene == 0 || n.cutscene != cutscene) {
+    return false;
+  }
+  const schema::Cutscene c(cutscene);
+  const schema::CutsceneShot s(n.shot);
+  const uint32_t viewport = c.viewport().address;
+  if (viewport == 0 || s.vehicle() == 0) {
+    return false;
+  }
+  float eye[4], target[4];
+  std::copy(std::begin(n.eye), std::end(n.eye), eye);
+  std::copy(std::begin(n.target), std::end(n.target), target);
+  float roll = n.roll, zoom = n.zoom;
+  if (n.advances && fraction > 0.0) {
+    // CutsceneShot::Step's evaluation at time + 1 (the out's target at
+    // +144, eye +160, roll +176, zoom +180), its flip and swap.
+    const uint32_t one = Load(kOne);
+    Store(frame + 156, one);
+    Store(frame + 172, one);
+    bool camera_native = true;
+    std::optional<double> f1;
+    const uint32_t found = AnimsEvaluate(
+        frame + 144, s.anim(), n.time + 1, [&](uint32_t) { camera_native = false; }, &f1);
+    if (found != 0 && camera_native) {
+      const double flip = Lfs(0x82001BE0);
+      Stfs(frame + 168, Fmuls(Lfs(frame + 168), flip));
+      Stfs(frame + 152, Fmuls(Lfs(frame + 152), flip));
+      matrix_math::Vec3SwapXZ(frame + 160);
+      matrix_math::Vec3SwapXZ(frame + 144);
+      const float k = float(fraction);
+      auto lerp = [k](float a, float b) { return a + (b - a) * k; };
+      for (uint32_t i = 0; i < 4; i++) {
+        target[i] = lerp(target[i], guest::LoadFloat(frame + 144 + 4 * i));
+      }
+      // The eye, roll and zoom only where the animation has its camera
+      // object (kind 6): f1 set.
+      if (f1) {
+        for (uint32_t i = 0; i < 4; i++) {
+          eye[i] = lerp(eye[i], guest::LoadFloat(frame + 160 + 4 * i));
+        }
+        roll = lerp(roll, float(Fmuls(Lfs(frame + 176), Lfs(0x82002948))));
+        zoom = lerp(zoom, guest::LoadFloat(frame + 180));
+      }
+    }
+  }
+  CopyBodyMatrix(frame + 192, s.vehicle());
+  StoreVec4(frame + 80, eye);
+  StoreVec4(frame + 96, target);
+  const schema::Viewport vp(viewport);
+  matrix_math::Vec4Transform(vp.eye_address(), frame + 192, frame + 80);
+  matrix_math::Vec4Transform(vp.target_address(), frame + 192, frame + 96);
+  // Cutscene::Step's zoom, near plane and roll, in its order (the near
+  // plane's ratio read after the zoom is set, as CutsceneTick does).
+  cameras::ViewportSetZoom(viewport, zoom);
+  cameras::SetNear(Fmuls(Fdivs(double(vp.near()), double(vp.zoom())), zoom));
+  cameras::ViewportSetRoll(viewport, roll);
+  cameras::ViewportUpdate(viewport);
+  return true;
+}
+
+}  // namespace
+
+void LogCutsceneMotion(uint32_t director, bool render_only, uint64_t pass, int steps,
+                       uint32_t world_state, bool placed) {
+  if (!ITC_FLAG(log_cutscene_motion) || director == 0) {
+    return;
+  }
+  const schema::CameraDirector d(director);
+  const uint32_t view = d.view();
+  if (view != 3 && view != 5) {
+    return;
+  }
+  const schema::Viewport vp = G::viewports().first();
+  std::string line = std::format(
+      "cutscene motion: pass {} {} view {} world {} steps {} camera {} eye ({:.3f}, {:.3f}, "
+      "{:.3f}) target ({:.3f}, {:.3f}, {:.3f})",
+      pass, render_only ? "render" : "logic", view, world_state, steps,
+      render_only ? (placed ? "moved" : "kept") : "tick", vp.eye_x(), vp.eye_y(), vp.eye_z(),
+      guest::LoadFloat(vp.target_address()), guest::LoadFloat(vp.target_address() + 4),
+      guest::LoadFloat(vp.target_address() + 8));
+  if (view == 3 && g_intro.camera != 0) {
+    line += g_intro.orbit ? std::format(" orbit since {}", g_intro.since)
+                          : std::format(" shot {:08X}", g_intro.shot);
+  } else if (view == 5 && g_cutscene.cutscene != 0) {
+    line += std::format(" shot {:08X} time {}{}", g_cutscene.shot, g_cutscene.time,
+                        g_cutscene.advances ? "" : " (last or held)");
+  }
+  const uint32_t count = std::min<uint32_t>(track_collision::RaceRacerCount(), 4);
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t vehicle = track_zones::RacersVehicle(i);
+    if (vehicle == 0) {
+      continue;
+    }
+    const uint32_t body = schema::Vehicle(vehicle).body<schema::View>().address;
+    if (body == 0) {
+      continue;
+    }
+    const uint32_t position = vehicle_accessors::RigidBodyPosition(body);
+    line += std::format(" car{} ({:.3f}, {:.3f}, {:.3f})", i, guest::LoadFloat(position),
+                        guest::LoadFloat(position + 4), guest::LoadFloat(position + 8));
+  }
+  ITC_LOG_INFO("{}", line);
+}
+
+bool DirectorCameraPass(uint32_t director, double fraction, uint32_t frame) {
+  const schema::CameraDirector d(director);
+  const uint32_t view = d.view();
+  if (view == 3) {
+    return IntroPass(d.camera(), fraction, frame);
+  }
+  if (view == 5) {
+    return CutscenePass(d.camera(), fraction, frame);
+  }
+  return false;
 }
 
 }  // namespace camera_modes
