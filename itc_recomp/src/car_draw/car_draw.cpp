@@ -267,8 +267,16 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
     if (picked) {
       // The joined materials' groups, a state chunk each.
       std::vector<uint32_t> chunks;
-      for (const PartBatch::Join::Segment& segment : join.segments) {
-        for (const PartBatch::Join::Piece& piece : segment.pieces) {
+      for (PartBatch::Join::Segment& segment : join.segments) {
+        for (PartBatch::Join::Piece& piece : segment.pieces) {
+          // What the material's recording sets, for our car draws
+          // (draws/cars/cars.h).
+          for (sl::MaterialPick& pick : piece.picks) {
+            if (!pick.skip) {
+              pick.textures = piece.textures;
+              pick.environment = &piece.environment;
+            }
+          }
           Frame(frame, sl::kModelRecordMaterialsFrame);
           const auto chunk = sl::ModelRecordMaterials(calls.draw, record_frame, model, shape,
                                                       0, 1, piece.picks.data());

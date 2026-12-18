@@ -399,6 +399,9 @@ struct MaterialPick {
   int32_t marker = -1;
   uint32_t end = 0;
   uint32_t* textures = nullptr;
+  // Sampler 6's texture as recorded (0 when the material doesn't set it):
+  // our car draws' (draws/cars/, --scene_cars_draws).
+  uint32_t* environment = nullptr;
 };
 std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
                                              uint32_t frame, uint32_t model, uint32_t shape,
@@ -460,6 +463,20 @@ struct PartGroupKey {
 };
 std::optional<PartGroupKey> PartMaterialGroupKey(uint32_t model, uint32_t record,
                                                  const uint32_t textures[3]);
+// Our car draws (draws/cars/, --scene_cars_draws): what
+// ModelRecordMaterials sets from a part material's record, as it records
+// them: vertex c13, pixel c63-c67 (float bits, host order), render states
+// 48 (ZWriteEnable), 96 (AlphaTestEnable), 100 (AlphaRef) and 56 (the cull
+// mode, swapped as the recorder swaps it), its textures' sampler states 0
+// and 4 (AddressU, AddressV; stages 0-3), and whether it sets sampler 6.
+struct PartMaterialState {
+  uint32_t c13[4] = {};
+  uint32_t pixel[20] = {};  // c63-c67
+  uint32_t z_write = 1, alpha_test = 0, alpha_ref = 0, cull = 0;
+  uint32_t address_u[4] = {}, address_v[4] = {};
+  bool sets_sampler6 = false;
+};
+PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record);
 // Its offsets and textures' third floats now (offsets, thirds: 4 each).
 void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds);
 // A joined draw's chunk with a merged objects' group marker before it

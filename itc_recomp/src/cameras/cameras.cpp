@@ -9,6 +9,7 @@
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
 #include "command_list/command_list.h"
+#include "draws/cars/cars.h"
 #include "draws/course_frame.h"
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
@@ -1400,6 +1401,7 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
     out.key[1] = 161;
   }
   draws::course_frame::OnUseProjTex(out.key[1], true);  // our draws' copy
+  draws::cars::OnUseProjTex(out.key[1], true);
   return out;
 }
 
@@ -1469,6 +1471,7 @@ std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
     out.count = 2;
     out.chunk[1] = ConstantsChunk(list, 0);
     draws::course_frame::OnUseProjTex(out.key[1], false);  // our draws' copy
+    draws::cars::OnUseProjTex(out.key[1], false);
   }
   command_list::CloseChunk(list);
   return out;

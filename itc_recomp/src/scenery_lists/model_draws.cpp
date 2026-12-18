@@ -3534,6 +3534,9 @@ uint32_t ModelRecordMaterialsChecked(const DrawCalls& calls, uint32_t frame,
           texture = slots.XprTexture(args, 0x820CFE74,
                                      [&words] { return words.provider_vtable().xpr_texture_6(); });
         }
+        if (picks && picks[i].environment) {
+          *picks[i].environment = texture;  // our car draws' copy
+        }
         s.Command(4, 1, 0);
         s.Head(6, texture);
         s.Command(2, 3, 0);
@@ -3695,6 +3698,57 @@ std::optional<uint32_t> RecordJoinedGroupDraw(const PartShape& shape, const uint
                                               uint32_t index_buffer, uint32_t start,
                                               uint32_t primitives, const uint32_t classes[2]) {
   return JoinedDraw(shape, buffers, index_buffer, start, primitives, classes);
+}
+
+PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
+  // As ModelRecordMaterialsChecked records them (its words, in the same
+  // steps).
+  ModelWords words(model);
+  const PlainRecord rec(record);
+  PartMaterialState out;
+  rec.Words(0, 4, out.c13);
+  uint32_t f[4];
+  rec.Words(240, 4, f);
+  for (uint32_t j = 0; j < 4; j++) {
+    f[j] = CopiedFloat(f[j]);
+  }
+  const int32_t textures = std::min(int32_t(rec.texture_count()), 4);
+  for (int32_t j = 0; j < textures; j++) {
+    const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * uint32_t(j)));
+    double third;
+    if (index != -1) {
+      uint32_t c[3];
+      LoadDataWords((uint32_t(index) << 4) + words.float4_values(), 3, c);
+      third = double(AsFloat(c[2]));
+    } else {
+      third = double(AsFloat(rec.At(rec.texture_float_address() + 4 * uint32_t(j))));
+    }
+    f[j] = std::bit_cast<uint32_t>(float(third));
+  }
+  uint32_t* w = out.pixel;
+  rec.Words(64, 4, w + 0);
+  rec.Words(80, 4, w + 4);
+  rec.Words(16, 4, w + 8);
+  w[11] = CopiedFloat(rec.At(rec.pixel_c64_z_address()));
+  rec.Words(32, 4, w + 12);
+  std::copy(f, f + 4, w + 16);
+  out.z_write = G::render_state_48_off() != 0 ? 0 : 1;
+  out.alpha_test = rec.render_state_96() != 0 ? 1 : 0;
+  out.alpha_ref = rec.render_state_100();
+  uint32_t cull = rec.cull_mode();
+  if (G::cull_swap() != 0 && (cull == 2 || cull == 6)) {
+    cull = cull == 2 ? 6 : 2;
+  }
+  out.cull = cull;
+  const uint32_t states = SourceOf(words, rec) == TextureSource::kTwo1002
+                              ? 2
+                              : uint32_t(std::max(textures, 0));
+  for (uint32_t k = 0; k < states && k < 4; k++) {
+    out.address_u[k] = rec.At(rec.sampler_state_0_address() + 4 * k);
+    out.address_v[k] = rec.At(rec.sampler_state_4_address() + 4 * k);
+  }
+  out.sets_sampler6 = SetsSampler6(rec);
+  return out;
 }
 
 void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds) {
