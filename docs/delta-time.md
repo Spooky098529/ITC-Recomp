@@ -269,6 +269,22 @@ Known not done (step 3, as met):
 - The state digest and the frame dumps differ by design with the flag on;
   `--find_per_frame_state` and `FrameStateDiff` don't wrap the new step.
 
+**The user's drive** (2026-12-18, `itc_7644`, `--delta_time=true` at 144
+fps): the menus, pausing, the pause menu and the HUD fine; 30 logic and
+121 render-only passes a second in the race, a step each, no errors. But
+the handling felt broken (the per-step constants without dt now act about
+2.4 times as often: 7 ms steps instead of 1/60; the 0x2000 shift request
+every step), and the car interior juddered a lot, and the headlights and
+light trails juddered and lagged behind the car: only the body, the wheels
+and the camera move every pass, and what's drawn from the car's pose
+(interior and accessories, the lights and projectors from
+`RaceScene::Update`, the race overlays recorded during Update before the
+step) still comes from the tick's pose. Step 3 is split for it: **3a** the
+handling (the per-step constants, the 0x2000 request), **3b** every
+consumer of the car's pose computed on the tick for drawing moved to every
+pass after the step (to be listed first: the timers swarm covered only the
+simulation).
+
 ## Left for later
 
 - **Recorded inputs** (the user's call, 2026-12-18: fix later): attract
