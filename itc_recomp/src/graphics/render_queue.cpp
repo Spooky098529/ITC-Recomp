@@ -4,6 +4,7 @@
 #include "graphics/render_queue.h"
 #include "debug/nan_key_log.h"
 #include "debug/render_phases.h"
+#include "debug/replay_stats.h"
 
 #include "guest.h"
 #include "schema/device_shaders.h"
@@ -489,6 +490,9 @@ uint32_t RunSingles(uint32_t item, uint32_t sp, const GuestCall& call,
       const uint32_t slot = ((i + 1) << 4) + item;
       const uint32_t handler =
           guest::LoadU32((command_list::Load(slot) << 2) + kSingleCommands);
+      if (debug::RecordedCommands_On()) [[unlikely]] {
+        debug::RecordedCommands_OnSingle(command_list::Load(slot));
+      }
       const std::optional<uint32_t> native = single(handler, slot, frame);
       // The others' originals read the slot in the 360's order: only
       // DrawerDraw's (15, which reads no slot) and the table's do-nothing
@@ -703,6 +707,10 @@ void Replay(uint32_t queue, uint32_t device, uint32_t video_output, uint32_t sp,
           uint32_t left = n;
           const uint32_t* at_entry = entries;
           do {
+            if (debug::RecordedCommands_On()) [[unlikely]] {
+              debug::RecordedCommands_OnChunk((bucket - list.buckets()) / 16,
+                                              list.EntryKey(*at_entry));
+            }
             ChunkChainRun(queue, list.EntryChunk(*at_entry), frame, call, single);
             left--;
             at_entry++;

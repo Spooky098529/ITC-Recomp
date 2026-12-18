@@ -3,6 +3,8 @@
 #include "native/scene/frame.h"
 
 #include "graphics/replay_commands.h"
+#include "hooks/title_screen.h"
+#include "movies/movie.h"
 #include "render/state.h"
 
 #include <bit>
@@ -73,6 +75,19 @@ void Apply(std::span<const draws::PassOp> ops) {
         break;
       case K::kRestoreBound:  // command 35
         render::RestoreTargets();
+        break;
+      case K::kBlendControl:  // command 3
+        render::SetBlendControl(op.a, op.b);
+        break;
+      case K::kBeginTiling:  // command 32
+        render::BeginTiling(op.a, op.b, Float(op.words[0]));
+        break;
+      case K::kEndTiling:  // command 33
+        render::EndTiling(op.a, op.b, Float(op.words[0]));
+        break;
+      case K::kMovieFrame:  // single command 28's Movie::RenderFrame
+        movies::movie::RenderFrame(op.a);
+        hooks::TitleScreen_MovieRendered();
         break;
     }
   }

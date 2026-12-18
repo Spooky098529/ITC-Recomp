@@ -30,32 +30,6 @@ bool Room(uint32_t list, uint64_t slots) {
   const schema::CommandList l(list);
   return uint64_t(l.used()) + slots < l.capacity();
 }
-uint32_t Slot(uint32_t list) { return command_list::AllocateSlots(list, 1); }
-// The slots hold host-order words (command_list.h); Store above is for the
-// guest's 360-order globals and frames.
-// A slot with [a, b, c] (+12 left as it was).
-uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 0, a);
-  command_list::Store(s + 4, b);
-  command_list::Store(s + 8, c);
-  return s;
-}
-// A slot with [a, b] (+8, +12 left as they were).
-uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
-  const uint32_t s = Slot(list);
-  command_list::Store(s + 0, a);
-  command_list::Store(s + 4, b);
-  return s;
-}
-// A slot with the 16 bytes at `from` (the original's two doubleword copies;
-// a 360-order global, swapped into the host-order slot word by word).
-uint32_t Slot16(uint32_t list, uint32_t from) {
-  const uint32_t s = Slot(list);
-  command_list::CopyFromGuest(s, from, 4);
-  return s;
-}
-
 }  // namespace
 
 void WorkMemFlip() {
@@ -78,15 +52,20 @@ uint32_t DelegateSlot2Target(uint32_t object) {
   return schema::FramePassesDelegateObject(object).vtable().slot_2();
 }
 
+// Slots 5 and 6 (called through the vtable, inside the caller's open
+// chunk; in play only Record called them, and it records into a chain of
+// its own since step 5): their ops a pass list of ours, its marker (two
+// slots) put into the open chunk. Declined where the original's slots
+// wouldn't fit; r3 the list (the original's last slot: no caller reads it).
 std::optional<uint32_t> RecordConstants(uint32_t list) {
   ITC_NATIVE_RUNNING("sub_82096360 FramePasses::RecordConstants");
   if (!Room(list, 4)) {
     return std::nullopt;
   }
-  Slot3(list, 7, 1, 0x00015601u);  // vertex, float, c86, 1
-  Slot16(list, G::vertex_c86_address());
-  Slot3(list, 7, 1, 0x01014C01u);  // pixel, float, c76, 1
-  return Slot16(list, G::pixel_c76_address());
+  draws::frame::Chain chain;
+  RecordConstantsInto(chain);
+  draws::frame::InlineMarker(list, chain.list());
+  return list;
 }
 
 std::optional<uint32_t> RecordSamplers(uint32_t list) {
@@ -94,22 +73,10 @@ std::optional<uint32_t> RecordSamplers(uint32_t list) {
   if (!Room(list, 24)) {
     return std::nullopt;
   }
-  // Samplers 0-3: address U (0) and V (4) = 2.
-  Slot3(list, 2, 8, 0);
-  for (uint32_t sampler = 0; sampler < 4; sampler++) {
-    Slot3(list, sampler, 0, 2);
-    Slot3(list, sampler, 4, 2);
-  }
-  // Their min (20) and mag (16) filters = 0, mip filter (24) = 2.
-  Slot3(list, 2, 12, 0);
-  for (uint32_t sampler = 0; sampler < 4; sampler++) {
-    Slot3(list, sampler, 20, 0);
-    Slot3(list, sampler, 16, 0);
-    Slot3(list, sampler, 24, 2);
-  }
-  // Render state 324 = 0.
-  Slot3(list, 1, 1, 0);
-  return Slot2(list, 324, 0);
+  draws::frame::Chain chain;
+  RecordSamplersInto(chain);
+  draws::frame::InlineMarker(list, chain.list());
+  return list;
 }
 
 void RecordConstantsInto(draws::frame::Chain& chain) {

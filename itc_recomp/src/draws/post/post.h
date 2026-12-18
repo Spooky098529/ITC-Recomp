@@ -111,12 +111,29 @@ struct Quad {
   const Constants* constants = nullptr;  // null: none
 };
 
+// A screen draw of vertices as `vertex` lays them out (the screen objects'
+// fan and rings): `vertex_count` of them from `vertices`, drawn as
+// `topology` (gpu::Topology), with its program, state, textures and
+// constants as a Quad's.
+struct Vertices {
+  Kind kind = kNone;
+  const uint8_t* vertices = nullptr;  // vertex_count x 40 bytes, host order
+  uint32_t vertex_count = 0;
+  uint8_t topology = 3;  // gpu::Topology (3: triangle list)
+  RenderState state;
+  uint32_t texture_count = 0;
+  Texture textures[5] = {};
+  const Constants* constants = nullptr;  // null: none
+};
+
 // A list for this frame's packet, its draws in one target (one marker).
 uint32_t OpenList();
 // `quad` added to `list`. `site` names where it's recorded (an effect's
 // address and the draw's place in its chunk): its constants' block is kept
 // for it and updated only when they change.
 void Add(uint32_t list, uint64_t site, const Quad& quad);
+// The same for `vertices`.
+void AddVertices(uint32_t list, uint64_t site, const Vertices& vertices);
 // The 0x44 marker for `list` into the open chunk of `command_list` (two
 // slots).
 void RecordMarker(uint32_t command_list, uint32_t list);

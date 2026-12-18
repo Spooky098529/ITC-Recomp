@@ -49,8 +49,21 @@ class Chain {
   // `destination` (whole: no rectangle or point), clearing as the flags ask.
   void Resolve(uint32_t flags, uint32_t destination, bool level_or_slice,
                const float clear_color[4], float clear_z, uint32_t clear_stencil);
+  // The same with a rectangle of the bound target (left, top, right,
+  // bottom) and no point.
+  void ResolveRect(uint32_t flags, const int32_t rect[4], uint32_t destination,
+                   bool level_or_slice, const float clear_color[4], float clear_z,
+                   uint32_t clear_stencil);
   void SaveBound();
   void RestoreBound();
+  void BlendControl(uint32_t target, uint32_t value);
+  // Predicated tiling (the menus): the tiled target's extent and clear, then
+  // its resolve into `destination` with `flags`.
+  void BeginTiling(uint32_t width, uint32_t height, float clear);
+  void EndTiling(uint32_t flags, uint32_t destination, float clear);
+  // The playing movie's frame drawn (Movie::OnTick's).
+  void MovieFrame(uint32_t movie);
+  bool empty() const;
 
   // The marker chunk to hand to the render queue in place of the chain's,
   // recorded in `command_list` (the list the chain's chunk would have gone
@@ -60,7 +73,24 @@ class Chain {
  private:
   void Put(const PassOp& op);
   uint32_t list_;
+  uint32_t ops_ = 0;
 };
+
+// Ops recorded inside a chunk the game keeps open (the post effects' and
+// the scene target's chunks, which hold our draws' markers too): Pending()
+// is the chain they go into, opened on first use; FlushPending writes its
+// marker (two slots, draws::post::RecordMarker's) into the open chunk of
+// `command_list` and starts a new chain, so ops and draws keep the order
+// the game recorded them in. Every chunk with pending ops flushes them
+// before a draw's marker and before its end. Main thread.
+Chain& Pending();
+void FlushPending(uint32_t command_list);
+// A marker (two slots) into the open chunk of `command_list`, for `list`.
+void InlineMarker(uint32_t command_list, uint32_t list);
+
+// A chunk of markers for `lists` (in order), recorded on `command_list`
+// (none when it hasn't the room), to hand to the render queue.
+std::optional<uint32_t> Markers(uint32_t command_list, std::initializer_list<uint32_t> lists);
 
 // The slots a marker chunk takes.
 constexpr uint32_t kMarkerSlots = 4;
