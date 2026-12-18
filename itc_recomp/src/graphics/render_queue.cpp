@@ -183,14 +183,14 @@ uint64_t Add(uint32_t queue, uint32_t chunk, uint32_t bucket, double key, uint32
   if (chunk == 0) {
     return r3;
   }
-  // The chunk's place in the frame's packet, refused where PassList::Add
-  // refused its item: a bucket not below the game's lists' bucket count, or
-  // the queue's places reaching their item count.
-  constexpr uint32_t kBuckets = 1024, kItems = 4096;
+  // The chunk's place in the frame's packet, for a bucket below the game's
+  // lists' bucket count (1024: PassList::PassList's, always). No count of
+  // places: the packet holds them all.
+  constexpr uint32_t kBuckets = 1024;
   const double sequence = State(queue).sequence();
   uint32_t added = 0;
-  if (bucket < kBuckets &&
-      draws::AddPlace({queue, bucket, float(key), float(sequence), chunk}, kItems)) {
+  if (bucket < kBuckets) {
+    draws::AddPlace({queue, bucket, float(key), float(sequence), chunk});
     added = 1;
   }
   const RenderQueueState now = State(queue);

@@ -160,32 +160,7 @@ void ChunkAdd(uint32_t list) {
 
 void CloseChunk() { g_open_chunk = 0; }
 
-namespace {
-
-// Each queue's places in the open packet (game thread): AddPlace's count,
-// kept beside the packet (its serial) so it needn't count them.
-struct PlaceCount {
-  uint32_t queue, count;
-};
-std::vector<PlaceCount> g_place_counts;
-uint32_t g_place_counts_serial = 0;
-
-PlaceCount& PlacesOf(const Packet& p, uint32_t queue) {
-  if (g_place_counts_serial != p.serial) {
-    g_place_counts.clear();
-    g_place_counts_serial = p.serial;
-  }
-  for (PlaceCount& c : g_place_counts) {
-    if (c.queue == queue) {
-      return c;
-    }
-  }
-  return g_place_counts.emplace_back(PlaceCount{queue, 0});
-}
-
-}  // namespace
-
-bool AddPlace(const Place& place, uint32_t max_places) {
+void AddPlace(const Place& place) {
   Packet& p = Open();
   if (place.chunk == 0 || place.chunk > p.chunks.size()) {
     static uint64_t refused = 0;
@@ -193,21 +168,14 @@ bool AddPlace(const Place& place, uint32_t max_places) {
       ITC_LOG_ERROR("draws: render queue add of chunk {:08X}, not one of this frame's: not drawn",
                     place.chunk);
     }
-    return false;
+    return;
   }
-  PlaceCount& count = PlacesOf(p, place.queue);
-  if (count.count >= max_places) {
-    return false;
-  }
-  count.count++;
   p.places.push_back(place);
-  return true;
 }
 
 void ClearPlaces(uint32_t queue) {
   Packet& p = Open();
   std::erase_if(p.places, [&](const Place& place) { return place.queue == queue; });
-  PlacesOf(p, queue).count = 0;
 }
 
 void HandOver() {

@@ -89,10 +89,9 @@ uint64_t Destroy(uint32_t queue, uint32_t sp, const GuestCall& call);
 // as below. Nothing more when `chunk` is 0 (r3 the queue, or DebugPrintf's
 // r3 after the warning). Otherwise the chunk's place {the queue, the
 // bucket, the key as a single, the sequence (state +84)} in the frame's
-// packet (draws::AddPlace), refused as PassList::Add refused an item: a
-// bucket not below the lists' 1,024, or the queue's 4,096 places taken
-// (their item count); then the sequence += 0.1 (0x82001FBC, single
-// precision). Returns 1 when placed, else 0 (PassList::Add's answer).
+// packet (draws::AddPlace) for a bucket below the lists' 1,024 (no count of
+// places: the packet holds them all); then the sequence += 0.1 (0x82001FBC,
+// single precision). Returns 1 for a bucket below 1,024, else 0.
 uint64_t Add(uint32_t queue, uint32_t chunk, uint32_t bucket, double key, uint32_t sp,
              const DebugPrintfCall& print);
 
