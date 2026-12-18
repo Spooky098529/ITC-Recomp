@@ -1,7 +1,15 @@
-// Cars through our renderer (docs/shader-rework.md, step 4; "Step 4's
+// Cars through our renderer (docs/shader-rework.md, steps 4 and 5; "Step 4's
 // groundwork"; docs/shader-rework-step4-cars.md).
 //
-// What's moved: the merged car parts (car_draw/part_batches.cpp, PartBatch:
+// Step 5: every Model::Draw (car_draw/car_draw.cpp) whose groups' materials
+// all have a program of ours draws them from lists of ours, nothing
+// recorded (PartReady, RecordPartGroup below: the part's shape as a mesh of
+// ours, a draw a material); a group with a blended material is still
+// recorded, and so is the depth pre-pass. The merged runs below are what's
+// left of step 4: drawn only where a Model::Draw falls back to its
+// recording.
+//
+// Step 4: the merged car parts (car_draw/part_batches.cpp, PartBatch:
 // a car's opaque group 0 materials joined in segments, a segment a vertex
 // shader, drawn a run of parts at a time). Each segment of a car's plan gets
 // a mesh of ours (draws/cars/car.h's vertex layout) when the plan is
@@ -19,8 +27,8 @@
 // programs described on the render thread by native/scene/cars.cpp. Its
 // draws name draws::Program::kCars and their program in Draw::variant.
 //
-// Behind --scene_cars_draws (off: the replay draws it as before; needs
-// --merge_draws, which makes the plans). Game thread only.
+// Our draws are the only path (step 4's --scene_cars_draws is gone). Game
+// thread only.
 
 #pragma once
 
@@ -29,10 +37,9 @@
 #include <span>
 #include <vector>
 
-namespace draws::cars {
+#include "scenery_lists/scenery_lists.h"
 
-// --scene_cars_draws.
-bool Enabled();
+namespace draws::cars {
 
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: the runs' scene blocks given what the queue's chunks leave at
@@ -56,13 +63,14 @@ std::optional<ProgramInfo> ProgramFor(uint64_t pixel_shader, bool normalize_norm
 // stream's bytes (stream 0's vertices each followed by the 11 words
 // part_batches writes: the part's number, the two layers as floats, the
 // eight offset words), its stride with them and its fetch endian mode.
+constexpr uint32_t kNoWords = 0xFFFFFFFFu;
 struct SegmentStreams {
   uint32_t declaration = 0;  // the shape's vertex declaration (a guest object)
   uint32_t stream_count = 0;
   const uint8_t* bytes[3] = {};
   uint32_t strides[3] = {};
   uint32_t endians[3] = {};
-  uint32_t words_at = 0;     // the words' offset in a stream 0 vertex
+  uint32_t words_at = 0;     // the words' offset in a stream 0 vertex (kNoWords: none)
   uint32_t vertex_count = 0;
 };
 // The segment as a mesh of ours (its vertices in car.h's layout, `indices`
@@ -98,6 +106,26 @@ struct RunDraw {
 // The list whose marker stands in for the run, or none (a group's program
 // isn't one of ours, no mesh: the replay draws it as before).
 std::optional<uint32_t> RecordRun(const RunDraw& run);
+
+// --- A part drawn whole (docs/shader-rework.md, step 5) ---
+// Model::Draw's groups drawn from lists of ours with nothing recorded: the
+// part's shape as a mesh of ours (made once, kept while its streams and
+// materials stay the same), each material a draw (its program, its blend,
+// cull, Z write and alpha test, its textures, its offsets), the part's
+// matrices and the scene's lights given as values (scenery_lists'
+// ObjectValues and SceneLightsValues).
+struct PartGroup {
+  int32_t group = 0;
+  uint32_t key = 0;
+  std::vector<scenery_lists::PartMaterialDraw> materials;
+};
+// Whether every material of `groups` can be drawn ours (a program each, the
+// shape's mesh made or kept); nothing is recorded either way.
+bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count);
+// A group of a part PartReady took: the list whose marker stands in for its
+// entry. `object` ObjectValues' 36 floats, `lights` SceneLightsValues' 252.
+uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
+                         const float* object, const float* lights);
 
 // --- What the queue's chunks leave at a key (as draws/course_frame.h) ---
 // CarScene::Draw's projection chunks (car_scene_draw/scene_draw.cpp): vertex

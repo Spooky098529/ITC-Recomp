@@ -4336,4 +4336,170 @@ std::optional<uint32_t> PointListDraw(const DrawCalls& calls, uint32_t frame,
   return r3;
 }
 
+// --- Our car draws' values, nothing recorded (docs/shader-rework.md, step 5;
+// draws/cars/cars.h) ---
+
+void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]) {
+  // RecordObject's c0-c8, its steps on host matrices (no interpolation notes).
+  vector_library::Mat4 copy, product;
+  matrix_math::Copy(copy, MatrixAt(world));
+  matrix_math::Multiply(product, copy, MatrixAt(view_projection));
+  std::memcpy(out, &product, 64);
+  std::memcpy(out + 16, &copy, 64);
+  guest::LoadWords(G::camera_position_address(), 4, reinterpret_cast<uint32_t*>(out + 32));
+}
+
+void SceneLightsValues(float out[252]) {
+  // RecordSceneLights' c0-c62 (its slots' layout: the view, the eye, then
+  // SceneLightsRecordDirections' and RecordProjectors' at their offsets).
+  {
+    vector_library::Mat4 copy;
+    matrix_math::Copy(copy, MatrixAt(G::view_address()));
+    std::memcpy(out, &copy, 64);
+  }
+  uint32_t* const w = reinterpret_cast<uint32_t*>(out);
+  guest::LoadWords(G::camera_position_address(), 4, w + 16);
+  uint8_t* const bytes = reinterpret_cast<uint8_t*>(out);
+  auto normalize = [&](uint32_t to_float, uint32_t from, uint32_t count) {
+    const uint8_t* in = guest::PlainRange(from, 16 * count);
+    if (in && (from & 0xF) == 0) {
+      NormalizeVectors(0, from, count, in, bytes + 4 * to_float);
+    } else {
+      std::memset(bytes + 4 * to_float, 0, 16 * count);
+    }
+  };
+  normalize(20, G::light_directions_address(), 3);
+  guest::LoadWords(G::headlight_eyes_address(), 32, w + 32);
+  guest::LoadWords(G::headlight_shapes_address(), 32, w + 64);
+  normalize(96, G::headlight_directions_address(), 8);
+  guest::LoadWords(G::headlight_extras_address(), 32, w + 128);
+  for (uint32_t i = 0; i < 3; i++) {
+    out[160 + i] = float(Lfs(G::projector_origin_address() + 4 * i));
+  }
+  out[163] = float(Lfs(G::one_address()));
+  struct Run {
+    uint32_t to, from, floats;
+  };
+  const Run runs[] = {{164, G::projector_rows_a_address(), 12},
+                      {176, G::projector_rows_b_address(), 12},
+                      {188, G::headlight_colors_a_address(), 32},
+                      {220, G::headlight_colors_b_address(), 32}};
+  for (const Run& run : runs) {
+    for (uint32_t i = 0; i < run.floats; i++) {
+      out[run.to + i] = float(Lfs(run.from + 4 * i));
+    }
+  }
+}
+
+std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& calls,
+                                                               uint32_t frame, uint32_t model,
+                                                               uint32_t shape, int32_t group) {
+  ModelWords words(model);
+  const PlainShape sh(ShapeIn(words.shapes(), shape));
+  const int32_t count = CountIn(sh, group);
+  std::vector<PartMaterialDraw> out;
+  if (count <= 0) {
+    return out;
+  }
+  ProviderSlots slots(calls, frame, [] {});
+  uint32_t material = FirstIn(sh, group);
+  for (int32_t i = 0; i < count; i++, material += 512) {
+    const PlainRecord rec(material);
+    PartMaterialDraw& d = out.emplace_back();
+    d.record = material;
+    d.info = *PartMaterialInfo(model, material);
+    const int32_t textures = int32_t(rec.texture_count());
+    if (textures > 4) {
+      return std::nullopt;
+    }
+    // The textures as RecordMaterialTextures sets them (stages 0-3).
+    auto provider = [&](uint32_t k, uint32_t lr) {
+      return ProviderTexture(slots, words, rec, k, lr);
+    };
+    const uint32_t n = uint32_t(std::max(textures, 0));
+    switch (SourceOf(words, rec)) {
+      case TextureSource::kUntextured:
+        d.texture_count = 4;
+        break;
+      case TextureSource::kNone:
+        return std::nullopt;  // draws with the textures an earlier material left
+      case TextureSource::kModel444:
+        d.texture_count = 1;
+        d.textures[0] = words.vinyl_sheet();
+        break;
+      case TextureSource::kModel452:
+        d.texture_count = 1;
+        d.textures[0] = words.category3_texture();
+        break;
+      case TextureSource::kProvider1001:
+        d.texture_count = 1;
+        d.textures[0] = provider(0, 0x820D0250);
+        break;
+      case TextureSource::kProvider1003:
+        d.texture_count = 1;
+        d.textures[0] = provider(0, 0x820D0144);
+        break;
+      case TextureSource::kRenderTarget: {
+        const uint32_t args[1] = {0};
+        slots.Flush();
+        d.texture_count = 1;
+        d.textures[0] = calls.call(calls.user, kRenderTarget, args, 1, frame, 0x820CF814);
+        break;
+      }
+      case TextureSource::kTwo1002:
+        d.texture_count = 2;
+        d.textures[0] = provider(0, 0x820D017C);
+        d.textures[1] = words.vinyl_sheet();
+        break;
+      case TextureSource::kReplaced1003:
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] =
+              rec.At(rec.texture_index_address() + 4 * k) == words.replaced_texture_index()
+                  ? words.replacement_texture()
+                  : provider(k, 0x820D0058);
+        }
+        break;
+      case TextureSource::kFill456:
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] = words.override_texture();
+        }
+        break;
+      case TextureSource::kFill460:
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] = words.replacement_texture();
+        }
+        break;
+      case TextureSource::kProvider: {
+        uint32_t lr = 0x820CF71C;
+        switch (int32_t(rec.category())) {
+          case 0: lr = 0x820CFCA4; break;
+          case 3: lr = 0x820CF9AC; break;
+          case 5: lr = 0x820CF860; break;
+          default: break;
+        }
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] = provider(k, lr);
+        }
+        break;
+      }
+    }
+    d.sets_sampler6 = SetsSampler6(rec);
+    if (d.sets_sampler6) {
+      uint32_t texture = G::sampler6_texture();
+      if (texture == 0) {
+        const uint32_t args[3] = {words.texture_provider(), rec.environment_arg_1(),
+                                  rec.environment_arg_0()};
+        texture = slots.XprTexture(args, 0x820CFE74,
+                                   [&words] { return words.provider_vtable().xpr_texture_6(); });
+      }
+      d.environment = texture;
+    }
+  }
+  return out;
+}
+
 }  // namespace scenery_lists

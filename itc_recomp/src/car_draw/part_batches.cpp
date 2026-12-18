@@ -596,7 +596,7 @@ bool Finish(Plan& plan) {
   native::VertexArena_GpuOnlyBlock(data, buffers);
   // Our car draws: each segment's copy as a mesh of ours, its groups'
   // indices one after another.
-  if (draws::cars::Enabled()) {
+  {
     for (size_t s = 0; s < plan.segments.size(); s++) {
       Segment& g = plan.segments[s];
       std::vector<uint32_t> indices;
@@ -900,11 +900,11 @@ void PartBatch::Flush() {
       }
     }
   }
-  // Our car draws (draws/cars/cars.h, --scene_cars_draws): each run whose
+  // Our car draws (draws/cars/cars.h): each run whose
   // groups all have a program of ours drawn from our list, its marker's
   // chunk in place of the run's items.
   std::vector<uint32_t> run_marker(runs_.size(), 0);
-  if (draws::cars::Enabled() && !runs_.empty() && car && car->plan && car->plan->finished) {
+  if (!runs_.empty() && car && car->plan && car->plan->finished) {
     for (size_t r = 0; r < runs_.size(); r++) {
       const Run& run = runs_[r];
       const Segment& g = car->plan->segments[run.segment];

@@ -15,7 +15,7 @@ static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _152_car_material[7] : packoffset(c0);
+    float4 _152_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -156,55 +156,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_152_car_material[6].x) & 7u;
     float reference = _152_car_material[6].y;
-    bool _362 = alpha < reference;
-    bool _368;
-    if (_362)
+    bool _363 = alpha < reference;
+    bool _369;
+    if (_363)
     {
-        _368 = (function & 1u) != 0u;
+        _369 = (function & 1u) != 0u;
     }
     else
     {
-        _368 = _362;
+        _369 = _363;
     }
-    bool _381;
-    if (!_368)
+    bool _382;
+    if (!_369)
     {
-        bool _374 = alpha == reference;
-        bool _380;
-        if (_374)
+        bool _375 = alpha == reference;
+        bool _381;
+        if (_375)
         {
-            _380 = (function & 2u) != 0u;
+            _381 = (function & 2u) != 0u;
         }
         else
         {
-            _380 = _374;
+            _381 = _375;
         }
-        _381 = _380;
+        _382 = _381;
     }
     else
     {
-        _381 = _368;
+        _382 = _369;
     }
-    bool _395;
-    if (!_381)
+    bool _396;
+    if (!_382)
     {
-        bool _387 = alpha > reference;
-        bool _394;
-        if (_387)
+        bool _388 = alpha > reference;
+        bool _395;
+        if (_388)
         {
-            _394 = (function & 4u) != 0u;
+            _395 = (function & 4u) != 0u;
         }
         else
         {
-            _394 = _387;
+            _395 = _388;
         }
-        _395 = _394;
+        _396 = _395;
     }
     else
     {
-        _395 = _381;
+        _396 = _382;
     }
-    return _395;
+    return _396;
 }
 
 void frag_main()
@@ -226,11 +226,11 @@ void frag_main()
     float3 param_6 = v_color.xyz;
     float3 param_7 = times(param_5, param_6);
     float3 param_8 = lighting;
-    float3 _447 = times(param_7, param_8) + light.specular;
+    float3 _448 = times(param_7, param_8) + light.specular;
     float4 color;
-    color.x = _447.x;
-    color.y = _447.y;
-    color.z = _447.z;
+    color.x = _448.x;
+    color.y = _448.y;
+    color.z = _448.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float param_9 = color.w;
@@ -272,7 +272,7 @@ cbuffer CarScene : register(b0)
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _167_car_material[7] : packoffset(c0);
+    float4 _167_car_material[9] : packoffset(c0);
 };
 
 
@@ -405,55 +405,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_167_car_material[6].x) & 7u;
     float reference = _167_car_material[6].y;
-    bool _325 = alpha < reference;
-    bool _331;
-    if (_325)
+    bool _326 = alpha < reference;
+    bool _332;
+    if (_326)
     {
-        _331 = (function & 1u) != 0u;
+        _332 = (function & 1u) != 0u;
     }
     else
     {
-        _331 = _325;
+        _332 = _326;
     }
-    bool _344;
-    if (!_331)
+    bool _345;
+    if (!_332)
     {
-        bool _337 = alpha == reference;
-        bool _343;
-        if (_337)
+        bool _338 = alpha == reference;
+        bool _344;
+        if (_338)
         {
-            _343 = (function & 2u) != 0u;
+            _344 = (function & 2u) != 0u;
         }
         else
         {
-            _343 = _337;
+            _344 = _338;
         }
-        _344 = _343;
+        _345 = _344;
     }
     else
     {
-        _344 = _331;
+        _345 = _332;
     }
-    bool _358;
-    if (!_344)
+    bool _359;
+    if (!_345)
     {
-        bool _350 = alpha > reference;
-        bool _357;
-        if (_350)
+        bool _351 = alpha > reference;
+        bool _358;
+        if (_351)
         {
-            _357 = (function & 4u) != 0u;
+            _358 = (function & 4u) != 0u;
         }
         else
         {
-            _357 = _350;
+            _358 = _351;
         }
-        _358 = _357;
+        _359 = _358;
     }
     else
     {
-        _358 = _344;
+        _359 = _345;
     }
-    return _358;
+    return _359;
 }
 
 void frag_main()
@@ -475,11 +475,11 @@ void frag_main()
     float3 param_6 = v_color.xyz;
     float3 param_7 = times(param_5, param_6);
     float3 param_8 = lighting;
-    float3 _411 = times(param_7, param_8) + light.specular;
+    float3 _412 = times(param_7, param_8) + light.specular;
     float4 color;
-    color.x = _411.x;
-    color.y = _411.y;
-    color.z = _411.z;
+    color.x = _412.x;
+    color.y = _412.y;
+    color.z = _412.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float param_9 = color.w;
@@ -516,7 +516,7 @@ static const Light _215 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _176_car_material[7] : packoffset(c0);
+    float4 _176_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -715,55 +715,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_176_car_material[6].x) & 7u;
     float reference = _176_car_material[6].y;
-    bool _487 = alpha < reference;
-    bool _493;
-    if (_487)
+    bool _488 = alpha < reference;
+    bool _494;
+    if (_488)
     {
-        _493 = (function & 1u) != 0u;
+        _494 = (function & 1u) != 0u;
     }
     else
     {
-        _493 = _487;
+        _494 = _488;
     }
-    bool _506;
-    if (!_493)
+    bool _507;
+    if (!_494)
     {
-        bool _499 = alpha == reference;
-        bool _505;
-        if (_499)
+        bool _500 = alpha == reference;
+        bool _506;
+        if (_500)
         {
-            _505 = (function & 2u) != 0u;
+            _506 = (function & 2u) != 0u;
         }
         else
         {
-            _505 = _499;
+            _506 = _500;
         }
-        _506 = _505;
+        _507 = _506;
     }
     else
     {
-        _506 = _493;
+        _507 = _494;
     }
-    bool _520;
-    if (!_506)
+    bool _521;
+    if (!_507)
     {
-        bool _512 = alpha > reference;
-        bool _519;
-        if (_512)
+        bool _513 = alpha > reference;
+        bool _520;
+        if (_513)
         {
-            _519 = (function & 4u) != 0u;
+            _520 = (function & 4u) != 0u;
         }
         else
         {
-            _519 = _512;
+            _520 = _513;
         }
-        _520 = _519;
+        _521 = _520;
     }
     else
     {
-        _520 = _506;
+        _521 = _507;
     }
-    return _520;
+    return _521;
 }
 
 void frag_main()
@@ -790,20 +790,20 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _594 = times(param_9, param_10) + light.specular;
+    float3 _595 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _594.x;
-    color.y = _594.y;
-    color.z = _594.z;
+    color.x = _595.x;
+    color.y = _595.y;
+    color.z = _595.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_235_car_scene[68].x != 0.0f)
     {
-        float4 _618 = color;
-        float3 _621 = max(_618.xyz, 0.0f.xxx);
-        color.x = _621.x;
-        color.y = _621.y;
-        color.z = _621.z;
+        float4 _619 = color;
+        float3 _622 = max(_619.xyz, 0.0f.xxx);
+        color.x = _622.x;
+        color.y = _622.y;
+        color.z = _622.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -839,7 +839,7 @@ static const Light _256 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _198_car_material[7] : packoffset(c0);
+    float4 _198_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -1043,55 +1043,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_198_car_material[6].x) & 7u;
     float reference = _198_car_material[6].y;
-    bool _528 = alpha < reference;
-    bool _534;
-    if (_528)
+    bool _529 = alpha < reference;
+    bool _535;
+    if (_529)
     {
-        _534 = (function & 1u) != 0u;
+        _535 = (function & 1u) != 0u;
     }
     else
     {
-        _534 = _528;
+        _535 = _529;
     }
-    bool _547;
-    if (!_534)
+    bool _548;
+    if (!_535)
     {
-        bool _540 = alpha == reference;
-        bool _546;
-        if (_540)
+        bool _541 = alpha == reference;
+        bool _547;
+        if (_541)
         {
-            _546 = (function & 2u) != 0u;
+            _547 = (function & 2u) != 0u;
         }
         else
         {
-            _546 = _540;
+            _547 = _541;
         }
-        _547 = _546;
+        _548 = _547;
     }
     else
     {
-        _547 = _534;
+        _548 = _535;
     }
-    bool _561;
-    if (!_547)
+    bool _562;
+    if (!_548)
     {
-        bool _553 = alpha > reference;
-        bool _560;
-        if (_553)
+        bool _554 = alpha > reference;
+        bool _561;
+        if (_554)
         {
-            _560 = (function & 4u) != 0u;
+            _561 = (function & 4u) != 0u;
         }
         else
         {
-            _560 = _553;
+            _561 = _554;
         }
-        _561 = _560;
+        _562 = _561;
     }
     else
     {
-        _561 = _547;
+        _562 = _548;
     }
-    return _561;
+    return _562;
 }
 
 void frag_main()
@@ -1118,20 +1118,20 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _634 = times(param_9, param_10) + light.specular;
+    float3 _635 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _634.x;
-    color.y = _634.y;
-    color.z = _634.z;
+    color.x = _635.x;
+    color.y = _635.y;
+    color.z = _635.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_276_car_scene[68].x != 0.0f)
     {
-        float4 _658 = color;
-        float3 _661 = max(_658.xyz, 0.0f.xxx);
-        color.x = _661.x;
-        color.y = _661.y;
-        color.z = _661.z;
+        float4 _659 = color;
+        float3 _662 = max(_659.xyz, 0.0f.xxx);
+        color.x = _662.x;
+        color.y = _662.y;
+        color.z = _662.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -1167,7 +1167,7 @@ static const Light _239 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _184_car_material[7] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -1368,55 +1368,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_184_car_material[6].x) & 7u;
     float reference = _184_car_material[6].y;
-    bool _511 = alpha < reference;
-    bool _517;
-    if (_511)
+    bool _512 = alpha < reference;
+    bool _518;
+    if (_512)
     {
-        _517 = (function & 1u) != 0u;
+        _518 = (function & 1u) != 0u;
     }
     else
     {
-        _517 = _511;
+        _518 = _512;
     }
-    bool _530;
-    if (!_517)
+    bool _531;
+    if (!_518)
     {
-        bool _523 = alpha == reference;
-        bool _529;
-        if (_523)
+        bool _524 = alpha == reference;
+        bool _530;
+        if (_524)
         {
-            _529 = (function & 2u) != 0u;
+            _530 = (function & 2u) != 0u;
         }
         else
         {
-            _529 = _523;
+            _530 = _524;
         }
-        _530 = _529;
+        _531 = _530;
     }
     else
     {
-        _530 = _517;
+        _531 = _518;
     }
-    bool _544;
-    if (!_530)
+    bool _545;
+    if (!_531)
     {
-        bool _536 = alpha > reference;
-        bool _543;
-        if (_536)
+        bool _537 = alpha > reference;
+        bool _544;
+        if (_537)
         {
-            _543 = (function & 4u) != 0u;
+            _544 = (function & 4u) != 0u;
         }
         else
         {
-            _543 = _536;
+            _544 = _537;
         }
-        _544 = _543;
+        _545 = _544;
     }
     else
     {
-        _544 = _530;
+        _545 = _531;
     }
-    return _544;
+    return _545;
 }
 
 void frag_main()
@@ -1443,20 +1443,20 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _617 = times(param_9, param_10) + light.specular;
+    float3 _618 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _617.x;
-    color.y = _617.y;
-    color.z = _617.z;
+    color.x = _618.x;
+    color.y = _618.y;
+    color.z = _618.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_259_car_scene[68].x != 0.0f)
     {
-        float4 _641 = color;
-        float3 _644 = max(_641.xyz, 0.0f.xxx);
-        color.x = _644.x;
-        color.y = _644.y;
-        color.z = _644.z;
+        float4 _642 = color;
+        float3 _645 = max(_642.xyz, 0.0f.xxx);
+        color.x = _645.x;
+        color.y = _645.y;
+        color.z = _645.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -1492,7 +1492,7 @@ static const Light _239 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _222_car_material[7] : packoffset(c0);
+    float4 _222_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -1692,55 +1692,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_222_car_material[6].x) & 7u;
     float reference = _222_car_material[6].y;
-    bool _514 = alpha < reference;
-    bool _520;
-    if (_514)
+    bool _515 = alpha < reference;
+    bool _521;
+    if (_515)
     {
-        _520 = (function & 1u) != 0u;
+        _521 = (function & 1u) != 0u;
     }
     else
     {
-        _520 = _514;
+        _521 = _515;
     }
-    bool _533;
-    if (!_520)
+    bool _534;
+    if (!_521)
     {
-        bool _526 = alpha == reference;
-        bool _532;
-        if (_526)
+        bool _527 = alpha == reference;
+        bool _533;
+        if (_527)
         {
-            _532 = (function & 2u) != 0u;
+            _533 = (function & 2u) != 0u;
         }
         else
         {
-            _532 = _526;
+            _533 = _527;
         }
-        _533 = _532;
+        _534 = _533;
     }
     else
     {
-        _533 = _520;
+        _534 = _521;
     }
-    bool _547;
-    if (!_533)
+    bool _548;
+    if (!_534)
     {
-        bool _539 = alpha > reference;
-        bool _546;
-        if (_539)
+        bool _540 = alpha > reference;
+        bool _547;
+        if (_540)
         {
-            _546 = (function & 4u) != 0u;
+            _547 = (function & 4u) != 0u;
         }
         else
         {
-            _546 = _539;
+            _547 = _540;
         }
-        _547 = _546;
+        _548 = _547;
     }
     else
     {
-        _547 = _533;
+        _548 = _534;
     }
-    return _547;
+    return _548;
 }
 
 void frag_main()
@@ -1767,20 +1767,20 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _619 = times(param_9, param_10) + light.specular;
+    float3 _620 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _619.x;
-    color.y = _619.y;
-    color.z = _619.z;
+    color.x = _620.x;
+    color.y = _620.y;
+    color.z = _620.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_259_car_scene[68].x != 0.0f)
     {
-        float4 _642 = color;
-        float3 _645 = max(_642.xyz, 0.0f.xxx);
-        color.x = _645.x;
-        color.y = _645.y;
-        color.z = _645.z;
+        float4 _643 = color;
+        float3 _646 = max(_643.xyz, 0.0f.xxx);
+        color.x = _646.x;
+        color.y = _646.y;
+        color.z = _646.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -1816,7 +1816,7 @@ static const Light _186 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _169_car_material[7] : packoffset(c0);
+    float4 _169_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -2022,55 +2022,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_169_car_material[6].x) & 7u;
     float reference = _169_car_material[6].y;
-    bool _525 = alpha < reference;
-    bool _531;
-    if (_525)
+    bool _526 = alpha < reference;
+    bool _532;
+    if (_526)
     {
-        _531 = (function & 1u) != 0u;
+        _532 = (function & 1u) != 0u;
     }
     else
     {
-        _531 = _525;
+        _532 = _526;
     }
-    bool _544;
-    if (!_531)
+    bool _545;
+    if (!_532)
     {
-        bool _537 = alpha == reference;
-        bool _543;
-        if (_537)
+        bool _538 = alpha == reference;
+        bool _544;
+        if (_538)
         {
-            _543 = (function & 2u) != 0u;
+            _544 = (function & 2u) != 0u;
         }
         else
         {
-            _543 = _537;
+            _544 = _538;
         }
-        _544 = _543;
+        _545 = _544;
     }
     else
     {
-        _544 = _531;
+        _545 = _532;
     }
-    bool _558;
-    if (!_544)
+    bool _559;
+    if (!_545)
     {
-        bool _550 = alpha > reference;
-        bool _557;
-        if (_550)
+        bool _551 = alpha > reference;
+        bool _558;
+        if (_551)
         {
-            _557 = (function & 4u) != 0u;
+            _558 = (function & 4u) != 0u;
         }
         else
         {
-            _557 = _550;
+            _558 = _551;
         }
-        _558 = _557;
+        _559 = _558;
     }
     else
     {
-        _558 = _544;
+        _559 = _545;
     }
-    return _558;
+    return _559;
 }
 
 void frag_main()
@@ -2097,27 +2097,27 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _631 = times(param_9, param_10) + light.specular;
+    float3 _632 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _631.x;
-    color.y = _631.y;
-    color.z = _631.z;
+    color.x = _632.x;
+    color.y = _632.y;
+    color.z = _632.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float strength = _169_car_material[2].y;
     float3 param_11 = reflection;
-    float4 _659 = color;
-    float3 _661 = _659.xyz + ((sphere_reflection(param_11) * strength) * view_factor);
-    color.x = _661.x;
-    color.y = _661.y;
-    color.z = _661.z;
+    float4 _660 = color;
+    float3 _662 = _660.xyz + ((sphere_reflection(param_11) * strength) * view_factor);
+    color.x = _662.x;
+    color.y = _662.y;
+    color.z = _662.z;
     if (_206_car_scene[68].x != 0.0f)
     {
-        float4 _674 = color;
-        float3 _677 = max(_674.xyz, 0.0f.xxx);
-        color.x = _677.x;
-        color.y = _677.y;
-        color.z = _677.z;
+        float4 _675 = color;
+        float3 _678 = max(_675.xyz, 0.0f.xxx);
+        color.x = _678.x;
+        color.y = _678.y;
+        color.z = _678.z;
     }
     float param_12 = color.w;
     if (!alpha_test(param_12))
@@ -2153,7 +2153,7 @@ static const Light _227 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _188_car_material[7] : packoffset(c0);
+    float4 _188_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -2362,55 +2362,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_188_car_material[6].x) & 7u;
     float reference = _188_car_material[6].y;
-    bool _556 = alpha < reference;
-    bool _562;
-    if (_556)
+    bool _557 = alpha < reference;
+    bool _563;
+    if (_557)
     {
-        _562 = (function & 1u) != 0u;
+        _563 = (function & 1u) != 0u;
     }
     else
     {
-        _562 = _556;
+        _563 = _557;
     }
-    bool _575;
-    if (!_562)
+    bool _576;
+    if (!_563)
     {
-        bool _568 = alpha == reference;
-        bool _574;
-        if (_568)
+        bool _569 = alpha == reference;
+        bool _575;
+        if (_569)
         {
-            _574 = (function & 2u) != 0u;
+            _575 = (function & 2u) != 0u;
         }
         else
         {
-            _574 = _568;
+            _575 = _569;
         }
-        _575 = _574;
+        _576 = _575;
     }
     else
     {
-        _575 = _562;
+        _576 = _563;
     }
-    bool _589;
-    if (!_575)
+    bool _590;
+    if (!_576)
     {
-        bool _581 = alpha > reference;
-        bool _588;
-        if (_581)
+        bool _582 = alpha > reference;
+        bool _589;
+        if (_582)
         {
-            _588 = (function & 4u) != 0u;
+            _589 = (function & 4u) != 0u;
         }
         else
         {
-            _588 = _581;
+            _589 = _582;
         }
-        _589 = _588;
+        _590 = _589;
     }
     else
     {
-        _589 = _575;
+        _590 = _576;
     }
-    return _589;
+    return _590;
 }
 
 void frag_main()
@@ -2437,27 +2437,27 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _661 = times(param_9, param_10) + light.specular;
+    float3 _662 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _661.x;
-    color.y = _661.y;
-    color.z = _661.z;
+    color.x = _662.x;
+    color.y = _662.y;
+    color.z = _662.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float strength = _188_car_material[2].y;
     float3 param_11 = reflection;
-    float4 _689 = color;
-    float3 _691 = _689.xyz + ((sphere_reflection(param_11) * strength) * view_factor);
-    color.x = _691.x;
-    color.y = _691.y;
-    color.z = _691.z;
+    float4 _690 = color;
+    float3 _692 = _690.xyz + ((sphere_reflection(param_11) * strength) * view_factor);
+    color.x = _692.x;
+    color.y = _692.y;
+    color.z = _692.z;
     if (_247_car_scene[68].x != 0.0f)
     {
-        float4 _704 = color;
-        float3 _707 = max(_704.xyz, 0.0f.xxx);
-        color.x = _707.x;
-        color.y = _707.y;
-        color.z = _707.z;
+        float4 _705 = color;
+        float3 _708 = max(_705.xyz, 0.0f.xxx);
+        color.x = _708.x;
+        color.y = _708.y;
+        color.z = _708.z;
     }
     float param_12 = color.w;
     if (!alpha_test(param_12))
@@ -2493,7 +2493,7 @@ static const Light _182 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _165_car_material[7] : packoffset(c0);
+    float4 _165_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -2691,55 +2691,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_165_car_material[6].x) & 7u;
     float reference = _165_car_material[6].y;
-    bool _458 = alpha < reference;
-    bool _464;
-    if (_458)
+    bool _459 = alpha < reference;
+    bool _465;
+    if (_459)
     {
-        _464 = (function & 1u) != 0u;
+        _465 = (function & 1u) != 0u;
     }
     else
     {
-        _464 = _458;
+        _465 = _459;
     }
-    bool _477;
-    if (!_464)
+    bool _478;
+    if (!_465)
     {
-        bool _470 = alpha == reference;
-        bool _476;
-        if (_470)
+        bool _471 = alpha == reference;
+        bool _477;
+        if (_471)
         {
-            _476 = (function & 2u) != 0u;
+            _477 = (function & 2u) != 0u;
         }
         else
         {
-            _476 = _470;
+            _477 = _471;
         }
-        _477 = _476;
+        _478 = _477;
     }
     else
     {
-        _477 = _464;
+        _478 = _465;
     }
-    bool _491;
-    if (!_477)
+    bool _492;
+    if (!_478)
     {
-        bool _483 = alpha > reference;
-        bool _490;
-        if (_483)
+        bool _484 = alpha > reference;
+        bool _491;
+        if (_484)
         {
-            _490 = (function & 4u) != 0u;
+            _491 = (function & 4u) != 0u;
         }
         else
         {
-            _490 = _483;
+            _491 = _484;
         }
-        _491 = _490;
+        _492 = _491;
     }
     else
     {
-        _491 = _477;
+        _492 = _478;
     }
-    return _491;
+    return _492;
 }
 
 void frag_main()
@@ -2766,25 +2766,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _565 = times(param_9, param_10) + light.specular;
+    float3 _566 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _565.x;
-    color.y = _565.y;
-    color.z = _565.z;
+    color.x = _566.x;
+    color.y = _566.y;
+    color.z = _566.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _599 = color;
-    float3 _601 = _599.xyz + (t0.Sample(s0, reflection).xyz * _165_car_material[2].y);
-    color.x = _601.x;
-    color.y = _601.y;
-    color.z = _601.z;
+    float4 _600 = color;
+    float3 _602 = _600.xyz + (t0.Sample(s0, reflection).xyz * _165_car_material[2].y);
+    color.x = _602.x;
+    color.y = _602.y;
+    color.z = _602.z;
     if (_202_car_scene[68].x != 0.0f)
     {
-        float4 _614 = color;
-        float3 _617 = max(_614.xyz, 0.0f.xxx);
-        color.x = _617.x;
-        color.y = _617.y;
-        color.z = _617.z;
+        float4 _615 = color;
+        float3 _618 = max(_615.xyz, 0.0f.xxx);
+        color.x = _618.x;
+        color.y = _618.y;
+        color.z = _618.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -2820,7 +2820,7 @@ static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _184_car_material[7] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -3021,55 +3021,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_184_car_material[6].x) & 7u;
     float reference = _184_car_material[6].y;
-    bool _495 = alpha < reference;
-    bool _501;
-    if (_495)
+    bool _496 = alpha < reference;
+    bool _502;
+    if (_496)
     {
-        _501 = (function & 1u) != 0u;
+        _502 = (function & 1u) != 0u;
     }
     else
     {
-        _501 = _495;
+        _502 = _496;
     }
-    bool _514;
-    if (!_501)
+    bool _515;
+    if (!_502)
     {
-        bool _507 = alpha == reference;
-        bool _513;
-        if (_507)
+        bool _508 = alpha == reference;
+        bool _514;
+        if (_508)
         {
-            _513 = (function & 2u) != 0u;
+            _514 = (function & 2u) != 0u;
         }
         else
         {
-            _513 = _507;
+            _514 = _508;
         }
-        _514 = _513;
+        _515 = _514;
     }
     else
     {
-        _514 = _501;
+        _515 = _502;
     }
-    bool _528;
-    if (!_514)
+    bool _529;
+    if (!_515)
     {
-        bool _520 = alpha > reference;
-        bool _527;
-        if (_520)
+        bool _521 = alpha > reference;
+        bool _528;
+        if (_521)
         {
-            _527 = (function & 4u) != 0u;
+            _528 = (function & 4u) != 0u;
         }
         else
         {
-            _527 = _520;
+            _528 = _521;
         }
-        _528 = _527;
+        _529 = _528;
     }
     else
     {
-        _528 = _514;
+        _529 = _515;
     }
-    return _528;
+    return _529;
 }
 
 void frag_main()
@@ -3096,25 +3096,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _601 = times(param_9, param_10) + light.specular;
+    float3 _602 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _601.x;
-    color.y = _601.y;
-    color.z = _601.z;
+    color.x = _602.x;
+    color.y = _602.y;
+    color.z = _602.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _633 = color;
-    float3 _635 = _633.xyz + (t1.Sample(s1, reflection).xyz * _184_car_material[2].y);
-    color.x = _635.x;
-    color.y = _635.y;
-    color.z = _635.z;
+    float4 _634 = color;
+    float3 _636 = _634.xyz + (t1.Sample(s1, reflection).xyz * _184_car_material[2].y);
+    color.x = _636.x;
+    color.y = _636.y;
+    color.z = _636.z;
     if (_243_car_scene[68].x != 0.0f)
     {
-        float4 _648 = color;
-        float3 _651 = max(_648.xyz, 0.0f.xxx);
-        color.x = _651.x;
-        color.y = _651.y;
-        color.z = _651.z;
+        float4 _649 = color;
+        float3 _652 = max(_649.xyz, 0.0f.xxx);
+        color.x = _652.x;
+        color.y = _652.y;
+        color.z = _652.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -3150,7 +3150,7 @@ static const Light _215 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _176_car_material[7] : packoffset(c0);
+    float4 _176_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -3351,55 +3351,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_176_car_material[6].x) & 7u;
     float reference = _176_car_material[6].y;
-    bool _487 = alpha < reference;
-    bool _493;
-    if (_487)
+    bool _488 = alpha < reference;
+    bool _494;
+    if (_488)
     {
-        _493 = (function & 1u) != 0u;
+        _494 = (function & 1u) != 0u;
     }
     else
     {
-        _493 = _487;
+        _494 = _488;
     }
-    bool _506;
-    if (!_493)
+    bool _507;
+    if (!_494)
     {
-        bool _499 = alpha == reference;
-        bool _505;
-        if (_499)
+        bool _500 = alpha == reference;
+        bool _506;
+        if (_500)
         {
-            _505 = (function & 2u) != 0u;
+            _506 = (function & 2u) != 0u;
         }
         else
         {
-            _505 = _499;
+            _506 = _500;
         }
-        _506 = _505;
+        _507 = _506;
     }
     else
     {
-        _506 = _493;
+        _507 = _494;
     }
-    bool _520;
-    if (!_506)
+    bool _521;
+    if (!_507)
     {
-        bool _512 = alpha > reference;
-        bool _519;
-        if (_512)
+        bool _513 = alpha > reference;
+        bool _520;
+        if (_513)
         {
-            _519 = (function & 4u) != 0u;
+            _520 = (function & 4u) != 0u;
         }
         else
         {
-            _519 = _512;
+            _520 = _513;
         }
-        _520 = _519;
+        _521 = _520;
     }
     else
     {
-        _520 = _506;
+        _521 = _507;
     }
-    return _520;
+    return _521;
 }
 
 void frag_main()
@@ -3426,25 +3426,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _594 = times(param_9, param_10) + light.specular;
+    float3 _595 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _594.x;
-    color.y = _594.y;
-    color.z = _594.z;
+    color.x = _595.x;
+    color.y = _595.y;
+    color.z = _595.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _626 = color;
-    float3 _628 = _626.xyz + (t1.Sample(s1, reflection).xyz * _176_car_material[2].y);
-    color.x = _628.x;
-    color.y = _628.y;
-    color.z = _628.z;
+    float4 _627 = color;
+    float3 _629 = _627.xyz + (t1.Sample(s1, reflection).xyz * _176_car_material[2].y);
+    color.x = _629.x;
+    color.y = _629.y;
+    color.z = _629.z;
     if (_235_car_scene[68].x != 0.0f)
     {
-        float4 _641 = color;
-        float3 _644 = max(_641.xyz, 0.0f.xxx);
-        color.x = _644.x;
-        color.y = _644.y;
-        color.z = _644.z;
+        float4 _642 = color;
+        float3 _645 = max(_642.xyz, 0.0f.xxx);
+        color.x = _645.x;
+        color.y = _645.y;
+        color.z = _645.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -3480,7 +3480,7 @@ static const Light _256 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _198_car_material[7] : packoffset(c0);
+    float4 _198_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -3686,55 +3686,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_198_car_material[6].x) & 7u;
     float reference = _198_car_material[6].y;
-    bool _528 = alpha < reference;
-    bool _534;
-    if (_528)
+    bool _529 = alpha < reference;
+    bool _535;
+    if (_529)
     {
-        _534 = (function & 1u) != 0u;
+        _535 = (function & 1u) != 0u;
     }
     else
     {
-        _534 = _528;
+        _535 = _529;
     }
-    bool _547;
-    if (!_534)
+    bool _548;
+    if (!_535)
     {
-        bool _540 = alpha == reference;
-        bool _546;
-        if (_540)
+        bool _541 = alpha == reference;
+        bool _547;
+        if (_541)
         {
-            _546 = (function & 2u) != 0u;
+            _547 = (function & 2u) != 0u;
         }
         else
         {
-            _546 = _540;
+            _547 = _541;
         }
-        _547 = _546;
+        _548 = _547;
     }
     else
     {
-        _547 = _534;
+        _548 = _535;
     }
-    bool _561;
-    if (!_547)
+    bool _562;
+    if (!_548)
     {
-        bool _553 = alpha > reference;
-        bool _560;
-        if (_553)
+        bool _554 = alpha > reference;
+        bool _561;
+        if (_554)
         {
-            _560 = (function & 4u) != 0u;
+            _561 = (function & 4u) != 0u;
         }
         else
         {
-            _560 = _553;
+            _561 = _554;
         }
-        _561 = _560;
+        _562 = _561;
     }
     else
     {
-        _561 = _547;
+        _562 = _548;
     }
-    return _561;
+    return _562;
 }
 
 void frag_main()
@@ -3761,25 +3761,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _634 = times(param_9, param_10) + light.specular;
+    float3 _635 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _634.x;
-    color.y = _634.y;
-    color.z = _634.z;
+    color.x = _635.x;
+    color.y = _635.y;
+    color.z = _635.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _666 = color;
-    float3 _668 = _666.xyz + (t2.Sample(s2, reflection).xyz * _198_car_material[2].y);
-    color.x = _668.x;
-    color.y = _668.y;
-    color.z = _668.z;
+    float4 _667 = color;
+    float3 _669 = _667.xyz + (t2.Sample(s2, reflection).xyz * _198_car_material[2].y);
+    color.x = _669.x;
+    color.y = _669.y;
+    color.z = _669.z;
     if (_276_car_scene[68].x != 0.0f)
     {
-        float4 _681 = color;
-        float3 _684 = max(_681.xyz, 0.0f.xxx);
-        color.x = _684.x;
-        color.y = _684.y;
-        color.z = _684.z;
+        float4 _682 = color;
+        float3 _685 = max(_682.xyz, 0.0f.xxx);
+        color.x = _685.x;
+        color.y = _685.y;
+        color.z = _685.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -3815,7 +3815,7 @@ static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _152_car_material[7] : packoffset(c0);
+    float4 _152_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -3956,55 +3956,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_152_car_material[6].x) & 7u;
     float reference = _152_car_material[6].y;
-    bool _362 = alpha < reference;
-    bool _368;
-    if (_362)
+    bool _363 = alpha < reference;
+    bool _369;
+    if (_363)
     {
-        _368 = (function & 1u) != 0u;
+        _369 = (function & 1u) != 0u;
     }
     else
     {
-        _368 = _362;
+        _369 = _363;
     }
-    bool _381;
-    if (!_368)
+    bool _382;
+    if (!_369)
     {
-        bool _374 = alpha == reference;
-        bool _380;
-        if (_374)
+        bool _375 = alpha == reference;
+        bool _381;
+        if (_375)
         {
-            _380 = (function & 2u) != 0u;
+            _381 = (function & 2u) != 0u;
         }
         else
         {
-            _380 = _374;
+            _381 = _375;
         }
-        _381 = _380;
+        _382 = _381;
     }
     else
     {
-        _381 = _368;
+        _382 = _369;
     }
-    bool _395;
-    if (!_381)
+    bool _396;
+    if (!_382)
     {
-        bool _387 = alpha > reference;
-        bool _394;
-        if (_387)
+        bool _388 = alpha > reference;
+        bool _395;
+        if (_388)
         {
-            _394 = (function & 4u) != 0u;
+            _395 = (function & 4u) != 0u;
         }
         else
         {
-            _394 = _387;
+            _395 = _388;
         }
-        _395 = _394;
+        _396 = _395;
     }
     else
     {
-        _395 = _381;
+        _396 = _382;
     }
-    return _395;
+    return _396;
 }
 
 void frag_main()
@@ -4026,11 +4026,11 @@ void frag_main()
     float3 param_6 = v_color.xyz;
     float3 param_7 = times(param_5, param_6);
     float3 param_8 = lighting;
-    float3 _447 = times(param_7, param_8) + light.specular;
+    float3 _448 = times(param_7, param_8) + light.specular;
     float4 color;
-    color.x = _447.x;
-    color.y = _447.y;
-    color.z = _447.z;
+    color.x = _448.x;
+    color.y = _448.y;
+    color.z = _448.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float param_9 = color.w;
@@ -4067,7 +4067,7 @@ static const Light _238 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _183_car_material[7] : packoffset(c0);
+    float4 _183_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -4269,55 +4269,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_183_car_material[6].x) & 7u;
     float reference = _183_car_material[6].y;
-    bool _509 = alpha < reference;
-    bool _515;
-    if (_509)
+    bool _510 = alpha < reference;
+    bool _516;
+    if (_510)
     {
-        _515 = (function & 1u) != 0u;
+        _516 = (function & 1u) != 0u;
     }
     else
     {
-        _515 = _509;
+        _516 = _510;
     }
-    bool _528;
-    if (!_515)
+    bool _529;
+    if (!_516)
     {
-        bool _521 = alpha == reference;
-        bool _527;
-        if (_521)
+        bool _522 = alpha == reference;
+        bool _528;
+        if (_522)
         {
-            _527 = (function & 2u) != 0u;
+            _528 = (function & 2u) != 0u;
         }
         else
         {
-            _527 = _521;
+            _528 = _522;
         }
-        _528 = _527;
+        _529 = _528;
     }
     else
     {
-        _528 = _515;
+        _529 = _516;
     }
-    bool _542;
-    if (!_528)
+    bool _543;
+    if (!_529)
     {
-        bool _534 = alpha > reference;
-        bool _541;
-        if (_534)
+        bool _535 = alpha > reference;
+        bool _542;
+        if (_535)
         {
-            _541 = (function & 4u) != 0u;
+            _542 = (function & 4u) != 0u;
         }
         else
         {
-            _541 = _534;
+            _542 = _535;
         }
-        _542 = _541;
+        _543 = _542;
     }
     else
     {
-        _542 = _528;
+        _543 = _529;
     }
-    return _542;
+    return _543;
 }
 
 void frag_main()
@@ -4344,25 +4344,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _615 = times(param_9, param_10) + light.specular;
+    float3 _616 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _615.x;
-    color.y = _615.y;
-    color.z = _615.z;
+    color.x = _616.x;
+    color.y = _616.y;
+    color.z = _616.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _647 = color;
-    float3 _649 = _647.xyz + (t1.Sample(s1, reflection).xyz * _183_car_material[2].y);
-    color.x = _649.x;
-    color.y = _649.y;
-    color.z = _649.z;
+    float4 _648 = color;
+    float3 _650 = _648.xyz + (t1.Sample(s1, reflection).xyz * _183_car_material[2].y);
+    color.x = _650.x;
+    color.y = _650.y;
+    color.z = _650.z;
     if (_258_car_scene[68].x != 0.0f)
     {
-        float4 _662 = color;
-        float3 _665 = max(_662.xyz, 0.0f.xxx);
-        color.x = _665.x;
-        color.y = _665.y;
-        color.z = _665.z;
+        float4 _663 = color;
+        float3 _666 = max(_663.xyz, 0.0f.xxx);
+        color.x = _666.x;
+        color.y = _666.y;
+        color.z = _666.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -4398,7 +4398,7 @@ static const Light _210 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _165_car_material[7] : packoffset(c0);
+    float4 _165_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -4598,55 +4598,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_165_car_material[6].x) & 7u;
     float reference = _165_car_material[6].y;
-    bool _486 = alpha < reference;
-    bool _492;
-    if (_486)
+    bool _487 = alpha < reference;
+    bool _493;
+    if (_487)
     {
-        _492 = (function & 1u) != 0u;
+        _493 = (function & 1u) != 0u;
     }
     else
     {
-        _492 = _486;
+        _493 = _487;
     }
-    bool _505;
-    if (!_492)
+    bool _506;
+    if (!_493)
     {
-        bool _498 = alpha == reference;
-        bool _504;
-        if (_498)
+        bool _499 = alpha == reference;
+        bool _505;
+        if (_499)
         {
-            _504 = (function & 2u) != 0u;
+            _505 = (function & 2u) != 0u;
         }
         else
         {
-            _504 = _498;
+            _505 = _499;
         }
-        _505 = _504;
+        _506 = _505;
     }
     else
     {
-        _505 = _492;
+        _506 = _493;
     }
-    bool _519;
-    if (!_505)
+    bool _520;
+    if (!_506)
     {
-        bool _511 = alpha > reference;
-        bool _518;
-        if (_511)
+        bool _512 = alpha > reference;
+        bool _519;
+        if (_512)
         {
-            _518 = (function & 4u) != 0u;
+            _519 = (function & 4u) != 0u;
         }
         else
         {
-            _518 = _511;
+            _519 = _512;
         }
-        _519 = _518;
+        _520 = _519;
     }
     else
     {
-        _519 = _505;
+        _520 = _506;
     }
-    return _519;
+    return _520;
 }
 
 void frag_main()
@@ -4673,25 +4673,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _592 = times(param_9, param_10) + light.specular;
+    float3 _593 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _592.x;
-    color.y = _592.y;
-    color.z = _592.z;
+    color.x = _593.x;
+    color.y = _593.y;
+    color.z = _593.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _624 = color;
-    float3 _626 = _624.xyz + (t1.Sample(s1, reflection).xyz * _165_car_material[2].y);
-    color.x = _626.x;
-    color.y = _626.y;
-    color.z = _626.z;
+    float4 _625 = color;
+    float3 _627 = _625.xyz + (t1.Sample(s1, reflection).xyz * _165_car_material[2].y);
+    color.x = _627.x;
+    color.y = _627.y;
+    color.z = _627.z;
     if (_230_car_scene[68].x != 0.0f)
     {
-        float4 _639 = color;
-        float3 _642 = max(_639.xyz, 0.0f.xxx);
-        color.x = _642.x;
-        color.y = _642.y;
-        color.z = _642.z;
+        float4 _640 = color;
+        float3 _643 = max(_640.xyz, 0.0f.xxx);
+        color.x = _643.x;
+        color.y = _643.y;
+        color.z = _643.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -4727,7 +4727,7 @@ static const Light _239 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _184_car_material[7] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -4930,55 +4930,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_184_car_material[6].x) & 7u;
     float reference = _184_car_material[6].y;
-    bool _511 = alpha < reference;
-    bool _517;
-    if (_511)
+    bool _512 = alpha < reference;
+    bool _518;
+    if (_512)
     {
-        _517 = (function & 1u) != 0u;
+        _518 = (function & 1u) != 0u;
     }
     else
     {
-        _517 = _511;
+        _518 = _512;
     }
-    bool _530;
-    if (!_517)
+    bool _531;
+    if (!_518)
     {
-        bool _523 = alpha == reference;
-        bool _529;
-        if (_523)
+        bool _524 = alpha == reference;
+        bool _530;
+        if (_524)
         {
-            _529 = (function & 2u) != 0u;
+            _530 = (function & 2u) != 0u;
         }
         else
         {
-            _529 = _523;
+            _530 = _524;
         }
-        _530 = _529;
+        _531 = _530;
     }
     else
     {
-        _530 = _517;
+        _531 = _518;
     }
-    bool _544;
-    if (!_530)
+    bool _545;
+    if (!_531)
     {
-        bool _536 = alpha > reference;
-        bool _543;
-        if (_536)
+        bool _537 = alpha > reference;
+        bool _544;
+        if (_537)
         {
-            _543 = (function & 4u) != 0u;
+            _544 = (function & 4u) != 0u;
         }
         else
         {
-            _543 = _536;
+            _544 = _537;
         }
-        _544 = _543;
+        _545 = _544;
     }
     else
     {
-        _544 = _530;
+        _545 = _531;
     }
-    return _544;
+    return _545;
 }
 
 void frag_main()
@@ -5005,25 +5005,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _617 = times(param_9, param_10) + light.specular;
+    float3 _618 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _617.x;
-    color.y = _617.y;
-    color.z = _617.z;
+    color.x = _618.x;
+    color.y = _618.y;
+    color.z = _618.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _649 = color;
-    float3 _651 = _649.xyz + (t2.Sample(s2, reflection).xyz * _184_car_material[2].y);
-    color.x = _651.x;
-    color.y = _651.y;
-    color.z = _651.z;
+    float4 _650 = color;
+    float3 _652 = _650.xyz + (t2.Sample(s2, reflection).xyz * _184_car_material[2].y);
+    color.x = _652.x;
+    color.y = _652.y;
+    color.z = _652.z;
     if (_259_car_scene[68].x != 0.0f)
     {
-        float4 _664 = color;
-        float3 _667 = max(_664.xyz, 0.0f.xxx);
-        color.x = _667.x;
-        color.y = _667.y;
-        color.z = _667.z;
+        float4 _665 = color;
+        float3 _668 = max(_665.xyz, 0.0f.xxx);
+        color.x = _668.x;
+        color.y = _668.y;
+        color.z = _668.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -5065,7 +5065,7 @@ cbuffer CarScene : register(b0)
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _385_car_material[7] : packoffset(c0);
+    float4 _385_car_material[9] : packoffset(c0);
 };
 
 Texture2DArray<float4> t1 : register(t1);
@@ -5328,55 +5328,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_385_car_material[6].x) & 7u;
     float reference = _385_car_material[6].y;
-    bool _665 = alpha < reference;
-    bool _671;
-    if (_665)
+    bool _666 = alpha < reference;
+    bool _672;
+    if (_666)
     {
-        _671 = (function & 1u) != 0u;
+        _672 = (function & 1u) != 0u;
     }
     else
     {
-        _671 = _665;
+        _672 = _666;
     }
-    bool _684;
-    if (!_671)
+    bool _685;
+    if (!_672)
     {
-        bool _677 = alpha == reference;
-        bool _683;
-        if (_677)
+        bool _678 = alpha == reference;
+        bool _684;
+        if (_678)
         {
-            _683 = (function & 2u) != 0u;
+            _684 = (function & 2u) != 0u;
         }
         else
         {
-            _683 = _677;
+            _684 = _678;
         }
-        _684 = _683;
+        _685 = _684;
     }
     else
     {
-        _684 = _671;
+        _685 = _672;
     }
-    bool _698;
-    if (!_684)
+    bool _699;
+    if (!_685)
     {
-        bool _690 = alpha > reference;
-        bool _697;
-        if (_690)
+        bool _691 = alpha > reference;
+        bool _698;
+        if (_691)
         {
-            _697 = (function & 4u) != 0u;
+            _698 = (function & 4u) != 0u;
         }
         else
         {
-            _697 = _690;
+            _698 = _691;
         }
-        _698 = _697;
+        _699 = _698;
     }
     else
     {
-        _698 = _684;
+        _699 = _685;
     }
-    return _698;
+    return _699;
 }
 
 void frag_main()
@@ -5409,20 +5409,20 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _783 = times(param_10, param_11) + light.specular;
+    float3 _784 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _783.x;
-    color.y = _783.y;
-    color.z = _783.z;
+    color.x = _784.x;
+    color.y = _784.y;
+    color.z = _784.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_217_car_scene[68].x != 0.0f)
     {
-        float4 _806 = color;
-        float3 _809 = max(_806.xyz, 0.0f.xxx);
-        color.x = _809.x;
-        color.y = _809.y;
-        color.z = _809.z;
+        float4 _807 = color;
+        float3 _810 = max(_807.xyz, 0.0f.xxx);
+        color.x = _810.x;
+        color.y = _810.y;
+        color.z = _810.z;
     }
     float param_12 = color.w;
     if (!alpha_test(param_12))
@@ -5458,7 +5458,7 @@ static const Light _228 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _184_car_material[7] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -5659,55 +5659,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_184_car_material[6].x) & 7u;
     float reference = _184_car_material[6].y;
-    bool _500 = alpha < reference;
-    bool _506;
-    if (_500)
+    bool _501 = alpha < reference;
+    bool _507;
+    if (_501)
     {
-        _506 = (function & 1u) != 0u;
+        _507 = (function & 1u) != 0u;
     }
     else
     {
-        _506 = _500;
+        _507 = _501;
     }
-    bool _519;
-    if (!_506)
+    bool _520;
+    if (!_507)
     {
-        bool _512 = alpha == reference;
-        bool _518;
-        if (_512)
+        bool _513 = alpha == reference;
+        bool _519;
+        if (_513)
         {
-            _518 = (function & 2u) != 0u;
+            _519 = (function & 2u) != 0u;
         }
         else
         {
-            _518 = _512;
+            _519 = _513;
         }
-        _519 = _518;
+        _520 = _519;
     }
     else
     {
-        _519 = _506;
+        _520 = _507;
     }
-    bool _533;
-    if (!_519)
+    bool _534;
+    if (!_520)
     {
-        bool _525 = alpha > reference;
-        bool _532;
-        if (_525)
+        bool _526 = alpha > reference;
+        bool _533;
+        if (_526)
         {
-            _532 = (function & 4u) != 0u;
+            _533 = (function & 4u) != 0u;
         }
         else
         {
-            _532 = _525;
+            _533 = _526;
         }
-        _533 = _532;
+        _534 = _533;
     }
     else
     {
-        _533 = _519;
+        _534 = _520;
     }
-    return _533;
+    return _534;
 }
 
 void frag_main()
@@ -5734,25 +5734,25 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _606 = times(param_9, param_10) + light.specular;
+    float3 _607 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _606.x;
-    color.y = _606.y;
-    color.z = _606.z;
+    color.x = _607.x;
+    color.y = _607.y;
+    color.z = _607.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float4 _638 = color;
-    float3 _640 = _638.xyz + (t1.Sample(s1, reflection).xyz * _184_car_material[2].y);
-    color.x = _640.x;
-    color.y = _640.y;
-    color.z = _640.z;
+    float4 _639 = color;
+    float3 _641 = _639.xyz + (t1.Sample(s1, reflection).xyz * _184_car_material[2].y);
+    color.x = _641.x;
+    color.y = _641.y;
+    color.z = _641.z;
     if (_248_car_scene[68].x != 0.0f)
     {
-        float4 _653 = color;
-        float3 _656 = max(_653.xyz, 0.0f.xxx);
-        color.x = _656.x;
-        color.y = _656.y;
-        color.z = _656.z;
+        float4 _654 = color;
+        float3 _657 = max(_654.xyz, 0.0f.xxx);
+        color.x = _657.x;
+        color.y = _657.y;
+        color.z = _657.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -5794,7 +5794,7 @@ cbuffer CarScene : register(b0)
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _375_car_material[7] : packoffset(c0);
+    float4 _375_car_material[9] : packoffset(c0);
 };
 
 Texture2DArray<float4> t2 : register(t2);
@@ -6077,55 +6077,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_375_car_material[6].x) & 7u;
     float reference = _375_car_material[6].y;
-    bool _783 = alpha < reference;
-    bool _789;
-    if (_783)
+    bool _784 = alpha < reference;
+    bool _790;
+    if (_784)
     {
-        _789 = (function & 1u) != 0u;
+        _790 = (function & 1u) != 0u;
     }
     else
     {
-        _789 = _783;
+        _790 = _784;
     }
-    bool _802;
-    if (!_789)
+    bool _803;
+    if (!_790)
     {
-        bool _795 = alpha == reference;
-        bool _801;
-        if (_795)
+        bool _796 = alpha == reference;
+        bool _802;
+        if (_796)
         {
-            _801 = (function & 2u) != 0u;
+            _802 = (function & 2u) != 0u;
         }
         else
         {
-            _801 = _795;
+            _802 = _796;
         }
-        _802 = _801;
+        _803 = _802;
     }
     else
     {
-        _802 = _789;
+        _803 = _790;
     }
-    bool _816;
-    if (!_802)
+    bool _817;
+    if (!_803)
     {
-        bool _808 = alpha > reference;
-        bool _815;
-        if (_808)
+        bool _809 = alpha > reference;
+        bool _816;
+        if (_809)
         {
-            _815 = (function & 4u) != 0u;
+            _816 = (function & 4u) != 0u;
         }
         else
         {
-            _815 = _808;
+            _816 = _809;
         }
-        _816 = _815;
+        _817 = _816;
     }
     else
     {
-        _816 = _802;
+        _817 = _803;
     }
-    return _816;
+    return _817;
 }
 
 void frag_main()
@@ -6158,27 +6158,27 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _900 = times(param_10, param_11) + light.specular;
+    float3 _901 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _900.x;
-    color.y = _900.y;
-    color.z = _900.z;
+    color.x = _901.x;
+    color.y = _901.y;
+    color.z = _901.z;
     color.w = surface.w * v_color.w;
     float strength = _375_car_material[2].y;
     strength = lerp(strength, 0.699999988079071044921875f, reflection_mask());
     float3 param_12 = reflection;
-    float4 _928 = color;
-    float3 _930 = _928.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
-    color.x = _930.x;
-    color.y = _930.y;
-    color.z = _930.z;
+    float4 _929 = color;
+    float3 _931 = _929.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
+    color.x = _931.x;
+    color.y = _931.y;
+    color.z = _931.z;
     if (_224_car_scene[68].x != 0.0f)
     {
-        float4 _942 = color;
-        float3 _945 = max(_942.xyz, 0.0f.xxx);
-        color.x = _945.x;
-        color.y = _945.y;
-        color.z = _945.z;
+        float4 _943 = color;
+        float3 _946 = max(_943.xyz, 0.0f.xxx);
+        color.x = _946.x;
+        color.y = _946.y;
+        color.z = _946.z;
     }
     float param_13 = color.w;
     if (!alpha_test(param_13))
@@ -6220,7 +6220,7 @@ cbuffer CarScene : register(b0)
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _374_car_material[7] : packoffset(c0);
+    float4 _374_car_material[9] : packoffset(c0);
 };
 
 Texture2DArray<float4> t2 : register(t2);
@@ -6498,55 +6498,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_374_car_material[6].x) & 7u;
     float reference = _374_car_material[6].y;
-    bool _774 = alpha < reference;
-    bool _780;
-    if (_774)
+    bool _775 = alpha < reference;
+    bool _781;
+    if (_775)
     {
-        _780 = (function & 1u) != 0u;
+        _781 = (function & 1u) != 0u;
     }
     else
     {
-        _780 = _774;
+        _781 = _775;
     }
-    bool _793;
-    if (!_780)
+    bool _794;
+    if (!_781)
     {
-        bool _786 = alpha == reference;
-        bool _792;
-        if (_786)
+        bool _787 = alpha == reference;
+        bool _793;
+        if (_787)
         {
-            _792 = (function & 2u) != 0u;
+            _793 = (function & 2u) != 0u;
         }
         else
         {
-            _792 = _786;
+            _793 = _787;
         }
-        _793 = _792;
+        _794 = _793;
     }
     else
     {
-        _793 = _780;
+        _794 = _781;
     }
-    bool _807;
-    if (!_793)
+    bool _808;
+    if (!_794)
     {
-        bool _799 = alpha > reference;
-        bool _806;
-        if (_799)
+        bool _800 = alpha > reference;
+        bool _807;
+        if (_800)
         {
-            _806 = (function & 4u) != 0u;
+            _807 = (function & 4u) != 0u;
         }
         else
         {
-            _806 = _799;
+            _807 = _800;
         }
-        _807 = _806;
+        _808 = _807;
     }
     else
     {
-        _807 = _793;
+        _808 = _794;
     }
-    return _807;
+    return _808;
 }
 
 void frag_main()
@@ -6579,27 +6579,27 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _891 = times(param_10, param_11) + light.specular;
+    float3 _892 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _891.x;
-    color.y = _891.y;
-    color.z = _891.z;
+    color.x = _892.x;
+    color.y = _892.y;
+    color.z = _892.z;
     color.w = surface.w * v_color.w;
     float strength = _374_car_material[2].y;
     strength *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
     float3 param_12 = reflection;
-    float4 _930 = color;
-    float3 _932 = _930.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
-    color.x = _932.x;
-    color.y = _932.y;
-    color.z = _932.z;
+    float4 _931 = color;
+    float3 _933 = _931.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
+    color.x = _933.x;
+    color.y = _933.y;
+    color.z = _933.z;
     if (_221_car_scene[68].x != 0.0f)
     {
-        float4 _944 = color;
-        float3 _947 = max(_944.xyz, 0.0f.xxx);
-        color.x = _947.x;
-        color.y = _947.y;
-        color.z = _947.z;
+        float4 _945 = color;
+        float3 _948 = max(_945.xyz, 0.0f.xxx);
+        color.x = _948.x;
+        color.y = _948.y;
+        color.z = _948.z;
     }
     float param_13 = color.w;
     if (!alpha_test(param_13))
@@ -6641,7 +6641,7 @@ cbuffer CarScene : register(b0)
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _413_car_material[7] : packoffset(c0);
+    float4 _413_car_material[9] : packoffset(c0);
 };
 
 Texture2DArray<float4> t2 : register(t2);
@@ -6918,55 +6918,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_413_car_material[6].x) & 7u;
     float reference = _413_car_material[6].y;
-    bool _765 = alpha < reference;
-    bool _771;
-    if (_765)
+    bool _766 = alpha < reference;
+    bool _772;
+    if (_766)
     {
-        _771 = (function & 1u) != 0u;
+        _772 = (function & 1u) != 0u;
     }
     else
     {
-        _771 = _765;
+        _772 = _766;
     }
-    bool _784;
-    if (!_771)
+    bool _785;
+    if (!_772)
     {
-        bool _777 = alpha == reference;
-        bool _783;
-        if (_777)
+        bool _778 = alpha == reference;
+        bool _784;
+        if (_778)
         {
-            _783 = (function & 2u) != 0u;
+            _784 = (function & 2u) != 0u;
         }
         else
         {
-            _783 = _777;
+            _784 = _778;
         }
-        _784 = _783;
+        _785 = _784;
     }
     else
     {
-        _784 = _771;
+        _785 = _772;
     }
-    bool _798;
-    if (!_784)
+    bool _799;
+    if (!_785)
     {
-        bool _790 = alpha > reference;
-        bool _797;
-        if (_790)
+        bool _791 = alpha > reference;
+        bool _798;
+        if (_791)
         {
-            _797 = (function & 4u) != 0u;
+            _798 = (function & 4u) != 0u;
         }
         else
         {
-            _797 = _790;
+            _798 = _791;
         }
-        _798 = _797;
+        _799 = _798;
     }
     else
     {
-        _798 = _784;
+        _799 = _785;
     }
-    return _798;
+    return _799;
 }
 
 void frag_main()
@@ -6999,27 +6999,27 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _882 = times(param_10, param_11) + light.specular;
+    float3 _883 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _882.x;
-    color.y = _882.y;
-    color.z = _882.z;
+    color.x = _883.x;
+    color.y = _883.y;
+    color.z = _883.z;
     color.w = surface.w * v_color.w;
     float strength = _413_car_material[2].y;
     strength *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
     float3 param_12 = reflection;
-    float4 _921 = color;
-    float3 _923 = _921.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
-    color.x = _923.x;
-    color.y = _923.y;
-    color.z = _923.z;
+    float4 _922 = color;
+    float3 _924 = _922.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
+    color.x = _924.x;
+    color.y = _924.y;
+    color.z = _924.z;
     if (_221_car_scene[68].x != 0.0f)
     {
-        float4 _935 = color;
-        float3 _938 = max(_935.xyz, 0.0f.xxx);
-        color.x = _938.x;
-        color.y = _938.y;
-        color.z = _938.z;
+        float4 _936 = color;
+        float3 _939 = max(_936.xyz, 0.0f.xxx);
+        color.x = _939.x;
+        color.y = _939.y;
+        color.z = _939.z;
     }
     float param_13 = color.w;
     if (!alpha_test(param_13))
@@ -7055,7 +7055,7 @@ static const Light _322 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _299_car_material[7] : packoffset(c0);
+    float4 _299_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -7263,55 +7263,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_299_car_material[6].x) & 7u;
     float reference = _299_car_material[6].y;
-    bool _568 = alpha < reference;
-    bool _574;
-    if (_568)
+    bool _569 = alpha < reference;
+    bool _575;
+    if (_569)
     {
-        _574 = (function & 1u) != 0u;
+        _575 = (function & 1u) != 0u;
     }
     else
     {
-        _574 = _568;
+        _575 = _569;
     }
-    bool _587;
-    if (!_574)
+    bool _588;
+    if (!_575)
     {
-        bool _580 = alpha == reference;
-        bool _586;
-        if (_580)
+        bool _581 = alpha == reference;
+        bool _587;
+        if (_581)
         {
-            _586 = (function & 2u) != 0u;
+            _587 = (function & 2u) != 0u;
         }
         else
         {
-            _586 = _580;
+            _587 = _581;
         }
-        _587 = _586;
+        _588 = _587;
     }
     else
     {
-        _587 = _574;
+        _588 = _575;
     }
-    bool _601;
-    if (!_587)
+    bool _602;
+    if (!_588)
     {
-        bool _593 = alpha > reference;
-        bool _600;
-        if (_593)
+        bool _594 = alpha > reference;
+        bool _601;
+        if (_594)
         {
-            _600 = (function & 4u) != 0u;
+            _601 = (function & 4u) != 0u;
         }
         else
         {
-            _600 = _593;
+            _601 = _594;
         }
-        _601 = _600;
+        _602 = _601;
     }
     else
     {
-        _601 = _587;
+        _602 = _588;
     }
-    return _601;
+    return _602;
 }
 
 void frag_main()
@@ -7338,27 +7338,27 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _672 = times(param_9, param_10) + light.specular;
+    float3 _673 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _672.x;
-    color.y = _672.y;
-    color.z = _672.z;
+    color.x = _673.x;
+    color.y = _673.y;
+    color.z = _673.z;
     color.w = surface.w;
     float strength = _299_car_material[2].y;
     strength = lerp(strength, 0.699999988079071044921875f, reflection_mask());
     float3 param_11 = reflection;
-    float4 _696 = color;
-    float3 _698 = _696.xyz + ((sphere_reflection(param_11) * strength) * view_factor);
-    color.x = _698.x;
-    color.y = _698.y;
-    color.z = _698.z;
+    float4 _697 = color;
+    float3 _699 = _697.xyz + ((sphere_reflection(param_11) * strength) * view_factor);
+    color.x = _699.x;
+    color.y = _699.y;
+    color.z = _699.z;
     if (_342_car_scene[68].x != 0.0f)
     {
-        float4 _711 = color;
-        float3 _714 = max(_711.xyz, 0.0f.xxx);
-        color.x = _714.x;
-        color.y = _714.y;
-        color.z = _714.z;
+        float4 _712 = color;
+        float3 _715 = max(_712.xyz, 0.0f.xxx);
+        color.x = _715.x;
+        color.y = _715.y;
+        color.z = _715.z;
     }
     float param_12 = color.w;
     if (!alpha_test(param_12))
@@ -7399,7 +7399,7 @@ cbuffer CarScene : register(b0)
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _166_car_material[7] : packoffset(c0);
+    float4 _166_car_material[9] : packoffset(c0);
 };
 
 
@@ -7532,55 +7532,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_166_car_material[6].x) & 7u;
     float reference = _166_car_material[6].y;
-    bool _324 = alpha < reference;
-    bool _330;
-    if (_324)
+    bool _325 = alpha < reference;
+    bool _331;
+    if (_325)
     {
-        _330 = (function & 1u) != 0u;
+        _331 = (function & 1u) != 0u;
     }
     else
     {
-        _330 = _324;
+        _331 = _325;
     }
-    bool _343;
-    if (!_330)
+    bool _344;
+    if (!_331)
     {
-        bool _336 = alpha == reference;
-        bool _342;
-        if (_336)
+        bool _337 = alpha == reference;
+        bool _343;
+        if (_337)
         {
-            _342 = (function & 2u) != 0u;
+            _343 = (function & 2u) != 0u;
         }
         else
         {
-            _342 = _336;
+            _343 = _337;
         }
-        _343 = _342;
+        _344 = _343;
     }
     else
     {
-        _343 = _330;
+        _344 = _331;
     }
-    bool _357;
-    if (!_343)
+    bool _358;
+    if (!_344)
     {
-        bool _349 = alpha > reference;
-        bool _356;
-        if (_349)
+        bool _350 = alpha > reference;
+        bool _357;
+        if (_350)
         {
-            _356 = (function & 4u) != 0u;
+            _357 = (function & 4u) != 0u;
         }
         else
         {
-            _356 = _349;
+            _357 = _350;
         }
-        _357 = _356;
+        _358 = _357;
     }
     else
     {
-        _357 = _343;
+        _358 = _344;
     }
-    return _357;
+    return _358;
 }
 
 void frag_main()
@@ -7602,11 +7602,11 @@ void frag_main()
     float3 param_6 = v_color.xyz;
     float3 param_7 = times(param_5, param_6);
     float3 param_8 = lighting;
-    float3 _410 = times(param_7, param_8) + light.specular;
+    float3 _411 = times(param_7, param_8) + light.specular;
     float4 color;
-    color.x = _410.x;
-    color.y = _410.y;
-    color.z = _410.z;
+    color.x = _411.x;
+    color.y = _411.y;
+    color.z = _411.z;
     color.w = surface.w * v_color.w;
     float param_9 = color.w;
     if (!alpha_test(param_9))
@@ -7642,7 +7642,7 @@ static const Light _171 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _151_car_material[7] : packoffset(c0);
+    float4 _151_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -7783,55 +7783,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_151_car_material[6].x) & 7u;
     float reference = _151_car_material[6].y;
-    bool _361 = alpha < reference;
-    bool _367;
-    if (_361)
+    bool _362 = alpha < reference;
+    bool _368;
+    if (_362)
     {
-        _367 = (function & 1u) != 0u;
+        _368 = (function & 1u) != 0u;
     }
     else
     {
-        _367 = _361;
+        _368 = _362;
     }
-    bool _380;
-    if (!_367)
+    bool _381;
+    if (!_368)
     {
-        bool _373 = alpha == reference;
-        bool _379;
-        if (_373)
+        bool _374 = alpha == reference;
+        bool _380;
+        if (_374)
         {
-            _379 = (function & 2u) != 0u;
+            _380 = (function & 2u) != 0u;
         }
         else
         {
-            _379 = _373;
+            _380 = _374;
         }
-        _380 = _379;
+        _381 = _380;
     }
     else
     {
-        _380 = _367;
+        _381 = _368;
     }
-    bool _394;
-    if (!_380)
+    bool _395;
+    if (!_381)
     {
-        bool _386 = alpha > reference;
-        bool _393;
-        if (_386)
+        bool _387 = alpha > reference;
+        bool _394;
+        if (_387)
         {
-            _393 = (function & 4u) != 0u;
+            _394 = (function & 4u) != 0u;
         }
         else
         {
-            _393 = _386;
+            _394 = _387;
         }
-        _394 = _393;
+        _395 = _394;
     }
     else
     {
-        _394 = _380;
+        _395 = _381;
     }
-    return _394;
+    return _395;
 }
 
 void frag_main()
@@ -7853,11 +7853,11 @@ void frag_main()
     float3 param_6 = v_color.xyz;
     float3 param_7 = times(param_5, param_6);
     float3 param_8 = lighting;
-    float3 _446 = times(param_7, param_8) + light.specular;
+    float3 _447 = times(param_7, param_8) + light.specular;
     float4 color;
-    color.x = _446.x;
-    color.y = _446.y;
-    color.z = _446.z;
+    color.x = _447.x;
+    color.y = _447.y;
+    color.z = _447.z;
     color.w = surface.w * v_color.w;
     float param_9 = color.w;
     if (!alpha_test(param_9))
@@ -7893,7 +7893,7 @@ static const Light _180 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _163_car_material[7] : packoffset(c0);
+    float4 _163_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -8089,55 +8089,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_163_car_material[6].x) & 7u;
     float reference = _163_car_material[6].y;
-    bool _456 = alpha < reference;
-    bool _462;
-    if (_456)
+    bool _457 = alpha < reference;
+    bool _463;
+    if (_457)
     {
-        _462 = (function & 1u) != 0u;
+        _463 = (function & 1u) != 0u;
     }
     else
     {
-        _462 = _456;
+        _463 = _457;
     }
-    bool _475;
-    if (!_462)
+    bool _476;
+    if (!_463)
     {
-        bool _468 = alpha == reference;
-        bool _474;
-        if (_468)
+        bool _469 = alpha == reference;
+        bool _475;
+        if (_469)
         {
-            _474 = (function & 2u) != 0u;
+            _475 = (function & 2u) != 0u;
         }
         else
         {
-            _474 = _468;
+            _475 = _469;
         }
-        _475 = _474;
+        _476 = _475;
     }
     else
     {
-        _475 = _462;
+        _476 = _463;
     }
-    bool _489;
-    if (!_475)
+    bool _490;
+    if (!_476)
     {
-        bool _481 = alpha > reference;
-        bool _488;
-        if (_481)
+        bool _482 = alpha > reference;
+        bool _489;
+        if (_482)
         {
-            _488 = (function & 4u) != 0u;
+            _489 = (function & 4u) != 0u;
         }
         else
         {
-            _488 = _481;
+            _489 = _482;
         }
-        _489 = _488;
+        _490 = _489;
     }
     else
     {
-        _489 = _475;
+        _490 = _476;
     }
-    return _489;
+    return _490;
 }
 
 void frag_main()
@@ -8164,11 +8164,11 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _563 = times(param_9, param_10) + light.specular;
+    float3 _564 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _563.x;
-    color.y = _563.y;
-    color.z = _563.z;
+    color.x = _564.x;
+    color.y = _564.y;
+    color.z = _564.z;
     color.w = surface.w * v_color.w;
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -8204,7 +8204,7 @@ static const Light _221 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _182_car_material[7] : packoffset(c0);
+    float4 _182_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -8403,55 +8403,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_182_car_material[6].x) & 7u;
     float reference = _182_car_material[6].y;
-    bool _493 = alpha < reference;
-    bool _499;
-    if (_493)
+    bool _494 = alpha < reference;
+    bool _500;
+    if (_494)
     {
-        _499 = (function & 1u) != 0u;
+        _500 = (function & 1u) != 0u;
     }
     else
     {
-        _499 = _493;
+        _500 = _494;
     }
-    bool _512;
-    if (!_499)
+    bool _513;
+    if (!_500)
     {
-        bool _505 = alpha == reference;
-        bool _511;
-        if (_505)
+        bool _506 = alpha == reference;
+        bool _512;
+        if (_506)
         {
-            _511 = (function & 2u) != 0u;
+            _512 = (function & 2u) != 0u;
         }
         else
         {
-            _511 = _505;
+            _512 = _506;
         }
-        _512 = _511;
+        _513 = _512;
     }
     else
     {
-        _512 = _499;
+        _513 = _500;
     }
-    bool _526;
-    if (!_512)
+    bool _527;
+    if (!_513)
     {
-        bool _518 = alpha > reference;
-        bool _525;
-        if (_518)
+        bool _519 = alpha > reference;
+        bool _526;
+        if (_519)
         {
-            _525 = (function & 4u) != 0u;
+            _526 = (function & 4u) != 0u;
         }
         else
         {
-            _525 = _518;
+            _526 = _519;
         }
-        _526 = _525;
+        _527 = _526;
     }
     else
     {
-        _526 = _512;
+        _527 = _513;
     }
-    return _526;
+    return _527;
 }
 
 void frag_main()
@@ -8478,11 +8478,11 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _599 = times(param_9, param_10) + light.specular;
+    float3 _600 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _599.x;
-    color.y = _599.y;
-    color.z = _599.z;
+    color.x = _600.x;
+    color.y = _600.y;
+    color.z = _600.z;
     color.w = surface.w * v_color.w;
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -8518,7 +8518,7 @@ static const Light _182 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _165_car_material[7] : packoffset(c0);
+    float4 _165_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -8714,55 +8714,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_165_car_material[6].x) & 7u;
     float reference = _165_car_material[6].y;
-    bool _458 = alpha < reference;
-    bool _464;
-    if (_458)
+    bool _459 = alpha < reference;
+    bool _465;
+    if (_459)
     {
-        _464 = (function & 1u) != 0u;
+        _465 = (function & 1u) != 0u;
     }
     else
     {
-        _464 = _458;
+        _465 = _459;
     }
-    bool _477;
-    if (!_464)
+    bool _478;
+    if (!_465)
     {
-        bool _470 = alpha == reference;
-        bool _476;
-        if (_470)
+        bool _471 = alpha == reference;
+        bool _477;
+        if (_471)
         {
-            _476 = (function & 2u) != 0u;
+            _477 = (function & 2u) != 0u;
         }
         else
         {
-            _476 = _470;
+            _477 = _471;
         }
-        _477 = _476;
+        _478 = _477;
     }
     else
     {
-        _477 = _464;
+        _478 = _465;
     }
-    bool _491;
-    if (!_477)
+    bool _492;
+    if (!_478)
     {
-        bool _483 = alpha > reference;
-        bool _490;
-        if (_483)
+        bool _484 = alpha > reference;
+        bool _491;
+        if (_484)
         {
-            _490 = (function & 4u) != 0u;
+            _491 = (function & 4u) != 0u;
         }
         else
         {
-            _490 = _483;
+            _491 = _484;
         }
-        _491 = _490;
+        _492 = _491;
     }
     else
     {
-        _491 = _477;
+        _492 = _478;
     }
-    return _491;
+    return _492;
 }
 
 void frag_main()
@@ -8789,20 +8789,20 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _565 = times(param_9, param_10) + light.specular;
+    float3 _566 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _565.x;
-    color.y = _565.y;
-    color.z = _565.z;
+    color.x = _566.x;
+    color.y = _566.y;
+    color.z = _566.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_202_car_scene[68].x != 0.0f)
     {
-        float4 _589 = color;
-        float3 _592 = max(_589.xyz, 0.0f.xxx);
-        color.x = _592.x;
-        color.y = _592.y;
-        color.z = _592.z;
+        float4 _590 = color;
+        float3 _593 = max(_590.xyz, 0.0f.xxx);
+        color.x = _593.x;
+        color.y = _593.y;
+        color.z = _593.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -8838,7 +8838,7 @@ static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _184_car_material[7] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -9037,55 +9037,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_184_car_material[6].x) & 7u;
     float reference = _184_car_material[6].y;
-    bool _495 = alpha < reference;
-    bool _501;
-    if (_495)
+    bool _496 = alpha < reference;
+    bool _502;
+    if (_496)
     {
-        _501 = (function & 1u) != 0u;
+        _502 = (function & 1u) != 0u;
     }
     else
     {
-        _501 = _495;
+        _502 = _496;
     }
-    bool _514;
-    if (!_501)
+    bool _515;
+    if (!_502)
     {
-        bool _507 = alpha == reference;
-        bool _513;
-        if (_507)
+        bool _508 = alpha == reference;
+        bool _514;
+        if (_508)
         {
-            _513 = (function & 2u) != 0u;
+            _514 = (function & 2u) != 0u;
         }
         else
         {
-            _513 = _507;
+            _514 = _508;
         }
-        _514 = _513;
+        _515 = _514;
     }
     else
     {
-        _514 = _501;
+        _515 = _502;
     }
-    bool _528;
-    if (!_514)
+    bool _529;
+    if (!_515)
     {
-        bool _520 = alpha > reference;
-        bool _527;
-        if (_520)
+        bool _521 = alpha > reference;
+        bool _528;
+        if (_521)
         {
-            _527 = (function & 4u) != 0u;
+            _528 = (function & 4u) != 0u;
         }
         else
         {
-            _527 = _520;
+            _528 = _521;
         }
-        _528 = _527;
+        _529 = _528;
     }
     else
     {
-        _528 = _514;
+        _529 = _515;
     }
-    return _528;
+    return _529;
 }
 
 void frag_main()
@@ -9112,20 +9112,20 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _601 = times(param_9, param_10) + light.specular;
+    float3 _602 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _601.x;
-    color.y = _601.y;
-    color.z = _601.z;
+    color.x = _602.x;
+    color.y = _602.y;
+    color.z = _602.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_243_car_scene[68].x != 0.0f)
     {
-        float4 _625 = color;
-        float3 _628 = max(_625.xyz, 0.0f.xxx);
-        color.x = _628.x;
-        color.y = _628.y;
-        color.z = _628.z;
+        float4 _626 = color;
+        float3 _629 = max(_626.xyz, 0.0f.xxx);
+        color.x = _629.x;
+        color.y = _629.y;
+        color.z = _629.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -9161,7 +9161,7 @@ static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _184_car_material[7] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
@@ -9360,55 +9360,55 @@ bool alpha_test(float alpha)
 {
     uint function = uint(_184_car_material[6].x) & 7u;
     float reference = _184_car_material[6].y;
-    bool _495 = alpha < reference;
-    bool _501;
-    if (_495)
+    bool _496 = alpha < reference;
+    bool _502;
+    if (_496)
     {
-        _501 = (function & 1u) != 0u;
+        _502 = (function & 1u) != 0u;
     }
     else
     {
-        _501 = _495;
+        _502 = _496;
     }
-    bool _514;
-    if (!_501)
+    bool _515;
+    if (!_502)
     {
-        bool _507 = alpha == reference;
-        bool _513;
-        if (_507)
+        bool _508 = alpha == reference;
+        bool _514;
+        if (_508)
         {
-            _513 = (function & 2u) != 0u;
+            _514 = (function & 2u) != 0u;
         }
         else
         {
-            _513 = _507;
+            _514 = _508;
         }
-        _514 = _513;
+        _515 = _514;
     }
     else
     {
-        _514 = _501;
+        _515 = _502;
     }
-    bool _528;
-    if (!_514)
+    bool _529;
+    if (!_515)
     {
-        bool _520 = alpha > reference;
-        bool _527;
-        if (_520)
+        bool _521 = alpha > reference;
+        bool _528;
+        if (_521)
         {
-            _527 = (function & 4u) != 0u;
+            _528 = (function & 4u) != 0u;
         }
         else
         {
-            _527 = _520;
+            _528 = _521;
         }
-        _528 = _527;
+        _529 = _528;
     }
     else
     {
-        _528 = _514;
+        _529 = _515;
     }
-    return _528;
+    return _529;
 }
 
 void frag_main()
@@ -9435,20 +9435,20 @@ void frag_main()
     float3 param_8 = v_color.xyz;
     float3 param_9 = times(param_7, param_8);
     float3 param_10 = lighting;
-    float3 _601 = times(param_9, param_10) + light.specular;
+    float3 _602 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _601.x;
-    color.y = _601.y;
-    color.z = _601.z;
+    color.x = _602.x;
+    color.y = _602.y;
+    color.z = _602.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_243_car_scene[68].x != 0.0f)
     {
-        float4 _625 = color;
-        float3 _628 = max(_625.xyz, 0.0f.xxx);
-        color.x = _628.x;
-        color.y = _628.y;
-        color.z = _628.z;
+        float4 _626 = color;
+        float3 _629 = max(_626.xyz, 0.0f.xxx);
+        color.x = _629.x;
+        color.y = _629.y;
+        color.z = _629.z;
     }
     float param_11 = color.w;
     if (!alpha_test(param_11))
@@ -9481,12 +9481,12 @@ inline constexpr char k_hlsl_scene_car_vs_0[] = R"hlsl(cbuffer CarObject : regis
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _212_car_material[7] : packoffset(c0);
+    float4 _212_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
 {
-    float4 _250_car_scene[69] : packoffset(c0);
+    float4 _263_car_scene[69] : packoffset(c0);
 };
 
 
@@ -9500,13 +9500,13 @@ static float4 v_tangent;
 static float4 in_tangent;
 static float4 v_color;
 static float4 in_color;
+static float4 in_offsets01;
+static float4 in_offsets23;
 static float4 v_uv01;
 static float4 in_uv0;
-static float4 in_offsets01;
 static float4 in_uv1;
 static float2 v_uv2;
 static float4 in_uv2;
-static float4 in_offsets23;
 static float4 v_shadow;
 static uint2 v_layers;
 static uint2 in_layers;
@@ -9578,9 +9578,11 @@ void vert_main()
     float3 param_2 = mul(in_tangent.xyz, rotation);
     v_tangent = float4(normalized(param_2), in_tangent.w);
     v_color = in_color * _212_car_material[0];
-    v_uv01 = float4(in_uv0.xy + in_offsets01.xy, in_uv1.xy + in_offsets01.zw);
-    v_uv2 = in_uv2.xy + in_offsets23.xy;
-    float4x4 shadow = float4x4(float4(_250_car_scene[63]), float4(_250_car_scene[64]), float4(_250_car_scene[65]), float4(_250_car_scene[66]));
+    float4 offsets01 = in_offsets01 + _212_car_material[7];
+    float2 offsets23 = in_offsets23.xy + _212_car_material[8].xy;
+    v_uv01 = float4(in_uv0.xy + offsets01.xy, in_uv1.xy + offsets01.zw);
+    v_uv2 = in_uv2.xy + offsets23;
+    float4x4 shadow = float4x4(float4(_263_car_scene[63]), float4(_263_car_scene[64]), float4(_263_car_scene[65]), float4(_263_car_scene[66]));
     v_shadow = mul(world, shadow);
     v_layers = in_layers;
     gl_Position.y = -gl_Position.y;
@@ -9593,11 +9595,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
     in_color = stage_input.in_color;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_offsets23 = stage_input.in_offsets23;
+    in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_uv2 = stage_input.in_uv2;
-    in_offsets23 = stage_input.in_offsets23;
     in_layers = stage_input.in_layers;
     vert_main();
     SPIRV_Cross_Output stage_output;
@@ -9620,12 +9622,12 @@ inline constexpr char k_hlsl_scene_car_vs_1[] = R"hlsl(cbuffer CarObject : regis
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _215_car_material[7] : packoffset(c0);
+    float4 _215_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
 {
-    float4 _253_car_scene[69] : packoffset(c0);
+    float4 _266_car_scene[69] : packoffset(c0);
 };
 
 
@@ -9639,13 +9641,13 @@ static float4 v_tangent;
 static float4 in_tangent;
 static float4 v_color;
 static float4 in_color;
+static float4 in_offsets01;
+static float4 in_offsets23;
 static float4 v_uv01;
 static float4 in_uv0;
-static float4 in_offsets01;
 static float4 in_uv1;
 static float2 v_uv2;
 static float4 in_uv2;
-static float4 in_offsets23;
 static float4 v_shadow;
 static uint2 v_layers;
 static uint2 in_layers;
@@ -9719,9 +9721,11 @@ void vert_main()
     float3 param_3 = mul(in_tangent.xyz, rotation);
     v_tangent = float4(normalized(param_3), in_tangent.w);
     v_color = in_color * _215_car_material[0];
-    v_uv01 = float4(in_uv0.xy + in_offsets01.xy, in_uv1.xy + in_offsets01.zw);
-    v_uv2 = in_uv2.xy + in_offsets23.xy;
-    float4x4 shadow = float4x4(float4(_253_car_scene[63]), float4(_253_car_scene[64]), float4(_253_car_scene[65]), float4(_253_car_scene[66]));
+    float4 offsets01 = in_offsets01 + _215_car_material[7];
+    float2 offsets23 = in_offsets23.xy + _215_car_material[8].xy;
+    v_uv01 = float4(in_uv0.xy + offsets01.xy, in_uv1.xy + offsets01.zw);
+    v_uv2 = in_uv2.xy + offsets23;
+    float4x4 shadow = float4x4(float4(_266_car_scene[63]), float4(_266_car_scene[64]), float4(_266_car_scene[65]), float4(_266_car_scene[66]));
     v_shadow = mul(world, shadow);
     v_layers = in_layers;
     gl_Position.y = -gl_Position.y;
@@ -9734,11 +9738,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
     in_color = stage_input.in_color;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_offsets23 = stage_input.in_offsets23;
+    in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_uv2 = stage_input.in_uv2;
-    in_offsets23 = stage_input.in_offsets23;
     in_layers = stage_input.in_layers;
     vert_main();
     SPIRV_Cross_Output stage_output;
