@@ -3,8 +3,9 @@
 Part of step 4 of `docs/shader-rework.md`, done the way step 3 did the course.
 The post effects are the glow (bloom) chain, the motion blur, the scene
 target's passes (the target filter), the color filter (the attract mode's
-filters) and the upscale draw. Behind `--scene_post_draws`, off by default.
-Interpolation isn't kept working with it: every run uses
+filters) and the upscale draw. Step 4 put them behind `--scene_post_draws`;
+step 5 (2026-12-18, "Step 5" below) removed the flag: our draws are the only
+path. Interpolation isn't kept working with it: every run uses
 `--interpolate_draw_state=false --max_fps=30`.
 
 ## What moved
@@ -29,8 +30,10 @@ replay.
 | primitive drawer's rect (VS 1, PS 2): upscale, menus' frame | `TexturedRectRecordFlat` | `kRect`, `kRectSharp`, `kRectBicubic` (`--ui_sprite_filter`) |
 
 These stay in the chunks: the targets, resolves, clears, begin and end
-states, render and sampler states and blend controls, plus shader pair 32
-(the velocity pass, the shadows and course system's). Dropped for our draws:
+states, sampler states, plus shader pair 32 (the velocity pass, the shadows
+and course system's). Since step 5 the render states and blend controls set
+only for the game's own draws are gone too ("Step 5" below). Dropped for our
+draws:
 their texture, constant, bool, shader pair, declaration and drawer commands,
 and their quads. Each draw gets one list and one marker. Around the rect's
 marker the chunk sets render state 304 to 0 and back to 1, as the drawer's
@@ -56,9 +59,9 @@ the replay skips the game's.
 - `itc_recomp/src/draws/post/post.h`, `post.cpp`: the contract (kinds,
   vertex layout, vec4 slots of the draw block), per-site blocks updated only
   when their bytes change, the quads, the marker, the state and texture
-  helpers. Also two debugging aids: `--scene_post_draws` and
-  `--scene_post_draws_skip=<kinds|all>`, which leaves our draws out and keeps
-  their markers, to see which pixels are ours.
+  helpers. Also a debugging aid, `--scene_post_draws_skip=<kinds|all>`,
+  which leaves our draws out and keeps their markers, to see which pixels
+  are ours (`--scene_post_draws` itself went in step 5).
 - `itc_recomp/src/native/glsl/scene/post/`: `post.vert`, `bright_pass`,
   `textured_color`, `weighted_blur`, `glow_combine`, `gaussian_blur` (TAPS,
   HORIZONTAL), `glow_add`, `motion_blur`, `final_color`, `rect`
@@ -67,8 +70,9 @@ the replay skips the game's.
   `compile_scene.py post` (HLSL checked with `--check-hlsl`: 16 of 16).
 - `itc_recomp/src/native/generated_scene_post.h`, `_hlsl.h`: its output.
 - `itc_recomp/src/native/scene/post.cpp`: the family's program descriptions.
-- `itc_recomp/src/post_effects/record.cpp`, `scene_target/scene_target.cpp`:
-  the draw code, which records our draws when the flag is on.
+- `itc_recomp/src/post_effects/record.cpp`, `scene_target/scene_target.cpp`,
+  and `hooks/command_list_lifted.cpp`'s `sub_821356B0` (step 5): the draw
+  code, which records our draws.
 - Shared, small additions: `native/scene_programs.h` and `native/scene_draws.*`,
   for the reader scales block.
 
@@ -98,7 +102,77 @@ can't see it: `--motion_blur=false` matches that frame exactly. The
 150-frame sequence does see it, since `--motion_blur=false` changes 79 of
 those 150 frames, and with our draws on all 150 frames match.
 
-## What's left
+## Step 5 (2026-12-18)
+
+### What moved
+
+- `--scene_post_draws` is removed: the records draw only through
+  `draws::post`. Gone from the chunks with it: the vertex declaration,
+  textures, shader pairs (but 32), pixel constants and bools, texel sizes and
+  inline quads of every post effect draw and the scene target's rectangle
+  (its drawer commands 13, 6, 5 and 15 and vertices). Also the glow's c34
+  (read only by the star's merge, which takes it in its own block).
+- The render states and blend controls the records set only for the game's
+  draws between `RecordBeginStates` and `RecordEndStates` (render state 60,
+  308-320, command 3's blend control) aren't recorded:
+  `RecordEndStates` puts back the same values before the chunk ends, and our
+  draws carry their own state. In the glow, the color filter, the motion
+  blur's composite and the star (`GlowRecordStar` now returns its last
+  resolve's item; nothing reads it).
+- `sub_821356B0` (a post effect's record from a vtable, never seen in play,
+  `hooks/command_list_lifted.cpp`): its pair 7 draw over its quad (the
+  effect's +8064 render texture times the vertex color, opaque) is ours
+  (`kTexturedColor`) with a marker; no declaration, texture, pair, inline
+  quad, alpha blend or blend control recorded.
+- Front-end paths, read: the menus' frame (`RecordPasses`' bit 8) and every
+  other screen rectangle go through `TexturedRectRecordFlat`, which has no
+  other path now. The lifted originals of the four records
+  (`lifted/originals.cpp`) are unreachable (their entries are always ours
+  and stop the program where the plain C++ declines).
+
+### The check
+
+Attract races, `--merge_draws=true --interpolate_draw_state=false
+--max_fps=30`, against the baseline before the swarm:
+
+- `draws.txt` at tick 300: none of the post effects' pixel shaders (pairs 7,
+  10, 17, 18, 21-25, 28, 29, 31, 33; the drawer's rectangle) is replayed.
+  Left of this unit there: the fog (4 draws, below) and the velocity pass's
+  pair 32 (19 draws, the course's).
+- 150 frames from tick 300: 12 frames differ (at most 272 px, a soft halo
+  ~20 px around the small lights on the course's wall; the baseline
+  brighter). The same 12 frames, pixel for pixel the same counts, differ
+  with the step 4 build (the baseline's code) run with
+  `--scene_post_draws=true`: they are step 4's post draws, not step 5's
+  removals; this is the "11 frames" step 4's merge didn't pin to a system.
+  Not caused by the glow's c34 or the star's 32 pixel constants no longer
+  recorded (each put back, no change). Not found.
+
+### What's left
+
+- **The fog** (the game's PS `7436AD1E3A817843`, from `E734B171BD4C407C.xpu`,
+  `fogColor` at PS c76; VS `AF323353AC62902D`, not in `game/shaders.json`):
+  it is the course set's model, `Scenery::Draw`'s mask 0x10
+  (`course_scenery/draw.cpp`, the set's +96 with the eye's translation),
+  drawn per shape through `Model::DrawShape` / `Model::RecordShape`
+  (`scenery_lists/model_draws.cpp`) with the material's own shaders, VS c86
+  the range (near, far) and PS c76 the frame default from
+  `FramePasses::RecordConstants`. 4 draws a race frame, Z off, two vertex
+  streams, a vertex-colored mesh faded to the fog color. Not moved: it is a
+  model draw in the course's files (a mesh from the model's streams, a
+  program for its vertex shader, which has to be read first: no port of it
+  is in the repo), not a screen pass.
+- The chunks still record into the command list what isn't a draw: their
+  targets (commands 23, 24, 29), resolves (25), clears (26), the menus'
+  tiling (32, 33), the begin and end states (34, 35 and their render
+  states), sampler states (command 2: later replayed draws inherit them),
+  render state 304 around the rectangle's marker, the motion blur's VS 100
+  upload, and the markers. The frame structure unit's passes take the
+  targets, clears and resolves; part 2 the rest with the command list.
+- The motion blur's velocity chunk (pair 32, Z states, the clear to
+  `0x80808000`) serves the course's velocity draws (still replayed).
+
+Older items, from step 4:
 
 - The color filter's sepia and grayscale were checked only off, because
   attract races run with `--replay_filters=false`. The shader takes the
