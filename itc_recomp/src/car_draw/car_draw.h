@@ -187,6 +187,11 @@ class PartBatch {
     struct Piece {
       uint32_t group = 0;
       std::vector<scenery_lists::MaterialPick> picks;
+      // Our car draws (draws/cars/cars.h): the material's record, and what
+      // its recording sets (stages 0-2's textures, sampler 6's).
+      uint32_t record = 0;
+      uint32_t textures[3] = {};
+      uint32_t environment = 0;
     };
     struct Segment {
       uint32_t segment = 0, segment_part = 0, materials = 0, triangles = 0;
@@ -229,6 +234,14 @@ class PartBatch {
     struct Piece {
       uint32_t segment_part, constants;
       std::vector<std::pair<uint32_t, uint32_t>> chunks;
+      // Our car draws: each chunk's material (model, record) and what its
+      // recording set (Join::Piece's).
+      struct Material {
+        uint32_t model = 0, record = 0;
+        uint32_t textures[3] = {};
+        uint32_t environment = 0;
+      };
+      std::vector<Material> materials;
     };
     std::vector<Piece> pieces;
   };

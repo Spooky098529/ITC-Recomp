@@ -5,6 +5,7 @@
 #include "car_draw/car_draw.h"
 
 #include "base/log.h"
+#include "draws/cars/cars.h"
 #include "command_list/command_list.h"
 #include "guest.h"
 #include "models/memory_blocks.h"
@@ -93,6 +94,10 @@ struct Group {
   bool sets_sampler6 = false;
   std::vector<uint32_t> index_headers;  // from index kIndicesAHeader * n on
   std::vector<uint32_t> part_first;     // by segment part: its first triangle (and the end)
+  // Our car draws (draws/cars/cars.h): its pixel shader's microcode hash
+  // and its indices' first in the segment's mesh.
+  uint64_t pixel_hash = 0;
+  uint32_t our_first_index = 0;
 };
 
 // A segment: a vertex shader's joined materials (with the same streams).
@@ -110,6 +115,7 @@ struct Segment {
   };
   std::vector<Part> parts;
   std::vector<Group> groups;
+  uint32_t our_mesh = 0;  // our car draws' mesh of its copy (0: none)
 };
 
 struct Material {
@@ -159,6 +165,10 @@ uint32_t g_builds_logged = 0;  // plans whose details were logged (the first few
 thread_local PartBatch* t_batch = nullptr;
 
 void FreePlan(Plan& plan) {
+  for (Segment& g : plan.segments) {
+    draws::cars::DestroySegmentMesh(g.our_mesh);
+    g.our_mesh = 0;
+  }
   if (plan.data) {
     models::FreeLater(plan.data);
   }
@@ -372,6 +382,7 @@ bool Finish(Plan& plan) {
         group.classes[0] = key->classes[0];
         group.classes[1] = key->classes[1];
         group.sets_sampler6 = key->sets_sampler6;
+        group.pixel_hash = pixel_hash;
       }
       m.group = at->second;
       sl::PartMaterialOffsets(part.model, record, m.offsets, m.thirds);
@@ -583,6 +594,38 @@ bool Finish(Plan& plan) {
     }
   }
   native::VertexArena_GpuOnlyBlock(data, buffers);
+  // Our car draws: each segment's copy as a mesh of ours, its groups'
+  // indices one after another.
+  if (draws::cars::Enabled()) {
+    for (size_t s = 0; s < plan.segments.size(); s++) {
+      Segment& g = plan.segments[s];
+      std::vector<uint32_t> indices;
+      for (size_t gi = 0; gi < g.groups.size(); gi++) {
+        g.groups[gi].our_first_index = uint32_t(indices.size());
+        const auto& from = group_indices[s][gi].indices;
+        indices.insert(indices.end(), from.begin(), from.end());
+      }
+      draws::cars::SegmentStreams in;
+      in.declaration = g.shape.declaration;
+      in.stream_count = g.shape.streams;
+      uint32_t vertices = 0;
+      for (uint32_t k = 0; k < g.shape.streams && k < 3; k++) {
+        in.bytes[k] = streams[s][k].data();
+        in.strides[k] = g.shape.strides[k] + (k == 0 ? 4 * kCarLayerWords : 0);
+        in.endians[k] = g.endians[k];
+        const uint32_t n = in.strides[k] ? uint32_t(streams[s][k].size() / in.strides[k]) : 0;
+        vertices = k == 0 ? n : std::min(vertices, n);
+      }
+      in.words_at = g.shape.strides[0];
+      in.vertex_count = vertices;
+      g.our_mesh = vertices ? draws::cars::MakeSegmentMesh(in, indices) : 0;
+      if (!g.our_mesh) {
+        ITC_LOG_INFO("car draws: a segment (vertex shader {:016X}, declaration {:08X}) has no "
+                     "mesh of ours: its runs stay with the replay",
+                     g.vertex_hash, g.shape.declaration);
+      }
+    }
+  }
   for (Part& part : plan.parts) {
     for (Material& m : part.joined) {
       m.indices = {};
@@ -740,6 +783,7 @@ bool PartBatch::DoPrepare(uint32_t model, uint32_t shape, uint32_t world,
       }
       piece.picks[m.material].skip = false;
       piece.picks[m.material].marker = 0;
+      piece.record = now->first + kRecordBytes * m.material;
     }
   }
   // Each segment: on from its run, or a run of its own.
@@ -767,10 +811,15 @@ void PartBatch::DoCommitted(const Join& join, uint32_t constants, uint32_t light
   }
   size_t c = 0;
   for (const Join::Segment& s : join.segments) {
-    Run::Piece piece{s.segment_part, constants, {}};
+    Run::Piece piece{s.segment_part, constants, {}, {}};
     for (const Join::Piece& p : s.pieces) {
       if (c < chunks.size()) {
         piece.chunks.push_back({p.group, chunks[c++]});
+        Run::Piece::Material& m = piece.materials.emplace_back();
+        m.model = plan.parts[join.plan_part].model;
+        m.record = p.record;
+        std::copy(std::begin(p.textures), std::end(p.textures), m.textures);
+        m.environment = p.environment;
       }
     }
     if (s.new_run) {
@@ -851,6 +900,67 @@ void PartBatch::Flush() {
       }
     }
   }
+  // Our car draws (draws/cars/cars.h, --scene_cars_draws): each run whose
+  // groups all have a program of ours drawn from our list, its marker's
+  // chunk in place of the run's items.
+  std::vector<uint32_t> run_marker(runs_.size(), 0);
+  if (draws::cars::Enabled() && !runs_.empty() && car && car->plan && car->plan->finished) {
+    for (size_t r = 0; r < runs_.size(); r++) {
+      const Run& run = runs_[r];
+      const Segment& g = car->plan->segments[run.segment];
+      if (!g.our_mesh || run_draws[r].empty()) {
+        continue;
+      }
+      draws::cars::RunDraw rd;
+      rd.key = run.key;
+      rd.lights = run.lights;
+      for (const Run::Piece& piece : run.pieces) {
+        if (piece.segment_part < std::size(rd.part_constants)) {
+          rd.part_constants[piece.segment_part] = piece.constants;
+        }
+      }
+      for (uint32_t gi = 0; gi < g.groups.size(); gi++) {
+        const Group& group = g.groups[gi];
+        const uint32_t first = group.part_first[run.first_part];
+        const uint32_t triangles = group.part_first[run.last_part + 1] - first;
+        if (triangles == 0) {
+          continue;
+        }
+        // The group's first material in the run (the replay's state chunk).
+        const Run::Piece::Material* material = nullptr;
+        for (const Run::Piece& piece : run.pieces) {
+          for (size_t c = 0; c < piece.chunks.size() && !material; c++) {
+            if (piece.chunks[c].first == gi && c < piece.materials.size()) {
+              material = &piece.materials[c];
+            }
+          }
+          if (material) {
+            break;
+          }
+        }
+        if (!material) {
+          continue;  // (the replay leaves it out too)
+        }
+        draws::cars::GroupDraw& d = rd.groups.emplace_back();
+        d.mesh = g.our_mesh;
+        d.first_index = group.our_first_index + 3 * first;
+        d.index_count = 3 * triangles;
+        d.vertex_shader = g.vertex_hash;
+        d.pixel_shader = group.pixel_hash;
+        d.model = material->model;
+        d.record = material->record;
+        std::copy(std::begin(material->textures), std::end(material->textures), d.textures);
+        d.environment = material->environment;
+        d.classes[0] = group.classes[0];
+        d.classes[1] = group.classes[1];
+      }
+      if (const auto list = draws::cars::RecordRun(rd)) {
+        if (const auto marker = sl::RecordSceneListMarker(*list)) {
+          run_marker[r] = *marker;
+        }
+      }
+    }
+  }
   std::vector<uint8_t> run_done(runs_.size(), 0);
   // Runs of the same key (the queue's bucket) a combined entry each: each
   // entry's three items, then the key's joined runs (their first part's
@@ -885,6 +995,10 @@ void PartBatch::Flush() {
         continue;
       }
       run_done[r] = 1;
+      if (run_marker[r]) {
+        items.push_back(run_marker[r]);  // our list in place of its items
+        continue;
+      }
       if (run_draws[r].empty()) {
         continue;
       }

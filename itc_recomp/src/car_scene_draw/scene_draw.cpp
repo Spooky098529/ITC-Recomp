@@ -21,6 +21,7 @@
 #include "cameras/cameras.h"
 #include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
+#include "draws/cars/cars.h"
 #include "draws/course_frame.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
@@ -391,6 +392,8 @@ uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t 
   // Our draws' copy of the chunk's values at its key (draws/course_frame.h).
   draws::course_frame::OnProjectionChunk(key, reg, matrix_slots, pixel_reg, pixel_slot, sampler,
                                          state, texture);
+  draws::cars::OnProjectionChunk(key, reg, matrix_slots, pixel_reg, pixel_slot, sampler, state,
+                                 texture);
   return chunk;
 }
 
