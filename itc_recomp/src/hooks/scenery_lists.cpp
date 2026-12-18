@@ -445,7 +445,7 @@ ITC_SCENERY_LISTS(82147FB8, SceneryListsModelListRelease)
 // step 5), never reached in play since our draws replaced their callers:
 // Recorder::RecordObject and RecordSceneLights (their callers in play
 // Model::DrawShape, SceneryModel::DrawShape and DrawShapeDepth, drawn by our
-// lists; the last other caller Accessory::DrawShapes, never seen in play),
+// lists; the last other caller Accessory::DrawShapes, ours below),
 // Model::RecordShapeDepth, SceneryModel::RecordShape, Model::RecordShape
 // and Model::RecordMaterials.
 #define ITC_RECORDER_GONE(address, name) \
@@ -456,6 +456,26 @@ ITC_RECORDER_GONE(825960D0, "Model::RecordShapeDepth")
 ITC_RECORDER_GONE(82146BD0, "SceneryModel::RecordShape")
 ITC_RECORDER_GONE(82595550, "Model::RecordShape")
 ITC_RECORDER_GONE(820CECA0, "Model::RecordMaterials")
+
+// Accessory::DrawShapes (sub_820EF9B8, accessories.md): r3 = the accessory,
+// r4 = the view-projection, r5 = the world, r6 and r7 a second pair (or 0),
+// r9 = the depth pass too, r10 = a shape or -1; its only caller the lifted
+// Accessory::Draw (the interior's accessories, from SceneInterior::Draw).
+// Always ours (docs/shader-rework.md, step 5: it recorded into the 360
+// command list, gone): each shape drawn by our lists
+// (scenery_lists::AccessoryDrawShapes). r3 the last queue call's.
+ITC_NATIVE_ENTRY_ALWAYS(820EF9B8) {
+  ctx.fpscr.disableFlushMode();
+  const uint64_t lr = ctx.lr;
+  hooks::SceneryDrawGuest context{ctx};
+  const scenery_lists::DrawCalls calls = hooks::SceneryListsDrawCalls(&context);
+  const scenery_lists::SceneryDraw draw = scenery_lists::AccessoryDrawShapes(
+      calls, ctx.r1.u32, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32,
+      ctx.r9.u32, int32_t(ctx.r10.u32));
+  ctx.lr = lr;
+  ctx.r3.u64 = draw.r3;
+  ctx.fpscr.disableFlushMode();
+}
 
 // AnimationSet::CurrentFrame: always native (the set is host order).
 ITC_NATIVE_ENTRY_ALWAYS(82146B80) { hooks::SceneryListsAnimationCurrentFrame(ctx); }

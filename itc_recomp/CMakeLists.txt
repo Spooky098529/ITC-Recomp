@@ -367,6 +367,7 @@ set(ITC_SOURCES
     src/race_sounds/race_sounds_init.cpp
     src/hooks/accessories.cpp
     src/accessories/accessories.cpp
+    src/accessories/swing.cpp
     src/hooks/scene.cpp
     src/scene/scene.cpp
     src/scene/lighting.cpp
@@ -966,6 +967,7 @@ set_source_files_properties(src/c_runtime/math.cpp src/ui_movies/keys.cpp
     src/race_sounds/race_sounds_ticks.cpp
     src/race_sounds/race_sounds_init.cpp
     src/accessories/accessories.cpp
+    src/accessories/swing.cpp
     src/scene/lighting.cpp
     src/texture_compression/dxt_alpha.cpp src/texture_compression/dxt_color.cpp
     src/texture_compression/dxt45.cpp src/texture_compression/codecs.cpp

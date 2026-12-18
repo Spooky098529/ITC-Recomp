@@ -1773,22 +1773,18 @@ std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t fram
 
 }  // namespace
 
-std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame,
-                                          uint32_t model, uint32_t view_projection,
-                                          uint32_t world, uint32_t shape, uint32_t depth_too,
-                                          uint32_t c76, uint32_t range, uint32_t caller_r24) {
-  ITC_NATIVE_RUNNING("sub_82596B18 Model::DrawShape");
-  static_cast<void>(depth_too);  // (no depth pre-pass: our color draws write the depth)
-  static_cast<void>(caller_r24);
+namespace {
+
+// Model::DrawShape's groups from its record on (the model loaded, the shape
+// visible or not tested), as Model::RecordShape(model, shape, group, 1, c76,
+// range) would have recorded them: a marker entry a group handed to the
+// render queue at the group's key ([0x8296B90C] with minus the depth,
+// [0x8296B900] with it, read as the call finds them). `who` names the caller
+// in the logs.
+SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_t model,
+                                 uint32_t view_projection, uint32_t world, uint32_t shape,
+                                 uint32_t c76, uint32_t range, const char* who) {
   SceneryDraw draw;
-  if (ModelView(model).header().address == 0) {
-    draw.r3 = model;
-    return draw;
-  }
-  if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
-    draw.r3 = 0;
-    return draw;
-  }
   // Our draws (docs/shader-rework.md, step 5: the course set's model and the
   // other models drawn so), as SceneryDrawShape's: a marker entry a group
   // where its entry would go, nothing else recorded (no depth pre-pass: our
@@ -1840,15 +1836,90 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
   // part, the object and the scene's lights given as values.
   if (std::optional<SceneryDraw> part = ModelDrawAsPart(calls, frame, model, view_projection,
                                                         world, shape)) {
-    return part;
+    return *part;
   }
   static int reasons_logged = 0;
   if (reasons_logged++ < 10) {
-    ITC_LOG_ERROR("Model::DrawShape: model {:08X} shape {}: {} (materials {} and {})", model,
-                  shape, g_model_refusal, models::MaterialCount(model, shape, 0),
+    ITC_LOG_ERROR("{}: model {:08X} shape {}: {} (materials {} and {})", who, model, shape,
+                  g_model_refusal, models::MaterialCount(model, shape, 0),
                   models::MaterialCount(model, shape, 1));
   }
-  return NotDrawn<SceneryDraw>("Model::DrawShape", model, shape);
+  return NotDrawn<SceneryDraw>(who, model, shape);
+}
+
+}  // namespace
+
+std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame,
+                                          uint32_t model, uint32_t view_projection,
+                                          uint32_t world, uint32_t shape, uint32_t depth_too,
+                                          uint32_t c76, uint32_t range, uint32_t caller_r24) {
+  ITC_NATIVE_RUNNING("sub_82596B18 Model::DrawShape");
+  static_cast<void>(depth_too);  // (no depth pre-pass: our color draws write the depth)
+  static_cast<void>(caller_r24);
+  SceneryDraw draw;
+  if (ModelView(model).header().address == 0) {
+    draw.r3 = model;
+    return draw;
+  }
+  if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
+    draw.r3 = 0;
+    return draw;
+  }
+  return ModelDrawShapeGroups(calls, frame, model, view_projection, world, shape, c76, range,
+                              "Model::DrawShape");
+}
+
+// --- The accessories' shapes (accessories.md) ---
+
+SceneryDraw AccessoryDrawShape(const DrawCalls& calls, uint32_t frame, uint32_t accessory,
+                               uint32_t view_projection, uint32_t world, uint32_t shape) {
+  ITC_NATIVE_RUNNING("sub_820EF790 Accessory::DrawShape");
+  // The two keys raised by the shape's +436 (each at most 682, compared
+  // unsigned), put back after its groups.
+  const uint32_t key0 = G::group0_key(), key1 = G::group1_key();
+  const uint32_t raise = guest::LoadU32(ShapeAt(accessory, shape) + 436);
+  G::set_group0_key(std::min(raise + key0, 682u));
+  G::set_group1_key(std::min(raise + key1, 682u));
+  // Model::RecordShape(accessory, shape, group, 1, 0, 0) for each group:
+  // no c76, no range; no header or visibility test (the original has none).
+  const SceneryDraw draw = ModelDrawShapeGroups(calls, frame, accessory, view_projection,
+                                                world, shape, 0, 0, "Accessory::DrawShape");
+  G::set_group0_key(key0);
+  G::set_group1_key(key1);
+  return draw;
+}
+
+SceneryDraw AccessoryDrawShapes(const DrawCalls& calls, uint32_t stack, uint32_t accessory,
+                                uint32_t view_projection, uint32_t world,
+                                uint32_t view_projection_2, uint32_t world_2,
+                                uint32_t depth_too, int32_t shape) {
+  ITC_NATIVE_RUNNING("sub_820EF9B8 Accessory::DrawShapes");
+  // The second view-projection, its world and the depth pass went into
+  // Accessory::DrawShape's depth entries only: no depth pre-pass here (our
+  // color draws write the depth), as Model::DrawShape's.
+  static_cast<void>(view_projection_2);
+  static_cast<void>(world_2);
+  static_cast<void>(depth_too);
+  // The frames, their back chains written as the originals' stwu: its own
+  // (192 bytes) and Accessory::DrawShape's below it (208).
+  const uint32_t frame = stack - kAccessoryDrawShapesFrame;
+  guest::StoreU32(frame, stack);
+  const uint32_t shape_frame = frame - kAccessoryDrawShapeFrame;
+  guest::StoreU32(shape_frame, frame);
+  // -1: every shape (+412); another index draws shape 0 only when it's 0
+  // (the original's loop runs from it while below 1).
+  int32_t first = shape, end = 1;
+  if (shape == -1) {
+    first = 0;
+    end = int32_t(ModelView(accessory).shape_count());
+  }
+  SceneryDraw draw;
+  draw.r3 = 0;
+  for (int32_t s = first; s < end; s++) {
+    draw = AccessoryDrawShape(calls, shape_frame, accessory, view_projection, world,
+                              uint32_t(s));
+  }
+  return draw;
 }
 
 // --- Model::RecordMaterials (models.md) ---

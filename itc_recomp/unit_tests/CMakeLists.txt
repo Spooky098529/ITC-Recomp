@@ -52,6 +52,7 @@ set(ITC_UNIT_PHYSICS_SOURCES
     ${ITC_SRC}/track_collision/track_world.cpp
     ${ITC_SRC}/matrix_math/matrix_math.cpp
     ${ITC_SRC}/c_runtime/math.cpp
+    ${ITC_SRC}/accessories/swing.cpp
 )
 # Built with the default float rules, as in the game.
 set(ITC_UNIT_SUPPORT_SOURCES

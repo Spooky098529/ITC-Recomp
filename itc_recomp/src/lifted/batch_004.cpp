@@ -6067,19 +6067,6 @@ loc_820EF770:
   return {r3, f1};
 }
 
-// sub_820EF9B8 game::Accessory::DrawShapes: lifted from generated/ by lift.py.
-lifted::Result f820EF9B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  // Recorded the accessory's object and lights constants into the 360
-  // command list (Recorder::RecordObject, RecordSceneLights) and drew its
-  // shapes through Accessory::DrawShape, which recorded them: the list is
-  // gone (docs/shader-rework.md, step 5). Never seen in play (its only
-  // caller Accessory::Draw, neither seen): a stop, named.
-  static_cast<void>(r1), static_cast<void>(r13), static_cast<void>(r3), static_cast<void>(r4);
-  static_cast<void>(r5), static_cast<void>(r6), static_cast<void>(r7), static_cast<void>(r8);
-  static_cast<void>(r9), static_cast<void>(r10), static_cast<void>(f1);
-  base::Unreached("sub_820EF9B8 Accessory::DrawShapes");
-}
-
 // sub_820EFA78 game::Accessory::Draw: lifted from generated/ by lift.py.
 lifted::Result f820EFA78(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_820EFA78 (lifted)");
@@ -6177,7 +6164,7 @@ lifted::Result f820EFA78(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   r3 = r31;
   // bl 0x820ef9b8
   // (left out: dead in C++)
-  { const lifted::Result o = game::Accessory::DrawShapes(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::Accessory::DrawShapes(LIFTED_ARGS(0x820EFB10, r31)); r3 = o.r3; f1 = o.f1; }
 loc_820EFB10:
   // addi r1,r1,176
   r1 = uint64_t(int64_t(int64_t(r1) + 176));
@@ -7759,10 +7746,6 @@ lifted::Result e820EF740(const lifted::Args& a) {
   return f820EF740(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
 
-lifted::Result e820EF9B8(const lifted::Args& a) {
-  return f820EF9B8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
 lifted::Result e820EFA78(const lifted::Args& a) {
   return f820EFA78(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
 }
@@ -7869,7 +7852,6 @@ const Registration kEntries[] = {
     {0x820EF418, e820EF418},
     {0x820EF468, e820EF468},
     {0x820EF740, e820EF740},
-    {0x820EF9B8, e820EF9B8},
     {0x820EFA78, e820EFA78},
     {0x820EFB28, e820EFB28},
     {0x820EFCF8, e820EFCF8},

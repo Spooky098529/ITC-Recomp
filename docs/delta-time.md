@@ -1081,6 +1081,21 @@ game's own records).
 - The state digest and frame dumps against a baseline only check "the same
   as before": with the flag on, the game changes by design.
 
+#### The interior accessory's swing
+
+On `accessory-draw` (2026-12-18, not yet driven): the hanging ornament
+juddered at 144 fps. Its anchor already followed the car on every pass.
+`SceneModel::Update` runs once a Draw, after the pass's `Car::TickUpdate`.
+The swing, though, took one 30 Hz tick per Draw (`Accessory::Step`). With
+the flag on, `SceneModelUpdate`'s step calls `accessories::StepDelta`
+(`src/accessories/swing.*`) instead, by `SimStep_PassDelta()`: the time the
+race stepped on that pass. That is 0 on a banked or paused pass, and outside
+races 1/30 s on a logic pass and 0 between. It is still reached once a pass
+and nowhere else. The swing's per-tick amounts are times dt × 30, its kept
+factors raised to that power (0.9, 0.5), the anchor's acceleration taken per
+tick, and the angle's tick map raised to the power exactly. At dt = 1/30 it
+stores what the original does. Tests: `test_accessory_swing.cpp`.
+
 ## The timers
 
 Every place in the race simulation's per-tick code that assumes the fixed

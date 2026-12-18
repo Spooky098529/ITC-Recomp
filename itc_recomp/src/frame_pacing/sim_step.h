@@ -70,5 +70,13 @@ uint32_t SimStep_CurrentCameraPasses();
 // latest logic pass's steps, in ticks (0 to 1). Meaningful on a render-only
 // pass that stepped (SimStep_CurrentCameraPasses not 0).
 double SimStep_TickFraction();
+// The time the race simulation stepped on this pass, in seconds: a logic
+// pass's RaceWorld::Tick steps, a render-only pass's steps (0 for a banked
+// delta or a world out of state 7, a paused replay's cut entries' time).
+// A pass that ran no race step (the front end, a paused race): the tick's
+// 1/30 s on a logic pass, 0 on a render-only one. For what's stepped once
+// a Draw (the interior accessory's swing, SceneModel::Update), so it moves
+// with the cars and keeps the tick's pace outside races.
+double SimStep_PassDelta();
 
 }  // namespace frame_pacing

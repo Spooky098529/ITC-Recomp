@@ -378,7 +378,6 @@
  "sub_820EF418": "uint64_t f820EF418(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4)",
  "sub_820EF468": "lifted::Result f820EF468(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10)",
  "sub_820EF740": "lifted::Result f820EF740(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1)",
- "sub_820EF9B8": "lifted::Result f820EF9B8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1)",
  "sub_820EFA78": "lifted::Result f820EFA78(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1)",
  "sub_820EFB28": "lifted::Result f820EFB28(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1, uint64_t lr)",
  "sub_820EFCF8": "uint64_t f820EFCF8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4)",

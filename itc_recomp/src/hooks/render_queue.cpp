@@ -235,8 +235,11 @@ ITC_NATIVE_ENTRY_ALWAYS(82590DE0) {
 
 // Accessory::DrawShape (sub_820EF790): recorded its groups into the 360
 // command list (Model::RecordShape, Accessory::RecordEntry) for the render
-// queue; never seen in play (its only caller Accessory::DrawShapes, from
-// Accessory::Draw, neither seen). The list is gone: a stop, named.
+// queue, from the constants its caller had recorded (r5 to r7: chunks of the
+// list, gone). Its only caller, Accessory::DrawShapes, is ours and draws each
+// shape through our lists itself (scenery_lists::AccessoryDrawShape, from the
+// matrices those constants were made of), so nothing calls this entry: a
+// stop, named.
 ITC_NATIVE_ENTRY_ALWAYS(820EF790) { base::Unreached("sub_820EF790 Accessory::DrawShape"); }
 
 // PassList::Add (sub_8258EB88): only RenderQueue::Add's original called it,

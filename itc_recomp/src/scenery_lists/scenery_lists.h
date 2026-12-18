@@ -269,6 +269,37 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
                                           uint32_t world, uint32_t shape, uint32_t depth_too,
                                           uint32_t c76, uint32_t range, uint32_t caller_r24);
 
+// --- The accessories' shapes (model_draws.cpp; accessories.md) ---
+
+// Accessory::DrawShapes' and Accessory::DrawShape's frames.
+constexpr uint32_t kAccessoryDrawShapesFrame = 192;
+constexpr uint32_t kAccessoryDrawShapeFrame = 208;
+
+// Accessory::DrawShape (sub_820EF790) through our draws (docs/shader-rework.md,
+// step 5): the render queue's two group keys raised by the shape's +436 (each
+// at most 682), the shape's groups drawn as Model::DrawShape's (the course's
+// draws, else the cars' programs; a skinned shape through the cars', from its
+// skin's output), a marker entry a group, the keys put back. No header or
+// visibility test, as the original. The original took the constants
+// Recorder::RecordObject and RecordSceneLights had recorded; this takes what
+// they read (the view-projection and the world matrix) and gives the values
+// as Model::DrawShape's do. `frame` is its own frame (its caller's r1 less
+// kAccessoryDrawShapeFrame).
+SceneryDraw AccessoryDrawShape(const DrawCalls& calls, uint32_t frame, uint32_t accessory,
+                               uint32_t view_projection, uint32_t world, uint32_t shape);
+
+// Accessory::DrawShapes (sub_820EF9B8): r3 = the accessory, r4 = the
+// view-projection, r5 = the world matrix, r6 and r7 a second view-projection
+// and its world (or 0), r9 = the depth pass too, r10 = a shape or -1 (all;
+// another index draws shape 0 only when it's 0). Each shape through
+// AccessoryDrawShape (the second matrices and the depth pass fed only the
+// depth entries: no depth pre-pass, as Model::DrawShape's). `stack` is the
+// caller's r1. Returns the last shape's draw.
+SceneryDraw AccessoryDrawShapes(const DrawCalls& calls, uint32_t stack, uint32_t accessory,
+                                uint32_t view_projection, uint32_t world,
+                                uint32_t view_projection_2, uint32_t world_2,
+                                uint32_t depth_too, int32_t shape);
+
 // Model::RecordMaterials' frame.
 constexpr uint32_t kModelRecordMaterialsFrame = 288;
 
