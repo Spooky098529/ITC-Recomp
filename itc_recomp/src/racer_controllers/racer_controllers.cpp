@@ -525,6 +525,42 @@ uint32_t RecordingNext(uint32_t record, uint32_t player) {
   return 1;
 }
 
+namespace {
+
+// With --delta_time, the replay takes at most one recorded record a logic
+// pass (a 30 Hz tick) per player, as it was recorded: a second call in the
+// same logic pass copies the record already taken again instead of
+// advancing. Each repeat is counted and logged (the first few), to show
+// where the replay ran ahead.
+uint64_t g_replay_logic_pass[2] = {~0ull, ~0ull};
+uint32_t g_replay_repeats = 0;
+
+uint32_t ReplayNextThisTick(uint32_t record, uint32_t player) {
+  if (!frame_pacing::DeltaTimeOn() || player > 1) {
+    return RecordingNext(record, player);
+  }
+  uint64_t logic = 0, render_only = 0;
+  frame_pacing::GameMessages_PassCounts(logic, render_only);
+  if (g_replay_logic_pass[player] != logic) {
+    g_replay_logic_pass[player] = logic;
+    return RecordingNext(record, player);
+  }
+  const uint32_t recording = Globals::input_recordings() + player * kRecordingBytes;
+  const uint32_t position = Load(recording + kRecordingCount);
+  if (position == 0 || position > kRecordingMax) {
+    return RecordingNext(record, player);
+  }
+  if (g_replay_repeats++ < 20) {
+    ITC_LOG_INFO("replay: record {} taken again (player {}, logic pass {}, render-only {}{})",
+                 position - 1, player, logic, render_only,
+                 frame_pacing::GameMessages_IsRenderOnlyPass() ? ", on a render-only pass" : "");
+  }
+  Copy20(record, recording + 20 * (position - 1));
+  return 1;
+}
+
+}  // namespace
+
 void PostMessage(uint32_t owner, uint32_t message) {
   const schema::RacerControlsDispatcher dispatcher(owner);
   const uint32_t count = dispatcher.ring_count() + 1;
@@ -929,7 +965,7 @@ uint32_t PlayerUpdate(uint32_t slot, uint32_t index, uint32_t player,
       // and halfword +12 kept.
       const uint16_t kept12 = input.camera();
       const uint32_t kept_flags = input.flags() & 0xC0;
-      if (RecordingNext(record, player) == 0) {
+      if (ReplayNextThisTick(record, player) == 0) {
         const schema::RaceData data(Globals::race_data());
         data.set_flags(data.flags() | 0x20000);
       }
