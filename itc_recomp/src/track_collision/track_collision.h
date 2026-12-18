@@ -401,11 +401,16 @@ void TrackCollisionTick(uint32_t frame, const car_physics::CollisionGuestCall& g
 // --delta_time only): TrackCollisionWorldStep is its world update with `dt`
 // (0.0 when the cars don't collide), after each simulation step;
 // TrackCollisionFlags its racers' contact flags and off-ground counter, once
-// a tick, from the last world update's contacts. Both return early as it
-// does while the mesh or the route isn't loaded.
+// a tick, from the contacts of the world updates since the last call (kept
+// by TrackCollisionWorldStep: a kind the last update lacks is put back into
+// the world's contacts, and the tick's strengths are summed;
+// docs/delta-time.md, "The physics audit"). Both return early as it does
+// while the mesh or the route isn't loaded. TrackCollisionClearTickContacts
+// drops what's kept (a mode change).
 void TrackCollisionWorldStep(double dt, uint32_t frame,
                              const car_physics::CollisionGuestCall& guest);
 void TrackCollisionFlags();
+void TrackCollisionClearTickContacts();
 
 // --- The mesh's and the route's lifetime (src/track_collision/track_mesh.cpp).
 // The pages come from the allocation layer (src/memory/heap.h), so the

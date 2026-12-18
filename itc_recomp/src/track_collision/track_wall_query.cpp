@@ -5,6 +5,7 @@
 #include "track_collision/track_collision.h"
 
 #include "car_physics/float_ops.h"
+#include "car_physics/step_scale.h"
 
 #include "base/log.h"
 #include "memory/host_copy.h"
@@ -501,8 +502,13 @@ bool WallQueryCornersThroughWall(HostWallQuery& wq, uint32_t* hit) {
     if (!(depth < zero)) {
       continue;
     }
-    // Starting in front of it.
-    const double before = Fmadds(into, reach, distance);
+    // Starting in front of it: at most 1.1 x the move into the wall behind
+    // the plane. The move is the last world update's: the original's ran
+    // once a tick (1/30 s), so with delta time's world after every step
+    // the allowance is measured in a tick's move (the step's move divided
+    // by its share of the tick).
+    const double into_reach = car_physics::DeltaStep() ? into / car_physics::g_world_share : into;
+    const double before = Fmadds(into_reach, reach, distance);
     const double start = Dot(LanesOf(normal), was.Lanes(from));
     if (before > start) {
       continue;
@@ -612,6 +618,13 @@ bool WallQueryEdgesAcrossWall(HostWallQuery& wq, uint32_t* hit) {
       const double distance2 = double(wq.normal_distance);
       const double depth_s = Fsubs(distance2, now_s);
       const double depth_t = Fsubs(distance2, now_t);
+      if (car_physics::DeltaStep()) {
+        // The ends' moves are the last world update's: with delta time's
+        // world after every step, a tick's move (as the original's once a
+        // tick update saw) for the allowances below.
+        move_s = move_s / car_physics::g_world_share;
+        move_t = move_t / car_physics::g_world_share;
+      }
       if (move_s > slope_floor && move_s < zero) {
         move_s = slope_floor;
       }

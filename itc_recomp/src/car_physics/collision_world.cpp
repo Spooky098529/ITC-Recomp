@@ -5,6 +5,7 @@
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
+#include "car_physics/step_scale.h"
 #include "car_physics/vehicle_host.h"
 
 #include "base/log.h"
@@ -19,6 +20,7 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <bit>
+#include <cmath>
 
 namespace car_physics {
 
@@ -1329,9 +1331,21 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
         const double py = Lfs(schema::CollisionWorldObject(o).push_out_address() + 4);
         const double sy = Lfs(schema::CollisionWorldObject(o).push_scale_address() + 4);
         const double sz = Lfs(schema::CollisionWorldObject(o).push_scale_address() + 8);
-        Stfs(schema::CollisionWorldObject(o).push_out_address() + 4, Fmuls(sy, py));
-        const double x = Fmuls(sx, Lfs(push));
-        const double z = Fmuls(sz, Lfs(schema::CollisionWorldObject(o).push_out_address() + 8));
+        // Each pass fixes the push scale's share of the overlap (x and z
+        // all, y a quarter) an update. The original's update ran once a
+        // tick (1/30 s); with delta time's world after every step, the
+        // share kept over the step's part of a tick, 1 - (1 - s)^share
+        // (1.0 stays exactly 1.0).
+        double ex = sx, ey = sy, ez = sz;
+        if (DeltaStep()) {
+          auto kept = [](double scale) { return 1.0 - std::pow(1.0 - scale, g_world_share); };
+          ex = kept(sx);
+          ey = kept(sy);
+          ez = kept(sz);
+        }
+        Stfs(schema::CollisionWorldObject(o).push_out_address() + 4, Fmuls(ey, py));
+        const double x = Fmuls(ex, Lfs(push));
+        const double z = Fmuls(ez, Lfs(schema::CollisionWorldObject(o).push_out_address() + 8));
         Stfs(push, x);
         Stfs(schema::CollisionWorldObject(o).push_out_address() + 8, z);
         const uint32_t body = Obj(objects, o).body();

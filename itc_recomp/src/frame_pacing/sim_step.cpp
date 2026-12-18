@@ -14,7 +14,9 @@
 #include "schema/boot_mode.h"
 #include "schema/car_physics.h"
 #include "schema/race_world.h"
+#include "track_collision/track_collision.h"
 #include "track_zones/track_zones.h"
+#include "vehicle/vehicle.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <algorithm>
@@ -150,6 +152,9 @@ void SimStep_OnLogicPassStart() {
 
 void SimStep_OnModeChange() {
   SimStep_OnLogicPassStart();
+  // The tick's kept contacts are the old mode's world's.
+  track_collision::TrackCollisionClearTickContacts();
+  vehicle::VehicleClearInputEdges();
 }
 
 void SimStep_NoteWorld(uint32_t world, int steps, double step_dt) {

@@ -244,7 +244,14 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
 //   VehicleTick's.
 // - VehicleTickStatus: VehicleStatus::Update, as VehicleTick's end (once a
 //   tick).
+// - VehicleLatchInputEdges: the racer's input record's edge flags (shift
+//   up and down, the nitrous toggle) kept until a step applies them, once a
+//   tick before the steps: a logic pass whose delta is banked takes no
+//   step, and the controllers rebuild the record on the next tick.
 void VehicleTickSnapshot(uint32_t vehicle);
+void VehicleLatchInputEdges(uint32_t racer);
+// What VehicleLatchInputEdges kept, dropped (a mode change).
+void VehicleClearInputEdges();
 void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
                     const GuestCall& call);
 void VehicleTickStatus(uint32_t vehicle, uint32_t car, uint32_t flag, uint32_t frame,

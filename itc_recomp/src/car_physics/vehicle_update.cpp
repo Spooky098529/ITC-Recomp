@@ -268,7 +268,11 @@ void VehicleUpdateEngineTorque(schema::VehicleData* h) {
   double throttle = double(gear == -1 ? h->reverse_throttle : h->throttle);
   const double zero = kZeroValue;
   // The rev limiter: its timer +2244 runs down, the throttle cut meanwhile;
-  // set again at the limiter's rpm.
+  // set again at the limiter's rpm. The step that sets it keeps the
+  // throttle: one 1/60 s step on, then ~0.05 s cut. With delta time's
+  // shorter steps the free window stays 1/60 s long (the timer is set
+  // 1/60 - dt above 0.05 and the throttle is cut only below 0.05), so the
+  // limiter's duty cycle doesn't change with the step.
   const double timer = double(h->rev_limiter);
   if (timer > zero) {
     const double left = Fsubs(timer, double(h->dt));
@@ -276,9 +280,16 @@ void VehicleUpdateEngineTorque(schema::VehicleData* h) {
     if (left < zero) {
       h->unknown_2248 = uint8_t(0);
     }
-    throttle = zero;
+    if (!DeltaStep() || left < rdata::Float(0x82002204)) {
+      throttle = zero;
+    }
   } else if (!(double(h->rpm) < limiter_rpm)) {
-    SetHBits(h->rev_limiter, rdata::Bits(0x82002204));
+    if (DeltaStep()) {
+      h->rev_limiter = float(rdata::Float(0x82002204) +
+                             Fsubs(rdata::Float(0x820029E8), double(h->dt)));
+    } else {
+      SetHBits(h->rev_limiter, rdata::Bits(0x82002204));
+    }
     h->unknown_2248 = uint8_t(1);
   } else {
     h->rev_limiter = float(zero);
@@ -887,13 +898,31 @@ void VehicleUpdateTurbo(schema::VehicleData* h) {
   const bool scaled = DeltaStep();
   const double rate = scaled ? 1.0 - PerStep(1.0 - rdata::Float(0x82002A10), StepScale(h))
                              : rdata::Float(0x82002A10);
-  const double spool = scaled ? 1.0 - PerStep(1.0 - rdata::Float(0x82001FBC), StepScale(h))
-                              : rdata::Float(0x82001FBC);
-  double now = Fmadds(Fsubs(target, boost), spool, boost);
-  h->boost = float(now);
-  if (now > cap) {
-    now = Fmadds(Fsubs(cap, now), rate, now);
+  // With the throttle on, the target moves with boost (boost + pressure),
+  // so the spool is a plain increment of 0.1 x pressure a 1/60 s step: its
+  // share is linear in the step. Only toward the fixed floor (no throttle)
+  // is it a lerp.
+  const double spool =
+      scaled ? (throttle == zero ? 1.0 - PerStep(1.0 - rdata::Float(0x82001FBC), StepScale(h))
+                                 : rdata::Float(0x82001FBC) * StepScale(h))
+             : rdata::Float(0x82001FBC);
+  double now;
+  if (scaled && throttle != zero && boost > cap) {
+    // Above the cap a 1/60 s step adds 0.1 x pressure and then pulls 0.4
+    // toward the cap: the excess e goes to 0.6 e + 0.06 pressure, settling
+    // at E = 0.15 x pressure. The step's share of that map (its
+    // fractional iterate) keeps the same settling point at any step.
+    const double kept = 1.0 - rdata::Float(0x82002A10);
+    const double settle = kept * rdata::Float(0x82001FBC) / rdata::Float(0x82002A10) * pressure;
+    now = cap + settle + PerStep(kept, StepScale(h)) * (Fsubs(boost, cap) - settle);
     h->boost = float(now);
+  } else {
+    now = Fmadds(Fsubs(target, boost), spool, boost);
+    h->boost = float(now);
+    if (now > cap) {
+      now = Fmadds(Fsubs(cap, now), rate, now);
+      h->boost = float(now);
+    }
   }
   if (!turbo) {
     return;
@@ -1202,7 +1231,18 @@ uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame) {
       // above it (along +96).
       const uint32_t contact = va::CollisionObjectFirstContact(object, 0x03000000);
       r3 = contact;
-      if (contact != 0 && double(va::ContactStrength(contact)) < rdata::Float(0x82002A20)) {
+      // The contact's strength is the last world update's impulse: for a
+      // resting or sliding contact, the force x the world's step. The
+      // original's world ran once a tick (1/30 s); with delta time's world
+      // after every step the strength is read in those units (divided by
+      // the step x 30).
+      bool weak = false;
+      if (contact != 0) {
+        const double strength = double(va::ContactStrength(contact));
+        weak = DeltaStep() ? Fdivs(strength, double(h->dt) * 30.0) < rdata::Float(0x82002A20)
+                           : strength < rdata::Float(0x82002A20);
+      }
+      if (weak) {
         // The orientation matrix's fourth row, a host body's read through
         // its host struct (the same words).
         // The row (the original's frame + 80) and the difference (+128)
@@ -1223,8 +1263,14 @@ uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame) {
   const double speed = Fabs(double(h->speed));
   const bool no_input =
       double(h->reverse_throttle) == zero && double(h->throttle) == zero;
+  // The 0.08 m/s is checked once a step against the speed a stopped car
+  // regains in that step (gravity along a slope x the step): with delta
+  // time's step it's the step's share of it, so the slopes a car rolls
+  // away on stay the original's (an acceleration of 0.08 x 60 m/s/s).
+  const double still = DeltaStep() ? rdata::Float(0x82002A1C) * StepScale(h)
+                                   : rdata::Float(0x82002A1C);
   if ((no_input || uint32_t(h->gear) == 0) &&
-      h->wheels_on_ground != 0 && Fabs(speed) < rdata::Float(0x82002A1C)) {
+      h->wheels_on_ground != 0 && Fabs(speed) < still) {
     h->at_rest = uint8_t(1);
   }
   if (h->at_rest == 0) {
@@ -1345,6 +1391,7 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h) {
   double push_share = 1.0;
   if (DeltaStep()) {
     DeltaStepState& state = DeltaStepStateOf(h);
+    state.shake_extra = 0.0f;
     const double owed = double(state.shake_steps) + StepScale(h);
     if (owed < 1.0) {
       state.shake_steps = float(owed);
@@ -1365,7 +1412,12 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h) {
   if (step == 0 || step == 2) {
     double push = step == 0 ? Fmuls(amount, rdata::Float(0x82002A24)) : Fmuls(amount, c);
     if (DeltaStep()) {
+      const double unscaled = push;
       push *= push_share;
+      // The part above the 1/60 s step's push, taken back out of the
+      // ground-frame sum ApplyForces makes (+80/+84 read the force, not
+      // the impulse).
+      DeltaStepStateOf(h).shake_extra = float(push - unscaled);
     }
     const vl::Vector shake = {float(zero), float(push), float(zero), float(one)};
     AddToHVec(h->wheel_accumulators_0_x, shake);
@@ -1529,6 +1581,7 @@ uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
   // calls write the body; the stores here are the sum +368 and byte +3241).
   const vl::Mat4 ground = HMat(h->ground_matrix_m00);
   const vl::Vector world_up = vl::LoadVector(kUp);  // .data, nothing writes it here
+  bool spin_set = false;  // the angular velocity set below this step
   for (uint32_t w = 0; w < 4; w++) {
     const vl::Vector accumulator = HVec(HAt(h->wheel_accumulators_0_x, 16 * w));
     // The wheel's force in the ground frame (the original's frame + 112, a
@@ -1568,6 +1621,22 @@ uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
       }
     }
     RigidBodySetAngularVelocity(h->body, spin, f - 160);
+    spin_set = true;
+  }
+  if (DeltaStep()) {
+    // The engine shake's push on wheels 0 and 1 is scaled up by 1 / the
+    // step's share (the same impulse over a shorter step); the summed
+    // force read for +80/+84 keeps the 1/60 s step's push.
+    DeltaStepState& state = DeltaStepStateOf(h);
+    if (state.shake_extra != 0.0f) {
+      const vl::Vector extra = {float(0.0), state.shake_extra, float(0.0), float(0.0)};
+      vl::Vector ground_extra;
+      mm::InverseRotate(ground_extra, ground, extra);
+      h->wheel_forces_ground_x = float(double(h->wheel_forces_ground_x) - 2.0 * ground_extra.x);
+      h->wheel_forces_ground_y = float(double(h->wheel_forces_ground_y) - 2.0 * ground_extra.y);
+      h->wheel_forces_ground_z = float(double(h->wheel_forces_ground_z) - 2.0 * ground_extra.z);
+      state.shake_extra = 0.0f;
+    }
   }
   // +80, +84 from +2976, +2980 by +376 and the summed force's x.
   const double a = Fmuls(double(h->gauge_2), double(h->wheel_forces_ground_z));
@@ -1603,6 +1672,22 @@ uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
   {
     const uint32_t torque_body = h->body;
     copy_from_body(h->body_torque_x, torque_body, va::RigidBodyTorque(torque_body) - torque_body);
+  }
+  if (DeltaStep() && spin_set) {
+    // Tipped: the angular velocity was set (not added to) this step, so the
+    // spin the torques build doesn't carry to the next step. The original's
+    // spin over its 1/60 s step was the set one + the torque's / 60; with a
+    // shorter step the torque x dt would give less spin (2.4x at 144 fps).
+    // The torque divided by the step's share gives the original's spin,
+    // turned over this step's dt (the recorded +body_torque keeps its
+    // value).
+    const double share = 1.0 / StepScale(h);
+    const uint32_t torque_body = h->body;
+    if (schema::RigidBodyData* d = schema::RigidBody(torque_body).direct()) {
+      vl::Vec4ScaleBy(BodyVector(d, kBodyTorque), share);
+    } else {
+      vl::Vec4ScaleBy(schema::RigidBody(torque_body).torque_address(), share);
+    }
   }
   const uint32_t r3 = RigidBodyIntegrate(h->body,
                                          double(h->dt), f - 208);

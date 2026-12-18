@@ -632,8 +632,9 @@ void ForEachRacerVehicle(Each each) {
 }  // namespace
 
 void TickVehiclesSnapshot() {
-  ForEachRacerVehicle([](uint32_t vehicle, uint32_t, uint32_t) {
+  ForEachRacerVehicle([](uint32_t vehicle, uint32_t index, uint32_t) {
     vehicle::VehicleTickSnapshot(vehicle);
+    vehicle::VehicleLatchInputEdges(index);
   });
 }
 

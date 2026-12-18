@@ -333,17 +333,19 @@ dt / 10 with the flag on, set by `VehicleSimStep`).
   (the charge runs down by dt a step, so its hold above 5 kept 4 × count
   steps, not seconds).
 - **`UpdateBrakeHeat`'s fade build-up** (dead state): × the scale.
-- **The automatic gearbox's request 0x2000** is cleared from the input
-  record with the other edge flags after the tick's first step
-  (`VehicleSimStep` only; `VehicleTick` keeps it on both steps).
+- **The automatic gearbox's request 0x2000** stays in the input record for
+  every step of the tick, as `VehicleTick` keeps it for both of its steps
+  (first cleared after the tick's first step with the edge flags; changed
+  by the physics audit below: `UpdateGearbox` clears +2286 every step, so
+  the request holds it for the whole tick).
 - **`dt` and `inverse_dt`** stay pinned back to 1/60 and 60 after each
   step: `AiDriver::ReadVehicle` keeps its fixed 60 for the yaw, and nothing
   else reads them between steps (`ApplyInput` takes the step's dt).
 
-Left: `SolvePairs`' vertical push-out quarter (the collision world, now
-once a step: 1 - 0.75^(dt × 30) would keep a tick's); the pulse flags'
-latching (backfire, `blow_off_open`, `unknown_2281`/`2282`/`2248`); the
-edge flags below 30 fps (two ticks before one step); `brake_efficiency`
+Left: the pulse flags' latching (backfire, `blow_off_open`,
+`unknown_2248`; `unknown_2281`/`2282` have no reader outside the step, see
+the physics audit); the edge flags below 30 fps (two ticks before one
+step); `brake_efficiency`
 and `oil_factor` on the tick; the physics step's lifted fallback (taken
 only when the collision world's callback isn't known) runs unscaled.
 
@@ -412,6 +414,176 @@ Left (ranked by what's seen):
    follow) are set once a tick; not checked whether they step.
 5. The intro (view 3) and cutscene (view 5) cameras stay at 30 Hz by
    design; `Scenery::Update`'s visible lists use the tick's eye.
+
+### The physics audit
+
+Done 2026-12-18 (built, not yet driven): a second pass over every line of
+the per-step physics, the collision world and the step loop, after the
+drive found turns too fast and "some of the physics off" (the first
+swarm's list had missed `UpdateTireForces`' minimum slip). With
+`--delta_time=false` nothing changes: each change takes the original's
+arithmetic unless `DeltaStep()`, or lives in code that runs only with the
+flag on (`VehicleSimStep`, `TrackCollisionWorldStep`,
+`TrackCollisionFlags`). The collision world now runs inside a
+`DeltaStepScope` too (opened by `TrackCollisionWorldStep` around
+`CollisionWorldUpdate`), with its own scale, `car_physics::g_world_share`
+(`step_scale.h`): the update's step × 30, its share of the original's
+once-a-tick (1/30 s) update, taken before dt is zeroed for cars that
+don't collide. `h->dt` and `StepScale()` don't apply there (dt is pinned
+back to 1/60 after the vehicle step).
+
+The fixes:
+
+- **The rev limiter** (`vehicle_update.cpp`, `UpdateEngineTorque`): the
+  step that reaches the limiter's rpm sets the 0.05 s timer and keeps the
+  throttle; the throttle is cut while the timer runs. That free window was
+  one step long, so on the limiter the engine got ~25% throttle at 1/60,
+  ~11% at 144 fps and ~2% uncapped. Now the timer is set 1/60 - dt above
+  0.05 and the throttle is cut only once it's below 0.05: the free window
+  stays 1/60 s at any step (exactly the original's 1 on, 3 off at 1/60).
+- **The turbo's spool with the throttle on** (`UpdateTurbo`): its target
+  is boost + pressure, so the 0.1 is an increment of 0.1 × pressure a 1/60
+  s step, not a lerp: now 0.1 × the step's share (the pow form stays for
+  no throttle, toward the fixed floor; the lerp form spooled ~3% fast at
+  144 fps, ~5% uncapped). Above the cap with the throttle on, a 1/60 s
+  step's add-then-pull map (excess e → 0.6 e + 0.06 pressure, settling at
+  0.15 × pressure) is applied as its fractional iterate, cap + E + 0.6^s
+  (e - E), so the settling point doesn't drift with the step (the split
+  form settled at ~0.18 to 0.20 × pressure).
+- **The tip correction** (`ApplyForces`): while tipped (wheels down more
+  than ~26° from world up, or in the air), the angular velocity is set (not
+  added to) every step, so the spin torques build never carries over: the
+  step keeps only torque × dt. The original's was the set spin + torque /
+  60 (in inverse-inertia units). When the set ran this step, the body's
+  torque is divided by the step's share before `Integrate`, which gives
+  the original's spin, turned over this step (2.4× to 17× stronger turning
+  and righting while tipped than before the fix).
+- **The at-rest contact test** (`UpdateAtRest`): a contact's strength is
+  the world update's impulse, and for a resting or sliding contact that's
+  the force × the world's step: ~1/5 of the original's (one update a tick)
+  at 144 fps, ~1/33 uncapped, so contacts read as weak (< 70) far more
+  easily and slow cars froze at rest. The strength is now divided by the
+  step × 30 before the test (the scale is × 30, not × 60: the original's
+  world update followed two 1/60 s steps).
+- **The at-rest speed** (`UpdateAtRest`, 0.08 m/s): the speed a stopped
+  car regains in a step (gravity along the slope × the step) is per step,
+  so on short steps no slope ever beat it and cars on steep slopes stayed
+  frozen. Now 0.08 × the step's share (the slopes a car rolls away on stay
+  the original's). To watch in a drive: a car should still settle at rest
+  on flat ground uncapped (a threshold of ~0.004 m/s there).
+- **The engine shake in +80/+84** (`UpdateAero`, `ApplyForces`): the
+  shake's push on wheels 0 and 1 is scaled up by 1 / the step's share (the
+  same impulse over the shorter step); that inflated force also went into
+  the ground-frame sum `unknown_80`/`84` are made from (read by
+  `UpdateTorqueSplit`'s mode 2). The part above the 1/60 s push is kept in
+  `DeltaStepState::shake_extra` and taken back out of the sum.
+- **`steering_smoothed` on tan's error path** (`vehicle_physics.cpp`,
+  `PhysicsStep`): when the native `UpdateSteering` refuses and the lifted
+  original runs, its halving is redone from the value before as the native
+  one does (pow(0.5, the step's share)). Never seen in play.
+- **`DeltaStepState` at set-up** (`vehicle_physics.cpp`, `SetUp`, under
+  `SetUpPhysics` and `ResetPhysics`): erased, so a respawn's or
+  placement's reset (or a vehicle at the address of one destroyed by the
+  lifted fallback) doesn't inherit the traction counter's or the shake's
+  fraction.
+- **The gearbox request 0x2000** (`vehicle.cpp`, `VehicleSimStep`): kept
+  for every step of the tick (see step 3a's bullet), so `unknown_2286`
+  holds for the whole tick as in the original, not 1 step in n.
+- **The edge flags on a banked logic pass** (`vehicle.cpp`,
+  `VehicleLatchInputEdges`, called by `race_world::TickVehiclesSnapshot`
+  each logic pass): uncapped, a logic pass often takes no step (its delta
+  banked under 1 ms), and the controllers rebuild the record on the next
+  tick, so a shift or nitrous press could be lost. The record's edges (0x1,
+  0x2, 0x10000) are latched by input record until a step applies them
+  (`VehicleSimStep` ORs them back before `ApplyInput`); dropped on a mode
+  change (`SimStep_OnModeChange`).
+- **`SolvePairs`' push-out shares** (`collision_world.cpp`): each pass
+  fixes the push scale's share of a car-to-car overlap (x and z all, y a
+  quarter) an update; with the world after every step, 0.75^n of the
+  vertical overlap was left a tick instead of 0.75. Now each share is 1 -
+  (1 - s)^share (1.0 stays exactly 1.0).
+- **The wall query's move allowances** (`track_wall_query.cpp`):
+  `CornersThroughWall` counts a corner behind the wall as a hit only if
+  its previous placement was at most 1.1 × its move into the wall behind
+  the plane; `EdgesAcrossWall`'s through tests allow the ends' moves (at
+  least 0.2 m). The moves are the last update's, a step's now: they're
+  divided by the world share (a tick's move, as the original's update
+  saw), so corners left behind the wall by the averaged push are caught
+  again (likely seen as cars sinking into or snagging on walls while
+  scraping).
+- **The tick's contacts** (`track_world.cpp`): every world update throws
+  the contact list away, and the tick's readers (`TrackCollisionFlags`'
+  flags and status +76, the hit sounds' `Impact` and `Scrape`, the race
+  states' damage and hit counts, the HUD's gauge) read only the last
+  update's, so a hit in any earlier step of the tick was lost (~4 of 5 at
+  144 fps, ~29 of 30 uncapped), and a sustained contact's strength (an
+  impulse, the force × the step) read 5× to 33× small. Now
+  `TrackCollisionWorldStep` notes each update's racer contacts: the flags'
+  bits ORed, the strengths summed (status +76's by the original's rule, the
+  last track contact walked; and the first contact of each reader's mask,
+  0xFF000000 and 0x00FFFFFF), and the latest update's contacts of each kind
+  (an object, the track) copied. `TrackCollisionFlags` then puts a kind the
+  last update lacks back into the world's contacts (new pool entries, ahead
+  of the list), writes the summed strengths into the first contact of each
+  mask and +76, ORs the bits, and drops what's kept (also on a mode
+  change). A sustained contact's summed strength is the original's
+  once-a-tick impulse; a crash's is its own (impulses are velocity-based).
+  The responses themselves are untouched. The restored contacts and summed
+  strengths stay until the next world update, so the next step's
+  `UpdateAtRest` may read one tick's summed strength once (it then holds
+  its at-rest state for that step).
+
+Judged not real, or not changed:
+
+- **The collision world's end-of-update push** (`CollisionWorldUpdate`'s
+  `ApplyImpulses(body, 1.0)`): its push isn't a penalty from penetration
+  but the largest per-axis pair impulse (`CollisionPair::Respond`'s
+  contact impulse × its scale, through `AccumulateForce`), velocity-based
+  like `Respond`'s, so it doesn't stack with more updates. Scaling it by
+  the world share would have made car-to-car pushes too weak.
+- **The shift pulse flags `unknown_2281`/`2282`**: no reader outside the
+  step (2281 is read only by `UpdateBackfire` in the same step, natively
+  and in its lifted original; 2282 by nothing in our code), so there's
+  nothing once a tick to latch for.
+- **ABS** (`AntiLock`): on/off per substep, now at ~1.4 to ~14 kHz instead
+  of 600 Hz; not a constant to scale. If braking with ABS feels different,
+  log the mean of the wheels' brake over a tick at 144 fps and uncapped
+  first.
+- **`SimStep_Count`'s 1e-3 tolerance**: a step can run 0.1% over 1/60 s
+  (`StepScale()` up to ~1.001); nothing relies on it being at most 1
+  (`step_scale.h`'s comment says so now).
+- Already right (checked, not to convert): the rigid body (every rate × the
+  dt it's given, no damping), the suspension, axles and drivetrain (dt or
+  `substep_dt` throughout), `SteerTowards`' slew (a rate × dt),
+  `UpdateSteering`'s counter-steer (rad/s), the impulses and restitution,
+  friction (bounded by the normal impulse), the positional push-outs, the
+  pair clock, `AiDriver::ReadVehicle`'s pinned 60 (angular velocity is in
+  rad/s).
+
+Left:
+
+1. Drive it. None of the fixes is a clear cause of turns feeling too fast
+   at ordinary angles: no auditor found a per-step term left on the
+   steering path (pad, `ApplyInput`, `SteerTowards`, `UpdateSteering`,
+   `UpdateWheelAxes`, the tire forces, `ApplyForces`). What remains is
+   inherent to stepping finer: the body is integrated once a step with the
+   tire and suspension forces held over it, and `SuspensionTorques` takes
+   the previous step's mean tire force for load transfer, so the tire-body
+   loop and the load transfer's lag are 2.4× to 17× shorter. If turn-in
+   still feels off, a test is to step the body at a fixed 1/60 and
+   interpolate.
+2. `UpdateBackfire` fires on a throttle drop of 0.2 between consecutive
+   steps: a drop spread over n short steps (the traction cut is a float
+   moved by the step's share) fires it less often. Not changed: check what
+   feeds `throttle_used` first.
+3. The tick's readers' order against the logic pass's world steps isn't
+   checked: a reader running before `RaceWorld::Tick` in the same pass would
+   see the last render-only pass's update, not the kept contacts.
+4. The wall query reads `g_world_share` under any `DeltaStep()`: if it
+   also runs inside the vehicle's step (a ground probe), the share there is
+   the last world update's (the same step length within a pass).
+5. The physics step's lifted fallback (when the world's callback isn't
+   known) still runs unscaled (step 3a's "Left").
 
 ## Left for later
 

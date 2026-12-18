@@ -38,6 +38,7 @@
 
 #include <bit>
 #include <cstring>
+#include <unordered_map>
 
 namespace vehicle {
 
@@ -1319,11 +1320,43 @@ void VehicleTickSnapshot(uint32_t vehicle) {
   HStatus(st.address)->route_slice = own->route_slice;
 }
 
+namespace {
+
+// The edge flags VehicleSimStep clears after a tick's first step.
+constexpr uint32_t kInputEdges = 0x1u | 0x2u | 0x10000u;
+// The edges latched by VehicleLatchInputEdges and not yet stepped, by the
+// input record's address (main thread only).
+std::unordered_map<uint32_t, uint32_t> g_pending_edges;
+
+uint32_t InputRecordOf(uint32_t racer) {
+  return vector_library::LoadWord(G::input_records_address() + ((racer << 2) & 0x3FCu));
+}
+
+}  // namespace
+
+void VehicleLatchInputEdges(uint32_t racer) {
+  const uint32_t input = InputRecordOf(racer);
+  const uint32_t edges = schema::CarInput(input).flags() & kInputEdges;
+  if (edges != 0) {
+    g_pending_edges[input] |= edges;
+  }
+}
+
+void VehicleClearInputEdges() {
+  g_pending_edges.clear();
+}
+
 void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
                     const GuestCall& call) {
   const uint32_t v = vehicle, f = frame;
-  const uint32_t input =
-      vector_library::LoadWord(G::input_records_address() + ((racer << 2) & 0x3FCu));
+  const uint32_t input = InputRecordOf(racer);
+  // Edges latched on a tick no step took (its record since rebuilt).
+  const auto pending = g_pending_edges.find(input);
+  if (pending != g_pending_edges.end()) {
+    const schema::CarInput in(input);
+    in.set_flags(in.flags() | pending->second);
+    g_pending_edges.erase(pending);
+  }
   const uint32_t input_frame = f - 176;
   auto steer = [&](double target, double step, double f3, uint32_t left, uint32_t right) {
     GuestRegisters r;
@@ -1337,11 +1370,13 @@ void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
   };
   VehicleApplyInput(v, input, input_frame, steer, dt);
   {
-    // The edge flags act on the tick's first step: shift up and down, the
-    // nitrous toggle and (unlike VehicleTick, where it acts on both steps)
-    // the automatic gearbox's request 0x2000.
+    // The edge flags act on the tick's first step: shift up and down and
+    // the nitrous toggle. The automatic gearbox's request 0x2000 stays for
+    // every step of the tick, as VehicleTick keeps it for both of its
+    // steps (UpdateGearbox clears +2286 every step, so the request holds
+    // it for the whole tick).
     const schema::CarInput in(input);
-    in.set_flags(in.flags() & 0xFFFFFFFCu & ~0x10000u & ~0x2000u);
+    in.set_flags(in.flags() & ~kInputEdges);
   }
   // The substeps cover this step: substep_dt is dt / substep_count (fixed at
   // 1/600 for 1/60 steps), or the suspension's -dv/dt and the tire forces'

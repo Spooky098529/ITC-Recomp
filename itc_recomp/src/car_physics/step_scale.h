@@ -38,8 +38,18 @@ class DeltaStepScope {
   bool was_;
 };
 
+// The collision world's update as a share of the original's (once a tick,
+// 1/30 s): the step's dt x 30, set by track_collision's
+// TrackCollisionWorldStep (--delta_time only) before each update it runs,
+// inside a DeltaStepScope. Read only under DeltaStep() by the world's
+// conversions (SolvePairs' push-out share, the wall query's move
+// allowances); h->dt and StepScale() don't apply there (dt is pinned back
+// to 1/60 after the vehicle step).
+inline double g_world_share = 1.0;
+
 // The step in 1/60 s units (BeginStep's dt x 60; 1.0 for a 1/60 step, at
-// most 1 with delta time's steps).
+// most ~1.001 with delta time's steps: SimStep_Count's 1e-3 tolerance lets a
+// step run up to 0.1% over 1/60 s; nothing relies on it staying <= 1).
 inline double StepScale(const schema::VehicleData* h) {
   return double(h->dt) * 60.0;
 }
@@ -62,6 +72,10 @@ inline double PerStep(double k, double scale) {
 struct DeltaStepState {
   float traction = 0.0f;
   float shake_steps = 0.0f;
+  // UpdateAero's engine shake: the push added above the 1/60 s step's this
+  // step (ApplyForces takes it back out of the ground-frame sum for
+  // +80/+84).
+  float shake_extra = 0.0f;
 };
 // Kept by the vehicle's address; Vehicle::DestroyPhysics erases its entry,
 // so a vehicle made later at that address starts from nothing.
