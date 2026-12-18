@@ -1,9 +1,73 @@
-# Step 4: the cars (notes)
+# Steps 4 and 5: the cars (notes)
 
-Step 4 of `docs/shader-rework.md` for the cars, behind `--scene_cars_draws`
-(off by default). It needs `--merge_draws`, which makes the car plans.
+Steps 4 and 5 of `docs/shader-rework.md` for the cars. Step 4's flag,
+`--scene_cars_draws`, is gone since step 5: our draws are the only path.
 This file holds what moved, the files, the checks and what's left. The
 plan's own text stays in `docs/shader-rework.md`.
+
+## Step 5 (part 1, 2026-12-18): what moved
+
+Every `Model::Draw` (`car_draw/car_draw.cpp`, `ModelDrawOurs`) now draws
+its groups through our lists, in races and the front end alike (the car
+parts, wheels, interior, lamps' models, neons, the garage and stand cars
+all go through it). Nothing of an opaque group is recorded:
+
+- **Per part, not per plan.** The part's shape is made a mesh of ours once
+  (`draws/cars/cars.cpp`, `PartMeshFor`: its streams in `car.h`'s layout,
+  every material's triangles of both groups one after another), kept while
+  its streams' headers and its materials' index buffers stay the same, and
+  freed after 1,800 hand-overs unused. Skinned shapes aren't taken.
+- **A draw a material**, in the part's group's list (`RecordPartGroup`),
+  its marker's chunk handed to the render queue in a 1-slot entry at the
+  group's key and the depth the entry had. Its program, state, textures
+  and blocks are chosen as the merged runs' were, plus: the material's
+  blend (render state 3's word, decoded as the course does), its stage 3
+  texture, its c9-c12 offsets in the material block (new slots
+  `kOffsets01`, `kOffsets23`, added to the vertex's in `part.vert`), and Z
+  off at the keys after FramePasses' head 15 (buckets 13 and 38, where
+  the lamps draw into the lights' layer).
+- **Values, not slots.** The part's matrices and the scene's lights are
+  computed into host memory (`scenery_lists::ObjectValues`,
+  `SceneLightsValues`: RecordObject's and RecordSceneLights' values), the
+  textures the recording would set fetched without recording
+  (`scenery_lists::PartMaterialDraws`: the provider's slots,
+  `CameraPasses::RenderTarget`, sampler 6's).
+- The materials step 4 left: more than 3 textures (the untextured ones'
+  four), every group (0 and 1), the plate, rims, decals and stickers when
+  opaque. No material was refused for its shader in an attract race: all
+  of them are among the 34 car pixel shaders already written.
+
+Checked: an attract race, 150 frames from tick 300 against the baseline
+(`--merge_draws=true --interpolate_draw_state=false --max_fps=30`): 63
+frames differ, by at most 6 pixels (scattered dots). Not checked: the
+menus (the user's).
+
+## Step 5: what's left (still recorded into the command list)
+
+- **Groups with a blended material** (render state 3 not one, zero: the
+  lamps' lenses and glows, the glass, the plate's additive layer; group 1
+  mostly, key 270, and key 14): recorded as before with the object's
+  constants and the lights, in the same `Model::Draw`. Drawn ours, the
+  lamps' and plate's surfaces came out ~0.6 as bright as the replay's (the
+  same blend, depth and alpha states as the replay's draws in `draws.txt`;
+  the cause not found yet).
+- **The depth pre-pass** (`RecordShapeDepth` at `key_depth`, bucket 163):
+  the replay's; its shaders are the pass head's, not yet known.
+- **The morphed (skinned) shapes** (the wheels' and cockpit's morph,
+  `car_draw/morph.cpp`: `Model::QueueJobRelease`'s command 22 too) and any
+  part whose mesh can't be made: the whole `Model::Draw` recorded as before,
+  with step 4's merged plans.
+- **The merged plans** (`part_batches.cpp`) now only take parts of a
+  `Model::Draw` that falls back to its recording, so a car draws a draw a
+  material: more draws than step 4's runs (not measured). Joining our
+  part draws again is for later.
+- **`CarScene::Draw`'s chunks** (`car_scene_draw/scene_draw.cpp`: the
+  projection and light chunks, the shared textures): frame state read by
+  the course and the cars through their keyed values; left for the frame's
+  structure.
+- **The light kit's LEDs and spots** (lifted, never seen in play), and the
+  cars' depth draws for shadows (`DrawShapeDepth`: the shadows unit).
+- **D3D11:** the HLSL is generated, not built or run on Windows.
 
 ## What moved: the merged car parts
 

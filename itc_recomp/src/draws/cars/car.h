@@ -62,7 +62,12 @@ constexpr uint32_t kModTexAlpha = 5;        // PS c67
 // The alpha test: x the function (gpu::CompareOp; 7 always: none), y the
 // reference (0-1).
 constexpr uint32_t kAlphaTest = 6;
-constexpr uint32_t kSlots = 7;
+// A part drawn whole (step 5, its own mesh): TexOffsetVS c9-c12's x and y
+// (xy uv0's, zw uv1's; xy uv2's), added to the vertex's (0 there); 0 for
+// the merged parts, whose vertices carry them.
+constexpr uint32_t kOffsets01 = 7;
+constexpr uint32_t kOffsets23 = 8;
+constexpr uint32_t kSlots = 9;
 }  // namespace material
 
 // --- Vertices: one host-order mesh a segment of a car's plan, this layout

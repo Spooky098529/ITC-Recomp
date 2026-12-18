@@ -400,7 +400,7 @@ struct MaterialPick {
   uint32_t end = 0;
   uint32_t* textures = nullptr;
   // Sampler 6's texture as recorded (0 when the material doesn't set it):
-  // our car draws' (draws/cars/, --scene_cars_draws).
+  // our car draws' (draws/cars/).
   uint32_t* environment = nullptr;
 };
 std::optional<uint32_t> ModelRecordMaterials(const DrawCalls& calls,
@@ -463,7 +463,7 @@ struct PartGroupKey {
 };
 std::optional<PartGroupKey> PartMaterialGroupKey(uint32_t model, uint32_t record,
                                                  const uint32_t textures[3]);
-// Our car draws (draws/cars/, --scene_cars_draws): what
+// Our car draws (draws/cars/): what
 // ModelRecordMaterials sets from a part material's record, as it records
 // them: vertex c13, pixel c63-c67 (float bits, host order), render states
 // 48 (ZWriteEnable), 96 (AlphaTestEnable), 100 (AlphaRef) and 56 (the cull
@@ -492,6 +492,27 @@ std::optional<uint32_t> RecordPartMarker(uint32_t number);
 // queue where a moved system's chunk went (step 4's systems,
 // docs/shader-rework.md, "Step 4's groundwork"); none with no room.
 std::optional<uint32_t> RecordSceneListMarker(uint32_t our_list);
+// Our car draws (draws/cars/, docs/shader-rework.md step 5), nothing
+// recorded: RecordObject's c0-c8 (the product, the world, the eye: 36
+// floats) and RecordSceneLights' c0-c62 (252 floats) as their slots would
+// hold them; and what ModelRecordMaterials would set for each material of a
+// group: its PartMaterialInfo, its stage 0-3 textures (the texture
+// provider's slots and CameraPasses::RenderTarget as guest calls from
+// `frame`) and sampler 6's. nullopt for a group with a material it can't
+// describe (more than 4 textures, a shared pair that sets none).
+void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]);
+void SceneLightsValues(float out[252]);
+struct PartMaterialDraw {
+  uint32_t record = 0;
+  PartMaterial info;
+  uint32_t texture_count = 0;
+  uint32_t textures[4] = {};
+  bool sets_sampler6 = false;
+  uint32_t environment = 0;
+};
+std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& calls,
+                                                               uint32_t frame, uint32_t model,
+                                                               uint32_t shape, int32_t group);
 uint32_t RecordShapeDepthSlotCount(uint32_t model, uint32_t shape, int32_t group,
                                    uint32_t mask, uint32_t with_flagged);
 bool CommandListHasRoom(uint32_t list, uint32_t slots);

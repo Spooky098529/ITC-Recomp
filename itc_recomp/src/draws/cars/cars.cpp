@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <unordered_map>
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -14,15 +15,17 @@
 #include "draws/cars/car.h"
 #include "draws/draws.h"
 #include "guest.h"
+#include "native/shaders.h"
+#include "native/state.h"
+#include "render/state.h"
+#include "scenery_lists/batches.h"
 #include "schema/scenery_lists.h"
 #include "scenery_lists/scenery_lists.h"
 
-ITC_FLAG_BOOL(scene_cars_draws, false, "ITC",
-              "docs/shader-rework.md, step 4: the cars' merged parts drawn by our own programs "
-              "and blocks instead of the 360 command list's replay (needs --merge_draws)");
 ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
-              "A debugging aid for --scene_cars_draws: our car draws' lights and material "
-              "colors left black (their surfaces show black, to see which are ours)");
+              "A debugging aid for our car draws (docs/shader-rework.md, steps 4 and 5): their "
+              "lights and material colors left black (their surfaces show black, to see which "
+              "are ours)");
 
 namespace draws::cars {
 
@@ -143,7 +146,7 @@ struct Pending {
 std::vector<Pending> g_pending;
 
 struct Counts {
-  uint64_t runs = 0, no_program = 0, no_mesh = 0;
+  uint64_t runs = 0, parts = 0, no_program = 0, no_mesh = 0;
 } g_counts;
 std::vector<uint64_t> g_unknown_logged;
 std::vector<uint32_t> g_programs_logged;
@@ -266,8 +269,6 @@ void Decode(const uint8_t* p, uint32_t type, uint32_t endian, float f[4]) {
 
 }  // namespace
 
-bool Enabled() { return ITC_FLAG(scene_cars_draws); }
-
 uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices) {
   if (!in.declaration || in.stream_count == 0 || in.stream_count > 3) {
     return 0;
@@ -341,6 +342,9 @@ uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> ind
       }
       std::memcpy(o + kTo[a], f, 16);
     }
+    if (in.words_at == kNoWords) {
+      continue;  // a part's own mesh: part 0, layers and offsets 0
+    }
     const uint8_t* w = in.bytes[0] + size_t(v) * in.strides[0] + in.words_at;
     const uint32_t part = uint32_t(Float(FetchWord(w, e)));
     const uint32_t layers[2] = {uint32_t(Float(FetchWord(w + 4, e))),
@@ -360,6 +364,346 @@ void DestroySegmentMesh(uint32_t mesh) {
     draws::DestroyMesh(mesh);
   }
 }
+
+namespace {
+
+// FramePasses' head 15 (frame_passes/record_part3.cpp) turns Z off at
+// buckets 13 and 38 until the next head (7, at buckets 16 and 41): the cars'
+// lamps drawn there (the lights' layer, key 14) draw with Z off, as the
+// replay drew them (seen: depth control 0x60 at those draws).
+bool ZOffKey(uint32_t key) {
+  return (key > 13 && key < 16) || (key > 38 && key < 41);
+}
+
+// One draw of ours: its triangles in a mesh, its program, its material
+// (model, record) and what its recording set.
+struct OurDraw {
+  uint32_t mesh = 0, first_index = 0, index_count = 0;
+  ProgramInfo program;
+  uint32_t model = 0, record = 0;
+  uint32_t textures[4] = {};
+  uint32_t environment = 0;
+  uint32_t classes[2] = {};
+  uint32_t blend = 0x00010001;  // render state 3's word (one, zero: opaque)
+  bool own_offsets = false;     // the material's c9-c12 offsets in its block
+};
+
+// A list of `draws` sharing a scene block (the lights, the keyed values at
+// `key` filled at the hand-over) and an object block.
+uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, object::kSlots>& parts,
+                    const std::vector<OurDraw>& draws) {
+  const bool black = ITC_FLAG(scene_cars_draws_black);
+  Pending pending;
+  pending.key = key;
+  std::memcpy(pending.values.data(), lights, 63 * 16);
+  if (black) {
+    for (uint32_t c = 5; c < 63; c++) {
+      pending.values[c] = {};
+    }
+  }
+  pending.scene = g_scene_blocks.Reserve();
+  const uint32_t object_block = g_object_blocks.Take(parts[0].data(), parts.size() * 4);
+
+  const uint32_t list = draws::OpenList(draws::Target::kAny);
+  using G = schema::SceneryListsGlobals;
+  for (size_t i = 0; i < draws.size(); i++) {
+    const OurDraw& g = draws[i];
+    const ProgramInfo& program = g.program;
+    const scenery_lists::PartMaterialState m =
+        scenery_lists::PartMaterialStateOf(g.model, g.record);
+    // The material block.
+    std::array<Vec4, material::kSlots> mat{};
+    auto put = [&](uint32_t slot, const uint32_t* words) {
+      for (uint32_t c = 0; c < 4; c++) {
+        mat[slot][c] = Float(words[c]);
+      }
+    };
+    put(material::kMatColorVS, m.c13);
+    put(material::kBaseColor, m.pixel + 0);
+    put(material::kMatParam, m.pixel + 4);
+    put(material::kMatAmbientDiffuse, m.pixel + 8);
+    put(material::kMatSpecularColor, m.pixel + 12);
+    put(material::kModTexAlpha, m.pixel + 16);
+    mat[material::kAlphaTest][0] = m.alpha_test ? float(kAlphaFunc) : 7.0f;
+    mat[material::kAlphaTest][1] = float(m.alpha_ref & 0xFF) * (1.0f / 255.0f);
+    if (g.own_offsets) {
+      uint32_t offsets[8], thirds[4];
+      scenery_lists::PartMaterialOffsets(g.model, g.record, offsets, thirds);
+      put(material::kOffsets01, offsets);
+      put(material::kOffsets23, offsets + 4);
+    }
+    if (black) {
+      mat[material::kMatColorVS] = {0, 0, 0, 1};
+      mat[material::kMatAmbientDiffuse] = {0, 0, 0, 0};
+      mat[material::kMatSpecularColor] = {0, 0, 0, 0};
+      mat[material::kMatParam][1] = 0;
+    }
+    const uint32_t material_block = g_material_blocks.Take(mat[0].data(), mat.size() * 4);
+
+    draws::Draw d{};
+    d.program = draws::Program::kCars;
+    d.variant = program.variant;
+    d.state.cull = uint8_t(m.cull & 3);
+    d.state.front_clockwise = uint8_t((m.cull >> 2) & 1);
+    d.state.z_enable = 1;
+    d.state.z_write = uint8_t(m.z_write != 0);
+    d.state.z_func = kZFunc;
+    {
+      // The blend table's word laid out as a blend control (as the course's).
+      const uint32_t b = g.blend;
+      d.state.src_color = uint8_t(render::BlendFactor(b & 0x1F));
+      d.state.color_op = uint8_t(render::BlendOp(b >> 5 & 7));
+      d.state.dst_color = uint8_t(render::BlendFactor(b >> 8 & 0x1F));
+      d.state.src_alpha = uint8_t(render::BlendFactor(b >> 16 & 0x1F));
+      d.state.alpha_op = uint8_t(render::BlendOp(b >> 21 & 7));
+      d.state.dst_alpha = uint8_t(render::BlendFactor(b >> 24 & 0x1F));
+      using F = gpu::BlendFactor;
+      using O = gpu::BlendOp;
+      d.state.blend = !(d.state.src_color == uint8_t(F::kOne) &&
+                        d.state.dst_color == uint8_t(F::kZero) &&
+                        d.state.color_op == uint8_t(O::kAdd) &&
+                        d.state.src_alpha == uint8_t(F::kOne) &&
+                        d.state.dst_alpha == uint8_t(F::kZero) &&
+                        d.state.alpha_op == uint8_t(O::kAdd));
+    }
+    d.state.write_mask = 0xF;
+    if (ZOffKey(key)) {
+      d.state.z_enable = 0;  // the pass's head turns Z off
+      d.state.z_write = 0;
+    }
+    d.mesh = g.mesh;
+    d.first_index = g.first_index;
+    d.index_count = g.index_count;
+    d.blocks[0] = g_scene_blocks.blocks[pending.scene].block;
+    d.blocks[1] = object_block;
+    d.blocks[3] = material_block;
+    // The environment: the material's own, else the one the scene leaves at
+    // sampler 6 (the materials that don't set it draw with it).
+    const uint32_t environment = g.environment ? g.environment : G::sampler6_texture();
+    for (uint32_t b = 0; b < program.texture_count && b < draws::kMaxTextures; b++) {
+      const uint32_t stage = program.stages[b];
+      draws::Texture& x = d.textures[b];
+      if (stage < 4) {
+        // FramePasses' head leaves stages 0-3 linear with linear mips; the
+        // material sets its textures' addressing (seen at the replay's draws).
+        x.min_filter = x.mag_filter = 1;
+        x.mip_filter = 1;
+        x.address_u = m.address_u[stage];
+        x.address_v = m.address_v[stage];
+        if (stage >= 2 || !g.classes[stage]) {
+          x.kind = draws::TextureKind::kGameTexture;
+          x.value = g.textures[stage];
+        } else {
+          x.kind = draws::TextureKind::kLayerClass;
+          x.value = g.classes[stage];
+        }
+      } else if (stage == 6) {
+        // Sampler 6's states as the materials set them: Min/MagFilter 4
+        // (anisotropic), MaxAnisotropy 3; MipFilter none and clamped
+        // addressing (the pass's).
+        x.kind = draws::TextureKind::kGameTexture;
+        x.value = environment;
+        x.min_filter = x.mag_filter = 4;
+        x.max_anisotropy = 3;
+        x.mip_filter = 2;
+        x.address_u = x.address_v = 2;
+      } else if (stage == 7) {
+        x.kind = draws::TextureKind::kGameTexture;  // at the hand-over
+        pending.shadow_bindings.push_back({uint32_t(i), b});
+      }
+    }
+    draws::Add(list, d);
+  }
+  pending.list = list;
+  g_pending.push_back(std::move(pending));
+  return list;
+}
+
+// The programs' stages each draw can take (0-3, 6, 7).
+bool StagesTaken(const ProgramInfo& p) {
+  for (uint32_t b = 0; b < p.texture_count && b < 5; b++) {
+    if (p.stages[b] > 7 || p.stages[b] == 4 || p.stages[b] == 5) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A shader object's microcode hash (as part_batches.cpp's), kept by the
+// object's address and its microcode's address and size.
+struct ShaderKey {
+  uint32_t object, address, size;
+  bool operator==(const ShaderKey&) const = default;
+};
+struct ShaderKeyHash {
+  size_t operator()(const ShaderKey& k) const {
+    return size_t(k.object) * 0x9E3779B1u ^ size_t(k.address) * 31u ^ k.size;
+  }
+};
+std::unordered_map<ShaderKey, uint64_t, ShaderKeyHash> g_shader_hashes;
+uint64_t ShaderHash(uint32_t object, uint32_t address_at, uint32_t size_at) {
+  if (!object) {
+    return 0;
+  }
+  const uint32_t address = guest::LoadU32(object + address_at);
+  const uint32_t size = guest::LoadU32(object + size_at);
+  const ShaderKey key{object, address, size};
+  if (auto it = g_shader_hashes.find(key); it != g_shader_hashes.end()) {
+    return it->second;
+  }
+  const uint32_t physical = native::GpuPhysicalAddress(address);
+  uint64_t hash = 0;
+  if (size != 0 && size <= native::kPhysicalMemorySize &&
+      physical <= native::kPhysicalMemorySize - size) {
+    hash = native::MicrocodeHash(native::PhysicalHostAddress(physical), size);
+  }
+  if (g_shader_hashes.size() > 65536) {
+    g_shader_hashes.clear();
+  }
+  g_shader_hashes.emplace(key, hash);
+  return hash;
+}
+
+// --- A part's shape as a mesh of ours (step 5) ---
+
+struct PartMaterialMesh {
+  uint32_t record = 0, index_buffer = 0, primitive_type = 0, draw_count = 0;
+  uint32_t first_index = 0, index_count = 0;
+};
+struct PartMesh {
+  uint32_t mesh = 0;
+  uint32_t buffers[3] = {};
+  uint32_t words[3][2] = {};  // the streams' headers' +24 and +28
+  uint32_t declaration = 0;
+  std::vector<PartMaterialMesh> materials;  // both groups', group 0's first
+  uint64_t used = 0;
+  bool failed = false;
+};
+struct PartKey {
+  uint32_t model, shape;
+  bool operator==(const PartKey&) const = default;
+};
+struct PartKeyHash {
+  size_t operator()(const PartKey& k) const { return size_t(k.model) * 0x9E3779B1u ^ k.shape; }
+};
+std::unordered_map<PartKey, PartMesh, PartKeyHash> g_part_meshes;
+uint64_t g_part_frame = 0;  // hand-overs so far
+constexpr uint64_t kPartMeshUnused = 1800;  // hand-overs a mesh is kept unused
+
+// Whether `mesh` was made from the shape as it is now.
+bool PartMeshCurrent(const PartMesh& mesh, const scenery_lists::PartShape& shape,
+                     const scenery_lists::PartShape& shape1) {
+  if (mesh.declaration != shape.declaration) {
+    return false;
+  }
+  for (uint32_t k = 0; k < shape.streams; k++) {
+    if (mesh.buffers[k] != shape.buffers[k] ||
+        guest::LoadU32(shape.buffers[k] + 24) != mesh.words[k][0] ||
+        guest::LoadU32(shape.buffers[k] + 28) != mesh.words[k][1]) {
+      return false;
+    }
+  }
+  const uint32_t count = uint32_t(std::max(shape.count, 0) + std::max(shape1.count, 0));
+  if (mesh.materials.size() != count) {
+    return false;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    const bool first = i < uint32_t(std::max(shape.count, 0));
+    const uint32_t record = first ? shape.first + 512 * i
+                                  : shape1.first + 512 * (i - uint32_t(std::max(shape.count, 0)));
+    const PartMaterialMesh& m = mesh.materials[i];
+    if (m.record != record || guest::LoadU32(record + 352 + 24) != m.index_buffer) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The shape's mesh, made (again) when there's none or the shape changed;
+// null where it can't be made (skinned, an element or index buffer it
+// doesn't read).
+const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
+  const auto shape = scenery_lists::PartShapeInfo(model, shape_index, 0);
+  const auto shape1 = scenery_lists::PartShapeInfo(model, shape_index, 1);
+  if (!shape || !shape1 || shape->skinned) {
+    return nullptr;
+  }
+  PartMesh& mesh = g_part_meshes[{model, shape_index}];
+  mesh.used = g_part_frame;
+  if ((mesh.mesh || mesh.failed) && PartMeshCurrent(mesh, *shape, *shape1)) {
+    return mesh.mesh ? &mesh : nullptr;
+  }
+  if (mesh.mesh) {
+    DestroySegmentMesh(mesh.mesh);
+  }
+  mesh = PartMesh{};
+  mesh.used = g_part_frame;
+  mesh.declaration = shape->declaration;
+  // Kept as failed (made again only when the shape changes).
+  mesh.failed = true;
+  SegmentStreams in;
+  in.declaration = shape->declaration;
+  in.stream_count = shape->streams;
+  in.words_at = kNoWords;
+  uint32_t vertices = UINT32_MAX;
+  for (uint32_t k = 0; k < shape->streams; k++) {
+    const uint32_t header = shape->buffers[k];
+    mesh.buffers[k] = header;
+    if (!header || shape->strides[k] == 0) {
+      return nullptr;
+    }
+    mesh.words[k][0] = guest::LoadU32(header + 24);
+    mesh.words[k][1] = guest::LoadU32(header + 28);
+    const uint32_t size = (mesh.words[k][1] >> 2 & 0xFFFFFF) * 4;
+    in.endians[k] = mesh.words[k][1] & 3;
+    in.strides[k] = shape->strides[k];
+    in.bytes[k] = guest::PlainRange(mesh.words[k][0] & ~3u, size);
+    if (!in.bytes[k]) {
+      return nullptr;
+    }
+    vertices = std::min(vertices, size / shape->strides[k]);
+  }
+  if (vertices == 0 || vertices == UINT32_MAX) {
+    return nullptr;
+  }
+  in.vertex_count = vertices;
+  std::vector<uint32_t> indices;
+  const scenery_lists::PartShape* shapes[2] = {&*shape, &*shape1};
+  for (const scenery_lists::PartShape* sh : shapes) {
+    for (int32_t j = 0; j < sh->count; j++) {
+      const uint32_t record = sh->first + 512 * uint32_t(j);
+      PartMaterialMesh& m = mesh.materials.emplace_back();
+      m.record = record;
+      m.index_buffer = guest::LoadU32(record + 352 + 24);
+      const uint8_t* r = guest::PlainRange(record, 512);
+      std::vector<uint32_t> triangles;
+      if (!r || !scenery_batches::ReadTriangles(r, triangles)) {
+        return nullptr;
+      }
+      for (const uint32_t t : triangles) {
+        if (t >= vertices) {
+          return nullptr;
+        }
+      }
+      m.first_index = uint32_t(indices.size());
+      m.index_count = uint32_t(triangles.size());
+      indices.insert(indices.end(), triangles.begin(), triangles.end());
+    }
+  }
+  if (indices.empty()) {
+    return nullptr;
+  }
+  mesh.mesh = MakeSegmentMesh(in, indices);
+  if (!mesh.mesh) {
+    return nullptr;
+  }
+  mesh.failed = false;
+  return &mesh;
+}
+
+std::vector<uint64_t> g_part_unknown_logged;
+
+}  // namespace
 
 std::optional<uint32_t> RecordRun(const RunDraw& run) {
   if (run.groups.empty() || !run.lights) {
@@ -394,23 +738,27 @@ std::optional<uint32_t> RecordRun(const RunDraw& run) {
                    g.pixel_shader, g.vertex_shader, p->variant);
     }
   }
-  const bool black = ITC_FLAG(scene_cars_draws_black);
-
-  // The scene block: the run's lights as RecordSceneLights recorded them
-  // (pixel c0-c62, host order in the slots after the chunk's header); the
-  // keyed part at the hand-over.
-  Pending pending;
-  pending.key = run.key;
-  command_list::LoadWords(run.lights + 16, pending.values.data(), 63 * 4);
-  if (black) {
-    for (uint32_t c = 5; c < 63; c++) {
-      pending.values[c] = {};
-    }
+  std::vector<OurDraw> draws;
+  draws.reserve(run.groups.size());
+  for (size_t i = 0; i < run.groups.size(); i++) {
+    const GroupDraw& g = run.groups[i];
+    OurDraw& d = draws.emplace_back();
+    d.mesh = g.mesh;
+    d.first_index = g.first_index;
+    d.index_count = g.index_count;
+    d.program = programs[i];
+    d.model = g.model;
+    d.record = g.record;
+    std::copy(std::begin(g.textures), std::end(g.textures), d.textures);
+    d.environment = g.environment;
+    d.classes[0] = g.classes[0];
+    d.classes[1] = g.classes[1];
   }
-  pending.scene = g_scene_blocks.Reserve();
-
-  // The object block: each part's matrices as RecordObject recorded them
-  // (c0-c7 after the chunk's header).
+  // The run's lights as RecordSceneLights recorded them (pixel c0-c62, host
+  // order in the slots after the chunk's header) and each part's matrices
+  // as RecordObject recorded them (c0-c7 after its header).
+  float lights[63 * 4];
+  command_list::LoadWords(run.lights + 16, lights, 63 * 4);
   std::array<Vec4, object::kSlots> parts{};
   for (uint32_t p = 0; p < object::kParts; p++) {
     if (run.part_constants[p]) {
@@ -418,94 +766,7 @@ std::optional<uint32_t> RecordRun(const RunDraw& run) {
                               parts[p * object::kPartSlots].data(), 8 * 4);
     }
   }
-  const uint32_t object_block = g_object_blocks.Take(parts[0].data(), parts.size() * 4);
-
-  const uint32_t list = draws::OpenList(draws::Target::kAny);
-  using G = schema::SceneryListsGlobals;
-  for (size_t i = 0; i < run.groups.size(); i++) {
-    const GroupDraw& g = run.groups[i];
-    const ProgramInfo& program = programs[i];
-    const scenery_lists::PartMaterialState m =
-        scenery_lists::PartMaterialStateOf(g.model, g.record);
-    // The material block.
-    std::array<Vec4, material::kSlots> mat{};
-    auto put = [&](uint32_t slot, const uint32_t* words) {
-      for (uint32_t c = 0; c < 4; c++) {
-        mat[slot][c] = Float(words[c]);
-      }
-    };
-    put(material::kMatColorVS, m.c13);
-    put(material::kBaseColor, m.pixel + 0);
-    put(material::kMatParam, m.pixel + 4);
-    put(material::kMatAmbientDiffuse, m.pixel + 8);
-    put(material::kMatSpecularColor, m.pixel + 12);
-    put(material::kModTexAlpha, m.pixel + 16);
-    mat[material::kAlphaTest][0] = m.alpha_test ? float(kAlphaFunc) : 7.0f;
-    mat[material::kAlphaTest][1] = float(m.alpha_ref & 0xFF) * (1.0f / 255.0f);
-    if (black) {
-      mat[material::kMatColorVS] = {0, 0, 0, 1};
-      mat[material::kMatAmbientDiffuse] = {0, 0, 0, 0};
-      mat[material::kMatSpecularColor] = {0, 0, 0, 0};
-      mat[material::kMatParam][1] = 0;
-    }
-    const uint32_t material_block = g_material_blocks.Take(mat[0].data(), mat.size() * 4);
-
-    draws::Draw d{};
-    d.program = draws::Program::kCars;
-    d.variant = program.variant;
-    d.state.cull = uint8_t(m.cull & 3);
-    d.state.front_clockwise = uint8_t((m.cull >> 2) & 1);
-    d.state.z_enable = 1;
-    d.state.z_write = uint8_t(m.z_write != 0);
-    d.state.z_func = kZFunc;
-    d.state.blend = 0;  // the merged materials are opaque
-    d.state.write_mask = 0xF;
-    d.mesh = g.mesh;
-    d.first_index = g.first_index;
-    d.index_count = g.index_count;
-    d.blocks[0] = 0;  // filled below (the scene block's number)
-    d.blocks[1] = object_block;
-    d.blocks[3] = material_block;
-    d.blocks[0] = g_scene_blocks.blocks[pending.scene].block;
-    // The environment: the group's own, else the one the scene leaves at
-    // sampler 6 (the materials that don't set it draw with it).
-    const uint32_t environment = g.environment ? g.environment : G::sampler6_texture();
-    for (uint32_t b = 0; b < program.texture_count && b < draws::kMaxTextures; b++) {
-      const uint32_t stage = program.stages[b];
-      draws::Texture& x = d.textures[b];
-      if (stage < 3) {
-        // FramePasses' head leaves stages 0-3 linear with linear mips; the
-        // material sets its textures' addressing (seen at the replay's draws).
-        x.min_filter = x.mag_filter = 1;
-        x.mip_filter = 1;
-        x.address_u = m.address_u[stage];
-        x.address_v = m.address_v[stage];
-        if (stage >= 2 || !g.classes[stage]) {
-          x.kind = draws::TextureKind::kGameTexture;
-          x.value = g.textures[stage];
-        } else {
-          x.kind = draws::TextureKind::kLayerClass;
-          x.value = g.classes[stage];
-        }
-      } else if (stage == 6) {
-        // Sampler 6's states as the materials set them: Min/MagFilter 4
-        // (anisotropic), MaxAnisotropy 3; MipFilter none and clamped
-        // addressing (the pass's).
-        x.kind = draws::TextureKind::kGameTexture;
-        x.value = environment;
-        x.min_filter = x.mag_filter = 4;
-        x.max_anisotropy = 3;
-        x.mip_filter = 2;
-        x.address_u = x.address_v = 2;
-      } else if (stage == 7) {
-        x.kind = draws::TextureKind::kGameTexture;  // at the hand-over
-        pending.shadow_bindings.push_back({uint32_t(i), b});
-      }
-    }
-    draws::Add(list, d);
-  }
-  pending.list = list;
-  g_pending.push_back(std::move(pending));
+  const uint32_t list = RecordList(run.key, lights, parts, draws);
   if (++g_counts.runs % 20000 == 1) {
     ITC_LOG_INFO("car draws: {} runs ours; refused: {} no program, {} no mesh", g_counts.runs,
                  g_counts.no_program, g_counts.no_mesh);
@@ -513,11 +774,77 @@ std::optional<uint32_t> RecordRun(const RunDraw& run) {
   return list;
 }
 
+bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count) {
+  const PartMesh* mesh = PartMeshFor(model, shape);
+  if (!mesh) {
+    g_counts.no_mesh++;
+    return false;
+  }
+  for (uint32_t gi = 0; gi < count; gi++) {
+    for (const scenery_lists::PartMaterialDraw& m : groups[gi].materials) {
+      const uint64_t ps = ShaderHash(m.info.pixel_shader, 24, 64);
+      const uint64_t vs = ShaderHash(m.info.vertex_shader, 48, 600);
+      const auto p = ProgramFor(ps, Normalizes(vs));
+      if (!p || !StagesTaken(*p) ||
+          (m.info.primitive_type != 4 && m.info.primitive_type != 6)) {
+        g_counts.no_program++;
+        if (std::find(g_part_unknown_logged.begin(), g_part_unknown_logged.end(), ps) ==
+            g_part_unknown_logged.end()) {
+          g_part_unknown_logged.push_back(ps);
+          ITC_LOG_INFO("car draws: a part's pixel shader {:016X} (vertex shader {:016X}, "
+                       "primitive {}, blend {:08X}, {} textures) has no program of ours: the "
+                       "part stays with the replay",
+                       ps, vs, m.info.primitive_type, m.info.blend, m.texture_count);
+        }
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
+                         const float* object, const float* lights) {
+  const PartMesh& mesh = g_part_meshes[{model, shape}];  // PartReady made it
+  std::array<Vec4, object::kSlots> parts{};
+  std::memcpy(parts[0].data(), object, 8 * 16);
+  // The group's materials' place in the mesh: group 1's after group 0's.
+  size_t first = 0;
+  if (group.group == 1) {
+    const auto shape0 = scenery_lists::PartShapeInfo(model, shape, 0);
+    first = shape0 ? size_t(std::max(shape0->count, 0)) : 0;
+  }
+  std::vector<OurDraw> draws;
+  draws.reserve(group.materials.size());
+  for (size_t i = 0; i < group.materials.size(); i++) {
+    const scenery_lists::PartMaterialDraw& m = group.materials[i];
+    const PartMaterialMesh& range = mesh.materials[first + i];
+    if (range.index_count == 0) {
+      continue;
+    }
+    OurDraw& d = draws.emplace_back();
+    d.mesh = mesh.mesh;
+    d.first_index = range.first_index;
+    d.index_count = range.index_count;
+    d.program = *ProgramFor(ShaderHash(m.info.pixel_shader, 24, 64),
+                            Normalizes(ShaderHash(m.info.vertex_shader, 48, 600)));
+    d.model = model;
+    d.record = m.record;
+    std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
+    d.environment = m.environment;
+    d.blend = m.info.blend;
+    d.own_offsets = true;
+  }
+  const uint32_t list = RecordList(group.key, lights, parts, draws);
+  if (++g_counts.parts % 50000 == 1) {
+    ITC_LOG_INFO("car draws: {} part groups ours; refused: {} no program, {} no mesh",
+                 g_counts.parts, g_counts.no_program, g_counts.no_mesh);
+  }
+  return list;
+}
+
 void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
                        uint32_t pixel_slot, uint32_t sampler, uint32_t filter, uint32_t texture) {
-  if (!Enabled()) {
-    return;
-  }
   if (matrix_slots != 0 && reg <= 17 && reg + 4 > 14) {
     float m[16];
     command_list::LoadWords(matrix_slots, m, 16);
@@ -544,16 +871,10 @@ void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32
 }
 
 void OnUseProjTex(uint32_t key, bool on) {
-  if (!Enabled()) {
-    return;
-  }
   Push(key, kKeyedFlags, Vec4{on ? 1.0f : 0.0f, 0, 0, 0});
 }
 
 void HandOver() {
-  if (!Enabled()) {
-    return;
-  }
   SortEvents();
   for (Pending& p : g_pending) {
     const Keyed k = Resolve(p.key);
@@ -576,6 +897,17 @@ void HandOver() {
   g_pending.clear();
   Fold();
   g_scene_blocks.used = g_object_blocks.used = g_material_blocks.used = 0;
+  // The parts' meshes not drawn for a while (their car gone) freed.
+  if (++g_part_frame % 600 == 0) {
+    for (auto it = g_part_meshes.begin(); it != g_part_meshes.end();) {
+      if (it->second.used + kPartMeshUnused < g_part_frame) {
+        DestroySegmentMesh(it->second.mesh);
+        it = g_part_meshes.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
 }
 
 }  // namespace draws::cars

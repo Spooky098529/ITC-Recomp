@@ -75,8 +75,10 @@ void main() {
   v_normal = normal;
   v_tangent = vec4(normalized(rotation * in_tangent.xyz), in_tangent.w);
   v_color = in_color * car_material[CARS_MATERIAL_MAT_COLOR_VS];
-  v_uv01 = vec4(in_uv0.xy + in_offsets01.xy, in_uv1.xy + in_offsets01.zw);
-  v_uv2 = in_uv2.xy + in_offsets23.xy;
+  vec4 offsets01 = in_offsets01 + car_material[CARS_MATERIAL_OFFSETS01];
+  vec2 offsets23 = in_offsets23.xy + car_material[CARS_MATERIAL_OFFSETS23].xy;
+  v_uv01 = vec4(in_uv0.xy + offsets01.xy, in_uv1.xy + offsets01.zw);
+  v_uv2 = in_uv2.xy + offsets23;
   mat4 shadow = mat4(car_scene[CARS_SCENE_SHADOW_MATRIX], car_scene[CARS_SCENE_SHADOW_MATRIX + 1],
                      car_scene[CARS_SCENE_SHADOW_MATRIX + 2],
                      car_scene[CARS_SCENE_SHADOW_MATRIX + 3]);
