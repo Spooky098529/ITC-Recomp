@@ -905,6 +905,24 @@ step 0's ~1.45 MB of block copies (~215 KB of it new):
   effects' blocks (~5 KB), the course's frame blocks (~4 KB).
 - No block is sent with the bytes it already holds (0.1 a frame).
 
+### Step 6's car blocks (2026-12-18)
+
+The cars' pools (`draws/cars/cars.cpp`, `Pool`) keep their blocks by their
+bytes: a draw hashes its block's bytes (`base::Hash64`, then a compare to
+confirm), takes the block holding them if there is one, else a block no
+draw took for 8 hand-overs, else a new one. The scene blocks, filled at
+the hand-over, are given to their list's draws there (`AddedDraw`). Cars'
+uploads ~372 -> ~112 KB a frame (~245 -> ~59 updates); the frame ~470 ->
+~240-265 KB in the same stretch of the race.
+
+The check: the 150 frames against the baseline, 13 differing (2 before);
+the 11 new ones (frames 2 to 62, up to 272 px) are the tunnel wall's
+flashing lights at another point of their flash, the same in two runs; the
+cars draw the same. That's the timing-dependent set step 4's check met
+("Step 4's state"), not a drawing change.
+
+By the user's call (2026-12-18), no more changes to uploads after this one.
+
 ### Step 4's state (2026-12-18)
 
 Done by a swarm of five, one per system, each in its own worktree, merged by
