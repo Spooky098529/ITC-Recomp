@@ -9,6 +9,7 @@
 
 #include "base/log.h"
 #include "command_list/command_list.h"
+#include "draws/post/post.h"
 #include "schema/app_start_up.h"
 #include "schema/command_list.h"
 #include "schema/scene_target.h"
@@ -137,10 +138,13 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   if (!Ready(list, 24)) {
     return std::nullopt;
   }
+  // Drawn by our renderer (draws/post/post.h, --scene_post_draws): the
+  // chunk keeps its render and sampler states, the draw a marker.
+  const bool ours = draws::post::Enabled();
   command_list::OpenChunk(list);
   const uint32_t chunk = Header(list);
-  Slot3(list, 4, 1, 0);
-  {
+  if (!ours) {
+    Slot3(list, 4, 1, 0);
     const uint32_t s = Slot(list);
     Put(s + 0, 0);
     Put(s + 4, rect.texture());
@@ -155,10 +159,13 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   Slot3(list, 2, 2, 0);
   Slot3(list, 0, 20, 1);
   Slot3(list, 0, 16, 1);
-  Slot3(list, 13, 1, 0);
-  Slot3(list, 6, 1, 2);
-  Slot3(list, 5, 4, 0);
-  const uint32_t vertex = command_list::AllocateVertices(list, 4, false);
+  uint32_t vertex = 0;
+  if (!ours) {
+    Slot3(list, 13, 1, 0);
+    Slot3(list, 6, 1, 2);
+    Slot3(list, 5, 4, 0);
+    vertex = command_list::AllocateVertices(list, 4, false);
+  }
 
   // 1.0 four times in the frame (never read), as the original's loop.
   const float one = G::one();
@@ -178,6 +185,41 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   const float fy[2] = {float(double(top)), float(double(bottom))};
   // Texture coordinates copied as floats (lfs, stfs).
   auto coordinate = [](float value) { return float(double(value)); };
+  if (ours) {
+    // The drawer's [triangle strip, VS 1, PS 2] over the rectangle: its
+    // first three corners as a rectangle list's, white, z 1; the viewport
+    // transform off for it as the drawer's draw sets it (render state 304),
+    // the sampler as the chunk sets it (linear; the mip filter and address
+    // modes as the frame leaves them: none, clamped).
+    float corners[3][10] = {};
+    for (uint32_t corner = 0; corner < 3; corner++) {
+      const uint32_t right_side = corner & 1, bottom_side = corner >> 1;
+      float* v = corners[corner];
+      v[0] = fx[right_side];
+      v[1] = fy[bottom_side];
+      v[2] = one;
+      v[3] = 1.0f;
+      v[4] = v[5] = v[6] = v[7] = 1.0f;  // 0xFFFFFFFF
+      v[8] = coordinate(right_side ? rect.u1() : rect.u0());
+      v[9] = coordinate(bottom_side ? rect.v1() : rect.v0());
+    }
+    draws::post::Quad q;
+    q.kind = draws::post::RectKind();
+    q.corners = reinterpret_cast<const uint8_t*>(corners);
+    q.state = draws::post::StateFrom(blend, blend ? 0x07060706u : 0x00010001u);
+    q.texture_count = 1;
+    q.textures[0] = draws::post::GameTexture(rect.texture(), 1, 1, 2);
+    const uint32_t ours_list = draws::post::OpenList();
+    draws::post::Add(ours_list, 0, q);
+    Slot3(list, 1, 1, 0);
+    Slot2(list, 304, 0);
+    draws::post::RecordMarker(list, ours_list);
+    Slot3(list, 1, 1, 0);
+    Slot2(list, 304, 1);
+    Slot3(list, 36, 0, 0);
+    command_list::CloseChunk(list);
+    return chunk;
+  }
   for (uint32_t corner = 0; corner < 4; corner++) {
     const uint32_t v = vertex + 24 * corner;
     const uint32_t right_side = corner & 1, bottom_side = corner >> 1;

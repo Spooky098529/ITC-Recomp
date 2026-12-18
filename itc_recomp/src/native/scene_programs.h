@@ -33,6 +33,10 @@ struct FamilyProgram {
   gpu::ShaderDesc vertex, pixel;
   uint8_t stages[draws::kMaxTextures] = {};
   const char* name = nullptr;
+  // A block binding (0-3) SceneDraws fills with each pixel texture's reader
+  // scale (TextureCache::ReaderScale: how a resolved image is kept; a float
+  // a binding, in vec4 slots 0-2), in place of the draw's own; -1 none.
+  int8_t texture_scales_block = -1;
 };
 // Each system's, in native/scene/<system>.cpp: the program `variant`
 // (draws::Draw::variant) of its family; false: none such.

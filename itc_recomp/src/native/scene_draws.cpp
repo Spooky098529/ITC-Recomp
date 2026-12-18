@@ -440,6 +440,7 @@ const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
         p->textures = f.pixel.textures;
         p->samplers = f.pixel.samplers;
         std::copy(std::begin(f.stages), std::end(f.stages), std::begin(p->stages));
+        p->texture_scales_block = f.texture_scales_block;
       }
       if (!p->vertex || !p->pixel) {
         ITC_LOG_ERROR("native renderer: our program {} of family {} wasn't made", draw.variant,
@@ -589,6 +590,20 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
   return true;
 }
 
+gpu::Block* SceneDraws::ScaleBlock(const Program& program) {
+  // Each pixel texture's reader scale (fetch_ holds the bindings' words from
+  // MakeTextureSet), a block a set of scales, made once.
+  std::array<uint32_t, 12> bits = {};
+  for (size_t i = 0; i < program.textures.size() && i < bits.size(); i++) {
+    bits[i] = std::bit_cast<uint32_t>(textures_->ReaderScale(fetch_[i]));
+  }
+  auto [it, made] = scale_block_cache_.try_emplace(bits, nullptr);
+  if (made) {
+    it->second = backend_.CreateBlock(sizeof(bits), bits.data(), false);
+  }
+  return it->second;
+}
+
 void SceneDraws::PrepareList(uint32_t list) {
   if (!packet_ || list >= packet_->lists.size()) {
     return;
@@ -598,10 +613,14 @@ void SceneDraws::PrepareList(uint32_t list) {
   prepared_frame_ = frame_;
   sets_.assign(list_draws.size(), nullptr);
   resolved_.assign(list_draws.size(), false);
+  scale_blocks_.assign(list_draws.size(), nullptr);
   for (size_t i = 0; i < list_draws.size(); i++) {
     const Program* program = GetProgram(list_draws[i]);
     if (program) {
       resolved_[i] = MakeTextureSet(*program, list_draws[i], sets_[i]);
+      if (resolved_[i] && program->texture_scales_block >= 0) {
+        scale_blocks_[i] = ScaleBlock(*program);
+      }
     }
   }
 }
@@ -626,6 +645,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     // array's copies end it), so only draws binding none are drawn.
     resolved_.assign(packet_->lists[list].draws.size(), false);
     sets_.assign(resolved_.size(), nullptr);
+    scale_blocks_.assign(resolved_.size(), nullptr);
     for (size_t i = 0; i < resolved_.size(); i++) {
       const Program* program = GetProgram(packet_->lists[list].draws[i]);
       resolved_[i] = program && program->textures.empty() && !program->samplers;
@@ -698,6 +718,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
         auto it = blocks_.find(d.blocks[b]);
         blocks[b] = it != blocks_.end() ? it->second : nullptr;
       }
+    }
+    if (program->texture_scales_block >= 0 && program->texture_scales_block < 4) {
+      blocks[program->texture_scales_block] = scale_blocks_[n];
     }
     // The draw's scissor (the game's pixels, scaled as the viewport), else
     // the whole target as Passes set it.
