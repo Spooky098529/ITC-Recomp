@@ -565,6 +565,48 @@ subsystems' own folders) is its own too; shared files (`draws/draws.*`,
 `scenery_lists/model_draws.cpp`) take only small additions, each in its
 own place.
 
+### Step 5 in detail (2026-12-18)
+
+The goal: the game records nothing into the 360 command list; the command
+list, the render queue and the replay (`render/state.cpp`'s command
+handling, `native/passes.cpp`'s replay, `graphics/replay_commands.cpp`)
+are deleted, and the renderer draws each frame from our packet alone.
+
+At the start, with every step 4 flag on, the replay still draws ~510 draws
+a race frame (one dump at tick 300), and these still record into the
+command list: the course's materials without a kind (~440: the
+point-light and projected-texture shaders), the cars' leftovers (lamps,
+glass, interior, other groups, the depth pre-pass), the shadow and
+projection passes not moved, sprites and screen objects, the UI movies'
+drawer draws, the minimap, the power graph, the post effects not moved,
+the fog, and the frame's structure itself: `frame_passes/`,
+`frame_driver/`, `mode_tick/`, `scene_target/`, `cameras/` (targets,
+clears, resolves, viewports, the passes' order) and the lifted code that
+still calls `CommandList::AllocateSlots`.
+
+Two parts:
+
+1. **Everything moved** (a swarm, one unit a system, each in its worktree):
+   every recorder in the unit's files draws through `draws::` lists, so
+   nothing of the unit reaches the command list, in races and the front
+   end alike. Units: the course (the missing kinds), the cars, the shadows
+   and projections (with the headlights), the sprites (billboards, screen
+   objects, the minimap, the power graph), the UI movies and font, the post
+   effects (with the scene target and the fog), and the frame's structure:
+   our own passes in the packet (`draws::` passes: target, clear, viewport,
+   resolve, in the game's order), replacing the render queue's buckets and
+   the markers' placement. Lifted recorders go with the unit whose
+   function calls them. The step 4 flags are removed: our draws are the
+   only path.
+2. **The queue removed** (after the merge): the command list, the render
+   queue, the 0x44 marker, the replay and their flags deleted; the render
+   thread walks the packet's passes and draws their lists. Interpolation's
+   draw-state code goes with the replay (step 6 makes a new one).
+
+The check: an attract race's 150 frames from tick 300 against the
+baseline before the swarm (`--merge_draws=true
+--interpolate_draw_state=false --max_fps=30`), and the menus by the user.
+
 ### Step 4's state (2026-12-18)
 
 Done by a swarm of five, one per system, each in its own worktree, merged by
