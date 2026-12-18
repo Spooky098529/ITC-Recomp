@@ -1,7 +1,9 @@
 // The frame's pass lists on the render thread (draws/frame/frame.h,
 // docs/shader-rework-step5-frame.md): a pass list's ops applied in order
-// where its marker is met, through the same calls the replay's handlers for
-// the commands they replace make (render/state.h, graphics/replay_commands.h).
+// where the render queue's order meets the list, through the calls the 360
+// commands' handlers they replace made (render/state.h). The shader and
+// constant ops set nothing since the replay went (our draws carry their
+// own).
 
 #pragma once
 

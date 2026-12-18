@@ -1,8 +1,6 @@
-// The native renderer (--native_renderer): draws the game's render commands
-// with Vulkan in its own window. See docs/native-renderer.md.
-//
-// Milestone 1: the renderer owns a window, device and swapchain and is fed
-// every replayed command; each frame it clears and presents.
+// The native renderer: draws our own draws (draws/draws.h) with Vulkan or
+// Direct3D 11 in its own window. See docs/native-renderer.md and
+// docs/shader-rework.md.
 
 #pragma once
 
@@ -21,17 +19,12 @@ bool Renderer_ReplayingLogicList();
 // most lists waiting at a frame's start.
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most);
 
-// Render thread, before a command handler runs (see the table in
-// docs/gpu-functions.md): r3 = payload, r4 = arg1, r5 = arg2.
-void Renderer_OnCommand(uint32_t id, uint32_t payload, uint32_t arg1,
-                        uint32_t arg2);
-
 // Render thread, at the frame's end (sub_8258D998, outside the command
 // list): the game resolves render target 0 of `device` into the front buffer
 // texture `front_buffer`.
 void Renderer_FrontBufferResolve(uint32_t device, uint32_t front_buffer);
 
-// Render thread, in command 28 (Movie::RenderFrame, src/hooks/movies.cpp): a
+// Render thread, in Movie::RenderFrame (src/hooks/movies.cpp): a
 // movie's frame drawn over render target 0 of `device` (docs/native-movies.md):
 // the Y plane (width x height) and the half-size U and V, rows with no padding.
 void Renderer_DrawMovie(uint32_t device, uint32_t width, uint32_t height,

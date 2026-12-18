@@ -14,8 +14,8 @@
 #include "models/model.h"
 #include "models/model_load.h"
 #include "native/buffers.h"
+#include "native/model_pages.h"
 #include "native/texture_layers.h"
-#include "native/vertex_arena.h"
 #include "scenery_lists/scenery_lists.h"
 
 #include <algorithm>
@@ -668,7 +668,7 @@ void Build(uint32_t model) {
     ITC_LOG_INFO("scenery_batches: model {:08X}: {} of {} copied shapes as our meshes", model,
                  meshes, shapes_copied);
   }
-  native::VertexArena_GpuOnlyBlock(data, buffers);
+  native::ModelPages_GiveBack(data);
   ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws, depth {} in {}", model,
                draws_before, draws_after, depth_before, depth_after);
   std::lock_guard lock(g_mutex);
@@ -715,22 +715,10 @@ void HandOver(uint32_t model) {
     }
   }
   if (!plan) {
-    native::VertexArena_GpuOnlyModel(model);
+    native::ModelPages_GiveBackModel(model);
     return;
   }
-  std::vector<models::ModelBuffer> buffers = models::ModelBuffers(model);
-  const size_t before = buffers.size();
-  std::erase_if(buffers, [&](const models::ModelBuffer& b) {
-    return std::binary_search(plan->copied_objects.begin(), plan->copied_objects.end(),
-                              b.object);
-  });
-  static int logged = 0;
-  if (logged++ < 3) {
-    ITC_LOG_INFO("scenery_batches: model {:08X}'s own buffers to the GPU: {} of {} (the "
-                 "others' shapes drawn from their copies)",
-                 model, buffers.size(), before);
-  }
-  native::VertexArena_GpuOnlyBlock(plan->vertex_data, buffers);
+  native::ModelPages_GiveBack(plan->vertex_data);
 }
 
 const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
@@ -1033,7 +1021,7 @@ bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
       WriteLayerWords(shape, segment, groups, n);
     }
   }
-  native::VertexArena_GpuOnlyBlock(groups.data, buffers);
+  native::ModelPages_GiveBack(groups.data);
   return true;
 }
 
@@ -1061,7 +1049,7 @@ void AfterDraw(const Plan& plan) {
     return;
   }
   c.frozen = true;
-  native::VertexArena_GpuOnlyBlock(plan.vertex_copies, plan.copy_buffers);
+  native::ModelPages_GiveBack(plan.vertex_copies);
   // No layer words are written from here on: our meshes' CPU copies go too.
   for (const ShapeCopy& s : plan.shape_copies) {
     if (s.mesh) {

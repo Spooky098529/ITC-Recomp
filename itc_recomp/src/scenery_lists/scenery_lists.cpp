@@ -7,7 +7,6 @@
 #include "game_data/data_file.h"
 #include "guest.h"
 #include "memory/heap.h"
-#include "native/vertex_arena.h"
 #include "memory/c_runtime_heap.h"
 #include "models/model.h"
 #include "schema/course_scenery.h"

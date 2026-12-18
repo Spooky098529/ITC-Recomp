@@ -14,9 +14,6 @@
 
 #include "helpers/executable.h"
 #include "app/launcher_start.h"
-#if defined(_WIN32)
-#include "native/d3d11_precompile.h"
-#endif
 #include "lifted/lifted.h"
 #include <fstream>
 #include "app/app.h"
@@ -236,11 +233,6 @@ int main(int argc, char* argv[]) {
   }
   const app::Paths paths = app::ResolvePaths(exe_dir);
   app::SetUpLogging(exe_dir, paths, others);
-#if defined(_WIN32)
-  // D3D11: the shaders the cache lacks compiled now, with a console window
-  // (native/d3d11_precompile.h), not in the game.
-  native::PrecompileD3d11Shaders();
-#endif
   // --check_call_targets: every address our code calls by a constant, as
   // itc_recomp/tools/call_targets.py lists them, looked up in the dispatch
   // table; the ones with no entry are logged, and the program ends.

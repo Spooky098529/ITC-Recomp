@@ -15,10 +15,18 @@
 #pragma once
 
 #include <cstdint>
-
-#include "graphics/replay_commands.h"
+#include <functional>
+#include <initializer_list>
+#include <optional>
 
 namespace graphics::video_output {
+
+// A guest call to `function` with r1 = `sp`, lr = `return_address`, r3, r4,
+// ... set from `args` (up to r10; the others as they are) and f1 when given.
+// Returns r3.
+using GuestCall =
+    std::function<uint64_t(uint32_t function, uint32_t sp, uint32_t return_address,
+                           std::initializer_list<uint64_t> args, std::optional<double> f1)>;
 
 constexpr uint32_t kVtable = 0x8206CAF8;
 constexpr uint32_t kDevice = 140;          // the device
@@ -57,9 +65,8 @@ void UnlockDevice(uint32_t video_output, uint32_t local);
 // its wrap) of render target 0 into the front buffer texture at video
 // output + 4 x (68 + its +268), with no rectangles, point or clear color,
 // level and slice 0, f1 = the float at 0x82000A34 and the frame's +92 and
-// +100 = 0. Returns Resolve's r3. Adapter: src/hooks/replay_commands.cpp,
-// inside its wrap (--native_replay_commands).
-uint32_t ResolveFrontBuffer(uint32_t video_output, uint32_t sp,
-                            const replay_commands::GuestCall& call);
+// +100 = 0. Returns Resolve's r3. Adapter: src/hooks/video_output.cpp,
+// inside its wrap.
+uint32_t ResolveFrontBuffer(uint32_t video_output, uint32_t sp, const GuestCall& call);
 
 }  // namespace graphics::video_output

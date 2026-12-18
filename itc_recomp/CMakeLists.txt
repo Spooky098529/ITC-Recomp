@@ -417,11 +417,7 @@ set(ITC_SOURCES
     src/hooks/render_queue.cpp
     src/hooks/direct_calls.cpp
     src/graphics/render_queue.cpp
-    src/hooks/single_commands.cpp
-    src/graphics/single_commands.cpp
-    src/graphics/replay_commands.cpp
     src/graphics/shader_patch.cpp
-    src/graphics/inline_draws.cpp
     src/graphics/resolve.cpp
     src/hooks/predicated_tiling.cpp
     src/graphics/predicated_tiling.cpp
@@ -848,7 +844,6 @@ set(ITC_SOURCES
     src/hooks/shader_compiles.cpp
     src/hooks/movies.cpp
     src/movies/movie.cpp
-    src/debug/replay_stats.cpp
     src/debug/profile_samples.cpp
     src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
@@ -861,9 +856,6 @@ set(ITC_SOURCES
     src/native/passes.cpp
     src/native/layer_arrays.cpp
     src/native/texture_layers.cpp
-    src/native/vertex_arena.cpp
-    src/native/shader_ports.cpp
-    src/native/port_spirv.cpp
     src/native/refcount.cpp
     src/native/renderer.cpp
     src/gpu/frame_time_log.cpp
@@ -876,8 +868,8 @@ set(ITC_SOURCES
     src/native/scene_draws.cpp
     src/native/scene_programs.cpp
     src/gpu/vulkan/backend.cpp
-    src/hooks/replay_commands.cpp
     src/native/shaders.cpp
+    src/native/model_pages.cpp
     src/native/draw_registers.cpp
     src/render/state.cpp
     src/graphics/shader_load.cpp
@@ -1095,8 +1087,7 @@ endfunction()
 
 if(WIN32)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5).
-    list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp src/gpu/d3d11/submit_thread.cpp
-        src/native/d3d11_precompile.cpp)
+    list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp src/gpu/d3d11/submit_thread.cpp)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})

@@ -19,47 +19,14 @@ float ClampFloat(float value, float low, float high) {
 }
 float Saturate(float value) { return ClampFloat(value, 0.0f, 1.0f); }
 
-uint32_t ComponentCount(uint32_t format) {
-  switch (format) {
-    case 4: case 6: case 15:  // 16_16, 16_16_FLOAT, 32_32_FLOAT
-      return 2;
-    case 14:  // 32_FLOAT
-      return 1;
-    default:  // 8_8_8_8 (and gamma), 2_10_10_10 (and float, and as 16 bits), 16x4
-      return 4;
-  }
-}
-
-
 }  // namespace
-
-uint32_t DrawRegisters::NormalizedColorMask(uint32_t pixel_shader_writes_targets,
-                                            const uint32_t color_write[4],
-                                            bool has_pixel_shader,
-                                            const uint32_t formats[4]) const {
-  if (!has_pixel_shader) {
-    return 0;
-  }
-  uint32_t mask = 0;
-  for (uint32_t i = 0; i < 4; i++) {
-    if (!(pixel_shader_writes_targets & (1u << i))) {
-      continue;
-    }
-    uint32_t components = (1u << ComponentCount(formats[i])) - 1;
-    uint32_t target = color_write[i] & components;
-    if (target) {
-      mask |= (target | (0xF & ~components)) << (4 * i);
-    }
-  }
-  return mask;
-}
 
 namespace {
 
-DrawRegisters::Viewport WorkOutViewport(const render::Viewport& viewport, bool viewport_enable,
+HostViewportInfo WorkOutViewport(const render::Viewport& viewport, bool viewport_enable,
                                         bool half_pixel_offset) {
   constexpr uint32_t kMax = 8192;
-  DrawRegisters::Viewport v{};
+  HostViewportInfo v{};
   // D3D's viewport transform (as the game's SetViewport builds
   // PA_CL_VPORT_*: y down), when it's on.
   float x_scale = float(double(viewport.width)) * 0.5f;
@@ -119,7 +86,7 @@ DrawRegisters::Viewport WorkOutViewport(const render::Viewport& viewport, bool v
 
 }  // namespace
 
-DrawRegisters::Viewport HostViewport(const render::Viewport& viewport, bool viewport_enable,
+HostViewportInfo HostViewport(const render::Viewport& viewport, bool viewport_enable,
                                      bool half_pixel_offset) {
   // The last answer, by its inputs' bits and the float mode it was worked
   // out in (MXCSR's rounding and flushing): nearly every draw repeats the
@@ -129,7 +96,7 @@ DrawRegisters::Viewport HostViewport(const render::Viewport& viewport, bool view
     bool viewport_enable = false, half_pixel_offset = false;
     uint32_t csr = 0;
     render::Viewport viewport;
-    DrawRegisters::Viewport result{};
+    HostViewportInfo result{};
   };
   static_assert(sizeof(render::Viewport) == 24, "compared as bytes: no padding");
   static Last last;

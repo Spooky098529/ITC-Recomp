@@ -15,7 +15,17 @@
 #include "command_list/command_list.h"
 #include "render/state.h"
 
-ITC_FLAG_DECLARE(std::string, ui_sprite_filter);
+ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
+                "how the 2D elements (the HUD's, the menus', the font) are filtered where "
+                "they're filtered: bilinear (the game's), sharp_bilinear (each texel flat, its "
+                "edges blended over one screen pixel: close to unfiltered, without the jagged "
+                "edges) or bicubic (Catmull-Rom: sharper than bilinear when scaled up)");
+// Read by nothing since the replay of 360 commands went (it filtered the
+// replay's 2D draws): kept so itc.toml and the launcher, which set it, stay
+// valid.
+ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
+              "(no effect: kept for itc.toml) sample the 2D shaders' textures with linear "
+              "filtering where the game asks for point");
 
 ITC_FLAG_STRING(scene_post_draws_skip, "", "ITC",
                 "A debugging aid: the post effects' draws (draws/post/post.h) of these kinds (numbers of "

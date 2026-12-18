@@ -202,15 +202,15 @@ struct Plan {
 // degenerate ones left out; false for an index buffer it doesn't read.
 bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out);
 
-// After Model::Load (the course's area models), before
-// VertexArena_GpuOnlyModel (the index data is read here; given back after).
+// After Model::Load (the course's area models), before HandOver (the index
+// data is read here; given back after: native/model_pages.h).
 void Build(uint32_t model);
 // The copy of the shape at `shape_address`, or null (none: drawn from its
 // own buffers); the plan holding it kept by the returned pointer.
 std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy);
-// After Build: the model's buffers handed to the GPU alone
-// (VertexArena_GpuOnlyModel), but the copied shapes' (their copies hold
-// what they draw); their system memory given back with the rest.
+// After Build: the shadow passes' meshes read, then the model's data block
+// given back to the system (native/model_pages.h; the copied shapes' copies
+// hold what they draw).
 void HandOver(uint32_t model);
 // The depth shapes for the recorder's `mask` and `with_flagged`, or null
 // (a pick with none).
@@ -226,9 +226,9 @@ void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& g
 // their own and their members' words written; false (nothing joined) if
 // there's no memory.
 bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups);
-// After a pass drew the model with the plan: its vertex copies handed to
-// the GPU alone (VertexArena_GpuOnlyBlock, their system memory given back)
-// once every segment's groups are made, or after kFreezeDraws passes.
+// After a pass drew the model with the plan: its vertex copies given back
+// (native/model_pages.h) and our meshes' CPU copies dropped once every
+// segment's groups are made, or after kFreezeDraws passes.
 constexpr uint32_t kFreezeDraws = 1800;
 void AfterDraw(const Plan& plan);
 // Our meshes (draws/course_meshes.h), main thread: a group's one draw, or

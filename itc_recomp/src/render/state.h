@@ -1,13 +1,10 @@
-// The renderer's own draw state (docs/pc-renderer.md, "The seam: the
-// handlers call our renderer"): what the render command replay's handlers
-// set, as the renderer's own values (src/gpu/types.h), mapped once where the game's Direct3D call is
-// handled. The draw builds its pipeline and dynamic state from it instead of
-// reading the graphics device's register shadow.
-//
-// This first part holds the render states (command 1, by the game's render
-// state numbers: a byte offset into the device's setter table, the table
-// at 0x826388F8 for their setters and defaults) and the blend controls
-// (command 3). Render thread only.
+// The renderer's own state between our draws (docs/pc-renderer.md, "The
+// seam: the handlers call our renderer"; docs/shader-rework.md): what the
+// frame's pass lists set (native/scene/frame.cpp, the game's render states,
+// targets, viewport, scissor and sampler stages, where its render commands
+// once set them), as the renderer's own values (src/gpu/types.h). Our lists'
+// passes take their targets, viewport and depth bias from it, and their
+// game textures the stages' fetch words. Render thread only.
 
 #pragma once
 
@@ -97,67 +94,21 @@ void SaveTargets();
 void RestoreTargets();
 const Targets& BoundTargets();
 
-// What a draw reads its shaders and vertices from: the game's shader,
-// declaration and buffer objects, and each stream's vertex fetch constant
-// (fetch constant 95 - stream: the data's GPU address with its type in the
-// low bits, then its size) and stride in words.
-struct Bindings {
-  uint32_t vertex_shader = 0, pixel_shader = 0, declaration = 0, index_buffer = 0;
-  // The declaration's elements hashed (the shader lookups' key: what the
-  // vertex fetches are made from).
-  uint64_t declaration_hash = 0;
-  uint32_t stream_fetch[16][2] = {};
-  uint8_t strides[16] = {};
-  // Each stream's buffer object (the vertex buffer header): the renderer
-  // binds a buffer it holds by its object (docs/pc-renderer.md, step 2b).
-  uint32_t stream_buffer[16] = {};
-};
-
-// Commands 8, 9, 10 and the drawer's shaders (13, 14) and declaration (15,
-// 16): the bound shaders and vertex declaration.
-void SetVertexShader(uint32_t shader);
-
-// Moves whenever a stage's texture descriptor or a stream's fetch words
-// change (SetTexture, SetSamplerState, SetVertexBuffer, the stages' set-up;
-// not on sets that leave them as they were): the renderer copies them again
-// only then (Passes' ReadState).
-inline uint64_t g_fetch_generation = 0;
-inline uint64_t FetchGeneration() { return g_fetch_generation; }
-void SetPixelShader(uint32_t shader);
-void SetVertexLayout(uint32_t declaration);
-// Command 11: a stream's vertex buffer (none keeps its fetch constant, as
-// the game's SetStreamSource does), offset and stride in bytes.
-void SetVertexBuffer(uint32_t stream, uint32_t buffer, uint32_t offset, uint32_t stride);
-// Command 12.
-void SetIndexBuffer(uint32_t buffer);
-const Bindings& BoundResources();
-// The shader program's controls from the bound shaders' program control
-// blocks (the vertex shader's +592 plus its +612, the pixel shader's +56
-// plus its +76; words 0 and 1), as the game's shader load combines them:
-// SQ_PROGRAM_CNTL and SQ_CONTEXT_MISC.
-void ShaderControls(uint32_t& program_control, uint32_t& context_misc);
-
-// Commands 4 and 2: a sampler stage's texture (the game's texture object; 0
-// keeps the stage's descriptor as it was) and its sampler states (by the
-// game's sampler state numbers, the byte offsets into the device's sampler
-// setter table: 0 AddressU, 16 MagFilter, ...). Each stage's texture
-// descriptor (the six words the shaders and the texture cache read, the
-// texture's own fields merged with the stage's sampler fields) as the
-// game's SetTexture and sampler setters build it; the defaults applied as
-// Device::SetDefaultState applies them.
-void SetTexture(uint32_t stage, uint32_t texture);
-// The fetch words texture object `texture` would give stage `stage` now
-// (SetTexture's, without setting it): the merged objects' texture arrays
-// (native/texture_layers.h) load their layers by them.
-void TextureFetchWords(uint32_t stage, uint32_t texture, uint32_t out[6]);
+// Command 2's sampler states (by the game's sampler state numbers, the byte
+// offsets into the device's sampler setter table: 0 AddressU, 16 MagFilter,
+// ...) into each sampler stage's descriptor words, as the game's sampler
+// setters build them; the defaults applied as Device::SetDefaultState
+// applies them.
 void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value);
-// Stage `stage`'s descriptor (stages 0-25).
-const uint32_t* TextureDescriptor(uint32_t stage);
+// The fetch words texture object `texture` would give stage `stage` now
+// (the texture's own fields merged with the stage's sampler fields, as the
+// game's SetTexture merges them): our draws' game textures and the merged
+// objects' texture arrays (native/texture_layers.h) load them by these.
+void TextureFetchWords(uint32_t stage, uint32_t texture, uint32_t out[6]);
 
-// A stage's sampler, mapped from the game's sampler states as
-// they're set (the device's own clamps applied when the sampler is made:
-// the most anisotropy, mirror clamp to edge's support). The level range is
-// the texture's, from its view.
+// A sampler, as the renderer's (the device's own clamps applied when the
+// sampler is made: the most anisotropy, mirror clamp to edge's support).
+// The level range is the texture's, from its view.
 struct SamplerState {
   gpu::Filter mag_filter = gpu::Filter::kNearest, min_filter = gpu::Filter::kNearest;
   gpu::MipMode mip_mode = gpu::MipMode::kNearest;
@@ -171,66 +122,11 @@ struct SamplerState {
   gpu::BorderColor border = gpu::BorderColor::kTransparentBlack;
   bool operator==(const SamplerState&) const = default;
 };
-const SamplerState& StageSampler(uint32_t stage);
 
-// The shaders' constants, as D3D's registers: each stage's 256 float
-// registers (vertex 0, pixel 1), 128 bool registers (a bit each) and 16
-// integer registers for loops (count, start, step, 0), as the shaders'
-// uniform blocks take them (the bools and loops one block: the vertex
-// shader's bools, the pixel shader's, then the vertex shader's loops and the
-// pixel shader's).
-struct BoolLoopConstants {
-  uint32_t bools[2][4] = {};
-  int32_t loops[2][16][4] = {};
-};
-struct Constants {
-  float floats[2][256][4] = {};
-  BoolLoopConstants bool_loop;
-};
-// Commands 7 (and the single 7): `count` registers from `first` of a
-// stage's type (0 loop constants from int4s, 1 floats, 2 bools from
-// words), from the guest's `data`: host-order words when `host_order` (the
-// command list's payloads, command_list.h), else 360 order (a guest stack
-// frame's bools).
-void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data,
-                  bool host_order);
-// The same from host words (types 0 to 2 only): the frame's pass lists'
-// constants (native/scene/frame.cpp).
-void SetConstantsFromHost(bool vertex, uint32_t type, uint32_t first, uint32_t count,
-                          const uint32_t* words);
-const Constants& ShaderConstants();
-
-// Moves whenever the bool and loop constants may change (SetConstants' loops
-// and bools, a literal record's words): the renderer compares the block
-// with its last copy only then.
-inline uint64_t g_bool_loop_generation = 0;
-inline uint64_t BoolLoopGeneration() { return g_bool_loop_generation; }
-
-// The draws, made by the renderer (src/native/renderer.cpp) with the state
-// above. DrawIndexed: command 18's item (the primitive type, the base
-// vertex << 16 | the start index, the primitive count). DrawUP: vertices
-// in the guest's memory, `count` of `stride` bytes (commands 19 and the
-// drawer's 15).
-void DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count);
-// A merged objects' group's marker (scenery_batches::kMaterialMarkerType:
-// command 7 of stage 1, type 0x40): the next draw is its group's, its
-// stage 0 and 1 textures the classes' arrays (native/texture_layers.h; 0
-// none).
-// parts: a car's group (the part versions, the parts' matrices taken at
-// CarPartMarker).
-void LayerDrawMarker(uint32_t class0, uint32_t class1, bool parts);
-// A car part's marker (scenery_batches::kCarPartMarkerType, command 7 of
-// stage 1, type 0x42, `number` its place in its run): the vertex c0-c7 now
-// set are part `number`'s (0 starts a run).
-void CarPartMarker(uint32_t number);
-// Our own draws' marker (draws::kMarkerType, command 7 of stage 1, type
-// 0x44): list `list` of the frame's packet drawn here (draws/draws.h).
-void SceneMarker(uint32_t list, uint32_t serial);
 // Render queue `queue`'s replay (RenderQueue::Replay): the chunks handed to
 // it this frame, in its order (the packet's places sorted by bucket, key,
 // sequence), each chunk's lists drawn in turn (draws/draws.h).
 void DrawQueue(uint32_t queue);
-void DrawUP(uint32_t type, uint32_t count, uint32_t stride, uint32_t data);
 // Command 26's clear (flags: bits 0-3 render targets, 0x10 Z, 0x20
 // stencil; color a D3DCOLOR; rects: whether it gives rectangles, the whole
 // target cleared anyway) and command 25's resolve (the bound target, or the
@@ -250,8 +146,6 @@ void SetRenderState(uint32_t state, uint32_t value);
 void SetBlendControl(uint32_t target, uint32_t value);
 // Command 31: the scissor rectangle.
 void SetScissorRect(int32_t left, int32_t top, int32_t right, int32_t bottom);
-// The game's defaults (Device::SetDefaultState's, from the table).
-void ResetRenderStates();
 
 const RenderStates& States();
 

@@ -15,7 +15,6 @@
 
 #include "passes.h"
 #include "frame_pacing/game_messages.h"
-#include "shaders.h"
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
 #if defined(_WIN32)
 #include "gpu/d3d11/backend.h"
@@ -42,9 +41,6 @@
 #include <vector>
 #include "base/log.h"
 #include "base/flags.h"
-#if defined(_WIN32)
-#include "native/d3d11_precompile.h"
-#endif
 #include "memory/mapping.h"
 
 ITC_FLAG_BOOL(log_gpu_memory, false, "ITC",
@@ -86,59 +82,13 @@ ITC_FLAG_INT32(native_renderer_show_resolve, -1, "ITC",
 ITC_FLAG_BOOL(native_renderer_serialize, false, "ITC",
               "Wait for the GPU to finish each frame before recording the next (a "
               "debugging aid: rules out frames in flight sharing data)");
-ITC_FLAG_BOOL(native_renderer_skip_repeated_state, true, "ITC",
-              "Don't record a draw's viewport, scissor, depth bias, blend constants, "
-              "pipeline or index buffer again when the command buffer already holds them");
-ITC_FLAG_BOOL(native_renderer_reuse_constants, true, "ITC",
-              "Point a draw at the constants the last draw wrote, block by block, when "
-              "they're the same, instead of writing them again");
-ITC_FLAG_BOOL(native_renderer_log_constant_changes, false, "ITC",
-              "Log why draws' constants aren't reused: what differs in the fetch block, "
-              "and which blocks' offsets differ when the descriptor sets repeat");
-ITC_FLAG_BOOL(log_draw_lights, false, "ITC",
-              "Log each pixel shader's bools, loop constants and the float registers it "
-              "reads, when a shader's state is new (its first 24): to compare its lights "
-              "between screens (a debugging aid)");
-ITC_FLAG_BOOL(native_renderer_log_texture_bindings, false, "ITC",
-              "Log how often draws' texture bindings repeat the last ones (fetch constants, "
-              "views, samplers, descriptor sets) and what would empty a cache of them");
-ITC_FLAG_BOOL(native_renderer_cache_shader_lookups, true, "ITC",
-              "Keep draws' shader lookups by what they read from the shader objects "
-              "instead of hashing the shaders' microcode every draw");
-ITC_FLAG_BOOL(native_renderer_reuse_texture_sets, true, "ITC",
-              "Give a draw the last draw's texture descriptor set when its shader and the "
-              "fetch constants it reads are unchanged, and no texture changed");
-ITC_FLAG_BOOL(native_renderer_check_held_texture_sets, false, "ITC",
-              "A diagnostic: look up the views and samplers of every texture set held "
-              "from an earlier frame again, and log how many differed");
-ITC_FLAG_BOOL(native_renderer_watch_draws, false, "ITC",
-              "Log what changes in the main view's draws' inputs between frames: with the "
-              "camera still, only flickering draws should (a debugging aid)");
-ITC_FLAG_BOOL(native_renderer_log_draw_changes, false, "ITC",
-              "Log the draws that differ from the last frame's (shaders, states, viewport, "
-              "scissor, textures), each frame (a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
               "Hand a pass's image to its resolve's destination texture when the resolve is a "
               "whole-image copy from a single-sample target, instead of copying "
               "(docs/pc-renderer.md, step 4)");
-ITC_FLAG_BOOL(native_renderer_hide_cubes, false, "ITC",
-              "Give cube maps the white placeholder (a debugging aid)");
-ITC_FLAG_STRING(native_renderer_cycle, "", "ITC",
-                "Directory: when a file named 'now' appears in it, leave out the main "
-                "view's draws of each pixel shader in turn for 3 s, saving a frame of each "
-                "(a debugging aid that keeps frames recorded at their usual speed)");
-ITC_FLAG_STRING(native_renderer_watch_pixel_shader, "", "ITC",
-                "With native_renderer_watch_draws: only the draws of this pixel shader "
-                "(hash in hex)");
 ITC_FLAG_BOOL(motion_blur, true, "ITC",
-              "Draw the game's velocity-based motion blur (pixel shader "
-              "7EB16456AAD56CBA); false leaves the frame unblurred and the velocity pass "
-              "it reads undrawn (pixel shader ECCA4F5E7E71FB5F, ~350-470 draws a frame)");
-ITC_FLAG_STRING(native_renderer_skip_pixel_shader, "", "ITC",
-                "Leave out the draws of this pixel shader (hash in hex; a debugging aid)");
-ITC_FLAG_BOOL(native_renderer_log_glow, false, "ITC",
-              "Log the glow history's cross-fades and write-backs once a second, by logic "
-              "and render-only frames (a debugging aid)");
+              "Draw the game's velocity-based motion blur; false leaves the frame unblurred "
+              "(post_effects/record.cpp)");
 ITC_FLAG_BOOL(native_renderer_base_level_only, false, "ITC",
               "Sample only each texture's first level (a debugging aid)");
 ITC_FLAG_BOOL(native_renderer_verify_textures, false, "ITC",
@@ -149,12 +99,13 @@ ITC_FLAG_INT32(native_renderer_dump_at_tick, 0, "ITC",
                "start, as --state_digest counts) instead of 10 s into the race, so runs of "
                "different builds or backends dump the same moment (a debugging aid)");
 ITC_FLAG_INT32(native_renderer_dump_every, 0, "ITC",
-               "With native_renderer_dump: dump only the frame itself (shown image, draw "
-               "IDs, draws.txt) every this many seconds of a race (a debugging aid)");
+               "With native_renderer_dump: dump only the frame itself (the shown image) every "
+               "this many seconds of a race (a debugging aid)");
 ITC_FLAG_STRING(native_renderer_dump, "", "ITC",
-                "Directory to dump frames into, as PFM files, with draws.txt describing "
-                "each draw: once 10 s into a race, and again whenever a file named 'now' "
-                "appears in it (a debugging aid; see docs/native-renderer.md)");
+                "Directory to dump frames into, as PFM files (the shown image, the frame's "
+                "resolves, then the frame with textures hidden): once 10 s into a race, and "
+                "again whenever a file named 'now' appears in it (a debugging aid; see "
+                "docs/native-renderer.md)");
 ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "With native_renderer_dump: instead of the timed dump, the shown image of this "
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
@@ -184,8 +135,6 @@ namespace native {
 // Render thread: the frame's packet of our own draws (draws/draws.h), from
 // the replay's start to the frame's BeginFrame.
 const draws::Packet* g_scene_packet = nullptr;
-// The packet the frame's markers draw from (its serial; 0 none).
-uint32_t g_scene_serial = 0;
 
 namespace {
 
@@ -259,11 +208,6 @@ const SDL_DisplayMode* ExclusiveMode(SDL_DisplayID display, gpu::Extent2D size) 
     return &closest;
   }
   return nullptr;
-}
-
-// Draw commands (see docs/gpu-functions.md).
-bool IsDraw(uint32_t id) {
-  return id == 15 || id == 16 || id == 17 || id == 18 || id == 19 || id == 27;
 }
 
 // The window, created on the main thread (SDL's window calls belong there;
@@ -346,9 +290,6 @@ class Renderer {
  public:
   // Render thread. Returns false if the renderer can't run.
   bool Init();
-  void OnCommand(uint32_t id, uint32_t arg1);
-  void InlineDraw(uint32_t type, uint32_t count, uint32_t stride, uint32_t data);
-  void DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count);
   // The passes, in a frame being recorded (begun if it isn't).
   Passes& passes() {
     BeginFrame();
@@ -381,20 +322,8 @@ class Renderer {
     std::string name;
     TextureCache::Hide hide;
     uint32_t value;
-    uint64_t skip_pixel_shader;
   };
   bool dumping_ = false;
-  // The pixel shader cycle (native_renderer_cycle).
-  struct CycleStep {
-    std::string name;
-    uint64_t skip;
-  };
-  std::vector<CycleStep> cycle_steps_;
-  size_t cycle_step_ = 0;
-  Clock::time_point cycle_step_start_;
-  bool cycle_captured_ = false;
-  uint32_t cycles_ = 0;
-  std::string cycle_directory_;
   uint32_t dumps_ = 0;
   // --tick_replay_dump_frames: frames left to dump, the next's number, where.
   int32_t sequence_left_ = 0;
@@ -409,11 +338,8 @@ class Renderer {
   uint32_t race_frames_ = 0;
   Clock::time_point last_dump_ = Clock::now();
 
-  // This frame's commands (milestone 1: counted only).
-  uint32_t frame_commands_ = 0, frame_draws_ = 0;
-
   // Logged every 5 s.
-  uint64_t frames_presented_ = 0, frames_skipped_ = 0, commands_ = 0, draws_ = 0;
+  uint64_t frames_presented_ = 0, frames_skipped_ = 0;
   // Texture loading and hashing (frame_costs.h) since the last stats: total
   // and the frame that spent the most.
   int64_t texture_ns_ = 0, texture_ns_max_ = 0, mark_ns_ = 0;
@@ -466,7 +392,6 @@ bool Renderer::Init() {
     options.vsync = ITC_FLAG(vsync);
     options.log_present_timing = ITC_FLAG(log_present_timing);
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
-    ListD3d11Shaders(*d3d11);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));
     } else {
@@ -504,13 +429,6 @@ bool Renderer::Init() {
   return true;
 }
 
-void Renderer::OnCommand(uint32_t id, uint32_t arg1) {
-  frame_commands_++;
-  if (IsDraw(id)) {
-    frame_draws_ += arg1;  // the handler makes one draw per item
-  }
-}
-
 void Renderer::BeginFrame() {
   if (!recording_) {
     {
@@ -523,7 +441,6 @@ void Renderer::BeginFrame() {
       // Our own draws' packet, taken at the replay's start (blocks updated
       // after the backend's wait for the frame slot).
       passes_.BeginScenePacket(g_scene_packet);
-      g_scene_serial = g_scene_packet ? g_scene_packet->serial : 0;
       g_scene_packet = nullptr;
     }
     // A dump starts 10 s into a race, or when asked for.
@@ -557,50 +474,6 @@ void Renderer::BeginFrame() {
         ITC_LOG_INFO("native renderer: dumping into {}", dump_directory_);
       }
     }
-    // The cycle: started on request, a step every 3 s.
-    const std::string& cycle_root = ITC_FLAG(native_renderer_cycle);
-    if (!cycle_root.empty()) {
-      std::error_code error;
-      if (cycle_steps_.empty() && std::filesystem::remove(cycle_root + "/now", error)) {
-        cycle_steps_.push_back({"none", 0});
-        for (uint64_t hash : passes_.main_view_pixel_shaders()) {
-          cycle_steps_.push_back({std::format("skip_ps_{:016X}", hash), hash});
-        }
-        cycle_steps_.push_back({"skip_no_pixel_shader", Passes::kSkipNoPixelShader});
-        cycle_steps_.push_back({"none_again", 0});
-        cycle_step_ = 0;
-        cycle_step_start_ = Clock::now();
-        cycle_captured_ = false;
-        cycle_directory_ = std::format("{}/{}", cycle_root, cycles_++);
-        std::filesystem::create_directories(cycle_directory_, error);
-        ITC_LOG_INFO("native renderer: cycling {} steps into {}", cycle_steps_.size(),
-                     cycle_directory_);
-      }
-      if (!cycle_steps_.empty()) {
-        passes_.set_skip_pixel_shader(cycle_steps_[cycle_step_].skip);
-      }
-    }
-    if (const std::string& skip = ITC_FLAG(native_renderer_skip_pixel_shader); !skip.empty()) {
-      passes_.set_skip_pixel_shader(std::strtoull(skip.c_str(), nullptr, 16));
-    }
-    passes_.set_skip_motion_blur(!ITC_FLAG(motion_blur));
-    // Its first frame describes each draw (cheaply: the effect being looked
-    // for went away while frames were recorded slowly).
-    passes_.set_record_draws(dumping_ && dump_step_ == 0);
-    passes_.set_log_draw_changes(ITC_FLAG(native_renderer_log_draw_changes));
-    passes_.set_skip_repeated_state(ITC_FLAG(native_renderer_skip_repeated_state));
-    passes_.set_reuse_constants(ITC_FLAG(native_renderer_reuse_constants));
-    passes_.set_log_constant_changes(ITC_FLAG(native_renderer_log_constant_changes));
-    passes_.set_log_draw_lights(ITC_FLAG(log_draw_lights));
-    passes_.set_log_texture_bindings(ITC_FLAG(native_renderer_log_texture_bindings));
-    passes_.set_cache_shader_lookups(ITC_FLAG(native_renderer_cache_shader_lookups));
-    passes_.set_reuse_texture_sets(ITC_FLAG(native_renderer_reuse_texture_sets));
-    passes_.set_check_held_texture_sets(ITC_FLAG(native_renderer_check_held_texture_sets));
-    passes_.set_log_glow(ITC_FLAG(native_renderer_log_glow));
-    passes_.set_watch_draws(
-        ITC_FLAG(native_renderer_watch_draws),
-        std::strtoull(ITC_FLAG(native_renderer_watch_pixel_shader).c_str(), nullptr, 16));
-    passes_.set_hide_cubes(ITC_FLAG(native_renderer_hide_cubes));
     passes_.set_hand_over_resolves(ITC_FLAG(native_renderer_hand_over_resolves));
     passes_.set_base_level_only(ITC_FLAG(native_renderer_base_level_only));
     passes_.set_verify_textures(ITC_FLAG(native_renderer_verify_textures));
@@ -608,31 +481,14 @@ void Renderer::BeginFrame() {
   }
 }
 
-void Renderer::InlineDraw(uint32_t type, uint32_t count, uint32_t stride,
-                          uint32_t data) {
-  passes().InlineDraw(type, count, stride, data);
-}
-
-void Renderer::DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count) {
-  passes().DrawIndexed(type, base_start, primitive_count);
-}
-
 void Renderer::EndFrame() {
-  commands_ += frame_commands_;
-  draws_ += frame_draws_;
-  uint32_t frame_draws = frame_draws_;
-  frame_commands_ = frame_draws_ = 0;
 
   BeginFrame();
   // A dump: the frame as is (with the resolves), then frames with something
   // left out (see dump_steps_).
   bool dump = dumping_;
   const bool sequence = !dumping_ && sequence_left_ > 0;
-  // The cycle saves a frame 2 s into each step (the pause after it is over
-  // by the next).
   std::optional<debug::phases::Scope> end_phase(std::in_place, debug::phases::kRenderEndPasses);
-  bool cycle_capture = !cycle_steps_.empty() && !cycle_captured_ &&
-                       Clock::now() - cycle_step_start_ >= std::chrono::seconds(2);
   gpu::Extent2D source =
       dump ? passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), true,
                               dump_step_ ? dump_steps_[dump_step_ - 1].name : "shown",
@@ -640,17 +496,11 @@ void Renderer::EndFrame() {
       : sequence ? passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), true,
                                     SequenceName(std::format("tick_{}", debug::RaceTicks()).c_str()),
                                     false)
-      : cycle_capture
-          ? passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), true,
-                             std::format("{:02}_{}", cycle_step_, cycle_steps_[cycle_step_].name),
-                             false)
-          : passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), false);
-  passes_.LogDrawChanges();
+      : passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), false);
   // Shown, after the frame's uploads.
   if (g_window_resized.exchange(false)) {
     backend_->WindowResized();
   }
-  passes_.EndUploads();
   recording_ = false;
   end_phase.emplace(debug::phases::kRenderPresent);
   const auto present_start = Clock::now();
@@ -666,10 +516,10 @@ void Renderer::EndFrame() {
         ms >= 40 && frames_presented_ > 1) {
       const FrameCosts& c = g_frame_costs;
       ITC_LOG_INFO(
-          "native renderer: long frame: {:.0f} ms since the last present ({} draws): "
+          "native renderer: long frame: {:.0f} ms since the last present: "
           "{} textures loaded ({:.1f} MB) in {:.1f} ms (hashing {:.1f} ms), {} shaders "
           "made in {:.1f} ms, {} pipelines made in {:.1f} ms",
-          ms, frame_draws, c.textures, c.texture_bytes / 1048576.0, c.texture_ns / 1e6,
+          ms, c.textures, c.texture_bytes / 1048576.0, c.texture_ns / 1e6,
           c.hash_ns / 1e6,
           c.shaders, c.shader_ns / 1e6, c.pipelines, c.pipeline_ns / 1e6);
     }
@@ -693,42 +543,21 @@ void Renderer::EndFrame() {
     passes_.WriteDump(sequence_directory_);
     sequence_left_--;
   }
-  if (cycle_capture) {
-    backend_->WaitIdle();
-    passes_.WriteDump(cycle_directory_);
-    cycle_captured_ = true;
-  }
-  if (!cycle_steps_.empty() && Clock::now() - cycle_step_start_ >= std::chrono::seconds(3)) {
-    cycle_step_++;
-    cycle_step_start_ = Clock::now();
-    cycle_captured_ = false;
-    if (cycle_step_ >= cycle_steps_.size()) {
-      cycle_steps_.clear();
-      passes_.set_skip_pixel_shader(0);
-      ITC_LOG_INFO("native renderer: cycle done");
-    }
-  }
   if (dump) {
     backend_->WaitIdle();
     passes_.WriteDump(dump_directory_);
     if (dump_step_ == 0 && ITC_FLAG(native_renderer_dump_every) <= 0) {
-      // Each pixel shader the main view was drawn with, left out; then all
-      // textures from memory, and all resolve destinations, hidden.
+      // All textures from memory, then all resolve destinations, hidden.
       using Hide = TextureCache::Hide;
-      for (uint64_t hash : passes_.main_view_pixel_shaders()) {
-        dump_steps_.push_back({std::format("skip_ps_{:016X}", hash), Hide::kNone, 0, hash});
-      }
-      dump_steps_.push_back({"hide_memory", Hide::kMemory, 0, 0});
-      dump_steps_.push_back({"hide_resolved", Hide::kResolved, 0, 0});
+      dump_steps_.push_back({"hide_memory", Hide::kMemory, 0});
+      dump_steps_.push_back({"hide_resolved", Hide::kResolved, 0});
     }
     dump_step_++;
     if (dump_step_ <= dump_steps_.size()) {
       const DumpStep& step = dump_steps_[dump_step_ - 1];
       passes_.set_debug_hide(step.hide, step.value);
-      passes_.set_skip_pixel_shader(step.skip_pixel_shader);
     } else {
       passes_.set_debug_hide(TextureCache::Hide::kNone);
-      passes_.set_skip_pixel_shader(0);
       dumping_ = false;
     }
   }
@@ -748,50 +577,25 @@ void Renderer::LogStats() {
   double seconds = std::chrono::duration<double>(now - last_log_).count();
   uint64_t frames = std::max<uint64_t>(frames_presented_ + frames_skipped_, 1);
   Passes::Stats view = passes_.TakeStats();
-  ITC_LOG_INFO("native renderer: {:.0f} frames/s presented, {} skipped; per frame {:.0f} "
-               "commands, {:.0f} draws; {:.0f} drawn, {:.0f} unsupported, {:.0f} failed; {:.1f} "
-               "MB copied a frame ({:.1f} MB unchanged, not copied); {} pipelines; shaders "
-               "from their GLSL {}",
-               frames_presented_ / seconds, frames_skipped_, double(commands_) / frames,
-               double(draws_) / frames, double(view.drawn) / frames,
-               double(view.unsupported) / frames, double(view.failed) / frames,
-               view.mirrored_bytes / 1048576.0 / frames,
-               view.mirror_skipped_bytes / 1048576.0 / frames, view.pipelines,
-               view.shaders_ported);
-  if (view.failed) {
-    static constexpr const char* kFailedDrawReasons[] = {
-        "no target", "no vertex shader", "shader translation", "no index buffer",
-        "constants ring full", "texture set layout", "texture set",
-        "inline vertex space full"};
-    std::string reasons;
-    for (size_t i = 0; i < view.failed_by.size(); i++) {
-      if (view.failed_by[i]) {
-        reasons += std::format(" {} {:.1f};", kFailedDrawReasons[i],
-                               double(view.failed_by[i]) / frames);
-      }
-    }
-    ITC_LOG_INFO("native renderer: failed draws a frame by reason:{}", reasons);
-  }
+  ITC_LOG_INFO("native renderer: {:.0f} frames/s presented, {} skipped; {:.1f} movie frames a "
+               "frame",
+               frames_presented_ / seconds, frames_skipped_, double(view.movie_draws) / frames);
   if (ITC_FLAG(log_gpu_memory) || ITC_FLAG(log_memory_use)) {
     ITC_LOG_INFO("native renderer: GPU memory: {}", gpu_memory::Describe());
   }
   if (ITC_FLAG(log_memory_use)) {
     ITC_LOG_INFO("memory use: {}", memory::DescribeResident());
   }
-  ITC_LOG_INFO("native renderer: {}", passes_.TakeArenaStats());
   ITC_LOG_INFO("native renderer: {} targets; per frame {:.1f} clears ({:.1f} with rects), {:.1f} "
                "resolves ({:.1f} handed over, {:.1f} targets copied back), {:.1f} skipped; {:.1f} "
-               "draws with targets 1-3 bound, {:.1f} with "
-               "mismatched sample counts, {:.1f} with a depth bias, {:.1f} with an equal depth "
-               "test; {} resolves with unknown flags (e.g. {:08X}); {} tilings, {} tiled resolves",
+               "clears of targets 1-3; {} resolves with unknown flags (e.g. {:08X}); {} tilings, "
+               "{} tiled resolves",
                view.targets, double(view.clears) / frames, double(view.clear_rects) / frames,
                double(view.resolves) / frames, double(view.resolves_handed) / frames,
                double(view.resolves_copied_back) / frames, double(view.resolves_skipped) / frames,
-               double(view.extra_targets) / frames, double(view.mismatched_samples) / frames,
-               double(view.depth_biased) / frames, double(view.depth_equal) / frames,
-               view.resolve_unknown_flags, view.resolve_flags_sample, view.tilings,
-               view.tiled_resolves);
-  frames_presented_ = frames_skipped_ = commands_ = draws_ = 0;
+               double(view.extra_targets) / frames, view.resolve_unknown_flags,
+               view.resolve_flags_sample, view.tilings, view.tiled_resolves);
+  frames_presented_ = frames_skipped_ = 0;
   const TextureCache::Stats& t = view.textures;
   ITC_LOG_INFO("native renderer: textures: {} ({} samplers); {} loaded, {} reloaded, {:.1f} MB "
                "(loading and hashing {:.1f} ms, at most {:.1f} ms a frame); "
@@ -821,81 +625,6 @@ void Renderer::LogStats() {
                  (t.mismatched_sample >> 8) & 0xFF, t.mismatched_sample & 0xFF, t.mismatched_width,
                  t.mismatched_height, t.mismatched_sample >> 16);
   }
-  ITC_LOG_INFO("native renderer: {:.1f} draws a frame with PsParamGen;{}",
-               double(view.param_gen_draws) / frames, passes_.TakeInterfaces());
-  if (view.inline_draws) {
-    const auto& t = view.inline_by_type;
-    ITC_LOG_INFO("native renderer: {:.1f} inline vertex draws a frame (triangle lists {:.1f}, "
-                 "strips {:.1f}, rectangle lists {:.1f}, quad lists {:.1f})",
-                 double(view.inline_draws) / frames, double(t[4]) / frames, double(t[6]) / frames,
-                 double(t[8]) / frames, double(t[13]) / frames);
-  }
-  if (view.state_compared) {
-    const auto& r = view.state_repeated;
-    auto share = [&](uint64_t n) { return 100.0 * double(n) / double(view.state_compared); };
-    ITC_LOG_INFO("native renderer: of {:.1f} draws a frame following another draw, repeating its "
-                 "viewport {:.0f}%, scissor {:.0f}%, depth bias {:.0f}%, blend constants {:.0f}%, "
-                 "pipeline {:.0f}%, descriptor sets {:.0f}% (with offsets {:.0f}%), index buffer "
-                 "binding {:.0f}% (buffer and type {:.0f}%)",
-                 double(view.state_compared) / frames, share(r[0]), share(r[1]), share(r[2]),
-                 share(r[3]), share(r[4]), share(r[5]), share(r[8]), share(r[6]), share(r[7]));
-    if (view.main_draws) {
-      const auto& d = view.main_differs;
-      auto part = [&](uint64_t n) { return 100.0 * double(n) / double(view.main_draws); };
-      ITC_LOG_INFO("native renderer: main view: {:.1f} draws a frame, {:.0f}% of 50 or fewer "
-                   "primitives; {:.0f}% with the draw before's pipeline and textures, {:.0f}% "
-                   "with its constants too; of those with other constants, blocks differing: "
-                   "system {:.0f}%, vertex floats {:.0f}%, pixel floats {:.0f}%, bool/loop {:.0f}%",
-                   double(view.main_draws) / frames, part(view.main_small),
-                   part(view.main_same_state), part(view.main_same_constants), part(d[0]),
-                   part(d[1]), part(d[2]), part(d[3]));
-      ITC_LOG_INFO("native renderer: main view: {:.0f}% with all that and the same vertices "
-                   "too, {:.0f}% with their indices right after the draw before's",
-                   part(view.main_same_vertices), part(view.main_contiguous));
-    }
-    const auto& o = view.offset_differs;
-    if (view.offsets_differ) {
-      ITC_LOG_INFO("native renderer: descriptor sets repeated with other offsets for {:.0f}% of "
-                   "draws: system {:.0f}%, vertex floats {:.0f}%, pixel floats {:.0f}%, "
-                   "bool/loop {:.0f}%",
-                   share(view.offsets_differ), share(o[0]), share(o[1]), share(o[2]),
-                   share(o[3]));
-    }
-  }
-  if (view.constants_draws) {
-    const auto& r = view.constants_reused;
-    auto share = [&](uint64_t n) { return 100.0 * double(n) / double(view.constants_draws); };
-    ITC_LOG_INFO("native renderer: of {:.1f} draws a frame given constants, reusing the last "
-                 "written system {:.0f}%, vertex floats {:.0f}%, pixel floats {:.0f}%, bool/loop "
-                 "{:.0f}%; {:.0f} KB written a frame",
-                 double(view.constants_draws) / frames, share(r[0]), share(r[1]), share(r[2]),
-                 share(r[3]), double(view.constant_bytes) / frames / 1024);
-  }
-  if (view.vertex_overruns) {
-    const auto& v = view.vertex_overrun_sample;
-    ITC_LOG_INFO("native renderer: {:.1f} draws a frame read vertices past their fetch "
-                 "constant's size, e.g. {:08X}: {} bytes, {} needed (vertex {}, stride {} words)",
-                 double(view.vertex_overruns) / frames, v[0], v[1], v[2], v[3], v[4]);
-  }
-  if (ITC_FLAG(native_renderer_watch_draws)) {
-    uint64_t changes, watched;
-    std::vector<std::string> lines = passes_.TakeWatchLines(changes, watched);
-    ITC_LOG_INFO("native renderer: {} of {} main view draws changed inputs since the previous "
-                 "frame", changes, watched);
-    for (const std::string& line : lines) {
-      ITC_LOG_INFO("native renderer: changed: {}", line);
-    }
-  }
-  if (ITC_FLAG(native_renderer_log_texture_bindings)) {
-    ITC_LOG_INFO("native renderer: {}", passes_.TakeTextureBindings());
-  }
-  if (view.invisible) {
-    const auto& v = view.invisible_sample;
-    ITC_LOG_INFO("native renderer: {:.0f} draws a frame skipped as invisible, e.g. "
-                 "viewport {},{} {}x{}, scissor {},{} {}x{}",
-                 double(view.invisible) / frames, v[0] & 0x7FFFFFFF, v[1], v[2], v[3], v[4], v[5],
-                 v[6], v[7]);
-  }
   last_log_ = now;
 }
 
@@ -903,12 +632,13 @@ void Renderer::LogStats() {
 Renderer* g_renderer = nullptr;
 bool g_failed = false;
 
-// Set by the command hooks: the renderer starts after the first of them
-// (Renderer_EndFrame does nothing before).
+// Set by the renderer's entry points (the render queue's draws, the front
+// buffer's resolve, a movie's frame): the renderer starts after the first of
+// them (Renderer_EndFrame does nothing before).
 bool g_commands_seen = false;
 
 // Kept out of line: inlined, Init's stack frame was set up on every call to
-// GetRenderer (several per replayed command), ~2% of the render thread.
+// GetRenderer.
 [[gnu::noinline]] void StartRenderer() {
   g_renderer = new Renderer();
   if (!g_commands_seen || !g_renderer->Init()) {
@@ -927,63 +657,12 @@ Renderer* GetRenderer() {
 
 }  // namespace
 
-void Renderer_OnCommand(uint32_t id, uint32_t payload, uint32_t arg1,
-                        uint32_t arg2) {
-  g_commands_seen = true;
-  Buffers_OnCommand(id, payload, arg1);
-  if (Renderer* renderer = GetRenderer()) {
-    renderer->OnCommand(id, arg1);
-  }
-}
-
-
 }  // namespace native
-
-void render::DrawIndexed(uint32_t type, uint32_t base_start, uint32_t primitive_count) {
-  if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->DrawIndexed(type, base_start, primitive_count);
-  }
-}
-
-void render::LayerDrawMarker(uint32_t class0, uint32_t class1, bool parts) {
-  if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->passes().TakeLayerDraw(class0, class1, parts);
-  }
-}
-
-void render::SceneMarker(uint32_t list, uint32_t serial) {
-  // The marker's packet must be the one taken for this list's replay: one
-  // from another frame would draw that frame's lists here (logged, not
-  // drawn). The frame is begun first: its packet is the one taken at the
-  // replay's start only once begun, and a marker can be a list's first
-  // command (the frame's own pass lists, draws/frame/frame.h).
-  native::Renderer* renderer = native::GetRenderer();
-  if (!renderer) {
-    return;
-  }
-  native::Passes& passes = renderer->passes();
-  const uint32_t taken = native::g_scene_serial;
-  if (taken != serial) {
-    static uint64_t mismatched = 0;
-    if (mismatched++ < 10 || mismatched % 1000 == 0) {
-      ITC_LOG_WARN("native renderer: our draws: a marker of packet {} met packet {} ({} so far)",
-                   serial, taken, mismatched);
-    }
-    return;
-  }
-  passes.DrawSceneList(list);
-}
 
 void render::DrawQueue(uint32_t queue) {
   native::g_commands_seen = true;
   if (native::Renderer* renderer = native::GetRenderer()) {
     renderer->passes().DrawQueue(queue);
-  }
-}
-
-void render::CarPartMarker(uint32_t number) {
-  if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->passes().TakeCarPart(number);
   }
 }
 
@@ -1011,12 +690,6 @@ void render::TilingBegun(uint32_t width, uint32_t height, float clear) {
 void render::TilingEnded(uint32_t flags, uint32_t destination, float clear) {
   if (native::Renderer* renderer = native::GetRenderer()) {
     renderer->passes().EndTiling(flags, destination, clear);
-  }
-}
-
-void render::DrawUP(uint32_t type, uint32_t count, uint32_t stride, uint32_t data) {
-  if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->InlineDraw(type, count, stride, data);
   }
 }
 

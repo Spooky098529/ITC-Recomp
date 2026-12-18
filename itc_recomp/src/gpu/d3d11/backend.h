@@ -153,13 +153,12 @@ class Backend final : public gpu::Backend {
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
   // The disk cache's name for an HLSL with its profile and defines
-  // (d3d11_shaders/<key>.dxbc): the start-up precompile's too
-  // (native/d3d11_precompile.cpp).
+  // (d3d11_shaders/<key>.dxbc).
   using Defines = std::vector<std::pair<std::string, std::string>>;
   static uint64_t ShaderKey(const char* hlsl, const char* profile, const Defines& defines);
   // Called once a session for each HLSL a shader is first made from (from
   // the memory cache's miss, compiled or read from disk), under the compile
-  // lock: the precompile's list.
+  // lock.
   void SetShaderListener(
       std::function<void(const char* hlsl, const char* profile, const Defines& defines)> f) {
     shader_listener_ = std::move(f);

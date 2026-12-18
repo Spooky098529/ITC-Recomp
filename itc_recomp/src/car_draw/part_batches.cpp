@@ -12,8 +12,8 @@
 #include "models/model_load.h"
 #include "native/shaders.h"
 #include "native/state.h"
+#include "native/model_pages.h"
 #include "native/texture_layers.h"
-#include "native/vertex_arena.h"
 #include "schema/frame_driver.h"
 #include "scenery_lists/batches.h"
 
@@ -593,7 +593,7 @@ bool Finish(Plan& plan) {
       std::fill(std::begin(gp.bytes), std::end(gp.bytes), nullptr);
     }
   }
-  native::VertexArena_GpuOnlyBlock(data, buffers);
+  native::ModelPages_GiveBack(data);
   // Our car draws: each segment's copy as a mesh of ours, its groups'
   // indices one after another.
   {

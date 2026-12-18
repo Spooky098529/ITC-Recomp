@@ -5,7 +5,6 @@
 // wrapped them before), around both paths.
 
 #include "hooks/render_queue.h"
-#include "hooks/replay_commands.h"
 #include "lifted/originals.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
@@ -15,17 +14,16 @@
 #include "guest.h"
 
 #include "base/flags.h"
+#include "base/log.h"
 #include "debug/menu_selection_scan.h"
-#include "graphics/device_shaders.h"
 #include "graphics/render_queue.h"
-#include "native/refcount.h"
 #include "hooks/models.h"
-#include "hooks/single_commands.h"
 #include "lifted/sdk.h"
 #include "schema/accessories.h"
 #include "schema/device_shaders.h"
 
 #if defined(__SSE2__)
+#include <cstdlib>
 #include <emmintrin.h>
 #endif
 
@@ -33,12 +31,12 @@ ITC_FLAG_BOOL(native_render_queue, true, "ITC",
               "Run the render queue's methods (docs/functions/device-shaders.md: "
               "RenderQueue::Init sub_8258ED00, ClearRecording sub_8258ED78, Flip sub_8258E5E0, "
               "Recording sub_8258E5F8, Replaying sub_8258E618, QueueEntry::Sequence "
-              "sub_8258E5C0, Add sub_8258EDC8 with PassList::Add sub_8258EB88; PtrVector::PushBack sub_82591540 with Insert "
-              "sub_825911C8, which allocates only with --native_models and the native heap; Replay sub_82591238 "
-              "with its sort and the chunk walker, the command handlers called as before, where the "
-              "native renderer's wrappers see them) natively instead of through the translated code (the same "
-              "writes; guest calls for the drawer's Init and vtable slots that aren't the "
-              "queue's own; checked by --run_harnesses=render_queue)");
+              "sub_8258E5C0, PtrVector::PushBack sub_82591540 with Insert sub_825911C8, which "
+              "allocates only with --native_models and the native heap) natively instead of "
+              "through the lifted code (guest calls for the drawer's Init and vtable slots that "
+              "aren't the queue's own). Add sub_8258EDC8 (its chunk placed in the frame's "
+              "packet) and Replay sub_82591238 (the renderer drawing the chunks handed to the "
+              "queue in its order) are always ours");
 
 // Accessory::RecordEntry's entry (src/hooks/command_list_lifted.cpp), until
 // tools/entry_list.py lists it in lifted/entries.h.
@@ -49,14 +47,11 @@ lifted::Result e820EF4E8(const lifted::Args& args);
 namespace rq = graphics::render_queue;
 
 rq::GuestCall hooks::RenderQueueCall(lifted::Regs& ctx) {
-  // The replay calls a command handler ~17,500 times a frame. The call's
-  // arguments are built from values in registers, each 16-byte pair of
-  // r3..r10 written as one store: setting ctx.r3..r5 one by one and then
-  // copying the registers out (ToArgs) read them back 16 bytes at a time,
-  // which the store buffer can't forward from two 8-byte stores, a stall on
-  // every call (2026-11-29: ~16% of the render thread; the same with f1,
-  // which the last call's Apply stores alone). The same values as ToArgs
-  // would give, and `ctx` updated as before.
+  // The call's arguments are built from values in registers, each 16-byte
+  // pair of r3..r10 written as one store (setting ctx.r3..r5 one by one and
+  // then copying the registers out with ToArgs stalled when the replay made
+  // ~17,500 calls a frame). The same values as ToArgs would give, and `ctx`
+  // updated as before.
   return [&ctx](uint32_t function, uint32_t sp, uint32_t return_address, int count,
                       uint64_t r3, uint64_t r4, uint64_t r5) {
     const uint64_t stack = ctx.r1.u64;
@@ -148,12 +143,13 @@ rq::DebugPrintfCall hooks::RenderQueuePrintf(lifted::Regs& ctx) {
 
 void hooks::NativeRenderQueueAdd(lifted::Regs& ctx) {
   ctx.r3.u64 = rq::Add(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.f1.f64, ctx.r1.u32,
-                       RenderQueueCall(ctx), RenderQueuePrintf(ctx));
+                       RenderQueuePrintf(ctx));
 }
 
 // Add: r3 = the queue, r4 = the chunk, r5 = the bucket, f1 = the key.
-// PassList::Add (sub_8258EB88) has no adapter: only Add calls it.
-ITC_NATIVE_ENTRY(8258EDC8, ITC_FLAG(native_render_queue)) {
+// Always ours: the original adds to its pass list for the replay of 360
+// commands, which is gone.
+ITC_NATIVE_ENTRY_ALWAYS(8258EDC8) {
   ctx.fpscr.disableFlushMode();
   hooks::NativeRenderQueueAdd(ctx);
 }
@@ -173,32 +169,13 @@ ITC_NATIVE_ENTRY_ALWAYS(82591540) {
 }
 
 void hooks::NativeRenderQueueReplay(lifted::Regs& ctx) {
-  const rq::DirectReplay outer = rq::t_direct_replay;
-  rq::t_direct_replay = {&hooks::DirectReplayCommands, &ctx};
-  graphics::device_shaders::BeginDeferredShaderRefs();
-  rq::Replay(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32, RenderQueueCall(ctx),
-             SingleCommands(ctx));
-  // The shader references the replay left out, settled: Release's common
-  // path lock-free, its path to 0 (never seen) through its entry on a copy
-  // of the replay's registers (its frame done).
-  graphics::device_shaders::EndDeferredShaderRefs([&ctx](uint32_t resource) -> uint32_t {
-    if (const std::optional<uint32_t> count = refcount::TryRelease(resource)) {
-      return *count;
-    }
-    lifted::Regs regs = ctx;
-    regs.r3.u64 = resource;
-    regs.lr = 0x822A883C;
-    lifted::Enter(regs, game::Resource::Release);
-    return regs.r3.u32;
-  });
-  rq::t_direct_replay = outer;
+  rq::Replay(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32, RenderQueueCall(ctx));
 }
 
-// Replay: r3 = the queue, r4 = the device, r5 = the video output. Its
-// callees (Partition sub_8258EC38, QuickSort sub_82590CB0, ChunkChain::Run
-// sub_8258EE98 and the walkers sub_8258E630, sub_8258E780, sub_8258E7E8,
-// sub_8258E868) have no adapters: only Replay calls them.
-ITC_NATIVE_ENTRY(82591238, ITC_FLAG(native_render_queue)) {
+// Replay: r3 = the queue, r4 = the device, r5 = the video output. Always
+// ours: the original walks the chunks' 360 commands, whose handlers are
+// gone.
+ITC_NATIVE_ENTRY_ALWAYS(82591238) {
   ctx.fpscr.disableFlushMode();
   hooks::NativeRenderQueueReplay(ctx);
 }
@@ -454,4 +431,15 @@ lifted::Result AccessoryDrawShape(uint64_t sp, uint64_t r13, uint64_t accessory,
 ITC_NATIVE_ENTRY_ALWAYS(820EF790) {
   ctx.Apply(AccessoryDrawShape(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r5.u64,
                                ctx.r6.u64, ctx.r7.u64, ctx.r9.u64, ctx.r10.u64, ctx.f1.f64));
+}
+
+// PassList::Add (sub_8258EB88): only RenderQueue::Add's original called it,
+// which no longer runs (Add is always ours, above); the pass lists' items
+// fed the replay of 360 commands, which is gone. Reaching it stops the
+// program, named.
+ITC_NATIVE_ENTRY_ALWAYS(8258EB88) {
+  ITC_LOG_ERROR("PassList::Add (sub_8258EB88) called from {:08X}: only the replay of 360 "
+                "commands read the pass lists, and it's gone",
+                uint32_t(ctx.lr));
+  std::abort();
 }

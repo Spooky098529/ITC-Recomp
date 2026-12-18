@@ -277,9 +277,11 @@ uint32_t NewChunk(std::initializer_list<uint32_t> lists);
 uint32_t OpenChunk();
 void ChunkAdd(uint32_t list);
 void CloseChunk();
-// RenderQueue::Add's place for `chunk` (graphics/render_queue.cpp), and
-// RenderQueue::ClearRecording's: the queue's places so far dropped.
-void AddPlace(const Place& place);
+// RenderQueue::Add's place for `chunk` (graphics/render_queue.cpp): false,
+// not placed, for a chunk not this frame's (logged) or when the queue has
+// `max_places` in the packet already. RenderQueue::ClearRecording's: the
+// queue's places so far dropped.
+bool AddPlace(const Place& place, uint32_t max_places);
 void ClearPlaces(uint32_t queue);
 // With the frame's command list (main thread).
 void HandOver();

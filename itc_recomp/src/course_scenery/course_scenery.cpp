@@ -16,7 +16,6 @@
 #include "models/texture_provider.h"
 #include "models/xpr.h"
 #include "native/buffers.h"
-#include "native/vertex_arena.h"
 #include "scenery_lists/batches.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/course_scenery.h"

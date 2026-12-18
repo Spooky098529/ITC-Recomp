@@ -25,7 +25,6 @@
 #include "debug/menu_selection_scan.h"
 #include "debug/profile_samples.h"
 #include "debug/render_phases.h"
-#include "debug/replay_stats.h"
 #include "debug/slow_frames.h"
 #include "debug/state_capture.h"
 #include "frame_pacer.h"
@@ -195,7 +194,6 @@ void Renderer_DrawFrame(lifted::Regs& ctx, uint32_t renderer) {
   native::Renderer_OnReplayStart();
   ctx.r3.u64 = renderer;
   hooks::FrameDriverDrawFrame(ctx);  // FrameDriver::DrawFrame (src/frame_driver/)
-  debug::ReplayStats_OnFrame();
   native::Renderer_EndFrame();
   if (timing) {
     GetFrameTimes().Add(FrameTimes::kDraw, FrameTimes::Clock::now() - start);
