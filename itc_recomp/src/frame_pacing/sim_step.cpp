@@ -53,6 +53,15 @@ uint64_t g_cameras_pass = ~uint64_t(0);
 uint32_t g_cameras_set = 0;
 // The simulated time since the latest logic pass's steps (SimStep_TickFraction).
 double g_since_logic = 0.0;
+// The race simulation's time this pass stepped, and which pass
+// (SimStep_PassDelta).
+double g_pass_delta = 0.0;
+uint64_t g_pass_delta_pass = ~uint64_t(0);
+
+void NotePassDelta(double delta) {
+  g_pass_delta = delta;
+  g_pass_delta_pass = GameMessages_PassNumber();
+}
 
 // --log_sim_steps.
 struct PassStats {
@@ -178,6 +187,7 @@ void SimStep_ResetForReplay() {
   g_cameras_pass = ~uint64_t(0);
   g_cameras_set = 0;
   g_since_logic = 0.0;
+  g_pass_delta_pass = ~uint64_t(0);
   TimeStep_RestartForReplay();
   if (ITC_FLAG(log_sim_steps)) {
     ITC_LOG_INFO("sim steps: delta time's state reset for the replay (pass {})",
@@ -190,6 +200,7 @@ void SimStep_NoteWorld(uint32_t world, int steps, double step_dt) {
   g_world_dispatcher = GameMessages_CurrentDispatcher();
   g_ran_pass = GameMessages_PassNumber();
   g_since_logic = 0.0;
+  NotePassDelta(step_dt * steps);
   replays::OnWorldTicked();  // a replay's entry: recorded or consumed
   Note(false, step_dt * steps, steps);
   LogStats();
@@ -212,6 +223,13 @@ uint32_t SimStep_CurrentCameraPasses() {
 
 double SimStep_TickFraction() {
   return std::clamp(g_since_logic * double(kTicksPerSecond), 0.0, 1.0);
+}
+
+double SimStep_PassDelta() {
+  if (g_pass_delta_pass == GameMessages_PassNumber()) {
+    return g_pass_delta;
+  }
+  return GameMessages_IsRenderOnlyPass() ? 0.0 : 1.0 / double(kTicksPerSecond);
 }
 
 void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
@@ -260,6 +278,7 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
     // next entry is that tick's (replays/replay_play.h).
     const replays::ReplayEntry* cut = nullptr;
     size_t cut_count = 0;
+    double cut_delta = 0.0;
     if (replays::RenderOnlyEntriesCut(&cut, &cut_count)) {
       for (size_t i = 0; i < cut_count; i++) {
         const double d = cut[i].delta;
@@ -267,9 +286,11 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
         if (n != 0) {
           hooks::RaceWorldSimSteps(ctx, d / n, n);
         }
+        cut_delta += d;
       }
       replays::OnRenderOnlyEntriesPlayed();
     }
+    NotePassDelta(cut_delta);
     g_ran_pass = GameMessages_PassNumber();
     return;
   }
@@ -305,6 +326,7 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
       g_cameras_set = hooks::CourseSceneryRefreshCameraPasses(ctx);
       g_cameras_pass = GameMessages_PassNumber();
     }
+    NotePassDelta(0.0);
     g_ran_pass = GameMessages_PassNumber();
     Note(true, 0.0, 0);
     LogStats();
@@ -341,6 +363,7 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
     g_cameras_pass = GameMessages_PassNumber();
     hooks::RaceUpdateSimTickUpdate(ctx, g_scene);
   }
+  NotePassDelta(dt);
   g_ran_pass = GameMessages_PassNumber();
   g_since_logic += dt;
   camera_modes::LogCutsceneMotion(g_director, true, g_ran_pass, steps, kWorldTicking, placed);

@@ -10,6 +10,9 @@
 #include "hooks/car_models.h"
 #include "hooks/heap.h"
 #include "hooks/stand_models.h"
+#include "accessories/accessories.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "scene_models/apply.h"
 #include "scene_models/scene_models.h"
 
@@ -222,7 +225,18 @@ ITC_REGS_STEP(SceneModelUpdate) {
   calls.set_anchor = [&](uint32_t accessory, uint32_t matrix, uint32_t frame) {
     call(0x820EF418, {accessory, matrix}, frame, 0x820DA2F4);
   };
-  calls.step = [&](uint32_t accessory, uint32_t frame) {
+  calls.step = [&](uint32_t accessory, uint32_t frame) -> uint64_t {
+    // Delta time: SceneModel::Update runs once a Draw (CarScene::Update from
+    // Race::DrawStep or the garage stage's draw), so on every pass, after
+    // the pass's Car::TickUpdate has rewritten the model's matrix: the
+    // anchor above already follows the car each pass, and the swing is
+    // stepped by the simulated time the pass stepped (0 on a banked or
+    // paused pass; the tick's 1/30 s on a front-end logic pass, 0 between).
+    if (frame_pacing::DeltaTimeOn()) {
+      accessories::StepDelta(accessory, frame_pacing::SimStep_PassDelta(), frame,
+                             ctx.r13.u64);
+      return uint64_t(accessory + 544);  // Accessory::Step's r3 (nothing reads it)
+    }
     return call(0x820EF250, {accessory, 0}, frame, 0x820DA300);
   };
   const uint64_t r3_in = ctx.r3.u64;

@@ -286,4 +286,18 @@ uint32_t SetAcquire(
     const archive::LoadCall& load,
     const std::function<uint64_t(uint32_t provider, uint32_t frame)>& texture_set);
 
+// --- The swing on delta time (swing.h) ---
+
+// Accessory::Step (sub_820EF250, with no worker pool as SceneModel::Update
+// passes) for `dt` seconds of game time (--delta_time's step; nothing for
+// dt <= 0): AccessorySkeleton::Step's job fields and Update, its matrix steps
+// the originals (sub_8259ACE0, sub_8259AF20, Skeleton::UpdateNodeMatrices,
+// sub_8259A400 and sub_8259B660, from the frame below `sp` with `r13`), the
+// swing by SwingStep at the share dt x 30 of the tick. At dt = 1/30 it
+// stores what the original does. The swing takes the anchor's movement since
+// the last step (+288 against +352, left by the previous step), so `dt` is the
+// time since the last StepDelta and Accessory::SetAnchor (unchanged: it only
+// copies the matrix) runs before it with the anchor at the step's end.
+void StepDelta(uint32_t accessory, double dt, uint64_t sp, uint64_t r13);
+
 }  // namespace accessories

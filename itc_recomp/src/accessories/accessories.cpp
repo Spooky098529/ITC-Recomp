@@ -2,12 +2,17 @@
 // accessories.h.
 
 #include "accessories/accessories.h"
+#include "accessories/swing.h"
 
 #include "archive/archive.h"
 #include "base/log.h"
+#include "c_runtime/math.h"
 #include "c_runtime/strings.h"
 #include "game_data/data_file.h"
 #include "guest.h"
+#include "lifted/entries.h"
+#include "lifted/functions.h"
+#include "lifted/names.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
@@ -20,6 +25,7 @@
 #include "schema/accessories.h"
 #include "schema/material_passes.h"
 
+#include <bit>
 #include <cstring>
 
 namespace accessories {
@@ -827,6 +833,66 @@ uint32_t SetAcquire(
            Accessories(set).scale_xy_address());
   }
   return accessory;
+}
+
+// --- The swing on delta time ---
+
+void StepDelta(uint32_t accessory, double dt, uint64_t sp, uint64_t r13) {
+  if (!(dt > 0.0)) {
+    return;
+  }
+  const double t = dt * 30.0;
+  const uint32_t skeleton = schema::Accessory(accessory).skeleton_address();
+  const schema::AccessorySkeleton s(skeleton);
+  // AccessorySkeleton::Step's job set-up with no pool (as Accessory::Step
+  // passes): the fields the inline run leaves (+236, read only while +234 is
+  // set, is the original's stack word and isn't written).
+  guest::StoreU32(s.unknown_224_address(), 0);
+  guest::StoreU32(s.unknown_228_address(), 0);
+  guest::StoreU8(s.unknown_232_address(), 0);
+  guest::StoreU8(s.unknown_233_address(), 1);
+  guest::StoreU8(s.unknown_234_address(), 0);
+  guest::StoreU32(s.job_target_address(), skeleton);
+  guest::StoreU32(s.job_method_address(), 0x820F0628);
+  guest::StoreU32(s.job_method_extra_address(), 0);
+
+  // AccessorySkeleton::Update (sub_820F0628) with Swing by the share; its
+  // matrix steps (no time in them) the originals.
+  const uint32_t file = guest::LoadU32(s.node_file_address());
+  const schema::AccessoryNodeFile nodes(file);
+  if (int32_t(nodes.node_count()) > 0) {
+    lifted::f8259ACE0(sp, r13, skeleton);
+  }
+  if (int32_t(nodes.swing_count()) > 0) {
+    constexpr float kQuarterTurn = std::bit_cast<float>(0x3FC90FDBu);  // 0x82001FB4
+    for (int32_t i = 0; i < int32_t(nodes.swing_count()); i++) {
+      const uint32_t index = nodes.swing_first() + uint32_t(i);
+      const uint32_t node = guest::LoadU32(s.nodes_address()) + 160 * index;
+      if ((guest::LoadU32(node + 132) & 0x80) == 0) {
+        continue;
+      }
+      const uint32_t local = guest::LoadU32(s.locals_address()) + 144 * index + 16;
+      guest::StoreFloat(local + 4, kQuarterTurn);
+      const float turn = float(c_runtime::Atan2(s.matrix_row2_x(), s.matrix_row2_z()));
+      guest::StoreFloat(local + 4, turn + guest::LoadFloat(local + 4));
+    }
+    lifted::f8259AF20(sp, r13, skeleton);
+  }
+  if (int32_t(nodes.node_count()) > 0) {
+    lifted::Args args{};
+    args.r1 = sp;
+    args.r13 = r13;
+    args.r[0] = skeleton;
+    args.lr = 0x820F06F4;
+    args.r31 = skeleton;
+    game::Skeleton::UpdateNodeMatrices(args);
+  }
+  if (int32_t(nodes.swing_count()) > 0) {
+    SwingStep(skeleton, t);
+    lifted::f8259A400(sp, skeleton);
+    lifted::f8259B660(sp, r13, skeleton, 0.0);
+    guest::StoreU32(s.stepped_address(), 1);
+  }
 }
 
 }  // namespace accessories
