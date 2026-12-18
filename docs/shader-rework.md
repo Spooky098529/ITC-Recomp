@@ -877,6 +877,34 @@ Left:
   new interpolation, when the user asks: until then frames
   above 30 fps repeat the tick's frame.
 
+### Step 6, the measure (2026-12-18)
+
+`--log_uploads` (`draws/draws.cpp`) logs, every 150 frames, what the game
+thread sends the GPU through `draws::` a frame, by kind and by caller (the
+callers as offsets in the executable: `addr2line -f -C -e itc 0x<offset>`),
+with block updates whose bytes match the block's last ("unchanged") or
+another block's ("held by another block"). Textures aren't in it
+(`--log_frame_times` has their uploads).
+
+An attract race (`--merge_draws=true --max_fps=30`, 30 s), a frame against
+step 0's ~1.45 MB of block copies (~215 KB of it new):
+
+- **~330-500 KB a frame** (~470 KB in a busy stretch): blocks ~295 updates,
+  ~385 KB; meshes made ~38 KB (the course's streaming); mesh updates ~48 KB;
+  frame meshes ~29 KB.
+- **The cars are most of it:** their block pools (`draws/cars/cars.cpp`,
+  `Pool::Take` and `Fill`) ~245 updates, ~372 KB a frame. A pool hands out
+  its blocks by their order in the frame and skips a send only when that
+  slot holds the same bytes, so when the order shifts, unchanged blocks go
+  again: ~190 of those updates (~265 KB) send bytes another of its blocks
+  already holds (the scene blocks at the hand-over 117 of 121, the per-draw
+  blocks 72 of 124).
+- The rest: the course's layer words (`course_meshes::WriteLayers`, one
+  mesh update a frame, ~44 KB), the sprites' frame mesh
+  (`sprites::HandOver`, ~25 KB), the shadows' depth meshes (~9 KB), the post
+  effects' blocks (~5 KB), the course's frame blocks (~4 KB).
+- No block is sent with the bytes it already holds (0.1 a frame).
+
 ### Step 4's state (2026-12-18)
 
 Done by a swarm of five, one per system, each in its own worktree, merged by

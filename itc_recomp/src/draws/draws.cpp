@@ -13,17 +13,120 @@
 #include "draws/sprites/sprites.h"
 #include "draws/ui/ui.h"
 
+#include "base/flags.h"
+#include "base/hash.h"
 #include "base/log.h"
+
+#include <dlfcn.h>
 
 #include <algorithm>
 #include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <unordered_map>
+
+ITC_FLAG_BOOL(log_uploads, false, "ITC",
+              "Log what the game thread sends the GPU through draws:: (docs/shader-rework.md, "
+              "step 6): every 150 frames, a frame's block updates (and those whose bytes match "
+              "the block's last), meshes made and updated, frame meshes, and the callers by "
+              "bytes (offsets in the executable, for addr2line)");
 
 namespace draws {
 
 namespace {
+
+// --log_uploads: totals since the last log, by caller (return address).
+enum UploadKind : uint8_t { kBlock, kMesh, kMeshUpdate, kFrameMesh, kKinds };
+constexpr const char* kKindNames[kKinds] = {"block", "mesh", "mesh update", "frame mesh"};
+struct UploadTotals {
+  uint64_t count = 0, bytes = 0, same = 0, same_bytes = 0;
+  // Block updates whose bytes another block holds already.
+  uint64_t elsewhere = 0, elsewhere_bytes = 0;
+};
+struct UploadLog {
+  bool on = false;
+  uint32_t frames = 0;
+  UploadTotals kinds[kKinds];
+  std::unordered_map<uint64_t, UploadTotals> callers;  // key: address << 2 | kind
+  std::unordered_map<uint32_t, uint64_t> block_hashes;  // each block's last bytes
+  std::unordered_map<uint64_t, uint32_t> held;          // bytes' hash: blocks holding them
+};
+UploadLog g_upload_log;
+
+void NoteUpload(UploadKind kind, const void* caller, const void* data, size_t size,
+                uint32_t block = 0) {
+  UploadLog& u = g_upload_log;
+  bool same = false, elsewhere = false;
+  if (kind == kBlock) {
+    const uint64_t hash = base::Hash64(data, size, size);
+    auto [it, made] = u.block_hashes.try_emplace(block, hash);
+    same = !made && it->second == hash;
+    if (!same) {
+      auto held = u.held.find(hash);
+      elsewhere = held != u.held.end() && held->second > 0;
+      if (!made) {
+        u.held[it->second]--;
+      }
+      u.held[hash]++;
+    }
+    it->second = hash;
+  }
+  for (UploadTotals* t : {&u.kinds[kind],
+                          &u.callers[(uint64_t(uintptr_t(caller)) << 2) | kind]}) {
+    t->count++;
+    t->bytes += size;
+    t->same += same;
+    t->same_bytes += same ? size : 0;
+    t->elsewhere += elsewhere;
+    t->elsewhere_bytes += elsewhere ? size : 0;
+  }
+}
+
+void LogUploads() {
+  UploadLog& u = g_upload_log;
+  if (++u.frames < 150) {
+    return;
+  }
+  const double f = u.frames;
+  uint64_t total = 0, same = 0;
+  for (const UploadTotals& t : u.kinds) {
+    total += t.bytes;
+    same += t.same_bytes;
+  }
+  ITC_LOG_INFO("uploads: a frame {:.1f} KB ({:.1f} KB of it blocks unchanged since their last "
+               "update), over {} frames",
+               total / f / 1024, same / f / 1024, u.frames);
+  for (int k = 0; k < kKinds; k++) {
+    const UploadTotals& t = u.kinds[k];
+    ITC_LOG_INFO("uploads:   {}: {:.1f} a frame, {:.1f} KB; unchanged {:.1f}, {:.1f} KB; "
+                 "held by another block {:.1f}, {:.1f} KB",
+                 kKindNames[k], t.count / f, t.bytes / f / 1024, t.same / f,
+                 t.same_bytes / f / 1024, t.elsewhere / f, t.elsewhere_bytes / f / 1024);
+  }
+  std::vector<std::pair<uint64_t, UploadTotals>> callers(u.callers.begin(), u.callers.end());
+  std::sort(callers.begin(), callers.end(),
+            [](const auto& a, const auto& b) { return a.second.bytes > b.second.bytes; });
+  for (size_t i = 0; i < callers.size() && i < 25; i++) {
+    const void* address = reinterpret_cast<const void*>(uintptr_t(callers[i].first >> 2));
+    Dl_info info{};
+    uintptr_t offset = uintptr_t(address);
+    if (dladdr(address, &info) && info.dli_fbase) {
+      offset -= uintptr_t(info.dli_fbase);
+    }
+    const UploadTotals& t = callers[i].second;
+    ITC_LOG_INFO("uploads:   caller +{:x} ({}): {:.1f} a frame, {:.1f} KB; unchanged {:.1f}, "
+                 "{:.1f} KB; held by another block {:.1f}, {:.1f} KB",
+                 offset, kKindNames[callers[i].first & 3], t.count / f, t.bytes / f / 1024,
+                 t.same / f, t.same_bytes / f / 1024, t.elsewhere / f,
+                 t.elsewhere_bytes / f / 1024);
+  }
+  u.frames = 0;
+  for (UploadTotals& t : u.kinds) {
+    t = {};
+  }
+  u.callers.clear();
+}
 
 uint32_t g_next_block = 1;
 uint32_t g_next_mesh = 1;
@@ -61,12 +164,19 @@ uint32_t PutBytes(Packet& p, const void* data, size_t size) {
 uint32_t NewBlock() { return g_next_block++; }
 
 void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes) {
+  if (g_upload_log.on) [[unlikely]] {
+    NoteUpload(kBlock, __builtin_return_address(0), data, size, block);
+  }
   Packet& p = Open();
   p.updates.push_back({block, size, PutBytes(p, data, size), changes});
 }
 
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
                   std::span<const uint32_t> indices) {
+  if (g_upload_log.on) [[unlikely]] {
+    NoteUpload(kMesh, __builtin_return_address(0), nullptr,
+               vertices.size() + indices.size_bytes());
+  }
   Packet& p = Open();
   MeshData m{g_next_mesh++, stride, 0, uint32_t(vertices.size()), 0,
              uint32_t(indices.size_bytes())};
@@ -81,6 +191,9 @@ void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
   if (bytes.empty()) {
     return;
   }
+  if (g_upload_log.on) [[unlikely]] {
+    NoteUpload(kMeshUpdate, __builtin_return_address(0), nullptr, bytes.size());
+  }
   Packet& p = Open();
   p.mesh_updates.push_back(
       {mesh, indices, byte_offset, PutBytes(p, bytes.data(), bytes.size()), uint32_t(bytes.size())});
@@ -90,6 +203,10 @@ void DestroyMesh(uint32_t mesh) { Open().destroyed_meshes.push_back(mesh); }
 
 uint32_t FrameMesh(std::span<const uint8_t> vertices, uint32_t stride,
                    std::span<const uint32_t> indices) {
+  if (g_upload_log.on) [[unlikely]] {
+    NoteUpload(kFrameMesh, __builtin_return_address(0), nullptr,
+               vertices.size() + indices.size_bytes());
+  }
   Packet& p = Open();
   MeshData m{g_next_mesh++, stride, 0, uint32_t(vertices.size()), 0,
              uint32_t(indices.size_bytes())};
@@ -191,6 +308,11 @@ void HandOver() {
   ui::HandOver();
   post::HandOver();
   TestDrawHandedOver();
+  if (g_upload_log.on) [[unlikely]] {
+    LogUploads();
+  } else if (ITC_FLAG(log_uploads)) [[unlikely]] {
+    g_upload_log.on = true;
+  }
   Packet& p = Open();  // an empty packet too: one a frame
   std::lock_guard lock(g_mutex);
   g_handed.push_back(std::move(g_open));
