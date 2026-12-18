@@ -92,16 +92,16 @@ struct Segment {
   uint32_t mesh_first = 0;
   std::shared_ptr<Groups> groups;  // written by the recorder only
 };
-// A plan's vertex copies held by the GPU alone (Freeze): from then on no
-// layer words are written, so a segment can only lose its groups (a moved
+// A plan's copies held by the GPU alone (Freeze: our meshes' CPU copies
+// dropped): from then on no layer words are written, so a segment can only lose its groups (a moved
 // offset, a group made after) and draw its materials alone. Main thread.
 struct CopiesState {
   bool frozen = false;
   uint32_t draws = 0;  // the model's passes drawn with the plan (AfterDraw)
 };
 // A shape's copy (merged objects): every material's vertices, a range each
-// (stream 0's with kLayerWords after each vertex, zero until its group
-// writes them), and each material's triangles in it as a list. Every draw
+// in our mesh (with the layer words, zero until its group writes them), and
+// each material's triangles in it as a list. Every draw
 // of the shape (the passes' colors, the groups, the depth passes) reads the
 // copy, so its own buffers never go to the GPU (HandOver).
 struct MaterialCopy {
@@ -112,8 +112,7 @@ struct MaterialCopy {
 };
 struct ShapeCopy {
   uint32_t streams = 0;  // 0: the shape isn't copied
-  uint32_t stream[3] = {}, stride[3] = {};
-  uint32_t copy0 = 0, endian0 = 0;  // stream 0's data and byte order
+  uint32_t stride[3] = {};  // the streams' (stream 0's with the layer words)
   uint32_t records = 0;             // its material block's first record
   std::vector<MaterialCopy> materials;  // by material in the block
   // The words written per material (WriteLayerWords; shared by the passes'
@@ -172,9 +171,6 @@ struct Plan {
   std::vector<ShapeCopy> shape_copies;  // by shape index
   std::vector<uint32_t> copied_objects;  // the copied shapes' own buffers (sorted)
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
-  uint32_t vertex_copies = 0;  // the shapes' streams' copies (AllocPhysicalEx's)
-  uint32_t vertex_copy_bytes = 0;
-  std::vector<models::ModelBuffer> copy_buffers;  // the copies' headers
   std::shared_ptr<CopiesState> copies = std::make_shared<CopiesState>();
   uint32_t headers = 0;       // their headers (AllocVirtual's)
   uint32_t vertex_data = 0;   // the model's +20, +40 and +412 when the plan was made

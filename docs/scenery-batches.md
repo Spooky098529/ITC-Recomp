@@ -59,7 +59,19 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
 3. **The cars (milestone 3).** Built 2026-12-17 ("The cars as built",
    after the plan below), checked on Linux and D3D11 under Wine. The user's
    drive under Wine (2026-12-17) looked normal.
-4. Done 2026-12-17 (the first part): **the vertex copies' memory.** A
+4. **Since 2026-12-18 (`mem-usage`):** the 360-layout copy
+   (`Plan::vertex_copies`, `ShapeCopy::copy0`) is no longer made: since the
+   shader rework's step 5 nothing read it (the course meshes are converted
+   from `Build`'s own vectors, the layer words written only to the meshes),
+   and `OwnCopyOf`'s meshes keep no CPU copy of their vertices (nothing
+   writes layer words into them). Attract race: process ~620 -> ~580 MB, the
+   scenery lists' resident physical memory 35.9 -> 2.4 MB, frames
+   byte-identical. The plan meshes' CPU copies (`ShapeMesh::vertices`) are
+   still dropped only at the freeze, which the scenery lists' (+528) path
+   never reaches (`AfterDraw` is only called from `draw_area.cpp`); sending
+   only the layer words would let them go at load (not done yet). What
+   follows is the history.
+   Done 2026-12-17 (the first part): **the vertex copies' memory.** A
    course plan's copies go to the GPU alone (`AfterDraw`,
    `VertexArena_GpuOnlyBlock`) once every segment's groups are made or
    after `kFreezeDraws` passes; after that a segment whose offsets move,
