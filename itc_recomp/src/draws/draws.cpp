@@ -303,6 +303,7 @@ void HandOver() {
   // The course's meshes made or freed (queued by the loader thread), then
   // its pass and lights blocks updated, before the packet goes.
   course_meshes::Flush();
+  course_meshes::FrameStats();
   course_frame::HandOver();
   course_draws::HandOver();  // its draws' projection textures, now resolved
   // Step 4's systems, each its own (draws/<system>/).

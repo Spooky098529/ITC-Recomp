@@ -32,6 +32,7 @@ struct ShapeMesh {
   // words (UpdateMesh replaces whole bytes); dropped when the plan's copies
   // freeze (no layer words are written after).
   std::vector<uint8_t> vertices;
+  ~ShapeMesh();  // keeps --log_memory_use's count of the CPU copies
 };
 
 // A draw's range in a mesh.
@@ -73,6 +74,11 @@ void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t
                  const uint32_t offsets[8]);
 // Main thread: indices written from index `first` on (a segment's region).
 void WriteIndices(ShapeMesh& mesh, uint32_t first, std::span<const uint32_t> indices);
+// Main thread, --log_memory_use: a rewrite of `vertices` vertices' words
+// for scrolling offsets (counted apart), and once a frame, the counts logged
+// every 5 s.
+void CountScrollRewrite(uint32_t vertices);
+void FrameStats();
 // Main thread: the CPU copy dropped (the plan's copies frozen).
 void DropVertices(ShapeMesh& mesh);
 

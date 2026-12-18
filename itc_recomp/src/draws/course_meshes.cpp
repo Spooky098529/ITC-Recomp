@@ -4,6 +4,8 @@
 
 #include "draws/course_draws.h"
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <mutex>
@@ -15,11 +17,45 @@
 #include "draws/draws.h"
 #include "guest.h"
 
+ITC_FLAG_DECLARE(bool, log_memory_use);
+
 namespace draws::course_meshes {
 
 namespace {
 
 namespace V = draws::course::vertex;
+
+// --log_memory_use: the CPU copies held and the layer words' rewrites.
+std::atomic<int64_t> g_held_bytes{0}, g_held_meshes{0};
+struct RewriteCounts {
+  uint64_t calls = 0, vertices = 0, bytes = 0, scroll_calls = 0, scroll_vertices = 0;
+  uint64_t frames = 0, frames_with = 0;
+  bool this_frame = false;
+};
+RewriteCounts g_rewrites;  // main thread
+std::chrono::steady_clock::time_point g_last_log;
+
+void LogStats() {
+  if (!ITC_FLAG(log_memory_use)) {
+    return;
+  }
+  RewriteCounts& r = g_rewrites;
+  r.frames++;
+  r.frames_with += r.this_frame ? 1 : 0;
+  r.this_frame = false;
+  const auto now = std::chrono::steady_clock::now();
+  if (now - g_last_log < std::chrono::seconds(5)) {
+    return;
+  }
+  g_last_log = now;
+  ITC_LOG_INFO("course_meshes: CPU copies {:.1f} MB in {} meshes; layer rewrites in {} frames: "
+               "{} calls, {} vertices, {:.1f} MB re-sent, in {} frames; of them scrolling {} "
+               "calls, {} vertices",
+               g_held_bytes.load() / 1048576.0, g_held_meshes.load(), r.frames, r.calls,
+               r.vertices, r.bytes / 1048576.0, r.frames_with, r.scroll_calls,
+               r.scroll_vertices);
+  r = {};
+}
 
 // The 360's D3DDECLTYPE values the course's declarations use
 // (docs/shader-rework.md, "Vertex inputs"; bits 0-5 the fetch format, from
@@ -223,6 +259,20 @@ void Release(const std::shared_ptr<ShapeMesh>& mesh) {
   g_any = true;
 }
 
+ShapeMesh::~ShapeMesh() {
+  if (!vertices.empty()) {
+    g_held_bytes -= int64_t(vertices.size());
+    g_held_meshes--;
+  }
+}
+
+void CountScrollRewrite(uint32_t vertices) {
+  g_rewrites.scroll_calls++;
+  g_rewrites.scroll_vertices += vertices;
+}
+
+void FrameStats() { LogStats(); }
+
 void Flush() {
   std::vector<Pending> pending;
   {
@@ -247,7 +297,7 @@ void Flush() {
       }
       m.mesh = 0;
       m.released = true;
-      m.vertices = {};
+      DropVertices(m);
       continue;
     }
     // A mesh released before it was made (its release later in the list)
@@ -259,6 +309,10 @@ void Flush() {
     m.mesh = draws::MakeMesh(p.vertices, course::vertex::kStride, p.indices);
     if (m.keep_vertices) {
       m.vertices = std::move(p.vertices);
+      if (!m.vertices.empty()) {
+        g_held_bytes += int64_t(m.vertices.size());
+        g_held_meshes++;
+      }
     }
   }
 }
@@ -287,6 +341,10 @@ void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t
   }
   draws::UpdateMesh(mesh.mesh, false, first * V::kStride,
                     std::span<const uint8_t>(p, size_t(count) * V::kStride));
+  g_rewrites.calls++;
+  g_rewrites.vertices += count;
+  g_rewrites.bytes += uint64_t(count) * V::kStride;
+  g_rewrites.this_frame = true;
   static int dumped = 0;
   if (dumped < 12) {
     // A debugging aid (step 3): what a group's first vertex holds.
@@ -323,6 +381,10 @@ void WriteIndices(ShapeMesh& mesh, uint32_t first, std::span<const uint32_t> ind
 
 void DropVertices(ShapeMesh& mesh) {
   mesh.keep_vertices = false;
+  if (!mesh.vertices.empty()) {
+    g_held_bytes -= int64_t(mesh.vertices.size());
+    g_held_meshes--;
+  }
   mesh.vertices = {};
 }
 
