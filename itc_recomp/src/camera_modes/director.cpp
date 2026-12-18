@@ -6,17 +6,26 @@
 
 #include "camera_modes/steps.h"
 
+#include "base/flags.h"
 #include "base/log.h"
+#include "frame_pacing/game_messages.h"
+#include "frame_pacing/time_step.h"
 #include "game_modes/game_modes.h"
 #include "guest.h"
 #include "memory/host_copy.h"
 #include "cameras/cameras.h"
 #include "post_effects/post_effects.h"
+#include "racer_controllers/racer_controllers.h"
 #include "track_zones/track_zones.h"
 #include "vehicle_accessors/vehicle_accessors.h"
+#include "schema/ai_drivers.h"
 #include "schema/camera_modes.h"
 #include "schema/race_event.h"
 #include "schema/race_states.h"
+
+ITC_FLAG_BOOL(log_camera_stick, false, "ITC",
+              "With --delta_time, log the camera stick read fresh for view 1's look angle "
+              "against the tick's input record (camera_modes/director.cpp)");
 
 namespace camera_modes {
 
@@ -712,6 +721,46 @@ void DirectorResume(uint32_t director, uint32_t frame,
 
 namespace {
 
+// View 1's look angle from the camera stick's halfword (Update's).
+float LookAngle(int16_t stick) {
+  const double value = Single(double(int64_t(stick)));
+  return float(Fmuls(Fmuls(value, Lfs(0x82002BD4)), Lfs(0x820093CC)));
+}
+
+// Delta time (docs/delta-time.md, "Delta time fixes"): view 1's look angle
+// from the followed racer's camera stick read now, on every pass, so the
+// cockpit's look turns at the frame rate (the input record, and the game
+// logic reading it, keep the tick's). Left as Update set it when the stick
+// can't be read fresh. --log_camera_stick logs the stick read now against
+// the tick's record in every view.
+void LookAngleNow(const Director& d) {
+  if (!frame_pacing::DeltaTimeOn()) {
+    return;
+  }
+  const bool log = ITC_FLAG(log_camera_stick);
+  if (d.view() != 1 && !log) {
+    return;
+  }
+  const uint32_t player = d.followed_input() & 0xFF;
+  const std::optional<int16_t> stick = racer_controllers::CameraStickNow(player);
+  if (!stick) {
+    return;
+  }
+  if (log) {
+    static int16_t logged = 0;
+    if (*stick != logged) {
+      const uint32_t input = guest::LoadU32(G::input_records_address() + 4 * player);
+      ITC_LOG_INFO("camera stick: {} pass, view {}, stick now {}, the tick's {}",
+                   frame_pacing::GameMessages_IsRenderOnlyPass() ? "render-only" : "logic",
+                   d.view(), *stick, int16_t(schema::CarInput(input).camera()));
+      logged = *stick;
+    }
+  }
+  if (d.view() == 1) {
+    d.set_view1_look_angle(LookAngle(*stick));
+  }
+}
+
 // Whether the latest DirectorUpdate set view 0's state for the look-back
 // (DirectorCameraUpdate sets it again; delta time only, step 3b).
 bool g_look_back = false;
@@ -796,6 +845,7 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
     d.set_view1_look_angle(
         float(Fmuls(Fmuls(value, Lfs(0x82002BD4)), Lfs(0x820093CC))));
   }
+  LookAngleNow(d);
   CameraUpdate(d, first, calls);
 }
 
@@ -807,6 +857,7 @@ void DirectorCameraUpdate(uint32_t director, const DirectorUpdateCalls& calls) {
   if (g_look_back && d.view() == 0) {
     d.set_view0_state(1);
   }
+  LookAngleNow(d);
   CameraUpdate(d, G::viewports().first(), calls);
 }
 

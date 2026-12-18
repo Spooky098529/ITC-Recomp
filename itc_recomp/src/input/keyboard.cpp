@@ -291,4 +291,20 @@ bool Keyboard_ReadRace(RaceKeys* keys) {
   return true;
 }
 
+bool Keyboard_PeekRace(RaceKeys* keys) {
+  if (!g_enabled) {
+    return false;
+  }
+  const std::bitset<SDL_SCANCODE_COUNT> held = Held();
+  *keys = {};
+  for (size_t code = 0; code < held.size(); code++) {
+    if (held[code]) {
+      for (int index : g_race_keys[code]) {
+        keys->held[index] = true;
+      }
+    }
+  }
+  return true;
+}
+
 }  // namespace input

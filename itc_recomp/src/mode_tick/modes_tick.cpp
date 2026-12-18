@@ -10,6 +10,7 @@
 #include "hooks/lifted_call.h"
 #include "lifted/entries.h"
 #include "mode_tick/mode_tick.h"
+#include "replays/replay_entries.h"
 #include "schema/boot_mode.h"
 #include "schema/game_modes.h"
 #include "schema/mode_tick.h"
@@ -99,6 +100,10 @@ uint64_t ModesTick(uint32_t sp, uint64_t r13, uint32_t holder, uint32_t layer) {
     // Delta time: no render-only pass steps the old mode's race world.
     if (frame_pacing::DeltaTimeOn()) {
       frame_pacing::SimStep_OnModeChange();
+      // The replay's entries stop recording and playing (the kept and saved
+      // ones stay for the theater and the save screens).
+      replays::EndRecording();
+      replays::EndPlayback();
     }
     G::set_old_mode_type(G::mode_type());
     G::set_mode_type(guest::LoadU32(frame + 92));

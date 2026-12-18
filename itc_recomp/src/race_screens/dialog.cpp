@@ -12,6 +12,8 @@
 #include "schema/save_interface.h"
 #include "schema/type10_mode.h"
 #include "replay_snapshots/replay_snapshots.h"
+#include "replays/replay_entries.h"
+#include "frame_pacing/time_step.h"
 #include "ui_movies/game.h"
 #include "ui_movies/ui_movies.h"
 
@@ -409,6 +411,25 @@ uint32_t ReplayCopyFrom(uint32_t replay, uint32_t from, uint32_t sp,
   replay_snapshots::RaceSnapshotCopy(d.snapshot_address(), s.snapshot_address());
   CopyBytes(calls, frame, 0x821A67CC, d.recording_address(), s.recording_address(),
             0x107AC4);
+  // With delta time, the replay's entries (replays/replay_entries.h) go with
+  // it: the kept replay to the save buffers' for a save, back after a load.
+  if (frame_pacing::DeltaTimeOn()) {
+    const auto slot_of = [](uint32_t address) -> std::optional<replays::Slot> {
+      if (address == schema::SaveInterfaceGlobals::save_buffers().replay()) {
+        return replays::Slot::kSaveBuffer;
+      }
+      if (address == guest::LoadU32(kRaceReplay)) {
+        return replays::Slot::kKept;
+      }
+      return std::nullopt;
+    };
+    const auto to = slot_of(d.address), from = slot_of(s.address);
+    if (to && from) {
+      replays::Copy(*to, *from);
+    } else if (to) {
+      replays::Clear(*to);
+    }
+  }
   return d.address;
 }
 

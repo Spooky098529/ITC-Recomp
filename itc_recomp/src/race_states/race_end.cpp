@@ -12,8 +12,10 @@
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "career/career.h"
+#include "frame_pacing/time_step.h"
 #include "race_setup/race_setup.h"
 #include "replay_snapshots/replay_snapshots.h"
+#include "replays/replay_entries.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
 namespace race_states {
@@ -283,6 +285,13 @@ uint64_t OnRaceEnd(uint64_t machine_r3, uint32_t frame, const GuestCall& call,
           });
     } else {
       machine_r3 = call(0x82104F68, frame, 0x821646BC, replay, race, recordings, save, 0);
+    }
+    // With delta time, the race's own replay entries are kept with it
+    // (replays/replay_entries.h): the recording ends here (if the replay's
+    // SaveEnd hasn't ended it) and the kept replay takes the race's entries.
+    if (frame_pacing::DeltaTimeOn()) {
+      replays::EndRecording();
+      replays::Keep();
     }
     const schema::RaceData data = G::race_data();
     data.set_flags(data.flags() & ~0x40u);

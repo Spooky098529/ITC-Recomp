@@ -9,6 +9,9 @@
 #include "frame_pacing/game_messages.h"
 #include "guest.h"
 #include "input/input_manager.h"
+#include "input/logical_pad.h"
+#include "input/physical_pad.h"
+#include "input/xinput.h"
 #include "memory/c_runtime_heap.h"
 #include "schema/action_mappers.h"
 #include "schema/app_states.h"
@@ -693,6 +696,83 @@ uint32_t AnalogRaw(uint32_t mapper, uint32_t id) {
   }
   const uint32_t value = Mapper(mapper).analog_raw_value(index).address;
   return Fields(value, 2).U16(value);
+}
+
+std::optional<uint32_t> AnalogRawNow(uint32_t mapper, uint32_t id) {
+  const uint32_t index = IndexOf(id);
+  if (index == 30) {
+    return 0;
+  }
+  const Mapper m(mapper);
+  const Fields f(mapper, Mapper::kSize);
+  // The logical pad the mapper reads: its player's (Bind's), bound to the
+  // physical pad of the same number (InputManager's set-up), read as that
+  // XInput user.
+  const uint32_t player = m.player();
+  if (player > 3 || m.input_manager().address == 0) {
+    return std::nullopt;
+  }
+  const uint32_t logical = input::ManagerLogicalPad(m.input_manager().address, player);
+  if (f.U32(m.pad_values_address()) != input::LogicalPadValues(logical)) {
+    return std::nullopt;
+  }
+  input::XInputGamepad gamepad;
+  if (!input::XInput_PeekGamepad(player, &gamepad)) {
+    return std::nullopt;
+  }
+  float device[input::kPadValues] = {};
+  input::PhysicalPad_Analogs(gamepad, device);
+  float values[input::kPadValues] = {};
+  input::LogicalPad_Add(values, device);
+  input::LogicalPad_Clamp(values);
+  // Update's raw values (the sticks' directions, the triggers and the
+  // buttons; the axes after them aren't actions a control reads).
+  uint16_t raw[kActions] = {};
+  const uint32_t base = m.raw_address();
+  const auto set = [&](uint32_t address, uint16_t value) { raw[(address - base) / 2] = value; };
+  const double zero = double(G::zero());
+  const double scale = double(G::pad_scale());
+  const auto direction = [&](float value, uint32_t positive, uint32_t negative) {
+    const double v = double(value);
+    if (v > zero) {
+      set(positive, FctidzLow16(Fabs(Fmuls(v, scale))));
+    } else if (v < zero) {
+      set(negative, FctidzLow16(Fabs(Fmuls(v, scale))));
+    }
+  };
+  direction(values[1], m.raw_left_y_plus_address(), m.raw_left_y_minus_address());
+  direction(values[0], m.raw_left_x_plus_address(), m.raw_left_x_minus_address());
+  direction(values[5], m.raw_right_y_plus_address(), m.raw_right_y_minus_address());
+  direction(values[4], m.raw_right_x_plus_address(), m.raw_right_x_minus_address());
+  set(m.raw_left_trigger_address(), FctidzLow16(Fabs(Fmuls(double(values[2]), scale))));
+  set(m.raw_right_trigger_address(), FctidzLow16(Fabs(Fmuls(double(values[6]), scale))));
+  static constexpr uint32_t kMasks[14] = {1,    2,     4,     8,      16,      32,      64,
+                                          128,  4096,  65536, 16384,  262144,  1048576, 2097152};
+  static constexpr uint32_t kIds[14] = {153, 154, 155, 156, 159, 158, 160,
+                                        157, 161, 162, 165, 166, 152, 151};
+  const uint32_t listener_held =
+      schema::InputProcessor(m.listener_processor().address).held_address();
+  for (int b = 0; b < 14; b++) {
+    if ((TestHeld(f.U32(listener_held), kMasks[b]) & 0xFF) != 0) {
+      raw[IndexOf(kIds[b])] = 32767;
+    }
+  }
+  // Analog's choice for the action: its kind, 0 when an earlier action it
+  // links to reads nonzero.
+  const Config c(m.config_address() + Config::kSize);
+  const uint32_t link = f.U32(f.U32(c.links_address()) + 4 * index);
+  uint32_t kind = f.U32(f.U32(c.kinds_address()) + 4 * index);
+  if (link < index && raw[link] != 0) {
+    kind = 0;
+  }
+  if (kind == 0) {
+    return 0;
+  }
+  if (kind == 1 || kind == 2) {
+    return raw[index];
+  }
+  // Other kinds leave the analog stage's value as it was.
+  return AnalogRaw(mapper, id);
 }
 
 uint32_t SetThreshold(uint32_t mapper, uint32_t id, double on, double off,

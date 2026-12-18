@@ -76,4 +76,10 @@ bool Keyboard_Read(KeyboardPad* pad);
 // is off.
 bool Keyboard_ReadRace(RaceKeys* keys);
 
+// The race actions' keys held now, for a read between the game's ticks
+// (delta time's camera stick, docs/delta-time.md, "Delta time fixes"):
+// Keyboard_ReadRace's held without its pressed (all false) and without
+// touching the counts its pressed come from. False when the keyboard is off.
+bool Keyboard_PeekRace(RaceKeys* keys);
+
 }  // namespace input

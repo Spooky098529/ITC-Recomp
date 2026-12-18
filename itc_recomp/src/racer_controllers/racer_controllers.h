@@ -16,6 +16,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace racer_controllers {
 
@@ -236,5 +237,14 @@ uint32_t OnState34(uint32_t sp, const Calls& calls);
 // below the original's, 128 bytes below `sp`). Returns the r3 the original
 // leaves (the driver's skill, +6048, or StartRace's).
 uint64_t Setup(uint32_t index, uint32_t id, uint32_t hold, uint32_t sp);
+
+// Delta time's camera stick (docs/delta-time.md, "Delta time fixes"): the
+// input record's halfword +12 (the camera stick, view 1's look angle) for
+// the racer `index` as PlayerControl::ReadPad (or DriveByAiWithPad) would
+// write it from the pad now, for a camera between the game's ticks. Only
+// while its latest logic pass read that racer's pad (and with --delta_time);
+// nullopt otherwise, or when the pad can't be read fresh (the control map's
+// control read from a slot not native, the pad by tick playing).
+std::optional<int16_t> CameraStickNow(uint32_t index);
 
 }  // namespace racer_controllers
