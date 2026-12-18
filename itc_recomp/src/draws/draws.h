@@ -186,20 +186,19 @@ struct MeshData {
   uint32_t vertex_stride;
   uint32_t vertices_at, vertex_bytes;  // in Packet::bytes
   uint32_t indices_at, index_bytes;    // 32-bit indices
+  // Vertices in two regions (the course's, draws/course.h): binding 1's
+  // from this byte on, binding 0's (vertex_stride each) before it; 0: one
+  // region.
+  uint32_t vertex_split = 0;
 };
 
 // A made mesh's vertex or index bytes from `offset` on given new contents
-// (applied after the packet's meshes are made, in order). Strided (count
-// above 1, vertices only): the same `size` bytes written at offset + i *
-// stride for each i below count (stride at least size), held once.
+// (applied after the packet's meshes are made, in order).
 struct MeshUpdate {
   uint32_t mesh;
   bool indices;
   uint32_t offset;           // in the mesh's vertex or index buffer, bytes
   uint32_t bytes_at, size;   // in Packet::bytes
-  uint32_t stride = 0, count = 1;
-  // The bytes from offset to the end of the last copy.
-  uint64_t Extent() const { return uint64_t(count - 1) * stride + size; }
 };
 
 // The frame's order (docs/shader-rework.md, "Step 5's state"): where the
@@ -247,17 +246,14 @@ struct Packet {
 // Game thread.
 uint32_t NewBlock();  // a number for a block (made by its first update)
 void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes = true);
+// `split` (above 0): the vertices in two regions, the second from that byte
+// on, drawn as bindings 0 and 1 (MeshData::vertex_split).
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
-                  std::span<const uint32_t> indices);
+                  std::span<const uint32_t> indices, uint32_t split = 0);
 // Part of a mesh's vertices (indices false) or indices given new bytes from
 // `byte_offset` on; the range must lie inside what MakeMesh gave it.
 void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
                 std::span<const uint8_t> bytes);
-// `count` of a mesh's vertices given the same bytes at the same place in
-// each: `bytes` written at byte_offset + i * stride for i in [0, count)
-// (stride at least bytes.size()); the packet holds them once.
-void UpdateMeshStrided(uint32_t mesh, uint32_t byte_offset, uint32_t stride, uint32_t count,
-                       std::span<const uint8_t> bytes);
 // A mesh no longer drawn: its buffers freed once the frames in flight are
 // done with them.
 void DestroyMesh(uint32_t mesh);

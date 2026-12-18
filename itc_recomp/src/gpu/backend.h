@@ -94,11 +94,6 @@ class Backend {
   virtual void UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                            uint32_t count) = 0;
   virtual void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) = 0;
-  // The same staging bytes (region's source and size) uploaded to `count`
-  // places: dest_offset + i * stride for i in [0, count), stride at least
-  // size (the course's layer words, the same in every vertex of a range).
-  virtual void UploadBufferStrided(Buffer* staging, Buffer* buffer, const BufferUpload& region,
-                                   uint64_t stride, uint32_t count) = 0;
 
   // A shader (null if it can't be made), kept for the backend's life.
   virtual Shader* CreateShader(const ShaderDesc& desc) = 0;

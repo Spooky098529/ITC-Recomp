@@ -78,7 +78,7 @@ class SceneDraws {
  private:
   // --scene_check_mesh_updates (scene_draws.cpp).
   struct MeshCopy {
-    uint32_t stride = 0;
+    uint32_t stride = 0, split = 0;
     std::vector<uint8_t> vertices, indices;
   };
   void CheckMeshUpdates(const draws::Packet& packet);
@@ -90,6 +90,9 @@ class SceneDraws {
     gpu::Buffer* indices = nullptr;  // null: drawn without indices only
     uint32_t stride = 0;
     uint64_t vertex_offset = 0, index_offset = 0;  // in the buffers (frame meshes)
+    // The vertices' second region (binding 1) from vertex_offset + this, 0
+    // none (draws::MeshData::vertex_split: the course's meshes).
+    uint32_t vertex_split = 0;
   };
   // The packet's draws' mesh (MakeMesh's or FrameMesh's), null if none.
   const Mesh* FindMesh(uint32_t mesh) const;
@@ -106,6 +109,9 @@ class SceneDraws {
     // FamilyProgram::texture_scales_block: the binding given the textures'
     // reader scales, -1 none.
     int8_t texture_scales_block = -1;
+    // Reads its vertices in two regions (bindings 0 and 1: the course's
+    // programs), drawn only from meshes made so.
+    bool split_vertices = false;
   };
   // The draw's program (made the first time; null if it can't be).
   const Program* GetProgram(const draws::Draw& draw);

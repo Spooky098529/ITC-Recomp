@@ -84,7 +84,8 @@ void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_ar
 ITC_FLAG_BOOL(scene_check_mesh_updates, false, "ITC",
               "A debugging aid for our course draws: a CPU copy of our meshes, each "
               "update checked against it (vertex updates may change only the layer words and "
-              "offsets, indices must be below the vertex count), and the updates counted");
+              "offsets, whole entries of the words region; indices must be below the vertex "
+              "count), and the updates counted");
 
 void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
   namespace V = draws::course::vertex;
@@ -92,6 +93,7 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
   for (const draws::MeshData& m : packet.meshes) {
     MeshCopy& c = mesh_copies_[m.mesh];
     c.stride = m.vertex_stride;
+    c.split = m.vertex_split;
     c.vertices.assign(bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes);
     c.indices.assign(bytes + m.indices_at, bytes + m.indices_at + m.index_bytes);
   }
@@ -109,7 +111,8 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
     const uint8_t* from = bytes + u.bytes_at;
     if (u.indices) {
       index_updates++;
-      const uint32_t vertex_count = c.stride ? uint32_t(c.vertices.size() / c.stride) : 0;
+      const uint32_t vertex_count =
+          !c.stride ? 0 : uint32_t((c.split ? c.split : c.vertices.size()) / c.stride);
       if (u.offset % 4 || u.size % 4 || u.offset + uint64_t(u.size) > c.indices.size()) {
         if (mesh_check_logged_++ < 20) {
           ITC_LOG_WARN("scene mesh check: mesh {}'s index update {}+{} outside its {} bytes",
@@ -129,44 +132,19 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
       continue;
     }
     vertex_updates++;
-    if (u.count > 1) {
-      // Strided: the same words in each vertex, from the layer words on.
-      const uint32_t in = c.stride ? u.offset % c.stride : 0;
-      if (c.stride != V::kStride || u.stride != c.stride || in < V::kLayers ||
-          in + u.size > c.stride || u.offset + u.Extent() > c.vertices.size()) {
-        if (mesh_check_logged_++ < 20) {
-          ITC_LOG_WARN("scene mesh check: mesh {}'s strided update ({} bytes at {}, {} times "
-                       "every {}) not inside its vertices' layer words ({} bytes, stride {})",
-                       u.mesh, u.size, u.offset, u.count, u.stride, c.vertices.size(), c.stride);
-        }
-        continue;
-      }
-      for (uint32_t v = 0; v < u.count; v++) {
-        std::memcpy(c.vertices.data() + u.offset + size_t(v) * u.stride, from, u.size);
-      }
-      continue;
-    }
-    if (c.stride != V::kStride || u.offset % c.stride || u.size % c.stride ||
+    // Only the words region (course.h) changes after the making, by whole
+    // entries; the bases before it stay as made.
+    const uint32_t vertex_count = c.stride ? c.split / c.stride : 0;
+    if (c.stride != V::kBaseStride || !c.split || c.split != V::WordsAt(vertex_count) ||
+        c.vertices.size() != size_t(vertex_count) * V::kBytes || u.offset < c.split ||
+        (u.offset - c.split) % V::kWordStride || u.size % V::kWordStride ||
         u.offset + uint64_t(u.size) > c.vertices.size()) {
       if (mesh_check_logged_++ < 20) {
-        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex update {}+{} not whole vertices of its "
-                     "{} bytes (stride {})",
-                     u.mesh, u.offset, u.size, c.vertices.size(), c.stride);
+        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex update {}+{} not whole entries of its "
+                     "words region ({} bytes, stride {}, words from {})",
+                     u.mesh, u.offset, u.size, c.vertices.size(), c.stride, c.split);
       }
       continue;
-    }
-    for (uint32_t v = 0; v < u.size / c.stride; v++) {
-      const uint8_t* now = from + size_t(v) * c.stride;
-      const uint8_t* was = c.vertices.data() + u.offset + size_t(v) * c.stride;
-      // Everything before the layer words must stay as made.
-      if (std::memcmp(now, was, V::kLayers) != 0 && mesh_check_logged_++ < 20) {
-        float a[3], b[3];
-        std::memcpy(a, was, 12);
-        std::memcpy(b, now, 12);
-        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex {} changed outside its layers: "
-                     "position ({} {} {}) -> ({} {} {})",
-                     u.mesh, u.offset / c.stride + v, a[0], a[1], a[2], b[0], b[1], b[2]);
-      }
     }
     std::memcpy(c.vertices.data() + u.offset, from, u.size);
   }
@@ -232,17 +210,11 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   // staging buffer in copies that never overlap within a buffer: Vulkan
   // doesn't order copies among themselves. A mesh made in this packet takes
   // the packet's updates before its upload; updates to one buffer that
-  // overlap are merged, applied in order (later bytes win).
+  // overlap are merged into one copy, applied in order (later bytes win).
   struct Piece {
     gpu::Buffer* buffer;
     uint64_t offset;
     std::vector<uint8_t> bytes;
-    // Strided (count above 1): `bytes` uploaded at offset + i * stride for
-    // each i below count. With `runs`: only those runs of `bytes` (start in
-    // it, size) are uploaded, the bytes between them unknown.
-    uint64_t stride = 0;
-    uint32_t count = 1;
-    std::vector<std::pair<uint32_t, uint32_t>> runs;
   };
   std::vector<Piece> pieces;
   std::unordered_map<uint64_t, size_t> made;  // mesh << 1 | indices -> its piece
@@ -259,6 +231,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   for (const draws::MeshData& m : packet->meshes) {
     Mesh mesh;
     mesh.stride = m.vertex_stride;
+    mesh.vertex_split = m.vertex_split;
     mesh.vertices = make_buffer(m.vertex_bytes, gpu::kBufferVertex);
     mesh.indices = make_buffer(m.index_bytes, gpu::kBufferIndex);
     const uint8_t* bytes = packet->bytes.data();
@@ -318,10 +291,8 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
     if (auto m = made.find(uint64_t(u.mesh) << 1 | uint64_t(u.indices)); m != made.end()) {
       std::vector<uint8_t>& to = pieces[m->second].bytes;
-      if (u.offset + u.Extent() <= to.size()) {
-        for (uint32_t i = 0; i < u.count; i++) {
-          std::memcpy(to.data() + u.offset + size_t(i) * u.stride, bytes, u.size);
-        }
+      if (u.offset + uint64_t(u.size) <= to.size()) {
+        std::memcpy(to.data() + u.offset, bytes, u.size);
       }
       continue;
     }
@@ -329,102 +300,36 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     gpu::Buffer* buffer = it == meshes_.end()
                               ? nullptr
                               : (u.indices ? it->second.indices : it->second.vertices);
-    if (!buffer || u.offset + u.Extent() > backend_.MemorySize(buffer)) {
-      ITC_LOG_ERROR("native renderer: scene mesh {}'s update ({} bytes at {}, {} times every "
-                    "{}) has no buffer",
-                    u.mesh, u.size, u.offset, u.count, u.stride);
+    if (!buffer || u.offset + uint64_t(u.size) > backend_.MemorySize(buffer)) {
+      ITC_LOG_ERROR("native renderer: scene mesh {}'s update ({} bytes at {}) has no buffer",
+                    u.mesh, u.size, u.offset);
       continue;
     }
     updates[buffer].push_back(&u);
   }
   for (auto& [buffer, list] : updates) {
-    // Runs of updates whose spans overlap or touch, by where they start; each
-    // run's updates applied in the packet's order.
+    // Runs of overlapping or touching updates, by where they start; each run
+    // one piece, its updates applied in the packet's order.
     std::vector<const draws::MeshUpdate*> by_start = list;
     std::stable_sort(by_start.begin(), by_start.end(),
                      [](const draws::MeshUpdate* a, const draws::MeshUpdate* b) {
                        return a->offset < b->offset;
                      });
     for (size_t i = 0; i < by_start.size();) {
-      uint64_t start = by_start[i]->offset, end = start + by_start[i]->Extent();
-      bool all_plain = by_start[i]->count == 1, same_slots = by_start[i]->count > 1;
+      uint64_t start = by_start[i]->offset, end = start + by_start[i]->size;
       size_t j = i + 1;
       while (j < by_start.size() && by_start[j]->offset <= end) {
-        const draws::MeshUpdate& a = *by_start[i];
-        const draws::MeshUpdate& b = *by_start[j];
-        end = std::max<uint64_t>(end, b.offset + b.Extent());
-        all_plain = all_plain && b.count == 1;
-        same_slots = same_slots && b.count > 1 && b.stride == a.stride && b.size == a.size &&
-                     (b.offset - a.offset) % a.stride == 0;
+        end = std::max<uint64_t>(end, by_start[j]->offset + uint64_t(by_start[j]->size));
         j++;
       }
-      if (j == i + 1) {
-        // One update alone: its bytes once (strided: copied to each place).
-        const draws::MeshUpdate& u = *by_start[i];
-        const uint8_t* from = packet->bytes.data() + u.bytes_at;
-        pieces.push_back({buffer, u.offset, {from, from + u.size}, u.stride, u.count, {}});
-      } else if (all_plain) {
-        // One copy of the run's bytes.
-        Piece piece{buffer, start, std::vector<uint8_t>(end - start)};
-        for (const draws::MeshUpdate* u : list) {  // the packet's order
-          if (u->offset >= start && u->offset + u->Extent() <= end) {
-            std::memcpy(piece.bytes.data() + (u->offset - start),
-                        packet->bytes.data() + u->bytes_at, u->size);
-          }
+      Piece piece{buffer, start, std::vector<uint8_t>(end - start)};
+      for (const draws::MeshUpdate* u : list) {  // the packet's order
+        if (u->offset >= start && u->offset + uint64_t(u->size) <= end) {
+          std::memcpy(piece.bytes.data() + (u->offset - start),
+                      packet->bytes.data() + u->bytes_at, u->size);
         }
-        pieces.push_back(std::move(piece));
-      } else if (same_slots) {
-        // Strided updates over the same places (the same vertices' words
-        // rewritten): each place's last bytes, consecutive places with the
-        // same bytes one strided piece.
-        const uint64_t stride = by_start[i]->stride;
-        const uint32_t size = by_start[i]->size;
-        std::vector<const uint8_t*> slots(size_t((end - start - size) / stride + 1), nullptr);
-        for (const draws::MeshUpdate* u : list) {  // the packet's order
-          if (u->offset >= start && u->offset + u->Extent() <= end) {
-            const size_t first = size_t((u->offset - start) / stride);
-            for (uint32_t k = 0; k < u->count; k++) {
-              slots[first + k] = packet->bytes.data() + u->bytes_at;
-            }
-          }
-        }
-        for (size_t k = 0; k < slots.size();) {
-          size_t l = k + 1;
-          while (l < slots.size() && slots[l] == slots[k]) {
-            l++;
-          }
-          if (slots[k]) {
-            pieces.push_back({buffer, start + k * stride, {slots[k], slots[k] + size}, stride,
-                              uint32_t(l - k), {}});
-          }
-          k = l;
-        }
-      } else {
-        // Plain and strided updates mixed: the run's bytes resolved in
-        // order, only the bytes written uploaded.
-        Piece piece{buffer, start, std::vector<uint8_t>(end - start)};
-        std::vector<uint8_t> written(end - start, 0);
-        for (const draws::MeshUpdate* u : list) {  // the packet's order
-          if (u->offset >= start && u->offset + u->Extent() <= end) {
-            for (uint32_t k = 0; k < u->count; k++) {
-              const size_t at = size_t(u->offset - start) + size_t(k) * u->stride;
-              std::memcpy(piece.bytes.data() + at, packet->bytes.data() + u->bytes_at, u->size);
-              std::memset(written.data() + at, 1, u->size);
-            }
-          }
-        }
-        for (size_t k = 0; k < written.size();) {
-          size_t l = k + 1;
-          while (l < written.size() && written[l] == written[k]) {
-            l++;
-          }
-          if (written[k]) {
-            piece.runs.push_back({uint32_t(k), uint32_t(l - k)});
-          }
-          k = l;
-        }
-        pieces.push_back(std::move(piece));
       }
+      pieces.push_back(std::move(piece));
       i = j;
     }
   }
@@ -439,16 +344,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       uint64_t at = 0;
       for (const Piece& p : pieces) {
         std::memcpy(to + at, p.bytes.data(), p.bytes.size());
-        if (!p.runs.empty()) {
-          for (const auto& [in, size] : p.runs) {
-            backend_.UploadBuffer(staging, p.buffer, {at + in, p.offset + in, size});
-          }
-        } else if (p.count > 1) {
-          backend_.UploadBufferStrided(staging, p.buffer, {at, p.offset, p.bytes.size()},
-                                       p.stride, p.count);
-        } else {
-          backend_.UploadBuffer(staging, p.buffer, {at, p.offset, p.bytes.size()});
-        }
+        backend_.UploadBuffer(staging, p.buffer, {at, p.offset, p.bytes.size()});
         at += (p.bytes.size() + 15) & ~uint64_t(15);
       }
       staging_.push_back({staging, frame_});
@@ -514,6 +410,7 @@ const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
         p->pixel = backend_.CreateShader(ps);
         p->textures = ps.textures;
         p->samplers = ps.samplers;
+        p->split_vertices = true;  // scene_programs::Describe's two bindings
         const draws::course::TextureStages t = draws::course::TexturesOf(draw.course);
         for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
           p->stages[i] = i < t.count ? t.stages[i] : uint8_t(i);
@@ -791,11 +688,15 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const Program* program = GetProgram(d);
     const Mesh* mesh = FindMesh(d.mesh);
     const bool indexed = d.index_count != 0;
-    if (!program || !mesh || !mesh->vertices || (indexed && !mesh->indices)) {
+    if (!program || !mesh || !mesh->vertices || (indexed && !mesh->indices) ||
+        program->split_vertices != (mesh->vertex_split != 0)) {
       other_skips_total_++;
       if (skipped_logged_++ < 3) {
-        ITC_LOG_WARN("native renderer: our draw skipped (program {}, mesh {} {})",
-                     program != nullptr, d.mesh, mesh != nullptr);
+        ITC_LOG_WARN("native renderer: our draw skipped (program {}, mesh {} {}, vertex "
+                     "regions {} and {})",
+                     program != nullptr, d.mesh, mesh != nullptr,
+                     program && program->split_vertices ? 2 : 1,
+                     mesh && mesh->vertex_split ? 2 : 1);
       }
       continue;
     }
@@ -880,8 +781,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     backend_.BindPipeline(pipeline);
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
-    const uint64_t offset = mesh->vertex_offset;
-    backend_.BindVertexBuffers(mesh->vertices, 1, &offset);
+    // Two regions (the course's meshes): bindings 0 and 1 from the same
+    // buffer; the base vertex applies to both.
+    const uint64_t offsets[2] = {mesh->vertex_offset, mesh->vertex_offset + mesh->vertex_split};
+    backend_.BindVertexBuffers(mesh->vertices, mesh->vertex_split ? 2 : 1, offsets);
     if (indexed) {
       backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, true);
       backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);

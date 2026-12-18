@@ -45,22 +45,25 @@ constexpr bool AllCompiled() {
 static_assert(AllCompiled(), "draws/course.h's programs differ from generated_scene_course.h's "
                              "(run native/glsl/scene/compile_scene.py)");
 
-// draws::course::vertex's attributes by location (course.h's comments).
+// draws::course::vertex's attributes by location (course.h's comments): the
+// bases' on binding 0, the layer and offset words' on binding 1 (the mesh's
+// words region).
 struct Attribute {
+  uint32_t binding;
   uint32_t offset;
   gpu::Format format;
 };
 constexpr Attribute kAttributes[] = {
-    {vertex::kPosition, gpu::Format::kR32G32B32A32Float},   // 0
-    {vertex::kNormal, gpu::Format::kR16G16B16A16Float},     // 1
-    {vertex::kTangent, gpu::Format::kR16G16B16A16Float},    // 2
-    {vertex::kColor, gpu::Format::kR8G8B8A8Unorm},          // 3
-    {vertex::kUv0, gpu::Format::kR16G16Float},              // 4
-    {vertex::kUv1, gpu::Format::kR16G16Float},              // 5
-    {vertex::kUv2, gpu::Format::kR16G16Float},              // 6
-    {vertex::kLayers, gpu::Format::kR32G32Uint},            // 7
-    {vertex::kOffsets01, gpu::Format::kR32G32B32A32Float},  // 8
-    {vertex::kOffsets23, gpu::Format::kR32G32B32A32Float},  // 9
+    {0, vertex::kPosition, gpu::Format::kR32G32B32A32Float},   // 0
+    {0, vertex::kNormal, gpu::Format::kR16G16B16A16Float},     // 1
+    {0, vertex::kTangent, gpu::Format::kR16G16B16A16Float},    // 2
+    {0, vertex::kColor, gpu::Format::kR8G8B8A8Unorm},          // 3
+    {0, vertex::kUv0, gpu::Format::kR16G16Float},              // 4
+    {0, vertex::kUv1, gpu::Format::kR16G16Float},              // 5
+    {0, vertex::kUv2, gpu::Format::kR16G16Float},              // 6
+    {1, vertex::kLayers, gpu::Format::kR32G32Uint},            // 7
+    {1, vertex::kOffsets01, gpu::Format::kR32G32B32A32Float},  // 8
+    {1, vertex::kOffsets23, gpu::Format::kR32G32B32A32Float},  // 9
 };
 
 }  // namespace
@@ -74,11 +77,13 @@ bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps)
   vs.stage = gpu::ShaderStage::kVertex;
   vs.spirv = p->vertex_spirv;
   vs.spirv_words = p->vertex_words;
-  vs.bindings = {{0, vertex::kStride, false}};
+  // Both bindings always (SceneDraws binds both regions of a course mesh),
+  // whichever attributes the program reads.
+  vs.bindings = {{0, vertex::kBaseStride, false}, {1, vertex::kWordStride, false}};
   for (uint32_t location = 0; location < std::size(kAttributes); location++) {
     if (p->attributes & (1u << location)) {
-      vs.attributes.push_back(
-          {location, 0, kAttributes[location].format, kAttributes[location].offset});
+      const Attribute& a = kAttributes[location];
+      vs.attributes.push_back({location, a.binding, a.format, a.offset});
     }
   }
   ps = {};

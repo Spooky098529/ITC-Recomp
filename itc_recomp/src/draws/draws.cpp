@@ -176,7 +176,7 @@ void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes) 
 }
 
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
-                  std::span<const uint32_t> indices) {
+                  std::span<const uint32_t> indices, uint32_t split) {
   if (g_upload_log.on) [[unlikely]] {
     NoteUpload(kMesh, __builtin_return_address(0), nullptr,
                vertices.size() + indices.size_bytes());
@@ -186,6 +186,7 @@ uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
              uint32_t(indices.size_bytes())};
   m.vertices_at = PutBytes(p, vertices.data(), vertices.size());
   m.indices_at = PutBytes(p, indices.data(), indices.size_bytes());
+  m.vertex_split = split;
   p.meshes.push_back(m);
   return m.mesh;
 }
@@ -201,27 +202,6 @@ void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
   Packet& p = Open();
   p.mesh_updates.push_back(
       {mesh, indices, byte_offset, PutBytes(p, bytes.data(), bytes.size()), uint32_t(bytes.size())});
-}
-
-void UpdateMeshStrided(uint32_t mesh, uint32_t byte_offset, uint32_t stride, uint32_t count,
-                       std::span<const uint8_t> bytes) {
-  if (bytes.empty() || count == 0) {
-    return;
-  }
-  if (stride < bytes.size()) {
-    static int logged = 0;
-    if (logged++ < 10) {
-      ITC_LOG_ERROR("draws: mesh {}'s strided update ({} bytes every {}) overlaps itself; "
-                    "not sent", mesh, bytes.size(), stride);
-    }
-    return;
-  }
-  if (g_upload_log.on) [[unlikely]] {
-    NoteUpload(kMeshUpdate, __builtin_return_address(0), nullptr, bytes.size());
-  }
-  Packet& p = Open();
-  p.mesh_updates.push_back({mesh, false, byte_offset, PutBytes(p, bytes.data(), bytes.size()),
-                            uint32_t(bytes.size()), stride, count});
 }
 
 void DestroyMesh(uint32_t mesh) { Open().destroyed_meshes.push_back(mesh); }

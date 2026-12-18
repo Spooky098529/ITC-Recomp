@@ -68,14 +68,24 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    scenery lists' resident physical memory 35.9 -> 2.4 MB, frames
    byte-identical. Then the course meshes' own CPU copies
    (`ShapeMesh::vertices`, ~40-48 MB, kept until a freeze the scenery
-   lists' path never reached) went too: `WriteLayers` sends only each
-   vertex's last 40 bytes as a strided update (`draws::UpdateMeshStrided`,
-   `gpu::Backend::UploadBufferStrided`: Vulkan one copy with a region a
-   vertex, D3D11 a box a vertex). Rewrites are rare (`--log_memory_use`'s
+   lists' path never reached) went too: `WriteLayers` sends only the layer
+   and offset words. First as a strided update (each vertex's last 40
+   bytes; D3D11 took it as one `UpdateSubresource` a vertex, ~323k at the
+   race start, ruled out by the user), then (2026-12-18) with the mesh's
+   vertex buffer in two regions (`draws/course.h`): every vertex's 48-byte
+   base (binding 0), then every vertex's 40 bytes of words (binding 1,
+   from `WordsAt(count)`), bound from the same buffer at two offsets
+   (`MeshData::vertex_split`), so a range's rewrite is one contiguous
+   `UpdateMesh`, and the scene's updates to one buffer that touch merge
+   into one upload. Rewrites are rare (`--log_memory_use`'s
    `course_meshes` line: a load burst of ~850 calls, then a few frames in
-   every 750, no scrolling ones). Anon ~437 -> ~360 MB; a dump at tick 450
-   pixel-exact against the build before; D3D11 and Vulkan under Wine ran
-   clean, no stall seen at the load burst. What follows is the history.
+   every 750, no scrolling ones). Anon ~437 -> ~330 MB (attract race); the
+   two-region build's dump at tick 450 pixel-exact against the builds
+   before; D3D11 and Vulkan under Wine ran clean, their tick-450 dumps
+   within 0.02% of each other. The course shaders' comments still give the
+   old 88-byte offsets of `in_layers` and `in_offsets` (now binding 1 at 0,
+   8 and 24). What
+   follows is the history.
    Done 2026-12-17 (the first part): **the vertex copies' memory.** A
    course plan's copies go to the GPU alone (`AfterDraw`,
    `VertexArena_GpuOnlyBlock`) once every segment's groups are made or

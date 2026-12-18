@@ -26,8 +26,7 @@ namespace V = draws::course::vertex;
 
 // --log_memory_use: the layer words' rewrites.
 struct RewriteCounts {
-  // bytes: written into the meshes; sent: in the packets (the words once a call).
-  uint64_t calls = 0, vertices = 0, bytes = 0, sent = 0, scroll_calls = 0, scroll_vertices = 0;
+  uint64_t calls = 0, vertices = 0, bytes = 0, scroll_calls = 0, scroll_vertices = 0;
   uint64_t frames = 0, frames_with = 0;
   bool this_frame = false;
 };
@@ -50,10 +49,10 @@ void LogStats() {
   // No CPU copies are held since WriteLayers sends only the words (the
   // line's start kept for the logs' readers).
   ITC_LOG_INFO("course_meshes: CPU copies none; layer rewrites in {} frames: {} calls, {} "
-               "vertices, {:.1f} MB written ({:.1f} KB sent), in {} frames; of them scrolling "
-               "{} calls, {} vertices",
-               r.frames, r.calls, r.vertices, r.bytes / 1048576.0, r.sent / 1024.0,
-               r.frames_with, r.scroll_calls, r.scroll_vertices);
+               "vertices, {:.1f} MB re-sent, in {} frames; of them scrolling {} calls, {} "
+               "vertices",
+               r.frames, r.calls, r.vertices, r.bytes / 1048576.0, r.frames_with,
+               r.scroll_calls, r.scroll_vertices);
   r = {};
 }
 
@@ -99,12 +98,10 @@ uint32_t HalfPair(uint32_t fetched, uint32_t endian) {
   return (endian & 3) == 2 ? fetched >> 16 | fetched << 16 : fetched;
 }
 
-// WriteLayers sends the layer words and the eight offset floats as one run,
-// the vertex's last 40 bytes.
-static_assert(V::kOffsets01 == V::kLayers + 8 && V::kOffsets23 == V::kOffsets01 + 16 &&
-              V::kOffsets23 + 16 == V::kStride);
-constexpr uint32_t kWordBytes = V::kStride - V::kLayers;
-static_assert(kWordBytes == 40);
+// WriteLayers writes a vertex's layer words and eight offset floats as one
+// run: its whole entry in the words region.
+static_assert(V::kLayers == 0 && V::kOffsets01 == V::kLayers + 8 &&
+              V::kOffsets23 == V::kOffsets01 + 16 && V::kOffsets23 + 16 == V::kWordStride);
 
 struct Element {
   bool present = false;
@@ -199,13 +196,14 @@ bool ConvertVertices(uint32_t declaration, const Stream streams[3], uint32_t str
   if (!position.present) {
     return false;
   }
-  out.assign(size_t(count) * V::kStride, 0);
+  // The bases, then the words region (left zero).
+  out.assign(size_t(count) * V::kBytes, 0);
   auto at = [&](const Element& el, uint32_t v) {
     const Stream& s = streams[el.stream];
     return s.bytes + size_t(v) * s.stride + el.offset;
   };
   for (uint32_t v = 0; v < count; v++) {
-    uint8_t* o = out.data() + size_t(v) * V::kStride;
+    uint8_t* o = out.data() + size_t(v) * V::kBaseStride;
     {
       const uint8_t* p = at(position, v);
       const uint32_t endian = streams[position.stream].endian;
@@ -301,8 +299,8 @@ void Flush() {
     if (m.released || released.contains(&m)) {
       continue;
     }
-    m.vertex_count = uint32_t(p.vertices.size() / course::vertex::kStride);
-    m.mesh = draws::MakeMesh(p.vertices, course::vertex::kStride, p.indices);
+    m.vertex_count = uint32_t(p.vertices.size() / V::kBytes);
+    m.mesh = draws::MakeMesh(p.vertices, V::kBaseStride, p.indices, V::WordsAt(m.vertex_count));
     p.vertices = {};  // the packet holds them now
   }
 }
@@ -320,19 +318,24 @@ void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t
     return;
   }
   // The words as each vertex holds them (host order, as ConvertVertices
-  // writes the rest).
-  uint8_t words[kWordBytes];
-  Put(words, layers[0]);
-  Put(words + 4, layers[1]);
+  // writes the rest), once a vertex: the range's entries in the words
+  // region are contiguous, one update.
+  uint8_t entry[V::kWordStride];
+  Put(entry + V::kLayers, layers[0]);
+  Put(entry + V::kLayers + 4, layers[1]);
   for (uint32_t i = 0; i < 8; i++) {
-    Put(words + (V::kOffsets01 - V::kLayers) + 4 * i, offsets[i]);
+    Put(entry + V::kOffsets01 + 4 * i, offsets[i]);
   }
-  draws::UpdateMeshStrided(mesh.mesh, first * V::kStride + V::kLayers, V::kStride, count,
-                           std::span<const uint8_t>(words, kWordBytes));
+  static std::vector<uint8_t> words;  // main thread; kept for its capacity
+  words.resize(size_t(count) * V::kWordStride);
+  for (uint32_t v = 0; v < count; v++) {
+    std::memcpy(words.data() + size_t(v) * V::kWordStride, entry, V::kWordStride);
+  }
+  draws::UpdateMesh(mesh.mesh, false, V::WordsAt(mesh.vertex_count) + first * V::kWordStride,
+                    words);
   g_rewrites.calls++;
   g_rewrites.vertices += count;
-  g_rewrites.bytes += uint64_t(count) * kWordBytes;
-  g_rewrites.sent += kWordBytes;
+  g_rewrites.bytes += words.size();
   g_rewrites.this_frame = true;
   static int dumped = 0;
   if (dumped < 12) {
