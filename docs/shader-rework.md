@@ -565,6 +565,28 @@ subsystems' own folders) is its own too; shared files (`draws/draws.*`,
 `scenery_lists/model_draws.cpp`) take only small additions, each in its
 own place.
 
+### Step 4's state (2026-12-18)
+
+Done by a swarm of five, one per system, each in its own worktree, merged by
+the lead (the HUD's agent was stopped unfinished and its work finished by
+the lead). Each system is behind its own flag, off by default:
+`--scene_cars_draws`, `--scene_shadows_draws`, `--scene_sprites_draws`,
+`--scene_post_draws`, `--scene_ui_draws`. What moved, the files and what's
+left in each: `docs/shader-rework-step4-<system>.md` (`cars`, `shadows`,
+`sprites`, `post`, `hud`).
+
+Found at the merge: a texture of another dimension than its binding (the
+car trim's cube program given the mirrors' 2D reflection) bound our white
+placeholder, where the replay binds transparent black; the mirrors drew
+white. Now our draws bind black there too (`SceneDraws::MakeTextureSet`).
+
+Checks, an attract race, 150 frames from tick 300 against a run with no
+scene flags (`--merge_draws=true --interpolate_draw_state=false
+--max_fps=30`): course alone 0 frames differ; course and cars 0 in one run,
+11 in the next (small dots, at most ~270 px), the same 11 with every system
+on, so that difference isn't yet pinned to a system. The HUD on against off:
+0. The menus with every system on: fine to the user.
+
 ## The course's uniform data
 
 Step 1, mapped 2026-12-17 by reading the code (not yet checked in a run).

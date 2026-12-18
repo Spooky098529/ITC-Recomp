@@ -36,11 +36,10 @@ the replay's drawer draws removed, and checked by the lead:
 - An attract race, 150 frames from tick 300, `--scene_ui_draws` on against
   off: 0 frames differ.
 - `--scene_ui_draws_black`: the race's logo is drawn black, so it is ours.
-- The menus (UI movies, text) need pad input to reach: not yet checked.
+- The menus, by the user with every step 4 system on: they look fine.
 
 ## What's left
 
-- The menus, by the user (pad).
 - The drawer draws (`DrawerDraw`, `DrawVerticesUP` in
   `graphics/replay_commands.cpp`): still the replay's.
 - The minimap's markers.
