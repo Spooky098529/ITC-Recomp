@@ -70,6 +70,10 @@ enum Variant : uint32_t {
 // nothing else was added to the queue since, else a new one whose marker
 // the caller hands to the queue (MarkerFor gives it).
 void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad);
+// The rear-view mirror's texture record (RaceHud::SetUpMirror's +592, the
+// dashboard's texture 56; 0 none). Its quad's positions are in the race's
+// 1024x576 scene target's pixels: AddQuad scales them to the screen's.
+void SetMirrorTexture(uint32_t texture);
 // The font's vertices of one pass: `vertices` (24 bytes each, host order,
 // channel c's from `counts[c]`... in order) drawn with the font texture
 // `texture`, its channels' runs as Font::DrawPass's DrawPrimitiveUP calls,

@@ -1,6 +1,7 @@
 // The race HUD object's set-ups and teardown
 // (docs/functions/race-hud-object.md): see race_hud_object.h.
 
+#include "draws/ui/ui.h"
 #include "race_hud_object/race_hud_object.h"
 
 #include "base/log.h"
@@ -86,6 +87,7 @@ uint32_t SetUpMirror(uint32_t hud, uint32_t sp, const Calls& calls) {
   const uint32_t old = ui_movies::SwapTexture(Dashboard(hud), kMirrorTexture,
                                               h.mirror_texture_address());
   h.set_swapped_texture(old);
+  draws::ui::SetMirrorTexture(h.mirror_texture_address());
   return old;
 }
 
@@ -104,6 +106,7 @@ uint64_t TearDown(uint32_t hud, uint32_t sp, const Calls& calls) {
   if (swapped != 0) {
     r3 = ui_movies::SwapTexture(Dashboard(hud), kMirrorTexture, swapped);
   }
+  draws::ui::SetMirrorTexture(0);
   return r3;
 }
 
