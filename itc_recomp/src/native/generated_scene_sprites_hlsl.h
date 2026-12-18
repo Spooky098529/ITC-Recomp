@@ -112,6 +112,111 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
+inline constexpr char k_hlsl_scene_sprite_ps_1[] = R"hlsl(cbuffer SpriteMaterial : register(b3)
+{
+    float4 _21_material_slots[1] : packoffset(c0);
+};
+
+
+static float4 in_color;
+static float4 out_color;
+static float2 in_uv;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_color : TEXCOORD0;
+    float2 in_uv : TEXCOORD1;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool AlphaTestPasses(float alpha)
+{
+    uint function = uint(_21_material_slots[0].x) & 7u;
+    float reference = _21_material_slots[0].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _51 = alpha < reference;
+    bool _57;
+    if (_51)
+    {
+        _57 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _57 = _51;
+    }
+    bool _71;
+    if (!_57)
+    {
+        bool _63 = alpha == reference;
+        bool _70;
+        if (_63)
+        {
+            _70 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _70 = _63;
+        }
+        _71 = _70;
+    }
+    else
+    {
+        _71 = _57;
+    }
+    bool _85;
+    if (!_71)
+    {
+        bool _77 = alpha > reference;
+        bool _84;
+        if (_77)
+        {
+            _84 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _84 = _77;
+        }
+        _85 = _84;
+    }
+    else
+    {
+        _85 = _71;
+    }
+    return _85;
+}
+
+void frag_main()
+{
+    float4 color = in_color;
+    float param = color.w;
+    if (!AlphaTestPasses(param))
+    {
+        discard;
+    }
+    out_color = color;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
 inline constexpr char k_hlsl_scene_sprite_vs_0[] = R"hlsl(cbuffer SpritePass : register(b0)
 {
     float4 _16_pass_slots[4] : packoffset(c0);
@@ -166,6 +271,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 // By kPrograms' vertex_hlsl and pixel_hlsl.
 inline constexpr const char* kHlsl[] = {
     k_hlsl_scene_sprite_ps_0,
+    k_hlsl_scene_sprite_ps_1,
     k_hlsl_scene_sprite_vs_0,
 };
 #endif

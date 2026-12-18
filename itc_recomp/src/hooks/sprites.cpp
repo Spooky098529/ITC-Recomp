@@ -86,18 +86,18 @@ ITC_NATIVE_ENTRY(82129940, ITC_FLAG(native_sprites)) {
 }
 
 namespace {
-// ScreenRect::Record's work for the adapters below: records the rectangle at
-// r3 natively, then submits the chunk through the render queue's vtable
-// (slot 4: r3 = the queue, r4 = the chunk, r5 = the layer, f1 = 0.0) from a
-// frame like the original's (272 bytes), with its return address. False,
-// with nothing done, where the original must run instead.
+// ScreenRect::Record's work for the adapters below: draws the rectangle at
+// r3 through our renderer, then submits its marker's chunk through the render
+// queue's vtable (slot 4: r3 = the queue, r4 = the chunk, r5 = the layer, f1
+// = 0.0) from a frame like the original's (272 bytes), with its return
+// address (nothing submitted where the chunk had no room).
 bool RecordScreenRect(lifted::Regs& ctx) {
   ctx.fpscr.disableFlushMode();
   const uint32_t layer = ctx.r5.u32;
   const std::optional<uint32_t> chunk =
       sprites::RecordScreenRect(G::command_list(), ctx.r3.u32);
   if (!chunk) {
-    return false;
+    return true;
   }
   const uint64_t lr = ctx.lr;
   guest_call::InFrame(ctx, 272, 0x82129278, [&](uint32_t) {
@@ -117,8 +117,7 @@ bool RecordScreenRect(lifted::Regs& ctx) {
 // (r4, the camera pass, isn't read). The original (lifted, 360 order) would
 // write the command list's slots, which are host order since 2026-12-14
 // (command_list.h): where ours declines (--native_sprites off, the slot
-// diagnostics, the list full or another chunk open) the program stops,
-// named, instead.
+// diagnostics) the program stops, named, instead.
 ITC_NATIVE_ENTRY_ALWAYS(82128E70) {
   if (!ITC_FLAG(native_sprites) || SlotDiagnostics() || !RecordScreenRect(ctx)) {
     command_list::HostOrderStop("ScreenRect::Record's original (sub_82128E70)");

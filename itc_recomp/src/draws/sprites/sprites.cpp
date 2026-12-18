@@ -3,21 +3,10 @@
 #include "draws/sprites/sprites.h"
 
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 
-#include "base/flags.h"
-#include "base/log.h"
 #include "command_list/command_list.h"
-
-ITC_FLAG_BOOL(scene_sprites_draws, false, "ITC",
-              "docs/shader-rework.md, step 4: the world-space sprites (the light glows' "
-              "billboards, the race overlays: light trails, smoke, particles, sparks, light "
-              "sprites, the marker above opponents) drawn by our own program and blocks "
-              "instead of the 360 command list's replay");
-
-ITC_FLAG_BOOL(scene_sprites_draws_hide, false, "ITC",
-              "A debugging aid for --scene_sprites_draws: our sprite draws left out (their "
-              "markers stay), to see what they cover by comparing frames");
 
 namespace draws::sprites {
 
@@ -74,7 +63,14 @@ Frame g_frame;
 
 }  // namespace
 
-bool Enabled() { return ITC_FLAG(scene_sprites_draws); }
+void ScreenTransform(float out[16]) {
+  constexpr float kWidth = 1280.0f, kHeight = 720.0f;
+  const float m[16] = {2.0f / kWidth,        0.0f, 0.0f, 0.0f,
+                       0.0f, -2.0f / kHeight,       0.0f, 0.0f,
+                       0.0f, 0.0f,                  1.0f, 0.0f,
+                       -1.0f - 1.0f / kWidth, 1.0f + 1.0f / kHeight, 0.0f, 1.0f};
+  std::memcpy(out, m, sizeof(m));
+}
 
 uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   Frame& f = g_frame;
@@ -83,54 +79,45 @@ uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   float material[4 * material::kSlots] = {float(sprite.alpha_func & 7), sprite.alpha_ref, 0, 0};
   Draw d{};
   d.program = Program::kSprites;
-  d.variant = kProgramTextured;
+  d.variant = sprite.program;
   d.state = sprite.state;
   d.mesh = 0;  // the frame's mesh, given at the hand-over
   d.base_vertex = int32_t(f.vertices.size());
   d.vertex_count = uint32_t(vertices.size());
-  d.topology = 3;  // triangle list
+  d.topology = sprite.topology;
   d.blocks[0] = f.transforms.Get(transform, f.number);
   d.blocks[3] = f.materials.Get(material, f.number);
-  d.textures[0] = sprite.texture;
-  const uint32_t list = OpenList(Target::kAny);
-  if (ITC_FLAG(scene_sprites_draws_hide)) {
-    return list;
+  if (sprite.program == kProgramTextured) {
+    d.textures[0] = sprite.texture;
   }
+  const uint32_t list = OpenList(Target::kAny);
   f.vertices.insert(f.vertices.end(), vertices.begin(), vertices.end());
   draws::Add(list, d);
   f.lists.push_back(list);
   return list;
 }
 
-std::optional<uint32_t> RecordMarker(uint32_t command_list, uint32_t list,
-                                     std::span<const Slot> before, std::span<const Slot> after) {
+std::optional<uint32_t> RecordMarker(uint32_t command_list, uint32_t list) {
   namespace cl = ::command_list;
-  // The header, the states before, the marker command and its vec4, the
-  // states after, and command 36.
+  // The header, the marker command and its vec4, and command 36.
   if (cl::OpenChunk(command_list) == cl::OpenResult::kNested) {
     return std::nullopt;  // never seen in play
   }
-  const uint32_t count = uint32_t(4 + before.size() + after.size());
+  constexpr uint32_t count = 4;
   const uint32_t first = cl::AllocateSlots(command_list, count);
   if (first == 0) {
     cl::CloseChunk(command_list);
     return std::nullopt;
   }
   uint32_t at = first;
-  auto put = [&](const Slot& slot) {
-    cl::StoreWords(at, slot.data(), 4);
+  auto put = [&](std::initializer_list<uint32_t> words) {
+    cl::StoreWords(at, words.begin(), 4);
     at += 16;
   };
   put({0, 0, 0, 0});
   cl::StoreU16(first + 2, 5);  // the chunk's kind: inline commands
-  for (const Slot& slot : before) {
-    put(slot);
-  }
   put({7, 1, kMarkerCommand, 0});
   put({list, PacketSerial(), 0, 0});
-  for (const Slot& slot : after) {
-    put(slot);
-  }
   put({36, 0, 0, 0});
   cl::CloseChunk(command_list);
   return first;

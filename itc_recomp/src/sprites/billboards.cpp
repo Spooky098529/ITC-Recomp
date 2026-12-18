@@ -496,15 +496,19 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
       break;
   }
 
-  // The two slots taken at once where the singles would succeed.
-  SlotRun run(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
+  // The two slots taken at once where the singles would succeed (none
+  // without an allocator: our draws read the ring themselves).
+  const bool record = slots.allocate != nullptr;
+  SlotRun run(record && slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
   uint8_t* unused;
-  uint32_t slot = run.empty() ? slots(1, kBeginCall) : run.Take(&unused);
-  StoreSlotWords(slot, {10, 1, 0});
-  slot = run.empty() ? slots(1, kHandleCall) : run.Take(&unused);
-  const uint32_t handle = G::ring_declaration();
+  uint32_t slot = 0;
+  if (record) {
+    slot = run.empty() ? slots(1, kBeginCall) : run.Take(&unused);
+    StoreSlotWords(slot, {10, 1, 0});
+    slot = run.empty() ? slots(1, kHandleCall) : run.Take(&unused);
+    command_list::Store(slot + 0, G::ring_declaration());
+  }
   const uint32_t ring_index = G::ring_half();
-  command_list::Store(slot + 0, handle);
   const uint32_t ring_count = G::ring_count();
   const uint32_t first_vertex =
       ((ring_index << 12) + ring_count) * kVertexBytes + G::ring_vertices_address();
@@ -644,14 +648,16 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   }
 
   if (total != 0) {
-    run = SlotRun(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
-    slot = run.empty() ? slots(1, kDrawCall) : run.Take(&unused);
-    StoreSlotWords(slot, {19, 1, 0});
-    slot = run.empty() ? slots(1, kDrawArgsCall) : run.Take(&unused);
-    command_list::Store(slot + 0, type);
-    command_list::StoreU16(slot + 4, uint16_t(total));
-    command_list::StoreU16(slot + 6, uint16_t(kVertexBytes));
-    command_list::Store(slot + 8, first_vertex);
+    if (record) {
+      run = SlotRun(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
+      slot = run.empty() ? slots(1, kDrawCall) : run.Take(&unused);
+      StoreSlotWords(slot, {19, 1, 0});
+      slot = run.empty() ? slots(1, kDrawArgsCall) : run.Take(&unused);
+      command_list::Store(slot + 0, type);
+      command_list::StoreU16(slot + 4, uint16_t(total));
+      command_list::StoreU16(slot + 6, uint16_t(kVertexBytes));
+      command_list::Store(slot + 8, first_vertex);
+    }
     G::set_ring_count(G::ring_count() + total);
   }
   return total;

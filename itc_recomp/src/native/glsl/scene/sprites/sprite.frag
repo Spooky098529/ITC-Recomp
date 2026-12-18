@@ -1,6 +1,11 @@
 // See sprite.vert. The sprite's texture times its vertex color, with the
 // material's alpha test (the billboards' alpha-tested groups).
 //
+// Defines:
+//   VERTEX_COLOR_ONLY  no texture: the vertex color alone (the primitive
+//                      drawer's pixel shader 0: the minimap's markers, the
+//                      power graph's lines)
+//
 // Written by hand over draws/sprites/sprites.h's contract; not a port of the
 // game's shader.
 #version 450
@@ -12,9 +17,11 @@ layout(set = 1, binding = 3, std140) uniform SpriteMaterial {
   vec4 material_slots[SPRITES_MATERIAL_SLOTS];
 };
 
+#ifndef VERTEX_COLOR_ONLY
 // --- the texture (set 3: the view, then its sampler) ---
 layout(set = 3, binding = 0) uniform texture2DArray tx;
 layout(set = 3, binding = 1) uniform sampler tx_sampler;
+#endif
 
 layout(location = 0) in vec4 in_color;
 layout(location = 1) in vec2 in_uv;
@@ -34,7 +41,11 @@ bool AlphaTestPasses(float alpha) {
 }
 
 void main() {
+#ifdef VERTEX_COLOR_ONLY
+  vec4 color = in_color;
+#else
   vec4 color = texture(sampler2DArray(tx, tx_sampler), vec3(in_uv, 0.0)) * in_color;
+#endif
   if (!AlphaTestPasses(color.a)) discard;
   out_color = color;
 }

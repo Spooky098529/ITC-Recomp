@@ -1,9 +1,10 @@
 """The world-space sprites' programs (docs/shader-rework.md, step 4;
 docs/shader-rework-step4-sprites.md) for compile_scene.py: the light glows'
 billboards and the race overlays (light trails, smoke, particles, sparks,
-light sprites, the marker above opponents). One program: the sprite's
-texture times its vertex color, with the material's alpha test
-(native/glsl/scene/sprites/sprite.vert and .frag).
+light sprites, the marker above opponents), the marker's screen rectangle,
+the minimap's markers and the power graph's lines. Two programs: the
+sprite's texture times its vertex color, or its vertex color alone, with the
+material's alpha test (native/glsl/scene/sprites/sprite.vert and .frag).
 
 In front of each source's code (after its #version line) go
 draws/sprites/sprites.h's constants as SPRITES_<NAMESPACE>_<NAME>
@@ -59,4 +60,11 @@ def programs():
         "pixel": ("sprites/sprite.frag", []),
         "suffix": "",
         "list": "0 (textured, vertex color, alpha test)",
+    }, {
+        "key": "1",
+        "stem": "sprite",
+        "vertex": ("sprites/sprite.vert", []),
+        "pixel": ("sprites/sprite.frag", ["VERTEX_COLOR_ONLY"]),
+        "suffix": "_color",
+        "list": "1 (vertex color only, alpha test)",
     }]
