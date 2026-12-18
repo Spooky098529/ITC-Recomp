@@ -21,6 +21,7 @@
 // originals leave that a caller could read (r3) are left the same.
 
 #include "guest.h"
+#include "draws/ui/ui.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 
@@ -243,12 +244,59 @@ bool SlotDiagnostics() {
   command_list::HostOrderStop("Font::DrawPass's original (sub_82109EF0)");
 }
 
+// Font::DrawPass for our renderer (--scene_ui_draws,
+// docs/shader-rework-step4-hud.md): the glyphs' vertices to our list for the
+// text's bucket (the parameters' +116 + 1), and only that list's marker
+// handed to the font's render queue when the list is new, as the chunk is
+// below.
+bool DrawPassOurs(lifted::Regs& ctx, uint32_t font, uint32_t text) {
+  static std::vector<uint8_t> vertices;
+  uint32_t counts[4] = {};
+  const DrawPassResult result = FontDrawVertices(font, text, counts, vertices);
+  if (result.kind == DrawPassResult::kOriginal) {
+    return false;
+  }
+  if (result.kind == DrawPassResult::kNothing) {
+    return true;
+  }
+  const schema::Font f(font);
+  const schema::FontDrawParams params = f.params();
+  const uint32_t queue = f.render_queue().address;
+  const int32_t bucket = int32_t(params.layer()) + 1;
+  uint16_t clip[4] = {};
+  if (params.clip_x() != 0 || params.clip_y() != 0 || params.clip_width() != 0 ||
+      params.clip_height() != 0) {
+    // As SetScissorRect's halfwords: left, top, right, bottom.
+    for (uint32_t k = 0; k < 4; k++) {
+      clip[k] = uint16_t(guest::LoadU32(params.clip_x_address() + 4 * k));
+    }
+  }
+  draws::ui::AddText(queue, uint32_t(bucket), f.page().texture().address, counts, vertices,
+                     clip);
+  if (const std::optional<uint32_t> marker = draws::ui::MarkerFor(f.command_list().address)) {
+    guest_call::InFrame(ctx, 192, 0x8210A3F0, [&](uint32_t) {
+      ctx.fpscr.disableFlushMode();
+      ctx.f1.f64 = double(schema::StringsAndFontGlobals::zero());
+      ctx.r3.u64 = queue;
+      ctx.r4.u64 = *marker;
+      ctx.r5.s64 = bucket;
+      lifted::CallFromContext(ctx, f.render_queue().vtable().add());
+    });
+    draws::ui::NoteAdded(queue);
+  }
+  schema::StringsAndFontGlobals::set_chunk(0);
+  return true;
+}
+
 // Font::DrawPass for pass 0 from a frame like the original's (192 bytes):
 // the plain C++ up to the render queue, then the chunk handed to it (the
 // font's +8, its vtable slot 4: r4 = the chunk, r5 = the parameters' +116
 // + 1, f1 = 0.0) and 0x826C5BFC cleared, as the original. False, with
 // nothing done that the original won't redo, where it must run.
 bool DrawPass(lifted::Regs& ctx, uint32_t font, uint32_t text) {
+  if (draws::ui::Enabled()) {
+    return DrawPassOurs(ctx, font, text);
+  }
   const DrawPassResult result = FontDrawPass(font, text);
   if (result.kind == DrawPassResult::kOriginal) {
     return false;

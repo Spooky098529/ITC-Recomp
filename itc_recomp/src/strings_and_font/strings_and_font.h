@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "archive/archive.h"
 
 #include <cstdint>
@@ -223,6 +225,15 @@ struct DrawPassResult {
   uint32_t chunk;  // kRecorded: the chunk's first slot (0x826C5BFC's word)
 };
 DrawPassResult FontDrawPass(uint32_t font, uint32_t text);
+
+// Font::DrawPass's vertices for our renderer (--scene_ui_draws,
+// docs/shader-rework-step4-hud.md): the counts and the glyphs' vertices as
+// DrawPass builds them, but into a scratch block of the heap instead of the
+// command list, then copied into `vertices` (channel 0's first; `counts`
+// each channel's vertices) with no chunk recorded. kNothing and kOriginal
+// as FontDrawPass's; kRecorded (chunk 0) with the vertices.
+DrawPassResult FontDrawVertices(uint32_t font, uint32_t text, uint32_t counts[4],
+                                std::vector<uint8_t>& vertices);
 
 // Font::Draw (sub_8210A400)'s set-up: Font::SetParams and the page (+36)
 // from the parameters' +60.

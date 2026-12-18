@@ -7,6 +7,7 @@
 #include "c_runtime/strings.h"
 #include "command_list/command_list.h"
 #include "guest.h"
+#include "memory/heap.h"
 #include "schema/command_list.h"
 #include "schema/strings_and_font.h"
 #include "strings_and_font/steps.h"
@@ -698,6 +699,54 @@ DrawPassResult FontDrawPass(uint32_t font, uint32_t text) {
   command(36, 0);
   command_list::CloseChunk(list);
   return {DrawPassResult::kRecorded, G::chunk()};
+}
+
+DrawPassResult FontDrawVertices(uint32_t font, uint32_t text, uint32_t counts[4],
+                                std::vector<uint8_t>& vertices) {
+  vertices.clear();
+  if (text == 0) {
+    return {DrawPassResult::kNothing, 0};
+  }
+  for (uint32_t i = 0; i < 4; i++) {
+    guest::StoreU32(kCounts + 4 * i, 0);
+  }
+  if (FontCountGlyphs(font, kCounts, text) == 0) {
+    return {DrawPassResult::kNothing, 0};
+  }
+  if (FontRotated(font)) {
+    return {DrawPassResult::kOriginal, 0};
+  }
+  // The scratch block, grown as needed (the writers store through
+  // command_list's host-order stores, which reach any heap address).
+  static uint32_t scratch = 0, scratch_size = 0;
+  uint32_t needed = 0;
+  for (uint32_t i = 0; i < 4; i++) {
+    needed += guest::LoadU32(kCounts + 4 * i) * 6 * 24;
+  }
+  if (needed > scratch_size) {
+    memory::Free(scratch);
+    scratch_size = (needed + 4095) & ~4095u;
+    scratch = memory::Alloc(scratch_size, 0);
+  }
+  uint32_t at = scratch;
+  for (uint32_t i = 0; i < 4; i++) {
+    const uint32_t bytes = guest::LoadU32(kCounts + 4 * i) * 6 * 24;
+    const uint32_t start = bytes ? at : 0;
+    guest::StoreU32(kWrite + 4 * i, start);
+    guest::StoreU32(kStarts + 4 * i, start);
+    at += bytes;
+  }
+  FontBuildVertices(font, text);
+  // Each channel's glyphs kept (a glyph wholly clipped took its count down
+  // and left its write pointer).
+  for (uint32_t i = 0; i < 4; i++) {
+    counts[i] = guest::LoadU32(kCounts + 4 * i) * 6;
+    if (counts[i]) {
+      const uint8_t* from = command_list::Bytes(guest::LoadU32(kStarts + 4 * i));
+      vertices.insert(vertices.end(), from, from + size_t(counts[i]) * 24);
+    }
+  }
+  return {DrawPassResult::kRecorded, 0};
 }
 
 void FontDrawSetUp(uint32_t font, uint32_t params) {
