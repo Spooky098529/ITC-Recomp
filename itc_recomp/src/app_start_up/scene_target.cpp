@@ -30,6 +30,7 @@ void Parameters(uint32_t at, uint32_t edram) {
 constexpr uint32_t kColorFormat = 0x1A2201BF;
 constexpr uint32_t kDepthFormat = 0x1A220197;
 constexpr uint32_t kTextureFormat = 0x182801B6;
+constexpr uint32_t kSceneWidth = 1280, kSceneHeight = 720;
 
 }  // namespace
 
@@ -58,9 +59,12 @@ uint32_t SceneTargetConstruct(uint32_t target, uint32_t frame,
   ITC_NATIVE_RUNNING("sub_8209B070 SceneTarget::SceneTarget");
   namespace vo = graphics::video_output;
   const schema::SceneTarget self(target);
-  self.set_width(1024);
+  // The original's 1024 x 576 (the 360's 3D view, upscaled to the screen
+  // after): the screen's 1280 x 720, so the view is drawn at the frame's
+  // size and nothing is upscaled.
+  self.set_width(kSceneWidth);
   self.set_mode(0);
-  self.set_height(576);
+  self.set_height(kSceneHeight);
   const uint32_t local = frame + 80;
   Store(local, vo::LockDevice(video_output(0)));
   const uint32_t width = self.width();

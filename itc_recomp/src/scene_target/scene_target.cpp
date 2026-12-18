@@ -38,7 +38,7 @@ void Store64(uint32_t address, uint64_t value) {
 // lists of ours ---
 
 // Render targets 0-3 all the scene target's color surface, then its depth
-// surface (the 1024 x 576 pair, or with `tile` the tile-sized pair).
+// surface (the 1280 x 720 pair, or with `tile` the tile-sized pair).
 void Targets(draws::frame::Chain& chain, uint32_t scene_address, bool tile) {
   const schema::SceneTarget scene(scene_address);
   const uint32_t color =
@@ -155,16 +155,10 @@ void RestoreTargets(draws::frame::Chain& chain) { chain.RestoreTargets(143); }
 void ZOff(draws::frame::Chain& chain) { chain.RenderState(40, 0); }
 
 // The resolve into the texture `texture`, flags 0, level and slice 0, clear
-// Z `zero`, stencil 0 (the clear color and parameters not passed); with
-// `rect`, of the rectangle 0, 0 to 1024, 576.
-void Resolve(draws::frame::Chain& chain, bool rect, uint32_t texture, uint32_t zero) {
+// Z `zero`, stencil 0 (the clear color and parameters not passed).
+void Resolve(draws::frame::Chain& chain, uint32_t texture, uint32_t zero) {
   const float no_color[4] = {};
-  if (rect) {
-    const int32_t r[4] = {0, 0, 1024, 576};
-    chain.ResolveRect(0, r, texture, false, no_color, std::bit_cast<float>(zero), 0);
-  } else {
-    chain.Resolve(0, texture, false, no_color, std::bit_cast<float>(zero), 0);
-  }
+  chain.Resolve(0, texture, false, no_color, std::bit_cast<float>(zero), 0);
 }
 
 // A screen rectangle in the frame at `rect`, as the original builds it: an
@@ -249,10 +243,10 @@ void RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t bucket5, uint
   }
   if (bits & 6) {
     // The race: the frame drawn so far resolved into the texture, the
-    // 1024 x 576 targets bound and cleared, the texture drawn into them.
+    // scene targets bound and cleared, the texture drawn into them.
     draws::frame::Chain chain;
     if (bits & 2) {
-      Resolve(chain, false, scene.texture(), zero);
+      Resolve(chain, scene.texture(), zero);
     }
     Targets(chain, scene_address, false);
     Clear(chain, zero);
@@ -260,21 +254,23 @@ void RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t bucket5, uint
     calls.submit(chain.Marker(), bucket5, 0x8209B9B0, 0x8209B9C0, 0x8209B9E0);
     if (bits & 2) {
       const uint32_t rect = frame + 224;
-      ScreenRect(rect, 1024, 576, one, one, scene.texture(), zero);
+      ScreenRect(rect, 1280, 720, one, one, scene.texture(), zero);
       calls.rect(rect, bucket5, 0x8209BA80);
     }
   }
   if (bits & 4) {
-    // The upscale draw: the race's 1024 x 576 view resolved and drawn over
-    // the screen.
+    // The race's view resolved (its samples and its float format to the
+    // screen's) and drawn over the screen one to one. The original resolved
+    // the 360's 1024 x 576 view and drew it scaled up, its texture
+    // coordinates 0.8 (1024 / 1280); the scene target is the screen's size
+    // now (app_start_up/scene_target.cpp).
     draws::frame::Chain chain;
-    Resolve(chain, true, scene.texture(), zero);
+    Resolve(chain, scene.texture(), zero);
     RestoreTargets(chain);
     ZOff(chain);
     calls.submit(chain.Marker(), bucket6, 0x8209BBD4, 0x8209BBE4, 0x8209BC04);
     const uint32_t rect = frame + 352;
-    const uint32_t scale = Load(G::four_fifths_address());  // 0.8
-    ScreenRect(rect, 1280, 720, scale, scale, scene.texture(), zero);
+    ScreenRect(rect, 1280, 720, one, one, scene.texture(), zero);
     calls.rect(rect, bucket6, 0x8209BCA4);
   }
 }

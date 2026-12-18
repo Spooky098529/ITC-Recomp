@@ -520,7 +520,7 @@ std::optional<uint32_t> TargetFilterConstruct(uint32_t frame, uint32_t filter,
 
 uint32_t InitEdramBase() {
   ITC_NATIVE_RUNNING("sub_825D99D0 PostEffects::InitEdramBase");
-  const uint32_t tiles = graphics::SurfaceEdramTiles(1024, 576, 0x1A2201BF, 1);
+  const uint32_t tiles = graphics::SurfaceEdramTiles(1280, 720, 0x1A2201BF, 1);
   G::set_edram_base(tiles);
   return tiles;
 }

@@ -50,10 +50,9 @@ namespace {
 // Every depth surface (24_8 and 24_8_FLOAT) is drawn as this.
 constexpr gpu::Format kDepthFormat = gpu::Format::kD32FloatS8Uint;
 
-// The main view, which is shown: its surface (pitch 1040, 2x MSAA, 7e3
-// color, drawn as RGBA16F) and the part of it drawn (its viewport).
-constexpr uint32_t kMainViewPitch = 1040;
-constexpr uint32_t kMainViewWidth = 1024, kMainViewHeight = 576;
+// The main view, which is shown: its surface (the scene target's, at the
+// screen's 1280 x 720: pitch 1280, 2x MSAA, 7e3 color, drawn as RGBA16F).
+constexpr uint32_t kMainViewPitch = 1280;
 // What's shown is copied into an image of this size.
 constexpr uint32_t kShownWidth = 1280, kShownHeight = 720;
 constexpr gpu::Format kShownFormat = gpu::Format::kR16G16B16A16Float;
@@ -206,10 +205,6 @@ struct Passes::State {
   // positions in the guest's pixels (viewports, resolve rectangles) are
   // scaled and rounded to whole pixels.
   float scale = 1.0f;
-  // Above or below 1, the 3D view (1024x576, upscaled to the 1280x720 frame
-  // by the game) is drawn 1.25 times larger again, as are the textures it's
-  // resolved into, so the game's upscale becomes a copy one to one.
-  float main_view_scale = 1.0f;
   static int32_t ScaledBy(int32_t guest, float by) { return int32_t(base::LRound(guest * by)); }
   static uint32_t ScaledBy(uint32_t guest, float by) {
     return uint32_t(base::LRound(guest * by));
@@ -218,13 +213,8 @@ struct Passes::State {
     return {std::max(ScaledBy(guest.width, by), 1u), std::max(ScaledBy(guest.height, by), 1u)};
   }
   gpu::Extent2D Scaled(gpu::Extent2D guest) const { return ScaledBy(guest, scale); }
-  // The main view's surfaces (color and depth): pitch 1040, 2x MSAA.
-  static bool IsMainViewSurface(const Surface& surface) {
-    return surface.pitch == kMainViewPitch && surface.msaa == 1;
-  }
-  // What's shown and the main view's drawn part, scaled.
+  // What's shown, scaled.
   gpu::Extent2D shown_extent{kShownWidth, kShownHeight};
-  gpu::Extent2D main_view_extent{kMainViewWidth, kMainViewHeight};
 
   // A resolve that is a whole-image copy from a single-sample color target
   // hands the target's image to the destination texture instead
@@ -496,7 +486,7 @@ Target* Passes::State::GetTarget(uint32_t object,
     t.guest_extent = {std::max(t.guest_extent.width, tiling_extent.width),
                       std::max(t.guest_extent.height, tiling_extent.height)};
   }
-  t.scale = IsMainViewSurface(surface) ? main_view_scale : scale;
+  t.scale = scale;
   t.extent = ScaledBy(t.guest_extent, t.scale);
   if (!CreateTargetImage(t)) {
     ITC_LOG_ERROR("native renderer: couldn't create a {}x{} target", t.extent.width,
@@ -850,14 +840,9 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   s.backend = &backend;
   s.scene = std::make_unique<SceneDraws>(backend);
   s.scale = resolution_scale > 0.0f ? resolution_scale : 1.0f;
-  s.main_view_scale =
-      s.scale == 1.0f ? 1.0f : s.scale * float(kShownWidth) / float(kMainViewWidth);
   s.shown_extent = s.Scaled(gpu::Extent2D{kShownWidth, kShownHeight});
-  s.main_view_extent = State::ScaledBy(gpu::Extent2D{kMainViewWidth, kMainViewHeight},
-                                       s.main_view_scale);
-  ITC_LOG_INFO("native renderer: resolution scale {}: frame {}x{}, 3D view {}x{} (scale {})",
-               s.scale, s.shown_extent.width, s.shown_extent.height, s.main_view_extent.width,
-               s.main_view_extent.height, s.main_view_scale);
+  ITC_LOG_INFO("native renderer: resolution scale {}: frame and 3D view {}x{}", s.scale,
+               s.shown_extent.width, s.shown_extent.height);
   s.frames_in_flight = frames_in_flight;
   const std::string& gamma = ITC_FLAG(xbox_gamma);
   if (gamma == "hdtv") {
@@ -1109,7 +1094,7 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
     ITC_LOG_INFO("native renderer: this frame's resolves: {}", list);
   }
   s.backend->Use(s.shown, gpu::Usage::kCopyDest);
-  gpu::Extent2D extent = s.main_view_extent;
+  gpu::Extent2D extent = s.shown_extent;
   if (show_resolve >= 0 && size_t(show_resolve) < s.frame_resolves.size() &&
       s.Held(s.frame_resolves[show_resolve]) &&
       !s.frame_resolves[show_resolve].depth) {
