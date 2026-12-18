@@ -828,6 +828,50 @@ gave 11 more frames (the off-ramp chevron's flash out of phase, a band
 ~30 px tall); the next run gave the 51 again, so that one is timing (the
 flipbook steps a tick counter), not the change.
 
+### Step 5's merges, checks and what's left (2026-12-18)
+
+What the lead did:
+
+- **Part 1, round 1:** seven units (course, cars, shadows and projections,
+  sprites, UI movies, post effects, the frame's structure), each in its
+  worktree, merged into `merged-objects` (up to 8168537c). Conflicts:
+  `draws/cars/cars.cpp` (kept `PartReady`/`RecordPartGroup` and the
+  shadows' `OnProjectionChunk(const float* matrix...)`),
+  `mode_tick/mode_tick.cpp` (the UI unit's, `ColorRectRecordFlat` gone for
+  `draws::ui::AddColorRect`). After it: 57 draws a frame still replayed;
+  13 of 150 frames differing (at most 274 px).
+- **Part 1, round 2:** three units for what was left (the course's last
+  draws, the commands left in the frame's structure, the post effects'
+  uploads), merged up to d21d51f7. Conflict: `post_effects/record.cpp` (the
+  previous view-projection to `draws::shadows::SetOldViewProjection`, no
+  upload chunk, `ShaderPair(32)` removed). After it,
+  `--log_recorded_commands=300`: 0 commands recorded but markers; 2 of 150
+  frames differing (39 and 24 px).
+- **Part 2** (one agent, above): fast-forwarded to 4bc04c84.
+- **Checked on the main build after part 2:** the same 2 of 150 frames
+  (ticks 374 and 413: 39 and 24 px), 0 error lines, 30 ticks/s. A game run
+  of almost 3 hours through the menus and garage (itc_7561): it closed
+  normally, no error lines, no named stop, no "not drawn", no course draw
+  refused. The Windows cross build compiled (not run).
+
+Left:
+
+- **The user's look at the menus and garage** on this build (the run above
+  ended cleanly; what was seen not yet reported).
+- **A named stop reached in play** (`base::Unreached` in the log) is a
+  path still to port to `draws::`.
+- **Cleanup:** the shader port tools (`glsl/compile_game.py`,
+  `tools/shader_port/`) write deleted headers; `scene_frame::Apply`'s
+  ignored vertex shader, pixel shader and constants ops and their
+  recorders; unused `Buffers_OnDrawnRange`, D3D11's `SetShaderListener`,
+  `generated_id_frag*`; `--filter_ui_sprites` reads nothing;
+  `schema/command_list.h` stays while lifted code uses it.
+- **Docs:** the README's interpolation bullet is out of date; the
+  `docs/functions/` rows for the functions moved, ported or made named
+  stops are not yet written (for the user's review).
+- **Step 6**, the new interpolation, when the user asks: until then frames
+  above 30 fps repeat the tick's frame.
+
 ### Step 4's state (2026-12-18)
 
 Done by a swarm of five, one per system, each in its own worktree, merged by
@@ -1054,3 +1098,6 @@ projector and fit matrices over +144.
   frame's order in the packet, the command list, the render queue's command
   handling, the replay, the translated game shaders and interpolation's
   draw-state code deleted; the 150 frames from tick 300 as before.
+- 2026-12-18: step 5 checked on the main build (2 of 150 frames differing,
+  39 and 24 px; a ~3-hour menu run with no errors or named stops); what's
+  left in "Step 5's merges, checks and what's left (2026-12-18)".
